@@ -7,8 +7,6 @@ use model_wire::{Block, Event, Filled, Over, Stop, Usage, forming};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-/// How a sign-in begins: Google's, for an hour and for good, and Anthropic's.
-const SIGN_INS: [&str; 3] = ["ya29.", "1//0", "sk-ant-"];
 const LEAST_AFTER_ITS_BEGINNING: usize = 20;
 const TAKEN_OUT: &str = "(a sign-in, taken out)";
 const LONGEST_TITLE: usize = 300;
@@ -28,6 +26,9 @@ struct Unwritten {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Answer {
+    /// How the sign-ins begin that are taken out.
+    #[serde(skip)]
+    pub(crate) sign_ins: SignIns,
     /// Of the block opened last.
     place: u64,
     grows: Option<Grows>,
@@ -48,6 +49,13 @@ pub(crate) struct Answer {
 }
 
 impl Answer {
+    pub(crate) fn without(sign_ins: SignIns) -> Answer {
+        Answer {
+            sign_ins,
+            ..Answer::default()
+        }
+    }
+
     /// One that goes on after another whose places nobody knows any more.
     pub(crate) fn after_all_said() -> Answer {
         Answer {
@@ -72,7 +80,7 @@ impl Answer {
         self.whole(Block::ServerToolUse {
             id: id.to_owned(),
             name: kind.to_owned(),
-            input: json!({ "title": shown(title, LONGEST_TITLE) }).to_string(),
+            input: json!({ "title": self.sign_ins.shown(title, LONGEST_TITLE) }).to_string(),
         });
     }
 
@@ -82,7 +90,7 @@ impl Answer {
         self.unwritten.push(Unwritten {
             id: id.to_owned(),
             kind: kind.to_owned(),
-            title: shown(title, LONGEST_TITLE),
+            title: self.sign_ins.shown(title, LONGEST_TITLE),
         });
     }
 
@@ -102,7 +110,7 @@ impl Answer {
     }
 
     pub(crate) fn call(&mut self, id: String, name: String, input: &str) {
-        let input = masked(input);
+        let input = self.sign_ins.masked(input);
         self.whole(Block::ToolUse { id, name, input });
     }
 
@@ -193,7 +201,7 @@ impl Answer {
             return;
         }
         let index = self.place;
-        let text = masked(text);
+        let text = self.sign_ins.masked(text);
         forming::joined(&mut self.events, Event::Delta { index, text });
     }
 
@@ -233,41 +241,56 @@ fn is_in_a_sign_in(letter: char) -> bool {
     is_in_a_token(letter) || letter == '/'
 }
 
-fn first_sign_in(text: &str) -> Option<(usize, &'static str)> {
-    let begins = SIGN_INS.iter();
-    begins
-        .filter_map(|begins| text.find(begins).map(|at| (at, *begins)))
-        .min()
-}
+/// How the sign-ins begin that this network's adapters know.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct SignIns(Vec<String>);
 
-pub(crate) fn masked(text: &str) -> String {
-    let mut masked = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some((at, begins)) = first_sign_in(rest) {
-        let (before, sign_in) = rest.split_at(at);
-        let after = &sign_in[begins.len()..];
-        let next = after.trim_start_matches(is_in_a_token);
-        let token = &after[..after.len() - next.len()];
-        masked.push_str(before);
-        if token.len() >= LEAST_AFTER_ITS_BEGINNING {
-            masked.push_str(TAKEN_OUT);
-        } else {
-            masked.push_str(begins);
-            masked.push_str(token);
-        }
-        rest = next;
+impl SignIns {
+    pub(crate) fn beginning(begin: impl IntoIterator<Item = String>) -> SignIns {
+        SignIns(
+            begin
+                .into_iter()
+                .filter(|begins| !begins.is_empty())
+                .collect(),
+        )
     }
-    masked.push_str(rest);
-    masked
-}
 
-/// Without what looks like a sign-in, and no longer than that many letters: it says how many it left out.
-pub(crate) fn shown(text: &str, longest: usize) -> String {
-    let masked = masked(text);
-    let Some((end, _)) = masked.char_indices().nth(longest) else {
-        return masked;
-    };
-    let (kept, left_out) = masked.split_at(end);
-    let left_out = left_out.chars().count();
-    format!("{kept}… ({left_out} more letters are not shown)")
+    fn first_in(&self, text: &str) -> Option<(usize, &str)> {
+        let begin = self.0.iter();
+        begin
+            .filter_map(|begins| text.find(begins).map(|at| (at, begins.as_str())))
+            .min()
+    }
+
+    pub(crate) fn masked(&self, text: &str) -> String {
+        let mut masked = String::with_capacity(text.len());
+        let mut rest = text;
+        while let Some((at, begins)) = self.first_in(rest) {
+            let (before, sign_in) = rest.split_at(at);
+            let after = &sign_in[begins.len()..];
+            let next = after.trim_start_matches(is_in_a_token);
+            let token = &after[..after.len() - next.len()];
+            masked.push_str(before);
+            if token.len() >= LEAST_AFTER_ITS_BEGINNING {
+                masked.push_str(TAKEN_OUT);
+            } else {
+                masked.push_str(begins);
+                masked.push_str(token);
+            }
+            rest = next;
+        }
+        masked.push_str(rest);
+        masked
+    }
+
+    /// Without what looks like a sign-in, and no longer than that many letters: it says how many it left out.
+    pub(crate) fn shown(&self, text: &str, longest: usize) -> String {
+        let masked = self.masked(text);
+        let Some((end, _)) = masked.char_indices().nth(longest) else {
+            return masked;
+        };
+        let (kept, left_out) = masked.split_at(end);
+        let left_out = left_out.chars().count();
+        format!("{kept}… ({left_out} more letters are not shown)")
+    }
 }

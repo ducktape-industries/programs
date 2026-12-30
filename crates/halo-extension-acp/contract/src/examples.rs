@@ -1,24 +1,11 @@
 //! A working value of each op and query, as `#[tool_op]` and `#[tool_query]` name them: what an
 //! agent edits rather than build one from the schema.
-use crate::{Event, Op, PageRequest, Query, Question, Talk};
+use crate::{Choice, Event, Op, PageRequest, Query, Question, Talk};
 
-const COMMAND: &str = "coder";
+const ADAPTER: &str = "harbor/acp-adapter-gardener";
 
 fn node() -> Vec<u8> {
     vec![7; 32]
-}
-
-pub(crate) fn tie() -> Op {
-    Op::Tie {
-        agent: 42,
-        node: node(),
-        command: COMMAND.into(),
-        questions_allowed: false,
-    }
-}
-
-pub(crate) fn untie() -> Op {
-    Op::Untie { agent: 42 }
 }
 
 pub(crate) fn answer() -> Op {
@@ -97,13 +84,49 @@ pub(crate) fn hear() -> Op {
     Op::Hear
 }
 
-pub(crate) fn tied() -> Query {
-    Query::Tied { agent: 42 }
+pub(crate) fn adapt() -> Op {
+    Op::Adapt {
+        adapter: ADAPTER.into(),
+        choice: Choice::On {
+            code: abi::BlobId::Sha256([0xab; 32]),
+        },
+    }
 }
 
-pub(crate) fn ties() -> Query {
-    Query::Ties {
+pub(crate) fn allow_questions() -> Op {
+    Op::AllowQuestions {
+        agent: 42,
+        node: node(),
+        command: "fern".into(),
+        allowed: true,
+    }
+}
+
+pub(crate) fn take() -> Op {
+    Op::Take { id: 9 }
+}
+
+pub(crate) fn carry_on() -> Op {
+    Op::CarryOn
+}
+
+pub(crate) fn adapters() -> Query {
+    Query::Adapters {
         page: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn set_up() -> Query {
+    Query::SetUp {
+        adapter: ADAPTER.into(),
+        folder: "/home/ada/agents/garden".into(),
+    }
+}
+
+pub(crate) fn takes() -> Query {
+    Query::Takes {
+        node: node(),
+        ids: vec![9, 11],
     }
 }
 

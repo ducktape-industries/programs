@@ -10,7 +10,7 @@ use std::task::{Context, Poll};
 use abi::BlobId;
 use abi::role::halo::http::Response;
 use abi::role::halo::{ApprovedAsk, ApprovedSaid, ApprovedStart, MAX_PAGE};
-use acp::{FIRST_WORDS, Handed, ITS_OWN_CHOICE, Op, PROGRAM, Stage, TALKS};
+use acp::{FIRST_WORDS, Handed, ITS_OWN_CHOICE, Op, PROGRAM, SESSIONS, Stage};
 use halo_contract::tables::APPROVED;
 use halo_queue::Call;
 use model_wire::{Class, Failure, Message, Request, Shown, Stop, Tool, Usage, UserBlock};
@@ -18,8 +18,9 @@ use program::{Ctx, Error, decoded};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::adapting::{self, Knows};
 use crate::said::Answer;
-use crate::talk::{Asked, Over, Step, Talk};
+use crate::talk::{Asked, Asks, Over, Step, Talk, Told};
 use crate::{hosted, mcp};
 
 /// An MCP client gives a request up after a minute, so a call that takes longer is answered before that
@@ -74,6 +75,8 @@ struct Turn {
     name: String,
     /// The command, as this computer numbers it.
     command: u64,
+    /// The program that knows the agent. None: it runs as one nobody here knows.
+    adapter: Option<Knows>,
     tools: Vec<Tool>,
     talk: Talk,
     /// How much of the command's output was read, up to the end of a line, and what came after that.
@@ -193,12 +196,23 @@ pub(crate) async fn told(ctx: &Ctx, call: &Call, yes: bool, kept: &[u8]) {
         return;
     }
     match Turn::goes_on(ctx, call, kept).await {
-        Some(mut turn) => {
+        Ok(mut turn) => {
             let first = turn.talk.person_says(yes);
             turn.runs(first).await;
         }
-        None => cut_off(ctx, id, GONE_WHILE_ASKED, Stop::EndTurn).await,
+        Err(why) => {
+            if let Ok(Some(command)) = hosted::held(ctx, id).await {
+                let _ = hosted::stop(ctx, command.id).await;
+            }
+            cut_off(ctx, id, &why, Stop::EndTurn).await;
+        }
     }
+}
+
+fn decoded_json(kept: &[u8]) -> Result<Kept, String> {
+    serde_json::from_slice(kept).map_err(|error| {
+        format!("(This was cut off: what was kept of the turn while a person was asked does not read: {error}.)")
+    })
 }
 
 fn unread(error: Error) -> Failure {
@@ -216,7 +230,7 @@ async fn request_of(ctx: &Ctx, body: Vec<BlobId>) -> Result<Request, Failure> {
 impl Turn {
     async fn starts(ctx: &Ctx, node: &[u8], call: &Call) -> Result<Turn, Failure> {
         let handed: Handed = decoded(PROGRAM, "Handed", &call.ask).map_err(unread)?;
-        let mut request = request_of(ctx, handed.body).await?;
+        let mut request = request_of(ctx, handed.body.clone()).await?;
         let pictures = hosted::with_its_pictures(ctx, &mut request).await;
         pictures.map_err(|why| Failure::new(Class::Wire, why))?;
         let name = request.cache_key.clone().unwrap_or_default();
@@ -227,9 +241,13 @@ impl Turn {
         let Some(approved) = approved.map_err(unread)? else {
             return Err(unapproved(&handed.command));
         };
-        let remembered = TALKS.row_of(ctx, &program, &(handed.agent, name.clone()));
+        let remembered = SESSIONS.row_of(ctx, &program, &(handed.agent, name.clone()));
         let remembered = remembered.map_err(unread)?;
-        let session = remembered.filter(|talk| talk.since == handed.since);
+        let session = remembered
+            .filter(|talk| (talk.node.as_slice(), &talk.command) == (node, &handed.command));
+        let adapters = adapting::every(ctx).await.map_err(unread)?;
+        let adapter = adapting::who_knows(ctx, &handed, &approved.file, &adapters)
+            .map_err(|why| Failure::new(Class::Provider, why))?;
         let started = hosted::start(ctx, call.id, handed.command.clone()).await;
         let command = match started.map_err(unread)? {
             ApprovedStart::Started(started) => started.id,
@@ -250,21 +268,37 @@ impl Turn {
             folder: approved.folder,
             session: session.map(|talk| talk.session),
             questions_allowed: handed.questions_allowed,
+            sign_ins: adapting::sign_ins(&adapters),
         });
-        Ok(Turn::new(ctx, call.id, name, command, tools, talk))
+        let mut turn = Turn::new(ctx, call.id, name, command, tools, talk);
+        turn.adapter = adapter;
+        Ok(turn)
     }
 
-    async fn goes_on(ctx: &Ctx, call: &Call, kept: &[u8]) -> Option<Turn> {
-        let kept: Kept = serde_json::from_slice(kept).ok()?;
-        let handed: Handed = decoded(PROGRAM, "Handed", &call.ask).ok()?;
-        let command = hosted::held(ctx, call.id).await.ok()??;
-        let request = request_of(ctx, handed.body).await.ok()?;
+    /// The turn as it was left when a person was asked, or why it can't go on.
+    async fn goes_on(ctx: &Ctx, call: &Call, kept: &[u8]) -> Result<Turn, String> {
+        let gone = || GONE_WHILE_ASKED.to_owned();
+        let held = hosted::held(ctx, call.id).await;
+        let command = held.ok().flatten().ok_or_else(gone)?;
+        let cut_off = |error: Error| format!("(This was cut off: {}.)", error.message);
+        let adapters = adapting::every(ctx).await.map_err(cut_off)?;
+        let mut kept: Kept = decoded_json(kept)?;
+        kept.talk.answer.sign_ins = adapting::sign_ins(&adapters);
+        let adapter = kept.talk.adapter.as_deref();
+        let adapter = adapter.and_then(|program| adapting::still_knows(program, &adapters));
+        let handed: Handed = decoded(PROGRAM, "Handed", &call.ask).map_err(cut_off)?;
+        let request = request_of(ctx, handed.body).await;
+        let request =
+            request.map_err(|failure| format!("(This was cut off: {}.)", failure.message))?;
         let name = request.cache_key.unwrap_or_default();
-        let next = halo_queue::placed_stream_at(ctx, call.id).ok()?.next;
+        let next = halo_queue::placed_stream_at(ctx, call.id)
+            .map_err(cut_off)?
+            .next;
         let mut turn = Turn::new(ctx, call.id, name, command.id, request.tools, kept.talk);
+        turn.adapter = adapter;
         turn.read = kept.read;
         turn.seq = next;
-        Some(turn)
+        Ok(turn)
     }
 
     fn new(ctx: &Ctx, id: u64, name: String, command: u64, tools: Vec<Tool>, talk: Talk) -> Turn {
@@ -273,6 +307,7 @@ impl Turn {
             id,
             name,
             command,
+            adapter: None,
             tools,
             talk,
             read: 0,
@@ -464,7 +499,18 @@ impl Turn {
             let rest = self.line.split_off(end + 1);
             let line = std::mem::replace(&mut self.line, rest);
             self.read += line.len() as u64;
-            let steps = self.talk.heard(&String::from_utf8_lossy(&line));
+            // some agents write their log there, which says nothing in the protocol
+            let Ok(said) = serde_json::from_str::<Value>(&String::from_utf8_lossy(&line)) else {
+                continue;
+            };
+            let told = match self.told(&said).await {
+                Ok(told) => told,
+                Err(why) => {
+                    let failure = Failure::new(Class::Provider, why);
+                    return Some(Left::Over(Over::Failed(failure)));
+                }
+            };
+            let steps = self.talk.heard(&said, told);
             let left = self.takes(steps).await;
             let left = left.or_else(|| self.is_asking());
             if left.is_some() {
@@ -472,6 +518,16 @@ impl Turn {
             }
         }
         None
+    }
+
+    /// What the adapter says of a line before it is heard.
+    async fn told(&self, said: &Value) -> Result<Told, String> {
+        match (self.talk.asks(said), &self.adapter) {
+            (None | Some(Asks::Opens(_)), None) | (None, Some(_)) => Ok(Told::Nothing),
+            (Some(Asks::Opens(hello)), Some(adapter)) => adapter.opens(&self.ctx, hello).await,
+            (Some(Asks::Calls(step)), Some(adapter)) => Ok(adapter.calls(&self.ctx, step).await),
+            (Some(Asks::Calls(_)), None) => Ok(Told::Own),
+        }
     }
 
     /// Hears what the command said before it asked, which may be on its way here still. Read from the last

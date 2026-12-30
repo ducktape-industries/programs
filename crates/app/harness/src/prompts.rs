@@ -166,14 +166,15 @@ async fn repass(
             let held = [line, &(index as u64).to_be_bytes()].concat();
             parts.push(ctx.blob_put_on(HashKind::Sha256, crate::PART, text.into_bytes(), held)?);
         }
-        let request = model_trait::Request {
+        let request = harness_provider_trait::Request {
             provider: provider.clone(),
+            talk: None,
             needs: None,
             head: crate::wire::turn_head(),
             body: parts,
             delivery: Delivery::Whole,
         };
-        let answerable = crate::turns::answerable(ctx, &provider);
+        let answerable = crate::turns::answerable(ctx, &provider, Some(agent.number));
         let answer = match answerable.and_then(|()| model_program::of(ctx, &provider)) {
             Ok(program) => model_program::asked(ctx, agent.number, program, request).await,
             Err(error) => Err(error),

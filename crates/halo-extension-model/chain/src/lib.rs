@@ -40,9 +40,9 @@ use attempts::{UNREACHED, UNSENT};
 use awaits_contract::Several;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
+use harness_provider_trait::Answering;
 use identity_contract::{AsksAccount as _, CallsAccount as _, name_and_number};
 pub use lapses::{ACCESS, LAPSES, Lapse};
-use model_trait::Answering;
 pub use readings::{CHECKS, Check};
 pub use renewals::{RENEWALS, is_under_way};
 use scheduler_contract::{Schedule, run_apart};
@@ -256,7 +256,7 @@ impl Program for Model {
     };
 
     const IMPLEMENTS: Option<::program::implements::Implements> = Some(
-        ::program::implements!(Model: figures_trait, model_trait, notifier_trait, pending_trait),
+        ::program::implements!(Model: figures_trait, harness_provider_trait, model_trait, notifier_trait, pending_trait),
     );
     const ASKS: ::program::implements::Traits = ::program::asks!();
 

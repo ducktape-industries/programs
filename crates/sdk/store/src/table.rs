@@ -150,6 +150,13 @@ impl<K: KeyCodec, V: Row> Map<K, V> {
         Range::prefix(self.key(head))
     }
 
+    /// How every key begins whose first element is a text that begins so.
+    pub fn starting(&self, text: &str) -> Vec<u8> {
+        let mut whole = self.key(&text.to_owned());
+        whole.truncate(whole.len() - crate::key::TEXT_END.len());
+        whole
+    }
+
     /// Every key whose leading elements sort before `head`.
     pub fn below<H: KeyCodec>(&self, head: &H) -> Range {
         let mut hi = self.prefix.as_bytes().to_vec();
@@ -479,9 +486,7 @@ impl<K: KeyCodec> Set<K> {
     }
 
     pub fn starting(&self, text: &str) -> Vec<u8> {
-        let mut whole = self.key(&text.to_owned());
-        whole.truncate(whole.len() - crate::key::TEXT_END.len());
-        whole
+        self.map.starting(text)
     }
 
     pub fn row_of(&self, ctx: &QueryCtx, program: &str, key: &K) -> Result<bool, Error> {

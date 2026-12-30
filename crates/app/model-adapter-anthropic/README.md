@@ -12,10 +12,11 @@ A new Claude model needs nothing here as long as it is asked as the others are. 
 
 # Inside model-adapter-anthropic
 
-Anthropic's adapter: the Messages API under `https://api.anthropic.com`, by a Claude plan a person signs
-in to or by an API key. It answers the `model-adapter` trait (`crates/traits/model-adapter`) and nothing
-else: `src/about.rs` says what a person knows of the provider, `src/program.rs` which call each question
-is, and `src/wire.rs` holds the words.
+Anthropic's adapter: the Messages API under `https://api.anthropic.com`, by a Claude plan a person
+signs in to or by an API key. It answers the `model-adapter` trait (`crates/traits/model-adapter`), and
+by the `harness-provider` trait that model takes the turns of agents whose settings name it:
+`src/about.rs` says what a person knows of the provider, `src/program.rs` which call each question is,
+and `src/wire.rs` holds the words.
 
 A login's requests open with the line that names the program it was given to (`wire::AGENT_IDENTITY`), and
 a key's never do, whichever the prompt opened with. Its usage, and whose it is, are asked at two addresses

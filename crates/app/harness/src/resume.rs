@@ -356,6 +356,12 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
         THREADS.put(ctx, &id, &row);
         return Ok(());
     }
+    // whoever reads the conversation is told what to do about it, and of no retry that can't succeed
+    if let Some(why) = routes::refused(ctx, &row)? {
+        give_up(ctx, &mut row, why)?;
+        THREADS.put(ctx, &id, &row);
+        return Ok(());
+    }
     let reason = failure.text.trim_end_matches('.');
     let env = ctx.env();
     let (height, now) = (env.height, env.time);

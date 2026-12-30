@@ -1,6 +1,6 @@
 //! A provider's own list of the models its accounts reach: the harness wire's `GET /models` asked
-//! of model for the provider, which picks a ready account, and kept per provider: only the models
-//! that changed since the list asked before are written.
+//! of model for the provider, which picks a ready account, and kept by the provider's word: only the
+//! models that changed since the list asked before are written.
 use std::collections::BTreeMap;
 
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, wrong_state};
@@ -18,14 +18,16 @@ pub(crate) fn listed(
     provider: &str,
     page: &PageRequest,
 ) -> Result<PageResponse<ProviderModel>, Error> {
-    let models = PROVIDER_MODELS.range_of(ctx, &provider.to_owned(), page)?;
+    let word = model_program::word(ctx, provider)?;
+    let models = PROVIDER_MODELS.range_of(ctx, &word, page)?;
     Ok(models.map(|(_, row)| row))
 }
 
 /// What an agent reads of a model that the list last read of its provider leaves out. A provider may
 /// take one all the same, so a settings file naming it is written, and this said beside it.
 pub(crate) fn unlisted(ctx: &QueryCtx, provider: &str, model: &str) -> Option<String> {
-    let of_it = PROVIDER_MODELS.prefix_of(&provider.to_owned());
+    let word = model_program::word(ctx, provider).ok()?;
+    let of_it = PROVIDER_MODELS.prefix_of(&word);
     let listed = PROVIDER_MODELS.scan(ctx, of_it).ok()?;
     if listed.is_empty() || listed.iter().any(|(_, row)| row.id == model) {
         return None;
@@ -40,7 +42,7 @@ pub(crate) fn unlisted(ctx: &QueryCtx, provider: &str, model: &str) -> Option<St
 pub(crate) async fn list(ctx: &Ctx, provider: String) -> Result<(), Error> {
     match asked(ctx, &provider).await {
         Ok(offered) => {
-            let count = kept(ctx, &provider, offered)?;
+            let count = kept(ctx, model_program::word(ctx, &provider)?, offered)?;
             ctx.set_return_data(abi::encode(&count));
             Ok(())
         }
@@ -51,8 +53,9 @@ pub(crate) async fn list(ctx: &Ctx, provider: String) -> Result<(), Error> {
 }
 
 async fn asked(ctx: &Ctx, provider: &str) -> Result<Vec<Offered>, String> {
-    let request = model_trait::Request {
+    let request = harness_provider_trait::Request {
         provider: provider.to_owned(),
+        talk: None,
         needs: None,
         head: http::Head {
             method: http::Method::Get,
@@ -62,8 +65,8 @@ async fn asked(ctx: &Ctx, provider: &str) -> Result<Vec<Offered>, String> {
         body: Vec::new(),
         delivery: Delivery::Whole,
     };
-    crate::turns::answerable(ctx, provider).map_err(|error| error.message)?;
     let asker = ctx.sender_account().map_err(|error| error.message)?;
+    crate::turns::answerable(ctx, provider, None).map_err(|error| error.message)?;
     let program = model_program::of(ctx, provider).map_err(|error| error.message)?;
     let answer = model_program::asked(ctx, asker, program, request).await;
     let answer = answer.map_err(|error| error.to_string())?;
@@ -75,14 +78,14 @@ async fn asked(ctx: &Ctx, provider: &str) -> Result<Vec<Offered>, String> {
     serde_json::from_slice(&response.body).map_err(|error| error.to_string())
 }
 
-pub(crate) fn kept(ctx: &ExecCtx, provider: &str, offered: Vec<Offered>) -> Result<u64, Error> {
-    let held = PROVIDER_MODELS.scan(ctx, PROVIDER_MODELS.prefix_of(&provider.to_owned()))?;
+pub(crate) fn kept(ctx: &ExecCtx, provider: String, offered: Vec<Offered>) -> Result<u64, Error> {
+    let held = PROVIDER_MODELS.scan(ctx, PROVIDER_MODELS.prefix_of(&provider))?;
     let mut no_longer_listed: BTreeMap<_, _> = held.into_iter().collect();
     let count = offered.len() as u64;
     for Offered { id, name, .. } in offered {
-        let key = (provider.to_owned(), id.clone());
+        let key = (provider.clone(), id.clone());
         let row = ProviderModel {
-            provider: provider.to_owned(),
+            provider: provider.clone(),
             id,
             name,
         };

@@ -1,70 +1,47 @@
-//! Which program adapts each AI provider here, and what it is asked. By default it is the one of
-//! model's own publisher, `<publisher>/model-adapter-<provider>`, where whoever holds model's name holds
-//! its name too. The network's owners turn on any other, with the code they read, so that one updated by
-//! somebody else waits for them again.
+//! Which program adapts each AI provider here, and what it is asked: by default
+//! `<publisher>/model-adapter-<provider>` of model's own publisher, and otherwise the one an owner of the
+//! network turned on (`crates/lib/adapter-rule`).
 use std::collections::{BTreeMap, BTreeSet};
 
-use ::program::{BlobId, Error, ExecCtx, QueryCtx, invalid, unexpected_reply, wrong_state};
+use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, invalid, wrong_state};
 use abi::open::{Later, Open};
-use abi::role::halo::MAX_PAGE;
+use adapter_rule::Stands;
 use contract::address::{is_outside, origin, same_server};
 use contract::{Adapter, AdapterOf, Chosen, Needs, WayIn};
 use identity_contract::AsksAccount as _;
 use model_adapter_trait::{self as model_adapter, About, Entry, Way};
-use programs_contract::{Query as Programs, Reply as Told, Running, holder_of};
 use store::{Map, PageRequest, PageResponse};
 
 use crate::ACCOUNTS;
 
 pub(crate) const CHOSEN: Map<String, Chosen> = Map::new("adapter/");
-const NAMED: &str = "model-adapter-";
+const FAMILY: &str = "model-adapter-";
 
-/// The start of the name every adapter of model's own publisher has.
-fn own_names(ctx: &QueryCtx) -> String {
-    match ctx.env().program.rsplit_once('/') {
-        Some((publisher, _)) => format!("{publisher}/{NAMED}"),
-        None => NAMED.to_owned(),
-    }
-}
-
-fn programs(ctx: &QueryCtx, asked: &Programs) -> Result<Told, Error> {
-    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    ctx.query(programs, asked)
-}
-
-fn code_of(ctx: &QueryCtx, program: &str) -> Result<Option<BlobId>, Error> {
-    match programs(ctx, &Programs::Program(program.to_owned()))? {
-        Told::Program { entry, .. } => Ok(entry.map(|entry| entry.code)),
-        other => Err(unexpected_reply("programs", "Program", &other)),
-    }
-}
-
-fn held_as_model_is(ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
-    let holder = holder_of(ctx, &ctx.env().program)?;
-    Ok(holder.is_some() && holder == holder_of(ctx, program)?)
+/// The program that is to adapt a provider, and the code of it an owner turned on, if one did.
+fn meant(ctx: &QueryCtx, provider: &str) -> Result<(ProgramId, Option<BlobId>), Error> {
+    let chosen = CHOSEN.get(ctx, &provider.to_owned())?;
+    Ok(match chosen {
+        Some(chosen) => (chosen.program, Some(chosen.code)),
+        None => (adapter_rule::own(ctx, FAMILY, provider), None),
+    })
 }
 
 /// The program that adapts a provider and the code it runs, or why none does.
 pub(crate) fn of(ctx: &QueryCtx, provider: &str) -> Result<Result<Chosen, String>, Error> {
-    let chosen = CHOSEN.get(ctx, &provider.to_owned())?;
-    let (program, read) = match chosen {
-        Some(chosen) => (chosen.program, Some(chosen.code)),
-        None => (format!("{}{provider}", own_names(ctx)), None),
-    };
-    let Some(runs) = code_of(ctx, &program)? else {
-        return Ok(Err(format!(
-            "no program of this network calls {provider}: {program} would, and does not run here"
-        )));
-    };
-    if read.as_ref() == Some(&runs) || held_as_model_is(ctx, &program)? {
-        let code = runs;
-        return Ok(Ok(Chosen { program, code }));
-    }
-    Ok(Err(format!(
-        "{program} calls {provider} once whoever holds {} holds it too (programs' Own), or a member of the owners group turns on the code it runs now, {}, with Adapt",
-        ctx.env().program,
-        abi::hex(runs.digest())
-    )))
+    let (program, read) = meant(ctx, provider)?;
+    Ok(
+        match adapter_rule::stands(ctx, FAMILY, &program, read.as_ref())? {
+            Stands::On(code) => Ok(Chosen { program, code }),
+            Stands::Gone => Err(format!(
+                "no program of this network calls {provider}: {program} would, and does not run here"
+            )),
+            Stands::Unread(runs) => Err(format!(
+                "{program} calls {provider} once whoever holds {} holds it too (programs' Own), or a member of the owners group turns on the code it runs now, {}, with Adapt",
+                ctx.env().program,
+                abi::hex(runs.digest())
+            )),
+        },
+    )
 }
 
 /// What the program that adapts a provider says of it. One that can't be read is as none, so that the
@@ -72,6 +49,30 @@ pub(crate) fn of(ctx: &QueryCtx, provider: &str) -> Result<Result<Chosen, String
 pub(crate) fn about(ctx: &QueryCtx, provider: &str) -> Result<Option<About>, Error> {
     let adapter = of(ctx, provider)?.ok();
     Ok(adapter.and_then(|adapter| model_adapter::about(ctx, adapter.program).ok()?))
+}
+
+/// What a program says of the provider it adapts, whether or not it is on here. None: no program runs
+/// under that name, or it adapts none.
+pub(crate) fn named(ctx: &QueryCtx, program: &str) -> Result<Option<About>, Error> {
+    if ctx.code_of(program)?.is_none() {
+        return Ok(None);
+    }
+    Ok(model_adapter::about(ctx, program.to_owned()).ok().flatten())
+}
+
+/// The word a provider's accounts are kept under, of one that is named by it or by the program that adapts
+/// it. An error is why a turn that names that program goes to nobody: another is to adapt the provider here.
+pub(crate) fn word_of(ctx: &QueryCtx, provider: String) -> Result<Result<String, String>, Error> {
+    let Some(About { provider: word, .. }) = named(ctx, &provider)? else {
+        return Ok(Ok(provider));
+    };
+    let (program, _) = meant(ctx, &word)?;
+    Ok(match program == provider {
+        true => Ok(word),
+        false => Err(format!(
+            "{word} is called by {program} here, and not by {provider}: a member of the owners group turns that one on with Adapt, or the settings name the other"
+        )),
+    })
 }
 
 /// What people call a provider, and its own word where nothing here says.
@@ -83,29 +84,10 @@ pub(crate) fn ways(about: &About) -> Vec<Way> {
     about.ways.iter().filter_map(Open::read).collect()
 }
 
-fn running(ctx: &QueryCtx) -> Result<Vec<Running>, Error> {
-    let mut running = Vec::new();
-    let mut page = PageRequest::first(u64::from(MAX_PAGE));
-    loop {
-        let rows = match programs(ctx, &Programs::Programs { page: page.clone() })? {
-            Told::Running(rows) => rows,
-            other => return Err(unexpected_reply("programs", "Programs", &other)),
-        };
-        running.extend(rows.items);
-        match rows.next {
-            Some(next) => page.after = Some(next),
-            None => return Ok(running),
-        }
-    }
-}
-
 /// The providers a program adapts or was turned on for, those the network has an account of first.
 pub(crate) fn providers(ctx: &QueryCtx) -> Result<Vec<String>, Error> {
-    let own = own_names(ctx);
-    let mut providers: BTreeSet<String> = running(ctx)?
-        .iter()
-        .filter_map(|running| Some(running.program.strip_prefix(&own)?.to_owned()))
-        .collect();
+    let own = adapter_rule::own_words(ctx, FAMILY)?;
+    let mut providers: BTreeSet<String> = own.into_iter().collect();
     providers.extend(CHOSEN.all(ctx)?.into_iter().map(|(provider, _)| provider));
     let with_an_account = with_an_account(ctx)?;
     let mut providers: Vec<String> = providers.into_iter().collect();
@@ -183,20 +165,7 @@ pub(crate) fn turned_on(
         return Ok(());
     };
     let program = &chosen.program;
-    match code_of(ctx, program)? {
-        Some(runs) if runs == chosen.code => {}
-        Some(runs) => {
-            return Err(wrong_state(format!(
-                "{program} runs {} now, not the code you name: read that one first",
-                abi::hex(runs.digest())
-            )));
-        }
-        None => {
-            return Err(::program::not_found(format!(
-                "no program {program} runs on this network"
-            )));
-        }
-    }
+    adapter_rule::runs_as_read(ctx, program, &chosen.code)?;
     let about = model_adapter::about(ctx, program.clone())?.ok_or_else(|| {
         invalid(format!(
             "{program} was built after this model, which can't read what it says of its provider"

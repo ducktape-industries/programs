@@ -1,12 +1,15 @@
 //! What harness learns of each provider's models: the context window a turn learned for an
-//! agent's model, kept per provider and model name, and the provider names harness accepts.
+//! agent's model, kept by the provider's word and the model's name, and the names harness accepts.
 use ::program::{Error, ExecCtx, QueryCtx};
 
 use crate::Window;
+use crate::model_program::word;
 use crate::state::PROVIDER_WINDOWS;
 
 pub(crate) struct Reach {
+    /// As the settings name it, which its program is asked by.
     pub provider: String,
+    pub word: String,
     pub name: String,
     pub window: Window,
 }
@@ -19,7 +22,7 @@ pub(crate) fn lowercase_name(text: &str) -> bool {
 }
 
 pub(crate) fn window(ctx: &QueryCtx, provider: &str, name: &str) -> Result<Window, Error> {
-    let key = (provider.to_owned(), name.to_owned());
+    let key = (word(ctx, provider)?, name.to_owned());
     Ok(PROVIDER_WINDOWS.get(ctx, &key)?.unwrap_or(Window::Unasked))
 }
 
@@ -33,6 +36,6 @@ pub(crate) fn forget_unreported(ctx: &ExecCtx) -> Result<(), Error> {
 }
 
 pub(crate) fn learned(ctx: &ExecCtx, reach: &Reach, window: Window) {
-    let key = (reach.provider.clone(), reach.name.clone());
+    let key = (reach.word.clone(), reach.name.clone());
     PROVIDER_WINDOWS.put(ctx, &key, &window);
 }

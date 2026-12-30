@@ -13,8 +13,8 @@ borsh = { workspace = true }
 delivery = { workspace = true }
 halo-queue = { path = "../../lib/halo-queue" }
 # what a request may need of a provider, which its askers say in the trait's words
-model-trait = { path = "../../traits/model" }
 # a usage window's name from its length, as the program that adapts a provider tells it
+harness-provider-trait = { path = "../../traits/harness-provider" }
 model-adapter-trait = { path = "../../traits/model-adapter" }
 # what a phone's home screen shows of the accounts
 notifier-trait = { path = "../../traits/notifier" }

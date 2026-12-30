@@ -146,14 +146,7 @@ const ELSEWHERE: &str = "acme-harness";
 thread_local! {
     static SEATED: std::cell::RefCell<String> = std::cell::RefCell::new(PROGRAM.to_owned());
     static PROMPTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static MODELS: std::cell::Cell<&'static str> = const { std::cell::Cell::new(model::PROGRAM) };
-    static ANSWERED_BY: std::cell::RefCell<Vec<(String, ::program::ProgramId)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
-}
-
-/// The program that answers models whose calls a test plays the node of.
-fn models() -> &'static str {
-    MODELS.get()
+    static ALSO_RUNS: std::cell::Cell<&'static [&'static str]> = const { std::cell::Cell::new(&[]) };
 }
 
 fn harness() -> String {
@@ -438,7 +431,8 @@ pub(crate) fn always_there() -> impl Iterator<Item = &'static str> {
 
 pub(crate) const FORMER_FILES: &str = "former-files";
 
-const MODEL_PROBE: &str = "ducktape-industries/model-probe";
+/// Words that a provider goes by, and one that none does.
+const NO_PROGRAMS: [&str; 4] = [PROVIDER, google::PROVIDER, openai::PROVIDER, "unrouted"];
 
 struct Roster;
 
@@ -469,9 +463,7 @@ impl ::program::Program for Roster {
                     }),
                 })
             }
-            programs::Query::Program(program)
-                if program == MODEL_PROBE || HALO_PLACED.contains(&program.as_str()) =>
-            {
+            programs::Query::Program(program) if HALO_PLACED.contains(&program.as_str()) => {
                 Ok(programs::Reply::Program {
                     height: ctx.env().height,
                     entry: Some(programs::Entry {
@@ -493,15 +485,10 @@ impl ::program::Program for Roster {
                     }),
                 })
             }
-            programs::Query::Program(program) if program == harness() => {
-                let answered_by = ANSWERED_BY.with(|named| named.borrow().clone());
+            programs::Query::Program(word) if NO_PROGRAMS.contains(&word.as_str()) => {
                 Ok(programs::Reply::Program {
                     height: ctx.env().height,
-                    entry: Some(programs::Entry {
-                        program,
-                        code: ::program::BlobId::Sha256([0; 32]),
-                        params: abi::encode(&crate::model_program::Params { answered_by }),
-                    }),
+                    entry: None,
                 })
             }
             programs::Query::Program(program) => Ok(programs::Reply::Program {
@@ -517,7 +504,8 @@ impl ::program::Program for Roster {
                 holder: Some(programs::Holder::Vote),
             }),
             programs::Query::Programs { .. } => {
-                let running = always_there().map(|program| programs::Running {
+                let also = ALSO_RUNS.get().iter().copied();
+                let running = always_there().chain(also).map(|program| programs::Running {
                     program: program.into(),
                     code: ::program::BlobId::Sha256([0; 32]),
                 });
@@ -583,15 +571,14 @@ fn world_founded(id: &str, roles: ::program::Roles) -> World {
 fn world_seating(id: &str, roles: ::program::Roles) -> World {
     let seats = ::subscriptions::PROGRAM;
     let roles = ::program::MockHost::roles_and(roles, subscriptions_trait::NAME, seats);
-    let roles = ::program::MockHost::roles_and(roles, model_trait::NAME, model::PROGRAM);
+    let roles = ::program::MockHost::roles_and(roles, harness_provider_trait::NAME, model::PROGRAM);
     let roles = ::program::MockHost::roles_and(roles, runner_trait::NAME, compute::PROGRAM);
     let runs_commands = roles.get(workspace_trait::NAME).cloned();
     let runs_commands = runs_commands.unwrap_or_else(|| ::workspace::PROGRAM.to_owned());
     let roles = ::program::MockHost::roles_and(roles, workspace_trait::NAME, runs_commands);
     SEATED.with(|seated| *seated.borrow_mut() = id.to_owned());
     PROMPTS.with(|prompts| prompts.set(false));
-    MODELS.set(model::PROGRAM);
-    ANSWERED_BY.with(|named| named.borrow_mut().clear());
+    ALSO_RUNS.set(&[]);
     let notices = roles.get(notifications_trait::NAME).cloned();
     let lists_decide = roles.get(abi::role::ACCESS).is_some();
     let mut chain = MockChain::founded(roles);
@@ -849,7 +836,7 @@ fn holds_account(chain: &MockChain, provider: &str, name: &str, remove: bool) {
             provider: provider.into(),
             name: name.into(),
         };
-        chain.submit(signed(ADA), models(), &op).unwrap();
+        chain.submit(signed(ADA), model::PROGRAM, &op).unwrap();
         return;
     }
     let op = model::Op::Join {
@@ -861,13 +848,13 @@ fn holds_account(chain: &MockChain, provider: &str, name: &str, remove: bool) {
         sealed: b"sealed".to_vec(),
         label: None,
     };
-    chain.submit(signed(ADA), models(), &op).unwrap();
-    let ctx = chain.host(models()).query(chain.env(models()));
+    chain.submit(signed(ADA), model::PROGRAM, &op).unwrap();
+    let ctx = chain.host(model::PROGRAM).query(chain.env(model::PROGRAM));
     let key = (provider.to_string(), name.to_string());
     let generation = model::NUMBER.get(&ctx, &key).unwrap().unwrap();
     let id = model::registered(&key, Some(generation.number));
     let ready = model::Op::Checked(vec![(id, model::State::Ready)]);
-    chain.submit(signed(&NODE), models(), &ready).unwrap();
+    chain.submit(signed(&NODE), model::PROGRAM, &ready).unwrap();
 }
 
 // a model call model named to the test's node, with what harness asked
@@ -887,7 +874,7 @@ fn called(chain: &MockChain) -> Vec<Called> {
             node: node.to_vec(),
             page: store::PageRequest::every(),
         };
-        let model::Reply::Calls(rows) = chain.query(models(), &asked).unwrap() else {
+        let model::Reply::Calls(rows) = chain.query(model::PROGRAM, &asked).unwrap() else {
             panic!("model answers its calls")
         };
         calls.extend(rows.items.into_iter().map(|row| Called {
@@ -955,7 +942,7 @@ fn by_node(chain: &MockChain, said: NodeSaid) -> Result<Vec<u8>, Error> {
         NodeSaid::Limited { id, until } => (id, model::Report::Limited { until, evidence }),
         NodeSaid::Rested { id } => (id, model::Report::Rested { evidence }),
     };
-    let ctx = chain.host(models()).query(chain.env(models()));
+    let ctx = chain.host(model::PROGRAM).query(chain.env(model::PROGRAM));
     let assigned = model::ASSIGNMENTS.get(&ctx, &id)?;
     let attempt = match assigned.and_then(|state| state.active()) {
         Some(assignment) => assignment.attempt,
@@ -964,7 +951,7 @@ fn by_node(chain: &MockChain, said: NodeSaid) -> Result<Vec<u8>, Error> {
     let named = called(chain).into_iter().find(|call| call.id == id);
     let node = named.map_or(NODE.to_vec(), |call| call.node);
     let op = model::Op::Report { attempt, report };
-    chain.submit(Origin::Signed(node), models(), &op)
+    chain.submit(Origin::Signed(node), model::PROGRAM, &op)
 }
 
 fn ended_attempt(call: u64) -> model::Attempt {
@@ -2981,7 +2968,7 @@ fn with_no_ready_account_of_the_model_a_mention_says_so() {
     holds_account(chain, SERVICE, ACCOUNT, true);
     let thread = world.mention("m1", "hello");
     assert!(
-        matches!(&frames(chain, thread)[1], Body::Notice { text } if text.contains("no node holds a ready"))
+        matches!(&frames(chain, thread)[1], Body::Notice { text } if text.contains("has no account of a provider"))
     );
 }
 

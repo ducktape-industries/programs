@@ -12,6 +12,7 @@ path = "tests/main.rs"
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
+harness-provider-trait = { path = "../harness-provider" }
 # the words harness and a model speak, which an adapter puts in its provider's own and back
 model-wire = { path = "../../lib/model-wire" }
 program = { path = "../../sdk/program" }

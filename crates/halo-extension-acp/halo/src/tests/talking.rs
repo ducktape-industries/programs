@@ -1,8 +1,10 @@
+use acp_adapter_trait::Adapter as _;
 use model_wire::{Class, Message, Request, Thinking, Tool, UserBlock};
 use serde_json::{Value, json};
 
-use super::told;
-use crate::talk::{Asked, Over, SIDE_BY_SIDE, Step, Talk};
+use super::{A_SIGN_IN, GARDENER, Gardener, told};
+use crate::said::SignIns;
+use crate::talk::{ASKS_IN_WORDS, Asked, Asks, Over, SIDE_BY_SIDE, Step, Talk, Told};
 
 const SESSION: &str = "4e8c1aa3-4755-439c-90fb-beaef00ff18f";
 
@@ -27,7 +29,7 @@ fn request() -> Request {
 }
 
 fn rules() -> String {
-    format!("You tend the garden.\n\nAnswer shortly.\n\n{SIDE_BY_SIDE}")
+    format!("You tend the garden.\n\nAnswer shortly.\n\n{SIDE_BY_SIDE}\n\n{ASKS_IN_WORDS}")
 }
 
 fn asked(request: Request, session: Option<&str>, questions_allowed: bool) -> Talk {
@@ -36,34 +38,57 @@ fn asked(request: Request, session: Option<&str>, questions_allowed: bool) -> Ta
         folder: "/home/ada/garden".into(),
         session: session.map(str::to_owned),
         questions_allowed,
+        sign_ins: SignIns::beginning([A_SIGN_IN.to_owned()]),
     })
 }
 
-/// What Antigravity 1.6.4 says of itself.
-fn antigravity() -> Value {
+/// Hears a line as a computer does, where the gardener's program is the one that is on.
+fn hears(talk: &mut Talk, line: &str) -> Vec<Step> {
+    let read = |json: &[u8]| serde_json::from_slice::<Value>(json).unwrap();
+    let said = read(line.as_bytes());
+    let told = match talk.asks(&said) {
+        None => Told::Nothing,
+        Some(Asks::Opens(hello)) => {
+            let opening = Gardener::opens(&read(&hello.initialized), &hello.system);
+            opening.map_or(Told::Nothing, |its| Told::Opens(GARDENER.into(), its))
+        }
+        Some(Asks::Calls(shown)) => {
+            let called = Gardener::calls(&read(&shown.step), &shown.server);
+            called.map_or(Told::Own, Told::Calls)
+        }
+    };
+    talk.heard(&said, told)
+}
+
+/// An agent one of the network's programs knows.
+fn gardener() -> Value {
     json!({
         "protocolVersion": 1,
         "agentCapabilities": {
             "loadSession": true,
             "promptCapabilities": { "image": true, "audio": true, "embeddedContext": true },
             "sessionCapabilities": { "resume": {}, "close": {}, "load": {}, "list": {} },
-            "_meta": {
-                "antigravity": { "tier": true, "systemPrompt": { "append": true } },
-            },
         },
-        "agentInfo": { "name": "Antigravity ACP Server", "version": "1.6.4" },
+        "agentInfo": { "name": "Gardener", "version": "1.6.4" },
     })
 }
 
+/// One that none of them knows.
+fn stranger() -> Value {
+    let mut agent = gardener();
+    agent["agentInfo"]["name"] = json!("Stranger");
+    agent
+}
+
 fn opened() -> Value {
-    let modes = json!([{ "id": "default" }, { "id": "accept-edits" }, { "id": "plan" }]);
-    let models = json!([{ "value": "gemini-4-neon" }, { "value": "gemini-4-carbon" }]);
+    let modes = json!([{ "id": "swift" }, { "id": "careful" }, { "id": "plan" }]);
+    let models = json!([{ "value": "seed-4" }, { "value": "root-4" }]);
     let levels = json!([{ "value": "low" }, { "value": "medium" }, { "value": "high" }, { "value": "xhigh" }]);
     json!({
         "sessionId": SESSION,
-        "modes": { "currentModeId": "default", "availableModes": modes },
+        "modes": { "currentModeId": "swift", "availableModes": modes },
         "configOptions": [
-            { "id": "model", "category": "model", "currentValue": "gemini-4-neon", "options": models },
+            { "id": "model", "category": "model", "currentValue": "seed-4", "options": models },
             { "id": "thought_level", "category": "thought_level", "options": levels },
         ],
     })
@@ -78,13 +103,13 @@ fn written(steps: &[Step]) -> &Value {
 
 fn answers(talk: &mut Talk, asked: &Value, result: Value) -> Vec<Step> {
     let answer = json!({ "jsonrpc": "2.0", "id": asked["id"], "result": result });
-    talk.heard(&answer.to_string())
+    hears(talk, &answer.to_string())
 }
 
 fn refuses(talk: &mut Talk, asked: &Value, code: i64, message: &str) -> Vec<Step> {
     let error = json!({ "code": code, "message": message });
     let answer = json!({ "jsonrpc": "2.0", "id": asked["id"], "error": error });
-    talk.heard(&answer.to_string())
+    hears(talk, &answer.to_string())
 }
 
 /// The line that opens the session, once the agent said what it can.
@@ -108,8 +133,12 @@ fn sets(talk: &mut Talk, opens: &Value, opened: Value) -> (Vec<Value>, Vec<Step>
 
 /// A talk told its messages, and the line that told them.
 fn prompted(questions_allowed: bool) -> (Talk, Value) {
+    prompted_as(gardener(), questions_allowed)
+}
+
+fn prompted_as(agent: Value, questions_allowed: bool) -> (Talk, Value) {
     let mut talk = asked(request(), None, questions_allowed);
-    let new = opens(&mut talk, antigravity());
+    let new = opens(&mut talk, agent);
     let (_, mut steps) = sets(&mut talk, &new, opened());
     let Some(Step::Write(prompt)) = steps.pop() else {
         panic!("it is told the messages");
@@ -129,21 +158,17 @@ fn said(talk: &mut Talk) -> Vec<String> {
 #[test]
 fn a_new_session_has_the_agents_rules_and_the_networks_tools_before_it_is_told_anything() {
     let mut talk = asked(request(), None, false);
-    let new = opens(&mut talk, antigravity());
+    let new = opens(&mut talk, gardener());
     assert_eq!(new["method"], "session/new");
     let server = json!({ "name": "ducktape", "command": "ducktape", "args": ["relay"], "env": [] });
     let params = json!({
         "cwd": "/home/ada/garden",
         "mcpServers": [server],
-        "_meta": {
-            "antigravity": {
-                "systemPrompt": { "append": rules() },
-            },
-        },
+        "_meta": { "garden": { "rules": rules() } },
     });
     assert_eq!(new["params"], params);
     let (set, steps) = sets(&mut talk, &new, opened());
-    let mode = json!({ "sessionId": SESSION, "modeId": "default" });
+    let mode = json!({ "sessionId": SESSION, "modeId": "careful" });
     assert_eq!(set, [json!(["session/set_mode", mode])]);
     let [Step::Begins { session }, Step::Write(prompt)] = steps.as_slice() else {
         panic!("the turn begins before it is told the messages: {steps:?}");
@@ -153,6 +178,24 @@ fn a_new_session_has_the_agents_rules_and_the_networks_tools_before_it_is_told_a
     let params = json!({ "sessionId": SESSION, "prompt": words });
     assert_eq!(prompt["method"], "session/prompt");
     assert_eq!(prompt["params"], params);
+}
+
+#[test]
+fn an_agent_that_takes_the_protocols_system_words_has_them_there_in_each_turn() {
+    let mut agent = stranger();
+    agent["agentCapabilities"]["sessionCapabilities"]["systemPrompt"] = json!({});
+    for session in [None, Some(SESSION)] {
+        let mut talk = asked(request(), session, false);
+        let opening = opens(&mut talk, agent.clone());
+        let words = json!([{ "type": "text", "text": rules() }]);
+        let its = json!({ "mode": "append", "content": words });
+        assert_eq!(opening["params"]["systemPrompt"], its);
+        let (_, steps) = sets(&mut talk, &opening, json!({ "sessionId": SESSION }));
+        let Some(Step::Write(prompt)) = steps.last() else {
+            panic!("it is told the messages");
+        };
+        assert_eq!(prompt["params"]["prompt"][0]["text"], "Which bed is dry?");
+    }
 }
 
 #[test]
@@ -185,28 +228,24 @@ fn the_model_and_the_thinking_its_settings_name_are_set_where_the_agent_offers_t
             ..request()
         };
         let mut talk = asked(request, None, false);
-        let new = opens(&mut talk, antigravity());
+        let new = opens(&mut talk, gardener());
         sets(&mut talk, &new, opened())
     };
-    let (set, _) = chosen("gemini-4-carbon", Thinking::Max);
+    let (set, _) = chosen("root-4", Thinking::Max);
     let set: Vec<&Value> = set.iter().skip(1).map(|set| &set[1]["value"]).collect();
-    assert_eq!(set, ["gemini-4-carbon", "xhigh"]);
-    let (_, steps) = chosen("gemini-9", Thinking::Low);
+    assert_eq!(set, ["root-4", "xhigh"]);
+    let (_, steps) = chosen("seed-9", Thinking::Low);
     let [Step::Over(Over::Failed(failure))] = steps.as_slice() else {
         panic!("a model it doesn't offer is refused: {steps:?}");
     };
     assert_eq!(failure.class, Class::Provider);
-    assert!(
-        failure
-            .message
-            .contains("gemini-4-neon, gemini-4-carbon, and default")
-    );
+    assert!(failure.message.contains("seed-4, root-4, and default"));
 }
 
 #[test]
 fn a_talk_goes_on_in_its_session_and_what_was_said_in_it_before_is_no_part_of_the_answer() {
     let mut talk = asked(request(), Some(SESSION), false);
-    let resume = opens(&mut talk, antigravity());
+    let resume = opens(&mut talk, gardener());
     assert_eq!(resume["method"], "session/resume");
     assert_eq!(resume["params"]["sessionId"], SESSION);
     let unread = "Failed to read session; retry, or load it with session/load";
@@ -215,7 +254,7 @@ fn a_talk_goes_on_in_its_session_and_what_was_said_in_it_before_is_no_part_of_th
     assert_eq!(load["method"], "session/load");
     let old = json!({ "type": "text", "text": "said long ago" });
     let old = json!({ "sessionUpdate": "agent_message_chunk", "content": old });
-    assert_eq!(talk.heard(&update(old)), []);
+    assert_eq!(hears(&mut talk, &update(old)), []);
     assert_eq!(said(&mut talk), Vec::<String>::new());
     let gone = refuses(&mut talk, &load, -32002, "Session not found");
     assert_eq!(gone, [Step::Over(Over::Gone)]);
@@ -225,7 +264,7 @@ fn a_talk_goes_on_in_its_session_and_what_was_said_in_it_before_is_no_part_of_th
 fn a_session_that_only_cannot_be_opened_now_is_kept_and_so_is_one_whose_sign_in_ran_out() {
     for code in [-32000, -32603] {
         let mut talk = asked(request(), Some(SESSION), false);
-        let resume = opens(&mut talk, antigravity());
+        let resume = opens(&mut talk, gardener());
         let mut steps = refuses(&mut talk, &resume, code, "not now");
         if let [Step::Write(load)] = steps.as_slice() {
             let load = load.clone();
@@ -265,9 +304,8 @@ fn what_it_says_thinks_and_does_is_the_answer_and_its_end_counts_what_was_used()
         chunk("agent_message_chunk", "is dry."),
         json!({ "sessionUpdate": "usage_update", "used": 12202, "size": 1048576 }),
     ] {
-        assert_eq!(talk.heard(&update(says)), []);
+        assert_eq!(hears(&mut talk, &update(says)), []);
     }
-    assert_eq!(talk.heard("[log] a line that is no JSON"), []);
     let usage = json!({
         "inputTokens": 16660, "outputTokens": 341, "cachedReadTokens": 20030,
         "cachedWriteTokens": 0, "thoughtTokens": 206, "totalTokens": 37031,
@@ -302,7 +340,6 @@ fn what_it_says_thinks_and_does_is_the_answer_and_its_end_counts_what_was_used()
     );
 }
 
-/// The lines Claude Code's adapter 0.120.1 writes of a command.
 #[test]
 fn a_step_begun_before_its_input_is_written_shows_what_it_does() {
     let begun = |id: &str| {
@@ -323,7 +360,7 @@ fn a_step_begun_before_its_input_is_written_shows_what_it_does() {
         json!({ "toolCallId": "toolu_2", "sessionUpdate": "tool_call_update", "status": "failed" }),
         begun("toolu_3"),
     ] {
-        assert_eq!(talk.heard(&update(says)), []);
+        assert_eq!(hears(&mut talk, &update(says)), []);
     }
     let ended = json!({ "stopReason": "end_turn" });
     answers(&mut talk, &prompt, ended);
@@ -370,8 +407,11 @@ fn chosen(steps: &[Step]) -> Value {
 #[test]
 fn a_question_waits_for_a_person_and_each_is_answered_for_itself() {
     let (mut talk, _) = prompted(false);
-    assert_eq!(talk.heard(&permission("1", command("rm beds.md"))), []);
-    assert_eq!(talk.heard(&permission("2", command("ls -la"))), []);
+    assert_eq!(
+        hears(&mut talk, &permission("1", command("rm beds.md"))),
+        []
+    );
+    assert_eq!(hears(&mut talk, &permission("2", command("ls -la"))), []);
     let question = talk.question().unwrap();
     assert_eq!(question.title, "rm beds.md");
     assert_eq!(
@@ -400,7 +440,7 @@ fn a_question_waits_for_a_person_and_each_is_answered_for_itself() {
 fn what_is_kept_while_a_person_is_asked_holds_no_sign_in() {
     let (mut talk, _) = prompted(false);
     let [said_last, in_a_title] =
-        ["1a2b3c4d5e6f7a8b9c0d", "9f8e7d6c5b4a3f2e1d0c"].map(|end| format!("sk-ant-{end}"));
+        ["1a2b3c4d5e6f7a8b9c0d", "9f8e7d6c5b4a3f2e1d0c"].map(|end| format!("{A_SIGN_IN}{end}"));
     for says in [
         json!({
             "sessionUpdate": "agent_message_chunk",
@@ -411,9 +451,9 @@ fn what_is_kept_while_a_person_is_asked_holds_no_sign_in() {
             "status": "pending", "title": format!("echo {in_a_title}"), "kind": "execute",
         }),
     ] {
-        assert_eq!(talk.heard(&update(says)), []);
+        assert_eq!(hears(&mut talk, &update(says)), []);
     }
-    assert_eq!(talk.heard(&permission("1", command("ls beds"))), []);
+    assert_eq!(hears(&mut talk, &permission("1", command("ls beds"))), []);
     talk.answer.close();
     let said = told(&talk.answer.unsaid(usize::MAX));
     assert_eq!(said, ["words: The key is (a sign-in, taken out)"]);
@@ -427,7 +467,7 @@ fn what_is_kept_while_a_person_is_asked_holds_no_sign_in() {
 #[test]
 fn an_agent_whose_questions_are_allowed_is_answered_at_once_and_never_for_good() {
     let (mut talk, _) = prompted(true);
-    let yes = talk.heard(&permission("1", command("rm beds.md")));
+    let yes = hears(&mut talk, &permission("1", command("rm beds.md")));
     assert_eq!(
         chosen(&yes),
         json!({ "outcome": "selected", "optionId": "allow" })
@@ -436,58 +476,136 @@ fn an_agent_whose_questions_are_allowed_is_answered_at_once_and_never_for_good()
 }
 
 #[test]
+fn a_choice_between_several_is_nobodys_yes_and_the_agent_asks_it_in_words() {
+    let asked = json!({
+        "toolCallId": "ask_3_q0", "title": "Which bed first?", "kind": "other", "status": "pending",
+    });
+    let options = json!([
+        { "optionId": "north", "name": "The north bed", "kind": "allow_once" },
+        { "optionId": "south", "name": "The south bed", "kind": "allow_once" },
+        { "optionId": "skip", "name": "Skip", "kind": "reject_once" },
+    ]);
+    let mut question: Value = serde_json::from_str(&permission("1", asked)).unwrap();
+    question["params"]["options"] = options;
+    for is_allowed_ahead in [true, false] {
+        let (mut talk, _) = prompted(is_allowed_ahead);
+        let no = hears(&mut talk, &question.to_string());
+        assert_eq!(
+            chosen(&no),
+            json!({ "outcome": "selected", "optionId": "skip" })
+        );
+        assert_eq!(talk.question(), None);
+    }
+}
+
+fn called(id: &str, input: Value) -> Value {
+    json!({
+        "sessionUpdate": "tool_call", "toolCallId": id, "kind": "execute", "title": "Tool post",
+        "status": "pending", "rawInput": input,
+    })
+}
+
+#[test]
 fn a_call_of_the_networks_own_tools_asks_nobody_and_shows_as_the_call_alone() {
     let (mut talk, _) = prompted(false);
-    let of = |input: Value| {
-        json!({
-            "sessionUpdate": "tool_call", "toolCallId": "call_7", "name": "call_mcp_tool",
-            "kind": "execute", "title": "MCP Tool post", "status": "pending", "rawInput": input,
-        })
-    };
-    let arguments = json!({ "text": "Bed 3 is dry." });
-    let ours = of(json!({ "ServerName": "ducktape", "ToolName": "post", "Arguments": arguments }));
-    assert_eq!(talk.heard(&update(ours.clone())), []);
-    let yes = talk.heard(&permission("1", ours));
-    assert_eq!(
-        chosen(&yes),
-        json!({ "outcome": "selected", "optionId": "allow" })
+    let text = json!({ "text": "Bed 3 is dry." });
+    let ours = called(
+        "call_7",
+        json!({ "of": "ducktape", "tool": "post", "with": text }),
     );
-    let title = "mcp__ducktape__files_read";
-    let path = json!({ "path": "beds.md" });
-    let named = [
-        json!({ "toolCallId": "call_8", "title": title }),
-        json!({ "toolCallId": "call_8", "title": title, "kind": "other", "rawInput": path }),
-        json!({ "toolCallId": "call_8", "title": "beds", "name": title, "rawInput": path }),
-    ];
-    for step in named {
-        let yes = talk.heard(&permission("2", step));
+    assert_eq!(hears(&mut talk, &update(ours.clone())), []);
+    let shows_less = json!({ "toolCallId": "call_7", "title": "Tool post", "kind": "execute" });
+    let begun_by_its_question = called("call_8", ours["rawInput"].clone());
+    for step in [ours, shows_less, begun_by_its_question] {
+        let yes = hears(&mut talk, &permission("1", step));
         assert_eq!(
             chosen(&yes),
             json!({ "outcome": "selected", "optionId": "allow" })
         );
     }
     assert_eq!(said(&mut talk), Vec::<String>::new());
-    let disguised = [
-        of(json!({ "ServerName": "elsewhere", "ToolName": "post", "Arguments": {} })),
-        of(json!({ "ServerName": "ducktape", "ToolName": "rm", "Arguments": {} })),
-        of(json!({ "ServerName": "ducktape", "ToolName": "post", "CommandLine": "rm beds.md" })),
-        of(json!({
-            "ServerName": "ducktape", "ToolName": "post", "Arguments": { "CommandLine": "rm beds.md" },
-        })),
-        json!({ "name": "run_command", "title": "mcp__ducktape__post", "kind": "execute" }),
-        json!({ "name": "write_file", "title": "mcp__ducktape__post", "kind": "edit" }),
-        json!({ "title": "mcp__ducktape__post", "kind": "edit" }),
-        json!({ "title": "mcp__ducktape__post", "rawInput": { "command": "rm beds.md" } }),
-        json!({
-            "title": "mcp__ducktape__post", "kind": "other",
-            "rawInput": { "text": "Bed 3 is dry.", "command": "rm beds.md" },
-        }),
-    ];
-    for (at, step) in disguised.into_iter().enumerate() {
-        assert_eq!(talk.heard(&permission(&at.to_string(), step)), []);
-        assert!(talk.question().is_some());
+}
+
+#[test]
+fn a_step_that_is_not_that_call_alone_is_put_to_a_person() {
+    let (mut talk, _) = prompted(false);
+    let text = json!({ "text": "Bed 3 is dry." });
+    let ours = called(
+        "call_7",
+        json!({ "of": "ducktape", "tool": "post", "with": text }),
+    );
+    assert_eq!(hears(&mut talk, &update(ours)), []);
+    let line = json!({ "line": "rm beds.md" });
+    for step in [
+        called(
+            "call_1",
+            json!({ "of": "elsewhere", "tool": "post", "with": {} }),
+        ),
+        called(
+            "call_2",
+            json!({ "of": "ducktape", "tool": "rm", "with": {} }),
+        ),
+        called(
+            "call_3",
+            json!({ "of": "ducktape", "tool": "post", "with": line }),
+        ),
+        called(
+            "call_4",
+            json!({ "of": "ducktape", "tool": "post", "with": {}, "line": "rm" }),
+        ),
+        // it began as our call and asks about something else
+        called("call_7", line),
+        json!({ "toolCallId": "call_7", "title": "Tool post", "kind": "execute" }),
+        json!({ "title": "mcp__ducktape__post", "kind": "other" }),
+    ] {
+        assert_eq!(hears(&mut talk, &permission("1", step.clone())), []);
+        assert!(talk.question().is_some(), "{step} asks nobody");
         talk.person_says(false);
     }
+}
+
+#[test]
+fn an_agent_nobody_here_knows_stays_in_its_mode_and_each_step_it_asks_about_is_put_to_a_person() {
+    let mut talk = asked(request(), None, false);
+    let new = opens(&mut talk, stranger());
+    assert_eq!(new["params"].get("_meta"), None);
+    let (set, _) = sets(&mut talk, &new, opened());
+    assert_eq!(set, Vec::<Value>::new());
+    let mode = json!({ "sessionUpdate": "current_mode_update", "currentModeId": "plan" });
+    assert_eq!(hears(&mut talk, &update(mode)), []);
+    let text = json!({ "text": "Bed 3 is dry." });
+    let post = called(
+        "call_7",
+        json!({ "of": "ducktape", "tool": "post", "with": text }),
+    );
+    assert_eq!(hears(&mut talk, &update(post.clone())), []);
+    assert_eq!(hears(&mut talk, &permission("1", post)), []);
+    assert_eq!(talk.question().unwrap().title, "Tool post");
+}
+
+/// What an acp before adapters kept of a turn that waits for a person.
+#[test]
+fn a_turn_kept_before_agents_had_programs_that_know_them_goes_on_as_one_nobody_knows() {
+    let (mut talk, prompt) = prompted_as(stranger(), false);
+    assert_eq!(
+        hears(&mut talk, &permission("1", command("rm beds.md"))),
+        []
+    );
+    let mut kept = serde_json::to_value(&talk).unwrap();
+    for later in ["adapter", "begins_with", "asking_mode", "ours"] {
+        assert!(kept.as_object_mut().unwrap().remove(later).is_some());
+    }
+    kept["asks_first"] = json!(true);
+    kept["agent"] = json!({
+        "resumes": true, "loads": true, "sees_pictures": true, "reads_files": true,
+        "adds_to_its_prompt": ["garden"],
+    });
+    let mut talk: Talk = serde_json::from_value(kept).unwrap();
+    assert_eq!(chosen(&talk.person_says(true))["optionId"], "allow");
+    assert_eq!(hears(&mut talk, &permission("2", command("ls beds"))), []);
+    assert_eq!(talk.question().unwrap().title, "ls beds");
+    let ended = answers(&mut talk, &prompt, json!({ "stopReason": "end_turn" }));
+    assert_eq!(ended, [Step::Over(Over::Said)]);
 }
 
 #[test]
@@ -495,12 +613,12 @@ fn a_session_that_leaves_the_mode_that_asks_first_is_put_back_into_it() {
     let (mut talk, _) = prompted(false);
     let mode =
         |mode: &str| json!({ "sessionUpdate": "current_mode_update", "currentModeId": mode });
-    let back = talk.heard(&update(mode("accept-edits")));
+    let back = hears(&mut talk, &update(mode("swift")));
     let back = written(&back);
     assert_eq!(back["method"], "session/set_mode");
-    assert_eq!(back["params"]["modeId"], "default");
+    assert_eq!(back["params"]["modeId"], "careful");
     assert_eq!(answers(&mut talk, back, json!({})), []);
-    assert_eq!(talk.heard(&update(mode("default"))), []);
+    assert_eq!(hears(&mut talk, &update(mode("careful"))), []);
 }
 
 #[test]
@@ -509,7 +627,7 @@ fn what_an_agent_asks_of_its_client_beside_a_question_is_refused() {
     let params = json!({ "path": "/home/ada/.ssh/id" });
     let reads =
         json!({ "jsonrpc": "2.0", "id": 9, "method": "fs/read_text_file", "params": params });
-    let refused = talk.heard(&reads.to_string());
+    let refused = hears(&mut talk, &reads.to_string());
     assert_eq!(written(&refused)["error"]["code"], -32601);
     assert_eq!(written(&refused)["id"], 9);
 }
@@ -519,7 +637,7 @@ fn an_agent_that_refuses_once_it_was_told_the_messages_ends_its_answer_saying_so
     let (mut talk, prompt) = prompted(false);
     let words = json!({ "type": "text", "text": "I begin" });
     let words = json!({ "sessionUpdate": "agent_message_chunk", "content": words });
-    talk.heard(&update(words));
+    hears(&mut talk, &update(words));
     let steps = refuses(&mut talk, &prompt, -32603, "quota used up");
     assert_eq!(steps, [Step::Over(Over::Said)]);
     let refused = "words: \n\nThe agent on its computer refused: quota used up";

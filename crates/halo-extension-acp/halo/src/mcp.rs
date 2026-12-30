@@ -1,10 +1,10 @@
 //! This network's tools as the MCP server an agent starts beside itself: `ducktape relay`, which hands
 //! each line the agent writes to it here and writes back what is answered. What a tool does is not known
 //! here: a call goes out in the answer that is forming, and whoever asked for the turn runs it.
+use acp::SERVER;
 use model_wire::{Shown, Tool, UserBlock};
 use serde_json::{Value, json};
 
-pub(crate) const SERVER: &str = "ducktape";
 const COMMAND: &str = "ducktape";
 const RELAY: &str = "relay";
 /// Those whose tools read as they do here, the newest first.

@@ -3,6 +3,7 @@
 use super::*;
 use abi::BlobId;
 use abi::open::Later;
+use harness_provider_trait as provider;
 use model_adapter_llamacpp::{ModelAdapterLlamacpp as LlamaCpp, PROGRAM as LLAMACPP};
 use model_adapter_trait::Adapter as _;
 
@@ -128,6 +129,28 @@ fn adapter_of(chain: &MockChain, provider: &str) -> AdapterOf {
 }
 
 #[test]
+fn a_turn_that_names_an_adapter_goes_to_nobody_where_another_adapts_its_provider() {
+    let chain = with_a_strangers_adapter();
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let another = Chosen {
+        program: "lin/model-adapter-llamacpp".into(),
+        code: running_code(&chain),
+    };
+    adapters::CHOSEN.put(&ctx, &PROVIDER.to_owned(), &another);
+    let answering = by_trait::answering(&chain, LLAMACPP, None);
+    let provider::Answering::Refused(why) = answering else {
+        panic!("it is refused, not {answering:?}");
+    };
+    assert!(why.contains(&another.program), "{why}");
+    let word = by_trait::word_of(&chain, LLAMACPP);
+    assert_eq!(
+        word.as_deref(),
+        Some(PROVIDER),
+        "its prices are known by it"
+    );
+}
+
+#[test]
 fn an_adapter_of_models_own_publisher_calls_its_provider_as_soon_as_it_runs() {
     let chain = chain();
     let openai = AdapterOf::Runs {
@@ -205,6 +228,10 @@ fn accounts_of_an_adapter_whose_code_changed_wait_for_an_owner_and_go_on_after()
         panic!("nothing calls it");
     };
     assert!(why.contains("Adapt"), "{why}");
+    let answering = by_trait::answering(&chain, PROVIDER, None);
+    let is_held = matches!(answering, provider::Answering::Held(_));
+    assert!(is_held, "its calls wait: {answering:?}");
+    assert_eq!(by_trait::answering(&chain, LLAMACPP, None), answering);
     request_of(&chain, HARNESS, PROVIDER, None, Delivery::Whole, None);
     assert!(pending(&chain, NODE).is_empty());
 

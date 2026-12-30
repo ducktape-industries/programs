@@ -1,9 +1,10 @@
 //! The host calls this placement makes: the approved command started, written to, read and stopped, the
-//! asks its `ducktape` makes heard and answered, blobs read, a query of acp's own at a height to come,
-//! and an op of the node's own landed.
+//! asks its `ducktape` makes heard and answered, blobs read, a query of acp's own now or at a height to
+//! come, another program's code asked here, and an op of the node's own landed.
 use abi::role::halo::{
     ApprovedAsk, ApprovedSaid, ApprovedStart, BLOBS_READ, BlobsRead, LAND, PLACEMENT, PROCESS,
-    Placement, ProcessAsk, QUERY_AT, QueryAt, Started, Stopped,
+    Placement, ProcessAsk, QUERY, QUERY_AT, QUERY_HERE, QueryAsk, QueryAt, QueryHere, Started,
+    Stopped,
 };
 use abi::{Blob, BlobId};
 use acp::{Op, PROGRAM, Query, Reply};
@@ -102,6 +103,19 @@ async fn picture(ctx: &Ctx, blob: &str) -> Result<Vec<u8>, String> {
     let id = BlobId::Sha256(digest.ok_or("it is no blob's id")?);
     let read = blobs(ctx, vec![id]).await;
     read.map_err(|error| format!("this computer could not read it: {}", error.message))
+}
+
+pub(crate) async fn asked(ctx: &Ctx, query: &Query) -> Result<Reply, Error> {
+    let ask = QueryAsk {
+        program: ctx.env().program.clone(),
+        query: abi::encode(query),
+    };
+    let answer = ctx.call_raw(QUERY, abi::encode(&ask)).await?;
+    decoded(PROGRAM, "Reply", &answer)
+}
+
+pub(crate) async fn asked_here(ctx: &Ctx, ask: &QueryHere) -> Result<Vec<u8>, Error> {
+    ctx.call_raw(QUERY_HERE, abi::encode(ask)).await
 }
 
 /// What came of these calls by the block at that height, answered once the network is there.

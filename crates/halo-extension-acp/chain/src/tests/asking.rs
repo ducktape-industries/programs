@@ -93,7 +93,7 @@ fn a_step_is_allowed_at_once_while_its_person_wants_nobody_to_ask_them() {
 #[test]
 fn where_nobody_could_answer_a_question_it_is_answered_no() {
     let world = founded(MockHost::roles());
-    world.tie(OWNER_KEY, NODE, CODER, false).unwrap();
+    approves(&world.chain, NODE, CODER, Some([9; 32]));
     let id = world.begun();
     asks(&world, id).unwrap();
     assert!(matches!(
@@ -103,7 +103,7 @@ fn where_nobody_could_answer_a_question_it_is_answered_no() {
 }
 
 #[test]
-fn a_step_is_allowed_by_who_let_the_agent_run_there_and_only_while_they_manage_it() {
+fn a_step_is_allowed_by_who_approved_the_command_and_only_while_they_manage_the_agent() {
     let world = world();
     let id = world.begun();
     asks(&world, id).unwrap();

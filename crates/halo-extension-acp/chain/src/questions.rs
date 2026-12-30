@@ -1,23 +1,93 @@
-//! What a command asks before a step, as a choice in the approvals role: asked of the person who let the
-//! agent run on their computer, settled in the frame their yes or no applies, and taken back with the
-//! turn. The step is taken on that computer, so nobody else allows it, and they only while they manage
-//! the agent. Where they agreed ahead to whatever the agent asks of them (identity's `AgreeAhead`), it is
-//! answered yes and nobody is asked. Where nobody can allow it, it is answered no.
+//! What a command asks before a step, as a choice in the approvals role: asked of the person who approved
+//! the command, settled in the frame their yes or no applies, and taken back with the turn. The step is
+//! taken on that computer, so nobody else allows it, and they only while they manage the agent. Where they
+//! agreed ahead to whatever the agent asks of them (identity's `AgreeAhead`), it is answered yes and nobody
+//! is asked. Where nobody can allow it, it is answered no. A yes to all of an agent's steps by one command,
+//! said ahead, stands here too, and goes to the computer with each turn.
 use ::program::within::{call_of, filled_by};
 use ::program::{Error, ExecCtx, QueryCtx, not_found, unauthorized, wrong_state};
 use approvals_trait::{Choice, Op as Asked, Settled};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::{AsksAccount as _, CallsAccount as _, agreed_to};
+use store::Map;
 
-use crate::{
-    AccountNumber, FIRST_WORDS, Handed, Op, Question, Stage, TOLD, TURNS, Turn, ties, turns,
-};
+use crate::commands::{self, Place};
+use crate::{AccountNumber, FIRST_WORDS, Handed, Op, Question, Stage, TOLD, TURNS, Turn, turns};
+
+/// Who allowed an agent's steps ahead, and the command as they had approved it then. Another file or
+/// folder under the same name is another command, which they said nothing of.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct Allowed {
+    pub by: AccountNumber,
+    pub file: String,
+    pub folder: String,
+}
+
+impl Allowed {
+    pub(crate) fn of(place: &Place) -> Allowed {
+        let command = &place.command;
+        Allowed {
+            by: command.by,
+            file: command.command.file.clone(),
+            folder: command.command.folder.clone(),
+        }
+    }
+}
+
+/// By agent, computer and command.
+pub(crate) const ALLOWED: Map<(AccountNumber, Vec<u8>, String), Allowed> = Map::new("questions/");
+
+pub(crate) fn are_allowed(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    place: &Place,
+) -> Result<bool, Error> {
+    let of_this = (agent, place.node.clone(), place.command.name.clone());
+    Ok(ALLOWED.get(ctx, &of_this)? == Some(Allowed::of(place)))
+}
+
+pub(crate) fn allow(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    node: Vec<u8>,
+    command: String,
+    allowed: bool,
+) -> Result<(), Error> {
+    let by = commands::its_manager(ctx, agent, "says what becomes of its questions")?;
+    if !allowed {
+        ALLOWED.remove(ctx, &(agent, node, command));
+        return Ok(());
+    }
+    let computer = abi::hex(&node);
+    let Some(approved) = commands::approved(ctx, &node, &command)? else {
+        let own = &ctx.env().program;
+        return Err(wrong_state(format!(
+            "nobody approved a command named {command:?} for {own} on computer {computer}: whoever owns it does, with halo's ApproveCommand"
+        )));
+    };
+    if approved.by != by {
+        let ask = ctx.ask_account_to_sign(approved.by, "this op")?;
+        return Err(unauthorized(format!(
+            "account {} approved {command:?} on computer {computer}, and nobody else allows steps by it. {ask}",
+            approved.by
+        )));
+    }
+    identity_contract::in_person_or_agreed(ctx)?;
+    let place = Place {
+        node,
+        command: approved,
+    };
+    let allowed = Allowed::of(&place);
+    ALLOWED.put(ctx, &(agent, place.node, command), &allowed);
+    Ok(())
+}
 
 fn key(id: u64) -> String {
     format!("turn-{id}")
 }
 
 fn may_allow(ctx: &QueryCtx, handed: &Handed) -> Result<bool, Error> {
-    Ok(ties::manager(ctx, handed.agent)? == Some(handed.by))
+    commands::is_whose(ctx, handed.agent, handed.by)
 }
 
 fn is_agreed(ctx: &QueryCtx, handed: &Handed) -> Result<bool, Error> {

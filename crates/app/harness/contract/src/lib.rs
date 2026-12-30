@@ -2086,6 +2086,9 @@ pub enum Query {
     #[ask(Reply::UsagePaces(PageRows<Open<UsagePace>>))]
     #[tool_query(description = "Where the time of the AI models' answers went, by the model and the computer that received them (after a space, the key it is a member of the network with in hex: its node's, or its halo's where it runs no node), a page at a time: how many answers, and how long they took together until each began, be it with a thought or a tool call opened before a word of it (first_us), and from there to their end (written_us, for output tokens), both the provider's work and the way to it, and beyond that on the network's own side (ours_us): waiting for an account, to that computer and back into a block. spread says how many were how large, each a list of [bucket, count] with the buckets of usage_totals (n is of at most 2^(n/8) microseconds): the answers by the time until each began (first) and by the time on the network's own side (ours), and the output tokens, not the answers, by the time one took in its answer (token). Only answers whose computer can tell are in it. Each only grows, so what came between two times is the difference of two reads, which metrics keeps: its figures model-answer-begins, model-token-time and model-own-time are these, and with @95 after them what 95 of 100 stayed under. A model slow on every computer is its provider's doing, one slow on a single computer that computer's. Anyone may.", example = examples::usage_paces)]
     UsagePaces { page: PageRequest },
+    #[ask(Reply::AccountsOf(Option<String>))]
+    #[tool_query(description = "The provider whose accounts in model answer the agents whose settings name this one, by the word that model's Accounts and Standstill and this program's prices and usage have it by: anthropic, whether settings name it by that word or by the program that adapts it. null where the program named does the turns itself, or hands them to one that does, and no account is asked: a coding agent on a computer of its person's. Anyone may.", example = examples::accounts_of)]
+    AccountsOf { provider: String },
 }
 
 /// What one read of a search asks one program: every text by links_found, the one at this place
@@ -2199,6 +2202,7 @@ pub enum Reply {
     UsageTotals(PageRows<Open<UsageTotal>>),
     PostFates(Vec<Open<PostFate>>),
     UsagePaces(PageRows<Open<UsagePace>>),
+    AccountsOf(Option<String>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2525,6 +2529,7 @@ fn query_variants_only_append() {
             "Searched",
             "PostFates",
             "UsagePaces",
+            "AccountsOf",
         ]
     );
 }

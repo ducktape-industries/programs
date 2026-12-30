@@ -189,10 +189,7 @@ pub(crate) fn opening(
         posts.for_each(|post| post.schema = post_within_a_whole_turn().to_string());
     }
     let tools = kept_tools::planned(ctx, thread, offers)?;
-    let cache_key = match whole {
-        Some(_) => whole_turns::talk(ctx, thread)?,
-        None => thread.id.to_string(),
-    };
+    let cache_key = whole_turns::name(ctx, thread, whole)?;
     let parts = held(ctx, thread.id, &asks, &system.sent, &tools.sent, &cache_key)?;
     Ok(Opens::With(Opening {
         parts: parts.clone(),

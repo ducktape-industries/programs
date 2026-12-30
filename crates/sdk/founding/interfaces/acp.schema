@@ -19,6 +19,80 @@
       }
     ],
     [
+      "Adapter",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "code",
+                "Option<BlobId>"
+              ],
+              [
+                "product",
+                "Option<String>"
+              ],
+              [
+                "name",
+                "Option<String>"
+              ],
+              [
+                "maker",
+                "Option<String>"
+              ],
+              [
+                "terms",
+                "Option<String>"
+              ],
+              [
+                "tried",
+                "Option<Tried>"
+              ],
+              [
+                "files",
+                "Vec<String>"
+              ],
+              [
+                "sign_ins",
+                "Vec<String>"
+              ],
+              [
+                "off",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Allowed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "file",
+                "String"
+              ],
+              [
+                "folder",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "AskedFor",
       {
         "struct": {
@@ -110,6 +184,116 @@
               [
                 "assigned",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Choice",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "On",
+              "Choice__On"
+            ],
+            [
+              1,
+              "Off",
+              "Choice__Off"
+            ],
+            [
+              2,
+              "AsPublished",
+              "Choice__AsPublished"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Choice__AsPublished",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Choice__Off",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Choice__On",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "code",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Chosen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "on",
+                "Option<BlobId>"
+              ],
+              [
+                "sign_ins",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Command",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "file",
+                "String"
+              ],
+              [
+                "words",
+                "Vec<String>"
+              ],
+              [
+                "parts",
+                "Option<String>"
+              ],
+              [
+                "sha256",
+                "Option<[u8; 32]>"
+              ],
+              [
+                "folder",
+                "String"
+              ],
+              [
+                "connect",
+                "Vec<u16>"
               ]
             ]
           }
@@ -303,6 +487,46 @@
       }
     ],
     [
+      "MoveReached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Cursor",
+              "MoveReached__Cursor"
+            ],
+            [
+              1,
+              "End",
+              "MoveReached__End"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "MoveReached__Cursor",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MoveReached__End",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Name",
       {
         "enum": {
@@ -352,16 +576,6 @@
         "enum": {
           "tag_width": 1,
           "variants": [
-            [
-              0,
-              "Tie",
-              "Op__Tie"
-            ],
-            [
-              1,
-              "Untie",
-              "Op__Untie"
-            ],
             [
               2,
               "Answer",
@@ -418,11 +632,77 @@
               "Op__Hear"
             ],
             [
+              13,
+              "Adapt",
+              "Op__Adapt"
+            ],
+            [
+              14,
+              "AllowQuestions",
+              "Op__AllowQuestions"
+            ],
+            [
+              15,
+              "Take",
+              "Op__Take"
+            ],
+            [
+              16,
+              "CarryOn",
+              "Op__CarryOn"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Adapt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "adapter",
+                "String"
+              ],
+              [
+                "choice",
+                "Choice"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AllowQuestions",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "command",
+                "String"
+              ],
+              [
+                "allowed",
+                "bool"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -484,6 +764,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__CarryOn",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -607,26 +895,14 @@
       }
     ],
     [
-      "Op__Tie",
+      "Op__Take",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "agent",
+                "id",
                 "u64"
-              ],
-              [
-                "node",
-                "Vec<u8>"
-              ],
-              [
-                "command",
-                "String"
-              ],
-              [
-                "questions_allowed",
-                "bool"
               ]
             ]
           }
@@ -653,17 +929,28 @@
       }
     ],
     [
-      "Op__Untie",
+      "Open<Adapter>",
       {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "agent",
-                "u64"
-              ]
-            ]
-          }
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<SetUp>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -682,6 +969,26 @@
               1,
               "Some",
               "(u64, End)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<BlobId>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "BlobId"
             ]
           ]
         }
@@ -708,7 +1015,7 @@
       }
     ],
     [
-      "Option<Tie>",
+      "Option<Tried>",
       {
         "enum": {
           "tag_width": 1,
@@ -721,7 +1028,7 @@
             [
               1,
               "Some",
-              "Tie"
+              "Tried"
             ]
           ]
         }
@@ -768,6 +1075,26 @@
       }
     ],
     [
+      "Option<[u8; 32]>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "[u8; 32]"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<u64>",
       {
         "enum": {
@@ -807,7 +1134,7 @@
       }
     ],
     [
-      "PageResponse<Tied>",
+      "PageResponse<Open<Adapter>>",
       {
         "struct": {
           "fields": {
@@ -818,7 +1145,7 @@
               ],
               [
                 "items",
-                "Vec<Tied>"
+                "Vec<Open<Adapter>>"
               ],
               [
                 "next",
@@ -836,21 +1163,41 @@
           "tag_width": 1,
           "variants": [
             [
-              0,
-              "Tied",
-              "Query__Tied"
-            ],
-            [
-              1,
-              "Ties",
-              "Query__Ties"
-            ],
-            [
               2,
               "Returned",
               "Query__Returned"
+            ],
+            [
+              3,
+              "Adapters",
+              "Query__Adapters"
+            ],
+            [
+              4,
+              "SetUp",
+              "Query__SetUp"
+            ],
+            [
+              5,
+              "Takes",
+              "Query__Takes"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Adapters",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -874,14 +1221,18 @@
       }
     ],
     [
-      "Query__Tied",
+      "Query__SetUp",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "agent",
-                "u64"
+                "adapter",
+                "String"
+              ],
+              [
+                "folder",
+                "String"
               ]
             ]
           }
@@ -889,14 +1240,18 @@
       }
     ],
     [
-      "Query__Ties",
+      "Query__Takes",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "page",
-                "PageRequest"
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "ids",
+                "Vec<u64>"
               ]
             ]
           }
@@ -979,21 +1334,38 @@
           "tag_width": 1,
           "variants": [
             [
-              0,
-              "Tied",
-              "Reply__Tied"
-            ],
-            [
-              1,
-              "Ties",
-              "Reply__Ties"
-            ],
-            [
               2,
               "Returned",
               "Reply__Returned"
+            ],
+            [
+              3,
+              "Adapters",
+              "Reply__Adapters"
+            ],
+            [
+              4,
+              "SetUp",
+              "Reply__SetUp"
+            ],
+            [
+              5,
+              "Takes",
+              "Reply__Takes"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Adapters",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Adapter>>"
+            ]
+          }
         }
       }
     ],
@@ -1010,24 +1382,24 @@
       }
     ],
     [
-      "Reply__Tied",
+      "Reply__SetUp",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Option<Tie>"
+              "Open<SetUp>"
             ]
           }
         }
       }
     ],
     [
-      "Reply__Ties",
+      "Reply__Takes",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "PageResponse<Tied>"
+              "Vec<u64>"
             ]
           }
         }
@@ -1081,6 +1453,52 @@
               [
                 "expiry",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Session",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "session",
+                "String"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "command",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SetUp",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "install",
+                "String"
+              ],
+              [
+                "sign_in",
+                "String"
+              ],
+              [
+                "command",
+                "Command"
               ]
             ]
           }
@@ -1196,6 +1614,10 @@
               [
                 "reads_for",
                 "u64"
+              ],
+              [
+                "walks",
+                "Walks<ducktape-industries/acp>"
               ]
             ]
           }
@@ -1268,12 +1690,16 @@
           "fields": {
             "named_fields": [
               [
-                "ties/",
-                "Tie"
+                "adapter/",
+                "Chosen"
               ],
               [
-                "talks/",
-                "Remembered"
+                "questions/",
+                "Allowed"
+              ],
+              [
+                "sessions/",
+                "Session"
               ],
               [
                 "turns/",
@@ -1302,6 +1728,14 @@
               [
                 "asked-for/",
                 "AskedFor"
+              ],
+              [
+                "ties/",
+                "Tie"
+              ],
+              [
+                "talks/",
+                "Remembered"
               ],
               [
                 "queue/request/",
@@ -1346,6 +1780,26 @@
               [
                 "queue/call/",
                 "HeldCall"
+              ],
+              [
+                "moves/",
+                "MoveReached"
+              ],
+              [
+                "moves_booked",
+                "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_cleared/",
+                "Vec<u8>"
+              ],
+              [
+                "moves_considered",
+                "u64"
               ]
             ]
           }
@@ -1403,33 +1857,14 @@
       }
     ],
     [
-      "Tied",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "agent",
-                "u64"
-              ],
-              [
-                "tie",
-                "Tie"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "TraitsByName",
       {
         "enum": {
           "tag_width": 8,
           "variants": [
             [
-              5688787166654052381,
-              "model",
+              4808163178600425399,
+              "harness-provider",
               "()"
             ],
             [
@@ -1438,6 +1873,25 @@
               "()"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Tried",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "version",
+                "String"
+              ],
+              [
+                "systems",
+                "Vec<String>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1487,6 +1941,19 @@
       }
     ],
     [
+      "Vec<Open<Adapter>>",
+      {
+        "sequence": {
+          "elements": "Open<Adapter>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Option<Vec<BlobId>>>",
       {
         "sequence": {
@@ -1513,10 +1980,23 @@
       }
     ],
     [
-      "Vec<Tied>",
+      "Vec<u16>",
       {
         "sequence": {
-          "elements": "Tied",
+          "elements": "u16",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -1566,6 +2046,25 @@
       }
     ],
     [
+      "Walks<ducktape-industries/acp>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "talks and open turns by command",
+                "()"
+              ],
+              [
+                "a yes to every step by command",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "[u8; 20]",
       {
         "sequence": {
@@ -1595,6 +2094,12 @@
       "bool",
       {
         "primitive": 1
+      }
+    ],
+    [
+      "u16",
+      {
+        "primitive": 2
       }
     ],
     [

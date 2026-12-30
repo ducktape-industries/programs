@@ -3,7 +3,7 @@
 //! ask for a streamed reply, acknowledge its calls, and keep asking while tools run independently.
 use ::program::{BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, Range, not_found, wrong_state};
 use abi::role::halo::http;
-use model_trait::Answering;
+use harness_provider_trait::Answering;
 use pending_trait::Delivery;
 use std::collections::BTreeSet;
 use std::future::{Future, poll_fn};
@@ -36,9 +36,12 @@ use crate::{
 
 struct Asked {
     wire: Wire,
+    provider: String,
+    /// The provider's word.
     service: String,
     account: Option<String>,
     thread: u64,
+    talk: String,
     config: BlobId,
 }
 
@@ -357,15 +360,14 @@ fn unpause(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn answerable(ctx: &QueryCtx, provider: &str) -> Result<(), Error> {
-    let why = match model_program::answering(ctx, provider, None)? {
-        Answering::Now(_) | Answering::Later => return Ok(()),
-        Answering::Held(why) => why,
-        Answering::Never => "none is registered".to_owned(),
-    };
-    Err(not_found(format!(
-        "no {provider} account can answer now: {why}"
-    )))
+pub(crate) fn answerable(ctx: &QueryCtx, provider: &str, asker: Option<u64>) -> Result<(), Error> {
+    match model_program::answering(ctx, provider, None, asker, None)? {
+        Answering::Now(_) | Answering::Later => Ok(()),
+        Answering::Held(why) | Answering::Refused(why) => {
+            Err(not_found(model_program::nobody_now(provider, &why)))
+        }
+        Answering::Never => Err(not_found(model_program::unknown(provider))),
+    }
 }
 
 async fn call_model(
@@ -382,8 +384,9 @@ async fn call_model(
         head: head.clone(),
         body: parts.clone(),
     };
-    let request = model_trait::Request {
-        provider: asked.service.clone(),
+    let request = harness_provider_trait::Request {
+        provider: asked.provider.clone(),
+        talk: Some(asked.talk.clone()),
         needs: None,
         head,
         body: parts,
@@ -412,7 +415,7 @@ async fn call_model(
 async fn asked_of_its_program(
     ctx: &Ctx,
     id: u64,
-    request: model_trait::Request,
+    request: harness_provider_trait::Request,
 ) -> Result<Vec<u8>, Error> {
     let program = model_program::of(ctx, &request.provider)?;
     model_program::asks(ctx, id, &program);
@@ -1376,6 +1379,7 @@ fn plan(
             ..
         } => {
             let reach = Reach {
+                word: model_program::word(ctx, &provider)?,
                 provider,
                 name: config.model.clone(),
                 window,
@@ -1395,28 +1399,34 @@ fn plan(
     let pick = match routes::pick(ctx, thread, &model)? {
         Picked::Chosen(pick) => pick,
         Picked::Held(pick, why) => {
-            crate::failures::held(ctx, thread, &pick.service, &why)?;
+            crate::failures::held(ctx, thread, &model.provider, &why)?;
             pick
         }
-        Picked::Unserved(provider) => {
-            let text = format!("no node holds a ready {provider} account: the model was not asked");
+        Picked::Refused(why) => {
+            let text = model_program::nobody_now(&model.provider, &why);
+            give_up(ctx, thread, text)?;
+            return Ok(None);
+        }
+        Picked::Unserved(why) => {
+            let text = format!("{why}: the model was not asked");
             return Ok(Some(Step::Again(Failure::lost(text))));
         }
     };
+    let whole = whole_turns::plan(ctx, thread, &model.provider)?;
     let asked = Asked {
         wire: Wire::Harness,
+        provider: model.provider.clone(),
         service: pick.service,
         account: pick.account,
         thread: thread.id,
+        talk: whole_turns::name(ctx, thread, whole)?,
         config: copies::head(ctx)?.id(),
     };
-    let whole = whole_turns::plan(ctx, thread, &model.provider)?;
     let fits_what_it_is_told = whole.is_some() || model.window != Window::Unasked;
-    let learnt = fits_what_it_is_told.then(|| model.provider.clone());
-    let Some(provider) = learnt else {
+    if !fits_what_it_is_told {
         thread.asking = Asking::Learning;
         return Ok(Some(Step::Learn { asked, model }));
-    };
+    }
     let window = model.window.tokens();
     crate::refusals::leave_out(ctx, thread)?;
     reseal(ctx, thread, &asked)?;
@@ -1448,7 +1458,7 @@ fn plan(
         asked,
         thinking: config.thinking,
         lane: Lane {
-            provider,
+            provider: model.word,
             model: model.name.clone(),
         },
         model: model.name.clone(),

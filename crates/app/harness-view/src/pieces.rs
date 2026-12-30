@@ -8,7 +8,7 @@ use view::prelude::*;
 use working_view::asks::icon_of;
 
 use crate::places::Opening;
-use crate::read::{RoomNames, Rooms, name_rooms, room_of};
+use crate::read::{RoomNames, Rooms, accounts_of, name_rooms, room_of};
 use crate::tokens::{Span, Sum, Unit, at_one_price};
 use crate::work::About;
 
@@ -134,8 +134,8 @@ async fn spent(host: &Host, asked: &Asked) -> Result<Vec<(u64, Spent)>, Error> {
     Ok(each)
 }
 
-/// The provider and model each of these conversations keeps. The newest come first, so no page past
-/// the oldest of them is asked.
+/// The provider and model each of these conversations keeps, the provider by the word its prices go by.
+/// The newest come first, so no page past the oldest of them is asked.
 async fn models(
     host: &Host,
     agent: u64,
@@ -143,6 +143,7 @@ async fn models(
 ) -> Result<BTreeMap<u64, (String, String)>, Error> {
     let mut left: BTreeSet<u64> = of.collect();
     let (mut models, mut after) = (BTreeMap::new(), None);
+    let mut words: BTreeMap<String, String> = BTreeMap::new();
     while !left.is_empty() {
         let asked = harness_contract::ask::ConversationModels {
             agent,
@@ -153,9 +154,20 @@ async fn models(
         };
         let read = host.query(asked).await?;
         for row in read.items {
-            if let Some(kept) = row.kept.filter(|_| left.remove(&row.thread)) {
-                models.insert(row.thread, (kept.provider, kept.model));
-            }
+            let Some(kept) = row.kept.filter(|_| left.remove(&row.thread)) else {
+                continue;
+            };
+            let provider = kept.provider;
+            let word = match words.get(&provider) {
+                Some(word) => word.clone(),
+                None => {
+                    let word = accounts_of(host, provider.clone()).await?;
+                    let word = word.unwrap_or_else(|| provider.clone());
+                    words.insert(provider, word.clone());
+                    word
+                }
+            };
+            models.insert(row.thread, (word, kept.model));
         }
         match read.next {
             None => break,

@@ -2,26 +2,32 @@
 //! what lands on the chain is written down.
 use std::collections::{BTreeMap, VecDeque};
 
+use abi::open::Open;
 use abi::role::halo::http::Response;
 use abi::role::halo::{
-    Approved, ApprovedAsk, ApprovedSaid, ApprovedStart, BLOBS_READ, BlobsRead, Event, LAND,
-    PLACEMENT, PROCESS, Placement, ProcessAsk, QUERY_AT, QueryAt, Row, Rows, Started, Stopped,
+    Approved, ApprovedAsk, ApprovedSaid, ApprovedStart, BLOBS_READ, BlobsRead, Event, FOLLOW,
+    FollowAsk, LAND, PLACEMENT, PROCESS, Placement, ProcessAsk, QUERY, QUERY_AT, QUERY_HERE,
+    QueryAsk, QueryAt, QueryHere, Row, Rows, Started, Stopped,
 };
 use abi::{Blob, BlobId};
 use acp::{
-    Handed, Op, PROGRAM, Query, Remembered, Reply, STOPPING, Stage, TALKS, TOLD, TURNS, Turn,
+    Adapter, Handed, Op, PROGRAM, PageResponse, Query, Reply, SESSIONS, STOPPING, Session, Stage,
+    TOLD, TURNS, Turn, Wanted,
 };
 use halo_contract::tables::APPROVED;
-use halo_queue::{Call, Come};
+use halo_queue::{Call, Come, Queued};
+use identity_contract::tables::{ACCOUNTS, ANSWERS};
 use model_wire::{Class, Failure, Message, Request, Shown, Tool, UserBlock};
 use pending_trait::Delivery;
 use program::awaiting::Answer;
-use program::{Awaiting, Called, Ctx, Env, Error, MockHost, Program, QueryCtx};
+use program::{
+    Awaiting, Called, Ctx, Env, Error, MockChain, MockHost, Program, QueryCtx, code, invalid,
+};
 use serde_json::{Value, json};
 use store::Map;
 
-use super::told;
-use crate::{AcpHalo, TOLD_OR_TAKEN_BACK, run};
+use super::{A_SIGN_IN, GARDENER, Gardener, told};
+use crate::{APPROVED_HERE, AcpHalo, TOLD_OR_TAKEN_BACK, WAITING, WHO_WAITS, run};
 
 const NODE: [u8; 32] = [7; 32];
 const TURN: u64 = 9;
@@ -30,10 +36,15 @@ const TALK: &str = "room/garden";
 const REQUEST: BlobId = BlobId::Sha256([1; 32]);
 const RESULT: BlobId = BlobId::Sha256([2; 32]);
 const A_BLOCK: u64 = 1_000;
+const THEIR_CODE: BlobId = BlobId::Sha256([4; 32]);
+const CODER: &str = "coder";
+/// An adapter that breaks at every question.
+const BROKEN: &str = "harbor/acp-adapter-shed";
 
 /// What the command does at a line written to it, or at an answer to what it asked.
 enum Does {
     Says(Value),
+    Logs(&'static str),
     Asks(&'static str, Value),
     Ends(i32),
 }
@@ -46,9 +57,20 @@ struct Desk {
     asks: VecDeque<(String, Vec<u8>)>,
     ended: Option<Option<i32>>,
     landed: Vec<Op>,
+    has_started: bool,
     landed_before_it_stopped: Option<usize>,
     /// The block a call's result is on the chain from.
     returns_at: Option<u64>,
+    /// What the agent's settings name as the provider.
+    named: &'static str,
+    adapters: Vec<Adapter>,
+    /// The waiting turns acp says this computer is to send `Take` for, and those it was asked about.
+    takes: Vec<u64>,
+    asked_of: Vec<u64>,
+    /// What the computer asked to hear of besides.
+    followed: Vec<FollowAsk>,
+    /// Whether its computer came before it could be asked for another program's code.
+    is_older: bool,
     blobs: BTreeMap<BlobId, Vec<u8>>,
 }
 
@@ -90,8 +112,15 @@ impl Desk {
             asks: VecDeque::new(),
             ended: None,
             landed: Vec::new(),
+            has_started: false,
             landed_before_it_stopped: None,
             returns_at: None,
+            named: PROGRAM,
+            adapters: vec![adapter(GARDENER, CODER)],
+            takes: Vec::new(),
+            asked_of: Vec::new(),
+            followed: Vec::new(),
+            is_older: false,
             blobs: BTreeMap::from([
                 (REQUEST, json(json!(request()))),
                 (RESULT, json(json!(result()))),
@@ -103,6 +132,7 @@ impl Desk {
         for does in (self.script)(line) {
             match does {
                 Does::Says(line) => self.output.extend(format!("{line}\n").bytes()),
+                Does::Logs(line) => self.output.extend(format!("{line}\n").bytes()),
                 Does::Asks(token, line) => {
                     let body = json!({ "line": line.to_string() }).to_string();
                     self.asks.push_back((token.to_owned(), body.into_bytes()));
@@ -121,6 +151,7 @@ impl Desk {
         Some(match ask {
             ProcessAsk::StartApproved { name, command: _ } => {
                 assert_eq!(name, TURN.to_string());
+                self.has_started = true;
                 abi::encode(&ApprovedStart::Started(command))
             }
             ProcessAsk::Held { .. } => abi::encode(&self.ended.is_none().then_some(command)),
@@ -173,6 +204,10 @@ impl Desk {
                 self.landed.push(abi::decode(&op).unwrap());
                 Vec::new()
             }
+            FOLLOW => {
+                self.followed.push(abi::decode(&call.payload).unwrap());
+                Vec::new()
+            }
             PLACEMENT => abi::encode(&Placement {
                 id: 1,
                 node: NODE.to_vec(),
@@ -192,6 +227,41 @@ impl Desk {
                 };
                 abi::encode(&ids.iter().map(blob).collect::<Vec<_>>())
             }
+            QUERY => {
+                let QueryAsk { query, .. } = abi::decode(&call.payload).unwrap();
+                abi::encode(&match abi::decode(&query).unwrap() {
+                    Query::Adapters { .. } => Reply::Adapters(PageResponse {
+                        height: env.height,
+                        items: self.adapters.iter().map(Open::of).collect(),
+                        next: None,
+                    }),
+                    Query::Takes { node, ids } => {
+                        assert_eq!(node, NODE);
+                        self.asked_of.extend(&ids);
+                        let takes = ids.into_iter().filter(|id| self.takes.contains(id));
+                        Reply::Takes(takes.collect())
+                    }
+                    other => panic!("a computer asks acp for no {other:?}"),
+                })
+            }
+            QUERY_HERE if self.is_older => {
+                let why = "a placed program's host serves no query.here";
+                return Some(Err(Error::new(code::UNSUPPORTED, why)));
+            }
+            QUERY_HERE => {
+                let QueryHere {
+                    program,
+                    code,
+                    query,
+                } = abi::decode(&call.payload).unwrap();
+                assert_eq!(code, THEIR_CODE);
+                if program == BROKEN {
+                    return Some(Err(invalid("it trapped")));
+                }
+                let mut chain = MockChain::default();
+                chain.seat::<Gardener>(GARDENER);
+                return Some(chain.query_bytes(&program, &query));
+            }
             QUERY_AT => {
                 let QueryAt { height, query, .. } = abi::decode(&call.payload).unwrap();
                 let Query::Returned { calls, .. } = abi::decode(&query).unwrap() else {
@@ -209,9 +279,16 @@ impl Desk {
 
     fn plays(&mut self, session: Option<&str>) {
         let host = MockHost::placed();
-        rows(&host, session, self.events().len() as u64, None);
+        rows(
+            &host,
+            self.call(),
+            session,
+            self.events().len() as u64,
+            None,
+        );
+        let named = self.named.to_owned();
         let (ran, _) =
-            host.run_placed_as_answers_come::<Runs>(&(), |call, env| self.answers(call, env));
+            host.run_placed_as_answers_come::<Runs>(&named, |call, env| self.answers(call, env));
         ran.unwrap();
     }
 
@@ -224,9 +301,24 @@ impl Desk {
     /// The computer hears of a row of acp's own, with the turn at that stage.
     fn hears_of(&mut self, row: Vec<u8>, stage: Option<Stage>) {
         let host = MockHost::placed();
-        rows(&host, None, self.events().len() as u64, stage);
+        rows(&host, self.call(), None, self.events().len() as u64, stage);
+        self.follows(&host, TOLD_OR_TAKEN_BACK, row);
+    }
+
+    /// The computer hears of a row it follows, with these turns waiting for one.
+    fn hears_with(&mut self, waiting: &[u64], follow: u32, row: Vec<u8>) {
+        let host = MockHost::placed();
+        reads(
+            &host,
+            PROGRAM,
+            waiting.iter().map(|id| waits(*id)).collect(),
+        );
+        self.follows(&host, follow, row);
+    }
+
+    fn follows(&mut self, host: &MockHost, follow: u32, row: Vec<u8>) {
         let event = Event::Changed {
-            id: TOLD_OR_TAKEN_BACK,
+            id: follow,
             since: 10,
             height: 11,
             writes: vec![(row, Some(Vec::new()))],
@@ -236,6 +328,10 @@ impl Desk {
         ran.unwrap();
     }
 
+    fn call(&self) -> Call {
+        call(self.named)
+    }
+
     fn end(&self) -> (Response, Option<String>) {
         let Some(Op::End {
             answer, forgets, ..
@@ -243,7 +339,10 @@ impl Desk {
         else {
             panic!("the turn ends: {:?}", self.landed);
         };
-        assert_eq!(self.landed_before_it_stopped, Some(self.landed.len() - 1));
+        match self.landed_before_it_stopped {
+            Some(before) => assert_eq!(before, self.landed.len() - 1),
+            None => assert!(!self.has_started, "its command runs on"),
+        }
         (abi::decode(answer).unwrap(), forgets.clone())
     }
 
@@ -281,13 +380,29 @@ impl Desk {
     }
 }
 
-fn call() -> Call {
+/// An adapter that is on, and knows the agent a file of this name starts.
+fn adapter(program: &str, file: &str) -> Adapter {
+    Adapter {
+        program: program.to_owned(),
+        code: Some(THEIR_CODE),
+        product: None,
+        name: None,
+        maker: None,
+        terms: None,
+        tried: None,
+        files: vec![file.to_owned()],
+        sign_ins: vec![A_SIGN_IN.into()],
+        off: None,
+    }
+}
+
+fn call(named: &str) -> Call {
     let handed = Handed {
         agent: AGENT,
-        command: "coder".into(),
+        provider: named.to_owned(),
+        command: CODER.into(),
         by: 4,
         questions_allowed: false,
-        since: 3,
         body: vec![REQUEST],
     };
     Call {
@@ -300,12 +415,12 @@ fn call() -> Call {
     }
 }
 
-/// The turn as it is handed to the computer.
+/// The turn as it is handed to the computer, of an agent whose settings name this provider.
 struct Runs;
 
 impl Program for Runs {
     const NAME: &'static str = PROGRAM;
-    type Op = ();
+    type Op = String;
     type Query = ();
     type Reply = ();
 
@@ -315,8 +430,8 @@ impl Program for Runs {
 }
 
 impl Awaiting for Runs {
-    async fn execute(ctx: Ctx, (): ()) -> Result<(), Error> {
-        run::handed(&ctx, &NODE, &call()).await;
+    async fn execute(ctx: Ctx, named: String) -> Result<(), Error> {
+        run::handed(&ctx, &NODE, &call(&named)).await;
         Ok(())
     }
 }
@@ -337,7 +452,7 @@ impl Program for Restarts {
 
 impl Awaiting for Restarts {
     async fn execute(ctx: Ctx, (): ()) -> Result<(), Error> {
-        crate::turn(&ctx, &NODE, call(), Come::Left).await;
+        crate::turn(&ctx, &NODE, call(PROGRAM), Come::Left).await;
         Ok(())
     }
 }
@@ -346,8 +461,34 @@ impl Awaiting for Restarts {
 const STREAMS: Map<u64, (u64, u64, Option<u8>)> = Map::new("queue/stream/");
 /// The calls it holds, each with the ticket its caller waits on.
 const CALLS: Map<u64, (Call, u64)> = Map::new("queue/call/");
+/// Those that wait for a computer, each with that ticket, the longest it may take and when it expires.
+const QUEUED: Map<u64, (Queued, u64, u64, Option<u64>)> = Map::new("queue/queued/");
 
-fn rows(host: &MockHost, session: Option<&str>, on_the_chain: u64, stage: Option<Stage>) {
+fn waits(id: u64) -> (Vec<u8>, Vec<u8>) {
+    let wanted = Wanted {
+        agent: AGENT,
+        provider: PROGRAM.into(),
+        talk: TALK.into(),
+        body: vec![REQUEST],
+    };
+    let queued = Queued {
+        id,
+        requester: "harness".into(),
+        ask: abi::encode(&wanted),
+        delivery: Delivery::Whole,
+        made: 1,
+    };
+    let row = (queued, 1_u64, 1_u64, None::<u64>);
+    (QUEUED.key(&id), abi::encode(&row))
+}
+
+fn rows(
+    host: &MockHost,
+    call: Call,
+    session: Option<&str>,
+    on_the_chain: u64,
+    stage: Option<Stage>,
+) {
     let approved = Approved {
         file: "/home/ada/.local/bin/coder".into(),
         words: vec!["acp".into()],
@@ -357,22 +498,23 @@ fn rows(host: &MockHost, session: Option<&str>, on_the_chain: u64, stage: Option
         connect: vec![53, 443],
         by: 4,
     };
-    let command = (NODE.to_vec(), PROGRAM.to_owned(), "coder".to_owned());
-    let remembered = session.map(|session| Remembered {
+    let command = (NODE.to_vec(), PROGRAM.to_owned(), CODER.to_owned());
+    let session = session.map(|session| Session {
         session: session.into(),
-        since: 3,
+        node: NODE.to_vec(),
+        command: CODER.into(),
     });
-    let talk = TALKS.key(&(AGENT, TALK.to_owned()));
-    let talks = remembered.map(|remembered| (talk, abi::encode(&remembered)));
+    let talk = SESSIONS.key(&(AGENT, TALK.to_owned()));
+    let sessions = session.map(|session| (talk, abi::encode(&session)));
     let stream = abi::encode(&(on_the_chain, 0_u64, None::<u8>));
     let stream = (STREAMS.key(&TURN), stream);
     let of_halo = vec![(APPROVED.key(&command), abi::encode(&approved))];
-    let held = (CALLS.key(&TURN), abi::encode(&(call(), 1_u64)));
+    let held = (CALLS.key(&TURN), abi::encode(&(call, 1_u64)));
     let turn = stage.map(|stage| {
         let agent = AGENT;
         (TURNS.key(&TURN), abi::encode(&Turn { agent, stage }))
     });
-    let of_acp = talks.into_iter().chain(turn).chain([stream, held]);
+    let of_acp = sessions.into_iter().chain(turn).chain([stream, held]);
     let of_acp = of_acp.collect();
     for (program, rows) in [("halo", of_halo), (PROGRAM, of_acp)] {
         reads(host, program, rows);
@@ -407,14 +549,21 @@ fn words(text: &str) -> Does {
 }
 
 /// An agent that opens a session, and what it does from the messages on.
-fn gardener(mut works: impl FnMut(&Value) -> Vec<Does> + 'static) -> Desk {
+fn gardener(works: impl FnMut(&Value) -> Vec<Does> + 'static) -> Desk {
+    named("Gardener", works)
+}
+
+fn named(name: &'static str, mut works: impl FnMut(&Value) -> Vec<Does> + 'static) -> Desk {
     Desk::with(move |line| match line["method"].as_str() {
         Some("initialize") => {
             let can = json!({ "sessionCapabilities": { "resume": {} }, "loadSession": true });
-            vec![answer(
-                line,
-                json!({ "protocolVersion": 1, "agentCapabilities": can }),
-            )]
+            let agent = json!({
+                "protocolVersion": 1, "agentCapabilities": can, "agentInfo": { "name": name },
+            });
+            vec![
+                Does::Logs("[log] a line that is no JSON"),
+                answer(line, agent),
+            ]
         }
         Some("session/new" | "session/resume") => {
             vec![answer(line, json!({ "sessionId": "s-1" }))]
@@ -491,6 +640,128 @@ fn a_call_of_a_tool_waits_for_its_result_and_the_command_works_on_with_it() {
     );
     let lets_go = |op: &Op| matches!(op, Op::UnderWay { .. });
     assert!(!desk.landed.iter().any(lets_go));
+}
+
+fn asks_about_a_post() -> Does {
+    let input = json!({ "of": "ducktape", "tool": "post", "with": {} });
+    let options = json!([{ "optionId": "allow", "kind": "allow_once" }]);
+    let step = json!({ "toolCallId": "c-1", "title": "Tool post", "rawInput": input });
+    let params = json!({ "sessionId": "s-1", "toolCall": step, "options": options });
+    let method = "session/request_permission";
+    Does::Says(json!({ "jsonrpc": "2.0", "id": "1", "method": method, "params": params }))
+}
+
+fn asks_about_a_post_and_ends() -> impl FnMut(&Value) -> Vec<Does> {
+    let mut prompt = Value::Null;
+    move |line| {
+        if line["method"] == "session/prompt" {
+            prompt = line.clone();
+            let key = format!("My key is {A_SIGN_IN}1a2b3c4d5e6f7a8b9c0d now");
+            return vec![words(&key), asks_about_a_post()];
+        }
+        assert_eq!(line["result"]["outcome"]["optionId"], "allow");
+        vec![over(&prompt)]
+    }
+}
+
+#[test]
+fn the_program_that_knows_the_commands_file_is_asked_of_its_agent_and_no_other() {
+    let mut desk = gardener(asks_about_a_post_and_ends());
+    desk.adapters = vec![adapter(BROKEN, "shed"), adapter(GARDENER, CODER)];
+    desk.plays(None);
+    let said = "words: My key is (a sign-in, taken out) now";
+    assert_eq!(desk.said(), ["begins", said, "over: EndTurn"]);
+}
+
+#[test]
+fn an_agent_no_program_knows_has_each_question_put_to_a_person() {
+    let mut desk = named("Stranger", asks_about_a_post_and_ends());
+    desk.plays(None);
+    let Some(Op::Asks { question, .. }) = desk.landed.last() else {
+        panic!("it asks a person: {:?}", desk.landed);
+    };
+    assert_eq!(question.title, "Tool post");
+}
+
+/// Why a turn that could not run never began.
+fn why_not(named: &'static str, adapters: Vec<Adapter>) -> String {
+    let mut desk = self::named("Stranger", |line| vec![over(line)]);
+    desk.named = named;
+    desk.adapters = adapters;
+    desk.plays(None);
+    let failure = desk.failure();
+    assert_eq!(failure.class, Class::Provider);
+    assert_eq!(desk.landed.len(), 1);
+    failure.message
+}
+
+#[test]
+fn a_turn_does_not_begin_where_the_program_that_knows_its_agent_breaks() {
+    let why = why_not(PROGRAM, vec![adapter(BROKEN, CODER)]);
+    assert!(why.starts_with(BROKEN), "{why}");
+    assert!(why.contains("it trapped"), "{why}");
+}
+
+#[test]
+fn an_agent_whose_settings_name_its_product_runs_as_nothing_else() {
+    let another = why_not(GARDENER, vec![adapter(GARDENER, CODER)]);
+    assert!(another.contains("is not the agent"), "{another}");
+    let file = why_not(GARDENER, vec![adapter(GARDENER, "gardener")]);
+    assert!(file.contains("starts another agent"), "{file}");
+    let off = Adapter {
+        code: None,
+        off: Some("an owner turned it off".into()),
+        ..adapter(GARDENER, CODER)
+    };
+    assert_eq!(why_not(GARDENER, vec![off]), "an owner turned it off");
+    let gone = why_not(GARDENER, Vec::new());
+    assert!(gone.contains("no adapter on this network"), "{gone}");
+}
+
+#[test]
+fn a_computer_takes_the_waiting_turns_a_command_approved_on_it_fits() {
+    let mut desk = gardener(|_| Vec::new());
+    desk.takes = vec![4, 6];
+    let command = (NODE.to_vec(), PROGRAM.to_owned(), CODER.to_owned());
+    desk.hears_with(&[4, 5, 6], APPROVED_HERE, APPROVED.key(&command));
+    assert_eq!(desk.asked_of, [4, 5, 6]);
+    assert_eq!(desk.landed, [Op::Take { id: 4 }, Op::Take { id: 6 }]);
+}
+
+#[test]
+fn a_computer_looks_at_a_turn_that_begins_to_wait_and_at_no_other() {
+    let mut desk = gardener(|_| Vec::new());
+    desk.takes = vec![4, 6];
+    desk.hears_with(&[4, 5, 6], WAITING, QUEUED.key(&6_u64));
+    assert_eq!(desk.asked_of, [6]);
+    assert_eq!(desk.landed, [Op::Take { id: 6 }]);
+}
+
+#[test]
+fn a_computer_looks_again_once_identity_says_something_else_of_an_agent_a_turn_waits_for() {
+    let mut desk = gardener(|_| Vec::new());
+    desk.hears_with(&[4, 5], WAITING, QUEUED.key(&5_u64));
+    let of_the_agent = FollowAsk {
+        id: WHO_WAITS,
+        program: identity_contract::PROGRAM.into(),
+        prefixes: vec![ACCOUNTS.key(&AGENT), ANSWERS.key(&AGENT)],
+    };
+    assert_eq!(desk.followed, [of_the_agent]);
+    desk.asked_of.clear();
+    desk.takes = vec![4, 5];
+    desk.hears_with(&[4, 5], WHO_WAITS, ANSWERS.key(&AGENT));
+    assert_eq!(desk.asked_of, [4, 5]);
+    assert_eq!(desk.landed, [Op::Take { id: 4 }, Op::Take { id: 5 }]);
+}
+
+#[test]
+fn a_computer_that_runs_no_adapter_yet_is_said_to_need_a_newer_ducktape() {
+    let mut desk = gardener(|line| vec![over(line)]);
+    desk.is_older = true;
+    desk.plays(None);
+    let said = desk.failure().message;
+    assert!(said.contains("a newer ducktape there"), "{said}");
+    assert!(!said.contains("Adapt"), "{said}");
 }
 
 #[test]
@@ -628,7 +899,7 @@ fn a_turn_the_program_was_started_again_in_stops_its_command_and_may_be_asked_on
     };
     desk.landed.push(Op::Began { id: TURN, talk });
     let host = MockHost::placed();
-    rows(&host, Some("s-1"), 1, Some(Stage::Begun));
+    rows(&host, call(PROGRAM), Some("s-1"), 1, Some(Stage::Begun));
     let answers = |call: &Called, env: &mut Env| desk.answers(call, env);
     let (ran, _) = host.run_placed_as_answers_come::<Restarts>(&(), answers);
     ran.unwrap();

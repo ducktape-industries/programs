@@ -1,6 +1,7 @@
 //! Google's adapter: how a network's Gemini accounts are called, `generateContent` under
 //! `https://generativelanguage.googleapis.com/v1beta`, and where a person has a key of one. It is asked
-//! by the `model-adapter` trait (`crates/traits/model-adapter`) alone.
+//! by the `model-adapter` trait (`crates/traits/model-adapter`), and says by the `harness-provider`
+//! trait that model takes the turns of agents whose settings name it.
 mod about;
 mod program;
 pub mod wire;

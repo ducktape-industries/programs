@@ -12,6 +12,7 @@ mod whole;
 
 pub use abi::role::halo::http::Method;
 pub use about::{About, Entry, Keyed, Plan, Seals, Way};
+pub use harness_provider_trait;
 pub use model_wire::naming::{self, Naming};
 pub use model_wire::{Block, Event, Failure, Model, Offered, Request, SummaryEvent};
 

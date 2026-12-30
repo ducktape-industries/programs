@@ -1,22 +1,21 @@
 //! A turn from its request to its end.
+use harness_provider_trait::HarnessProvider;
+
 use super::*;
 
 #[test]
 fn a_turn_goes_to_its_agents_computer_begins_once_and_ends_with_its_last_word() {
     let world = world();
     let id = world.asks_for_a_turn();
-    let ten = PageRequest::first(10);
-    let calls = halo_queue::pending_calls(&world.reads(), &NODE, &ten).unwrap();
-    let handed: Handed = abi::decode(&calls.items[0].ask).unwrap();
     let expected = Handed {
         agent: world.agent,
+        provider: PROGRAM.into(),
         command: CODER.into(),
         by: world.owner,
         questions_allowed: false,
-        since: handed.since,
         body: vec![BlobId::Sha256([1; 32])],
     };
-    assert_eq!(handed, expected);
+    assert_eq!(world.handed(NODE), [expected]);
     let talk = Talk {
         name: TALK.into(),
         session: "s-1".into(),
@@ -69,7 +68,7 @@ fn a_lost_session_is_forgotten_with_the_turn_that_found_it_gone() {
     let world = world();
     let id = world.begun();
     world.ends(id, None).unwrap();
-    assert!(world.knows(TALK));
+    assert!(world.knows(PROGRAM, TALK));
     let id = world.asks_for_a_turn();
     let end = Op::End {
         id,
@@ -79,7 +78,7 @@ fn a_lost_session_is_forgotten_with_the_turn_that_found_it_gone() {
         forgets: Some(TALK.into()),
     };
     world.says(NODE, &end).unwrap();
-    assert!(!world.knows(TALK));
+    assert!(!world.knows(PROGRAM, TALK));
 }
 
 #[test]
@@ -87,16 +86,16 @@ fn a_talk_whose_first_turn_was_taken_back_before_its_agent_spoke_is_not_known() 
     let world = world();
     world.begun();
     world.withdraws();
-    assert!(!world.knows(TALK));
+    assert!(!world.knows(PROGRAM, TALK));
     let id = world.begun();
     world
         .says(NODE, &Op::Events(vec![event(id, 1, "It is dry.")]))
         .unwrap();
     world.withdraws();
-    assert!(world.knows(TALK));
+    assert!(world.knows(PROGRAM, TALK));
     world.begun();
     world.withdraws();
-    assert!(world.knows(TALK), "its agent spoke in it before");
+    assert!(world.knows(PROGRAM, TALK), "its agent spoke in it before");
 }
 
 #[test]
@@ -160,8 +159,11 @@ fn a_computer_that_runs_acp_no_more_leaves_no_turn_open() {
     assert_eq!(world.refused().code, pending_trait::NODE_LOST);
     assert_eq!(STOPPING.all(&world.reads()).unwrap(), []);
     assert_ne!(id, open);
-    world.requests(Method::Post, model_wire::TURN, delivered());
-    assert!(world.refused().message.contains("runs there alone"));
+    let next = world.asks_by(PROGRAM);
+    assert!(
+        world.waits_for_a_computer(next),
+        "no computer has a command"
+    );
 }
 
 #[test]
@@ -191,10 +193,15 @@ fn a_request_waits_until_its_turn_has_begun() {
     let world = world();
     let waits = || {
         let ctx = world.reads();
-        <Acp as model_trait::Model>::waits(&ctx, HARNESS.into(), delivered()).unwrap()
+        let asked = vec![delivered()];
+        let waiting = <Acp as HarnessProvider>::waiting(&ctx, HARNESS.into(), asked);
+        !waiting.unwrap().is_empty()
     };
     assert!(!waits());
-    let id = world.asks_for_a_turn();
+    let id = world.asks_by(PROGRAM);
+    assert!(waits(), "no computer has it yet");
+    world.takes(NODE, id).unwrap();
+    world.a_block_later();
     assert!(waits());
     world.begins(id).unwrap();
     assert!(!waits());

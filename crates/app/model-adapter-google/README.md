@@ -13,9 +13,10 @@ A new Gemini model needs nothing here as long as it is asked as the others are. 
 # Inside model-adapter-google
 
 Google's adapter: Gemini's `generateContent`, streamed as `:streamGenerateContent?alt=sse` under
-`https://generativelanguage.googleapis.com/v1beta`, by an API key in `x-goog-api-key`. A Google plan has no
-way here: Google lets only its own programs use one. It answers the `model-adapter` trait
-(`crates/traits/model-adapter`) and nothing else: `src/about.rs` says what a person knows of the provider,
+`https://generativelanguage.googleapis.com/v1beta`, by an API key in `x-goog-api-key`. A Google plan
+has no way here: Google lets only its own programs use one. It answers the `model-adapter` trait
+(`crates/traits/model-adapter`), and by the `harness-provider` trait that model takes the turns of
+agents whose settings name it: `src/about.rs` says what a person knows of the provider,
 `src/program.rs` which call each question is, and `src/wire.rs` holds the words.
 
 It speaks Gemini's `generateContent` for an API key from Google AI Studio. The

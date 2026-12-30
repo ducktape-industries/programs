@@ -4,8 +4,8 @@
 use ::program::{Error, QueryCtx, invalid, not_found};
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSerialize};
+use harness_provider_trait::Answering;
 use identity_contract::AccountNumber;
-use model_trait::Answering;
 use store::{PageRequest, PageResponse, PageRows};
 
 use crate::agents::{card, every_harnessed, harnessed_agent, unprompted};
@@ -148,11 +148,13 @@ fn drawn(
 ) -> Result<AgentCard, Error> {
     let open = sessions::open(ctx, number)?;
     let serving = match &setup.configured {
-        Configured::Provided { provider, .. } => Some(match answering(ctx, provider, None)? {
-            Answering::Now(accounts) => accounts,
-            Answering::Later => 1,
-            Answering::Held(_) | Answering::Never => 0,
-        }),
+        Configured::Provided { provider, .. } => {
+            Some(match answering(ctx, provider, None, Some(number), None)? {
+                Answering::Now(accounts) => accounts,
+                Answering::Later => 1,
+                Answering::Held(_) | Answering::Refused(_) | Answering::Never => 0,
+            })
+        }
         _ => None,
     };
     Ok(AgentCard {

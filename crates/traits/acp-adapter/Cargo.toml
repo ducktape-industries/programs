@@ -1,0 +1,21 @@
+[package]
+name = "acp-adapter-trait"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# What one coding agent does its own way where the Agent Client Protocol leaves it open, and how a person
+# gets it running, behind a program of its own: whoever runs such agents names none of them.
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+harness-provider-trait = { path = "../harness-provider" }
+program = { path = "../../sdk/program" }
+serde_json = { workspace = true }
+
+[build-dependencies]
+records = { path = "../../sdk/records" }
+
+[dev-dependencies]
+pack = { path = "../../sdk/pack" }
+tempfile = { workspace = true }

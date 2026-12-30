@@ -11,7 +11,7 @@ use crate::turns::append;
 use crate::{Asking, Body, FinalError, ThreadRow};
 
 enum Next {
-    HeldByModel,
+    HeldByItsProvider,
     KeepsAsking,
     Stopped,
 }
@@ -70,11 +70,9 @@ pub(crate) fn held(
     if FINAL_ERRORS.has(ctx, &(thread.agent, thread.id)) {
         return Ok(());
     }
-    let text = format!(
-        "no {provider} account can answer now ({why}): model holds the call, and answers it once one can"
-    );
+    let text = format!("{provider} answers nobody now, so the message waits there: {why}");
     append(ctx, thread, Body::Notice { text: text.clone() })?;
-    recorded(ctx, thread, text, Next::HeldByModel)
+    recorded(ctx, thread, text, Next::HeldByItsProvider)
 }
 
 pub(crate) fn retrying(
@@ -148,7 +146,7 @@ fn put(
     };
     FINAL_ERRORS.put(ctx, &key, &error);
     let then = match next {
-        Next::HeldByModel => "the turn goes on by itself then".to_owned(),
+        Next::HeldByItsProvider => "the turn goes on by itself once it answers again".to_owned(),
         Next::KeepsAsking => format!(
             "harness keeps asking by itself, and Retry {{ thread: {} }} asks at once",
             thread.id

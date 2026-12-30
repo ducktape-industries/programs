@@ -68,7 +68,7 @@ fn a_list_asked_again_writes_only_the_models_that_changed() {
         });
         host.borrow_mut().touched.clear();
         let ctx = host.exec(chain.env(PROGRAM));
-        crate::models::kept(&ctx, PROVIDER, offered.collect()).unwrap();
+        crate::models::kept(&ctx, PROVIDER.into(), offered.collect()).unwrap();
         host.borrow().touched.keys().cloned().collect()
     };
     let key = |id: &str| crate::state::PROVIDER_MODELS.key(&(PROVIDER.to_owned(), id.to_owned()));

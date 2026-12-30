@@ -8,8 +8,8 @@ use ::program::{
 };
 use abi::role::halo::http::{self, Response};
 use files_trait::{EntryInfo, Node, Op as Files, Query, Reply, Snapshot};
+use harness_provider_trait::{Answering, Capability};
 use identity_contract::AccountNumber;
-use model_trait::{Answering, Capability};
 use model_wire::picture::FORMAT_BYTES;
 use model_wire::{Block, Class, Failure, ImageMask, Message, ServerTool, Stop, Target, UserBlock};
 use pending_trait::Delivery;
@@ -168,8 +168,9 @@ fn asked(
 ) -> Result<Run, Error> {
     let service = choose_provider(ctx, seat, args.provider.as_deref())?;
     let delivery = crate::let_go::drawing(seat.thread, seat.call);
-    let request = model_trait::Request {
+    let request = harness_provider_trait::Request {
         provider: service.clone(),
+        talk: None,
         needs: Some(Capability::Image),
         head: http::Head {
             method: http::Method::Get,
@@ -198,7 +199,7 @@ fn choose_provider(ctx: &ExecCtx, seat: &Seat, asked: Option<&str>) -> Result<St
         return Ok(provider.to_owned());
     }
     let kept = crate::state::MODEL_KEPT.get(ctx, &seat.thread)?;
-    if let Some(kept) = kept.filter(|kept| draws_now(ctx, &kept.provider)) {
+    if let Some(kept) = kept.filter(|kept| draws_now(ctx, seat, &kept.provider)) {
         return Ok(kept.provider);
     }
     let choice = crate::model_program::choice(ctx, Capability::Image, seat.agent)?;
@@ -208,8 +209,9 @@ fn choose_provider(ctx: &ExecCtx, seat: &Seat, asked: Option<&str>) -> Result<St
 }
 
 // one that can't be asked draws nothing
-fn draws_now(ctx: &ExecCtx, provider: &str) -> bool {
-    let answering = crate::model_program::answering(ctx, provider, Some(Capability::Image));
+fn draws_now(ctx: &ExecCtx, seat: &Seat, provider: &str) -> bool {
+    let needs = Some(Capability::Image);
+    let answering = crate::model_program::answering(ctx, provider, needs, Some(seat.agent), None);
     matches!(answering, Ok(Answering::Now(_)))
 }
 
@@ -361,8 +363,9 @@ fn drawing(
     let turn = serde_json::to_vec(&turn).expect("a turn is JSON");
     let line = [line.as_slice(), b"turn"].concat();
     let part = ctx.blob_put_on(HashKind::Sha256, crate::PART, turn, line)?;
-    let request = model_trait::Request {
+    let request = harness_provider_trait::Request {
         provider: service.clone(),
+        talk: None,
         needs: Some(Capability::Image),
         head: crate::wire::turn_head(),
         body: vec![part],

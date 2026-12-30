@@ -9,6 +9,7 @@ license.workspace = true
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
+halo-contract = { path = "../../system/halo/contract" }
 pending-trait = { path = "../../traits/pending" }
 # `#[derive(Described)]`: each op and query told to agents with an example
 program = { path = "../../sdk/program" }

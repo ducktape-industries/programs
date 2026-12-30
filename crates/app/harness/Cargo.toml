@@ -10,7 +10,7 @@ notifications-trait = { path = "../../traits/notifications" }
 harness-contract = { path = "contract" }
 egress-trait = { path = "../../traits/egress" }
 figures-trait = { path = "../../traits/figures" }
-model-trait = { path = "../../traits/model" }
+harness-provider-trait = { path = "../../traits/harness-provider" }
 pending-trait = { path = "../../traits/pending" }
 asker-trait = { path = "../../traits/asker" }
 runner-trait = { path = "../../traits/runner" }
@@ -84,6 +84,8 @@ workspace = { package = "halo-extension-workspace-contract", path = "../../halo-
 model = { path = "../../halo-extension-model/chain" }
 # the program that does an agent's turns whole, and what the turn it hands a computer is read by
 acp = { path = "../../halo-extension-acp/chain" }
+# one that knows a coding agent, whom an agent's settings name in its place
+acp-adapter-claude-code = { path = "../acp-adapter-claude-code" }
 halo-queue = { path = "../../lib/halo-queue" }
 # the programs that call each provider for model, which it asks what an account may be of
 model-adapter-anthropic = { path = "../model-adapter-anthropic" }

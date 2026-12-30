@@ -13316,8 +13316,28 @@
               141,
               "UsagePaces",
               "Query__UsagePaces"
+            ],
+            [
+              142,
+              "AccountsOf",
+              "Query__AccountsOf"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__AccountsOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -16227,8 +16247,25 @@
               121,
               "UsagePaces",
               "Reply__UsagePaces"
+            ],
+            [
+              122,
+              "AccountsOf",
+              "Reply__AccountsOf"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__AccountsOf",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<String>"
+            ]
+          }
         }
       }
     ],

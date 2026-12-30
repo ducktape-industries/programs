@@ -6,7 +6,6 @@ use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use abi::open::Open;
-use harness_contract::config::names_a_program;
 use harness_contract::{
     AgentNow, AgentSetup, Asking, BlobId, Body, Configured, FinalError, Frame, ListedSetup,
     Partial, Place, ProviderModel, SessionRow, SessionStatus, SessionsOf, Spoken, Tally, ThreadRow,
@@ -51,11 +50,9 @@ pub(crate) struct Seated {
 }
 
 impl Seated {
-    /// The provider whose accounts in model answer it. Where a program of that name answers, no
-    /// account does.
     pub fn asks(&self) -> Option<&str> {
         match &self.setup.configured {
-            Configured::Provided { provider, .. } if !names_a_program(provider) => Some(provider),
+            Configured::Provided { provider, .. } => Some(provider),
             _ => None,
         }
     }
@@ -327,8 +324,23 @@ fn none_without_model<T: Default>(read: Result<T, Error>) -> Result<T, Error> {
     }
 }
 
-/// How many of `provider`'s accounts model holds ready on a node it is placed on.
-pub(crate) async fn served(host: Host, provider: String) -> Result<usize, Error> {
+/// The word of the provider whose accounts in model answer agents whose settings name `provider`. None
+/// where a program does their turns itself.
+pub(crate) async fn accounts_of(host: &Host, provider: String) -> Result<Option<String>, Error> {
+    host.query(harness_contract::ask::AccountsOf { provider })
+        .await
+}
+
+/// How many accounts model holds ready, on a node it is placed on, for agents whose settings name
+/// `provider`. None where no account answers them.
+pub(crate) async fn served(host: Host, provider: String) -> Result<Option<usize>, Error> {
+    match accounts_of(&host, provider).await? {
+        Some(word) => ready(&host, word).await.map(Some),
+        None => Ok(None),
+    }
+}
+
+async fn ready(host: &Host, provider: String) -> Result<usize, Error> {
     let asked = model_contract::ask::Ready { provider };
     Ok(none_without_model(host.query(asked).await)? as usize)
 }
@@ -789,7 +801,7 @@ pub(crate) async fn providers(host: Host) -> Result<Vec<Provided>, Error> {
         }
     }
     for provided in &mut providers {
-        provided.serving = served(host.clone(), provided.provider.clone()).await?;
+        provided.serving = ready(&host, provided.provider.clone()).await?;
     }
     providers.sort_by(|a, b| a.provider.cmp(&b.provider));
     Ok(providers)

@@ -12,11 +12,12 @@ A new model needs nothing here as long as it is asked as the others are. Where o
 
 # Inside model-adapter-openai
 
-OpenAI's adapter: the Responses API, `/responses` under the account's base, which is the Codex surface a
-ChatGPT plan opens (`https://chatgpt.com/backend-api/codex`) or the public API a key opens
+OpenAI's adapter: the Responses API, `/responses` under the account's base, which is the Codex surface
+a ChatGPT plan opens (`https://chatgpt.com/backend-api/codex`) or the public API a key opens
 (`https://api.openai.com/v1`). One body serves both, under the Codex surface's rules: the system prompt
-rides as the developer's message, no `max_output_tokens`, `store: false`. It answers the `model-adapter`
-trait (`crates/traits/model-adapter`) and nothing else: `src/about.rs` says what a person knows of the
+rides as the developer's message, no `max_output_tokens`, `store: false`. It answers the
+`model-adapter` trait (`crates/traits/model-adapter`), and by the `harness-provider` trait that model
+takes the turns of agents whose settings name it: `src/about.rs` says what a person knows of the
 provider, `src/program.rs` which call each question is, and `src/wire.rs` holds the words.
 
 Every request names the Codex release whose wire it speaks, `wire::CLIENT_VERSION`: the model list as

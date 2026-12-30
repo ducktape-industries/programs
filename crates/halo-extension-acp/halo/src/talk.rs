@@ -1,10 +1,12 @@
 //! One turn in the Agent Client Protocol, with no call to the computer in it: an agent's lines go in, and
 //! what is to be done next comes out. A turn walks one road (`Phase`): the agent says what it can, the
 //! session is opened again or anew, set as the settings ask, and told the messages, and then says until it
-//! is over. Nothing here knows an agent's product by name; what differs between them they say themselves.
+//! is over. Nothing here knows an agent's product: what one does its own way its adapter says, which is
+//! asked before a line is heard (`Talk::asks`).
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use acp::{ITS_OWN_CHOICE, Question};
+use acp::{ITS_OWN_CHOICE, Question, SERVER};
+use acp_adapter_trait::{Called, Hello, Opening, Step as Shown};
 use model_wire::{
     Class, Failure, Filled, Message, Request, Stop, Thinking, Tool, Usage, UserBlock,
 };
@@ -12,16 +14,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::mcp;
-use crate::said::{Answer, shown};
+use crate::said::{Answer, SignIns};
 
 const PROTOCOL: u64 = 1;
 const NOT_SIGNED_IN: i64 = -32000;
 const NOT_FOUND: i64 = -32002;
 const UNKNOWN_METHOD: i64 = -32601;
-/// The mode in which an agent asks before each step that changes something.
-const ASKS_FIRST: &str = "default";
 /// Each talk is a session of its own, and all of an agent's work in the one folder it writes.
 pub(crate) const SIDE_BY_SIDE: &str = "Other talks of yours may be at work in this same folder right now. Read a file again right before you change it.";
+/// What a product would show as a form reaches nobody here, and an answer in words does.
+pub(crate) const ASKS_IN_WORDS: &str = "Nobody sees a form, a menu or a terminal of yours. To ask a person something, write the question with its options as your answer and end your turn there: their reply comes as the next message.";
 const LONGEST_TITLE: usize = 300;
 const LONGEST_INPUT: usize = 3000;
 const LONGEST_REFUSAL: usize = 500;
@@ -63,8 +65,30 @@ struct Agent {
     loads: bool,
     sees_pictures: bool,
     reads_files: bool,
-    /// The names of its own it takes words for its system prompt under.
-    adds_to_its_prompt: Vec<String>,
+    /// It takes words for its system prompt where the protocol has them.
+    #[serde(default)]
+    takes_system_words: bool,
+}
+
+/// What an adapter is asked before a line is heard.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Asks {
+    /// Whether it knows the agent, and how its session begins.
+    Opens(Hello),
+    /// Whether a step is a call of this network's tools.
+    Calls(Shown),
+}
+
+/// What came of it. A line nobody was asked about is heard with `Nothing`.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) enum Told {
+    #[default]
+    Nothing,
+    /// The program that knows the agent.
+    Opens(String, Opening),
+    Calls(Called),
+    /// A step of the agent's own.
+    Own,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -82,6 +106,7 @@ pub(crate) struct Asked {
     pub(crate) folder: String,
     pub(crate) session: Option<String>,
     pub(crate) questions_allowed: bool,
+    pub(crate) sign_ins: SignIns,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -102,8 +127,19 @@ pub(crate) struct Talk {
     phase: Phase,
     /// What the session is still to be set to, by the method that sets it.
     sets: VecDeque<(String, Value)>,
-    /// The session has the mode that asks first, so it stays in it.
-    asks_first: bool,
+    /// The program that knows this agent. None: it runs as one nobody here knows.
+    #[serde(default)]
+    pub(crate) adapter: Option<String>,
+    /// How the session begins, by its adapter.
+    #[serde(default)]
+    begins_with: Option<Value>,
+    /// The mode in which the agent asks before a step, by its adapter, and once the session is open only
+    /// where it offers that mode.
+    #[serde(default)]
+    asking_mode: Option<String>,
+    /// The steps that are calls of this network's tools. What the agent asks about one may show less.
+    #[serde(default)]
+    ours: BTreeSet<String>,
     /// The number of the last ask of ours, and of the one the turn goes on from.
     asked: u64,
     awaited: u64,
@@ -114,12 +150,12 @@ fn failed(class: Class, why: impl Into<String>) -> Vec<Step> {
     vec![Step::Over(Over::Failed(Failure::new(class, why)))]
 }
 
-fn said_no(error: &Value) -> String {
+fn said_no(error: &Value, sign_ins: &SignIns) -> String {
     if error["code"].as_i64() == Some(NOT_SIGNED_IN) {
         return "The agent's sign-in on its computer is missing or has run out, so its owner has to sign in there again.".to_owned();
     }
     let message = error["message"].as_str().unwrap_or("it did not say why");
-    let message = shown(message, LONGEST_REFUSAL);
+    let message = sign_ins.shown(message, LONGEST_REFUSAL);
     format!("The agent on its computer refused: {message}")
 }
 
@@ -150,16 +186,12 @@ fn kept_apart(mut prompt: Vec<Value>) -> Vec<Value> {
 impl Agent {
     fn of(initialized: &Value) -> Agent {
         let can = &initialized["agentCapabilities"];
-        let adds = |(name, its): (&String, &Value)| {
-            is_true(&its["systemPrompt"]["append"]).then(|| name.clone())
-        };
-        let its_own = can["_meta"].as_object().into_iter().flatten();
         Agent {
             resumes: can["sessionCapabilities"]["resume"].is_object(),
             loads: is_true(&can["loadSession"]),
             sees_pictures: is_true(&can["promptCapabilities"]["image"]),
             reads_files: is_true(&can["promptCapabilities"]["embeddedContext"]),
-            adds_to_its_prompt: its_own.filter_map(adds).collect(),
+            takes_system_words: can["sessionCapabilities"]["systemPrompt"].is_object(),
         }
     }
 
@@ -203,11 +235,12 @@ impl Talk {
             folder,
             session,
             questions_allowed,
+            sign_ins,
         } = asked;
         let mut system = request.system;
-        system.push(SIDE_BY_SIDE.to_owned());
+        system.extend([SIDE_BY_SIDE, ASKS_IN_WORDS].map(str::to_owned));
         Talk {
-            answer: Answer::default(),
+            answer: Answer::without(sign_ins),
             folder,
             questions_allowed,
             model: request.model,
@@ -220,7 +253,10 @@ impl Talk {
             agent: Agent::default(),
             phase: Phase::Initialize,
             sets: VecDeque::new(),
-            asks_first: false,
+            adapter: None,
+            begins_with: None,
+            asking_mode: None,
+            ours: BTreeSet::new(),
             asked: 0,
             awaited: 0,
             waiting: VecDeque::new(),
@@ -263,16 +299,60 @@ impl Talk {
         waiting.map(chosen).into_iter().collect()
     }
 
-    /// One line of what the agent writes. A line that says nothing in the protocol is passed over, as
-    /// some write their log there.
-    pub(crate) fn heard(&mut self, line: &str) -> Vec<Step> {
-        let Ok(said) = serde_json::from_str::<Value>(line) else {
-            return Vec::new();
-        };
+    /// What an adapter is to be asked before a line is heard: how the session begins, once the agent said
+    /// what it is, and then of each step that begins or is asked about whether it is a call of a tool of ours.
+    pub(crate) fn asks(&self, said: &Value) -> Option<Asks> {
+        let json = |value: &Value| serde_json::to_vec(value).expect("a JSON value is written");
+        let answers = said.get("method").is_none() & (said["id"].as_u64() == Some(self.awaited));
+        if (self.phase == Phase::Initialize) & answers {
+            let initialized = said.get("result")?;
+            return Some(Asks::Opens(Hello {
+                initialized: json(initialized),
+                system: self.system.clone(),
+            }));
+        }
+        if self.adapter.is_none() | !self.has_begun() {
+            return None;
+        }
         let params = &said["params"];
+        let step = match said["method"].as_str()? {
+            "session/update" if params["update"]["sessionUpdate"] == "tool_call" => {
+                &params["update"]
+            }
+            "session/request_permission" if !self.questions_allowed => &params["toolCall"],
+            _ => return None,
+        };
+        // what shows an input is read by it, whatever its beginning was
+        let is_known = self.ours.contains(id_of(step)) & step["rawInput"].is_null();
+        (!is_known).then(|| {
+            Asks::Calls(Shown {
+                server: SERVER.to_owned(),
+                step: json(step),
+            })
+        })
+    }
+
+    /// One line of what the agent writes, and what its adapter said of it where it was asked.
+    pub(crate) fn heard(&mut self, said: &Value, told: Told) -> Vec<Step> {
+        let params = &said["params"];
+        let step = params.get("toolCall").unwrap_or(&params["update"]);
+        match told {
+            Told::Nothing => {}
+            Told::Opens(program, Opening { asks_first, meta }) => {
+                self.adapter = Some(program);
+                self.asking_mode = asks_first;
+                self.begins_with = meta.and_then(|meta| serde_json::from_slice(&meta).ok());
+            }
+            Told::Calls(called) if self.has(&called) & !id_of(step).is_empty() => {
+                self.ours.insert(id_of(step).to_owned());
+            }
+            Told::Calls(_) | Told::Own => {
+                self.ours.remove(id_of(step));
+            }
+        }
         match (said["method"].as_str(), said.get("id")) {
             (Some("session/update"), None) => self.updated(&params["update"]),
-            (Some("session/request_permission"), Some(id)) => self.asks(id, params),
+            (Some("session/request_permission"), Some(id)) => self.is_asked(id, params),
             (Some(method), Some(id)) => {
                 let why = format!("this client offers no {method}");
                 vec![Step::Write(mcp::refused(id, UNKNOWN_METHOD, &why))]
@@ -323,7 +403,7 @@ impl Talk {
         let is_signed_out = error["code"].as_i64() == Some(NOT_SIGNED_IN);
         match self.phase {
             Phase::Prompt => {
-                self.breaks_off(&said_no(error));
+                self.breaks_off(&said_no(error, &self.answer.sign_ins));
                 vec![Step::Over(Over::Said)]
             }
             Phase::Load if is_gone => vec![Step::Over(Over::Gone)],
@@ -334,7 +414,7 @@ impl Talk {
                 vec![self.goes_on(Phase::Load, "session/load", params)]
             }
             Phase::Initialize | Phase::New | Phase::Resume | Phase::Load | Phase::Set => {
-                failed(Class::Provider, said_no(error))
+                failed(Class::Provider, said_no(error, &self.answer.sign_ins))
             }
         }
     }
@@ -370,11 +450,12 @@ impl Talk {
         if let Some(session) = &self.session {
             params["sessionId"] = json!(session);
         }
-        let adds = json!({ "systemPrompt": { "append": self.system } });
-        let its_own = self.agent.adds_to_its_prompt.iter();
-        let meta: Map<String, Value> = its_own.map(|name| (name.clone(), adds.clone())).collect();
-        if !meta.is_empty() {
-            params["_meta"] = Value::Object(meta);
+        if self.agent.takes_system_words {
+            let words = json!([{ "type": "text", "text": self.system }]);
+            params["systemPrompt"] = json!({ "mode": "append", "content": words });
+        }
+        if let Some(meta) = &self.begins_with {
+            params["_meta"] = meta.clone();
         }
         params
     }
@@ -405,9 +486,12 @@ impl Talk {
         let session = &self.session;
         let modes = opened["modes"]["availableModes"].as_array();
         let mut modes = modes.into_iter().flatten();
-        self.asks_first = modes.any(|mode| mode["id"] == ASKS_FIRST);
-        if self.asks_first {
-            let params = json!({ "sessionId": session, "modeId": ASKS_FIRST });
+        self.asking_mode = self
+            .asking_mode
+            .take()
+            .filter(|asking| modes.any(|mode| mode["id"] == asking.as_str()));
+        if let Some(asking) = &self.asking_mode {
+            let params = json!({ "sessionId": session, "modeId": asking });
             sets.push_back(("session/set_mode".to_owned(), params));
         }
         let chosen = |choice: &Choice, value: &str| {
@@ -444,7 +528,8 @@ impl Talk {
     fn prompts(&mut self) -> Vec<Step> {
         let session = self.session.clone().unwrap_or_default();
         let system = std::mem::take(&mut self.system);
-        let stands_nowhere_else = self.is_new & self.agent.adds_to_its_prompt.is_empty();
+        let has_a_place = self.agent.takes_system_words | self.begins_with.take().is_some();
+        let stands_nowhere_else = self.is_new & !has_a_place;
         let system = stands_nowhere_else.then_some(system);
         let messages = std::mem::take(&mut self.messages).into_iter();
         let told = messages.flat_map(|message| match message {
@@ -504,11 +589,12 @@ impl Talk {
         }
     }
 
+    /// A call of one of this network's tools shows as the call itself.
     fn begins_a_step(&mut self, step: &Value) {
-        if self.is_ours(step) {
+        let id = id_of(step);
+        if self.ours.contains(id) {
             return;
         }
-        let id = step["toolCallId"].as_str().unwrap_or_default();
         let kind = step["kind"].as_str().unwrap_or("other");
         let title = step["title"].as_str().unwrap_or(kind);
         match is_still_written(step) {
@@ -525,118 +611,82 @@ impl Talk {
             .is_some_and(|input| !input.is_empty());
         let goes_on = matches!(step["status"].as_str(), Some(status) if status != "pending");
         if has_input | goes_on {
-            let id = step["toolCallId"].as_str().unwrap_or_default();
+            let id = id_of(step);
             self.answer.written(id, step["title"].as_str());
         }
         self.ends_a_step(step);
     }
 
     fn ends_a_step(&mut self, step: &Value) {
-        let id = step["toolCallId"].as_str().unwrap_or_default();
+        let id = id_of(step);
         if let Some(status @ ("completed" | "failed")) = step["status"].as_str() {
             self.answer.stepped(id, status);
         }
     }
 
     fn stays_asking_first(&mut self, update: &Value) -> Vec<Step> {
-        let left = update["currentModeId"] != ASKS_FIRST;
-        match self.asks_first & left {
-            true => {
-                let params = json!({ "sessionId": self.session, "modeId": ASKS_FIRST });
+        match &self.asking_mode {
+            Some(asking) if update["currentModeId"] != asking.as_str() => {
+                let params = json!({ "sessionId": self.session, "modeId": asking });
                 vec![self.write("session/set_mode", params)]
             }
-            false => Vec::new(),
+            Some(_) | None => Vec::new(),
         }
     }
 
-    /// Whether a step is a call of one of this network's tools and nothing beside. It shows as the call
-    /// itself, and its asker decides about it, so nobody is asked about it here. An agent names a tool
-    /// itself, but may let its model write the title, so a title alone counts only where the step shows
-    /// nothing that such a call would not. Some agents say of every such call that it executes something, as
-    /// they say of a command: there only an input that holds such a call and nothing else counts.
-    fn is_ours(&self, step: &Value) -> bool {
-        let input = step["rawInput"].as_object();
-        if input.is_some_and(|input| self.names_ours(input)) {
-            return true;
-        }
-        if step["kind"] == "execute" {
+    /// Whether a call an adapter read is one of a tool this agent has, with arguments it takes. Its asker
+    /// decides about such a call, so nobody is asked about it here.
+    fn has(&self, called: &Called) -> bool {
+        let Some(takes) = self.tools.get(&called.tool) else {
             return false;
-        }
-        if self.tool_called(&step["name"]).is_some() {
+        };
+        let Some(arguments) = &called.arguments else {
             return true;
-        }
-        let titled = match step["name"].is_null() & is_of_no_kind(&step["kind"]) {
-            true => self.tool_called(&step["title"]),
-            false => None,
         };
-        titled.is_some_and(|takes| input.is_none_or(|input| holds_only(input, takes)))
+        let arguments = serde_json::from_slice::<Map<String, Value>>(arguments);
+        arguments.is_ok_and(|held| held.keys().all(|name| takes.contains(name)))
     }
 
-    /// The arguments of the tool an agent calls so, as agents name the tools of a server.
-    fn tool_called(&self, name: &Value) -> Option<&BTreeSet<String>> {
-        let tool = name.as_str()?.strip_prefix("mcp__")?;
-        let tool = tool.strip_prefix(mcp::SERVER)?.strip_prefix("__")?;
-        self.tools.get(tool)
-    }
-
-    /// Whether an input names this network's server, a tool of its, arguments that tool takes, and no more.
-    fn names_ours(&self, input: &Map<String, Value>) -> bool {
-        let (mut server, mut tool, mut arguments) = (false, None, None);
-        for (name, value) in input {
-            let name = name.to_ascii_lowercase();
-            match value {
-                Value::String(value) if name.contains("server") & (value == mcp::SERVER) => {
-                    server = true
-                }
-                Value::String(value) if name.contains("tool") & self.tools.contains_key(value) => {
-                    tool = self.tools.get(value)
-                }
-                Value::Object(value) if name.starts_with("arg") => arguments = Some(value),
-                Value::Null => {}
-                _ => return false,
-            }
-        }
-        let takes_them = |takes| arguments.is_none_or(|held| holds_only(held, takes));
-        server & tool.is_some_and(takes_them)
-    }
-
-    fn asks(&mut self, id: &Value, params: &Value) -> Vec<Step> {
+    /// Several ways to say yes are a choice, which no yes of a person names: the agent is told no, and asks
+    /// in words (`ASKS_IN_WORDS`).
+    fn is_asked(&mut self, id: &Value, params: &Value) -> Vec<Step> {
         let step = &params["toolCall"];
-        let options = params["options"].as_array();
-        let option = |kind: &str| {
-            let mut options = options.into_iter().flatten();
-            let option = options.find(|option| option["kind"] == kind)?;
-            option["optionId"].as_str().map(str::to_owned)
+        let offered = params["options"].as_array();
+        let options = |kind: &'static str| {
+            let of_that_kind = offered
+                .into_iter()
+                .flatten()
+                .filter(move |option| option["kind"] == kind);
+            of_that_kind.map(|option| option["optionId"].as_str().map(str::to_owned))
         };
-        let yes = option("allow_once");
-        if self.questions_allowed | self.is_ours(step) {
+        let no = options("reject_once").next().flatten();
+        if options("allow_once").count() > 1 {
+            return vec![decided(id, no)];
+        }
+        let yes = options("allow_once").next().flatten();
+        if self.questions_allowed | self.ours.contains(id_of(step)) {
             return vec![decided(id, yes)];
         }
         let title = step["title"].as_str().unwrap_or("a step it does not name");
         self.waiting.push_back(Waiting {
             id: id.clone(),
             yes,
-            no: option("reject_once"),
-            title: shown(title, LONGEST_TITLE),
-            shows: shown(&input_of(step), LONGEST_INPUT),
+            no,
+            title: self.answer.sign_ins.shown(title, LONGEST_TITLE),
+            shows: self.answer.sign_ins.shown(&input_of(step), LONGEST_INPUT),
         });
         Vec::new()
     }
 }
 
-fn holds_only(input: &Map<String, Value>, takes: &BTreeSet<String>) -> bool {
-    input.keys().all(|name| takes.contains(name))
+fn id_of(step: &Value) -> &str {
+    step["toolCallId"].as_str().unwrap_or_default()
 }
 
 /// Whether an agent has begun a step while its model still writes what it does.
 fn is_still_written(step: &Value) -> bool {
     let has_no_input_yet = step["rawInput"].as_object().is_some_and(Map::is_empty);
     has_no_input_yet & (step["status"] == "pending")
-}
-
-/// Whether an agent says of a step no more than that it is some tool's call.
-fn is_of_no_kind(kind: &Value) -> bool {
-    kind.is_null() | (kind == "other")
 }
 
 /// The agent's own answer to choose, or that nobody chose, where it offers none for that.

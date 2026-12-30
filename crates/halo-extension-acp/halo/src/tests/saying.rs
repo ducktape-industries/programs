@@ -1,10 +1,18 @@
 use model_wire::{Event, Stop, Usage};
 
 use super::told;
-use crate::said::{Answer, masked, shown};
+use crate::said::{Answer, SignIns};
 
-const TOKEN: &str = "ya29.a0AfB_byC4dEfGhIjKlMnOpQrStUvWxYz";
-const LASTING: &str = "1//0gAbCdEfGhIjKlMnOpQrStUv";
+const TOKEN: &str = "gd29.a0AfB_byC4dEfGhIjKlMnOpQrStUvWxYz";
+const LASTING: &str = "7//0gAbCdEfGhIjKlMnOpQrStUv";
+
+fn sign_ins() -> SignIns {
+    SignIns::beginning(["gd29.", "7//0", "gd-key-", ""].map(str::to_owned))
+}
+
+fn answer() -> Answer {
+    Answer::without(sign_ins())
+}
 
 fn over(answer: &mut Answer) -> Vec<Event> {
     answer.over("default", Stop::EndTurn, Usage::default());
@@ -16,21 +24,22 @@ fn a_sign_in_is_taken_out_wherever_it_stands_and_what_only_begins_like_one_stays
     let taken_out = "(a sign-in, taken out)";
     let said = format!("token={TOKEN}, then {LASTING}\nend");
     let shown_as = format!("token={taken_out}, then {taken_out}\nend");
-    assert_eq!(masked(&said), shown_as);
+    assert_eq!(sign_ins().masked(&said), shown_as);
+    assert_eq!(SignIns::default().masked(&said), said);
     for stays in [
-        "ya29. is how one begins",
-        "1//0 of 3",
-        "sk-ant-x",
-        "정원 1//0",
+        "gd29. is how one begins",
+        "7//0 of 3",
+        "gd-key-x",
+        "정원 7//0",
         "",
     ] {
-        assert_eq!(masked(stays), stays);
+        assert_eq!(sign_ins().masked(stays), stays);
     }
 }
 
 #[test]
 fn a_sign_in_that_comes_in_pieces_is_taken_out_and_other_words_are_not_kept_waiting() {
-    let mut answer = Answer::default();
+    let mut answer = answer();
     answer.words("The token is ");
     assert_eq!(told(&answer.unsaid(9)), ["words: The token is "]);
     let (first, rest) = TOKEN.split_at(3);
@@ -48,7 +57,7 @@ fn a_sign_in_that_comes_in_pieces_is_taken_out_and_other_words_are_not_kept_wait
 
 #[test]
 fn each_block_stands_at_a_place_of_its_own_after_the_one_a_turn_begins_with() {
-    let mut answer = Answer::default();
+    let mut answer = answer();
     answer.thoughts("Which bed? ");
     answer.words("I look ");
     answer.words("first.");
@@ -79,7 +88,7 @@ fn each_block_stands_at_a_place_of_its_own_after_the_one_a_turn_begins_with() {
 
 #[test]
 fn a_step_still_open_at_the_end_is_closed_so_nobody_takes_it_for_going_on() {
-    let mut answer = Answer::default();
+    let mut answer = answer();
     answer.step("s1", "execute", &format!("curl -H {TOKEN} example.org"));
     answer.step_unwritten("s2", "execute", "Terminal");
     answer.breaks_off("(This was cut off.)");
@@ -99,7 +108,7 @@ fn a_step_still_open_at_the_end_is_closed_so_nobody_takes_it_for_going_on() {
 
 #[test]
 fn words_behind_a_step_are_said_behind_it_though_nobody_said_what_the_step_does() {
-    let mut answer = Answer::default();
+    let mut answer = answer();
     answer.step_unwritten("s1", "execute", "Terminal");
     answer.words("The beds are done.");
     let said = told(&over(&mut answer));
@@ -116,7 +125,7 @@ fn words_behind_a_step_are_said_behind_it_though_nobody_said_what_the_step_does(
 
 #[test]
 fn what_is_cut_short_says_how_much_of_it_is_not_shown() {
-    assert_eq!(shown("rm -rf beds", 20), "rm -rf beds");
-    let cut = shown("rm -rf beds; rm -rf shed", 11);
+    assert_eq!(sign_ins().shown("rm -rf beds", 20), "rm -rf beds");
+    let cut = sign_ins().shown("rm -rf beds; rm -rf shed", 11);
     assert_eq!(cut, "rm -rf beds… (13 more letters are not shown)");
 }

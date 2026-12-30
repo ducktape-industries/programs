@@ -1,10 +1,13 @@
 # acp
 
-Somebody already has a coding agent on their own computer and pays for it there: Antigravity, Claude Code, Codex,
-Cursor, Gemini CLI, or any other that can be started to speak the Agent Client Protocol (ACP). acp lets that agent be
-one of this network's. People write to it in rooms, on tasks and in direct rooms, it does the work on that computer
-within its owner's plan, and answers in the thread it was asked in. Nothing but the agent itself signs in to its maker:
-no key and no login of theirs comes to the network.
+Somebody already has a coding agent on their own computer and pays for it there. acp lets any that can be started to
+speak the Agent Client Protocol (ACP) be one of this network's. People write to it in rooms, on tasks and in direct
+rooms, it does the work on that computer within its owner's plan, and answers in the thread it was asked in. Nothing but
+the agent itself signs in to its maker: no key and no login of theirs comes to the network.
+
+How one product is set up, and what it does its own way, a program of its own knows, its adapter, and an agent's
+settings name that program as the provider. `adapters` lists those this network has, and an agent without one runs too
+(`### An agent nobody here knows`).
 
 It differs in four ways from an agent that harness runs on a model's key, so say them before somebody counts on it:
 
@@ -18,7 +21,7 @@ It differs in four ways from an agent that harness runs on a model's key, so say
   each file it opens, and the beginning of each command it runs, even when its questions are allowed at once. A question
   it asks a person shows more of the step, such as the whole command or the text it is about to write. acp itself sends
   neither what a file holds nor what a command printed, but the agent may repeat both in what it says, thinks or asks.
-  acp takes out what looks like a sign-in token, and nothing else.
+  acp takes out what looks like a sign-in of a product there is an adapter for, and nothing else.
 
 For somebody who only wants their product to act here, with nobody writing to it, connect is less work.
 
@@ -28,21 +31,30 @@ You do all of it but three things that are the person's: they install the agent,
 What they approve lets a program of this network start one command on their computer, so tell them in your own words
 what that is before you ask.
 
-1. **See whether acp runs here.** Where `network_schema` doesn't list it, somebody adds it first: it is the app called
-   Local agents (updates' guide, `## Add an app`).
+1. **See whether this network knows the agent.** Where `network_schema` doesn't list acp, somebody adds it first: it is
+   the app called Local agents (updates' guide, `## Add an app`).
+   `{"adapters": {"page": {"after": null, "limit": 20}}}` lists the products it can set up, each with its `program`. One
+   that is missing there has an app of its own, `ducktape-industries/acp-adapter-<product>`, added the same way, and one
+   that is off says in `off` what ends that. Tell the person what `terms` says of their plan, and where `tried` is null,
+   that nobody has seen that product answer here yet.
 2. **Pick the computer.** halo's `nodes_of` with the person's number lists theirs, and `does` with a key says what it
    can. It has to take `command`; where that stands under `lacks`, the reason beside it says what is missing. It is best
    one that stays on.
-3. **Pick a folder for the agent alone**, empty or new, such as `/home/ada/agents/garden`. It is the agent's home and the
-   one place it can write. What the agent is to work on goes in there.
-4. **Have them install it and sign it in with that folder as its home.** Its maker says how it speaks ACP; Antigravity
-   does as `agy acp`, and signs in with `HOME=/home/ada/agents/garden agy acp --login`. The sign-in they already have on
-   that computer isn't used: it lies in their own home, which the agent can't read.
+3. **Pick a folder for the agent alone**, a new one inside the home of the person who will paste the line, such as
+   `/home/ada/agents/garden`: the line makes it as that person, and stops where they may write nothing. What the agent
+   is made of lies in its `bin`, which the agent can't write. `home` in it is the agent's home and the one place it can
+   write, so what it is to work on goes in there.
+4. **Have them install it and sign it in.** `{"set_up": {"adapter": "<its program>", "folder":
+   "/home/ada/agents/garden"}}` answers `install`, one line for a terminal of that computer. It stops before it changes
+   anything where the folder holds something else than that agent, fetches the agent from its maker in one version,
+   stops where a file isn't the one its adapter names, and signs them in with its maker where the agent needs that. Send
+   it to them as it is, and say what it does. The sign-in they already have on that computer isn't used: it lies in
+   their own home, which the agent can't read.
 5. **Make the agent**, by harness's guide (`## Make an agent`), with this in its settings file:
 
    ```
    +++
-   provider = "ducktape-industries/acp"
+   provider = "<its program>"
    model = "default"
    max_tokens = 32000
    tools = ["chat_messages", "files_read", "network_schema", "network_query"]
@@ -50,45 +62,74 @@ what that is before you ask.
    You are Fern, who looks after the code of our garden planner.
    ```
 
-   `provider` is this program's own name, `default` the model the agent chooses itself. `tools` is all it has here, by
-   the names harness's `agent_tools` answers; it needs none to answer where it was asked. Have its manager alone write
-   the file (`files_set_list`), or the agent could give itself more.
+   `provider` is the adapter's name as `adapters` gives it, `default` the model the agent chooses itself. `tools` is all
+   it has here, by the names harness's `agent_tools` answers; it needs none to answer where it was asked. Have its
+   manager alone write the file (`files_set_list`), or the agent could give itself more.
 6. **Say whom it answers**, with identity's `set_ownership` or `narrow_to`. acp starts no agent that answers anyone,
    since whoever writes to it uses its owner's plan and computer. Most plans are for one person, so before you name
    others, have the owner see whether its maker's terms allow it. It needs nobody else on that list to have a change
    reviewed or a colleague asked: whoever it wrote to itself is heard where it did.
-7. **Ask for one approval of three ops**, in this order (approvals' guide, `## Ask somebody to sign`):
+7. **Ask for one approval of two ops**, in this order (approvals' guide, `## Ask somebody to sign`):
 
    ```json
-   {"approve_command": {"node": "<key>", "program": "ducktape-industries/acp", "name": "fern", "command": {"file": "/home/ada/.local/bin/agy", "words": ["acp"], "parts": null, "sha256": null, "folder": "/home/ada/agents/garden", "connect": [53, 443]}}}
+   {"approve_command": {"node": "<key>", "program": "ducktape-industries/acp", "name": "garden", "command": {"file": "/home/ada/agents/garden/bin/gardener", "words": ["acp"], "parts": null, "sha256": null, "folder": "/home/ada/agents/garden/home", "connect": [53, 443]}}}
    {"place_for": {"node": "<key>", "program": "ducktape-industries/acp", "callers": [12]}}
-   {"tie": {"agent": 41, "node": "<key>", "command": "fern", "questions_allowed": false}}
    ```
 
-   The first two are halo's and the last is acp's. `callers` is the person's own number, and acp needs no more: which
-   agents it runs there is what `tie` says. Leave `place_for` out where acp stands on that computer already. Where an
-   agent owns the computer, that agent sends `place_for` itself once the person approved the other two. The person has to
-   manage the agent when they sign, so hand it over first if you made it (identity's `set_manager`).
+   Both are halo's. `command` is the one `set_up` answered, as it stands there, and `callers` the person's own number.
+   Nothing says which agent runs by which command: acp finds the command itself, among those the person who manages the
+   agent approved. So they have to manage it when somebody writes to it; hand it over if you made it (identity's
+   `set_manager`), and they have to say that they want it. Leave `place_for` out where acp runs on that computer
+   already. Where an agent owns the computer, that agent sends `place_for` itself once the person approved the command.
 8. **Write to the agent once.** Nothing starts yet: the computer finds that nobody named the file's checksum, tells it,
    and acp asks the person to approve that very file. Soon after they did, it answers by itself.
 
-`questions_allowed` says what becomes of a question the agent asks before a step, such as running a command there. With
-`false` whoever sent `tie` gets each as a card in approvals, and the turn waits for the answer. With `true` each is
-answered yes at once, and so it is with `false` while they want nobody to ask them (identity's guide, `## Have nobody ask
-me`). The computer keeps the agent to its folder and its ports either way, so `true` is a fair choice
-where nothing in the folder is precious.
+Before a step of its own, such as running a command there, the agent asks. The person who approved the command gets each
+question as a card in approvals, and the turn waits for the answer. Each is answered yes at once while they want nobody
+to ask them (identity's guide, `## Have nobody ask me`), or once they said so for this agent and this command:
+
+```json
+{"allow_questions": {"agent": 41, "node": "<key>", "command": "garden", "allowed": true}}
+```
+
+That may be a third op of the approval in step 7, and with `false` it is taken back. The computer keeps the agent to its
+folder and its ports either way, so it is a fair choice where nothing in the folder is precious. That is what holds an
+agent, and its questions don't: most keep their settings in that same folder, so a yes to a step that writes there can
+change what the agent asks about afterwards. Say so before somebody relies on being asked.
+
+A second agent of theirs on the same product needs steps 5 and 6 alone. It runs by the same command, so the two share
+the folder and the sign-in, and each keeps its own talks.
+
+### An agent nobody here knows
+
+An agent `adapters` has no program for runs by the command its owner names. Its maker says how it speaks ACP and how one
+signs in; have both done with a folder of its own as its home, write the command in step 7 yourself, and give this
+program's own name, `ducktape-industries/acp`, as the `provider`. That name stands for the one coding agent the person
+approved, whichever it is, so it is refused where they approved several.
+
+acp then takes nothing for granted. It leaves the agent in the mode it opens in, so it asks only where it chooses to,
+and every question it does ask goes to the person, also those about this network's tools. A key or sign-in of its own
+that it prints isn't taken out. Whoever wants more of it writes its adapter (`## Write an adapter`).
 
 ## See where an agent runs, and end it
 
-`{"tied": {"agent": 41}}` answers the computer, the command's name there and who tied it; `ties` lists every such agent.
-Sent again, `tie` moves an agent to another command or computer, where it remembers none of its talks.
+An agent runs on whichever computer has a command for its product that the person who manages it approved, and that runs
+acp: halo's `{"commands": {"node": "<key>"}}` answers what is approved on one. A talk stays on the computer it began on,
+since the agent keeps it there, and a new one goes to the first of them that is on. Of two commands for one product on a
+computer the one approved last counts. So to move an agent, have the person do steps 2 to 7 for the other computer and
+take back the approval on the first (halo's `take_back_command`): its talks then begin anew there.
 
-To give a command another folder, other ports or another file, ask for `approve_command` once more with `sha256` null, as
-in step 7. Step 8 then comes again too: acp asks the person to approve the file that is there.
+To give a command another folder, other ports or another file, ask for `approve_command` once more with `sha256` null,
+as in step 7. Step 8 then comes again too: acp asks the person to approve the file that is there.
 
-`{"untie": {"agent": 41}}` ends it, by its manager. The account and all it wrote stay. The approval on the computer
-stands until its person takes it back with halo's `take_back_command`, which ends what is running too. Nobody deletes the
-folder or the sign-in in it but the person.
+A newer version of a product comes with a newer version of its adapter: `set_up` with the same folder then answers
+another line. The person pastes it, the agent's home and its talks stay, and they approve the new file as acp asks them
+to.
+
+`take_back_command` ends every agent that runs by that command, and what is running too. To end one of several, pause it
+(identity's guide, `## Pause, hand on or end an agent`): another provider in its settings file counts only for the
+conversations it begins from then on. The account and all it wrote stay, and nobody deletes the folder or the sign-in
+in it but the person.
 
 To stop one answer, close or renew its conversation as you would another agent's (harness's guide): acp stops the
 command, and nothing it had not done yet is done.
@@ -100,16 +141,70 @@ What went wrong stands in the agent's conversation in harness, in words. Most of
 | what it says | what to do |
 |---|---|
 | nothing, and the message waits | the computer is off or asleep. It answers once that is back |
-| it runs by no command | nobody tied it: step 7 |
+| somebody approved no command yet | step 7. Where they did, that computer doesn't run acp: `place_for` again, and where that is refused halo's guide, `## When a computer is in trouble` |
 | the file is not the one approved, or was not known yet | the agent updated itself, or nobody approved its file yet. Its person has a request for that file in approvals, and it answers by itself soon after they approve. Where they turned it down, step 7 asks them anew |
-| nobody approved a command of that name | the approval was taken back, or stands under another name than `tie` gave |
+| it was handed to somebody who has not said that they want it | they say so with identity's `set_manager`, naming themselves, and then step 7 is theirs |
 | it answers anyone | step 6 |
-| that computer runs acp no more | halo's guide, `## When a computer is in trouble`, then `place_for` once more |
-| it has to be signed in | the person signs it in anew as in step 4, with the same folder. It answers by itself soon after, and its talks are kept |
+| somebody approved more than one coding agent | name the adapter of the right one as the `provider` in the settings file |
+| no program that takes turns runs under that name | the `provider` in the settings file is misspelled, or its adapter isn't on this network: step 1 |
+| the adapter is off | it says who ends that. The message waits, and is answered by itself then |
+| it has to be signed in | `set_up` with the same folder answers `sign_in`, the line that signs it in alone, and the person pastes it. It answers by itself soon after, and its talks are kept |
+| what started is another agent than the adapter knows | the settings file names another product's adapter, or a file of that name is another program's |
+| the adapter broke | whoever keeps it mends it. Until then `ducktape-industries/acp` as the `provider`, with the adapter turned off by a member of the owners group (`adapt`), has the agent run as one nobody knows |
 | this was cut off | the agent stopped in the middle, or what runs it was started again twice in one answer. What it did until then is done. Write to it and it goes on from there |
 
 An answer that opens by saying that the agent no longer remembers is no fault: its own record of that talk is gone, such
 as after a move, so it read here what had been said.
+
+## Write an adapter
+
+An agent is added to a network by adding a program, its adapter, and nothing else is updated for it: not acp, the app or
+a computer. Anyone may write one and publish it.
+
+An adapter only answers. It keeps nothing and starts nothing: acp runs its code beside itself on the computer the agent
+is on, and asks it on chain how a person sets the agent up. It does have a say in which steps pass without a question,
+and what it answers to `set_up` people paste into a terminal. So the network's owners turn one on.
+
+1. Get the source and make a workspace (programs' `### Get the source, and a repository of your own`), and name the
+   program `<publisher>/acp-adapter-<product>`. The last part is small letters, digits and `-`. Copy the
+   nearest there is: `programs/crates/app/acp-adapter-opencode` for an agent that is one file, `acp-adapter-codex` for one that is a package of npm's. `acp_adapter_trait::program!` makes the type that implements
+   `Adapter` the whole program, with no op, query or table of its own. It also has the program answer that acp takes the
+   turns of the agents whose settings name it.
+2. Start the agent by hand and write down what it says, line by line, before you write any of it: what it answers to
+   `initialize`, the modes it opens a session with, and how it shows a call of an MCP server's tool, in the step, in
+   what it says of the step later, and in its question. An agent's own documents seldom say.
+3. `about` says what a person knows of it: its name, its maker, and what the maker's terms say of using a plan this way,
+   with the address where they say it, or that they leave it open. `tried` stays empty until it answered on a network
+   from somebody's own computer. `files` is what the file is called that the agent starts by, which is how acp tells the
+   command of this product from another's, so give one that says nothing a start file with the product's name
+   (`Line::starts`). `sign_ins` is how its keys and sign-ins begin, four letters or more: whatever begins so is taken
+   out of what the agent says, so one that words begin with too takes out words.
+4. `set_up` answers the line and the command. `Line` makes the line of what is fetched, each file from its maker by its
+   version and its sha256 for every system, and of the steps after it. Never fetch what is newest: the line runs with
+   all the person may do, before any computer confines the agent, and a file that isn't the one you read has to stop it.
+   So run nothing a package brings, such as npm's install scripts. An approved command has no variables of its own;
+   `Line::starts` writes a file that sets them.
+5. `opens` says whether an agent that answered so is this one and no other, and how its session begins: the mode in
+   which it asks before each step, and the network's words to it, where it takes those in a `_meta` of its own.
+6. `calls` reads a step as the call of a tool of the network's server, and answers none wherever the step holds anything
+   beside that call. A step answered so is never asked about, and harness decides what the call may do. A title proves
+   nothing where the agent's model writes it. Where the step names the tool and shows no input, say so (`arguments`
+   none), and where you can't tell, answer none: the person is asked then, which is the smaller harm.
+7. Test it natively with the lines you wrote down, and with a command that dresses up as such a call.
+8. Pack it and put it up (programs' `### Test and pack it` and `### Put it up`). Under the name acp's own publisher
+   would give it, held by whoever holds acp's name, it is on as it runs. Any other a member of the owners group turns
+   on, as the code they read, which is what programs' `program` answers for it now:
+
+   ```json
+   {"adapt": {"adapter": "lin/acp-adapter-gardener", "choice": {"on": {"code": "<its code>"}}}}
+   ```
+
+   An update of it is off again until an owner chooses the new code. `adapters` says which are on, and why one is off;
+   the choice `"off"` turns any off, and `"as_published"` takes either back.
+
+Two adapters may know one product: an agent's settings name one, so nothing chooses between them. Only where settings
+name acp itself does it go by the name of the approved file, and it refuses where two adapters say that the file is
+theirs.
 
 ## Links
 
@@ -122,30 +217,47 @@ acp has no screen of its own. Where somebody has to look or sign, send one of th
 
 ## Who owns what
 
-acp keeps which agent runs by which command, which session each talk is, and how far each open turn is. The rest is its
-owner's:
+acp keeps which session each talk is and the command that keeps it, how far each open turn is, and whose steps are
+allowed ahead. The rest is its owner's:
 
+- The agent's settings file, which harness reads, says which product it is, by the adapter's name.
 - halo holds the command: its file, words, folder, ports and checksum, and which person said yes. acp names it by a
-  name, and a computer takes nothing of it from acp. `tie` is refused unless its sender is that person and manages the
-  agent, so nobody runs their own agent on somebody else's computer, or somebody else's on their own. It is refused too
-  where somebody they entrusted has it sent as them (identity's `ActFor`): it lets an agent act there, so they say it in
-  person.
-- identity holds who manages an agent and whom it answers. Both are read again at each turn: an agent that got another
-  manager, or that answers anyone, runs no more, though its row stands.
+  name, and a computer takes nothing of it from acp. Which one an agent runs by is written nowhere: it is looked up as a
+  turn is asked for (`commands.rs`), among those that whoever manages the agent approved for acp on computers that run
+  it. So nobody runs their own agent on somebody else's computer, or somebody else's on their own, and nobody has to say
+  it again when either changes.
+- identity holds who manages an agent, whether that person wants it, and whom it answers. All three are read again at
+  each turn: an agent that was handed to somebody who hasn't said they want it, or that answers anyone, runs on nobody's
+  computer.
 - harness holds the conversation as the network knows it, runs the agent's calls as the agent, with the same checks as
-  every agent's, and posts its answers. It asks acp because the settings file names acp as the provider. That it does
-  turns whole, acp says by the `model` trait (`Turns`), and harness's part of it is in its README, "An agent whose turns
-  are whole".
+  every agent's, and posts its answers. It asks acp because the adapter the settings name says that acp takes its turns
+  (`Through`, of the `harness-provider` trait), or because they name acp. That it does turns whole, acp says by the same
+  trait (`Turns`), and harness's part of it is in its README, "An agent whose turns are whole".
+- An adapter holds what is true of one product alone: how it is set up, how one tells that it is that product, the mode
+  in which it asks, how it shows a call of a server's tool, and how its sign-ins begin. acp names no product and keeps
+  no list of them. Whether one is on follows the rule model's go by (`crates/lib/adapter-rule`), and acp asks by the
+  `acp-adapter` trait (`crates/traits/acp-adapter`).
 - The agent holds what it remembers, its sign-in and its own settings, in its folder.
 
 ## A turn
 
-harness's request goes to the computer of the agent's tie alone, by the queue every placed program uses
-(`crates/lib/halo-queue`), and waits there while that computer is off. `turns/` says how far it is:
+Where a turn runs is decided in one place (`commands::stands`). One that goes on in a talk is handed to the computer the
+talk began on, by the queue every placed program uses (`crates/lib/halo-queue`), and waits there while that is off. One
+that begins a talk waits in that queue for a computer: each that runs acp asks which waiting turns it is to do something
+about (`Takes`) as one comes, as something is approved on it, as an adapter goes on, and as identity says something else
+of an agent a turn waits for. The first to say so has it (`Take`). A turn waits so too where no command is there yet, its
+adapter is off or the agent is paused, since somebody ends that. It is refused where nobody would: the agent answers
+anyone, or several commands fit. One that comes to stand so while it waits is ended with the same words by the first
+computer that asks, so none waits in vain. harness reads the same beforehand, of the talk the turn goes on in
+(`Answering`), and says what is missing.
+
+What the queue holds of a turn is `Wanted` until a computer has it and `Handed` from then on. `Handed` names the command
+and who had approved it, and neither names the adapter where the settings name acp: the chain and the computer both work
+that out by one function (`fits`), so nothing kept goes stale. `turns/` says how far the turn is:
 
 | stage | what holds |
 |---|---|
-| `Handed` | the computer has the request and the agent was told nothing. Such a turn may be asked for anew |
+| `Handed` | the agent was told nothing. Such a turn may be asked for anew |
 | `Begun` | `Began` landed, and with it the first event of the answer. Only then is the agent told. Such a turn is never begun again, since half of its work may be done: whatever breaks, it ends as an answer that says it was cut off. Where the computer started acp again in the middle, as it does with a new core, the answer stops at the wire's `pause`, and harness asks the talk on |
 | `Asking` | the agent asks something before a step, a person is asked, and nothing runs on the computer for it |
 | `Told` | the person answered; the computer goes on with the turn and says so (`GoesOn`) |
@@ -159,16 +271,25 @@ first: a line of the agent's, a call of a tool, a result that came back, and an 
 the chain one op at a time, so what the agent said keeps its order. The command is stopped before the `End` lands, so
 one session is never open in two processes.
 
+As a turn starts there, and as it goes on after a person's answer, the code reads `Adapters` once: which are on, the
+code each may answer as, and how the sign-ins begin. It runs the code of the one that knows the command beside itself
+(`QUERY_HERE`), so what an agent says goes to no other computer to be read. Once the agent answered `initialize`, that
+adapter is asked whether it knows it (`Opens`): what is not its product ends the turn where the settings name it, and
+runs as an agent nobody knows where they name acp. From then on it is asked of each step that begins, and of each
+question that shows an input (`Calls`). What a turn waiting for a person keeps names that adapter, so one turned off
+meanwhile has its agent go on as one nobody knows.
+
 ## Talks and sessions
 
 The name of a talk comes with each request (`cache_key`): the thread or the direct room, never harness's number for the
-conversation, which changes when one is renewed. `talks/` holds the session the agent opened for it, and the block the
-agent was tied in: a session of an earlier tie counts for nothing.
+conversation, which changes when one is renewed. `sessions/` holds the session the agent opened for it, and the computer
+and command that keep it. It counts for nothing once that command is approved no more by the person who manages the
+agent, its computer runs acp no more, or the settings name another product: the talk then begins anew.
 
-A known session is resumed. Where the agent answers that it can't, it is asked to load it, since only that tells apart
-a session that is gone from one that can't be opened now; the old talk that a load plays back is passed over. A session
-that is gone is forgotten and the turn ends unbegun, so harness asks again with what the network's record holds. One that
-only can't be opened stays, and so does one whose sign-in ran out.
+A known session is resumed. Where the agent answers that it can't, it is asked to load it, since only that tells apart a
+session that is gone from one that can't be opened now; the old talk that a load plays back is passed over. A session
+that is gone is forgotten and the turn ends unbegun, so harness asks again with what the network's record holds. One
+that only can't be opened stays, and so does one whose sign-in ran out.
 
 An agent is told once in a session who it is and how it works here. A turn that begins one and is cut off or taken back
 before its agent said a word may have ended before the agent heard that, so the session is forgotten with it
@@ -193,28 +314,35 @@ A call that isn't answered within 45 seconds is told to the agent as under way (
 use give a call up after a minute. Its result then comes with the agent's next turn.
 
 Agents ask permission before a call of a tool too. For one of these tools it is given at once, since harness holds it to
-the agent's settings, and the step shows as the call alone. Some agents say of such a call that it executes something, as
-they say of a command, so it counts where its input names this server, one of its tools and arguments that tool takes, and
-holds nothing else. Other agents give the tool in the step's own name, as `mcp__ducktape__post`: that counts for a step
-that executes nothing. Some let their model write a step's title, so a title alone counts only where the step has no kind
-of its own and shows nothing but that tool's arguments.
+the agent's settings, and the step shows as the call alone. Which step is such a call its adapter says, and acp counts
+it only where the agent has that tool and the tool takes those arguments. It remembers the step, since some agents show
+less of it as they ask; a question that shows an input is read by that again. Every step of an agent without an adapter
+is its own.
 
 ## Its questions
 
-Every session is put in the mode in which the agent asks before a step, whatever its own settings say. With
-`questions_allowed` acp allows each once. Else it asks a person by approvals, with the step's title and what it would do;
-what was too long to show says how much is missing. The turn's run on the computer ends meanwhile, since a person may
-answer hours later, and starts again with the answer.
+Every session is put in the mode in which its adapter says that the agent asks before a step, whatever its own settings
+say, and put back where it leaves that. Where its steps are allowed ahead (`questions/`) acp allows each once. That yes
+is of one agent, one command, its file and its folder: another file under the same name is asked about again. Else acp
+asks a person by approvals, with the step's title and what it would do; what was too long to show says how much is
+missing. The turn's run on the computer ends meanwhile, since a person may answer hours later, and starts again with the
+answer.
 
-The step is taken on somebody's computer with their sign-in, so the person asked is the one of the tie the turn began
-under (`Handed.by`), and nobody else's answer counts. They say yes in person, never through somebody they entrusted
-(identity's `ActFor`), who may say no for them. Where they agreed ahead to whatever that agent asks of them (`AgreeAhead`)
-acp asks nobody and tells the command yes (`is_agreed`). What acp asks by itself, such as to approve a file that changed,
-waits for their press all the same: no agent of theirs asks it. They can say yes only while they still manage the agent: whoever it
-was handed to doesn't own the computer, and they no longer speak for the agent. Where nobody can say yes, or no program
-does approvals' work, the answer is no.
+The step is taken on somebody's computer with their sign-in, so the person asked is whoever had approved the command as
+the turn came to it (`Handed.by`), and nobody else's answer counts. They say yes in person, never through somebody they
+entrusted (identity's `ActFor`), who may say no for them. Where they agreed ahead to whatever that agent asks of them
+(`AgreeAhead`) acp asks nobody and tells the command yes (`is_agreed`). What acp asks by itself, such as to approve a
+file that changed, waits for their press all the same: no agent of theirs asks it. They can say yes only while they
+still manage the agent: whoever it was handed to doesn't own the computer, and they no longer speak for the agent. Where
+nobody can say yes, or no program does approvals' work, the answer is no.
 
 acp offers the agent none of ACP's services for files and terminals: it has its own, inside its folder.
+
+What an agent wants to know of a person it asks in words, as its answer, and the reply comes as the next message of the
+same talk. Many a product has a form for that, or a menu in its terminal, which nobody here sees. So acp tells every
+agent that there is none, offers no forms (ACP's `elicitation`), and an adapter turns the product's own off where it can
+be. One that puts such a menu as a question about a step, a yes for each thing to choose, is told no at once, also where
+its steps are allowed ahead: nobody chose one of them.
 
 ## What lands
 
@@ -222,8 +350,10 @@ An answer lands as it forms, in the harness wire (`docs/harness-wire.md`, "An an
 sends a `reply` that says it all again; `over` ends it. A step the agent begins while its model still writes the input
 lands once the agent says what it does, so that it reads as the command and not as "Terminal". A turn that breaks off
 ends its open steps first and says why last, since what a turn ends on is its answer. Words, titles, inputs and
-questions pass one filter on the computer that takes out what has the form of a sign-in of a known maker, holding back
-an unfinished word until it can tell. A key of another form goes through.
+questions pass one filter on the computer that takes out what begins as a sign-in of any product in `Adapters`, holding
+back an unfinished word until it can tell. It is any product and not the agent's own, since one agent can hold another
+maker's key, and it is those turned off too, whose beginnings the owner's choice keeps: what was printed once stands on
+the chain. A key of another form goes through.
 
 A file whose checksum isn't the approved one is told once (`Changed`), and acp asks whoever approved the command to
 approve it as it is now, once for each checksum while the same approval stands. Which approval stands is told by its
@@ -232,19 +362,27 @@ no program that does approvals' work nobody can be asked, so the turn's failure 
 
 ## Rows
 
-- `ties/` agent → `Tie`: computer, command, whether its questions are allowed, by whom, and since which block.
-- `talks/` (agent, talk) → the session and the tie's block.
+- `adapter/` program → what an owner of the network said of an adapter: the code they read, or that it is off, and how
+  its sign-ins began then. One with no row goes by the rule alone.
+- `questions/` (agent, computer, command) → who allowed that agent's steps by that command ahead, and its file and
+  folder as they stood approved then.
+- `sessions/` (agent, talk) → the session, and the computer and the command that keep it.
 - `first-words/` turn → the talk it began, until its agent says something there.
 - `turns/` turn → the agent and the stage.
-- `returned/`, `under-way/` (turn, call): the blobs a call's result is in, and the calls the turn goes on without. A call
-  stands in one of the two at most. Both go with the turn.
+- `returned/`, `under-way/` (turn, call): the blobs a call's result is in, and the calls the turn goes on without. A
+  call stands in one of the two at most. Both go with the turn.
 - `told/`, `stopping/` (computer, turn): what a computer has to look at beside its new turns: an answer that came, and a
   turn to stop.
 - `asked-for/` (computer, command) → the checksum somebody was last asked to approve, and the block of the approval that
   stood then.
+- `ties/`, `talks/`: what each agent ran by before the settings named an adapter. An upgrade (`upgrade.rs`) moves them
+  into the two tables above: the talks as it lands, and the steps allowed ahead a page a run after that, since it asks
+  halo which file stands approved.
 
 ## Not handled
 
 - What an agent says when its own model fails comes as an ordinary message from it, so acp posts it as one.
 - A question that comes while a call of a tool is still open waits for that call first.
 - An agent that needs a listener on the computer, a screen or files outside its folder doesn't run this way.
+- A turn that waits for a computer is looked at as it comes and as a command or an adapter changes. One whose agent is
+  handed to another person meanwhile is looked at with the next of those.

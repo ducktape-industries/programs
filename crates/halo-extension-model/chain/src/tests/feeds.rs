@@ -1,7 +1,7 @@
 //! Where an answer is heard as it forms and by whom: at the node its call is named to, under the
 //! turn it has there, by the accounts its ask names, until the call ends.
 use ::program::within::Sealed;
-use model_trait::Feed;
+use harness_provider_trait::{self as provider, Feed};
 use model_wire::forming::{Forming, Hears, Lands};
 
 use super::*;
@@ -38,9 +38,9 @@ fn heard_at(chain: &MockChain, asker: &str) -> Option<([u8; 32], Hearing)> {
     let Reply::LiveFeed(by_name) = chain.query(PROGRAM, &by_name).unwrap() else {
         panic!("LiveFeed answers LiveFeed");
     };
-    let asked = Sealed::of::<model_trait::Op>(&model_trait::Query::Feed { delivery });
+    let asked = Sealed::of::<provider::Op>(&provider::Query::Feed { delivery });
     let said = chain.query_as(Origin::Program(asker.into()), PROGRAM, &asked);
-    let model_trait::Reply::Feed(feed) = said.unwrap() else {
+    let provider::Reply::Feed(feed) = said.unwrap() else {
         panic!("Feed says where an answer is heard");
     };
     let told = feed.map(|Feed { lane, node, ask }| LiveFeed { lane, node, ask });

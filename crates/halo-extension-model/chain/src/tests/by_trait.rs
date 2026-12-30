@@ -1,8 +1,8 @@
-//! model asked by its traits alone: a question as the `model` trait puts one, whether a provider
+//! model asked by its traits alone: a question as the `harness-provider` trait puts one, whether a provider
 //! answers now, and an op of its own sent on under a name.
 use ::program::within::Sealed;
+use harness_provider_trait::{self as provider, Answering, Capability, Request};
 use model_adapter_trait::Adapter as _;
-use model_trait::{Answering, Capability, Request};
 
 use super::*;
 
@@ -14,15 +14,20 @@ fn raw(chain: &MockChain, op: &Sealed) {
     chain.submit(someone, HARNESS, &raw).unwrap();
 }
 
-fn asked_by_trait(chain: &MockChain, query: &model_trait::Query) -> model_trait::Reply {
-    let asked = Sealed::of::<model_trait::Op>(query);
+pub(super) fn asked_by_trait(chain: &MockChain, query: &provider::Query) -> provider::Reply {
+    let asked = Sealed::of::<provider::Op>(query);
     chain.query(PROGRAM, &asked).unwrap()
 }
 
-fn answering(chain: &MockChain, provider: &str, needs: Option<Capability>) -> Answering {
+pub(super) fn answering(chain: &MockChain, provider: &str, needs: Option<Capability>) -> Answering {
     let provider = provider.to_owned();
-    let asked = model_trait::Query::Answering { provider, needs };
-    let model_trait::Reply::Answering(answering) = asked_by_trait(chain, &asked) else {
+    let asked = provider::Query::Answering {
+        provider,
+        needs,
+        asker: None,
+        talk: None,
+    };
+    let provider::Reply::Answering(answering) = asked_by_trait(chain, &asked) else {
         panic!("Answering says whether the provider answers")
     };
     answering
@@ -33,8 +38,8 @@ pub(super) fn choice(
     needs: Option<Capability>,
     asker: Option<AccountNumber>,
 ) -> Option<String> {
-    let asked = model_trait::Query::Choice { needs, asker };
-    let model_trait::Reply::Choice(provider) = asked_by_trait(chain, &asked) else {
+    let asked = provider::Query::Choice { needs, asker };
+    let provider::Reply::Choice(provider) = asked_by_trait(chain, &asked) else {
         panic!("Choice names a provider")
     };
     provider
@@ -48,11 +53,63 @@ fn question() -> Head {
     }
 }
 
+fn asks(chain: &MockChain, provider: &str) {
+    let asked = provider::Op::Request(Request {
+        provider: provider.into(),
+        talk: None,
+        needs: None,
+        head: question(),
+        body: Vec::new(),
+        delivery: Delivery::Whole,
+    });
+    raw(chain, &Sealed::of::<provider::Op>(&asked));
+}
+
+pub(super) fn word_of(chain: &MockChain, provider: &str) -> Option<String> {
+    let provider = provider.to_owned();
+    let asked = provider::Query::Provider { provider };
+    let provider::Reply::Provider(known) = asked_by_trait(chain, &asked) else {
+        panic!("Provider says what an asker has to know")
+    };
+    known.map(|known| known.read().unwrap().word)
+}
+
 #[test]
 fn a_question_by_the_trait_goes_to_an_account_that_can() {
     let chain = chain();
     say(&chain, OWNER_KEY, NODE, "a");
-    let asked = model_trait::Op::Request(Request {
+    asks(&chain, "anthropic");
+    assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
+}
+
+#[test]
+fn a_provider_named_by_the_program_that_adapts_it_is_the_one_of_its_word() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    let adapter = model_adapter_anthropic::PROGRAM;
+    assert_eq!(answering(&chain, adapter, None), Answering::Now(1));
+    assert_eq!(word_of(&chain, adapter).as_deref(), Some("anthropic"));
+    assert_eq!(word_of(&chain, "anthropic").as_deref(), Some("anthropic"));
+    asks(&chain, adapter);
+    assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
+    assert_eq!(answering(&chain, PROGRAM, None), Answering::Never);
+}
+
+#[test]
+fn a_harness_that_asks_by_the_old_name_of_the_trait_is_answered_the_same() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    let asked = model_trait::Query::Answering {
+        provider: "anthropic".into(),
+        needs: None,
+    };
+    let asked = Sealed::of::<model_trait::Op>(&asked);
+    let answered: model_trait::Reply = chain.query(PROGRAM, &asked).unwrap();
+    assert_eq!(
+        answered,
+        model_trait::Reply::Answering(model_trait::Answering::Now(1))
+    );
+    let asked = model_trait::Op::Request(model_trait::Request {
         provider: "anthropic".into(),
         needs: None,
         head: question(),
@@ -107,8 +164,8 @@ fn what_an_asker_has_to_know_of_a_provider_is_what_its_adapter_says() {
     let chain = chain();
     let remembers = |provider: &str| {
         let provider = provider.to_owned();
-        let asked = model_trait::Query::Provider { provider };
-        let model_trait::Reply::Provider(known) = asked_by_trait(&chain, &asked) else {
+        let asked = provider::Query::Provider { provider };
+        let provider::Reply::Provider(known) = asked_by_trait(&chain, &asked) else {
             panic!("Provider says what an asker has to know")
         };
         known.map(|known| known.read().unwrap().remembers)
@@ -119,12 +176,12 @@ fn what_an_asker_has_to_know_of_a_provider_is_what_its_adapter_says() {
 
     let draws = |provider: &str, offered: &[&str]| {
         let offered = offered.iter().map(|model| model.as_bytes().to_vec());
-        let asked = model_trait::Query::Draws {
+        let asked = provider::Query::Draws {
             provider: provider.to_owned(),
             offered: offered.collect(),
             asked: None,
         };
-        let model_trait::Reply::Draws(model) = asked_by_trait(&chain, &asked) else {
+        let provider::Reply::Draws(model) = asked_by_trait(&chain, &asked) else {
             panic!("Draws names a model or says why there is none")
         };
         model
@@ -181,11 +238,11 @@ fn which_requests_wait_is_asked_again_as_one_begins_or_ends_to_wait_and_not_as_a
     let every = [named("taken"), named("waits"), named("never asked")];
     let waiting = |asker: &str| {
         let deliveries = every.to_vec();
-        let asked = model_trait::Query::Waiting { deliveries };
-        let asked = Sealed::of::<model_trait::Op>(&asked);
+        let asked = provider::Query::Waiting { deliveries };
+        let asked = Sealed::of::<provider::Op>(&asked);
         let asker = Origin::Program(asker.into());
         chain.stand(|| match chain.query_as(asker, PROGRAM, &asked) {
-            Ok(model_trait::Reply::Waiting(waiting)) => waiting,
+            Ok(provider::Reply::Waiting(waiting)) => waiting,
             other => panic!("Waiting answers those that wait: {other:?}"),
         })
     };

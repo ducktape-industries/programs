@@ -127,7 +127,7 @@ fn idle_for(ctx: &QueryCtx, row: &ThreadRow) -> Result<Option<u64>, Error> {
     let compacts = quiet && large && woken_later && !changing_model && !would_end_the_same;
     let asked = ASKED.get(ctx, &row.id)?.filter(|_| compacts);
     match asked {
-        Some(lane) => crate::model_program::remembers(ctx, &lane.provider),
+        Some(lane) => crate::model_program::remembers(ctx, row.id, &lane.provider),
         None => Ok(None),
     }
 }

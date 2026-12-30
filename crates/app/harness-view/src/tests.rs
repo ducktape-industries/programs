@@ -1380,6 +1380,9 @@ fn seated_in(
                 harness::Reply::CallEnd(kept::when_noted(&net, thread, end))
             }
             harness::Query::WaitsOnProvider { .. } => harness::Reply::WaitsOnProvider(Vec::new()),
+            harness::Query::AccountsOf { provider } => {
+                harness::Reply::AccountsOf((provider != TAKES_TURNS).then_some(provider))
+            }
             harness::Query::TurnsNow { conversations } => {
                 let turns = net.turns.iter();
                 let asked = turns.filter(|turn| conversations.contains(&turn.conversation));
@@ -3710,6 +3713,8 @@ fn a_head_redraws_the_usage_screen_when_a_last_use_reads_otherwise() {
 }
 
 const MODELS: &str = "duck://garage-0a1b2c3d/@ducktape-industries/model";
+/// A program that takes turns itself.
+const TAKES_TURNS: &str = "ducktape-industries/acp";
 
 #[test]
 fn no_node_shows_on_the_agent_and_over_the_conversation() {

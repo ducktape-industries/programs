@@ -1,6 +1,6 @@
 //! What harness keeps of the accounts model answers a service from: the account a conversation
 //! names first, the route and answerers each answer moves, and a wait for a reset.
-use model_trait::Answering;
+use harness_provider_trait::Answering;
 
 use super::*;
 use model_wire::{Block, Class, Event, Lane, Stop};
@@ -40,7 +40,7 @@ pub(super) fn model_read_on(chain: &MockChain, service: &str, name: &str, provid
     let [request]: [Called; 1] = asked_at(chain, service, &path)
         .try_into()
         .expect("one model read open");
-    let ctx = chain.host(models()).query(chain.env(models()));
+    let ctx = chain.host(model::PROGRAM).query(chain.env(model::PROGRAM));
     let assigned = model::ASSIGNMENTS.get(&ctx, &request.id).unwrap();
     let assigned = assigned.and_then(|state| state.active()).unwrap();
     assert!(assigned.summary.is_none());
@@ -421,7 +421,7 @@ fn an_account_being_checked_allows_submission_without_counting_as_a_destination(
     chain.submit(signed(ADA), model::PROGRAM, &pending).unwrap();
     let state = || {
         let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
-        model_trait::answering(&ctx, SERVICE, None).unwrap()
+        crate::model_program::answering(&ctx, SERVICE, None, Some(world.agent), None).unwrap()
     };
     assert_eq!(state(), Answering::Later);
     holds_account(chain, SERVICE, ACCOUNT, true);

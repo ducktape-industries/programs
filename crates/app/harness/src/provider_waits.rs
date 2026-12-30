@@ -65,11 +65,8 @@ fn with_no_account(ctx: &QueryCtx, conversations: Vec<u64>) -> Result<BTreeSet<u
     let Some(model) = model else {
         return Ok(waiting);
     };
-    let of_each = |one: &u64| {
-        let conversation = *one;
-        whatever_it_asks(conversation).map(move |delivery| (conversation, delivery))
-    };
-    let asked = conversations.iter().flat_map(of_each).collect();
+    let asked = conversations.iter().copied().flat_map(whatever_it_asks);
+    let asked = asked.collect();
     let held = model_program::waiting(ctx, &model, asked)?;
     for conversation in conversations {
         let may_wait = whatever_it_asks(conversation).any(|one| held.contains(&one));

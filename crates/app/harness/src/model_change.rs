@@ -1,12 +1,14 @@
 //! A conversation changes its model only when the destination has answered on its existing history.
 use crate::agents::{Agent, thread};
 use crate::gate::Act;
+use crate::model_program;
 use crate::state::{MODEL_KEPT, THREADS};
 use crate::{
     Body, Configured, Context, HarnessNotice, ModelChange, ModelChangeState, ModelKept, Op,
     ThreadRow,
 };
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, wrong_state};
+use harness_provider_trait::Answering;
 use store::Map;
 
 pub(crate) const CHANGES: Map<u64, ModelChange> = Map::new("model-change/");
@@ -90,15 +92,30 @@ pub(crate) fn request(
             "destination needs a model, provider and positive output/context settings; model picks the account",
         ));
     }
-    let answering = crate::model_program::answering(ctx, &destination.provider, None)?;
-    if answering == model_trait::Answering::Never {
-        return Err(wrong_state(format!(
-            "this network has no account of a provider {}: a destination names one it has, as model's Accounts lists them",
-            destination.provider,
-        )));
+    let talk = crate::whole_turns::talk(ctx, &row)?;
+    match model_program::answering(
+        ctx,
+        &destination.provider,
+        None,
+        Some(row.agent),
+        Some(talk),
+    )? {
+        Answering::Now(_) | Answering::Later | Answering::Held(_) => {}
+        Answering::Refused(why) => {
+            let provider = &destination.provider;
+            return Err(wrong_state(model_program::nobody_now(provider, &why)));
+        }
+        Answering::Never => {
+            return Err(wrong_state(format!(
+                "{}: a destination names one of the words that model's Accounts lists, or a program that takes turns",
+                model_program::unknown(&destination.provider)
+            )));
+        }
     }
     let kept_elsewhere = keeps_its_talk(ctx, row.agent, &expected, &destination, compact)?;
-    let state = match kept_elsewhere {
+    let is_the_same = !compact && is_the_same(ctx, &expected, &destination)?;
+    let asks_nobody = kept_elsewhere || is_the_same;
+    let state = match asks_nobody {
         true => ModelChangeState::Applied { frame: row.frames },
         false => ModelChangeState::Pending,
     };
@@ -110,7 +127,7 @@ pub(crate) fn request(
         compact,
         state,
     };
-    if kept_elsewhere {
+    if asks_nobody {
         MODEL_KEPT.put(ctx, &id, &change.destination);
         CHANGES.put(ctx, &id, &change);
         let changes = crate::wire::notice::model_changes(&change.expected, &change.destination);
@@ -130,6 +147,18 @@ pub(crate) fn request(
     let next = Op::Resume { thread: id };
     ctx.emit(&ctx.env().program, &next, ::program::Reply::None);
     Ok(())
+}
+
+/// Whether only the spelling of the provider differs, as between `anthropic` and the program that adapts it.
+fn is_the_same(ctx: &QueryCtx, from: &ModelKept, to: &ModelKept) -> Result<bool, Error> {
+    let by_its_word = |kept: &ModelKept| {
+        let provider = model_program::word(ctx, &kept.provider)?;
+        Ok::<_, Error>(ModelKept {
+            provider,
+            ..kept.clone()
+        })
+    };
+    Ok(by_its_word(from)? == by_its_word(to)?)
 }
 
 /// Whether the program that does the conversation's turns whole (whole_turns.rs) keeps what was said
@@ -232,7 +261,7 @@ pub(crate) fn failed(ctx: &ExecCtx, id: u64, reason: String) -> Result<bool, Err
 pub(crate) fn answered(
     ctx: &ExecCtx,
     row: &mut ThreadRow,
-    provider: &str,
+    word: &str,
     model: &str,
 ) -> Result<(), Error> {
     let Some(mut change) =
@@ -240,11 +269,12 @@ pub(crate) fn answered(
     else {
         return Ok(());
     };
-    let destination = change.destination.provider == provider && change.destination.model == model;
+    let wanted = model_program::word(ctx, &change.destination.provider)?;
+    let destination = wanted == word && change.destination.model == model;
     if !destination {
         let reason = format!(
-            "destination {}/{} was requested but {provider}/{model} answered",
-            change.destination.provider, change.destination.model
+            "destination {wanted}/{} was requested but {word}/{model} answered",
+            change.destination.model
         );
         change.state = ModelChangeState::Failed { reason };
         CHANGES.put(ctx, &row.id, &change);

@@ -6,6 +6,8 @@ use std::cell::Cell;
 use ::program::Program as _;
 use abi::carrier::{self, halo as carried};
 use abi::role::halo::Capability;
+use acp_adapter_claude_code::PROGRAM as CLAUDE_CODE;
+use harness_provider_trait::Answering;
 use model_wire::{Block, Class, Event as Says, Failure, Filled, Over, Stop as Stops, Usage};
 
 use super::buried::{link_to_the_thread, linked, starts};
@@ -14,6 +16,8 @@ use crate::buried::NEWER_POSTS;
 use crate::{Draft, DraftHeld, PostFate, PostHeard};
 
 const COMMAND: &str = "coder";
+/// A file no adapter knows.
+const CODER: &str = "/home/ada/.local/bin/coder";
 const ROOM: &str = "general";
 
 fn by_ada(chain: &MockChain, op: halo::Op) {
@@ -32,7 +36,29 @@ fn powers(chain: &MockChain, program: &str, grants: Vec<Capability>) {
     chain.submit(by_the_vote, halo::PROGRAM, &granted).unwrap();
 }
 
-/// Ada's computer lets acp start one command there.
+/// Ada's computer lets acp start this file there.
+fn approves(chain: &MockChain, file: &str) {
+    approves_as(chain, COMMAND, file);
+}
+
+fn approves_as(chain: &MockChain, name: &str, file: &str) {
+    let approve = halo::Op::ApproveCommand {
+        node: NODE.to_vec(),
+        program: acp::PROGRAM.into(),
+        name: name.into(),
+        command: halo::Command {
+            file: file.into(),
+            words: vec!["acp".into()],
+            parts: None,
+            sha256: Some([9; 32]),
+            folder: "/home/ada/garden".into(),
+            connect: vec![443],
+        },
+    };
+    by_ada(chain, approve);
+}
+
+/// Ada's computer runs acp for her.
 fn computer(world: &World) {
     let chain = &world.chain;
     powers(
@@ -50,20 +76,13 @@ fn computer(world: &World) {
     store
         .attempt(|| halo::Halo::carrier(&store.exec(env), act))
         .unwrap();
-    let approve = halo::Op::ApproveCommand {
+    let allow = halo::Op::AllowProgram {
         node: NODE.to_vec(),
         program: acp::PROGRAM.into(),
-        name: COMMAND.into(),
-        command: halo::Command {
-            file: "/home/ada/.local/bin/coder".into(),
-            words: vec!["acp".into()],
-            parts: None,
-            sha256: Some([9; 32]),
-            folder: "/home/ada/garden".into(),
-            connect: vec![443],
-        },
+        add: vec![Capability::Command],
+        remove: Vec::new(),
     };
-    by_ada(chain, approve);
+    by_ada(chain, allow);
     let place = halo::Op::PlaceFor {
         node: NODE.to_vec(),
         program: acp::PROGRAM.into(),
@@ -72,14 +91,14 @@ fn computer(world: &World) {
     by_ada(chain, place);
 }
 
-fn settings(tools: &[&str]) -> String {
+fn settings(provider: &str, tools: &[&str]) -> String {
     let config = Config {
         model: acp::ITS_OWN_CHOICE.into(),
         ..scout()
     };
     let pin = Pin {
         tools: Some(tools.iter().map(|tool| (*tool).to_owned()).collect()),
-        ..pin_of(acp::PROGRAM)
+        ..pin_of(provider)
     };
     one_conversation(&config, pin)
 }
@@ -89,7 +108,22 @@ fn brought(tools: &[&str]) -> World {
     brought_to(world(), tools)
 }
 
-fn brought_to(mut world: World, tools: &[&str]) -> World {
+fn brought_to(world: World, tools: &[&str]) -> World {
+    let world = named(world, acp::PROGRAM, tools);
+    let chain = &world.chain;
+    approves(chain, CODER);
+    let allow = acp::Op::AllowQuestions {
+        agent: world.agent,
+        node: NODE.to_vec(),
+        command: COMMAND.into(),
+        allowed: true,
+    };
+    chain.submit(signed(ADA), acp::PROGRAM, &allow).unwrap();
+    world
+}
+
+/// Scout's settings name `provider`, and nothing is approved on Ada's computer yet.
+fn named(mut world: World, provider: &str, tools: &[&str]) -> World {
     world.chain.seat_awaiting::<acp::Acp>(acp::PROGRAM);
     let register = abi::kernel::identity::Ask::RegisterProgram {
         program: acp::PROGRAM.into(),
@@ -98,20 +132,15 @@ fn brought_to(mut world: World, tools: &[&str]) -> World {
     world.chain.kernel(identity::PROGRAM, register).unwrap();
     computer(&world);
     manager_only(&world);
-    commit(&world.chain, ADA, CONFIG, &settings(tools));
-    let tie = acp::Op::Tie {
-        agent: world.agent,
-        node: NODE.to_vec(),
-        command: COMMAND.into(),
-        questions_allowed: true,
-    };
-    world.chain.submit(signed(ADA), acp::PROGRAM, &tie).unwrap();
+    commit(&world.chain, ADA, CONFIG, &settings(provider, tools));
     world
 }
 
 /// A turn the computer was handed, and the request it is asked with.
 struct Turn {
     id: u64,
+    /// The provider its agent's settings name.
+    handed_to: String,
     asked: Value,
     /// The place of its answer's next event, after the one that says it has begun.
     next: Cell<u64>,
@@ -157,10 +186,17 @@ fn turn(chain: &MockChain) -> Turn {
     next_block(chain);
     let [id] = turns_open(chain).try_into().expect("one turn is open");
     let ctx = chain.host(acp::PROGRAM).query(chain.env(acp::PROGRAM));
+    let waits_for_a_computer = halo_queue::waiting(&ctx, id).unwrap().is_some();
+    if waits_for_a_computer {
+        by_the_computer(chain, acp::Op::Take { id });
+        next_block(chain);
+    }
+    let ctx = chain.host(acp::PROGRAM).query(chain.env(acp::PROGRAM));
     let call = halo_queue::call_of(&ctx, id).unwrap().unwrap();
     let handed: acp::Handed = abi::decode(&call.ask).unwrap();
     Turn {
         id,
+        handed_to: handed.provider,
         asked: read(chain, &handed.body),
         next: Cell::new(1),
     }
@@ -388,7 +424,7 @@ fn a_talk_keeps_the_system_prompt_it_began_with_and_is_told_what_changed() {
     assert!(!began_with.contains("Answer there: post at"));
     posted(chain, the_thread(&world));
 
-    let edited = format!("{}\n\nLunch is at one now.", settings(&[]));
+    let edited = format!("{}\n\nLunch is at one now.", settings(acp::PROGRAM, &[]));
     commit(chain, ADA, CONFIG, &edited);
     next_block(chain);
     assert!(turns_open(chain).is_empty(), "a change alone asks nothing");
@@ -1317,6 +1353,146 @@ fn a_provider_named_as_a_program_that_runs_is_answered_by_that_program() {
     let whose = |provider: &str| crate::model_program::of(&ctx, provider).unwrap();
     assert_eq!(whose(acp::PROGRAM), acp::PROGRAM);
     assert_eq!(whose(PROVIDER), model::PROGRAM);
-    let speaks_no_model = crate::model_program::answering(&ctx, files::PROGRAM, None);
-    assert_eq!(speaks_no_model.unwrap(), model_trait::Answering::Never);
+    let takes_no_turns =
+        crate::model_program::answering(&ctx, files::PROGRAM, None, Some(world.agent), None);
+    assert_eq!(takes_no_turns.unwrap(), Answering::Never);
+}
+
+fn notices(chain: &MockChain, thread: u64) -> Vec<String> {
+    let told = frames(chain, thread).into_iter();
+    told.filter_map(|body| match body {
+        Body::Notice { text } => Some(text),
+        _ => None,
+    })
+    .collect()
+}
+
+#[test]
+fn an_agent_whose_settings_name_an_adapter_is_run_by_acp() {
+    let mut world = world();
+    world
+        .chain
+        .seat::<acp_adapter_claude_code::AcpAdapterClaudeCode>(CLAUDE_CODE);
+    ALSO_RUNS.set(&[CLAUDE_CODE]);
+    let world = named(world, CLAUDE_CODE, &[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "when is lunch?");
+    next_block(chain);
+    let thread = the_thread(&world);
+    let [why]: [String; 1] = notices(chain, thread).try_into().unwrap();
+    assert!(why.contains("so the message waits there"), "{why}");
+    assert!(why.contains("Ada has approved no command yet"), "{why}");
+    approves(chain, "/home/ada/bin/claude-agent-acp");
+    let turn = turn(chain);
+    assert_eq!(turn.handed_to, CLAUDE_CODE);
+    begins(chain, &turn);
+    says(chain, &turn, 1, text("at noon"));
+    ends(chain, &turn);
+    assert_eq!(posted(chain, thread).text, "at noon");
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let lane = crate::state::ASKED.get(&ctx, &thread).unwrap().unwrap();
+    assert_eq!(lane.provider, CLAUDE_CODE);
+}
+
+#[test]
+fn a_message_nobody_will_take_is_answered_with_why_and_sent_to_nobody() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    super::answering(&world, ::program::Ownership::Anyone);
+    mentions(&world, "m1", "when is lunch?");
+    next_block(chain);
+    assert!(turns_open(chain).is_empty());
+    let thread = the_thread(&world);
+    let [why]: [String; 1] = notices(chain, thread).try_into().unwrap();
+    assert!(why.contains("answers nobody now"), "{why}");
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let given_up = (world.agent, thread);
+    assert!(crate::state::FINAL_ERRORS.has(&ctx, &given_up));
+    manager_only(&world);
+    mentions(&world, "m2", "and now?");
+    begins(chain, &turn(chain));
+}
+
+#[test]
+fn whoever_waits_for_an_agent_that_comes_to_be_refused_is_told_why_once() {
+    let world = named(world(), acp::PROGRAM, &[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "when is lunch?");
+    next_block(chain);
+    let [id]: [u64; 1] = turns_open(chain).try_into().expect("one turn waits");
+    let thread = the_thread(&world);
+    assert_eq!(notices(chain, thread).len(), 1);
+    super::answering(&world, ::program::Ownership::Anyone);
+    by_the_computer(chain, acp::Op::Take { id });
+    next_block(chain);
+    next_block(chain);
+    assert!(turns_open(chain).is_empty());
+    let [_, why]: [String; 2] = notices(chain, thread).try_into().unwrap();
+    assert!(why.contains("answers nobody now"), "{why}");
+    assert!(why.contains("answers anyone"), "{why}");
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let given_up = (world.agent, thread);
+    assert!(crate::state::FINAL_ERRORS.has(&ctx, &given_up));
+}
+
+#[test]
+fn a_turn_ended_in_vain_is_asked_anew_of_the_provider_named_meanwhile() {
+    let mut world = world();
+    world
+        .chain
+        .seat::<acp_adapter_claude_code::AcpAdapterClaudeCode>(CLAUDE_CODE);
+    ALSO_RUNS.set(&[CLAUDE_CODE]);
+    let world = brought_to(world, &[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "when is lunch?");
+    next_block(chain);
+    let [id]: [u64; 1] = turns_open(chain).try_into().expect("one turn waits");
+    approves_as(chain, "claude", "/home/ada/bin/claude-agent-acp");
+    let its = super::model_change::kept(chain, the_thread(&world)).expect("its model is kept");
+    let named = ModelKept {
+        provider: CLAUDE_CODE.into(),
+        ..its
+    };
+    assert_eq!(changed(&world, named.clone(), false), Ok(named));
+    by_the_computer(chain, acp::Op::Take { id });
+    next_block(chain);
+    assert_eq!(answers(chain, "At noon.").handed_to, CLAUDE_CODE);
+}
+
+#[test]
+fn a_thread_goes_on_where_a_second_coding_agent_keeps_new_ones_from_beginning() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "when is lunch?");
+    answers(chain, "At noon.");
+    let first = the_thread(&world);
+    posted(chain, first);
+    approves_as(chain, "digger", "/home/ada/.local/bin/digger");
+    in_thread(&world, "m2", 1, "and dinner?");
+    answers(chain, "At six.");
+    assert!(notices(chain, first).is_empty());
+    mentions(&world, "m3", "where is Bo?");
+    next_block(chain);
+    assert!(turns_open(chain).is_empty());
+    let threads = world.threads().into_iter().map(|thread| thread.id);
+    let [new]: [u64; 1] = (threads.filter(|thread| *thread != first))
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap();
+    let [why]: [String; 1] = notices(chain, new).try_into().unwrap();
+    assert!(why.contains("more than one coding agent"), "{why}");
+}
+
+#[test]
+fn closing_a_conversation_withdraws_its_turn_where_it_was_asked() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "when is lunch?");
+    let turn = turn(chain);
+    let close = Op::Close {
+        thread: the_thread(&world),
+    };
+    chain.submit(signed(ADA), PROGRAM, &close).unwrap();
+    let ctx = chain.host(acp::PROGRAM).query(chain.env(acp::PROGRAM));
+    assert!(halo_queue::call_of(&ctx, turn.id).unwrap().is_none());
 }

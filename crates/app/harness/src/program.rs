@@ -40,7 +40,7 @@ impl Program for Harness {
             notifications_trait::NAME,
             ::program::abi::role::SCHEDULER,
             egress_trait::NAME,
-            model_trait::NAME,
+            harness_provider_trait::NAME,
             files_trait::NAME,
             ::program::abi::role::OWNERSHIP,
             subscriptions_trait::NAME,
@@ -448,6 +448,9 @@ impl Harness {
             )?)),
             Query::ProviderModels { provider, page } => Ok(Reply::ProviderModels(
                 crate::models::listed(ctx, &provider, &page)?,
+            )),
+            Query::AccountsOf { provider } => Ok(Reply::AccountsOf(
+                crate::model_program::accounts_of(ctx, &provider)?,
             )),
             Query::Prices { page } => Ok(Reply::Prices(crate::prices::prices(ctx, &page)?)),
             Query::FinalErrors { agent, page } => Ok(Reply::FinalErrors(

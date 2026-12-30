@@ -18,6 +18,7 @@ pub(crate) fn set(
     price: Option<Price>,
     source: String,
 ) -> Result<(), Error> {
+    let provider = crate::model_program::word(ctx, &provider)?;
     let key = (provider, model, from);
     let Some(price) = price else {
         let (provider, model, _) = &key;

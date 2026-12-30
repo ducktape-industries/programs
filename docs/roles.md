@@ -84,7 +84,7 @@ names, as `resource` is of the program that keeps the page or the room.
 - **To implement one**, a program links the crate, writes its Rust trait and names it in
   `Program::IMPLEMENTS` (`program::implements!`). A role's trait is a role it fills from then on, so
   `FILLS` need not repeat it. A program that answers a role's trait only where it is asked by its own name, as
-  acp is by an agent's provider, leaves `roles` in its `Implements` empty, or a network that has nothing in the
+  acp and every adapter are by the provider an agent's settings name, leaves `roles` in its `Implements` empty, or a network that has nothing in the
   role yet would give it that one. The program's own `Op` and `Query` stay what its view and the app
   speak: a call by a trait is told from them by its first bytes and never reaches them. A trait whose
   work takes more than a block hands its `Ctx` over to be awaited with, and only an `Awaiting` program
@@ -150,7 +150,7 @@ it signs an op that the page of a program in no office sends to one, and an offi
 the others unasked (the app's `crates/host/src/runtime/consent.rs`).
 
 A **seat** is a role that is there so that programs can ask whoever fills it: `messaging`, `files`,
-`model`. It says nothing of trust. A post or a saved file that a page sends there is an ordinary act, and
+`harness-provider`. It says nothing of trust. A post or a saved file that a page sends there is an ordinary act, and
 a person is asked only where the program itself says that the op takes something away
 (`describe::WARNING_SECTION`).
 
@@ -781,8 +781,8 @@ before it reads the row still and leaves the end unread (`store::Shrunk`).
 
 | Role | Rows | Read by |
 |---|---|---|
-| `halo` | `n/` each listed node, `g/` each program's placement on a node, `t/` each placement's terms, `open-slots/` the placements open to everyone's calls, `e/` the op each program hears its lost nodes by, `coordinators` the coordinators the network meets at, `r/` what each program's slots need, `m/` and `w/` what each node can do and what its owner allows, `approved/` the commands a person approved each program to start on a node, `unrunnable/` the slots whose node said it cannot run their code (`NODES`, `PLACED_FOR`, `TERMS`, `OPEN_SLOTS`, `HEARS`, `COORDINATORS`, `GRANTS`, `ACCEPTS`, `OWNER_GRANTS`, `APPROVED` and `UNRUNNABLE` of `crates/system/halo/contract`) | the halo itself, which starts an approved command by its row alone and stops it as the row goes; every program's node code, through `crates/lib/halo-queue`: who owns its node, the nodes it was taken off, whose calls its slot takes, whether it hears its lost nodes yet; crosspond's node code, which tells linked networks which halos relay and where they meet as either moves (`rows_of_running` names the rows a slot's running is decided by) |
-| `identity` | `k/` the account each key acts as and `device/` each device's entry (`OF_KEY` and `DEVICES` of `crates/system/identity/contract`) | files' node code, which publishes its node's key again when the node's own row moves |
+| `halo` | `n/` each listed node, `g/` each program's placement on a node, `t/` each placement's terms, `open-slots/` the placements open to everyone's calls, `e/` the op each program hears its lost nodes by, `coordinators` the coordinators the network meets at, `r/` what each program's slots need, `m/` and `w/` what each node can do and what its owner allows, `approved/` the commands a person approved each program to start on a node, `unrunnable/` the slots whose node said it cannot run their code (`NODES`, `PLACED_FOR`, `TERMS`, `OPEN_SLOTS`, `HEARS`, `COORDINATORS`, `GRANTS`, `ACCEPTS`, `OWNER_GRANTS`, `APPROVED` and `UNRUNNABLE` of `crates/system/halo/contract`) | the halo itself, which starts an approved command by its row alone and stops it as the row goes; every program's node code, through `crates/lib/halo-queue`: who owns its node, the nodes it was taken off, whose calls its slot takes, whether it hears its lost nodes yet; acp's node code, which looks at the waiting turns again as a command is approved on its node or taken back; crosspond's node code, which tells linked networks which halos relay and where they meet as either moves (`rows_of_running` names the rows a slot's running is decided by) |
+| `identity` | `k/` the account each key acts as, `device/` each device's entry, `a/` each account and `answers/` whom each agent answers (`OF_KEY`, `DEVICES`, `ACCOUNTS` and `ANSWERS` of `crates/system/identity/contract`) | files' node code, which publishes its node's key again when the node's own row moves; acp's node code, which looks at a waiting turn again when who manages its agent, or whom it answers, changes, and reads nothing of those rows but that they were written |
 | `notifications` | `seq`, `change/`, `notice/`, `received/` and `ends/` (`tables` of `crates/app/attribution/contract`) | push's node code, which sends each new notice to its devices; the app, which takes a notice down as the change it waits on ends it |
 | `programs` | `p/` the code each program runs, `r/` the program each role names (`PROGRAMS` and `ROLES` of `tables` of `crates/system/programs/contract`) | push's node code, which starts over at the notifications role's next filler; crosspond's node code, which says what each protocol role speaks as its program's code moves |
 

@@ -69,10 +69,8 @@ fn add(ctx: &ExecCtx, record: &UsageRecord) -> Result<(), Error> {
     let total = BY_THREAD.get(ctx, &by_thread)?.unwrap_or_default();
     BY_THREAD.put(ctx, &by_thread, &summed(total, once));
     let kept = crate::state::MODEL_KEPT.get(ctx, &record.conversation)?;
-    let provider = kept
-        .filter(|kept| kept.model == model)
-        .map(|kept| kept.provider);
-    if let Some(provider) = provider {
+    if let Some(kept) = kept.filter(|kept| kept.model == model) {
+        let provider = crate::model_program::word(ctx, &kept.provider)?;
         let known = PROVIDERS.get(ctx, &model)?;
         if known.as_ref() != Some(&provider) {
             PROVIDERS.put(ctx, &model, &provider);

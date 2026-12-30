@@ -1,9 +1,9 @@
-//! Whom a provider's models are asked of: the program harness's params name, as the agent that asks,
-//! and a call is followed where it was made whatever they name next.
+//! Whom a provider's models are asked of, by whichever name the settings call it, and what is kept of the
+//! answers.
 use super::accounts::{
-    agent_on, answer_headers, configured_as, mention_of, model_read_on, replied, turn_open,
-    turns_open,
+    answer_headers, configured_as, model_read_on, replied, route_now, turn_open, turns_open,
 };
+use super::model_change::kept;
 use super::*;
 use abi::open::Later;
 use abi::spread::bucket_of;
@@ -12,34 +12,11 @@ use model_wire::{Block, Usage};
 
 const GPT: &str = "gpt-test";
 
-fn named(answered_by: &[(&str, &str)]) {
-    let named = answered_by.iter();
-    let named = named.map(|(provider, program)| ((*provider).into(), (*program).into()));
-    ANSWERED_BY.with(|kept| *kept.borrow_mut() = named.collect());
-}
-
-fn a_probe_that_answers_scout_alone() -> World {
-    let mut world = world();
-    world.chain.seat_awaiting::<Model>(MODEL_PROBE);
-    let register = abi::kernel::identity::Ask::RegisterProgram {
-        program: MODEL_PROBE.into(),
-    };
-    let register = abi::kernel::Ask::Identity(register);
-    world.chain.kernel(identity::PROGRAM, register).unwrap();
-    model_placed_by_the_vote(&world.chain, MODEL_PROBE);
-    let for_scout = halo::Op::PlaceFor {
-        node: NODE.to_vec(),
-        program: MODEL_PROBE.into(),
-        callers: Some(vec![world.agent]),
-    };
-    let chain = &world.chain;
-    chain
-        .submit(signed(ADA), halo::PROGRAM, &for_scout)
-        .unwrap();
-    named(&[(openai::PROVIDER, MODEL_PROBE)]);
-    MODELS.set(MODEL_PROBE);
-    holds_account(chain, openai::PROVIDER, ACCOUNT, false);
-    configured_as(chain, CONFIG, GPT, openai::PROVIDER);
+/// Scout on a model of OpenAI's, which its settings name by `provider`.
+fn world_on(provider: &str) -> World {
+    let world = world();
+    holds_account(&world.chain, openai::PROVIDER, ACCOUNT, false);
+    configured_as(&world.chain, CONFIG, GPT, provider);
     world
 }
 
@@ -63,7 +40,7 @@ fn says(chain: &MockChain, row: &Called, text: &str) {
 #[test]
 fn an_answer_that_says_how_long_it_took_where_it_was_received_is_counted_there() {
     const HALO: [u8; 32] = [0xab; 32];
-    let world = a_probe_that_answers_scout_alone();
+    let world = world_on(openai::PROVIDER);
     let chain = &world.chain;
     let register = halo::Op::Register { owner: world.ada };
     chain
@@ -122,62 +99,50 @@ fn an_answer_that_says_how_long_it_took_where_it_was_received_is_counted_there()
 }
 
 #[test]
-fn a_provider_the_params_name_is_asked_of_that_program_as_the_agent() {
-    let world = a_probe_that_answers_scout_alone();
+fn a_provider_named_by_the_program_that_adapts_it_is_kept_by_its_word() {
+    let world = world_on(model_adapter_openai::PROGRAM);
     let chain = &world.chain;
     let (thread, row) = asked(&world, "m1");
-    says(chain, &row, "from the probe");
-    assert!(matches!(
-        frames(chain, thread).pop(),
-        Some(Body::Turn { .. })
-    ));
-
-    let other = agent_on(&world, "Other", GPT, openai::PROVIDER);
-    let refused = mention_of(&world, other, "m2", "hello");
-    chain.at(4, 0);
-    assert!(turns_open(chain, refused).is_empty());
-    let why = frames(chain, refused)
-        .into_iter()
-        .find_map(|body| match body {
-            Body::Notice { text } => Some(text),
-            _ => None,
-        });
-    let why = why.expect("the conversation says why it got no answer");
-    assert!(
-        why.contains(&format!("the calls of Other (account {other})")),
-        "{why}"
-    );
+    says(chain, &row, "hello back");
+    let its_account = (openai::PROVIDER.to_owned(), Some(ACCOUNT.to_owned()));
+    assert_eq!(route_now(chain, thread), Some(its_account));
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let its_window = (openai::PROVIDER.to_owned(), GPT.to_owned());
+    let window = crate::state::PROVIDER_WINDOWS.get(&ctx, &its_window);
+    assert_eq!(window.unwrap(), Some(Window::Tokens(WINDOW)));
+    let accounts_of = |provider: &str| {
+        let provider = provider.to_owned();
+        match chain.query(PROGRAM, &Query::AccountsOf { provider }) {
+            Ok(Reply::AccountsOf(word)) => word,
+            other => panic!("AccountsOf answers a word, not {other:?}"),
+        }
+    };
+    let its_word = Some(openai::PROVIDER.to_owned());
+    assert_eq!(accounts_of(model_adapter_openai::PROGRAM), its_word);
+    assert_eq!(accounts_of(openai::PROVIDER), its_word);
+    assert_eq!(accounts_of(files::PROGRAM), None);
+    let by_the_program = kept(chain, thread).expect("it keeps the model it opened with");
+    assert_eq!(by_the_program.provider, model_adapter_openai::PROGRAM);
 }
 
 #[test]
-fn a_call_is_followed_where_it_was_made_and_the_next_goes_where_the_params_say() {
-    let world = a_probe_that_answers_scout_alone();
+fn naming_the_same_provider_the_other_way_asks_nothing_first() {
+    let world = world_on(openai::PROVIDER);
     let chain = &world.chain;
     let (thread, row) = asked(&world, "m1");
-    named(&[]);
-    says(chain, &row, "from the probe");
-    assert!(matches!(
-        frames(chain, thread).pop(),
-        Some(Body::Turn { .. })
-    ));
-    MODELS.set(model::PROGRAM);
-    holds_account(chain, openai::PROVIDER, ACCOUNT, false);
-    world.mention("m2", "and now?");
-    chain.at(4, 0);
-    let (row, _) = turn_open(chain, thread);
-    says(chain, &row, "from the pool");
-    MODELS.set(MODEL_PROBE);
-    assert!(called(chain).is_empty());
-}
-
-#[test]
-fn closing_a_conversation_withdraws_its_call_where_it_was_made() {
-    let world = a_probe_that_answers_scout_alone();
-    let chain = &world.chain;
-    let (thread, _) = asked(&world, "m1");
-    named(&[]);
-    chain
-        .submit(signed(ADA), PROGRAM, &Op::Close { thread })
-        .unwrap();
-    assert!(called(chain).is_empty());
+    says(chain, &row, "hello back");
+    let expected = kept(chain, thread).expect("it keeps the model it opened with");
+    let destination = ModelKept {
+        provider: model_adapter_openai::PROGRAM.into(),
+        ..expected.clone()
+    };
+    let change = Op::ChangeModel {
+        thread,
+        expected,
+        destination: destination.clone(),
+        compact: false,
+    };
+    chain.submit(signed(ADA), PROGRAM, &change).unwrap();
+    assert_eq!(kept(chain, thread), Some(destination));
+    assert!(turns_open(chain, thread).is_empty());
 }

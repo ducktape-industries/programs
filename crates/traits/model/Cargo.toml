@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
+harness-provider-trait = { path = "../harness-provider" }
 pending-trait = { path = "../pending" }
 program = { path = "../../sdk/program" }
 

@@ -1,0 +1,93 @@
+{
+  "declaration": "Interface<Nothing, (), (), Returns<Nothing>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "Interface<Nothing, (), (), Returns<Nothing>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Nothing"
+              ],
+              [
+                "query",
+                "()"
+              ],
+              [
+                "reply",
+                "()"
+              ],
+              [
+                "returns",
+                "Returns<Nothing>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Nothing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Returns<Nothing>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": []
+          }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              2043418949960693230,
+              "acp-adapter",
+              "()"
+            ],
+            [
+              4808163178600425399,
+              "harness-provider",
+              "()"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ]
+  ]
+}

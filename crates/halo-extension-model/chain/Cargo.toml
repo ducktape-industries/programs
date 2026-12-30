@@ -9,6 +9,8 @@ license.workspace = true
 
 [dependencies]
 abi = { workspace = true }
+# which program may call a provider
+adapter-rule = { path = "../../lib/adapter-rule" }
 # an upgrade asks a computer's owner to let their agents go on
 approvals-trait = { path = "../../traits/approvals" }
 asker-trait = { path = "../../traits/asker" }
@@ -21,6 +23,7 @@ describe = { path = "../../sdk/describe" }
 ducklink = { workspace = true }
 figures-trait = { path = "../../traits/figures" }
 halo-queue = { path = "../../lib/halo-queue" }
+harness-provider-trait = { path = "../../traits/harness-provider" }
 # the lanes model opens under its own name on halo
 halo-contract = { path = "../../system/halo/contract" }
 identity-contract = { path = "../../system/identity/contract" }

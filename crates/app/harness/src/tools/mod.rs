@@ -97,7 +97,7 @@ pub(crate) enum Run {
         about: String,
     },
     Model {
-        request: model_trait::Request,
+        request: harness_provider_trait::Request,
         then: AfterAnswer,
     },
 }

@@ -52,7 +52,8 @@ pub(crate) struct Roll {
     turns_of: Vec<u64>,
     settles: bool,
     /// How many accounts of each provider an agent asks are ready.
-    serving: BTreeMap<String, Slot<usize>>,
+    /// By the provider as agents' settings name it.
+    serving: BTreeMap<String, Slot<Option<usize>>>,
     /// Whether any provider is ready, which only an empty list asks.
     model_ready: Slot<bool>,
     reader: Option<u64>,
@@ -338,7 +339,7 @@ impl Roll {
             }
         });
         let serving = match seated.asks() {
-            Some(provider) => Some(*self.serving.get(provider)?.read.as_ref()?),
+            Some(provider) => *self.serving.get(provider)?.read.as_ref()?,
             None => None,
         };
         let failing = self.index.read.as_ref()?.failing.iter();

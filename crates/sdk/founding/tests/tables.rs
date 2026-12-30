@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use program::schema::{returned, roots};
 
-const READ_AS_STORED: [(&str, &str); 14] = [
+const READ_AS_STORED: [(&str, &str); 16] = [
     ("halo", "ACCEPTS"),
     ("halo", "APPROVED"),
     ("halo", "COORDINATORS"),
@@ -17,6 +17,8 @@ const READ_AS_STORED: [(&str, &str); 14] = [
     ("halo", "PLACED_FOR"),
     ("halo", "TERMS"),
     ("halo", "UNRUNNABLE"),
+    ("identity", "ACCOUNTS"),
+    ("identity", "ANSWERS"),
     ("identity", "DEVICES"),
     ("identity", "OF_KEY"),
     ("programs", "PROGRAMS"),

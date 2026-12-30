@@ -1,22 +1,24 @@
-//! What model does for the other programs of its network: the `model` trait, by which they ask a
-//! provider and learn whether it answers now, the `pending` trait, by which they wait for an answer
-//! again or stop it, and the `notifier` trait, what stands of its accounts at a glance and
-//! the words of what it tells an account's owner.
+//! What model does for the other programs of its network: the `harness-provider` trait, by which they ask
+//! a provider and learn whether it answers now, which goes for its old name too, the `model` trait; the
+//! `pending` trait, by which they wait for an answer again or stop it; and the `notifier` trait, what stands
+//! of its accounts at a glance and the words of what it tells an account's owner.
 use std::future::Future;
 
 use ::program::{AccountNumber, Ctx, Error, ProgramId, QueryCtx, invalid, wrong_state};
 use halo_queue::Delivery;
-use model_trait::{Answering, Capability, Feed, Provider, Request, Returned, Turns};
+use harness_provider_trait::{
+    Answering, Capability, Feed, HarnessProvider, Provider, Request, Returned, Turns,
+};
 use notifier_trait::{Change, Drawn, Notifier, Panel, PanelsFor};
 use pending_trait::Pending;
-use store::PageRequest;
 
 use crate::feed::LiveFeed;
 use crate::{
     Destination, Model, Op, Purpose, Whose, adapters, destinations, requested, supports, withdrawn,
 };
 
-impl model_trait::Model for Model {
+/// A provider is named by its word, or by the program that adapts it.
+impl HarnessProvider for Model {
     fn request(ctx: &Ctx, request: Request) -> impl Future<Output = Result<(), Error>> + 'static {
         let ctx = ctx.clone();
         async move { asked(&ctx, request).await }
@@ -32,14 +34,14 @@ impl model_trait::Model for Model {
         ctx: &QueryCtx,
         provider: String,
         needs: Option<Capability>,
+        _: Option<AccountNumber>,
+        _: Option<String>,
     ) -> Result<Answering, Error> {
+        let provider = match adapters::word_of(ctx, provider)? {
+            Ok(provider) => provider,
+            Err(why) => return Ok(Answering::Refused(why)),
+        };
         Ok(destinations(ctx, &provider, Purpose::Route, needs)?.answering())
-    }
-
-    fn waits(ctx: &QueryCtx, asker: ProgramId, delivery: Delivery) -> Result<bool, Error> {
-        let one = PageRequest::first(1);
-        let open = halo_queue::open_calls(ctx, &asker, &delivery, &one)?;
-        Ok(open.items.first().is_some_and(|call| call.node.is_none()))
     }
 
     fn waiting(
@@ -67,8 +69,12 @@ impl model_trait::Model for Model {
     }
 
     fn provider(ctx: &QueryCtx, provider: String) -> Result<Option<Provider>, Error> {
-        let about = adapters::about(ctx, &provider)?;
+        let about = match adapters::named(ctx, &provider)? {
+            Some(about) => Some(about),
+            None => adapters::about(ctx, &provider)?,
+        };
         Ok(about.map(|about| Provider {
+            word: about.provider,
             remembers: about.remembers,
         }))
     }
@@ -93,7 +99,7 @@ impl model_trait::Model for Model {
             }
             match pool.answering() {
                 Answering::Now(_) | Answering::Later => later = later.or(Some(provider)),
-                Answering::Held(_) => held = held.or(Some(provider)),
+                Answering::Held(_) | Answering::Refused(_) => held = held.or(Some(provider)),
                 Answering::Never => {}
             }
         }
@@ -106,6 +112,10 @@ impl model_trait::Model for Model {
         offered: Vec<Vec<u8>>,
         asked: Option<String>,
     ) -> Result<Result<String, String>, Error> {
+        let provider = match adapters::word_of(ctx, provider)? {
+            Ok(provider) => provider,
+            Err(why) => return Ok(Err(why)),
+        };
         match adapters::of(ctx, &provider)? {
             Ok(adapter) => model_adapter_trait::draws(ctx, adapter.program, offered, asked),
             Err(why) => Ok(Err(why)),
@@ -165,7 +175,9 @@ async fn asked(ctx: &Ctx, request: Request) -> Result<(), Error> {
         head,
         body,
         delivery,
+        ..
     } = request;
+    let provider = adapters::word_of(ctx, provider)?.map_err(wrong_state)?;
     requested(ctx, provider, needs, head, body, delivery).await
 }
 
@@ -179,6 +191,7 @@ fn answered_whole(op: &[u8]) -> Option<Request> {
             ..
         } => Request {
             provider,
+            talk: None,
             needs: None,
             head,
             body,
@@ -192,6 +205,7 @@ fn answered_whole(op: &[u8]) -> Option<Request> {
             delivery,
         } => Request {
             provider,
+            talk: None,
             needs: Some(capability),
             head,
             body,

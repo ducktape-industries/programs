@@ -894,6 +894,12 @@ pub(crate) fn usage_paces() -> Query {
     Query::UsagePaces { page: page() }
 }
 
+pub(crate) fn accounts_of() -> Query {
+    Query::AccountsOf {
+        provider: "ducktape-industries/model-adapter-anthropic".into(),
+    }
+}
+
 pub(crate) fn usage_stretches() -> Query {
     Query::UsageStretches {
         from: 1_795_392_000_000,

@@ -88,6 +88,8 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
+ "acp-adapter-trait",
+ "adapter-rule",
  "approvals",
  "approvals-contract",
  "approvals-trait",
@@ -101,18 +103,267 @@ dependencies = [
  "halo-contract",
  "halo-extension-acp-contract",
  "halo-queue",
+ "harness-provider-trait",
  "identity",
  "identity-contract",
  "messaging-trait",
- "model-trait",
  "model-wire",
+ "moves",
+ "ownership",
+ "ownership-contract",
  "pending-trait",
  "program",
  "programs-contract",
  "scheduler",
+ "scheduler-contract",
  "serde",
  "serde_json",
  "store",
+]
+
+[[package]]
+name = "acp-adapter-antigravity"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-antigravity-contract",
+ "acp-adapter-trait",
+ "describe",
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-antigravity-contract"
+version = "0.1.0"
+dependencies = [
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-antigravity-describe"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-antigravity",
+ "describe",
+]
+
+[[package]]
+name = "acp-adapter-antigravity-program"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-antigravity",
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-claude-code"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-claude-code-contract",
+ "acp-adapter-trait",
+ "describe",
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-claude-code-contract"
+version = "0.1.0"
+dependencies = [
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-claude-code-describe"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-claude-code",
+ "describe",
+]
+
+[[package]]
+name = "acp-adapter-claude-code-program"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-claude-code",
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-codex"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-codex-contract",
+ "acp-adapter-trait",
+ "describe",
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-codex-contract"
+version = "0.1.0"
+dependencies = [
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-codex-describe"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-codex",
+ "describe",
+]
+
+[[package]]
+name = "acp-adapter-codex-program"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-codex",
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-copilot"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-copilot-contract",
+ "acp-adapter-trait",
+ "describe",
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-copilot-contract"
+version = "0.1.0"
+dependencies = [
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-copilot-describe"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-copilot",
+ "describe",
+]
+
+[[package]]
+name = "acp-adapter-copilot-program"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-copilot",
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-cursor"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-cursor-contract",
+ "acp-adapter-trait",
+ "describe",
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-cursor-contract"
+version = "0.1.0"
+dependencies = [
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-cursor-describe"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-cursor",
+ "describe",
+]
+
+[[package]]
+name = "acp-adapter-cursor-program"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-cursor",
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-gemini-cli"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-gemini-cli-contract",
+ "acp-adapter-trait",
+ "describe",
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-gemini-cli-contract"
+version = "0.1.0"
+dependencies = [
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-gemini-cli-describe"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-gemini-cli",
+ "describe",
+]
+
+[[package]]
+name = "acp-adapter-gemini-cli-program"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-gemini-cli",
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-opencode"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-opencode-contract",
+ "acp-adapter-trait",
+ "describe",
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-opencode-contract"
+version = "0.1.0"
+dependencies = [
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-opencode-describe"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-opencode",
+ "describe",
+]
+
+[[package]]
+name = "acp-adapter-opencode-program"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-opencode",
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-trait"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "harness-provider-trait",
+ "pack",
+ "program",
+ "records",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -175,6 +426,16 @@ version = "0.1.0"
 dependencies = [
  "activity",
  "program",
+]
+
+[[package]]
+name = "adapter-rule"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "program",
+ "programs-contract",
+ "store",
 ]
 
 [[package]]
@@ -4767,6 +5028,13 @@ dependencies = [
  "abi",
  "access",
  "acp",
+ "acp-adapter-antigravity",
+ "acp-adapter-claude-code",
+ "acp-adapter-codex",
+ "acp-adapter-copilot",
+ "acp-adapter-cursor",
+ "acp-adapter-gemini-cli",
+ "acp-adapter-opencode",
  "activity",
  "approvals",
  "arena",
@@ -5286,6 +5554,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "halo-contract",
  "pending-trait",
  "program",
  "store",
@@ -5297,9 +5566,11 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "acp",
+ "acp-adapter-trait",
  "borsh",
  "halo-contract",
  "halo-queue",
+ "identity-contract",
  "model-wire",
  "pending-trait",
  "program",
@@ -5457,8 +5728,8 @@ dependencies = [
  "borsh",
  "delivery",
  "halo-queue",
+ "harness-provider-trait",
  "model-adapter-trait",
- "model-trait",
  "notifier-trait",
  "program",
  "seal",
@@ -5716,6 +5987,7 @@ dependencies = [
  "access",
  "access-contract",
  "acp",
+ "acp-adapter-claude-code",
  "activity",
  "approvals",
  "approvals-contract",
@@ -5754,6 +6026,7 @@ dependencies = [
  "halo-extension-workspace-contract",
  "halo-queue",
  "harness-contract",
+ "harness-provider-trait",
  "heard-text",
  "identity",
  "identity-contract",
@@ -5766,7 +6039,6 @@ dependencies = [
  "model-adapter-google",
  "model-adapter-openai",
  "model-adapter-trait",
- "model-trait",
  "model-wire",
  "moves",
  "notifications-trait",
@@ -5846,6 +6118,18 @@ version = "0.1.0"
 dependencies = [
  "harness",
  "program",
+]
+
+[[package]]
+name = "harness-provider-trait"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "pack",
+ "pending-trait",
+ "program",
+ "records",
 ]
 
 [[package]]
@@ -7979,6 +8263,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
+ "adapter-rule",
  "approvals",
  "approvals-contract",
  "approvals-trait",
@@ -7997,6 +8282,7 @@ dependencies = [
  "halo-contract",
  "halo-extension-model-contract",
  "halo-queue",
+ "harness-provider-trait",
  "identity",
  "identity-contract",
  "model-adapter-anthropic",
@@ -8176,6 +8462,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "harness-provider-trait",
  "model-adapter-anthropic",
  "model-adapter-openai",
  "model-wire",
@@ -8209,6 +8496,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "harness-provider-trait",
  "pack",
  "pending-trait",
  "program",
@@ -9826,6 +10114,13 @@ version = "0.1.0"
 dependencies = [
  "access",
  "acp",
+ "acp-adapter-antigravity",
+ "acp-adapter-claude-code",
+ "acp-adapter-codex",
+ "acp-adapter-copilot",
+ "acp-adapter-cursor",
+ "acp-adapter-gemini-cli",
+ "acp-adapter-opencode",
  "activity",
  "approvals",
  "arena",

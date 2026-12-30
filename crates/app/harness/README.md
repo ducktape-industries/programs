@@ -313,8 +313,8 @@ manager narrows that with identity's `NarrowTo`, one account or program at a tim
 - `max_tokens` (integer, required, at least 1): the most tokens one answer may take.
 - `provider` (text, such as `anthropic` or `openai`; default none): the provider whose route
   harness asks the model through. With none, the agent takes no turn and `Agent` answers
-  `Configured::Unprovided`. A program's own name, such as `ducktape-industries/acp`, has that program answer
-  ("Providers and their models").
+  `Configured::Unprovided`. The name of a program that takes turns, or of the adapter of one, such as
+  `ducktape-industries/model-adapter-anthropic`, has that program answer ("Providers and their models").
 - `thinking` (`off`, `low`, `medium`, `high`, `xhigh` or `max`; default none, the model's own): the
   reasoning effort. Its provider's adapter puts the word in the provider's own: Anthropic is
   sent `off` as thinking disabled and a level as adaptive thinking at that effort. An older or smaller model may take no level, as Claude Haiku 4.5 does
@@ -1118,14 +1118,24 @@ progress from what the owner was sent.
 
 ## Providers and their models
 
-A model call
-names a provider, never a service: the provider its configuration names (`provider` in its front
-matter), and any ready account of that provider in the network's one pool (program `ducktape-industries/model`) may
-answer it. Which program is asked is decided in one place (`src/model_program.rs`): the one harness's params name
-for that provider (`answered_by`), else, where the provider is written as a program's own name and that program
-runs, that program, else the one that fills the `model` role. So whoever adds a program that answers by the `model`
-trait names it in an agent's settings and nothing has to be voted. A program that answers no such trait
-serves nobody (`Answering::Never`). harness keeps the context window it learned from the vendor for each model a provider
+A model call names a provider, never a service: what the agent's settings say (`provider` in the front matter), which is
+the name of a program or a word that a program knows. Which program is asked is decided in one place
+(`src/model_program.rs`), by the `harness-provider` trait (`crates/traits/harness-provider`). Where a program runs under
+that name, it is asked `Through`: an adapter names the program that takes the turns of its agents, as
+`ducktape-industries/model-adapter-anthropic` names `ducktape-industries/model`, and one that names none takes them
+itself. Any other name is a word, such as `anthropic`, and the program that fills the `harness-provider` role is asked.
+harness lists neither the words nor the programs, so whoever adds a program that answers the trait names it in an
+agent's settings, and nothing has to be voted. One that doesn't speak the trait serves nobody (`Answering::Never`).
+Where the turns go to model, any ready account of that provider in the network's one pool may answer.
+
+What the settings say is kept and sent as they say it, so the program asked knows which of its adapters is meant. What is
+counted goes by the provider's *word* (`Provider`, asked of the program): the usage, the prices, the windows, the models
+a provider lists and the account a conversation prefers. So `anthropic` and its adapter's name are one provider there,
+and nothing begins anew where an agent's settings change from one to the other. `Query::AccountsOf { provider }` answers
+the word where accounts of model answer such an agent, and nothing where a program does its turns itself, so no reader
+guesses it from the name.
+
+harness keeps the context window it learned from the vendor for each model a provider
 serves. `ListModels { provider }` asks the provider for its own list of models as the harness
 wire's `GET /models`, answered by an account of the pool (the node asks Anthropic's
 `/v1/models`, the Codex catalog or OpenAI's `/models`), any account may, and what changed in the list
@@ -1205,11 +1215,10 @@ as it was written, read by nothing.
 
 ## The pool that answers a model call
 
-Each model call goes to the program that fills the `model` role, here `ducktape-industries/model`, as a `Request` for
-the conversation's provider, naming no account (`prefer` is `None`). harness's params may name another program for a
-provider: `answered_by`, a list of the provider's word and the program's name, in borsh (`src/model_program.rs`), which
-whoever holds harness's name sets with a Set that names params. A conversation's call is heard, followed and withdrawn at the
-program it was asked of, whatever the params say by then, and the next one goes where they say. harness asks as the
+A call for a provider that is a word, or whose program is one of model's adapters, goes to the program that fills the
+`harness-provider` role, here `ducktape-industries/model`, as a `Request` that names the provider and no account. A
+conversation's call is heard, followed and withdrawn at the program it was asked of, whatever its settings say by then,
+and the next one goes where they say. harness asks as the
 agent whose conversation it is, so a program can answer some agents and not others, and as itself for an account
 that is no active agent of its own. model gives the call to the
 provider's first ready account in model's order for it (each account added at its end,
@@ -1281,7 +1290,7 @@ does not return, stays until its reset or a completed use. Local metadata and a 
 A turn carries nothing about the pool's accounts. Which account answers is model's alone, and
 model hands a limited account's calls to the next ready one, so no single account's usage tells an
 agent whether it can go on. People read usage in Models; an agent that needs it queries model's
-`Status` or `Availability`. harness asks the program that fills the `model` role by its trait alone:
+`Status` or `Availability`. harness asks the program that fills the `harness-provider` role by its trait alone:
 `request`, and `answering`, whether a provider answers now, later or not at all.
 
 `Availability { provider, usage: Known }` counts ready
@@ -1313,7 +1322,8 @@ itself): its notice is there already, and a report would be input that asks agai
 model call or tool call answer that was lost follows the same rule. A person who
 manages is sent nothing, reads `FinalErrors`, and no chat notice of a failure concerns them. Scheduler wakes, notifications and Resume don't ask spent work
 before its next retry is due. A valid answered turn resets the allowance. A step that gives up (a final
-answer, a summary request the provider turned down for good, a configuration harness can't read) is listed in
+answer, a summary request the provider turned down for good, a configuration harness can't read, a failed
+call whose provider would refuse the next one too until somebody does what its `Answering::Refused` says) is listed in
 `FinalErrors` the same way, and harness asks nothing more of that conversation, an idle
 compaction included, until new input comes. `Retry { thread }` picks up every open conversation of an active agent whose model ask
 failed, retrying, spent or given up, at once with a fresh allowance: the input the step gave up
@@ -2050,7 +2060,7 @@ input behind it is sent with nothing dangling ahead of it.
 An agent made elsewhere, such as a coding agent on somebody's computer, brings a loop of its own: it keeps the
 conversation, decides its steps, runs its own tools, and says when it is done. harness still runs it as an agent of this
 network, and what differs is in `src/whole_turns.rs`. Whether an agent is such a one, the program that answers its
-provider says (`Turns::Whole`, by the `model` trait); no setting and no product's name does, so nobody turns it off by
+provider says (`Turns::Whole`, by the `harness-provider` trait); no setting and no product's name does, so nobody turns it off by
 editing a file.
 
 - **A talk is a place.** Each thread and each direct room has a conversation of its own, whatever `single_conversation`
@@ -2497,7 +2507,7 @@ it comes to. Blobs an op names are files' own once it applied, so the agent's cu
 
 Native `image_generate` asks a model as the agent that draws, as Revise does as the agent it revises. The run that performs
 the call selects an image-drawing provider (`provider` when given; else the calling conversation's
-provider if the `model` trait's `Answering` says an account that draws answers now, else the one its
+provider if the `harness-provider` trait's `Answering` says an account that draws answers now, else the one its
 `Choice` names for that need and the agent that draws), asks that provider by the trait's `request`, its
 `needs` the capability to draw, for its models
 (`GET /models`), has the trait's `Draws` name the turn's model of those, and sends
@@ -2607,8 +2617,8 @@ conversations it names, in the order named and at work or not, for a reader that
 
 `WaitsOnProvider { conversations }` answers which of those it names wait for an account of their provider, each with
 that provider: the ask failed and is asked again with nothing landed of its reply yet, or model holds it and has
-named it to no node, which model is asked, never supposed: of all the conversations at once, by the `model` trait's
-`Waiting`, so the question is asked again as one of model's requests begins or ends to wait and not at each answer. One
+named it to no node, which model is asked, never supposed: of all the conversations at once, by the
+`harness-provider` trait's `Waiting`, so the question is asked again as one of model's requests begins or ends to wait and not at each answer. One
 with some of its reply landed, one that asks its model nothing, or one that another program than model answers, which
 holds no accounts, is left out. A reply in words alone lands as it ends where its node says it, so a screen that hears
 one form (`LiveFeeds`) knows before the chain does that an account answers it, and says no wait of it.

@@ -1,12 +1,15 @@
-//! acp's interface: which agent runs on which computer by which approved command, a person's yes or no
-//! to what it asks there, and what the computer says of each turn. harness asks it for a turn, and hands
-//! a call's result back, by the `model` trait.
+//! acp's interface: which programs know a coding agent, a person's yes or no to what one asks on their
+//! computer, and what that computer says of each turn. harness asks it for a turn, and hands a call's
+//! result back, by the `harness-provider` trait.
+mod adapters;
 mod examples;
 
 use abi::BlobId;
+use abi::open::Open;
+pub use adapters::{Adapter, Choice, SetUp, Tried};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use pending_trait::Event;
-pub use program::AccountNumber;
+pub use program::{AccountNumber, ProgramId};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/acp";
@@ -14,26 +17,8 @@ pub const PROGRAM: &str = "ducktape-industries/acp";
 /// The name of an agent's model for the one its command chooses itself.
 pub const ITS_OWN_CHOICE: &str = "default";
 
-/// Where an agent runs: a computer, and the name its owner approved a command there under for this
-/// program (halo's `ApproveCommand`).
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Tie {
-    pub node: Vec<u8>,
-    pub command: String,
-    /// Each question the command asks before a step is answered yes, that once, and nobody is asked.
-    pub questions_allowed: bool,
-    /// The person who approved the command and tied the agent to it. While somebody else manages the
-    /// agent, it doesn't run.
-    pub by: AccountNumber,
-    /// The block the agent came to this command in: what it remembers is no older.
-    pub since: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Tied {
-    pub agent: AccountNumber,
-    pub tie: Tie,
-}
+/// The name every agent is given this network's tools under, as an MCP server.
+pub const SERVER: &str = "ducktape";
 
 /// A talk by the name its asker's requests carry, and the session the command keeps it in.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -53,21 +38,12 @@ pub struct Question {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Runs an agent made elsewhere (Antigravity, Claude Code, Codex, Cursor, Gemini CLI, any that speaks the Agent Client Protocol) as an agent of this network, on its owner's own computer and with its owner's own sign-in there. Reach for it when somebody wants the coding agent they already pay for to answer here like the others: in rooms, on tasks, with this network's tools. It answers where its owner's computer is on, and waits while it is off. The guide's ## Bring your own agent goes from nothing to its first answer. An agent that runs on a model's key or login is harness's and model's alone, and a product that only wants to act here, with nobody writing to it, comes in by connect."
+    "Runs a coding agent made elsewhere, any that speaks the Agent Client Protocol, as an agent of this network, on its owner's own computer and with its owner's own sign-in there. Reach for it when somebody wants the coding agent they already pay for to answer here like the others: in rooms, on tasks, with this network's tools. It answers where its owner's computer is on, and waits while it is off. Each such agent is known by a program of its own, its adapter, which the agent's settings name as the provider: Adapters lists them, and SetUp answers the line that installs one and the command to approve. The guide's ## Bring your own agent goes from nothing to its first answer. An agent that runs on a model's key or login is harness's and model's alone, and a product that only wants to act here, with nobody writing to it, comes in by connect."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Say which command, on which computer, an agent runs by; sent again, it takes the place of what stood. command is the name the computer's person approved it under for this program (halo's ApproveCommand, which comes first; approvals takes both in one request). questions_allowed true answers yes, each time and at once, whatever the command asks before a step; false asks the person who sends this, in approvals, and is a yes at once too while they agreed ahead to whatever the agent asks of them (identity's AgreeAhead). On another computer or command the agent remembers none of its talks. The person who approved the command, in person and for an agent they manage themselves: nobody they entrusted with this op (identity's Entrust) sends it as them, so an agent asks them with approvals' AskFrom, which goes through at once where they agreed ahead to all that agent asks.", example = crate::examples::tie)]
-    Tie {
-        agent: AccountNumber,
-        node: Vec<u8>,
-        command: String,
-        questions_allowed: bool,
-    } = 0,
-    #[tool_op(ends = at_once, description = "Have an agent run by no command any more. What it is doing goes on to its end; its next message is refused. The agent's manager.", example = crate::examples::untie)]
-    Untie { agent: AccountNumber } = 1,
-    #[tool_op(ends = at_once, description = "Answer what an agent's command asks before a step: yes for this one time, or no. Only the person who let the agent run on their computer (Tie), and a yes only while they manage it and in person, or where they agreed ahead to all that whoever has it sent asks. approvals sends it as they press Approve or Decline there.", example = crate::examples::answer)]
+    #[tool_op(ends = at_once, description = "Answer what an agent's command asks before a step: yes for this one time, or no. Only the person who approved the command it runs by, and a yes only while they manage the agent and in person, or where they agreed ahead to all that whoever has it sent asks. approvals sends it as they press Approve or Decline there.", example = crate::examples::answer)]
     Answer { id: u64, yes: bool } = 2,
     #[tool_op(ends = at_once, description = "From the computer a turn is on, with its own key, before the command is told anything: from here on the turn is never begun again.", example = crate::examples::began)]
     Began { id: u64, talk: Talk } = 3,
@@ -91,7 +67,7 @@ pub enum Op {
         answer: Vec<u8>,
         forgets: Option<String>,
     } = 8,
-    #[tool_op(ends = at_once, description = "From the computer a turn is on: the approved file has another checksum now, so it doesn't start. The person who tied the agent is asked, once for each checksum, to approve the file as it is.", example = crate::examples::changed)]
+    #[tool_op(ends = at_once, description = "From the computer a turn is on: the approved file has another checksum now, so it doesn't start. Whoever approved it is asked, once for each checksum, to approve the file as it is.", example = crate::examples::changed)]
     Changed { id: u64, sha256: [u8; 32] } = 9,
     #[tool_op(ends = at_once, description = "From a computer: the command of a turn that was taken back runs no more.", example = crate::examples::stopped)]
     Stopped { id: u64 } = 10,
@@ -99,6 +75,19 @@ pub enum Op {
     Lost { node: Vec<u8>, limit: u64 } = 11,
     #[tool_op(ends = at_once, description = "From this program's own part on a computer, as it loads: be told when a computer stops running it.", example = crate::examples::hear)]
     Hear = 12,
+    #[tool_op(ends = at_once, description = "Turn the program that knows a coding agent, its adapter, on or off. A member of the network's owners group (ownership's Owners) alone. One of acp's own publisher, <publisher>/acp-adapter-<product>, is on wherever it runs and has the holder acp has, with nobody's word. choice on turns on any other, as the code it runs now, which programs' Program answers and you read before: it has a say in which steps pass without a question, and what it answers to SetUp is pasted into a terminal. An update of it is off until an owner turns on its new code. choice off turns any off: messages to the agents whose settings name it wait. choice as_published takes back either. The guide's ## Write an adapter says how one is made.", example = crate::examples::adapt)]
+    Adapt { adapter: ProgramId, choice: Choice } = 13,
+    #[tool_op(ends = at_once, description = "Say whether what an agent asks before a step is answered yes at once, each time, with nobody asked. It holds for that agent alone and for the command of that name on that computer (node), as long as the same file stands approved there in the same folder. While nobody said so, the person who approved the command gets each question as a card in approvals, which is answered yes at once too while they agreed ahead to whatever the agent asks of them (identity's AgreeAhead). That person, for an agent they manage: a yes in person, so an agent asks them with approvals' AskFrom, and allowed false also through somebody they entrusted with it.", example = crate::examples::allow_questions)]
+    AllowQuestions {
+        agent: AccountNumber,
+        node: Vec<u8>,
+        command: String,
+        allowed: bool,
+    } = 14,
+    #[tool_op(ends = at_once, description = "From a computer: take a turn that waits, by a command that the person who manages its agent approved there, or end one that waits in vain, such as of an agent that answers anyone since, with the reason why. The first computer to send it has it. Takes says for which it does something.", example = crate::examples::take)]
+    Take { id: u64 } = 15,
+    #[tool_op(ends = at_once, description = "Go on with what this program's older rows still need of an upgrade. Anyone may send it, and it does nothing where none is left.", example = crate::examples::carry_on)]
+    CarryOn = 16,
 }
 
 #[derive(
@@ -116,24 +105,28 @@ pub enum Op {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Query {
-    #[tool_query(description = "Where an agent runs: the computer, its command's name there, whether its questions are allowed at once, and who tied it; null for an agent that runs by no command.", example = crate::examples::tied)]
-    #[ask(Reply::Tied(Option<Tie>))]
-    Tied { agent: AccountNumber } = 0,
-    #[tool_query(description = "Every agent that runs by a command and where, by its number, a page at a time.", example = crate::examples::ties)]
-    #[ask(Reply::Ties(PageResponse<Tied>))]
-    Ties { page: PageRequest } = 1,
     #[tool_query(description = "What came of calls a turn made, each in the place it is asked in: the blobs its result is in, joined in order, or null while it runs. For the computer the turn is on, whose command waits for them.", example = crate::examples::returned)]
     #[ask(Reply::Returned(Vec<Option<Vec<BlobId>>>))]
     Returned { id: u64, calls: Vec<String> } = 2,
+    #[tool_query(description = "The programs that know a coding agent each, its adapters, a page at a time: the program, which an agent's settings name as the provider, the agent's name and maker, what its maker's terms say of using a plan this way, the version and systems it was seen answering on (null where nobody has tried it), what its file is called, how its sign-ins begin, and the code it adapts as, or null and in off why it is off and what ends that. Those of acp's own publisher that run here, and every one an owner chose for.", example = crate::examples::adapters)]
+    #[ask(Reply::Adapters(PageResponse<Open<Adapter>>))]
+    Adapters { page: PageRequest } = 3,
+    #[tool_query(description = "How a person gets a coding agent running in a folder of theirs, by its adapter as Adapters lists it: install, the one line they paste into a terminal of that computer, which fetches the agent in one version, checks each file against its checksum and signs them in where the agent needs it; sign_in, the line that signs them in alone, for when that ran out; and command, as halo's ApproveCommand takes it. folder is a new folder's whole path on that computer, of letters, digits, /, _, . and - alone.", example = crate::examples::set_up)]
+    #[ask(Reply::SetUp(Open<SetUp>))]
+    SetUp { adapter: ProgramId, folder: String } = 4,
+    #[tool_query(description = "For which of these waiting turns a computer is to send Take: those whose agent somebody manages who approved a command there that fits what the agent's settings name, and those that no command is waited for any more, which any computer ends.", example = crate::examples::takes)]
+    #[ask(Reply::Takes(Vec<u64>))]
+    Takes { node: Vec<u8>, ids: Vec<u64> } = 5,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Reply {
-    Tied(Option<Tie>) = 0,
-    Ties(PageResponse<Tied>) = 1,
     Returned(Vec<Option<Vec<BlobId>>>) = 2,
+    Adapters(PageResponse<Open<Adapter>>) = 3,
+    SetUp(Open<SetUp>) = 4,
+    Takes(Vec<u64>) = 5,
 }
 
 pub struct Contract;

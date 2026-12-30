@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use ::program::{AccountNumber, Error, QueryCtx, code};
 use abi::open::Open;
-use model_trait::Feed;
+use harness_provider_trait::Feed;
 use model_wire::forming::{Forming, Hears, Lands};
 use resource_trait::Readers;
 

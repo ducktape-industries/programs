@@ -1,7 +1,7 @@
 # The harness wire
 
-How harness asks a model, whoever serves it. harness speaks only this wire, to the program that answers the agent's
-provider by the `model` trait (`crates/traits/model`). Two do. `ducktape-industries/model` names the call to the node of
+How harness asks a model, whoever serves it. harness speaks only this wire, to the program that takes the agent's turns
+by the `harness-provider` trait (`crates/traits/harness-provider`). Two do. `ducktape-industries/model` names the call to the node of
 an account of the network's one pool; that node has the provider's adapter, a program of its own
 (`crates/traits/model-adapter`), put it in the provider's words and read the answer back into this wire.
 `ducktape-industries/acp` hands it to the one computer the agent runs on, where a program somebody else made does the
@@ -60,9 +60,9 @@ an ask without the header has every event land as it comes and lets nobody hear 
 - `hears`: who may hear the words as they form, beside the chain. `everyone`: every account here. `accounts`: those
   it lists. `nobody`, or a word the answerer was not built for: no one.
 
-Where they are heard is the answerer's to say. Model says each attempt at a call on its lane
-`<the name model runs as>/live-model-feed`, on the node it gave the call to, and answers the lane, that node and
-what to ask it there (the `model` trait's `Feed`), for a view to follow as it is (`lane.follow`). The listener opens the stream to
+Where they are heard is the answerer's to say. Model says each attempt at a call on its lane `<the name model runs
+as>/live-model-feed`, on the node it gave the call to, and answers the lane, that node and what to ask it there (the
+`harness-provider` trait's `Feed`), for a view to follow as it is (`lane.follow`). The listener opens the stream to
 that node, so nothing on chain says who listens, and words nobody listens to never leave the computer that asks the
 model.
 
@@ -72,8 +72,9 @@ bytes from the first. The end of a feed is not the answer's: the chain says that
 
 ## An answer that is a whole turn
 
-Whoever does an agent's turns whole says so by the `model` trait's `Turns`, never here: it keeps the conversation
-itself, takes its own steps, and calls this network's tools while its answer goes on. The wire is the same, read so:
+Whoever does an agent's turns whole says so by the `harness-provider` trait's `Turns`, never here: it keeps the
+conversation itself, takes its own steps, and calls this network's tools while its answer goes on. The wire is the
+same, read so:
 
 - **The request** holds only what is new since the last turn, in `messages`, and `cache_key` names the talk it
   belongs to, the same at each turn of it. `system` and `tools` are whole each time. `compaction_instruction` and

@@ -1,17 +1,18 @@
 //! A model call goes to the program that answers the thread's provider (`model_program.rs`), naming
 //! that provider alone; the program picks an account from its pool and hands a failed call on itself.
+//! What is kept of who answered names the provider by its word.
 //! A thread keeps the account that last answered it, which its next call is written for, and the
 //! answers each account gave.
 use ::program::{Error, ExecCtx, QueryCtx, Range};
 use abi::role::halo::http;
-use model_trait::Answering;
+use harness_provider_trait::Answering;
 use model_wire::pace::Pace;
 use store::{PageRequest, PageResponse};
 
-use crate::model_program::answering;
+use crate::model_program::{answering, nobody_now, still_answering, unknown};
 use crate::providers::Reach;
 use crate::resume::header;
-use crate::state::{ANSWERED, PACES, PICKS, PREFERRED, Pick, ROUTES, THREADS};
+use crate::state::{ANSWERED, MODEL_KEPT, PACES, PICKS, PREFERRED, Pick, ROUTES, THREADS};
 use crate::{Answerer, Route, Routed, ThreadRow};
 
 pub(crate) fn route(ctx: &QueryCtx, thread: u64) -> Result<Option<Route>, Error> {
@@ -70,26 +71,34 @@ pub(crate) fn answerers(
 
 pub(crate) enum Picked {
     Chosen(Pick),
+    /// The request waits until somebody does what the words say.
     Held(Pick, String),
+    /// It would be refused until somebody does.
+    Refused(String),
+    /// Nobody here knows the provider.
     Unserved(String),
 }
 
 pub(crate) fn pick(ctx: &ExecCtx, thread: &ThreadRow, reach: &Reach) -> Result<Picked, Error> {
     let preferred = PREFERRED.get(ctx, &thread.id)?;
-    let on_this = preferred.filter(|(provider, _)| *provider == reach.provider);
+    let on_this = preferred.filter(|(provider, _)| *provider == reach.word);
     let pick = Pick {
-        service: reach.provider.clone(),
+        service: reach.word.clone(),
         account: on_this.map(|(_, account)| account),
         summary: thread.summary,
         label: None,
         organization: None,
     };
     PICKS.put(ctx, &thread.id, &pick);
-    Ok(match answering(ctx, &reach.provider, None)? {
-        Answering::Now(_) | Answering::Later => Picked::Chosen(pick),
-        Answering::Held(why) => Picked::Held(pick, why),
-        Answering::Never => Picked::Unserved(pick.service),
-    })
+    let talk = crate::whole_turns::talk(ctx, thread)?;
+    Ok(
+        match answering(ctx, &reach.provider, None, Some(thread.agent), Some(talk))? {
+            Answering::Now(_) | Answering::Later => Picked::Chosen(pick),
+            Answering::Held(why) => Picked::Held(pick, why),
+            Answering::Refused(why) => Picked::Refused(why),
+            Answering::Never => Picked::Unserved(unknown(&reach.provider)),
+        },
+    )
 }
 
 pub(crate) fn heard(ctx: &ExecCtx, thread: u64, response: &http::Response) {
@@ -143,8 +152,28 @@ pub(crate) fn failed(ctx: &ExecCtx, thread: u64) -> Result<bool, Error> {
     let Some(pick) = PICKS.get(ctx, &thread)? else {
         return Ok(false);
     };
-    let answering = answering(ctx, &pick.service, None)?;
+    let row = crate::agents::thread(ctx, thread)?;
+    let talk = crate::whole_turns::talk(ctx, &row)?;
+    let answering = still_answering(ctx, thread, &pick.service, row.agent, talk)?;
     Ok(matches!(answering, Answering::Now(accounts) if accounts > 1))
+}
+
+/// Why the provider that a thread's next call goes to would refuse it, where it says that it would. While
+/// its model is being changed nobody is asked: which of the two the call goes to is decided as it is made.
+pub(crate) fn refused(ctx: &QueryCtx, thread: &ThreadRow) -> Result<Option<String>, Error> {
+    let kept = MODEL_KEPT.get(ctx, &thread.id)?;
+    let is_changing = crate::model_change::active(ctx, thread.id)?;
+    let Some(kept) = kept.filter(|_| !is_changing) else {
+        return Ok(None);
+    };
+    let (asker, talk) = (thread.agent, crate::whole_turns::talk(ctx, thread)?);
+    let provider = &kept.provider;
+    Ok(
+        match answering(ctx, provider, None, Some(asker), Some(talk)) {
+            Ok(Answering::Refused(why)) => Some(nobody_now(provider, &why)),
+            _ => None,
+        },
+    )
 }
 
 pub(crate) fn released(ctx: &ExecCtx, thread: u64) {

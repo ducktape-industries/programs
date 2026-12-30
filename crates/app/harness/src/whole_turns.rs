@@ -1,12 +1,12 @@
-//! An agent whose provider's program does its turns whole (`model_trait::Turns::Whole`): an agent of
+//! An agent whose provider's program does its turns whole (`Turns::Whole`): an agent of
 //! somebody else's making, which keeps its conversation itself. Each thread and each direct room is a
 //! talk of its own. It is told only what is new there, and once; its calls of this network's tools
 //! run while it goes on, and each result is handed to it at once; the text its turn ends on is posted
 //! as its answer. It has the tools its settings name and no other, and some ops it never sends.
 use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, Range};
 use abi::role::halo::Capability;
+use harness_provider_trait::{Returned, Turns};
 use messaging_trait::{Address, Message, PageRequest, Resource};
-use model_trait::Turns;
 use store::{Map, Set};
 
 use crate::agents::{Agent, name_of, running, thread};
@@ -42,8 +42,20 @@ pub(crate) fn asks(ctx: &QueryCtx, thread: u64) -> bool {
     TOLD.has(ctx, &thread)
 }
 
-/// The name its requests carry for a conversation: that of its place, since another conversation
-/// takes the place when this one closes, and the talk goes on.
+/// The name a conversation's requests carry for it.
+pub(crate) fn name(
+    ctx: &QueryCtx,
+    thread: &ThreadRow,
+    whole: Option<Known>,
+) -> Result<String, Error> {
+    match whole {
+        Some(_) => talk(ctx, thread),
+        None => Ok(thread.id.to_string()),
+    }
+}
+
+/// A talk is named by its place, since another conversation takes the place when this one closes, and
+/// the talk goes on.
 pub(crate) fn talk(ctx: &QueryCtx, thread: &ThreadRow) -> Result<String, Error> {
     let bound = crate::conversations::binding(ctx, thread)?;
     Ok(bound.map_or_else(|| EVERYWHERE.to_owned(), |place| place.key()))
@@ -186,7 +198,11 @@ pub(crate) fn is_on_its_way(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> 
     if !is_handed_on {
         return Ok(false);
     }
-    model_program::waits(ctx, thread, crate::turns::delivered(thread))
+    let Some(program) = model_program::of_conversation(ctx, thread)? else {
+        return Ok(false);
+    };
+    let delivered = vec![crate::turns::delivered(thread)];
+    Ok(!model_program::waiting(ctx, &program, delivered)?.is_empty())
 }
 
 pub(crate) fn has_news(ctx: &ExecCtx, thread: &ThreadRow) -> Result<bool, Error> {
@@ -434,7 +450,7 @@ pub(crate) async fn returned(
         return over(ctx, id, index);
     }
     let agent = thread(ctx, id)?.agent;
-    let returned = model_trait::Returned {
+    let returned = Returned {
         delivery: crate::turns::delivered(id),
         call: call.to_owned(),
         result: parts,

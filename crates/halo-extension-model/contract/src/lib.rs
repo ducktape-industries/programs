@@ -72,7 +72,7 @@ pub fn needs(base: &str, kind: Kind) -> Vec<Grant> {
     std::iter::once(reaches).chain(keeps).collect()
 }
 
-pub use model_trait::Capability;
+pub use harness_provider_trait::Capability;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum State {

@@ -13,14 +13,16 @@ doctest = false
 [dependencies]
 abi = { workspace = true }
 acp = { path = "../chain" }
+acp-adapter-trait = { path = "../../traits/acp-adapter" }
 borsh = { workspace = true }
 halo-contract = { path = "../../system/halo/contract" }
 halo-queue = { path = "../../lib/halo-queue" }
+identity-contract = { path = "../../system/identity/contract" }
 model-wire = { path = "../../lib/model-wire" }
 program = { path = "../../sdk/program" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+store = { path = "../../sdk/store" }
 
 [dev-dependencies]
 pending-trait = { path = "../../traits/pending" }
-store = { path = "../../sdk/store" }

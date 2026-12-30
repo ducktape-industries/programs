@@ -169,7 +169,42 @@ summary = "Claude, ChatGPT and other products read and write here as agents you 
 [[programs]]
 id = "ducktape-industries/acp"
 title = "Local agents"
-summary = "the coding agent on your computer, such as Antigravity or Claude Code, answers here like the network's own"
+summary = "a coding agent on your computer, within the plan you have with its maker, answers here like the network's own"
+
+[[programs]]
+id = "ducktape-industries/acp-adapter-antigravity"
+title = "Antigravity"
+summary = "Google's coding agent, on your computer and within your Google plan, answers here"
+
+[[programs]]
+id = "ducktape-industries/acp-adapter-claude-code"
+title = "Claude Code"
+summary = "Anthropic's coding agent, on your computer and within your Claude plan, answers here"
+
+[[programs]]
+id = "ducktape-industries/acp-adapter-codex"
+title = "Codex"
+summary = "OpenAI's coding agent, on your computer and within your ChatGPT plan, answers here"
+
+[[programs]]
+id = "ducktape-industries/acp-adapter-copilot"
+title = "GitHub Copilot"
+summary = "GitHub's coding agent, on your computer and within your Copilot plan, answers here"
+
+[[programs]]
+id = "ducktape-industries/acp-adapter-cursor"
+title = "Cursor"
+summary = "Cursor's coding agent, on your computer and within your Cursor plan, answers here"
+
+[[programs]]
+id = "ducktape-industries/acp-adapter-gemini-cli"
+title = "Gemini CLI"
+summary = "Google's older coding agent, on your computer and by your own Gemini key, answers here"
+
+[[programs]]
+id = "ducktape-industries/acp-adapter-opencode"
+title = "OpenCode"
+summary = "an open source coding agent on your computer, with free models of its own, answers here"
 
 [[programs]]
 id = "ducktape-industries/email"

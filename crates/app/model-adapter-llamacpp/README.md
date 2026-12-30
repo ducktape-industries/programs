@@ -14,9 +14,10 @@ How much of a conversation the model can keep is what the server was started wit
 # Inside model-adapter-llamacpp
 
 llama.cpp's adapter: a model that runs on a computer of the network's own, behind llama.cpp's server
-(`llama-server`), by its chat completions (`/v1/chat/completions`). It answers the `model-adapter` trait
-(`crates/traits/model-adapter`) and nothing else: `src/about.rs` says what a person knows of it,
-`src/program.rs` which call each question is, and `src/wire.rs` holds the words.
+(`llama-server`), by its chat completions (`/v1/chat/completions`). It answers the `model-adapter`
+trait (`crates/traits/model-adapter`), and by the `harness-provider` trait that model takes the turns
+of agents whose settings name it: `src/about.rs` says what a person knows of it, `src/program.rs` which
+call each question is, and `src/wire.rs` holds the words.
 
 Whoever adds an account says where the server answers, like `http://127.0.0.1:8080`. That address is read on
 the computer the account is on, so model has to run there and be let reach servers inside it (halo's

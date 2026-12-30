@@ -49,10 +49,11 @@ fn everyone_hears_a_reply_in_a_room_everyone_reads_at_the_node_that_writes_it_un
     let (request, _) = open_request(chain);
     assert_eq!(heard_by(&request), Hears::Everyone);
     let delivery = crate::turns::delivered(thread);
-    let asked = Sealed::of::<model_trait::Op>(&model_trait::Query::Feed { delivery });
+    let asked =
+        Sealed::of::<harness_provider_trait::Op>(&harness_provider_trait::Query::Feed { delivery });
     let by_harness = Origin::Program(PROGRAM.into());
     let said = chain.query_as(by_harness, model::PROGRAM, &asked).unwrap();
-    let model_trait::Reply::Feed(Some(said)) = said else {
+    let harness_provider_trait::Reply::Feed(Some(said)) = said else {
         panic!("model says where its call is heard")
     };
     let feed = LiveFeed {

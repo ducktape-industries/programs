@@ -42,6 +42,13 @@ parts = { path = "../parts" }
 serde_json = { workspace = true }
 access = { path = "../../system/access" }
 acp = { path = "../../halo-extension-acp/chain" }
+acp-adapter-antigravity = { path = "../../app/acp-adapter-antigravity" }
+acp-adapter-claude-code = { path = "../../app/acp-adapter-claude-code" }
+acp-adapter-codex = { path = "../../app/acp-adapter-codex" }
+acp-adapter-copilot = { path = "../../app/acp-adapter-copilot" }
+acp-adapter-cursor = { path = "../../app/acp-adapter-cursor" }
+acp-adapter-gemini-cli = { path = "../../app/acp-adapter-gemini-cli" }
+acp-adapter-opencode = { path = "../../app/acp-adapter-opencode" }
 activity = { path = "../../app/activity" }
 approvals = { path = "../../app/approvals" }
 arena = { path = "../../app/arena" }

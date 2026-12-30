@@ -1,16 +1,20 @@
-//! A turn from the request to its end, by the word of the computer it is on. It is begun once: from
-//! `Began` on it only ends, by what the computer says or by the computer going away.
+//! A turn from the request to its end. One that goes on in a talk is handed to the computer the talk began
+//! on, and any other waits until a computer with a command for it takes it. From then on the word of that
+//! computer counts. It is begun once: from `Began` on it only ends, by what the computer says or by the
+//! computer going away.
 use ::program::{
     Ctx, Error, ExecCtx, QueryCtx, decoded, invalid, not_found, unauthorized, wrong_state,
 };
 use abi::BlobId;
 use abi::role::halo::MAX_PAGE;
 use halo_queue::{Call, Delivery, End, Queue};
+use harness_provider_trait::Request;
 use model_wire::{Block, sse};
 
+use crate::commands::{Place, Stands, stands};
 use crate::{
-    Event, FIRST_WORDS, Handed, Op, PROGRAM, RETURNED, Remembered, STOPPING, Stage, TALKS, TOLD,
-    TURNS, Talk, Turn, UNDER_WAY, questions, ties,
+    Event, FIRST_WORDS, Handed, Op, PROGRAM, RETURNED, SESSIONS, STOPPING, Session, Stage, TOLD,
+    TURNS, Talk, Turn, UNDER_WAY, Wanted, questions,
 };
 
 /// One event of an answer as it goes to whoever asked, `said` in the words of the harness wire.
@@ -47,34 +51,124 @@ pub(crate) fn mine(ctx: &ExecCtx, id: u64) -> Result<(Call, Turn), Error> {
     }
 }
 
-pub(crate) async fn asked(ctx: &Ctx, body: Vec<BlobId>, delivery: Delivery) -> Result<(), Error> {
+fn handed_by(ctx: &QueryCtx, wanted: Wanted, place: &Place) -> Result<Vec<u8>, Error> {
+    let Wanted {
+        agent,
+        provider,
+        body,
+        ..
+    } = wanted;
+    Ok(abi::encode(&Handed {
+        agent,
+        provider,
+        command: place.command.name.clone(),
+        by: place.command.by,
+        questions_allowed: questions::are_allowed(ctx, agent, place)?,
+        body,
+    }))
+}
+
+pub(crate) async fn asked(ctx: &Ctx, request: Request) -> Result<(), Error> {
+    let Request {
+        provider,
+        talk,
+        body,
+        delivery,
+        ..
+    } = request;
     if delivery.whole() {
         return Err(invalid(
             "a turn is answered as it goes on: ask for it with Delivery::Events or Delivery::Batches",
         ));
     }
+    let talk = talk.ok_or_else(|| invalid("a turn names the talk it goes on in"))?;
     let agent = ctx.sender_account()?;
-    let tie = ties::runs_by(ctx, agent)?;
-    let handed = Handed {
+    let stands = stands(ctx, agent, &provider, Some(&talk))?;
+    let wanted = Wanted {
         agent,
-        command: tie.command,
-        by: tie.by,
-        questions_allowed: tie.questions_allowed,
-        since: tie.since,
+        provider,
+        talk,
         body: body.clone(),
     };
-    let queue = Queue {
-        ask: abi::encode(&handed),
-        delivery,
-        wait: None,
-        unclaimed: None,
+    let id = match stands {
+        Stands::Refused(why) => return Err(wrong_state(why)),
+        Stands::At(place) => {
+            let queue = Queue {
+                ask: handed_by(ctx, wanted, &place)?,
+                delivery,
+                wait: None,
+                unclaimed: None,
+            };
+            let never_expires = |_| ();
+            halo_queue::queue_to(ctx, queue, Some(place.node), never_expires).await?
+        }
+        Stands::AnyOf(_) | Stands::Awaits(_) => {
+            halo_queue::queue_untimed(ctx, abi::encode(&wanted), delivery).await?
+        }
     };
-    let never_expires = |_| ();
-    let id = halo_queue::queue_to(ctx, queue, Some(tie.node), never_expires).await?;
     halo_queue::hold(ctx, id, &body)?;
     let stage = Stage::Handed;
     TURNS.put(ctx, &id, &Turn { agent, stage });
     Ok(())
+}
+
+/// What a computer that asks after a waiting turn has to do with it.
+enum Waits {
+    /// It takes the turn, by this command. Of two that fit, the one approved last.
+    ForThis(Wanted, Box<Place>),
+    /// Nothing: the turn waits for another computer or for a person, or waits no more.
+    ForNothingHere,
+    /// It ends the turn. What a turn is refused for may come about only while it waits.
+    InVain(String),
+}
+
+fn waits(ctx: &QueryCtx, id: u64, node: &[u8]) -> Result<Waits, Error> {
+    let Some(waiting) = halo_queue::waiting(ctx, id)? else {
+        return Ok(Waits::ForNothingHere);
+    };
+    let wanted: Wanted = decoded(PROGRAM, "Wanted", &waiting.ask)?;
+    let places = match stands(ctx, wanted.agent, &wanted.provider, Some(&wanted.talk))? {
+        Stands::At(place) => vec![*place],
+        Stands::AnyOf(places) => places,
+        Stands::Awaits(_) => Vec::new(),
+        Stands::Refused(why) => return Ok(Waits::InVain(why)),
+    };
+    let here = places.into_iter().filter(|place| place.node == node);
+    Ok(match here.max_by_key(|place| place.command.at) {
+        Some(place) => Waits::ForThis(wanted, Box::new(place)),
+        None => Waits::ForNothingHere,
+    })
+}
+
+pub(crate) fn takes(ctx: &QueryCtx, node: &[u8], ids: Vec<u64>) -> Result<Vec<u64>, Error> {
+    let mut takes = Vec::new();
+    for id in ids {
+        match waits(ctx, id, node)? {
+            Waits::ForThis(..) | Waits::InVain(_) => takes.push(id),
+            Waits::ForNothingHere => {}
+        }
+    }
+    Ok(takes)
+}
+
+pub(crate) async fn take(ctx: &Ctx, id: u64) -> Result<(), Error> {
+    let node = ctx.env().signer()?;
+    match waits(ctx, id, &node)? {
+        Waits::ForThis(wanted, place) => {
+            let handed = handed_by(ctx, wanted, &place)?;
+            halo_queue::assign_untimed_as(ctx, id, node, handed)
+                .await
+                .map(drop)
+        }
+        Waits::InVain(why) => {
+            TURNS.remove(ctx, &id);
+            halo_queue::fail_queued(ctx, id, why).await
+        }
+        Waits::ForNothingHere => Err(wrong_state(format!(
+            "turn {id} waits for no command on computer {}: another took it, or it is over, or nothing approved there fits it",
+            abi::hex(&node)
+        ))),
+    }
 }
 
 pub(crate) fn has_begun(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
@@ -88,13 +182,16 @@ pub(crate) async fn began(ctx: &Ctx, id: u64, talk: Talk) -> Result<(), Error> {
         return Err(wrong_state(format!("turn {id} has begun already")));
     }
     let Talk { name, session } = talk;
-    let since = handed_of(&call)?.since;
+    let session = Session {
+        session,
+        command: handed_of(&call)?.command,
+        node: call.node,
+    };
     let talk = (turn.agent, name);
-    let known = TALKS.get(ctx, &talk)?;
-    if known.is_none_or(|known| known.session != session) {
+    if SESSIONS.get(ctx, &talk)?.as_ref() != Some(&session) {
         FIRST_WORDS.put(ctx, &id, &talk.1);
     }
-    TALKS.put(ctx, &talk, &Remembered { session, since });
+    SESSIONS.put(ctx, &talk, &session);
     let stage = Stage::Begun;
     TURNS.put(ctx, &id, &Turn { stage, ..turn });
     halo_queue::events_untimed(ctx, vec![begins(id)]).await
@@ -165,7 +262,7 @@ pub(crate) async fn end(
     let (call, turn) = mine(ctx, id)?;
     FIRST_WORDS.remove(ctx, &id);
     if let Some(name) = forgets {
-        TALKS.remove(ctx, &(turn.agent, name));
+        SESSIONS.remove(ctx, &(turn.agent, name));
     }
     if !last.is_empty() {
         halo_queue::events_untimed(ctx, last).await?;
@@ -186,7 +283,7 @@ fn over(ctx: &ExecCtx, call: &Call) -> Result<(), Error> {
     if let Some(turn) = TURNS.get(ctx, &id)? {
         questions::over(ctx, id, &turn.stage);
         if let Some(name) = FIRST_WORDS.get(ctx, &id)? {
-            TALKS.remove(ctx, &(turn.agent, name));
+            SESSIONS.remove(ctx, &(turn.agent, name));
         }
     }
     FIRST_WORDS.remove(ctx, &id);
@@ -203,9 +300,12 @@ fn over(ctx: &ExecCtx, call: &Call) -> Result<(), Error> {
 
 pub(crate) async fn withdrawn(ctx: &Ctx, delivery: Delivery) -> Result<(), Error> {
     let id = halo_queue::open_call(ctx, &delivery)?;
-    if let Some(call) = halo_queue::call_of(ctx, id)? {
-        STOPPING.insert(ctx, &(call.node.clone(), id));
-        over(ctx, &call)?;
+    match halo_queue::call_of(ctx, id)? {
+        Some(call) => {
+            STOPPING.insert(ctx, &(call.node.clone(), id));
+            over(ctx, &call)?;
+        }
+        None => TURNS.remove(ctx, &id),
     }
     halo_queue::withdraw_delivering(ctx, &delivery)
         .await

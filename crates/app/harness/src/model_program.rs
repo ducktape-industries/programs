@@ -1,47 +1,24 @@
-//! Which program answers a provider: the one harness's params name for it, else the one of that very
-//! name where a provider is written as a program is, `<owner>/<name>`, else the one that fills the
-//! `model` role. A conversation's latest call is followed, heard and withdrawn where it was
-//! asked, whatever the params say since. The agent a question is for asks it itself, so a program may
-//! answer some agents alone.
+//! Which program takes the turns of an agent whose settings name a provider: one that answers by the
+//! `harness-provider` trait and runs under that name, or the one it says it works through, as an adapter
+//! does. A name no program runs under is a word that the program in the role knows, such as `anthropic`.
+//! A conversation's latest call is followed, heard and withdrawn where it was asked, whatever its settings
+//! say since. The agent a question is for asks it itself, so a program may answer some agents alone.
 use ::program::within::{Sealed, ask_of, filled_by, filler};
-use ::program::{
-    AccountNumber, Ctx, Error, ExecCtx, ProgramId, QueryCtx, code, decoded, unexpected_reply,
+use ::program::{AccountNumber, Ctx, Error, ExecCtx, ProgramId, QueryCtx, code, unexpected_reply};
+use abi::open::Open;
+use harness_provider_trait::{
+    Answering, Capability, Feed, Op, Provider, Query, Reply, Request, Returned, Turns, in_the_role,
+    through,
 };
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use harness_contract::config::names_a_program;
-use model_trait::{Answering, Capability, Feed, Op, Query, Reply, Request, Returned, Turns};
 use pending_trait::Delivery;
 use store::Map;
 
 pub(crate) const ELSEWHERE: Map<u64, ProgramId> = Map::new("asked-elsewhere/");
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Params {
-    pub answered_by: Vec<(String, ProgramId)>,
-}
-
-fn params(ctx: &QueryCtx) -> Result<Params, Error> {
-    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let me = ctx.env().program.clone();
-    let asked = programs_contract::Query::Program(me.clone());
-    match ctx.query(programs.clone(), &asked)? {
-        programs_contract::Reply::Program {
-            entry: Some(entry), ..
-        } if !entry.params.is_empty() => decoded(&me, "Params", &entry.params),
-        programs_contract::Reply::Program { .. } => Ok(Params::default()),
-        other => Err(unexpected_reply(&programs, "Program", &other)),
-    }
-}
-
 pub(crate) fn of(ctx: &QueryCtx, provider: &str) -> Result<ProgramId, Error> {
-    let mut named = params(ctx)?.answered_by.into_iter();
-    if let Some((_, program)) = named.find(|(named, _)| named == provider) {
-        return Ok(program);
-    }
-    let is_a_program = names_a_program(provider) && ctx.code_of(provider)?.is_some();
-    match is_a_program {
-        true => ctx.runs_as(provider),
-        false => filler::<Op>(ctx),
+    match ctx.code_of(provider)? {
+        Some(_) => through(ctx, ctx.runs_as(provider)?),
+        None => in_the_role(ctx),
     }
 }
 
@@ -105,59 +82,141 @@ pub(crate) async fn returned(
         .map(drop)
 }
 
-/// A program built before it was asked answers reply by reply.
+/// None where the program asked does not speak the trait.
+fn spoken<T>(said: Result<T, Error>) -> Result<Option<T>, Error> {
+    match said {
+        Ok(said) => Ok(Some(said)),
+        Err(error) if error.code == code::UNSUPPORTED => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// `Replies` too where nobody takes turns under the name, which `answering` says.
 pub(crate) fn turns(
     ctx: &QueryCtx,
     provider: &str,
     agent: AccountNumber,
     talk: String,
 ) -> Result<Turns, Error> {
-    let program = of(ctx, provider)?;
     let asked = Query::Turns {
         provider: provider.to_owned(),
         agent,
         talk,
     };
-    match ask_of::<Op>(ctx, program.clone(), &asked) {
-        Ok(Reply::Turns(turns)) => Ok(turns),
-        Ok(other) => Err(unexpected_reply(&program, "Turns", &other)),
-        Err(error) if error.code == code::UNSUPPORTED => Ok(Turns::Replies),
-        Err(error) => Err(error),
-    }
+    let turns_by = |program: ProgramId| match ask_of::<Op>(ctx, program.clone(), &asked)? {
+        Reply::Turns(turns) => Ok(turns),
+        other => Err(unexpected_reply(&program, "Turns", &other)),
+    };
+    let turns = of(ctx, provider).and_then(turns_by);
+    Ok(spoken(turns)?.unwrap_or(Turns::Replies))
 }
 
+/// `asker` is the agent the request would be sent as, and `talk` the conversation it would go on. None: it
+/// is about no agent's turn, or about none of their conversations.
 pub(crate) fn answering(
     ctx: &QueryCtx,
     provider: &str,
     needs: Option<Capability>,
+    asker: Option<AccountNumber>,
+    talk: Option<String>,
+) -> Result<Answering, Error> {
+    let answering = of(ctx, provider)
+        .and_then(|program| answering_by(ctx, program, provider, needs, asker, talk));
+    Ok(spoken(answering)?.unwrap_or(Answering::Never))
+}
+
+/// Whether the program that a conversation's latest call went to answers now, by the provider's word.
+pub(crate) fn still_answering(
+    ctx: &QueryCtx,
+    id: u64,
+    word: &str,
+    asker: AccountNumber,
+    talk: String,
+) -> Result<Answering, Error> {
+    let answering = match of_conversation(ctx, id)? {
+        Some(program) => {
+            let (asker, talk) = (Some(asker), Some(talk));
+            spoken(answering_by(ctx, program, word, None, asker, talk))?
+        }
+        None => None,
+    };
+    Ok(answering.unwrap_or(Answering::Never))
+}
+
+fn answering_by(
+    ctx: &QueryCtx,
+    program: ProgramId,
+    provider: &str,
+    needs: Option<Capability>,
+    asker: Option<AccountNumber>,
+    talk: Option<String>,
 ) -> Result<Answering, Error> {
     let asked = Query::Answering {
         provider: provider.to_owned(),
         needs,
+        asker,
+        talk,
     };
-    let program = of(ctx, provider)?;
-    match ask_of::<Op>(ctx, program.clone(), &asked) {
-        Ok(Reply::Answering(answering)) => Ok(answering),
-        Ok(other) => Err(unexpected_reply(&program, "Answering", &other)),
-        Err(error) if error.code == code::UNSUPPORTED => Ok(Answering::Never),
-        Err(error) => Err(error),
+    match ask_of::<Op>(ctx, program.clone(), &asked)? {
+        Reply::Answering(answering) => Ok(answering),
+        other => Err(unexpected_reply(&program, "Answering", &other)),
     }
 }
 
-/// How long a provider holds a conversation it was sent. None where nobody here knows, as with a
-/// program built before it was asked.
-pub(crate) fn remembers(ctx: &QueryCtx, provider: &str) -> Result<Option<u64>, Error> {
-    let program = of(ctx, provider)?;
-    let provider = provider.to_owned();
-    match ask_of::<Op>(ctx, program.clone(), &Query::Provider { provider }) {
-        Ok(Reply::Provider(known)) => {
-            let known = known.and_then(|known| known.read());
-            Ok(known.and_then(|known| known.remembers))
-        }
-        Ok(other) => Err(unexpected_reply(&program, "Provider", &other)),
-        Err(error) if error.code == code::UNSUPPORTED => Ok(None),
-        Err(error) => Err(error),
+/// Said where a provider answers that nobody takes a request before somebody does what `why` says.
+pub(crate) fn nobody_now(provider: &str, why: &str) -> String {
+    format!("{provider} answers nobody now: {why}")
+}
+
+/// Said where a provider is answered `Never`.
+pub(crate) fn unknown(provider: &str) -> String {
+    format!(
+        "no program that takes turns runs here under the name {provider}, and the network has no account of a provider {provider}"
+    )
+}
+
+fn known(ctx: &QueryCtx, program: ProgramId, provider: String) -> Result<Option<Provider>, Error> {
+    match ask_of::<Op>(ctx, program.clone(), &Query::Provider { provider })? {
+        Reply::Provider(known) => Ok(known.as_ref().and_then(Open::read)),
+        other => Err(unexpected_reply(&program, "Provider", &other)),
     }
+}
+
+/// The word that a provider's prices, windows, models and usage are kept by, the same whichever way
+/// settings name it. One whose program says none goes by its own name, so that an agent whose settings
+/// name it still stands in every list.
+pub(crate) fn word(ctx: &QueryCtx, provider: &str) -> Result<String, Error> {
+    let known = match ctx.code_of(provider)? {
+        Some(_) => of(ctx, provider)
+            .and_then(|program| known(ctx, program, provider.to_owned()))
+            .ok()
+            .flatten(),
+        None => None,
+    };
+    Ok(known.map_or_else(|| provider.to_owned(), |known| known.word))
+}
+
+/// The word of the provider whose accounts answer who names `provider`. None where a program does the turns
+/// itself.
+pub(crate) fn accounts_of(ctx: &QueryCtx, provider: &str) -> Result<Option<String>, Error> {
+    if ctx.code_of(provider)?.is_none() {
+        return Ok(Some(provider.to_owned()));
+    }
+    let program = spoken(of(ctx, provider))?;
+    match program.is_some() && program == with_accounts(ctx) {
+        true => word(ctx, provider).map(Some),
+        false => Ok(None),
+    }
+}
+
+/// How long the program that a conversation's latest call went to holds what it was sent, by the
+/// provider's word. None where nobody here knows.
+pub(crate) fn remembers(ctx: &QueryCtx, id: u64, word: &str) -> Result<Option<u64>, Error> {
+    let Some(program) = of_conversation(ctx, id)? else {
+        return Ok(None);
+    };
+    let known = spoken(known(ctx, program, word.to_owned()))?.flatten();
+    Ok(known.and_then(|known| known.remembers))
 }
 
 /// The provider asked for what is needed where nobody named one.
@@ -194,39 +253,16 @@ pub(crate) fn draws(
     }
 }
 
-pub(crate) fn waits(ctx: &QueryCtx, id: u64, delivery: Delivery) -> Result<bool, Error> {
-    let Some(program) = of_conversation(ctx, id)? else {
-        return Ok(false);
-    };
-    match ask_of::<Op>(ctx, program.clone(), &Query::Waits { delivery })? {
-        Reply::Waits(waits) => Ok(waits),
-        other => Err(unexpected_reply(&program, "Waits", &other)),
-    }
-}
-
+/// Those of harness's requests, delivered so, that a program has and nobody took yet.
 pub(crate) fn waiting(
     ctx: &QueryCtx,
     program: &ProgramId,
-    asked: Vec<(u64, Delivery)>,
+    deliveries: Vec<Delivery>,
 ) -> Result<Vec<Delivery>, Error> {
-    let deliveries = asked.iter().map(|(_, delivery)| delivery.clone());
-    let deliveries = deliveries.collect();
-    match ask_of::<Op>(ctx, program.clone(), &Query::Waiting { deliveries }) {
-        Ok(Reply::Waiting(waiting)) => Ok(waiting),
-        Ok(other) => Err(unexpected_reply(program, "Waiting", &other)),
-        Err(refused) if refused.code == code::UNSUPPORTED => waiting_one_by_one(ctx, asked),
-        Err(refused) => Err(refused),
+    match ask_of::<Op>(ctx, program.clone(), &Query::Waiting { deliveries })? {
+        Reply::Waiting(waiting) => Ok(waiting),
+        other => Err(unexpected_reply(program, "Waiting", &other)),
     }
-}
-
-fn waiting_one_by_one(ctx: &QueryCtx, asked: Vec<(u64, Delivery)>) -> Result<Vec<Delivery>, Error> {
-    let mut waiting = Vec::new();
-    for (id, delivery) in asked {
-        if waits(ctx, id, delivery.clone())? {
-            waiting.push(delivery);
-        }
-    }
-    Ok(waiting)
 }
 
 pub(crate) fn feed(ctx: &QueryCtx, id: u64, delivery: Delivery) -> Result<Option<Feed>, Error> {

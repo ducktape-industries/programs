@@ -19,17 +19,13 @@ pub struct Config {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Pin {
+    /// Who does its turns: a program that answers by the `harness-provider` trait or says through which one it
+    /// works, as an adapter does, or a word that the program in that role knows, such as `anthropic`.
     pub provider: Option<String>,
     pub opens_with: Vec<String>,
     pub light: Option<Light>,
     /// The only tools the agent has, where its file names them beside the whole manual.
     pub tools: Option<Vec<String>>,
-}
-
-/// Whether a provider is written as a program is, `<owner>/<name>`: the program of that name answers
-/// it then, where it runs, and not an account of the network's pool.
-pub fn names_a_program(provider: &str) -> bool {
-    provider.contains('/')
 }
 
 impl Pin {
