@@ -171,7 +171,8 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   by its name and called by the title inside it. A host before it is handed every row.
 - `slot.askable`, `slot.questions` and `slot.reports` (level 118): what the person presses in the app itself
   for this network, which the notifier does (`errands.rs`). They can ask the agents harness says hear them
-  (`Askable`), while quickchat runs here; a question opens a quickchat under the message id `ask-<key>`. A
+  (`Askable`), while quickchat runs here; a question goes on in the quickchat the person has going with that agent (`Say`),
+  under the message id `ask-<key>`, and with no words it opens that one (`GoOn`). A
   report of a view that stopped is posted, as `report-<key>`, in the conversation this network's profile
   entry `reports` links to, or without one in its one open room called `qa`; with neither, or with two such
   rooms, the person is told so and nothing is posted. Each key is posted once: it is looked for before it is
@@ -474,7 +475,7 @@ answer the reader, a field over it finds them by name (`AskableNamed`, its first
 stays the same however many agents there are. Those questions stand only while who tidies is asked. Another place turned to, a tidy begun on another device or a
 Desk left with nothing to ask and no tidy to take back closes it. Its sentences and those under Desk's head are in the
 reader's language, as every sentence is.
-Tidy there sends quickchat's `AskAside` from the person's account through `quickchat-ask`'s `send_aside`,
+Tidy there sends quickchat's `AskAside` from the person's account through `quickchat-ask`'s `send`,
 once, and opens nothing: the person stays where they are, and their quickchats do not list it, for Tidy
 reads its answer itself. The request numbers each unstarred
 row by its item's duck link and the group it is in now, with none of the titles Desk keeps, since those

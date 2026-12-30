@@ -1,7 +1,7 @@
 //! The circle that stands over every screen: called, pressed, folded, dragged and hidden, asked in and of
 //! which agent, and holding the talks whose agents go on, with what it keeps for the next window.
 use conversations_contract::frame::{Given, Ground, decode};
-use view::methods::{StoreChanges, StoreGet};
+use view::methods::{PartRead, StoreChanges, StoreGet, WatchReadParts};
 use view::testing::drawn_px;
 use view::wire::ElementIdWire;
 use view::wire::gpui::{DefiniteLength, Length, StyleRefinement};
@@ -14,7 +14,6 @@ const SEVEN: &str = "duck://example-0a1b2c3d/@ducktape-industries/quickchat/7";
 
 const OPEN: &str = "quickchat-circle-open";
 const GROUND: &str = "quickchat-circle-ground";
-const NEW: &str = "quickchat-circle-new";
 const WHOLE: &str = "quickchat-circle-whole";
 const ACROSS: &str = "quickchat-circle-edge-across";
 const DOWN: &str = "quickchat-circle-edge-down";
@@ -23,16 +22,19 @@ const CLOSE: &str = "quickchat-circle-close";
 const WHOM: &str = "quickchat-circle-whom";
 const STOPPED: &str = "quickchat-circle-stopped";
 const CHIEF: &str = "quickchat-agent-17";
+const BESIDE_SEVEN: &str = "quickchat-circle-other-7";
 const NOT_SENT: &str = "quickchat-circle-not-sent";
 const ASKED: &str = "quickchat-circle-other-question";
 const QUESTION: &str = "why is it slow?";
 const WHY: &str = "tech takes no questions";
 
-/// Quickchats 7 and 8, whose agents are at work where they are named here, and what was said in them.
+/// Quickchats 7 and 8, which of them the reader has going, whose agents are at work, and what was said in
+/// them.
 #[derive(Default)]
 struct Talks {
     held: Held,
     askable: Vec<(u64, &'static str)>,
+    going: RefCell<Vec<u64>>,
     at_work: RefCell<Vec<u64>>,
     said: RefCell<Vec<(u64, u64, &'static str)>>,
 }
@@ -48,6 +50,22 @@ impl Talks {
             askable,
             ..Talks::default()
         })
+    }
+
+    fn going(talks: &[u64]) -> Rc<Self> {
+        let two = Self::two();
+        two.goes_on(talks);
+        two
+    }
+
+    fn goes_on(&self, talks: &[u64]) {
+        self.going.replace(talks.to_vec());
+    }
+
+    fn going_with(&self, agent: u64) -> Option<QuickchatRow> {
+        let (held, going) = (self.held.borrow(), self.going.borrow());
+        let mut goes_on = (held.iter()).filter(|row| going.contains(&row.id));
+        goes_on.find(|row| row.agent == agent).cloned()
     }
 
     fn answers(&self, quickchat: u64, seq: u64, text: &'static str) {
@@ -80,6 +98,18 @@ impl Talks {
 }
 
 fn knows(cx: &TestAppContext, talks: &Rc<Talks>) {
+    cx.host()
+        .stream::<WatchReadParts>()
+        .hold(vec![PartRead::default()]);
+    let read = talks.clone();
+    cx.host()
+        .handle::<Asked<quickchat::Quickchat>>(move |query| match query {
+            Query::Going {
+                account: ORTHORY,
+                agent,
+            } => Ok(Reply::Going(read.going_with(agent))),
+            query => answer(&read.held, query),
+        });
     let read = talks.clone();
     cx.host().handle::<Asked<harness::Harness>>(move |query| {
         Ok(match query {
@@ -179,7 +209,29 @@ fn picks(cx: &mut TestAppContext, choice: &str) {
 fn moves(cx: &mut TestAppContext) {
     cx.host().stand::<harness::Harness>().moved();
     cx.host().stand::<conversations::Conversations>().moved();
+    cx.host().stand::<quickchat::Quickchat>().moved();
     cx.run_until_parked();
+}
+
+/// What was said so far came into view, in the circle or anywhere else the reader has it open.
+fn is_read_to(cx: &mut TestAppContext, seq: u64) {
+    let read = PartRead {
+        read_to: Some(seq),
+        ..PartRead::default()
+    };
+    cx.host().stream::<WatchReadParts>().hold(vec![read]);
+    cx.run_until_parked();
+}
+
+fn renews(cx: &mut TestAppContext, talks: &Rc<Talks>, going_then: &'static [u64]) {
+    let renewed = talks.clone();
+    cx.host().handle::<Submit<quickchat::Quickchat>>(move |_| {
+        renewed.goes_on(going_then);
+        Ok(view::testing::applied(Vec::new()))
+    });
+    cx.simulate_click(RENEW);
+    cx.run_until_parked();
+    moves(cx);
 }
 
 fn asks_here(cx: &TestAppContext) -> bool {
@@ -285,7 +337,6 @@ fn a_press_on_the_name_lists_the_agents_and_the_next_puts_them_away() {
     presses(&mut cx);
     assert_eq!(said_of(&cx, WHOM), Some(words::chooses("tech")));
     lists_the_agents(&mut cx);
-    assert!(cx.find(NEW).is_none(), "no talk is there to leave");
     assert!(has_keys(&cx, "quickchat-agent-search"));
     let ways: [fn(&mut TestAppContext); 2] = [presses_the_name, leaves_the_list];
     for goes_back in ways {
@@ -308,7 +359,6 @@ fn a_press_on_the_picture_folds_what_is_open_and_the_next_shows_it_again() {
     let fold = say!(fold_quickchat).to_owned();
     assert_eq!(said_of(&cx, CIRCLE), Some(fold));
     lists_the_agents(&mut cx);
-    assert!(cx.find(NEW).is_some());
     presses(&mut cx);
     assert!(cx.find(OPEN).is_none());
     assert_eq!(said_of(&cx, CIRCLE), Some(words::opens_on("tech")));
@@ -347,7 +397,7 @@ fn the_words_of_a_talk_have_the_keys_but_while_the_agents_are_listed() {
 }
 
 #[test]
-fn an_agent_picked_over_a_talk_is_asked_something_new() {
+fn an_agent_with_no_talk_going_is_asked_once_it_is_picked() {
     let talks = Talks::two();
     let mut cx = stands(&talks, TestAppContext::new(), "7");
     assert!(talks_with(&cx, 7).is_some());
@@ -360,24 +410,155 @@ fn an_agent_picked_over_a_talk_is_asked_something_new() {
 }
 
 #[test]
-fn where_one_agent_alone_answers_a_question_its_name_lists_nobody() {
-    let talks = Talks::with(vec![(TECH, "tech")]);
-    let mut cx = stands(&talks, TestAppContext::new(), "");
-    presses(&mut cx);
-    assert_eq!(said_of(&cx, WHOM).as_deref(), Some("tech"));
+fn where_one_agent_alone_answers_its_name_lists_nobody() {
+    for route in ["", "7"] {
+        let talks = Talks::with(vec![(TECH, "tech")]);
+        let mut cx = stands(&talks, TestAppContext::new(), route);
+        calls(&mut cx, 1);
+        assert_eq!(said_of(&cx, WHOM).as_deref(), Some("tech"));
+    }
 }
 
 #[test]
-fn where_one_agent_alone_answers_the_list_over_a_talk_holds_another_question() {
-    let talks = Talks::with(vec![(TECH, "tech")]);
-    let mut cx = stands(&talks, TestAppContext::new(), "7");
-    opens_the_list(&mut cx);
-    let listed = [NEW, "quickchat-agent-21"].map(|choice| cx.find(choice).is_some());
-    assert_eq!(listed, [true, false]);
-    cx.simulate_click(NEW);
-    cx.run_until_parked();
-    assert!(asks_here(&cx));
+fn it_opens_on_the_talk_going_with_its_agent_until_that_is_renewed() {
+    let talks = Talks::going(&[7]);
+    let mut cx = stands(&talks, TestAppContext::new(), "");
+    let ways: [fn(&mut TestAppContext); 2] = [folds, closes];
+    for puts_away in ways {
+        presses(&mut cx);
+        assert!(talks_with(&cx, 7).is_some());
+        puts_away(&mut cx);
+    }
+    let mut cx = stands_anew(&talks, &cx);
+    presses(&mut cx);
+    assert!(talks_with(&cx, 7).is_some(), "in the next window too");
+    renews(&mut cx, &talks, &[]);
+    assert_eq!(asks(&cx), [quickchat::Op::Renew { quickchat: 7 }]);
+    assert!(asks_here(&cx) & talks_with(&cx, 7).is_none());
     assert!(has_keys(&cx, "quickchat-draft"));
+    assert!(cx.find(RENEW).is_none(), "nothing goes on");
+    let mut cx = stands_anew(&talks, &cx);
+    presses(&mut cx);
+    assert!(asks_here(&cx));
+}
+
+#[test]
+fn a_talk_begun_with_no_words_and_named_by_nobody_is_renewed_as_any_other() {
+    let talks = Talks::going(&[7]);
+    talks.held.replace(vec![quickchat(7, None)]);
+    let mut cx = stands(&talks, TestAppContext::new(), "");
+    presses(&mut cx);
+    assert!(talks_with(&cx, 7).is_some());
+    renews(&mut cx, &talks, &[]);
+    assert_eq!(asks(&cx), [quickchat::Op::Renew { quickchat: 7 }]);
+    assert!(asks_here(&cx));
+}
+
+#[test]
+fn a_talk_begun_or_renewed_on_another_device_is_so_here_but_takes_no_words_out_of_sight() {
+    let talks = Talks::going(&[7]);
+    let mut cx = stands(&talks, TestAppContext::new(), "");
+    presses(&mut cx);
+    talks.goes_on(&[]);
+    moves(&mut cx);
+    assert!(asks_here(&cx));
+    talks.goes_on(&[8]);
+    moves(&mut cx);
+    assert!(talks_with(&cx, 8).is_some());
+    talks.goes_on(&[]);
+    moves(&mut cx);
+    cx.simulate_input("quickchat-draft", QUESTION);
+    talks.goes_on(&[7]);
+    moves(&mut cx);
+    assert!(asks_here(&cx), "the words are still being written");
+    folds(&mut cx);
+    presses(&mut cx);
+    assert!(asks_here(&cx));
+    closes(&mut cx);
+    presses(&mut cx);
+    assert!(talks_with(&cx, 7).is_some());
+}
+
+#[test]
+fn before_it_is_read_what_goes_on_it_offers_no_field() {
+    let talks = Talks::going(&[7]);
+    let here = OverAll::Here { calls: 0 };
+    let mut cx = routed_where(here, TestAppContext::new(), &talks.held, "", &[], |cx| {
+        knows(cx, &talks);
+        cx.host().never::<Asked<quickchat::Quickchat>>();
+        cx.open::<Quickchats>();
+    });
+    presses(&mut cx);
+    assert!(cx.find(OPEN).is_some());
+    assert!(!asks_here(&cx), "words would go where nobody was told");
+    knows(&cx, &talks);
+    cx.host().answer_held::<Asked<quickchat::Quickchat>>();
+    cx.run_until_parked();
+    assert!(talks_with(&cx, 7).is_some());
+}
+
+#[test]
+fn an_agent_picked_has_its_own_talk_going() {
+    let talks = Talks::going(&[7, 5]);
+    let with_chief = QuickchatRow {
+        agent: 17,
+        ..quickchat(5, Some("Next week"))
+    };
+    talks.held.borrow_mut().push(with_chief);
+    let mut cx = stands(&talks, TestAppContext::new(), "");
+    presses(&mut cx);
+    picks(&mut cx, CHIEF);
+    assert!(talks_with(&cx, 5).is_some());
+    assert_eq!(said_of(&cx, WHOM), Some(words::chooses("chief")));
+    picks(&mut cx, "quickchat-agent-21");
+    assert!(talks_with(&cx, 7).is_some());
+    cx.host().stream::<HostRoute>().send("5".into());
+    cx.run_until_parked();
+    renews(&mut cx, &talks, &[7]);
+    assert!(asks_here(&cx), "whoever is renewed is asked next");
+    assert_eq!(said_of(&cx, WHOM), Some(words::chooses("chief")));
+}
+
+#[test]
+fn a_talk_turned_to_by_its_link_is_not_the_one_going_and_its_cross_leads_back_to_that() {
+    let talks = Talks::going(&[7]);
+    let mut cx = stands(&talks, TestAppContext::new(), "8");
+    assert!(talks_with(&cx, 8).is_some());
+    assert!(cx.find(RENEW).is_none());
+    folds(&mut cx);
+    presses(&mut cx);
+    assert!(talks_with(&cx, 8).is_some());
+    closes(&mut cx);
+    presses(&mut cx);
+    assert!(talks_with(&cx, 7).is_some());
+}
+
+#[test]
+fn a_renewal_refused_says_why_and_the_talk_goes_on() {
+    let mut cx = stands(&Talks::going(&[7]), TestAppContext::new(), "");
+    presses(&mut cx);
+    cx.host()
+        .refuse::<Submit<quickchat::Quickchat>>("unauthorized", WHY);
+    for times in 1..=2 {
+        cx.simulate_click(RENEW);
+        cx.run_until_parked();
+        assert_eq!(asks(&cx).len(), times, "it is there to press again");
+        let says_why = cx.texts().iter().any(|text| text.contains(WHY));
+        assert!(says_why, "{:?}", cx.texts());
+        assert!(talks_with(&cx, 7).is_some());
+    }
+}
+
+#[test]
+fn a_talk_renewed_while_its_agent_is_at_work_goes_on_beside_the_field() {
+    let talks = Talks::going(&[7]);
+    talks.at_work.borrow_mut().push(7);
+    let mut cx = stands(&talks, TestAppContext::new(), "");
+    presses(&mut cx);
+    renews(&mut cx, &talks, &[]);
+    assert!(asks_here(&cx));
+    folds(&mut cx);
+    assert!(draws(&cx, BESIDE_SEVEN, "thinks"));
 }
 
 #[test]
@@ -672,6 +853,8 @@ fn an_answer_that_came_while_it_was_folded_shows_its_first_line_until_it_is_seen
     cx.simulate_click("quickchat-circle-answer");
     cx.run_until_parked();
     assert!(talks_with(&cx, 7).is_some());
+    assert!(!is_finished(&cx, CIRCLE), "it is read there");
+    is_read_to(&mut cx, 3);
     folds(&mut cx);
     assert!(
         cx.find("quickchat-circle-answer").is_none(),
@@ -686,19 +869,17 @@ fn a_talk_whose_agent_is_at_work_stays_beside_the_one_in_front() {
     let talks = Talks::two();
     talks.at_work.borrow_mut().push(7);
     let mut cx = stands(&talks, TestAppContext::new(), "7");
-    picks(&mut cx, NEW);
-    assert!(asks_here(&cx));
-    folds(&mut cx);
+    closes(&mut cx);
     assert!(cx.has_text("Slow release build"), "{:?}", cx.texts());
     cx.host().stream::<HostRoute>().send("8".into());
     cx.run_until_parked();
     folds(&mut cx);
     talks.answers(7, 3, "The cache was cold.");
     moves(&mut cx);
-    assert!(is_finished(&cx, "quickchat-circle-other-7"));
+    assert!(is_finished(&cx, BESIDE_SEVEN));
     let mut cx = stands_anew(&talks, &cx);
-    assert!(is_finished(&cx, "quickchat-circle-other-7"));
-    cx.simulate_click("quickchat-circle-other-7");
+    assert!(is_finished(&cx, BESIDE_SEVEN));
+    cx.simulate_click(BESIDE_SEVEN);
     cx.run_until_parked();
     assert!(talks_with(&cx, 7).is_some());
     folds(&mut cx);
@@ -741,20 +922,41 @@ fn a_talk_opened_whole_or_closed_leaves_it_and_no_later_build_brings_it_back() {
 }
 
 #[test]
-fn a_talk_closed_while_its_agent_is_at_work_goes_on_in_the_folded_circle() {
+fn a_talk_turned_to_and_closed_while_its_agent_is_at_work_stands_beside_until_it_is_read() {
     let talks = Talks::two();
     talks.at_work.borrow_mut().push(7);
     let mut cx = stands(&talks, TestAppContext::new(), "7");
     closes(&mut cx);
-    assert!(draws(&cx, CIRCLE, "thinks"));
+    assert!(draws(&cx, BESIDE_SEVEN, "thinks"));
     talks.answers(7, 3, "The cache was cold.");
     moves(&mut cx);
-    assert!(cx.has_text("The cache was cold."), "{:?}", cx.texts());
+    assert!(is_finished(&cx, BESIDE_SEVEN));
+    cx.simulate_click(BESIDE_SEVEN);
+    cx.run_until_parked();
+    assert!(talks_with(&cx, 7).is_some());
+    is_read_to(&mut cx, 3);
+    closes(&mut cx);
+    assert!(cx.find(BESIDE_SEVEN).is_none(), "it is in the history");
+    presses(&mut cx);
+    assert!(asks_here(&cx));
+}
+
+#[test]
+fn the_talk_going_stays_in_the_circle_as_it_opens_whole_and_what_is_read_there_is_read() {
+    let talks = Talks::going(&[7]);
+    let mut cx = stands(&talks, TestAppContext::new(), "");
+    presses(&mut cx);
+    cx.simulate_click(WHOLE);
+    cx.run_until_parked();
+    assert!(cx.find(OPEN).is_none());
+    assert_eq!(cx.host().visited(LinkPlace::Beside), [SEVEN]);
+    talks.answers(7, 3, "The cache was cold.");
+    moves(&mut cx);
+    assert!(is_finished(&cx, CIRCLE));
+    is_read_to(&mut cx, 3);
+    assert!(!is_finished(&cx, CIRCLE));
     presses(&mut cx);
     assert!(talks_with(&cx, 7).is_some());
-    closes(&mut cx);
-    presses(&mut cx);
-    assert!(asks_here(&cx), "answered and seen, it is in the history");
 }
 
 #[test]

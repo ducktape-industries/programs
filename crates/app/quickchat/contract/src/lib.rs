@@ -81,7 +81,7 @@ impl QuickchatRow {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "One light conversation between a person and an agent, opened at once with nothing to set up. Reach for it to put a question to an agent (ask) where a room would be too much; a talk others join or find later belongs in a room (chat). Nobody joins one later and only its two are shown it, though its words are public on the chain like every plain message, so no secret goes in it. Answering in one, name it with retitle after your first answer, and again only when what it is about has clearly changed: its person finds it by that title. Once they name it themselves, the name is theirs."
+    "One light conversation between a person and an agent, opened at once with nothing to set up. Reach for it to put a question to an agent (ask) where a room would be too much, or to go on in the one talk you keep with it (say); a talk others join or find later belongs in a room (chat). Nobody joins one later and only its two are shown it, though its words are public on the chain like every plain message, so no secret goes in it. Answering in one, name it with retitle after your first answer, and again only when what it is about has clearly changed: its person finds it by that title. Once they name it themselves, the name is theirs."
 )]
 pub enum Op {
     #[tool_op(ends = at_once, description = "Open a quickchat with an agent and say nothing yet, for a sender who writes the first message afterwards; to ask something send ask, which does both. Any account, in its own name alone. It is called New quickchat until one of its two names it. A person's first message there wakes the agent, an agent's only by tagging it. Refused for an account that is no agent; one that does not answer you is not refused, and stays silent. Returns the quickchat's number.", returns = u64, example = crate::examples::open)]
@@ -106,6 +106,18 @@ pub enum Op {
         message_id: String,
         blocks: Vec<messaging_trait::Block>,
     },
+    #[tool_op(ends = at_once, description = "Say something to an agent in the talk you have going with it, so it knows what was said there before; where none is going this opens one, which goes on until you renew it. An account has one going with each agent, the same on every device. Everything else is as ask has it, the tag an agent's message goes out with and what is refused included: the same message sent twice is said once. To begin afresh send renew first, or ask, whose quickchat stands apart from the one that goes on. Any account, in its own name alone. Returns the quickchat's number.", returns = u64, example = crate::examples::say)]
+    Say {
+        agent: AccountNumber,
+        message_id: String,
+        blocks: Vec<messaging_trait::Block>,
+    },
+    #[tool_op(ends = at_once, description = "The talk you have going with an agent, for whoever writes in it next: it writes nothing where one is going, and opens one with nothing said in it where none is. Any account, in its own name alone. Refused for an account that is no agent. Returns the quickchat's number.", returns = u64, example = crate::examples::go_on)]
+    GoOn { agent: AccountNumber },
+    #[tool_op(ends = at_once, description = "End a quickchat as the one you have going with its agent: the next say opens a new one, where the agent knows nothing of this one. Nothing in it is lost: it stays on your list, and what is written there is still answered. For its opener alone. One that is not going, another having taken its place included, changes nothing.", example = crate::examples::renew)]
+    Renew { quickchat: QuickchatId },
+    #[tool_op(ends = at_once, description = "For quickchat itself after an upgrade: the next page of moving older rows. Nobody has to send it.")]
+    CarryOn,
 }
 
 #[derive(
@@ -164,6 +176,12 @@ pub enum Query {
     #[ask(Reply::LinksListed(::store::things::Listed))]
     #[tool_query(description = "The quickchats whoever asks opened or is the agent of, newest first, a page at a time, without those they asked aside. Nothing for an asker with no account. Mine answers their rows.", example = crate::examples::links_listed)]
     LinksListed(::store::things::LinksListed),
+    #[ask(Reply::Going(Option<QuickchatRow>))]
+    #[tool_query(description = "The quickchat an account has going with an agent, where say goes; null where none is. Answered to that account; null to anyone else.", example = crate::examples::going)]
+    Going {
+        account: AccountNumber,
+        agent: AccountNumber,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -179,13 +197,16 @@ pub enum Reply {
     LinkPreviews(::store::labels::Labels),
     LinkThings(::store::things::Things),
     LinksListed(::store::things::Listed),
+    Going(Option<QuickchatRow>),
 }
 
 #[test]
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["Open", "Retitle", "Ask", "Register", "AskAside"]
+        [
+            "Open", "Retitle", "Ask", "Register", "AskAside", "Say", "GoOn", "Renew", "CarryOn"
+        ]
     );
 }
 
@@ -204,7 +225,8 @@ fn query_and_reply_variants_only_append() {
             "Listed",
             "LinkPreviews",
             "LinkThings",
-            "LinksListed"
+            "LinksListed",
+            "Going"
         ]
     );
     assert_eq!(
@@ -220,7 +242,8 @@ fn query_and_reply_variants_only_append() {
             "Listed",
             "LinkPreviews",
             "LinkThings",
-            "LinksListed"
+            "LinksListed",
+            "Going"
         ]
     );
     assert_eq!(

@@ -1,15 +1,16 @@
 //! A talk the circle holds, open or not: what its agent is at, the newest words said, and whether the
-//! reader has seen them.
+//! reader has read them, on this device or another of theirs.
 use conversations_contract::{Address, Block, MsgRow, duck_links};
 use harness_contract::{Mark, PageRequest};
 use store::standings::Stage;
 use view::accounts::Principal;
 use view::design::{Rim, Stirs};
 use view::labels::Standings;
+use view::methods::{PartRead, ReadPart, WatchReadParts};
 use view::prelude::*;
 use working_view::{Doing, Hold, Turns};
 
-use crate::Shown;
+use crate::{Quickchats, Shown};
 
 /// Whom a talk is read for, and where its program runs.
 #[derive(Clone, Debug, PartialEq)]
@@ -41,9 +42,11 @@ impl Said {
 pub(crate) struct Talk {
     pub(crate) id: u64,
     agent: Option<u64>,
-    seen: u64,
     is_just_asked: bool,
     reader: Option<Reader>,
+    /// How far the reader read it, from when the host has said.
+    read: Option<PartRead>,
+    reading: Option<Task<()>>,
     mark: Reread<Option<Mark>>,
     turns: Turns,
     newest: Reread<Option<Said>>,
@@ -52,13 +55,14 @@ pub(crate) struct Talk {
 }
 
 impl Talk {
-    pub(crate) fn of(id: u64, agent: Option<u64>, seen: u64) -> Self {
+    pub(crate) fn of(id: u64, agent: Option<u64>) -> Self {
         Talk {
             id,
             agent,
-            seen,
             is_just_asked: false,
             reader: None,
+            read: None,
+            reading: None,
             mark: Reread::default(),
             turns: Turns::default(),
             newest: Reread::default(),
@@ -72,20 +76,24 @@ impl Talk {
     pub(crate) fn asked(id: u64, agent: u64) -> Self {
         Talk {
             is_just_asked: true,
-            ..Talk::of(id, Some(agent), 0)
+            ..Talk::of(id, Some(agent))
         }
     }
 
-    pub(crate) fn kept(&self) -> (u64, Option<u64>, u64) {
-        (self.id, self.agent(), self.seen)
+    pub(crate) fn kept(&self) -> (u64, Option<u64>) {
+        (self.id, self.agent())
     }
 
     pub(crate) fn follow(&mut self, reader: &Reader, cx: &mut Context<Self>) {
+        if self.reader.as_ref() == Some(reader) {
+            return;
+        }
         self.reader = Some(reader.clone());
         let at = Address {
             resource: quickchat_contract::resource(&reader.runs_as, self.id),
             anchor: Vec::new(),
         };
+        self.follow_how_far_it_is_read(&at, cx);
         let marks = harness_contract::ask::Marks {
             at: at.clone(),
             page: PageRequest::first(1),
@@ -125,6 +133,22 @@ impl Talk {
         );
     }
 
+    fn follow_how_far_it_is_read(&mut self, at: &Address, cx: &mut Context<Self>) {
+        let part = ReadPart {
+            conversation: conversations_contract::link::path(at, None).join("/"),
+            thread: None,
+        };
+        self.reading = Some(cx.follow::<WatchReadParts>(vec![part], |talk, read, cx| {
+            let read = read.unwrap_or_else(|refused| {
+                let name = Quickchats::NAME;
+                (cx.host()).log(format!("{name}: how far a talk is read refused: {refused}"));
+                Vec::new()
+            });
+            talk.read = Some(read.into_iter().next().unwrap_or_default());
+            cx.notify();
+        }));
+    }
+
     fn follow_whose_move(&mut self, cx: &mut Context<Self>) {
         let Some(reader) = &self.reader else {
             return;
@@ -149,13 +173,15 @@ impl Talk {
         self.newest().filter(|said| !said.is_the_readers)
     }
 
-    fn unseen(&self) -> Option<&Said> {
-        self.answer().filter(|said| said.seq > self.seen)
+    fn unread(&self) -> Option<&Said> {
+        let read = self.read.as_ref()?;
+        let read_to = read.read_to.max(read.display_after);
+        self.answer().filter(|said| Some(said.seq) > read_to)
     }
 
-    /// An answer the reader has not seen.
-    pub(crate) fn unseen_answer(&self) -> Option<Vec<Block>> {
-        self.unseen().map(|said| said.blocks.clone())
+    /// An answer the reader has not read.
+    pub(crate) fn unread_answer(&self) -> Option<Vec<Block>> {
+        self.unread().map(|said| said.blocks.clone())
     }
 
     fn asks_the_reader(&self) -> bool {
@@ -189,7 +215,7 @@ impl Talk {
             ) => Some(Rim::Thinks),
             None if self.is_just_asked & !self.is_mark_known() => Some(Rim::Thinks),
             None if self.asks_the_reader() => Some(Rim::AsksAPerson),
-            None => self.unseen().map(|said| Rim::Finished(said.seq)),
+            None => self.unread().map(|said| Rim::Finished(said.seq)),
         }
     }
 
@@ -209,22 +235,14 @@ impl Talk {
     }
 
     /// Whether it stays by the circle while another is in it: its agent is at work, or it has
-    /// something the reader has not seen or is asked for, or nothing is known of it yet.
+    /// something the reader has not read or is asked for, or not all of that is known yet.
     pub(crate) fn stays_by(&self) -> bool {
-        let is_known = self.is_mark_known() & is_settled(&self.newest);
+        let is_known = self.is_mark_known() & is_settled(&self.newest) & self.read.is_some();
         !is_known | self.rim().is_some()
     }
 
     fn is_mark_known(&self) -> bool {
         is_settled(&self.mark)
-    }
-
-    pub(crate) fn see(&mut self, cx: &mut Context<Self>) {
-        let newest = self.newest().map_or(0, |said| said.seq);
-        if newest > self.seen {
-            self.seen = newest;
-            cx.notify();
-        }
     }
 }
 

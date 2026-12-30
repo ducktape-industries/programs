@@ -14,11 +14,11 @@ use view::nobody::Nobody;
 use view::prelude::*;
 use view::{CursorStyle, Div, FontWeight, FrameStopped, Rems, Stateful, relative};
 
-use super::Unposted;
 use super::place::{
     DROP, DROP_FOOT, FACE, FIELD, LINE, Place, ROW, SMALL_FACE, SMALL_ZONE, Screen, Stands, ZONE,
     in_design, px_of,
 };
+use super::{Front, Unposted};
 use crate::talk::{self, Talk};
 use crate::{Quickchats, words};
 
@@ -47,7 +47,7 @@ const HIDES_STANDS_OUT: f32 = 2.;
 /// What stands small by the closed circle: a talk, or the question that has none yet.
 #[derive(Clone, PartialEq)]
 struct Beside {
-    opens: Option<QuickchatId>,
+    opens: Front,
     agent: Option<u64>,
     rim: Option<Rim>,
     says: String,
@@ -120,10 +120,12 @@ impl Quickchats {
     fn picture(&self, stands_alone: bool, look: &Look, cx: &mut Context<Self>) -> AnyElement {
         let agent = self.agent_in_front();
         let worn = agent.or_else(|| self.asks_whom());
-        let rim = match self.circle.front {
+        let rim = match self.circle.talk_in_front() {
             Some(_) => (self.circle.front_talk()).and_then(|talk| talk.tells(Talk::rim)),
             None => self.unposted().map(|asked| asked.rim),
         };
+        let is_read_here = |rim: &Rim| self.circle.is_open & matches!(rim, Rim::Finished(_));
+        let rim = rim.filter(|rim| !is_read_here(rim));
         let zone = div()
             .size(px_of(ZONE))
             .flex()
@@ -194,11 +196,11 @@ impl Quickchats {
     fn folded(&self, look: &Look, cx: &mut Context<Self>) -> (Option<AnyElement>, Vec<AnyElement>) {
         let theme = &look.afloat.theme;
         let (question, front) = (self.unposted(), self.circle.front_talk());
-        let answer = front.and_then(|talk| talk.tells(Talk::unseen_answer));
+        let answer = front.and_then(|talk| talk.tells(Talk::unread_answer));
         let answer = answer.map(|answer| first_line(&answer, self.accounts.names()));
         let answer = answer.filter(|line| !line.is_empty());
         let answer = answer.map(|line| ("quickchat-circle-answer", line, theme.foreground));
-        let (line, aside) = match self.circle.front {
+        let (line, aside) = match self.circle.talk_in_front() {
             Some(_) => (answer, question),
             None => {
                 let stopped = question.filter(Unposted::is_stopped);
@@ -208,20 +210,20 @@ impl Quickchats {
         };
         let line = line.map(|(id, line, tone)| line_beside(id, line, tone, look, cx));
         let question = aside.map(|asked| Beside {
-            opens: None,
+            opens: Front::Question,
             agent: self.asks_whom(),
             rim: Some(asked.rim),
             says: asked.says,
         });
         let talks = self.circle.talks.iter().map(|talk| {
             talk.tells(|talk| Beside {
-                opens: Some(talk.id),
+                opens: Front::Talk(talk.id),
                 agent: talk.agent(),
                 rim: talk.rim(),
                 says: talk.title(),
             })
         });
-        let talks = talks.filter(|talk| talk.opens != self.circle.front);
+        let talks = talks.filter(|talk| Some(talk.opens) != self.circle.front);
         let others = question.into_iter().chain(talks).enumerate();
         let others = others.map(|(nth, other)| self.stands_beside(other, nth, look, cx));
         (line, others.collect())
@@ -243,7 +245,9 @@ impl Quickchats {
         let open = cx.listener(move |view: &mut Quickchats, _: &ClickEvent, _, cx| {
             view.bring_forward(opens, cx)
         });
-        let id = opens.map_or_else(|| "question".to_owned(), |id| id.to_string());
+        let id = opens
+            .talk()
+            .map_or_else(|| "question".to_owned(), |id| id.to_string());
         let theme = &look.afloat.theme;
         let face = div()
             .flex_none()
@@ -257,7 +261,7 @@ impl Quickchats {
             (true, Some(agent)) => words::opens_on(&self.agent_named(agent)),
             (true, None) => say!(open_quickchat).to_owned(),
         };
-        let tone = match opens.is_none() & (rim == Some(Rim::Stopped)) {
+        let tone = match (opens == Front::Question) & (rim == Some(Rim::Stopped)) {
             true => theme.danger,
             false => theme.foreground,
         };
@@ -298,10 +302,13 @@ impl Quickchats {
         };
         let head = self.head(look, cx).pb(px_of(under_the_name));
         let holds = match (self.circle.front, self.asking().sending()) {
-            (Some(front), _) => self.talks(front, look, cx),
-            (None, true) => self.coming(Some(self.words_asked()), look).into(),
-            (None, false) => self.asks(look, cx),
+            (Some(Front::Talk(talk)), _) => self.talks(talk, look, cx),
+            (Some(Front::Question), true) => self.coming(Some(self.words_asked()), look).into(),
+            (Some(Front::Question), false) => self.asks(look, cx),
+            (None, _) => self.coming(None, look).into(),
         };
+        let theme = &look.afloat.theme;
+        let refused = self.refused_line(look.ladder, theme, cx);
         let folds = cx.listener(|view: &mut Quickchats, event: &KeyDownEvent, _, cx| {
             if event.keystroke.key == "escape" {
                 view.fold(cx);
@@ -319,6 +326,7 @@ impl Quickchats {
             .flex_col()
             .motion(design::fades_from(0., COMES_AFTER))
             .child(head)
+            .children(refused)
             .children(is_as_tall.then(|| div().flex_1()))
             .children(holds);
         let edges = self.edges(&look.stands, look.ladder.touch, &look.afloat.theme, cx);
@@ -339,7 +347,8 @@ impl Quickchats {
         look.stands.opened(shape).into_any_element()
     }
 
-    /// Whom it is with, whose press opens the list, what opens the talk in a pane, and what puts it away.
+    /// Whom it is with, whose press opens the list, what ends the talk, what opens it in a pane, and what
+    /// puts it away.
     fn head(&self, look: &Look, cx: &mut Context<Self>) -> Stateful<Div> {
         let Look { ladder, afloat, .. } = look;
         let theme = &afloat.theme;
@@ -367,17 +376,19 @@ impl Quickchats {
         let whom = design::picker_with(whom, agents)
             .min_w_0()
             .children(self.anchor(cx));
-        let unposted = self.circle.front.and_then(|_| self.unposted());
+        let talk = self.circle.talk_in_front();
+        let unposted = talk.and_then(|_| self.unposted());
         let stopped = unposted.filter(Unposted::is_stopped).map(|asked| {
             let back = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| {
-                view.bring_forward(None, cx)
+                view.bring_forward(Front::Question, cx)
             });
             let mark = glyph("circle-alert").text_color(theme.danger);
             let id = "quickchat-circle-stopped";
             let stopped = design::icon_button(id, mark, asked.says, ladder, theme, back);
             stopped.told_on_hover().size(side).flex_none()
         });
-        let whole = self.circle.front.map(|_| {
+        let renew = talk.and_then(|talk| self.renews(talk, ladder, theme, cx));
+        let whole = talk.map(|_| {
             let whole =
                 cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.open_whole(cx));
             let (id, mark) = ("quickchat-circle-whole", glyph("maximize-2"));
@@ -397,6 +408,7 @@ impl Quickchats {
             .child(whom)
             .child(div().flex_1())
             .children(stopped)
+            .children(renew)
             .children(whole)
             .child(close.told_on_hover().size(side).flex_none());
         look.stands.at_the_head(head, ends)

@@ -12,7 +12,11 @@ resource-trait = { path = "../../traits/resource" }
 describe = { path = "../../sdk/describe" }
 # whom a query is read for: a quickchat is its two peers' alone
 identity-contract = { path = "../../system/identity/contract" }
+# an upgrade notes which quickchat each account has going
+moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
+# moves asks it for each page of an upgrade's walk
+scheduler-contract = { path = "../../system/scheduler/contract" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]

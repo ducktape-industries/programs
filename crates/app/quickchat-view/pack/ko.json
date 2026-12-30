@@ -55,10 +55,6 @@
     "{name}, Choose an agent",
     "{name}, 에이전트 고르기"
   ],
-  "new_question": [
-    "New question",
-    "새 질문"
-  ],
   "new_quickchat": [
     "New quickchat",
     "새 퀵챗"
@@ -130,6 +126,10 @@
   "renaming_to_name_why": [
     "Renaming to “{name}”: {why}",
     "이름을 “{name}”으로 바꾸지 못했습니다: {why}"
+  ],
+  "renew": [
+    "Renew",
+    "새로 시작"
   ],
   "resize_height": [
     "Resize the quickchat’s height",

@@ -1,9 +1,11 @@
-//! A composer's question to an agent: sent as quickchat's Ask under one message id, and held whole
+//! A composer's question to an agent: sent as quickchat's Ask, which begins a quickchat, or as its
+//! Say, which goes on in the one the reader has with that agent, under one message id, and held whole
 //! with that id until it is known whether it was posted, so no other words ever go under it.
 //! `runs_as` is the id quickchat runs under on this network, which its conversations are named by.
 use std::rc::Rc;
 
 use borsh::{BorshDeserialize, BorshSerialize};
+use quickchat_contract::Op;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use view::design::sentence;
 use view::methods::{HostRandom, Submitted};
@@ -92,14 +94,52 @@ pub enum Asked {
     InDoubt,
 }
 
-/// Sends `text` to `agent` under a message id of its own. `at` finds the asking it stands in;
-/// `landed` hears the text and how it went.
+/// The id quickchat runs under here, and the op of it a question goes out as.
+struct Goes {
+    runs_as: String,
+    as_op: fn(&Question) -> Op,
+}
+
+/// Sends `text` to `agent` in a quickchat of its own, under a message id of its own. `at` finds the
+/// asking it stands in; `landed` hears the text and how it went.
 pub fn ask<V: 'static>(
     view: &mut V,
     at: impl Fn(&mut V) -> Option<&mut Asking> + 'static,
     runs_as: String,
     agent: u64,
     text: String,
+    landed: impl FnOnce(&mut V, &str, Asked, &mut Context<V>) + 'static,
+    cx: &mut Context<V>,
+) {
+    let goes = Goes {
+        runs_as,
+        as_op: asked,
+    };
+    first_sent(view, at, goes, (agent, text), landed, cx);
+}
+
+/// Sends `text` to `agent` in the quickchat the reader has going with it, else as [`ask`] does.
+pub fn say<V: 'static>(
+    view: &mut V,
+    at: impl Fn(&mut V) -> Option<&mut Asking> + 'static,
+    runs_as: String,
+    agent: u64,
+    text: String,
+    landed: impl FnOnce(&mut V, &str, Asked, &mut Context<V>) + 'static,
+    cx: &mut Context<V>,
+) {
+    let goes = Goes {
+        runs_as,
+        as_op: said,
+    };
+    first_sent(view, at, goes, (agent, text), landed, cx);
+}
+
+fn first_sent<V: 'static>(
+    view: &mut V,
+    at: impl Fn(&mut V) -> Option<&mut Asking> + 'static,
+    goes: Goes,
+    (agent, text): (u64, String),
     landed: impl FnOnce(&mut V, &str, Asked, &mut Context<V>) + 'static,
     cx: &mut Context<V>,
 ) {
@@ -132,7 +172,7 @@ pub fn ask<V: 'static>(
             cx.notify();
         });
         if named.is_ok() {
-            land(question, at, runs_as, landed, this, cx).await;
+            land(question, at, goes, landed, this, cx).await;
         }
     });
     *asking = Asking::Sending {
@@ -142,11 +182,40 @@ pub fn ask<V: 'static>(
     cx.notify();
 }
 
-/// Sends the question in doubt again, as it was and under its own message id.
+/// Sends the question in doubt again, as it was asked and under its own message id.
 pub fn again<V: 'static>(
     view: &mut V,
     at: impl Fn(&mut V) -> Option<&mut Asking> + 'static,
     runs_as: String,
+    landed: impl FnOnce(&mut V, &str, Asked, &mut Context<V>) + 'static,
+    cx: &mut Context<V>,
+) {
+    let goes = Goes {
+        runs_as,
+        as_op: asked,
+    };
+    sent_again(view, at, goes, landed, cx);
+}
+
+/// Sends the question in doubt again, as it was said and under its own message id.
+pub fn say_again<V: 'static>(
+    view: &mut V,
+    at: impl Fn(&mut V) -> Option<&mut Asking> + 'static,
+    runs_as: String,
+    landed: impl FnOnce(&mut V, &str, Asked, &mut Context<V>) + 'static,
+    cx: &mut Context<V>,
+) {
+    let goes = Goes {
+        runs_as,
+        as_op: said,
+    };
+    sent_again(view, at, goes, landed, cx);
+}
+
+fn sent_again<V: 'static>(
+    view: &mut V,
+    at: impl Fn(&mut V) -> Option<&mut Asking> + 'static,
+    goes: Goes,
     landed: impl FnOnce(&mut V, &str, Asked, &mut Context<V>) + 'static,
     cx: &mut Context<V>,
 ) {
@@ -155,7 +224,7 @@ pub fn again<V: 'static>(
         return;
     };
     let sent = question.clone();
-    let _landing = cx.spawn(async move |this, cx| land(sent, at, runs_as, landed, this, cx).await);
+    let _landing = cx.spawn(async move |this, cx| land(sent, at, goes, landed, this, cx).await);
     *asking = Asking::Sending {
         question: Some(question),
         _landing,
@@ -202,12 +271,13 @@ pub fn look<V: 'static>(
 async fn land<V: 'static>(
     question: Question,
     at: impl Fn(&mut V) -> Option<&mut Asking> + 'static,
-    runs_as: String,
+    goes: Goes,
     landed: impl FnOnce(&mut V, &str, Asked, &mut Context<V>) + 'static,
     this: WeakEntity<V>,
     cx: &mut AsyncApp,
 ) {
-    let asked = send(cx.host(), &runs_as, &question).await;
+    let op = (goes.as_op)(&question);
+    let asked = send(cx.host(), &goes.runs_as, &question, op).await;
     let _ = this.update(cx, |view, cx| {
         end(at(view), Some(&question), &asked);
         landed(view, &question.text, asked, cx);
@@ -224,36 +294,40 @@ fn end(asking: Option<&mut Asking>, question: Option<&Question>, asked: &Asked) 
     };
 }
 
-/// Sends `question` once and says how it went.
-pub async fn send(host: Host, runs_as: &str, question: &Question) -> Asked {
-    sent(host, runs_as, question, op(question)).await
-}
-
-/// Sends `question` once as one the asker's list leaves out, for a screen that reads the answer
-/// itself, and says how it went.
-pub async fn send_aside(host: Host, runs_as: &str, question: &Question) -> Asked {
-    let aside = quickchat_contract::Op::AskAside {
-        agent: question.agent,
-        message_id: question.message_id.clone(),
-        blocks: conversations_contract::parse_message(&question.text),
-    };
-    sent(host, runs_as, question, aside).await
-}
-
-async fn sent(host: Host, runs_as: &str, question: &Question, op: quickchat_contract::Op) -> Asked {
+/// Sends `question` once as `op`, one of those below, and says how it went.
+pub async fn send(host: Host, runs_as: &str, question: &Question, op: Op) -> Asked {
     let sent = host.ask::<Submit<quickchat_contract::Contract>>(op).await;
     settled(host, runs_as, question, sent).await
 }
 
-pub fn op(question: &Question) -> quickchat_contract::Op {
-    quickchat_contract::Op::Ask {
+/// `question` in a quickchat of its own.
+fn asked(question: &Question) -> Op {
+    Op::Ask {
         agent: question.agent,
         message_id: question.message_id.clone(),
         blocks: conversations_contract::parse_message(&question.text),
     }
 }
 
-/// How `question` went by the answer to its [`op`], looking for its message where that does not say.
+/// `question` in one that the asker's list leaves out, for a screen that reads the answer itself.
+pub fn asked_aside(question: &Question) -> Op {
+    Op::AskAside {
+        agent: question.agent,
+        message_id: question.message_id.clone(),
+        blocks: conversations_contract::parse_message(&question.text),
+    }
+}
+
+/// `question` in the quickchat the asker has going with its agent.
+pub fn said(question: &Question) -> Op {
+    Op::Say {
+        agent: question.agent,
+        message_id: question.message_id.clone(),
+        blocks: conversations_contract::parse_message(&question.text),
+    }
+}
+
+/// How `question` went by the answer to its op, looking for its message where that does not say.
 pub async fn settled(
     host: Host,
     runs_as: &str,

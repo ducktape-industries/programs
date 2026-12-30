@@ -1573,7 +1573,8 @@ and at each a conversation bound to the place itself comes before one bound to a
 that takes it in (below).
 A place whose program says it is a talk with the agent alone (`apart` in the trait `resource`'s `Access`,
 as a quickchat is) has a conversation opened for it by the first message there, so no two such talks
-are ever answered out of one.
+are ever answered out of one, and `CloseQuiet` leaves it: such a talk goes on where it stood however long
+nobody wrote in it, and its agent still knows what was said.
 A resource may take in what is said elsewhere, as a task does the talk its links name: its own
 program says so (`resource`'s `taken_in`), asked, as a message comes, of each program that ever gave
 an agent work (`covers.rs`):
@@ -1672,7 +1673,8 @@ agent is given a conversation of its own there, which takes over nothing of the 
 `CloseQuiet { agent, before, limit }` closes an agent's quiet conversations in one call: each
 open one opened bound to a place (never its canonical one, nor one kept outside harness) whose
 turn is idle, with no tool call out and no input unseen, and that has not moved since block
-`before` (its newest frame, or its opening when it has none, is below it). Any account may send
+`before` (its newest frame, or its opening when it has none, is below it). One kept for a talk with
+the agent alone (`apart`, above) stays open. Any account may send
 it; each conversation closes, through the path `Close` takes, only if `gate::admits` admits the
 sender for it (the agent, its manager or whom the thread's list names, an owners-group member,
 and a claimed row's policy), and the rest stay open. It reads at most `limit` of the agent's open

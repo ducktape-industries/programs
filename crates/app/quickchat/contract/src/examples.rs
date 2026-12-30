@@ -39,6 +39,34 @@ pub(crate) fn ask_aside() -> Op {
     }
 }
 
+pub(crate) fn say() -> Op {
+    Op::Say {
+        agent: 7,
+        message_id: "say-menus-2".into(),
+        blocks: vec![messaging_trait::Block::Paragraph(vec![
+            messaging_trait::Span {
+                marks: vec![],
+                text: "And what did we pay the printer the year before?".into(),
+            },
+        ])],
+    }
+}
+
+pub(crate) fn go_on() -> Op {
+    Op::GoOn { agent: 7 }
+}
+
+pub(crate) fn renew() -> Op {
+    Op::Renew { quickchat: 12 }
+}
+
+pub(crate) fn going() -> Query {
+    Query::Going {
+        account: 3,
+        agent: 7,
+    }
+}
+
 pub(crate) fn quickchat() -> Query {
     Query::Quickchat { quickchat: 12 }
 }

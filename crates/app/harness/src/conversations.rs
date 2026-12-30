@@ -173,12 +173,7 @@ pub(crate) fn kept_apart(
     actor: &Principal,
 ) -> Result<Option<(ThreadRow, String, bool)>, Error> {
     let resource = &said.at.resource;
-    let access = crate::messages::access(ctx, resource)?.flatten();
-    let is_its_talk = access.is_some_and(|access| {
-        let owner = access.hearing.and_then(|hearing| hearing.owner);
-        access.apart && owner == Some(agent.number)
-    });
-    if !is_its_talk {
+    if !is_a_talk_with(ctx, agent.number, resource)? {
         return Ok(None);
     }
     let place = Place::Resource {
@@ -186,6 +181,20 @@ pub(crate) fn kept_apart(
         root: None,
     };
     given_at(ctx, agent, place, actor)
+}
+
+/// Whether its program says that this is a talk with the agent alone, answered out of a conversation
+/// that is kept for it.
+pub(crate) fn is_a_talk_with(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    resource: &Resource,
+) -> Result<bool, Error> {
+    let access = crate::messages::access(ctx, resource)?.flatten();
+    Ok(access.is_some_and(|access| {
+        let owner = access.hearing.and_then(|hearing| hearing.owner);
+        access.apart && owner == Some(agent)
+    }))
 }
 
 fn by_its_program(ctx: &QueryCtx, said: &Message) -> Result<bool, Error> {

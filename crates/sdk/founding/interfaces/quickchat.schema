@@ -554,6 +554,46 @@
       }
     ],
     [
+      "MoveReached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Cursor",
+              "MoveReached__Cursor"
+            ],
+            [
+              1,
+              "End",
+              "MoveReached__End"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "MoveReached__Cursor",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MoveReached__End",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Notice",
       {
         "struct": {
@@ -624,6 +664,26 @@
               "Op__AskAside"
             ],
             [
+              5,
+              "Say",
+              "Op__Say"
+            ],
+            [
+              6,
+              "GoOn",
+              "Op__GoOn"
+            ],
+            [
+              7,
+              "Renew",
+              "Op__Renew"
+            ],
+            [
+              8,
+              "CarryOn",
+              "Op__CarryOn"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -679,6 +739,29 @@
       }
     ],
     [
+      "Op__CarryOn",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__GoOn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Open",
       {
         "struct": {
@@ -702,6 +785,21 @@
       }
     ],
     [
+      "Op__Renew",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "quickchat",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Retitle",
       {
         "struct": {
@@ -714,6 +812,29 @@
               [
                 "title",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Say",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "blocks",
+                "Vec<Block>"
               ]
             ]
           }
@@ -1185,6 +1306,11 @@
               10,
               "LinksListed",
               "Query__LinksListed"
+            ],
+            [
+              11,
+              "Going",
+              "Query__Going"
             ]
           ]
         }
@@ -1203,6 +1329,25 @@
               [
                 "id",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Going",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "agent",
+                "u64"
               ]
             ]
           }
@@ -1505,6 +1650,11 @@
               10,
               "LinksListed",
               "Reply__LinksListed"
+            ],
+            [
+              11,
+              "Going",
+              "Reply__Going"
             ]
           ]
         }
@@ -1517,6 +1667,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Access>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Going",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<QuickchatRow>"
             ]
           }
         }
@@ -1659,6 +1821,14 @@
               [
                 "AskAside",
                 "u64"
+              ],
+              [
+                "Say",
+                "u64"
+              ],
+              [
+                "GoOn",
+                "u64"
               ]
             ]
           }
@@ -1794,6 +1964,10 @@
               [
                 "reads_for",
                 "u64"
+              ],
+              [
+                "walks",
+                "Walks<ducktape-industries/quickchat>"
               ]
             ]
           }
@@ -1892,6 +2066,30 @@
               [
                 "m/",
                 "()"
+              ],
+              [
+                "going/",
+                "Option<u64>"
+              ],
+              [
+                "moves/",
+                "MoveReached"
+              ],
+              [
+                "moves_booked",
+                "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_cleared/",
+                "Vec<u8>"
+              ],
+              [
+                "moves_considered",
+                "u64"
               ]
             ]
           }
@@ -2174,6 +2372,21 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Walks<ducktape-industries/quickchat>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "quickchats going with each agent",
+                "()"
+              ]
+            ]
+          }
         }
       }
     ],

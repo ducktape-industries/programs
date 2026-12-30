@@ -195,11 +195,11 @@ async fn ask(host: Host, chain: String, runs_as: String, question: SlotQuestion)
 async fn asked(host: Host, runs_as: &str, key: &str, question: &Question) -> Asked {
     let op = if question.text.is_empty() {
         let agent = question.agent;
-        quickchat_contract::Op::Open { agent }
+        quickchat_contract::Op::GoOn { agent }
     } else {
         match quickchat_ask::posted(&host, runs_as, question.message_id.clone()).await {
             Ok(Some(quickchat)) => return Asked::Opened(quickchat),
-            Ok(None) => quickchat_ask::op(question),
+            Ok(None) => quickchat_ask::said(question),
             Err(_) => return Asked::InDoubt,
         }
     };

@@ -86,9 +86,12 @@ impl Quickchats {
         });
         let agent = self.agent(shown.agent);
         let title = shown.title().to_owned();
-        design::page("quickchat-open", title, nav, ladder, theme)
-            .caption(agent)
-            .trailing(rename)
+        let page = design::page("quickchat-open", title, nav, ladder, theme).caption(agent);
+        let page = match self.renews(shown.id, ladder, theme, cx) {
+            Some(renew) => page.trailing(renew),
+            None => page,
+        };
+        page.trailing(rename)
             .children(naming)
             .children(self.refused_line(ladder, theme, cx))
             .children(
@@ -145,7 +148,12 @@ impl Quickchats {
         Some(talk)
     }
 
-    fn refused_line(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Option<Div> {
+    pub(crate) fn refused_line(
+        &self,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
         let name_refused = match self.rename.as_ref().map(|rename| &rename.stands) {
             Some(Naming::Refused(why)) => Some(why),
             Some(Naming::Typed | Naming::Sent(_)) | None => None,

@@ -1,7 +1,8 @@
 //! Opening numbers a quickchat with an agent, lists it for both its peers and has its opener follow
 //! it; asking also titles it with its first message's first line and posts that message as the
 //! opener, tagging its agent for an opener that is no person; one asked aside is on its agent's list
-//! alone; naming it is its two peers', the opener's final.
+//! alone; what is said without a new one goes to the one its opener has going with the agent, until
+//! the opener renews it; naming it is its two peers', the opener's final.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, wrong_state};
 
 use crate::discussed::{resource, shown};
@@ -10,7 +11,7 @@ use messaging_trait::{Block, Mark, News, Post, Said, Span};
 use resource_trait::Address;
 use store::labels::{self, Labels, LinkPreviews};
 
-use crate::state::{MINE, NEXT, QUICKCHATS};
+use crate::state::{GOING, MINE, NEXT, QUICKCHATS};
 use crate::{
     AccountNumber, PageRequest, PageResponse, Principal, QuickchatId, QuickchatRow, Stamp, Title,
     Titler,
@@ -81,25 +82,120 @@ pub(crate) fn ask_aside(
     message_id: String,
     blocks: Vec<Block>,
 ) -> Result<QuickchatId, Error> {
-    identity_contract::in_person(ctx)?;
-    // where nobody keeps conversations the question would be lost
-    ctx.env().role(messaging_trait::NAME)?;
-    let opener = ctx.sender_account()?;
+    may_be_said(ctx)?;
     let id = opened(ctx, agent, Title::of_a_question(&blocks))?;
+    say_in(ctx, (id, agent), message_id, blocks)?;
+    Ok(id)
+}
+
+/// Refused where nobody keeps conversations, since the words would be lost, and to whoever acts for
+/// another.
+fn may_be_said(ctx: &ExecCtx) -> Result<(), Error> {
+    identity_contract::in_person(ctx)?;
+    ctx.env().role(messaging_trait::NAME)?;
+    Ok(())
+}
+
+fn say_in(
+    ctx: &ExecCtx,
+    (id, agent): (QuickchatId, AccountNumber),
+    message_id: String,
+    blocks: Vec<Block>,
+) -> Result<(), Error> {
+    let opener = ctx.sender_account()?;
     let wakes_it = messaging_trait::mentioned(&blocks).any(|account| account == agent)
         || being(ctx, opener)? == Some(Being::Person);
     let blocks = match wakes_it {
         true => blocks,
         false => tagging(agent, blocks),
     };
-    let first = Post {
+    let said = Post {
         at: Address::of(resource(ctx.env().program.as_str(), id)),
         message_id,
         said: Said::Blocks(blocks),
         author: Some(Principal::Account(opener)),
     };
-    messaging_trait::post(ctx, first);
-    Ok(id)
+    messaging_trait::post(ctx, said);
+    Ok(())
+}
+
+pub(crate) fn say(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    message_id: String,
+    blocks: Vec<Block>,
+) -> Result<(), Error> {
+    may_be_said(ctx)?;
+    let title = Title::of_a_question(&blocks);
+    let mut row = go_on(ctx, agent, title.clone())?;
+    let takes_a_title = row.title.is_none() && title.is_some();
+    if takes_a_title {
+        row.title = title;
+        QUICKCHATS.put(ctx, &row.id, &row);
+    }
+    say_in(ctx, (row.id, agent), message_id, blocks)
+}
+
+/// The quickchat the sender has going with `agent`, opened under this title where none is.
+pub(crate) fn go_on(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    title: Option<Title>,
+) -> Result<QuickchatRow, Error> {
+    let opener = ctx.sender_account()?;
+    if let Some(id) = GOING.get(ctx, &(opener, agent))?.flatten() {
+        ctx.set_return_data(abi::encode(&id));
+        return stored(ctx, id);
+    }
+    let id = opened(ctx, agent, title)?;
+    list_for(ctx, opener, id);
+    GOING.put(ctx, &(opener, agent), &Some(id));
+    stored(ctx, id)
+}
+
+pub(crate) fn renew(ctx: &ExecCtx, id: QuickchatId) -> Result<(), Error> {
+    let row = stored(ctx, id)?;
+    if ctx.sender_account()? != row.opener {
+        return Err(unauthorized(format!(
+            "only quickchat {id}'s opener renews it: it is the one they have going with its agent"
+        )));
+    }
+    let pair = (row.opener, row.agent);
+    if GOING.get(ctx, &pair)?.flatten() == Some(id) {
+        GOING.put(ctx, &pair, &None);
+    }
+    Ok(())
+}
+
+/// A page of what each account opened, the newest first, on its own list: the first met with an agent
+/// is the one going, where that pair has none noted yet.
+pub(crate) fn note_going_page(
+    ctx: &ExecCtx,
+    after: Option<&[u8]>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let listed = MINE.batch(ctx, after, limit)?;
+    for ((account, inverted), ()) in &listed.rows {
+        let row = stored(ctx, newest_first(*inverted))?;
+        let pair = (row.opener, row.agent);
+        let is_the_newest = (row.opener == *account) && GOING.get(ctx, &pair)?.is_none();
+        if is_the_newest {
+            GOING.put(ctx, &pair, &Some(row.id));
+        }
+    }
+    Ok(listed.next)
+}
+
+pub(crate) fn going(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    agent: AccountNumber,
+) -> Result<Option<QuickchatRow>, Error> {
+    if !ctx.reading()?.sees(Some(account)) {
+        return Ok(None);
+    }
+    let going = GOING.get(ctx, &(account, agent))?.flatten();
+    going.map(|id| stored(ctx, id)).transpose()
 }
 
 fn being(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<Being>, Error> {

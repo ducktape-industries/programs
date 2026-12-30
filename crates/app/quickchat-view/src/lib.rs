@@ -1,7 +1,8 @@
-//! Quickchat: the circle that stands over every screen (`circle`), where a question is asked
-//! (`asking`) and its talk goes on; the program's own screen, the talks there were (`history`) or one
-//! of them whole, its title over its conversation (`render`); and the notifier that tells the sidebar.
-//! Every conversation in it is drawn by conversations-view.
+//! Quickchat: the circle that stands over every screen (`circle`), where words to an agent are written
+//! (`asking`) and the talk with it goes on until its reader renews it (`going`); the program's own
+//! screen, the talks there were (`history`) or one of them whole, its title over its conversation
+//! (`render`); and the notifier that tells the sidebar. Every conversation in it is drawn by
+//! conversations-view.
 
 #[macro_use(say)]
 extern crate view as _;
@@ -10,6 +11,7 @@ mod agent;
 mod asking;
 mod card;
 mod circle;
+mod going;
 mod history;
 mod kept;
 mod lists;
@@ -139,6 +141,8 @@ pub struct Quickchats {
     #[serde(skip)]
     offered: offered::Offered,
     #[serde(skip)]
+    going: going::Going,
+    #[serde(skip)]
     picking: Option<asking::Picking>,
     #[serde(skip)]
     picked: agent::Picked,
@@ -259,6 +263,7 @@ impl Quickchats {
             return;
         }
         self.account = session.account;
+        self.going = going::Going::default();
         self.seat_the_circle(is_the_first, cx);
         self.read_history(cx);
         self.offered = offered::Offered::default();
@@ -340,7 +345,7 @@ impl Quickchats {
         if let Some(agent) = self.agent_asked() {
             let landed = Self::landed(account, agent);
             let runs_as = self.runs_as.clone();
-            return quickchat_ask::again(self, Self::asking_of(account), runs_as, landed, cx);
+            return quickchat_ask::say_again(self, Self::asking_of(account), runs_as, landed, cx);
         }
         let text = self.draft.text().trim().to_owned();
         let Some(agent) = self.chosen().filter(|_| !text.is_empty()) else {
@@ -350,7 +355,7 @@ impl Quickchats {
         let landed = Self::landed(account, agent);
         let runs_as = self.runs_as.clone();
         let asking = Self::asking_of(account);
-        quickchat_ask::ask(self, asking, runs_as, agent, text, landed, cx);
+        quickchat_ask::say(self, asking, runs_as, agent, text, landed, cx);
     }
 
     fn look(&mut self, cx: &mut Context<Self>) {
@@ -406,11 +411,12 @@ impl Quickchats {
                     self.asked_in_the_circle((quickchat, agent), text, cx);
                 } else if asker_is_here && self.opened.is_none() {
                     self.results.say(say!(sent));
-                    let known = Shown {
+                    let known = self.history.shown(quickchat);
+                    let known = known.unwrap_or_else(|| Shown {
                         id: quickchat,
                         agent,
                         named: words::title_of(text),
-                    };
+                    });
                     self.open_as(Some(quickchat), Some(known), cx);
                     self.goes_on = true;
                 }
@@ -561,7 +567,10 @@ impl Quickchats {
                 return self.settle_the_circle(window, cx);
             }
             Some(OverAll::Elsewhere) => {}
-            Some(OverAll::Nowhere) => self.follow_offered(cx),
+            Some(OverAll::Nowhere) => {
+                self.follow_offered(cx);
+                self.follow_going(self.shown().map(|shown| shown.agent), cx);
+            }
         }
         self.follow_the_search(cx);
         let read = self.shown().map(|shown| shown.title().to_owned());

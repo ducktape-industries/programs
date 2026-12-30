@@ -10246,9 +10246,11 @@ dependencies = [
  "describe",
  "identity-contract",
  "messaging-trait",
+ "moves",
  "program",
  "quickchat-contract",
  "resource-trait",
+ "scheduler-contract",
  "store",
 ]
 

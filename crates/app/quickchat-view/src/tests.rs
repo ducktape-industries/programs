@@ -24,6 +24,7 @@ use super::*;
 const ORTHORY: u64 = 15;
 const EDDY: u64 = 18;
 const TECH: u64 = 21;
+const RENEW: &str = "quickchat-renew";
 
 fn quickchat(id: u64, title: Option<&str>) -> QuickchatRow {
     QuickchatRow {
@@ -75,6 +76,7 @@ fn answer(held: &Held, query: Query) -> Result<Reply, view::prelude::Error> {
             let rows = named.filter_map(|id| held.iter().find(|row| row.id == *id));
             Reply::Listed(rows.filter(|row| row.opener == account).cloned().collect())
         }
+        Query::Going { .. } => Reply::Going(None),
         other => panic!("unexpected quickchat query: {other:?}"),
     })
 }
@@ -297,7 +299,7 @@ fn the_composer_asks_the_app_s_quickchat_agent_and_opens_what_it_opened() {
     let sent = cx.host().requests::<Submit<quickchat::Quickchat>>();
     assert_eq!(
         sent,
-        [quickchat::Op::Ask {
+        [quickchat::Op::Say {
             agent: TECH,
             message_id: format!("ask-{}", "01".repeat(16)),
             blocks: conversations::parse_message("why is it slow?"),
@@ -318,7 +320,7 @@ fn asks(cx: &TestAppContext) -> Vec<quickchat::Op> {
 }
 
 fn ask_op(id: u8, text: &str) -> quickchat::Op {
-    quickchat::Op::Ask {
+    quickchat::Op::Say {
         agent: TECH,
         message_id: format!("ask-{}", format!("{id:02x}").repeat(16)),
         blocks: conversations::parse_message(text),
@@ -1613,6 +1615,37 @@ fn an_agents_name_and_the_agents_to_ask_refused_once_come_as_their_program_moves
     assert!(cx.has_text("with person 21"), "{:?}", cx.texts());
     cx.host().stream::<HostRoute>().send(String::new());
     cx.run_until_parked();
+    asks_whom(&cx, "tech");
+}
+
+#[test]
+fn where_no_circle_stands_the_talk_going_on_is_renewed_on_its_page() {
+    let held = two_named();
+    let mut cx = routed(&held, "8");
+    assert!(cx.find(RENEW).is_none(), "nothing goes on in it");
+    let going = Rc::new(Cell::new(true));
+    let (goes, ends) = (going.clone(), going);
+    let read = held.clone();
+    cx.host()
+        .handle::<Asked<quickchat::Quickchat>>(move |query| match query {
+            Query::Going { agent: TECH, .. } => {
+                let talk = goes.get().then(|| quickchat(7, Some("Slow release build")));
+                Ok(Reply::Going(talk))
+            }
+            query => answer(&read, query),
+        });
+    cx.host().handle::<Submit<quickchat::Quickchat>>(move |_| {
+        ends.set(false);
+        Ok(view::testing::applied(Vec::new()))
+    });
+    block(&mut cx);
+    assert!(cx.find(RENEW).is_none(), "it is another that goes on");
+    cx.host().stream::<HostRoute>().send("7".into());
+    cx.run_until_parked();
+    cx.simulate_click(RENEW);
+    cx.run_until_parked();
+    assert_eq!(asks(&cx), [quickchat::Op::Renew { quickchat: 7 }]);
+    assert!(cx.find("quickchat-talk").is_none());
     asks_whom(&cx, "tech");
 }
 

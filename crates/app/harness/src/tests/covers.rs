@@ -200,6 +200,35 @@ fn each_talk_with_the_agent_alone_has_a_conversation_of_its_own_from_its_first_w
 }
 
 #[test]
+fn a_talk_with_the_agent_alone_outlasts_the_close_of_the_agents_quiet_conversations() {
+    let world = worked();
+    let chain = &world.chain;
+    says_to_the_agent(&world, TALK, "a", "the first question");
+    world.answered();
+    chain.at(4, 0);
+    let words = json!([{ "type": "text", "text": "The first answer." }]);
+    model_says(chain, words, "end_turn");
+    let mut threads = world.threads().into_iter();
+    let talk = threads.find(|row| heard(chain, row.id, "the first question"));
+    let talk = talk.unwrap().id;
+    let task = opened_for(&world, "task");
+    chain.at(20, 0);
+    let quiet = Op::CloseQuiet {
+        agent: world.agent,
+        before: 19,
+        limit: 64,
+    };
+    chain.submit(signed(ADA), PROGRAM, &quiet).unwrap();
+    chain.at(24, 0);
+    assert!(
+        thread_row(chain, talk).rests(),
+        "it is as idle as the other"
+    );
+    let closed = [task, talk].map(|thread| thread_row(chain, thread).closed);
+    assert_eq!(closed, [true, false]);
+}
+
+#[test]
 fn a_quickchat_is_answered_out_of_a_conversation_of_its_own_that_its_two_people_alone_read() {
     let mut world = worked();
     world.chain.seat::<quickchat::Quickchat>(quickchat::PROGRAM);

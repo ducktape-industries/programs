@@ -1,6 +1,7 @@
-//! The question a new quickchat opens with: the words, the agent they go to and what is in their way. The
-//! circle draws it under that agent's name, and the page of a host that keeps no place for a circle beside
-//! a chip that says it. A press on either lists the other agents.
+//! The field the next words to an agent are written in where no talk stands that has one: the words, the
+//! agent they go to and what is in their way. The circle draws it under that agent's name, and the page of
+//! a host that keeps no place for a circle beside a chip that says it. A press on either lists the other
+//! agents. The words go on in the talk going with the agent (`going`), and begin one where there is none.
 use quickchat_ask::Asking;
 use view::design::{Face, Ladder, PickerList, space};
 use view::prelude::*;
@@ -23,13 +24,6 @@ const CHIPS_FACE: f64 = 18.;
 const CHIPS_CHEVRON: f64 = 12.;
 const FACE_LISTED: f32 = 20.;
 const FACE_LISTED_UNDER_A_FINGER: f32 = 28.;
-
-/// What a press in the list of agents does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Choice {
-    AskAnew,
-    Agent(u64),
-}
 
 /// The agents to pick from, open from when what they open by says where it stands.
 pub(crate) struct Picking {
@@ -60,7 +54,7 @@ impl Quickchats {
         if window.touch() {
             return;
         }
-        match self.circle.front {
+        match self.circle.talk_in_front() {
             Some(_) => self.circle.hands_the_keys_to_the_talk(),
             None => window.focus(DRAFT),
         }
@@ -96,45 +90,33 @@ impl Quickchats {
         }
     }
 
-    fn choose(&mut self, choice: Choice, window: &mut Window, cx: &mut Context<Self>) {
+    /// Turns to an agent, and in the circle to the talk going with it. Under a finger the keys stay off
+    /// the words, as when nobody is picked.
+    fn choose(&mut self, agent: u64, window: &mut Window, cx: &mut Context<Self>) {
         self.put_the_agents_away(cx);
-        if let Choice::Agent(agent) = choice {
-            self.pick(agent, cx);
+        self.pick(agent, cx);
+        let is_the_circle = self.is_the_circle();
+        if is_the_circle {
+            self.turns_back(cx);
         }
-        if self.circle.front.is_some() {
-            self.bring_forward(None, cx);
+        if window.touch() {
+            return;
         }
-        if !window.touch() {
-            window.focus(DRAFT);
-        }
-    }
-
-    /// Whether the list begins with another question to the same agent, as it does over an open talk. While
-    /// what is typed is sought on the network the list holds what was found alone.
-    fn asks_anew(&self) -> bool {
-        self.circle.front.is_some() & !self.offered.is_sought()
-    }
-
-    /// None over a talk while whom another question goes to is settled, or is not the reader's to choose.
-    fn others_to_ask(&self) -> Listed<'_> {
-        match self.circle.front.is_some() & !self.lets_another_be_asked() {
-            true => Listed::Agents(Vec::new()),
-            false => self.offered.listed(),
+        match is_the_circle {
+            true => self.circle.takes_up_the_keys(),
+            false => window.focus(DRAFT),
         }
     }
 
     fn choose_the_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let active = self.picking.as_ref().map_or(0, |open| open.active);
-        let agents = match self.others_to_ask() {
+        let agents = match self.offered.listed() {
             Listed::Agents(agents) => agents,
             Listed::Reading | Listed::Refused(_) => Vec::new(),
         };
-        let agents = agents.iter().map(|agent| Choice::Agent(agent.agent));
-        let anew = self.asks_anew().then_some(Choice::AskAnew);
-        let mut choices = anew.into_iter().chain(agents);
-        let choice = choices.nth(active).filter(|_| self.offered.is_answered());
-        if let Some(choice) = choice {
-            self.choose(choice, window, cx);
+        let agent = agents.get(active).map(|agent| agent.agent);
+        if let Some(agent) = agent.filter(|_| self.offered.is_answered()) {
+            self.choose(agent, window, cx);
         }
     }
 
@@ -182,28 +164,14 @@ impl Quickchats {
             false => FACE_LISTED,
         };
         let theme = *theme;
-        let list = match self.asks_anew() {
-            true => {
-                let (seat, glyph) = (design::rem(side.into()), ladder.icon_row);
-                let drawn = move || {
-                    let glyph = design::icon("square-pen", glyph).text_color(theme.muted);
-                    let seat = div().size(seat).flex_none().flex();
-                    let seat = seat.items_center().justify_center().child(glyph);
-                    seat.into_any_element()
-                };
-                let (id, pressed) = ("quickchat-circle-new", chosen(Choice::AskAnew, cx));
-                list.choice(design::picker_choice(id, say!(new_question), pressed).face(drawn))
-            }
-            false => list,
-        };
-        let agents = match self.others_to_ask() {
+        let agents = match self.offered.listed() {
             Listed::Reading => return Some(list),
             Listed::Refused(refused) => return Some(list.refused(Some(refused), again)),
             Listed::Agents(agents) => agents,
         };
         let list = agents.into_iter().fold(list, |list, agent| {
             let number = agent.agent;
-            let pressed = chosen(Choice::Agent(number), cx);
+            let pressed = chosen(number, cx);
             let choice =
                 design::picker_choice(format!("{AGENT}-{number}"), agent.name.clone(), pressed);
             let wearer = self.accounts.faces().of(number);
@@ -468,9 +436,9 @@ impl Quickchats {
     }
 }
 
-fn chosen(choice: Choice, cx: &mut Context<Quickchats>) -> impl Fn(&mut Window, &mut App) + use<> {
+fn chosen(agent: u64, cx: &mut Context<Quickchats>) -> impl Fn(&mut Window, &mut App) + use<> {
     let chosen = cx
-        .listener(move |view: &mut Quickchats, _: &(), window, cx| view.choose(choice, window, cx));
+        .listener(move |view: &mut Quickchats, _: &(), window, cx| view.choose(agent, window, cx));
     move |window: &mut Window, app: &mut App| chosen(&(), window, app)
 }
 

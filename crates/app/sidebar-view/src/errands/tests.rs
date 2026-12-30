@@ -288,7 +288,7 @@ fn a_question_is_asked_once_and_answered_with_what_it_opened() {
     };
     assert_eq!(op.key, "k1");
     assert_eq!(op.call.target, quickchat_contract::PROGRAM);
-    let asked = quickchat_contract::Op::Ask {
+    let asked = quickchat_contract::Op::Say {
         agent: 17,
         message_id: "ask-k1".into(),
         blocks: conversations_contract::parse_message("where is the spec?"),
@@ -302,11 +302,11 @@ fn a_question_is_asked_once_and_answered_with_what_it_opened() {
 }
 
 #[test]
-fn a_question_with_no_words_opens_a_quickchat() {
+fn a_question_with_no_words_goes_on_in_the_quickchat_with_that_agent() {
     let mut seat = Net::default().seat(|_| Some(Ok(opened(4))));
     seat.asks(&[question("")]);
-    let opens = quickchat_contract::Op::Open { agent: 17 };
-    assert_eq!(seat.sent()[0].call.body, abi::encode(&opens));
+    let goes_on = quickchat_contract::Op::GoOn { agent: 17 };
+    assert_eq!(seat.sent()[0].call.body, abi::encode(&goes_on));
 }
 
 fn asked_in(quickchat: u64) -> Resource {

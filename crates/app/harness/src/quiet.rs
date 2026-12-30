@@ -1,14 +1,16 @@
 //! An agent's quiet conversations closed for the account that asks (`CloseQuiet`): each one opened
 //! bound to a place, idle and unmoved since a block, closed as `Close` would: a block reads a page
-//! and closes at most one, so it carries one conversation's teardown.
+//! and closes at most one, so it carries one conversation's teardown. One kept for a talk with the
+//! agent alone stays: that talk goes on however long it rested, and closing it would leave an agent
+//! that knows nothing of what its person still reads there.
 use ::program::{Cause, Ctx, EntryId, Error, ExecCtx, QueryCtx, invalid, wrong_state};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
 use scheduler_contract::Schedule as _;
 use store::Map;
 
-use crate::ThreadRow;
 use crate::state::OPEN_BY_AGENT;
+use crate::{Place, ThreadRow};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Quieting {
@@ -98,8 +100,9 @@ async fn close_page(
     for key in keys {
         let read_up_to = OPEN_BY_AGENT.pairs().key(&key);
         let row = crate::agents::thread(ctx, u64::MAX - key.1)?;
-        let closes_here =
-            quiet(ctx, &row, before) && crate::gate::may_close(ctx, quieting.by, &row)?;
+        let closes_here = quiet(ctx, &row, before)
+            && !kept_for_a_talk(ctx, &row)?
+            && crate::gate::may_close(ctx, quieting.by, &row)?;
         if closes_here {
             crate::agents::shut(ctx, row.id).await?;
             return Ok(Some(read_up_to));
@@ -110,6 +113,16 @@ async fn close_page(
         true => None,
         false => last,
     })
+}
+
+fn kept_for_a_talk(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
+    match crate::conversations::binding(ctx, row)? {
+        Some(Place::Resource {
+            resource,
+            root: None,
+        }) => crate::conversations::is_a_talk_with(ctx, row.agent, &resource),
+        _ => Ok(false),
+    }
 }
 
 fn quiet(ctx: &QueryCtx, row: &ThreadRow, before: u64) -> bool {

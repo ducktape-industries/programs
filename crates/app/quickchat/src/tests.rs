@@ -82,6 +82,39 @@ fn open(host: &MockHost, opener: u64, agent: u64) -> QuickchatId {
     abi::decode(&host.borrow().output).unwrap()
 }
 
+fn say(host: &MockHost, account: u64, agent: u64, message_id: &str, text: &str) -> QuickchatId {
+    let op = Op::Say {
+        agent,
+        message_id: message_id.into(),
+        blocks: vec![said(text)],
+    };
+    send(host, account, op).unwrap();
+    abi::decode(&host.borrow().output).unwrap()
+}
+
+fn go_on(host: &MockHost, account: u64, agent: u64) -> QuickchatId {
+    send(host, account, Op::GoOn { agent }).unwrap();
+    abi::decode(&host.borrow().output).unwrap()
+}
+
+fn going(host: &MockHost, account: u64, agent: u64) -> Option<QuickchatId> {
+    match ask(host, Query::Going { account, agent }) {
+        Reply::Going(row) => row.map(|row| row.id),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn posts(host: &MockHost) -> Vec<(QuickchatId, String)> {
+    let post_of = |op| match op {
+        messaging_trait::Op::Post(post) => {
+            let quickchat = post.at.resource.id.parse().unwrap();
+            Some((quickchat, post.message_id))
+        }
+        _ => None,
+    };
+    told(host).into_iter().filter_map(post_of).collect()
+}
+
 fn retitle(
     host: &MockHost,
     account: u64,
@@ -299,10 +332,15 @@ fn nobody_asks_as_somebody_else() {
     };
     let ask_aside = Op::AskAside {
         agent,
+        message_id: message_id.clone(),
+        blocks: blocks.clone(),
+    };
+    let say = Op::Say {
+        agent,
         message_id,
         blocks,
     };
-    for op in [ask, ask_aside] {
+    for op in [ask, ask_aside, say] {
         let sent = host.sent_for(ORTHORY, TECH, env());
         let refused = host.refused(|| Quickchat::execute(&host.exec(sent), op));
         assert_eq!(refused.code, ::program::code::UNAUTHORIZED);
@@ -566,6 +604,129 @@ fn one_asked_aside_is_asked_as_any_other_and_is_on_its_agents_list_alone() {
 }
 
 #[test]
+fn what_is_said_to_an_agent_goes_on_in_one_quickchat_until_its_opener_renews_it() {
+    let host = two_people_and_two_agents();
+    let first_one = say(&host, ORTHORY, TECH, "say-1", "Is the build slow?");
+    let on_in_it = say(&host, ORTHORY, TECH, "say-2", "And the debug one?");
+    assert_eq!(on_in_it, first_one);
+    let with_another = say(&host, ORTHORY, SCOUT, "say-3", "Any news?");
+    let anothers = say(&host, EDDY, TECH, "say-4", "Hello");
+    assert_eq!([first_one, with_another, anothers], [1, 2, 3]);
+    let went = [(1, "say-1"), (1, "say-2"), (2, "say-3"), (3, "say-4")];
+    assert_eq!(posts(&host), went.map(|(at, id)| (at, id.to_owned())));
+    let its_title = row(&host, first_one).title.unwrap();
+    assert_eq!(its_title.text, "Is the build slow?");
+
+    send(&host, ORTHORY, Op::Renew { quickchat: 1 }).unwrap();
+    assert_eq!(going(&host, ORTHORY, TECH), None);
+    assert_eq!(going(&host, ORTHORY, SCOUT), Some(with_another));
+    assert_eq!(going(&host, EDDY, TECH), Some(anothers));
+    let anew = say(&host, ORTHORY, TECH, "say-5", "Something else");
+    assert_eq!((anew, going(&host, ORTHORY, TECH)), (4, Some(4)));
+    let listed = mine(&host, ORTHORY, first(10));
+    assert_eq!(
+        ids(&listed),
+        [4, 2, 1],
+        "the one before is on the list still"
+    );
+}
+
+#[test]
+fn renewing_one_that_another_took_the_place_of_leaves_that_one_going() {
+    let host = two_people_and_two_agents();
+    let before = say(&host, ORTHORY, TECH, "say-1", "Is the build slow?");
+    let renew = Op::Renew { quickchat: before };
+    send(&host, ORTHORY, renew.clone()).unwrap();
+    let now = say(&host, ORTHORY, TECH, "say-2", "Something else");
+    send(&host, ORTHORY, renew.clone()).unwrap();
+    assert_eq!(going(&host, ORTHORY, TECH), Some(now));
+    for not_its_opener in [TECH, EDDY] {
+        let refused = send(&host, not_its_opener, Op::Renew { quickchat: now });
+        assert_eq!(refused.unwrap_err().code, ::program::code::UNAUTHORIZED);
+    }
+    assert_eq!(going(&host, ORTHORY, TECH), Some(now));
+}
+
+#[test]
+fn going_on_opens_one_empty_quickchat_and_the_first_words_name_it() {
+    let host = two_people_and_two_agents();
+    let empty = go_on(&host, ORTHORY, TECH);
+    assert_eq!(go_on(&host, ORTHORY, TECH), empty);
+    assert_eq!(ids(&mine(&host, ORTHORY, first(10))), [empty]);
+    assert_eq!(told(&host), [joined(empty, ORTHORY)]);
+    assert_eq!(row(&host, empty).title, None);
+    let spoken_in = say(&host, ORTHORY, TECH, "say-1", "Is the build slow?");
+    assert_eq!(spoken_in, empty);
+    let named = row(&host, empty).title.unwrap();
+    assert_eq!(
+        (named.text.as_str(), named.by),
+        ("Is the build slow?", Titler::Question)
+    );
+    assert!(send(&host, ORTHORY, Op::GoOn { agent: EDDY }).is_err());
+}
+
+#[test]
+fn an_agent_that_goes_on_with_another_tags_it_in_each_message() {
+    let host = two_people_and_two_agents();
+    for message_id in ["say-1", "say-2"] {
+        say(&host, TECH, SCOUT, message_id, "Any news?");
+        let words = messaging_trait::plain_text(&posted(&host));
+        assert!(words.contains(&format!("<@{SCOUT}>")), "{words}");
+    }
+}
+
+#[test]
+fn a_question_that_stands_apart_takes_no_ones_place() {
+    let host = two_people_and_two_agents();
+    let kept = say(&host, ORTHORY, TECH, "say-1", "Is the build slow?");
+    let ask = Op::Ask {
+        agent: TECH,
+        message_id: "ask-1".into(),
+        blocks: vec![said("Tidy this board")],
+    };
+    let aside = Op::AskAside {
+        agent: TECH,
+        message_id: "tidy-1".into(),
+        blocks: vec![said("Tidy my desk")],
+    };
+    for op in [ask, aside, Op::Open { agent: TECH }] {
+        send(&host, ORTHORY, op).unwrap();
+    }
+    assert_eq!(going(&host, ORTHORY, TECH), Some(kept));
+}
+
+#[test]
+fn an_upgrade_goes_on_with_the_newest_each_account_opened_with_an_agent() {
+    let host = two_people_and_two_agents();
+    let older = open(&host, ORTHORY, TECH);
+    let newest = open(&host, ORTHORY, TECH);
+    let with_scout = open(&host, ORTHORY, SCOUT);
+    let by_an_agent = open(&host, TECH, SCOUT);
+    let aside = Op::AskAside {
+        agent: SCOUT,
+        message_id: "tidy-18-1".into(),
+        blocks: vec![said("Put these rooms in folders.")],
+    };
+    send(&host, EDDY, aside).unwrap();
+    let renewed = say(&host, EDDY, TECH, "say-1", "Hello");
+    send(&host, EDDY, Op::Renew { quickchat: renewed }).unwrap();
+    let mut height = 77;
+    let each_block = || {
+        height += 1;
+        let at = Env { height, ..env() };
+        host.exec(at)
+    };
+    moves::walked(each_block, crate::upgrade::MOVES);
+    assert_eq!(going(&host, ORTHORY, TECH), Some(newest));
+    assert_eq!(going(&host, ORTHORY, SCOUT), Some(with_scout));
+    assert_eq!(going(&host, TECH, SCOUT), Some(by_an_agent));
+    assert_eq!(going(&host, TECH, TECH), None);
+    let nothing_goes_on = [going(&host, EDDY, SCOUT), going(&host, EDDY, TECH)];
+    assert_eq!(nothing_goes_on, [None, None], "one aside, one renewed");
+    assert!(older < newest);
+}
+
+#[test]
 fn titles_answer_the_quickchats_asked_in_order_and_leave_out_unknown_ones() {
     let host = two_people_and_two_agents();
     let named = open(&host, ORTHORY, TECH);
@@ -624,7 +785,7 @@ fn a_quickchat_is_read_by_its_two_peers_whichever_query_names_it() {
             .map(|one| (one.number, one))
             .collect(),
     });
-    let quickchat = open(&host, ORTHORY, TECH);
+    let quickchat = go_on(&host, ORTHORY, TECH);
     retitle(&host, ORTHORY, quickchat, "the words it opened with").unwrap();
     let asked = |origin: Origin, query: Query| {
         let env = Env { origin, ..env() };
@@ -657,6 +818,7 @@ fn a_quickchat_is_read_by_its_two_peers_whichever_query_names_it() {
         Reply::LinkPreviews(page) => page.items.iter().any(|(_, title)| title.is_some()),
         Reply::LinkThings(things) => things.items.iter().any(|(_, thing)| thing.is_some()),
         Reply::LinksListed(listed) => !listed.items.is_empty(),
+        Reply::Going(row) => row.is_some(),
     };
     let queries = || {
         let mut queries = vec![
@@ -676,6 +838,10 @@ fn a_quickchat_is_read_by_its_two_peers_whichever_query_names_it() {
                 paths: vec![vec![quickchat.to_string()]],
                 page: first(10),
             }),
+            Query::Going {
+                account: ORTHORY,
+                agent: TECH,
+            },
         ];
         queries.extend(hooks());
         queries

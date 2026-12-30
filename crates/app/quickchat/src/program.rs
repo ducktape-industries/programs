@@ -4,7 +4,10 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::discussed::{access, label, may_post};
-use crate::rules::{ask, ask_aside, link_previews, listed, mine, open, quickchat, retitle, titles};
+use crate::rules::{
+    ask, ask_aside, go_on, going, link_previews, listed, mine, open, quickchat, renew, retitle,
+    say, titles,
+};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Quickchat;
@@ -26,6 +29,8 @@ impl Program for Quickchat {
         Some(::program::implements!(Quickchat: resource_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
+    const WALKS: &'static [&'static str] =
+        &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -35,8 +40,15 @@ impl Program for Quickchat {
         Tools::of::<Op, Query>()
     }
 
-    fn init(_ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, crate::upgrade::MOVES);
         Ok(())
+    }
+
+    fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
+        let ctx = upgrade.ctx();
+        moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from)?;
+        moves::land(ctx, &[], &Op::CarryOn, crate::upgrade::carry_on)
     }
 
     fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
@@ -58,6 +70,14 @@ impl Program for Quickchat {
                 message_id,
                 blocks,
             } => ask_aside(ctx, agent, message_id, blocks).map(|_| ()),
+            Op::Say {
+                agent,
+                message_id,
+                blocks,
+            } => say(ctx, agent, message_id, blocks),
+            Op::GoOn { agent } => go_on(ctx, agent, None).map(|_| ()),
+            Op::Renew { quickchat } => renew(ctx, quickchat),
+            Op::CarryOn => crate::upgrade::carry_on(ctx),
             #[allow(deprecated)]
             Op::Register => Ok(()),
         }
@@ -92,6 +112,7 @@ impl Program for Quickchat {
             Query::LinksListed(ask) => Reply::LinksListed(::store::things::listing(ask, |page| {
                 crate::things::listed(ctx, &page)
             })?),
+            Query::Going { account, agent } => Reply::Going(going(ctx, account, agent)?),
         })
     }
 }
