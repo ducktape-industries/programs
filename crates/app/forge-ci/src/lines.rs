@@ -72,8 +72,14 @@ pub(crate) fn squashes_waiting_on(ctx: &QueryCtx, head: &RunRow) -> Result<Vec<R
         return Ok(Vec::new());
     };
     let mut squashes = standing(ctx, &head.repo, &Event::Merge { n })?;
-    squashes.retain(|run| run.workflow == head.workflow && RUNS_WAITING.has(ctx, &run.id));
+    squashes.retain(|run| run.workflow == head.workflow && waits_for_its_head(ctx, run));
     Ok(squashes)
+}
+
+/// Whether a squash's run waits, which it does for its change's head alone: only a push's run or a
+/// dispatch's `goes_on`, so only theirs is waited for by the next.
+pub(crate) fn waits_for_its_head(ctx: &QueryCtx, run: &RunRow) -> bool {
+    matches!(run.event, Event::Merge { .. }) && RUNS_WAITING.has(ctx, &run.id)
 }
 
 pub(crate) fn a_merge_waits(ctx: &QueryCtx, run: &RunRow) -> Result<bool, Error> {

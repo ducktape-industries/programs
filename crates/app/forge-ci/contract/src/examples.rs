@@ -220,6 +220,13 @@ pub fn unstarted() -> Query {
     }
 }
 
+pub fn wait_for_head() -> Query {
+    Query::WaitForHead {
+        repo: repo(),
+        commit: COMMIT.into(),
+    }
+}
+
 pub fn start() -> Op {
     Op::Start {
         repo: repo(),

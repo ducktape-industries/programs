@@ -155,6 +155,9 @@ pub enum Query {
     #[ask(Reply::Listeners(PageResponse<Open<Listener>>))]
     #[tool_query(description = "The workflow files that start on announcements (announced under [on]), of every repository whose checks are on, a page at a time: the addresses each hears, with why nothing comes at one, its newest run on the default branch that passed or failed, whether the file is red now, and since when (ms) something announced to it has had no run that ended, or null where none waits. With amiss true, only those that are red or whose announcement waits.", example = crate::examples::listeners)]
     Listeners { amiss: bool, page: PageRequest } = 11,
+    #[ask(Reply::WaitForHead(Vec<String>))]
+    #[tool_query(description = "The checks of a commit a merge line tests that wait for what their file says at the change's own head, each by its context (its file and job, like lint.toml#clippy): their file says stands, so nothing runs for them at this commit unless the head's are stopped. Empty where none waits so. Whoever tests changes in a line starts on the next meanwhile, as forge does.", example = crate::examples::wait_for_head)]
+    WaitForHead { repo: String, commit: String } = 12,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -173,6 +176,7 @@ pub enum Reply {
     LinkEnds(::store::ends::Endings) = 9,
     Latest(PageResponse<Open<Run>>) = 10,
     Listeners(PageResponse<Open<Listener>>) = 11,
+    WaitForHead(Vec<String>) = 12,
 }
 
 /// Who turned a repository's workflows on, and when.

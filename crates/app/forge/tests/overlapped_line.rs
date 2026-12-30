@@ -183,6 +183,22 @@ fn a_change_that_fails_behind_the_front_gives_its_turn_to_the_next_and_none_wait
 }
 
 #[test]
+fn a_change_that_passes_behind_the_front_gives_its_turn_to_the_next() {
+    let (mut rig, story) = in_line(2, 4);
+    let before = squashes(&rig);
+    assert_eq!(numbers(&before), [1, 2]);
+
+    report(&mut rig, &before[1].commit, CheckState::Passed);
+
+    let after = stacked_on(&rig, &story.root);
+    assert_eq!(numbers(&after), [1, 2, 3]);
+    assert_eq!(after[..2], before);
+    report(&mut rig, &before[0].commit, CheckState::Passed);
+    assert_eq!(main_head(&rig), Some(before[1].commit.clone()));
+    assert_eq!(numbers(&stacked_on(&rig, &before[1].commit)), [3, 4]);
+}
+
+#[test]
 fn a_front_change_that_fails_has_every_change_that_had_its_turn_tested_again() {
     let (mut rig, story) = in_line(2, 4);
     for failed in [1, 2] {

@@ -655,7 +655,12 @@ As many of the line's changes as the repository's depth are tested at once, fron
 the target's current head and each next one's on the squash in front of it, so each change is tested
 on exactly what the target will hold once all in front of it land. One whose test says already that
 it would leave as the front one counts for nothing here: it holds its place until it is the front,
-but the ones behind it are tested without it and the next change has its turn. A change whose turn
+but the ones behind it are tested without it and the next change has its turn. One with no check left
+to run counts for nothing either, and the next change is tested on its squash: it passed behind the
+front, or its squash waits only for what its own head says, so no computer stands idle while the front
+change is still linted there. Which checks wait so is the fact of the program in the role `ci`, and
+forge asks it each time it counts (forge-ci's `WaitForHead`; `one_runs_at`, `src/checks.rs`); one that
+has no such answer runs every check of a squash itself. A change whose turn
 came once keeps it, so what is tested behind a front change that fails is tested again at once, the
 ones that failed among it, though they are more than the depth then. `MERGE_TESTED` keeps what each place is tested as:
 its squash (`Staged`), or why it has none on the commit in front of it (`Refused`). What a place

@@ -2358,6 +2358,11 @@
               11,
               "Listeners",
               "Query__Listeners"
+            ],
+            [
+              12,
+              "WaitForHead",
+              "Query__WaitForHead"
             ]
           ]
         }
@@ -2577,6 +2582,25 @@
       }
     ],
     [
+      "Query__WaitForHead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Refusal",
       {
         "struct": {
@@ -2660,6 +2684,11 @@
               11,
               "Listeners",
               "Reply__Listeners"
+            ],
+            [
+              12,
+              "WaitForHead",
+              "Reply__WaitForHead"
             ]
           ]
         }
@@ -2804,6 +2833,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Unstarted>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__WaitForHead",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<String>"
             ]
           }
         }

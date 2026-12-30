@@ -337,6 +337,8 @@ is linted once and does not stand behind the lints of changes nobody merges yet.
 approval on, before the line comes to test the change: an `Approve` of a change (`Reviewed`) offers
 again what the required jobs of such a file still have to say at its head. One that failed ends the
 squash's at once, those that have no word of their own `Skipped`, so the line goes on without the change.
+While they wait nothing runs for them at the squash, and `WaitForHead` names them: forge asks it, and
+tests the next change of the line meanwhile.
 The squash's jobs run like any other where the head's never said: no such run, none failed and one was
 stopped or ended `Errored`, or steps that `main` changed since. A file without `stands`, such as a test suite that two changes break only together,
 runs on each squash.

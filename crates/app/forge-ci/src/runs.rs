@@ -305,6 +305,22 @@ fn said_in(ctx: &QueryCtx, run: RunRow, jobs: &[Job]) -> Result<Option<OnTheHead
     Ok(still_goes.then(|| OnTheHead::StillGoes(Box::new(run))))
 }
 
+pub(crate) fn wait_for_the_heads(
+    ctx: &QueryCtx,
+    repo: &str,
+    commit: &str,
+) -> Result<Vec<String>, Error> {
+    let mut contexts = Vec::new();
+    for id in runs_at(ctx, repo, commit)? {
+        let run = load_run(ctx, id)?;
+        if lines::waits_for_its_head(ctx, &run) {
+            let jobs = run.jobs.iter().map(|job| job.id.clone());
+            contexts.extend(contexts_of(&run.workflow, &jobs.collect::<Vec<_>>()));
+        }
+    }
+    Ok(contexts)
+}
+
 pub(crate) fn tell_its_squash(ctx: &ExecCtx, head: &RunRow, n: u64) -> Result<(), Error> {
     for squash in lines::squashes_waiting_on(ctx, head)? {
         match on_the_head(ctx, &head.repo, n, &squash.workflow, &squash.jobs)? {

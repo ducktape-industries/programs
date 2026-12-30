@@ -587,6 +587,21 @@ fn a_squash_that_waited_for_its_head_and_runs_the_file_itself_reads_its_inputs_t
     }
 }
 
+fn two_asked(world: &mut World, base: Oid, workflows: &[(&str, &str)]) -> [String; 2] {
+    [(1, "first"), (2, "second")].map(|(n, branch)| {
+        let head = world.commit(&[base], workflows);
+        world.push(None, head, branch);
+        world.open(branch);
+        let ask = forge::Op::MergeAsk {
+            repo: REPO.into(),
+            n,
+            expected_from: head.to_hex(),
+        };
+        world.forge(&ask).unwrap();
+        head.to_hex()
+    })
+}
+
 #[test]
 fn a_squash_built_again_waits_for_the_same_checks_of_its_head() {
     let mut world = World::new();
@@ -597,18 +612,7 @@ fn a_squash_built_again_waits_for_the_same_checks_of_its_head() {
         depth: 2,
     };
     world.forge(&depth).unwrap();
-    let heads = [(1, "first"), (2, "second")].map(|(n, branch)| {
-        let head = world.commit(&[base], &[("ci.toml", STANDS)]);
-        world.push(None, head, branch);
-        world.open(branch);
-        let ask = forge::Op::MergeAsk {
-            repo: REPO.into(),
-            n,
-            expected_from: head.to_hex(),
-        };
-        world.forge(&ask).unwrap();
-        head.to_hex()
-    });
+    let heads = two_asked(&mut world, base, &[("ci.toml", STANDS)]);
     let lint = world.check(&heads[1], "lint");
     assert_eq!(lint.attempt, 2);
 
@@ -642,4 +646,94 @@ fn a_squash_runs_a_file_that_does_not_let_its_head_stand_or_whose_steps_main_cha
             assert_eq!(world.check(&staged, job).state, State::Queued);
         }
     }
+}
+
+const LINT_STANDS: &str = r#"
+[on]
+change = ["opened", "updated"]
+stands = true
+
+[[jobs]]
+id = "clippy"
+runs-on = ["mac"]
+runners = [4]
+steps = ["clippy"]
+"#;
+
+/// Two changes in a line that tests one at a time: their heads, and the squash of the first.
+fn two_in_line(world: &mut World, lint: &str) -> ([String; 2], String) {
+    let files = [("ci.toml", ON_MERGE_ONLY), ("lint.toml", lint)];
+    let base = world.commit(&[], &files);
+    world.push(None, base, "main");
+    world.require("ci.toml#build");
+    world.require("lint.toml#clippy");
+    let heads = two_asked(world, base, &files);
+    let [(1, front)] = &tested(world)[..] else {
+        panic!("one change is tested at a time");
+    };
+    (heads, front.clone())
+}
+
+fn waiting_for_head(world: &World, commit: &str) -> Vec<String> {
+    let asked = Query::WaitForHead {
+        repo: REPO.into(),
+        commit: commit.into(),
+    };
+    match world.ask(&asked) {
+        Reply::WaitForHead(contexts) => contexts,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn the_next_change_is_tested_while_the_front_squash_waits_only_for_its_head() {
+    let mut world = World::new();
+    let (heads, front) = two_in_line(&mut world, LINT_STANDS);
+    assert_eq!(waiting_for_head(&world, &front), ["lint.toml#clippy"]);
+
+    world.pass(world.check(&front, "build").id);
+
+    let both = tested(&world);
+    let [(1, first), (2, second)] = &both[..] else {
+        panic!("change 2 is tested on change 1's squash: {both:?}");
+    };
+    assert_eq!(first, &front);
+    assert_eq!(world.check(second, "build").state, State::Queued);
+
+    world.pass(world.check(&heads[0], "clippy").id);
+
+    assert_eq!(world.head("main"), Some(front));
+    assert_eq!(tested(&world), both[1..]);
+}
+
+#[test]
+fn a_front_squash_that_lints_itself_while_its_head_is_linted_too_keeps_the_next_waiting() {
+    let runs_at_both = LINT_STANDS.replace("stands = true\n", "");
+    let mut world = World::new();
+    let (heads, front) = two_in_line(&mut world, &runs_at_both);
+    assert!(waiting_for_head(&world, &front).is_empty());
+
+    world.pass(world.check(&front, "build").id);
+
+    assert_eq!(world.check(&heads[0], "clippy").state, State::Queued);
+    assert_eq!(tested(&world), [(1, front.clone())]);
+
+    world.pass(world.check(&front, "clippy").id);
+
+    assert_eq!(world.head("main"), Some(front));
+    let next = tested(&world).into_iter().map(|(n, _)| n);
+    assert_eq!(next.collect::<Vec<_>>(), [2]);
+}
+
+#[test]
+fn a_front_squash_whose_heads_lint_is_stopped_lints_itself_and_keeps_the_next_waiting() {
+    let mut world = World::new();
+    let (heads, front) = two_in_line(&mut world, LINT_STANDS);
+    let run = world.check(&heads[0], "clippy").run;
+    world.ci(&Op::Stop { run }).unwrap();
+
+    world.pass(world.check(&front, "build").id);
+
+    assert_eq!(world.check(&front, "clippy").state, State::Queued);
+    assert_eq!(tested(&world), [(1, front)]);
 }

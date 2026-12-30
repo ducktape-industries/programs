@@ -153,6 +153,43 @@ pub(crate) fn required_on(
     required(ctx, repo)?.into_iter().map(on_commit).collect()
 }
 
+/// The checks of a merge line's squash that ci runs nothing for there, since they wait for what its
+/// change's head says. A program in that role that has no such answer runs each of them itself.
+fn wait_for_the_head(
+    ctx: &QueryCtx,
+    repo: &str,
+    commit: &str,
+) -> Result<Vec<(String, Principal)>, Error> {
+    use forge_ci_contract::{Query, Reply};
+    let Some(ci) = ctx.env().roles.get(forge_ci_contract::ROLE).cloned() else {
+        return Ok(Vec::new());
+    };
+    let Some(reporter) = account_of(ctx, &ci)? else {
+        return Ok(Vec::new());
+    };
+    let asked = Query::WaitForHead {
+        repo: repo.to_owned(),
+        commit: commit.to_owned(),
+    };
+    let Ok(Reply::WaitForHead(contexts)) = ctx.query::<Query, Reply>(ci, &asked) else {
+        return Ok(Vec::new());
+    };
+    let of_ci = contexts.into_iter().map(|said| (said, reporter.clone()));
+    Ok(of_ci.collect())
+}
+
+/// Whether a required check still runs at a merge line's squash, or has yet to start there.
+pub(crate) fn one_runs_at(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<bool, Error> {
+    let mut to_end = required_on(ctx, repo, commit)?;
+    to_end.retain(|check| matches!(check.said, None | Some(CheckState::Pending)));
+    if to_end.is_empty() {
+        return Ok(false);
+    }
+    let elsewhere = wait_for_the_head(ctx, repo, commit)?;
+    let mut to_end = to_end.into_iter();
+    Ok(to_end.any(|check| !elsewhere.contains(&(check.context, check.reporter))))
+}
+
 pub(crate) fn waits_for_ci(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<bool, Error> {
     let Some(ci) = ctx.env().roles.get(forge_ci_contract::ROLE).cloned() else {
         return Ok(false);

@@ -1,6 +1,7 @@
 //! The merge line: each target branch's changes waiting to land, front first. As many as the
 //! repository's depth are tested at once: the front one's squash on the target's head, each next
-//! one's on the squash in front of it. Only the front change lands or leaves by its test. One whose
+//! one's on the squash in front of it. One whose squash has no check left to run is no longer tested,
+//! so the next change is, on that squash. Only the front change lands or leaves by its test. One whose
 //! test says it would leave is stepped over: it holds its place, and nothing is tested on it. A
 //! change comes in at its turn, the ask it first came in by, behind what is tested already.
 use ::program::{
@@ -105,13 +106,13 @@ fn next_work(ctx: &QueryCtx, line: &Line) -> Result<Option<Work>, Error> {
     };
     let depth = depth(ctx, repo)?;
     let mut in_front = target.to_hex();
-    let mut may_land = 0;
+    let mut under_test = 0;
     let mut place = Some((front, first));
     while let Some((seq, waiting)) = place {
         let tested = MERGE_TESTED.get(ctx, &place_at(line, seq))?;
         let had_its_turn = tested.is_some();
         let Some(tested) = tested.filter(|tested| tested.base() == in_front) else {
-            if !had_its_turn && may_land >= depth {
+            if !had_its_turn && under_test >= depth {
                 return Ok(None);
             }
             if let Some(reason) = failed_head(ctx, repo, &waiting.source)? {
@@ -128,7 +129,9 @@ fn next_work(ctx: &QueryCtx, line: &Line) -> Result<Option<Work>, Error> {
         let would_leave = matches!(ends, Some(Work::Leave { .. }));
         if let Some(staged) = tested.staged().filter(|_| !would_leave) {
             in_front.clone_from(&staged.commit);
-            may_land += 1;
+            if ends.is_none() && crate::checks::one_runs_at(ctx, repo, &staged.commit)? {
+                under_test += 1;
+            }
         }
         place = next_behind(ctx, line, seq)?;
     }
