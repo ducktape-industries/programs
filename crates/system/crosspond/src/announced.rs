@@ -58,8 +58,8 @@ pub(crate) fn moved(ctx: &ExecCtx, link: LinkId, name: &str, seq: u64, status: &
         ),
         Status::Refused { reason } => (Went::Errored, format!("never ran there: {reason}")),
         Status::Closed => (
-            Went::Errored,
-            "has no answer: the link closed before one came".to_owned(),
+            Went::Withdrawn,
+            "needs no answer any more: the link closed before one came".to_owned(),
         ),
     };
     let Some(address) = sent(ctx, link, seq) else {

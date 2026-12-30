@@ -173,7 +173,12 @@ fn a_packet_is_announced_as_it_is_sent_and_again_as_it_is_answered_or_its_link_c
 
     vote(&chain, &Op::Close { link: LINK }).unwrap();
     let last = of_packets(&chain).pop();
-    assert_eq!(last, Some(said(3, "errored", true)));
+    let taken_back = said(3, "withdrawn", true);
+    assert_eq!(
+        last,
+        Some(taken_back),
+        "a network closed the link: that is no failure to carry"
+    );
 }
 
 #[test]
