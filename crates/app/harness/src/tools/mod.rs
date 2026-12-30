@@ -7,7 +7,7 @@ pub(crate) mod file;
 pub(crate) mod files;
 pub(crate) mod gather;
 mod image;
-mod inner_op;
+pub(crate) mod inner_op;
 pub(crate) mod interface;
 pub(crate) mod left;
 mod network;

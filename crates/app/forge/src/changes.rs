@@ -43,11 +43,12 @@ pub(crate) fn open(
 ) -> Result<OpReply, Error> {
     let env = ctx.env();
     let record = load_repo(ctx, repo)?;
+    crate::copies::takes_changes(ctx, repo)?;
     check_title(&draft.title)?;
     check_reviewers(ctx, &draft.reviewers)?;
     check_endpoints(&draft.into, &draft.from)?;
     let hash = repo_hash(&record);
-    let source = resolve(ctx, repo, &draft.from, hash)?;
+    let source = source_of(ctx, repo, &draft.from, hash)?;
     let target = resolve(ctx, repo, &Revision::Ref(draft.into.clone()), hash)?;
     if source == target {
         return Err(wrong_state(
@@ -952,7 +953,7 @@ pub(crate) fn repoint(ctx: &ExecCtx, repo: &str, n: u64, from: Revision) -> Resu
     require_open(ctx, &change)?;
     check_endpoints(&change.into, &from)?;
     let hash = repo_hash(&record);
-    let source = resolve(ctx, repo, &from, hash)?;
+    let source = source_of(ctx, repo, &from, hash)?;
     let target = resolve(ctx, repo, &Revision::Ref(change.into.clone()), hash)?;
     if source == target {
         return Err(wrong_state(
@@ -1150,7 +1151,10 @@ pub(crate) fn require_open(ctx: &QueryCtx, change: &Change) -> Result<(), Error>
     )))
 }
 
-fn enforce_record_size(ctx: &QueryCtx, record: &impl borsh::BorshSerialize) -> Result<(), Error> {
+pub(crate) fn enforce_record_size(
+    ctx: &QueryCtx,
+    record: &impl borsh::BorshSerialize,
+) -> Result<(), Error> {
     let bound = load_bounds(ctx)?.record_bytes;
     if abi::encode(record).len() as u64 > bound {
         return Err(capacity(format!(
@@ -1176,6 +1180,21 @@ fn check_reviewers(ctx: &QueryCtx, reviewers: &[Principal]) -> Result<(), Error>
         }
     }
     Ok(())
+}
+
+// A ref stands at a commit forge holds. An id may name one that only another network's forge has.
+fn source_of(ctx: &QueryCtx, repo: &str, from: &Revision, hash: Hash) -> Result<Oid, Error> {
+    let source = resolve(ctx, repo, from, hash)?;
+    if let Revision::Ref(_) = from {
+        return Ok(source);
+    }
+    match ObjectStore::new(ctx).link(&source).map_err(refusal_of)? {
+        Some(Link::Commit(_)) => Ok(source),
+        Some(_) => Err(invalid(format!("{source} is not a commit"))),
+        None => Err(not_found(format!(
+            "this forge holds no commit {source}: commit or push it to a repository here first, one of your own where you may not push to {repo}, and give the id that answers"
+        ))),
+    }
 }
 
 fn check_endpoints(into: &[u8], from: &Revision) -> Result<(), Error> {

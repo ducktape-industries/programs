@@ -318,6 +318,7 @@ fn known(ctx: &ExecCtx, row: Mirror, hash: HashKind, head: String) -> Result<(),
     if held.settings != settings {
         configure(ctx, &row.local, settings)?;
     }
+    names_its_original(ctx, &row)?;
     ask_refs(ctx, row, None)
 }
 
@@ -335,6 +336,25 @@ fn configure(ctx: &ExecCtx, local: &str, settings: forge_contract::Settings) -> 
         settings,
     };
     to_forge(ctx, &configure, None)
+}
+
+fn names_its_original(ctx: &ExecCtx, row: &Mirror) -> Result<(), Error> {
+    let lives_at = forge_contract::Op::LivesAt {
+        repo: row.local.clone(),
+        at: original(ctx, row)?,
+    };
+    to_forge(ctx, &lives_at, None)
+}
+
+fn original(ctx: &ExecCtx, row: &Mirror) -> Result<Option<String>, Error> {
+    let Some(link) = crosspond_trait::link(ctx, row.link)? else {
+        return Ok(None);
+    };
+    let forge = role(ctx, forge_contract::ROLE)?;
+    let network = ducklink::ChainId::of(&link.name, &link.network);
+    Ok(network
+        .zip(ducklink::path(&forge, &[&row.repo]))
+        .and_then(|(network, path)| ducklink::on_chain(&network.authority(), &path)))
 }
 
 fn told_prefix(whole: &Op, tail: usize) -> Vec<u8> {
@@ -1074,6 +1094,7 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
     match row.state.clone() {
         Syncing::Making { head } => {
             configure(ctx, &local, settings_of(&head))?;
+            names_its_original(ctx, &row)?;
             ask_refs(ctx, row, None)
         }
         Syncing::Staging { .. } | Syncing::Landing { .. } => taken(ctx, row, output),

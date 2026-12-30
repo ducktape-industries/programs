@@ -154,6 +154,33 @@ Anyone may open a change in any repository. Commit to a repository of your own, 
 
 Every repository reads the same objects, so nothing is copied. The change names that commit and no branch: bring a newer one with `change_repoint`. Its reviewers and, if it names none, the repository's owners are told. If it is one commit they would take as it stands, the refusal of your push also says how to have the owner sign that very commit.
 
+## Send a fix to a linked network's repository
+
+`menu` lives on the linked network harbor, and what stands of it here is a mirror, which forge-sync alone writes: a change opened in it reaches nobody. Send the fix over the link. harbor must have opened the role `forge` to this network (crosspond's `Decide`, sent there): ask its people first. crosspond's `links` answers the link's number, 3 here. Neither queries nor commits cross a link, so each step runs there, as you, by crosspond's `Send`.
+
+1. **Commit it there**, to a repository of your own on their network, on a branch that starts at their newest commit, which the mirror has after a sync:
+
+   ```json
+   {"send": {"to": 3, "port": "forge", "deadline": null, "op": {"tool": {"commit": {
+     "repo": "mina-menu", "branch": "closing-time", "from": "9f2c1e7ab04d5c36e8f1027a6b3d9c4e5f60718a",
+     "message": "The shop closes at 19:00",
+     "files": [{"path": "hours.json", "edits": [{"replace": "17:00", "with": "19:00"}]}]
+   }}}}}
+   ```
+
+   The call ends with the commit's id. A commit made here has none of its files there.
+2. **Open the change** from that id:
+
+   ```json
+   {"send": {"to": 3, "port": "forge", "deadline": null, "op": {"tool": {"change_open": {
+     "repo": "menu", "from": "<that id>", "into": "main",
+     "title": "Say that the shop closes at 19:00", "body": "The sign on the door says so."
+   }}}}}
+   ```
+
+   It ends with the change's number.
+3. **Tell them** in the room both networks share, and give whoever asked you its link there: `duck://<harbor's id>/@ducktape-industries/forge/menu/change/12`.
+
 ## Mark a version
 
 A version is a tag, a name that stays at one commit:
@@ -241,8 +268,8 @@ another program that answers the trait keeps that check.
   pack, a branch deleted, a rebase, and closing someone else's change)
   writes it, while the shared record (`p/`) takes every op's activity. Its settings are a
   second owned row (`f/`, kind `forge.settings`), its creator's from `Create`:
-  `Configure`, `SettingsEdit`, `Protect`, `RequireReview`, `RequireStatus`, `SetMergeDepth` and
-  `Archive` write that row, so the settings' own policy decides them. A repository created before the
+  `Configure`, `SettingsEdit`, `Protect`, `RequireReview`, `RequireStatus`, `SetMergeDepth`,
+  `LivesAt` and `Archive` write that row, so the settings' own policy decides them. A repository created before the
   settings row has none, and those ops write its custody row as the other ops do.
   A repository's number counter allocates the shared future issue/change number space.
 - Every table is declared once in `contract/src/tables.rs` as a typed `store::Map`/`Set`/`Item`:
@@ -527,8 +554,8 @@ not independent object-retention roots; a surviving change is what needs its OID
 
 Two people, or one person on two devices, may ask for one thing. `src/already.rs` decides before an
 op runs whether what it asks for stands already, for each op a second run of which would refuse, tell
-everyone again or throw tested squashes away: `Archive`, `RequireStatus`, `DeleteBranch` of a branch
-that was deleted, `ChangeClose`, `MergeLeave`, `MergeAsk`, a `Merge` or a `SquashMerge` without a
+everyone again, throw tested squashes away or list the repository as written to: `Archive`,
+`RequireStatus`, `LivesAt`, `DeleteBranch` of a branch that was deleted, `ChangeClose`, `MergeLeave`, `MergeAsk`, a `Merge` or a `SquashMerge` without a
 message of its own of a change that landed from the same head, and a `ReviewSubmit` that repeats its
 sender's newest review there word for word, an `Approve` or a `RequestChanges`. Such an op is judged
 as it always is, answers what stands, and nobody is told again. An op on a change that ended
@@ -1076,6 +1103,14 @@ and their bytes.
 It leaves `Repos` because its activity row goes, so pages stay whole. Every op that names it is refused `wrong_state` before
 anything is written, so its open changes stay as they are, and `Create` of its name still answers that the name is taken. Git's
 wire (`Advertise`, `Upload`, `Closure`, `History`, `Shallow`) answers as before, so a pinned dependency keeps working.
+
+## A copy of a repository elsewhere
+
+A repository that one program or person keeps the same as another, such as forge-sync's mirror of a linked network's, takes no
+change: whatever landed in it, the next copy would undo. Whoever keeps it says so with `LivesAt { repo, at }`, `at` being the
+original's link, and forge holds that in `lives-at/`. `ChangeOpen` is then refused `wrong_state` and a commit by someone who may not
+push `unauthorized`, each naming the link (`src/copies.rs`), and `forge_repos` answers it as `copy_of`. Pushes stay whoever's may push,
+so the copy goes on. forge follows no such link and asks nobody whether it is right.
 
 ## A change's new heads
 

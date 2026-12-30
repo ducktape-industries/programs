@@ -1,14 +1,15 @@
-//! An op that asks for what already stands, where running it again would refuse, tell everyone twice
-//! or throw tested squashes away. It answers what stands and changes nothing, and is still judged as
-//! the op is (`program::ran`). What stands otherwise than asked is the op's own to refuse.
+//! An op that asks for what already stands, where running it again would refuse, tell everyone twice,
+//! throw tested squashes away or list the repository as written to. It answers what stands and
+//! changes nothing, and is still judged as the op is (`program::ran`). What stands otherwise than
+//! asked is the op's own to refuse.
 use ::program::{Error, QueryCtx};
 use gitcore::Hash;
 
 use crate::changes::{as_kept, check_branch};
 use crate::checks::is_required;
 use crate::state::{
-    AUTHORED, INITIAL_REF_TARGETS, MERGE_PLACE, STATUS_REQUIRED, archived, load_change, load_ref,
-    load_repo, load_review, parse_oid, ref_key, repo_hash,
+    AUTHORED, INITIAL_REF_TARGETS, LIVES_AT, MERGE_PLACE, STATUS_REQUIRED, archived, load_change,
+    load_ref, load_repo, load_review, parse_oid, ref_key, repo_hash,
 };
 use crate::{Change, ChangeState, Op, OpReply, Principal, ReviewDraft, Verdict};
 
@@ -35,6 +36,10 @@ fn repository_stands(ctx: &QueryCtx, op: &Op) -> Result<bool, Error> {
         } => {
             load_repo(ctx, repo)?;
             *asked == archived(ctx, repo)
+        }
+        Op::LivesAt { repo, at } => {
+            load_repo(ctx, repo)?;
+            LIVES_AT.get(ctx, repo)? == *at
         }
         Op::DeleteBranch { repo, branch, .. } => {
             let hash = repo_hash(&load_repo(ctx, repo)?);

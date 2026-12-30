@@ -356,6 +356,14 @@ pub fn describe(op: &Op) -> Description {
             repo,
             vec![field("event", Value::text(event_type))],
         ),
+        Op::LivesAt { repo, at } => match at {
+            Some(at) => (
+                "Say that a repository is a copy",
+                repo,
+                vec![field("of", Value::text(at))],
+            ),
+            None => ("Say that a repository lives here", repo, Vec::new()),
+        },
         Op::Archive { repo, archived } => {
             let verb = match archived {
                 true => "Archive repository",

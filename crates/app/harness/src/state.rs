@@ -482,6 +482,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::let_go::RUNS_HELD.table(),
     crate::under_way::SENT.table(),
     crate::under_way::UNDER_WAY.table(),
+    crate::under_way::RUNS.table(),
     crate::cut_off::SINCE.table(),
     EVERY_THREAD_SWEPT.table(),
     crate::cut_off::PICKING_UP.table(),

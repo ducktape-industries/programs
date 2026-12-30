@@ -16,10 +16,10 @@ People here build on `menu-tools`, which the linked network harbor keeps in its 
    {"mirror": {"local": "harbor-menu-tools", "link": 3, "repo": "menu-tools"}}
    ```
 
-   A name that says where the code comes from keeps people from opening their changes here.
+   A name that says where the code comes from tells it from your own in a list.
 4. **See it stand.** `{"mirror": {"local": "harbor-menu-tools"}}` as a query answers `state`: `idle`, with a block in `synced`, once everything is over. A large repository takes a while, and the end comes by itself to whoever sent the op.
 
-Tell people two things with the link: the mirror shows the code as it was at the last sync, and what they want changed in it they open where it lives. To build on it here, they start a repository of their own from one of its commits.
+Tell people two things with the link: the mirror shows the code as it was at the last sync, and a change to it is opened where it lives (forge's guide, `## Send a fix to a linked network's repository`). Forge refuses one here and names that repository, which each sync tells it with `LivesAt`. To build on it here, they start a repository of their own from one of its commits.
 
 ## Keep it in step
 
@@ -65,7 +65,7 @@ Every step handles one page of refs or one part of a pack, and forge takes a par
 
 ## A mirror's life
 
-What the mirrored repository is, its hash and its head branch, is the other network's to say and never typed here: every sync begins by asking it. The first answer makes `local` in this forge as forge-sync's own repository with that hash and head, with force and delete allowed so the mirror can follow the other repository exactly. Later answers keep the head right. forge-sync is the only account that writes there, so the mirror's refs only ever come from what the other chain proved.
+What the mirrored repository is, its hash and its head branch, is the other network's to say and never typed here: every sync begins by asking it. The first answer makes `local` in this forge as forge-sync's own repository with that hash and head, with force and delete allowed so the mirror can follow the other repository exactly. Later answers keep the head right. Each time forge also hears where the original lives (`LivesAt`), so that it opens no change in the mirror: the link of `repo` on that network, whose forge is taken to run under the name this one does. forge-sync is the only account that writes there, so the mirror's refs only ever come from what the other chain proved.
 
 `End` keeps the repository, archived, so that a later `Mirror` of that name takes it up again, if the hash still fits. The hash, the head and whether the repository exists or is archived are forge's facts: forge-sync reads them from forge when it needs them and keeps no copy.
 

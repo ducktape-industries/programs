@@ -2288,8 +2288,11 @@ nothing follows it. One after which the work goes on is answered with `under_way
 and is kept as a row of the conversation (`under-way/`, `under-way-in/`; `Query::UnderWay`,
 `UnderWayOf` an agent, and `Wakes` lists it) until its end comes as one `WorkEnded` notice: the
 work's own `duck://` address, whether it is done, failed or withdrawn, and the program's one
-sentence. The op of a command is answered to the command alone, whose script reads that answer, so
-its end is all the conversation hears of it. An end that comes while that command still runs is kept
+sentence. An op that carries one of another program beside whose it is, as crosspond's `Send` does,
+runs that one: harness reads it before the op goes out, keeps it until the end (`under-way-runs/`),
+and reads what the end brings as its answer, by that program's live schema. The op of a command is
+answered to the command alone, whose script reads that answer, so its end is all the conversation
+hears of it. An end that comes while that command still runs is kept
 in the conversation and asks the model nothing (`watches::streams`): the command's own end does, and
 the two are read together. Harness polls and rereads nothing: which calls are open is awaits' to
 know, and what the work is, its program's.

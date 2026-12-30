@@ -45,7 +45,7 @@ use std::collections::VecDeque;
 
 use crate::objects::ObjectStore;
 use crate::reads::{Reading, entry_kind, reading};
-use crate::state::{holds_ref, load_bounds, load_repo};
+use crate::state::{LIVES_AT, holds_ref, load_bounds, load_repo};
 use crate::{ChangeFilter, ChangeState, Content, EntryKind, Query, Reply, Revision};
 use ::program::{Error, Principal, QueryCtx, invalid, not_found};
 use forge_ci_contract::WORKFLOWS;
@@ -299,18 +299,19 @@ impl Repos {
             },
         )? {
             Reply::Repos { page, .. } => {
-                let repos: Vec<Value> = page
-                    .items
-                    .iter()
-                    .map(|info| {
-                        json!({
-                            "name": info.name,
-                            "owner": principal(&info.repo.owner),
-                            "default_branch": String::from_utf8_lossy(&info.repo.settings.head),
-                            "refs": info.repo.refs_count,
-                        })
-                    })
-                    .collect();
+                let mut repos = Vec::new();
+                for info in &page.items {
+                    let mut repo = json!({
+                        "name": info.name,
+                        "owner": principal(&info.repo.owner),
+                        "default_branch": String::from_utf8_lossy(&info.repo.settings.head),
+                        "refs": info.repo.refs_count,
+                    });
+                    if let Some(at) = LIVES_AT.get(ctx, &info.name)? {
+                        repo["copy_of"] = json!(at);
+                    }
+                    repos.push(repo);
+                }
                 Ok(json!({ "repos": repos, "next": next(&page.next), "on_a_computer": CLONED }))
             }
             other => Err(unexpected_reply(crate::PROGRAM, "Repos", &other)),

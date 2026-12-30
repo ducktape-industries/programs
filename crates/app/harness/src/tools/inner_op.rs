@@ -5,13 +5,14 @@
 //! op they are, beside the reply.
 use std::collections::{BTreeMap, BTreeSet};
 
-use ::program::{Error, QueryCtx, invalid, is_id};
+use ::program::ends::When;
+use ::program::{Ctx, Error, QueryCtx, invalid, is_id};
 use borsh_json::Fault;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use super::interface::{op_name, written};
-use crate::schema::{Interface, Keeps, code_of, running, schema_of};
+use crate::schema::{Interface, Keeps, code_of, ends_in, running, schema_in, schema_of};
 
 // how the codec words a field declared as bytes
 const BYTES: &str = "bytes as hex";
@@ -130,6 +131,29 @@ fn op_of(ctx: &dyn Keeps, beside: &Map<String, Value>, field: &str) -> Option<Va
     let bytes = design::unhex(beside.get(field)?.as_str()?).filter(|bytes| !bytes.is_empty())?;
     let program = whose(beside, field, |said| named_by(ctx.query_ctx(), said))?;
     schema_of(ctx, &program).ok()?.decode_op(&bytes).ok()
+}
+
+/// The one op of another program that `payload`, an op of `program`, carries beside whose it is, with
+/// its bytes: what the work of an op that goes on after its answer ends with. A program none of whose
+/// ops go on is not asked for its shapes.
+pub(crate) fn carried(ctx: &Ctx, program: &str, payload: &[u8]) -> Option<(String, Vec<u8>)> {
+    let code = code_of(ctx, program).ok()?;
+    let ends = ends_in(ctx, program, code).ok()?;
+    if !ends.values().any(|when| *when == When::Later) {
+        return None;
+    }
+    let op = schema_in(ctx, program, code)
+        .ok()?
+        .decode_op(payload)
+        .ok()?;
+    let fields = op.as_object()?.values().next()?.as_object()?;
+    let mut held = Held::default();
+    let mut ops = fields.iter().filter_map(|(name, bytes)| {
+        let (program, _) = held.op(ctx, fields, name)?;
+        Some((program, design::unhex(bytes.as_str()?)?))
+    });
+    let one = ops.next()?;
+    ops.next().is_none().then_some(one)
 }
 
 /// Each op a reply holds as bytes, read as the op it is: whoever reads what they are asked to sign,

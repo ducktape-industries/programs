@@ -42,6 +42,7 @@ mod checks;
 mod ci;
 mod conflicts;
 mod conversation;
+mod copies;
 mod counts;
 mod covers;
 mod description;

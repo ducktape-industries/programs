@@ -730,6 +730,11 @@ fn takes_a_commit_of(ctx: &ExecCtx, name: &str, repo: &Repo) -> Result<(), Error
     if says_so_itself || crate::admits::admits(ctx, name, sender, crate::Right::Push)? {
         return Ok(());
     }
+    if let Some(says) = crate::copies::lives_elsewhere(ctx, name)? {
+        return Err(unauthorized(format!(
+            "account {sender} may not push to {name}. {says}"
+        )));
+    }
     let owner = match repo.owner.account() {
         Some(owner) => format!("account {owner}"),
         None => "its owner".to_owned(),

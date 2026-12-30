@@ -601,6 +601,17 @@ pub(crate) fn tell_approval() -> Op {
     Op::TellApproval { repo: repo(), n: 1 }
 }
 
+pub(crate) fn lives_at() -> Op {
+    Op::LivesAt {
+        repo: repo(),
+        at: Some("duck://example-0a1b2c3d/@ducktape-industries/forge/menu-tools".into()),
+    }
+}
+
+pub(crate) fn lives_at_asked() -> Query {
+    Query::LivesAt { repo: repo() }
+}
+
 pub(crate) fn merge_stage() -> Op {
     Op::MergeStage {
         repo: repo(),

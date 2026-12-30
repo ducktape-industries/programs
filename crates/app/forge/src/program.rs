@@ -143,6 +143,10 @@ impl Program for Forge {
                 });
                 Reply::LinksFound(found?)
             }
+            Query::LivesAt { repo } => {
+                load_repo(ctx, repo)?;
+                Reply::LivesAt(crate::state::LIVES_AT.get(ctx, repo)?)
+            }
             Query::LinksInside(ask) => Reply::LinksInside(crate::inside::links(ctx, &bounds, ask)?),
             Query::Link { tail } => Reply::Link(crate::conversation::link(tail)),
             Query::LinkPreview { path, lines } => {
@@ -463,6 +467,7 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
         }
         Op::DropWatch => return crate::watchers::drop_kept(ctx).map(|()| None),
         Op::TellApproval { repo, n } => crate::approval::tell(ctx, &repo, n).map(|()| None),
+        Op::LivesAt { repo, at } => crate::copies::lives_at(ctx, &repo, at).map(|()| None),
         Op::Create { repo, hash } => create(ctx, actor, &repo, hash).map(|()| None),
         Op::Configure { repo, settings } => configure(ctx, &repo, settings).map(|()| None),
         Op::SettingsEdit {

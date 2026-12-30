@@ -3872,6 +3872,11 @@
               "Op__TellApproval"
             ],
             [
+              66,
+              "LivesAt",
+              "Op__LivesAt"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -4411,6 +4416,25 @@
               [
                 "limit",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__LivesAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "at",
+                "Option<String>"
               ]
             ]
           }
@@ -7133,6 +7157,11 @@
               77,
               "LinksInside",
               "Query__LinksInside"
+            ],
+            [
+              78,
+              "LivesAt",
+              "Query__LivesAt"
             ]
           ]
         }
@@ -7748,6 +7777,21 @@
           "fields": {
             "unnamed_fields": [
               "LinksInside"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LivesAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ]
             ]
           }
         }
@@ -9003,6 +9047,11 @@
               73,
               "LinksInside",
               "Reply__LinksInside"
+            ],
+            [
+              74,
+              "LivesAt",
+              "Reply__LivesAt"
             ]
           ]
         }
@@ -9560,6 +9609,18 @@
           "fields": {
             "unnamed_fields": [
               "Inside"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LivesAt",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<String>"
             ]
           }
         }
@@ -10952,6 +11013,10 @@
               [
                 "status-required/",
                 "Principal"
+              ],
+              [
+                "lives-at/",
+                "String"
               ],
               [
                 "writes",

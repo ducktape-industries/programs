@@ -218,7 +218,7 @@ async fn lost_writes(ctx: &Ctx, id: u64) -> Result<(), Error> {
         let text = format!(
             "{why}, so its answer was lost. It may have run: check, and run it again if it is still needed"
         );
-        crate::under_way::unsent(ctx, &Waiter::call(id, &call, crate::let_go::OWN));
+        crate::under_way::lost(ctx, &Waiter::call(id, &call, crate::let_go::OWN))?;
         if closed(ctx, id, &call, Err(text)).await? {
             failed += 1;
         }

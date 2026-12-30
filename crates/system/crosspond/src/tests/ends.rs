@@ -74,6 +74,13 @@ fn sending() -> (MockChain, Packet) {
         .kernel(::identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
     open(&chain, &[1, 2, 3, 4]);
+    sends(&chain);
+    chain.at(3, 0);
+    let sent = outbound(&chain, LINK, 0).remove(0);
+    (chain, sent)
+}
+
+fn sends(chain: &MockChain) {
     let send = Op::Send {
         to: LINK,
         port: PORT.into(),
@@ -87,9 +94,6 @@ fn sending() -> (MockChain, Packet) {
             &Called::Crosspond(Box::new(send)),
         )
         .unwrap();
-    chain.at(3, 0);
-    let sent = outbound(&chain, LINK, 0).remove(0);
-    (chain, sent)
 }
 
 fn acking(acks: Vec<Settled>) -> Epoch {
@@ -133,31 +137,66 @@ fn a_send_refused_there_ends_as_failed() {
     assert_eq!(ends(&chain), [WorkEnd::failed("the room is archived")]);
 }
 
-#[test]
-fn an_op_that_goes_on_there_ends_with_the_end_its_network_says_later() {
-    let (chain, sent) = sending();
-    let over = WorkEnd::done("change 12 merged").at("duck://there-22222222/board/12".to_owned());
+fn goes_on_there(sent: &Packet, over: &WorkEnd) -> Built {
+    let seq = sent.seq;
+    let outcome = abi::open::Open::of(over);
     let words = vec![
-        said(1, &Word::GoesOn { seq: 1 }),
-        said(
-            2,
-            &Word::Ended {
-                seq: 1,
-                outcome: abi::open::Open::of(&over),
-            },
-        ),
+        said(1, &Word::GoesOn { seq }),
+        said(2, &Word::Ended { seq, outcome }),
     ];
     let mut told = Epoch::seated(&[1, 2, 3, 4], words);
-    told.acks = vec![settled_of(&sent, Ok(b"12".to_vec()))];
-    let built = there(vec![told]).remove(0);
+    told.acks = vec![settled_of(sent, Ok(b"12".to_vec()))];
+    there(vec![told]).remove(0)
+}
+
+#[test]
+fn an_op_that_goes_on_there_ends_with_the_end_its_network_says_later_and_its_answer() {
+    let at = "duck://there-22222222/board/12".to_owned();
+    let merged = WorkEnd::done("change 12 merged").at(at.clone());
+    let red = WorkEnd::failed("a check of change 12 failed").at(at);
+    for over in [merged, red] {
+        let (chain, sent) = sending();
+        let built = goes_on_there(&sent, &over);
+        header(&chain, &built).unwrap();
+        let mut words = built.proven.clone();
+        let ended = words.split_off(1);
+        deliver(&chain, 1, words).unwrap();
+        takes_ack(&chain, 1, &built);
+        assert_eq!(ends(&chain), []);
+        deliver(&chain, 1, ended).unwrap();
+        assert_eq!(ends(&chain), [over.with(b"12".to_vec())]);
+    }
+}
+
+#[test]
+fn an_end_that_comes_before_the_answer_waits_for_it() {
+    let (chain, sent) = sending();
+    let over = WorkEnd::failed("no computer runs checks there");
+    let built = goes_on_there(&sent, &over);
     header(&chain, &built).unwrap();
-    let mut words = built.proven.clone();
-    let ended = words.split_off(1);
-    deliver(&chain, 1, words).unwrap();
-    takes_ack(&chain, 1, &built);
+    deliver(&chain, 1, built.proven.clone()).unwrap();
     assert_eq!(ends(&chain), []);
-    deliver(&chain, 1, ended).unwrap();
-    assert_eq!(ends(&chain), [over]);
+    takes_ack(&chain, 1, &built);
+    assert_eq!(ends(&chain), [over.with(b"12".to_vec())]);
+}
+
+#[test]
+fn an_answer_stands_until_the_end_of_its_work_however_much_is_sent_meanwhile() {
+    let (chain, sent) = sending();
+    let over = WorkEnd::done("change 12 merged");
+    let built = goes_on_there(&sent, &over);
+    header(&chain, &built).unwrap();
+    deliver(&chain, 1, built.proven[..1].to_vec()).unwrap();
+    takes_ack(&chain, 1, &built);
+    for _ in 0..MAX_PAGE {
+        sends(&chain);
+    }
+    vote(&chain, &Op::Close { link: LINK }).unwrap();
+    let answers: Vec<_> = ends(&chain)
+        .into_iter()
+        .filter_map(|end| end.data)
+        .collect();
+    assert_eq!(answers, [b"12"]);
 }
 
 #[test]

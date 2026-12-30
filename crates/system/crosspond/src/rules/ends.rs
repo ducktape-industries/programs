@@ -10,7 +10,7 @@ use awaits_contract::{
 use borsh::BorshSerialize;
 
 use super::{Sending, commit, link, peer_of, settle_after};
-use crate::state::{CALLED, GOES_ON, UNANSWERED, Unanswered};
+use crate::state::{CALLED, ENDED_FIRST, GOES_ON, STATUSES, UNANSWERED, Unanswered};
 use crate::{AccountNumber, LinkId, NetworkId, Op, Packet, Status, Word};
 
 #[derive(BorshSerialize)]
@@ -159,10 +159,14 @@ pub(super) fn heard(ctx: &ExecCtx, id: LinkId, packet: &Packet) -> Result<(), Er
             Ok(())
         }
         Ok(Word::Ended { seq, outcome }) => {
-            GOES_ON.remove(ctx, &(id, seq));
+            let key = (id, seq);
             let unread = "the other network said how it ended in words this one cannot read";
             let outcome = outcome.read().unwrap_or_else(|| WorkEnd::failed(unread));
-            ends(ctx, &Work::Packet(id, seq), outcome)
+            match STATUSES.get(ctx, &key)? {
+                Some(Status::Pending) => ENDED_FIRST.put(ctx, &key, &outcome),
+                _ => packet_ends(ctx, key, outcome)?,
+            }
+            Ok(())
         }
         Err(_) => Ok(()),
     }
@@ -176,16 +180,21 @@ pub(super) fn over(
 ) -> Result<(), Error> {
     let key = (to, packet.seq);
     let row = link(ctx, to)?;
-    let outcome = match status {
+    let came_to = match status {
         Status::Pending => return Ok(()),
-        Status::Done(Ok(_)) if GOES_ON.has(ctx, &key) => None,
-        Status::Done(Ok(answer)) => {
+        Status::Done(Ok(_)) => {
             let did = format!("the {} program of {} did it", packet.port, row.name);
-            Some(WorkEnd::done(did).with(answer.clone()))
+            WorkEnd::done(did)
         }
-        Status::Done(Err(refusal)) => Some(WorkEnd::failed(refusal.sentence.clone())),
-        Status::Refused { reason } => Some(WorkEnd::failed(reason.clone())),
-        Status::Closed => Some(closed_first(&row.name)),
+        Status::Done(Err(refusal)) => WorkEnd::failed(refusal.sentence.clone()),
+        Status::Refused { reason } => WorkEnd::failed(reason.clone()),
+        Status::Closed => closed_first(&row.name),
+    };
+    let answered = matches!(status, Status::Done(Ok(_)));
+    let outcome = match ENDED_FIRST.get(ctx, &key)? {
+        Some(ended) => Some(ended),
+        None if answered && GOES_ON.has(ctx, &key) => None,
+        None => Some(came_to),
     };
     if let Some(waiting) = UNANSWERED.get(ctx, &key)? {
         UNANSWERED.remove(ctx, &key);
@@ -195,11 +204,21 @@ pub(super) fn over(
             settle_after(ctx, &ran, peer, waiting.packet, Ok(waiting.answer))?;
         }
     }
-    let Some(outcome) = outcome else {
-        return Ok(());
-    };
+    match outcome {
+        Some(outcome) => packet_ends(ctx, key, outcome),
+        None => Ok(()),
+    }
+}
+
+/// A sent packet's work is over: whoever sent it hears how, with the answer its op gave there.
+fn packet_ends(ctx: &ExecCtx, key: (LinkId, u64), outcome: WorkEnd) -> Result<(), Error> {
     GOES_ON.remove(ctx, &key);
-    ends(ctx, &Work::Packet(to, packet.seq), outcome)
+    ENDED_FIRST.remove(ctx, &key);
+    let outcome = match STATUSES.get(ctx, &key)? {
+        Some(Status::Done(Ok(answer))) => outcome.with(answer),
+        _ => outcome,
+    };
+    ends(ctx, &Work::Packet(key.0, key.1), outcome)
 }
 
 fn closed_first(name: &str) -> WorkEnd {
@@ -209,8 +228,7 @@ fn closed_first(name: &str) -> WorkEnd {
 pub(super) fn closed(ctx: &ExecCtx, id: LinkId, name: &str, page: u64) -> Result<usize, Error> {
     let going = GOES_ON.scan(ctx, GOES_ON.prefix_of(&id).limit(page))?;
     for key in &going {
-        GOES_ON.remove(ctx, key);
-        ends(ctx, &Work::Packet(key.0, key.1), closed_first(name))?;
+        packet_ends(ctx, *key, closed_first(name))?;
     }
     Ok(going.len())
 }

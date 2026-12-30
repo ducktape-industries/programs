@@ -14,6 +14,8 @@ pub const FILE_LIMIT: Item<u64> = Item::new("file-limit");
 pub const REVIEW_REQUIRED: Set<String> = Set::new("review-required/");
 /// Each repository's required statuses: a context and the reporter whose status it must be.
 pub const STATUS_REQUIRED: Map<(String, String), Principal> = Map::new("status-required/");
+/// The link each repository that is a copy of one elsewhere names it by (`Op::LivesAt`).
+pub const LIVES_AT: Map<String, String> = Map::new("lives-at/");
 pub const WRITES: Item<u64> = Item::new("writes");
 /// One record per repository, by name.
 pub const REPOS: Map<String, Repo> = Map::new("p/");

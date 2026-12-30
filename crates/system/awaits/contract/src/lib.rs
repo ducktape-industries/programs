@@ -119,6 +119,7 @@ pub struct WorkEnd {
     pub went: WorkWent,
     pub said: String,
     pub link: Option<String>,
+    /// What the op the work ran for its caller answered, as that op's own program wrote it.
     pub data: Option<Vec<u8>>,
 }
 

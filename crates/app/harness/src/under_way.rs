@@ -22,6 +22,14 @@ pub struct Sent {
     op: Vec<u8>,
 }
 
+/// The op of another program that work under way runs for its caller, such as one sent to another
+/// network: what the work ends with is that op's answer.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Runs {
+    program: ProgramId,
+    op: Vec<u8>,
+}
+
 /// Where a call's answer stands once the run that sent it may be gone.
 pub(crate) enum Standing {
     /// awaits brings it as an op of harness's own.
@@ -34,6 +42,7 @@ pub(crate) enum Standing {
 
 pub(crate) const SENT: Map<(u64, String, u64), Sent> = Map::new("sent/");
 pub(crate) const UNDER_WAY: Map<Ticket, UnderWay> = Map::new("under-way/");
+pub(crate) const RUNS: Map<Ticket, Runs> = Map::new("under-way-runs/");
 pub(crate) const UNDER_WAY_IN: Set<(u64, Ticket)> = Set::new("under-way-in/");
 pub(crate) const UNDER_WAY_OF: Counted<AccountNumber, Ticket> =
     Counted::new("under-way-of/", "under-way-of-count/");
@@ -44,7 +53,12 @@ pub(crate) fn sending(
     waiter: &Waiter,
     call: &AwaitedCall,
     op: Vec<u8>,
+    runs: Option<(ProgramId, Vec<u8>)>,
 ) -> Result<(), Error> {
+    if let Some((program, op)) = runs {
+        let op = crate::calls::said_by(&op);
+        RUNS.put(ctx, &call.ticket, &Runs { program, op });
+    }
     if let Some(key) = sent_by(waiter) {
         let sent = Sent {
             ticket: call.ticket,
@@ -75,13 +89,31 @@ pub(crate) fn unsent(ctx: &ExecCtx, waiter: &Waiter) {
     }
 }
 
+/// Nothing holds the call's answer any more, so no end of it comes either.
+pub(crate) fn lost(ctx: &ExecCtx, waiter: &Waiter) -> Result<(), Error> {
+    if let Some(key) = sent_by(waiter)
+        && let Some(sent) = SENT.get(ctx, &key)?
+    {
+        SENT.remove(ctx, &key);
+        RUNS.remove(ctx, &sent.ticket);
+    }
+    Ok(())
+}
+
+/// The call is answered: what goes on after that is kept until its end comes.
 pub(crate) fn answered(
     ctx: &ExecCtx,
     agent: AccountNumber,
     waiter: &Waiter,
     call: &AwaitedCall,
+    taken: bool,
 ) -> Result<Option<UnderWay>, Error> {
-    let Some(later) = ctx.ends_later(call.ticket)? else {
+    let later = match taken {
+        true => ctx.ends_later(call.ticket)?,
+        false => None,
+    };
+    let Some(later) = later else {
+        RUNS.remove(ctx, &call.ticket);
         return Ok(None);
     };
     let (made_in, tool) = match waiter {
@@ -128,6 +160,7 @@ fn keep(ctx: &ExecCtx, row: &UnderWay) -> Result<(), Error> {
 }
 
 fn taken(ctx: &ExecCtx, ticket: Ticket) -> Result<Option<UnderWay>, Error> {
+    RUNS.remove(ctx, &ticket);
     let row = UNDER_WAY.get(ctx, &ticket)?;
     if let Some(row) = &row {
         UNDER_WAY.remove(ctx, &ticket);
@@ -216,8 +249,16 @@ async fn ended(
     call: AwaitedCall,
     outcome: WorkEnd,
 ) -> Result<(), Error> {
+    let said = match (&outcome.data, RUNS.get(ctx, &call.ticket)?) {
+        (Some(output), Some(Runs { program, op })) => {
+            let answer = crate::tools::interface::answered(ctx, &program, &op, output);
+            format!("{}\n{answer}", outcome.said)
+        }
+        _ => outcome.said,
+    };
     let outcome = WorkEnd {
-        link: linked(ctx, outcome.link.clone()),
+        said,
+        link: linked(ctx, outcome.link),
         ..outcome
     };
     let made_in = match &waiter {
@@ -269,10 +310,7 @@ async fn answer_came(
     let said = answer.map(|output| {
         crate::tools::interface::answered(ctx, &call.program, &op, &output).to_string()
     });
-    let started = match &said {
-        Ok(_) => answered(ctx, agent, &waiter, &call)?,
-        Err(_) => None,
-    };
+    let started = answered(ctx, agent, &waiter, &call, said.is_ok())?;
     let said = said.map_err(|refused| refusal(&::program::kernel::error_from(refused)));
     match waiter {
         Waiter::Run { entry } => crate::bookings::answered_late(ctx, entry, said).await,

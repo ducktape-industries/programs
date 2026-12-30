@@ -166,3 +166,71 @@ fn a_repository_that_is_not_there_has_no_branch_to_start_from() {
         error.message
     );
 }
+
+#[test]
+fn a_change_opens_and_moves_only_to_a_commit_this_forge_holds() {
+    let (sandbox, theirs) = seeded();
+    let elsewhere = "9f2c1e7ab04d5c36e8f1027a6b3d9c4e5f60718a".repeat(2)[..theirs.len()].to_owned();
+    let is_told = |error: program::Error| {
+        assert_eq!(error.code, program::code::NOT_FOUND);
+        for says in [
+            elsewhere.as_str(),
+            "commit or push it to a repository here first",
+        ] {
+            assert!(error.message.contains(says), "{}", error.message);
+        }
+    };
+    is_told(refused(&sandbox, WRITER, &suggest(&elsewhere)));
+
+    let files = vec![written("README.md", "the team\n")];
+    let mine = commit_of(&act(&sandbox, WRITER, &commit_to(MINE, Some(&theirs), files)).unwrap());
+    act(&sandbox, WRITER, &suggest(&mine)).unwrap();
+    let repoint = Op::ChangeRepoint {
+        repo: THEIRS.into(),
+        n: 1,
+        from: forge::Revision::Oid(elsewhere.clone()),
+    };
+    is_told(refused(&sandbox, WRITER, &repoint));
+}
+
+#[test]
+fn a_copy_takes_no_change_and_says_where_it_lives() {
+    const LIVES: &str = "duck://example-0a1b2c3d/@ducktape-industries/forge/garden";
+    let (sandbox, theirs) = seeded();
+    let lives_at = |at: Option<&str>| Op::LivesAt {
+        repo: THEIRS.into(),
+        at: at.map(str::to_owned),
+    };
+    refused(&sandbox, WRITER, &lives_at(Some(LIVES)));
+    let no_link = refused(&sandbox, OWNER, &lives_at(Some("harbor")));
+    assert_eq!(no_link.code, program::code::INVALID_INPUT);
+    for height in [5, 9] {
+        signed_op(&sandbox, OWNER, height, &lives_at(Some(LIVES))).unwrap();
+    }
+    let asked = Query::Repo {
+        repo: THEIRS.into(),
+    };
+    let Reply::Repo { repo, .. } = abi::decode(&ask(&sandbox, &asked).unwrap()).unwrap() else {
+        panic!("Repo answers the repository");
+    };
+    assert_eq!(repo.repo.last_activity, 5);
+
+    let edit = |text: &str| vec![written("README.md", text)];
+    let made = commit_to(MINE, Some(&theirs), edit("the team\n"));
+    let mine = commit_of(&act(&sandbox, WRITER, &made).unwrap());
+    let pushed = refused(
+        &sandbox,
+        WRITER,
+        &commit_to(THEIRS, None, edit("our team\n")),
+    );
+    let opened = refused(&sandbox, WRITER, &suggest(&mine));
+    assert_eq!(opened.code, program::code::WRONG_STATE);
+    for error in [pushed, opened] {
+        for says in [LIVES, "## Send a fix to a linked network's repository"] {
+            assert!(error.message.contains(says), "{}", error.message);
+        }
+    }
+
+    act(&sandbox, OWNER, &lives_at(None)).unwrap();
+    act(&sandbox, WRITER, &suggest(&mine)).unwrap();
+}

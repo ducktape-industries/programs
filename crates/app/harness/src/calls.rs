@@ -289,6 +289,7 @@ pub(crate) async fn sent_for(
     };
     crate::whole_turns::refuses(ctx, agent, of_a_call, &target, &payload)?;
     let named = let_go::named(ctx, &target, &payload, waiter)?;
+    let runs = crate::tools::inner_op::carried(ctx, &target, &payload);
     let op = said_by(&payload);
     let mut sent = match named {
         Some(named) => {
@@ -301,21 +302,20 @@ pub(crate) async fn sent_for(
         program: target,
         ticket: sent.ticket()?,
     };
-    crate::under_way::sending(ctx, agent, waiter, &call, op)?;
+    crate::under_way::sending(ctx, agent, waiter, &call, op, runs)?;
     let answer = sent.await;
     let_go::asks_no_more(ctx, waiter);
     crate::under_way::unsent(ctx, waiter);
-    let output = answer?;
-    let started = crate::under_way::answered(ctx, agent, waiter, &call)?;
+    let started = crate::under_way::answered(ctx, agent, waiter, &call, answer.is_ok())?;
     Ok(Answered {
-        output,
+        output: answer?,
         started: started.into_iter().collect(),
     })
 }
 
 /// What tells one op of a program from its others, for whoever reads its answer later: the op's tag,
 /// after the trait's name where it is asked by one.
-fn said_by(payload: &[u8]) -> Vec<u8> {
+pub(crate) fn said_by(payload: &[u8]) -> Vec<u8> {
     match Called::read(payload) {
         Some(called) => {
             let tag = called.asked.first().copied().unwrap_or_default();

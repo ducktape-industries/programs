@@ -30,11 +30,11 @@ use crate::hosts;
 use crate::light::{self, Checked};
 use crate::queries::home;
 use crate::state::{
-    AWAITED, BEGINNING, CARDS, DOOR, GENESIS, HALOS, HOLDER, HOME, JOINED, LATER, LETTERS, LINKED,
-    LINKS, LOWS, LinkRow, NAMED, NEXT_LINK, OFFERED, OPEN_NOTED, OPEN_TO, OPENED, OUTBOX, PAIRED,
-    PEOPLE, PERIODS, PORTS, PRUNED, Parked, READS, RECEIPTS, RELAYS, REPLIES, SENT, SETTLED,
-    SETTLED_AT, SINCE, STATUSES, STOOD, Step, TAKEN, TO, TOLD, Trusted, UNTOLD, WRITTEN_AT,
-    written_now,
+    AWAITED, BEGINNING, CARDS, DOOR, GENESIS, GOES_ON, HALOS, HOLDER, HOME, JOINED, LATER, LETTERS,
+    LINKED, LINKS, LOWS, LinkRow, NAMED, NEXT_LINK, OFFERED, OPEN_NOTED, OPEN_TO, OPENED, OUTBOX,
+    PAIRED, PEOPLE, PERIODS, PORTS, PRUNED, Parked, READS, RECEIPTS, RELAYS, REPLIES, SENT,
+    SETTLED, SETTLED_AT, SINCE, STATUSES, STOOD, Step, TAKEN, TO, TOLD, Trusted, UNTOLD,
+    WRITTEN_AT, written_now,
 };
 use crate::{
     AccountNumber, Anchor, BORSH_LENGTH, Beginning, CertificateKind, Changed, Crossing, Delivery,
@@ -792,13 +792,14 @@ fn changed(ctx: &ExecCtx, to: LinkId, seq: u64, status: Status) {
 
 fn over(ctx: &ExecCtx, to: LinkId, packet: &Packet, status: Status) -> Result<(), Error> {
     let seq = packet.seq;
+    changed(ctx, to, seq, status.clone());
     ends::over(ctx, to, packet, &status)?;
-    changed(ctx, to, seq, status);
     let sender = (to, packet.from);
     SENT.insert(ctx, &(to, packet.from, seq));
     let ended = SENT.scan(ctx, SENT.prefix_of(&sender))?;
     let past_the_page = ended.len().saturating_sub(MAX_PAGE as usize);
-    for key in ended.into_iter().take(past_the_page) {
+    let past_the_page = ended.into_iter().take(past_the_page);
+    for key in past_the_page.filter(|key| !GOES_ON.has(ctx, &(to, key.2))) {
         SENT.remove(ctx, &key);
         STATUSES.remove(ctx, &(to, key.2));
     }

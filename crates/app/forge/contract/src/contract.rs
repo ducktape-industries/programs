@@ -275,6 +275,8 @@ pub enum Op {
     ChangeRetarget { repo: String, n: u64, into: Vec<u8> },
     #[tool_op(ends = at_once, description = "forge books this itself, and nobody has to send it: announce change n as approved, or as approved no more, where that moved since it was last announced. Nothing where it did not, or once the change is over. Any account may.", example = crate::examples::tell_approval)]
     TellApproval { repo: String, n: u64 },
+    #[tool_op(ends = at_once, description = "Say that a repository here is a copy of one that lives elsewhere, at being its link (duck://… or https://…); null says that it lives here. What only copies it can't take a change, so from then on ChangeOpen there is refused and names that link. forge-sync says it of each mirror by itself, as it syncs. Whoever may change the repository's settings.", example = crate::examples::lives_at)]
+    LivesAt { repo: String, at: Option<String> },
 }
 
 /// A text, and the whole text it was written from.
@@ -321,6 +323,7 @@ impl Op {
             | Op::SetMergeDepth { repo, .. }
             | Op::Configure { repo, .. }
             | Op::SettingsEdit { repo, .. }
+            | Op::LivesAt { repo, .. }
             | Op::Push { repo, .. }
             | Op::Receive { repo, .. }
             | Op::Merge { repo, .. }
@@ -803,6 +806,9 @@ pub enum Query {
     #[ask(Reply::LinksInside(::store::found::Inside))]
     #[tool_query(description = "The files whose text holds each of several texts, in every repository as its default branch has it now, for whoever looks for something without saying which program keeps it: each file with a line that has every word of the text, as the link that opens it at that line, the line from the word found on, and its repository and path. It reads about 1 MiB in all, the repositories written to last first, each whole or not at all, and names those it did not read in unread: forge_grep, an agent's tool, reads one of any size a page at a time.", example = crate::examples::links_inside)]
     LinksInside(::store::found::LinksInside),
+    #[ask(Reply::LivesAt(Option<String>))]
+    #[tool_query(description = "The link of the repository that this one copies, such as a mirror's on the linked network; null where it lives here. No change is opened in a copy.", example = crate::examples::lives_at_asked)]
+    LivesAt { repo: String },
 }
 
 impl Query {
@@ -848,6 +854,7 @@ impl Query {
             Query::LinkThings(ask) => Some(&ask.page),
             Query::LinksFound(ask) => Some(&ask.page),
             Query::LinksInside(_)
+            | Query::LivesAt { .. }
             | Query::RefsAfter { .. }
             | Query::Link { .. }
             | Query::Advertise { .. }
@@ -918,6 +925,7 @@ impl Query {
             Query::LinkThings(ask) => Some(&mut ask.page),
             Query::LinksFound(ask) => Some(&mut ask.page),
             Query::LinksInside(_)
+            | Query::LivesAt { .. }
             | Query::RefsAfter { .. }
             | Query::Link { .. }
             | Query::Advertise { .. }
@@ -1208,6 +1216,7 @@ pub enum Reply {
     LinkThings(::store::things::Things),
     LinksFound(::store::found::Found),
     LinksInside(::store::found::Inside),
+    LivesAt(Option<String>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

@@ -22,10 +22,12 @@
 //! theirs again, the requests each link still owes an end, the links closed here with those whose
 //! other end has not said it closed too, the programs to tell when a link closes, the height each
 //! row a link waits for was written at, the work a caller waits for the end of, the packets sent whose
-//! op goes on after its answer, the answers held until a sender's network knows that, and the halos the holder named, of which this network's own
-//! halos are those that run crosspond.
+//! op goes on after its answer, the ends that came before their answer, the answers held until a
+//! sender's network knows that, and the halos the holder named, of which this network's own halos are
+//! those that run crosspond.
 use abi::open::Open;
 use abi::{BlobId, Refusal};
+use awaits_contract::WorkEnd;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Indexed, Item, Map, Set};
 
@@ -147,6 +149,7 @@ pub(crate) const REPLIES: Map<(String, u64), Parked> = Map::new("replies/");
 pub(crate) const LATER: Set<u64> = Set::new("later/");
 pub(crate) const CALLED: Set<Vec<u8>> = Set::new("called/");
 pub(crate) const GOES_ON: Set<(LinkId, u64)> = Set::new("goes-on/");
+pub(crate) const ENDED_FIRST: Map<(LinkId, u64), WorkEnd> = Map::new("ended-first/");
 pub(crate) const UNANSWERED: Map<(LinkId, u64), Unanswered> = Map::new("unanswered/");
 pub(crate) const TOLD: Map<(LinkId, u64), Vec<u8>> = Map::new("tells/");
 pub(crate) const OPENED: Map<LinkId, Opened> = Map::new("opened/");

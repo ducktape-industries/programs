@@ -181,6 +181,7 @@ pub(crate) fn changes_settings(op: &Op) -> bool {
             | Op::SettingsEdit { .. }
             | Op::Protect { .. }
             | Op::Archive { .. }
+            | Op::LivesAt { .. }
     )
 }
 
@@ -202,7 +203,8 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::Rebase { repo, .. }
         | Op::Archive { repo, .. }
         | Op::MergeAsk { repo, .. }
-        | Op::Dispatch { repo, .. } => Some(repo),
+        | Op::Dispatch { repo, .. }
+        | Op::LivesAt { repo, .. } => Some(repo),
         Op::Retarget { repo, .. } | Op::Prune { repo, .. } => {
             let continuing = identity_contract::by_itself(ctx).is_ok_and(|itself| itself);
             (!continuing).then_some(repo.as_str())
@@ -245,7 +247,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Configure { repo, .. }
         | Op::SettingsEdit { repo, .. }
         | Op::Protect { repo, .. }
-        | Op::Archive { repo, .. } => {
+        | Op::Archive { repo, .. }
+        | Op::LivesAt { repo, .. } => {
             vec![Need::write(settings_key(repo))]
         }
         Op::Push { repo, .. }

@@ -738,6 +738,13 @@ fn a_mirror_takes_its_hash_and_head_from_the_other_repository_and_starts_its_fir
         allow_delete: true,
     };
     assert_eq!(*settings, follows);
+    let network = ducklink::ChainId::of("sealpond", &[9; 32]).unwrap();
+    let original = ducklink::mint(&network.authority(), FORGE, &[REPO]);
+    let (_, forge_contract::Op::LivesAt { repo, at }) = &sent.forge[1] else {
+        panic!("{:?}", sent.forge);
+    };
+    assert_eq!((repo.as_str(), at), (LOCAL, &original));
+    assert!(original.is_some());
     assert!(matches!(
         said(&sent.crosspond[0].1),
         forge_sync_protocol::Op::Refs { after: None, .. }

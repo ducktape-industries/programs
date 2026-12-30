@@ -126,6 +126,7 @@ fn op_variants_only_append() {
             "DropWatch",
             "ChangeRetarget",
             "TellApproval",
+            "LivesAt",
         ]
     );
 }
