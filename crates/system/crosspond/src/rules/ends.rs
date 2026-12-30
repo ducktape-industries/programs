@@ -160,8 +160,16 @@ pub(super) fn heard(ctx: &ExecCtx, id: LinkId, packet: &Packet) -> Result<(), Er
         }
         Ok(Word::Ended { seq, outcome }) => {
             let key = (id, seq);
-            let unread = "the other network said how it ended in words this one cannot read";
-            let outcome = outcome.read().unwrap_or_else(|| WorkEnd::failed(unread));
+            let name = link(ctx, id)?.name;
+            let outcome = match outcome.read() {
+                Some(over) => WorkEnd {
+                    said: in_its_words(&name, "says", &over.said),
+                    ..over
+                },
+                None => WorkEnd::failed(format!(
+                    "{name} said how it ended in words this network cannot read"
+                )),
+            };
             match STATUSES.get(ctx, &key)? {
                 Some(Status::Pending) => ENDED_FIRST.put(ctx, &key, &outcome),
                 _ => packet_ends(ctx, key, outcome)?,
@@ -186,7 +194,7 @@ pub(super) fn over(
             let did = format!("the {} program of {} did it", packet.port, row.name);
             WorkEnd::done(did)
         }
-        Status::Done(Err(refusal)) => WorkEnd::failed(refusal.sentence.clone()),
+        Status::Done(Err(refusal)) => WorkEnd::failed(refused_there(&row.name, refusal)),
         Status::Refused { reason } => WorkEnd::failed(reason.clone()),
         Status::Closed => closed_first(&row.name),
     };
@@ -208,6 +216,16 @@ pub(super) fn over(
         Some(outcome) => packet_ends(ctx, key, outcome),
         None => Ok(()),
     }
+}
+
+/// The same number is another account on this network, and whoever reads these words would turn to that one.
+fn in_its_words(name: &str, does: &str, words: &str) -> String {
+    format!("{name} {does} (an account's number here is {name}'s, not this network's): {words}")
+}
+
+/// By the program there or by the crosspond before it: the ack does not say which.
+pub(crate) fn refused_there(name: &str, refusal: &Refusal) -> String {
+    in_its_words(name, "refused it", &refusal.sentence)
 }
 
 /// A sent packet's work is over: whoever sent it hears how, with the answer its op gave there.

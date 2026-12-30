@@ -7,6 +7,7 @@ use crosspond_trait::{CLOSED_KIND, Known, LINKED_KIND, announced_at};
 use scheduler_contract::run_apart;
 use subscriptions_trait::{Announced, Went, announcement};
 
+use crate::rules::ends::refused_there;
 use crate::{AWAY_KIND, LinkId, MAX_PAGE, NetworkId, Status};
 
 pub(crate) fn linked(ctx: &ExecCtx, link: LinkId, network: NetworkId) {
@@ -47,13 +48,13 @@ fn sent(ctx: &ExecCtx, link: LinkId, seq: u64) -> Option<String> {
     ducklink::path(&ctx.env().program, &["sent", &over, &number])
 }
 
-pub(crate) fn moved(ctx: &ExecCtx, link: LinkId, seq: u64, status: &Status) {
+pub(crate) fn moved(ctx: &ExecCtx, link: LinkId, name: &str, seq: u64, status: &Status) {
     let (went, how) = match status {
         Status::Pending => (Went::Asked, "was sent".to_owned()),
         Status::Done(Ok(_)) => (Went::Ended, "was answered".to_owned()),
         Status::Done(Err(refusal)) => (
             Went::Ended,
-            format!("was refused by its program there: {}", refusal.sentence),
+            format!("was answered: {}", refused_there(name, refusal)),
         ),
         Status::Refused { reason } => (Went::Errored, format!("never ran there: {reason}")),
         Status::Closed => (

@@ -131,10 +131,20 @@ fn a_send_ends_with_what_its_op_came_to_there() {
 #[test]
 fn a_send_refused_there_ends_as_failed() {
     let (chain, sent) = sending();
-    let refusal = abi::Refusal::new(code::UNAUTHORIZED, "the room is archived");
+    let refusal = abi::Refusal::new(code::UNAUTHORIZED, "the room is account 38's");
     let built = there(vec![acking(vec![settled_of(&sent, Err(refusal))])]).remove(0);
     takes_ack(&chain, 1, &built);
-    assert_eq!(ends(&chain), [WorkEnd::failed("the room is archived")]);
+    let whose = "(an account's number here is there's, not this network's)";
+    let said = format!("there refused it {whose}: the room is account 38's");
+    assert_eq!(ends(&chain), [WorkEnd::failed(said)]);
+}
+
+fn as_told_here(over: &WorkEnd) -> WorkEnd {
+    let whose = "(an account's number here is there's, not this network's)";
+    WorkEnd {
+        said: format!("there says {whose}: {}", over.said),
+        ..over.clone()
+    }
 }
 
 fn goes_on_there(sent: &Packet, over: &WorkEnd) -> Built {
@@ -164,7 +174,7 @@ fn an_op_that_goes_on_there_ends_with_the_end_its_network_says_later_and_its_ans
         takes_ack(&chain, 1, &built);
         assert_eq!(ends(&chain), []);
         deliver(&chain, 1, ended).unwrap();
-        assert_eq!(ends(&chain), [over.with(b"12".to_vec())]);
+        assert_eq!(ends(&chain), [as_told_here(&over).with(b"12".to_vec())]);
     }
 }
 
@@ -177,7 +187,7 @@ fn an_end_that_comes_before_the_answer_waits_for_it() {
     deliver(&chain, 1, built.proven.clone()).unwrap();
     assert_eq!(ends(&chain), []);
     takes_ack(&chain, 1, &built);
-    assert_eq!(ends(&chain), [over.with(b"12".to_vec())]);
+    assert_eq!(ends(&chain), [as_told_here(&over).with(b"12".to_vec())]);
 }
 
 #[test]

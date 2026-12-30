@@ -783,16 +783,16 @@ fn advertise(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
-fn changed(ctx: &ExecCtx, to: LinkId, seq: u64, status: Status) {
+fn changed(ctx: &ExecCtx, to: LinkId, name: &str, seq: u64, status: Status) {
     STATUSES.put(ctx, &(to, seq), &status);
-    crate::announced::moved(ctx, to, seq, &status);
+    crate::announced::moved(ctx, to, name, seq, &status);
     let changed = Changed { to, seq, status };
     ctx.event(abi::encode(&changed));
 }
 
 fn over(ctx: &ExecCtx, to: LinkId, packet: &Packet, status: Status) -> Result<(), Error> {
     let seq = packet.seq;
-    changed(ctx, to, seq, status.clone());
+    changed(ctx, to, &link(ctx, to)?.name, seq, status.clone());
     ends::over(ctx, to, packet, &status)?;
     let sender = (to, packet.from);
     SENT.insert(ctx, &(to, packet.from, seq));
@@ -908,7 +908,7 @@ async fn commit(
     if let Some(told) = told {
         TOLD.put(ctx, &(to, seq), &told);
     }
-    changed(ctx, to, seq, Status::Pending);
+    changed(ctx, to, &row.name, seq, Status::Pending);
     row.next_out = seq.checked_add(1).ok_or_else(|| {
         Error::new(
             code::EXHAUSTED,

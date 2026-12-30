@@ -150,7 +150,7 @@ fn a_packet_is_announced_as_it_is_sent_and_again_as_it_is_answered_or_its_link_c
     assert_eq!(of_packets(&chain), sent);
 
     let owed = outbound(&chain, LINK, 0);
-    let refusal = abi::Refusal::new(code::UNAUTHORIZED, "the room is archived");
+    let refusal = abi::Refusal::new(code::UNAUTHORIZED, "the room is account 38's");
     let answered = Epoch {
         acks: vec![
             settled_of(&owed[0], Ok(b"posted".to_vec())),
@@ -163,6 +163,13 @@ fn a_packet_is_announced_as_it_is_sent_and_again_as_it_is_answered_or_its_link_c
     let after = of_packets(&chain).split_off(sent.len());
     let answers = [said(1, "ended", true), said(2, "ended", true)];
     assert_eq!(after, answers, "a refusal is an answer: the link works");
+    let refused = announced(&chain).pop().unwrap().text;
+    let whose = "(an account's number here is there's, not this network's)";
+    let words = format!("there refused it {whose}: the room is account 38's");
+    assert_eq!(
+        refused,
+        format!("packet 2 over link {LINK} was answered: {words}")
+    );
 
     vote(&chain, &Op::Close { link: LINK }).unwrap();
     let last = of_packets(&chain).pop();
