@@ -5,6 +5,7 @@
 use ::program::{Error, ExecCtx, Principal, QueryCtx, unexpected_reply};
 use identity_contract::{AccountNumber, Query, Reply};
 use messaging_trait::Message;
+use messaging_trait::foreign::is_foreign;
 use store::Set;
 
 use crate::agents::answers;
@@ -34,12 +35,16 @@ pub(crate) fn bound(
     Ok(())
 }
 
+/// Whom an agent of a linked network answers is decided there, and nothing is kept of it here.
 pub(crate) fn wrote(
     ctx: &ExecCtx,
     agent: AccountNumber,
     said: &Message,
     tags: &[AccountNumber],
 ) -> Result<(), Error> {
+    if is_foreign(agent) {
+        return Ok(());
+    }
     let is_in_its_own_words = said.notice().is_none();
     if !is_in_its_own_words {
         return Ok(());

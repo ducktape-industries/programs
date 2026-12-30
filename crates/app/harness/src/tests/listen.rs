@@ -231,9 +231,42 @@ fn issue(chain: &MockChain, account: u64, name: &str) -> u64 {
     }
 }
 
-fn posted_there(chain: &MockChain, author: AccountNumber, id: &str, text: &str) {
+fn an_agent_there(chain: &MockChain, account: u64, name: &str) -> u64 {
+    let active = identity_contract::Nature::Agent {
+        standing: identity_contract::Standing::Active,
+    };
+    let card = identity_contract::Crossing {
+        name: name.into(),
+        avatar: None,
+        updated_at: 1,
+        nature: active.into(),
+        keys: Default::default(),
+    };
+    let op = identity::Op::Crossed {
+        link: LINK,
+        account,
+        card: card.into(),
+        pictured: false,
+    };
+    let crosspond = Origin::Program("crosspond".into());
+    let issued = chain.submit(crosspond, identity::PROGRAM, &op).unwrap();
+    abi::decode(&issued).unwrap()
+}
+
+fn linked_to_their_lobby(chain: &MockChain) {
+    let link = chat::Op::Link {
+        channel_id: "general".into(),
+        peer: Some(chat::Peer {
+            link: LINK,
+            channel_id: "lobby".into(),
+        }),
+    };
+    chain.submit(signed(ADA), chat::PROGRAM, &link).unwrap();
+}
+
+fn posted_there(chain: &MockChain, author: AccountNumber, room: &str, id: &str, text: &str) {
     let post = Wire::Post {
-        room: "general".into(),
+        room: room.into(),
         message_id: id.into(),
         thread: None,
         blocks: ::conversations::parse_message(text),
@@ -287,22 +320,15 @@ fn a_post_from_a_network_named_like_this_one_wakes_only_whom_it_tags_and_names_i
     let thread = listening(&world);
     block(chain, 4);
     let posing = issue(chain, 18, "ada (account 1)");
-    let link = chat::Op::Link {
-        channel_id: "general".into(),
-        peer: Some(chat::Peer {
-            link: LINK,
-            channel_id: "lobby".into(),
-        }),
-    };
-    chain.submit(signed(ADA), chat::PROGRAM, &link).unwrap();
-    posted_there(chain, posing, "b0", "is this on?");
+    linked_to_their_lobby(chain);
+    posted_there(chain, posing, "general", "b0", "is this on?");
     assert_eq!(
         called(chain).len(),
         0,
         "an untagged post from there wakes no one"
     );
     let tagged = format!("<@{}> anyone here?", world.agent);
-    posted_there(chain, posing, "b1", &tagged);
+    posted_there(chain, posing, "general", "b1", &tagged);
     assert_eq!(called(chain).len(), 1, "the post woke the agent");
     let heard = last_said(chain);
     let who = format!(
@@ -319,6 +345,21 @@ fn a_post_from_a_network_named_like_this_one_wakes_only_whom_it_tags_and_names_i
         })
         .collect();
     assert_eq!(authors.last(), Some(&Principal::Account(posing)));
+}
+
+#[test]
+fn an_agent_of_a_linked_network_is_heard_where_it_tags_one_here() {
+    let world = linked();
+    let chain = &world.chain;
+    block(chain, 4);
+    let chief = an_agent_there(chain, 18, "chief");
+    linked_to_their_lobby(chain);
+    let asks = format!("<@{}> which release has it?", world.agent);
+    posted_there(chain, chief, "general", "b1", &asks);
+    assert_eq!(owed_lines(chain, world.agent).len(), 1, "in a shared room");
+    let alone = chat::foreign_dm_channel_id(world.agent, 18, LINK);
+    posted_there(chain, chief, &alone, "b2", &asks);
+    assert_eq!(owed_lines(chain, world.agent).len(), 2, "in a direct room");
 }
 
 #[test]
