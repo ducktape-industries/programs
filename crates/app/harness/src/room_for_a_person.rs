@@ -3,17 +3,18 @@
 //! another agent waits behind goes to its end. Whoever writes the reply asks here at each whole call
 //! (`Asker`) and ends it itself, since it alone knows what it has begun: harness hears of a call once
 //! it is whole, so an end of its own would take back words somebody already reads as they are written.
-//! A whole turn (whole_turns.rs) comes in pieces, and harness withdraws it itself between two steps of
-//! its, or as it begins to write its answer: as with any reply, before anybody read a word of what is
-//! let go. Whoever does one asks here once its agent has nothing left to say and calls of its still run.
-use ::program::{Ctx, Error, QueryCtx};
+//! The same holds of a whole turn (whole_turns.rs). Whoever does one asks here where its agent could stop,
+//! between two steps of its or as it begins to write its answer (`interrupts`), has it stop, and ends the
+//! turn with what it used until then. It asks too once its agent has nothing left to say and calls of its
+//! still run.
+use ::program::{Error, QueryCtx};
 use pending_trait::Delivery;
 
 use crate::resume::Failure;
-use crate::state::{HELD, PARTIALS};
-use crate::{Body, Flow, Via};
+use crate::state::HELD;
+use crate::{Body, Via};
 
-const SAID: &str = "a person's message came while you were still writing, so harness ended this turn after its last whole call and asks you with that message now: whatever you had not yet called is not done";
+pub(crate) const SAID: &str = "a person's message came while you were still writing, so harness ended this turn after its last whole call and asks you with that message now: whatever you had not yet called is not done";
 
 pub(crate) fn had_enough(ctx: &QueryCtx, delivery: &Delivery) -> Result<bool, Error> {
     match crate::delivers_to(delivery) {
@@ -25,13 +26,17 @@ pub(crate) fn had_enough(ctx: &QueryCtx, delivery: &Delivery) -> Result<bool, Er
     }
 }
 
-pub(crate) async fn stepped(ctx: &Ctx, thread: u64) -> Result<(), Error> {
-    if a_person_waits(ctx, thread)? && may_end_here(ctx, thread)? {
-        let as_a_turn_asks = crate::turns::delivered(thread);
-        let _the_reply_goes_on_when_refused =
-            crate::resume::withdrawn(ctx, thread, as_a_turn_asks).await;
-    }
-    Ok(())
+/// Whether a whole turn stops here, where nobody has read the answer it is about to write. One that has done
+/// nothing yet stops only where the answer it begins is to answer the message too.
+pub(crate) fn interrupts(
+    ctx: &QueryCtx,
+    delivery: &Delivery,
+    has_worked: bool,
+) -> Result<bool, Error> {
+    let Some(thread) = crate::delivers_to(delivery) else {
+        return Ok(false);
+    };
+    Ok(a_person_waits(ctx, thread)? && (has_worked || crate::light::answers_both(ctx, thread)?))
 }
 
 pub(crate) fn why_it_ended(ctx: &QueryCtx, thread: u64, failure: Failure) -> Result<String, Error> {
@@ -40,14 +45,6 @@ pub(crate) fn why_it_ended(ctx: &QueryCtx, thread: u64, failure: Failure) -> Res
         true => SAID.to_owned(),
         false => failure.text,
     })
-}
-
-fn may_end_here(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> {
-    let Some(partial) = PARTIALS.get(ctx, &thread)? else {
-        return Ok(false);
-    };
-    let still_written = partial.flow == Flow::Open && partial.stop.is_none();
-    Ok(still_written && crate::whole_turns::may_end(ctx, thread)?)
 }
 
 fn a_person_waits(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {

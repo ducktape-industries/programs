@@ -162,15 +162,15 @@ fn is_written_behind(
     Ok(false)
 }
 
-/// Whether an answer has its first words behind a person's message where it goes, so that one text is
+/// Whether an answer that begins now stands behind a person's message where it goes, so that one text is
 /// to answer both.
-pub(crate) fn begins_behind(ctx: &QueryCtx, id: u64, said: &[Said]) -> Result<bool, Error> {
-    let writes = crate::unsettled::written_now(ctx, id)?.is_some();
-    let Some(ask) = ASKED.get(ctx, &id)?.filter(|_| writes) else {
+pub(crate) fn answers_both(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
+    let Some(ask) = ASKED.get(ctx, &id)? else {
         return Ok(false);
     };
     let thread = crate::agents::thread(ctx, id)?;
-    let Some(there) = Destination::of_the_text(ctx, &thread, &ask, said)? else {
+    let said = crate::replies::read(ctx, id)?.map_or_else(Vec::new, |partial| partial.said);
+    let Some(there) = Destination::of_the_text(ctx, &thread, &ask, &said)? else {
         return Ok(false);
     };
     let may_wait = !were_put_again(&ask.still_waiting(ctx)?);
@@ -409,7 +409,7 @@ pub(crate) fn answer(
     let Some(ask) = ASKED.get(ctx, &thread.id)? else {
         return Ok(None);
     };
-    let was_cut = reply.stop == Stop::ToolUse && crate::whole_turns::asks(ctx, thread.id);
+    let was_cut = crate::whole_turns::was_cut(ctx, thread.id, reply);
     let goes_on = reply.stop == Stop::Pause || was_cut;
     let words = last_words(ctx, thread.id, &reply.said).filter(|_| !goes_on);
     let says_nothing = words.is_none() && !was_cut;

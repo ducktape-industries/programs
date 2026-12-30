@@ -47,6 +47,15 @@ pub(crate) struct Answer {
     /// The steps begun whose agent is still writing what they do.
     #[serde(default)]
     unwritten: Vec<Unwritten>,
+    /// It took a step, or was told of a call.
+    #[serde(default)]
+    has_worked: bool,
+    /// The place of its last step or call: words after that may be its answer.
+    #[serde(default)]
+    worked_at: u64,
+    /// Some of those words are on their way to where somebody reads them.
+    #[serde(default)]
+    has_words_out: bool,
     /// What the agent said last of its own context.
     #[serde(default)]
     context: Option<Filled>,
@@ -103,13 +112,35 @@ impl Answer {
         self.grows == Some(Grows::Words)
     }
 
+    pub(crate) fn has_worked(&self) -> bool {
+        self.has_worked
+    }
+
+    pub(crate) fn is_about_to_write(&self) -> bool {
+        self.has_words_among(&self.events)
+    }
+
+    fn has_words_among<'a>(&self, events: impl IntoIterator<Item = &'a Event>) -> bool {
+        events.into_iter().any(|event| match event {
+            Event::Block { index, block } => {
+                matches!(block, Block::Text { .. }) & (*index > self.worked_at)
+            }
+            _ => false,
+        })
+    }
+
+    /// Whether none of its steps is under way and nobody can have read a word of what it writes now.
+    pub(crate) fn is_between_steps(&self) -> bool {
+        self.steps.is_empty() & self.unwritten.is_empty() & !self.has_words_out
+    }
+
     pub(crate) fn thoughts(&mut self, text: &str) {
         self.grow(Grows::Thoughts, text);
     }
 
     pub(crate) fn step(&mut self, id: &str, kind: &str, title: &str) {
         self.steps.push(id.to_owned());
-        self.whole(Block::ServerToolUse {
+        self.passes_its_words(Block::ServerToolUse {
             id: id.to_owned(),
             name: kind.to_owned(),
             input: json!({ "title": self.sign_ins.shown(title, LONGEST_TITLE) }).to_string(),
@@ -138,12 +169,13 @@ impl Answer {
         self.steps.retain(|step| step != id);
         if self.steps.len() < before {
             self.whole(done(id, status));
+            self.has_worked = true;
         }
     }
 
     pub(crate) fn call(&mut self, id: String, name: String, input: &str) {
         let input = self.sign_ins.masked(input);
-        self.whole(Block::ToolUse { id, name, input });
+        self.passes_its_words(Block::ToolUse { id, name, input });
     }
 
     pub(crate) fn fills(&mut self, context: Filled) {
@@ -152,11 +184,13 @@ impl Answer {
 
     /// The agent has what came of a call.
     pub(crate) fn had(&mut self, call: String) {
+        self.has_worked = true;
         self.events.push_back(Event::Had { call });
     }
 
     /// The agent was told that a call goes on, and goes on itself.
     pub(crate) fn goes_on_without(&mut self, call: String) {
+        self.has_worked = true;
         self.events.push_back(Event::UnderWay { call });
     }
 
@@ -198,7 +232,9 @@ impl Answer {
 
     pub(crate) fn unsaid(&mut self, most: usize) -> Vec<Event> {
         let most = most.min(self.events.len());
-        self.events.drain(..most).collect()
+        let unsaid: Vec<Event> = self.events.drain(..most).collect();
+        self.has_words_out |= self.has_words_among(&unsaid);
+        unsaid
     }
 
     /// Goes on after events that never reached the chain: what is said next opens a block of its own.
@@ -254,6 +290,13 @@ impl Answer {
         if self.grows.take().is_some() {
             self.events.push_back(Event::End { index: self.place });
         }
+    }
+
+    /// What it wrote before a step or a call was a note on the work, and no answer.
+    fn passes_its_words(&mut self, block: Block) {
+        self.whole(block);
+        self.worked_at = self.place;
+        self.has_words_out = false;
     }
 
     fn whole(&mut self, block: Block) {

@@ -26,6 +26,8 @@ pub(crate) const UNKNOWN_METHOD: i64 = -32601;
 pub(crate) const SIDE_BY_SIDE: &str = "Other talks of yours may be at work in this same folder right now. Read a file again right before you change it.";
 /// What a product would show as a form reaches nobody here, and an answer in words does.
 pub(crate) const ASKS_IN_WORDS: &str = "Nobody sees a form, a menu or a terminal of yours. To ask a person something, write the question with its options as your answer and end your turn there: their reply comes as the next message.";
+/// The update that holds words of the agent's.
+const WORDS: &str = "agent_message_chunk";
 const LONGEST_TITLE: usize = 300;
 const LONGEST_INPUT: usize = 3000;
 const LONGEST_REFUSAL: usize = 500;
@@ -193,6 +195,12 @@ pub(crate) struct Talk {
     /// The agent answered a prompt of this turn.
     #[serde(default)]
     pub(crate) is_answered: bool,
+    /// The steps under way that are calls of this network's tools.
+    #[serde(default)]
+    calls: BTreeSet<String>,
+    /// What the agent said since it was asked to stop. None: it was not.
+    #[serde(default)]
+    since_the_stop: Option<Vec<Value>>,
 }
 
 /// What every agent is told of its client before anything else.
@@ -343,6 +351,8 @@ impl Talk {
             rests: false,
             tells: Tells::default(),
             is_answered: false,
+            calls: BTreeSet::new(),
+            since_the_stop: None,
         }
     }
 
@@ -352,6 +362,27 @@ impl Talk {
 
     pub(crate) fn has_begun(&self) -> bool {
         self.phase == Phase::Prompt
+    }
+
+    /// Whether the agent may be asked to stop. It is at work and between two steps, nobody can have read a
+    /// word of the answer it writes, and it did something already or is about to begin that answer.
+    pub(crate) fn may_stop(&self) -> bool {
+        let is_at_work = self.has_begun() & !self.rests & !self.is_stopping();
+        let is_between_steps = self.calls.is_empty() & self.answer.is_between_steps();
+        let is_past_its_beginning = self.answer.has_worked() | self.answer.is_about_to_write();
+        is_at_work & is_between_steps & self.waiting.is_empty() & is_past_its_beginning
+    }
+
+    pub(crate) fn is_stopping(&self) -> bool {
+        self.since_the_stop.is_some()
+    }
+
+    /// Asks the agent to stop. It answers its prompts all the same, with what they used until then.
+    pub(crate) fn stops(&mut self) -> Vec<Step> {
+        self.since_the_stop = Some(Vec::new());
+        let params = json!({ "sessionId": self.session });
+        let stop = json!({ "jsonrpc": "2.0", "method": "session/cancel", "params": params });
+        vec![Step::Write(stop)]
     }
 
     /// What a person is to answer before the agent goes on.
@@ -531,7 +562,7 @@ impl Talk {
     pub(crate) fn may_hear(&self, call: &str) -> bool {
         let is_out = self.under_way.iter().any(|one| one.call == call);
         let hears_meanwhile = self.agent.steers | self.takes_prompts_meanwhile;
-        let is_free = !self.answer.is_writing() & self.waiting.is_empty();
+        let is_free = !self.answer.is_writing() & self.waiting.is_empty() & !self.is_stopping();
         is_out & (self.rests | (hears_meanwhile & is_free))
     }
 
@@ -586,8 +617,11 @@ impl Talk {
         vec![step]
     }
 
-    /// Ends a turn that broke off after it had begun.
+    /// Ends a turn that broke off after it had begun. One that was to stop only stopped, however it did.
     pub(crate) fn breaks_off(&mut self, why: &str) {
+        if self.is_stopping() {
+            return self.has_stopped();
+        }
         self.answer.breaks_off(why);
         self.answer.over(&self.model, Stop::EndTurn, self.used);
     }
@@ -776,6 +810,11 @@ impl Talk {
     fn ended(&mut self, result: &Value) -> Vec<Step> {
         self.uses(result);
         self.is_answered = true;
+        if self.is_stopping() & (result["stopReason"] == "cancelled") {
+            self.has_stopped();
+            return vec![Step::Over(Over::Said)];
+        }
+        self.takes_in_what_came_since(|_| true);
         let stop = match result["stopReason"].as_str() {
             Some("max_tokens") => Stop::MaxTokens,
             Some("refusal") => Stop::Refusal,
@@ -793,6 +832,20 @@ impl Talk {
         }
     }
 
+    /// The agent stopped as it was asked to. Words it said since are about that and no answer. What came of
+    /// its calls it may not have read, so nothing says that it did.
+    fn has_stopped(&mut self) {
+        self.takes_in_what_came_since(|update| update["sessionUpdate"] != WORDS);
+        self.answer.over(&self.model, Stop::ToolUse, self.used);
+    }
+
+    fn takes_in_what_came_since(&mut self, heeds: impl Fn(&Value) -> bool) {
+        let since = self.since_the_stop.take().unwrap_or_default();
+        for update in since.iter().filter(|update| heeds(update)) {
+            self.takes_in(update);
+        }
+    }
+
     /// It ended by itself, so it has read what it took in.
     fn has_heard(&mut self) {
         self.answer.close();
@@ -807,24 +860,34 @@ impl Talk {
         vec![Step::Over(Over::Said)]
     }
 
-    /// What the agent says while it works. Before that it only says again what an opened session holds.
+    /// What the agent says while it works. Before that it only says again what an opened session holds, and
+    /// once it was asked to stop, how it ends says what it was.
     fn updated(&mut self, update: &Value) -> Vec<Step> {
         if !self.has_begun() {
             return Vec::new();
         }
+        if update["sessionUpdate"] == "current_mode_update" {
+            return self.stays_asking_first(update);
+        }
+        match &mut self.since_the_stop {
+            Some(since) => since.push(update.clone()),
+            None => self.takes_in(update),
+        }
+        Vec::new()
+    }
+
+    fn takes_in(&mut self, update: &Value) {
         let words = update["content"]["text"].as_str().unwrap_or_default();
         match update["sessionUpdate"].as_str() {
-            Some("agent_message_chunk") => {
+            Some(WORDS) => {
                 self.answer.words_of(update["messageId"].as_str(), words);
             }
             Some("agent_thought_chunk") => self.answer.thoughts(words),
             Some("tool_call") => self.begins_a_step(update),
             Some("tool_call_update") => self.goes_on_with_a_step(update),
             Some("usage_update") => self.fills(update),
-            Some("current_mode_update") => return self.stays_asking_first(update),
             _ => {}
         }
-        Vec::new()
     }
 
     fn fills(&mut self, update: &Value) {
@@ -838,7 +901,8 @@ impl Talk {
     fn begins_a_step(&mut self, step: &Value) {
         let id = id_of(step);
         if self.ours.contains(id) {
-            return;
+            self.calls.insert(id.to_owned());
+            return self.ends_a_step(step);
         }
         let kind = step["kind"].as_str().unwrap_or("other");
         let title = step["title"].as_str().unwrap_or(kind);
@@ -865,6 +929,7 @@ impl Talk {
     fn ends_a_step(&mut self, step: &Value) {
         let id = id_of(step);
         if let Some(status @ ("completed" | "failed")) = step["status"].as_str() {
+            self.calls.remove(id);
             self.answer.stepped(id, status);
         }
     }
@@ -895,6 +960,9 @@ impl Talk {
     /// Several ways to say yes are a choice, which no yes of a person names: the agent is told no, and asks
     /// in words (`ASKS_IN_WORDS`).
     fn is_asked(&mut self, id: &Value, params: &Value) -> Vec<Step> {
+        if self.is_stopping() {
+            return vec![decided(id, None)];
+        }
         let step = &params["toolCall"];
         let offered = params["options"].as_array();
         let options = |kind: &'static str| {

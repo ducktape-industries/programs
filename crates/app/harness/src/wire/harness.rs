@@ -462,16 +462,10 @@ pub(crate) fn last_pass(data: &str) -> Option<u64> {
     }
 }
 
-/// What a whole turn says its agent was answered for a call.
-pub(crate) enum ToACall {
-    Had(String),
-    UnderWay(String),
-}
-
-pub(crate) fn to_a_call(data: &str) -> Option<ToACall> {
+/// The call whose result a whole turn says that its agent took.
+pub(crate) fn had(data: &str) -> Option<String> {
     match serde_json::from_str::<Event>(data).ok()? {
-        Event::Had { call } => Some(ToACall::Had(call)),
-        Event::UnderWay { call } => Some(ToACall::UnderWay(call)),
+        Event::Had { call } => Some(call),
         _ => None,
     }
 }

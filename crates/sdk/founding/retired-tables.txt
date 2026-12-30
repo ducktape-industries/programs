@@ -110,6 +110,7 @@ harness resume-lines-done that the search was over: cleared by the same walk "wh
 harness network-searches a ready search for each program that keeps things, which harness makes again from what runs (`network-finders`): cleared by the walk "searches by program let go"
 harness read-from/ the block the answer being written could be read from, which unsettled-words/ keeps beside its words: cleared by the walk "blocks answers were read from let go"
 harness running the code that ran and its first block, which code-since says of the block each code lands in: cleared by the walk "code that ran let go"
+harness whole-turns-went-on/ the calls a whole turn went on without, asked by nobody since whoever does the turn says itself where it may stop: cleared by the walk "calls gone on without let go"
 task wt/ the task each hand-over to harness was of, by the message it was sent as: put as that message was sent and removed as its answer came, in the same frame, so no network holds a row between blocks
 task we/ the waits each hand-over told as over, by the same message: put and removed with it in the same frame, so no network holds a row between blocks
 identity outside-link/ the links that opened one place to somebody with no account, by key: the ops that wrote them ran on duckpond alone for a day and no release had them, and duckpond's one link is closed by CloseOutside before the code without it

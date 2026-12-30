@@ -284,6 +284,11 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, tables, after, 64))
     })
     .out_of(crate::retired::OF_THE_CODE_THAT_RAN),
+    Move::new("calls gone on without let go", |ctx, after| {
+        let tables = crate::retired::OF_CALLS_GONE_ON_WITHOUT;
+        Ok(moves::clear(ctx, tables, after, 64))
+    })
+    .out_of(crate::retired::OF_CALLS_GONE_ON_WITHOUT),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

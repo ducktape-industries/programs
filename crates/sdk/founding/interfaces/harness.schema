@@ -20688,10 +20688,6 @@
                 "()"
               ],
               [
-                "whole-turns-went-on/",
-                "()"
-              ],
-              [
                 "whole-turns-asked-on/",
                 "bool"
               ],
@@ -22589,6 +22585,11 @@
             [
               8577442285095243891,
               "asker/query/Enough",
+              "()"
+            ],
+            [
+              562952105862312793,
+              "asker/query/Interrupts",
               "()"
             ]
           ]
@@ -26212,6 +26213,10 @@
               ],
               [
                 "code that ran let go",
+                "()"
+              ],
+              [
+                "calls gone on without let go",
                 "()"
               ]
             ]

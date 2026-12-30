@@ -2102,7 +2102,15 @@ fn turned(
             Some(reply) => record(ctx, &mut thread, upto, config, reply)?,
             None => Vec::new(),
         },
-        Ending::Reply(reply) => record(ctx, &mut thread, upto, config, reply)?,
+        Ending::Reply(reply) => {
+            let was_cut = whole_turns::was_cut(ctx, id, &reply);
+            let calls = record(ctx, &mut thread, upto, config, reply)?;
+            if was_cut {
+                let text = crate::room_for_a_person::SAID.to_owned();
+                append(ctx, &mut thread, Body::Notice { text })?;
+            }
+            calls
+        }
         Ending::Refused(reply) => match what_stands(ctx, id, partial) {
             Some(whole) => {
                 let refusal = crate::refusals::described(ctx, &thread, &reply)?;

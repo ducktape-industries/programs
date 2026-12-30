@@ -125,8 +125,16 @@ pub(crate) async fn asked_here(ctx: &Ctx, ask: &QueryHere) -> Result<Vec<u8>, Er
 
 /// Whether whoever asked for the turn would have it end where it stands. Unread, it goes on.
 pub(crate) async fn is_enough(ctx: &Ctx, id: u64) -> bool {
-    let enough = asked(ctx, &Query::Enough { id }).await;
-    matches!(enough, Ok(Reply::Enough(true)))
+    says_yes(ctx, &Query::Enough { id }).await
+}
+
+/// Whether whoever asked for the turn has something for its agent that can't wait for its end.
+pub(crate) async fn is_interrupted(ctx: &Ctx, id: u64, has_worked: bool) -> bool {
+    says_yes(ctx, &Query::Interrupts { id, has_worked }).await
+}
+
+async fn says_yes(ctx: &Ctx, query: &Query) -> bool {
+    matches!(asked(ctx, query).await, Ok(Reply::Enough(true)))
 }
 
 /// What came of these calls by the block at that height, answered once the network is there.

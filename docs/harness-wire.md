@@ -56,8 +56,8 @@ an ask without the header has every event land as it comes and lets nobody hear 
 - An asker that heard something meanwhile may have had enough of the answer. It is asked where a call of a tool
   landed (the `asker` trait's `Enough`), and the answer then ends there, withdrawn: the rest is read no more. What
   comes after a whole call is held back until that is settled, a block at most, so no word anybody read as it formed
-  is taken back, and what has begun is always finished. A turn that is done whole (below) is asked about in another
-  place.
+  is taken back, and what has begun is always finished. A turn that is done whole (below) is asked about in other
+  places.
 - `hears`: who may hear the words as they form, beside the chain. `everyone`: every account here. `accounts`: those
   it lists. `nobody`, or a word the answerer was not built for: no one.
 
@@ -94,6 +94,11 @@ same, read so:
 - **A turn stays open for such a result.** An agent that has nothing left to say while calls it goes on without still run
   is told each result as it comes, and says more then. Before that the turn ends only where its asker has had enough
   (the `asker` trait's `Enough`), with an `over` as ever: nothing it said is withdrawn.
+- **A turn at work can stop for its asker**, who heard something that can't wait for the end. Whoever does the turn asks
+  about that (the `asker` trait's `Interrupts`) where nothing the agent does is under way and none of the words since its
+  last step or call has landed. On yes it has the agent stop and ends the turn with an `over` whose `stop` is `tool_use`
+  and whose `usage` is what the turn used until then. Words the agent had begun by then may land with that `over`, not
+  before it: they are no answer, and harness tells the agent so with the next turn.
 - **`had` says that the agent took a result**: `{"had": {"call": "<id>"}}`, once for each call, after the result reached
   the agent itself, and never of a result that couldn't be read. Where an agent takes in what it is told while it works
   without saying when it read it, `had` comes as the turn ends by itself, and not at all where it broke off. harness tells

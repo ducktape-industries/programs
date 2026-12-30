@@ -787,6 +787,123 @@ fn an_agent_that_hears_nothing_while_it_works_is_told_once_it_has_nothing_left_t
     rests_and_is_told(&mut talk, &prompt);
 }
 
+fn writes(text: &str) -> String {
+    let content = json!({ "type": "text", "text": text });
+    update(json!({ "sessionUpdate": "agent_message_chunk", "content": content }))
+}
+
+fn step(id: &str) -> String {
+    update(json!({ "sessionUpdate": "tool_call", "toolCallId": id, "title": "beds.md" }))
+}
+
+fn step_is(id: &str, status: &str) -> String {
+    update(json!({ "sessionUpdate": "tool_call_update", "toolCallId": id, "status": status }))
+}
+
+#[test]
+fn an_agent_may_be_stopped_between_two_steps_and_before_anybody_reads_what_it_writes() {
+    let (mut talk, _) = prompted(false);
+    assert!(!talk.may_stop(), "it has only begun");
+    hears(&mut talk, &writes("I look."));
+    assert!(talk.may_stop());
+    talk.answer.unsaid(usize::MAX);
+    assert!(!talk.may_stop(), "somebody may be reading it");
+    hears(&mut talk, &step("s1"));
+    assert!(!talk.may_stop(), "a step is not cut in two");
+    hears(&mut talk, &step_is("s1", "completed"));
+    assert!(talk.may_stop(), "what it wrote was a note on its work");
+    hears(&mut talk, &writes("And the next."));
+    hears(&mut talk, &step("s2"));
+    hears(&mut talk, &step_is("s2", "completed"));
+    talk.answer.unsaid(usize::MAX);
+    assert!(talk.may_stop(), "that was one too, whenever it is read");
+    let text = json!({ "text": "Bed 3 is dry." });
+    let ours = json!({ "of": "ducktape", "tool": "post", "with": text });
+    hears(&mut talk, &update(called("call_7", ours)));
+    assert!(!talk.may_stop(), "it may not have what came of its call");
+    hears(&mut talk, &step_is("call_7", "completed"));
+    assert!(talk.may_stop());
+    hears(&mut talk, &permission("1", command("rm beds.md")));
+    assert!(!talk.may_stop(), "a person is asked");
+}
+
+fn stopped(tokens: u64) -> Value {
+    let usage = json!({ "inputTokens": tokens, "outputTokens": 1 });
+    json!({ "stopReason": "cancelled", "usage": usage })
+}
+
+/// How a turn ended: what lands of it, and the tokens it took in.
+fn ended(talk: &mut Talk) -> (Vec<String>, u64) {
+    let events = talk.answer.unsaid(usize::MAX);
+    let Some(Event::Over(over)) = events.last() else {
+        panic!("it is over: {events:?}");
+    };
+    (told(&events), over.usage.input)
+}
+
+const HAS_FAILED: &str = r#"done: {"status":"failed","tool_use_id":"s1","type":"step_result"}"#;
+
+#[test]
+fn an_agent_that_stopped_as_it_was_asked_says_what_it_used_and_no_word_of_an_answer() {
+    let (mut talk, prompt) = prompted_as(steered(), false);
+    let result = tells(&mut talk);
+    answers(&mut talk, &result, json!({ "outcome": "injected" }));
+    talk.goes_on_without("9-02".into(), "post".into(), "{}");
+    let stop = talk.stops();
+    let asked = json!({
+        "jsonrpc": "2.0", "method": "session/cancel", "params": { "sessionId": SESSION },
+    });
+    assert_eq!(written(&stop), &asked);
+    assert!(!talk.may_stop(), "it is asked once");
+    assert!(!talk.may_hear("9-02"), "it is told no more");
+    hears(&mut talk, &step("s1"));
+    let nobody_chose = hears(&mut talk, &permission("2", command("ls beds")));
+    assert_eq!(chosen(&nobody_chose), json!({ "outcome": "cancelled" }));
+    assert_eq!(talk.question(), None);
+    hears(&mut talk, &step_is("s1", "failed"));
+    hears(&mut talk, &writes("Info: cancelled by the user"));
+    assert_eq!(said(&mut talk), ["under way 9-02"]);
+    let over = answers(&mut talk, &prompt, stopped(300));
+    assert_eq!(over, [Step::Over(Over::Said)]);
+    let step = r#"step other: {"title":"beds.md"}"#;
+    let lands = [step, HAS_FAILED, "over: ToolUse"].map(str::to_owned);
+    assert_eq!(ended(&mut talk), (lands.to_vec(), 300));
+}
+
+#[test]
+fn an_agent_that_was_done_as_it_was_asked_to_stop_has_answered() {
+    let (mut talk, prompt) = prompted_as(steered(), false);
+    let result = tells(&mut talk);
+    answers(&mut talk, &result, json!({ "outcome": "injected" }));
+    talk.stops();
+    hears(&mut talk, &writes("Bed 3 is dry."));
+    let done = json!({ "stopReason": "end_turn" });
+    assert_eq!(answers(&mut talk, &prompt, done), [Step::Over(Over::Said)]);
+    let lands = ["words: Bed 3 is dry.", "had 9-01", "over: EndTurn"];
+    assert_eq!(said(&mut talk), lands);
+}
+
+#[test]
+fn a_stopped_turn_counts_what_each_of_its_prompts_used() {
+    let (mut talk, prompt) = prompted_as(takes_prompts(), false);
+    let result = tells(&mut talk);
+    talk.stops();
+    assert_eq!(answers(&mut talk, &prompt, stopped(300)), []);
+    let over = answers(&mut talk, &result, stopped(20));
+    assert_eq!(over, [Step::Over(Over::Said)]);
+    let lands = vec!["over: ToolUse".to_owned()];
+    assert_eq!(ended(&mut talk), (lands, 320));
+}
+
+#[test]
+fn an_agent_that_breaks_as_it_is_asked_to_stop_only_stopped() {
+    let (mut talk, prompt) = prompted(false);
+    talk.stops();
+    let steps = refuses(&mut talk, &prompt, -32603, "aborted");
+    assert_eq!(steps, [Step::Over(Over::Said)]);
+    assert_eq!(said(&mut talk), ["over: ToolUse"]);
+}
+
 #[test]
 fn a_turn_cut_short_waits_for_no_call_and_its_result_is_told_with_the_next_message() {
     let (mut talk, prompt) = prompted(false);

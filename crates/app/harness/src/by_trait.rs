@@ -56,6 +56,10 @@ impl Asker for Harness {
     fn enough(ctx: &QueryCtx, delivery: Delivery) -> Result<bool, Error> {
         crate::room_for_a_person::had_enough(ctx, &delivery)
     }
+
+    fn interrupts(ctx: &QueryCtx, delivery: Delivery, has_worked: bool) -> Result<bool, Error> {
+        crate::room_for_a_person::interrupts(ctx, &delivery, has_worked)
+    }
 }
 
 impl Agents for Harness {

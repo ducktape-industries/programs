@@ -322,6 +322,13 @@ pub(crate) fn is_enough(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
     Ok(open.is_some_and(|call| asker_trait::enough(ctx, &call.requester, call.delivery)))
 }
 
+pub(crate) fn is_interrupted(ctx: &QueryCtx, id: u64, has_worked: bool) -> Result<bool, Error> {
+    let open = halo_queue::call_of(ctx, id)?;
+    Ok(open.is_some_and(|call| {
+        asker_trait::interrupts(ctx, &call.requester, call.delivery, has_worked)
+    }))
+}
+
 pub(crate) fn under_way(ctx: &ExecCtx, id: u64, call: String) -> Result<(), Error> {
     mine(ctx, id)?;
     let of_the_turn = (id, call);

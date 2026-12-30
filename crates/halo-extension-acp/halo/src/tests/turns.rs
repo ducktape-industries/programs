@@ -78,6 +78,10 @@ struct Desk {
     goes_on_without: bool,
     /// The block from which whoever asked for the turn would have it end.
     enough_at: Option<u64>,
+    /// Whether they heard something for its agent that can't wait, and at each time they were asked, whether
+    /// the agent had done something by then.
+    interrupts: bool,
+    asked_whether: Vec<bool>,
     /// What the command says by itself, each from a block on.
     later: Vec<(u64, Does)>,
     /// What the agent's settings name as the provider.
@@ -140,6 +144,8 @@ impl Desk {
             returns_at: None,
             goes_on_without: false,
             enough_at: None,
+            interrupts: false,
+            asked_whether: Vec::new(),
             later: Vec::new(),
             named: PROGRAM,
             adapters: vec![adapter(GARDENER, CODER)],
@@ -298,6 +304,11 @@ impl Desk {
                     Query::Enough { id } => {
                         assert_eq!(id, TURN);
                         Reply::Enough(self.enough_at.is_some_and(|at| at <= env.height))
+                    }
+                    Query::Interrupts { id, has_worked } => {
+                        assert_eq!(id, TURN);
+                        self.asked_whether.push(has_worked);
+                        Reply::Enough(self.interrupts)
                     }
                     other => panic!("a computer asks acp for no {other:?}"),
                 })
@@ -1079,6 +1090,113 @@ fn a_turn_that_only_waits_for_a_call_ends_once_its_asker_has_had_enough() {
         said[2..],
         ["under way 9-01", "words: I wait.", "over: EndTurn"]
     );
+}
+
+fn has_looked(id: &str) -> Does {
+    let kind = "tool_call_update";
+    update(json!({ "sessionUpdate": kind, "toolCallId": id, "status": "completed" }))
+}
+
+/// An agent that does this once it is told its messages, and this once it is asked to stop, which it then
+/// says it did and how much it used until then.
+fn stops(
+    works: impl Fn() -> Vec<Does> + 'static,
+    as_it_stops: impl Fn() -> Vec<Does> + 'static,
+) -> Desk {
+    let mut prompt = Value::Null;
+    let mut desk = gardener(move |line| match line["method"].as_str() {
+        Some("session/prompt") => {
+            prompt = line.clone();
+            works()
+        }
+        Some("session/cancel") => {
+            assert_eq!(line["params"], json!({ "sessionId": "s-1" }));
+            assert!(line.get("id").is_none(), "nothing answers it");
+            let usage = json!({ "inputTokens": 200, "outputTokens": 40 });
+            let stopped = answer(
+                &prompt,
+                json!({ "stopReason": "cancelled", "usage": usage }),
+            );
+            as_it_stops().into_iter().chain([stopped]).collect()
+        }
+        _ => Vec::new(),
+    });
+    desk.interrupts = true;
+    desk
+}
+
+fn used(desk: &Desk) -> (u64, u64) {
+    let events = desk.events();
+    let last = events.last().expect("the turn is over");
+    let data = model_wire::event_data(&last.data).unwrap();
+    match serde_json::from_str(&data).unwrap() {
+        model_wire::Event::Over(over) => (over.usage.input, over.usage.output),
+        other => panic!("a turn ends on what it used, not {other:?}"),
+    }
+}
+
+#[test]
+fn a_message_that_cannot_wait_stops_the_agent_between_two_steps_and_what_it_used_is_told() {
+    let looked = || vec![looks("s1"), has_looked("s1")];
+    let mut desk = stops(looked, || vec![words("Stopped as you asked.")]);
+    desk.plays(None);
+    assert_eq!(desk.asked_whether, [true]);
+    let has_looked = r#"done: {"status":"completed","tool_use_id":"s1","type":"step_result"}"#;
+    let said = desk.said();
+    assert_eq!(said, ["begins", LOOKS, has_looked, "over: ToolUse"]);
+    assert_eq!(used(&desk), (200, 40));
+    assert_eq!(desk.end().0.status, 200);
+    assert!(!desk.of_the_plan.is_empty(), "its plan is read after it");
+}
+
+#[test]
+fn words_nobody_has_read_land_with_the_end_of_a_turn_that_stops_before_them() {
+    let mut desk = stops(|| vec![words("Bed 3")], Vec::new);
+    desk.plays(None);
+    assert_eq!(desk.asked_whether, [false]);
+    assert_eq!(desk.said(), ["begins", "words: Bed 3", "over: ToolUse"]);
+    assert_eq!(desk.landed.len(), 2, "they were never on the chain before");
+}
+
+#[test]
+fn an_agent_is_asked_to_stop_only_once_it_has_what_came_of_its_call() {
+    let mut desk = stops(|| vec![asks_for_a_post()], Vec::new);
+    desk.returns_at = Some(12);
+    desk.plays(None);
+    assert_eq!(desk.asked_whether, [true]);
+    assert_eq!(
+        desk.said(),
+        ["begins", "call post: {}", "had 9-01", "over: ToolUse"]
+    );
+}
+
+#[test]
+fn a_call_an_agent_makes_as_it_is_asked_to_stop_is_not_made() {
+    let mut prompt = Value::Null;
+    let mut desk = gardener(move |line| match line["method"].as_str() {
+        Some("session/prompt") => {
+            prompt = line.clone();
+            vec![looks("s1"), has_looked("s1")]
+        }
+        Some("session/cancel") => vec![asks_for_a_post()],
+        _ => {
+            let result = &line["answered"]["result"];
+            assert_eq!(result["isError"], true, "{line}");
+            vec![answer(&prompt, json!({ "stopReason": "cancelled" }))]
+        }
+    });
+    desk.interrupts = true;
+    desk.plays(None);
+    let said = desk.said();
+    assert!(!said.contains(&"call post: {}".to_owned()), "{said:?}");
+    assert_eq!(said.last().unwrap(), "over: ToolUse");
+}
+
+#[test]
+fn an_agent_whose_asker_heard_nothing_goes_on_to_its_end() {
+    let mut desk = gardener(|line| vec![looks("s1"), has_looked("s1"), words("Bed 3"), over(line)]);
+    desk.plays(None);
+    assert_eq!(desk.said().last().unwrap(), "over: EndTurn");
 }
 
 #[test]

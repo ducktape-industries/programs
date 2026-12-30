@@ -292,6 +292,43 @@ fn ends_saying(
     ends_at(chain, turn, last, over);
 }
 
+/// What harness says where the agent could stop, which it may once it did something or as it begins to answer.
+fn is_to_stop(chain: &MockChain, turn: &Turn, has_worked: bool) -> bool {
+    let asked = acp::Query::Interrupts {
+        id: turn.id,
+        has_worked,
+    };
+    let reply: acp::Reply = chain.query(acp::PROGRAM, &asked).unwrap();
+    matches!(reply, acp::Reply::Enough(true))
+}
+
+const USED_UNTIL_IT_STOPPED: Usage = Usage {
+    input: 61_000,
+    output: 940,
+    cache_read: 12_000,
+    cache_write: 0,
+};
+
+/// The agent stopped as harness said, and all it still had to say of its answer lands with the end.
+fn stops(chain: &MockChain, turn: &Turn, last: Vec<acp::Event>) {
+    let over = Over {
+        model: acp::ITS_OWN_CHOICE.into(),
+        stop: Stops::ToolUse,
+        usage: USED_UNTIL_IT_STOPPED,
+        context: None,
+    };
+    ends_at(chain, turn, last, over);
+}
+
+/// What the last turn of a conversation counts as used.
+fn used(chain: &MockChain, thread: u64) -> Option<crate::Usage> {
+    let mut newest_first = frames(chain, thread).into_iter().rev();
+    newest_first.find_map(|body| match body {
+        Body::Turn { usage, .. } => Some(usage),
+        _ => None,
+    })
+}
+
 const CUT_OFF: &str = "(This was cut off.)";
 
 /// The turn ends as one whose program was started again in the middle of it.
@@ -766,6 +803,8 @@ fn a_persons_message_ends_a_turn_that_goes_on_without_its_call() {
         "its agent waits for the call"
     );
     goes_on_without(chain, &first, "c1");
+    assert!(is_to_stop(chain, &first, true));
+    stops(chain, &first, Vec::new());
     let second = turn(chain);
     assert_ne!(second.id, first.id);
     assert!(second.told().contains("only the gardeners"));
@@ -1213,6 +1252,7 @@ fn a_persons_message_that_ends_the_turn_leaves_its_words_until_the_next_ones() {
     says(chain, &first, 2, a_step("s1"));
     in_thread(&world, "m2", 1, "leave the roses");
     says(chain, &first, 3, a_step_is_over("s1"));
+    stops(chain, &first, Vec::new());
     let second = turn(chain);
     assert_ne!(second.id, first.id);
     stands(&world, &note);
@@ -1258,23 +1298,33 @@ fn words_a_step_followed_go_once_the_turn_ends_on_no_others() {
 }
 
 #[test]
-fn a_persons_message_ends_the_turn_once_the_step_it_is_on_is_over() {
+fn a_turn_a_persons_message_ends_counts_what_it_used_and_the_message_is_answered_next() {
     let world = brought(&[]);
     let chain = &world.chain;
     mentions(&world, "m1", "tidy the garden");
     let first = turn(chain);
     begins(chain, &first);
     says(chain, &first, 1, a_step("s1"));
-    in_thread(&world, "m2", 1, "leave the roses");
-    assert_eq!(turns_open(chain), [first.id], "a step is not cut in two");
     says(chain, &first, 2, a_step_is_over("s1"));
+    assert!(!is_to_stop(chain, &first, true), "nobody wrote");
+    in_thread(&world, "m2", 1, "leave the roses");
+    assert!(is_to_stop(chain, &first, true));
+    says(chain, &first, 3, a_step("s2"));
+    says(chain, &first, 4, a_step_is_over("s2"));
+    assert_eq!(turns_open(chain), [first.id], "whoever does it ends it");
+    stops(chain, &first, Vec::new());
+    let thread = the_thread(&world);
+    let used = used(chain, thread).expect("the turn stands");
+    assert_eq!(
+        (used.input, used.output, used.cache_read),
+        (61_000, 940, 12_000)
+    );
+    let why = notices(chain, thread);
+    assert!(why[0].starts_with("a person's message came"), "{why:?}");
     let second = turn(chain);
     assert_ne!(second.id, first.id);
     assert!(second.told().contains("leave the roses"));
     assert!(!second.told().contains("tidy the garden"));
-    let ctx = chain.host(acp::PROGRAM).query(chain.env(acp::PROGRAM));
-    let stopping = (NODE.to_vec(), first.id);
-    assert!(acp::STOPPING.has(&ctx, &stopping), "its command is stopped");
 }
 
 const NOT_POSTED: &str = "what you wrote was not posted: ";
@@ -1289,7 +1339,8 @@ fn it_is_told_that_what_it_wrote_in_a_turn_a_message_ended_was_not_posted() {
     says(chain, &first, 1, a_step("s1"));
     says(chain, &first, 2, a_step_is_over("s1"));
     in_thread(&world, "m2", 1, "leave the roses");
-    says(chain, &first, 3, text("The beds are done."));
+    let last = whole(&first, 3, text("The beds are done."));
+    stops(chain, &first, last);
     let second = answers(chain, "The beds are done, and the roses stand.");
     assert_ne!(second.id, first.id);
     assert!(second.told().contains("leave the roses"));
@@ -1329,8 +1380,9 @@ fn whoever_writes_twice_before_a_word_of_the_answer_reads_one_answer() {
     let world = brought(&[]);
     let chain = &world.chain;
     let first = asked_twice(&world);
-    says(chain, &first, 1, text("At noon."));
-    assert_ne!(turns_open(chain), [first.id], "nobody saw it begin");
+    assert!(is_to_stop(chain, &first, false), "one text answers both");
+    let last = whole(&first, 1, text("At noon."));
+    stops(chain, &first, last);
     reads_one_answer(&world, &first);
 }
 
@@ -1361,7 +1413,6 @@ fn an_answer_somebody_already_reads_is_finished_and_posted_whatever_they_write_b
         next_block(chain);
         in_thread(&world, "m2", 1, "leave the roses");
         says(chain, &first, place + 1, text(", and the lawn."));
-        assert_eq!(turns_open(chain), [first.id], "it is finished");
         ends(chain, &first);
         let answer = posted(chain, the_thread(&world));
         let finished = ::conversations::parse_message("The beds are done, and the lawn.");
@@ -1378,40 +1429,28 @@ fn an_answer_somebody_already_reads_is_finished_and_posted_whatever_they_write_b
 }
 
 #[test]
-fn a_persons_message_behind_words_a_step_followed_ends_the_turn_once_that_step_is_over() {
-    let world = brought(&[]);
-    let chain = &world.chain;
-    mentions(&world, "m1", "tidy the garden");
-    let first = turn(chain);
-    begins(chain, &first);
-    says(chain, &first, 1, text("I look at the beds."));
-    next_block(chain);
-    in_thread(&world, "m2", 1, "leave the roses");
-    says(chain, &first, 2, a_step("s1"));
-    assert_eq!(turns_open(chain), [first.id], "a step is not cut in two");
-    says(chain, &first, 3, a_step_is_over("s1"));
-    let second = turn(chain);
-    assert_ne!(second.id, first.id);
-    assert!(second.told().contains("leave the roses"));
-}
-
-#[test]
-fn a_persons_message_waits_until_the_agent_took_what_came_of_its_call() {
-    let world = brought(&[A_LIST]);
-    let chain = &world.chain;
-    mentions(&world, "m1", "who works here?");
-    let first = turn(chain);
-    begins(chain, &first);
-    says(chain, &first, 1, a_call("c1", A_LIST, json!({})));
-    in_thread(&world, "m2", 1, "only the gardeners");
-    runs(chain, "c1");
-    assert!(returned(chain, &first, "c1").is_some());
-    assert_eq!(turns_open(chain), [first.id], "it may not have reached it");
-    has(chain, &first, "c1");
-    let second = turn(chain);
-    assert_ne!(second.id, first.id);
-    assert!(second.told().contains("only the gardeners"));
-    assert!(!second.told().contains(LISTED), "{}", second.told());
+fn what_came_of_a_call_is_told_again_after_a_message_ended_the_turn_only_where_its_agent_never_took_it()
+ {
+    for took_it in [false, true] {
+        let world = brought(&[A_LIST]);
+        let chain = &world.chain;
+        mentions(&world, "m1", "who works here?");
+        let first = turn(chain);
+        begins(chain, &first);
+        says(chain, &first, 1, a_call("c1", A_LIST, json!({})));
+        in_thread(&world, "m2", 1, "only the gardeners");
+        runs(chain, "c1");
+        assert!(returned(chain, &first, "c1").is_some());
+        if took_it {
+            has(chain, &first, "c1");
+        }
+        stops(chain, &first, Vec::new());
+        let second = turn(chain);
+        assert_ne!(second.id, first.id);
+        assert!(second.told().contains("only the gardeners"));
+        let is_told = second.told().contains(LISTED);
+        assert_eq!(is_told, !took_it, "{}", second.told());
+    }
 }
 
 #[test]
@@ -1908,12 +1947,9 @@ fn a_turn_that_ends_its_own_work_goes_on_to_its_end_and_what_it_used_is_kept() {
             ..Usage::default()
         };
         ends_with(chain, &turn, used, None);
-        let mut newest_first = frames(chain, thread).into_iter().rev();
-        let kept = newest_first.find_map(|body| match body {
-            Body::Turn { usage, .. } => Some((usage.input, usage.output)),
-            _ => None,
-        });
-        assert_eq!(kept, Some((used.input, used.output)), "{tool}");
+        let kept = self::used(chain, thread).expect("the turn stands");
+        let kept = (kept.input, kept.output);
+        assert_eq!(kept, (used.input, used.output), "{tool}");
         assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
     }
 }

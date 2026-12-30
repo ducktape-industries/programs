@@ -149,6 +149,9 @@ pub enum Query {
         agent: AccountNumber,
         provider: String,
     } = 7,
+    #[tool_query(description = "Whether an open turn is to stop for a message that can't wait for its end, asked where nobody has read the answer it is about to write and no step or call of it runs. has_worked says that it took a step or was told of a call, so to stop here loses nothing but what would come next. For the computer the turn is on, which then has the agent stop, and ends the turn with what it used until then.", example = crate::examples::interrupts)]
+    #[ask(Reply::Enough(bool))]
+    Interrupts { id: u64, has_worked: bool } = 8,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

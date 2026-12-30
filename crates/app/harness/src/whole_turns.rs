@@ -18,7 +18,6 @@ use crate::threads::Lasting;
 use crate::tools::Answer;
 use crate::tools::turn_end::ByTool;
 use crate::unsettled::Between;
-use crate::wire::harness::{ToACall, to_a_call};
 use crate::{Body, Event, Frame, Op, Place, Said, Stop, ThreadRow, wire};
 
 /// The newest frame a conversation's talk was told, while its agent's turns are whole.
@@ -27,10 +26,6 @@ pub(crate) const TOLD: Map<u64, u64> = Map::new("whole-turns-told/");
 /// The calls of the turn that goes on, by where they stand in it, whose results its agent took. That
 /// one was handed to the turn doesn't say so: only the turn itself does (`model_wire::Event::Had`).
 pub(crate) const HAD: Set<(u64, u64)> = Set::new("whole-turns-had/");
-
-/// The calls of the turn that goes on, by where they stand in it, that its agent goes on without: it was
-/// told that they are under way (`model_wire::Event::UnderWay`).
-pub(crate) const WENT_ON: Set<(u64, u64)> = Set::new("whole-turns-went-on/");
 
 /// The conversations whose last turn broke off and was asked on, and whether that turn had answered by
 /// then: the text the next one ends on is the end of both, and would answer a second time.
@@ -180,6 +175,11 @@ pub(crate) fn goes_on(ctx: &QueryCtx, thread: &ThreadRow, reply: &mut wire::Repl
         false => Stop::EndTurn,
     };
     goes_on
+}
+
+/// Whether a turn stopped before its agent was done, as for a person's message.
+pub(crate) fn was_cut(ctx: &QueryCtx, id: u64, reply: &wire::Reply) -> bool {
+    reply.stop == Stop::ToolUse && asks(ctx, id)
 }
 
 /// Whether the turn that goes on is the rest of one that had answered before it broke off.
@@ -568,23 +568,19 @@ pub(crate) async fn returned(
     Ok(())
 }
 
-/// Notes what the turn says its agent was answered for each call.
+/// Notes the calls whose results the turn says that its agent took.
 pub(crate) fn answered(ctx: &ExecCtx, id: u64, said: &[Said], events: &[Event]) {
     if !asks(ctx, id) {
         return;
     }
-    let answered = events
+    let had = events
         .iter()
         .filter_map(|event| model_wire::event_data(&event.data))
-        .filter_map(|data| to_a_call(&data));
-    for answered in answered {
-        let (call, noted) = match answered {
-            ToACall::Had(call) => (call, &HAD),
-            ToACall::UnderWay(call) => (call, &WENT_ON),
-        };
+        .filter_map(|data| crate::wire::harness::had(&data));
+    for call in had {
         let is_it = |said: &Said| matches!(said, Said::ToolUse { id, .. } if *id == call);
         if let Some(index) = said.iter().position(is_it) {
-            noted.insert(ctx, &(id, index as u64));
+            HAD.insert(ctx, &(id, index as u64));
         }
     }
 }
@@ -599,7 +595,6 @@ pub(crate) fn over(ctx: &ExecCtx, id: u64, index: u64) -> Result<(), Error> {
         return Ok(());
     }
     HAD.remove(ctx, &(id, index));
-    WENT_ON.remove(ctx, &(id, index));
     crate::turns::let_go_of_result(ctx, id, index);
     crate::pictures::no_longer_of_a_call(ctx, id, index)
 }
@@ -624,32 +619,6 @@ pub(crate) fn between_words(said: &Said) -> Between {
             Between::Nothing
         }
     }
-}
-
-/// Whether the turn that goes on may end for a message that waits: no step of its own runs, nobody
-/// can have read a word of the answer it writes, and it took a step, was answered a call or begins an
-/// answer that is to answer that message too.
-pub(crate) fn may_end(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
-    let Some(partial) = crate::replies::read(ctx, id)? else {
-        return Ok(false);
-    };
-    let runs_a_step = !crate::pairing::unanswered_in(&partial.said).is_empty();
-    if runs_a_step || crate::unsettled::are_read(ctx, id)? {
-        return Ok(false);
-    }
-    let is_done = |said: &Said| matches!(said, Said::ServerToolResult(_));
-    let took_a_step = partial.said.iter().any(is_done) || was_answered(ctx, id)?;
-    Ok(took_a_step || crate::light::begins_behind(ctx, id, &partial.said)?)
-}
-
-fn was_answered(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
-    for answered in [&HAD, &WENT_ON] {
-        let first = answered.prefix_of(&id).limit(1);
-        if !answered.scan(ctx, first)?.is_empty() {
-            return Ok(true);
-        }
-    }
-    Ok(false)
 }
 
 /// Why harness sends no such op for an agent whose turns are whole, whatever its settings name and

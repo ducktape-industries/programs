@@ -151,6 +151,13 @@ pub(crate) fn enough() -> Query {
     Query::Enough { id: 9 }
 }
 
+pub(crate) fn interrupts() -> Query {
+    Query::Interrupts {
+        id: 9,
+        has_worked: true,
+    }
+}
+
 pub(crate) fn plans() -> Query {
     Query::Plans {
         agent: 42,

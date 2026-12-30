@@ -59,10 +59,7 @@ pub(crate) async fn batch(ctx: &Ctx, thread: u64, events: Vec<Event>) -> Result<
             result?;
         }
     }
-    match crate::whole_turns::asks(ctx, thread) {
-        true => crate::room_for_a_person::stepped(ctx, thread).await,
-        false => Ok(()),
-    }
+    Ok(())
 }
 
 struct Segment {

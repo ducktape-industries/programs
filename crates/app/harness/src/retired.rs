@@ -57,6 +57,9 @@ pub(crate) const OF_THE_NOTICE_QUEUE: &[&str] = &[
     "unanswered-unheard/",
 ];
 
+/// The calls a whole turn went on without, before whoever does the turn said itself where it may stop.
+pub(crate) const OF_CALLS_GONE_ON_WITHOUT: &[&str] = &["whole-turns-went-on/"];
+
 /// The code that ran and its first block, before each code noted the block it landed in.
 pub(crate) const OF_THE_CODE_THAT_RAN: &[&str] = &["running"];
 

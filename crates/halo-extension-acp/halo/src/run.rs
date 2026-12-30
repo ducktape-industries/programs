@@ -33,6 +33,8 @@ const MILLISECONDS_A_CALL_IS_WAITED_FOR: u64 = 45_000;
 const BLOCKS_A_QUICK_CALL_TAKES: u64 = 3;
 const COMMANDS_ALONE: &str =
     "here `ducktape` only relays the lines of an MCP server: `ducktape relay`";
+const STOPS_HERE: &str =
+    "Your turn ends here for a message that comes next, so this call was not made.";
 const RESTARTED: &str = "(This was cut off: the program that runs this agent on its computer started again in the middle. What was done until then stays done, and the next message goes on from there.)";
 const BEFORE_IT_BEGAN: &str =
     "the program that runs this agent on its computer started again before the turn began";
@@ -93,6 +95,8 @@ struct Turn {
     lines: Lines,
     calls: Vec<Waited>,
     is_told_of_returns: bool,
+    /// The block at which its asker was last asked whether it is to stop, and whether it had worked by then.
+    asked_at: Option<(u64, bool)>,
     /// The place of the next event.
     seq: u64,
     lands: Option<Landing>,
@@ -333,6 +337,7 @@ impl Turn {
             lines: Lines::default(),
             calls: Vec::new(),
             is_told_of_returns: false,
+            asked_at: None,
             seq: 0,
             lands: None,
             waits: Vec::new(),
@@ -372,7 +377,12 @@ impl Turn {
         }
         self.waits_for_returns(self.ctx.env().height);
         loop {
-            self.lands_what_was_said();
+            if let Some(left) = self.stops_for_a_message().await {
+                return left;
+            }
+            if !self.talk.is_stopping() {
+                self.lands_what_was_said();
+            }
             let heard = poll_fn(|context| self.next(context)).await;
             let left = match heard {
                 Heard::Said(past, said) => {
@@ -475,6 +485,25 @@ impl Turn {
         }
     }
 
+    /// Has the agent stop where whoever asked for the turn has something for it that can't wait. That is
+    /// asked before what it writes lands, since words somebody may be reading go on to their end, and once a
+    /// block, which says the same however often it is asked.
+    async fn stops_for_a_message(&mut self) -> Option<Left> {
+        let has_worked = self.talk.answer.has_worked();
+        let at = (self.ctx.env().height, has_worked);
+        let is_asked = self.asked_at == Some(at);
+        let may_stop = self.calls.is_empty() & self.talk.may_stop();
+        if is_asked | !may_stop {
+            return None;
+        }
+        self.asked_at = Some(at);
+        if !hosted::is_interrupted(&self.ctx, self.id, has_worked).await {
+            return None;
+        }
+        let steps = self.talk.stops();
+        self.takes(steps).await
+    }
+
     async fn takes(&mut self, steps: Vec<Step>) -> Option<Left> {
         for step in steps {
             match step {
@@ -564,6 +593,9 @@ impl Turn {
             .as_str()
             .map(|line| mcp::heard(line, &self.tools));
         let answer = match heard {
+            Some(mcp::Heard::Call { id, .. }) if self.talk.is_stopping() => {
+                Ok(mcp::came_back(&id, &failed(STOPS_HERE.to_owned())))
+            }
             Some(mcp::Heard::Call { id, name, input }) if self.talk.has_begun() => {
                 let call = format!("{}-{ask}", self.id);
                 self.calls.push(Waited {
@@ -790,9 +822,12 @@ impl Turn {
 /// What the agent is told of a call that is over and whose result this computer can't read. harness tells
 /// the result itself with the next turn, since nothing says that the agent had it.
 fn unread_result(why: &str) -> UserBlock {
-    let text = format!(
+    failed(format!(
         "Don't make this call again: it is over. What came of it could not be read here ({why}), and comes with the next message."
-    );
+    ))
+}
+
+fn failed(text: String) -> UserBlock {
     UserBlock::Result {
         call: String::new(),
         failed: true,

@@ -1482,6 +1482,11 @@
               7,
               "Plans",
               "Query__Plans"
+            ],
+            [
+              8,
+              "Interrupts",
+              "Query__Interrupts"
             ]
           ]
         }
@@ -1511,6 +1516,25 @@
               [
                 "id",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Interrupts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "has_worked",
+                "bool"
               ]
             ]
           }

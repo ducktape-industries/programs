@@ -2183,8 +2183,8 @@ editing a file.
   only starts something, whose answer is there at once. Whoever does the turn still hands over a result that is there
   within a few seconds, and lets go of the others. What comes of one it was let go of is told to it in the same turn:
   while it works, where it can hear then, and otherwise once it has nothing left to say. Which calls it goes on without
-  the turn says (the wire's `under_way`, `whole-turns-went-on/`), since whoever does the turn may let go of one by
-  itself, as acp does after 45 seconds.
+  the turn says (the wire's `under_way`), since whoever does the turn may let go of one by itself, as acp does after 45
+  seconds.
 - **It stays open for what its calls bring.** An agent that has nothing left to say while calls of its still run is not
   done, and what it writes once it is told is part of the same answer. harness is asked whether such a turn may end all
   the same (the `asker` trait's `Enough`). It may once a message or any other news waits for the agent, which then hears
@@ -2204,12 +2204,15 @@ editing a file.
   hears its message again too, which may never have reached it. One that breaks off again is over, and its last words
   say so.
 - **A person's message** ends the turn once no step of its runs and at least one was taken, or a call was answered, be it
-  that it goes on; the next turn starts with the message, and with word that nothing written in the one before was posted. A step is not cut
+  that it goes on; the next turn starts with the message, and with word that nothing written in the one before was posted.
+  Where that is, whoever does the turn knows and not harness, which hears of a step once it lands: it asks there (the
+  `asker` trait's `Interrupts`, `src/room_for_a_person.rs`), has its agent stop, and ends the turn itself, at the wire's
+  `tool_use`. So what the turn used until then is counted as any turn's, which only its end says. A step is not cut
   in two: to stop at once, close the conversation. Nor are words somebody may be reading (`unsettled-words/`): an answer that
   stands in its place as it is written goes on to its end and is posted, and the message is answered after it.
 - **The text its turn ends on is its answer**, posted as a light agent's is ("A light agent's text"). Where a person
-  wrote behind it before its first words came, the turn ends with those words, which nobody has seen, and the next one
-  answers all of it. The text is what the turn wrote since it began its last step or call. A step may end behind those
+  wrote behind it before its first words came, the turn ends there too, with those words, which nobody has seen, and the
+  next one answers all of it. The text is what the turn wrote since it began its last step or call. A step may end behind those
   words, such as a command the agent left running, and takes nothing away from them. Words a step follows were a note
   on the work and no answer: they are not posted, and stay drafted until others take their place ("A light agent's
   text").

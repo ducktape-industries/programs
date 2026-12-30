@@ -32,6 +32,10 @@ impl asker_trait::Asker for Hurried {
     fn enough(_: &QueryCtx, delivery: Delivery) -> Result<bool, Error> {
         Ok(delivery == streamed())
     }
+
+    fn interrupts(_: &QueryCtx, _: Delivery, _: bool) -> Result<bool, Error> {
+        Ok(false)
+    }
 }
 
 fn asked_by(asker: &str) -> MockChain {

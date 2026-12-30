@@ -220,6 +220,9 @@ and what it answers to `set_up` people paste into a terminal. So the network's o
    hears what came of a slow call before its turn is over. Try it: send a second prompt while a step runs, and see that
    the step goes on, that the agent answers both prompts and that it speaks of the second. Say no where the second cancels
    the first or is refused, and where the agent says of itself that it can be steered, which acp uses unasked.
+   Try `session/cancel` as well, while its model writes and while a step runs: the agent has to answer the prompt with
+   `cancelled` soon after, and with the `usage` until then. acp stops every agent so for a person's message, and what
+   one leaves out there is counted nowhere.
    Last, `asks_left` is what the agent is asked with how much of its person's plan is left, such as a command it answers
    by itself, never one that uses its model. `left` reads that answer into limits, or answers none where any of it is
    written in a way you haven't seen: a person takes a wrong figure for a true one. Leave both out where the agent has
@@ -326,6 +329,18 @@ first: a line of the agent's, a call of a tool, a result that came back, and an 
 the chain one op at a time, so what the agent said keeps its order. The command is stopped before the `End` lands, so
 one session is never open in two processes.
 
+A turn may stop early for something its asker heard that can't wait, as a person's message. Only the computer knows what
+the agent is at, so it says where that may be (`Talk::may_stop`): no step of the agent's runs, no call of its waits for
+its result, nobody can have read a word of the answer it writes, and it did something already or is about to begin that
+answer. There, before any more lands, it asks acp (`Interrupts`), once a block, and acp the asker (the `asker` trait).
+On yes the agent is asked to stop with `session/cancel`, since only its answer to the prompt says what the turn used, and
+that comes once it stopped. What it says from there on waits until that answer. Where that is `cancelled`, its words were
+about stopping and are dropped, the steps that crossed are kept, and the turn ends at the wire's `tool_use` with what it
+used. Any other answer says that it was done anyway, and the turn ends as ever. A call it makes meanwhile is not made,
+and a step it asks about is answered with `cancelled`. An agent that doesn't stop goes on to its end, and the message is
+answered after it. A turn whose asker takes it back altogether, as where its conversation is closed, is stopped at once
+and says nothing of what it used.
+
 As a turn starts there, and as it goes on after a person's answer, the code reads `Adapters` once: which are on, the
 code each may answer as, and how the sign-ins begin. It runs the code of the one that knows the command beside itself
 (`QUERY_HERE`), so what an agent says goes to no other computer to be read. Once the agent answered `initialize`, that
@@ -348,6 +363,11 @@ The computer then sends `Left`, after every answer, so that its time is that of 
 that is approved on that computer now. Only of a product that tells nothing is it sent once for each approval. The names
 a product gives its limits pass the filter for sign-ins, and one with an address in it is left out. Limits with no whole
 beside them, such as credits, have no share to tell and are left out too.
+
+What a turn used, in tokens, is what the agent's answers to its prompts say (`usage`), each prompt's added up. Claude
+Code, Codex, OpenCode, Copilot and Antigravity say it of one that was stopped too; Gemini CLI (0.74.1) doesn't, so a turn
+of its that stops for a message counts as nothing. What helpers that an agent starts itself used isn't in it for
+Antigravity (1.6.5) and Claude Code (0.120.1), so a turn that had some used more than it counts.
 
 A turn that began uses of the plan however it ends, so its end marks what was read before as `used_since`. The look after
 one that broke off is what shows a plan that is used up. A turn that was taken back, or that this program was started
