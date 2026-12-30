@@ -502,9 +502,15 @@ stateDiagram-v2
   present where the channel is `auto`, since otherwise whoever voted knows. None rings: nobody is
   waiting on the other end. A `Review` tells nobody where each of its reasons ends with an update: newer
   rules, a program it calls that runs an older version, or a newer version of its own
-  (`judge::Unmet::ends_with_an_update`). It alerts for any other: a program that runs nowhere here, which a
-  person has to add, or one whose version here is not of the line the release was made for, as where
-  this network changed it for itself, so that no update of it is due.
+  (`judge::Unmet::ends_with_an_update`). A release may wait for more than that: a program that runs
+  nowhere here, a role nobody fills, or a program whose version here is not of the line it was made for.
+  On an `auto` channel nobody is told of it while the channel may bring more, nor while another release
+  here that has yet to go in brings what it lacks (`rules::may_yet_go_in`): what keeps that other one out
+  is told of it, or people are asked for it. Where that ask was refused, nobody is, and this one
+  alerts. Once all a channel sent is judged, what lacks something no release here brings is judged
+  again (`coming::settles`) and alerts: a person has to add that program, or this network changed it for
+  itself, so that no update of it is due. What only a person can choose, such as a release that breaks
+  the interface running here, alerts at once.
 - The role tells a relation as it begins and never again while it stands. So before each state that is
   told, release reports the arrival as concerning nobody. That ends whatever notice stands, and is no
   change where none does.
@@ -542,8 +548,9 @@ stateDiagram-v2
   sends is asked for as it comes.
 - The asking is a run of release's own, booked for the next block (`AskForVotes`), so whatever refuses
   there undoes no arrival. `NotAsked`, and valset's own refusal, are kept as `refused`, which `Coming`
-  answers. What valset refused is asked for again as the program in that role changes (`HELD_FOR`), since
-  an older one may not read a vote that a newer one takes. The other vote asked for beside it stands.
+  answers until a vote is asked for or a newer release arrives. What valset refused is asked for again as
+  the program in that role changes (`HELD_FOR`), since an older one may not read a vote that a newer one
+  takes. The other vote asked for beside it stands.
 - `composed` judges what waits as the update it makes. Each program is judged as above, over the code
   that will run where the vote's changes land, and against each program it calls twice: as that program
   runs, and as this update would leave it. What does not fit is left out, then what needs it, until all

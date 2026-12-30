@@ -1475,6 +1475,42 @@ pub(crate) fn judge_callers(
     Ok(())
 }
 
+/// Has each release that a channel brought judged again if it is held for something no release here
+/// brings by its name, or if a vote for what does could not be asked for: all but `last`.
+pub(crate) fn judge_those_that_lack(
+    ctx: &ExecCtx,
+    key: &(LinkId, String),
+    last: Option<u64>,
+) -> Result<(), Error> {
+    let was_refused = coming::was_refused(ctx, key)?;
+    let mut judged = BTreeSet::new();
+    for (lacks, n) in HELD_FOR.all(ctx)? {
+        let arrived = arrival(ctx, n)?;
+        let is_held =
+            matches!(arrived.state, State::Review { .. }) && !coming::is_waiting(ctx, &arrived)?;
+        let is_one = is_held && came_from(&arrived) == *key && last != Some(n);
+        if is_one && !judged.contains(&n) && (was_refused || !is_brought_by_name(ctx, &lacks)?) {
+            judged.insert(n);
+        }
+    }
+    for n in judged {
+        judge_next_block(ctx, n)?;
+    }
+    Ok(())
+}
+
+fn is_brought_by_name(ctx: &QueryCtx, name: &str) -> Result<bool, Error> {
+    let is_a_program = |one: &Arrival| matches!(one.released.what, What::Program { .. });
+    let brings = newest_under(ctx, name)?;
+    Ok(brings
+        .iter()
+        .any(|one| is_a_program(one) && has_yet_to_go_in(one)))
+}
+
+pub(crate) fn has_yet_to_go_in(newest: &Arrival) -> bool {
+    !matches!(newest.state, State::Landed | State::Withdrawn)
+}
+
 /// What is held for newer rules, or for programs it calls, may install under those that begin.
 fn judge_the_held(ctx: &ExecCtx) -> Result<(), Error> {
     let mut judged = BTreeSet::new();
@@ -1863,7 +1899,9 @@ fn apply_unless_held(
     if waits_only_for_others {
         newer_rules::ask_to_begin(ctx, codes, &[&arrived])?;
     }
-    let goes_on_by_itself = reasons.iter().all(|holds| holds.ends_with_an_update);
+    let takes_no_choice = reasons.iter().all(|holds| holds.whom.is_some());
+    let goes_on_by_itself = may_yet_go_in(codes, &arrived, &reasons)?
+        || reasons.iter().all(|holds| holds.ends_with_an_update);
     let mut why = Vec::new();
     for holds in reasons {
         if let Some(whom) = holds.whom {
@@ -1877,10 +1915,29 @@ fn apply_unless_held(
     };
     let stands = arrived.state == review;
     match (stands, goes_on_by_itself) {
+        (true, false) if takes_no_choice => tell_as_it_stands(ctx, &mut arrived),
         (true, _) => Ok(()),
         (false, true) => moves_untold(ctx, &mut arrived, review),
         (false, false) => move_to(ctx, &mut arrived, review),
     }
+}
+
+/// Whether nobody has to be told yet of what holds a release of an automatic channel. That one may
+/// bring more, and then this is judged again (`coming::settles`), or another release here brings each
+/// thing this one lacks: people are asked for that other one, or told what keeps it out.
+fn may_yet_go_in(codes: &Codes<'_>, arrived: &Arrival, reasons: &[Holds]) -> Result<bool, Error> {
+    let ctx = codes.ctx;
+    let lacks = reasons.iter().filter(|holds| !holds.ends_with_an_update);
+    let lacks: Option<Vec<&String>> = lacks.map(|holds| holds.whom.as_ref()).collect();
+    let Some(lacks) = lacks.filter(|_| is_automatic(ctx, arrived)) else {
+        return Ok(false);
+    };
+    if coming::brings_more(ctx, arrived)? {
+        return Ok(true);
+    }
+    let is_heard_of = |one: &Arrival| Ok(!coming::is_unheard_of(ctx, one)?);
+    let brought = composing::brought_by(codes, is_heard_of)?;
+    Ok(lacks.into_iter().all(|name| brought.contains(name)))
 }
 
 fn review(
@@ -2601,6 +2658,22 @@ fn moves(
     tell(ctx, told)?;
     over(ctx, arrived)?;
     coming::moved(ctx, arrived)
+}
+
+/// Tells of a release that stands as it did, since nobody may have been told: the role tells once of
+/// what stands, however often it is reported.
+fn tell_as_it_stands(ctx: &ExecCtx, arrived: &mut Arrival) -> Result<(), Error> {
+    let follow = follow_of(ctx, arrived)?;
+    let is_automatic = follow.as_ref().is_some_and(|follow| follow.auto);
+    arrived.revision += 1;
+    ARRIVALS.put(ctx, &arrived.n, arrived);
+    let told = Telling {
+        object: Object::new(OBJECT, arrived.n.to_string())?,
+        recipient: follow.and_then(|follow| follow.ring),
+        reads: reads(arrived),
+        strength: own_strength(arrived, is_automatic),
+    };
+    tell(ctx, told)
 }
 
 fn ends_its_notice(ctx: &ExecCtx, arrived: &mut Arrival) -> Result<(), Error> {

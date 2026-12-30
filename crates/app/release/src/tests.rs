@@ -902,6 +902,12 @@ fn told(payloads: &[(u64, Vec<u8>)]) -> Vec<(AccountNumber, Option<Strength>)> {
         .collect()
 }
 
+fn alerts(sent: &[Emitted]) -> usize {
+    let told = told(&sent_to(sent, ATTRIBUTION)).into_iter();
+    told.filter(|told| *told == (RING, Some(Strength::Alert)))
+        .count()
+}
+
 fn worded(host: &MockHost, arrival: u64) -> Option<Words> {
     words_of(host, crate::OBJECT, &arrival.to_string())
 }
@@ -2267,8 +2273,46 @@ fn a_release_calling_a_program_that_runs_another_interface_here_is_rung_for_revi
     };
     assert!(why.contains(CHAT), "{why}");
     assert_eq!(over, LIVE);
-    let rung = told(&sent_to(&host.take_emitted(), ATTRIBUTION));
-    assert_eq!(rung.last(), Some(&(RING, Some(Strength::Alert))));
+    assert_eq!(
+        alerts(&host.take_emitted()),
+        0,
+        "its channel may bring that"
+    );
+    together::hears_they_go_together(&host, "Rooms open faster.");
+    assert_eq!(alerts(&host.take_emitted()), 1);
+}
+
+#[test]
+fn a_release_that_waits_for_another_leaves_it_to_that_one_to_tell_what_keeps_it_out() {
+    let host = host();
+    MAY_UPDATE.set(true);
+    follow(&host, STABLE, true);
+    together::arrives(&host, 1, board(CALLS_NEWER_CHAT), CALLS_NEWER_CHAT);
+    assert!(matches!(stands(&host, 1), State::Review { .. }));
+    assert_eq!(alerts(&host.take_emitted()), 0);
+    together::arrives(&host, 2, chat(BREAKS, Params::Kept), BREAKS);
+    assert_eq!(alerts(&host.take_emitted()), 1, "of chat alone");
+    together::hears_they_go_together(&host, "Rooms open faster.");
+    assert_eq!(alerts(&host.take_emitted()), 0);
+}
+
+#[test]
+fn a_release_whose_callee_was_updated_and_still_does_not_fit_is_told_of_as_that_lands() {
+    let host = host();
+    MAY_UPDATE.set(true);
+    follow(&host, STABLE, true);
+    together::arrives(&host, 1, board(CALLS_NEWER_CHAT), CALLS_NEWER_CHAT);
+    together::arrives(&host, 2, chat(NEW, Params::Kept), NEW);
+    let sent = host.take_emitted();
+    assert_eq!(alerts(&sent), 0);
+    let (seq, set) = sent_to(&sent, "programs").remove(0);
+    let at = took(&host, seq, &set);
+    assert_eq!(stands(&host, 2), State::Scheduled { at });
+    together::hears_they_go_together(&host, "Rooms open faster.");
+    assert_eq!(alerts(&host.take_emitted()), 0, "chat is to land");
+    chat_ends(&host, (at, NEW), None);
+    assert!(matches!(stands(&host, 1), State::Review { .. }));
+    assert_eq!(alerts(&host.take_emitted()), 1);
 }
 
 #[test]
@@ -2313,8 +2357,11 @@ fn a_release_calling_what_runs_nowhere_here_or_naming_no_calls_is_held_for_revie
         assert!(why.contains(wanted), "{why}");
         let emitted = host.take_emitted();
         assert!(sent_to(&emitted, "programs").is_empty());
-        let rung = told(&sent_to(&emitted, ATTRIBUTION));
-        assert_eq!(rung, [(RING, Some(Strength::Alert))]);
+        let is_a_persons = code == UNCALLED;
+        assert_eq!(alerts(&emitted), usize::from(is_a_persons));
+        together::hears_they_go_together(&host, "Rooms open faster.");
+        let is_told_now = usize::from(!is_a_persons);
+        assert_eq!(alerts(&host.take_emitted()), is_told_now);
     }
 }
 

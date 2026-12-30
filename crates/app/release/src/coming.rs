@@ -13,8 +13,9 @@ use store::{PageRequest, PageResponse};
 use crate::codes::Codes;
 use crate::composing::{Asks, Composed, composed};
 use crate::rules::{
-    PAGE, arrival, ask_what_it_replaces, came_from, code_under, is_the_votes, move_to, origin_of,
-    puts_code_alone, standing_of, takes_on, where_a_set_lands,
+    PAGE, arrival, ask_what_it_replaces, came_from, code_under, is_the_votes,
+    judge_those_that_lack, move_to, origin_of, puts_code_alone, standing_of, takes_on,
+    where_a_set_lands,
 };
 use crate::state::{
     ARRIVALS, AUTO, COMES_WITH, COMING, FOLLOWS, HELD_FOR, PENDING, Pending, SAID_OF,
@@ -72,6 +73,7 @@ pub(crate) fn begins(ctx: &ExecCtx, key: &Channel) -> Result<(), Error> {
     let says_it_later = protocol::can_say(ctx, key.0, &word)?;
     let coming = Coming {
         says: (!says_it_later).then(String::new),
+        refused: None,
         ..kept(ctx, key)?
     };
     COMING.put(ctx, key, &coming);
@@ -109,7 +111,44 @@ pub(crate) fn moved(ctx: &ExecCtx, arrived: &Arrival) -> Result<(), Error> {
     }
     let was_the_last = was.on_the_way.contains(&arrived.n) && coming.on_the_way.is_empty();
     match was_the_last {
-        true => ask_once_whole(ctx, key),
+        true => settles(ctx, key, Some(arrived.n)),
+        false => Ok(()),
+    }
+}
+
+/// Whether a channel may still bring something besides `arrived`: its publisher has yet to say that it
+/// sent all, or some of that is not judged yet.
+pub(crate) fn brings_more(ctx: &QueryCtx, arrived: &Arrival) -> Result<bool, Error> {
+    let coming = kept(ctx, &came_from(arrived))?;
+    let brings_others = coming.on_the_way.iter().any(|n| *n != arrived.n);
+    Ok(coming.says.is_none() || brings_others)
+}
+
+/// Whether a vote for what a channel brought could not be asked for.
+pub(crate) fn was_refused(ctx: &QueryCtx, key: &Channel) -> Result<bool, Error> {
+    Ok(kept(ctx, key)?.refused.is_some())
+}
+
+/// Whether nobody hears of a release that waits for the vote, since that could not be asked for.
+pub(crate) fn is_unheard_of(ctx: &QueryCtx, waits: &Arrival) -> Result<bool, Error> {
+    let coming = kept(ctx, &came_from(waits))?;
+    let is_asked_for = coming.asked.contains(&waits.n);
+    Ok(coming.refused.is_some() && coming.waiting.contains(&waits.n) && !is_asked_for)
+}
+
+/// Where all a channel brings is here and judged, has the validators asked for what waits, and what is
+/// held judged again if nothing that came brings what it lacks: nobody was told of that while more could
+/// come. `last` was judged with all the others here.
+fn settles(ctx: &ExecCtx, key: Channel, last: Option<u64>) -> Result<(), Error> {
+    ask_once_whole(ctx, key.clone())?;
+    settles_the_held(ctx, &key, last)
+}
+
+fn settles_the_held(ctx: &ExecCtx, key: &Channel, last: Option<u64>) -> Result<(), Error> {
+    let coming = kept(ctx, key)?;
+    let is_whole = coming.says.is_some() && coming.on_the_way.is_empty();
+    match is_whole && AUTO.has(ctx, key) {
+        true => judge_those_that_lack(ctx, key, last),
         false => Ok(()),
     }
 }
@@ -143,7 +182,7 @@ pub(crate) fn bundled(ctx: &ExecCtx, peer: &Peer, bundled: Bundled) -> Result<()
         ..was
     };
     COMING.put(ctx, &key, &coming);
-    ask_once_whole(ctx, key)
+    settles(ctx, key, None)
 }
 
 fn each_word_said_of(ctx: &QueryCtx, holds: &BTreeSet<u64>, newest: &str) -> Result<String, Error> {
@@ -355,13 +394,7 @@ pub(crate) fn asked(
     for n in &holds {
         HELD_FOR.insert(ctx, &(valset.clone(), *n));
     }
-    let coming = Coming {
-        asked: &coming.asked - &holds,
-        refused: Some(refused.message.clone()),
-        ..coming
-    };
-    COMING.put(ctx, &key, &coming);
-    Ok(())
+    keep_refusal(ctx, key, &coming.asked - &holds, refused.message.clone())
 }
 
 pub(crate) fn not_asked(
@@ -371,17 +404,29 @@ pub(crate) fn not_asked(
     refused: RunRefused,
 ) -> Result<(), Error> {
     ctx.sent_by(ctx.env().role(abi::role::SCHEDULER)?)?;
-    keep_refusal(ctx, (link, channel), refused.refusal.sentence)
+    keep_refusal(
+        ctx,
+        (link, channel),
+        BTreeSet::new(),
+        refused.refusal.sentence,
+    )
 }
 
-fn keep_refusal(ctx: &ExecCtx, key: Channel, why: String) -> Result<(), Error> {
+/// Keeps why the vote for some of what a channel brought could not be asked for, `asked` being what
+/// still is, and has what is held judged again: nobody hears of the others now.
+fn keep_refusal(
+    ctx: &ExecCtx,
+    key: Channel,
+    asked: BTreeSet<u64>,
+    why: String,
+) -> Result<(), Error> {
     let coming = Coming {
-        asked: BTreeSet::new(),
+        asked,
         refused: Some(why),
         ..kept(ctx, &key)?
     };
     COMING.put(ctx, &key, &coming);
-    Ok(())
+    settles_the_held(ctx, &key, None)
 }
 
 /// What was left out of the votes asked for may fit now.

@@ -141,7 +141,7 @@ fn follows() -> MockHost {
     host
 }
 
-fn arrives(host: &MockHost, n: u64, what: What, blob: BlobId) {
+pub(super) fn arrives(host: &MockHost, n: u64, what: What, blob: BlobId) {
     let release = Released {
         n,
         ..released(STABLE, what)
@@ -574,6 +574,30 @@ fn installs_by_itself() -> MockHost {
     assert!(matches!(stands(&host, 1), State::Review { .. }));
     host.take_emitted();
     host
+}
+
+#[test]
+fn a_release_that_waits_for_one_nobody_could_be_asked_for_is_told_of() {
+    let host = automatic();
+    a_seat_and_who_asks_there(&host);
+    hears_they_go_together(&host, "Rooms open faster.");
+    let sent = host.take_emitted();
+    assert_eq!(alerts(&sent), 0);
+    let asked = sent_to(&sent, "valset");
+    let nobody = Error::new(code::UNSUPPORTED, "nothing fills the approvals role");
+    replied(&host, asked[0].0, Outcome::Rejected(nobody));
+    for (_, payload) in booked(&host) {
+        run(&host, own_run(), decoded(&payload).unwrap()).unwrap();
+    }
+    assert!(matches!(stands(&host, 1), State::Review { .. }));
+    assert_eq!(alerts(&host.take_emitted()), 1);
+    assert!(coming(&host).refused.is_some());
+    arrives(&host, 3, board(CALLS_GONE), CALLS_GONE);
+    assert_eq!(
+        coming(&host).refused,
+        None,
+        "what is asked for next holds more"
+    );
 }
 
 #[test]

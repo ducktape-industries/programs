@@ -15,9 +15,9 @@ use valset_contract::{CoreUpdate, Later, WebUpdate};
 use crate::codes::Codes;
 use crate::newer_rules::{ask_to_begin, waits_for_rules};
 use crate::rules::{
-    arrival, change_by_vote, code_under, comes_after, held_under, in_force, is_releases_to_set,
-    may_be_older, met, new_here, newest_under, of_valset, origin_of, served_web, standing_of,
-    takes_on, takes_seats_alone, was_undone, where_a_set_lands,
+    arrival, change_by_vote, code_under, comes_after, has_yet_to_go_in, held_under, in_force,
+    is_releases_to_set, may_be_older, met, new_here, newest_under, of_valset, origin_of,
+    served_web, standing_of, takes_on, takes_seats_alone, was_undone, where_a_set_lands,
 };
 use crate::state::{COMES_WITH, HELD_FOR, LATEST};
 use crate::{Arrival, State, along, coming};
@@ -241,15 +241,19 @@ pub(crate) fn composed(
 
 /// The programs and roles that the newest releases here bring new code for, whatever each waits for.
 fn what_waits_here_brings(codes: &Codes<'_>) -> Result<BTreeSet<String>, Error> {
+    brought_by(codes, |_| Ok(true))
+}
+
+/// As [`what_waits_here_brings`], by those of the releases that `counts` says yes to.
+pub(crate) fn brought_by(
+    codes: &Codes<'_>,
+    counts: impl Fn(&Arrival) -> Result<bool, Error>,
+) -> Result<BTreeSet<String>, Error> {
     let mut brought = BTreeSet::new();
     for (_, n) in LATEST.all(codes.ctx)? {
         let arrived = arrival(codes.ctx, n)?;
         let is_a_program = matches!(arrived.released.what, What::Program { .. });
-        let waits = matches!(
-            arrived.state,
-            State::Requesting | State::Held | State::ReadyToSet | State::Review { .. }
-        );
-        if is_a_program & waits {
+        if is_a_program && has_yet_to_go_in(&arrived) && counts(&arrived)? {
             brought.extend(brings(codes, &arrived)?);
         }
     }
