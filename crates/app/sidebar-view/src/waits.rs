@@ -16,6 +16,7 @@ use view::design::placeholder::{self, TITLE};
 use view::design::{self, Kind, Ladder, space};
 use view::host::Ended;
 use view::methods::{Call, ChainHeads, NamedSubmit};
+use view::motion::Motion;
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful, relative};
 
@@ -99,9 +100,6 @@ pub(crate) struct Waits {
     was_drawn: bool,
     told: Option<String>,
     tells_none: bool,
-    /// Those told since the list was unfolded.
-    #[serde(skip)]
-    were_told: BTreeSet<String>,
     #[serde(skip)]
     given: BTreeMap<String, Given>,
     /// Those let go unanswered that what was read still held.
@@ -210,10 +208,6 @@ impl Waits {
             (self.told, self.tells_none) = (None, false);
         } else if tells_one {
             self.tell_from(stood.unwrap_or_default());
-        }
-        match is_unfolded {
-            true => self.were_told.extend(self.told.clone()),
-            false => self.were_told.clear(),
         }
         draws_others | (before != (self.told.clone(), self.tells_none))
     }
@@ -502,6 +496,8 @@ impl Sidebar {
         design::pressed(pressable(head, said), ladder)
     }
 
+    /// One height for all a row says, so that what it was told whole with goes as its words do and the
+    /// room closes after both.
     fn wait_row(
         &self,
         waiting: &Waiting,
@@ -512,15 +508,17 @@ impl Sidebar {
         let id = waiting.id();
         let is_told = self.waits.told.as_ref() == Some(&id);
         let told = is_told.then(|| self.wait_told(waiting, &id, ladder, theme, cx));
-        let was_told = self.waits.were_told.contains(&id);
-        let told = design::unfolded_within(format!("wait-{id}-told"), told, was_told);
+        let folds = Motion {
+            height: design::folds().height,
+            ..rows_rest(self.rows_ride())
+        };
         div()
             .id(format!("wait-{id}"))
             .role(Role::ListItem)
             .flex_none()
             .flex()
             .flex_col()
-            .motion(rows_rest(self.rows_ride()))
+            .motion(folds)
             .child(self.wait_head(waiting, &id, is_told, ladder, theme, cx))
             .children(told)
     }

@@ -371,6 +371,23 @@ impl Sidebar {
         drawn_under
     }
 
+    pub(crate) fn level_over(&self, child: &Holder) -> Option<Holder> {
+        self.drawn_under().remove(child)
+    }
+
+    /// Reads a level on from where it stops, twice as far each time, so a long one is few reads.
+    pub(crate) fn read_on(&mut self, holder: &Holder, cx: &mut Context<Self>) {
+        let level = self.workspace.levels.get(holder);
+        let stops_at = level.and_then(|level| {
+            let rows = level.shown().filter(|rows| rows.page.next.is_some())?;
+            (rows.asked >= level.limit).then_some(rows.asked)
+        });
+        if let Some(asked) = stops_at {
+            self.workspace.level(holder).limit = asked.saturating_mul(2);
+            cx.notify();
+        }
+    }
+
     pub(crate) fn draws(&self, child: &Holder) -> bool {
         self.drawn_under().contains_key(child)
     }

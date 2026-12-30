@@ -11,9 +11,17 @@
     "{agent} did not tidy: {words}",
     "{agent, particle, 이/가} 정리하지 않았습니다: {words}"
   ],
+  "agent_is_reaching_its_computer": [
+    "{agent} is reaching its computer",
+    "{agent, particle, 이/가} 컴퓨터에 연결하는 중"
+  ],
   "agent_is_tidying": [
     "{agent} is tidying",
     "{agent, particle, 이/가} 정리하는 중"
+  ],
+  "agent_is_waiting_for_an": [
+    "{agent} is waiting for an AI account",
+    "{agent, particle, 이/가} AI 계정을 기다리는 중"
   ],
   "agent_not_yet_known_whether": [
     "{agent}: not yet known whether the ask went through",
@@ -26,6 +34,10 @@
   "agent_s_tidy_was_stopped": [
     "You stopped {agent}'s tidy",
     "{agent}의 정리를 멈췄습니다"
+  ],
+  "agent_stopped_on_an_error": [
+    "{agent} stopped on an error",
+    "{agent, particle, 이/가} 오류로 멈췄습니다"
   ],
   "agent_tidies": [
     "{agent} tidies",
@@ -50,6 +62,10 @@
   "apps": [
     "Apps",
     "앱"
+  ],
+  "asked_agent": [
+    "Asked {agent}",
+    "{agent}에게 요청했습니다"
   ],
   "at_in_holder": [
     "{at}, in {holder}",

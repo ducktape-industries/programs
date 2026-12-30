@@ -41,6 +41,7 @@ mod glances;
 mod groups;
 mod korean;
 mod letters;
+mod made;
 mod names;
 mod network;
 mod new_code;
@@ -5065,6 +5066,88 @@ type Quickchat = Rc<std::cell::RefCell<Vec<conversations::MsgRow>>>;
 
 const TIDIER: u64 = 17;
 
+/// The turn the agent asked to tidy has in the quickchat, by harness's mark of it and by what model
+/// says of its account.
+#[derive(Clone, Default)]
+struct TidiersTurn {
+    state: Option<harness::ActivityState>,
+    is_on_its_way: bool,
+    is_unanswered: bool,
+}
+
+impl TidiersTurn {
+    fn of(state: harness::ActivityState) -> Self {
+        Self {
+            state: Some(state),
+            ..Self::default()
+        }
+    }
+
+    fn stands(self, cx: &TestAppContext) {
+        use harness::{Query, Reply};
+        const WORKS_IN: u64 = 70;
+        cx.host().handle::<Asked<harness::Harness>>(move |query| {
+            Ok(match query {
+                Query::Askable { .. } => Reply::Askable(harness::PageResponse {
+                    height: 1,
+                    items: vec![harness::AskableAgent {
+                        agent: TIDIER,
+                        name: "chief".into(),
+                    }],
+                    next: None,
+                }),
+                Query::Marks { at, .. } => {
+                    assert_eq!((&*at.resource.kind, &*at.resource.id), ("quickchat", "7"));
+                    let mark = self.state.clone().map(|state| harness::Mark {
+                        conversation: WORKS_IN,
+                        agent: TIDIER,
+                        place: harness::Place::of(at, None),
+                        state,
+                    });
+                    Reply::Marks(harness::PageResponse {
+                        height: 1,
+                        items: mark.into_iter().collect(),
+                        next: None,
+                    })
+                }
+                Query::TurnsNow { conversations } => {
+                    assert_eq!(conversations, [WORKS_IN]);
+                    let turn = harness::TurnNow {
+                        conversation: WORKS_IN,
+                        tools: 0,
+                        latest: String::new(),
+                        kind: None,
+                        icon: abi::open::Later(None),
+                        is_on_its_way: abi::open::Later(self.is_on_its_way),
+                    };
+                    Reply::TurnsNow(vec![Open::of(&turn)])
+                }
+                Query::WaitsOnProvider { .. } => {
+                    let waits = self.is_unanswered.then(|| harness::ProviderWait {
+                        conversation: WORKS_IN,
+                        provider: "anthropic".into(),
+                    });
+                    Reply::WaitsOnProvider(waits.iter().map(Open::of).collect())
+                }
+                other => panic!("Tidy asked harness {other:?}"),
+            })
+        });
+        cx.host()
+            .handle::<Asked<model_contract::Contract>>(|query| match query {
+                model_contract::Query::Standstill { provider } => {
+                    let still = model_contract::Standstill {
+                        provider,
+                        provider_name: "Anthropic".into(),
+                        limited: None,
+                        out: Vec::new(),
+                    };
+                    Ok(model_contract::Reply::Standstill(Some(Open::of(&still))))
+                }
+                other => panic!("Tidy asked model {other:?}"),
+            });
+    }
+}
+
 fn posted(
     seq: u64,
     author: u64,
@@ -5084,18 +5167,7 @@ fn tidy_host(cx: &TestAppContext, quickchat: &Quickchat) {
     shared(cx, &Rc::new(Tree::default()));
     network_running(cx, &[quickchat::PROGRAM]);
     cx.host().never::<Asked<attribution::Attribution>>();
-    cx.host()
-        .handle::<Asked<harness::Harness>>(|query| match query {
-            harness::Query::Askable { .. } => Ok(harness::Reply::Askable(harness::PageResponse {
-                height: 1,
-                items: vec![harness::AskableAgent {
-                    agent: TIDIER,
-                    name: "chief".into(),
-                }],
-                next: None,
-            })),
-            other => panic!("Tidy asked harness {other:?}"),
-        });
+    TidiersTurn::of(harness::ActivityState::Preparing).stands(cx);
     cx.host().handle::<Asked<identity::Identity>>(|query| {
         let chief = identity::Profile {
             number: TIDIER,

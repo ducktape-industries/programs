@@ -205,7 +205,7 @@ fn see_chat_stands_from_the_first_drawing_of_the_line_and_is_pressed_once_there_
         let mut desk = Desk::of_two(phone);
         desk.cx.host().never::<Submit<quickchat::Quickchat>>();
         tidy_with_chief(&mut desk.cx);
-        assert!(desk.told("chief is tidying"), "{:?}", desk.texts());
+        assert!(desk.told("Asked chief"), "{:?}", desk.texts());
         let chat = desk.cx.interactivity(CHAT);
         assert!(chat.on_click.is_none() & (chat.aria.disabled == Some(true)));
 
@@ -218,6 +218,73 @@ fn see_chat_stands_from_the_first_drawing_of_the_line_and_is_pressed_once_there_
         let chat = desk.cx.interactivity(CHAT);
         assert!(chat.on_click.is_some() & chat.aria.disabled.is_none());
     }
+}
+
+/// The film: an agent no AI account answered was said to tidy for good, while Agents said of it that
+/// nothing could.
+#[test]
+fn the_line_says_that_the_agent_tidies_only_while_it_does() {
+    use harness::ActivityState as At;
+    let at = TidiersTurn::of;
+    let stands = [
+        (TidiersTurn::default(), "Asked chief"),
+        (at(At::Held), "Asked chief"),
+        (
+            TidiersTurn {
+                is_on_its_way: true,
+                ..at(At::Preparing)
+            },
+            "chief is reaching its computer",
+        ),
+        (
+            TidiersTurn {
+                is_unanswered: true,
+                ..at(At::Retrying)
+            },
+            "chief is waiting for an AI account",
+        ),
+        (at(At::Stopped), "chief stopped on an error"),
+        (at(At::Tools), "chief is tidying"),
+    ];
+    for phone in [false, true] {
+        let mut desk = Desk::of_two(phone);
+        tidy_with_chief(&mut desk.cx);
+        for (turn, says) in &stands {
+            turn.clone().stands(&desk.cx);
+            desk.cx.host().stand::<harness::Harness>().moved();
+            desk.cx.run_until_parked();
+            assert!(desk.told(says), "{says}: {:?}", desk.texts());
+            assert!(desk.cx.has_text("Stop"), "{says}: {:?}", desk.texts());
+            assert!(desk.cx.interactivity(CHAT).on_click.is_some(), "{says}");
+        }
+        desk.answered(&ENDS[0]);
+        assert!(desk.told(ENDS[0].says), "{:?}", desk.texts());
+        let asks = desk.cx.host().stand::<harness::Harness>();
+        assert_eq!(asks.standing(), 0, "nothing is asked once it is over");
+    }
+}
+
+#[test]
+fn a_window_behind_says_how_an_ask_stands_and_leaves_its_end_to_the_one_in_front() {
+    use view::methods::WatchSlotWindows;
+    let panes = [(1, "programs", "a"), (2, "programs", "b")];
+    let mut desk = Desk::of_two(false);
+    let front = |desk: &mut Desk, window| {
+        let slot_windows = desk.cx.host().stream::<WatchSlotWindows>();
+        slot_windows.send(windows(1, window, &panes));
+        desk.cx.run_until_parked();
+    };
+    tidy_with_chief(&mut desk.cx);
+    front(&mut desk, 2);
+    TidiersTurn::of(harness::ActivityState::Stopped).stands(&desk.cx);
+    desk.cx.host().stand::<harness::Harness>().moved();
+    desk.cx.run_until_parked();
+    let stopped = "chief stopped on an error";
+    assert!(desk.told(stopped), "{:?}", desk.texts());
+    desk.answered(&ENDS[0]);
+    assert!(desk.told(stopped), "{:?}", desk.texts());
+    front(&mut desk, 1);
+    assert!(desk.told(ENDS[0].says), "{:?}", desk.texts());
 }
 
 #[test]

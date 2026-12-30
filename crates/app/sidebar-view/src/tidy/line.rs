@@ -5,6 +5,7 @@ use files_sealed::settings;
 use view::Div;
 use view::design::space;
 use view::prelude::*;
+use working_view::Doing;
 
 use crate::Sidebar;
 use crate::phone::Place;
@@ -119,7 +120,7 @@ impl Sidebar {
         let in_doubt = self.tidy.in_doubt & tidying.quickchat.is_none();
         let stands = match in_doubt {
             true => say!(agent_not_yet_known_whether, agent),
-            false => say!(agent_is_tidying, agent),
+            false => self.tidier_stands(agent),
         };
         let says = Says {
             said: tidying.said.filter(|_| !in_doubt),
@@ -127,6 +128,24 @@ impl Sidebar {
         };
         let chat = tidying.quickchat.map_or(Chat::Coming, Chat::At);
         (says, (!in_doubt).then_some(chat))
+    }
+
+    /// The line says that the agent tidies only while it does, by what harness and model say of its turn:
+    /// one that nothing answers goes on as an account comes or as somebody presses Retry in its chat.
+    fn tidier_stands(&self, agent: String) -> String {
+        match self.tidier_does() {
+            None | Some(Doing::Held) => say!(asked_agent, agent),
+            Some(Doing::Unanswered) => say!(agent_is_waiting_for_an, agent),
+            Some(Doing::Reaching) => say!(agent_is_reaching_its_computer, agent),
+            Some(Doing::Stopped) => say!(agent_stopped_on_an_error, agent),
+            Some(
+                Doing::Thinking
+                | Doing::Tool { .. }
+                | Doing::Writing
+                | Doing::Waiting
+                | Doing::Retrying,
+            ) => say!(agent_is_tidying, agent),
+        }
     }
 
     fn tidy_ended(&self, news: News) -> Option<(Says, Option<Chat>)> {

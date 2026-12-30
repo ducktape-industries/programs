@@ -4,6 +4,7 @@ use std::cell::RefCell;
 
 use abi::open::Later;
 use attribution::{Attribution, PanelClear, PanelMark, PanelPress, PanelRow, Unanswered};
+use view::design;
 use view::host::Error;
 use view::methods::{
     Call, ChainHeads, Head, HostSession, HostVisible, NamedSubmit, Session, Submitted,
@@ -256,33 +257,32 @@ fn one_line_says_how_much_waits_and_unfolds_where_it_stands_to_the_first_told_wh
     assert_eq!(kept(&again), None);
 }
 
+/// The film: the words of a folded question went at once while its Open and Decline stayed under it,
+/// shown by a place that empties until it has closed.
 #[test]
-fn a_question_has_a_place_to_open_in_only_from_when_it_is_told() {
-    let asked = || vec![a_task(1), a_task(2), a_task(3)];
+fn a_question_folds_with_its_words_and_its_buttons_in_the_one_height_of_its_row() {
+    let asked = || vec![asks(APPROVALS, 1, None), a_task(2), a_task(3)];
     let mut under_a_finger = Waits::under_a_finger(asked());
     turned_to(&mut under_a_finger.cx, "desk");
-    let place = |n| format!("{}-told", row(TASK, n));
     for mut waits in [Waits::of(asked()), under_a_finger] {
         waits.press("waits-head");
-        assert!(waits.stands(&place(1)));
-        assert!(
-            !waits.stands(&place(2)) & !waits.stands(&place(3)),
-            "an empty one would have an app show the whole list at once, over the rows under it"
-        );
-        waits.press(&head(TASK, 2));
-        assert!(waits.stands(&place(1)), "it closes from the height it had");
-        assert!(!waits.stands(&place(3)));
-        let motion = waits.cx.interactivity(&place(2)).motion.clone();
-        let motion = motion.expect("the place opens");
-        assert!(motion.height.is_some());
-        assert!(
-            motion.enter.is_some_and(|enter| enter.joining),
-            "from nothing, and whole where the list opens round it"
-        );
+        let told = row(APPROVALS, 1);
+        let holds = |waits: &Waits, row: &str| waits.cx.node(row).children().len();
+        let answers = |waits: &Waits| (waits.stands("wait-open"), waits.stands("wait-clear"));
+        assert_eq!((holds(&waits, &told), answers(&waits)), (2, (true, true)));
 
-        waits.press("waits-head");
-        waits.press("waits-head");
-        assert!(waits.stands(&place(1)) & !waits.stands(&place(2)));
+        waits.press(&head(APPROVALS, 1));
+        assert_eq!((holds(&waits, &told), answers(&waits)), (1, (false, false)));
+
+        for n in [&told, &row(TASK, 2), &row(TASK, 3)] {
+            let motion = waits.cx.interactivity(n).motion.clone();
+            let motion = motion.expect("a row moves");
+            assert_eq!(motion.height, Some(design::FOLD));
+            assert!(
+                motion.enter.is_none(),
+                "it stands at its height as the list opens round it"
+            );
+        }
     }
 }
 

@@ -8,13 +8,15 @@ mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use conversations_contract::{Block, MsgRow, Principal, Resource};
+use conversations_contract::{Address, Block, MsgRow, Principal, Resource};
 use files_sealed::settings::{self, Field, Kind, Shared, Value, Write};
+use harness_contract::Mark;
 use quickchat_ask::{Asked, Question};
 use serde::{Deserialize, Serialize};
 use view::methods::HostRandom;
 use view::prelude::*;
 use view::{Running, Task};
+use working_view::{Doing, Turns};
 
 use crate::Sidebar;
 use crate::groups::group_name;
@@ -467,13 +469,37 @@ async fn read_answer(
     }
 }
 
-/// What the ask waits on: its quickchat, then its agent's answer there.
+/// What became of an ask in its quickchat.
+#[derive(Clone, Debug, PartialEq)]
+enum Came {
+    Answered(Heard),
+    /// Not answered yet, with the mark of the turn its agent has for it, if it has one.
+    Open(Option<Mark>),
+}
+
+/// The turn is read before the answer, so one that is over has its answer in what is read after it.
+async fn read_ask(host: Host, resource: Resource, account: u64, agent: u64) -> Result<Came, Error> {
+    let at = Address {
+        resource: resource.clone(),
+        anchor: Vec::new(),
+    };
+    let page = harness_contract::PageRequest::first(1);
+    let marks = (host.query(harness_contract::ask::Marks { at, page })).await;
+    match read_answer(host, resource, account, agent).await? {
+        Some(answer) => Ok(Came::Answered(answer)),
+        None => Ok(Came::Open(marks?.items.into_iter().next())),
+    }
+}
+
+/// What the ask waits on: its quickchat, then its agent's answer there. Of the windows of one device
+/// one ends it, and each says how it stands.
 #[derive(PartialEq, Eq)]
 struct Awaited {
     ask: String,
     quickchat: Option<u64>,
     account: u64,
     quickchat_runs_as: String,
+    ends_it: bool,
 }
 
 /// What Tidy holds in this sidebar beside the shared record.
@@ -484,6 +510,8 @@ pub(crate) struct Tidy {
     pub(crate) offered: Offered,
     asking: Option<Task<()>>,
     reading: Option<(Awaited, Task<()>)>,
+    mark: Option<Mark>,
+    turns: Turns,
     pub(crate) in_doubt: bool,
     in_sight: Option<line::InSight>,
 }
@@ -592,7 +620,19 @@ impl Sidebar {
         }
         if self.to_read().is_none() {
             self.tidy.reading = None;
+            self.let_the_tidier_go();
         }
+    }
+
+    fn let_the_tidier_go(&mut self) {
+        self.tidy.mark = None;
+        self.tidy.turns = Turns::default();
+    }
+
+    /// What the agent asked is doing for the ask, once it has a turn for it.
+    fn tidier_does(&self) -> Option<Doing> {
+        let mark = self.tidy.mark.as_ref()?;
+        Some(self.tidy.turns.doing(mark.conversation, &mark.state))
     }
 
     fn open_ask(&self, ask: &str) -> Option<Tidying> {
@@ -728,7 +768,8 @@ impl Sidebar {
             return;
         };
         let asked = self.tidy.asking.is_none();
-        if !(asked & self.desk_ready() & self.files_here()) {
+        let ends_it = self.files_here();
+        if !(asked & self.desk_ready() & (ends_it | quickchat.is_some())) {
             return;
         }
         let runs_as = self.reader.quickchat_runs_as.clone();
@@ -737,10 +778,14 @@ impl Sidebar {
             quickchat,
             account,
             quickchat_runs_as: runs_as.clone(),
+            ends_it,
         };
-        let held = (self.tidy.reading.as_ref()).is_some_and(|(held, _)| *held == awaited);
-        if held {
+        let held = self.tidy.reading.as_ref().map(|(held, _)| held);
+        if held == Some(&awaited) {
             return;
+        }
+        if held.is_some_and(|held| held.ask != ask) {
+            self.let_the_tidier_go();
         }
         let reading = match self.tidying().zip(quickchat) {
             None => {
@@ -758,32 +803,52 @@ impl Sidebar {
                 let resource = quickchat_contract::resource(&runs_as, quickchat);
                 let agent = tidying.agent;
                 cx.keep(
-                    move |_, reading| read_answer(reading.host(), resource.clone(), account, agent),
-                    move |view, answer, cx| view.tidy_read(&tidying, answer, cx),
+                    move |_, reading| read_ask(reading.host(), resource.clone(), account, agent),
+                    move |view, came, cx| view.tidy_read(&tidying, came, cx),
                 )
             }
         };
         self.tidy.reading = Some((awaited, reading));
     }
 
-    fn tidy_read(
-        &mut self,
-        tidying: &Tidying,
-        answer: Result<Option<Heard>, Error>,
-        cx: &mut Context<Self>,
-    ) {
+    fn tidy_read(&mut self, tidying: &Tidying, came: Result<Came, Error>, cx: &mut Context<Self>) {
         let current = (self.tidying()).is_some_and(|kept| kept.ask == tidying.ask);
         if !current {
             return;
         }
-        match answer {
-            Ok(Some(Heard::Tidy(answer))) => self.apply_tidy(tidying, &answer, cx),
-            Ok(Some(Heard::Unread(why))) => self.end_tidy(tidying, End::Unread(why), cx),
-            Ok(Some(Heard::Said(words))) => self.end_tidy(tidying, End::Said(words), cx),
-            Ok(None) => {}
+        match came {
+            Ok(Came::Answered(answer)) if self.files_here() => {
+                self.tidy_answered(tidying, answer, cx);
+            }
+            Ok(Came::Answered(_)) => {}
+            Ok(Came::Open(mark)) => self.tidier_is_at(mark, cx),
             Err(refusal) => cx.log_refused("reading Tidy's quickchat", &refusal),
         }
+    }
+
+    fn tidy_answered(&mut self, tidying: &Tidying, answer: Heard, cx: &mut Context<Self>) {
+        match answer {
+            Heard::Tidy(answer) => self.apply_tidy(tidying, &answer, cx),
+            Heard::Unread(why) => self.end_tidy(tidying, End::Unread(why), cx),
+            Heard::Said(words) => self.end_tidy(tidying, End::Said(words), cx),
+        }
         cx.notify();
+    }
+
+    fn tidier_is_at(&mut self, mark: Option<Mark>, cx: &mut Context<Self>) {
+        let works_in = mark.as_ref().map(|mark| mark.conversation);
+        let said = self.tidy_says();
+        self.tidy.mark = mark;
+        working_view::follow(
+            self,
+            |view| &mut view.tidy.turns,
+            Self::tidy_says,
+            works_in,
+            cx,
+        );
+        if self.tidy_says() != said {
+            cx.notify();
+        }
     }
 
     fn apply_tidy(&mut self, tidying: &Tidying, answer: &Answer, cx: &mut Context<Self>) {

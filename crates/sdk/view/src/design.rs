@@ -155,7 +155,7 @@ pub use motion::{
     comes_whole, drop_mark, eases, face_goes_on, fades_from, fades_in, fold_mark, folds, goes_on,
     grows_in_turn, joins, keeps_its_room, pops_in, pulses, reorders, ripples, rolled_line,
     rolled_words, rolls_from, shows_if_it_lasts, sinks, slides, slides_in, sprung, stands,
-    stands_as_tall, swells, turns, unfolded, unfolded_within,
+    stands_as_tall, swells, turns, unfolded,
 };
 use motion::{COMES_OUT, CROSS_OUT, LEADS, TRAILS, TURNS_OVER, faded, gives};
 pub(crate) use motion::{covers_what_is_unseen, shows_over_what_stands};

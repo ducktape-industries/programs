@@ -648,6 +648,7 @@ impl Sidebar {
             };
             let address = (line_spots[index].as_ref()).and_then(|spot| self.address_of(spot));
             let shown = resources::Shown {
+                is_newly_made: self.is_newly_made(&line),
                 line,
                 address,
                 of,
@@ -927,6 +928,7 @@ pub(crate) fn head_shown(head: &Line, stands: Stands) -> resources::Shown {
         of: None,
         wears: Wears::default(),
         stands,
+        is_newly_made: false,
     }
 }
 

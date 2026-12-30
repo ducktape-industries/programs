@@ -22,6 +22,7 @@ mod groups;
 mod help;
 mod involved;
 mod lists;
+mod made;
 mod menu;
 mod menu_bar;
 mod model;
@@ -181,6 +182,8 @@ pub struct Sidebar {
     notes_in_sight: bool,
     #[serde(skip)]
     picked: Option<Spot>,
+    #[serde(skip)]
+    made: Stamped<Option<made::Made>>,
     #[serde(skip)]
     over: Over,
     #[serde(skip)]
@@ -414,6 +417,7 @@ impl View for Sidebar {
         cx.observe_drawn(|view, is_drawn, cx| {
             view.attended.is_undrawn = !is_drawn;
             view.settle_waits(cx);
+            view.once_moved(Step::Made, Self::settle_made, cx);
         })
         .detach();
         cx.follow::<StoreChanges>((), |view, key, cx| {
@@ -464,6 +468,7 @@ impl Sidebar {
         self.settle_pull();
         self.once_moved(Step::Lists, Self::settle_list, cx);
         self.once_moved(Step::Workspace, Self::follow_workspace, cx);
+        self.once_moved(Step::Made, Self::settle_made, cx);
         self.once_moved(Step::Trails, Self::follow_trails, cx);
         self.once_moved(Step::Ungrouped, Self::follow_ungrouped, cx);
         self.once_moved(Step::ReadPlaces, Self::follow_read_places, cx);
@@ -496,6 +501,7 @@ impl Sidebar {
         }
         if somebody_else {
             self.over = Over::default();
+            *self.made = None;
             self.workspace = Workspace::default();
             self.glances = Glances::default();
             self.labels = Labels::default();

@@ -84,6 +84,7 @@ impl Sidebar {
     }
 
     pub(crate) fn opened(&mut self, opened: SlotShowing, looked: bool, cx: &mut Context<Self>) {
+        self.opened_past_what_was_made(&opened);
         self.desk.openings.push((opened, looked));
         cx.notify();
     }

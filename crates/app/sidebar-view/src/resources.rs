@@ -8,7 +8,7 @@ use view::prelude::*;
 use view::{Div, Point, Rems, Stateful, relative};
 
 use crate::workspace::{Holder, Refused};
-use crate::{Longer, words};
+use crate::{Longer, made, words};
 
 const NOTHING: Words = crate::sentences::nothing_here;
 const DESK_GROUP: &str = "desk-group-";
@@ -149,7 +149,8 @@ pub(crate) struct Stands {
 /// All a line draws, so it is lowered again only once one of these moved. `address` is what it is
 /// carried by, which names the network and so comes later than the line where that is not known yet.
 /// `of` is what a filed line's program is called, or App on an app's own, which only a screen reader
-/// says.
+/// says. One that `is_newly_made` is selected: only to such a row does an app bring the list by itself
+/// after a press of a pointer or a finger.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Shown {
     pub(crate) line: Line,
@@ -157,6 +158,7 @@ pub(crate) struct Shown {
     pub(crate) of: Option<String>,
     pub(crate) wears: Wears,
     pub(crate) stands: Stands,
+    pub(crate) is_newly_made: bool,
 }
 
 /// What a line raises: hovered, folded, its menu asked for, or read whole.
@@ -208,6 +210,7 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
         line,
         wears,
         stands,
+        is_newly_made,
         ..
     } = shown;
     let (wears, stands) = (*wears, *stands);
@@ -357,7 +360,10 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
     let row = design::sidebar_gap(row, stands.gap)
         .aria_label(name)
         .aria_level(depth + 1)
-        .aria_selected(wears.front)
+        .aria_selected(wears.front | *is_newly_made)
+        .when(*is_newly_made, |row| {
+            row.relative().child(made::light(theme))
+        })
         .on_hover(move |over: &bool, window: &mut Window, app: &mut App| {
             if *over & hovers {
                 hovered(&Raised::Hovered, window, app)

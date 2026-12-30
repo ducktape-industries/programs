@@ -13,6 +13,7 @@ pub(crate) enum Step {
     Judging,
     Lists,
     Workspace,
+    Made,
     Trails,
     Ungrouped,
     ReadPlaces,
@@ -88,6 +89,10 @@ impl Sidebar {
                     _ => vec![levels, moved, said, known],
                 };
                 (folds.into_iter().chain(self.slot.offers()).chain(own)).collect()
+            }
+            Step::Made => {
+                let is_to_be_seen = [self.paints_workspace(), self.is_uncovered()].map(u64::from);
+                [&[self.made.stamp(), levels, moved], &is_to_be_seen[..]].concat()
             }
             Step::Trails => vec![open, windows],
             Step::ReadPlaces => vec![self.slot.rail.stamp()],

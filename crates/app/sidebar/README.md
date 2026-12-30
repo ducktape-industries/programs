@@ -270,9 +270,9 @@ read. What was read comes into that room under a pointer too, for a folded line 
 goes, once the sidebar is left alone, where nothing waits any more, and at once where the read was refused. The
 first Desk of a device holds no room, since nothing is known of it yet.
 
-One of them is told whole, the first as it unfolds or whichever is pressed. A row has a place for that only
-from when it is told (`Waits::were_told`), so the list opens by its height and pushes down what stands under it
-(`design::unfolded_within`). Its words are never cut, since the
+One of them is told whole, the first as it unfolds or whichever is pressed. Row and answer have one height
+(`design::folds` on the row), so a row that is folded lets its words and its buttons go together and the rows
+under it close up after them, and the list itself opens by its own height. Its words are never cut, since the
 button under them answers for the reader: where the row carries `press`, that button says the very words it
 answers with and sends the op the program put there to that program (`NamedSubmit`), and the next one is told.
 Where the row carries none, only Open stands there, as it does beside every answer; it opens the row's `link`,
@@ -494,10 +494,11 @@ shared text field `desk/tidying` is the
 one record every device reads: JSON of `ask` (the message id), `agent`, `quickchat` once opened,
 `sent` (the row keys, in the request's numbering) and `said`, if anything was. Every device shows the
 record under Desk's head,
-and any of them stops it: the button that asks says Stop while an ask is open. On every device the sidebar that files notices
-(`slot.windows`) reads the record's quickchat from where it last read, when the record changes and
-when conversations' changes name its conversation; while the record of an ask, open or ended, names no
-quickchat yet, it settles the ask by conversations' `MessageById`, never sending it again. The agent's first standing
+and any of them stops it: the button that asks says Stop while an ask is open. Every sidebar
+reads the record's quickchat, when the record changes and when conversations' or harness's changes name
+its conversation. On every device the one that files notices (`slot.windows`) ends the ask, and while the
+record of an ask, open or ended, names no quickchat yet, settles it by conversations' `MessageById`,
+never sending it again. The agent's first standing
 message there ends the ask either way, in one shared edit that clears the record and keeps how it
 ended in the shared text field `desk/tidied`: JSON of `ask`, `agent`, `quickchat` and `said` (as the
 record had them; an end kept before any of `ask`, `quickchat` and `said` reads as naming none) and `end`, which is the tidy applied
@@ -534,6 +535,14 @@ The line then stays without Undo until one of these.
 Every device that reads the message reaches the same end,
 so one applying after another writes
 the same rows and names the same `ask`. An agent that never answers leaves the record until Stop is pressed.
+
+While the ask is open the line says how it stands by the same facts the agent's own page shows: harness's
+`Marks` name the agent's turn in the ask's quickchat, and `working-view`'s `Turns` follow what it is at
+and whether an AI account answers it. It says that the agent tidies, waits for an AI account, is reaching
+its computer or stopped on an error. Until harness names a turn, and where it names none because the
+agent is paused or gone, it says only whom was asked. Stop and See chat stand in each case, since the ask
+is still open: it goes on once an account answers, or once somebody has the agent try again in its chat.
+
 The quickchat a tidy was asked in is Tidy's channel, not a Desk row: the agent's answer there is a
 direct message to the person, and while `desk/tidying` or `desk/tidied` names that quickchat, a
 notice filed under it raises no row (Desk's point moves past it as past any notice), since Desk's
@@ -776,6 +785,13 @@ refusal with Try again; only a press on it asks again.
 A thing made from a folder's menu is filed there: when `slot.create` answers `Made`, the view files
 the item's address last in that folder.
 
+What was made here, by the + or a folder's menu, and what Add to Workspace put there, stands last where
+it went, mostly out of sight, so the list goes to it (`made.rs`). On a computer the sidebar turns to
+Workspace. On a phone the new page covers it, so it stays at the place the person was at. The folder it
+went into unfolds, and the level is read on until the row is there. Once that is drawn where the person
+can see it, with no menu over it, the row is picked, which brings it into sight, and lit once. Whoever
+opens another thing before then has gone on, and nothing is lit.
+
 ### Keys and a screen reader
 
 Desk and the list are each one keyboard stop, a `Tree` whose rows say their depth and whether they are
@@ -850,6 +866,7 @@ The draw only reads, and lowers again only the rows of which something shown mov
 - `notices.rs`: the page of notices being read, being filed, and how far this device showed them.
 - `workspace.rs`: each level read of the hierarchy, the lines let go and not yet read there, the
   acts out and what was refused. `trails.rs` holds where each item sits.
+- `made.rs`: what was last made here, until the person has gone on from it.
 - `apps.rs`: the apps of Resources, drawn one way under a pointer and under a finger, whether a press puts
   one on Desk, and which stand on top: `recent.rs` keeps those last opened and `glances.rs` what each says of itself.
 - `lists.rs`: the list of the app a finger is in. `resources.rs` draws its lines and those of Workspace, and

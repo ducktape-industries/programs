@@ -537,15 +537,16 @@ impl Sidebar {
                 self.focus_list(list, window);
             }
             (Offer::File, Target::Item(item) | Target::Row(item)) => {
-                let filings = (workspace::address(&item.program, &item.item).into_iter())
-                    .map(|address| Filing {
-                        address,
+                self.show_workspace(cx);
+                if let Some(address) = workspace::address(&item.program, &item.item) {
+                    let filing = Filing {
+                        address: address.clone(),
                         parent: Parent::Top,
                         spot: Place::Last,
-                    })
-                    .collect();
-                self.file(filings, cx);
-                self.show_workspace(cx);
+                    };
+                    self.file(vec![filing], cx);
+                    self.follow_made(address, None, cx);
+                }
                 self.focus_list(list, window);
             }
             (Offer::Star, target) => {
@@ -593,15 +594,18 @@ impl Sidebar {
     }
 
     fn made(&mut self, program: &str, item: &str, folder: Option<u64>, cx: &mut Context<Self>) {
-        let (Some(folder), Some(address)) = (folder, workspace::address(program, item)) else {
+        let Some(address) = workspace::address(program, item) else {
             return;
         };
-        let filing = Filing {
-            address,
-            parent: Parent::Folder(folder),
-            spot: Place::Last,
-        };
-        self.file(vec![filing], cx);
+        if let Some(folder) = folder {
+            let filing = Filing {
+                address: address.clone(),
+                parent: Parent::Folder(folder),
+                spot: Place::Last,
+            };
+            self.file(vec![filing], cx);
+        }
+        self.follow_made(address, folder, cx);
     }
 
     fn start_naming(

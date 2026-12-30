@@ -199,6 +199,13 @@ fn answered_by(cx: &TestAppContext, count: u64) {
                     .filter(|agent| agent.name.starts_with(&starts));
                 (named.cloned().collect(), page)
             }
+            harness::Query::Marks { .. } => {
+                return Ok(harness::Reply::Marks(harness::PageResponse {
+                    height: 1,
+                    items: Vec::new(),
+                    next: None,
+                }));
+            }
             other => panic!("Tidy asked harness {other:?}"),
         };
         assert_eq!(page.after, None, "a first page is all it asks");
@@ -216,10 +223,10 @@ fn answered_by(cx: &TestAppContext, count: u64) {
 fn who_tidies_is_one_question_however_many_agents_answer_and_a_typed_name_finds_the_others() {
     let harness_asked = |cx: &TestAppContext| {
         let asked = cx.host().requests::<Asked<harness::Harness>>();
-        (
-            asked.len(),
-            cx.host().stand::<harness::Harness>().standing(),
-        )
+        let of_the_turn = |query: &&harness::Query| matches!(query, harness::Query::Marks { .. });
+        let turns = asked.iter().filter(of_the_turn).count();
+        let standing = cx.host().stand::<harness::Harness>().standing();
+        (asked.len() - turns, standing - turns)
     };
     for (count, is_found_by_name) in [(3, false), (20, false), (1_000, true)] {
         let mut cx = desk_of_two(&Quickchat::default());
@@ -249,12 +256,12 @@ fn who_tidies_is_one_question_however_many_agents_answer_and_a_typed_name_finds_
     assert!(cx.interactivity("desk-tidier-1990").aria.active_descendant);
     cx.simulate_submit(NAMED);
     cx.run_until_parked();
-    assert!(cx.has_text("Agent 1990 is tidying"), "{:?}", cx.texts());
+    assert!(cx.has_text("Asked Agent 1990"), "{:?}", cx.texts());
     assert!(cx.has_text("· Releases only"), "{:?}", cx.texts());
     assert_eq!(
         harness_asked(&cx),
         (3, 0),
-        "nothing stands once it is picked"
+        "nothing of who may tidy stands once one is picked"
     );
 }
 
@@ -407,4 +414,10 @@ fn where_quickchat_runs_under_another_name_tidy_reads_its_answer_there() {
         })
         .collect();
     assert_eq!(read.first(), Some(&quickchat::resource("quick", 7)));
+    let asked = cx.host().requests::<Asked<harness::Harness>>();
+    let turn_in = asked.into_iter().find_map(|query| match query {
+        harness::Query::Marks { at, .. } => Some(at.resource),
+        _ => None,
+    });
+    assert_eq!(turn_in, Some(quickchat::resource("quick", 7)));
 }

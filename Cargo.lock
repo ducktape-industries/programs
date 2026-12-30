@@ -12051,6 +12051,7 @@ dependencies = [
  "files",
  "files-sealed",
  "futures",
+ "halo-extension-model-contract",
  "harness",
  "harness-contract",
  "hierarchy",
@@ -12080,6 +12081,7 @@ dependencies = [
  "task-contract",
  "view",
  "words",
+ "working-view",
 ]
 
 [[package]]
