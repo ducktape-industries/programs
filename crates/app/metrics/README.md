@@ -325,7 +325,12 @@ A figure is counted where it is known, and metrics only keeps it.
   is told: the queries it answered, its blobs, its open requests, how long it works on a block.
 - **A program's answer** is read by the schema its running code carries (`src/asked.rs`, `src/place.rs`), as
   `network_query` reads it. So metrics names no other program anywhere in its code, and a figure goes on for
-  as long as its place is there, whatever else the program changed.
+  as long as its place is there, whatever else the program changed. To find that schema a node unpacks the
+  code, megabytes of it, which takes several times as long as asking and keeping the answer. It changes with
+  the code alone, so a figure is settled against it once: `settled/` keeps the question as it is sent and only
+  what reads the one answer the figure's places are in, beside the code both are true for. A figure read while
+  another code runs is settled anew, and one that is told to read something else forgets what it was settled
+  as. The whole schema is read again only to say which other answer came instead.
 - **A program's own figures** come through the `figures` trait (`crates/traits/figures`), because what an answer
   means is known where it is made. `src/looked.rs` asks each program that `landed` of the programs role names
   since it looked last, one in each run, and every program the first time and after metrics itself changed: a
@@ -433,6 +438,7 @@ things that was taken off before is put on again under the new name and not by w
 | `last-number` | the number an account's figure got last |
 | `made/` | figure → `Made`: the program, the definition, whose it is, and why it is not read |
 | `of/` | (program, figure): the figures made of a program's answers |
+| `settled/` | figure → `Settled`: its question and what reads the answer, by the code that ran when it was read |
 | `asked/`, `last-asked` | figure → the round it was asked for in last; one that rests has none |
 | `read/` | figure → when it was read well last; one its program's code says no more has none |
 | `looked`, `to-look-at/` | the height up to which changed programs are known, and those still to be asked |

@@ -152,6 +152,55 @@ impl Program for Renamed {
     }
 }
 
+#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+enum Asks {
+    Names,
+    Shops { page: PageRequest },
+}
+
+#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+struct Till {
+    sent: u64,
+    waiting: u64,
+    name: String,
+}
+
+#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+enum Tills {
+    Names(Vec<String>),
+    Shops(PageResponse<Till>),
+}
+
+/// The same program after its maker laid out anew what is asked and answered, and named nothing anew.
+struct Reordered;
+
+impl Program for Reordered {
+    const NAME: &'static str = SHOP;
+    type Op = Put;
+    type Query = Asks;
+    type Reply = Tills;
+    const TABLES: &'static [::program::schema::Table] = &[SHOPS.table()];
+
+    fn execute(ctx: &ExecCtx, put: Put) -> Result<(), Error> {
+        Shops::execute(ctx, put)
+    }
+
+    fn query(ctx: &QueryCtx, asked: Asks) -> Result<Tills, Error> {
+        let shops = SHOPS.all(ctx)?.into_iter();
+        let Asks::Shops { page } = asked else {
+            return Ok(Tills::Names(shops.map(|(name, _)| name).collect()));
+        };
+        let tills = shops.map(|(name, shop)| Till {
+            sent: shop.sent,
+            waiting: shop.waiting,
+            name,
+        });
+        let listing = page.listing(ctx, PageRequest::scope_of(&"shops"))?;
+        let items = tills.collect();
+        Ok(Tills::Shops(listing.page(items, None)))
+    }
+}
+
 struct Programs;
 
 impl Program for Programs {

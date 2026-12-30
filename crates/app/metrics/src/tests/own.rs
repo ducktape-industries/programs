@@ -59,6 +59,12 @@ says!(SaysNotSent Renamed {
     own(elsewhere)
 });
 says!(SaysTheWhole Shops own(waiting(false)));
+says!(SaysHowMany Shops {
+    let mut names = waiting(false);
+    names.source.query = r#""names""#.into();
+    names.source.at = "/names".into();
+    own(names)
+});
 says!(SaysNothing Shops Vec::new());
 
 impl World {
@@ -136,6 +142,20 @@ fn what_a_program_says_of_itself_comes_goes_and_changes_with_its_code() {
     let again = &world.of_the_shop()[0];
     assert_eq!((&again.figure, &again.trouble), (&said.figure, &None));
     assert_eq!(world.newest(&said.figure)[1], ("Mill".into(), Some(7)));
+}
+
+#[test]
+fn a_figure_a_program_reads_by_another_query_now_is_asked_that_one() {
+    let world = goes_round();
+    world.installs::<SaysTheWhole>();
+    world.opens_three();
+    world.rounds(2);
+    let figure = own_figure(SHOP, WAITING);
+    assert_eq!(world.newest(&figure), all(&[("", Some(6))]));
+    world.installs::<SaysHowMany>();
+    world.rounds(2);
+    assert_eq!(world.figure(&figure).unwrap().trouble, None);
+    assert_eq!(world.newest(&figure), all(&[("", Some(3))]));
 }
 
 #[test]

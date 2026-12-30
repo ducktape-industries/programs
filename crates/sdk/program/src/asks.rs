@@ -26,7 +26,7 @@ const EVERY: &str = "*";
 const NO_ROLE: &str = "-";
 const END: u8 = b'\n';
 
-/// What a view asks of one program.
+/// What a view, or a program that keeps a question somebody gave it, asks of one program.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Asked {
     /// The program, by the name its contract says.

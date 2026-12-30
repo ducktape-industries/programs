@@ -1,15 +1,21 @@
 //! What a program answers, read as a figure: one question, by the schema in the code that runs then, so
-//! that a figure goes on for as long as its place is there.
-use std::collections::BTreeMap;
+//! that a figure goes on for as long as its place is there. To find it a node unpacks the code, which
+//! takes longer than all else here, and it changes with the code alone, so a question is settled against
+//! it once: written as it is sent, with what of the schema reads the one answer its places are in. Asked,
+//! only another answer than that one is read by the whole.
+use std::collections::{BTreeMap, BTreeSet};
 
-use ::program::schema::{self, Types};
-use ::program::{Error, QueryCtx, invalid, not_found, section, wrong_state};
-use borsh::schema::{Definition as Declared, Fields};
-use borsh_json::{Interface, MAX_DEPTH, spoken};
+use ::program::asks::Asked;
+use ::program::kernel::error_from;
+use ::program::schema::{self, Callee, Types, part};
+use ::program::{BlobId, Error, QueryCtx, invalid, not_found, section, wrong_state};
+use borsh::schema::{BorshSchemaContainer, Definition as Declared, Fields};
+use borsh_json::{Interface, MAX_DEPTH, spoken, variant, variant_named};
 use serde_json::Value;
 
 use crate::place::{Place, Together, amounts, spreads};
 use crate::spread::{Buckets, held};
+use crate::state::Settled;
 use crate::{Definition, Of, Source, THINGS, Takes, Unit};
 
 const PAGES: [&str; 2] = ["PageResponse<", "PageRows<"];
@@ -100,18 +106,75 @@ pub(crate) fn titled(title: &str) -> Result<(), Error> {
     }
 }
 
-fn interface(ctx: &QueryCtx, program: &str) -> Result<Interface, Error> {
-    let Some(code) = ctx.code_of(program)? else {
-        return Err(not_found(format!("no program {program} runs here")));
-    };
+pub(crate) fn runs(ctx: &QueryCtx, program: &str) -> Result<BlobId, Error> {
+    let runs = ctx.code_of(program)?;
+    runs.ok_or_else(|| not_found(format!("no program {program} runs here")))
+}
+
+fn carried(ctx: &QueryCtx, program: &str, code: BlobId) -> Result<Vec<u8>, Error> {
     let carried = section::read(ctx, code, schema::SECTION)?;
-    let carried = carried.ok_or_else(|| {
+    carried.ok_or_else(|| {
         wrong_state(format!(
             "the code of {program} does not say what it answers"
         ))
-    })?;
-    Interface::read(&carried)
+    })
+}
+
+fn interface(program: &str, carried: &[u8]) -> Result<Interface, Error> {
+    Interface::read(carried)
         .map_err(|why| wrong_state(format!("what the code of {program} says it answers {why}")))
+}
+
+fn alone(
+    program: &str,
+    carried: &[u8],
+    query_and_reply: Option<(String, String)>,
+) -> Result<Vec<u8>, Error> {
+    let whole: BorshSchemaContainer = abi::decode(carried).map_err(error_from)?;
+    let only = |(query, reply)| BTreeMap::from([(query, BTreeSet::from([reply]))]);
+    let asked = Asked {
+        program: program.to_owned(),
+        callee: Callee::Program(program.to_owned()),
+        ops: false,
+        queries: query_and_reply.map(only),
+    };
+    let part = part::asked(&whole, &asked).map_err(wrong_state)?;
+    Ok(abi::encode(&part))
+}
+
+pub(crate) fn settle(
+    ctx: &QueryCtx,
+    program: &str,
+    definition: &Definition,
+) -> Result<Settled, Error> {
+    let places = agreed(definition)?;
+    let query: Value = serde_json::from_str(&definition.source.query)
+        .map_err(|why| invalid(format!("the query is not JSON: {why}")))?;
+    let code = runs(ctx, program)?;
+    let carried = carried(ctx, program, code)?;
+    let interface = interface(program, &carried)?;
+    let question = interface
+        .encode_query(&spoken(&query))
+        .map_err(|why| invalid(format!("the query is none of {program}'s: {why}")))?;
+    for place in places.all() {
+        interface
+            .reply_at(&place.in_a_schema())
+            .map_err(|why| invalid(format!("no such place in what {program} answers: {why}")))?;
+    }
+    let Interface {
+        schema,
+        query,
+        reply,
+        ..
+    } = &interface;
+    let query = variant(schema, query, &question);
+    let reply = variant_named(schema, reply, places.at.answer());
+    let answer = alone(program, &carried, query.zip(reply))?;
+    Ok(Settled {
+        code,
+        question,
+        answer,
+    })
 }
 
 fn within<'i>(interface: &'i Interface, declared: &'i str) -> Option<&'i str> {
@@ -161,31 +224,48 @@ fn is_whole(interface: &Interface, at: &Place, answer: &Value) -> Result<bool, E
     Ok(is_whole)
 }
 
+fn by_the_whole(
+    ctx: &QueryCtx,
+    program: &str,
+    code: BlobId,
+    answer: &[u8],
+) -> Result<Value, Error> {
+    let whole = interface(program, &carried(ctx, program, code)?)?;
+    whole.decode_reply(answer).map_err(|why| {
+        wrong_state(format!(
+            "{program} answered what its code does not say: {why}"
+        ))
+    })
+}
+
 pub(crate) fn read(
     ctx: &QueryCtx,
     program: &str,
     definition: &Definition,
 ) -> Result<Answered, Error> {
-    let places = agreed(definition)?;
+    let settled = settle(ctx, program, definition)?;
+    ask(ctx, program, definition, settled)
+}
+
+pub(crate) fn ask(
+    ctx: &QueryCtx,
+    program: &str,
+    definition: &Definition,
+    settled: Settled,
+) -> Result<Answered, Error> {
     let Definition { takes, source, .. } = definition;
-    let query: Value = serde_json::from_str(&source.query)
-        .map_err(|why| invalid(format!("the query is not JSON: {why}")))?;
-    let interface = interface(ctx, program)?;
-    let asked = interface
-        .encode_query(&spoken(&query))
-        .map_err(|why| invalid(format!("the query is none of {program}'s: {why}")))?;
-    for place in places.all() {
-        interface
-            .reply_at(&place.in_a_schema())
-            .map_err(|why| invalid(format!("no such place in what {program} answers: {why}")))?;
-    }
-    let answer = ctx.query_raw(program.to_owned(), asked)?;
-    let answer = interface.decode_reply(&answer).map_err(|why| {
-        wrong_state(format!(
-            "{program} answered what its code does not say: {why}"
-        ))
-    })?;
-    let Places { at, thing, per } = &places;
+    let Settled {
+        code,
+        question,
+        answer,
+    } = settled;
+    let interface = interface(program, &answer)?;
+    let answer = ctx.query_raw(program.to_owned(), question)?;
+    let answer = match interface.decode_reply(&answer) {
+        Ok(answer) => answer,
+        Err(_) => by_the_whole(ctx, program, code, &answer)?,
+    };
+    let Places { at, thing, per } = &Places::of(source)?;
     if let Some(instead) = at.answered_instead(&answer) {
         return Err(invalid(format!("this query is answered with {instead}")));
     }

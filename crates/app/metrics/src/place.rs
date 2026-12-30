@@ -39,6 +39,10 @@ impl Place {
         steps.collect::<Vec<_>>().join(".")
     }
 
+    pub(crate) fn answer(&self) -> &str {
+        self.steps.first().map_or("", String::as_str)
+    }
+
     pub(crate) fn is_of_each(&self) -> bool {
         self.steps.iter().any(|step| step == EACH)
     }
@@ -81,9 +85,8 @@ impl Place {
     }
 
     pub(crate) fn answered_instead(&self, answer: &Value) -> Option<String> {
-        let first = self.steps.first()?;
         match answer {
-            Value::Object(fields) if fields.contains_key(first) => None,
+            Value::Object(fields) if fields.contains_key(self.answer()) => None,
             Value::Object(fields) => Some(fields.keys().cloned().collect::<Vec<_>>().join(", ")),
             other => Some(other.to_string()),
         }

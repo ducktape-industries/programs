@@ -1,10 +1,10 @@
-//! Every table metrics keeps: the round, the figures made of answers with the round each was asked for in
-//! and when it was read, the shelves values stand on and how those spread, what each teller said last,
+//! Every table metrics keeps: the round, the figures made of answers with the question each is settled as,
+//! the round it was asked for in and when it was read, the shelves values stand on and how those spread, what each teller said last,
 //! what moved each day, and the dashboards.
 use std::collections::BTreeMap;
 
-use ::program::ProgramId;
 use ::program::schema::Table;
+use ::program::{BlobId, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map, Set};
 
@@ -30,6 +30,15 @@ pub struct Made {
     pub changed: Option<Changed>,
     pub trouble: Option<Trouble>,
     pub is_whole: bool,
+}
+
+/// A figure's question by the code that answers it, as it stands for as long as that code runs: written as
+/// it is sent, and what of the code's schema reads the answer its places are in.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Settled {
+    pub code: BlobId,
+    pub question: Vec<u8>,
+    pub answer: Vec<u8>,
 }
 
 /// How a place's totals are kept: what stands and what is a mean count what they are of.
@@ -90,6 +99,7 @@ pub const LEADS: Item<(Vec<u8>, Slot)> = Item::new("leads");
 pub const LAST_NUMBER: Item<u32> = Item::new("last-number");
 pub const MADE: Map<FigureId, Made> = Map::new("made/");
 pub const OF: Set<(ProgramId, FigureId)> = Set::new("of/");
+pub const SETTLED: Map<FigureId, Settled> = Map::new("settled/");
 pub const ASKED: Map<FigureId, Slot> = Map::new("asked/");
 pub const LAST_ASKED: Item<FigureId> = Item::new("last-asked");
 pub const LAST_READ: Map<FigureId, Slot> = Map::new("read/");
@@ -123,6 +133,7 @@ pub const TABLES: &[Table] = &[
     LAST_NUMBER.table(),
     MADE.table(),
     OF.table(),
+    SETTLED.table(),
     ASKED.table(),
     LAST_ASKED.table(),
     LAST_READ.table(),

@@ -202,6 +202,33 @@ fn a_program_that_changes_leaves_its_figure_saying_why_and_since_when() {
 }
 
 #[test]
+fn a_figure_is_settled_by_the_code_that_answers_it_once() {
+    let world = world();
+    let figure = &world.defines(waiting(true));
+    let read_of_code = || {
+        let chain = world.chain.borrow();
+        let work = chain.host(PROGRAM).borrow().work;
+        (work.blob_gets, work.blob_reads)
+    };
+    let goes_on_unread = |waiting: u64| {
+        world.shop("Mill", waiting, 100);
+        world.rounds(2);
+        let settled = read_of_code();
+        world.shop("Mill", waiting + 1, 100);
+        world.rounds(3);
+        assert_eq!(read_of_code(), settled, "the code is what it was");
+        assert_eq!(world.figure(figure).unwrap().trouble, None);
+        let now = ("Mill".to_owned(), Some(waiting + 1));
+        assert_eq!(world.newest(figure)[1], now);
+        settled
+    };
+    let first = goes_on_unread(7);
+    world.installs::<Reordered>();
+    let again = goes_on_unread(11);
+    assert_ne!(again, first, "other code was read");
+}
+
+#[test]
 fn a_reading_that_broke_off_rests_and_holds_up_no_other() {
     let world = world();
     let broke = &world.defines(waiting(true));
@@ -319,7 +346,7 @@ fn whoever_made_a_figure_changes_it_and_so_do_the_networks_owners() {
     let chain = world.chain.borrow();
     let kept = chain.host(PROGRAM).borrow();
     let of_shelves = |key: &[u8]| {
-        let mut tables = [&b"places/"[..], b"on/1", b"shelf/figure"].into_iter();
+        let mut tables = [&b"places/"[..], b"on/1", b"shelf/figure", b"settled/"].into_iter();
         tables.any(|table| key.starts_with(table))
     };
     let left = kept.state.keys().filter(|key| of_shelves(key)).count();

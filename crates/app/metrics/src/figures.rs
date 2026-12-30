@@ -7,7 +7,7 @@ use ownership_contract::Party;
 
 use crate::asked::{self, Amount, Answered, Found};
 use crate::shelf::{self, Fell, Reading, Shelf, Teller, read_as, slot_at};
-use crate::state::{ASKED, LAST_NUMBER, LAST_READ, MADE, Made, OF, Place};
+use crate::state::{ASKED, LAST_NUMBER, LAST_READ, MADE, Made, OF, Place, SETTLED, Settled};
 use crate::{
     Changed, Definition, FigureId, Maker, Of, Own, Source, Takes, Tongue, Trouble, Work, looked,
     own_figure, telling, work,
@@ -84,6 +84,7 @@ fn begin(
 fn take_out(ctx: &ExecCtx, figure: &FigureId, program: &ProgramId) -> Result<(), Error> {
     MADE.remove(ctx, figure);
     OF.remove(ctx, &(program.clone(), figure.clone()));
+    SETTLED.remove(ctx, figure);
     ASKED.remove(ctx, figure);
     LAST_READ.remove(ctx, figure);
     if let Some(shelf) = shelf::let_go(ctx, Shelf::Figure(figure))? {
@@ -154,6 +155,7 @@ pub(crate) fn mend(ctx: &ExecCtx, figure: &FigureId, source: Source) -> Result<(
         by: Some(by),
     });
     MADE.put(ctx, figure, &made);
+    SETTLED.remove(ctx, figure);
     ASKED.put(ctx, figure, &0);
     counts_anew(ctx, figure)?;
     let readings = readings(ctx, figure, made.definition.takes, found);
@@ -218,6 +220,7 @@ fn goes_on(
             at: ctx.env().time,
             by: None,
         });
+        SETTLED.remove(ctx, figure);
     }
     if is_elsewhere | rested {
         ASKED.put(ctx, figure, &0);
@@ -310,12 +313,28 @@ fn says_it_fell(Fell { thing, from, to }: Fell) -> String {
     )
 }
 
+fn settled(ctx: &ExecCtx, figure: &FigureId, made: &Made) -> Result<Settled, Error> {
+    let runs = asked::runs(ctx, &made.program)?;
+    let stood = SETTLED.get(ctx, figure)?;
+    if let Some(stands) = stood.filter(|stood| stood.code == runs) {
+        return Ok(stands);
+    }
+    let settled = asked::settle(ctx, &made.program, &made.definition)?;
+    SETTLED.put(ctx, figure, &settled);
+    Ok(settled)
+}
+
+fn answered(ctx: &ExecCtx, figure: &FigureId, made: &Made) -> Result<Answered, Error> {
+    let settled = settled(ctx, figure, made)?;
+    asked::ask(ctx, &made.program, &made.definition, settled)
+}
+
 pub(crate) fn read(ctx: &ExecCtx, figure: &FigureId) -> Result<(), Error> {
     let Some(stood) = MADE.get(ctx, figure)? else {
         return Ok(());
     };
     let mut made = stood.clone();
-    match asked::read(ctx, &made.program, &made.definition) {
+    match answered(ctx, figure, &made) {
         Err(why) => made.trouble = Some(troubled(ctx, &stood, why.message, false)),
         Ok(Answered { found, is_whole }) => {
             made.is_whole = is_whole;
@@ -365,6 +384,7 @@ pub(crate) fn renamed(ctx: &ExecCtx, from: &ProgramId, to: &ProgramId) -> Result
 }
 
 fn moves(ctx: &ExecCtx, from: &FigureId, to: &FigureId) -> Result<(), Error> {
+    SETTLED.remove(ctx, from);
     for last in [ASKED, LAST_READ] {
         if let Some(slot) = last.get(ctx, from)? {
             last.remove(ctx, from);
