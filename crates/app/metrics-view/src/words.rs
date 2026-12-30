@@ -157,6 +157,7 @@ fn share(value: f64) -> String {
 
 fn time(value: f64) -> String {
     match value {
+        _ if value == 0. => say!(number_seconds, number = number(value)),
         _ if value >= DAYS => say!(number_days, number = number(value / DAYS)),
         _ if value >= HOURS => say!(number_hours, number = number(value / HOURS)),
         _ if value >= MINUTES => say!(number_minutes, number = number(value / MINUTES)),
@@ -265,6 +266,7 @@ mod tests {
             (Unit::Count, 12_340, "12,340"),
             (Unit::Millionths, 130_000, "13%"),
             (Unit::Millionths, 400, "0.04%"),
+            (Unit::Microseconds, 0, "0 s"),
             (Unit::Microseconds, 850, "850 µs"),
             (Unit::Microseconds, 3_400, "3.4 ms"),
             (Unit::Microseconds, 90_000_000, "1.5 min"),

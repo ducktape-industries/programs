@@ -62,7 +62,7 @@ pub fn shade(theme: &Theme, layer: usize) -> Hsla {
 pub fn ink(theme: &Theme, line: usize) -> Hsla {
     let color = match line % 2 {
         0 => theme.foreground,
-        _ => theme.accent,
+        _ => theme.highlight,
     };
     color.opacity(INKS[(line / 2).min(INKS.len() - 1)])
 }
@@ -530,6 +530,7 @@ fn keys(lines: &[Line], ladder: &Ladder, theme: &Theme) -> Div {
     div()
         .flex()
         .flex_wrap()
+        .pb(space::MD)
         .text_type(ladder.caption)
         .text_color(theme.muted)
         .children(lines.iter().enumerate().map(key))
@@ -1259,6 +1260,56 @@ mod tests {
             let middle = (words.left + words.right) / 2.;
             let moment = plot.left + plot.width() * second / 50.;
             assert!((middle - moment).abs() < 1., "{second}: {middle}, {moment}");
+        }
+    }
+
+    #[test]
+    fn a_line_is_told_from_the_others_whatever_accent_a_person_picked() {
+        use ::design::look::{Accent, Look};
+        for dark in [false, true] {
+            let drawn_in = |accent| {
+                let look = Look {
+                    accent,
+                    ..Look::default()
+                };
+                let theme = Theme::of(dark, &look.palette(dark), look.strong());
+                [0, 1, 2, 3].map(|line| ink(&theme, line))
+            };
+            let inks = drawn_in(Accent::default());
+            for (line, one) in inks.iter().enumerate() {
+                assert!(!inks[line + 1..].contains(one), "{line} of {inks:?}");
+            }
+            for accent in Accent::ALL {
+                assert_eq!(drawn_in(*accent), inks, "{accent:?}");
+            }
+        }
+    }
+
+    #[cfg(feature = "laid")]
+    #[test]
+    fn what_each_line_is_stands_clear_of_the_words_of_the_grid() {
+        let theme = Theme::light();
+        let (drawn, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
+            let line = |name: &'static str| Line {
+                name: name.into(),
+                says: "4 s".into(),
+                series: Series::default(),
+            };
+            let none = Series::default();
+            let span = Span::default();
+            let ladder = &crate::design::POINTER;
+            chart("time", "Time in blocks", none, span, ladder, &theme)
+                .lines(["Orders", "Wiki", "Mail"].map(line))
+                .grid([(0., "0 s".into()), (1., "50 s".into())])
+        });
+        for width in [330., 900.] {
+            let said = crate::testing::laid::laid(&drawn, &styles, width).said();
+            let place = |words: &str| {
+                let words = said.iter().find(|one| one.says == words);
+                words.expect("it is drawn").drawn
+            };
+            let (key, top) = (place("Mail"), place("50 s"));
+            assert!(key.bottom <= top.top, "{key:?} over {top:?}");
         }
     }
 
