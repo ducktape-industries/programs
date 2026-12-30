@@ -13,7 +13,7 @@ use crate::agents::{Agent, agent_named, managed, thread};
 use crate::gate::Act;
 use crate::state::{
     ALSO, ASKED_IN, BOUND, Binding, CONVERSATIONS, COUNT, CURRENT, Conversations, FRAMES, HEIRS,
-    PLACES, THREADS, TOPICS, VACATED, WITHHELD, WORK,
+    PLACES, READ_LATER, THREADS, TOPICS, VACATED, WITHHELD, WORK,
 };
 use crate::state::{ANSWERED, LANES};
 use crate::threads::Lasting;
@@ -1363,6 +1363,9 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow, first: u64) -> R
         FRAMES.put(ctx, &(row.id, frame.seq), frame)?;
         if WITHHELD.has(ctx, &(from.id, frame.seq)) {
             WITHHELD.insert(ctx, &(row.id, frame.seq));
+        }
+        if READ_LATER.has(ctx, &(from.id, frame.seq)) {
+            READ_LATER.insert(ctx, &(row.id, frame.seq));
         }
         crate::refusals::copied(ctx, from.id, row.id, frame.seq);
         if let Some(lane) = LANES.get(ctx, &(from.id, frame.seq))? {

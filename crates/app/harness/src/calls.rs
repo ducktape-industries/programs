@@ -20,6 +20,7 @@ use crate::state::{AWAITED, CALL_POSITIONS, CALLS, FRAMES, LIVE, Live, SHOWN, TH
 use crate::threads::{note_call, open_calls};
 use crate::tools::left::Leaves;
 use crate::tools::sign::Sent;
+use crate::tools::turn_end;
 use crate::tools::{self, Resolved, Run, Seat, Undo, Write};
 use crate::turns::{append, say_with};
 use crate::watches;
@@ -42,7 +43,8 @@ pub(crate) fn told_which_is_it(agent: AccountNumber, refused: String) -> String 
 }
 
 pub(crate) const QUIET: store::Set<(u64, String)> = store::Set::new("call-quiet/");
-pub(crate) const STARTED: store::Set<(u64, String)> = store::Set::new("call-started/");
+/// The calls whose good end asks the model nothing.
+pub(crate) const RESTS: store::Set<(u64, String)> = store::Set::new("call-started/");
 const STOPPED: &str = "the agent stopped running here before the call ran: its script no longer calls harness, or it is not active";
 
 #[derive(Default)]
@@ -443,7 +445,7 @@ fn voided(ctx: &ExecCtx, id: u64, call: &str) -> Result<(), Error> {
     let key = (id, call.to_owned());
     QUIET.remove(ctx, &key);
     note_call(ctx, id, call, |open| open.waited = false);
-    STARTED.remove(ctx, &key);
+    RESTS.remove(ctx, &key);
     crate::pictures::dropped(ctx, id, call)?;
     let height = ctx.env().height;
     mark(ctx, id, call, CallState::Voided { height })?;
@@ -1067,10 +1069,14 @@ enum Performed {
 }
 
 impl Performed {
-    fn answered(text: String) -> Performed {
+    fn answered(answer: Value, ends_turn: bool) -> Performed {
+        let rests = ends_turn && turn_end::says_only_that_it_applied(&answer);
         Performed::Said(SaidOf {
-            text,
-            ended: Ended::Answered,
+            text: answer.to_string(),
+            ended: match rests {
+                true => Ended::Resting,
+                false => Ended::Answered,
+            },
         })
     }
 
@@ -1082,11 +1088,11 @@ impl Performed {
 async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
     let mut started = Vec::new();
     Ok(match performed(ctx, id, call, &mut started).await? {
-        Performed::Said(SaidOf { text, ended }) if !matches!(ended, Ended::Started) => {
+        Performed::Said(SaidOf { text, ended }) => {
             let text = crate::under_way::followed(text, &started);
             Performed::Said(SaidOf { text, ended })
         }
-        other => other,
+        gathers @ Performed::Gather(_) => gathers,
     })
 }
 
@@ -1151,6 +1157,7 @@ async fn performed(
         call,
     };
     let does = tool.does(&input);
+    let ends_turn = crate::turns::ends_its_turn(ctx, id, &row.tool, &input);
     let render: tools::Renders = match &tool {
         Resolved::Native(entry) => entry.render,
         Resolved::File(_) => |_, output| tools::acknowledged(output),
@@ -1186,7 +1193,7 @@ async fn performed(
                     crate::gather::run(ctx, id, call, calls).await?,
                 ));
             }
-            Ok(Run::Done(value)) => return Ok(Performed::answered(beside.told(value))),
+            Ok(Run::Done(value)) => return Ok(Performed::answered(beside.told(value), ends_turn)),
             Ok(Run::Files { files, then }) => {
                 mark(ctx, id, call, CallState::Writing)?;
                 crate::resume::awaiting(ctx, id, call);
@@ -1216,7 +1223,7 @@ async fn performed(
                 return Ok(match opened {
                     Ok(value) => Performed::Said(SaidOf {
                         text: value.to_string(),
-                        ended: Ended::Started,
+                        ended: Ended::Resting,
                     }),
                     Err(error) => Performed::failed(refusal(&error)),
                 });
@@ -1324,7 +1331,7 @@ async fn performed(
             }
         };
         return Ok(match read {
-            Ok(value) => Performed::answered(beside.told(value)),
+            Ok(value) => Performed::answered(beside.told(value), ends_turn),
             Err(refused) => Performed::failed(refusal(&refused)),
         });
     }
@@ -1341,12 +1348,12 @@ impl Beside {
         self.0.extend(said.map(|said| (key, said)));
     }
 
-    fn told(self, mut answer: Value) -> String {
+    fn told(self, mut answer: Value) -> Value {
         if let Some(answer) = answer.as_object_mut() {
             let said = self.0.into_iter();
             answer.extend(said.map(|(key, said)| (key.to_owned(), said.into())));
         }
-        answer.to_string()
+        answer
     }
 }
 
@@ -1376,14 +1383,14 @@ pub(crate) async fn finish(
     finished(ctx, id, index, call, Done::Said(said)).await
 }
 
-pub(crate) async fn finish_started(
+pub(crate) async fn finish_resting(
     ctx: &Ctx,
     id: u64,
     index: u64,
     call: &str,
     text: String,
 ) -> Result<Settled, Error> {
-    let ended = Ended::Started;
+    let ended = Ended::Resting;
     finished(ctx, id, index, call, Done::Said(SaidOf { text, ended })).await
 }
 
@@ -1402,8 +1409,9 @@ impl SaidOf {
 
 enum Ended {
     Answered,
-    /// What it started goes on, and answers later.
-    Started,
+    /// It asks the model nothing: what it started goes on and answers later, or its turn ends with it
+    /// and it says nothing.
+    Resting,
     /// The op is the one that was refused, where somebody else may be asked to sign it.
     Failed {
         op: Option<Sent>,
@@ -1429,11 +1437,11 @@ async fn finished(
     let (made, tool) = (row.id.clone(), row.tool.clone());
     let (result, failed) = match done {
         Done::Said(SaidOf { text, ended }) => {
-            if matches!(ended, Ended::Started) {
-                STARTED.insert(ctx, &key);
+            if matches!(ended, Ended::Resting) {
+                RESTS.insert(ctx, &key);
             }
             let (text, failed) = match ended {
-                Ended::Answered | Ended::Started => (text, false),
+                Ended::Answered | Ended::Resting => (text, false),
                 Ended::Failed { op } => (refused(ctx, id, call, text, op)?, true),
             };
             let arrived = Body::Arrived {
@@ -1484,7 +1492,7 @@ async fn finished(
     let ends_quietly = quiet && (!failed || given_up);
     if ends_quietly {
         crate::gather::forget(ctx, id, call)?;
-        STARTED.remove(ctx, &key);
+        RESTS.remove(ctx, &key);
         SHOWN.remove(ctx, &key);
         crate::pictures::dropped(ctx, id, call)?;
         let carry_on = owner.asking == Asking::Idle && owner.due();
@@ -1529,9 +1537,9 @@ fn refused(
 pub(crate) fn rests(ctx: &ExecCtx, key: &(u64, String)) -> bool {
     let detached = !note_call(ctx, key.0, &key.1, |open| std::mem::take(&mut open.waited));
     if detached {
-        STARTED.remove(ctx, key);
+        RESTS.remove(ctx, key);
     }
-    STARTED.has(ctx, key)
+    RESTS.has(ctx, key)
 }
 
 pub(crate) fn asks_nothing(ctx: &ExecCtx, id: u64, body: &Body) -> bool {
@@ -1539,7 +1547,7 @@ pub(crate) fn asks_nothing(ctx: &ExecCtx, id: u64, body: &Body) -> bool {
         return false;
     };
     let key = (id, call.clone());
-    let started = STARTED.has(ctx, &key);
-    STARTED.remove(ctx, &key);
-    started
+    let rests = RESTS.has(ctx, &key);
+    RESTS.remove(ctx, &key);
+    rests
 }

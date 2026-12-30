@@ -384,12 +384,167 @@ fn a_write_new_code_cut_off_is_answered_once_by_its_own_answer() {
 }
 
 #[test]
-fn a_post_alone_says_whether_the_turn_ends_with_it() {
+fn a_post_and_a_topic_say_whether_the_turn_ends_with_them_and_an_op_may() {
+    let mut says = Vec::new();
+    let mut may = Vec::new();
     for entry in crate::tools::CATALOG {
         let schema = (entry.schema)();
         let required = schema["required"].as_array().cloned().unwrap_or_default();
-        let says = required.contains(&json!("ends_turn"));
-        assert_eq!(says, crate::post_input::posts(entry.name), "{}", entry.name);
+        let is_required = required.contains(&json!("ends_turn"));
+        let is_offered = schema["properties"].get("ends_turn").is_some();
+        match (is_required, is_offered) {
+            (true, _) => says.push(entry.name),
+            (false, true) => may.push(entry.name),
+            (false, false) => {}
+        }
+    }
+    says.sort_unstable();
+    assert_eq!(says, ["post", "thread_topic"]);
+    assert_eq!(may, ["network_call"]);
+}
+
+pub(super) fn op_that_posts_in(room: &str, message_id: &str, ends_turn: Value) -> Value {
+    let op = json!({ "post": {
+        "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": room }, "anchor": [] },
+        "message_id": message_id,
+        "blocks": [{ "paragraph": [{ "text": "hello", "marks": [] }] }],
+        "in_timeline": false,
+    } });
+    json!({ "program": ::conversations::PROGRAM, "op": op, "ends_turn": ends_turn })
+}
+
+fn times_asked_after(world: &World, mode: ToolContinuation, calls: &[Value]) -> usize {
+    let chain = &world.chain;
+    configure(chain, mode);
+    let thread = world.opened("m1", "tell them", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(chain, json!(calls), "tool_use");
+    chain.at(4, 0);
+    for call in calls {
+        let_call_run(chain, call["id"].as_str().unwrap());
+    }
+    chain.at(6, 0);
+    assert_eq!(thread_row(chain, thread).open_calls, 0);
+    called(chain).len()
+}
+
+#[test]
+fn an_op_the_turn_ends_with_asks_the_model_only_where_there_is_something_to_read() {
+    for mode in [ToolContinuation::Async, ToolContinuation::Sync] {
+        let ends = || json!(true);
+        let cases = [
+            ("only applied", op_that_posts_in("general", "o1", ends()), 0),
+            (
+                "said it goes on",
+                op_that_posts_in("general", "o1", json!(false)),
+                1,
+            ),
+            (
+                "said neither",
+                op_that_posts_in("general", "o1", Value::Null),
+                1,
+            ),
+            ("was refused", op_that_posts_in("nowhere", "o1", ends()), 1),
+        ];
+        for (which, input, asked) in cases {
+            let world = super::schedule::schemed();
+            let calls = [tool_use("o", "network_call", input)];
+            assert_eq!(
+                times_asked_after(&world, mode, &calls),
+                asked,
+                "one that {which}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_op_the_turn_ends_with_that_answers_something_asks_the_model_with_it() {
+    let world = super::schedule::schemed();
+    let chain = &world.chain;
+    configure(chain, ToolContinuation::Sync);
+    world.opened("m1", "make a folder", Some(WINDOW));
+    chain.at(3, 0);
+    let mut commit = super::network::notes(chain);
+    commit["ends_turn"] = json!(true);
+    model_says(
+        chain,
+        json!([tool_use("o", "network_call", commit)]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    let_call_run(chain, "o");
+    chain.at(6, 0);
+    let answer = in_place(chain, "o")["content"].to_string();
+    assert!(answer.contains("returned"), "{answer}");
+}
+
+#[test]
+fn what_an_op_the_turn_ended_with_answered_is_read_with_what_is_heard_next() {
+    let world = super::schedule::schemed();
+    let input = op_that_posts_in("general", "o1", json!(true));
+    let calls = [tool_use("o", "network_call", input)];
+    assert_eq!(times_asked_after(&world, ToolContinuation::Sync, &calls), 0);
+    world.mention("m2", "and now?");
+    world.chain.at(8, 0);
+    let answer = in_place(&world.chain, "o");
+    assert_eq!(answer["content"], json!("{\"ok\":true}"));
+}
+
+#[test]
+fn a_message_unanswered_as_the_turn_says_it_ends_is_asked_for_once_more() {
+    let world = super::schedule::schemed();
+    let chain = &world.chain;
+    let thread = world.opened_owing("m1", "what is it called?", Some(WINDOW));
+    chain.at(3, 0);
+    let topic = json!({ "topic": "naming", "ends_turn": true });
+    model_says(
+        chain,
+        json!([tool_use("t", "thread_topic", topic)]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    let_call_run(chain, "t");
+    chain.at(6, 0);
+    let asks_for_it = |body: &Body| {
+        let unanswered =
+            |notice: &HarnessNotice| matches!(notice, HarnessNotice::Unanswered { .. });
+        matches!(body, Body::Harness { notice } if unanswered(notice))
+    };
+    assert!(frames(chain, thread).iter().any(asks_for_it));
+    assert_eq!(called(chain).len(), 1);
+}
+
+#[test]
+fn the_last_call_to_say_whether_the_turn_ends_decides() {
+    let topic = |ends_turn: bool| {
+        let input = json!({ "topic": "naming", "ends_turn": ends_turn });
+        tool_use("t", "thread_topic", input)
+    };
+    let post = |ends_turn: bool| {
+        let input = json!({ "at": room_at("general"), "text": "named", "ends_turn": ends_turn });
+        tool_use("p", "post", input)
+    };
+    let op = || {
+        tool_use(
+            "o",
+            "network_call",
+            op_that_posts_in("general", "o1", json!(true)),
+        )
+    };
+    for mode in [ToolContinuation::Async, ToolContinuation::Sync] {
+        let cases = [
+            (vec![topic(true)], 0),
+            (vec![topic(false)], 1),
+            (vec![topic(false), post(true)], 0),
+            (vec![topic(true), post(false)], 1),
+            (vec![op(), topic(true)], 0),
+            (vec![op(), post(false)], 1),
+        ];
+        for (calls, asked) in cases {
+            let world = super::schedule::schemed();
+            assert_eq!(times_asked_after(&world, mode, &calls), asked, "{calls:?}");
+        }
     }
 }
 

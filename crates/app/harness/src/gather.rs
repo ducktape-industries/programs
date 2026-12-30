@@ -144,7 +144,7 @@ pub(crate) async fn finished(
         return Ok(Some(Settled::default()));
     }
     if detached(ctx, id, &parent, index)? {
-        calls::STARTED.remove(ctx, &(id, call.to_owned()));
+        calls::RESTS.remove(ctx, &(id, call.to_owned()));
     }
     let (text, read) = match body {
         Body::Arrived { text, .. } => (text.clone(), None),
@@ -245,13 +245,13 @@ async fn deliver(ctx: &Ctx, id: u64, parent: &str) -> Result<Settled, Error> {
         return calls::run_read(ctx, id, group.index, parent.to_owned()).await;
     }
     let text = answer(ctx, id, parent)?.to_string();
-    let every_child_only_started = !group.children.is_empty()
+    let every_child_rests = !group.children.is_empty()
         && group
             .children
             .iter()
-            .all(|child| calls::STARTED.has(ctx, &(id, child.call.clone())));
-    if every_child_only_started {
-        return calls::finish_started(ctx, id, group.index, parent, text).await;
+            .all(|child| calls::RESTS.has(ctx, &(id, child.call.clone())));
+    if every_child_rests {
+        return calls::finish_resting(ctx, id, group.index, parent, text).await;
     }
     let failed = failed(ctx, id, parent)?;
     calls::finish(ctx, id, group.index, parent, text, failed).await
@@ -401,7 +401,7 @@ pub(crate) fn forget(ctx: &ExecCtx, id: u64, parent: &str) -> Result<(), Error> 
     for child in group.children {
         forget(ctx, id, &child.call)?;
         PARENTS.remove(ctx, &(id, child.call.clone()));
-        calls::STARTED.remove(ctx, &(id, child.call.clone()));
+        calls::RESTS.remove(ctx, &(id, child.call.clone()));
         crate::state::SHOWN.remove(ctx, &(id, child.call));
     }
     Ok(())

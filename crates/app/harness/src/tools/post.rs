@@ -14,6 +14,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::files::{resolved, snapshot, stat};
+use super::turn_end::ENDS_TURN;
 use super::{Run, Seat, Tool, Undo, Write, object, unexpected};
 use crate::place_names::root_key;
 use crate::schema::schema_of;
@@ -308,16 +309,6 @@ fn unpost(ctx: &ExecCtx, seat: &Seat) -> Result<Undo, Error> {
 
 pub(crate) struct Post;
 
-/// What a post asks of an agent whose turns are whole: nothing of its turn's end, which its own loop says.
-pub(crate) fn post_within_a_whole_turn() -> Value {
-    let mut schema = Post::schema();
-    if let Some(fields) = schema["properties"].as_object_mut() {
-        fields.remove("ends_turn");
-    }
-    schema["required"] = json!(["at"]);
-    schema
-}
-
 impl Tool for Post {
     const NAME: &'static str = POST;
     const DOING: &'static str = "posting";
@@ -396,9 +387,9 @@ impl Tool for Post {
                     }
                 },
                 "owed": crate::owed::schema(),
-                "ends_turn": { "type": "boolean", "description": "true where nothing is left for you to do after these words: your turn ends with them. false where you go on, as after a first word that you are on it: you are asked again, as after any other call" },
+                ENDS_TURN: { "type": "boolean", "description": "true where nothing is left for you to do after these words: your turn ends with them. false where you go on, as after a first word that you are on it: you are asked again, as after any other call" },
             }),
-            &["at", "ends_turn"],
+            &["at", ENDS_TURN],
         )
     }
 

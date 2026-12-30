@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::inner_op::{Inner, Packed, held, packed, to_copy, unpacked};
+use super::turn_end::ENDS_TURN;
 use super::{ReadTool, Reading, Run, Seat, Tool, Write};
 
 use crate::calls::refusal;
@@ -448,6 +449,10 @@ impl Tool for Call {
             "the op, in the program's op shape. An op it carries for another program (what someone is asked to sign, a vote's op) is written there as that op itself, beside the program it goes to or the role that program fills; its hex is taken too"
         );
         input["properties"]["owed"] = crate::owed::schema();
+        input["properties"][ENDS_TURN] = json!({
+            "type": "boolean",
+            "description": "true where nothing is left for you to do in this turn once this op applied: it ends here, and you are asked again only if the op is refused or answers something you have to read. Left out, its answer asks you again"
+        });
         input
     }
 

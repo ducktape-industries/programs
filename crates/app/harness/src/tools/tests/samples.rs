@@ -87,6 +87,7 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
         (
             "network_call",
             vec![
+                json!({ "program": "forge", "op": { "change_close": { "repo": "tech-wake", "n": 1 } }, "ends_turn": true }),
                 json!({ "program": "forge", "op": { "change_close": { "repo": "tech-wake", "n": 999999 } } }),
                 json!({ "program": "egress", "op": { "request": {
                 "request": { "http": {
@@ -126,7 +127,10 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
         ),
         (
             "thread_topic",
-            vec![json!({ "topic": "J-066: it's \"streamed\" – 🦆" })],
+            vec![
+                json!({ "topic": "J-066: it's \"streamed\" – 🦆", "ends_turn": true }),
+                json!({ "topic": "J-066", "ends_turn": false }),
+            ],
         ),
         (
             "open_work",

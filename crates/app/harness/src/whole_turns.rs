@@ -16,6 +16,7 @@ use crate::model_program;
 use crate::state::{FRAMES, LIVE, MODEL_ASKS, MODEL_KEPT, PASSES, THREADS};
 use crate::threads::Lasting;
 use crate::tools::Answer;
+use crate::tools::turn_end::ByTool;
 use crate::unsettled::Between;
 use crate::wire::harness::{ToACall, to_a_call};
 use crate::{Body, Event, Frame, Op, Place, Said, Stop, ThreadRow, wire};
@@ -496,8 +497,7 @@ fn goes_on_by_itself(ctx: &QueryCtx, agent: u64) -> Result<bool, Error> {
 }
 
 fn brings_a_result(ctx: &QueryCtx, agent: u64, tool: &str) -> bool {
-    let answers = crate::tools::answers(ctx, agent, [tool].into_iter());
-    answers.first() == Some(&Answer::Result)
+    ByTool::of(ctx, agent).answer(tool) == Answer::Result
 }
 
 /// Whether a turn whose agent has nothing left to say may end though calls of its still run: something

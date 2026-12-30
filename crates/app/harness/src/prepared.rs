@@ -15,11 +15,10 @@ use crate::calls::refusal;
 use crate::config::{Config, Pin, ServerTool};
 use crate::copies::{self, Unread};
 use crate::network_list::{self, Told};
-use crate::post_input::posts;
 use crate::tools::Tool;
 use crate::tools::file;
 use crate::tools::image::{View, shows_too};
-use crate::tools::post::post_within_a_whole_turn;
+use crate::tools::turn_end::within_a_whole_turn;
 use crate::turns::held_on;
 use crate::whole_turns::{self, Known};
 use crate::wire::{self, Header};
@@ -204,8 +203,7 @@ pub(crate) fn opening(
     let mut offers = crate::tools::offers(&written.tools);
     offers.retain(|offer| crate::light::has(named.as_deref(), &offer.name));
     if whole.is_some() {
-        let posts = offers.iter_mut().filter(|offer| posts(&offer.name));
-        posts.for_each(|post| post.schema = post_within_a_whole_turn().to_string());
+        offers.iter_mut().for_each(within_a_whole_turn);
     }
     if let Some(reads) = &reads.0 {
         let views = offers.iter_mut().filter(|offer| offer.name == View::NAME);

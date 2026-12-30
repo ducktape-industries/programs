@@ -1,10 +1,11 @@
-//! Tool calls that wake their conversation later: a tool file whose last step streams
-//! (`Run::Streamed`) is answered at once, harness's own scheduled run (`Op::Watch`) sends the
-//! stream's request, each event is `Op::Heard`, and the conversation hears each note and the end.
+//! Tool calls that wake their conversation later: a tool file whose last step streams (`Run::Streamed`)
+//! is answered at once, a run of harness's own (`Op::Watch`) sends the stream's request, and what is
+//! heard (`Op::Heard`) wakes it, but for how a compute run goes on, whose end comes by itself.
 use ::program::within::{Sealed, filler};
 use ::program::{Ctx, Error, ExecCtx, ProgramId, QueryCtx, code, not_found, unauthorized};
 use abi::role::halo::http;
 use pending_trait::{Delivery, Event};
+use runner_trait::Note;
 use serde_json::{Value, json};
 
 use crate::bookings::tell;
@@ -12,7 +13,7 @@ use crate::calls::refusal;
 use crate::public_activity::Does;
 use crate::state::{STREAMS_FROM, Streamed, WATCH_COUNT, WATCHES, Watching};
 use crate::threads::{Streaming, called_again, listen};
-use crate::{CallSaid, HarnessNotice, OwnRun, ThreadRow, heard_as, tools};
+use crate::{Body, CallSaid, HarnessNotice, OwnRun, ThreadRow, heard_as, tools};
 
 pub(crate) async fn open(
     ctx: &Ctx,
@@ -24,6 +25,10 @@ pub(crate) async fn open(
     does: &Does,
 ) -> Result<Value, Error> {
     let watch = WATCH_COUNT.get(ctx)?.unwrap_or(0) + 1;
+    let wakes = match &request {
+        Streamed::Run { .. } => WAKES_AT_ITS_END,
+        Streamed::Egress(_) | Streamed::Tool(_) => WAKES_AT_EACH_NOTE,
+    };
     crate::own_runs::book_here(ctx, OwnRun::Watch { watch }).await?;
     WATCH_COUNT.put(ctx, &watch);
     let row = Watching {
@@ -46,8 +51,52 @@ pub(crate) async fn open(
         "streaming": true,
         "watch": watch,
         "about": about,
-        "wakes": "this conversation gets a message for each note the stream sends, then one when it ends",
+        "wakes": wakes,
     }))
+}
+
+const WAKES_AT_EACH_NOTE: &str =
+    "this conversation gets a message for each note the stream sends, then one when it ends";
+const WAKES_AT_ITS_END: &str = "this conversation gets a message when it ends, and one before only if no computer takes it or it loses the one it had; how it goes on meanwhile is read with whatever comes next";
+
+pub(crate) fn only_says_how_its_run_goes_on(
+    ctx: &QueryCtx,
+    thread: u64,
+    body: &Body,
+) -> Result<bool, Error> {
+    let Body::Harness {
+        notice: HarnessNotice::Call { call, said, .. },
+    } = body
+    else {
+        return Ok(false);
+    };
+    let CallSaid::Notes { said } = said else {
+        return Ok(false);
+    };
+    let Ok(note) = serde_json::from_str::<Note>(said) else {
+        return Ok(false);
+    };
+    Ok(!may_find_no_computer(&note) && listens_to_a_run(ctx, thread, call)?)
+}
+
+fn may_find_no_computer(note: &Note) -> bool {
+    let none_takes_it = note
+        .accepted
+        .as_ref()
+        .is_some_and(|run| run.waits.is_some());
+    none_takes_it || note.requeued.is_some()
+}
+
+fn listens_to_a_run(ctx: &QueryCtx, thread: u64, call: &str) -> Result<bool, Error> {
+    for stream in crate::threads::streams(ctx, thread)? {
+        let of_call = WATCHES.get(ctx, &stream.watch)?;
+        let is_its_run =
+            |row: Watching| row.call == call && matches!(row.request, Streamed::Run { .. });
+        if of_call.is_some_and(is_its_run) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 pub(crate) fn streams(ctx: &QueryCtx, thread: u64, call: &str) -> Result<bool, Error> {

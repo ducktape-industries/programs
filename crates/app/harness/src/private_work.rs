@@ -14,7 +14,7 @@ use store::Map;
 use crate::bookings::NOT_DELIVERED;
 use crate::calls::ANSWERED_LATE;
 use crate::gists::Toolbox;
-use crate::state::{BOOKINGS, CALLS, FRAMES, WORK};
+use crate::state::{BOOKINGS, CALLS, FRAMES, READ_LATER, WORK};
 use crate::threads::lasting;
 use crate::{
     Body, Booking, EndOf, Frame, HarnessNotice, Place, ThreadRow, Waiter, end_told, said_in,
@@ -287,7 +287,7 @@ fn work_at(
     brings: Places,
 ) -> Result<Places, Error> {
     work.ever.extend(brings.iter().cloned());
-    if origins.wakes(work, &frame.body)? {
+    if origins.wakes(work, frame)? {
         work.places = work.home.iter().cloned().collect();
         work.rests_since = None;
     }
@@ -337,13 +337,15 @@ impl<'a> Origins<'a> {
         at.cloned().collect()
     }
 
-    /// Whether it gives an agent at rest a turn: any input does but the good end of a call of the
-    /// turn it rests after, which waited for none.
-    fn wakes(&self, work: &PrivateWork, body: &Body) -> Result<bool, Error> {
-        let Some(since) = work.rests_since.filter(|_| body.input()) else {
+    /// Whether it gives an agent at rest a turn: any input does but one that is read later, and the
+    /// good end of a call of the turn it rests after, which waited for none.
+    fn wakes(&self, work: &PrivateWork, frame: &Frame) -> Result<bool, Error> {
+        let is_read_later = READ_LATER.has(self.ctx, &(self.calls_of, frame.seq));
+        let may_wake = frame.body.input() && !is_read_later;
+        let Some(since) = work.rests_since.filter(|_| may_wake) else {
             return Ok(false);
         };
-        let ended_well = match body {
+        let ended_well = match &frame.body {
             Body::Result { call, failed, .. } | Body::Arrived { call, failed, .. } => {
                 (!failed).then_some(call)
             }

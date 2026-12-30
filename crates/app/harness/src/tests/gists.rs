@@ -301,6 +301,12 @@ fn a_turn_ends_where_nothing_it_called_brings_an_answer_back() {
     };
     let gather = |calls: Value| uses("g", "gather", json!({ "calls": calls }));
     let topic = || uses("t", "thread_topic", json!({ "topic": "reading" }));
+    let last_topic = || {
+        let topic = json!({ "topic": "read", "ends_turn": true });
+        uses("t", "thread_topic", topic)
+    };
+    let op = |ends_turn: bool| json!({ "program": "x", "op": "y", "ends_turn": ends_turn });
+    let sends = |ends_turn: bool| uses("o", "network_call", op(ends_turn));
     let read = || uses("r", "thread_read", json!({ "frame": 1 }));
     assert_eq!(ended(vec![words()]), Some(Some("Nothing is left.".into())));
     let ends = [
@@ -308,6 +314,13 @@ fn a_turn_ends_where_nothing_it_called_brings_an_answer_back() {
         vec![post(), topic()],
         vec![post(), start(false)],
         vec![topic(), start(false)],
+        vec![first_word(), last_topic()],
+        vec![sends(true)],
+        vec![sends(true), topic()],
+        vec![gather(json!([
+            { "tool": "network_call", "input": op(true) },
+            { "tool": "bash", "input": { "command": "cargo test" } },
+        ]))],
         vec![gather(
             json!([{ "tool": "bash", "input": { "command": "cargo test" } }]),
         )],
@@ -319,6 +332,13 @@ fn a_turn_ends_where_nothing_it_called_brings_an_answer_back() {
         vec![topic()],
         vec![first_word()],
         vec![first_word(), topic()],
+        vec![last_topic(), first_word()],
+        vec![sends(false)],
+        vec![sends(true), first_word()],
+        vec![gather(json!([
+            { "tool": "network_call", "input": op(true) },
+            { "tool": "network_call", "input": op(false) },
+        ]))],
         vec![post(), read()],
         vec![post(), start(true)],
         vec![gather(json!([

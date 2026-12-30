@@ -359,6 +359,42 @@ fn a_gather_of_starts_alone_rests_as_one_does_and_a_detached_one_asks() {
 }
 
 #[test]
+fn a_gather_of_calls_the_turn_ends_with_rests_and_one_that_says_neither_asks() {
+    let topic = |ends_turn: Value| {
+        let input = json!({ "topic": "both told", "ends_turn": ends_turn });
+        json!({ "tool": "thread_topic", "input": input })
+    };
+    let says = |ends_turn: Value| {
+        let input = super::tool_continuation::op_that_posts_in("general", "o1", ends_turn);
+        json!({ "tool": "network_call", "input": input })
+    };
+    let ends = || json!(true);
+    let cases = [
+        ([says(ends()), topic(ends())], 0),
+        ([says(ends()), topic(Value::Null)], 1),
+        ([says(Value::Null), topic(ends())], 1),
+    ];
+    for (calls, asked) in cases {
+        let world = super::schedule::schemed();
+        let chain = &world.chain;
+        let thread = world.opened("m1", "tell them both", Some(WINDOW));
+        chain.at(3, 0);
+        model_says(chain, json!([gather(json!(calls))]), "tool_use");
+        chain.at(4, 0);
+        let_call_run(chain, "g");
+        chain.at(5, 0);
+        let_call_run(chain, "g-gather-0");
+        let_call_run(chain, "g-gather-1");
+        chain.at(7, 0);
+        assert_eq!(thread_row(chain, thread).open_calls, 0);
+        assert_eq!(called(chain).len(), asked, "{calls:?}");
+        let results = results(chain, thread);
+        assert_eq!(results["results"][0]["failed"], false, "{results}");
+        assert_eq!(results["results"][1]["failed"], false, "{results}");
+    }
+}
+
+#[test]
 fn direct_and_nested_posts_use_normal_unique_call_identities() {
     let world = super::schedule::schemed();
     let chain = &world.chain;

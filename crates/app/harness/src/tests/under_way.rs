@@ -314,6 +314,24 @@ fn an_end_comes_once_to_the_conversation_that_sent_the_op_and_wakes_it() {
 }
 
 #[test]
+fn a_turn_that_ends_with_an_op_rests_until_the_work_the_op_started_ends() {
+    let world = yard();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build the Ark", Some(WINDOW));
+    let mut last = lay("Ark");
+    last["ends_turn"] = json!(true);
+    turn(&world, 3, &[("y1", "network_call", last)]);
+    chain.at(5, 0);
+    assert!(answered(chain, thread, "y1")["under_way"].is_string());
+    assert!(called(chain).is_empty(), "nothing asks the model");
+    launch(&world, "Ark");
+    chain.at(6, 0);
+    chain.at(7, 0);
+    assert_eq!(ends(chain, thread).len(), 1);
+    assert_eq!(called(chain).len(), 1, "the end wakes it");
+}
+
+#[test]
 fn an_op_carried_to_another_program_ends_with_that_programs_own_answer() {
     let world = yard();
     let chain = &world.chain;

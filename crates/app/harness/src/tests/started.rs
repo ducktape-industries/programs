@@ -1,6 +1,6 @@
 //! A call that answers only that it started (a stream) asks the model nothing: its turn rests until a
-//! note, an end or a message arrives, unless the call was detached
-//! or another call of the turn brings a result back.
+//! shell's note, an end or a message arrives, unless the call was detached or another call of the turn
+//! brings a result back.
 use abi::open::{Later, Open};
 
 use super::service_tools::{asked, event, local, told, turn};
@@ -25,7 +25,7 @@ fn configured(world: World, mode: ToolContinuation) -> World {
     world
 }
 
-fn assert_rests(chain: &MockChain, thread: u64) {
+pub(super) fn assert_rests(chain: &MockChain, thread: u64) {
     let row = thread_row(chain, thread);
     let standing = (row.asking, row.open_calls, row.due());
     assert_eq!(standing, (Asking::Idle, 0, false));

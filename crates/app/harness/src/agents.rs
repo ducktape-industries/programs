@@ -736,7 +736,9 @@ impl Answers {
          call, and each answer wakes this conversation as it comes. With \"sync\" in your \
          settings you are asked again once every call you wait on is answered (detach: true \
          leaves a call out) or a message that gives you the turn arrives, which suits one tight \
-         loop of calls, like writing code.\n\
+         loop of calls, like writing code. Where nothing is left to do after a call that takes \
+         ends_turn, say so there: to ask you again is to read this whole conversation once \
+         more.\n\
          - Long work: a call that streams (a shell command, a build) answers only that it \
          started, and that does not ask you again: what comes of it wakes this conversation by \
          itself. So in that same turn tell whoever waits on you what you started and make the \

@@ -15,6 +15,7 @@ use crate::public_activity::Does;
 use crate::sight::{Seen, Sight};
 use crate::state::{CALL_ENDS, CALL_POSITIONS, CALLS, FRAMES, POST_ORIGINS, THREADS};
 use crate::threads::lasting;
+use crate::tools::turn_end::{self, After, ENDS_TURN, ends_turn};
 use crate::tools::{self, Answer, Known, file};
 use crate::{
     Asked, Body, CallState, Frame, Gist, GistPart, GistTold, PageRequest, PageResponse, PageRows,
@@ -373,45 +374,24 @@ impl<'a> Toolbox<'a> {
         told
     }
 
-    /// Whether a turn that said this ends its agent's work: it calls nothing that brings an answer. A
-    /// post that says neither is from when each ended its turn.
+    /// Whether a turn that said this ends its agent's work. A post that says neither is from when each
+    /// ended its turn.
     pub(crate) fn ends(&mut self, said: &[Said]) -> bool {
-        let mut ended = false;
-        let mut answers = Vec::new();
-        for said in said {
-            if let Said::ToolUse { name, input, .. } = said {
-                let input = serde_json::from_str(input).unwrap_or_default();
-                let goes_on = post_input::ends_turn(name, &input) == Some(false);
-                ended |= post_input::posts(name) && !goes_on;
-                answers.push(self.answers(name, &input));
-            }
-        }
-        if answers.is_empty() {
-            return true;
-        }
-        let brings_an_answer = answers.contains(&Answer::Result);
-        !(brings_an_answer || tools::asks_at_once(ended, answers.into_iter()))
-    }
-
-    /// What the call answers its turn: one that only starts brings an answer back where it is
-    /// detached, and a gather only starts where all it holds does.
-    fn answers(&mut self, name: &str, input: &Value) -> Answer {
-        let answer = match name {
-            GATHER => {
-                let mut held = calls_of(input).peekable();
-                let only_starts = held.peek().is_some()
-                    && held.all(|(tool, input)| self.answers(tool, input) == Answer::Started);
-                match only_starts {
-                    true => Answer::Started,
-                    false => Answer::Result,
+        let calls = said.iter().filter_map(|said| match said {
+            Said::ToolUse { name, input, .. } => {
+                let mut input: Value = serde_json::from_str(input).unwrap_or_default();
+                let ended_unsaid = post_input::posts(name) && ends_turn(name, &input).is_none();
+                if let Some(fields) = input.as_object_mut().filter(|_| ended_unsaid) {
+                    fields.insert(ENDS_TURN.to_owned(), Value::Bool(true));
                 }
+                Some((name.as_str(), input))
             }
-            _ => self.tool(name).map_or(Answer::Result, Known::answer),
-        };
-        match answer {
-            Answer::Started if tools::detached(input) => Answer::Result,
-            answer => answer,
-        }
+            _ => None,
+        });
+        let calls: Vec<(&str, Value)> = calls.collect();
+        let calls = calls.iter().map(|(name, input)| (*name, input));
+        let answer = &mut |name: &str| self.tool(name).map_or(Answer::Result, Known::answer);
+        turn_end::after(calls, answer) == After::Ended
     }
 
     fn calls(&mut self, id: &str, name: &str, input: &Value, told: &mut Vec<GistTold>) {

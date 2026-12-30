@@ -352,10 +352,11 @@ manager narrows that with identity's `NarrowTo`, one account or program at a tim
   `detach: true` and nil tools, so the model sees no result until the slowest call ends, but a
   message that gives the agent the turn never waits for them: harness asks the model at once with
   it, a call still open reading as above. It suits an agent whose work is one tight loop of calls,
-  like a builder writing code. In both, a
-  result call's acknowledgement alone never asks the model, nor does the answer that a stream
-  opened, a turn made only of nil calls (none
-  of them a `post` that ends the turn) is asked again with their fixed answers, and tools still run concurrently.
+  like a builder writing code. In both, a result call's acknowledgement alone never asks the model,
+  nor does the answer that a stream opened, nor a note that only says how a compute run goes on: it
+  is read with whatever asks next, the run's end at the latest. A turn made only of nil calls, none
+  of which says that the turn ends, is asked again with their fixed answers, and tools still run
+  concurrently.
   A coding agent somebody runs here, whose program keeps a loop of its own, goes by the setting too: under `async` it
   goes on without a call that is not back within a few seconds, and is told what comes of it in the same turn; under
   `sync` it waits for each. One with `detach: true` holds it under neither, and its turn may end before that is back.
@@ -460,8 +461,9 @@ text = "Merged #$number → $merged.merged.oid"
   naming the reference and what it found there, and none of the steps' bindings.
 - `answer = "nil"` (top level; `"result"` when left out) makes the tool a nil tool: each call is
   answered at once with a fixed text, never holds a `sync` turn, and only a failure comes back,
-  as an input. Its fixed answer asks the model again like any result: only a `post` that
-  says so (`ends_turn`) ends the turn there. A result tool's input also offers `detach: true`,
+  as an input. Its fixed answer asks the model again like any result, unless a call of the turn
+  says that the turn ends (`ends_turn`, which `post`, `thread_topic` and `network_call` take).
+  A result tool's input also offers `detach: true`,
   which acknowledges that call at once instead of waiting for its result; on a tool with a step
   that streams, it asks the model again as soon as the stream has started. An agent whose turns are
   whole is let go on from such a call at once, and hears its result while it works.
@@ -600,8 +602,8 @@ as = "read"
   itself does not ask the model again (`detach: true` on the call does), and the
   conversation hears its end once, when the service's `text/event-stream` says `ended` (its data is the
   call's result) or `refused` (its failure). A `note` event before then is told to the
-  conversation as it arrives, its data as it is (a compute machine notes each phase of
-  its run: placing inputs, running, keeping), and the stream goes on. The call has no deadline and
+  conversation as it arrives, its data as it is, and asks its model, since what a service notes may
+  be what the call was made for; the stream goes on. The call has no deadline and
   asks the service for no heartbeat: it ends by what the service says, as lost when its node is no
   longer placed, or when someone ends it with harness's `LetGo { of: Stream { watch } }`, `watch`
   being the number the call was answered with. A call answered whole has no deadline either:
@@ -680,8 +682,12 @@ body = { toolchain = "$toolchain", command = "$command", inputs = "$inputs", kee
 Its labels are filled in as a workspace step's are, so a tool can take the label as an input
 (`labels = ["$label"]`); the run wants the filled-in label, never the reference.
 
-It always streams, told to its
-conversation as each `note` and answered by its `ended` or `refused` event, from `ducktape-industries/compute` alone.
+It always streams, answered by its `ended` or `refused` event, from `ducktape-industries/compute`
+alone. Its notes (accepted, placing inputs, running, keeping) ask the model nothing: the end comes
+by itself, so each stands in the transcript and is read with whatever the conversation hears next.
+Two ask at once, since no end may ever come of a run that waits for a computer: the one that says
+why none takes it (`accepted.waits`), and the one that it lost its computer and waits for another
+(`requeued`).
 
 A run whose end alone matters needs no file: `network_call` sends compute its op `Run` with an empty `deliver`. That goes as
 harness's own call for the agent, as a workspace call answered whole does, and its answer is how the run ended.
@@ -819,15 +825,20 @@ made before a program's rename still matches what is heard after it. A change to
 answers agents owe from chat's kept name to its contract's id. Harness tells one program from another by identity through the programs role's
 renames (`same_program`), never by how its name is spelled.
 
-`post` says whether the turn ends with it (`ends_turn`), since a word that it is on it and all there is
-to say look the same from outside. Where it does, nothing comes back and the answer costs no further
-model call; where it doesn't, the model is asked again, and the answer it is asked with says that whoever
-waits sees only another post (`POSTED_AND_GOES_ON`), since a model that has said it is on it tends to write
-what it found as plain text. An agent whose own words are posted for it (`light`, whole turns) is not told so. A
-post that says neither goes on too, so that a model which forgets it is not silent. Harness takes the
-model's word: it looks for nothing left undone and asks nothing back. An agent whose turns are whole is
-not asked for it, since its own loop says when a turn is over. In a gist, a post of before it was
-said reads as one that ended its turn, as each did.
+`post` says whether the turn ends with it (`ends_turn`), since a word that it is on it and all there
+is to say look the same from outside. `thread_topic` says so too, and `network_call` may: a turn may
+end on one of them with nothing left to do, or a model may set its topic first and work on, so only
+its own word tells the two apart. Where several calls of a turn say so, a `gather`'s among them, the
+last one decides (`src/tools/turn_end.rs`). An op a turn ends with asks the model again only where
+it is refused or answers more than that it applied. Where a post ends the turn, nothing comes back
+and the answer costs no further model call; where it doesn't, the model is asked again, and the
+answer it is asked with says that whoever waits sees only another post (`POSTED_AND_GOES_ON`), since
+a model that has said it is on it tends to write what it found as plain text. An agent whose own
+words are posted for it (`light`, whole turns) is not told so. A post that says neither goes on too,
+so that a model which forgets it is not silent. Harness takes the model's word: it looks for nothing
+left undone and asks nothing back. An agent whose turns are whole is not asked for it, since its own
+loop says when a turn is over. In a gist, a post of before it was said reads as one that ended its
+turn, as each did.
 
 `post` accepts optional `citations`: entries with `reference` and optional
 `source { title, url }`, paired with `[^reference]` in `text`. The tool carries supplied
@@ -2086,13 +2097,15 @@ for after it. A call whose result is in before the next model
 request is answered in place by that result, with no acknowledgement; a call still open is
 acknowledged and its result follows as a separate input. The acknowledgement only pairs the
 call in the transcript: in neither mode does it ask the model by itself. Neither does the answer
-of a call that only started something: a stream that opened. It enters the
+of a call that only started something, a stream that opened, nor that of an op the turn ends with
+(`ends_turn`) which says only that it applied. It enters the
 transcript in its call's place, and the turn rests until something with news in it arrives: a note
-of the stream, its end, another call's result, a message, a handed text. Nothing
+of the stream (but one of how a run goes on, "Running on a compute machine"), its end, another
+call's result, a message, a handed text. Nothing
 that arrives is held back for a stream still open, in `sync` too: the answer that it
 started ends the call. A stream that did not open answers with its failure, which is a result and
 asks. So does the first answer of an op whose work goes on: it says what the op did, and that how it
-ends comes by itself. `calls.rs` marks an answer that only says so (`STARTED`)
+ends comes by itself. `calls.rs` marks an answer that asks nothing (`RESTS`)
 until it enters the transcript, where `turns.rs`'s `append`, the one place that makes the model
 due, reads the mark. A stream counts as listened to from the block it is registered in, so a
 conversation resting on one is never told that nothing is left to wake it; one that cannot be sent
@@ -2106,9 +2119,9 @@ with other work beside it. A nil tool (`post`, `chat_react`,
 `answer = "nil"`) is answered at once with a fixed text in both modes, never holds the wait,
 and says nothing more unless it fails; its failure arrives as an input. A nil tool's fixed
 answer is input like any result, so a turn of nil tools alone asks the model again at once,
-unless the turn posts: a post hands the turn on, so a turn that holds one ends there (it records
-as settled) and the model is asked again only when a result, a failure or a message arrives, as
-the post tool's description and its answer say. A result, a notice or a harness line arriving
+unless the last of its calls to say whether the turn ends (`ends_turn`) says that it does: it ends there
+(it records as settled) and the model is asked again only when a result, a failure or a message
+arrives. A result, a notice or a harness line arriving
 during tool work never bypasses that wait; only a message the agent owes an answer does. Recovery records real terminal outcomes before releasing it; a
 pending call is not silently marked completed. Input that arrives while the loop runs is
 held and follows the results. A person's message among it does not wait for the whole reply: the
@@ -2778,7 +2791,9 @@ and a post are in the blocks and in a node's store for whoever reads those, and 
 a machine and no screen, to whoever asks them (`Tool`, `Replied`, `Look`, `CommandReads`, `Searched`).
 
 Work belongs to what woke the agent. A frame that wakes it at rest says where it was asked, and what it then
-says and does belongs there until its turn ends with nothing to come (`Toolbox::ends`). What is said to it
+says and does belongs there until its turn ends with nothing to come (`Toolbox::ends`). A note of how a run
+goes on wakes nobody (`read-later/` keeps which frames were heard so): it belongs where the run was asked
+for, and what is asked next does not go there with it. What is said to it
 in private in the middle of other work makes the rest of that work private, since one turn answers both. A
 call's end belongs where the call was made, however much later it comes, and so do a run it booked and the
 end of work it started. The end of a call made in a conversation that has closed since is told to the one
@@ -2843,8 +2858,8 @@ where no answer is owed: a post answers it where its `at` is one of them, or, ma
 a thread it links is (`linked`, by the reading that carries a buried thread on, `src/buried.rs`). That the
 thread was buried just then is kept nowhere, so it is not told: where it was not, the ask stays owed and
 the post that answers it comes later, in the thread. A turn is told ended where nothing it called brings
-an answer back (`tools::asks_at_once` and each tool's `ANSWER`): what comes after is another turn, for
-something new or for what the agent waited on.
+an answer back (`turn_end::after`, by each tool's `ANSWER` and the word a call may give, `ends_turn`): what
+comes after is another turn, for something new or for what the agent waited on.
 
 `GistsBetween { stretches, page }` answers the same gists for what led to a post, newest first: each
 `Stretch` names a conversation, the post it ends at by its message id (none for where the conversation

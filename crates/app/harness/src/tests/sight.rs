@@ -3,6 +3,7 @@
 //! draws an agent's work from.
 use super::conversations::{in_room, room, thread_at};
 use super::gists::{kept, turn, uses};
+use super::service_tools::{as_compute, computed, filled, passed};
 use super::*;
 use std::collections::BTreeSet;
 
@@ -845,6 +846,51 @@ fn a_fork_keeps_who_reads_each_frame_it_copies() {
     let forked: u64 = abi::decode(&output).unwrap();
     assert_ne!(forked, thread);
     assert_eq!(seen(&world, BO, forked), SEEN_BY_ALL);
+}
+
+#[test]
+fn what_is_asked_in_public_after_a_note_of_a_private_run_is_read_by_all() {
+    let world = computed(world());
+    let chain = &world.chain;
+    let room = alone(&world);
+    world.post(ADA, &room, "ask", ASK);
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    let thread = world.threads()[0].id;
+    let build = json!({ "command": ["true"] });
+    super::service_tools::turn(chain, 3, &[("c1", "build", build)]);
+    for height in 5..8 {
+        chain.at(height, (height - 4) * 1_000);
+    }
+    filled(chain);
+    super::started::assert_rests(chain, thread);
+    let says = |text: &str| json!([{ "type": "text", "text": text }]);
+    world.mention("m2", "When is the release?");
+    chain.at(8, 4_000);
+    model_says(chain, says("Thursday."), "end_turn");
+    as_compute(chain, &passed(0));
+    chain.at(9, 5_000);
+    model_says(chain, says("It passed."), "end_turn");
+
+    let told = super::frames(chain, thread);
+    let note = told
+        .iter()
+        .position(|body| body.text().contains("compute accepted run 1"));
+    let read = seen(&world, BO, thread);
+    assert_eq!(
+        read[note.unwrap()..],
+        [false, true, true, false, false],
+        "the note, the question and its answer, the end and what came of it: {told:?}"
+    );
+
+    unnoted(chain, thread);
+    walked(chain);
+    assert_eq!(seen(&world, BO, thread), read, "as a walk notes them");
+    chain.at(40, 40_000);
+    let fork = Op::ForkThread { agent: world.agent };
+    let output = chain.submit(signed(ADA), PROGRAM, &fork).unwrap();
+    let forked: u64 = abi::decode(&output).unwrap();
+    assert_eq!(seen(&world, BO, forked), read, "as a fork copies them");
 }
 
 #[test]

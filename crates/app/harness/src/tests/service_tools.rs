@@ -1507,7 +1507,7 @@ pub(super) fn filled(chain: &MockChain) {
 }
 
 #[test]
-fn a_compute_step_hands_its_run_as_the_agent_to_its_node_and_wakes_with_its_notes_and_end() {
+fn a_compute_step_hands_its_run_as_the_agent_to_its_node_and_asks_the_model_at_its_end_alone() {
     let world = computed(world());
     let chain = &world.chain;
     let thread = world.opened("m1", "build it", Some(WINDOW));
@@ -1533,12 +1533,9 @@ fn a_compute_step_hands_its_run_as_the_agent_to_its_node_and_wakes_with_its_note
     let body: serde_json::Value = serde_json::from_slice(&run.body).unwrap();
     assert_eq!(body["command"], json!(["true"]));
     chain.at(8, 4000);
-    let note = compute::Event {
-        id: 1,
-        seq: 0,
-        data: compute::stream::event(compute::stream::NOTE, r#"{"line":"run 1 is running"}"#),
-    };
-    as_compute(chain, &compute::Op::Events(vec![note]));
+    as_compute(chain, &run_is_running());
+    chain.at(9, 5000);
+    super::started::assert_rests(chain, thread);
     let kept = compute::KeptFiles {
         outcome: compute::Outcome::Passed,
         exit_code: Some(0),
@@ -1559,6 +1556,47 @@ fn a_compute_step_hands_its_run_as_the_agent_to_its_node_and_wakes_with_its_note
     let ended_line = "harness call tool=build call=c1 about=\"compute run\" ended\n";
     let ended = (woke.iter()).any(|line| line.starts_with(ended_line));
     assert!(ended, "{woke:?}");
+    chain.at(10, 6000);
+    let messages = messages(chain);
+    for told in ["compute accepted run 1", "run 1 is running", "exit code 0"] {
+        assert!(messages.contains(told), "{told}: {messages}");
+    }
+}
+
+fn run_is_running() -> compute::Op {
+    let line = r#"{"line":"run 1 is running"}"#;
+    compute::Op::Events(vec![compute::Event {
+        id: 1,
+        seq: 0,
+        data: compute::stream::event(compute::stream::NOTE, line),
+    }])
+}
+
+fn messages(chain: &MockChain) -> String {
+    let (request, _) = open_request(chain);
+    provider_body(chain, &request)["messages"].to_string()
+}
+
+#[test]
+fn how_a_run_goes_on_is_read_with_what_is_heard_next() {
+    let world = computed(world());
+    let chain = &world.chain;
+    let thread = queued_run(&world);
+    super::started::assert_rests(chain, thread);
+    world.mention("m2", "how is it going?");
+    chain.at(8, 4000);
+    let asked = messages(chain);
+    for told in ["compute accepted run 1", "how is it going?"] {
+        assert!(asked.contains(told), "{told}: {asked}");
+    }
+    as_compute(chain, &run_is_running());
+    chain.at(9, 5000);
+    let words = json!([{ "type": "text", "text": "It has a computer." }]);
+    model_says(chain, words, "end_turn");
+    chain.at(10, 6000);
+    super::started::assert_rests(chain, thread);
+    let noted = |line: String| line.contains("run 1 is running");
+    assert!(told(chain, thread).into_iter().any(noted));
 }
 
 fn queued_run(world: &World) -> u64 {
@@ -1572,7 +1610,7 @@ fn queued_run(world: &World) -> u64 {
     thread
 }
 
-fn passed(events: u64) -> compute::Op {
+pub(super) fn passed(events: u64) -> compute::Op {
     let kept = compute::KeptFiles {
         outcome: compute::Outcome::Passed,
         exit_code: Some(0),
@@ -1600,6 +1638,12 @@ fn a_compute_run_queued_for_a_thousand_blocks_still_wakes_with_its_end() {
         waits.contains("run 1 (/shared/runs/1), which waits: "),
         "{waits}"
     );
+    let row = thread_row(chain, thread);
+    let is_asked = row.due() || row.asking != Asking::Idle;
+    assert!(
+        is_asked,
+        "that no computer takes it is for the agent to act on"
+    );
     answers_to(chain, &COMPUTE_NODE, compute::PROGRAM, &["host=a"]);
     filled(chain);
     chain.at(1_008, 10_000);
@@ -1608,6 +1652,20 @@ fn a_compute_run_queued_for_a_thousand_blocks_still_wakes_with_its_end() {
     assert_eq!(accepted, waits);
     let ended = "harness call tool=build call=c1 about=\"compute run\" ended\n";
     assert!(woke.starts_with(ended), "{woke}");
+}
+
+#[test]
+fn a_run_that_lost_its_computer_and_waits_for_another_asks_the_model_at_once() {
+    let world = computed(world());
+    let chain = &world.chain;
+    let thread = queued_run(&world);
+    super::started::assert_rests(chain, thread);
+    answers_to(chain, &COMPUTE_NODE, compute::PROGRAM, &["host=b"]);
+    let why = "the halo restarted".into();
+    as_compute(chain, &compute::Op::Requeue { id: 1, why });
+    chain.at(8, 4000);
+    let asked = messages(chain);
+    assert!(asked.contains("is queued again"), "{asked}");
 }
 
 #[test]

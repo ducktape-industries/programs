@@ -6,6 +6,7 @@ use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unexpected_reply};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::turn_end::ENDS_TURN;
 use super::{ReadTool, Run, Seat, Tool, object, write};
 use crate::state::{FRAMES, TOPICS};
 use crate::{Body, Frame, Op, PROGRAM, Place};
@@ -259,8 +260,9 @@ impl Tool for Topic {
                     "maxLength": TOPIC_MAX,
                     "description": format!("one line, at most {TOPIC_MAX} characters"),
                 },
+                ENDS_TURN: { "type": "boolean", "description": "true where nothing is left for you to do in this turn: it ends here. false where you go on: you are asked again" },
             }),
-            &["topic"],
+            &["topic", ENDS_TURN],
         )
     }
 
@@ -280,7 +282,7 @@ impl Tool for Topic {
         }
         TOPICS.put(ctx, &seat.thread, &topic.to_owned());
         crate::private_work::topic_set(ctx, seat.thread);
-        Ok(Run::Done(json!({ "topic": topic })))
+        Ok(Run::Done(json!({ "ok": true })))
     }
 }
 

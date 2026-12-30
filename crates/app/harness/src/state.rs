@@ -79,6 +79,7 @@ pub(crate) const REPLIES: Part<u64> = part!(replies);
 pub const CALLS: Map<(u64, String), CallRow> =
     Map::packed("call/", "calls/").brought_by("calls in packs");
 pub const WITHHELD: Set<(u64, u64)> = Set::new("withheld/");
+pub(crate) const READ_LATER: Set<(u64, u64)> = Set::new("read-later/");
 pub const PARTIALS: Map<u64, Partial> = Map::new("partial/");
 pub const PASSES: Map<u64, u64> = Map::new("last-pass/");
 pub(crate) const COMPACTION_NOTED: Set<u64> = Set::new("compaction-noted/");
@@ -588,7 +589,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::promises::PROMISING.table(),
     crate::promises::ASKING.table(),
     crate::calls::QUIET.table(),
-    crate::calls::STARTED.table(),
+    crate::calls::RESTS.table(),
     crate::channels::OPEN_ROOMS.table(),
     crate::refusals::REFUSED_ONCE.table(),
     crate::refusals::REFUSED.table(),
@@ -622,6 +623,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     OPEN_BY_AGENT.pairs_table(),
     OPEN_BY_AGENT.counts_table(),
     WITHHELD.table(),
+    READ_LATER.table(),
     BOOKED.table(),
     AHEAD.table(),
     AHEAD_KEPT.table(),

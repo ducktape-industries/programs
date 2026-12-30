@@ -17,17 +17,18 @@ use crate::listening::seed;
 use crate::model_program;
 use crate::own_runs;
 use crate::pictures::{self, Picture, Unshown};
-use crate::post_input::{ends_turn, posts};
+use crate::post_input::posts;
 use crate::prepared::{self, Opening, Opens};
 use crate::providers::{self, Reach};
 use crate::resume::{self, Failure};
 use crate::routes::{self, Picked};
 use crate::state::{
     ANSWERED, ASKED, ASKED_BY, FRAMES, HELD, LANES, LIVE, Lane, Live, MODEL_ASKS,
-    PAIRED_WITH_SETTLED_RECEIPTS, PASSES, RETRIES, Requested, SEALED, SEALED_PARTS, SHOWN,
-    SPLICES_CHECKED, THREADS, WITHHELD,
+    PAIRED_WITH_SETTLED_RECEIPTS, PASSES, READ_LATER, RETRIES, Requested, SEALED, SEALED_PARTS,
+    SHOWN, SPLICES_CHECKED, THREADS, WITHHELD,
 };
 use crate::tallies;
+use crate::tools::turn_end::{self, After, ByTool, ends_turn};
 use crate::voices::{self, Unwritten};
 use crate::whole_turns::{self, Known};
 use crate::wire::{self, Answered, Beside, Lanes, Summarized, Summary};
@@ -73,7 +74,12 @@ struct Turn {
 pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Result<(), Error> {
     thread.frames += 1;
     let seq = thread.frames;
-    let asks_the_model = body.input() && !crate::calls::asks_nothing(ctx, thread.id, &body);
+    let is_read_later = crate::watches::only_says_how_its_run_goes_on(ctx, thread.id, &body)?;
+    if is_read_later {
+        READ_LATER.insert(ctx, &(thread.id, seq));
+    }
+    let asks_nothing = is_read_later || crate::calls::asks_nothing(ctx, thread.id, &body);
+    let asks_the_model = body.input() && !asks_nothing;
     if asks_the_model {
         thread.last_input = seq;
     }
@@ -202,7 +208,7 @@ fn take(
     activity: Option<String>,
     continuation: bool,
 ) -> Result<(), Error> {
-    if shows_where_it_came_from(activity.as_deref(), &body) {
+    if shows_where_it_came_from(ctx, thread, activity.as_deref(), &body)? {
         crate::public_activity::input(ctx, thread, activity.as_deref(), continuation)?;
     }
     append(ctx, thread, body)?;
@@ -210,9 +216,16 @@ fn take(
     Ok(())
 }
 
-fn shows_where_it_came_from(activity: Option<&str>, body: &Body) -> bool {
-    let gives_a_turn = body.heard_input() && body.input();
-    activity.is_some() || gives_a_turn
+fn shows_where_it_came_from(
+    ctx: &QueryCtx,
+    thread: &ThreadRow,
+    activity: Option<&str>,
+    body: &Body,
+) -> Result<bool, Error> {
+    let gives_a_turn = body.heard_input()
+        && body.input()
+        && !crate::watches::only_says_how_its_run_goes_on(ctx, thread.id, body)?;
+    Ok(activity.is_some() || gives_a_turn)
 }
 
 fn hold(
@@ -299,7 +312,7 @@ pub(crate) fn unhold(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     for (key, body) in page {
         let activity = crate::state::HELD_ACTIVITY.get(ctx, &key)?;
         let continuation = crate::state::HELD_CONTINUATIONS.has(ctx, &key);
-        if shows_where_it_came_from(activity.as_deref(), &body) {
+        if shows_where_it_came_from(ctx, thread, activity.as_deref(), &body)? {
             crate::public_activity::input(ctx, thread, activity.as_deref(), continuation)?;
         }
         append(ctx, thread, body)?;
@@ -2259,7 +2272,12 @@ fn shrinks(body: &Body) -> bool {
 }
 
 /// Whether the turn ends with this call. A turn that a program does whole ends as that program says.
-fn ends_its_turn(ctx: &QueryCtx, thread: u64, tool: &str, input: &serde_json::Value) -> bool {
+pub(crate) fn ends_its_turn(
+    ctx: &QueryCtx,
+    thread: u64,
+    tool: &str,
+    input: &serde_json::Value,
+) -> bool {
     ends_turn(tool, input) == Some(true) && !whole_turns::asks(ctx, thread)
 }
 
@@ -2470,15 +2488,17 @@ fn record(
         crate::model_change::answered(ctx, thread, &lane.provider, &actual_model)?;
     }
     tallies::turned(ctx, thread.id, &usage)?;
-    let ended = asked.iter().any(|(_, _, tool, input)| {
-        let input = serde_json::from_str(input).unwrap_or_default();
-        ends_its_turn(ctx, thread.id, tool, &input)
-    });
+    let by_tool = ByTool::of(ctx, thread.agent);
+    let inputs = asked
+        .iter()
+        .map(|(_, _, _, input)| serde_json::from_str(input));
+    let inputs: Vec<serde_json::Value> = inputs.map(Result::unwrap_or_default).collect();
     let names = asked.iter().map(|(_, _, tool, _)| tool.as_str());
-    let answers = crate::tools::answers(ctx, thread.agent, names);
+    let answers: Vec<_> = names.clone().map(|tool| by_tool.answer(tool)).collect();
+    let after = turn_end::after(names.clone().zip(&inputs), &mut |tool| by_tool.answer(tool));
     let asks_again_for_its_calls = !whole_turns::asks(ctx, thread.id);
-    let answers_carry_on =
-        asks_again_for_its_calls && crate::tools::asks_at_once(ended, answers.iter().copied());
+    let says_it_ends = asks_again_for_its_calls && turn_end::says_it_ends(names.zip(&inputs));
+    let answers_carry_on = asks_again_for_its_calls && after == After::AskedAtOnce;
     let turn_frame = thread.frames;
     let more_came = thread.last_input > upto;
     let mut recorded = Recorded::Settled;
@@ -2542,7 +2562,7 @@ fn record(
         }
         None => {}
     }
-    let is_over = ended || !matches!(stop, Stop::ToolUse | Stop::Pause);
+    let is_over = says_it_ends || !matches!(stop, Stop::ToolUse | Stop::Pause);
     if is_over && recorded == Recorded::Settled {
         crate::owed::turn_ended(ctx, thread.id)?;
     }

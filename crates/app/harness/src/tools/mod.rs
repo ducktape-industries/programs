@@ -20,11 +20,11 @@ mod service;
 pub(crate) mod set_for;
 pub(crate) mod sign;
 mod thread;
-
-use std::cell::OnceCell;
+pub(crate) mod turn_end;
 
 pub(crate) const SETS_TOPIC: &str = <thread::Topic as Tool>::NAME;
 pub(crate) const OPENS_WORK: &str = <thread::Work as Tool>::NAME;
+pub(crate) const SENDS_AN_OP: &str = <interface::Call as Tool>::NAME;
 pub(crate) use thread::work_opened;
 
 use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, invalid, unexpected_reply};
@@ -306,27 +306,6 @@ pub(crate) const POSTED: &str = "Sent. This turn ends here unless another of its
 pub(crate) const POSTED_AND_GOES_ON: &str = "Sent, and your turn goes on. They see nothing you write after this but another post, so post what comes of it. Nothing more comes back of this one unless it is refused.";
 
 const DETACH: &str = "true to go on once the other calls answer, without waiting for this one: its result arrives later as a message of its own";
-
-// what a call of each of these tools answers the turn that makes it
-pub(crate) fn answers<'a>(
-    ctx: &QueryCtx,
-    agent: AccountNumber,
-    names: impl Iterator<Item = &'a str>,
-) -> Vec<Answer> {
-    let kept = OnceCell::new();
-    let answers = names.map(|name| {
-        let kept = || kept.get_or_init(|| file::Kept::of(ctx, agent));
-        let known = known(ctx, agent, kept, name);
-        known.map_or(Answer::Result, |tool| tool.answer())
-    });
-    answers.collect()
-}
-
-/// Whether the model is asked again at once after calls that answer these: they answer nothing, and
-/// no post among them ends the turn.
-pub(crate) fn asks_at_once(ended: bool, mut answers: impl Iterator<Item = Answer>) -> bool {
-    !ended && answers.all(|answer| answer == Answer::Nil)
-}
 
 pub(crate) const DETACH_STARTED: &str = "true to be asked again at once, to go on with other work meanwhile; left out, its start does not ask you again, and what comes of it wakes this conversation by itself";
 
