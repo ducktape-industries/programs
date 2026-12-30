@@ -77,13 +77,20 @@ Then ask for it, with that in the note: `{"ask": {"motion": {"queries": {"policy
 
 The app needs none. A browser needs one, because it can't connect directly to a computer behind a home router. A service that signs in to an agent account needs a single path: connect's guide, `## Give a cloud product an https address`.
 
-The person whose computer it is does this, as it takes a domain name and an account with whoever carries the address. Tell them what to get, and stay with them:
+Ask `QueryPolicy` before anything else. On a `closed` network an address shows strangers what the table above says; under any other setting it shows them everything that is not sealed.
 
-1. On the computer that keeps the network, a tunnel such as Cloudflare Tunnel, or a web server with a certificate, passes `https://club.example.org` on to the network's own address there, WebSockets included. The app on that computer shows it to copy under Settings, Networks, This computer's node, and `ducktape nodes` prints it as `address`, such as `http://127.0.0.1:8844`. A tunnel opens no port at home and hides the home's internet address.
-2. `https://club.example.org/app/` opens the network in a browser, and the app takes `https://club.example.org` where it asks for a node's address.
-3. See that it works from outside: egress gets `https://club.example.org/v1/network` with status 200. Then the person opens the page on a phone with Wi-Fi off.
+The person whose computer keeps the network does this, as it takes a domain name, an account with whoever carries the address, and a program on that computer. Tell them the whole way at once, down to the address their people will open: somebody who hears only that a web address is needed, or is only asked whether they have a domain, can't take the next step. What you need to know from them you ask after it. The way with Cloudflare Tunnel, which costs nothing but the domain, opens no port at home and hides the home's internet address:
 
-While the network is `closed`, a browser makes no account: a member adds it as one more device of theirs. Stopping the tunnel takes the address away.
+1. **A domain at Cloudflare.** With an account at https://dash.cloudflare.com they buy one there, or add one they own (Domains, Onboard a domain) and enter the two nameservers it names at the company they bought it from. That moves the records of the whole domain. So where a website or mail uses it, each of its records has to stand in Cloudflare's list before they change the nameservers, or the site and the mail stop. The network then takes a name of its own under the domain, such as `club.example.org`, and what is at `example.org` stays there.
+2. **The network's own address.** The app on the computer that keeps the network shows it to copy under Settings, Networks, This computer's node, and `ducktape nodes` prints it as `address`, such as `http://127.0.0.1:8844`. It stays the same after a restart.
+3. **The tunnel.** At Cloudflare, under Networking, Tunnels, they press Create Tunnel, choose that computer's system, and run on that computer the command they are shown. It ends in a long token. Whoever has the token can answer in the network's place, so it is never posted here. The command as shown starts the tunnel again with the computer, for which it wants an administrator's password. `cloudflared tunnel run --token <the token>` wants none, and the address works as long as that runs.
+4. **The name leads to the network.** In that tunnel, under Routes, they press Add route, then Published application, and enter `club`, the domain, and as Service URL the address of step 2. Cloudflare makes the record and the certificate itself.
+5. **What people open.** `https://club.example.org/app/` is the network in a browser. The app takes `https://club.example.org` where it asks for a node's address.
+6. **See that it works from outside.** egress gets `https://club.example.org/v1/network` with status 200. Then the person opens the page on a phone with Wi-Fi off.
+
+What the buttons at Cloudflare are called now is on https://developers.cloudflare.com/tunnel/get-started/. Another tunnel does as well, and so does a web server with a certificate, if it passes WebSockets on too.
+
+While the network is `closed`, a browser makes no account and takes no invite, so tell whoever wants people to install nothing how each of them comes in. Somebody with an account opens the page and adds the browser as one more device of theirs (identity's guide, `## Add a device, or take a lost one off`). Somebody new opens an invite in the app once, on a phone or a computer, makes the account there, and then adds the browser the same way. Stopping the tunnel takes the address away.
 
 ## Letting a computer in
 
