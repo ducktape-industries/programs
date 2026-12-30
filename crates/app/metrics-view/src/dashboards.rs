@@ -22,15 +22,37 @@ const OF_EACH: u8 = 4;
 /// What one chart shows of its figure.
 #[derive(Default)]
 pub(crate) struct Shown {
-    pub(crate) lines: Reread<Lines>,
+    lines: Reread<Lines>,
     pub(crate) plotted: Option<Bounds<Pixels>>,
+}
+
+impl Shown {
+    pub(crate) fn for_period(&self, past: words::Past) -> Option<Result<&Lines, &Error>> {
+        let current = self.lines.ready().filter(|lines| lines.past == past);
+        if let Some(lines) = current {
+            return Some(Ok(lines));
+        }
+        self.lines.failed().or(self.lines.refused()).map(Err)
+    }
+
+    pub(crate) fn waits_in_one_line(&self) -> bool {
+        self.lines.is_tried() || self.lines.ready().is_some_and(Lines::is_empty)
+    }
 }
 
 /// How each thing of a chart went, oldest first, null where nothing was read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Lines {
+    past: words::Past,
     pub(crate) times: Times,
     pub(crate) each: Vec<Line>,
+}
+
+impl Lines {
+    pub(crate) fn is_empty(&self) -> bool {
+        let values = self.each.iter().flat_map(|line| &line.values);
+        values.flatten().next().is_none()
+    }
 }
 
 /// What is read of the dashboard that is open.
@@ -224,21 +246,33 @@ impl Metrics {
                 ..Laid::default()
             };
         }
-        let times = Times::back(self.past.spans(), self.now);
-        for Charted { number, chart } in charts {
-            let asked = ask::ChartLines {
-                chart,
-                from: times.from,
-                to: times.to,
-                step: times.step,
-            };
-            cx.stand(
-                self,
-                move |view| &mut view.open.laid.charts.entry(number).or_default().lines,
-                asked,
-                move |each| Lines { times, each },
-                |_, _| {},
-            );
+        for one in charts {
+            self.read_chart(one, cx);
+        }
+    }
+
+    fn read_chart(&mut self, Charted { number, chart }: Charted, cx: &mut Context<Self>) {
+        let past = self.past;
+        let times = Times::back(past.spans(), self.now);
+        let asked = ask::ChartLines {
+            chart,
+            from: times.from,
+            to: times.to,
+            step: times.step,
+        };
+        cx.stand(
+            self,
+            move |view| &mut view.open.laid.charts.entry(number).or_default().lines,
+            asked,
+            move |each| Lines { past, times, each },
+            |_, _| {},
+        );
+    }
+
+    pub(crate) fn retry_chart(&mut self, one: Charted, cx: &mut Context<Self>) {
+        if let Some(shown) = self.open.laid.charts.get_mut(&one.number) {
+            shown.lines.try_anew();
+            self.read_chart(one, cx);
         }
     }
 

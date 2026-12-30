@@ -162,32 +162,29 @@ fn cell(view: &Metrics, one: &Charted, look: Look, cx: &mut Context<Metrics>) ->
     let more = more(format!("{id}-more"), &title, over, is_open, look, cx);
     let (ladder, theme) = (look.ladder, look.theme);
     let shown = view.open.laid.charts.get(number);
-    let lines = shown.map(|shown| &shown.lines);
+    let lines = shown.and_then(|shown| shown.for_period(view.past));
     let figure = view.kept.figure(chart.figure());
-    let failed = lines.and_then(|lines| lines.failed());
-    let is_read = lines.and_then(|lines| lines.ready());
-    let drawn = match (figure, failed, is_read) {
-        (None, ..) if !view.awaits(chart.figure()) => {
-            said(title, say!(it_ended_or_never_was).to_owned(), more, look)
+    let drawn = match (figure, lines) {
+        (None, _) if !view.awaits(chart.figure()) => {
+            let ended = design::quiet(say!(it_ended_or_never_was), theme);
+            said(title, ended, more, look)
         }
-        (_, Some(refusal), _) => {
-            let why = design::sentence(refusal);
-            let why = say!(did_not_read, why = design::clause(&why));
-            said(title, why, more, look)
+        (_, Some(Err(refusal))) => {
+            let one = one.clone();
+            let failed = parts::refused(&id, refusal, look, cx, move |view, cx| {
+                view.retry_chart(one.clone(), cx);
+            });
+            said(title, failed, more, look)
         }
-        (Some(figure), None, Some(lines)) => {
-            let has_any = lines.each.iter().flat_map(|line| &line.values);
-            match has_any.flatten().next() {
-                Some(_) => drawn(view, figure, one, title, lines, look, cx)
-                    .trail(more)
-                    .into_any_element(),
-                None => said(
-                    title,
-                    say!(nothing_was_read_in_that_time).to_owned(),
-                    more,
-                    look,
-                ),
-            }
+        (Some(_), Some(Ok(lines))) if lines.is_empty() => {
+            let empty = design::quiet(say!(nothing_was_read_in_that_time), theme);
+            said(title, empty, more, look)
+        }
+        (Some(figure), Some(Ok(lines))) => drawn(view, figure, one, title, lines, look, cx)
+            .trail(more)
+            .into_any_element(),
+        (_, None) if shown.is_some_and(|shown| shown.waits_in_one_line()) => {
+            said(title, design::quiet(say!(reading), theme), more, look)
         }
         _ => design::chart_to_come(id, title, say!(reading), ladder, theme)
             .trail(more)
@@ -203,7 +200,7 @@ fn cell(view: &Metrics, one: &Charted, look: Look, cx: &mut Context<Metrics>) ->
         .into_any_element()
 }
 
-fn said(title: String, words: String, more: AnyElement, look: Look) -> AnyElement {
+fn said(title: String, body: impl IntoElement, more: AnyElement, look: Look) -> AnyElement {
     let title = design::row_title(title, look.ladder, look.theme);
     let head = div()
         .flex()
@@ -215,7 +212,7 @@ fn said(title: String, words: String, more: AnyElement, look: Look) -> AnyElemen
         .flex_col()
         .gap(design::space::XS)
         .child(head)
-        .child(design::quiet(words, look.theme))
+        .child(body)
         .into_any_element()
 }
 
@@ -224,7 +221,7 @@ fn drawn(
     figure: &Figure,
     Charted { number, chart }: &Charted,
     title: String,
-    Lines { times, each }: &Lines,
+    Lines { times, each, .. }: &Lines,
     look: Look,
     cx: &mut Context<Metrics>,
 ) -> design::Chart {

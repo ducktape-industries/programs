@@ -93,6 +93,96 @@ fn the_first_dashboard_opens_with_a_line_for_each_thing_of_its_charts() {
 }
 
 #[test]
+fn the_dashboard_shows_only_the_chosen_week_even_as_its_charts_arrive_apart() {
+    for touch in [false, true] {
+        let (mut cx, world) = seated(speed());
+        if touch {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 844.);
+            cx.run_until_parked();
+        }
+        says(&cx, "9");
+        says(&cx, "Orders place_order");
+        world.borrow_mut().values = vec![Some(42)];
+        let week = world.clone();
+        cx.host().handle_or_hold::<Asked<Contract>>(move |asked| {
+            if let Asks::ChartLines { chart, .. } = &asked {
+                match chart.figure().as_str() {
+                    "block-time" => return None,
+                    "op-time" => return Some(Err(Error::new("unavailable", "No readings here."))),
+                    _ => {}
+                }
+            }
+            Some(Ok(answer(&week.borrow(), asked)))
+        });
+        press(&mut cx, "metrics-past-2");
+        let picked = cx.interactivity("metrics-past-2").aria.toggled;
+        assert_eq!(picked, Some(view::Toggled::True));
+        says(&cx, say!(each_point_is_an_hour));
+        says(&cx, "42");
+        assert!(cx.interactivity("metrics-chart-2-plot").aria.busy);
+        assert!(cx.find("metrics-chart-3-plot").is_none());
+        assert!(cx.find("metrics-chart-3-refused").is_some());
+        assert!(!cx.has_text("Orders place_order"));
+
+        let before_retry = charts_asked(&cx).len();
+        cx.host().never::<Asked<Contract>>();
+        press(&mut cx, "metrics-chart-3-retry");
+        let to = (NOW / EVERY * EVERY).div_ceil(HOUR) * HOUR;
+        let week = Asks::ChartLines {
+            chart: most("op-time"),
+            from: to - 7 * DAY,
+            to,
+            step: HOUR,
+        };
+        assert_eq!(charts_asked(&cx)[before_retry..], [week]);
+        says(&cx, "42");
+        assert!(cx.interactivity("metrics-chart-2-plot").aria.busy);
+        says(&cx, say!(reading));
+        assert!(cx.find("metrics-chart-3-plot").is_none());
+        assert!(!cx.has_text("Orders place_order"));
+
+        cx.host()
+            .handle::<Asked<Contract>>(move |asked| Ok(answer(&world.borrow(), asked)));
+        cx.host().answer_held::<Asked<Contract>>();
+        cx.run_until_parked();
+        assert!(!cx.interactivity("metrics-chart-2-plot").aria.busy);
+        assert!(!cx.interactivity("metrics-chart-3-plot").aria.busy);
+        says(&cx, "Orders place_order");
+        says(&cx, say!(each_point_is_an_hour));
+    }
+}
+
+#[test]
+fn empty_charts_wait_in_place_and_only_the_last_period_lands() {
+    let (mut cx, _) = seated(World {
+        values: vec![None],
+        ..speed()
+    });
+    says(&cx, say!(nothing_was_read_in_that_time));
+    cx.host().never::<Asked<Contract>>();
+    press(&mut cx, "metrics-past-1");
+    press(&mut cx, "metrics-past-2");
+    press(&mut cx, "metrics-past-2");
+    assert_eq!(charts_asked(&cx).len(), 9);
+    says(&cx, say!(each_point_is_an_hour));
+    says(&cx, say!(reading));
+    assert!(!cx.has_text(say!(nothing_was_read_in_that_time)));
+    assert!(cx.find("metrics-chart-1-plot").is_none());
+    cx.host().handle::<Asked<Contract>>(|asked| {
+        let mut world = speed();
+        if let Asks::ChartLines { step: HOUR, .. } = &asked {
+            world.values = vec![Some(42)];
+        }
+        Ok(answer(&world, asked))
+    });
+    cx.host().answer_held::<Asked<Contract>>();
+    cx.run_until_parked();
+    says(&cx, "42");
+    assert!(!cx.has_text(say!(reading)));
+}
+
+#[test]
 fn what_moved_says_that_no_day_could_be_compared_when_opened_from_a_dashboard_too() {
     let (mut cx, _) = seated(World {
         compared: None,

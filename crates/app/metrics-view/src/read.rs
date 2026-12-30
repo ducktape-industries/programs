@@ -392,7 +392,7 @@ impl Metrics {
         let moved = moved.unwrap_or_default().iter();
         let moved = moved.map(|moved| &moved.series.thing);
         let charts = self.open.laid.charts.values();
-        let charts = charts.filter_map(|shown| shown.lines.ready());
+        let charts = charts.filter_map(|shown| shown.for_period(self.past)?.ok());
         let charts = charts.flat_map(|lines| &lines.each);
         let charts = charts.map(|line| &line.series.thing);
         let named: BTreeSet<&str> = things

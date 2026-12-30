@@ -58,7 +58,7 @@ pub(super) fn empty(id: &'static str, title: &str, hint: &str, look: Look) -> An
 }
 
 pub(super) fn refused(
-    id: &'static str,
+    id: &str,
     refusal: &Error,
     look: Look,
     cx: &mut Context<Metrics>,
