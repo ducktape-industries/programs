@@ -58,9 +58,9 @@ fn an_account_is_called_what_its_registrant_named_it_and_says_who_added_it_by_na
     let names = Names::of([face(18, "eddy")]);
     assert_eq!(title(&held), "claude-18-1");
     assert_eq!(key_name(&held), None);
-    assert_eq!(added_by(&held, Some(18), &names), "Added by you");
-    assert_eq!(added_by(&held, Some(15), &names), "Added by eddy");
-    let unread = added_by(&held, Some(15), &Names::empty());
+    assert_eq!(added_by(18, Some(18), &names), "Added by you");
+    assert_eq!(added_by(18, Some(15), &names), "Added by eddy");
+    let unread = added_by(18, Some(15), &Names::empty());
     assert_eq!(unread, "Added by another account");
     held.label = Some("Eddy's Max".into());
     assert_eq!(title(&held), "Eddy's Max");
@@ -119,8 +119,70 @@ fn every_item_its_provider_reported_is_a_bar_named_as_the_provider_named_it() {
     assert_eq!(window("10080_minutes"), "7 days");
     assert_eq!(window("1440_minutes"), "1 day");
     assert_eq!(window("90_minutes"), "90 minutes");
+}
+
+#[test]
+fn an_item_reset_since_it_was_read_is_a_line_and_no_bar() {
+    let mut held = status(State::Ready);
+    held.observations.periods = vec![seen("five_hour", 370_000, 3), seen("seven_day", 10_000, 3)];
+    held.observations.periods[1].window.reset = NOON + 9 * HOUR;
+    assert!(past(&held).is_empty());
     held.as_of = NOON + 2 * HOUR;
-    assert!(bars(&held)[0].note.ends_with(", not read since"));
+    let left: Vec<String> = bars(&held).into_iter().map(|bar| bar.label).collect();
+    assert_eq!(left, ["7 days"]);
+    let at = design::moment(NOON + HOUR, held.as_of);
+    let said = format!("5 hours: 37% used, reset {at}, not read since");
+    assert_eq!(past(&held), [said]);
+}
+
+#[test]
+fn a_time_names_its_year_only_where_its_day_alone_could_be_another_years() {
+    const DAY: u64 = 24 * HOUR;
+    let soon = moment(NOON + 3 * DAY, NOON);
+    let day = design::day_and_month(NOON + 3 * DAY);
+    assert!(soon.starts_with(&day) && !soon.contains("2026"), "{soon}");
+    let late = moment(NOON + 330 * DAY, NOON);
+    assert_eq!(late, design::moment(NOON + 330 * DAY, NOON));
+}
+
+#[test]
+fn what_is_left_is_told_by_the_item_an_account_runs_out_of_first() {
+    let mut held = status(State::Ready);
+    assert_eq!(Left::of(&held), Left::default());
+    held.observations.periods = vec![
+        seen("five_hour", 370_000, 3),
+        seen("seven_day", 120_000, 3),
+        seen("unified/7d_oi", FULL, 3),
+    ];
+    let left = Left::of(&held);
+    let whole_minute = |at: u64| at - at % MINUTE;
+    assert_eq!(
+        left.part,
+        Some(630_000),
+        "an item of one model is not the account's"
+    );
+    assert_eq!(left.fills, Some(whole_minute(NOON + HOUR)));
+    assert_eq!(left.back, None);
+    held.restricted_until = Some(NOON + 5 * HOUR);
+    let left = Left::of(&held);
+    let back = left.back.expect("when it is back");
+    assert_eq!(back.at, whole_minute(NOON + 5 * HOUR));
+    assert_eq!(left.fills, Some(back.at));
+    held.account.state = State::Lapsed("revoked".into());
+    assert_eq!(Left::of(&held).back, None, "no time brings it back");
+}
+
+#[test]
+fn the_clock_turns_a_word_at_the_soonest_time_still_to_come() {
+    let mut held = status(State::Ready);
+    assert_eq!(turns_at(&held), None);
+    held.observations.periods = vec![seen("five_hour", 370_000, 3), seen("seven_day", 1, 3)];
+    held.observations.periods[1].window.reset = 0;
+    held.restricted_until = Some(u64::MAX);
+    let soonest = turns_at(&held).expect("the reset");
+    assert!((NOON + HOUR..NOON + HOUR + MINUTE).contains(&soonest));
+    held.as_of = NOON + HOUR;
+    assert_eq!(turns_at(&held), None);
 }
 
 #[test]
@@ -143,24 +205,28 @@ fn an_account_whose_last_call_was_not_sent_says_when_and_why_unless_it_is_limite
         why: "the sign-in server did not answer".into(),
     };
     let unsent = standing(&held, None, Some(&last));
-    assert_eq!((unsent.word, unsent.tone), ("Not reached", Tone::Warning));
+    assert_eq!(unsent.stand, Stand::NotReached);
     let at = design::moment(NOON - HOUR, NOON);
     let note = format!("A call at {at} was not sent: the sign-in server did not answer");
     assert_eq!(unsent.note, Some(note));
     held.restricted_until = Some(NOON + HOUR);
-    assert_eq!(standing(&held, None, Some(&last)).word, "Limited");
+    let limited = standing(&held, None, Some(&last)).stand;
+    assert_eq!(limited, Stand::Limited);
 }
 
 #[test]
 fn a_standing_is_one_short_word_and_a_limits_end_is_said_once() {
-    let words = ["Ready", "Limited", "Waiting", "Signed out", "Not running"];
     let mut held = status(State::Ready);
     let ready = standing(&held, None, None);
-    assert_eq!((ready.word, ready.tone), ("Ready", Tone::Good));
+    assert_eq!(
+        (ready.stand.word(), ready.stand.tone()),
+        ("Ready", Tone::Good)
+    );
     held.restricted_until = Some(NOON + HOUR);
     held.refusal_until = Some(NOON + HOUR);
     let limited = standing(&held, None, None);
-    assert_eq!((limited.word, limited.tone), ("Limited", Tone::Warning));
+    let said = (limited.stand.word(), limited.stand.tone());
+    assert_eq!(said, ("Limited", Tone::Warning));
     let until = format!("Until {}", design::moment(NOON + HOUR, NOON));
     assert_eq!(limited.note, Some(until.clone()));
     let hit = Limit {
@@ -174,17 +240,16 @@ fn a_standing_is_one_short_word_and_a_limits_end_is_said_once() {
     let on_its_bar = standing(&held, Some(&hit), None).note;
     assert_eq!(on_its_bar.as_deref(), Some("7 days limit reached"));
     held.restricted_until = Some(u64::MAX);
-    assert_eq!(standing(&held, None, None).word, "Limited");
+    assert_eq!(standing(&held, None, None).stand, Stand::Limited);
     assert!(standing(&held, None, None).note.is_some());
     let revoked = "the model answered 401, authentication_error";
     let lapsed = standing(&status(State::Lapsed(revoked.into())), None, None);
-    assert_eq!(lapsed.word, "Signed out");
+    assert_eq!(lapsed.stand.word(), "Signed out");
     assert!(!lapsed.note.unwrap_or_default().contains("401"));
     let failed = standing(&status(State::Failed("no slot".into())), None, None);
     let waiting = standing(&status(State::Waiting), None, None);
-    for word in [lapsed.word, failed.word, waiting.word, limited.word] {
-        assert!(words.contains(&word), "{word}");
-    }
+    assert_eq!(failed.stand.word(), "Not running");
+    assert_eq!(waiting.stand.word(), "Waiting");
 }
 
 #[test]

@@ -1,15 +1,18 @@
 //! Models: the model accounts the network's nodes serve agents with, as model's Status tells
 //! them: each one's standing, the usage its provider told and what happened since, and its place
-//! in its provider's order. `accounts` reads them, `form` writes them, `linked` opens the form a link
-//! names, `login` asks which login one is, `ui` draws.
+//! in its provider's order. `accounts` reads them, `at_work` which of them answer now, `sifted` picks and
+//! sorts those shown, `form` writes them, `linked` opens the form a link names, `login` asks which login
+//! one is, `ui` draws.
 
 #[macro_use(say)]
 extern crate view as _;
 
 mod accounts;
+mod at_work;
 mod form;
 mod linked;
 mod login;
+mod sifted;
 #[cfg(test)]
 mod tests;
 mod ui;
@@ -19,13 +22,15 @@ mod words;
 use serde::{Deserialize, Serialize};
 use view::Entity;
 use view::accounts::Accounts;
-use view::methods::{HostRoute, Session};
+use view::methods::{ChainHeads, HostRoute, Session};
 use view::prelude::*;
 
 use accounts::{Press, Served};
+use at_work::AtWork;
 use form::{AskedBy, Asks, Form};
+use sifted::{Sifted, Sort};
 use unseen::News;
-use words::Told;
+use words::{Stand, Told};
 
 pub(crate) const MENU: &str = "account-menu";
 
@@ -33,18 +38,86 @@ const KEPT: &str = "logins";
 
 type Kept = Vec<(model_contract::Registered, String)>;
 
-pub(crate) type Item = (&'static str, &'static str, Act, bool);
+/// What a menu stands under: one account's acts, or a choice of how the accounts are shown.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum MenuOf {
+    Row(model_contract::Registered),
+    Sort,
+    Adder,
+}
+
+impl MenuOf {
+    pub(crate) fn opener(&self) -> SharedString {
+        match self {
+            MenuOf::Row(account) => SharedString::from(format!("account-more-{}", key(account))),
+            MenuOf::Sort => "accounts-sort".into(),
+            MenuOf::Adder => "accounts-adder".into(),
+        }
+    }
+
+    pub(crate) fn label(&self) -> &'static str {
+        match self {
+            MenuOf::Row(_) => say!(account_actions),
+            MenuOf::Sort => say!(order),
+            MenuOf::Adder => say!(added_by),
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct RowMenu {
-    pub account: model_contract::Registered,
+pub(crate) struct Menu {
+    pub of: MenuOf,
     pub at: Option<view::Point<Pixels>>,
     pub active: usize,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Item {
+    pub slug: String,
+    pub word: String,
+    pub act: Act,
+    pub is_danger: bool,
+    /// Whether it is the one picked, of a menu that is a choice.
+    pub picked: Option<bool>,
+}
+
+impl Item {
+    fn on(
+        account: &model_contract::Registered,
+        slug: &str,
+        word: &'static str,
+        act: RowAct,
+    ) -> Item {
+        Item {
+            slug: slug.to_owned(),
+            word: word.to_owned(),
+            act: Act::On(account.clone(), act),
+            is_danger: matches!(act, RowAct::Remove),
+            picked: None,
+        }
+    }
+
+    fn choice(slug: String, word: String, act: Act, is_picked: bool) -> Item {
+        Item {
+            slug,
+            word,
+            act,
+            is_danger: false,
+            picked: Some(is_picked),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Act {
+    On(model_contract::Registered, RowAct),
+    Sort(Sort),
+    Adder(Option<u64>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum RowAct {
     Rename,
+    Email,
     Up,
     Down,
     Remove,
@@ -80,6 +153,16 @@ pub(crate) struct OnRow {
 pub struct Models {
     #[serde(default, skip_serializing_if = "form::is_passing")]
     form: Option<Entity<Form>>,
+    #[serde(default)]
+    sifted: Sifted,
+    #[serde(skip)]
+    at_work: Option<Entity<AtWork>>,
+    /// The network's time, followed while the page is drawn.
+    #[serde(skip)]
+    clock: Option<Task<()>>,
+    /// How each account stood as it was drawn last, so one that comes to stand another way is marked.
+    #[serde(skip)]
+    stood: design::Moves<String, Stand>,
     #[serde(skip)]
     problem: Option<String>,
     #[serde(skip)]
@@ -101,7 +184,7 @@ pub struct Models {
     #[serde(skip)]
     signer: Option<Vec<u8>>,
     #[serde(skip)]
-    menu: Option<RowMenu>,
+    menu: Option<Menu>,
     #[serde(skip)]
     logins: Vec<Login>,
     #[serde(skip)]
@@ -129,10 +212,6 @@ pub(crate) fn key(account: &model_contract::Registered) -> String {
     format!("{}-{}", account.provider, account.name)
 }
 
-pub(crate) fn more(account: &model_contract::Registered) -> SharedString {
-    SharedString::from(format!("account-more-{}", key(account)))
-}
-
 impl View for Models {
     const NAME: &'static str = crate::sentences::models.english();
     const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
@@ -148,6 +227,7 @@ impl View for Models {
         Capability::Key,
         Capability::Lane,
         Capability::Store,
+        Capability::Blob,
         Capability::Clipboard,
         // what was refused goes by itself once it was read
         Capability::Clock,
@@ -167,6 +247,8 @@ impl View for Models {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
+        cx.observe_drawn(Self::watch).detach();
+        self.watch(true, cx);
         self.read_accounts(cx);
     }
 }
@@ -174,6 +256,22 @@ impl View for Models {
 export_view!(Models);
 
 impl Models {
+    /// Follows what moves on its own only while somebody can see it move.
+    fn watch(&mut self, is_drawn: bool, cx: &mut Context<Self>) {
+        self.clock = is_drawn.then(|| {
+            cx.follow::<ChainHeads>((), |view: &mut Models, head, cx| match head {
+                Ok(head) => view.time_passed(head.time, cx),
+                Err(refusal) => cx.log_refused("the network's time", &refusal),
+            })
+        });
+        let at_work = match &self.at_work {
+            Some(at_work) => at_work.clone(),
+            None => cx.new(|_| AtWork::default()),
+        };
+        at_work.update(cx, |at_work, cx| at_work.drawn(is_drawn, cx));
+        self.at_work = Some(at_work);
+    }
+
     fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
         if self.whose.changes(&session) {
             self.keeping = None;
@@ -237,44 +335,98 @@ impl Models {
     /// The reader alone puts this account back in use, by signing in again or with a new key.
     pub(crate) fn puts_back(&self, told: &Told) -> bool {
         let takes_a_login = told.account.kind != model_contract::Kind::None;
-        takes_a_login && words::is_out_of_use(told) && self.is_mine(told)
+        takes_a_login && told.standing.stand.is_out_of_use() && self.is_mine(told)
     }
 
-    /// The accounts this one may be moved past, up and down.
+    /// The accounts this one may be moved past, up and down: its neighbours as the page shows them, so a
+    /// move does what the eye sees, and none while they stand in another order than the one it changes.
     fn passes(&self, account: &model_contract::Registered) -> [Option<&str>; 2] {
-        let held = self.served.held.ready().filter(|held| held.orders);
-        held.map(|held| accounts::beside(&held.accounts, account))
-            .unwrap_or_default()
+        let is_in_order_of_use = self.sifted.sort == Sort::Use;
+        let held = self.served.held.ready();
+        let held = held.filter(|held| held.orders && is_in_order_of_use);
+        let mut each = held
+            .into_iter()
+            .flat_map(|held| held.accounts.chunk_by(sifted::same_provider));
+        let same = each.find(|same| same[0].account.provider == account.provider);
+        accounts::beside(&self.shown(same.unwrap_or_default()), account)
     }
 
-    pub(crate) fn acts(&self, told: &Told, touch: bool) -> Vec<Item> {
-        let [up, down] = self.passes(&registered(told));
-        let mut acts = Vec::new();
+    /// Whether the node that holds this account could tell the reader which login it is, and has not yet.
+    fn may_ask_its_login(&self, told: &Told) -> bool {
+        let names_a_login = self.is_mine(told) && told.account.kind == model_contract::Kind::Grant;
+        let shown = self.login_of(&registered(told));
+        names_a_login && matches!(shown, None | Some(login::Shown::Failed(_)))
+    }
+
+    pub(crate) fn acts(&self, told: &Told) -> Vec<Item> {
+        let account = registered(told);
+        let [up, down] = self.passes(&account);
         let is_mine = self.is_mine(told);
-        if touch & is_mine {
-            acts.push(("rename", say!(rename_ellipsis), Act::Rename, false));
-        }
-        if up.is_some() {
-            acts.push(("up", say!(move_up), Act::Up, false));
-        }
-        if down.is_some() {
-            acts.push(("down", say!(move_down), Act::Down, false));
-        }
-        if is_mine {
-            acts.push(("remove", say!(remove_ellipsis), Act::Remove, true));
-        }
-        acts
+        let offered = [
+            (is_mine, "rename", say!(rename_ellipsis), RowAct::Rename),
+            (
+                self.may_ask_its_login(told),
+                "email",
+                say!(show_email),
+                RowAct::Email,
+            ),
+            (up.is_some(), "up", say!(move_up), RowAct::Up),
+            (down.is_some(), "down", say!(move_down), RowAct::Down),
+            (is_mine, "remove", say!(remove_ellipsis), RowAct::Remove),
+        ];
+        let offered = offered.into_iter().filter(|(is_offered, ..)| *is_offered);
+        offered
+            .map(|(_, slug, word, act)| Item::on(&account, slug, word, act))
+            .collect()
     }
 
-    pub(crate) fn open_menu(
-        &mut self,
-        account: model_contract::Registered,
-        cx: &mut Context<Self>,
-    ) {
-        self.menu = Some(RowMenu {
-            account,
+    fn sorts(&self) -> Vec<Item> {
+        let choice = |sort: Sort| {
+            let is_picked = sort == self.sifted.sort;
+            Item::choice(
+                sort.slug().to_owned(),
+                sort.word().to_owned(),
+                Act::Sort(sort),
+                is_picked,
+            )
+        };
+        Sort::ALL.into_iter().map(choice).collect()
+    }
+
+    fn adder_choices(&self) -> Vec<Item> {
+        let each = std::iter::once(None).chain(self.adders().into_iter().map(Some));
+        let choice = |adder: Option<u64>| {
+            let slug = adder.map_or_else(|| "anyone".to_owned(), |adder| adder.to_string());
+            let is_picked = adder == self.sifted.adder;
+            Item::choice(slug, self.added_by(adder), Act::Adder(adder), is_picked)
+        };
+        each.map(choice).collect()
+    }
+
+    pub(crate) fn added_by(&self, adder: Option<u64>) -> String {
+        match adder {
+            Some(adder) => words::added_by(adder, self.me, self.owners.names()),
+            None => say!(added_by_anyone).to_owned(),
+        }
+    }
+
+    pub(crate) fn items(&self, of: &MenuOf) -> Vec<Item> {
+        match of {
+            MenuOf::Row(account) => self
+                .told(account)
+                .map_or_else(Vec::new, |told| self.acts(told)),
+            MenuOf::Sort => self.sorts(),
+            MenuOf::Adder => self.adder_choices(),
+        }
+    }
+
+    pub(crate) fn open_menu(&mut self, of: MenuOf, cx: &mut Context<Self>) {
+        let items = self.items(&of);
+        let picked = items.iter().position(|item| item.picked == Some(true));
+        self.menu = Some(Menu {
+            of,
             at: None,
-            active: 0,
+            active: picked.unwrap_or_default(),
         });
         cx.notify();
     }
@@ -304,19 +456,26 @@ impl Models {
 
     pub(crate) fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(menu) = self.menu.take() {
-            window.focus(more(&menu.account));
+            window.focus(menu.of.opener());
             cx.notify();
         }
     }
 
     pub(crate) fn run(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(menu) = self.menu.clone() else {
+        if self.menu.is_none() {
             return;
-        };
+        }
         self.close_menu(window, cx);
-        let account = menu.account;
         match act {
-            Act::Up => {
+            Act::On(account, act) => self.run_on(account, act, cx),
+            Act::Sort(sort) => self.sifted.sort = sort,
+            Act::Adder(adder) => self.sifted.adder = adder,
+        }
+    }
+
+    fn run_on(&mut self, account: model_contract::Registered, act: RowAct, cx: &mut Context<Self>) {
+        match act {
+            RowAct::Up => {
                 let [up, _] = self.passes(&account);
                 let passed = up.map(str::to_owned);
                 if let Some(of) = passed {
@@ -324,7 +483,7 @@ impl Models {
                     self.ahead(&account, account.name.clone(), of, cx);
                 }
             }
-            Act::Down => {
+            RowAct::Down => {
                 let [_, down] = self.passes(&account);
                 let passed = down.map(str::to_owned);
                 if let Some(name) = passed {
@@ -332,8 +491,14 @@ impl Models {
                     self.ahead(&account, name, account.name.clone(), cx);
                 }
             }
-            Act::Rename => self.start_rename(account, cx),
-            Act::Remove => self.open_form(Asks::Remove(account), cx),
+            RowAct::Rename => self.start_rename(account, cx),
+            RowAct::Email => {
+                let node = self.told(&account).map(|told| told.account.node.clone());
+                if let Some(node) = node {
+                    self.ask_login(account, node, cx);
+                }
+            }
+            RowAct::Remove => self.open_form(Asks::Remove(account), cx),
         }
     }
 

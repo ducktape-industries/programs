@@ -5,16 +5,53 @@ agents with, as model's `Status` query tells them, and writes them with model's 
 no fact of model's: reading it sends no provider request and changes nothing on chain. Agents read
 the same usage and limits in each turn; this view is where a person looks at them.
 
+## What is shown, and in which order
+
+A person opens this page to see whether agents have an account to run on, and when the next one is back. Three
+choices narrow it to that (`sifted.rs`). They are this reader's look at the accounts and write nothing.
+
+- **A tab for each standing** there is one of, with how many accounts stand so, and **All**. A press shows
+  those alone. A tab that is picked stays when its last account leaves it, over a line that says so and shows
+  every account again. Where all accounts stand alike there are no tabs.
+- **The order**, inside each provider, since only accounts of one provider stand in for each other: the order
+  calls use (**Order of use**), **Most left first** or **Next reset first**. How much is left is told by
+  the item an account runs out of first, as model counts it for `InShort` too
+  (`model_contract::usage::left`). An account nobody read comes after those that are known, never as 0%
+  used, and one out of use comes last.
+- **Who added them**, once two people did. The tabs count the accounts of whoever is picked, so a tab's number
+  is what a press on it shows.
+
+The two buttons say what is on, so nobody takes the accounts a choice hides for gone, and the view keeps the
+choices with its saved state. A row whose press is still answered stays in sight whatever is picked. A link to an
+account that is not shown, and an account just added, put the choice of standing and adder away.
+
+A provider's head says how many of its accounts are ready and when the next limited one is back. It is said of
+all of them, whichever are shown.
+
+## What moves
+
+- **An account at work** says how many answers are on the way and shows the faces of whoever they are for (model's
+  `UnderWay`, read by `at_work.rs`). A light goes over the words while there is one, and the number turns as calls
+  begin and end. The faces stand in the order of their accounts' numbers, so a call that comes or goes
+  moves none that stays. This changes about once a second, so each row's mark is a part of its own
+  (`cx.part`), which alone is drawn, and nothing is asked while the app does not draw the page.
+- **An account that comes to stand another way** has its standing lit once in its new tone, and a row that gets
+  another place slides there.
+- **Time** moves some words with nothing written: a limit ends, an item is reset. No answer of model's changes by
+  that, so the view follows the network's time while it is drawn, and once that is past the soonest such moment
+  (`words::turns_at`) it reads the accounts again.
+
 ## What a row shows
 
-One row an account, grouped under its provider in the order model asks them. Every word comes from
+One row an account, grouped under its provider. Every word comes from
 `words.rs`, so both layouts say the same, and the desktop's columns have fixed widths so they line
 up from row to row. The words are made as `Status` is read and are all the view keeps of an account
 (`words::Told`): Status also counts each call and says when it was asked, so it moves with every
 call an account answers, and the page draws again only when one of a row's words changed. Every word
 wraps inside its own column and never runs over the next: a text is stretched in a column, never a flex
-item of a row, whose least width would be its whole line. Under a finger a row's head holds only
-its name and menu; Rename is in the menu and **Sign in again** or **Enter a new key** is a full-width
+item of a row, whose least width would be its whole line. In the order calls use, a row begins with its
+number in it. Under a finger a row's head holds only
+its name and menu, and **Sign in again** or **Enter a new key** is a full-width
 button under the row. In large letters, where they have no room beside each other, the menu goes under the name.
 
 - **Name.** The public display name its registrant gave it (`Join`'s `label`, changed with
@@ -23,23 +60,26 @@ button under the row. In large letters, where they have no room beside each othe
   (below). To everyone else, who added it, by the name identity holds for that account
   (identity's `Get`, asked once for each registrant), never its number. When the provider names no
   login, the row says only that, never the node's reason.
-- **Standing.** One short word with its tone: Ready, Limited, Not reached, Waiting, Signed out (Key
+- **Standing.** One short word in its tone (`words::Stand`): Ready, Limited, Not reached, Waiting, Signed out (Key
   refused, of an API key) or Not running. To everyone but the account that added it, an account out of
-  use also says who can mend it. Not reached is an account whose node could not send its last call (model's
+  use says who can mend it. Not reached is an account whose node could not send its last call (model's
   `Unreached`), with when and why under it; calls still go to it, and the word leaves once its
   provider answers one.
   The word never carries a time, so it fits its column. Under Limited, the limit its provider said
   was hit (model's `Limits`, named as its meter is), then its end, unless a meter's reset already
   says that time. Model's own reasons for a lapsed sign-in (the
   provider's raw answer) are not shown; the row says the provider no longer takes the sign-in.
-- **Usage.** Every usage item model holds is a meter with its reset, whatever its provider, then
-  when it was read and whether the account was used since. Where model holds no reading the row
+- **Usage.** Every usage item model holds is a meter with its reset, whatever its provider, with
+  when it was read and whether the account was used since. An item that was reset since it was read is a line of
+  words in place of a meter: how much of it is used now nobody knows. The meters of an account that takes no calls
+  step back to grey, so a coloured bar is one that agents are using up. Where model holds no reading the row
   says "Usage unknown" and why; it never draws 0%. Where the last read failed, **Read again** sends
   `AskUsage`, and the row says "Reading it now" as model asks. An item is labelled from its own name as its
   provider gave it: a part that names a length is said as one (5 hours, 7 days), every other part
   as the provider wrote it (`unified · 7d_oi`). The view names no provider and no item, so an item a
   provider starts reporting shows with no change here.
-- **Times** are absolute, in the app's time zone. Nothing on the page counts down.
+- **Times** are absolute, in the app's time zone, and say their year only where the day alone could be another
+  year's. Nothing on the page counts down.
 
 ## What a person does here
 
@@ -60,10 +100,10 @@ button under the row. In large letters, where they have no room beside each othe
   account that needs neither of its reader opens no form, and its row says how it stands. A provider no node
   offers, or an account there is none of, opens no form either, and the page says so. model's notice of an
   account out of use and the line a conversation shows while no account answers open these.
-- On the rows they added a person sees **Rename** (`Label`), **Show email** on a subscription
-  sign-in whose email this device does not hold yet, and on one out of use **Sign in again**, or
+- On the rows they added a person sees, on one out of use, **Sign in again**, or
   **Enter a new key** for an API key, which sends `Join` with no
-  label, replacing the login and keeping its name.
+  label, replacing the login and keeping its name. Its menu holds **Rename…** (`Label`) and, on a subscription
+  sign-in whose email this device does not hold yet, **Show email**.
 - A field left empty as the form is sent (the name, the key, the code) says so where it is, until something
   is typed in it (`accounts::Problem`); what else went wrong stands over the form's buttons.
 - One form is open at a time, and it holds what it asks for: closing it (Cancel, Back) ends that,
@@ -73,14 +113,15 @@ button under the row. In large letters, where they have no room beside each othe
   shows on that row until the page has read what came of it, and why it was refused after (`OnRow`).
   Each is counted until then, so another press puts away only what was said already, never what is
   still to come; where the row is gone by then, the page says it.
-- The row's menu holds **Move up** and **Move down** for a member of model's owners group
+- The row's menu also holds **Move up** and **Move down** for a member of model's owners group
   (`Ahead`, naming the account it passes, so it says the same whatever moved since the row was
-  drawn) and, on a row they added, **Remove…** (`Remove`, which model takes from that account alone),
+  drawn), offered only while the accounts stand in the order calls use and passing the neighbour that is shown,
+  so a move does what the eye sees, and, on a row they added, **Remove…** (`Remove`, which model takes from that account alone),
   which asks before it sends and closes as done where another device removed it already. A **Rename** left as it was sends nothing. model moves an account that
   cannot answer to the end by itself once another takes its calls, so a limited one moved up goes
   back down at the next call.
 
-- Each row is a group named by its account and its place in the order, so **Rename** or **More
+- Each row is a group named by its account and its place in the order, so **Sign in again** or **More
   actions** is heard after whose it is. How a write ended, where a moved account stands now, the login
   a press asked for and what a sign-in waits for are told from one place (`unseen.rs`), since each
   shows away from where the person is.
@@ -134,19 +175,23 @@ loads for the ones halo does not list yet.
 
 ## What draws
 
-The page is one part. It draws again when a word of a row, the nodes or ways offered, a name it shows,
-or the form changed. Each read stands at the node, so a block that moves none of them draws nothing.
+The page is one part but for the mark of each account at work. It draws again when a word of a row, the nodes or
+ways offered, a name it shows, what is picked or the form changed. Each read stands at the node, so a block
+that moves none of them draws nothing, and a call that begins or ends draws one row's mark.
 
 ## Files
 
-- `lib.rs`: the view's state, the row menu, who added each account and the emails kept on this
+- `lib.rs`: the view's state, what each menu offers, who added each account and the emails kept on this
   device.
 - `accounts.rs`: what is read of the network (`Served`: model's accounts, the nodes that run it with
   each one's owner, the ways it offers), and the add form (`Adding`): the way and node chosen, the
   sign-in begun and the account made on the node's sign-in lane.
+- `sifted.rs`: what is picked of the accounts and in which order they stand.
+- `at_work.rs`: which accounts answer calls now, and for whom.
 - `form.rs`: the one form open (add, rename or remove), each write sent and where its end is said.
 - `login.rs`: the ask for a login's name.
 - `linked.rs`: what a link to Models names, and the form it opens.
-- `words.rs`: every word a row says, from one `AccountStatus`.
+- `words.rs`: every word a row says, from one `AccountStatus`, and the values it is sorted by.
 - `unseen.rs`: what is told to a person who does not see the page.
-- `ui.rs`: both layouts.
+- `ui.rs`: the page and the forms, in both layouts; `ui/controls.rs` the tabs, the choices and every menu,
+  `ui/rows.rs` the accounts.

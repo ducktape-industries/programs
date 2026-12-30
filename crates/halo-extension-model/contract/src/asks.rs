@@ -154,6 +154,10 @@ pub(crate) fn adapter_of() -> Query {
     }
 }
 
+pub(crate) fn under_way() -> Query {
+    Query::UnderWay { page: page() }
+}
+
 pub(crate) fn availability_for() -> Query {
     Query::AvailabilityFor {
         provider: "google".into(),

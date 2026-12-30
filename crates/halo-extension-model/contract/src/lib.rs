@@ -16,6 +16,7 @@ pub mod on_chain;
 pub mod sign_in;
 mod standstill;
 mod status;
+mod under_way;
 pub mod usage;
 
 use ::program::ProgramId;
@@ -33,6 +34,7 @@ pub use in_short::{AccountInShort, Standing};
 pub use standstill::{LimitReached, OutOfUse, Standstill};
 pub use status::AccountStatus;
 pub use store::{PageRequest, PageResponse, PageRows};
+pub use under_way::CallUnderWay;
 
 pub const PROGRAM: &str = "ducktape-industries/model";
 
@@ -530,6 +532,9 @@ pub enum Query {
     #[ask(Reply::AdapterOf(AdapterOf))]
     #[tool_query(description = "The program that calls a provider and the code it may do it as, or why none does. The node that holds an account runs that very code beside itself, and asks it to put each call in the provider's words and to read what comes back.", example = crate::asks::adapter_of)]
     AdapterOf { provider: String },
+    #[ask(Reply::UnderWay(PageRows<Open<crate::CallUnderWay>>))]
+    #[tool_query(description = "The answers that are open right now, account by account and each one's oldest first: which account each is asked of, and the account it is for (asker), an agent most often. It says which accounts are at work and for whom; an account that is ready and not here has nothing to do. A list of models or a login's name is read by a call too, and is no answer. Calls that wait for an account are Queued's. Empty while no call is under way. A page at a time.", example = crate::asks::under_way)]
+    UnderWay { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -569,6 +574,7 @@ pub enum Reply {
     HowManyWait(u64),
     Adapters(PageResponse<Open<Adapter>>),
     AdapterOf(AdapterOf),
+    UnderWay(PageRows<Open<CallUnderWay>>),
 }
 
 pub struct Contract;

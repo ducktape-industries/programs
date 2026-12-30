@@ -27,10 +27,6 @@
     "Account updated",
     "계정을 업데이트했습니다"
   ],
-  "accounts": [
-    "{same, plural, one {# account} other {# accounts}}",
-    "계정 {same}개"
-  ],
   "add": [
     "Add",
     "추가"
@@ -43,9 +39,17 @@
     "Add a model account",
     "모델 계정 추가"
   ],
+  "added_by": [
+    "Added by",
+    "추가한 사람"
+  ],
   "added_by_another_account": [
     "Added by another account",
     "다른 계정이 추가함"
+  ],
+  "added_by_anyone": [
+    "Added by anyone",
+    "추가한 사람 전체"
   ],
   "added_by_name": [
     "Added by {name}",
@@ -58,6 +62,14 @@
   "address_of_sign_in_page": [
     "the address of the sign-in page",
     "로그인 화면의 주소"
+  ],
+  "all": [
+    "All",
+    "전체"
+  ],
+  "answers_on_the_way": [
+    "{calls, plural, one {# answer} other {# answers}} on the way",
+    "{calls}개 답변 중"
   ],
   "api_key": [
     "API key",
@@ -135,6 +147,10 @@
     "{item} limit reached",
     "{item} 한도에 닿음"
   ],
+  "item_was_used_and_reset": [
+    "{item}: {used}, reset {at}, not read since",
+    "{item}: {used}, {at}에 초기화됨, 그 뒤로 읽지 않음"
+  ],
   "its_node_answered_no_login": [
     "its node answered something that is not a login's name",
     "노드의 답이 로그인 이름이 아닙니다"
@@ -192,8 +208,8 @@
     "모델 계정"
   ],
   "model_accounts_agents_run_on": [
-    "The model accounts agents run on, in the order calls use them. Agents see the same usage and limits as this page.",
-    "에이전트가 쓰는 모델 계정이며, 호출은 이 순서대로 씁니다. 에이전트도 이 화면과 같은 사용량과 한도를 봅니다."
+    "The model accounts agents run on. Agents see the same usage and limits as this page.",
+    "에이전트가 쓰는 모델 계정입니다. 에이전트도 이 화면과 같은 사용량과 한도를 봅니다."
   ],
   "model_offers_no_sign_in": [
     "Model offers no sign-in called {way}.",
@@ -218,6 +234,10 @@
   "more_actions_told": [
     "More actions, {told}",
     "{told} 메뉴"
+  ],
+  "most_left_first": [
+    "Most left first",
+    "많이 남은 순"
   ],
   "move_down": [
     "Move down",
@@ -250,6 +270,18 @@
   "new_key_named": [
     "New key: {named}",
     "새 키: {named}"
+  ],
+  "next_back_at": [
+    "next back {at}",
+    "다음 계정은 {at}에 풀림"
+  ],
+  "next_reset_first": [
+    "Next reset first",
+    "먼저 풀리는 순"
+  ],
+  "no_account_matches": [
+    "No account matches this filter.",
+    "이 조건에 맞는 계정이 없습니다."
   ],
   "no_model_account_yet": [
     "No model account yet.",
@@ -294,6 +326,14 @@
   "open_sign_in_page_and": [
     "Open the sign-in page and sign in, then paste here the code it shows, or the address it ended on.",
     "로그인 화면을 열어 로그인한 다음, 화면에 보이는 코드나 마지막 주소를 여기에 붙여넣으세요."
+  ],
+  "order": [
+    "Order",
+    "순서"
+  ],
+  "order_of_use": [
+    "Order of use",
+    "쓰는 순서"
   ],
   "owner_can_give_it_new": [
     "{owner} can give it a new key.",
@@ -359,6 +399,10 @@
     "Ready",
     "준비됨"
   ],
+  "ready_of_all": [
+    "{ready} of {of} ready",
+    "{of}개 중 {ready}개 준비됨"
+  ],
   "refused": [
     "Refused",
     "거부됨"
@@ -379,10 +423,6 @@
     "Remove {told}?",
     "{told, particle, 을/를} 뺄까요?"
   ],
-  "rename": [
-    "Rename",
-    "이름 바꾸기"
-  ],
   "rename_account": [
     "Rename the account",
     "계정 이름 바꾸기"
@@ -394,10 +434,6 @@
   "rename_told": [
     "Rename {told}",
     "{told} 이름 바꾸기"
-  ],
-  "reset_now_not_read_since": [
-    "Reset {now}, not read since",
-    "{now}에 초기화됨, 그 뒤로 읽지 않음"
   ],
   "reset_time_not_told": [
     "Reset time not told",
@@ -423,13 +459,13 @@
     "Sending",
     "보내는 중"
   ],
+  "show_all_accounts": [
+    "Show all accounts",
+    "계정 모두 보기"
+  ],
   "show_email": [
     "Show email",
     "이메일 보이기"
-  ],
-  "show_email_told": [
-    "Show email, {told}",
-    "이메일 보이기, {told}"
   ],
   "sign_in_again": [
     "Sign in again",
@@ -450,6 +486,10 @@
   "signed_out": [
     "Signed out",
     "로그아웃됨"
+  ],
+  "standing": [
+    "Standing",
+    "상태"
   ],
   "still_reading_where_model_runs": [
     "Still reading where model runs.",

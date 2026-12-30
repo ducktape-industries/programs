@@ -4,7 +4,7 @@ use super::*;
 #[test]
 fn a_rename_left_as_it_opened_sends_nothing_over_the_name_another_gave_meanwhile() {
     let (mut cx, sent) = seated(vec![held("claude-18-1", None, State::Ready)]);
-    tap(&mut cx, &format!("account-rename-{ROW}"));
+    act(&mut cx, ROW, "rename");
     let elsewhere = held("claude-18-1", Some("Eddy's Max"), State::Ready);
     holding(&cx, vec![elsewhere]);
     cx.host().stand::<model::Model>().moved();

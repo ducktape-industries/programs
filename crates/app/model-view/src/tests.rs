@@ -4,6 +4,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use abi::open::Open;
 use model::login::{Answer, Drawn, Request, sealed};
 use model::sign_in::Offered;
 use model::{Account, AccountStatus, Kind, Observation, Observations, OriginOfReading, State};
@@ -16,6 +17,8 @@ use view::testing::TestAppContext;
 use super::*;
 
 mod linked;
+mod screens;
+mod shown;
 mod two_writers;
 
 const EDDY: u64 = 18;
@@ -145,6 +148,23 @@ fn placed(program: String) -> halo_contract::Placement {
 }
 
 fn holding(cx: &TestAppContext, accounts: Vec<AccountStatus>) {
+    answering(cx, accounts, &[]);
+}
+
+/// model holding `accounts`, and each of `calls`: the anthropic account that answers it and who asked.
+fn answering(cx: &TestAppContext, accounts: Vec<AccountStatus>, calls: &[(&str, u64)]) {
+    let calls = (1..).zip(calls).map(|(call, (name, asker))| {
+        Open::of(&model_contract::CallUnderWay {
+            call,
+            account: model::Registered {
+                provider: "anthropic".into(),
+                name: (*name).into(),
+                number: Some(4),
+            },
+            asker: Some(*asker),
+        })
+    });
+    let calls: Vec<_> = calls.collect();
     cx.host().handle::<Query<model::Model>>(move |query| {
         Ok(match query {
             model::Query::Status { .. } => model::Reply::Status(page(accounts.clone())),
@@ -157,6 +177,7 @@ fn holding(cx: &TestAppContext, accounts: Vec<AccountStatus>) {
             model::Query::Owners => model::Reply::Owners(Some(OWNERS)),
             model::Query::Limits { .. } => model::Reply::Limits(page(Vec::new())),
             model::Query::Unreached { .. } => model::Reply::Unreached(page(Vec::new())),
+            model::Query::UnderWay { .. } => model::Reply::UnderWay(page(calls.clone()).into()),
             model::Query::Ways { .. } => model::Reply::Ways(page(offered_ways())),
             model::Query::SignIn { way, state, .. } => {
                 model::Reply::SignIn(Some(opening(&way, &state)))
@@ -248,6 +269,31 @@ fn tap(cx: &mut TestAppContext, key: &str) {
     cx.run_until_parked();
 }
 
+/// Opens the menu under `opener`, for a pointer or as a finger's sheet, and answers the id its `item` has.
+fn opens(cx: &mut TestAppContext, opener: &str, item: &str) -> String {
+    tap(cx, opener);
+    if cx.find("account-sheet-head").is_some() {
+        return format!("account-sheet-{item}");
+    }
+    cx.simulate_bounds("account-menu-anchor", (24., 120.), (28., 28.));
+    cx.run_until_parked();
+    format!("{MENU}/{item}")
+}
+
+fn choose(cx: &mut TestAppContext, opener: &str, item: &str) {
+    let item = opens(cx, opener, item);
+    tap(cx, &item);
+}
+
+fn act(cx: &mut TestAppContext, row: &str, act: &str) {
+    choose(cx, &format!("account-more-{row}"), act);
+}
+
+fn offers(cx: &mut TestAppContext, row: &str, act: &str) -> bool {
+    let item = opens(cx, &format!("account-more-{row}"), act);
+    cx.find(&item).is_some()
+}
+
 #[test]
 fn each_account_shows_its_name_its_standing_and_the_usage_model_holds() {
     let mut named = held("claude-18-1", Some("Eddy's Max"), State::Ready);
@@ -300,7 +346,7 @@ fn a_call_an_account_answers_draws_nothing_until_a_word_of_its_row_changes() {
 #[test]
 fn a_rename_from_the_row_is_sent_as_models_label_for_that_registration() {
     let (mut cx, sent) = seated(vec![held("claude-18-1", None, State::Ready)]);
-    tap(&mut cx, &format!("account-rename-{ROW}"));
+    act(&mut cx, ROW, "rename");
     cx.simulate_input("account-rename-name", "Eddy's Max");
     tap(&mut cx, "account-rename-save");
     let account = model::Registered {
@@ -392,12 +438,12 @@ fn how_a_write_ended_is_told_whether_it_landed_or_was_refused() {
 fn the_login_asked_for_is_told_as_its_node_answers() {
     let (mut cx, _) = seated(vec![held("claude-18-1", None, State::Ready)]);
     names_the_login(&cx);
-    tap(&mut cx, &format!("account-email-{ROW}"));
+    act(&mut cx, ROW, "email");
     assert_eq!(told(&cx), politely("eddy@example.com · only you see this"));
 }
 
 fn renamed(cx: &mut TestAppContext, to: &str) {
-    tap(cx, &format!("account-rename-{ROW}"));
+    act(cx, ROW, "rename");
     cx.simulate_input("account-rename-name", to);
     tap(cx, "account-rename-save");
 }
@@ -482,11 +528,11 @@ fn names_the_login(cx: &TestAppContext) {
 fn the_account_that_added_a_login_is_shown_the_name_its_node_sealed_to_it() {
     let (mut cx, _) = seated(vec![held("claude-18-1", None, State::Ready)]);
     names_the_login(&cx);
-    tap(&mut cx, &format!("account-email-{ROW}"));
+    act(&mut cx, ROW, "email");
     let shown = cx.texts();
     let named = "eddy@example.com · only you see this";
     assert!(shown.iter().any(|said| said == named), "{shown:?}");
-    assert!(cx.find(&format!("account-email-{ROW}")).is_none());
+    assert!(!offers(&mut cx, ROW, "email"));
     assert_eq!(cx.host().requests::<StoreSecretSet>().len(), 1);
 }
 
@@ -510,7 +556,7 @@ fn an_email_told_before_the_kept_ones_are_read_is_kept_beside_them() {
     cx.host()
         .handle::<StoreSecretGet>(move |_| Ok(Some(stored.clone())));
     names_the_login(&cx);
-    tap(&mut cx, &format!("account-email-{ROW}"));
+    act(&mut cx, ROW, "email");
     let written = cx.host().requests::<StoreSecretSet>();
     let (_, written) = written.last().expect("the email is kept");
     let written: Kept = borsh::from_slice(written.as_ref().unwrap()).unwrap();
@@ -527,7 +573,7 @@ fn an_email_on_its_way_to_this_device_is_kept_unless_another_account_is_here() {
         let (mut cx, _) = seated(vec![held("claude-18-1", None, State::Ready)]);
         names_the_login(&cx);
         cx.host().never::<StoreSecretGet>();
-        tap(&mut cx, &format!("account-email-{ROW}"));
+        act(&mut cx, ROW, "email");
         assert!(cx.host().requests::<StoreSecretSet>().is_empty());
         cx.host().stream::<HostSession>().send(Session {
             account: here,
@@ -561,7 +607,7 @@ fn an_email_told_once_is_kept_on_this_device_and_shown_without_a_press() {
     cx.run_until_parked();
     let named = "eddy@example.com · only you see this";
     assert!(cx.has_text(named), "{:?}", cx.texts());
-    assert!(cx.find(&format!("account-email-{ROW}")).is_none());
+    assert!(!offers(&mut cx, ROW, "email"));
 }
 
 #[test]
@@ -584,11 +630,10 @@ fn one_who_did_not_add_an_account_is_offered_neither_its_name_nor_its_login() {
     theirs.account.owner = 16;
     let (mut cx, _) = seated(vec![theirs]);
     assert!(cx.has_text("Added by Mina"), "{:?}", cx.texts());
-    assert!(cx.find("account-rename-anthropic-claude-16-1").is_none());
-    assert!(cx.find("account-email-anthropic-claude-16-1").is_none());
+    let menu = "account-more-anthropic-claude-16-1";
+    assert!(cx.find(menu).is_none(), "nor under a pointer");
     cx.simulate_touch(true);
     cx.run_until_parked();
-    let menu = "account-more-anthropic-claude-16-1";
     assert!(cx.find(menu).is_none(), "model takes no act of theirs");
     in_the_owners_group(&cx, true);
     let mut last = held("claude-18-1", None, State::Ready);
@@ -667,7 +712,7 @@ fn a_move_is_on_its_way_on_its_row_and_says_there_why_it_was_refused() {
     assert!(why.contains(NOT_IN_THE_GROUP), "{why}");
     cx.simulate_touch(false);
     cx.run_until_parked();
-    tap(&mut cx, "account-rename-anthropic-claude-18-1");
+    act(&mut cx, ROW, "rename");
     assert!(cx.find(on_the_row).is_none(), "the next act puts it away");
 }
 
@@ -875,7 +920,7 @@ fn a_login_its_provider_did_not_name_says_so_in_its_own_column_without_the_nodes
     let why = "the grant of claude-18-1 expired at 1796208740990 ms";
     let unnamed = borsh::to_vec(&Answer::Unnamed(why.into())).unwrap();
     cx.host().handle::<CallLane>(move |_| Ok(unnamed.clone()));
-    tap(&mut cx, &format!("account-email-{ROW}"));
+    act(&mut cx, ROW, "email");
     let shown = cx.texts();
     let said = |text: &str| shown.iter().any(|line| line.contains(text));
     assert!(
@@ -893,7 +938,6 @@ fn under_a_finger_a_rows_head_holds_its_name_and_menu_and_sign_in_again_goes_und
     let (mut cx, _) = seated(vec![lapsed]);
     cx.simulate_touch(true);
     cx.run_until_parked();
-    assert!(cx.find("account-rename-anthropic-claude-18-2").is_none());
     assert!(cx.find("account-again-anthropic-claude-18-2").is_some());
     tap(&mut cx, "account-more-anthropic-claude-18-2");
     assert!(

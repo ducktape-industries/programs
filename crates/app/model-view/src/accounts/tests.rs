@@ -1,4 +1,5 @@
 use super::*;
+use crate::sifted::same_provider;
 
 const DRAWN: [u8; model::sign_in::DRAWN] = [7; model::sign_in::DRAWN];
 
@@ -38,6 +39,7 @@ fn draft(nodes: &[u8], accounts: Vec<model::Account>) -> Drafting {
     let held = Held {
         accounts: accounts.into_iter().map(held).collect(),
         orders: false,
+        turns_at: None,
     };
     let placed = ModelNodes {
         nodes,
@@ -433,9 +435,10 @@ fn an_owner_moves_each_account_only_among_its_providers() {
         account("chatgpt-31-1", "openai"),
     ]
     .map(held);
-    let beside_each = held
-        .iter()
-        .map(|account| beside(&held, &crate::registered(account)));
+    let beside_each = held.iter().map(|account| {
+        let same = held.iter().filter(|one| same_provider(one, account));
+        beside(&same.collect::<Vec<_>>(), &crate::registered(account))
+    });
     assert_eq!(
         beside_each.collect::<Vec<_>>(),
         [

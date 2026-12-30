@@ -162,6 +162,40 @@ fn a_call_given_back_goes_only_to_an_account_that_takes_it() {
     assert_eq!(world.refused().len(), 1);
 }
 
+fn under_way(world: &World) -> Vec<(u64, String, Option<AccountNumber>)> {
+    let asked = Query::UnderWay {
+        page: PageRequest::first(10),
+    };
+    let Reply::UnderWay(page) = world.chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("UnderWay answers UnderWay");
+    };
+    let calls = page.items.iter().map(|call| call.read().unwrap());
+    calls
+        .map(|call| (call.call, call.account.name, call.asker))
+        .collect()
+}
+
+#[test]
+fn a_call_is_under_way_at_the_account_that_answers_it_until_that_is_whole() {
+    let world = one_computer_answers_one_agent();
+    say(&world.chain, OWNER_KEY, OTHER, "open");
+    assert!(under_way(&world).is_empty(), "nobody asked anything");
+    world.asks(world.named);
+    world.asks(world.other);
+    world.asks_at(world.other, model_wire::LISTED);
+    let named_at = |account: &str| (1, account.to_owned(), Some(world.named));
+    let other_at = (2, "open".to_owned(), Some(world.other));
+    assert_eq!(under_way(&world), [named_at("closed"), other_at]);
+    world.chain.at(2, 0);
+    let answered = Report::Answer(Answer::Output(answered_with(200)), evidence(Use::Completed));
+    let answered = on_attempt(&world.chain, 2, answered);
+    node_says(&world.chain, OTHER, &answered).unwrap();
+    assert_eq!(under_way(&world), [named_at("closed")]);
+    let limited = denied(&world.chain, 1, Some(100_000));
+    node_says(&world.chain, NODE, &limited).unwrap();
+    assert_eq!(under_way(&world), [named_at("open")], "handed on");
+}
+
 #[test]
 fn whoever_names_no_provider_is_given_one_whose_computer_takes_their_calls() {
     let world = one_computer_answers_one_agent();

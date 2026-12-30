@@ -3457,7 +3457,6 @@ impl MenuItem {
     }
     pub fn picked(mut self, on: bool) -> Self {
         self.picked = Some(on);
-        self.icon = on.then(|| "check".into());
         self
     }
     /// The item destroys something (Remove, Delete): its glyph and its
@@ -3485,6 +3484,10 @@ impl MenuItem {
             .when(!ladder.narrow, Styled::whitespace_nowrap)
             .active(move |style| style.bg(theme.accent_soft))
             .when(active, |row| row.bg(theme.surface_raised))
+            .when_some(self.picked, |row, on| {
+                let check = on.then(|| icon("check", ladder.icon).text_color(glyph));
+                row.child(div().size(ladder.icon).flex_none().children(check))
+            })
             .children(
                 self.icon
                     .map(|name| icon(&name, ladder.icon).text_color(glyph)),
@@ -4608,6 +4611,35 @@ mod tests {
             .collect();
         assert_eq!(claims, [false, true]);
         assert_eq!(faults(&node), []);
+    }
+
+    #[test]
+    fn the_words_of_a_menus_choices_line_up_whichever_is_picked() {
+        let theme = Theme::light();
+        let choice = |id: &'static str, on: bool| {
+            menu_item(id, id, &POINTER, &theme, |_, _, _| {}).picked(on)
+        };
+        let (node, styles) = lower_styled(
+            menu("menu", "Order", gpui::point(px(0.), px(0.)), &theme)
+                .on_move(|_, _, _| {})
+                .item(choice("Newest first", true))
+                .item(choice("Oldest first", false)),
+        );
+        let wire::Node::Anchored { children, .. } = &node else {
+            panic!("a popup at a point: {node:?}");
+        };
+        let [_ground, picked, other] = children[0].children() else {
+            panic!("a ground under two choices: {children:?}");
+        };
+        for (item, on) in [(picked, true), (other, false)] {
+            assert_eq!(interactivity(item).aria.toggled, Some(on.into()));
+            let [place, label] = item.children() else {
+                panic!("a place and the label: {item:?}");
+            };
+            assert!(format!("{label:?}").contains("first"));
+            assert_eq!(look(place, &styles).size.width, Some(POINTER.icon.into()));
+            assert_eq!(format!("{place:?}").contains("icons/check.svg"), on);
+        }
     }
 
     #[test]

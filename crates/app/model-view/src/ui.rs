@@ -1,16 +1,17 @@
-//! Models drawn: one row an account, in fixed columns under a pointer and stacked under a finger:
-//! its name and login, one standing word, its usage and its registrant's acts; moving and removing
-//! sit in a menu, and the forms open as sheets. Both layouts take their words from `words`.
+//! Models drawn: the page and the forms that open over it as sheets. `controls` draws what picks and
+//! sorts the accounts and every menu, `rows` the accounts. Both layouts take their words from `words`.
 use view::accounts::Principal;
 use view::design::{Ladder, Nav, space, width};
 use view::prelude::*;
-use view::{Div, Entity, FontWeight, Stateful};
+use view::{Div, Entity};
 
 use crate::accounts::{Adding, ModelNodes, Needed, Press, Problem};
 use crate::form::{Asks, Form, Sending};
-use crate::login::Shown;
-use crate::words::Told;
-use crate::{MENU, Models, Picked, RowMenu, key, login, registered, words};
+use crate::words::{self, Told};
+use crate::{Models, Picked};
+
+mod controls;
+mod rows;
 
 fn pressing(
     press: Press,
@@ -41,430 +42,10 @@ fn node_words(view: &Models, placed: &ModelNodes, node: &[u8]) -> (String, Optio
     words::node(node, named, mine, here)
 }
 
-fn same_provider(one: &Told, next: &Told) -> bool {
-    one.account.provider == next.account.provider
-}
-
 fn titled(view: &Models, provider: &str, name: &str) -> String {
     let named = |row: &&Told| row.account.provider == provider && row.account.name == name;
     let held = view.served.accounts().iter().find(named);
     held.map_or(name.to_owned(), words::title)
-}
-
-fn identity(
-    view: &Models,
-    told: &Told,
-    cx: &mut Context<Models>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Div {
-    let account = registered(told);
-    let slug = key(&account);
-    let mine = view.is_mine(told);
-    let names_login = mine && told.account.kind == model_contract::Kind::Grant;
-    let shown = view.login_of(&account).filter(|_| names_login);
-    let who = match shown {
-        Some(shown) => login::words(shown),
-        None => words::added_by(told, view.me, view.owners.names()),
-    };
-    let line = std::iter::once(who).chain(words::key_name(told).map(str::to_owned));
-    let colour = match shown {
-        Some(Shown::Failed(_)) => theme.danger,
-        _ => theme.muted,
-    };
-    let said = div()
-        .id(SharedString::from(format!("account-login-{slug}")))
-        .text_type(ladder.caption)
-        .text_color(colour)
-        .child(line.collect::<Vec<_>>().join(" · "));
-    let said = match shown {
-        Some(Shown::Asking) => design::spinner_after(said, theme),
-        _ => said,
-    };
-    let asks = names_login && matches!(shown, None | Some(Shown::Failed(_)));
-    let ask = asks.then(|| {
-        let asked = account.clone();
-        let node = told.account.node.clone();
-        let press = cx.listener(move |view: &mut Models, _: &ClickEvent, _, cx| {
-            view.ask_login(asked.clone(), node.clone(), cx);
-        });
-        let id = SharedString::from(format!("account-email-{slug}"));
-        design::button(id, say!(show_email), ladder, theme, press)
-            .named(say!(show_email_told, told = words::title(told)))
-            .kind(design::Kind::Quiet)
-            .flush()
-    });
-    let title = words::title(told);
-    let name = div().font_weight(FontWeight::MEDIUM).child(title);
-    let on_row = view.on_row(&account).map(|row| {
-        let line = div()
-            .id(SharedString::from(format!("account-said-{slug}")))
-            .text_type(ladder.caption);
-        match &row.refused {
-            Some(why) => line.text_color(theme.danger).child(why.clone()),
-            None => design::spinner_after(line.text_color(theme.muted).child(say!(sending)), theme),
-        }
-    });
-    let login = div()
-        .id(SharedString::from(format!("account-who-{slug}")))
-        .flex()
-        .flex_col()
-        .gap(space::XXS)
-        .child(said)
-        .child(div().flex().children(ask));
-    div()
-        .flex()
-        .flex_col()
-        .gap(space::HAIR)
-        .min_w_0()
-        .child(name)
-        .child(login)
-        .children(on_row)
-}
-
-fn state(view: &Models, told: &Told, theme: &Theme, ladder: &Ladder) -> Div {
-    let standing = told.standing.clone();
-    let slug = key(&registered(told));
-    let id = SharedString::from(format!("account-state-{slug}"));
-    let note = standing.note.map(|note| caption(note, theme, ladder));
-    let is_anothers_to_mend = words::is_out_of_use(told) && !view.is_mine(told);
-    let mended_by = words::mended_by(told, view.owners.names());
-    let mended_by = mended_by.filter(|_| is_anothers_to_mend);
-    let mended_by = mended_by.map(|who| caption(who, theme, ladder));
-    div()
-        .flex()
-        .flex_col()
-        .gap(space::HAIR)
-        .min_w_0()
-        .child(design::status(id, standing.word, standing.tone, theme))
-        .children(note)
-        .children(mended_by)
-}
-
-fn usage(
-    view: &Models,
-    told: &Told,
-    cx: &mut Context<Models>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Div {
-    let account = registered(told);
-    let slug = key(&account);
-    let bars = told.bars.clone();
-    let asks_again = told.is_read_again_by_asking && view.me.is_some();
-    let again = asks_again.then(|| {
-        let again = cx.listener(move |view: &mut Models, _: &ClickEvent, _, cx| {
-            view.ask_usage(account.clone(), cx);
-        });
-        let id = SharedString::from(format!("account-reread-{slug}"));
-        design::button(id, say!(read_again), ladder, theme, again)
-            .named(say!(read_usage_again_told, told = words::title(told)))
-            .kind(design::Kind::Quiet)
-            .flush()
-    });
-    let unknown = bars.is_empty().then(|| {
-        div()
-            .id(SharedString::from(format!("account-unread-{slug}")))
-            .flex()
-            .flex_col()
-            .child(say!(usage_unknown))
-            .child(caption(told.unread.clone(), theme, ladder))
-            .child(div().flex().children(again))
-    });
-    let meters = bars.into_iter().map(|bar| {
-        let id = SharedString::from(format!("account-usage-{slug}-{}", bar.window));
-        let meter = design::meter(id, bar.label, bar.reading, bar.share, ladder, theme);
-        div()
-            .flex_1()
-            .flex_basis(design::rem(width::LABEL))
-            .min_w_0()
-            .child(meter.note(bar.note))
-    });
-    let lines = told.read_at.clone();
-    div()
-        .flex()
-        .flex_col()
-        .gap(space::XS)
-        .min_w_0()
-        .children(unknown)
-        .child(div().flex().flex_wrap().gap(space::LG).children(meters))
-        .children(lines.map(|line| caption(line, theme, ladder)))
-}
-
-fn sign_in_again(
-    view: &Models,
-    told: &Told,
-    cx: &mut Context<Models>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    let held = &told.account;
-    let slug = key(&registered(told));
-    let word = match held.kind {
-        model_contract::Kind::Grant => say!(sign_in_again),
-        model_contract::Kind::Key => say!(enter_new_key),
-        model_contract::Kind::None => return None,
-    };
-    view.puts_back(told).then(|| {
-        let account = held.clone();
-        let again = cx.listener(move |view: &mut Models, _: &ClickEvent, _, cx| {
-            view.sign_in_again(account.clone(), cx);
-        });
-        design::button(
-            SharedString::from(format!("account-again-{slug}")),
-            word,
-            ladder,
-            theme,
-            again,
-        )
-        .named(format!("{word}, {}", words::title(told)))
-        .kind(design::Kind::Outline)
-        .into_any_element()
-    })
-}
-
-fn actions(
-    view: &Models,
-    told: &Told,
-    cx: &mut Context<Models>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Div {
-    let account = registered(told);
-    let slug = key(&account);
-    let mine = view.is_mine(told);
-    let again = sign_in_again(view, told, cx, theme, ladder).filter(|_| !ladder.touch);
-    let rename = (mine && !ladder.touch).then(|| {
-        let renamed = account.clone();
-        let press = cx.listener(move |view: &mut Models, _: &ClickEvent, _, cx| {
-            view.start_rename(renamed.clone(), cx);
-        });
-        let id = SharedString::from(format!("account-rename-{slug}"));
-        design::button(id, say!(rename), ladder, theme, press)
-            .named(say!(rename_told, told = words::title(told)))
-            .kind(design::Kind::Quiet)
-    });
-    let offers = !view.acts(told, ladder.touch).is_empty();
-    let menu = offers.then(|| {
-        let opened = account.clone();
-        let open = cx.listener(move |view: &mut Models, _: &ClickEvent, _, cx| {
-            view.open_menu(opened.clone(), cx);
-        });
-        let glyph = design::icon("ellipsis", ladder.icon);
-        let button = design::icon_button(
-            crate::more(&account),
-            glyph,
-            say!(more_actions_told, told = words::title(told)),
-            ladder,
-            theme,
-            open,
-        );
-        let unplaced = |menu: &RowMenu| menu.account == account && menu.at.is_none();
-        let waits = view.menu.as_ref().is_some_and(unplaced) && !ladder.touch;
-        let placed = cx.listener(|view: &mut Models, bounds: &Bounds<Pixels>, window, cx| {
-            view.place_menu(*bounds, window, cx);
-        });
-        let anchor = sensor("account-menu-anchor", div().size_full())
-            .absolute()
-            .inset_0()
-            .on_bounds(placed);
-        let trigger = div().relative().child(button);
-        trigger.children(waits.then_some(anchor))
-    });
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(space::XS)
-        .children(again)
-        .children(rename)
-        .children(menu)
-}
-
-fn row(
-    view: &Models,
-    told: &Told,
-    (place, of): (usize, usize),
-    cx: &mut Context<Models>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Stateful<Div> {
-    let slug = key(&registered(told));
-    let ordinal = div()
-        .flex_none()
-        .w(space::XL)
-        .text_color(theme.muted)
-        .child((place + 1).to_string());
-    let identity = identity(view, told, cx, theme, ladder);
-    let state = state(view, told, theme, ladder);
-    let usage = usage(view, told, cx, theme, ladder);
-    let actions = actions(view, told, cx, theme, ladder);
-    let again = sign_in_again(view, told, cx, theme, ladder)
-        .filter(|_| ladder.touch)
-        .map(|button| div().flex().flex_col().child(button));
-    let frame = div()
-        .id(SharedString::from(format!("account-{slug}")))
-        .role(Role::Group)
-        .aria_label(say!(
-            told_place_of_of,
-            told = words::title(told),
-            place = place + 1,
-            of
-        ))
-        .border_b_1()
-        .border_color(theme.border);
-    match ladder.touch {
-        true => {
-            let head = design::wraps(div().flex().gap(space::SM), ladder)
-                .items_start()
-                .child(ordinal)
-                .child(design::beside(identity))
-                .child(actions);
-            frame
-                .flex()
-                .flex_col()
-                .gap(space::SM)
-                .p(space::BLOCK)
-                .child(head)
-                .child(state)
-                .child(usage)
-                .children(again)
-        }
-        false => frame
-            .flex()
-            .flex_wrap()
-            .items_start()
-            .gap(space::LG)
-            .py(space::MD)
-            .child(ordinal)
-            .child(
-                identity
-                    .flex_none()
-                    .w(design::rem(width::SIDE))
-                    .max_w_full(),
-            )
-            .child(state.flex_none().w(design::rem(width::COLUMN)))
-            .child(
-                usage
-                    .flex_1()
-                    .flex_basis(design::rem(width::SIDE))
-                    .min_w_0(),
-            )
-            .child(actions.ml_auto()),
-    }
-}
-
-fn list(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    let message = |line: Stateful<Div>| {
-        let line = line.py(space::BLOCK);
-        line.when(ladder.touch, |line| line.px(space::BLOCK))
-            .into_any_element()
-    };
-    let held = match &*view.served.held {
-        Loadable::Ready(held) | Loadable::Reloading(held, _) => held,
-        Loadable::Failed(refusal) => {
-            let again = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| view.read_held(cx));
-            let refusal = design::sentence(refusal);
-            let line = design::refused("accounts", refusal, ladder, theme, again);
-            return line.into_any_element();
-        }
-        Loadable::Idle | Loadable::Loading(_) => {
-            let accounts = design::coming(
-                "accounts-loading",
-                say!(reading_model_accounts),
-                ladder,
-                theme,
-            );
-            let accounts = match ladder.touch {
-                true => accounts,
-                false => accounts.inset(),
-            };
-            let accounts = accounts.rows(design::Lead::Icon, design::placeholder::PAGE);
-            return accounts.build().into_any_element();
-        }
-    };
-    if held.accounts.is_empty() {
-        let line = caption(say!(no_model_account_yet), theme, ladder);
-        return message(line.id("accounts-empty"));
-    }
-    let mut body = div().flex().flex_col();
-    for same in held.accounts.chunk_by(same_provider) {
-        let provider = &same[0].account.provider;
-        let id = SharedString::from(format!("accounts-of-{provider}"));
-        let head = design::section_head(
-            id,
-            words::provider(provider, view.served.ways()),
-            ladder,
-            theme,
-        );
-        let count = say!(accounts, same = same.len());
-        body = body.child(head.child(count).when(!ladder.touch, |head| head.px_0()));
-        for (place, told) in same.iter().enumerate() {
-            body = body.child(row(view, told, (place, same.len()), cx, theme, ladder));
-        }
-    }
-    body.into_any_element()
-}
-
-fn popup(
-    view: &Models,
-    cx: &mut Context<Models>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<design::Menu> {
-    let menu = view.menu.as_ref()?;
-    let at = menu.at?;
-    let told = view.told(&menu.account)?;
-    let moved = cx.processor(|view: &mut Models, index: usize, _, cx| view.move_in_menu(index, cx));
-    let mut popup = design::menu(MENU, say!(account_actions), at, theme)
-        .active(menu.active)
-        .on_move(moved);
-    for (slug, word, act, danger) in view.acts(told, ladder.touch) {
-        let run = cx.listener(move |view: &mut Models, _: &ClickEvent, window, cx| {
-            view.run(act, window, cx);
-        });
-        let item = design::menu_item(format!("{MENU}/{slug}"), word, ladder, theme, run);
-        popup = popup.item(item.when(danger, |item| item.danger()));
-    }
-    Some(popup)
-}
-
-fn over(
-    view: &Models,
-    screen: AnyElement,
-    cx: &mut Context<Models>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let menu = popup(view, cx, theme, ladder);
-    let close = cx.listener(|view: &mut Models, _: &(), window, cx| view.close_menu(window, cx));
-    modal_overlay("account-menu-overlay", say!(account_actions), screen, menu)
-        .on_dismiss(close)
-        .into_any_element()
-}
-
-fn menu_sheet(
-    view: &Models,
-    cx: &mut Context<Models>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    let menu = view.menu.as_ref()?;
-    let told = view.told(&menu.account)?;
-    let title = words::title(told);
-    let head = design::sheet_title("account-sheet-head", title, ladder, theme);
-    let mut rows = div().flex().flex_col().pb(space::BLOCK).child(head);
-    for (slug, word, act, danger) in view.acts(told, ladder.touch) {
-        let run = cx.listener(move |view: &mut Models, _: &ClickEvent, window, cx| {
-            view.run(act, window, cx);
-        });
-        let id = SharedString::from(format!("account-sheet-{slug}"));
-        let row = design::sheet_row(id, word, ladder, theme, run);
-        rows = rows.child(row.when(danger, |row| row.danger()));
-    }
-    let dismiss = cx.listener(|view: &mut Models, _: &(), _, cx| view.dismiss(cx));
-    let sheet = design::sheet("account-sheet", say!(account_actions), ladder, theme);
-    Some(sheet.on_dismiss(dismiss).child(rows).into_any_element())
 }
 
 fn problem(form: &Form, theme: &Theme) -> Option<AnyElement> {
@@ -958,7 +539,7 @@ fn sheet(
 ) -> Option<AnyElement> {
     let Some(form) = view.form.as_ref().map(Entity::get) else {
         return match ladder.touch {
-            true => menu_sheet(view, cx, theme, ladder),
+            true => controls::menu_sheet(view, cx, theme, ladder),
             false => None,
         };
     };
@@ -976,11 +557,9 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
     let theme = *cx.global::<Theme>();
     let ladder = &window.ladder();
     let add = view.me.map(|_| {
-        let add = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| {
+        cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| {
             view.open_form(Asks::Add(Box::default()), cx);
-        });
-        design::button("accounts-add", say!(add_account), ladder, &theme, add)
-            .kind(design::Kind::Outline)
+        })
     });
     let problem = view.problem.as_ref();
     let problem = problem.or_else(|| view.refused_on_a_row_gone()).cloned();
@@ -1000,18 +579,10 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
         });
         design::opens_nothing(route, ladder, &theme, dismiss)
     });
-    let about = caption(say!(model_accounts_agents_run_on), &theme, ladder);
-    let list = list(view, cx, &theme, ladder);
+    let controls = controls::controls(view, cx, &theme, ladder);
+    let list = rows::list(view, cx, &theme, ladder);
     let page = match ladder.touch {
         true => {
-            let intro = div()
-                .id("models-intro")
-                .flex()
-                .flex_col()
-                .gap(space::SM)
-                .p(space::BLOCK)
-                .child(about)
-                .children(add);
             let scroller = div()
                 .id("models-scroll")
                 .flex_1()
@@ -1020,11 +591,17 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
                 .flex()
                 .flex_col()
                 .pb(space::BLOCK)
-                .child(intro)
                 .child(list);
+            let add = add.map(|add| {
+                let plus = design::icon("plus", ladder.icon);
+                let name = say!(add_account);
+                design::icon_button("accounts-add", plus, name, ladder, &theme, add)
+            });
             design::page("models-page", say!(models), Nav::Child, ladder, &theme)
+                .when_some(add, design::Page::trailing)
                 .over_content(nowhere)
                 .children(problem)
+                .children(controls)
                 .child(scroller)
                 .into_any_element()
         }
@@ -1037,7 +614,11 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
                 .flex_col()
                 .gap(space::HAIR)
                 .child(design::heading("models-title", say!(models), 1, &theme))
-                .child(about);
+                .child(caption(say!(model_accounts_agents_run_on), &theme, ladder));
+            let add = add.map(|add| {
+                design::button("accounts-add", say!(add_account), ladder, &theme, add)
+                    .kind(design::Kind::Outline)
+            });
             let head = div()
                 .flex()
                 .flex_wrap()
@@ -1054,6 +635,7 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
                 .gap(space::SM)
                 .p(space::BLOCK)
                 .child(head)
+                .children(controls)
                 .child(list);
             let page = div().size_full().flex().flex_col();
             page.children(nowhere)
@@ -1080,6 +662,6 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
         .when_some(backs.then_some(back), |root, back| root.on_back(back));
     match ladder.touch {
         true => root.into_any_element(),
-        false => over(view, root.into_any_element(), cx, &theme, ladder),
+        false => controls::over(view, root.into_any_element(), cx, &theme, ladder),
     }
 }

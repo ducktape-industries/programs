@@ -32,6 +32,8 @@ Such a computer often belongs to one person who means it for one agent. They say
 
 `in_short` says the same with one number an account: how much is used of the window it runs out of first, and how the account stands. The figures model says of itself (`figures.rs`, the `figures` trait) are read from it, so a network that keeps figures shows how full each account was at any time. `open_since` is when the answer that is open longest of an account was asked of its computer, and null while none is open. An answer that hangs is in no count of the ones that ended, so this alone shows it, whichever computer it hangs on.
 
+`under_way` lists those open answers, with whom each is for, so it shows whether an account is at work or only ready. Status counts what each has answered so far.
+
 model asks one account until it is full and then goes on to the next by itself, in the order `order` answers, so no agent has to choose. That makes a second account the cheapest insurance there is. With one, every agent falls silent at the same moment, often in the middle of the week's work, and the only person who can help may be asleep. Say so while there is still time: "The Claude account is 87% used and fills up again on Thursday; at this pace the agents stop tomorrow. Would you add a second one?" with the link under it.
 
 A member of the network's owners group puts one account before another with `ahead`, such as the subscription before the key that costs by the call. One that ran full goes to the end and stays there after it fills up again. So a subscription ends up behind the key that costs by the call, until somebody moves it up once more.
@@ -129,7 +131,7 @@ The account that added one asks its node which login it is, over the halo lane `
 
 ## How an account stands
 
-`left` (`in_short.rs`) decides how much of an account is left, for `InShort` and for the drawing a phone's home screen shows: by the window it runs out of first, nothing while its provider refuses it, and unknown where the account is not ready or states no window that holds for all its calls.
+`left` (`contract/src/usage.rs`) decides how much of an account is left, for `InShort`, for the drawing a phone's home screen shows and for the order of the Models page: by the window it runs out of first, nothing while its provider refuses it, and unknown where the account is not ready or states no window that holds for all its calls.
 
 `Standstill` reads the pool a call is routed by (`destinations`), so what a person is told and where a call goes never differ. How one account stands is decided in one place (`stands`) for the pool, `Accounts` and `Status`: one whose node runs model no more, or does not let it do what the account needs, has failed, whatever its row says, and so has one whose provider has no adapter on. The program that asked learns by the `model` trait's `Waits` whether its request is still at no account, and harness's `WaitsOnProvider` says which conversations wait for one.
 

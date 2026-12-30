@@ -73,6 +73,21 @@ pub(super) fn assign(ctx: &ExecCtx, call: u64, ask: &Ask) -> Result<(), Error> {
     Ok(())
 }
 
+pub(super) fn under_way(
+    ctx: &QueryCtx,
+    page: &PageRequest,
+) -> Result<PageRows<Open<contract::CallUnderWay>>, Error> {
+    let page = page.bounded(u64::from(MAX_PAGE));
+    let told = OPEN.range(ctx, &page)?.try_map(|(key, _, call)| {
+        Ok(Open::of(&contract::CallUnderWay {
+            call,
+            account: registered(&key, number(ctx, &key)?),
+            asker: ASKERS.get(ctx, &call)?,
+        }))
+    });
+    Ok(told?.into())
+}
+
 pub(crate) fn numbered(
     ctx: &ExecCtx,
     after: Option<Vec<u8>>,

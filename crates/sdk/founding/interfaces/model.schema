@@ -764,6 +764,29 @@
       }
     ],
     [
+      "CallUnderWay",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "u64"
+              ],
+              [
+                "account",
+                "Registered"
+              ],
+              [
+                "asker",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Capability",
       {
         "enum": {
@@ -3706,6 +3729,19 @@
       }
     ],
     [
+      "Open<CallUnderWay>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Glance>",
       {
         "sequence": {
@@ -4780,6 +4816,25 @@
               [
                 "items",
                 "Vec<Open<AccountInShort>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Open<CallUnderWay>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<CallUnderWay>>"
               ],
               [
                 "next",
@@ -6260,6 +6315,11 @@
               38,
               "AdapterOf",
               "Query__AdapterOf"
+            ],
+            [
+              39,
+              "UnderWay",
+              "Query__UnderWay"
             ]
           ]
         }
@@ -6712,6 +6772,21 @@
       }
     ],
     [
+      "Query__UnderWay",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Unreached",
       {
         "struct": {
@@ -7130,6 +7205,11 @@
               38,
               "AdapterOf",
               "Reply__AdapterOf"
+            ],
+            [
+              39,
+              "UnderWay",
+              "Reply__UnderWay"
             ]
           ]
         }
@@ -7454,6 +7534,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<AccountStatus>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__UnderWay",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<CallUnderWay>>"
             ]
           }
         }
@@ -9169,6 +9261,19 @@
       {
         "sequence": {
           "elements": "Open<Adapter>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<CallUnderWay>>",
+      {
+        "sequence": {
+          "elements": "Open<CallUnderWay>",
           "length_range": {
             "end": 4294967295,
             "start": 0

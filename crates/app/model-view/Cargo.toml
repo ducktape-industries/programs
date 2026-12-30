@@ -39,6 +39,8 @@ identity = { path = "../../system/identity" }
 programs = { path = "../../system/programs" }
 # the node's key a sign-in is sealed to, made from a seed
 ed25519-dalek = { workspace = true }
+# the screens written out for a person's eye
+serde_json.workspace = true
 
 [package.metadata.ducktape]
 ships = true

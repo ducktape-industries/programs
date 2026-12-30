@@ -55,3 +55,24 @@ fn a_refusal_ends_at_the_account_wide_reset_or_else_at_a_spent_periods_own() {
         None
     );
 }
+
+#[test]
+fn what_is_left_is_told_by_the_window_an_account_runs_out_of_first() {
+    let told = |windows: &[UsageWindow], restricted, now| {
+        let left = left(windows.iter(), restricted, now);
+        left.map(|left| (left.part, left.fills))
+    };
+    let opus = window("seven_day_opus", FULL_IN_MILLIONTHS, 90);
+    assert_eq!(told(std::slice::from_ref(&opus), None, 0), None);
+    let windows = [
+        window("five_hour", 370_000, 50),
+        window("seven_day", 120_000, 80),
+        opus,
+    ];
+    assert_eq!(told(&windows, None, 0), Some((630_000, Some(50))));
+    assert_eq!(told(&windows, None, 50), Some((880_000, Some(80))));
+    assert_eq!(told(&windows, None, 80), Some((1_000_000, None)));
+    assert_eq!(told(&windows, Some(70), 0), Some((0, Some(70))));
+    assert_eq!(told(&windows, Some(u64::MAX), 0), Some((0, None)));
+    assert_eq!(told(&[], Some(70), 0), Some((0, Some(70))));
+}

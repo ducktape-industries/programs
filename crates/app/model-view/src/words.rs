@@ -1,10 +1,14 @@
 //! What a Models row says of one account, worded as model's Status, Limits and Unreached are read, so
 //! both layouts say the same and a call it answers draws nothing: who it is, one standing word with the
 //! limit it hit or why a call was not sent, each usage item as its provider named it, and when read.
+//! Beside the words stand the few plain values the page is sorted by, and when the clock alone makes
+//! one of the words another.
 
+use model_contract::usage::{self, has_reset};
 use model_contract::{
     Account, AccountStatus, Kind, Limit, Reading, SinceReading, State, Unreached,
 };
+use serde::{Deserialize, Serialize};
 use view::accounts::{Names, Principal};
 use view::design::Tone;
 use view::prelude::*;
@@ -14,6 +18,11 @@ mod tests;
 
 const FULL: u64 = 1_000_000;
 
+const MINUTE: u64 = 60_000;
+
+/// Beyond it a day and its month alone could be another year's.
+const NAMES_ITS_DAY_ALONE: u64 = 300 * 24 * 60 * MINUTE;
+
 /// One account as its row says it, and nothing its Status tells beside.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Told {
@@ -22,9 +31,12 @@ pub(crate) struct Told {
     pub label: Option<String>,
     pub standing: Standing,
     pub bars: Vec<Bar>,
+    /// Each item that was reset since it was read, a line of its own: what is left of it nobody knows.
+    pub past: Vec<String>,
     pub read_at: Option<String>,
     pub unread: String,
     pub is_read_again_by_asking: bool,
+    pub left: Left,
 }
 
 impl Told {
@@ -36,6 +48,8 @@ impl Told {
         Told {
             standing: standing(&status, limit, unreached),
             bars: bars(&status),
+            past: past(&status),
+            left: Left::of(&status),
             read_at: read_at(&status),
             unread: unread(&status),
             is_read_again_by_asking: has_failed_to_read(&status),
@@ -48,9 +62,142 @@ impl Told {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Standing {
-    pub word: &'static str,
-    pub tone: Tone,
+    pub stand: Stand,
     pub note: Option<String>,
+}
+
+/// How an account stands, in the order the page counts them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Stand {
+    Ready,
+    Limited,
+    NotReached,
+    Waiting,
+    SignedOut,
+    KeyRefused,
+    Refused,
+    NotRunning,
+}
+
+impl Stand {
+    pub(crate) const ALL: [Stand; 8] = [
+        Stand::Ready,
+        Stand::Limited,
+        Stand::NotReached,
+        Stand::Waiting,
+        Stand::SignedOut,
+        Stand::KeyRefused,
+        Stand::Refused,
+        Stand::NotRunning,
+    ];
+
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Stand::Ready => say!(ready),
+            Stand::Limited => say!(limited),
+            Stand::NotReached => say!(not_reached),
+            Stand::Waiting => say!(waiting),
+            Stand::SignedOut => say!(signed_out),
+            Stand::KeyRefused => say!(key_refused),
+            Stand::Refused => say!(refused),
+            Stand::NotRunning => say!(not_running),
+        }
+    }
+
+    pub(crate) fn tone(self) -> Tone {
+        match self {
+            Stand::Ready => Tone::Good,
+            Stand::Limited | Stand::NotReached => Tone::Warning,
+            Stand::Waiting => Tone::Quiet,
+            Stand::SignedOut | Stand::KeyRefused | Stand::Refused | Stand::NotRunning => {
+                Tone::Danger
+            }
+        }
+    }
+
+    pub(crate) fn slug(self) -> &'static str {
+        match self {
+            Stand::Ready => "ready",
+            Stand::Limited => "limited",
+            Stand::NotReached => "not_reached",
+            Stand::Waiting => "waiting",
+            Stand::SignedOut => "signed_out",
+            Stand::KeyRefused => "key_refused",
+            Stand::Refused => "refused",
+            Stand::NotRunning => "not_running",
+        }
+    }
+
+    /// Calls go to it, whether the last one reached its provider or not.
+    pub(crate) fn takes_calls(self) -> bool {
+        matches!(self, Stand::Ready | Stand::NotReached)
+    }
+
+    /// It answers nothing until somebody mends it.
+    pub(crate) fn is_out_of_use(self) -> bool {
+        self.tone() == Tone::Danger
+    }
+}
+
+/// What the page sorts an account by, as model itself counts it (`usage::left`). Its times are whole
+/// minutes, as the words beside them say them, so a provider that counts its reset from each answer moves
+/// nothing here.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Left {
+    /// When it takes calls again, where it is limited and its provider said until when.
+    pub back: Option<Back>,
+    /// In millionths; none where that was never read.
+    pub part: Option<u32>,
+    pub fills: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Back {
+    pub at: u64,
+    pub said: String,
+}
+
+impl Left {
+    fn of(status: &AccountStatus) -> Left {
+        let now = status.as_of;
+        let minute = |at: u64| at - at % MINUTE;
+        let is_ready = status.account.state == State::Ready;
+        let limited_until = status.restricted_until.filter(|_| is_ready);
+        let windows = status.observations.periods.iter().map(|seen| &seen.window);
+        let left = usage::left(windows, limited_until, now);
+        let fills = left.and_then(|left| left.fills);
+        let back = limited_until.and(fills).map(|at| Back {
+            at: minute(at),
+            said: moment(at, now),
+        });
+        Left {
+            back,
+            part: left.map(|left| left.part),
+            fills: fills.map(minute),
+        }
+    }
+}
+
+/// The soonest time, a whole minute, after which a word said of `status` is another though nothing is
+/// written: a limit ends, or an item is reset.
+pub(crate) fn turns_at(status: &AccountStatus) -> Option<u64> {
+    let resets = status.observations.periods.iter();
+    let resets = resets.map(|seen| seen.window.reset);
+    let ends = [status.restricted_until, status.refusal_until];
+    let times = ends.into_iter().flatten().chain(resets);
+    let to_come = times.filter(|at| *at > status.as_of && *at < u64::MAX);
+    to_come
+        .min()
+        .map(|at| at.div_ceil(MINUTE).saturating_mul(MINUTE))
+}
+
+/// `at` as the reader's day and clock time, its year only where the day alone could be another's.
+fn moment(at: u64, now: u64) -> String {
+    let is_today = design::day(at) == design::day(now);
+    match is_today || at.abs_diff(now) > NAMES_ITS_DAY_ALONE {
+        true => design::moment(at, now),
+        false => format!("{} {}", design::day_and_month(at), design::clock(at)),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -103,8 +250,7 @@ pub(crate) fn provider<'a>(
     )
 }
 
-pub(crate) fn added_by(told: &Told, me: Option<u64>, names: &Names) -> String {
-    let owner = told.account.owner;
+pub(crate) fn added_by(owner: u64, me: Option<u64>, names: &Names) -> String {
     if me == Some(owner) {
         return say!(added_by_you).to_owned();
     }
@@ -114,8 +260,8 @@ pub(crate) fn added_by(told: &Told, me: Option<u64>, names: &Names) -> String {
     }
 }
 
-fn said(word: &'static str, tone: Tone, note: Option<String>) -> Standing {
-    Standing { word, tone, note }
+fn said(stand: Stand, note: Option<String>) -> Standing {
+    Standing { stand, note }
 }
 
 fn on_a_bar(status: &AccountStatus, until: u64) -> bool {
@@ -142,13 +288,13 @@ fn turned_away(status: &AccountStatus) -> Option<String> {
         u64::MAX => say!(its_provider_turned_call_away).to_owned(),
         until => say!(
             its_provider_asked_to_wait,
-            as_of = design::moment(until, status.as_of)
+            as_of = moment(until, status.as_of)
         ),
     })
 }
 
 fn unsent(status: &AccountStatus, unreached: &Unreached) -> String {
-    let at = design::moment(unreached.at, status.as_of);
+    let at = moment(unreached.at, status.as_of);
     say!(call_at_at_was_not, at, why = unreached.why)
 }
 
@@ -159,35 +305,29 @@ fn standing(
 ) -> Standing {
     let reached = reached(limit);
     let (lapsed, why_lapsed) = match status.account.kind {
-        Kind::Grant => (say!(signed_out), say!(its_provider_no_longer_takes)),
-        Kind::Key => (say!(key_refused), say!(its_provider_no_longer_takes_this)),
-        Kind::None => (say!(refused), say!(its_provider_asks_for_key)),
+        Kind::Grant => (Stand::SignedOut, say!(its_provider_no_longer_takes)),
+        Kind::Key => (Stand::KeyRefused, say!(its_provider_no_longer_takes_this)),
+        Kind::None => (Stand::Refused, say!(its_provider_asks_for_key)),
     };
     match (&status.account.state, status.restricted_until) {
         (State::Waiting, _) => said(
-            say!(waiting),
-            Tone::Quiet,
+            Stand::Waiting,
             Some(say!(its_node_hasnt_taken_it).to_owned()),
         ),
-        (State::Lapsed(_), _) => said(lapsed, Tone::Danger, Some(why_lapsed.to_owned())),
-        (State::Failed(why), _) => said(say!(not_running), Tone::Danger, Some(why.clone())),
+        (State::Lapsed(_), _) => said(lapsed, Some(why_lapsed.to_owned())),
+        (State::Failed(why), _) => said(Stand::NotRunning, Some(why.clone())),
         (State::Ready, Some(u64::MAX)) => {
             let note = joined(reached, say!(its_provider_didnt_say_until).to_owned());
-            said(say!(limited), Tone::Warning, Some(note))
+            said(Stand::Limited, Some(note))
         }
-        (State::Ready, Some(until)) if on_a_bar(status, until) => {
-            said(say!(limited), Tone::Warning, reached)
-        }
+        (State::Ready, Some(until)) if on_a_bar(status, until) => said(Stand::Limited, reached),
         (State::Ready, Some(until)) => {
-            let note = joined(
-                reached,
-                say!(until_as_of, as_of = design::moment(until, status.as_of)),
-            );
-            said(say!(limited), Tone::Warning, Some(note))
+            let until = say!(until_as_of, as_of = moment(until, status.as_of));
+            said(Stand::Limited, Some(joined(reached, until)))
         }
         (State::Ready, None) => match unreached {
-            Some(last) => said(say!(not_reached), Tone::Warning, Some(unsent(status, last))),
-            None => said(say!(ready), Tone::Good, turned_away(status)),
+            Some(last) => said(Stand::NotReached, Some(unsent(status, last))),
+            None => said(Stand::Ready, turned_away(status)),
         },
     }
 }
@@ -226,14 +366,30 @@ fn percent(used: u64) -> String {
 fn resets(reset: u64, now: u64) -> String {
     match reset {
         0 => say!(reset_time_not_told).to_owned(),
-        at if at <= now => say!(reset_now_not_read_since, now = design::moment(at, now)),
-        at => say!(resets_now, now = design::moment(at, now)),
+        at => say!(resets_now, now = moment(at, now)),
     }
+}
+
+fn past(status: &AccountStatus) -> Vec<String> {
+    let now = status.as_of;
+    let windows = status.observations.periods.iter().map(|seen| &seen.window);
+    windows
+        .filter(|window| has_reset(window, now))
+        .map(|past| {
+            say!(
+                item_was_used_and_reset,
+                item = window(&past.name),
+                used = percent(past.used),
+                at = moment(past.reset, now)
+            )
+        })
+        .collect()
 }
 
 fn bars(status: &AccountStatus) -> Vec<Bar> {
     let periods = status.observations.periods.iter();
     periods
+        .filter(|seen| !has_reset(&seen.window, status.as_of))
         .map(|seen| Bar {
             window: seen.window.name.clone(),
             label: window(&seen.window.name),
@@ -247,7 +403,7 @@ fn bars(status: &AccountStatus) -> Vec<Bar> {
 fn read_at(status: &AccountStatus) -> Option<String> {
     let periods = status.observations.periods.iter();
     let seen = periods.max_by_key(|seen| seen.at)?;
-    let at = design::moment(seen.at, status.as_of);
+    let at = moment(seen.at, status.as_of);
     Some(match status.observations.since(seen.revision) {
         SinceReading::NoChange => say!(as_of_at, at),
         SinceReading::Used | SinceReading::UsedAndUncertain => say!(as_of_at_used_since, at),
@@ -264,10 +420,6 @@ pub(crate) fn mended_by(told: &Told, names: &Names) -> Option<String> {
         Kind::Key => Some(say!(owner_can_give_it_new, owner)),
         Kind::None => None,
     }
-}
-
-pub(crate) fn is_out_of_use(told: &Told) -> bool {
-    matches!(told.account.state, State::Lapsed(_) | State::Failed(_))
 }
 
 /// model asks a provider for the usage of a subscription sign-in that is in use, and of no other.
@@ -291,10 +443,10 @@ fn unread(status: &AccountStatus) -> String {
         (_, State::Lapsed(_), ..) => say!(sign_in_again_to_read).to_owned(),
         (_, _, true, _) => say!(reading_it_now).to_owned(),
         (_, _, false, Some((at, Reading::Unread(_)))) => {
-            say!(read_at_now_failed, now = design::moment(*at, now))
+            say!(read_at_now_failed, now = moment(*at, now))
         }
         (_, _, false, Some((at, Reading::Windows(_)))) => {
-            say!(its_provider_gave_no_usage, now = design::moment(*at, now))
+            say!(its_provider_gave_no_usage, now = moment(*at, now))
         }
         (_, _, false, None) => say!(not_read_yet).to_owned(),
     }

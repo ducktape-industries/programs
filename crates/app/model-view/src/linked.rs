@@ -104,6 +104,9 @@ impl Models {
             return;
         }
         let account = self.puts_back(told).then(|| told.account.clone());
+        if !self.sifted.holds(told) {
+            self.sifted.show_all();
+        }
         if let Some(account) = account {
             self.sign_in_again(account, cx);
         }

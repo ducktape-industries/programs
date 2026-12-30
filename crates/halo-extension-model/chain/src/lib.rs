@@ -318,6 +318,7 @@ impl Program for Model {
     Accounts(ctx, request) => accounts(ctx, &request.page),
     Status(ctx, request) => status::page(ctx, &request.page),
     InShort(ctx, request) => in_short::page(ctx, &request.page),
+    UnderWay(ctx, request) => attempts::under_way(ctx, &request.page),
     HowManyWait(ctx, _) => halo_queue::how_many_wait(ctx),
     Node(ctx, request) => on_node(ctx, &request.node, &request.page),
     Sealed(ctx, request) => sealed(ctx, &request.node, &request.page),

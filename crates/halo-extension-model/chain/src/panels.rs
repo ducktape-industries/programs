@@ -3,13 +3,12 @@
 //! full again. Its rows say what is left of each, and its own drawing shows it.
 use ::program::{Error, QueryCtx};
 use abi::open::{Later, Open};
-use contract::usage::FULL_IN_MILLIONTHS;
+use contract::usage::{FULL_IN_MILLIONTHS, Left, left};
 use notifier_trait::{
     Panel, PanelAbout, PanelAt, PanelDrawn, PanelFrame, PanelGroup, PanelInk, PanelMark,
     PanelPiece, PanelRoom, PanelRow, PanelStyle, PanelTone, PanelTongue, PanelWay, PanelsFor,
 };
 
-use crate::in_short::{Left, left};
 use crate::sentences::PACK;
 use crate::status::LABELS;
 use crate::{ACCOUNTS, Held, Kept, Key, Off, State, held, ordered, readings, status};

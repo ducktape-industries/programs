@@ -228,6 +228,8 @@ pub fn meter(
         reading: reading.into(),
         share: whole(share),
         note: None,
+        beside: None,
+        rests: false,
         tone: None,
         stop: None,
         ladder: *ladder,
@@ -237,13 +239,16 @@ pub fn meter(
 
 /// What a share of a limit measures and its reading on one line, a full
 /// width bar under them that turns the warning colour from 80% and the
-/// danger colour when used up, and a note under the bar if it needs one.
+/// danger colour when used up, and a note under the bar if it needs one,
+/// with other words at the far end of its line, or under it where both have no room there.
 pub struct Meter {
     id: ElementId,
     label: SharedString,
     reading: SharedString,
     share: f32,
     note: Option<SharedString>,
+    beside: Option<SharedString>,
+    rests: bool,
     tone: Option<Tone>,
     stop: Option<f32>,
     ladder: Ladder,
@@ -253,6 +258,16 @@ pub struct Meter {
 impl Meter {
     pub fn note(mut self, note: impl Into<SharedString>) -> Self {
         self.note = Some(note.into());
+        self
+    }
+    pub fn beside_the_note(mut self, words: impl Into<SharedString>) -> Self {
+        self.beside = Some(words.into());
+        self
+    }
+    /// Nothing is taken of what it measures while `rests`: the bar and its words step back behind those of
+    /// the meters around it that move, and the note, which says until when, stands out.
+    pub fn rests(mut self, rests: bool) -> Self {
+        self.rests = rests;
         self
     }
     pub fn tone(mut self, tone: Tone) -> Self {
@@ -276,6 +291,7 @@ impl IntoElement for Meter {
     fn into_element(self) -> Self::Element {
         let (ladder, theme, share) = (self.ladder, self.theme, self.share);
         let colour = match (self.tone, share) {
+            _ if self.rests => theme.faint,
             (Some(Tone::Good | Tone::Quiet), _) => theme.foreground,
             (Some(tone), _) => tone.colour(&theme),
             (None, share) if share >= DANGER_FROM => theme.danger,
@@ -302,11 +318,32 @@ impl IntoElement for Meter {
         });
         let track = track(share, colour, &theme).children(stop);
         let (label, reading) = (self.label.clone(), self.reading.clone());
+        let said: Vec<&str> = self
+            .note
+            .iter()
+            .chain(&self.beside)
+            .map(|words| &**words)
+            .collect();
+        let described = (!said.is_empty()).then(|| SharedString::from(said.join(" · ")));
+        let note = self.note.map(|note| {
+            let note = div().max_w_full().child(note);
+            note.when(self.rests, |note| note.text_color(theme.foreground))
+        });
+        let line = div().text_type(ladder.caption).text_color(theme.muted);
+        let under = match self.beside {
+            None => note.map(|note| line.child(note)),
+            Some(beside) => {
+                let line = line.flex().flex_wrap().justify_between().gap_x(space::LG);
+                let beside = div().max_w_full().child(beside);
+                Some(line.children(note).child(beside))
+            }
+        };
         let named = div()
             .flex()
             .justify_between()
             .gap(space::XS)
             .text_type(ladder.caption)
+            .when(self.rests, |named| named.text_color(theme.muted))
             .child(super::one_line(div().min_w_0(), &ladder).child(self.label))
             .child(div().flex_none().child(self.reading));
         div()
@@ -317,21 +354,14 @@ impl IntoElement for Meter {
             .aria_numeric_value(f64::from(share))
             .aria_min_numeric_value(0.)
             .aria_max_numeric_value(1.)
-            .when_some(self.note.clone(), |meter, note| {
-                meter.aria_description(note)
-            })
+            .when_some(described, |meter, words| meter.aria_description(words))
             .flex()
             .flex_col()
             .gap(space::HAIR)
             .min_w_0()
             .child(named)
             .child(track)
-            .children(self.note.map(|note| {
-                div()
-                    .text_type(ladder.caption)
-                    .text_color(theme.muted)
-                    .child(note)
-            }))
+            .children(under)
     }
 }
 
@@ -476,6 +506,31 @@ mod tests {
         assert_eq!(fill(1.4), (Some(theme.danger.into()), wide(1.)));
         assert_eq!(fill(-1.).1, wide(0.));
         assert_eq!(fill(f32::NAN).1, wide(0.));
+    }
+
+    #[test]
+    fn a_meter_at_rest_steps_back_and_its_note_stands_out_beside_other_words() {
+        let theme = Theme::light();
+        let full = meter("weekly", "7 days", "100% used", 1., &POINTER, &theme);
+        let full = full.note("Resets 3 PM").beside_the_note("As of 1 PM");
+        let (node, styles) = lower_styled(full.rests(true));
+        let heard = node
+            .interactivity()
+            .and_then(|heard| heard.aria.description.clone());
+        assert_eq!(heard.as_deref(), Some("Resets 3 PM · As of 1 PM"));
+        let [named, track, under] = node.children() else {
+            panic!("a named row, a track and what is under it: {node:?}");
+        };
+        let [fill] = track.children() else {
+            panic!("a fill alone: {track:?}");
+        };
+        assert_eq!(look(fill, &styles).background, Some(theme.faint.into()));
+        assert_eq!(look(named, &styles).text.color, Some(theme.muted));
+        let [note, beside] = under.children() else {
+            panic!("the note and the words beside it: {under:?}");
+        };
+        assert_eq!(look(note, &styles).text.color, Some(theme.foreground));
+        assert_eq!(look(beside, &styles).text.color, None);
     }
 
     #[test]

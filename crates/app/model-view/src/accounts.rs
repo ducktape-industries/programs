@@ -11,7 +11,7 @@ use view::host::all_pages;
 use view::methods::{CallLane, CatchAsk, HaloAt, HostRandom, LaneCall, LinkCatch};
 use view::prelude::*;
 
-use crate::words::Told;
+use crate::words::{self, Told};
 use crate::{Models, Picking};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,6 +58,8 @@ impl Login {
 pub(crate) struct Held {
     pub accounts: Vec<Told>,
     pub orders: bool,
+    /// The soonest time the clock alone makes a word of theirs another (`words::turns_at`).
+    pub turns_at: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -456,15 +458,12 @@ pub(crate) fn in_order(mut accounts: Vec<Told>, order: &[String]) -> Vec<Told> {
     accounts
 }
 
-/// The names asked right before and right after `account`, of its provider's accounts in the order
-/// they are asked.
+/// The names right before and right after `account`, of its provider's accounts as they are shown.
 pub(crate) fn beside<'a>(
-    accounts: &'a [Told],
+    shown: &[&'a Told],
     account: &model_contract::Registered,
 ) -> [Option<&'a str>; 2] {
-    let same: Vec<&str> = accounts
-        .iter()
-        .filter(|held| held.account.provider == account.provider)
+    let same: Vec<&str> = (shown.iter())
         .map(|held| held.account.name.as_str())
         .collect();
     let Some(place) = same.iter().position(|name| *name == account.name) else {
@@ -539,6 +538,7 @@ pub(crate) async fn held(host: Host, me: Option<u64>) -> Result<Held, Error> {
         true => Default::default(),
         false => (limits(&host).await?, unreached(&host).await?),
     };
+    let turns_at = rows.iter().filter_map(words::turns_at).min();
     let told = rows.into_iter().map(|status| {
         let named = (status.account.provider.clone(), status.account.name.clone());
         Told::of(status, limits.get(&named), unreached.get(&named))
@@ -554,7 +554,11 @@ pub(crate) async fn held(host: Host, me: Option<u64>) -> Result<Held, Error> {
         Some(account) if !accounts.is_empty() => orders(&host, account).await?,
         _ => false,
     };
-    Ok(Held { accounts, orders })
+    Ok(Held {
+        accounts,
+        orders,
+        turns_at,
+    })
 }
 
 async fn limits(host: &Host) -> Result<BTreeMap<(String, String), model_contract::Limit>, Error> {
@@ -671,6 +675,16 @@ impl Models {
             |_, reading| hosting_view::door(reading.host(), HaloAt::Node),
             Self::read_here,
         );
+    }
+
+    /// A limit ends and an item is reset with nothing written, so no answer moves by it: once the network's
+    /// time is past the soonest of them, the accounts are read again.
+    pub(crate) fn time_passed(&mut self, now: u64, cx: &mut Context<Self>) {
+        let turns_at = self.served.held.ready().and_then(|held| held.turns_at);
+        if turns_at.is_some_and(|at| at <= now) {
+            self.served.held.ask_anew();
+            self.read_held(cx);
+        }
     }
 
     pub(crate) fn read_held(&mut self, cx: &mut Context<Self>) {

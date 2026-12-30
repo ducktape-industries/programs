@@ -82,6 +82,11 @@ impl Form {
         }
     }
 
+    /// The account it adds is new to the page.
+    fn adds(&self) -> bool {
+        matches!(&self.asks, Asks::Add(adding) if adding.again.is_none())
+    }
+
     fn stopped(&mut self, problem: String) {
         self.sending = None;
         self.problem = Some(problem.into());
@@ -307,6 +312,9 @@ impl Models {
             }),
             (Some(form), None) => {
                 self.news = Some(News::Done(form.get().done()));
+                if form.get().adds() {
+                    self.sifted.show_all();
+                }
                 self.form = None;
             }
             (None, Some(problem)) => self.problem = Some(problem),
