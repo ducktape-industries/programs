@@ -1,11 +1,12 @@
-//! The page laid out as wide as it is in a pane of 700 and in windows of 1280, 1440, 1660, 1920 and 2560:
-//! whatever an account has to say, its bars begin and end where every other's do, and the page ends where
+//! The page laid out as wide as it is in a pane of 700 and in windows of 1100, 1280, 1440, 1660, 1920 and
+//! 2560: whatever an account has to say, its bars begin and end where every other's do, and the page ends where
 //! its rows do.
 use view::testing::laid::{Laid, laid};
 
 use super::*;
 
-const PAGE_WIDTHS: [f32; 6] = [668., 976., 1136., 1356., 1616., 2256.];
+const PAGE_WIDTHS: [f32; 7] = [668., 796., 976., 1136., 1356., 1616., 2256.];
+const HAS_ROOM_FOR_THE_USAGE_BESIDE_THE_NAME: f32 = 796.;
 const WIDEST: f32 = 1620.;
 
 fn reads(name: &str, state: State, windows: &[&str]) -> AccountStatus {
@@ -62,5 +63,18 @@ fn the_page_ends_where_its_rows_do_and_grows_no_wider_than_they_read_well() {
         assert_eq!(row, width.min(WIDEST));
         assert_eq!(end("accounts-add"), row, "{width}");
         assert_eq!(end("accounts-of-anthropic"), row, "{width}");
+    }
+}
+
+#[test]
+fn the_usage_stands_beside_the_name_from_a_window_of_1100_on() {
+    let cx = with_one_limit_with_two_and_signed_out();
+    for width in PAGE_WIDTHS {
+        let page = page(&cx, width);
+        let name = page.place("account-who-anthropic-one").expect("a name");
+        let meter = page.place("account-usage-anthropic-one-seven_day");
+        let is_beside = meter.expect("a meter").top < name.bottom;
+        let has_room = width >= HAS_ROOM_FOR_THE_USAGE_BESIDE_THE_NAME;
+        assert_eq!(is_beside, has_room, "{width}");
     }
 }

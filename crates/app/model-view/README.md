@@ -44,8 +44,8 @@ all of them, whichever are shown.
 ## What a row shows
 
 One row an account, grouped under its provider. Every word comes from
-`words.rs`, so both layouts say the same, and the desktop's columns have fixed widths so they line
-up from row to row. The words are made as `Status` is read and are all the view keeps of an account
+`words.rs`, so both layouts say the same, and the desktop's columns are as wide in one row as in the
+next, whatever stands in them, so they line up. The words are made as `Status` is read and are all the view keeps of an account
 (`words::Told`): Status also counts each call and says when it was asked, so it moves with every
 call an account answers, and the page draws again only when one of a row's words changed. Every word
 wraps inside its own column and never runs over the next: a text is stretched in a column, never a flex
@@ -55,12 +55,13 @@ its name and menu, and **Sign in again** or **Enter a new key** is a full-width
 button under the row. In large letters, where they have no room beside each other, the menu goes under the name.
 
 For a pointer the page is one column that stops growing at `ui::WIDEST`, past which a bar would only be
-longer and its row harder to follow, and in its rows only the usage grows. An account's limits stand one
-under the other, each a meter in a line (`Meter::in_a_line`): the limit, its bar, how much is used, its
-reset, and after the last one when the account was read. Words that have no room on the line go under it. So
-every bar on the page is as long as the next, however many limits an account has and whatever it says of
-them. **Sign in again** or **Enter a new key** stands under the standing that asks for it and takes no room
-from a bar.
+longer and its row harder to follow, and in its rows only the usage grows, once the name has the 240 it
+takes at most. In a narrow pane the name gives way first, down to 160, so that the usage stands beside it
+from a window of 1100 on and under it only in a narrower one. An account's limits stand one under the other,
+each a meter in a line (`Meter::in_a_line`): the limit, its bar, how much is used, its reset, and after the
+last one when the account was read. Words that have no room on the line go under it. So every bar on the
+page is as long as the next, however many limits an account has and whatever it says of them. **Sign in
+again** or **Enter a new key** stands under the standing that asks for it and takes no room from a bar.
 
 - **Name.** The public display name its registrant gave it (`Join`'s `label`, changed with
   `Label`), or the key it was added under when it has none; with a name, the key follows it.

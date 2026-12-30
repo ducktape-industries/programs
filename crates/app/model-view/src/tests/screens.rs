@@ -132,8 +132,9 @@ const fn all_in_a_pane(name: &'static str, width: u32) -> Screen {
     }
 }
 
-const SCREENS: [Screen; 21] = [
+const SCREENS: [Screen; 22] = [
     screen("all", false, 1100),
+    all_in_a_pane("all-828", 828),
     all_in_a_pane("all-1008", 1008),
     all_in_a_pane("all-1168", 1168),
     all_in_a_pane("all-1388", 1388),

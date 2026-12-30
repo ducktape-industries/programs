@@ -16,7 +16,8 @@ use crate::{MenuOf, Models, key, login, registered, words};
 /// The faces of those answered that are shown; the rest are counted.
 const FACES: usize = 4;
 
-const NAME: Rems = design::rem(240.);
+const NAME_AT_LEAST: Rems = design::rem(160.);
+const NAME_AT_MOST: Rems = design::rem(240.);
 
 /// Room for how many answers are on the way beside three faces.
 const STANDING: Rems = design::rem(200.);
@@ -369,9 +370,9 @@ fn row(
             .children(ordinal.map(|ordinal| ordinal.w(space::XL)))
             .child(
                 identity(view, told, None, theme, ladder)
-                    .flex_none()
-                    .w(NAME)
-                    .max_w_full(),
+                    .flex_1()
+                    .flex_basis(NAME_AT_LEAST)
+                    .max_w(NAME_AT_MOST),
             )
             .child(
                 div()
