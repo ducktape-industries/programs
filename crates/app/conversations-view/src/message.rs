@@ -93,11 +93,14 @@ pub enum Unlisted {
 }
 
 /// The conversation an agent's post came from: a few words after its author's name, none until its
-/// room's name is read, and what a pointer over them reads.
+/// room's name is read; the link that opens its place where another one shows, and that place's title
+/// where the words say it by a number; and what a pointer over them reads.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Origin {
     pub conversation: u64,
     pub label: Option<String>,
+    pub title: Option<String>,
+    pub opens: Option<String>,
     pub about: Vec<String>,
 }
 

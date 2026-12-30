@@ -91,7 +91,7 @@ pub(super) fn opened_for(world: &World, by: &str) -> u64 {
     abi::decode(&world.chain.submit(signed(ADA), PROGRAM, &open).unwrap()).unwrap()
 }
 
-fn asks_at(world: &World, by: &str, id: &str, text: &str) {
+pub(super) fn asks_at(world: &World, by: &str, id: &str, text: &str) {
     let op = ::conversations::Op::PostText {
         at: Address::of(job(by)),
         message_id: id.into(),

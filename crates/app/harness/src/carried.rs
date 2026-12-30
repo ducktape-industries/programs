@@ -12,11 +12,13 @@ use workspace::{Carried, CarriedAnswer, CarriedQuery, CarriedRequest};
 use crate::CarriedOp;
 use crate::calls::{refusal, written};
 use crate::let_go::{OWN, Waiter};
+use crate::speaks::Sending;
 use crate::state::{CARRIED, CARRIED_ASKS, CARRIED_COUNT};
 use crate::threads::lasting;
 use crate::tools::Write;
 use crate::tools::interface::{answered, encoded, read_as};
 use crate::tools::left::Leaves;
+use crate::tools::saying::posts_in;
 
 pub(crate) struct Machine {
     pub(crate) node: Option<Vec<u8>>,
@@ -233,12 +235,25 @@ async fn sent(
         payload: payload.clone(),
         rollback: false,
     };
+    crate::speaks::refused(ctx, carried.agent, thread, &write.target, &write.payload)?;
     let writes = vec![write];
     let left = Leaves::of(ctx, &writes)?;
-    let wrote = written(ctx, carried.agent, thread, call, at, writes).await;
-    let wrote = wrote.map_err(|refused| refused.error)?;
+    let posts = posts_in(ctx, &writes)?;
+    let sending = Sending::begun(ctx, carried.agent, thread, call, posts);
+    let wrote = match written(ctx, carried.agent, thread, call, at, writes).await {
+        Ok(wrote) => wrote,
+        Err(refused) => {
+            sending.refused(ctx);
+            return Err(refused.error);
+        }
+    };
     left.end_custody(ctx, carried.agent).await?;
-    Ok(answered(ctx, &carried.program, &payload, &wrote.output))
+    let unsaid = sending.stands(ctx).await;
+    let mut answer = answered(ctx, &carried.program, &payload, &wrote.output);
+    if let Some((unsaid, answer)) = unsaid.zip(answer.as_object_mut()) {
+        answer.insert("not_said_there".to_owned(), unsaid.into());
+    }
+    Ok(answer)
 }
 
 pub(crate) fn answered_late(

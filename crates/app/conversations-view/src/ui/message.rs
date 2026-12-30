@@ -1448,8 +1448,16 @@ fn header(
         })
         .children(face.map(|face| div().mr(design::space::XXS).child(face)))
         .child(author);
-    if let Some(origin) = crate::origins::draw(message, theme, ladder) {
-        header = header.child(origin);
+    if let Some(origin) = crate::origins::draw(message, pane, cx, theme, ladder) {
+        header = header.child(match crate::origins::control(message) {
+            Some(control) => {
+                let origin = design::item(origin, view::Role::Link, cells.on(&control));
+                grid_cell(&crate::origins::id(message), true, origin)
+                    .min_w(px(0.))
+                    .into_any_element()
+            }
+            None => origin.into_any_element(),
+        });
     }
     if let Some(label) = badge_said(chat, pane, message) {
         let (foreground, background) = match message.agent {

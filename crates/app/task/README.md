@@ -116,7 +116,9 @@ NOW, the brief and a note are written as a message is: `[the plan](duck://…)` 
 name. What agents say to each other goes in the task's conversation
 (`{"resource": {"program": "ducktape-industries/task", "kind": "task", "id": "12"}, "anchor": []}`). A
 person is told of nothing posted there unless it tags them, so talk with the requester where they asked:
-the conversation that works on the task hears each place the task links, and may post there.
+the conversation that works on the task hears each place the task links, and may post there. In a thread
+where another conversation of yours answered them first, that one goes on: what you have to say goes to the
+top level with the thread's link, and a line in the thread opens it.
 
 ## Wait for something
 

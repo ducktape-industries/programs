@@ -323,7 +323,7 @@ impl Conversation {
         let stored = &self.stored;
         let stamps = self.row_stamps(pane);
         let facts = self.origins.facts.ready();
-        let origin_titles = self.origin_titles();
+        let origin_labels = self.origin_labels();
         let held_above = pane == Pane::Timeline
             && (self.room.as_ref()).is_some_and(|room| room.filter.is_none() && room.has_older);
         let landing = self.room.as_ref().and_then(|room| room.landing());
@@ -352,7 +352,7 @@ impl Conversation {
                 && Rc::ptr_eq(&folded.rooms, rooms)
                 && folded.stored == *stored
                 && folded.facts.as_ref() == facts
-                && folded.origin_titles == origin_titles
+                && folded.origin_labels == origin_labels
         };
         if let Some(folded) = drawn.folded.as_ref().filter(same) {
             return folded.messages.clone();
@@ -410,6 +410,12 @@ impl Conversation {
                 }
             })
             .collect();
+        let whence = crate::origins::Whence {
+            names,
+            labels: &origin_labels,
+            shown_at: self.shown_at(),
+            chain: &self.session.chain_id,
+        };
         for (row, message) in rows.iter().zip(&mut messages) {
             let answer = (forming.iter()).find(|one| one.row.message_id == row.message_id);
             message.unlisted = answer.map(|one| one.unlisted());
@@ -417,9 +423,7 @@ impl Conversation {
             let post = facts.filter(|_| labelled).and_then(|facts| facts.post(row));
             message.origin = post
                 .filter(|post| post.facts.message == message.id)
-                .map(|post| {
-                    crate::origins::origin(&post.facts, &message.from, names, &origin_titles)
-                });
+                .map(|post| crate::origins::origin(&post.facts, &message.from, &whence));
             message.post = post.cloned();
             let led = labelled.then(|| self.led(row)).flatten();
             message.led = led.map(Rc::new);
@@ -472,7 +476,7 @@ impl Conversation {
             rooms: rooms.clone(),
             stored: stored.clone(),
             facts: facts.cloned(),
-            origin_titles,
+            origin_labels,
             read,
             lay,
             around,

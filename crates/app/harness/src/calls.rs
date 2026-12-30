@@ -1254,10 +1254,11 @@ async fn performed(
             return Ok(Performed::failed(refusal(&error)));
         }
         let mut said = writes.iter();
-        let buried = said.try_for_each(|write| {
+        let refused = said.try_for_each(|write| {
+            crate::speaks::refused(ctx, owner.agent, id, &write.target, &write.payload)?;
             crate::buried::refused(ctx, owner.agent, &write.target, &write.payload)
         });
-        if let Err(error) = buried {
+        if let Err(error) = refused {
             return Ok(Performed::failed(refusal(&error)));
         }
         let left = match Leaves::of(ctx, &writes) {
@@ -1276,17 +1277,18 @@ async fn performed(
             Ok(note) => beside.say("note", note),
             Err(error) => return Ok(Performed::failed(refusal(&error))),
         }
-        let answering = match crate::owed::answering(ctx, owner.agent, owed.take(), &writes) {
+        let answering = match crate::owed::answering(ctx, &owner, owed.take(), &writes) {
             Ok(answering) => answering,
             Err(error) => return Ok(Performed::failed(refusal(&error))),
         };
         let post_call = crate::gather::origin(ctx, id, call)?;
         let posts = crate::tools::saying::posts_in(ctx, &writes)?;
         let set_for = crate::tools::set_for::SetFor::of(ctx, &writes);
+        let sending = crate::speaks::Sending::begun(ctx, owner.agent, id, &post_call, posts);
         let wrote = written(ctx, owner.agent, id, call, OWN, writes).await;
         if wrote.is_ok() {
             left.end_custody(ctx, owner.agent).await?;
-            crate::agents::own_posts(ctx, owner.agent, id, &post_call, &posts);
+            beside.say("not_said_there", sending.stands(ctx).await);
             match answering {
                 Answering::Hands { owed, to } => crate::owed::hand(ctx, owner.agent, &owed, to)?,
                 Answering::Says { closes, leaves } => {
@@ -1297,6 +1299,8 @@ async fn performed(
             for (key, said) in set_for.said(ctx, id, owner.agent)? {
                 beside.say(key, said);
             }
+        } else {
+            sending.refused(ctx);
         }
         ctx.blob_release_lines(tools::held_for(id, call));
         let output = match wrote {

@@ -318,7 +318,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     CARRIED_COUNT.table(),
     CARRIED_ASKS.table(),
     POST_ORIGINS.table(),
-    crate::spoke_last::SPOKE_LAST.table(),
+    crate::speaks::SPEAKS.table(),
     crate::asked::WROTE_TO.table(),
     crate::asked::OWN_PLACES.table(),
     POST_TURNS.table(),

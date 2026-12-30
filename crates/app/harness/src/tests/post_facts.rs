@@ -1,6 +1,10 @@
 use super::*;
 
-fn facts(chain: &MockChain, messages: Vec<String>, page: PageRequest) -> PageResponse<PostFacts> {
+pub(super) fn facts(
+    chain: &MockChain,
+    messages: Vec<String>,
+    page: PageRequest,
+) -> PageResponse<PostFacts> {
     let Reply::PostDetails(page) = chain
         .query(PROGRAM, &Query::PostDetails { messages, page })
         .unwrap()

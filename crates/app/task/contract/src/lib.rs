@@ -268,7 +268,7 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "Rename a task; a step. A blank title is refused. Any account.", example = crate::examples::retitle)]
     Retitle { task: TaskId, title: String },
-    #[tool_op(ends = at_once, description = "Link a duck:// resource to a task (a message, a page, a file, a change, another task) by its whole link, its network's name and salt included. While the task is open, what happens there is a step of it, and the conversation that works on it hears that place and may post there. The linked side is told nothing. A step; one linked already writes nothing. Any account.", example = crate::examples::link)]
+    #[tool_op(ends = at_once, description = "Link a duck:// resource to a task (a message, a page, a file, a change, another task) by its whole link, its network's name and salt included. While the task is open, what happens there is a step of it, and the conversation that works on it hears that place and may post there; a thread its agent talks in already stays with the conversation that talks there, and the one that works on the task says its own beside it. The linked side is told nothing. A step; one linked already writes nothing. Any account.", example = crate::examples::link)]
     Link { task: TaskId, link: String },
     #[tool_op(ends = at_once, description = "Unlink a duck:// address from a task, and drop a wait on it. A step; one not linked writes nothing. Any account.", example = crate::examples::unlink)]
     Unlink { task: TaskId, link: String },

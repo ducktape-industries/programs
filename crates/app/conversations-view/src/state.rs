@@ -615,7 +615,7 @@ pub struct Folded {
     pub(crate) rooms: Rc<crate::links::Rooms>,
     pub(crate) stored: conversations_contract::view::Stored,
     pub(crate) facts: Option<crate::origins::Facts>,
-    pub(crate) origin_titles: crate::origins::PlaceTitles,
+    pub(crate) origin_labels: crate::origins::PlaceLabels,
     pub(crate) read: Option<crate::message::ReadTo>,
     pub(crate) lay: crate::message::Lay,
     pub(crate) around: crate::message::Around,

@@ -29,17 +29,24 @@ pub(crate) fn refused(
 }
 
 pub(crate) fn instead(ctx: &QueryCtx, thread: &Address) -> Result<String, Error> {
+    Ok(format!(
+        "{} is buried: {NEWER_POSTS} or more newer posts were started at the top level since a \
+         person last wrote there, so a word there would not be found. Say it at the top level: \
+         {}, which counts as said in that thread",
+        Place::of(thread.clone(), thread.thread()).words(),
+        above(ctx, thread)?
+    ))
+}
+
+/// How a word for a thread is said at the top level of its place.
+pub(crate) fn above(ctx: &QueryCtx, thread: &Address) -> Result<String, Error> {
     let top = serde_json::to_string(&Address::of(thread.resource.clone())).unwrap_or_default();
     let link = match link_to(ctx, thread)? {
         Some(link) => format!("the link {link}"),
         None => "a duck:// link to that thread".to_owned(),
     };
     Ok(format!(
-        "{} is buried: {NEWER_POSTS} or more newer posts were started at the top level since a \
-         person last wrote there, so a word there would not be found. Say it at the top level: \
-         post at {top} with no reply_to and {link} in the text, which counts as said in that \
-         thread",
-        Place::of(thread.clone(), thread.thread()).words()
+        "post at {top} with no reply_to and {link} in the text"
     ))
 }
 
@@ -134,18 +141,6 @@ pub(crate) fn linked(ctx: &QueryCtx, at: &Address, blocks: &[Block]) -> Vec<Addr
         }
     }
     threads
-}
-
-pub(crate) fn carried_on(
-    ctx: &QueryCtx,
-    agent: AccountNumber,
-    at: &Address,
-    blocks: &[Block],
-    before: Option<u64>,
-) -> Result<Vec<Address>, Error> {
-    let mut carried = linked(ctx, at, blocks);
-    carried.retain(|thread| is_buried(ctx, agent, thread, before).unwrap_or(false));
-    Ok(carried)
 }
 
 pub(crate) fn link_on(network: &str, program: &str, tail: &[String]) -> Option<String> {

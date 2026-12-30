@@ -12,8 +12,10 @@ use store::{PageRequest, PageResponse};
 
 use crate::calls::{refusal, relayable};
 use crate::conversations::{current, heir};
+use crate::speaks::Sending;
 use crate::state::{AHEAD, AHEAD_KEPT, BOOKED, BOOKED_FOR, BOOKINGS, HEIRS, THREADS, UNDER_WAY};
 use crate::tools::interface::answered;
+use crate::tools::saying::posted_by;
 use crate::turns::{append, continue_turn, converse};
 use crate::{Body, Booking, HarnessNotice, OwnRun, Ran, ThreadRow};
 
@@ -213,28 +215,52 @@ pub(crate) async fn run_booked(ctx: &Ctx) -> Result<(), Error> {
     let booking = begun(ctx, booking);
     let relays = relayable(ctx, &booking.target, &booking.payload, false);
     let may_be_sent = relays.and_then(|()| {
+        if let Some(writer) = booking.thread {
+            crate::speaks::refused(
+                ctx,
+                booking.agent,
+                writer,
+                &booking.target,
+                &booking.payload,
+            )?;
+        }
         crate::buried::refused(ctx, booking.agent, &booking.target, &booking.payload)
     });
-    let sent = match may_be_sent {
-        Ok(()) => {
-            UNDER_WAY.insert(ctx, &entry);
-            let (target, payload) = (booking.target.clone(), booking.payload.clone());
-            let waiter = crate::Waiter::Run { entry };
-            crate::calls::sent_for(ctx, booking.agent, &waiter, target, payload).await
-        }
+    let said = match may_be_sent {
+        Ok(()) => sent(ctx, &booking).await,
         Err(refused) => Err(refused),
     };
-    let said = match sent {
-        Ok(sent) => {
-            let answer = answered(ctx, &booking.target, &booking.payload, &sent.output);
-            Ok(crate::under_way::followed(
-                answer.to_string(),
-                &sent.started,
-            ))
-        }
-        Err(error) => Err(refusal(&error)),
-    };
+    let said = said.map_err(|error| refusal(&error));
     did(ctx, entry, said).await
+}
+
+async fn sent(ctx: &Ctx, booking: &Booking) -> Result<String, Error> {
+    let Booking { entry, agent, .. } = *booking;
+    let (target, payload) = (&booking.target, &booking.payload);
+    let post = posted_by(ctx, target, payload)?;
+    let sending = booking.thread.map(|writer| {
+        let call = format!("booked-{entry}");
+        Sending::begun(ctx, agent, writer, &call, post.into_iter().collect())
+    });
+    UNDER_WAY.insert(ctx, &entry);
+    let waiter = crate::Waiter::Run { entry };
+    let sent = crate::calls::sent_for(ctx, agent, &waiter, target.clone(), payload.clone()).await;
+    let sent = match sent {
+        Ok(sent) => sent,
+        Err(error) => {
+            if let Some(sending) = sending {
+                sending.refused(ctx);
+            }
+            return Err(error);
+        }
+    };
+    let answer = answered(ctx, target, payload, &sent.output);
+    let mut answer = crate::under_way::followed(answer.to_string(), &sent.started);
+    if let Some(sending) = sending {
+        let unsaid = sending.stands(ctx).await;
+        answer.extend(unsaid.map(|why| format!("\n{why}")));
+    }
+    Ok(answer)
 }
 
 async fn did(ctx: &Ctx, entry: u64, said: Result<String, String>) -> Result<(), Error> {

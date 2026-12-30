@@ -34,7 +34,7 @@ fn says_what_the_provider_said(detail: &str) {
     assert!(detail.contains("it said: Here is how to brea"), "{detail}");
 }
 
-fn line(chain: &MockChain, message_id: String) -> Option<::conversations::MsgRow> {
+pub(super) fn line(chain: &MockChain, message_id: String) -> Option<::conversations::MsgRow> {
     let asked = ::conversations::Query::MessageById { message_id };
     let ::conversations::Reply::Message(line) =
         chain.query(::conversations::PROGRAM, &asked).unwrap()

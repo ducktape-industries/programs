@@ -1,5 +1,5 @@
 //! Where a conversation of an agent speaks and hears: a bound one in its own place alone, any other
-//! outside the places bound to another, and an answer in a thread at the one that spoke there last.
+//! outside the places bound to another, and an answer in a thread at the one that spoke there first.
 use super::schedule::{refused, schemed, succeeded, turn};
 use super::*;
 
@@ -41,7 +41,7 @@ fn opened_in_thread(world: &World, channel: &str, root: u64) -> u64 {
     abi::decode(&world.chain.submit(signed(ADA), PROGRAM, &open).unwrap()).unwrap()
 }
 
-fn post(id: &str, channel: &str, thread: Option<u64>) -> Value {
+pub(super) fn post(id: &str, channel: &str, thread: Option<u64>) -> Value {
     let anchor = match thread {
         Some(root) => json!([{ "kind": "message", "id": root.to_string() }]),
         None => json!([]),

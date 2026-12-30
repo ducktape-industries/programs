@@ -42,7 +42,3 @@ pub(crate) fn tags(said: &Message, agent: AccountNumber) -> bool {
     (spans.flat_map(|span| &span.marks))
         .any(|mark| matches!(mark, Mark::Mention(Principal::Account(tagged)) if *tagged == agent))
 }
-
-pub(crate) fn root(said: &Message) -> u64 {
-    said.thread().unwrap_or(said.seq)
-}

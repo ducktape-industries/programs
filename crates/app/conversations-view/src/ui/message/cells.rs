@@ -54,6 +54,7 @@ pub(crate) fn controls(chat: &Conversation, message: &ChatMessage, pane: Pane) -
             let has_a_name = !crate::ui::full::is_own(chat, message);
             let name = message.from.account().filter(|_| has_a_name);
             controls.extend(name.map(Control::Profile));
+            controls.extend(crate::origins::control(message));
             controls.extend((lock.filter(|lock| lock.opens)).map(|_| Control::Proof));
             let block = chat.post_debug.block(message.height);
             controls.extend(block.map(crate::links::block_link).map(Control::Height));

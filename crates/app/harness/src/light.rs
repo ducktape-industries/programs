@@ -188,7 +188,7 @@ pub(crate) fn begins_behind(ctx: &QueryCtx, id: u64, said: &[Said]) -> Result<bo
     Ok(may_wait && is_written_behind(ctx, id, &ask, &there)?)
 }
 
-/// Where a text goes, whether or not the thread is buried by now.
+/// Where a text goes, whether or not a word may be written in that thread by now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Destination {
     at: Address,
@@ -248,7 +248,7 @@ impl Destination {
             if was_refused(ctx, thread.id, id)? {
                 continue;
             }
-            if is_said_in(ctx, thread.agent, &place, &at, &text)? {
+            if is_said_in(ctx, thread, &place, &at, &text)? {
                 return Ok(None);
             }
         }
@@ -260,10 +260,10 @@ impl Destination {
 }
 
 /// Whether a text posted at a place was said in the other one: posted there, or in the stead of a
-/// thread that is buried.
+/// thread that is buried or another conversation's.
 fn is_said_in(
     ctx: &QueryCtx,
-    agent: AccountNumber,
+    thread: &ThreadRow,
     place: &Place,
     at: &Place,
     text: &str,
@@ -273,8 +273,9 @@ fn is_said_in(
     }
     let blocks = messaging_trait::parse_message(text);
     let at = at.thread_address(at.root());
-    let mut carried = crate::buried::carried_on(ctx, agent, &at, &blocks, None)?.into_iter();
-    Ok(carried.any(|thread| Place::of(thread.clone(), thread.thread()) == *place))
+    let spoken_for = crate::speaks::spoken_for(ctx, thread.agent, thread.id, &at, &blocks)?;
+    let mut spoken_for = spoken_for.into_iter();
+    Ok(spoken_for.any(|thread| Place::of(thread.clone(), thread.thread()) == *place))
 }
 
 fn was_refused(ctx: &QueryCtx, thread: u64, call: &str) -> Result<bool, Error> {
@@ -329,14 +330,16 @@ struct Goes {
     link: Option<String>,
 }
 
-fn goes(ctx: &QueryCtx, agent: AccountNumber, to: Destination) -> Result<Goes, Error> {
+fn goes(ctx: &QueryCtx, thread: &ThreadRow, to: Destination) -> Result<Goes, Error> {
     let Destination {
         at,
         thread: reply_to,
     } = to;
     let its_thread = crate::rooms::thread_at(at.clone(), reply_to);
+    let agent = thread.agent;
     let is_buried = crate::buried::is_buried(ctx, agent, &its_thread, None).unwrap_or(false);
-    if !is_buried {
+    let is_anothers = crate::speaks::another_has(ctx, agent, thread.id, &its_thread)?.is_some();
+    if !is_buried && !is_anothers {
         return Ok(Goes {
             at,
             reply_to,
@@ -359,7 +362,7 @@ pub(crate) fn answers_at(
     let Some(there) = Destination::of_the_text(ctx, thread, ask, said)? else {
         return Ok(None);
     };
-    let Goes { at, reply_to, .. } = goes(ctx, thread.agent, there)?;
+    let Goes { at, reply_to, .. } = goes(ctx, thread, there)?;
     Ok(Some(Place::of(at, reply_to)))
 }
 
@@ -439,7 +442,7 @@ pub(crate) fn answer(
     let Some(words) = words else {
         return Ok(None);
     };
-    let Goes { at, reply_to, link } = goes(ctx, thread.agent, there)?;
+    let Goes { at, reply_to, link } = goes(ctx, thread, there)?;
     let text = match link {
         Some(link) => format!("{words}\n\n{link}"),
         None => words,

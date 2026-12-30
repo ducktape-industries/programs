@@ -824,7 +824,10 @@ After an agent's name stand a few words for the place the conversation that wrot
 its thread by the title its program gives it, a direct room by its peer, any other resource as
 conversations' `view::called` calls it (`task 1952`, or `page` where its id is a number nobody
 counted), and `conversation N` for one bound nowhere. A room whose title is not read yet draws no
-words, and one that has none for this reader is `a room`. A pointer over the words reads the
+words, and one that has none for this reader is `a room`. Where that place is not the one on screen, the
+words are a link that opens it, by the path its program gives it (conversations `Label`), and a thing
+called by a number says its title too, cut where the line ends: a press goes from what a task's
+conversation said in a room to the task. A pointer over the words reads the
 resource's title, the conversation's topic and its number, a line each. The place's key and harness's
 `Place::words`, which agents read, are never drawn.
 

@@ -106,6 +106,9 @@ pub(crate) fn or_canonical(
     }
 }
 
+/// The conversation that hears what is said at a place, and whether its resource takes that place in.
+/// `places` run from the closest one out. At each comes the one bound to it, then the one the thread
+/// belongs to, then one whose resource takes it in.
 pub(crate) fn heard_at(
     ctx: &QueryCtx,
     agent: AccountNumber,
@@ -120,7 +123,12 @@ pub(crate) fn heard_at(
             taken = Some(crate::covers::taken_in(ctx, places)?);
         }
         let taken = taken.as_ref().into_iter().flatten();
-        if let Some(row) = crate::covers::covering(ctx, agent, taken, key)? {
+        let covering = crate::covers::covering(ctx, agent, taken, key)?;
+        if let Some(row) = crate::speaks::at(ctx, agent, key)? {
+            let covered = covering.is_some_and(|covers| covers.id == row.id);
+            return Ok(Some((row, key.clone(), covered)));
+        }
+        if let Some(row) = covering {
             return Ok(Some((row, key.clone(), true)));
         }
     }
@@ -896,18 +904,33 @@ pub(crate) fn in_place(
         let Some(at) = crate::tools::saying::written_in(ctx, row.agent, write)? else {
             continue;
         };
-        let Err(elsewhere) = written_at(ctx, row, &places, &mut also, &at) else {
+        let Err(elsewhere) = may_write(ctx, row, &places, &mut also, &at)? else {
             continue;
         };
-        let (channel, thread, posting) = &at;
-        let answers_what_it_heard =
-            *posting && crate::owed::owes_at(ctx, row.id, channel, *thread)?;
-        if answers_what_it_heard || carries_on_in_place(ctx, row, &places, &mut also, write)? {
+        if speaks_for_a_thread(ctx, row, &places, &mut also, write)? {
             continue;
         }
         return Err(elsewhere);
     }
     Ok(())
+}
+
+/// Whether it writes at a place as its own, or answers there what it heard.
+fn may_write(
+    ctx: &QueryCtx,
+    row: &ThreadRow,
+    places: &[Place],
+    also: &mut Option<Vec<String>>,
+    at: &(String, Option<u64>, bool),
+) -> Result<Result<(), Error>, Error> {
+    let (channel, thread, posting) = at;
+    let written = written_at(ctx, row, places, also, at);
+    let answers_what_it_heard =
+        written.is_err() && *posting && crate::owed::owes_at(ctx, row.id, channel, *thread)?;
+    Ok(match answers_what_it_heard {
+        true => Ok(()),
+        false => written,
+    })
 }
 
 fn written_at(
@@ -917,6 +940,13 @@ fn written_at(
     also: &mut Option<Vec<String>>,
     (channel, thread, posting): &(String, Option<u64>, bool),
 ) -> Result<(), Error> {
+    let its_thread = match *posting {
+        true => thread_having(ctx, row, channel, *thread)?,
+        false => None,
+    };
+    if its_thread.as_ref().is_some_and(|has| has.id == row.id) {
+        return Ok(());
+    }
     let (covered, within) = covers_post(ctx, row, places, channel, *thread)?;
     if *posting && !covered {
         held_elsewhere(ctx, row, channel, *thread)?;
@@ -942,7 +972,11 @@ fn written_at(
         true => taking_the_thread(ctx, row, channel, *thread)?,
         false => String::new(),
     };
-    let who_speaks_there = match current(ctx, row.agent)?.filter(|speaks| speaks.id != row.id) {
+    let speaks = match its_thread {
+        Some(has) => Some(has),
+        None => current(ctx, row.agent)?,
+    };
+    let who_speaks_there = match speaks.filter(|speaks| speaks.id != row.id) {
         Some(speaks) => format!(
             "Conversation {} speaks there. {}",
             speaks.id,
@@ -957,7 +991,22 @@ fn written_at(
     )))
 }
 
-fn handing(from: u64, to: u64) -> String {
+/// The conversation of its agent that the thread it writes in belongs to.
+fn thread_having(
+    ctx: &QueryCtx,
+    row: &ThreadRow,
+    channel: &str,
+    thread: Option<u64>,
+) -> Result<Option<ThreadRow>, Error> {
+    let root = match thread {
+        Some(seq) => Some(root_of(ctx, row.agent, channel, seq)?),
+        None => None,
+    };
+    let at = Place::at(channel, root)?;
+    crate::speaks::having(ctx, row.agent, &at.thread_address(root))
+}
+
+pub(crate) fn handing(from: u64, to: u64) -> String {
     let hand = serde_json::json!({ "hand": { "from": from, "to": to, "text": "what to do, or to say and where" } });
     format!("Hand it what it should do or say with harness: {hand}")
 }
@@ -995,10 +1044,10 @@ fn taking_the_thread(
     if binds_nowhere {
         return Ok(String::new());
     }
-    let place = Place::at(channel, Some(root_of(ctx, row.agent, channel, seq)?))?;
-    if BOUND.has(ctx, &(row.agent, place.key())) {
+    if thread_having(ctx, row, channel, thread)?.is_some() {
         return Ok(String::new());
     }
+    let place = Place::at(channel, Some(root_of(ctx, row.agent, channel, seq)?))?;
     let bind =
         serde_json::json!({ "bind": { "thread": row.id, "place": in_words_of_an_op(&place) } });
     Ok(format!(
@@ -1006,7 +1055,9 @@ fn taking_the_thread(
     ))
 }
 
-fn carries_on_in_place(
+/// Whether it says something at the top level for a thread it links, one buried or of another
+/// conversation, where it might write if the thread were neither.
+fn speaks_for_a_thread(
     ctx: &QueryCtx,
     row: &ThreadRow,
     places: &[Place],
@@ -1024,9 +1075,9 @@ fn carries_on_in_place(
     let Some(said) = crate::tools::saying::saying(ctx, target, payload)? else {
         return Ok(false);
     };
-    for thread in crate::buried::carried_on(ctx, row.agent, &said.at, &said.blocks, None)? {
+    for thread in crate::speaks::spoken_for(ctx, row.agent, row.id, &said.at, &said.blocks)? {
         let at = (crate::rooms::of(&thread), thread.thread(), true);
-        if written_at(ctx, row, places, also, &at).is_ok() {
+        if may_write(ctx, row, places, also, &at)?.is_ok() {
             return Ok(true);
         }
     }

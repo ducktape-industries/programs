@@ -98,7 +98,7 @@ mod schema;
 mod sessions;
 mod settings;
 mod sight;
-mod spoke_last;
+mod speaks;
 mod state;
 mod streams;
 mod summaries;

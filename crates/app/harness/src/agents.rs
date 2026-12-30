@@ -840,8 +840,10 @@ pub(crate) fn manual(
          there. An agent's untagged message wakes only the agents whose tags gave its author a \
          turn there, and no further, so tag whoever else should answer next, and nobody who \
          should not. A person's direct message always reaches you; between two agents a direct room is \
-         as any other, so tag the agent you write to there. A reaction never reaches you. An answer in \
-         a thread reaches the conversation of yours that spoke there last, while it is open.\n\
+         as any other, so tag the agent you write to there. A reaction never reaches you. A \
+         thread stays with the first conversation of yours that wrote in it, while that one is open: \
+         it hears what is said there, and any other of yours is refused there and says its own at the \
+         top level with the thread's link, which harness opens from the thread by a line of its own.\n\
          - Rules: what somebody wants from now on, of you or of others, is set in the program that can \
          keep it (who may, how much, until when), for nobody is held to what you only remember. What \
          none can keep is written where whoever has to keep to it is told (you: your settings file; \
@@ -1136,23 +1138,6 @@ pub(crate) async fn settle(ctx: &Ctx, hearing: Hearing) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn own_posts(
-    ctx: &ExecCtx,
-    agent: AccountNumber,
-    writer: u64,
-    call: &str,
-    posts: &[String],
-) {
-    for message_id in posts {
-        let Ok(Some(said)) = crate::messages::said_to(ctx, agent, message_id) else {
-            continue;
-        };
-        crate::state::POST_ORIGINS.put(ctx, message_id, &(writer, call.to_owned()));
-        let _ = crate::spoke_last::kept(ctx, agent, writer, &said);
-        let _ = crate::public_activity::posted(ctx, writer, &said);
-    }
-}
-
 // who a change comes from and how its recipient hears it; none where it hears nothing of it, as of a
 // post, which posted.rs hears itself
 fn heeded(ctx: &QueryCtx, change: &Change) -> Result<Option<(Principal, Heard)>, Error> {
@@ -1320,25 +1305,11 @@ fn heard_there(
     said: Option<&Message>,
     heard_first_at: &[String],
 ) -> Result<Option<(ThreadRow, String, bool)>, Error> {
-    if keeps_one(ctx, &agent.path) {
-        return Ok(None);
-    }
-    let mut threads = heard_first_at.to_vec();
-    let mut around = Vec::new();
+    let mut places = heard_first_at.to_vec();
     if let Some(said) = said {
-        let room = crate::rooms::room(said);
-        around = places_of(&room, None)?;
-        if let Some(root) = said.thread() {
-            threads.push(Place::at(&room, Some(root))?.key());
-        }
+        places.extend(places_of(&crate::rooms::room(said), said.thread())?);
     }
-    if let Some(found) = bound_for(ctx, agent, &threads)? {
-        return Ok(Some(found));
-    }
-    if let Some((spoke, at)) = crate::spoke_last::open(ctx, agent.number, &threads)? {
-        return Ok(Some((spoke, at, false)));
-    }
-    bound_for(ctx, agent, &around)
+    bound_for(ctx, agent, &places)
 }
 
 fn take(

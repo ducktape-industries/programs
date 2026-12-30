@@ -31,7 +31,7 @@ fn in_thread_of(world: &World, root: u64, key: &[u8], id: &str, text: &str) {
     said(world, key, at, id, text);
 }
 
-fn in_thread(world: &World, key: &[u8], id: &str, text: &str) {
+pub(super) fn in_thread(world: &World, key: &[u8], id: &str, text: &str) {
     in_thread_of(world, 1, key, id, text);
 }
 
@@ -63,7 +63,7 @@ fn noticed(world: &World, id: &str) {
         .unwrap();
 }
 
-fn asked_in_the_thread(world: &World) -> u64 {
+pub(super) fn asked_in_the_thread(world: &World) -> u64 {
     world.post_owing(ADA, "general", "m1", "the build is red");
     in_thread(world, ADA, "m2", &format!("<@{}> fix it", world.agent));
     let thread = world.threads()[0].id;
@@ -72,7 +72,7 @@ fn asked_in_the_thread(world: &World) -> u64 {
     thread
 }
 
-fn another_agent(world: &World, name: &str) -> AccountNumber {
+pub(super) fn another_agent(world: &World, name: &str) -> AccountNumber {
     let create = identity::Op::CreateAgent { name: name.into() };
     let made = number(identity_op(&world.chain, ADA, create).unwrap());
     scripted(&world.chain, made, CONFIG);
@@ -80,20 +80,20 @@ fn another_agent(world: &World, name: &str) -> AccountNumber {
     made
 }
 
-fn opened(world: &World, agent: AccountNumber, place: Place) -> u64 {
+pub(super) fn opened(world: &World, agent: AccountNumber, place: Place) -> u64 {
     let open = Op::OpenThread { agent, place };
     abi::decode(&world.chain.submit(signed(ADA), PROGRAM, &open).unwrap()).unwrap()
 }
 
-fn answer_in_the_thread() -> Value {
+pub(super) fn answer_in_the_thread() -> Value {
     json!({ "at": room_at("general"), "reply_to": 1, "text": "it builds" })
 }
 
-fn answer_above(text: &str, owed: &[u64]) -> Value {
+pub(super) fn answer_above(text: &str, owed: &[u64]) -> Value {
     json!({ "at": room_at("general"), "text": text, "owed": owed })
 }
 
-fn link_in(refusal: &str) -> &str {
+pub(super) fn link_in(refusal: &str) -> &str {
     let from = refusal.find("duck://").expect("the refusal names a link");
     refusal[from..].split_whitespace().next().unwrap()
 }
@@ -102,7 +102,7 @@ pub(super) fn link_to_the_thread(chain: &MockChain) -> String {
     link_to_thread(chain, 1)
 }
 
-fn link_to_thread(chain: &MockChain, root: u64) -> String {
+pub(super) fn link_to_thread(chain: &MockChain, root: u64) -> String {
     let label = String::from_utf8(chain.env(PROGRAM).chain_id.to_vec()).unwrap();
     let here = ducklink::ChainId::of(&label, &[0x11; 32]).unwrap();
     ducklink::mint(
@@ -113,7 +113,7 @@ fn link_to_thread(chain: &MockChain, root: u64) -> String {
     .unwrap()
 }
 
-fn heard(chain: &MockChain, thread: u64, words: &str) -> bool {
+pub(super) fn heard(chain: &MockChain, thread: u64, words: &str) -> bool {
     (frames(chain, thread).into_iter())
         .chain(held(chain, thread))
         .any(|body| body.text().contains(words))

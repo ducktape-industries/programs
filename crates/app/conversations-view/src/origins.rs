@@ -1,25 +1,29 @@
 //! Which of an agent's conversations wrote each agent post shown: harness's post facts for the
 //! panes' agent posts in one bounded read, and the few words each post wears after its author's
-//! name for the place that conversation is bound to.
+//! name for the place that conversation is bound to, which open that place wherever it is not the one
+//! that shows.
 use chat_contract::Principal;
-use conversations_contract::Resource;
 use conversations_contract::view::called;
+use conversations_contract::{Label, Resource};
 use harness_contract::Place;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use view::accounts::Names;
 use view::design::Ladder;
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, Rems, Stateful};
 
-use crate::Conversation;
 use crate::message::{ChatMessage, Origin};
-use crate::words;
+use crate::ui::message::acts;
+use crate::{Control, Conversation, Pane, words};
 
 const INBOX: Words = crate::sentences::inbox;
+/// The most a title takes of a line that has room for all of it.
+const WIDEST: Rems = design::rem(360.);
 
-/// The title each place's program answered for it, by its resource's key: none where it gives none.
-pub(crate) type PlaceTitles = BTreeMap<String, Option<String>>;
+/// The title and the path each place's program answered for it, by its resource's key: none where it
+/// gives none.
+pub(crate) type PlaceLabels = BTreeMap<String, Option<Label>>;
 
 #[derive(Default)]
 pub(crate) struct Origins {
@@ -106,12 +110,47 @@ impl Conversation {
         }
     }
 
-    pub(crate) fn origin_titles(&self) -> PlaceTitles {
+    pub(crate) fn origin_labels(&self) -> PlaceLabels {
         let facts = self.origins.facts.ready().into_iter();
         facts
             .flat_map(|facts| facts.places.iter())
-            .filter_map(|resource| Some((resource.key(), self.title_of(resource)?.clone())))
+            .filter_map(|resource| Some((resource.key(), self.label_of(resource)?.clone())))
             .collect()
+    }
+
+    /// The place whose messages show.
+    pub(crate) fn shown_at(&self) -> Option<Resource> {
+        let room = self.room.as_ref()?;
+        Some(crate::place::resource(&room.id))
+    }
+}
+
+/// What the origins of the posts shown are read off, but for the facts of each.
+pub(crate) struct Whence<'a> {
+    pub names: &'a Names,
+    pub labels: &'a PlaceLabels,
+    pub shown_at: Option<Resource>,
+    pub chain: &'a str,
+}
+
+impl Whence<'_> {
+    fn label(&self, place: &Place) -> Option<&Label> {
+        self.labels.get(&place.resource().key())?.as_ref()
+    }
+
+    /// The link of a place that is not the one that shows, once its program answered its path.
+    fn opens(&self, place: &Place) -> Option<String> {
+        let resource = place.resource();
+        if self.shown_at.as_ref() == Some(&resource) {
+            return None;
+        }
+        let root = match place {
+            Place::Thread { root, .. } => Some(root.to_string()),
+            Place::Channel { .. } | Place::Resource { .. } | Place::Part { .. } => None,
+        };
+        let path = self.label(place)?.path.iter().map(String::as_str);
+        let tail: Vec<&str> = path.chain(root.as_deref()).collect();
+        ducklink::mint(self.chain, &resource.program, &tail)
     }
 }
 
@@ -119,11 +158,13 @@ impl Conversation {
 pub(crate) fn origin(
     facts: &harness_contract::PostFacts,
     author: &Principal,
-    names: &Names,
-    titles: &PlaceTitles,
+    whence: &Whence,
 ) -> Origin {
+    let Whence { names, labels, .. } = whence;
     let conversation = say!(conversation_conversation, conversation = facts.conversation);
-    let room = |channel: &str| room_label(channel, author, names, titles);
+    let room = |channel: &str| room_label(channel, author, names, labels);
+    let place = facts.bound.as_ref().filter(|_| !facts.current);
+    let opens = place.and_then(|place| whence.opens(place));
     let (label, title) = match &facts.bound {
         _ if facts.current => (Some(INBOX.to_owned()), None),
         None => (Some(conversation.clone()), None),
@@ -133,15 +174,16 @@ pub(crate) fn origin(
             (room(channel).map(thread), None)
         }
         Some(place @ (Place::Resource { .. } | Place::Part { .. })) => {
-            let resource = place.resource();
-            let title = titles.get(&resource.key()).cloned().flatten();
-            (Some(called(&resource)), title)
+            let title = whence.label(place).map(|label| label.title.clone());
+            (Some(called(&place.resource())), title)
         }
     };
-    let about = [title, facts.topic.clone(), Some(conversation)];
+    let about = [title.clone(), facts.topic.clone(), Some(conversation)];
     Origin {
         conversation: facts.conversation,
         label,
+        title: title.filter(|_| opens.is_some()),
+        opens,
         about: about.into_iter().flatten().collect(),
     }
 }
@@ -150,7 +192,7 @@ fn room_label(
     channel: &str,
     author: &Principal,
     names: &Names,
-    titles: &PlaceTitles,
+    labels: &PlaceLabels,
 ) -> Option<String> {
     if let Some((one, other)) = chat_contract::dm_peers(channel) {
         let peer = match *author == Principal::Account(one) {
@@ -160,36 +202,67 @@ fn room_label(
         let peer = names.member(&Principal::Account(peer));
         return Some(say!(dm_peer, peer));
     }
-    let title = titles.get(&chat_contract::room(channel).key())?.clone();
-    Some(title.unwrap_or_else(|| words::UNNAMED_ROOM.to_owned()))
+    let label = labels.get(&chat_contract::room(channel).key())?.as_ref();
+    Some(label.map_or_else(
+        || words::UNNAMED_ROOM.to_owned(),
+        |label| label.title.clone(),
+    ))
 }
 
-pub(crate) fn draw(message: &ChatMessage, theme: &Theme, ladder: &Ladder) -> Option<Stateful<Div>> {
+pub(crate) fn id(message: &ChatMessage) -> String {
+    format!("chat-message-{}-conversation", message.id)
+}
+
+/// The press that opens where a post was written from.
+pub(crate) fn control(message: &ChatMessage) -> Option<Control> {
+    let origin = message.origin.as_ref()?;
+    origin.label.as_ref()?;
+    origin.opens.clone().map(Control::ProgramOpen)
+}
+
+pub(crate) fn draw(
+    message: &ChatMessage,
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<Stateful<Div>> {
     let origin = message.origin.as_ref()?;
     let label = origin.label.clone()?;
+    let said = match &origin.title {
+        Some(title) => format!("· {label} {title}"),
+        None => format!("· {label}"),
+    };
     let about: Vec<SharedString> = origin.about.iter().cloned().map(Into::into).collect();
     let tip = *theme;
-    Some(
-        div()
-            .id(format!("chat-message-{}-conversation", message.id))
-            .min_w(px(0.))
-            .truncate()
-            .text_type(ladder.caption)
-            .map(|said| design::on_baseline(said, ladder.caption.size, ladder.body.size))
-            .text_color(theme.muted)
-            .whitespace_nowrap()
-            .role(view::Role::Label)
-            .aria_label(label.clone())
-            .aria_description(origin.about.join(" · "))
-            .child(format!("· {label}"))
-            .tooltip(move |_, cx| {
-                cx.new(|_| About {
-                    lines: about.clone(),
-                    theme: tip,
-                })
-                .into()
-            }),
-    )
+    let words = div()
+        .id(id(message))
+        .min_w(px(0.))
+        .max_w(WIDEST)
+        .truncate()
+        .text_type(ladder.caption)
+        .map(|said| design::on_baseline(said, ladder.caption.size, ladder.body.size))
+        .text_color(theme.muted)
+        .whitespace_nowrap()
+        .aria_label(label)
+        .aria_description(origin.about.join(" · "))
+        .child(said)
+        .tooltip(move |_, cx| {
+            cx.new(|_| About {
+                lines: about.clone(),
+                theme: tip,
+            })
+            .into()
+        });
+    Some(match (control(message), &origin.opens) {
+        (Some(control), Some(link)) => words
+            .role(view::Role::Link)
+            .resource(link.clone())
+            .hover(|style| style.text_decoration_1())
+            .on_click(acts(pane, message.seq, control, cx))
+            .consumes_click(),
+        _ => words.role(view::Role::Label),
+    })
 }
 
 struct About {
@@ -233,9 +306,29 @@ mod tests {
     }
 
     fn said(facts: &harness::PostFacts, title: Option<Option<&str>>) -> Origin {
-        let titles = title.and_then(|title| Some((titled(facts)?.key(), title.map(Into::into))));
-        let titles = titles.into_iter().collect();
-        origin(facts, &Principal::Account(AT), &Names::empty(), &titles)
+        said_at(None, facts, title)
+    }
+
+    fn said_at(
+        shown_at: Option<Resource>,
+        facts: &harness::PostFacts,
+        title: Option<Option<&str>>,
+    ) -> Origin {
+        let place = titled(facts);
+        let read = title.zip(place).map(|(title, place)| {
+            let label = title.map(|title| Label {
+                title: title.into(),
+                path: vec![place.id.clone()],
+            });
+            (place.key(), label)
+        });
+        let whence = Whence {
+            names: &Names::empty(),
+            labels: &read.into_iter().collect(),
+            shown_at,
+            chain: "duckpond#725bcad1",
+        };
+        origin(facts, &Principal::Account(AT), &whence)
     }
 
     fn label(bound: &str, title: Option<Option<&str>>) -> Option<String> {
@@ -281,5 +374,36 @@ mod tests {
         let room = facts("chat/channel-18df", false, None);
         let quiet = said(&room, Some(Some("payments")));
         assert_eq!(quiet.about, ["conversation 42"], "the label says the room");
+    }
+
+    #[test]
+    fn a_post_from_another_place_says_its_title_and_opens_it_and_one_from_here_does_neither() {
+        let told = |origin: Origin| (origin.label, origin.title, origin.opens);
+        let words = |words: &str| Some(words.to_owned());
+        let task = facts("ducktape-industries/task task 1952", false, None);
+        let title = Some(Some("The build passes again"));
+        assert_eq!(
+            told(said(&task, title)),
+            (
+                words("task 1952"),
+                words("The build passes again"),
+                words("duck://duckpond-725bcad1/@ducktape-industries/task/1952"),
+            )
+        );
+        for unread in [None, Some(None)] {
+            assert_eq!(told(said(&task, unread)), (words("task 1952"), None, None));
+        }
+        let here = said_at(titled(&task), &task, title);
+        assert_eq!(here.about[0], "The build passes again");
+        assert_eq!(told(here), (words("task 1952"), None, None));
+        let thread = facts("chat/channel-18df/12", false, None);
+        assert_eq!(
+            told(said(&thread, Some(Some("payments")))),
+            (
+                words("payments thread"),
+                None,
+                words("duck://duckpond-725bcad1/@ducktape-industries/chat/channel-18df/12"),
+            )
+        );
     }
 }

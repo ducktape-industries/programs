@@ -44,16 +44,28 @@ pub(crate) fn said_first(ctx: &QueryCtx, writes: &[Write]) -> Result<Option<Sayi
 pub(crate) fn posts_in(ctx: &QueryCtx, writes: &[Write]) -> Result<Vec<String>, Error> {
     let mut posts = Vec::new();
     for write in writes {
-        if !ctx.same_program(&write.target, PROGRAM)? {
-            continue;
-        }
-        if let Ok(Op::Post { message_id, .. } | Op::PostText { message_id, .. }) =
-            abi::decode::<Op>(&write.payload)
-        {
-            posts.push(message_id);
-        }
+        posts.extend(posted_by(ctx, &write.target, &write.payload)?);
     }
     Ok(posts)
+}
+
+/// The id of the message an op posts.
+pub(crate) fn posted_by(
+    ctx: &QueryCtx,
+    target: &str,
+    payload: &[u8],
+) -> Result<Option<String>, Error> {
+    if !ctx.same_program(target, PROGRAM)? {
+        return Ok(None);
+    }
+    Ok(match abi::decode::<Op>(payload) {
+        Ok(
+            Op::Post { message_id, .. }
+            | Op::PostText { message_id, .. }
+            | Op::Notify { message_id, .. },
+        ) => Some(message_id),
+        Ok(_) | Err(_) => None,
+    })
 }
 
 /// The place an op writes in: its room, the thread, and whether it says something there.

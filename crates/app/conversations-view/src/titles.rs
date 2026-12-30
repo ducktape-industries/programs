@@ -4,14 +4,14 @@
 //! names (`LinkedAt`); each stands while it shows here.
 use std::collections::BTreeMap;
 
-use conversations_contract::{Address, Resource};
+use conversations_contract::{Address, Label, Resource};
 use view::prelude::*;
 
 use crate::{Conversation, links, links_shown::LinksShown, words};
 
 #[derive(Default)]
 pub(crate) struct Titles {
-    by_resource: BTreeMap<String, Reread<Option<String>>>,
+    by_resource: BTreeMap<String, Reread<Option<Label>>>,
     by_place: BTreeMap<String, Reread<Option<PlaceName>>>,
     /// The place and number of the message each link names, where the link's program says it names one.
     by_link: BTreeMap<String, Reread<Option<(String, u64)>>>,
@@ -51,10 +51,11 @@ impl Conversation {
     }
 
     pub(crate) fn named(&self, place: &str) -> Option<&str> {
-        self.title_of(&crate::place::resource(place))?.as_deref()
+        let label = self.label_of(&crate::place::resource(place))?.as_ref()?;
+        Some(&label.title)
     }
 
-    pub(crate) fn title_of(&self, resource: &Resource) -> Option<&Option<String>> {
+    pub(crate) fn label_of(&self, resource: &Resource) -> Option<&Option<Label>> {
         self.titles.by_resource.get(&resource.key())?.ready()
     }
 
@@ -68,7 +69,7 @@ impl Conversation {
             self,
             move |chat| chat.titles.by_resource.entry(key.clone()).or_default(),
             conversations_contract::ask::Label { resource },
-            |label| label.map(|label| label.title),
+            |label| label,
             move |chat, cx| {
                 let title = chat.titles.by_resource.get(&landed);
                 if let Some(refusal) = title.and_then(|title| title.refused()) {

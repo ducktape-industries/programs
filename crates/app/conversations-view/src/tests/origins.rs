@@ -1,7 +1,9 @@
 //! The words after an agent's name say the place it wrote from as a person knows it, and never the
-//! address its conversation is kept under, on a wide window and on a phone.
+//! address its conversation is kept under, on a wide window and on a phone; and a press on them opens
+//! that place.
 use super::*;
 use harness::{PostDetails, PostFacts};
+use view::methods::LinkPlace;
 use view::testing::drawn_px;
 use view::wire::gpui::{Display, FlexWrap};
 
@@ -9,6 +11,7 @@ const ROOM: &str = "chat/channel-18df5a416a71b5fa-1792250406982472";
 const ROOMS_THREAD: &str = "chat/channel-18df5a416a71b5fa-1792250406982472/12";
 const TASK: &str = "ducktape-industries/task task 1952";
 const BLOCK: &str = "ducktape-industries/pages page 1796724416\0block:5";
+const TITLE: &str = "The build passes again";
 
 fn written_from(place: &str) -> PostDetails {
     PostDetails {
@@ -40,8 +43,12 @@ fn opened_under(place: &'static str, room: Option<&'static str>, phone: bool) ->
             });
         cx.host()
             .handle::<Ask<::conversations::Conversations>>(move |query| match query {
-                conversations::Query::Label { resource } if resource.kind == ::chat::ROOM => {
-                    let named = room.map(|title| conversations::Label {
+                conversations::Query::Label { resource } => {
+                    let title = match resource.kind == ::chat::ROOM {
+                        true => room,
+                        false => Some(TITLE),
+                    };
+                    let named = title.map(|title| conversations::Label {
                         title: title.into(),
                         path: vec![resource.id],
                     });
@@ -91,8 +98,8 @@ fn on_a_phone_an_agents_line_is_one_and_its_badge_then_its_place_give_way_to_its
 fn an_agents_name_is_followed_by_its_place_as_a_person_knows_it() {
     let payments = Some("payments");
     for (place, room, words) in [
-        (TASK, None, "· task 1952"),
-        (BLOCK, None, "· page"),
+        (TASK, None, "· task 1952 The build passes again"),
+        (BLOCK, None, "· page The build passes again"),
         (ROOM, payments, "· payments"),
         (ROOMS_THREAD, payments, "· payments thread"),
         (ROOM, None, "· a room"),
@@ -106,4 +113,40 @@ fn an_agents_name_is_followed_by_its_place_as_a_person_knows_it() {
             }
         }
     }
+}
+
+#[test]
+fn a_press_on_an_agents_place_opens_it_by_hand_and_by_the_keys() {
+    let link = |program, path: &[&str]| {
+        ducklink::mint(&session().chain_id, program, path).expect("a link")
+    };
+    let task = link("ducktape-industries/task", &["1952"]);
+    let thread = link(
+        ::chat::PROGRAM,
+        &["channel-18df5a416a71b5fa-1792250406982472", "12"],
+    );
+    for (place, opens) in [(TASK, &task), (ROOMS_THREAD, &thread)] {
+        for phone in [false, true] {
+            let mut cx = opened_under(place, Some("payments"), phone);
+            cx.simulate_click("chat-message-m2-conversation");
+            cx.run_until_parked();
+            let opened = cx.host().visited(LinkPlace::Here);
+            assert_eq!(
+                opened,
+                std::slice::from_ref(opens),
+                "{place} phone: {phone}"
+            );
+        }
+    }
+    let mut cx = opened_under(TASK, None, false);
+    let key = |cx: &mut TestAppContext, key: &str| {
+        cx.simulate_key_down("chat-message-list", key);
+        cx.run_until_parked();
+    };
+    cx.simulate_focus("chat-message-list");
+    key(&mut cx, "up");
+    key(&mut cx, "right");
+    key(&mut cx, "right");
+    key(&mut cx, "enter");
+    assert_eq!(cx.host().visited(LinkPlace::Here), [task]);
 }

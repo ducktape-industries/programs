@@ -556,15 +556,27 @@ fn byline(
             .whitespace_nowrap()
             .child(design::clock(time))
     });
-    let origin = crate::origins::draw(message, theme, ladder);
+    let is_titled = (message.origin.as_ref()).is_some_and(|origin| origin.title.is_some());
+    let has_room = badge.is_none() && !is_titled;
+    let origin = crate::origins::draw(message, pane, cx, theme, ladder).map(|origin| {
+        let origin = origin.flex_shrink(ORIGIN_YIELDS);
+        match crate::origins::control(message) {
+            Some(_) => design::focus_shown(
+                design::pressed(design::dense(origin).focusable(), ladder),
+                theme,
+                |style| style,
+            ),
+            None => origin,
+        }
+    });
     div()
         .id(format!("chat-message-{}-header", message.id))
         .flex()
-        .when(badge.is_none() | ladder.narrow, Styled::flex_wrap)
+        .when(has_room | ladder.narrow, Styled::flex_wrap)
         .items_center()
         .gap(design::space::SM)
         .child(who)
-        .children(origin.map(|origin| origin.flex_shrink(ORIGIN_YIELDS)))
+        .children(origin)
         .children(badge)
         .children(time)
         .children(beside)
