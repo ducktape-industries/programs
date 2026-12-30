@@ -1,5 +1,5 @@
 //! The program: init keeps the service, owner and setup a network names, if it names any; every op and query goes to `rules.rs`.
-use ::program::requires::{Halo, OnAComputer, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires, WorksFor};
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, decoded};
 use abi::role::halo::Capability;
@@ -46,7 +46,7 @@ impl Program for Speech {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Voice",
         says: "Starts voice talks between a person and an agent.",
-        has_switch: false,
+        works_for: WorksFor::Unasked,
     });
 
     fn tools() -> Tools {

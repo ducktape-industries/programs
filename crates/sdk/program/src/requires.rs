@@ -20,9 +20,11 @@ const EVERY_LINK: &str = "every link";
 const ASKS: &str = "asks";
 const ON_A_COMPUTER: &str = "on a computer";
 const AT_WORK_ON_A_COMPUTER: &str = "at work on a computer";
+/// Beside [`AT_WORK_ON_A_COMPUTER`], for [`WorksFor::Network`].
+const SENT_ITS_WORK: &str = "sent its work by the network";
 const SPLIT_OFF: &str = "split off";
 const LANDS_AFTER: &str = "lands after";
-/// Whom a program with a switch works for, as [`ON_A_COMPUTER`] ends. Compute's code said 0 there, for
+/// [`WorksFor::Named`], as [`ON_A_COMPUTER`] ends. Compute's code said 0 there, for
 /// everyone, until December 2026, and still does on a network that has not taken a newer one.
 const FOR_THE_CHOSEN: u8 = 1;
 
@@ -56,10 +58,20 @@ pub struct OnAComputer {
     /// What its owner switches on, or the app's own name where there is no switch.
     pub title: &'static str,
     pub says: &'static str,
-    /// Whether a computer's page has a switch for it, which its owner turns on for their agents or the
-    /// accounts they choose. What works for the whole network alone has none: the network runs it on the
-    /// computers it may.
-    pub has_switch: bool,
+    pub works_for: WorksFor,
+}
+
+/// Who has a program work on a computer once its owner put it there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorksFor {
+    /// The accounts the owner lets in, each by a call of its own, as its slot's terms say. The computer's page
+    /// has a switch for it, with those accounts beside it.
+    Named,
+    /// The network alone, whose work names no account: the slot is open to everyone and the network sends it
+    /// that work (halo's `SendWork`).
+    Network,
+    /// Nobody by a call: it does its part wherever it stands and reads no terms.
+    Unasked,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -104,7 +116,7 @@ pub struct Before {
 pub struct StatedOnAComputer {
     pub title: String,
     pub says: String,
-    pub has_switch: bool,
+    pub works_for: WorksFor,
 }
 
 /// A protocol role the program takes from every linked network, and the op prefix it is told a link by.
@@ -161,7 +173,7 @@ pub fn of<P: Program>() -> Stated {
         on_a_computer: P::ON_A_COMPUTER.map(|does| StatedOnAComputer {
             title: does.title.to_owned(),
             says: does.says.to_owned(),
-            has_switch: does.has_switch,
+            works_for: does.works_for,
         }),
         split_off: owned(P::SPLIT_OFF),
         lands_after: owned(P::LANDS_AFTER),
@@ -207,15 +219,13 @@ pub fn write(stated: &Stated) -> Vec<u8> {
     let place = id.chain(programs).chain(roles).chain(halo);
     let asks = (stated.asks.iter()).map(|asks| (ASKS, abi::encode(asks)));
     let on_a_computer = stated.on_a_computer.iter();
-    let on_a_computer = on_a_computer.map(|does| match does.has_switch {
-        true => {
+    let on_a_computer = on_a_computer.flat_map(|does| match does.works_for {
+        WorksFor::Named => {
             let words = (&does.title, &does.says, FOR_THE_CHOSEN);
-            (ON_A_COMPUTER, abi::encode(&words))
+            vec![(ON_A_COMPUTER, abi::encode(&words))]
         }
-        false => {
-            let words = (&does.title, &does.says);
-            (AT_WORK_ON_A_COMPUTER, abi::encode(&words))
-        }
+        WorksFor::Unasked => vec![at_work(does)],
+        WorksFor::Network => vec![at_work(does), (SENT_ITS_WORK, Vec::new())],
     });
     let statements = place.chain(fills).chain(every_link).chain(asks);
     let split_off = (stated.split_off.iter()).map(|id| (SPLIT_OFF, abi::encode(id)));
@@ -225,11 +235,23 @@ pub fn write(stated: &Stated) -> Vec<u8> {
     abi::encode(&statements.collect::<Vec<(&str, Vec<u8>)>>())
 }
 
+fn at_work(does: &StatedOnAComputer) -> (&'static str, Vec<u8>) {
+    (
+        AT_WORK_ON_A_COMPUTER,
+        abi::encode(&(&does.title, &does.says)),
+    )
+}
+
 pub fn read(section: &[u8]) -> Result<Stated, Error> {
     let unread = |what: &str| invalid(format!("the {SECTION} section's {what} does not read"));
     let statements: Vec<(String, Vec<u8>)> =
         abi::decode(section).map_err(|_| unread("list of statements"))?;
     let mut stated = Stated::default();
+    let is_sent_its_work = statements.iter().any(|(kind, _)| kind == SENT_ITS_WORK);
+    let unnamed = match is_sent_its_work {
+        true => WorksFor::Network,
+        false => WorksFor::Unasked,
+    };
     for (kind, bytes) in statements {
         match kind.as_str() {
             ID => stated.id = Some(abi::decode(&bytes).map_err(|_| unread("id"))?),
@@ -249,7 +271,10 @@ pub fn read(section: &[u8]) -> Result<Stated, Error> {
                 stated.on_a_computer = Some(StatedOnAComputer {
                     title,
                     says,
-                    has_switch: whom == FOR_THE_CHOSEN,
+                    works_for: match whom {
+                        FOR_THE_CHOSEN => WorksFor::Named,
+                        _ => unnamed,
+                    },
                 });
             }
             AT_WORK_ON_A_COMPUTER => {
@@ -259,7 +284,7 @@ pub fn read(section: &[u8]) -> Result<Stated, Error> {
                 stated.on_a_computer = Some(StatedOnAComputer {
                     title,
                     says,
-                    has_switch: false,
+                    works_for: unnamed,
                 });
             }
             SPLIT_OFF => {
@@ -302,20 +327,17 @@ mod tests {
             on_a_computer: Some(StatedOnAComputer {
                 title: "Bells".into(),
                 says: "It rings here.".into(),
-                has_switch: true,
+                works_for: WorksFor::Named,
             }),
             split_off: vec!["o/poll-by-mail".into()],
             lands_after: vec!["o/files".into()],
         }
     }
 
-    fn without_a_switch() -> Stated {
+    fn that_works_for(works_for: WorksFor) -> Stated {
         let on_a_computer = stated().on_a_computer;
         Stated {
-            on_a_computer: on_a_computer.map(|does| StatedOnAComputer {
-                has_switch: false,
-                ..does
-            }),
+            on_a_computer: on_a_computer.map(|does| StatedOnAComputer { works_for, ..does }),
             ..stated()
         }
     }
@@ -331,8 +353,10 @@ mod tests {
     fn a_section_reads_back_as_it_was_stated() {
         assert_eq!(read(&write(&stated())).unwrap(), stated());
         assert_eq!(read(&write(&Stated::default())).unwrap(), Stated::default());
-        let by_itself = without_a_switch();
-        assert_eq!(read(&write(&by_itself)).unwrap(), by_itself);
+        for unnamed in [WorksFor::Network, WorksFor::Unasked] {
+            let unnamed = that_works_for(unnamed);
+            assert_eq!(read(&write(&unnamed)).unwrap(), unnamed);
+        }
     }
 
     #[test]
@@ -353,19 +377,22 @@ mod tests {
             statements.into_iter().map(|(kind, _)| kind).collect()
         };
         assert!(kinds(&stated()).contains(&ON_A_COMPUTER.to_owned()));
-        assert!(!kinds(&without_a_switch()).contains(&ON_A_COMPUTER.to_owned()));
+        for unnamed in [WorksFor::Network, WorksFor::Unasked] {
+            assert!(!kinds(&that_works_for(unnamed)).contains(&ON_A_COMPUTER.to_owned()));
+        }
     }
 
     #[test]
     fn code_that_still_says_it_works_for_everyone_has_no_switch() {
         let words = ("Bells", "It rings here.", 0u8);
         let mut statements: Vec<(String, Vec<u8>)> =
-            abi::decode(&write(&without_a_switch())).unwrap();
+            abi::decode(&write(&that_works_for(WorksFor::Unasked))).unwrap();
         let does = statements
             .iter()
             .position(|(kind, _)| kind == AT_WORK_ON_A_COMPUTER);
         statements[does.unwrap()] = (ON_A_COMPUTER.into(), abi::encode(&words));
-        assert_eq!(read(&abi::encode(&statements)).unwrap(), without_a_switch());
+        let read = read(&abi::encode(&statements)).unwrap();
+        assert_eq!(read, that_works_for(WorksFor::Unasked));
     }
 
     #[test]

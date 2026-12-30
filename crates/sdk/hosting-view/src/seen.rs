@@ -1,10 +1,11 @@
 //! A computer as anybody may read it: the keys halo lists it by, whose it is, and what stands there for
 //! the network, in the words the programs state themselves (README).
 use futures::future::try_join_all;
-use halo_contract::{Capability, Does, Node, Stands, ask};
+use halo_contract::{Capability, Does, Node, ask};
+use program::requires::WorksFor;
 use view::prelude::*;
 
-use crate::computer::{Able, able, does_on, lent_to};
+use crate::computer::{Able, Answers, able, does_on};
 use crate::statement;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -14,17 +15,14 @@ pub struct Seen {
     pub runs: Vec<Runs>,
 }
 
-/// A program that stands on a computer, and whom it answers there.
+/// A program that stands on a computer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Runs {
     pub program: String,
     pub title: String,
     pub says: Option<String>,
-    /// The accounts it answers by name, those its owner lends the computer to among them where it is
-    /// for its owner, or none where anyone may call.
-    pub callers: Option<Vec<u64>>,
-    /// The computer's owner may call too, with every agent of theirs.
-    pub for_its_owner: bool,
+    /// None for one that nobody calls there, or whose code does not say.
+    pub answers: Option<Answers>,
     /// Why it does not run though it stands there.
     pub fails: Option<String>,
 }
@@ -68,35 +66,21 @@ async fn runs_on(host: &Host, node: &Node) -> Result<Vec<Runs>, Error> {
     });
     let (does, can) = futures::try_join!(does_on(host, &node.key), can)?;
     let can = can.unwrap_or_default();
-    let standing = does.into_iter();
-    let standing = standing.filter_map(|does| Some((does.stands.clone()?, does)));
-    let standing: Vec<(Stands, Does)> = standing.collect();
-    let is_lent = standing.iter().any(|(stands, _)| stands.for_its_owner);
-    let lent = match node.owner.filter(|_| is_lent) {
-        Some(owner) => lent_to(host, owner).await?,
-        None => Vec::new(),
-    };
-    let runs = standing.into_iter().map(|(stands, does)| Runs {
-        fails: fails(&does, &can, stands.unrunnable),
-        title: does.program.clone(),
-        program: does.program,
-        says: None,
-        callers: stands.callers.map(|named| match stands.for_its_owner {
-            true => with(named, &lent),
-            false => named,
-        }),
-        for_its_owner: stands.for_its_owner,
+    let runs = does.into_iter().filter_map(|does| {
+        let stands = does.stands.clone()?;
+        Some(Runs {
+            answers: Some(Answers::of(
+                stands.callers.as_deref(),
+                node.owner,
+                stands.for_its_owner,
+            )),
+            fails: fails(&does, &can, stands.unrunnable),
+            title: does.program.clone(),
+            program: does.program,
+            says: None,
+        })
     });
     Ok(runs.collect())
-}
-
-fn with(mut named: Vec<u64>, lent: &[u64]) -> Vec<u64> {
-    for account in lent {
-        if !named.contains(account) {
-            named.push(*account);
-        }
-    }
-    named
 }
 
 async fn named(host: &Host, code: String, runs: Runs) -> Result<Runs, Error> {
@@ -105,9 +89,15 @@ async fn named(host: &Host, code: String, runs: Runs) -> Result<Runs, Error> {
         Some(words) => Runs {
             title: words.title,
             says: Some(words.says),
+            answers: runs
+                .answers
+                .filter(|_| words.works_for != WorksFor::Unasked),
             ..runs
         },
-        None => runs,
+        None => Runs {
+            answers: None,
+            ..runs
+        },
     })
 }
 

@@ -1,10 +1,9 @@
 //! Whose calls an account takes: those its computer's slot takes, as halo's terms say, whether the
 //! call comes now, waits for an account or is handed on by another. One computer here was placed by its
-//! owner, whose slot takes only a call that names it, and the other by the vote, whose slot has no label.
+//! owner for themselves, whose slot takes only a call that names it, and the network sends the other its work.
 //! The list of models alone is read for whoever no computer takes. What an agent is told before it asks
 //! is what becomes of its call, which every call asked here is held to.
 use super::by_trait::{answering, answering_to};
-use super::owners_alone::this_code_lands;
 use super::*;
 
 struct World {
@@ -17,7 +16,7 @@ pub(super) fn agent(chain: &MockChain, name: &str) -> AccountNumber {
     agent_of(chain, OWNER_KEY, name)
 }
 
-fn agent_of(chain: &MockChain, key: &[u8], name: &str) -> AccountNumber {
+pub(super) fn agent_of(chain: &MockChain, key: &[u8], name: &str) -> AccountNumber {
     let manager = Origin::Signed(key.to_vec());
     let create = identity::Op::CreateAgent { name: name.into() };
     let made = chain.submit(manager.clone(), identity::PROGRAM, &create);
@@ -44,15 +43,19 @@ fn where_agents_are_made() -> MockChain {
     chain
 }
 
-fn placed_for(chain: &MockChain, key: &[u8], node: [u8; 32], callers: Option<&[AccountNumber]>) {
-    let place = halo::Op::PlaceFor {
-        node: node.to_vec(),
-        program: PROGRAM.into(),
-        callers: callers.map(<[_]>::to_vec),
+pub(super) fn this_code_lands(chain: &MockChain) {
+    let is_done = || {
+        let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+        moves::are_done(&ctx, crate::upgrade::MOVES).unwrap()
     };
-    chain
-        .submit(Origin::Signed(key.to_vec()), halo::PROGRAM, &place)
-        .unwrap();
+    while !is_done() {
+        let anybody = Origin::Signed(OTHER_KEY.to_vec());
+        chain.submit(anybody, PROGRAM, &Op::CarryOn).unwrap();
+    }
+}
+
+fn placed_for(chain: &MockChain, node: [u8; 32], callers: &[AccountNumber]) {
+    placed_anew(chain, node, &[Grant::Http, Grant::Secrets], callers);
 }
 
 fn one_computer_answers_one_agent() -> World {
@@ -60,8 +63,7 @@ fn one_computer_answers_one_agent() -> World {
     this_code_lands(&chain);
     let named = agent(&chain, "named");
     let other = agent(&chain, "other");
-    unplaced(&chain, NODE);
-    placed_for(&chain, OWNER_KEY, NODE, Some(&[named]));
+    placed_for(&chain, NODE, &[named]);
     say(&chain, OWNER_KEY, NODE, "closed");
     World {
         chain,
@@ -137,14 +139,17 @@ fn an_account_takes_the_calls_its_computer_takes_and_another_takes_the_rest() {
 }
 
 #[test]
-fn a_call_no_computer_takes_is_refused_at_once_with_why() {
+fn a_call_no_computer_takes_is_refused_with_whom_to_ask_where_nobody_can_be_asked() {
     let world = one_computer_answers_one_agent();
     world.asks(world.other);
-    let why = format!(
-        "unauthorized: no computer that holds an account of anthropic takes the calls of other (account {}): its owner says in Nodes, under Models, whom it answers",
-        world.other
-    );
-    assert_eq!(world.refused(), [why]);
+    let lets_in = halo::Callers::Named(vec![world.other]);
+    let does = [Grant::Http, Grant::Secrets];
+    let place = halo::placing(&abi::hex(&NODE), PROGRAM, &does, &lets_in);
+    let [why] = world.refused().try_into().unwrap();
+    assert!(why.starts_with("unauthorized: "), "{why}");
+    for told in [&format!("other (account {})", world.other), &place] {
+        assert!(why.contains(told), "{why}");
+    }
     assert!(queued(&world.chain).is_empty());
     world.asks(world.named);
     assert_eq!(pending(&world.chain, NODE).len(), 1);
@@ -201,7 +206,7 @@ fn whether_an_agent_is_answered_is_asked_again_as_whom_a_computer_takes_changes_
     world.asks(world.named);
     world.asks(world.other);
     assert_eq!(chain.moved(&standing), nothing);
-    placed_for(chain, OWNER_KEY, NODE, Some(&[world.named, world.other]));
+    placed_for(chain, NODE, &[world.named, world.other]);
     assert_ne!(chain.moved(&standing), nothing);
     assert_eq!(answering_to(chain, world.other), Answering::Now(1));
 }
@@ -216,14 +221,28 @@ fn answered_at_rival(world: &World, askers: &[AccountNumber]) -> Vec<bool> {
     askers.iter().map(ask_one).collect()
 }
 
+fn the_networks_work_for_rival() -> halo::Op {
+    halo::Op::SendWork {
+        node: RIVAL.to_vec(),
+        program: PROGRAM.to_owned(),
+        sends: true,
+    }
+}
+
+fn sends_its_work_to_rival(chain: &MockChain) {
+    let by_the_vote = Origin::Program("valset".into());
+    chain
+        .submit(by_the_vote, halo::PROGRAM, &the_networks_work_for_rival())
+        .unwrap();
+}
+
 #[test]
 fn a_computer_answers_an_agent_of_somebody_else_only_once_the_network_chose_it() {
     let chain = where_agents_are_made();
     this_code_lands(&chain);
     let named = agent(&chain, "named");
     let theirs = agent_of(&chain, OTHER_KEY, "theirs");
-    unplaced(&chain, RIVAL);
-    placed_for(&chain, OTHER_KEY, RIVAL, Some(&[named, theirs]));
+    placed_for(&chain, RIVAL, &[named, theirs]);
     say(&chain, OTHER_KEY, RIVAL, "rival");
     let world = World {
         chain,
@@ -235,168 +254,185 @@ fn a_computer_answers_an_agent_of_somebody_else_only_once_the_network_chose_it()
 
     let env = world.chain.env(PROGRAM);
     let ctx = world.chain.host(PROGRAM).query(env);
-    let slot = halo_queue::placed_on(&ctx, &RIVAL).unwrap().unwrap().id;
-    let the_network_chooses_it = halo::Op::ChangeTerms {
-        id: slot,
-        add_labels: Vec::new(),
-        remove_labels: Vec::new(),
-        reserved: Some(false),
-        add_callers: Vec::new(),
-        remove_callers: Vec::new(),
-    };
+    let the_network_chooses_it = the_networks_work_for_rival();
     let ask =
         (ctx.env()).ask_to_vote_instead(abi::role::HALO, &abi::encode(&the_network_chooses_it));
     let why = format!(
-        "unauthorized: no computer that holds an account of anthropic takes the calls of named (account {named}): computer {} lets them in, but whoever answers an agent steers it, so model takes the answers of an agent only from a computer of whoever manages it or from one the network sends its work to. The validators' vote makes slot {slot} one of those, with halo's ChangeTerms and reserved false. {ask}",
+        "unauthorized: no computer that holds an account of anthropic takes the calls of named (account {named}): computer {} lets them in, but whoever answers an agent steers it, so model takes the answers of an agent only from a computer of whoever manages it or from one the network sends its work to. The validators' vote makes it one of those, with halo's SendWork. {ask}",
         abi::hex(&RIVAL)
     );
     assert_eq!(world.refused(), [why]);
 
-    let by_the_vote = Origin::Program("valset".into());
-    world
-        .chain
-        .submit(by_the_vote, halo::PROGRAM, &the_network_chooses_it)
-        .unwrap();
+    sends_its_work_to_rival(&world.chain);
     assert_eq!(answered_at_rival(&world, &[named, theirs]), [true, true]);
 }
 
-#[test]
-fn whoever_a_computer_is_lent_to_is_not_answered_there_either() {
+/// RIVAL answered anyone before this code came, though its owner names one agent there.
+fn rival_answered_anyone() -> World {
     let chain = where_agents_are_made();
-    this_code_lands(&chain);
-    let lent = agent(&chain, "lent");
-    let theirs = agent_of(&chain, OTHER_KEY, "theirs");
-    works_for_owners(&chain);
-    unplaced(&chain, RIVAL);
-    placed_for(&chain, OTHER_KEY, RIVAL, None);
-    lends(&chain, OTHER_KEY, lent);
-    say(&chain, OTHER_KEY, RIVAL, "rival");
-    let world = World {
-        chain,
-        named: lent,
-        other: theirs,
-    };
-    assert_eq!(answered_at_rival(&world, &[lent, theirs]), [false, true]);
-}
-
-#[test]
-fn whom_a_computer_answered_before_goes_on_there_until_model_is_off_it() {
-    let chain = where_agents_are_made();
-    let person = user(&chain, b"third-key", "Third");
-    let named = agent_of(&chain, b"third-key", "named");
-    let lent = agent(&chain, "lent");
-    works_for_owners(&chain);
-    unplaced(&chain, RIVAL);
-    placed_for(&chain, OTHER_KEY, RIVAL, Some(&[person, named]));
-    lends(&chain, OTHER_KEY, lent);
+    let named = agent(&chain, "named");
+    let other = agent(&chain, "other");
+    placed_for(&chain, RIVAL, &[named]);
     say(&chain, OTHER_KEY, RIVAL, "rival");
     let world = World {
         chain,
         named,
-        other: lent,
+        other,
     };
-    let chain = &world.chain;
-    let before = answered_at_rival(&world, &[named, lent]);
-    assert_eq!(before, [true, false], "RIVAL names those it answers alone");
-    this_code_lands(chain);
-    assert_eq!(answered_at_rival(&world, &[named, lent]), before);
-
-    let later = agent_of(chain, b"third-key", "later");
-    placed_for(chain, OTHER_KEY, RIVAL, Some(&[named, later, lent]));
-    assert_eq!(
-        answered_at_rival(&world, &[named, later, lent]),
-        [true, true, false],
-        "later is of somebody whom RIVAL answered, and lent of somebody it never did"
-    );
-
-    unplaced(chain, RIVAL);
-    let theirs = agent_of(chain, OTHER_KEY, "theirs");
-    placed_for(chain, OTHER_KEY, RIVAL, Some(&[named, later, theirs]));
-    assert_eq!(
-        answered_at_rival(&world, &[named, later, theirs]),
-        [false, false, true]
-    );
+    let both = [named, other];
+    assert_eq!(answered_at_rival(&world, &both), [true, true]);
+    this_code_lands(&world.chain);
+    assert_eq!(answered_at_rival(&world, &both), [true, true]);
+    world
 }
 
 #[test]
-fn a_computer_that_was_lent_or_open_to_all_goes_on_so_until_model_is_off_it() {
-    let goes_on = |open: bool| {
-        let chain = where_agents_are_made();
-        let lent = agent(&chain, "lent");
-        works_for_owners(&chain);
-        unplaced(&chain, RIVAL);
-        placed_for(&chain, OTHER_KEY, RIVAL, None);
-        match open {
-            true => open_to_all_by_name(&chain, RIVAL),
-            false => lends(&chain, OTHER_KEY, lent),
-        }
-        say(&chain, OTHER_KEY, RIVAL, "rival");
-        this_code_lands(&chain);
-        let world = World {
-            chain,
-            named: lent,
-            other: lent,
+fn a_computer_that_answered_anyone_goes_on_past_its_list_until_model_is_off_it() {
+    let world = rival_answered_anyone();
+    let chain = &world.chain;
+    let both = [world.named, world.other];
+    lost(chain, RIVAL).expect_err("whom it answers has not changed");
+    sends_its_work_to_rival(chain);
+    assert_eq!(answered_at_rival(&world, &both), [true, true]);
+
+    let theirs = agent_of(chain, OTHER_KEY, "theirs");
+    placed_for(chain, RIVAL, &[world.named, theirs]);
+    let since = answered_at_rival(&world, &[world.named, theirs]);
+    assert_eq!(since, [false, true]);
+}
+
+#[test]
+fn the_list_of_a_computer_that_answered_anyone_holds_for_good_once_its_owner_says_another() {
+    let world = rival_answered_anyone();
+    let World {
+        chain,
+        named,
+        other,
+    } = &world;
+    let later = agent(chain, "later");
+    let slot = halo::mock::slot_on(chain, &RIVAL, PROGRAM).unwrap();
+    halo::mock::changes_whom(chain, OTHER_KEY, slot, &[later], &[]);
+    lost(chain, RIVAL).unwrap();
+    let answered = answered_at_rival(&world, &[*named, later, *other]);
+    assert_eq!(answered, [true, true, false]);
+    let does = [Grant::Http, Grant::Secrets];
+    let lets_it_in = halo::Callers::Named(vec![*other]);
+    let place = halo::placing(&abi::hex(&RIVAL), PROGRAM, &does, &lets_it_in);
+    let [why] = world.refused().try_into().unwrap();
+    assert!(why.contains(&place), "{why}");
+    halo::mock::changes_whom(chain, OTHER_KEY, slot, &[], &[later]);
+    let answered = answered_at_rival(&world, &[*named, later, *other]);
+    assert_eq!(answered, [true, false, false], "it names whom it named");
+
+    let world = rival_answered_anyone();
+    let opens = |open| {
+        let op = halo::Op::OpenMachine {
+            node: RIVAL.to_vec(),
+            open,
         };
-        assert_eq!(answered_at_rival(&world, &[lent]), [true]);
-        unplaced(&world.chain, RIVAL);
-        lost(&world.chain, RIVAL).unwrap();
-        placed_for(&world.chain, OTHER_KEY, RIVAL, None);
-        let theirs = agent_of(&world.chain, OTHER_KEY, "theirs");
-        assert_eq!(answered_at_rival(&world, &[lent, theirs]), [false, true]);
+        let its_owner = Origin::Signed(OTHER_KEY.to_vec());
+        (world.chain).submit(its_owner, halo::PROGRAM, &op).unwrap();
     };
-    goes_on(false);
-    goes_on(true);
+    opens(true);
+    lost(&world.chain, RIVAL).unwrap();
+    opens(false);
+    let answered = answered_at_rival(&world, &[world.named, world.other]);
+    assert_eq!(answered, [true, false]);
 }
 
-fn works_for_owners(chain: &MockChain) {
-    let works = halo::Op::ForOwners {
-        program: PROGRAM.into(),
-        starts: Some(false),
+/// Whom RIVAL answers of two agents of its owner's, who names the first there, and one of somebody else's,
+/// before this code lands where code that made `walks` ran, and after.
+fn answered_where_code_made(walks: &[&str]) -> [Vec<bool>; 2] {
+    let chain = where_agents_are_made();
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    for walk in walks {
+        store::REACHED.put(&ctx, &(*walk).to_owned(), &store::MoveReached::End);
+    }
+    crate::steered::NOTED.begun(&ctx);
+    drop(ctx);
+    let named = agent_of(&chain, OTHER_KEY, "named");
+    let second = agent_of(&chain, OTHER_KEY, "second");
+    let other = agent(&chain, "other");
+    placed_for(&chain, RIVAL, &[named]);
+    say(&chain, OTHER_KEY, RIVAL, "rival");
+    let world = World {
+        chain,
+        named,
+        other,
     };
-    let by_the_vote = Origin::Program("valset".into());
-    chain.submit(by_the_vote, halo::PROGRAM, &works).unwrap();
+    let three = [named, second, other];
+    let before = answered_at_rival(&world, &three);
+    this_code_lands(&world.chain);
+    [before, answered_at_rival(&world, &three)]
 }
 
-fn lends(chain: &MockChain, key: &[u8], to: AccountNumber) {
-    let lend = halo::Op::LendTo {
-        add: vec![to],
-        remove: Vec::new(),
+const NOTED_WHO_ANSWERED_ANYONE: &str = "whom a computer the network did not choose answered";
+
+#[test]
+fn a_computer_placed_where_model_asked_whose_it_is_alone_goes_on_with_all_its_owners_agents() {
+    let answered = answered_where_code_made(&[NOTED_WHO_ANSWERED_ANYONE]);
+    assert_eq!(answered, [[true, true, false], [true, true, false]]);
+}
+
+#[test]
+fn a_computer_goes_by_its_list_where_model_asked_halo_before() {
+    let asked_halo = "computers that answer their owner alone";
+    let answered = answered_where_code_made(&[NOTED_WHO_ANSWERED_ANYONE, asked_halo]);
+    assert_eq!(answered, [[true, false, false], [true, false, false]]);
+}
+
+#[test]
+fn accounts_noted_at_a_computer_go_on_there_with_their_agents_until_model_is_off_it() {
+    let chain = where_agents_are_made();
+    this_code_lands(&chain);
+    let person = user(&chain, b"third-key", "Third");
+    let named = agent_of(&chain, b"third-key", "named");
+    let other = agent(&chain, "other");
+    placed_for(&chain, RIVAL, &[person, named, other]);
+    say(&chain, OTHER_KEY, RIVAL, "rival");
+    let noted = crate::steered::Answered {
+        slot: halo::mock::slot_on(&chain, &RIVAL, PROGRAM).unwrap(),
+        answers: Some(vec![person]),
     };
-    chain
-        .submit(Origin::Signed(key.to_vec()), halo::PROGRAM, &lend)
-        .unwrap();
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    crate::steered::ANSWERED.put(&ctx, &RIVAL.to_vec(), &noted);
+    drop(ctx);
+    let world = World {
+        chain,
+        named,
+        other,
+    };
+    assert_eq!(answered_at_rival(&world, &[named, other]), [true, false]);
+    placed_for(&world.chain, RIVAL, &[named, other]);
+    assert_eq!(answered_at_rival(&world, &[named, other]), [false, false]);
 }
 
 fn open_to_all_by_name(chain: &MockChain, node: [u8; 32]) {
-    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
-    let slot = halo_queue::placed_on(&ctx, &node).unwrap().unwrap().id;
-    let ruled = halo_queue::terms_of(&ctx, slot).unwrap();
-    let anyone = halo::Op::Terms {
-        id: slot,
-        terms: Some(halo::Terms {
-            callers: None,
-            ..ruled
-        }),
-    };
-    let by_the_vote = Origin::Program("valset".into());
-    chain.submit(by_the_vote, halo::PROGRAM, &anyone).unwrap();
+    let does = [Grant::Http, Grant::Secrets];
+    let everyone = halo::Callers::Everyone;
+    halo::mock::places(chain, OTHER_KEY, &node, PROGRAM, &does, everyone);
 }
 
 #[test]
-fn a_computer_that_works_for_its_owner_takes_the_calls_of_an_agent_they_make_later() {
-    let says = Model::ON_A_COMPUTER.unwrap();
-    assert!(says.has_switch, "what has the vote let it work for owners");
-    let World { chain, .. } = one_computer_answers_one_agent();
-    works_for_owners(&chain);
-    placed_for(&chain, OWNER_KEY, NODE, None);
-    let later = agent(&chain, "later");
+fn a_computer_that_was_open_to_all_goes_on_so_until_model_is_off_it() {
+    let chain = where_agents_are_made();
+    let anybody = agent(&chain, "anybody");
+    let theirs = agent_of(&chain, OTHER_KEY, "theirs");
+    unplaced(&chain, RIVAL);
+    open_to_all_by_name(&chain, RIVAL);
+    say(&chain, OTHER_KEY, RIVAL, "rival");
+    this_code_lands(&chain);
     let world = World {
         chain,
-        named: later,
-        other: later,
+        named: anybody,
+        other: theirs,
     };
-    world.asks(later);
-    assert_eq!(pending(&world.chain, NODE), [(1, "closed".to_owned())]);
+    let both = [anybody, theirs];
+    assert_eq!(answered_at_rival(&world, &both), [true, true]);
+    unplaced(&world.chain, RIVAL);
+    lost(&world.chain, RIVAL).unwrap();
+    open_to_all_by_name(&world.chain, RIVAL);
+    assert_eq!(answered_at_rival(&world, &both), [false, true]);
 }
 
 #[test]

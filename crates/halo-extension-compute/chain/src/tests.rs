@@ -147,24 +147,8 @@ fn founded(roles: ::program::Roles) -> World {
     listed(&chain);
     registered(&chain, CALLER);
     for (node, owned, key) in [(NODE, owner, OWNER_KEY), (RESERVED, other, OTHER_KEY)] {
-        let register = halo::Op::Register { owner: owned };
-        chain
-            .submit(Origin::Signed(node.to_vec()), halo::PROGRAM, &register)
-            .unwrap();
-        let claim = halo::Op::Claim {
-            node: node.to_vec(),
-        };
-        chain
-            .submit(Origin::Signed(key.to_vec()), halo::PROGRAM, &claim)
-            .unwrap();
-        let attach = halo::Op::Attach {
-            node: node.to_vec(),
-            attached: true,
-        };
-        chain
-            .submit(Origin::Signed(key.to_vec()), halo::PROGRAM, &attach)
-            .unwrap();
-        placed_by_the_vote(&chain, &node);
+        halo::mock::joins(&chain, &node, owned, key);
+        serves(&chain, key, &node);
     }
     let agent = agent(&chain, OWNER_KEY, "builder");
     World { chain, agent }
@@ -197,7 +181,7 @@ fn offered(
     made: Option<Offered>,
 ) -> Result<Vec<u8>, Error> {
     if let Some(made) = &made {
-        ruled(chain, &node, made.terms.clone());
+        halo::mock::ruled(chain, key, slot_on(chain, &node), made.terms.clone());
     }
     let op = Op::Offer {
         node: node.to_vec(),
@@ -207,29 +191,7 @@ fn offered(
 }
 
 fn slot_on(chain: &MockChain, node: &[u8]) -> u64 {
-    let asked = halo::Query::Placements {
-        node: node.to_vec(),
-        after: None,
-        limit: None,
-    };
-    let halo::Reply::Placements { placements, .. } = chain.query(halo::PROGRAM, &asked).unwrap()
-    else {
-        panic!("Placements answers a page")
-    };
-    let slot = placements
-        .iter()
-        .find(|placement| placement.program == PROGRAM)
-        .expect("compute is placed on the node");
-    slot.id
-}
-
-fn ruled(chain: &MockChain, node: &[u8], terms: halo::Terms) {
-    let rule = halo::Op::Terms {
-        id: slot_on(chain, node),
-        terms: Some(terms),
-    };
-    let by_the_vote = Origin::Program("valset".into());
-    chain.submit(by_the_vote, halo::PROGRAM, &rule).unwrap();
+    halo::mock::slot_on(chain, node, PROGRAM).expect("compute is placed on the node")
 }
 
 fn module() -> Vec<u8> {
@@ -1862,22 +1824,11 @@ fn a_node_whose_offer_is_withdrawn_is_handed_nothing_more() {
 }
 
 fn unplaced(chain: &MockChain, node: &[u8]) {
-    let asked = halo::Query::Placements {
-        node: node.to_vec(),
-        after: None,
-        limit: None,
+    let key = match node == NODE {
+        true => OWNER_KEY,
+        false => OTHER_KEY,
     };
-    let halo::Reply::Placements { placements, .. } = chain.query(halo::PROGRAM, &asked).unwrap()
-    else {
-        panic!("Placements answers a page")
-    };
-    let slot = placements
-        .iter()
-        .find(|placement| placement.program == PROGRAM)
-        .expect("compute is placed on the node");
-    let unplace = halo::Op::Unplace { id: slot.id };
-    let by_the_vote = Origin::Program("valset".into());
-    chain.submit(by_the_vote, halo::PROGRAM, &unplace).unwrap();
+    halo::mock::taken_off(chain, key, node, PROGRAM);
 }
 
 fn hears(chain: &MockChain) {
@@ -2056,28 +2007,10 @@ fn an_end_that_comes_before_its_events_says_ended_after_them() {
     assert_eq!(lost.unwrap_err().code.as_str(), halo_queue::NODE_LOST);
 }
 
-fn granted(chain: &MockChain, grants: Vec<Capability>) {
-    let granted = halo::Op::Grants {
-        program: PROGRAM.into(),
-        grants: Some(halo::Grants {
-            grants,
-            targets: Vec::new(),
-        }),
-    };
-    let by_the_vote = Origin::Program("valset".into());
-    chain.submit(by_the_vote, halo::PROGRAM, &granted).unwrap();
-}
-
-fn placed_by_the_vote(chain: &MockChain, node: &[u8]) {
-    let by_the_vote = Origin::Program("valset".into());
+fn serves(chain: &MockChain, key: &[u8], node: &[u8]) {
     registered(chain, "valset");
-    granted(chain, Vec::new());
-    let place = halo::Op::PlaceOn {
-        node: node.to_vec(),
-        program: PROGRAM.into(),
-        folder: None,
-    };
-    chain.submit(by_the_vote, halo::PROGRAM, &place).unwrap();
+    halo::mock::needs(chain, PROGRAM, &[]);
+    halo::mock::serves(chain, key, node, PROGRAM, &[]);
 }
 
 struct HoldsEveryBlobAsCode;
@@ -2181,7 +2114,7 @@ fn an_upgrade_hands_nothing_to_a_node_that_stood_without_an_offer_until_offered_
     offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
     assert_eq!(handed(&chain, 1), Some(NODE));
     chain.at(2, 0);
-    placed_by_the_vote(&chain, &RESERVED);
+    serves(&chain, OTHER_KEY, &RESERVED);
     offered(&chain, OTHER_KEY, RESERVED, None).unwrap();
     assert_eq!(
         on(RESERVED),
@@ -2190,7 +2123,7 @@ fn an_upgrade_hands_nothing_to_a_node_that_stood_without_an_offer_until_offered_
     );
     unplaced(&chain, &RESERVED);
     chain.at(3, 0);
-    placed_by_the_vote(&chain, &RESERVED);
+    serves(&chain, OTHER_KEY, &RESERVED);
     assert_eq!(on(RESERVED), Reply::Offer(Some(Offer::plain())));
 }
 
@@ -2209,16 +2142,10 @@ fn a_computer_that_could_not_run_compute_as_the_upgrade_came_takes_nothing_once_
             .unwrap();
     };
     for (node, key) in [(NODE, OWNER_KEY), (RESERVED, OTHER_KEY)] {
-        let lets = halo::Op::AllowProgram {
-            node: node.to_vec(),
-            program: PROGRAM.into(),
-            add: vec![Capability::Process],
-            remove: Vec::new(),
-        };
-        let its_owner = Origin::Signed(key.to_vec());
-        chain.submit(its_owner, halo::PROGRAM, &lets).unwrap();
+        let callers = halo::Callers::Named(Vec::new());
+        halo::mock::places(&chain, key, &node, PROGRAM, &[Capability::Process], callers);
     }
-    granted(&chain, vec![Capability::Process]);
+    halo::mock::needs(&chain, PROGRAM, &[Capability::Process]);
     accepts(Vec::new());
     carried_on_from_the_first_move(&chain);
     accepts(vec![Capability::Process]);

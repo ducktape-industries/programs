@@ -104,12 +104,6 @@ impl Voting {
         !self.voices.is_empty()
     }
 
-    /// Whether the reader's votes pass a motion with nobody else's; no until valset told.
-    pub(crate) fn passes_alone(&self) -> bool {
-        let needed = self.motions.ready().map(|motions| motions.needed);
-        self.votes() && needed.is_some_and(|needed| self.voices.len() as u64 >= needed)
-    }
-
     pub(crate) fn sends(&self) -> bool {
         self.casting.is_some()
     }
@@ -186,20 +180,24 @@ impl Nodes {
             self.chain = chain;
             self.network_changed(cx);
         }
-        if self.storages.reader != session.account {
+        let signer = design::unhex(&session.signer).filter(|key| !key.is_empty());
+        let is_another_reader = self.storages.reader != session.account;
+        let signs_with_another = self.voting.signer != signer;
+        if is_another_reader {
             self.storages.reader = session.account;
             cx.host().ask_refused_anew();
             self.taking = None;
             self.owned = Owned::default();
-            self.read_computers(cx);
-            cx.notify();
         }
-        let signer = design::unhex(&session.signer).filter(|key| !key.is_empty());
-        if signer != self.voting.signer {
+        if signs_with_another {
             self.voting.voices.clear();
             self.voting.confirming.clear();
             self.voting.signer = signer;
             self.read_voices(cx);
+        }
+        if is_another_reader | signs_with_another {
+            self.read_computers(cx);
+            cx.notify();
         }
         self.opens_as_led(cx);
     }

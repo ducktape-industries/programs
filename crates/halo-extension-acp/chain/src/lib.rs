@@ -16,7 +16,7 @@ mod turns;
 mod upgrade;
 
 use ::program::implements::Implements;
-use ::program::requires::{Halo, OnAComputer, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires, WorksFor};
 use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
@@ -156,7 +156,7 @@ impl Program for Acp {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Local agents",
         says: "Runs a coding agent that is on it, by a command its owner approved, as an agent of this network.",
-        has_switch: false,
+        works_for: WorksFor::Unasked,
     });
 
     const TABLES: &'static [Table] = &joined::<

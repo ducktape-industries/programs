@@ -280,7 +280,7 @@ impl Described for Ops {
             ),
             op(
                 "Halos",
-                "Name the computers that carry this network's links: each node key with the host:port it is reached at from outside, empty for one that has none. One carries only while crosspond is placed on it too (halo's PlaceOn); Hosts shows both. The list replaces the one that stands, and linked networks hear of it by themselves, of the first 64 by key where it holds more. A computer that carries can stop what crosses, so name only ones you trust with that. Anyone at all is told these addresses, on a network that answers its own alone too, since linked networks dial them: leave at empty for a computer in somebody's home, unless they agree. Whoever decides about links (Holder), or the validators' vote.",
+                "Name the computers that carry this network's links: each node key with the host:port it is reached at from outside, empty for one that has none. One carries only while crosspond is placed on it too (halo's Place); Hosts shows both. The list replaces the one that stands, and linked networks hear of it by themselves, of the first 64 by key where it holds more. A computer that carries can stop what crosses, so name only ones you trust with that. Anyone at all is told these addresses, on a network that answers its own alone too, since linked networks dial them: leave at empty for a computer in somebody's home, unless they agree. Whoever decides about links (Holder), or the validators' vote.",
                 Op::Halos {
                     halos: vec![Relay {
                         key: vec![3; 32],
@@ -846,7 +846,7 @@ impl Described for Queries {
             ),
             query(
                 "Hosts",
-                "Which computers can carry this network's links, by node key. One does while named (Halos names it) and runs (crosspond is placed on it) are both true. named alone lost its placement, which halo's PlaceOn gives back, or its slot waits for something its computer has to allow; runs alone needs Halos. A page can hold fewer than limit, or none, while next names a key. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.",
+                "Which computers can carry this network's links, by node key. One does while named (Halos names it) and runs (crosspond is placed on it) are both true. named alone lost its placement, which halo's Place gives back, or its slot waits for something its computer has to allow; runs alone needs Halos. A page can hold fewer than limit, or none, while next names a key. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.",
                 Query::Hosts {
                     after: None,
                     limit: Some(8),

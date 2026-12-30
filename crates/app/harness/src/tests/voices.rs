@@ -33,7 +33,7 @@ fn world_with_transcripts_on_no_computer() -> World {
 
 fn world_writing_voices_down() -> World {
     let world = world_with_transcripts_on_no_computer();
-    placed_by_the_vote(&world.chain, &NODE, transcripts::PROGRAM);
+    placed_for_everyone(&world.chain, &NODE, transcripts::PROGRAM, &[]);
     world
 }
 

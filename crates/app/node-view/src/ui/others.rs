@@ -1,6 +1,6 @@
 //! Computers that are not the reader's, on screen: the rows of those that are no member either, the page
 //! of one, and what a computer runs for the network, which a member's page says too.
-use hosting_view::Runs;
+use hosting_view::{Answers, Runs};
 use view::design::{Ladder, Lead};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -175,26 +175,31 @@ fn program(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let whom = match &runs.callers {
-        None => words::for_anyone(&computers::network(view)),
-        Some(callers) => for_whom(view, keys, callers, runs.for_its_owner),
-    };
+    let whom = runs.answers.as_ref().map(|answers| match answers {
+        Answers::Everyone => words::for_anyone(&computers::network(view)),
+        Answers::Named { its_owner, others } => for_whom(view, keys, others, *its_owner),
+    });
     let line = computers::AppLine {
         program: &runs.program,
         title: &runs.title,
         beside: None,
-        says: runs.says.iter().cloned().chain([whom]).collect(),
+        says: runs.says.iter().cloned().chain(whom).collect(),
         fails: runs.fails.as_deref().map(words::fails),
     };
     computers::app_line(view, line, ladder, theme)
 }
 
-fn for_whom(view: &Nodes, keys: &[Listed], named: &[u64], for_its_owner: bool) -> String {
+/// `named` beside its owner, where `its_owner` too. A computer on an account of its own is nobody's.
+fn for_whom(view: &Nodes, keys: &[Listed], named: &[u64], its_owner: bool) -> String {
+    let is_somebody = |account: &u64| !view.is_nobodys(*account, keys);
+    let owner = keys.iter().find_map(|key| key.owner);
+    let for_its_owner = its_owner && owner.as_ref().is_some_and(is_somebody);
     let callers = named.iter().copied();
-    let callers: Vec<u64> = callers.filter(|one| !view.is_nobodys(*one, keys)).collect();
-    let is_for_somebody = named.is_empty() | for_its_owner | !callers.is_empty();
+    let callers: Vec<u64> = callers.filter(is_somebody).collect();
+    let is_for_nobody = named.is_empty() & !its_owner;
+    let is_for_somebody = is_for_nobody | for_its_owner | !callers.is_empty();
     match is_for_somebody {
-        true => words::for_whom(&computers::called(view, &callers), for_its_owner),
+        true => words::for_whom(computers::called(view, &callers), for_its_owner),
         false => say!(for_the_network_itself).to_owned(),
     }
 }

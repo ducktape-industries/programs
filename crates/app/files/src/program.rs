@@ -1,6 +1,6 @@
 //! The program: every op acts as the account the host resolved, and every op and
 //! query is handed to its function in `ops.rs`, `commit.rs` or `queries.rs`.
-use ::program::requires::{Halo, OnAComputer, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires, WorksFor};
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::role::halo::Capability;
@@ -49,7 +49,7 @@ impl Program for Files {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Files",
         says: "Searches inside sealed folders for those who can open them.",
-        has_switch: false,
+        works_for: WorksFor::Unasked,
     });
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {

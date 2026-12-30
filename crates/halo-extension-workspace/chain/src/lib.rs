@@ -10,7 +10,7 @@ mod tools;
 mod upgrade;
 
 use ::program::kernel::error_from;
-use ::program::requires::{Halo, OnAComputer, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires, WorksFor};
 use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{
@@ -66,9 +66,9 @@ impl Program for Workspace {
     const ASKS: ::program::implements::Traits = ::program::asks!();
 
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
-        title: "Commands and files",
+        title: "Workspace",
         says: "Agents run commands on it for anyone they answer, each in a folder of its own. They can use its network, and cannot open other files on it.",
-        has_switch: true,
+        works_for: WorksFor::Named,
     });
 
     const TABLES: &'static [Table] = &joined::<
@@ -381,7 +381,7 @@ async fn routed(ctx: &Ctx, routing: Routing, expire: impl Fn(u64) -> Op) -> Resu
     Ok(())
 }
 
-/// `nowhere`, and for a computer somebody claimed, just what opens it to the agent and who signs that.
+/// `nowhere`, and for a computer somebody claimed, just what lets the agent use it and who signs that.
 fn unopened(
     ctx: &QueryCtx,
     named: Option<&[u8]>,
@@ -402,36 +402,21 @@ fn unopened(
     let Some(owner) = halo_queue::claimed_owner(ctx, node)? else {
         return Ok(wrong_state(nowhere));
     };
-    let opens = match halo_queue::placed_on(ctx, node)? {
-        Some(slot) => {
-            let terms = halo_queue::terms_of(ctx, slot.id)?;
-            let labels = terms.labels.join(", ");
-            let to_anyone = halo_queue::Terms {
-                callers: None,
-                ..terms.clone()
-            };
-            if !to_anyone.takes(&want.labels, None) {
-                return Ok(wrong_state(format!(
-                    "{nowhere}. That slot carries the labels [{labels}]: want only those, and one of them where it is reserved"
-                )));
-            }
-            let called = halo_queue::takes(ctx, slot.id, &want.labels, calling.agent)?;
-            lacking(&slot, called, calling)
+    if let Some(slot) = halo_queue::placed_on(ctx, node)? {
+        let answers_anyone = halo_queue::Terms {
+            callers: None,
+            ..halo_queue::terms_of(ctx, slot.id)?
+        };
+        if !answers_anyone.takes(&want.labels, None) {
+            let labels = answers_anyone.labels.join(", ");
+            return Ok(wrong_state(format!(
+                "{nowhere}. That slot carries the labels [{labels}]: want only those, and one of them where it is reserved"
+            )));
         }
-        None => {
-            let key = abi::hex(node);
-            let grant = calling.call.tool.grant();
-            let placed_with = Workspace::REQUIRES.halo.map_or(&[][..], |halo| halo.grants);
-            let beside = (!placed_with.contains(&grant)).then_some(grant);
-            let does: Vec<Capability> = placed_with.iter().copied().chain(beside).collect();
-            format!(
-                r#"{}, and then, in one request, halo's PlaceFor of {PROGRAM} there for its owner and account {agent}, {{"place_for":{{"node":"{key}","program":"{PROGRAM}","callers":[{owner},{agent}]}}}}"#,
-                lets(node, &does),
-                agent = calling.agent
-            )
-        }
-    };
-    let asked = ctx.ask_account_to_sign(owner, &opens)?;
+    }
+    let needs = calling.call.tool.grant();
+    let place = halo_queue::letting_in(ctx, node, PROGRAM, &[needs], calling.agent)?;
+    let asked = ctx.ask_account_to_sign(owner, &format!("halo's Place, {place}"))?;
     Ok(wrong_state(format!("{nowhere}. {asked}")))
 }
 
@@ -447,31 +432,10 @@ fn taking_when_named(ctx: &QueryCtx, want: &Want, calling: &Calling) -> Result<V
     Ok(nodes)
 }
 
-fn lacking(slot: &Placement, called: bool, calling: &Calling) -> String {
-    let grant = calling.call.tool.grant();
-    let allows = lets(&slot.node, &[grant]);
-    let calls = format!(
-        "halo's ChangeTerms of slot {} adding account {} to its callers, {}",
-        slot.id,
-        calling.agent,
-        callers_changed(slot.id, &[calling.agent], &[])
-    );
-    match (slot.grants.contains(&grant), called) {
-        (true, _) => calls,
-        (false, true) => allows,
-        (false, false) => format!("{allows} and {calls}"),
-    }
-}
-
-// halo's ops as whoever asks for them writes them, since a refusal's reader copies its shape
-fn lets(node: &[u8], does: &[Capability]) -> String {
-    let op = halo_queue::letting(&abi::hex(node), PROGRAM, does);
-    format!("halo's AllowProgram, {op}")
-}
-
-fn callers_changed(slot: u64, add: &[AccountNumber], remove: &[AccountNumber]) -> String {
+/// halo's op as whoever asks for it writes it, since a refusal's reader copies its shape.
+fn taken_off(slot: u64, agent: AccountNumber) -> String {
     format!(
-        r#"{{"change_terms":{{"id":{slot},"add_callers":{add:?},"remove_callers":{remove:?},"add_labels":[],"remove_labels":[]}}}}"#
+        r#"{{"change_terms":{{"id":{slot},"add_callers":[],"remove_callers":[{agent}],"add_labels":[],"remove_labels":[]}}}}"#
     )
 }
 

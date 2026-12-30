@@ -10,8 +10,6 @@ const LATER: &[Capability] = &[Capability::Submit, Capability::Other(200)];
 const UNNAMED: &str = "It asks for something this page is too old to name, so it is neither allowed nor run from here.";
 const NEWLY: &str = "Newly allowed on a node";
 const TAKES_CONNECTIONS: &str = "Take connections from other computers";
-const FOR_OWNERS: &str =
-    "Work for a computer's owner and all their agents, once the owner switches it on";
 const ON_PEOPLES_COMPUTERS: &str = "On people's computers";
 const SEES_THE_SCREEN: &str = "See the screen (it runs without this too)";
 const UP_TO_DATE: &str = "Up to date with what this node offers.";
@@ -205,7 +203,7 @@ fn an_app_that_waits_stands_among_those_that_do_from_the_first_the_list_is_seen(
     });
     has_none(&cx, &["app-files"]);
     let does = Network::default().does;
-    halo_answers(&cx, chain, vec![LIVE], (does, Vec::new()), Vec::new());
+    halo_answers(&cx, chain, vec![LIVE], (does, Vec::new()));
     cx.host().answer_held::<Asked<Halo>>();
     cx.run_until_parked();
     reads(&cx, &[ONE_WAITS, "Not allowed yet"]);
@@ -303,42 +301,6 @@ fn what_a_running_app_asks_for_on_a_node_is_said_once() {
     }
 }
 
-fn works_for_owners(program: &str) -> halo::Op {
-    halo::Op::ForOwners {
-        program: program.into(),
-        starts: Some(false),
-    }
-}
-
-#[test]
-fn an_app_that_works_while_the_vote_is_silent_on_it_is_not_held_up_and_a_press_starts_that_vote() {
-    let (mut cx, chain) = on_chain(Network {
-        switched: vec![LIVE],
-        for_owners: Some(Vec::new()),
-        rows: vec![
-            ("identity", row(AFTER)),
-            (CROSSPOND, row(AFTER)),
-            ("files", row(AFTER)),
-        ],
-        ..running_files_waits()
-    });
-    reads(&cx, &["3 apps run · 2 to add"]);
-    assert!(!cx.has_text("Not allowed yet"), "{:?}", cx.texts());
-    press(&mut cx, "app-files");
-    reads(&cx, &[UP_TO_DATE, ON_PEOPLES_COMPUTERS]);
-    has_none(&cx, &["apps-allow"]);
-    press(&mut cx, "apps-by-itself");
-    let motion = hosting_view::motion(&works_for_owners("files"));
-    let note = "Files runs already, and works without this.\nLet files work on a person's computer for them, their agents and whoever they lend it to, once they switch it on there.";
-    assert_eq!(started(&cx), [(motion, note.to_owned())]);
-    reads(&cx, &["In a vote", "0 of 1 agreed"]);
-    has_none(&cx, &["apps-by-itself"]);
-
-    agreed(&mut cx, &chain);
-    reads(&cx, &[UP_TO_DATE]);
-    assert!(!cx.has_text(ON_PEOPLES_COMPUTERS), "{:?}", cx.texts());
-}
-
 #[test]
 fn what_a_running_app_does_its_work_without_is_offered_and_holds_nothing_up() {
     let (mut cx, chain) = on_chain(Network {
@@ -370,22 +332,6 @@ fn what_a_running_app_does_its_work_without_is_offered_and_holds_nothing_up() {
     agreed(&mut cx, &chain);
     reads(&cx, &[UP_TO_DATE]);
     assert!(!cx.has_text(ON_PEOPLES_COMPUTERS), "{:?}", cx.texts());
-}
-
-#[test]
-fn an_update_says_that_its_vote_also_has_the_app_work_for_each_computers_owner() {
-    let mut cx = network(Network {
-        switched: vec![IDENTITY],
-        for_owners: Some(Vec::new()),
-        rows: vec![("identity", row(AFTER))],
-        ..new_accounts_takes_connections()
-    });
-    press(&mut cx, "app-identity");
-    press(&mut cx, "apps-update");
-    reads(&cx, &[NEWLY, FOR_OWNERS]);
-    press(&mut cx, "apps-update-checked");
-    let motion = with_accounts(works_for_owners("identity"), both());
-    assert_eq!(asked(&cx), [motion]);
 }
 
 #[test]

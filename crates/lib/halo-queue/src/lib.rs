@@ -18,8 +18,11 @@ use abi::role::halo::{
 use abi::role::halo::{QUERY, QueryAsk};
 use awaits_contract::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use halo::{
+    Callers, Terms, all_it_does, claimed_owner, does_there, letting_in, node_label, offering,
+    placing, signed_by_an_account_or_node,
+};
 use halo::{Query as HaloQuery, Reply as HaloReply};
-pub use halo::{Terms, claimed_owner, letting, node_label, signed_by_an_account_or_node};
 use scheduler_contract::EntryId;
 use scheduler_contract::Schedule as _;
 use store::{PageRequest, PageResponse};
@@ -455,15 +458,6 @@ pub fn placed_owner(ctx: &QueryCtx, node: &[u8]) -> Result<Option<u64>, Error> {
     let program = ctx.env().role(abi::role::HALO)?.clone();
     let listed = halo::NODES.row_of(ctx, &program, &node.to_vec())?;
     Ok(listed.and_then(|listed| listed.owner))
-}
-
-pub fn chain_places(ctx: &QueryCtx, node: &[u8]) -> Result<bool, Error> {
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let asked = HaloQuery::Hosting { key: node.to_vec() };
-    match ctx.query(halo.clone(), &asked)? {
-        HaloReply::Hosting(hosting) => Ok(hosting.is_some_and(|hosting| hosting.chain_places)),
-        other => Err(unexpected_reply(&halo, "Hosting", &other)),
-    }
 }
 
 pub fn terms_on(ctx: &QueryCtx, node: &[u8]) -> Result<halo::Terms, Error> {

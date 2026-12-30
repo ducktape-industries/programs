@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::schema::judge;
-use ::program::{BlobId, Error, ProgramId, QueryCtx, Roles, code, unexpected_reply};
+use ::program::{BlobId, Error, ProgramId, QueryCtx, Roles, unexpected_reply};
 use halo_contract::{Capability, Grants};
 use programs_contract::{Change, Standing, Step, the_votes_alone};
 use release_protocol::{Code, Platform as Released, What};
@@ -625,38 +625,20 @@ fn step(codes: &Codes<'_>, proposed: Proposed) -> Result<Step, Error> {
 fn powers(codes: &Codes<'_>, name: &str, code: BlobId) -> Result<Vec<halo_contract::Op>, Error> {
     let ctx = codes.ctx;
     let stated = codes.needs(code).ok().flatten().unwrap_or_default();
-    let has_switch = stated.on_a_computer.is_some_and(|does| does.has_switch);
     let env = ctx.env();
     let (Some(needs), Ok(halo)) = (stated.halo, env.role(abi::role::HALO)) else {
         return Ok(Vec::new());
     };
     let (row, optional) = kept(ctx, halo, name)?;
-    let mut lacking = halo_contract::lacking(name, needs, row.clone(), Some(optional));
+    let lacking = halo_contract::lacking(name, needs, row.clone(), Some(optional));
     if halo_contract::waits_for_owners(row.as_ref(), &lacking) {
         return Ok(Vec::new());
     }
-    let ruled = ruled_of_owners(ctx, halo, name)?;
-    lacking.extend(halo_contract::unsaid_of_owners(name, has_switch, ruled));
     let all_said = lacking.iter().all(|op| halo_contract::allows(op).is_some());
     Ok(match all_said {
         true => lacking,
         false => Vec::new(),
     })
-}
-
-fn ruled_of_owners(
-    ctx: &QueryCtx,
-    halo: &ProgramId,
-    name: &str,
-) -> Result<Option<Option<bool>>, Error> {
-    use halo_contract::{Query, Reply};
-    let program = name.to_owned();
-    match ctx.query(halo.clone(), &Query::ForOwners { program }) {
-        Ok(Reply::ForOwners(starts)) => Ok(Some(starts)),
-        Ok(other) => Err(unexpected_reply(halo, "ForOwners", &other)),
-        Err(refused) if refused.code == code::INVALID_INPUT => Ok(None),
-        Err(refused) => Err(refused),
-    }
 }
 
 /// The program's row and what it may have besides, as halo keeps them.

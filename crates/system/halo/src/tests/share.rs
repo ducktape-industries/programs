@@ -35,7 +35,7 @@ fn lent(chain: &MockChain, n: u8) -> Option<(Share, Option<Share>)> {
     let Reply::Lent(lent) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!("Lent answers Lent");
     };
-    let Lent { share, most } = lent?.read().unwrap();
+    let Lent { share, most, .. } = lent?.read().unwrap();
     Some((share.read().unwrap(), most.map(|most| most.read().unwrap())))
 }
 

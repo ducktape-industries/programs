@@ -1,14 +1,14 @@
 //! The reader's own computers on screen: their rows in the list, the page of the line that adds one,
-//! and one computer's page with what it may do and what its owner allows there, what it asks in its
-//! place, and the one that asks to be the reader's.
-use hosting_view::{Able, Answers, Asks, AtWork, Computer, Does, May, Stands, Whom};
+//! and one computer's page with what it runs and whom that answers, what it asks in its place, and the
+//! one that asks to be the reader's.
+use hosting_view::{Able, Answers, AtWork, Computer, Does, Says, Unsent, WorksFor};
 use view::design::{Kind, Ladder, Tone};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful, Toggled};
 
-use super::{lending, limits, list, parts, taking};
+use super::{limits, list, parts, picking, taking};
 use crate::computers::{Asked, Line, Read, Refused, Seat, Switch, short};
-use crate::whom::named_in;
+use crate::whom::Whom;
 use crate::{Nodes, Pick, words};
 
 const COPY: &str = "nodes-line-copy";
@@ -86,12 +86,11 @@ pub(super) fn button(
 pub(super) fn refusal(
     view: &Nodes,
     key: &[u8],
-    of_a_rule: bool,
+    of_everyone: bool,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
-    let stands =
-        |refused: &&Refused| refused.key == key && refused.is_of_what_is_allowed() == of_a_rule;
+    let stands = |refused: &&Refused| refused.key == key && refused.is_of_everyone() == of_everyone;
     let refused = view.owned.refused.as_ref().filter(stands)?;
     let line = toned(
         "nodes-computer-refused",
@@ -107,7 +106,7 @@ fn status(key: &[u8], read: &Read, theme: &Theme) -> AnyElement {
     let Some(computer) = read.computers.of(key) else {
         return design::status(id, say!(asks_to_be_yours), Tone::Warning, theme).into_any_element();
     };
-    let word = match computer.runs() {
+    let word = match computer.on().count() {
         0 => say!(nothing_on_yet).to_owned(),
         runs => words::runs(runs),
     };
@@ -116,7 +115,7 @@ fn status(key: &[u8], read: &Read, theme: &Theme) -> AnyElement {
 }
 
 fn state_heard(key: &[u8], read: &Read) -> String {
-    match read.computers.of(key).map(Computer::runs) {
+    match (read.computers.of(key)).map(|computer| computer.on().count()) {
         None => say!(asks_to_be_yours).to_owned(),
         Some(0) => say!(nothing_on_yet).to_owned(),
         Some(runs) => words::runs(runs),
@@ -175,15 +174,17 @@ fn row(
     let day = read.day(&key);
     let name_tells = !read.shares_its_name(&key);
     let known_by_name = read.computers.of(&key).filter(|_| name_tells);
-    let runs = known_by_name.filter(|computer| computer.runs() > 0);
+    let runs = known_by_name.filter(|computer| computer.on().count() > 0);
     let (which, then) = match (read.is_here(&key), known_by_name) {
         (true, _) => (Some(say!(this_computer).to_owned()), words::joined(day)),
         (false, Some(_)) => (None, words::added(day)),
         (false, None) => (Some(words::key(&short(&key))), words::joined(day)),
     };
     let what_runs = runs.map(|computer| {
-        let titles = computer.on().map(|does| does.title.clone()).collect();
-        words::what_runs(titles, computer.others)
+        let (switched, others): (Vec<_>, Vec<_>) =
+            (computer.on()).partition(|does| does.works_for == WorksFor::Named);
+        let titles = switched.iter().map(|does| does.title.clone()).collect();
+        words::what_runs(titles, others.len())
     });
     let caption: Vec<String> = which.into_iter().chain(what_runs.or(then)).collect();
     let name = read.name(&key);
@@ -531,9 +532,9 @@ pub(super) fn computer(
     }
     page.child(standing(view, read, key, one_page, ladder, theme))
         .children(keeps_the_network(view, key, ladder, theme, cx))
-        .child(may_do(view, read, computer, ladder, theme, cx))
+        .child(for_everyone(view, read, computer, ladder, theme, cx))
+        .child(runs(view, read, computer, ladder, theme, cx))
         .children(limits::section(view, read, computer, ladder, theme, cx))
-        .child(allows(view, read, computer, ladder, theme, cx))
         .child(removes(view, computer, ladder, theme, cx))
 }
 
@@ -630,7 +631,8 @@ fn keeps_the_network(
     Some(design::section(theme).child(opens).children(asked))
 }
 
-fn may_do(
+/// The one switch that lets everyone in the network use every program on it.
+fn for_everyone(
     view: &Nodes,
     read: &Read,
     computer: &Computer,
@@ -638,21 +640,114 @@ fn may_do(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Div {
-    let mut section =
-        design::section(theme).child(head("nodes-computer-may", say!(what_it_may_do), ladder));
-    for (index, does) in computer.does.iter().enumerate() {
-        section = section.child(may(view, read, computer, index, does, ladder, theme, cx));
-    }
-    let others = &read.computers.others;
-    let others = (!others.is_empty()).then(|| at_work(view, others, ladder, theme, cx));
-    section
+    let key = computer.key.clone();
+    let toggle = moves(None, cx, move |view, cx| {
+        view.switch_for_everyone(key.clone(), cx)
+    });
+    let network = network(view);
+    let title = words::anyone_can_use_it(&network);
+    let is_open = computer.is_open;
+    let control = design::switch(
+        "nodes-everyone",
+        title.clone(),
+        view.reads_on(&computer.key, &Switch::Everyone, is_open),
+        !view.owned.is_busy(),
+        ladder,
+        theme,
+        toggle,
+    );
+    let row = design::setting_row(
+        "nodes-everyone-row",
+        title,
+        words::whom_all_answer(is_open),
+        control,
+        ladder,
+        theme,
+    );
+    let unsent = computer.unsent.as_ref().filter(|_| is_open);
+    let waits = unsent.map(|unsent| {
+        let words = words::unnamed_work_comes(&network);
+        waits(view, read, computer, unsent, words, ladder, theme, cx)
+    });
+    design::section(theme)
+        .child(row.border_b_0().pb_0())
+        .children(waits)
+        .children(refusal(view, &computer.key, true, ladder, theme))
+}
+
+/// What the network has yet to agree to, how far its vote is, and the press that asks for it where none is open.
+#[allow(clippy::too_many_arguments)]
+fn waits(
+    view: &Nodes,
+    read: &Read,
+    computer: &Computer,
+    unsent: &Unsent,
+    words: String,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Stateful<Div> {
+    let agreed = unsent.vote.as_ref();
+    let agreed = agreed.map(|(vote, needed)| vote_view::ui::agreed(vote.voters.len(), *needed));
+    let may_ask = agreed.is_none() && read.computers.says != Says::Nobody;
+    let words: Vec<String> = [words].into_iter().chain(agreed).collect();
+    let words = design::quiet(words.join(" "), theme).flex_1().min_w_0();
+    let ask = may_ask.then(|| {
+        let key = computer.key.clone();
+        let ask = moves(None, cx, move |view, cx| view.ask_for_work(key.clone(), cx));
+        design::button("nodes-work-ask", say!(ask_for_it), ladder, theme, ask)
+            .small()
+            .enabled(!view.owned.is_busy())
+    });
+    div()
+        .id("nodes-work-waits")
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .child(words)
+        .children(ask)
+}
+
+/// What stands there or can by one press, and in a fold what gets there from Software.
+fn runs(
+    view: &Nodes,
+    read: &Read,
+    computer: &Computer,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Div {
+    let has_a_row = |does: &&Does| does.is_on() || does.works_for == WorksFor::Named;
+    let rows = computer.does.iter().filter(has_a_row).enumerate();
+    let rows =
+        rows.map(|(index, does)| program(view, read, computer, index, does, ladder, theme, cx));
+    let rows: Vec<Div> = rows.collect();
+    let stands = |app: &&AtWork| computer.does(&app.program).is_some_and(Does::is_on);
+    let others: Vec<&AtWork> = (read.computers.others.iter())
+        .filter(|app| !stands(app))
+        .collect();
+    let others = (!others.is_empty()).then(|| at_work(view, &others, ladder, theme, cx));
+    let unsent = computer.unsent.as_ref().filter(|_| !computer.is_open);
+    let waits = unsent.map(|unsent| {
+        let each = unsent
+            .programs
+            .iter()
+            .filter_map(|program| computer.does(program));
+        let titles: Vec<String> = each.map(|does| does.title.clone()).collect();
+        let words = words::unnamed_work_comes_for(&network(view), &titles);
+        waits(view, read, computer, unsent, words, ladder, theme, cx)
+    });
+    design::section(theme)
+        .child(head("nodes-computer-runs", say!(what_it_runs), ladder))
+        .children(rows)
+        .children(waits)
         .children(others)
         .children(refusal(view, &computer.key, false, ladder, theme))
 }
 
 fn at_work(
     view: &Nodes,
-    others: &[AtWork],
+    others: &[&AtWork],
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Nodes>,
@@ -790,8 +885,9 @@ pub(super) fn app_line(
     design::pressed_row(row, ladder)
 }
 
+/// A program with its switch, and once it is on whom it answers and what it can do there.
 #[allow(clippy::too_many_arguments)]
-fn may(
+fn program(
     view: &Nodes,
     read: &Read,
     computer: &Computer,
@@ -805,11 +901,9 @@ fn may(
     let toggle = moves(None, cx, move |view, cx| {
         view.switch(key.clone(), program.clone(), cx);
     });
-    let is_on = matches!(does.stands, Stands::On { .. });
+    let is_on = does.is_on();
     let switch = Switch::Program(does.program.clone());
-    let asks_more = (does.title.as_str(), switch.clone(), &does.asks);
-    let takes_it = does.able.is_enough() && does.stands == Stands::Off;
-    let enabled = (is_on || takes_it) && !view.owned.is_busy();
+    let enabled = (is_on || does.able.is_enough()) && !view.owned.is_busy();
     let control = design::switch(
         ElementId::Name(format!("nodes-may-{index}").into()),
         does.title.clone(),
@@ -819,233 +913,83 @@ fn may(
         theme,
         toggle,
     );
+    let can = is_on.then(|| words::can(&does.may, &does.waits)).flatten();
+    let (about, can) = match does.says.clone() {
+        Some(says) => (says, can),
+        None => (can.unwrap_or_default(), None),
+    };
     let row = design::setting_row(
         ElementId::Name(format!("nodes-may-{index}-row").into()),
         does.title.clone(),
-        does.says.clone(),
+        about,
         control,
         ladder,
         theme,
     );
-    let can = words::can(&does.may, &does.waits, is_on).filter(|_| is_on);
-    let more = is_on.then(|| more(view, computer, asks_more, ladder, theme, cx));
-    let whom = match takes_it {
-        true => Some(whom_once_on(view, read, does, theme)),
-        false => whom(view, does, index, ladder, theme, cx),
-    };
     div()
         .flex()
         .flex_col()
         .gap(design::space::XS)
         .child(row.border_b_0().pb_0())
-        .children(whom)
+        .children(whom(view, computer, does, index, ladder, theme, cx))
         .children(why(read, computer, does, index, ladder, theme))
         .children(can.map(|can| design::quiet(can, theme)))
-        .children(more.flatten())
+        .children(more(view, computer, does, ladder, theme, cx))
 }
 
-fn allows(
-    view: &Nodes,
-    read: &Read,
-    computer: &Computer,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Nodes>,
-) -> Div {
-    let stands_among_the_let = |app: &&May| view.owned.stands_among_the_let(app);
-    let (is_let, asks): (Vec<&May>, Vec<&May>) =
-        computer.may.iter().partition(stands_among_the_let);
-    let is_open = view.owned.unfolds_what_asks;
-    let title = words::more_ask(asks.len());
-    let is_asked = !asks.is_empty();
-    let rows = |apps: Vec<&May>, cx: &mut Context<Nodes>| {
-        let rows = apps.into_iter();
-        let rows = rows.map(|app| app_lets(view, computer, app, ladder, theme, cx));
-        rows.collect::<Vec<_>>()
-    };
-    let is_let = rows(is_let, cx);
-    let (asks, let_since) = match is_open {
-        true => {
-            let held = div().flex().flex_col().gap(design::space::SM);
-            (Some(held.children(rows(asks, cx))), Vec::new())
-        }
-        false => {
-            let let_since = asks.into_iter().filter(|app| app.is_let()).collect();
-            (None, rows(let_since, cx))
-        }
-    };
-    let toggle = moves(None, cx, Nodes::fold_what_asks);
-    let asks = is_asked.then(|| folded("nodes-more-ask", title, toggle, asks, ladder, theme));
-    design::section(theme)
-        .child(head("nodes-computer-allows", say!(what_you_allow), ladder))
-        .child(network_runs(view, read, computer, ladder, theme, cx))
-        .children(is_let)
-        .children(asks)
-        .children(let_since)
-        .children(refusal(view, &computer.key, true, ladder, theme))
-}
-
-fn network_runs(
-    view: &Nodes,
-    read: &Read,
-    computer: &Computer,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Nodes>,
-) -> Stateful<Div> {
-    let key = computer.key.clone();
-    let toggle = moves(None, cx, move |view, cx| {
-        view.let_network_place(key.clone(), cx)
-    });
-    let may = computer.network_places;
-    let title = words::let_run_apps(&network(view), &read.name(&computer.key));
-    let control = design::switch(
-        "nodes-allow-network",
-        title.clone(),
-        view.reads_on(&computer.key, &Switch::NetworkPlaces, may),
-        !view.owned.is_busy(),
-        ladder,
-        theme,
-        toggle,
-    );
-    let says = words::network_places(may);
-    let row = design::setting_row(
-        "nodes-allow-network-row",
-        title,
-        says,
-        control,
-        ladder,
-        theme,
-    );
-    row.border_b_0().pb_0()
-}
-
-fn app_lets(
-    view: &Nodes,
-    computer: &Computer,
-    app: &May,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Nodes>,
-) -> Div {
-    let (key, pressed) = (computer.key.clone(), app.clone());
-    let toggle = moves(None, cx, move |view, cx| {
-        view.lets_or_takes_back(key.clone(), pressed.clone(), cx)
-    });
-    let switch = Switch::Lets(app.program.clone());
-    let id = format!("nodes-allow-{}", app.program);
-    let control = design::switch(
-        ElementId::Name(id.clone().into()),
-        app.title.clone(),
-        view.reads_on(&computer.key, &switch, app.is_let()),
-        !view.owned.is_busy(),
-        ladder,
-        theme,
-        toggle,
-    );
-    let row = design::setting_row(
-        ElementId::Name(format!("{id}-row").into()),
-        app.title.clone(),
-        words::lets(app),
-        control,
-        ladder,
-        theme,
-    );
-    let asks_more = (app.title.as_str(), switch, &app.asks);
-    let more = app
-        .is_let()
-        .then(|| more(view, computer, asks_more, ladder, theme, cx));
-    div()
-        .flex()
-        .flex_col()
-        .gap(design::space::XS)
-        .child(row.border_b_0().pb_0())
-        .children(more.flatten())
-}
-
-/// What a program that may do something there asks for beside it, as after an update, and the yes to it.
+/// What a program that stands there asks for beside what it may do, as after an update, and the yes to it.
 fn more(
     view: &Nodes,
     computer: &Computer,
-    (title, switch, asks): (&str, Switch, &Asks),
+    does: &Does,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Option<Div> {
-    let (Switch::Program(program) | Switch::Lets(program)) = &switch else {
-        return None;
-    };
-    if asks.powers.is_empty() {
+    let asks_nothing = !does.is_on() || does.asks.powers.is_empty();
+    if asks_nothing {
         return None;
     }
-    let id = ElementId::Name(format!("nodes-more-{program}").into());
-    let (key, all) = (computer.key.clone(), asks.clone());
+    let (key, program) = (computer.key.clone(), does.program.clone());
     let lets = moves(None, cx, move |view, cx| {
-        view.lets(key.clone(), switch.clone(), all.clone(), cx)
+        view.lets(key.clone(), program.clone(), cx)
     });
-    let allow = design::button(id, say!(allow_that_too), ladder, theme, lets)
+    let id = ElementId::Name(format!("nodes-more-{}", does.program).into());
+    let lets = design::button(id, say!(let_it), ladder, theme, lets)
         .small()
-        .named(format!("{}: {title}", say!(allow_that_too)))
+        .named(format!("{}: {}", say!(let_it), does.title))
         .enabled(!view.owned.is_busy());
     let words = div()
         .flex_1()
         .min_w_0()
         .text_type(ladder.secondary)
-        .child(words::now_asks(&asks.powers));
+        .child(words::asks_for_more(&does.asks.powers, does.is_kept_back));
     let line = div().flex().items_center().gap(design::space::SM);
-    Some(line.child(words).child(allow))
+    Some(line.child(words).child(lets))
 }
 
-/// Whom a press on the switch lets in, which the press then does.
-fn whom_once_on(view: &Nodes, read: &Read, does: &Does, theme: &Theme) -> Div {
-    let words = match view.would_answer(does) {
-        Answers::Anyone => {
-            let kept_back = match does.for_owners {
-                true => does.asks_its_owner_alone(),
-                false => Vec::new(),
-            };
-            words::once_on_for_anyone(&network(view), &kept_back)
-        }
-        Answers::ItsOwners { .. } => {
-            words::once_on_for_all_mine(&called(view, &read.computers.lent))
-        }
-        Answers::Named(named) => words::once_on_for_named(&called(view, &named)),
-    };
-    design::quiet(words, theme)
-}
-
+/// Whom it answers there, with the press that changes it where the computer itself does not say so.
+#[allow(clippy::too_many_arguments)]
 fn whom(
     view: &Nodes,
+    computer: &Computer,
     does: &Does,
     index: usize,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Option<Div> {
-    let Stands::On { answers, .. } = &does.stands else {
-        return None;
-    };
-    let read = view.owned()?;
-    let has_agents = read.has_agents();
-    let called = |accounts: &[u64]| called(view, accounts);
-    let (words, may_change) = match answers {
-        Answers::Anyone => (words::for_anyone(&network(view)), does.for_owners),
-        Answers::ItsOwners { beside } => {
-            let others = [called(&read.computers.lent), called(beside)].concat();
-            (words::for_all_mine(&others, has_agents), true)
-        }
-        Answers::Named(named) => {
-            let words = words::for_named(&called(named), has_agents, &network(view));
-            let may_choose = !(read.agents.is_empty() && named.is_empty());
-            let may_change = does.for_owners || may_choose;
-            (words, may_change)
-        }
+    let slot = (does.slot()).filter(|_| does.works_for != WorksFor::Unasked)?;
+    let words = match &slot.answers {
+        Answers::Everyone => words::answers_everyone(&network(view)),
+        Answers::Named { its_owner, others } => words::answers(*its_owner, called(view, others)),
     };
     let words = div()
         .flex_1()
         .min_w_0()
         .text_type(ladder.secondary)
         .child(words);
+    let may_change = does.works_for == WorksFor::Named && !computer.is_open;
     let changes = may_change.then(|| {
         let asked = does.clone();
         let change = moves(Some("nodes-who-save"), cx, move |view, cx| {
@@ -1070,19 +1014,15 @@ fn why(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
-    let (words, color) = match (&does.stands, &does.able) {
-        (
-            Stands::On {
-                fails: Some(why), ..
-            },
-            _,
-        ) => (words::fails(why), theme.warning),
-        (_, Able::Yes) => return None,
-        (_, Able::Partly(whys)) => {
+    let fails = does.slot().and_then(|slot| slot.fails.as_deref());
+    let (words, color) = match (fails, &does.able) {
+        (Some(why), _) => (words::fails(why), theme.warning),
+        (None, Able::Yes) => return None,
+        (None, Able::Partly(whys)) => {
             let name = read.name(&computer.key);
             (words::can_in_part(&name, whys), theme.muted)
         }
-        (_, Able::No(whys)) => {
+        (None, Able::No(whys)) => {
             let name = read.name(&computer.key);
             let here = read.is_here(&computer.key);
             (words::cannot(&name, whys, here), theme.warning)
@@ -1160,55 +1100,33 @@ fn who(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Div {
-    let name = read.name(key);
-    let title = words::who_may(&does.title, &name);
-    let is_for_everyone = matches!(
-        &does.stands,
-        Stands::On {
-            answers: Answers::Anyone,
-            ..
-        }
+    let title = words::who_may(&does.title, &read.name(key));
+    let can = (!does.may.is_empty()).then(|| words::can_for_each(&does.may));
+    let everyone = moves(None, cx, |view, cx| view.tick_everyone(cx));
+    let anyone = words::anyone_in(&network(view));
+    let anyone = box_of(
+        view,
+        "nodes-who-everyone".to_owned(),
+        anyone,
+        then.is_everyone,
+        everyone,
+        ladder,
+        theme,
     );
-    let narrows = is_for_everyone.then(|| words::no_longer_for_anyone(&network(view)));
-    let mut section = design::section(theme)
+    let named = (!then.is_everyone).then(|| {
+        div()
+            .flex()
+            .flex_col()
+            .gap(design::space::SM)
+            .children(named_boxes(view, does, then, ladder, theme, cx))
+            .child(picking::picks(view, ladder, theme, cx))
+            .child(design::quiet(say!(agent_you_leave_out_asks), theme))
+    });
+    let section = design::section(theme)
         .child(head("nodes-who-title", title, ladder))
-        .children(narrows.map(|words| design::quiet(words, theme)));
-    let all_mine = matches!(then.answers, Answers::ItsOwners { .. });
-    let answers_the_owners = does.for_owners || all_mine;
-    if answers_the_owners {
-        let id = "nodes-who-mine".to_owned();
-        let label = say!(all_my_agents_new_ones).to_owned();
-        let tick = moves(None, cx, |view, cx| view.tick_all_mine(cx));
-        section = section.child(box_of(view, id, label, all_mine, tick, ladder, theme));
-    }
-    let boxes = named_boxes(view, does, then, ladder, theme, cx);
-    match all_mine {
-        true => {
-            let only_here = (!boxes.is_empty()).then(|| words::only_on(&name));
-            section = section
-                .child(
-                    design::section_head(
-                        "nodes-lent",
-                        say!(also_on_all_your_computers),
-                        ladder,
-                        theme,
-                    )
-                    .px_0(),
-                )
-                .children(lent_boxes(view, then, ladder, theme, cx))
-                .child(lending::picks(view, ladder, theme, cx))
-                .child(design::quiet(say!(whoever_is_let_in_here), theme))
-                .children(only_here.map(|words| {
-                    design::section_head("nodes-only-here", words, ladder, theme).px_0()
-                }))
-                .children(boxes);
-        }
-        false => {
-            section = section
-                .children(boxes)
-                .child(design::quiet(words::left_out(&name), theme));
-        }
-    }
+        .children(can.map(|can| design::quiet(can, theme)))
+        .child(anyone)
+        .children(named);
     let saved = key.to_vec();
     let save = moves(None, cx, move |view, cx| view.save_who(saved.clone(), cx));
     let save = button(
@@ -1234,29 +1152,11 @@ fn named_boxes(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Vec<Stateful<Div>> {
-    let ticked = named_in(&then.answers);
     let each = view.may_be_named(does).into_iter().map(|named| {
         let account = named.account;
         let tick = moves(None, cx, move |view, cx| view.tick(account, cx));
         let id = format!("nodes-who-{account}");
-        let on = ticked.contains(&account);
-        box_of(view, id, named.name, on, tick, ladder, theme)
-    });
-    each.collect()
-}
-
-fn lent_boxes(
-    view: &Nodes,
-    then: &Whom,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Nodes>,
-) -> Vec<Stateful<Div>> {
-    let each = view.may_be_lent_to().into_iter().map(|named| {
-        let account = named.account;
-        let tick = moves(None, cx, move |view, cx| view.tick_lent(account, cx));
-        let id = format!("nodes-lent-{account}");
-        let on = then.lent.contains(&account);
+        let on = then.named.contains(&account);
         box_of(view, id, named.name, on, tick, ladder, theme)
     });
     each.collect()

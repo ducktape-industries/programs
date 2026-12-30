@@ -58,8 +58,7 @@ pub(super) fn section(
     let ask = button(CHANGE, label, Press::Outline, ask, ladder, theme);
     let ask = ask.enabled(!view.owned.is_busy()).into_any_element();
     let runner = view.runner.program();
-    let is_told = |app: &hosting_view::May| runner == Some(app.program.as_str()) && app.runs;
-    let used = computer.may.iter().any(is_told);
+    let used = (computer.on()).any(|does| runner == Some(does.program.as_str()));
     let used = used.then(|| parts::opens(view, Elsewhere::Runner, ladder, theme));
     let used = used.flatten().map(IntoElement::into_any_element);
     Some(

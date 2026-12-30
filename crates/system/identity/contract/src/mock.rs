@@ -12,7 +12,7 @@ use program::{
 use store::{PageResponse, PageRows};
 
 use crate::{
-    Account, AccountNumber, Card, Category, Control, Crossing, EphemeralKey, Face, Key, Kind,
+    Account, AccountNumber, Card, Category, Control, Crossing, EphemeralKey, Face, Key, Kind, Life,
     LinkId, Nature, Profile, Query, Reference, Reply, ResourceAddress, Rights, Sort, Standing,
     name,
 };
@@ -447,6 +447,13 @@ fn answer(
                 next: None,
             })
         }
+        Query::Managed { by, .. } => Reply::Accounts(PageResponse {
+            height: 0,
+            items: (profiles.values())
+                .filter_map(|held| managed(held, by))
+                .collect(),
+            next: None,
+        }),
         Query::ActsFor { account, any_of } => Reply::ActsFor(acts_for(profiles, account, &any_of)),
         Query::Standings { accounts } => {
             let standing = |number| match profile_of(book, profiles, number)?.kind {
@@ -478,6 +485,40 @@ fn answer(
         }
     };
     Ok(abi::encode(&reply))
+}
+
+fn managed(held: &Profile, by: AccountNumber) -> Option<Account> {
+    let Kind::Program {
+        manager,
+        category,
+        standing,
+        script,
+    } = &held.kind
+    else {
+        return None;
+    };
+    let life = match standing {
+        Standing::Active => Life::Active { keys: Vec::new() },
+        Standing::Suspended => Life::Suspended { keys: Vec::new() },
+        Standing::Revoked => Life::Revoked,
+    };
+    let control = Control::Program {
+        manager: *manager,
+        category: *category,
+        life,
+        script: script.clone(),
+    };
+    let card = Card {
+        name: held.name.clone(),
+        avatar: None,
+        bio: None,
+        updated_at: 0,
+    };
+    (*manager == by).then_some(Account {
+        number: held.number,
+        card,
+        control,
+    })
 }
 
 #[derive(Default)]

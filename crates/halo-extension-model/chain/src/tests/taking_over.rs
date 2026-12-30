@@ -98,7 +98,7 @@ fn an_account_whose_node_went_away_and_came_back_waits_its_turn() {
     unplaced(&chain, NODE);
     lost(&chain, NODE).unwrap();
     assert_eq!(order(&chain), ["b", "c", "a"]);
-    placed_by_the_vote(&chain, &NODE);
+    serves(&chain, &NODE);
     assert_eq!(ready_count(&chain), Reply::Ready(3));
     assert_eq!(next_call_goes_to(&chain), "b");
 }

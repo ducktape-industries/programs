@@ -23,7 +23,7 @@ mod by_trait;
 mod callers;
 mod feeds;
 mod lapses;
-mod owners_alone;
+mod letting_in;
 mod panels;
 mod registration;
 mod standstill;
@@ -131,96 +131,46 @@ fn founded_with(chain: &MockChain, params: Vec<u8>, others: &[&str]) {
         (RIVAL, other, OTHER_KEY),
     ];
     for (node, owned, key) in nodes {
-        let register = halo::Op::Register { owner: owned };
-        chain
-            .submit(Origin::Signed(node.to_vec()), halo::PROGRAM, &register)
-            .unwrap();
-        let claim = halo::Op::Claim {
-            node: node.to_vec(),
-        };
-        chain
-            .submit(Origin::Signed(key.to_vec()), halo::PROGRAM, &claim)
-            .unwrap();
-        let attach = halo::Op::Attach {
-            node: node.to_vec(),
-            attached: true,
-        };
-        chain
-            .submit(Origin::Signed(key.to_vec()), halo::PROGRAM, &attach)
-            .unwrap();
-        placed_by_the_vote(chain, &node);
+        halo::mock::joins(chain, &node, owned, key);
+        serves(chain, &node);
     }
 }
 
-fn placed_by_the_vote(chain: &MockChain, node: &[u8]) {
-    let key = match node == RIVAL {
+fn key_of_its_owner(node: &[u8]) -> &'static [u8] {
+    match node == RIVAL {
         true => OTHER_KEY,
         false => OWNER_KEY,
-    };
+    }
+}
+
+/// model stands on `node` for everyone, and the network sends it the calls of everyone.
+fn serves(chain: &MockChain, node: &[u8]) {
     offered(chain, &[Grant::Http, Grant::Secrets, Grant::Loopback]);
-    lets(chain, key, node, &[Grant::Http, Grant::Secrets], &[]);
-    program_placed_by_the_vote(chain, PROGRAM, node);
+    program_serves(chain, PROGRAM, node, &[Grant::Http, Grant::Secrets]);
 }
 
 /// What the vote says a computer's owner may let model do there beyond what it needs everywhere.
 fn offered(chain: &MockChain, powers: &[Grant]) {
-    let by_the_vote = Origin::Program("valset".into());
-    let ops = [
-        halo::Op::Grants {
-            program: PROGRAM.into(),
-            grants: Some(halo::Grants {
-                grants: Vec::new(),
-                targets: Vec::new(),
-            }),
-        },
-        halo::Op::Optional {
-            program: PROGRAM.into(),
-            grants: powers.to_vec(),
-        },
-    ];
-    for op in ops {
-        chain
-            .submit(by_the_vote.clone(), halo::PROGRAM, &op)
-            .unwrap();
-    }
-}
-
-fn lets(chain: &MockChain, key: &[u8], node: &[u8], add: &[Grant], remove: &[Grant]) {
-    let op = halo::Op::AllowProgram {
-        node: node.to_vec(),
-        program: PROGRAM.into(),
-        add: add.to_vec(),
-        remove: remove.to_vec(),
-    };
-    chain
-        .submit(Origin::Signed(key.to_vec()), halo::PROGRAM, &op)
-        .unwrap();
-}
-
-fn program_placed_by_the_vote(chain: &MockChain, program: &str, node: &[u8]) {
-    let by_the_vote = Origin::Program("valset".into());
     let register = abi::kernel::identity::Ask::RegisterProgram {
         program: "valset".into(),
     };
     chain
         .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
-    let granted = halo::Op::Grants {
-        program: program.into(),
-        grants: Some(halo::Grants {
-            grants: Vec::new(),
-            targets: Vec::new(),
-        }),
-    };
-    chain
-        .submit(by_the_vote.clone(), halo::PROGRAM, &granted)
-        .unwrap();
-    let place = halo::Op::PlaceOn {
-        node: node.to_vec(),
-        program: program.into(),
-        folder: None,
-    };
-    chain.submit(by_the_vote, halo::PROGRAM, &place).unwrap();
+    halo::mock::needs(chain, PROGRAM, &[]);
+    halo::mock::may_ask_for(chain, PROGRAM, powers);
+}
+
+fn program_serves(chain: &MockChain, program: &str, node: &[u8], does: &[Grant]) {
+    halo::mock::needs(chain, program, &[]);
+    halo::mock::serves(chain, key_of_its_owner(node), node, program, does);
+}
+
+/// Its owner takes model off `node` and has it do `does` there, for whom they name.
+fn placed_anew(chain: &MockChain, node: [u8; 32], does: &[Grant], callers: &[AccountNumber]) {
+    unplaced(chain, node);
+    let named = halo::Callers::Named(callers.to_vec());
+    halo::mock::places(chain, key_of_its_owner(&node), &node, PROGRAM, does, named);
 }
 
 fn code() -> Vec<u8> {
@@ -614,28 +564,13 @@ fn any_account_adds_under_its_bases_provider_and_moves_or_removes_only_its_own()
         "an account on its adder's own node moves again"
     );
     let unplaced = [5; 32];
-    let register = halo::Op::Register { owner: other };
-    chain
-        .submit(Origin::Signed(unplaced.to_vec()), halo::PROGRAM, &register)
-        .unwrap();
-    let claim = halo::Op::Claim {
-        node: unplaced.to_vec(),
-    };
-    chain
-        .submit(Origin::Signed(OTHER_KEY.to_vec()), halo::PROGRAM, &claim)
-        .unwrap();
+    halo::mock::joins(&chain, &unplaced, other, OTHER_KEY);
     let idle = add_as(&chain, OTHER_KEY, unplaced, "y", BASE).unwrap_err();
     assert_eq!(idle.code, code::WRONG_STATE);
     let node = abi::hex(&unplaced);
-    let lets = format!(
-        r#"{{"allow_program":{{"node":"{node}","program":"{PROGRAM}","add":["http", "secrets"],"remove":[]}}}}"#
-    );
-    let places =
-        format!(r#"{{"place_for":{{"node":"{node}","program":"{PROGRAM}","callers":null}}}}"#);
-    let starts = format!(
-        "halo's AllowProgram, {lets}, and places it, in one request, with halo's PlaceFor, {places}, which answers them and every agent of theirs"
-    );
-    assert!(idle.message.contains(&starts), "{idle}");
+    let nobody = halo::Callers::Named(Vec::new());
+    let keyed = halo::placing(&node, PROGRAM, &[Grant::Http, Grant::Secrets], &nobody);
+    assert!(idle.message.contains(&keyed), "{idle}");
     let inside = Op::Join {
         provider: "llamacpp".into(),
         node: unplaced.to_vec(),
@@ -648,13 +583,9 @@ fn any_account_adds_under_its_bases_provider_and_moves_or_removes_only_its_own()
     let by_its_owner = Origin::Signed(OTHER_KEY.to_vec());
     let idle = chain.submit(by_its_owner, PROGRAM, &inside).unwrap_err();
     assert_eq!(idle.code, code::WRONG_STATE);
-    let lets = format!(
-        r#"{{"allow_program":{{"node":"{node}","program":"{PROGRAM}","add":["loopback"],"remove":[]}}}}"#
-    );
-    let starts = format!(
-        "halo's AllowProgram, {lets}, and places it, in one request, with halo's PlaceFor, {places}"
-    );
-    assert!(idle.message.contains(&starts), "{idle}");
+    let all = [Grant::Http, Grant::Secrets, Grant::Loopback];
+    let near = halo::placing(&node, PROGRAM, &all, &nobody);
+    assert!(idle.message.contains(&near), "{idle}");
     remove_as(&chain, OTHER_KEY, "openai", "far").unwrap();
     remove_as(&chain, OTHER_KEY, "anthropic", "mine").unwrap();
     let names: Vec<String> = held(&chain)
@@ -673,17 +604,20 @@ fn an_account_is_held_and_called_only_where_its_computer_lets_model_do_what_it_n
         let states = held(&chain).into_iter().map(|account| account.state);
         states.map(|state| state == State::Ready).collect()
     };
-    for (power, says, held_at, node, next) in [
-        (Grant::Http, "call out to the web", 0, NODE, OTHER),
+    let both = [Grant::Http, Grant::Secrets];
+    for (does, power, says, held_at, node, next) in [
+        (both[1], both[0], "call out to the web", 0, NODE, OTHER),
         (
-            Grant::Secrets,
+            both[0],
+            both[1],
             "keep its keys sealed on that node",
             1,
             OTHER,
             NODE,
         ),
     ] {
-        lets(&chain, OWNER_KEY, &node, &[], &[power]);
+        unplaced(&chain, node);
+        program_serves(&chain, PROGRAM, &node, &[does]);
         assert_eq!(ready(), [0, 1].map(|at| at != held_at));
         let State::Failed(why) = held(&chain).remove(held_at).state else {
             panic!("its computer cannot call it");
@@ -695,14 +629,11 @@ fn an_account_is_held_and_called_only_where_its_computer_lets_model_do_what_it_n
 
         let refused = add_as(&chain, OWNER_KEY, node, "c", BASE).unwrap_err();
         assert_eq!(refused.code, code::WRONG_STATE);
-        let (hex, power) = (abi::hex(&node), power.as_str());
-        let mends = format!(
-            r#"{{"allow_program":{{"node":"{hex}","program":"{PROGRAM}","add":["{power}"],"remove":[]}}}}"#
-        );
+        let nobody = halo::Callers::Named(Vec::new());
+        let mends = halo::placing(&abi::hex(&node), PROGRAM, &[does, power], &nobody);
         assert!(refused.message.contains(says), "{refused}");
-        assert!(refused.message.ends_with(&mends), "{refused}");
-        let both = [Grant::Http, Grant::Secrets];
-        lets(&chain, OWNER_KEY, &node, &both, &[]);
+        assert!(refused.message.contains(&mends), "{refused}");
+        serves(&chain, &node);
         assert_eq!(ready(), [true, true], "it is back with the power");
     }
 }
@@ -2179,7 +2110,7 @@ fn a_node_draws_a_new_opener_once_no_model_node_holds_the_drawn_one() {
     draw(&chain, NODE, [9; 32]).unwrap();
     assert_eq!(opener_of(&chain), Some([9; 32]));
     unplaced(&chain, NODE);
-    placed_by_the_vote(&chain, &OTHER);
+    serves(&chain, &OTHER);
     assert_eq!(given(&chain, OTHER).unwrap().key, OPENER);
     draw(&chain, OTHER, [8; 32]).unwrap();
     assert_eq!(opener_of(&chain), Some([8; 32]));

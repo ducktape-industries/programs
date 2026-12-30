@@ -13,6 +13,7 @@ use crate::opening;
 use crate::reply::Replying;
 use crate::sending::{headed, merged_into};
 use crate::taking;
+use crate::whom;
 
 mod holding_nothing;
 mod renewal;
@@ -868,7 +869,7 @@ fn every_follow_a_refused_run_left_is_worked_again_as_the_change_it_was_handed()
         let _step = program::awaiting::start::<crate::ModelHalo>(exec, &abi::encode(&event));
         host.take_calls().len()
     };
-    for id in [0, taking::FOLLOWED, opening::FOLLOWED] {
+    for id in [0, taking::FOLLOWED, opening::FOLLOWED, whom::FOLLOWED] {
         let changed = began(Event::Changed {
             id,
             since: 1,

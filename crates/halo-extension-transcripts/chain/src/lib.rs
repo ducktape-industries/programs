@@ -4,7 +4,7 @@
 #[cfg(test)]
 mod tests;
 
-use ::program::requires::{Halo, OnAComputer, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires, WorksFor};
 use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{
@@ -80,7 +80,7 @@ impl Program for Transcripts {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Voice to text",
         says: "Writes down what voice messages say.",
-        has_switch: false,
+        works_for: WorksFor::Network,
     });
 
     const TABLES: &'static [Table] =

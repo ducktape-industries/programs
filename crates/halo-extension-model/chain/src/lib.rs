@@ -11,7 +11,7 @@ mod feeds;
 mod figures;
 mod in_short;
 mod lapses;
-mod owners_alone;
+mod letting_in;
 mod panels;
 mod readings;
 mod renewals;
@@ -25,7 +25,7 @@ mod upgrade;
 mod ways;
 
 use ::program::kernel::{Range, error_from};
-use ::program::requires::{Halo, OnAComputer, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires, WorksFor};
 use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{
@@ -241,8 +241,11 @@ const OWN: &[Table] = &[
     UNREACHED.table(),
     told::TOLD.table(),
     adapters::CHOSEN.table(),
+    letting_in::ASKED.table(),
     steered::ANSWERED.table(),
     steered::NOTED.table(),
+    steered::PAST.table(),
+    steered::PAST_NOTED.table(),
 ];
 
 impl Program for Model {
@@ -275,17 +278,19 @@ impl Program for Model {
         "ducktape-industries/model-adapter-google",
         "ducktape-industries/model-adapter-openai",
     ];
-    // It hears a request from the agent it is for, and harness asked as itself before. As it lands it asks
-    // owners to sign, by a trait that older approvals does not answer.
+    // It hears a request from the agent it is for, and harness asked as itself before. It asks owners to
+    // sign, by a trait that older approvals does not answer. It asks halo how it stands on one computer and
+    // has owners sign halo's Place, neither of which older halo knows.
     const LANDS_AFTER: &'static [&'static str] = &[
         "ducktape-industries/harness",
         "ducktape-industries/approvals",
+        "halo",
     ];
 
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Models",
         says: "Keeps the AI accounts and calls their models for the agents.",
-        has_switch: true,
+        works_for: WorksFor::Named,
     });
 
     const TABLES: &'static [Table] = &joined::<
@@ -666,27 +671,20 @@ fn does(powers: &[Grant]) -> String {
     does.collect::<Vec<_>>().join(" and ").to_lowercase()
 }
 
-/// How `node`'s owner has model do `needs` there, for themselves and their agents. A server inside that
-/// computer is theirs alone to let it reach, in a slot they placed. A slot that may have the rest takes it
-/// as it stands.
-fn starting(
-    ctx: &ExecCtx,
-    node: &[u8],
-    slot: Option<&Placement>,
-    needs: &[Grant],
-) -> Result<String, Error> {
-    let sender = ctx.sender_account()?;
-    let inside = needs.contains(&Grant::Loopback);
-    let (node, program) = (abi::hex(node), &ctx.env().program);
-    let lets = halo_contract::letting(&node, program, needs);
-    let lets = format!("its owner lets model work there with halo's AllowProgram, {lets}");
-    if slot.is_some_and(|slot| !inside || slot.by == sender) {
-        return Ok(lets);
-    }
-    let places =
-        format!(r#"{{"place_for":{{"node":"{node}","program":"{program}","callers":null}}}}"#);
+/// How `node`'s owner has model do `needs` there, after the vote that lets model ask for them where it has yet to.
+fn starting(ctx: &ExecCtx, node: &[u8], needs: &[Grant]) -> Result<String, Error> {
+    let program = &ctx.env().program;
+    let does = halo_queue::all_it_does(ctx, node, program, needs)?;
+    let nobody = halo_queue::Callers::Named(Vec::new());
+    let place = halo_queue::placing(&abi::hex(node), program, &does, &nobody);
+    let offers = match halo_queue::offering(ctx, program, needs)? {
+        Some(offers) => format!(
+            "no computer of this network may let it yet, which the validators' vote changes with halo's ChangeOptional, {offers}. Then "
+        ),
+        None => String::new(),
+    };
     Ok(format!(
-        "{lets}, and places it, in one request, with halo's PlaceFor, {places}, which answers them and every agent of theirs, or with some of these named in callers, which answers those alone"
+        "{offers}its owner puts model there to do that with halo's Place, {place}, and names in callers the agents it answers, or everyone"
     ))
 }
 
@@ -704,7 +702,7 @@ fn register(
         return Err(wrong_state(format!(
             "model is not placed on node {}, and an account is added to a node that runs it: {}",
             abi::hex(&node),
-            starting(ctx, &node, None, &needs)?
+            starting(ctx, &node, &needs)?
         )));
     };
     let sender = ctx.sender_account()?;
@@ -727,7 +725,7 @@ fn register(
                 abi::hex(&node),
                 does(&unlet),
                 account.name,
-                starting(ctx, &node, Some(&slot), &unlet)?
+                starting(ctx, &node, &unlet)?
             ));
             results.push(rejection(account.allow_failure, error)?);
             continue;
@@ -1199,7 +1197,9 @@ fn takes_there(
     };
     let terms = halo_queue::terms_of(ctx, slot)?;
     let named = steered::kept_by_its_owner(&terms, node);
-    if !halo_queue::takes(ctx, slot, named.as_slice(), asker)? {
+    let lets_it_in = steered::answers_past_its_list(ctx, (slot, node))?
+        || halo_queue::takes(ctx, slot, named.as_slice(), asker)?;
+    if !lets_it_in {
         return Ok(Takes::Not);
     }
     let is_the_networks_choice = named.is_none();
@@ -1237,7 +1237,18 @@ struct Destinations {
     unavailable: Option<String>,
     out: Vec<(Key, Kept)>,
     slots: BTreeMap<PlacementId, Vec<u8>>,
+    /// Those of them with an account in use, in the accounts' order.
+    in_use: Vec<(PlacementId, Vec<u8>)>,
     without_a_slot: bool,
+}
+
+/// What a call that goes nowhere now comes to.
+enum Outlook {
+    /// It waits for an account whose computer takes it.
+    Waits,
+    /// A computer's owner could have it answered there, and nobody else could.
+    AsksItsOwner(letting_in::Yes),
+    Never(Error),
 }
 
 impl Destinations {
@@ -1250,33 +1261,83 @@ impl Destinations {
         takes_none || !self.unlimited.is_empty() || !self.limited.is_empty()
     }
 
-    fn never_takes(
+    fn outlook(
         &self,
         ctx: &QueryCtx,
         provider: &str,
         need: Option<Capability>,
         whose: Whose,
-    ) -> Result<Option<Error>, Error> {
+    ) -> Result<Outlook, Error> {
         if self.without_a_slot {
-            return Ok(None);
+            return Ok(Outlook::Waits);
         }
         if self.slots.is_empty() {
-            return Ok(Some(not_found(none_ready_for(provider, need))));
+            return Ok(Outlook::Never(not_found(none_ready_for(provider, need))));
         }
         let mut anothers = None;
         for (slot, node) in &self.slots {
             match takes_there(ctx, *slot, node, whose)? {
-                Takes::It => return Ok(None),
-                Takes::ButIsAnothers => anothers = anothers.or(Some((*slot, node.as_slice()))),
+                Takes::It => return Ok(Outlook::Waits),
+                Takes::ButIsAnothers => anothers = anothers.or(Some(node.as_slice())),
                 Takes::Not => {}
             }
         }
+        if let Whose::Of(Some(agent)) = whose
+            && let Some((slot, node)) = self.once_let_in(ctx, agent)?
+        {
+            let node = node.to_vec();
+            return Ok(Outlook::AsksItsOwner(letting_in::Yes { slot, node, agent }));
+        }
         let opened_by = match anothers {
-            Some(slot) => steered::chosen_by_the_network(ctx, slot)?,
-            None => "its owner says in Nodes, under Models, whom it answers".into(),
+            Some(node) => steered::chosen_by_the_network(ctx, node)?,
+            None => "its owner says in Nodes, under Models, whom it answers, and one the network sends no work to answers none but them and the agents they manage".into(),
         };
         let none_open_to = none_open_to(ctx, provider, whose)?;
-        Ok(Some(unauthorized(format!("{none_open_to}: {opened_by}"))))
+        Ok(Outlook::Never(unauthorized(format!(
+            "{none_open_to}: {opened_by}"
+        ))))
+    }
+
+    /// The computer that would answer `agent` once its owner let it in: one of whoever manages it, else
+    /// the first that may answer an agent of somebody else.
+    fn once_let_in(
+        &self,
+        ctx: &QueryCtx,
+        agent: AccountNumber,
+    ) -> Result<Option<(PlacementId, &[u8])>, Error> {
+        let mut anothers = None;
+        for (slot, node) in &self.in_use {
+            let open = halo_contract::Terms {
+                callers: None,
+                ..halo_queue::terms_of(ctx, *slot)?
+            };
+            let named = steered::kept_by_its_owner(&open, node);
+            if !open.takes(named.as_slice(), None) {
+                continue;
+            }
+            if steered::acts_for_its_owner(ctx, node, Vec::new(), agent)? {
+                return Ok(Some((*slot, node)));
+            }
+            if named.is_none() || steered::may_answer(ctx, (*slot, node), Some(agent))? {
+                anothers = anothers.or(Some((*slot, node.as_slice())));
+            }
+        }
+        Ok(anothers)
+    }
+
+    /// Why a call that goes nowhere now never will, once whoever could have it answered is asked.
+    async fn never_takes(
+        &self,
+        ctx: &Ctx,
+        provider: &str,
+        need: Option<Capability>,
+        whose: Whose,
+    ) -> Result<Option<Error>, Error> {
+        match self.outlook(ctx, provider, need, whose)? {
+            Outlook::Waits => Ok(None),
+            Outlook::AsksItsOwner(yes) => letting_in::asked(ctx, yes).await,
+            Outlook::Never(why) => Ok(Some(why)),
+        }
     }
 
     /// What becomes of a call of `whose`, said before it is made, by what `requested` goes by as it comes.
@@ -1307,8 +1368,14 @@ impl Destinations {
             let does_not = self.unavailable.clone();
             return Ok(does_not.map_or(Answering::Never, Answering::Refused));
         }
-        let why = self.never_takes(ctx, provider, need, whose)?;
-        Ok(why.map_or(Answering::Later, |why| Answering::Refused(why.message)))
+        Ok(match self.outlook(ctx, provider, need, whose)? {
+            Outlook::Waits => Answering::Later,
+            Outlook::AsksItsOwner(yes) => match letting_in::nobody_can_ask(ctx, &yes)? {
+                Some(why) => Answering::Refused(why.message),
+                None => Answering::Held(letting_in::awaited(ctx, &yes)?),
+            },
+            Outlook::Never(why) => Answering::Refused(why.message),
+        })
     }
 
     /// The computers that hold an account and take no call of `whose`.
@@ -1460,6 +1527,10 @@ fn destinations(
         let slot = slot.map(|slot| slot.id);
         pool.slots.extend(slot.map(|id| (id, kept.node.clone())));
         pool.without_a_slot |= slot.is_none();
+        let is_out = matches!(state, State::Failed(_) | State::Lapsed(_));
+        if !is_out {
+            pool.in_use.extend(slot.map(|id| (id, kept.node.clone())));
+        }
         match (state, slot) {
             (state @ (State::Failed(_) | State::Lapsed(_)), _) => {
                 pool.leave_out(key, Kept { state, ..kept });
@@ -1557,7 +1628,7 @@ async fn requested(
     body: Vec<abi::BlobId>,
     delivery: Delivery,
 ) -> Result<(), Error> {
-    let asker = ctx.sender_account().ok();
+    let asker = identity_contract::asker(ctx)?;
     let ask = Ask {
         account: String::new(),
         provider: provider.clone(),
@@ -1568,7 +1639,7 @@ async fn requested(
     let pool = routed(ctx, &provider, need)?;
     let destination = pool.taken(ctx, whose)?;
     if destination.is_none()
-        && let Some(why) = pool.never_takes(ctx, &provider, need, whose)?
+        && let Some(why) = pool.never_takes(ctx, &provider, need, whose).await?
     {
         return Err(why);
     }
@@ -1713,7 +1784,7 @@ impl Sweep {
         let whose = Whose::waiting(ctx, id)?;
         match pool.taken(ctx, whose)? {
             Some(destination) => waited(ctx, id, destination).await?,
-            None => match pool.never_takes(ctx, provider, need, whose)? {
+            None => match pool.never_takes(ctx, provider, need, whose).await? {
                 Some(why) => waited_in_vain(ctx, id, why.message).await?,
                 None => return Ok(()),
             },
@@ -1883,16 +1954,21 @@ async fn withdrawn(ctx: &Ctx, delivery: Delivery) -> Result<(), Error> {
 
 async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
     let hex = abi::hex(&node);
-    if halo_queue::placed_on(ctx, &node)?.is_some() {
+    if let Some(slot) = halo_queue::placed_on(ctx, &node)? {
+        if steered::told_whom_it_answers(ctx, &slot)? {
+            return Ok(());
+        }
         return Err(wrong_state(format!(
             "node {hex} still holds model's placement: its calls end by what it sends"
         )));
     }
     let mut ended = never_checked(ctx, &node)?;
     ended |= steered::taken_off(ctx, &node);
+    let limit = limit.clamp(1, u64::from(MAX_PAGE));
+    ended |= letting_in::taken_off(ctx, &node, limit)?;
     let page = PageRequest {
         after: None,
-        limit: Some(limit.clamp(1, u64::from(MAX_PAGE))),
+        limit: Some(limit),
     };
     let calls = halo_queue::pending_calls(ctx, &node, &page)?;
     let mut left = calls.next.is_some();
@@ -2159,6 +2235,11 @@ fn kept(ctx: &QueryCtx, key: &Key) -> Result<Kept, Error> {
     ACCOUNTS
         .get(ctx, key)?
         .ok_or_else(|| wrong_state(format!("{} account {} has no row", key.0, key.1)))
+}
+
+fn holds_an_account(ctx: &QueryCtx, node: &[u8]) -> Result<bool, Error> {
+    let held = ON_NODE.range_of(ctx, &node.to_vec(), &PageRequest::first(1))?;
+    Ok(!held.items.is_empty())
 }
 
 fn on_node(ctx: &QueryCtx, node: &[u8], page: &PageRequest) -> Result<PageResponse<Held>, Error> {

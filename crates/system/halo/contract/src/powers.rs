@@ -1,8 +1,10 @@
 //! What an app's code asks of the nodes that run it beyond what the vote let it do there: the ops that
 //! would let it, and what each lets, in words.
+use abi::AccountNumber;
 use program::requires::StatedHalo;
+use program::{Error, QueryCtx, unexpected_reply};
 
-use crate::{Capability, Grants, Op, asks_to, over_a_computer};
+use crate::{Callers, Capability, Does, Grants, Op, Query, Reply, asks_to, over_a_computer};
 
 /// The ops that let `program` do on nodes what its code states, over its row and its optional grants
 /// as they stand; `None` where nothing told what the optional ones are.
@@ -39,18 +41,132 @@ pub fn lacking(
     grants.into_iter().chain(optional).collect()
 }
 
-/// The op by which the owner of the computer whose key is `node` lets `program` do there what is over a
-/// computer of `does`, as whoever asks them for it writes it.
-pub fn letting(node: &str, program: &str, does: &[Capability]) -> String {
+/// `Op::Place` for the computer whose key is `node`, as whoever asks its owner for it writes it.
+pub fn placing(node: &str, program: &str, does: &[Capability], callers: &Callers) -> String {
     let powers = does.iter().filter(|grant| over_a_computer(**grant));
-    let add: Vec<&str> = powers.map(|power| power.as_str()).collect();
+    let does: Vec<&str> = powers.map(|power| power.as_str()).collect();
+    let callers = match callers {
+        Callers::Everyone => r#""everyone""#.to_owned(),
+        Callers::Named(accounts) => format!(r#"{{"named":{accounts:?}}}"#),
+    };
     format!(
-        r#"{{"allow_program":{{"node":"{node}","program":"{program}","add":{add:?},"remove":[]}}}}"#
+        r#"{{"place":{{"node":"{node}","program":"{program}","does":{does:?},"callers":{callers}}}}}"#
     )
 }
 
+/// `Op::Place` that has `program` answer `caller` too on `node`, for a program that turns `caller` away
+/// there to ask its owner for. It names all the program does there, since that is what the owner lets
+/// `caller` do, and `beside`, what the call turned away needs and the program may not do there yet.
+pub fn letting_in(
+    ctx: &QueryCtx,
+    node: &[u8],
+    program: &str,
+    beside: &[Capability],
+    caller: AccountNumber,
+) -> Result<String, Error> {
+    let callers = Callers::Named(vec![caller]);
+    let does = all_it_does(ctx, node, program, beside)?;
+    Ok(placing(&abi::hex(node), program, &does, &callers))
+}
+
+/// What placing a program that needs `needs` takes, of all it may ask a computer's owner for. What it can do
+/// without and shows, types, reads or runs what is the owner's own waits for a yes by itself, but where some
+/// program is let do it `there` already, since a node would hand it over anyway.
+pub fn placed_with(
+    needs: &[Capability],
+    optional: &[Capability],
+    there: &[Capability],
+) -> Vec<Capability> {
+    let comes_along = |power: &&Capability| there.contains(power) || !is_asked_apart(**power);
+    let beside = optional.iter().filter(comes_along);
+    let takes = needs.iter().chain(beside).copied();
+    unheld(&[], takes.filter(|power| over_a_computer(*power)).collect())
+}
+
+fn is_asked_apart(power: Capability) -> bool {
+    matches!(
+        power,
+        Capability::Shell
+            | Capability::Screen
+            | Capability::Input
+            | Capability::Loopback
+            | Capability::Command
+            | Capability::Other(_)
+    )
+}
+
+/// How `program` stands on `node`, whom it answers there and what it may do.
+pub fn does_there(ctx: &QueryCtx, node: &[u8], program: &str) -> Result<Option<Does>, Error> {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    let asked = Query::DoesThere {
+        node: node.to_vec(),
+        program: program.to_owned(),
+    };
+    match ctx.query(&halo, &asked)? {
+        Reply::DoesThere(there) => Ok(there.and_then(|there| there.read())),
+        other => Err(unexpected_reply(&halo, "DoesThere", &other)),
+    }
+}
+
+/// What a placement of `program` on `node` names for it to do there `beside` what it does.
+pub fn all_it_does(
+    ctx: &QueryCtx,
+    node: &[u8],
+    program: &str,
+    beside: &[Capability],
+) -> Result<Vec<Capability>, Error> {
+    let mut does = match does_there(ctx, node, program)? {
+        Some(Does {
+            stands: Some(_),
+            may,
+            ..
+        }) => may.0,
+        Some(does) => does.placing.0,
+        None => Vec::new(),
+    };
+    does.extend(unheld(&does, beside.to_vec()));
+    Ok(does)
+}
+
+/// `Op::ChangeOptional` for what of `needs` the vote lets `program` ask for on no computer yet, as whoever
+/// asks the validators for it writes it; none where nothing is left out.
+pub fn offering(
+    ctx: &QueryCtx,
+    program: &str,
+    needs: &[Capability],
+) -> Result<Option<String>, Error> {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    let program_named = program.to_owned();
+    let row = match ctx.query(
+        &halo,
+        &Query::Grants {
+            program: program_named.clone(),
+        },
+    )? {
+        Reply::Grants(row) => row.unwrap_or_default().grants,
+        other => return Err(unexpected_reply(&halo, "Grants", &other)),
+    };
+    let beside = match ctx.query(
+        &halo,
+        &Query::Optional {
+            program: program_named,
+        },
+    )? {
+        Reply::Optional(beside) => beside,
+        other => return Err(unexpected_reply(&halo, "Optional", &other)),
+    };
+    let lets = [row, beside].concat();
+    let powers = needs.iter().copied().filter(|need| over_a_computer(*need));
+    let add: Vec<&str> = (unheld(&lets, powers.collect()).iter())
+        .map(|power| power.as_str())
+        .collect();
+    Ok((!add.is_empty()).then(|| {
+        format!(r#"{{"change_optional":{{"program":"{program}","add":{add:?},"remove":[]}}}}"#)
+    }))
+}
+
 /// Whether what a program's new code lacks stays out of the vote that brings that code. A program with a
-/// row may run on some computer already, and its owner says yes there to each new power, apart from any
+/// row may run on some computer already, and its owner lets it have each new power there, apart from any
 /// update. One with no row runs on none, so the vote brings its first row with its code.
 pub fn waits_for_owners(row: Option<&Grants>, lacking: &[Op]) -> bool {
     row.is_some() && lacking.iter().any(asks_an_owner)
@@ -64,18 +180,6 @@ fn asks_an_owner(op: &Op) -> bool {
         _ => return false,
     };
     adds.iter().any(|grant| over_a_computer(*grant))
-}
-
-pub fn unsaid_of_owners(
-    program: &str,
-    has_switch: bool,
-    ruled: Option<Option<bool>>,
-) -> Option<Op> {
-    let says_nothing = ruled == Some(None);
-    (says_nothing && has_switch).then(|| Op::ForOwners {
-        program: program.to_owned(),
-        starts: Some(false),
-    })
 }
 
 /// Each of `stated` that `held` has not, once.
@@ -128,12 +232,6 @@ pub fn allows(op: &Op) -> Option<String> {
             };
             Some(format!("Let {program} run on nodes{there}{targets}"))
         }
-        Op::ForOwners {
-            program,
-            starts: Some(_),
-        } => Some(format!(
-            "Let {program} work on a person's computer for them, their agents and whoever they lend it to, once they switch it on there"
-        )),
         _ => None,
     }
 }

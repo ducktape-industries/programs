@@ -48,13 +48,10 @@ impl Row {
         let grants = beyond(&kept.grants, rows.grants).map(|grant| asks_to(grant).to_owned());
         let targets = beyond(&kept.targets, rows.targets).map(|target| writes_to(&target));
         let asks: Vec<String> = grants.chain(targets).chain(self.offers()).collect();
-        let asks = match asks.is_empty() && !self.lacks.is_empty() {
+        match asks.is_empty() && !self.lacks.is_empty() {
             true => vec![say!(run_there).to_owned()],
             false => asks,
-        };
-        let undecided =
-            (self.undecided.iter()).map(|_| say!(work_for_computers_owner_and).to_owned());
-        asks.into_iter().chain(undecided).collect()
+        }
     }
 }
 
@@ -103,14 +100,8 @@ fn unnamed(asks: &[Capability], optional: &[Capability]) -> bool {
 }
 
 pub(crate) fn never_run(hosted: &Hosted) -> Option<&'static str> {
-    match (
-        unnamed(&hosted.asks, &hosted.optional),
-        hosted.asks.contains(&Capability::Shell),
-    ) {
-        (true, _) => Some(say!(it_asks_for_something_this)),
-        (false, true) => Some(say!(it_can_run_any_command)),
-        (false, false) => None,
-    }
+    let is_unsaid = unnamed(&hosted.asks, &hosted.optional);
+    is_unsaid.then(|| say!(it_asks_for_something_this))
 }
 
 fn unstarted(hosted: &Hosted) -> Option<&'static str> {
@@ -159,15 +150,10 @@ pub fn section<V: 'static>(
     let asks = hosted.asks.iter().map(|grant| asks_to(*grant).to_owned());
     let targets = hosted.targets.iter().map(|target| writes_to(target));
     let optional = hosted.optional.iter().map(|grant| if_allowed(*grant));
-    let undecided =
-        (hosted.undecided && !shown.running).then(|| say!(work_for_computers_owner_and).to_owned());
     let section = design::section(theme)
         .child(head)
         .child(design::quiet(say!(part_of_this_app_runs), theme))
-        .children(
-            (asks.chain(targets).chain(optional).chain(undecided))
-                .map(|words| asked(words, ladder)),
-        );
+        .children((asks.chain(targets).chain(optional)).map(|words| asked(words, ladder)));
     if !shown.running {
         let later = match never_run(hosted) {
             None => say!(once_title_runs_here_you, title = shown.title),
@@ -198,10 +184,10 @@ pub fn section<V: 'static>(
         .children(problem)
 }
 
-/// What running an app on `node` asks its owner first, who has not said yes to it.
+/// What running an app on `node` lets it do there, which its owner has yet to let it.
 pub fn asks_first(node: &Mine) -> Option<String> {
     let asks = design::powers(&node.refuses);
-    (!asks.is_empty()).then(|| say!(running_it_there_asks_you, asks))
+    (!asks.is_empty()).then(|| say!(running_it_there_lets_it, asks))
 }
 
 /// Why an app cannot run on `node`, whatever its owner says.
@@ -239,11 +225,10 @@ fn node_row<V: 'static>(
     let (row, label, kind, does) = match (node.slot, barred(node)) {
         (Some(id), _) => {
             let for_whom = match &node.answers {
-                Some(Answers::Named(others)) if others.is_empty() => {
+                Some(Answers::Named { others, .. }) if others.is_empty() => {
                     Some(say!(only_you_may_use_it))
                 }
-                Some(Answers::ItsOwners { .. }) => Some(say!(you_and_all_your_agents)),
-                Some(Answers::Named(_) | Answers::Anyone) | None => None,
+                Some(Answers::Named { .. } | Answers::Everyone) | None => None,
             };
             let name = (!is_alone).then(|| design::fact(say!(your_node), which, ladder, theme));
             let row = row.children(name);

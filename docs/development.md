@@ -383,17 +383,20 @@ The node runs it off chain with no host imports, answering its requests (`abi::f
 core). The app and CLI collect only the network's name and the founder's name (`Named`) and give
 the node one `Name`; no provider or login is known before the network runs. Model accounts are
 the network's own.
-Once genesis is done and the founder has claimed this computer's node, the procedure says their yes for the
-apps that work there from the start (`procedure/allows.rs`): model, workspace and egress, each by name with the
-powers named beside it, as halo's `AllowProgram` ahead of the votes that place them. It asks the founder nothing:
-who makes a network wants it to work, and each app has a switch in Nodes. What the team may do on that computer
-stands on the question of a provider. A power stands in that list only once a person has said yes to that app and
-that power, both by name, as in `crates/sdk/founding/powers.toml`. Whatever else an app's code asks for waits for the
-computer's owner, and a test holds the list to what each of them needs and names.
-Earlier packs asked the founder, app by app. A founding one of them began keeps out, as it goes on, what the founder
-left out then, which is what halo kept no yes to: without model there is no question of a provider, and the rooms
-open with no team; without egress no catalog is read, and the updates the votes below ask for do not come until a
-computer runs it; without workspace the team gets no folder on that computer.
+Once genesis is done and the founder has claimed this computer's node, the procedure puts there what works from
+the start (`procedure/placing.rs`), each with halo's `Place` as the founder: model and egress for everyone, to
+which the founder's vote then sends the network's work (`SendWork`), workspace, crosspond and metrics for the
+founder alone. It asks the founder nothing: who makes a network wants it to work, and each app has a switch in
+Nodes. What the team may do on that computer stands on the question of a provider, and once the team is made
+workspace answers its members too, by name (`procedure/folder.rs`). A power stands beside an app in that list only
+once a person has said yes to that app and that power, both by name, as in `crates/sdk/founding/powers.toml`.
+Whatever else an app's code asks for waits for the computer's owner, and a test holds the list to what each of them
+needs and names.
+What stands there no more as a founding goes on, the founder took off, and it stays off: without model there is no
+question of a provider, and the rooms open with no team; without egress no catalog is read, and the updates the
+votes below ask for do not come until a computer runs it; without workspace the team gets no folder on that
+computer. A founding that an earlier pack began has a halo from before `Place`, and goes on by the ops that one
+knows (`procedure/older.rs`).
 Then the procedure reads the pool from
 `ducktape-industries/model` `Status` and waits until a provider of it answers. While none does it
 asks the founder which to work with through the founding's generic inputs (`procedure/models.rs`),

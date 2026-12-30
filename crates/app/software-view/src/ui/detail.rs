@@ -60,26 +60,22 @@ fn asks_the_reader(on: On, app: &str) -> Option<Div> {
     is_asked.then(|| design::quiet(say!(it_runs_on_your_computer_so), on.theme))
 }
 
-/// What the vote has yet to say of an app that works without that word: what it could do on a computer
-/// beside its work, and whether it works for each computer's owner.
-fn undecided(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
+/// What an app could do on a computer beside its work, once the vote says so.
+fn offers(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
     let row = on.view.unvoted(app).filter(|row| !row.lacks_a_need())?;
-    let is_for_owners = row.undecided.is_some();
-    let for_owners = is_for_owners.then_some(say!(it_works_on_computer_once));
-    let undecided = group()
+    let offers = group()
         .child(heading(
             "apps-head-by-itself",
             say!(on_peoples_computers),
             on,
         ))
-        .children(for_owners.map(|words| design::quiet(words, on.theme)))
         .children((row.offers()).map(|words| hosting_view::asked(words, on.ladder)));
     if let Some(why) = row.unnamed() {
-        return Some(undecided.child(design::quiet(why, on.theme)));
+        return Some(offers.child(design::quiet(why, on.theme)));
     }
     let pack = &on.shelf.pack;
     if let Some(vote) = pack.vote_allowing(row) {
-        return Some(undecided.child(vote::open(on, say!(in_vote), vote, pack.needed)));
+        return Some(offers.child(vote::open(on, say!(in_vote), vote, pack.needed)));
     }
     let start = vote::start(
         on,
@@ -89,8 +85,8 @@ fn undecided(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
         Software::allow,
         cx,
     );
-    let undecided = undecided.children(asks_the_reader(on, app)).child(start);
-    Some(undecided.children(went(on, &[Busy::Allowing])))
+    let offers = offers.children(asks_the_reader(on, app)).child(start);
+    Some(offers.children(went(on, &[Busy::Allowing])))
 }
 
 fn on_a_node(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
@@ -171,7 +167,7 @@ fn groups(on: On, app: &str, cx: &mut Context<Software>) -> Vec<Div> {
         groups.extend(settled(on, app));
     }
     if !is_asked_there {
-        groups.extend(undecided(on, app, cx));
+        groups.extend(offers(on, app, cx));
     }
     groups
 }

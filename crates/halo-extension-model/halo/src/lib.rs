@@ -17,6 +17,7 @@ mod sign_in;
 mod speaking;
 mod taking;
 mod usage;
+mod whom;
 
 use abi::role::halo::{Arrived, Event, Heads};
 use contract::{Ask, Call};
@@ -108,6 +109,8 @@ async fn followed(ctx: &Ctx) -> Result<(), Error> {
     halo_queue::placed_follow(ctx, &taking::following(&ctx.env().program, &placement.node)).await?;
     halo_queue::placed_follow(ctx, &usage::following(&ctx.env().program, &placement.node)).await?;
     halo_queue::placed_follow(ctx, &opening::following(&ctx.env().program)).await?;
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    halo_queue::placed_follow(ctx, &whom::following(&halo, placement.id)).await?;
     let lost = contract::Op::Lost {
         node: Vec::new(),
         limit: 0,
@@ -225,6 +228,7 @@ impl Awaiting for ModelHalo {
                 let placement = hosted::placement(&ctx).await?;
                 hearing::asked(&ctx, &placement.node, stream).await
             }
+            event if halo_queue::followed_read(&event, whom::FOLLOWED) => whom::changed(&ctx).await,
             event => match halo_queue::placed_assigned(&ctx, event)? {
                 Some(assigned) => answered(&ctx, assigned).await,
                 None => Ok(()),

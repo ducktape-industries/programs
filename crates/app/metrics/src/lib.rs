@@ -24,7 +24,7 @@ mod unread;
 mod words;
 mod work;
 
-use ::program::requires::{Halo, OnAComputer, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires, WorksFor};
 use ::program::schema::Table;
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid};
@@ -67,7 +67,7 @@ impl Program for Metrics {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Figures",
         says: "Counts what each program and this computer do, so that everybody sees when something gets slow, full or worse.",
-        has_switch: false,
+        works_for: WorksFor::Unasked,
     });
 
     const ASKS: ::program::implements::Traits = ::program::asks!();

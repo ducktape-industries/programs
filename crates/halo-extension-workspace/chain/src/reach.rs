@@ -165,37 +165,22 @@ pub(crate) async fn change(
 
 /// What closing paths leaves an agent with, for whoever means to take it off the computer. It names
 /// the op that does and asks for the one that was sent: only its sender knows which was meant.
-fn left_running(
-    ctx: &Ctx,
-    node: &[u8],
-    owner: AccountNumber,
-    agent: AccountNumber,
-) -> Result<String, Error> {
+fn left_running(ctx: &Ctx, node: &[u8], agent: AccountNumber) -> Result<String, Error> {
     let Some(slot) = halo_queue::placed_on(ctx, node)? else {
         return Ok(String::new());
     };
-    let terms = halo_queue::terms_of(ctx, slot.id)?;
-    if !halo_queue::takes(ctx, slot.id, &terms.labels, agent)? {
-        return Ok(String::new());
-    }
-    let callers = terms.callers.unwrap_or_default();
     let goes_on = format!(
         "This closes paths alone, and account {agent} goes on running commands in its own folder there."
     );
-    if !callers.contains(&agent) {
-        return Ok(format!(
-            "{goes_on} Where it was to come off that computer, send halo's PlaceFor in place of this, with callers naming exactly whom it answers there, since it answers more than its slot names now: its refusal ends with the request to send then. "
-        ));
-    }
-    // an owner leaves a slot one caller or more
-    let in_its_place = match callers.as_slice() {
-        [_] => vec![owner],
-        _ => Vec::new(),
-    };
-    Ok(format!(
-        "{goes_on} Where it was to come off that computer, send halo's ChangeTerms in place of this, {}: its refusal ends with the request to send then. ",
-        crate::callers_changed(slot.id, &in_its_place, &[agent])
-    ))
+    let terms = halo_queue::terms_of(ctx, slot.id)?;
+    Ok(match terms.callers {
+        None => format!("{goes_on} Everyone in the network may run some there. "),
+        Some(_) if halo_queue::takes(ctx, slot.id, &terms.labels, agent)? => format!(
+            "{goes_on} Where it was to come off that computer, send halo's ChangeTerms in place of this, {}: its refusal ends with the request to send then. ",
+            crate::taken_off(slot.id, agent)
+        ),
+        Some(_) => String::new(),
+    })
 }
 
 /// The node's owner, who sent this. What gives an agent more they send in person: their app names it on
@@ -210,7 +195,7 @@ fn owned_by_the_sender(
     let sender = ctx.sender_account()?;
     if sender != owner {
         let left = match left_with_less {
-            Some(agent) => left_running(ctx, node, owner, agent)?,
+            Some(agent) => left_running(ctx, node, agent)?,
             None => String::new(),
         };
         return Err(unauthorized(format!(

@@ -421,15 +421,14 @@ struct Hosting {
     chat: Option<Vec<Capability>>,
     rank: Option<Vec<Capability>>,
     works_without: Vec<Capability>,
-    works_for_owners: bool,
-    takes: Vec<Capability>,
+    /// What the computer is let do by all that stands there.
+    there: Vec<Capability>,
     /// What the computer itself does not accept.
     barred: Vec<Capability>,
-    /// What the node's owner has not let the app do.
-    unsaid: Vec<Capability>,
     told: Vec<(Capability, String)>,
-    chain_places: bool,
-    slot: Option<Vec<u64>>,
+    /// What its owner placed chat there with.
+    placed: Option<Vec<Capability>>,
+    is_open: bool,
     more_nodes: u8,
     halo_reads_no_change: bool,
 }
@@ -468,7 +467,7 @@ fn hosting(cx: &TestAppContext, hosting: Hosting) {
             targets: vec!["blobs".into()],
         })
     };
-    let on_a_slot = hosting.slot.is_some();
+    let on_a_slot = hosting.placed.is_some();
     let reads_changes = !hosting.halo_reads_no_change;
     cx.host().handle::<ProgramDescribe>(move |(program, op)| {
         assert_eq!(program, halo::PROGRAM);
@@ -479,13 +478,34 @@ fn hosting(cx: &TestAppContext, hosting: Hosting) {
         let placed = on_a_slot && program == "chat";
         placed.then(|| slot.clone())
     };
+    let placed = hosting.placed.clone();
+    let is_open = hosting.is_open;
+    let does = move |program: &str| {
+        let may = placed.clone().filter(|_| program == "chat");
+        let owner = vec![21];
+        halo::Does {
+            program: program.to_owned(),
+            for_owners: true,
+            stands: may.is_some().then(|| halo::Stands {
+                id: 4,
+                callers: (!is_open).then(|| owner.clone()),
+                for_its_owner: false,
+                unrunnable: None,
+            }),
+            lacks: Vec::new(),
+            kept_back: Vec::new(),
+            asks: Later(Vec::new()),
+            placing: Later(Vec::new()),
+            listed: Later(may.is_some().then_some(owner)),
+            may: Later(may.unwrap_or_default()),
+        }
+    };
     cx.host().handle::<Asked<halo::Contract>>(move |query| {
         use halo::{Query, Reply};
         Ok(match query {
             Query::Running { .. } => Computers::default().their_halos(),
             Query::Grants { program } => Reply::Grants(row(&program)),
             Query::Optional { .. } => Reply::Optional(hosting.works_without.clone()),
-            Query::ForOwners { .. } => Reply::ForOwners(hosting.works_for_owners.then_some(false)),
             Query::GrantsOf { .. } => Reply::GrantsOf {
                 height: 10,
                 grants: (row("chat").into_iter())
@@ -515,46 +535,23 @@ fn hosting(cx: &TestAppContext, hosting: Hosting) {
             },
             Query::Hosting { .. } => Reply::Hosting(Some(halo::Hosting {
                 node: node.clone(),
-                chain_places: hosting.chain_places,
-                allowed: hosting.takes.clone(),
-                takes: hosting.takes.clone(),
+                chain_places: false,
+                allowed: hosting.there.clone(),
+                takes: hosting.there.clone(),
             })),
             Query::Machine { .. } => Reply::Machine(Some(beyond(&hosting.barred))),
-            Query::May { .. } if hosting.halo_reads_no_change => {
-                let why = "halo: Query did not decode";
-                return Err(Error::new(abi::reason::INVALID_INPUT, why));
-            }
-            Query::May { .. } => Reply::May {
+            Query::Lent { .. } => Reply::Lent(Some(Open::of(&halo::Lent {
+                share: Open::of(&halo::Share::default()),
+                most: None,
+                anyone: Later(hosting.is_open),
+            }))),
+            Query::Lacks { .. } => Reply::Lacks(hosting.told.clone()),
+            Query::DoesThere { program, .. } => Reply::DoesThere(Some(Open::of(&does(&program)))),
+            Query::Does { .. } => Reply::Does {
                 height: 10,
-                programs: vec![halo::ProgramMay {
-                    program: "chat".into(),
-                    may: beyond(&hosting.unsaid),
-                }],
+                programs: vec![Open::of(&does("chat"))],
                 next: None,
             },
-            Query::Lacks { .. } => Reply::Lacks(hosting.told.clone()),
-            Query::Does { .. } => {
-                let stands = halo::Stands {
-                    id: 4,
-                    callers: hosting.slot.clone(),
-                    for_its_owner: false,
-                    unrunnable: None,
-                };
-                let does = halo::Does {
-                    program: "chat".into(),
-                    for_owners: false,
-                    stands: Some(stands),
-                    lacks: Vec::new(),
-                    kept_back: Vec::new(),
-                    asks: Later(Vec::new()),
-                    may: Later(Vec::new()),
-                };
-                Reply::Does {
-                    height: 10,
-                    programs: vec![abi::open::Open::of(&does)],
-                    next: None,
-                }
-            }
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -577,12 +574,33 @@ fn press_id() -> String {
 
 const CALLS_OUT: [Capability; 2] = [Capability::Http, Capability::Submit];
 
+/// The one act that has chat run on the reader's node, for nobody but them.
+fn places_chat(does: &[Capability]) -> halo::Op {
+    halo::Op::Place {
+        node: HERE.to_vec(),
+        program: "chat".into(),
+        does: does.to_vec(),
+        callers: halo::Callers::Named(Vec::new()),
+    }
+}
+
+/// An app that accounts call on whichever computer it stands.
+fn states_who_calls_it() -> Option<requires::Stated> {
+    Some(requires::Stated {
+        on_a_computer: Some(requires::StatedOnAComputer {
+            title: "Chat".into(),
+            says: "Talks for you there.".into(),
+            works_for: requires::WorksFor::Named,
+        }),
+        ..requires::Stated::default()
+    })
+}
+
 #[test]
 fn an_app_on_no_node_says_what_it_asks_there_and_its_reader_runs_it_on_theirs() {
     for touch in [false, true] {
         let on = Hosting {
             chat: Some(CALLS_OUT.to_vec()),
-            takes: CALLS_OUT.to_vec(),
             ..Hosting::default()
         };
         let mut cx = chat_on_a_node(false, on, touch);
@@ -603,39 +621,47 @@ fn an_app_on_no_node_says_what_it_asks_there_and_its_reader_runs_it_on_theirs() 
         cx.simulate_focus(&press_id());
         cx.simulate_click(&press_id());
         cx.run_until_parked();
-        let place = halo::Op::PlaceOn {
-            node: HERE.to_vec(),
-            program: "chat".into(),
-            folder: None,
-        };
-        assert_eq!(cx.host().requests::<Submit<Halo>>(), vec![place]);
+        let place = places_chat(&[Capability::Http]);
+        assert_eq!(cx.host().requests::<Submit<Halo>>(), [place]);
         assert!(cx.host().requests::<Submit<Valset>>().is_empty());
     }
 }
 
 #[test]
-fn an_app_that_works_for_a_computers_owner_answers_all_their_agents_from_the_press_that_runs_it() {
+fn an_app_run_on_a_computer_open_to_everyone_is_sent_the_networks_work_by_the_same_press() {
     let on = Hosting {
         chat: Some(CALLS_OUT.to_vec()),
-        works_for_owners: true,
-        takes: CALLS_OUT.to_vec(),
+        is_open: true,
         ..Hosting::default()
     };
-    let mut cx = chat_on_a_node(false, on, false);
+    let mut cx = opened(Network {
+        votes: true,
+        hosting: on,
+        states: states_who_calls_it(),
+        ..Network::default()
+    });
+    press(&mut cx, "app-chat");
     press(&mut cx, &press_id());
-    let place = halo::Op::PlaceFor {
+    let place = places_chat(&[Capability::Http]);
+    assert_eq!(cx.host().requests::<Submit<Halo>>(), [place]);
+    let work = hosting_view::motion(&halo::Op::SendWork {
         node: HERE.to_vec(),
         program: "chat".into(),
-        callers: None,
-    };
-    assert_eq!(cx.host().requests::<Submit<Halo>>(), [place]);
+        sends: true,
+    });
+    let voted = cx.host().requests::<Submit<Valset>>();
+    assert_eq!(voted, [valset::Op::Vote(work)]);
+    assert_eq!(
+        cx.host().requests::<OpBulk>().len(),
+        1,
+        "one press, one act"
+    );
 }
 
 #[test]
 fn an_app_its_reader_turns_down_on_the_apps_card_leaves_the_page_as_it_stood() {
     let on = Hosting {
         chat: Some(CALLS_OUT.to_vec()),
-        takes: CALLS_OUT.to_vec(),
         ..Hosting::default()
     };
     let mut cx = chat_on_a_node(false, on, false);
@@ -654,7 +680,6 @@ fn an_app_opens_as_soon_for_a_reader_of_many_nodes_as_for_a_reader_of_one() {
         let mut cx = opened(Network {
             hosting: Hosting {
                 chat: Some(CALLS_OUT.to_vec()),
-                takes: CALLS_OUT.to_vec(),
                 more_nodes,
                 ..Hosting::default()
             },
@@ -675,73 +700,47 @@ fn an_app_opens_as_soon_for_a_reader_of_many_nodes_as_for_a_reader_of_one() {
 }
 
 #[test]
-fn a_founder_places_an_app_by_the_vote_so_everyone_here_may_call_it() {
+fn an_app_with_a_shell_is_run_for_its_reader_alone_like_any_other() {
     let on = Hosting {
-        chat: Some(CALLS_OUT.to_vec()),
-        takes: CALLS_OUT.to_vec(),
-        chain_places: true,
+        chat: Some(vec![Capability::Submit, Capability::Shell]),
         ..Hosting::default()
     };
-    let mut cx = chat_on_a_node(true, on, false);
-    cx.simulate_click(&press_id());
-    cx.run_until_parked();
-    let place = halo::Op::PlaceOn {
-        node: HERE.to_vec(),
-        program: "chat".into(),
-        folder: None,
-    };
-    let voted = valset::Op::Vote(Motion::Role {
-        role: abi::role::HALO.into(),
-        op: abi::encode(&place),
-    });
-    assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![voted]);
-    assert!(cx.host().requests::<Submit<Halo>>().is_empty());
+    for votes in [false, true] {
+        let mut cx = chat_on_a_node(votes, on.clone(), false);
+        press(&mut cx, &press_id());
+        let place = places_chat(&[Capability::Shell]);
+        assert_eq!(cx.host().requests::<Submit<Halo>>(), [place]);
+        assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+    }
 }
 
 #[test]
-fn what_only_a_computers_owner_gives_is_asked_as_they_place_an_app_and_not_as_the_vote_does() {
-    let on = |chain_places| Hosting {
-        chat: Some(CALLS_OUT.to_vec()),
-        works_without: vec![Capability::Loopback],
-        takes: CALLS_OUT.to_vec(),
-        chain_places,
-        ..Hosting::default()
-    };
-    let place = halo::Op::PlaceOn {
-        node: HERE.to_vec(),
-        program: "chat".into(),
-        folder: None,
-    };
-    let mut cx = chat_on_a_node(false, on(false), false);
-    cx.simulate_click(&press_id());
-    cx.run_until_parked();
-    let yes = halo::Op::AllowProgram {
-        node: HERE.to_vec(),
-        program: "chat".into(),
-        add: vec![Capability::Loopback],
-        remove: Vec::new(),
-    };
-    assert_eq!(cx.host().requests::<Submit<Halo>>(), [yes, place.clone()]);
-    let mut cx = chat_on_a_node(true, on(true), false);
-    cx.simulate_click(&press_id());
-    cx.run_until_parked();
-    let voted = valset::Op::Vote(hosting_view::motion(&place));
-    assert_eq!(cx.host().requests::<Submit<Valset>>(), [voted]);
-    assert!(cx.host().requests::<Submit<Halo>>().is_empty());
-    let mut has_it = on(true);
-    has_it.takes.push(Capability::Loopback);
-    let mut cx = chat_on_a_node(true, has_it, false);
-    press(&mut cx, &press_id());
-    let sent = cx.host().requests::<Submit<Halo>>();
-    assert_eq!(sent.last(), Some(&place), "halo refuses the vote's there");
-    assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+fn what_an_app_works_without_and_is_the_readers_own_is_asked_with_it_only_where_their_node_lets_another()
+ {
+    for (there, does) in [
+        (Vec::new(), vec![Capability::Http]),
+        (
+            vec![Capability::Loopback],
+            vec![Capability::Http, Capability::Loopback],
+        ),
+    ] {
+        let on = Hosting {
+            chat: Some(CALLS_OUT.to_vec()),
+            works_without: vec![Capability::Loopback],
+            there,
+            ..Hosting::default()
+        };
+        let mut cx = chat_on_a_node(false, on, false);
+        press(&mut cx, &press_id());
+        let sent = cx.host().requests::<Submit<Halo>>();
+        assert_eq!(sent, [places_chat(&does)]);
+    }
 }
 
 #[test]
 fn of_two_nodes_the_one_pressed_is_seen_to_go() {
     let on = Hosting {
         chat: Some(CALLS_OUT.to_vec()),
-        takes: CALLS_OUT.to_vec(),
         more_nodes: 1,
         ..Hosting::default()
     };
@@ -760,8 +759,7 @@ fn a_node_the_app_runs_on_is_named_over_its_press_where_the_reader_has_another()
     let is_named = |more_nodes: u8| {
         let on = Hosting {
             chat: Some(CALLS_OUT.to_vec()),
-            takes: CALLS_OUT.to_vec(),
-            slot: Some(vec![21]),
+            placed: Some(vec![Capability::Http]),
             more_nodes,
             ..Hosting::default()
         };
@@ -785,7 +783,6 @@ fn a_node_is_busy_on_the_page_of_the_app_pressed_and_on_no_others() {
         hosting: Hosting {
             chat: Some(CALLS_OUT.to_vec()),
             rank: Some(CALLS_OUT.to_vec()),
-            takes: CALLS_OUT.to_vec(),
             ..Hosting::default()
         },
         ..Network::default()
@@ -808,15 +805,19 @@ fn a_node_is_busy_on_the_page_of_the_app_pressed_and_on_no_others() {
 fn an_app_on_the_readers_node_is_stopped_there() {
     let on = Hosting {
         chat: Some(CALLS_OUT.to_vec()),
-        takes: CALLS_OUT.to_vec(),
-        slot: Some(vec![21]),
+        placed: Some(vec![Capability::Http]),
         ..Hosting::default()
     };
-    let mut cx = chat_on_a_node(false, on, false);
+    let mut cx = opened(Network {
+        hosting: on,
+        states: states_who_calls_it(),
+        ..Network::default()
+    });
+    press(&mut cx, "app-chat");
     let called = design::fingerprint(&HERE);
     assert!(cx.has_text(&format!("Your node · {called} · this app's node")));
     assert!(
-        (cx.texts().iter()).any(|text| text.starts_with("Only you may use it there")),
+        (cx.texts().iter()).any(|text| text.starts_with("It answers only you there")),
         "{:?}",
         cx.texts()
     );
@@ -829,67 +830,24 @@ fn an_app_on_the_readers_node_is_stopped_there() {
     );
 }
 
-fn runs_on_a_node_that_has_not_said(cx: &mut TestAppContext, yes: halo::Op) {
-    let says = "On your node it has no permission yet to see your screen. Running it there asks you first.";
-    assert!(cx.has_text(says), "{:?}", cx.texts());
-    cx.simulate_click(&press_id());
-    cx.run_until_parked();
-    let place = halo::Op::PlaceOn {
-        node: HERE.to_vec(),
-        program: "chat".into(),
-        folder: None,
-    };
-    assert_eq!(cx.host().requests::<Submit<Halo>>(), vec![yes, place]);
-    assert_eq!(
-        cx.host().requests::<OpBulk>().len(),
-        1,
-        "one press, one act"
-    );
-}
-
-fn lets_chat_see_the_screen() -> halo::Op {
-    halo::Op::AllowProgram {
-        node: HERE.to_vec(),
-        program: "chat".into(),
-        add: vec![Capability::Screen],
-        remove: Vec::new(),
-    }
-}
-
 #[test]
-fn what_an_app_asks_and_its_owner_never_allowed_there_is_allowed_by_running_it() {
+fn what_an_app_asks_there_is_said_over_the_one_press_that_lets_it_and_runs_it() {
     let on = Hosting {
         chat: Some(vec![Capability::Submit, Capability::Screen]),
-        takes: CALLS_OUT.to_vec(),
-        unsaid: vec![Capability::Screen],
         ..Hosting::default()
     };
     let mut cx = chat_on_a_node(false, on, false);
-    runs_on_a_node_that_has_not_said(&mut cx, lets_chat_see_the_screen());
-}
-
-#[test]
-fn a_halo_with_one_list_for_every_app_is_sent_that_as_an_app_is_run_there() {
-    let on = Hosting {
-        chat: Some(vec![Capability::Submit, Capability::Screen]),
-        takes: CALLS_OUT.to_vec(),
-        halo_reads_no_change: true,
-        ..Hosting::default()
-    };
-    let mut cx = chat_on_a_node(false, on, false);
-    let yes = halo::Op::ChangeAllowed {
-        node: HERE.to_vec(),
-        add: vec![Capability::Screen],
-        remove: Vec::new(),
-    };
-    runs_on_a_node_that_has_not_said(&mut cx, yes);
+    let says = "Running it on your node lets it see your screen there. You are asked first.";
+    reads(&cx, &[says]);
+    press(&mut cx, &press_id());
+    let place = places_chat(&[Capability::Screen]);
+    assert_eq!(cx.host().requests::<Submit<Halo>>(), [place]);
 }
 
 #[test]
 fn an_app_the_computer_does_not_accept_says_what_to_change_there() {
     let on = |told| Hosting {
         chat: Some(vec![Capability::Submit, Capability::Screen]),
-        takes: CALLS_OUT.to_vec(),
         barred: vec![Capability::Screen],
         told,
         ..Hosting::default()
@@ -903,30 +861,6 @@ fn an_app_the_computer_does_not_accept_says_what_to_change_there() {
         assert!(cx.has_text(says), "{:?}", cx.texts());
         assert!(cx.find(&press_id()).is_none(), "{:?}", cx.texts());
     }
-}
-
-#[test]
-fn an_app_that_runs_any_command_is_stopped_from_here_and_never_started() {
-    let commands = vec![Capability::Submit, Capability::Shell];
-    let on = |slot| Hosting {
-        chat: Some(commands.clone()),
-        takes: commands.clone(),
-        chain_places: true,
-        slot,
-        ..Hosting::default()
-    };
-    let why = "It can run any command on the computer it is on, so it is never opened to everyone from here.";
-    for votes in [false, true] {
-        let cx = chat_on_a_node(votes, on(None), false);
-        assert!(cx.has_text(why), "{:?}", cx.texts());
-        assert!(cx.find(&press_id()).is_none(), "{:?}", cx.texts());
-    }
-    let mut cx = chat_on_a_node(true, on(Some(vec![21])), false);
-    assert!(!cx.has_text(why), "{:?}", cx.texts());
-    cx.simulate_click(&press_id());
-    cx.run_until_parked();
-    let stopped = vec![halo::Op::Unplace { id: 4 }];
-    assert_eq!(cx.host().requests::<Submit<Halo>>(), stopped);
 }
 
 fn states_calling_out_and_the_screen() -> Option<requires::Stated> {
@@ -1095,7 +1029,6 @@ fn an_app_that_runs_is_allowed_by_one_vote_what_its_code_states_and_the_network_
         let mut cx = opened(Network {
             hosting: Hosting {
                 chat,
-                takes: CALLS_OUT.to_vec(),
                 ..Hosting::default()
             },
             states: states_calling_out_and_the_screen(),
@@ -1115,14 +1048,12 @@ fn an_app_that_runs_is_allowed_by_one_vote_what_its_code_states_and_the_network_
 }
 
 #[test]
-fn what_an_app_newly_does_where_the_reader_runs_it_already_is_allowed_by_them_and_the_vote_at_once()
-{
+fn what_an_app_newly_needs_where_the_reader_runs_it_already_is_allowed_by_them_and_the_vote_at_once()
+ {
     let mut cx = opened(Network {
         hosting: Hosting {
-            chat: Some(CALLS_OUT.to_vec()),
-            takes: CALLS_OUT.to_vec(),
-            unsaid: vec![Capability::Screen],
-            slot: Some(vec![READER]),
+            chat: Some(vec![Capability::Submit]),
+            placed: Some(Vec::new()),
             ..Hosting::default()
         },
         states: states_calling_out_and_the_screen(),
@@ -1130,11 +1061,24 @@ fn what_an_app_newly_does_where_the_reader_runs_it_already_is_allowed_by_them_an
     });
     press(&mut cx, "app-chat");
     let asks_you = "Your own computer runs it already, so you are first asked to allow this there.";
-    reads(&cx, &["On people's computers", asks_you]);
-    press(&mut cx, "apps-by-itself");
+    reads(&cx, &["Not allowed on a node yet", asks_you]);
+    press(&mut cx, "apps-allow");
     let sent = cx.host().requests::<Submit<Halo>>();
-    assert_eq!(sent, [lets_chat_see_the_screen()]);
-    assert_eq!(asked(&cx), [hosting_view::motion(&its_powers("chat")[1])]);
+    assert_eq!(sent, [places_chat(&[Capability::Http])]);
+    let [_, sees_the_screen] = its_powers("chat");
+    let calls_out = halo::Op::ChangeGrants {
+        program: "chat".into(),
+        add: halo::Grants {
+            grants: vec![Capability::Http],
+            targets: Vec::new(),
+        },
+        remove: halo::Grants::default(),
+    };
+    let update = Update {
+        powers: [("chat".to_owned(), vec![calls_out, sees_the_screen])].into(),
+        ..Update::default()
+    };
+    assert_eq!(asked(&cx), [update.motion().unwrap()]);
     assert_eq!(
         cx.host().requests::<OpBulk>().len(),
         1,

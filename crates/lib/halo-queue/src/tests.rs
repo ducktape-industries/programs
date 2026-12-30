@@ -270,37 +270,15 @@ fn chain() -> MockChain {
         chain
             .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &claim)
             .unwrap();
-        let attach = halo::Op::Attach {
-            node: node.to_vec(),
-            attached: true,
-        };
-        chain
-            .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &attach)
-            .unwrap();
     }
-    placed_by_the_vote(&chain, &NODE);
+    serves(&chain, &NODE);
     chain
 }
 
-fn placed_by_the_vote(chain: &MockChain, node: &[u8]) {
-    let by_the_vote = Origin::Program("valset".into());
+fn serves(chain: &MockChain, node: &[u8]) {
     chain.register("valset", 9_999);
-    let granted = halo::Op::Grants {
-        program: WORKER.into(),
-        grants: Some(halo::Grants {
-            grants: Vec::new(),
-            targets: Vec::new(),
-        }),
-    };
-    chain
-        .submit(by_the_vote.clone(), halo::PROGRAM, &granted)
-        .unwrap();
-    let place = halo::Op::PlaceOn {
-        node: node.to_vec(),
-        program: WORKER.into(),
-        folder: None,
-    };
-    chain.submit(by_the_vote, halo::PROGRAM, &place).unwrap();
+    halo::mock::needs(chain, WORKER, &[]);
+    halo::mock::serves(chain, &OWNER_KEY, node, WORKER, &[]);
 }
 
 fn asked(node: [u8; 32], delivery: Delivery, wait: Option<u64>) -> Asked {
@@ -626,14 +604,7 @@ fn placed_other(chain: &MockChain) {
     chain
         .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &claim)
         .unwrap();
-    let attach = halo::Op::Attach {
-        node: OTHER.to_vec(),
-        attached: true,
-    };
-    chain
-        .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &attach)
-        .unwrap();
-    placed_by_the_vote(chain, &OTHER);
+    serves(chain, &OTHER);
 }
 
 #[test]

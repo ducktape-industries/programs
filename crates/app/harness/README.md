@@ -627,7 +627,7 @@ needs nothing here.
 
 A step may name the labels it wants of a machine instead: harness calls the tool as the agent, and
 workspace hands it to the only placed node whose workspace
-placement's terms take it (the terms the node's owner, or on an attached node the program's placers or the vote, rule on the placement carry
+placement's terms take it (the terms, whose labels the program's placers or the vote rule and whose callers the node's owner, carry
 every label it wants, a `reserved` placement takes only calls that want some, and terms that name
 callers only theirs; one that works for its owner, as on a computer a person added, takes the calls of
 their agents and of whom they lent it to, and only those that name the node, which the refusal of one
@@ -691,7 +691,7 @@ from there.
 
 A last step may name the labels a compute run wants instead: harness sends program `ducktape-industries/compute` a
 Run as the agent, which waits in compute's queue until an offering halo node whose compute slot's
-terms take it claims it (the terms the node's owner, or on an attached node the program's placers or the vote, rule on the slot carry every label the run wants, a
+terms take it claims it (the terms, whose labels the program's placers or the vote rule and whose callers the node's owner, carry every label the run wants, a
 `reserved` slot takes only runs that want some, and terms that name callers only their runs); a run naming a toolchain no node's offer holds is refused at once. The node's compute placement
 runs it confined on that computer and the chain commits its log and `$OUT` under `keep.to`, which
 harness hands compute as the run's own folder (Run's `keep`, never the node's word): compute

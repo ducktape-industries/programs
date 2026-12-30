@@ -190,7 +190,7 @@ pub(super) fn our_halo(ctx: &QueryCtx) -> Result<Vec<u8>, Error> {
     }
     if !hosts::runs(ctx, &key)? {
         return Err(unauthorized(
-            "this computer is named in Halos and runs crosspond no more, so it carries nothing: its owner places it there again with halo's PlaceOn",
+            "this computer is named in Halos and runs crosspond no more, so it carries nothing: its owner places it there again with halo's Place",
         ));
     }
     Ok(key)

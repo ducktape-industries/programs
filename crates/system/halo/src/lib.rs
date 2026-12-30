@@ -1,12 +1,14 @@
-//! The `halo` program: the lanes halo carries, the nodes that list themselves, what each one's owner
-//! lets it run and take, and the slots placed on them, each running its program's live code.
+//! The `halo` program: the lanes halo carries, the nodes that list themselves, and the programs each one's
+//! owner placed there, each running its live code and answering whom that owner lets in.
 mod changed;
 mod commands;
 mod coordinators;
+mod does;
 mod kept;
 mod may;
+mod older;
 mod open_slots;
-mod owners;
+mod place;
 mod placements;
 mod program;
 mod rules;
@@ -33,13 +35,9 @@ fn does(grants: &[Capability]) -> describe::Value {
     describe::Value::text(each.collect::<Vec<_>>().join("; "))
 }
 
-const LENT_FOR: &str = "use what works for you on every computer of yours, new ones too, and restart the node on any of them. If that computer alone runs the network, the network stops for those few seconds";
-
 const KEPT_FOR_ITS_LINK: &str = "this network's name, a fingerprint of its first block, and the public keys of the computers that run it with each change of them. None of their addresses";
 
 const FORGOTTEN: &str = "forgets this network once one of its computers is connected to it again";
-
-const GIVEN_BACK: &str = "each program already there, to everyone it answered before the chain was stopped, unless you ruled it anew since";
 
 fn named(label: &'static str, items: Vec<String>) -> Option<describe::Field> {
     let said = (!items.is_empty()).then(|| items.join(", "));
@@ -180,26 +178,79 @@ pub fn describe(op: &Op) -> describe::Description {
             .flatten()
             .collect(),
         ),
-        Op::ForOwners { program, starts } => (
-            match starts {
-                Some(_) => format!("Let {program} work for each computer's owner"),
-                None => format!("Stop {program} from working for computers' owners"),
-            },
-            starts
-                .iter()
-                .map(|_| field("starts", Value::text("where the computer's owner says so")))
-                .collect(),
+        Op::Place {
+            node,
+            program,
+            does: powers,
+            callers,
+        } => (
+            format!("Put {program} on a computer of mine"),
+            [
+                Some(field("computer", Value::text(abi::hex(node)))),
+                does_if_any("lets it", powers),
+                match callers {
+                    Callers::Everyone => Some(field(
+                        "lets use it",
+                        Value::text("everyone in this network"),
+                    )),
+                    Callers::Named(people) if people.is_empty() => None,
+                    Callers::Named(people) => {
+                        let people = people.iter().copied().map(Value::Account).collect();
+                        Some(field("lets use it", Value::List(people)))
+                    }
+                },
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+        ),
+        Op::OpenMachine { node, open: true } => (
+            "Let everyone in this network use a computer of mine".to_owned(),
+            vec![
+                field("computer", Value::text(abi::hex(node))),
+                field(
+                    "lets use",
+                    Value::text("every program on it, one put there later too"),
+                ),
+            ],
+        ),
+        Op::OpenMachine { node, open: false } => (
+            "Let only those named use a computer of mine".to_owned(),
+            vec![field("computer", Value::text(abi::hex(node)))],
+        ),
+        Op::SendWork {
+            node,
+            program,
+            sends,
+        } => {
+            let title = match sends {
+                true => format!("Let a computer take any work of {program}, not only what names it"),
+                false => format!("Let a computer take only the work of {program} that names it"),
+            };
+            (title, vec![field("computer", Value::text(abi::hex(node)))])
+        }
+        Op::ForOwners { .. }
+        | Op::Allow { .. }
+        | Op::ChangeAllowed { .. } => (
+            "An older op that changes nothing any more".to_owned(),
+            vec![],
         ),
         Op::LendTo { add, remove } => (
             "Lend my computers".to_owned(),
             [
                 named("to", accounts(add)),
-                (!add.is_empty()).then(|| field("lets them", Value::text(LENT_FOR))),
                 named("no longer to", accounts(remove)),
             ]
             .into_iter()
             .flatten()
             .collect(),
+        ),
+        Op::Attach { node, attached } => (
+            match attached {
+                true => "Let the network place on a node".to_owned(),
+                false => "Stop the network placing on a node".to_owned(),
+            },
+            vec![field("node", Value::text(abi::hex(node)))],
         ),
         Op::Unplace { id } => (format!("Unplace · {id}"), vec![]),
         Op::Terms { id, terms } => (
@@ -238,32 +289,8 @@ pub fn describe(op: &Op) -> describe::Description {
                 lets.into_iter().chain(targets).collect(),
             )
         }
-        Op::Allow { node, grants } => (
-            "Allow grants on a node".to_owned(),
-            vec![
-                field("node", Value::text(abi::hex(node))),
-                field("grants", Value::text(format!("{grants:?}"))),
-            ],
-        ),
-        Op::Attach {
-            node,
-            attached: true,
-        } => (
-            "Let the chain place on a node".to_owned(),
-            vec![
-                field("node", Value::text(abi::hex(node))),
-                field("opens again", Value::text(GIVEN_BACK)),
-            ],
-        ),
-        Op::Attach {
-            node,
-            attached: false,
-        } => (
-            "Stop the chain placing on a node".to_owned(),
-            vec![field("node", Value::text(abi::hex(node)))],
-        ),
         Op::PlacersOf { program, policy } => (
-            format!("Placers · {program}"),
+            format!("Who says which work lands on {program}'s slots"),
             vec![field("policy", policy_text(policy))],
         ),
         Op::Unlist { node } => (
@@ -314,14 +341,6 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Follow { program } => (
             "Move a renamed program's slots to its id now".to_owned(),
             vec![field("program", Value::Program(program.clone()))],
-        ),
-        Op::ChangeAllowed { node, add, remove } => (
-            "Change the grants a node takes".to_owned(),
-            [field("node", Value::text(abi::hex(node)))]
-                .into_iter()
-                .chain(does_if_any("allows", add))
-                .chain(does_if_any("takes back", remove))
-                .collect(),
         ),
         Op::AllowProgram {
             node,

@@ -2,6 +2,7 @@
 //! given, at each kind of address and in both languages, and what moves while it is open.
 use super::*;
 use ::program::requires;
+use abi::open::Later;
 use connect_contract::Product as Through;
 use halo_contract::Capability as Grant;
 use halo_contract::Contract as Halo;
@@ -9,7 +10,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use view::methods::{
     BlobSection, ChainDoor, Description, HaloDoor, HostMethods, Hosted as Answers, LinkPlace,
-    LinkVisit, OpBulk, ProgramDescribe, Query as Asked, Sectioned, refusal,
+    LinkVisit, ProgramDescribe, Query as Asked, Sectioned, refusal,
 };
 use view::testing::{Standings, TestAppContext, applied};
 
@@ -104,13 +105,11 @@ fn halo_answers(
                 }))
             }
             Query::Optional { .. } => Reply::Optional(Vec::new()),
-            Query::ForOwners { .. } => Reply::ForOwners(None),
             Query::SlotsOf { .. } => Reply::SlotsOf {
                 height: 10,
                 placements: slot.into_iter().collect(),
                 next: None,
             },
-            Query::SlotOf { .. } => Reply::SlotOf(slot),
             Query::NodesOf { .. } => Reply::Nodes {
                 height: 10,
                 nodes: owns.then(|| listed.clone()).into_iter().collect(),
@@ -123,23 +122,39 @@ fn halo_answers(
                 takes: Vec::new(),
             })),
             Query::Machine { .. } => Reply::Machine(Some(accepts.clone())),
-            Query::May { .. } => Reply::May {
-                height: 10,
-                programs: vec![halo_contract::ProgramMay {
-                    program: PROGRAM.into(),
-                    may: may.clone(),
-                }],
-                next: None,
-            },
+            Query::DoesThere { .. } => Reply::DoesThere(Some(Open::from(there(may.clone(), slot)))),
+            Query::Lent { .. } => Reply::Lent(Some(Open::from(halo_contract::Lent {
+                share: Open::from(halo_contract::Share::default()),
+                most: None,
+                anyone: Later(false),
+            }))),
             Query::Lacks { .. } => Reply::Lacks(Vec::new()),
-            Query::Does { .. } => Reply::Does {
-                height: 10,
-                programs: Vec::new(),
-                next: None,
-            },
             other => panic!("unexpected query: {other:?}"),
         })
     });
+}
+
+/// connect on the reader's computer as halo tells it: what its owner lets it do there, and whether it stands.
+fn there(may: Vec<Grant>, slot: Option<halo_contract::Placement>) -> halo_contract::Does {
+    let placing = vec![Grant::Http, Grant::Secrets];
+    let asks = placing.iter().filter(|power| !may.contains(power));
+    let asks: Vec<Grant> = asks.copied().collect();
+    halo_contract::Does {
+        program: PROGRAM.into(),
+        for_owners: true,
+        stands: slot.map(|slot| halo_contract::Stands {
+            id: slot.id,
+            callers: Some(vec![ME]),
+            for_its_owner: false,
+            unrunnable: None,
+        }),
+        lacks: Vec::new(),
+        kept_back: asks.clone(),
+        asks: Later(asks),
+        may: Later(may),
+        placing: Later(placing),
+        listed: Later(Some(vec![ME])),
+    }
 }
 
 fn stated() -> Option<Vec<u8>> {
@@ -561,23 +576,12 @@ fn the_first_time_allow_puts_connect_on_the_readers_halo_and_the_line_follows() 
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Submit<Halo>>(),
-        [
-            halo_contract::Op::AllowProgram {
-                node: HERE.to_vec(),
-                program: PROGRAM.into(),
-                add: powers,
-                remove: Vec::new(),
-            },
-            halo_contract::Op::PlaceOn {
-                node: HERE.to_vec(),
-                program: PROGRAM.into(),
-                folder: None,
-            }
-        ]
-    );
-    assert_eq!(
-        cx.host().requests::<OpBulk>().len(),
-        1,
+        [halo_contract::Op::Place {
+            node: HERE.to_vec(),
+            program: PROGRAM.into(),
+            does: powers,
+            callers: halo_contract::Callers::Named(Vec::new()),
+        }],
         "one press, one act"
     );
     networks.halo.moved();
@@ -751,7 +755,8 @@ fn what_a_person_turns_down_on_the_apps_card_leaves_the_page_as_it_stood() {
         opens.into_iter().for_each(|id| cx.simulate_click(id));
         let stood = cx.texts();
         let no = "the person did not confirm";
-        cx.host().refuse::<OpBulk>(refusal::CONSENT_REFUSED, no);
+        cx.host()
+            .refuse::<Submit<Halo>>(refusal::CONSENT_REFUSED, no);
         cx.host()
             .refuse::<Submit<valset_contract::Contract>>(refusal::CONSENT_REFUSED, no);
         cx.simulate_click("connect-allow");

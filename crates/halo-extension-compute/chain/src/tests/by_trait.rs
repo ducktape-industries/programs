@@ -295,51 +295,54 @@ fn waits_for(chain: &MockChain, n: u64) -> String {
     accepted.waits.clone().expect("no computer takes it now")
 }
 
-fn opens(chain: &MockChain, node: [u8; 32]) -> String {
-    let terms = json!({ "terms": { "id": slot_on(chain, &node), "terms": {
-        "labels": [halo::node_label(&node)],
-        "reserved": false,
-        "callers": null,
-    } } });
-    format!("the validators' vote opens it to everyone with halo's op {terms}")
+fn once_the_vote_sends(node: [u8; 32]) -> String {
+    let sends = json!({ "send_work": {
+        "node": abi::hex(&node),
+        "program": PROGRAM,
+        "sends": true,
+    } });
+    let label = halo::node_label(&node);
+    format!(
+        "either the run names its label {label} or the validators' vote sends it the runs that name no computer with halo's op {sends}."
+    )
 }
 
 #[test]
-fn a_run_a_computer_kept_for_some_accounts_could_take_names_the_vote_that_opens_it() {
+fn a_run_that_waits_names_the_op_by_which_a_computer_its_owner_rules_would_take_it() {
     let chain = with_asker();
     let named = offer(&["host=a"], true);
     offered(&chain, OWNER_KEY, NODE, Some(named)).unwrap();
     let why = waits_for(&chain, 6);
     assert!(why.starts_with("no computer offered now takes"), "{why}");
-    assert!(!why.contains("opens it"), "{why}");
+    assert!(!why.contains("takes it once"), "{why}");
 
     offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
     assert_eq!(handed(&chain, 1), Some(NODE));
-    let its_owners_alone = halo::Op::Attach {
-        node: NODE.to_vec(),
-        attached: false,
-    };
-    let owner = Origin::Signed(OWNER_KEY.to_vec());
-    chain
-        .submit(owner, halo::PROGRAM, &its_owners_alone)
-        .unwrap();
-    let why = waits_for(&chain, 7);
-    let attach = json!({ "attach": { "node": abi::hex(&NODE), "attached": true } });
-    let after = format!(
-        "{}, once its owner lets the chain place there with {attach}.",
-        opens(&chain, NODE)
-    );
-    assert!(why.contains(&after), "{why}");
-
-    let mut kept = offer(&[&halo::node_label(&RESERVED)], true);
+    let mut kept = offer(&[&halo::node_label(&NODE)], true);
     kept.terms.callers = Some(vec![1]);
-    offered(&chain, OTHER_KEY, RESERVED, Some(kept)).unwrap();
-    let why = waits_for(&chain, 8);
-    let at_once = format!("{}.", opens(&chain, RESERVED));
-    assert!(why.contains(&at_once), "{why}");
+    offered(&chain, OWNER_KEY, NODE, Some(kept)).unwrap();
+    let why = waits_for(&chain, 7);
+    let node = abi::hex(&NODE);
+    let lets_it_in = format!(
+        r#"in with halo's op {{"place":{{"node":"{node}","program":"{PROGRAM}","does":[],"callers":{{"named":["#
+    );
+    let both = why.split_once(&lets_it_in);
+    let (_, then) = both.unwrap_or_else(|| panic!("{why}"));
+    let sends = format!("]}}}}}}, and {}", once_the_vote_sends(NODE));
+    assert!(then.contains(&sends), "{why}");
 
-    let opened = offer(&[&halo::node_label(&RESERVED)], false);
+    let opened = offer(&[&halo::node_label(&RESERVED)], true);
     offered(&chain, OTHER_KEY, RESERVED, Some(opened)).unwrap();
+    let why = waits_for(&chain, 8);
+    let alone = format!(
+        "Computer {} takes it once {}",
+        abi::hex(&RESERVED),
+        once_the_vote_sends(RESERVED)
+    );
+    assert!(why.contains(&alone), "{why}");
+
+    let sent = offer(&[&halo::node_label(&RESERVED)], false);
+    offered(&chain, OTHER_KEY, RESERVED, Some(sent)).unwrap();
     assert_eq!(handed(&chain, 2), Some(RESERVED));
     assert_eq!(handed(&chain, 3), Some(RESERVED));
 }

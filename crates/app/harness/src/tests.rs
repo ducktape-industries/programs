@@ -682,18 +682,11 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
         number(identity_op(&chain, key, create).unwrap())
     };
     let ada = person(ADA, "Ada");
-    let register = halo::Op::Register { owner: ada };
-    chain
-        .submit(signed(&NODE), halo::PROGRAM, &register)
-        .unwrap();
-    let claim = halo::Op::Claim {
-        node: NODE.to_vec(),
-    };
-    chain.submit(signed(ADA), halo::PROGRAM, &claim).unwrap();
-    attached_by(&chain, ADA, &NODE);
-    model_placed_by_the_vote(&chain, model::PROGRAM);
+    halo::mock::joins(&chain, &NODE, ada, ADA);
+    let holds_a_key = [halo::Capability::Http, halo::Capability::Secrets];
+    placed_for_everyone(&chain, &NODE, model::PROGRAM, &holds_a_key);
     holds_account(&chain, SERVICE, ACCOUNT, false);
-    placed_by_the_vote(&chain, &NODE, egress::PROGRAM);
+    placed_for_everyone(&chain, &NODE, egress::PROGRAM, &[]);
     answered_by_the_node(&chain, SERVICE);
     let bo = person(BO, "Bo");
     let create = identity::Op::CreateAgent {
@@ -3093,57 +3086,17 @@ pub(crate) fn answered_by_the_node(chain: &MockChain, service: &str) {
     }
 }
 
-pub(crate) fn attached_by(chain: &MockChain, owner: &[u8], node: &[u8]) {
-    let attach = halo::Op::Attach {
-        node: node.to_vec(),
-        attached: true,
-    };
-    chain.submit(signed(owner), halo::PROGRAM, &attach).unwrap();
-}
-
-fn by_the_vote(chain: &MockChain, op: &halo::Op) {
+/// Ada has `program` work on a computer of hers for everyone, by these powers, none of which it needs.
+pub(crate) fn placed_for_everyone(
+    chain: &MockChain,
+    node: &[u8],
+    program: &str,
+    does: &[halo::Capability],
+) {
     chain.register("valset", 9_999);
-    let by_the_vote = Origin::Program("valset".into());
-    chain.submit(by_the_vote, halo::PROGRAM, op).unwrap();
-}
-
-fn granted_nothing(program: &str) -> halo::Op {
-    halo::Op::Grants {
-        program: program.into(),
-        grants: Some(halo::Grants {
-            grants: Vec::new(),
-            targets: Vec::new(),
-        }),
-    }
-}
-
-pub(crate) fn placed_by_the_vote(chain: &MockChain, node: &[u8], program: &str) {
-    by_the_vote(chain, &granted_nothing(program));
-    let place = halo::Op::PlaceOn {
-        node: node.to_vec(),
-        program: program.into(),
-        folder: None,
-    };
-    by_the_vote(chain, &place);
-}
-
-/// Model on a computer whose owner lets it do there what an account with a key at a provider needs.
-fn model_placed_by_the_vote(chain: &MockChain, program: &str) {
-    let powers = vec![halo::Capability::Http, halo::Capability::Secrets];
-    by_the_vote(chain, &granted_nothing(program));
-    let offered = halo::Op::Optional {
-        program: program.into(),
-        grants: powers.clone(),
-    };
-    by_the_vote(chain, &offered);
-    let lets = halo::Op::AllowProgram {
-        node: NODE.to_vec(),
-        program: program.into(),
-        add: powers,
-        remove: Vec::new(),
-    };
-    chain.submit(signed(ADA), halo::PROGRAM, &lets).unwrap();
-    placed_by_the_vote(chain, &NODE, program);
+    halo::mock::needs(chain, program, &[]);
+    halo::mock::may_ask_for(chain, program, does);
+    halo::mock::serves(chain, ADA, node, program, does);
 }
 
 struct HoldsEveryBlobAsCode;

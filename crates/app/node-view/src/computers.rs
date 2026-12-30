@@ -1,6 +1,6 @@
 //! The reader's own computers: the line that adds one, what each may do and for whom, those that ask
 //! to be the reader's, and taking one out (README).
-use hosting_view::{Answers, Asks, Computer, Computers, Does, May, Stands, Whom};
+use hosting_view::{Computer, Computers, Does, Says};
 use identity_contract::{
     Being, ComputerInvite, Contract as Identity, Op, Reference, Standing, ask,
 };
@@ -14,7 +14,7 @@ use view::prelude::*;
 use vote_view::Undone;
 
 use crate::limits::Entry;
-use crate::whom::Picking;
+use crate::whom::{Picking, Whom};
 use crate::{Nodes, Pick};
 
 const FULL_NODE_DAYS: u64 = 7;
@@ -27,10 +27,6 @@ pub(crate) struct Owned {
     pub(crate) came: Option<Vec<u8>>,
     pub(crate) asked: Option<Asked>,
     pub(crate) unfolds_the_others: bool,
-    pub(crate) unfolds_what_asks: bool,
-    /// The programs let or not by a press since the page opened, each with whether it stood among
-    /// those let: its row stays there until the page is left.
-    stood: Vec<(String, bool)>,
     pub(crate) picking: Option<Picking>,
     pub(crate) people: Found,
     sending: Sending,
@@ -93,7 +89,7 @@ pub(crate) enum Line {
 /// What stands in place of a computer's page until it is answered.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Asked {
-    /// Whom one of the things it does answers, as it is being changed.
+    /// Whom a program there answers, as it is being changed.
     Who {
         program: String,
         then: Whom,
@@ -117,12 +113,9 @@ pub(crate) enum Seat {
 /// A switch of a computer's page.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Switch {
-    /// One thing the computer may do.
+    /// Everyone in the network may use every program on it.
+    Everyone,
     Program(String),
-    /// Whether the network may run programs there too.
-    NetworkPlaces,
-    /// What a program with no switch of its own is let do there.
-    Lets(String),
 }
 
 /// What the reader asked of a computer, one thing at a time: nothing else there takes a press until
@@ -157,8 +150,8 @@ pub(crate) struct Refused {
 }
 
 impl Refused {
-    pub(crate) fn is_of_what_is_allowed(&self) -> bool {
-        matches!(self.switch, Some(Switch::NetworkPlaces | Switch::Lets(_)))
+    pub(crate) fn is_of_everyone(&self) -> bool {
+        self.switch == Some(Switch::Everyone)
     }
 }
 
@@ -188,28 +181,10 @@ impl Owned {
         self.leaves_the_question();
         self.came = None;
         self.unfolds_the_others = false;
-        self.unfolds_what_asks = false;
-    }
-
-    /// Whoever comes back to the page finds each program where its yes puts it.
-    pub(crate) fn rows_stand_anew(&mut self) {
-        self.stood.clear();
     }
 
     pub(crate) fn is_busy(&self) -> bool {
         !matches!(self.sending, Sending::None)
-    }
-
-    /// Whether the row of `app` stands among the programs that are let, not in the fold under them.
-    pub(crate) fn stands_among_the_let(&self, app: &May) -> bool {
-        let stood = self.stood.iter().find(|(stood, _)| *stood == app.program);
-        stood.map_or(app.is_let(), |(_, was_let)| *was_let)
-    }
-
-    fn keeps_its_place(&mut self, app: &May) {
-        let stands = self.stands_among_the_let(app);
-        self.stood.retain(|(stood, _)| *stood != app.program);
-        self.stood.push((app.program.clone(), stands));
     }
 }
 
@@ -253,16 +228,6 @@ impl Read {
         Some(own.key.clone())
     }
 
-    fn agents(&self) -> Vec<u64> {
-        self.agents.iter().map(|agent| agent.account).collect()
-    }
-
-    /// Whether any agent works for the reader: their own, or a team that manages itself, which works on
-    /// their computers because they lend them to it.
-    pub(crate) fn has_agents(&self) -> bool {
-        !(self.agents.is_empty() && self.computers.lent.is_empty())
-    }
-
     pub(crate) fn node_beside(&self, key: &[u8]) -> Option<&[u8]> {
         self.computers.of(key)?.node.as_deref()
     }
@@ -283,8 +248,8 @@ pub(crate) fn short(key: &[u8]) -> String {
     design::short_hex(&abi::hex(key))
 }
 
-async fn read(host: Host, account: u64) -> Result<Read, Error> {
-    let computers = hosting_view::computers(host.clone(), account);
+async fn read(host: Host, reader: Reader, account: u64) -> Result<Read, Error> {
+    let computers = hosting_view::computers(host.clone(), reader);
     let managed = host.query_all(|page| ask::Managed { by: account, page });
     let (computers, managed) = futures::try_join!(computers, managed)?;
     let acts = |being| {
@@ -466,10 +431,11 @@ impl Nodes {
         let Some(account) = self.storages.reader else {
             return;
         };
+        let reader = self.reader();
         cx.reread_then(
             self,
             |view| &mut view.owned.read,
-            move |_, reading| read(reading.host(), account),
+            move |_, reading| read(reading.host(), reader, account),
             Self::read_computers,
             Self::computers_landed,
         );
@@ -631,83 +597,66 @@ impl Nodes {
         cx.notify();
     }
 
+    /// The reader's computer of that key as it was read, and how they have the network agree to something.
+    fn on(&self, key: &[u8]) -> Option<(Computer, Says)> {
+        let read = self.owned()?;
+        let computer = read.computers.of(key)?;
+        Some((computer.clone(), read.computers.says))
+    }
+
+    pub(crate) fn does_on(&self, key: &[u8], program: &str) -> Option<(Computer, Does, Says)> {
+        let (computer, says) = self.on(key)?;
+        let does = computer.does(program)?.clone();
+        Some((computer, does, says))
+    }
+
     pub(crate) fn switch(&mut self, key: Vec<u8>, program: String, cx: &mut Context<Self>) {
-        let Some(read) = self.owned() else {
-            return;
-        };
-        let Some(computer) = read.computers.of(&key).cloned() else {
-            return;
-        };
-        let Some(does) = computer.does(&program).cloned() else {
+        let Some((computer, does, says)) = self.does_on(&key, &program) else {
             return;
         };
         let switch = Switch::Program(program);
-        match does.stands {
-            Stands::On { slot, .. } => {
+        match does.slot().map(|slot| slot.id) {
+            Some(slot) => {
                 let off = move |host| hosting_view::switch_off(host, slot);
                 self.sends(key, Some((switch, false)), off, cx);
             }
-            Stands::Off => {
-                let Some(owner) = self.storages.reader else {
-                    return;
-                };
-                let (agents, passes_alone) = (read.agents(), self.voting.passes_alone());
-                let node = key.clone();
-                let on = move |host| {
-                    hosting_view::switch_on(host, owner, node, does, agents, passes_alone)
-                };
+            None => {
+                let on = move |host| hosting_view::switch_on(host, computer, does, says);
                 self.sends(key, Some((switch, true)), on, cx);
             }
         }
     }
 
-    /// Whom `does` answers once the reader switches it on, as `switch` then has it.
-    pub(crate) fn would_answer(&self, does: &Does) -> Answers {
-        let agents = self.owned().map(Read::agents).unwrap_or_default();
-        does.would_answer(self.voting.passes_alone(), agents)
-    }
-
-    pub(crate) fn let_network_place(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
-        let computer = self.owned().and_then(|read| read.computers.of(&key));
-        let Some(computer) = computer else {
+    pub(crate) fn switch_for_everyone(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
+        let Some((computer, says)) = self.on(&key) else {
             return;
         };
-        let may = !computer.network_places;
-        let node = key.clone();
-        let sets = move |host| hosting_view::let_network_place(host, node, may);
-        self.sends(key, Some((Switch::NetworkPlaces, may)), sets, cx);
+        let open = !computer.is_open;
+        let opens = move |host| hosting_view::open_to_everyone(host, computer, open, says);
+        self.sends(key, Some((Switch::Everyone, open)), opens, cx);
     }
 
-    pub(crate) fn lets_or_takes_back(&mut self, key: Vec<u8>, app: May, cx: &mut Context<Self>) {
-        let switch = Switch::Lets(app.program.clone());
-        if !self.owned.is_busy() {
-            self.owned.keeps_its_place(&app);
-        }
-        match app.is_let() {
-            true => {
-                let said = [app.may, app.waits].concat();
-                let node = key.clone();
-                let back = move |host| hosting_view::takes_back(host, node, app.program, said);
-                self.sends(key, Some((switch, false)), back, cx);
-            }
-            false => self.lets(key, switch, app.asks, cx),
-        }
-    }
-
-    /// The reader lets the program behind `switch` do what it asks for on that computer.
-    pub(crate) fn lets(
-        &mut self,
-        key: Vec<u8>,
-        switch: Switch,
-        asks: Asks,
-        cx: &mut Context<Self>,
-    ) {
-        let (Switch::Program(program) | Switch::Lets(program)) = switch.clone() else {
+    /// Asks the network for the work that names no computer, for what answers everyone there already.
+    pub(crate) fn ask_for_work(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
+        let Some((computer, says)) = self.on(&key) else {
             return;
         };
-        let (node, passes_alone) = (key.clone(), self.voting.passes_alone());
-        let lets = move |host| hosting_view::lets(host, node, program, asks, passes_alone);
-        self.sends(key, Some((switch, true)), lets, cx);
+        let Some(unsent) = computer.unsent else {
+            return;
+        };
+        let stays = computer.is_open.then_some((Switch::Everyone, true));
+        let asks =
+            move |host| hosting_view::ask_for_work(host, computer.key, unsent.programs, says);
+        self.sends(key, stays, asks, cx);
+    }
+
+    /// The reader lets a program that stands on their computer do what it asks for there.
+    pub(crate) fn lets(&mut self, key: Vec<u8>, program: String, cx: &mut Context<Self>) {
+        let Some((computer, does, says)) = self.does_on(&key, &program) else {
+            return;
+        };
+        let lets = move |host| hosting_view::lets(host, computer.key, does, says);
+        self.sends(key, Some((Switch::Program(program), true)), lets, cx);
     }
 
     pub(crate) fn account_name(&self, account: u64) -> String {
@@ -730,11 +679,6 @@ impl Nodes {
 
     pub(crate) fn fold_the_others(&mut self, cx: &mut Context<Self>) {
         self.owned.unfolds_the_others = !self.owned.unfolds_the_others;
-        cx.notify();
-    }
-
-    pub(crate) fn fold_what_asks(&mut self, cx: &mut Context<Self>) {
-        self.owned.unfolds_what_asks = !self.owned.unfolds_what_asks;
         cx.notify();
     }
 

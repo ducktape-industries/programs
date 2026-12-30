@@ -5,7 +5,7 @@ use ::program::tools::{Described, Tool, example};
 
 use abi::open::Open;
 
-use crate::{Capability, Class, Command, Coordinator, Grants, Op, Query, Share, Terms};
+use crate::{Callers, Capability, Class, Command, Coordinator, Grants, Op, Query, Share, Terms};
 
 pub const ENDS: &str = "\
     Open at_once\nSet at_once\nClose at_once\nRegister at_once\nLeave at_once\n\
@@ -18,7 +18,8 @@ pub const ENDS: &str = "\
     ForOwners at_once\nLendTo at_once\nTakeOut at_once\nBeside at_once\n\
     RegisterInvited at_once\nAllowProgram at_once\nOpenByLink at_once\n\
     ApproveCommand at_once\nTakeBackCommand at_once\nLimitUse at_once\n\
-    Lends at_once\n";
+    Lends at_once\nPlace at_once\nOpenMachine at_once\nSendWork at_once\n\
+";
 
 pub(crate) struct Ops;
 
@@ -31,6 +32,22 @@ fn op(variant: &'static str, description: &'static str, value: Op) -> Tool {
         example: Some(example(value)),
         reply: "",
         deprecated: None,
+    }
+}
+
+/// An op or a query of the release before `Place`, with what is used in its place.
+fn older(
+    variant: &'static str,
+    reply: &'static str,
+    description: &'static str,
+    instead: &'static str,
+) -> Tool {
+    Tool {
+        variant,
+        description,
+        example: None,
+        reply,
+        deprecated: Some(instead),
     }
 }
 
@@ -63,7 +80,7 @@ fn node_key() -> Vec<u8> {
 
 impl Described for Ops {
     const RETURNS: &'static [Return] = <crate::Contract as ::program::Interface>::RETURNS;
-    const ABOUT: &'static str = "The network's computers: whose each one is, what it can do, and which programs work there for what no block can do, such as running commands, building code, answering AI models and reaching the web. Reach for it when somebody asks whether a computer of theirs can do something, wants one used for something, wants to add, lend, restart or remove one, or says that one does not answer. NodesOf lists a person's computers and Does answers in one read what one does, what it lacks and why: read it before you say what a computer can do. No program uses the internet, keeps keys, runs commands, or opens a folder, a shell, the screen or the keyboard of a computer before its owner said yes to that program and that power (AllowProgram), so a new computer runs nothing. PlaceFor then puts a program to work there for its owner and their agents, Unplace takes it off; the owner signs most of it, and the validators' vote what works for everyone. Not here: commands and files on a computer are workspace's, the toolchains it builds with compute's, AI accounts model's, and who validates valset's, whose guide also says how a network is reached from outside (## Opening the network to the public). The guide has ## Put a program to work on a computer, ## Bring a computer in and ## When a computer is in trouble.";
+    const ABOUT: &'static str = "The network's computers: whose each one is, what it can do, and which programs work there for what no block can do, such as running commands, building code, answering AI models and reaching the web. Reach for it when somebody asks whether a computer of theirs can do something, wants one used for something, wants to add, lend, restart or remove one, or says that one does not answer. NodesOf lists a person's computers and Does answers in one read what one does, what it lacks and why: read it before you say what a computer can do. A new computer runs nothing. Its owner puts a program on it with Place, which says in one act what that program may do there, such as using the internet, keeping keys or running commands, and who may use it. No vote, no update and no other program gives it more. Unplace takes it off with all of that, and OpenMachine lets everyone in the network use a whole computer. The network's say is which computers get the work that names none. Not here: commands and files on a computer are workspace's, the toolchains it builds with compute's, AI accounts model's, and who validates valset's, whose guide also says how a network is reached from outside (## Opening the network to the public). The guide has ## Put a program to work on a computer, ## Bring a computer in and ## When a computer is in trouble.";
 
     fn tools() -> Vec<Tool> {
         vec![
@@ -91,12 +108,12 @@ impl Described for Ops {
             ),
             op(
                 "Register",
-                "A computer sends it by its own key as its halo starts: list the signing key as a node and ask the account owner to Claim it. Listed already, its owner stays until the asked account claims it, and it keeps its since. On a computer that came so no program does more than speak to the network, and the chain places nothing on it, until its owner says otherwise (AllowProgram, Attach).",
+                "A computer sends it by its own key as its halo starts: list the signing key as a node and ask the account owner to Claim it. Listed already, its owner stays until the asked account claims it, and it keeps its since. Nothing runs on it for having come so: its owner puts each program there (Place).",
                 Op::Register { owner: 15 },
             ),
             op(
                 "RegisterInvited",
-                "A computer sends it by its own key when somebody runs on it the line an invite is in (identity's InviteNode). Where its owner made that line on a device of their own, the computer is theirs at once, its key gets an account named name, and the invite is used up. Where anybody else made it, an agent of theirs too, the computer asks: it stands in Asking under name until they claim it, and that uses the invite up. Nothing runs on it for having come so: once it is theirs, they say what each program may do there (AllowProgram, then PlaceFor). name is what the computer calls itself, 1 to 255 bytes. proof is the Ed25519 signature of invite's secret, under identity's INVITE_NAMESPACE, over InviteUse { network, the Ed25519 scheme, the signing key }. Refused whole, saying why, where no such invite stands, where it was made for a person, where the proof does not verify, where another account owns the node, and, here or at the claim, where the key held an account before.",
+                "A computer sends it by its own key when somebody runs on it the line an invite is in (identity's InviteNode). Where its owner made that line on a device of their own, the computer is theirs at once, its key gets an account named name, and the invite is used up. Where anybody else made it, an agent of theirs too, the computer asks: it stands in Asking under name until they claim it, and that uses the invite up. Nothing runs on it for having come so: once it is theirs, they put each program there (Place). name is what the computer calls itself, 1 to 255 bytes. proof is the Ed25519 signature of invite's secret, under identity's INVITE_NAMESPACE, over InviteUse { network, the Ed25519 scheme, the signing key }. Refused whole, saying why, where no such invite stands, where it was made for a person, where the proof does not verify, where another account owns the node, and, here or at the claim, where the key held an account before.",
                 Op::RegisterInvited {
                     name: "shed".into(),
                     invite: vec![9; 32],
@@ -110,35 +127,44 @@ impl Described for Ops {
             ),
             op(
                 "Unplace",
-                "Switch a program off on a computer, by the id of its slot (Placements lists them): what it was doing there ends and nothing new is handed to it, while what it kept on the computer's disk stays. The computer's owner, its own key, the program itself, once it has nothing left to do there, or, on one its owner attached, the program's placers or the validators' vote. One taken away already changes nothing.",
+                "Take a program off a computer, by the id of its slot (Placements lists them), with all its owner let it do there: what it was doing there ends and nothing new is handed to it, while what it kept on the computer's disk stays. The computer's owner, its own key, or the program itself, once it has nothing left to do there. One taken away already changes nothing.",
                 Op::Unplace { id: 3 },
             ),
             op(
                 "Claim",
-                "Say that a computer is yours, by its key: one that names your account and waits for your word, as Asking lists them. You become its owner, who says what each program may do there (AllowProgram) and switches what it runs (PlaceFor). Where another account owned it, it comes to you as one that just joined: every slot there ends, no program keeps a yes, and the chain places nothing on it. Its key gets an account of its own that halo manages, so it can write to the chain; Writes says which, or why it got none. One that brought an invite uses it up here and is named as it calls itself; that claim is refused where the invite was used or withdrawn meanwhile. Claiming starts nothing. Anybody can call a computer anything, so compare the key with the one its own terminal shows, and turn away one that isn't yours with Unlist. Sent again by its owner it only gives the key its account.",
+                "Say that a computer is yours, by its key: one that names your account and waits for your word, as Asking lists them. You become its owner, who puts programs on it (Place) and says who may use them. Where another account owned it, it comes to you as one that just joined: every slot there ends, with all that the other owner let the programs do. Its key gets an account of its own that halo manages, so it can write to the chain; Writes says which, or why it got none. One that brought an invite uses it up here and is named as it calls itself; that claim is refused where the invite was used or withdrawn meanwhile. Claiming starts nothing. Anybody can call a computer anything, so compare the key with the one its own terminal shows, and turn away one that isn't yours with Unlist. Sent again by its owner it only gives the key its account.",
                 Op::Claim { node: node_key() },
             ),
             op(
-                "PlaceOn",
-                "Put a program to work on a listed computer for everybody: the validators' vote sends it, or an account the vote lets place that program (PlacersOf), on a computer its owner attached. Sent by an owner whom the chain does not let place there, the slot answers that owner alone and none of their agents, and only a call that names the computer by its own label node=<key hex>: for yourself and your agents send PlaceFor. folder names the folder under the node's own root that its process and workdir act in, the program's name if null. Refused where the program has no grants row (Grants), where the computer can't do what the row names, with its own reason where it told one, and where its owner, whoever sends this, hasn't said yes to what the program does there: the refusal writes out the AllowProgram that says it, which goes first, in the same request where one person signs both. A program that stands there keeps its id and terms, and naming the folder it runs in changes nothing.",
-                Op::PlaceOn {
+                "Place",
+                "Put a program to work on a computer, or let one that stands there do more or answer more: the computer's owner alone. This one act is the whole of it, and nobody is asked anything again. does names the program's powers there: http (the web), secrets (keys kept there, sealed), process (commands in a sandbox), workdir (a folder of its own), shell (any command, as the computer's user), screen, input, loopback (the servers that listen only inside that computer, such as a model its person runs) and command (the commands a person approves for it one by one, with ApproveCommand). DoesThere answers under placing the ones to send, and under asks what the person may let it have beside. callers says who may use it there: {\"named\": [<accounts>]}, who join whoever may already, the owner being one from the start, or \"everyone\" in the network, an agent of anybody's too. A program has a power on a computer by this alone. No vote, no update of its code and no other program placed there gives it one, so a new version that wants more waits for this op with what it wants. The app asks the person with a card of the network's own that names the program, each power and who may use it, whoever wrote the op, so an account they entrusted with it (identity's Entrust) is refused, unless they agreed ahead to all that one asks (AgreeAhead). An agent places on its own computers with nobody's yes. One that stands keeps its slot and all it had: to give a program less take it off (Unplace) and place it again, and to take an account off its list send ChangeTerms. A new slot is called by naming its computer, whose own label is node=<key hex>. Refused where the program has no grants row (Grants), where the computer cannot do what it needs, with its own reason where it told one, and where does leaves out something the program would do there: that refusal writes the op out whole.",
+                Op::Place {
                     node: node_key(),
-                    program: "ducktape-industries/compute".into(),
-                    folder: None,
+                    program: "ducktape-industries/workspace".into(),
+                    does: vec![Capability::Shell, Capability::Workdir],
+                    callers: Callers::Named(vec![17, 21]),
                 },
             ),
             op(
-                "PlaceFor",
-                "Put a program to work on one computer for its owner and their agents, or change whom it answers there. callers null: the owner, every agent of theirs whenever it was made, and whoever they lend their computers to (LendTo), which a program takes only where ForOwners answers for it. A list: those accounts alone, so name the owner too where the owner calls it; an empty one is refused. The computer's owner sends it, or whoever PlaceOn admits there, and like PlaceOn it is refused until the owner said yes to what the program does there (AllowProgram). Nobody else can call it at any moment. A new slot is called by naming the computer, whose own label is node=<key hex>; one that stands keeps its id, labels and folder, and where the owner sends this it is one they placed from then on, whoever placed it before. Refused, with the computer's own reason, where it cannot do what the program needs. Unplace switches it off.",
-                Op::PlaceFor {
+                "OpenMachine",
+                "Let everyone in the network use every program on one computer, now and later, or no longer: the computer's owner alone. While it is open each program there answers every account, an agent of anybody's too, that names the computer by its own label, node=<key hex>. So on one that runs commands anybody's agent does, as that computer's user, and the app asks its person with a card that says so, as for Place. The list each program had waits meanwhile, and holds again once open is false; one placed later has its own as well (Does says it under listed). It brings no work that names no computer: which computers get that is the network's to say (SendWork). Lent answers under anyone whether one is open.",
+                Op::OpenMachine {
                     node: node_key(),
-                    program: "ducktape-industries/workspace".into(),
-                    callers: None,
+                    open: true,
+                },
+            ),
+            op(
+                "SendWork",
+                "Send one program's work that names no computer, such as each check of a repository or each agent's question to a model, to one more computer, or no longer: the validators' vote, or the program's placers (PlacersOf). Whoever runs that computer can read the work and answers for it, so no owner takes it by themselves. The program stands there already (Place), and gets the work while everyone may use it there (OpenMachine, or callers everyone); with callers named it gets theirs alone. An owner asks for it in the act that opens their computer: valset's Ask with this op, once for each program there. It is what ChangeTerms says as reserved, for whoever has the computer and not the slot's id.",
+                Op::SendWork {
+                    node: node_key(),
+                    program: "ducktape-industries/compute".into(),
+                    sends: true,
                 },
             ),
             op(
                 "Terms",
-                "Rule whole whom one slot takes, or clear it with null, which opens it to everybody: callers, the accounts that may call it (null for anyone); labels, the names a call can want it by; reserved, whether it takes only calls that want one of them. On a computer its owner attached, the program's placers or the validators' vote; the owner changes callers alone, to one or more accounts. A slot that answered its owner's agents (PlaceFor with callers null) answers only the accounts named from then on. ChangeTerms changes one label or caller and leaves the rest.",
+                "Rule whole which calls one slot takes, or clear it with null, which opens it to everybody: callers, the accounts that may call it (null for anyone), which its computer's owner alone says; labels, the names a call can want it by, and reserved, whether it takes only calls that want one of them, which the program's placers or the validators' vote say. Whoever sends it leaves the others' part as it stands, so ChangeTerms, which changes one label or caller and leaves the rest, is mostly the easier one. On a computer open to everyone (OpenMachine) callers is the list that holds once it is open no longer.",
                 Op::Terms {
                     id: 3,
                     terms: Some(Terms {
@@ -150,7 +176,7 @@ impl Described for Ops {
             ),
             op(
                 "Optional",
-                "Name the grants a program can do without, whole, or none to clear them: it is handed each on every computer that takes it, beyond those its Grants row needs. The validators' vote alone, refused, naming each computer, where the program runs on one that would then hand it a power its owner hasn't said yes to (AllowProgram). ChangeOptional adds and takes back one and leaves the rest.",
+                "Name the grants a program can do without, whole, or none to clear them: it is handed each on every computer that takes it, beyond those its Grants row needs. The validators' vote alone, refused, naming each computer, where the program runs on one that would then hand it a power its owner hasn't let it have (Place). ChangeOptional adds and takes back one and leaves the rest.",
                 Op::Optional {
                     program: "ducktape-industries/workspace".into(),
                     grants: vec![Capability::Screen, Capability::Input],
@@ -158,7 +184,7 @@ impl Described for Ops {
             ),
             op(
                 "Grants",
-                "Set what a program needs on a computer, whole, or clear it with null: the grants its node code is handed, and the other programs, by name, its node signature may reach besides its own. The validators' vote alone. It says what the network lets the program ask for, and gives nothing by itself: no computer runs a program without a row, and where one runs it already, its owner says yes to a power the row adds (AllowProgram) before this vote passes; it is refused until then, naming each. Clearing is refused while the program still runs in a slot. ChangeGrants adds and takes off one and leaves the rest.",
+                "Set what a program needs on a computer, whole, or clear it with null: the grants its node code is handed, and the other programs, by name, its node signature may reach besides its own. The validators' vote alone. It says what the network lets the program ask for, and gives nothing by itself: no computer runs a program without a row, and where one runs it already, its owner lets it have a power the row adds (Place) before this vote passes; it is refused until then, naming each. Clearing is refused while the program still runs in a slot. ChangeGrants adds and takes off one and leaves the rest.",
                 Op::Grants {
                     program: "ducktape-industries/compute".into(),
                     grants: Some(Grants {
@@ -168,24 +194,8 @@ impl Described for Ops {
                 },
             ),
             op(
-                "Allow",
-                "Replace the whole list of what a computer lets any program do: its owner alone. It is for taking back from every program at once: what the list leaves out no program does there any more, a slot whose program needs it is taken away, and the answer names each. It lets no program do more, which is AllowProgram's, one program at a time; a list that would hand one already there a power its owner hasn't said yes to is refused.",
-                Op::Allow {
-                    node: node_key(),
-                    grants: vec![Capability::Process, Capability::Workdir, Capability::Submit],
-                },
-            ),
-            op(
-                "Attach",
-                "Say whether the network places programs on a computer too: its owner alone. On, each program's placers and the validators' vote place, unplace and rule terms there beside the owner. Off, only the owner does: slots already there stay, each back on the owner's terms (the owner's calls alone, by the computer's own label), and one that works for the owner's agents goes on doing so. On again, each slot answers whom it did before, save one the owner ruled anew meanwhile, and none where the computer went to another owner.",
-                Op::Attach {
-                    node: node_key(),
-                    attached: true,
-                },
-            ),
-            op(
                 "PlacersOf",
-                "Let accounts decide on their own, with no vote each time, which computers run one program, such as compute for the network's builds: they place and unplace it and rule its terms on every computer whose owner attached it. policy is the ownership policy that admits them, which ownership's Create makes, or null, which leaves it to the vote again. The validators' vote, or that program itself.",
+                "Let accounts decide on their own, with no vote each time, which computers get one program's work that names none, such as the network's builds for compute: they rule the labels and reserved of its slots (ChangeTerms). They place nothing, which a computer's owner alone does. policy is the ownership policy that admits them, which ownership's Create makes, or null, which leaves it to the vote again. The validators' vote, or that program itself.",
                 Op::PlacersOf {
                     program: "ducktape-industries/compute".into(),
                     policy: Some(150),
@@ -225,7 +235,7 @@ impl Described for Ops {
             ),
             op(
                 "Lacks",
-                "A computer's own halo sends it by its key, once an account claimed it: why the computer can do none of a grant, or not all of one it takes (a shell it cannot confine), one sentence for each, the whole list. The query Lacks answers it, and PlaceOn's refusal says it to whoever places there. It follows each word of what the computer can do, which clears what was said before.",
+                "A computer's own halo sends it by its key, once an account claimed it: why the computer can do none of a grant, or not all of one it takes (a shell it cannot confine), one sentence for each, the whole list. The query Lacks answers it, and Place's refusal says it to whoever places there. It follows each word of what the computer can do, which clears what was said before.",
                 Op::Lacks {
                     grants: vec![(
                         Capability::Process,
@@ -269,27 +279,8 @@ impl Described for Ops {
                 },
             ),
             op(
-                "ChangeAllowed",
-                "Take a power such as shell back from every program on a computer at once, or put one back on the list, and leave the rest as they are: its owner alone. To let a program do more send AllowProgram, which sees to this list too. A grant on the list already, or not on it, changes nothing. A slot whose program needs one taken back is taken away, and the answer names each; an addition that would hand a program there a power its owner hasn't said yes to is refused.",
-                Op::ChangeAllowed {
-                    node: node_key(),
-                    add: Vec::new(),
-                    remove: vec![Capability::Shell],
-                },
-            ),
-            op(
-                "AllowProgram",
-                "Let one program do more on one computer, or less: the computer's owner only. add and remove name powers: http (the web), secrets (keys kept there, sealed), process (commands in a sandbox), workdir (a folder of its own), shell (any command, as the computer's user), screen, input, loopback (the servers that listen only inside that computer, such as a model its person runs) and command (the commands a person approves for it one by one, which ApproveCommand lets with the command itself). A program has none of them on a computer before its owner says yes to it here, by name: placing it, a vote on its grants and an update of its code give it nothing by themselves, and a yes to one program is none to another. The app asks the person with a card of the network's own that names the program and each power, whoever wrote the op, so nobody they entrusted with this op (identity's Entrust) adds one as them, unless they agreed ahead to all that one asks (AgreeAhead); such an account may take back. Send it before PlaceFor or PlaceOn, in one request where a person signs both; Does says what each program still asks for on a computer (asks), so one that already runs and wants more is let do it here with nothing else to send. A yes stays when the vote or a placer takes the program off, so either may place it there again, and ends when the owner takes it off (Unplace), the computer leaves the list or another account becomes its owner. Taking back is never refused. It takes the program's slot away, and the answer names it, where the program needs that power, and where the program may only have it besides but a yes to another program keeps it on the computer's list. loopback and command reach only what the owner placed there themselves: a yes to either for a program somebody else placed takes that slot away too, so send PlaceFor first, which keeps it. Taking command back takes every command approved for that program there along. Refused while the program has no grants row.",
-                Op::AllowProgram {
-                    node: node_key(),
-                    program: "ducktape-industries/workspace".into(),
-                    add: vec![Capability::Shell, Capability::Workdir],
-                    remove: Vec::new(),
-                },
-            ),
-            op(
                 "ApproveCommand",
-                "Let one program start one command that is on one computer, and talk with it while it runs, such as a coding agent signed in to its person's own account. A person alone sends it: whoever owns the computer or, where an agent owns it, manages that agent. An agent, one they entrusted with this op (identity's Entrust) too, and the validators' vote are refused, so ask that person through approvals: their app shows them a card of the network's own with the command, its folder and its ports before their key signs. Where they agreed ahead to all you ask (AgreeAhead), that request goes through at once. name is what the program calls the command by, 1 to 64 bytes; one approved under it before is replaced, and stopped where it runs. In command, file is the file to start, words what it is started with, folder its home and the one place it writes, made there if it is missing, connect the TCP ports it reaches (443 for the web, and 53 to resolve names). The computer takes all of that from here and nothing from the program. sha256 is the checksum of the file, compared at each start, so an update of it starts only once a new approval names it. Send null at first: nothing starts then, the program is told the checksum the computer finds, and a second approval names that one. Where the command is more than one file, parts is the folder of the rest, which the checksum covers too, else null. What starts runs shut in a sandbox as the computer's user: it reads its folder, its own files and the system's, on Linux it reaches nothing of that computer or its network, on a Mac the ports in connect there too, where other programs also reach what it serves, and nobody is asked again once it may start. This says yes to the program's power command as well (AllowProgram), so what AllowProgram says of that yes holds: the program has to have it in its grants, a slot of it that somebody else placed ends and the answer names it, and the approval ends with the yes, as the owner takes the program off, the computer leaves the list or changes hands. Refused where a path is not whole (from / down, no . or ..) and where a text holds a character that would not show on the card.",
+                "Let one program start one command that is on one computer, and talk with it while it runs, such as a coding agent signed in to its person's own account. A person alone sends it: whoever owns the computer or, where an agent owns it, manages that agent. An agent, one they entrusted with this op (identity's Entrust) too, and the validators' vote are refused, so ask that person through approvals: their app shows them a card of the network's own with the command, its folder and its ports before their key signs. Where they agreed ahead to all you ask (AgreeAhead), that request goes through at once. name is what the program calls the command by, 1 to 64 bytes; one approved under it before is replaced, and stopped where it runs. In command, file is the file to start, words what it is started with, folder its home and the one place it writes, made there if it is missing, connect the TCP ports it reaches (443 for the web, and 53 to resolve names). The computer takes all of that from here and nothing from the program. sha256 is the checksum of the file, compared at each start, so an update of it starts only once a new approval names it. Send null at first: nothing starts then, the program is told the checksum the computer finds, and a second approval names that one. Where the command is more than one file, parts is the folder of the rest, which the checksum covers too, else null. What starts runs shut in a sandbox as the computer's user: it reads its folder, its own files and the system's, on Linux it reaches nothing of that computer or its network, on a Mac the ports in connect there too, where other programs also reach what it serves, and nobody is asked again once it may start. This lets the program have its power command there as well, which it has to have in its grants, and Place puts the program there, before this or after. The approval ends as the program is taken off (Unplace), and as the computer leaves the list or changes hands. Refused where a path is not whole (from / down, no . or ..) and where a text holds a character that would not show on the card.",
                 Op::ApproveCommand {
                     node: node_key(),
                     program: "ducktape-industries/acp".into(),
@@ -315,7 +306,7 @@ impl Described for Ops {
             ),
             op(
                 "ChangeTerms",
-                "Let one more account or label into a slot, or take one off, and leave the rest as they are; reserved null keeps it. Who may change what is as for Terms. Refused where it takes a caller off a slot anyone may call, which lists none, and where it takes one off that the slot takes for its computer's owner: LendTo, or a PlaceFor that names the callers, leaves that one out.",
+                "Let one more account or label into a slot, or take one off, and leave the rest as they are; reserved null keeps it. Its computer's owner alone says the callers: this is how one account is taken off a program there, or let in to one with nothing else to say. The program's placers or the validators' vote alone say labels and reserved. reserved false hands a slot the work that names no computer, as SendWork does by the computer's key. Refused where it takes a caller off a slot anyone may call, which lists none.",
                 Op::ChangeTerms {
                     id: 3,
                     add_labels: vec!["host=a".into()],
@@ -327,7 +318,7 @@ impl Described for Ops {
             ),
             op(
                 "ChangeGrants",
-                "Add grants and targets to a program's grants row and take some off it, and leave the rest as they are; a program with no row gets one, unless the change only takes off. The validators' vote alone, refused as Grants is, so where the owner of a computer it runs on hasn't said yes to a grant added.",
+                "Add grants and targets to a program's grants row and take some off it, and leave the rest as they are; a program with no row gets one, unless the change only takes off. The validators' vote alone, refused as Grants is, so where the owner of a computer it runs on hasn't let it have a grant added.",
                 Op::ChangeGrants {
                     program: "ducktape-industries/compute".into(),
                     add: Grants {
@@ -366,24 +357,56 @@ impl Described for Ops {
             ),
             op(
                 "StartAgain",
-                "Have a computer start its halo again, with the node that runs it, when only a new start ends what ails it: node is its key. The computer's owner, an agent of theirs, or whoever they lend their computers to (LendTo) with the agents of those, and no person has to say yes first. It needs no program there and no shell. Read its log before, since a new start empties it, and look for the cause: ## When a computer is in trouble in the guide says how, and how to see that it is back. What pauses for some seconds is the halo's own work: agents' answers, of which one it is in the middle of is asked again, new calls, and word of how its runs go. Commands and builds already running there go on, and it finds them again. Where the computer is the network's only validator (valset's Validators), no block comes until then. The op applies at once and the computer does it as it hears of that block, or, where its own node no longer follows the network, once the next epoch closes. It reaches no computer that is off, asleep or without a network, nor one whose halo is down. Refused for one whose release is from before this op: its person starts it there.",
+                "Have a computer start its halo again, with the node that runs it, when only a new start ends what ails it: node is its key. The computer's owner, or an account they let in by name to a program that has a shell there (Place), since that one can do anything there already. No person has to say yes first. Read its log before, since a new start empties it, and look for the cause: ## When a computer is in trouble in the guide says how, and how to see that it is back. What pauses for some seconds is the halo's own work: agents' answers, of which one it is in the middle of is asked again, new calls, and word of how its runs go. Commands and builds already running there go on, and it finds them again. Where the computer is the network's only validator (valset's Validators), no block comes until then. The op applies at once and the computer does it as it hears of that block, or, where its own node no longer follows the network, once the next epoch closes. It reaches no computer that is off, asleep or without a network, nor one whose halo is down. Refused for one whose release is from before this op: its person starts it there.",
                 Op::StartAgain { node: node_key() },
             ),
-            op(
-                "ForOwners",
-                "Have a program work for a computer's owner, their agents and whoever they lend their computers to: PlaceFor then takes callers null for it. It starts nowhere by itself, not on a computer added later either: each owner says what it may do on theirs and switches it on (AllowProgram, then PlaceFor). So starts true and false say the same, and null takes the program off, which leaves the computers it runs on as they are. The validators' vote alone.",
-                Op::ForOwners {
-                    program: "ducktape-industries/workspace".into(),
-                    starts: Some(false),
-                },
+            older(
+                "PlaceOn",
+                "",
+                "Puts a program on a computer with what its owner let it do there (AllowProgram): from the owner, for themselves alone; from the validators' vote or the program's placers, for everyone and for the network's work, where the owner said so with Attach too. folder is null.",
+                "send Place, which says in one op what a program may do on a computer and who may use it there",
             ),
-            op(
+            older(
+                "PlaceFor",
+                "",
+                "Refused unless the computer's owner sends it: the program then answers there the accounts in callers and nobody else, or, with callers null, the owner, each agent of theirs and whoever LendTo names, with what AllowProgram let it do.",
+                "send Place, which says in one op what a program may do on a computer and who may use it there",
+            ),
+            older(
+                "AllowProgram",
+                "",
+                "What a program may do on a computer of yours, without placing it, or less of what it may.",
+                "send Place, which says in one op what a program may do on a computer and who may use it there",
+            ),
+            older(
+                "Allow",
+                "",
+                "Refused: a computer takes what its owner placed programs there with.",
+                "take programs off with Unplace, and put them there with what each may do with Place",
+            ),
+            older(
+                "ChangeAllowed",
+                "",
+                "Refused: a computer takes what its owner placed programs there with.",
+                "take programs off with Unplace, and put them there with what each may do with Place",
+            ),
+            older(
+                "Attach",
+                "",
+                "Whether the validators' vote may put programs on a computer of yours (PlaceOn), each one still with your yes to what it may do. With attached false, what everyone used there answers you alone.",
+                "send Place with callers everyone, or OpenMachine to let everyone in the network use a whole computer",
+            ),
+            older(
                 "LendTo",
-                "Lend every computer you own, now and later, to more accounts, or to some no longer. Each, with every agent it manages, may then use what runs there for its owner (PlaceFor with callers null) and have a computer start again (StartAgain), as your own agents may with nothing said. While one starts again, for some seconds, its agents answer nobody, and where it is a network's only validator that network makes no block. Use it for an agent that manages itself, as the first team of a network does, and for another person. It speaks of the sender's own computers: a person whose they are signs it themselves (approvals AskFrom), and your why tells them both. One lent to already, or not lent to, changes nothing.",
-                Op::LendTo {
-                    add: vec![17],
-                    remove: Vec::new(),
-                },
+                "",
+                "Lets accounts, and their agents, use each program that PlaceFor put on a computer of yours with callers null. One in remove is refused: ChangeTerms takes it off a slot.",
+                "name each account in Place, or in ChangeTerms on the slot that stands",
+            ),
+            older(
+                "ForOwners",
+                "",
+                "Changes nothing: every program works for whom the computer's owner names.",
+                "name whom a program answers in Place",
             ),
         ]
     }
@@ -431,7 +454,7 @@ impl Described for Queries {
             ),
             query(
                 "Terms",
-                "One slot's terms as its owner or the chain ruled them: callers, null for anyone's; its labels; and reserved, whether it takes only calls that want one of them. Null where none are ruled: it takes everybody's. A slot that works for its computer's owner names nobody here for that: Does says whom each answers, and Takes whether it takes one account.",
+                "Which calls one slot takes now: callers, the accounts whose it takes, null for anyone's, as on every slot of a computer open to everyone (OpenMachine); its labels; and reserved, whether it takes only calls that want one of them. Null where none are ruled: it takes everybody's. The list its owner keeps for when the computer is open no longer is in Does, as listed.",
                 Query::Terms { id: 3 },
             ),
             query(
@@ -465,12 +488,12 @@ impl Described for Queries {
             ),
             query(
                 "Hosting",
-                "What one computer's owner rules for it: chain_places, whether the network places programs there too, allowed, the grants the owner lends, and takes, those of them the computer can do. One in allowed and not in takes this computer cannot do, however it is set up. Null for an unlisted key.",
+                "What one computer lends to programs: allowed, each power its owner let some program there have, beside what speaks to the network alone, and takes, those of them the computer can do. One in allowed and not in takes this computer cannot do, however it is set up. chain_places says whether its owner lets the vote of the release before place there (Attach). Null for an unlisted key.",
                 Query::Hosting { key: node_key() },
             ),
             query(
                 "PlacersOf",
-                "Who places each program with no vote: its ownership policy, in program order after a program, at most limit (100 if omitted), with next to read on. A program not listed is placed by the vote.",
+                "Who says with no vote which computers get the work of each program that names none: its ownership policy, in program order after a program, at most limit (100 if omitted), with next to read on. For a program not listed the vote says it.",
                 Query::PlacersOf {
                     after: None,
                     limit: Some(20),
@@ -516,7 +539,7 @@ impl Described for Queries {
             ),
             query(
                 "OpenSlot",
-                "The newest of one program's slots that take a call from anyone naming no label, or null: the one computer the whole network trusts with something. The validators' vote or the program's placers make such a slot; one its computer's owner places is not open until they rule it so. It is answered while its computer is off or cannot run the program too: SlotOf, with the slot's node, says whether it runs there.",
+                "The newest of one program's slots that take a call from anyone naming no label, or null: the one computer the whole network trusts with something. It takes both: its computer's owner lets everyone use it (Place, OpenMachine), and the validators' vote or the program's placers hand it that work (SendWork). It is answered while its computer is off or cannot run the program too: SlotOf, with the slot's node, says whether it runs there.",
                 Query::OpenSlot {
                     program: "ducktape-industries/compute".into(),
                 },
@@ -569,12 +592,12 @@ impl Described for Queries {
             ),
             query(
                 "Lent",
-                "How much of one computer this network may use, by its key. share is what its owner said (LimitUse), null for each kind they set no limit on, so all null is as much as the computer gives. most is that: the most its halo can hold the network to as the computer is set up, so what the system holds the halo itself to counts, none of a kind it can't limit, and null where it said nothing, as one whose release knows no limits. cpu is in hundredths of a CPU, memory and disk in bytes. What programs use there now is compute's to say. Null for an unlisted key.",
+                "Who may use one computer and how much of it, by its key. share is what its owner said (LimitUse), null for each kind they set no limit on, so all null is as much as the computer gives. most is that: the most its halo can hold the network to as the computer is set up, so what the system holds the halo itself to counts, none of a kind it can't limit, and null where it said nothing, as one whose release knows no limits. cpu is in hundredths of a CPU, memory and disk in bytes. What programs use there now is compute's to say. anyone is whether its owner lets everyone in the network use it (OpenMachine). Null for an unlisted key.",
                 Query::Lent { node: node_key() },
             ),
             query(
                 "Does",
-                "What one computer does and could do, in one read: each program the vote lets run on computers and that runs on this network, in program order after a program, at most limit (100 if omitted), with next to read on. stands is its slot there, null while it is switched off: whom it answers (callers, null for anyone; for_its_owner, the owner, their agents and whom they lend to) and why the computer cannot run its code (unrunnable). lacks is what it needs that the computer cannot do, each with the computer's reason or null where it gave none, and kept_back what it needs that the owner doesn't let it do yet. asks is all the network lets it ask for there that the owner hasn't said yes to, needed or not, loopback and command left out where somebody else placed the program, and may what they said yes to: AllowProgram takes asks as its add. One that stands runs where lacks, kept_back and unrunnable say nothing; one in lacks for a part it can do without runs without it. for_owners says PlaceFor takes callers null for it. Empty for an unlisted key.",
+                "What one computer does and could do, in one read: each program the vote lets run on computers and that runs on this network, in program order after a program, at most limit (100 if omitted), with next to read on. stands is its slot there, null while it is not placed: whom it answers now (callers, null for anyone) and why the computer cannot run its code (unrunnable). listed is whom it answers by its own list, which is the same but on a computer open to everyone (OpenMachine). lacks is what it needs that the computer cannot do, each with the computer's reason or null where it gave none, and kept_back what it needs that the owner hasn't let it do yet. may is what the owner lets it do there, placing what Place takes as its does to put it there, and asks all it may ask the owner for beyond may, needed or not. One that stands runs where lacks, kept_back and unrunnable say nothing; one in lacks for a part it can do without runs without it. Empty for an unlisted key. DoesThere answers one program alone.",
                 Query::Does {
                     node: node_key(),
                     after: None,
@@ -582,8 +605,16 @@ impl Described for Queries {
                 },
             ),
             query(
+                "DoesThere",
+                "What one computer does or could do with one program, as Does says it of each: read it before you ask a computer's owner for a program there, since placing is what to put in Place's does. Null for an unlisted key, and for a program the vote lets run on no computer or that this network doesn't run.",
+                Query::DoesThere {
+                    node: node_key(),
+                    program: "ducktape-industries/workspace".into(),
+                },
+            ),
+            query(
                 "Takes",
-                "Whether one slot takes a call: caller the account that calls, null for one with no account, and labels what the call wants, by its terms or as one it takes for its computer's owner. False for a slot that is gone. A program that hands its nodes work asks this rather than read Terms.",
+                "Whether one slot takes a call: caller the account that calls, null for one with no account, and labels what the call wants. False for a slot that is gone. A program that hands its nodes work asks this rather than read Terms.",
                 Query::Takes {
                     id: 3,
                     labels: vec![crate::node_label(&node_key())],
@@ -592,7 +623,7 @@ impl Described for Queries {
             ),
             query(
                 "May",
-                "What one computer's owner lets each program do there (AllowProgram), in program order after a program, at most limit (100 if omitted), with next to read on. A program that is not in it may do nothing there but speak to the network. Does has it beside what the program does and still asks for.",
+                "What one computer's owner lets each program do there (Place), in program order after a program, at most limit (100 if omitted), with next to read on. A program that is not in it may do nothing there but speak to the network. Does has it beside what the program does and still asks for.",
                 Query::May {
                     node: node_key(),
                     after: None,
@@ -608,21 +639,17 @@ impl Described for Queries {
                     limit: Some(20),
                 },
             ),
-            query(
+            older(
                 "ForOwners",
-                "Whether a program works for a computer's owner and their agents by the vote's word: null for one that does not, and else what the vote said as starts, true or false, which are the same. It starts nowhere before a computer's owner switches it on there.",
-                Query::ForOwners {
-                    program: "ducktape-industries/workspace".into(),
-                },
+                "ForOwners",
+                "False for every program: each works for whom the computer's owner names.",
+                "read Does, which says whom each program answers",
             ),
-            query(
+            older(
                 "LentTo",
-                "The accounts one owner lends each computer of theirs to, in number order after an account, at most limit (100 if omitted), with next to read on. The owner's own agents may use them with no line here, and so may the agents each account here manages.",
-                Query::LentTo {
-                    owner: 40,
-                    after: None,
-                    limit: Some(20),
-                },
+                "LentTo",
+                "Whom an owner lent their computers to with LendTo.",
+                "read Does, which says whom each program answers",
             ),
         ]
     }

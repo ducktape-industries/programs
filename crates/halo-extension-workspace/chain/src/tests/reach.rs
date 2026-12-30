@@ -76,7 +76,8 @@ fn closing_what_an_agent_reaches_asks_for_that_and_names_what_takes_it_off_the_c
     let world = world();
     let chain = &world.chain;
     let slot = world.placed[0];
-    terms(chain, slot, &[], Some(vec![AGENT]));
+    let scout = agent(chain, "scout");
+    terms(chain, slot, &[], Some(vec![scout]));
     let refused = |op: Op| {
         let other = Origin::Signed(OTHER_KEY.to_vec());
         let refused = chain.submit(other, PROGRAM, &op).unwrap_err();
@@ -86,7 +87,7 @@ fn closing_what_an_agent_reaches_asks_for_that_and_names_what_takes_it_off_the_c
     };
     let close = Op::ChangeReach {
         node: NODE_A.to_vec(),
-        agent: AGENT,
+        agent: scout,
         open: Vec::new(),
         close: vec!["/data".into()],
         connect: Vec::new(),
@@ -94,18 +95,17 @@ fn closing_what_an_agent_reaches_asks_for_that_and_names_what_takes_it_off_the_c
     };
     let cleared = Op::Reach {
         node: NODE_A.to_vec(),
-        agent: AGENT,
+        agent: scout,
         reach: None,
     };
-    let owner = account_of(chain, OWNER_KEY);
-    let takes_the_last_off = crate::callers_changed(slot, &[owner], &[AGENT]);
+    let takes_it_off = crate::taken_off(slot, scout);
     for op in [close, cleared] {
         let said = refused(op);
-        assert!(said.contains(&takes_the_last_off), "{said}");
+        assert!(said.contains(&takes_it_off), "{said}");
     }
     let opened = Op::Reach {
         node: NODE_A.to_vec(),
-        agent: AGENT,
+        agent: scout,
         reach: Some(open_to(&[("/data", false)])),
     };
     assert!(

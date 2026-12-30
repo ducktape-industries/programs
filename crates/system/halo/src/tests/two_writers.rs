@@ -4,49 +4,14 @@ use ::program::{Error, MockChain, code};
 use abi::carrier::halo;
 
 use super::slots::{
-    DEPLOYER, OPERATOR, OPERATOR_KEY, OUTSIDER, as_node, hosted, place, placed, placement, rule,
+    DEPLOYER, OPERATOR, OPERATOR_KEY, OUTSIDER, as_node, hosted, place, placed, placement, serve,
     terms,
 };
-use super::{as_key, enacted, key};
+use super::{PLACER, STRANGER, as_key, enacted, key};
 use crate::{
-    Capability, Coordinator, Coordinators, Grants, Op, PROGRAM, PlacementId, Query, Removed, Reply,
-    Terms,
+    Capability, Coordinator, Coordinators, Grants, Op, PROGRAM, PlacementId, Query, Reply, Terms,
+    node_label,
 };
-
-fn allowed(chain: &MockChain, node: u8) -> Vec<Capability> {
-    let asked = Query::Hosting { key: key(node) };
-    match chain.query(PROGRAM, &asked).unwrap() {
-        Reply::Hosting(Some(hosting)) => hosting.allowed,
-        other => panic!("Hosting answers a listed node's: {other:?}"),
-    }
-}
-
-#[test]
-fn two_grants_switched_on_one_node_at_once_are_both_as_switched() {
-    let chain = placed();
-    hosted(&chain, 20);
-    let change = |by: u8, add: &[Capability], remove: &[Capability]| -> Result<Removed, Error> {
-        let op = Op::ChangeAllowed {
-            node: key(20),
-            add: add.to_vec(),
-            remove: remove.to_vec(),
-        };
-        let answer = chain.submit(as_key(by), PROGRAM, &op)?;
-        Ok(abi::decode(&answer).unwrap())
-    };
-    let was = allowed(&chain, 20);
-    assert!(!was.contains(&Capability::Shell) & was.contains(&Capability::Http));
-    change(OPERATOR_KEY, &[Capability::Shell], &[]).unwrap();
-    change(OPERATOR_KEY, &[], &[Capability::Http]).unwrap();
-    let after = allowed(&chain, 20);
-    assert!(after.contains(&Capability::Shell) & !after.contains(&Capability::Http));
-    assert_eq!(after.len(), was.len(), "every other grant is as it was");
-
-    change(OPERATOR_KEY, &[Capability::Shell], &[Capability::Http]).unwrap();
-    assert_eq!(allowed(&chain, 20), after);
-    let stranger = change(OUTSIDER, &[Capability::Http], &[]).unwrap_err();
-    assert_eq!(stranger.code, code::UNAUTHORIZED);
-}
 
 #[derive(Default)]
 struct Ruled<'a> {
@@ -74,44 +39,43 @@ fn change_terms(chain: &MockChain, by: u8, id: PlacementId, ruled: Ruled) -> Res
 fn a_label_and_a_caller_added_at_once_are_both_on_the_slot() {
     let chain = placed();
     hosted(&chain, 20);
-    place(&chain, DEPLOYER, 20, "compute").unwrap();
-    let founded = Terms {
-        labels: vec!["host=a".into()],
-        reserved: false,
-        callers: Some(vec![15]),
-    };
-    rule(&chain, DEPLOYER, 0, Some(founded)).unwrap();
+    place(&chain, OPERATOR_KEY, 20, "compute").unwrap();
     let label = Ruled {
         add_labels: &["udp"],
         ..Ruled::default()
     };
     change_terms(&chain, DEPLOYER, 0, label).unwrap();
     let caller = || Ruled {
-        add_callers: &[66],
+        add_callers: &[STRANGER],
         ..Ruled::default()
     };
-    change_terms(&chain, DEPLOYER, 0, caller()).unwrap();
-    change_terms(&chain, DEPLOYER, 0, caller()).unwrap();
+    change_terms(&chain, OPERATOR_KEY, 0, caller()).unwrap();
+    change_terms(&chain, OPERATOR_KEY, 0, caller()).unwrap();
+    let its_computer = node_label(&key(20));
     let both = Terms {
-        labels: vec!["host=a".into(), "udp".into()],
-        reserved: false,
-        callers: Some(vec![15, 66]),
+        labels: vec![its_computer.clone(), "udp".into()],
+        reserved: true,
+        callers: Some(vec![STRANGER, OPERATOR]),
     };
     assert_eq!(terms(&chain, 0), Some(both.clone()));
 
-    let reserve = Ruled {
-        remove_labels: &["host=a", "gone"],
-        reserved: Some(true),
+    let unreserve = Ruled {
+        remove_labels: &[&its_computer, "gone"],
+        reserved: Some(false),
         ..Ruled::default()
     };
-    change_terms(&chain, DEPLOYER, 0, reserve).unwrap();
-    let reserved = Terms {
+    change_terms(&chain, DEPLOYER, 0, unreserve).unwrap();
+    let unreserved = Terms {
         labels: vec!["udp".into()],
-        reserved: true,
+        reserved: false,
         ..both
     };
-    assert_eq!(terms(&chain, 0), Some(reserved));
-    let stranger = change_terms(&chain, OUTSIDER, 0, caller()).unwrap_err();
+    assert_eq!(terms(&chain, 0), Some(unreserved));
+    let one_more = Ruled {
+        add_callers: &[PLACER],
+        ..Ruled::default()
+    };
+    let stranger = change_terms(&chain, OUTSIDER, 0, one_more).unwrap_err();
     assert_eq!(stranger.code, code::UNAUTHORIZED);
 }
 
@@ -119,46 +83,34 @@ fn a_label_and_a_caller_added_at_once_are_both_on_the_slot() {
 fn an_owner_changes_callers_alone_and_a_slot_anyone_calls_has_none_to_take_off() {
     let chain = placed();
     hosted(&chain, 20);
-    chain
-        .submit(
-            as_key(OPERATOR_KEY),
-            PROGRAM,
-            &Op::Attach {
-                node: key(20),
-                attached: false,
-            },
-        )
-        .unwrap();
     place(&chain, OPERATOR_KEY, 20, "compute").unwrap();
     let friend = Ruled {
-        add_callers: &[15],
+        add_callers: &[STRANGER],
         ..Ruled::default()
     };
     change_terms(&chain, OPERATOR_KEY, 0, friend).unwrap();
-    let callers = terms(&chain, 0).unwrap().callers;
-    assert_eq!(callers, Some(vec![15, OPERATOR]));
-    for beyond in [
-        Ruled {
-            add_labels: &["trusted"],
-            ..Ruled::default()
-        },
-        Ruled {
-            remove_callers: &[15, OPERATOR],
-            ..Ruled::default()
-        },
-    ] {
-        let refused = change_terms(&chain, OPERATOR_KEY, 0, beyond).unwrap_err();
-        assert_eq!(refused.code, code::UNAUTHORIZED);
-    }
-
-    hosted(&chain, 21);
-    place(&chain, DEPLOYER, 21, "compute").unwrap();
-    rule(&chain, DEPLOYER, 1, None).unwrap();
-    let nobody_listed = Ruled {
-        remove_callers: &[15],
+    let callers = || terms(&chain, 0).unwrap().callers;
+    assert_eq!(callers(), Some(vec![STRANGER, OPERATOR]));
+    let label = Ruled {
+        add_labels: &["trusted"],
         ..Ruled::default()
     };
-    let refused = change_terms(&chain, DEPLOYER, 1, nobody_listed).unwrap_err();
+    let refused = change_terms(&chain, OPERATOR_KEY, 0, label).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    let everyone_off = Ruled {
+        remove_callers: &[STRANGER, OPERATOR],
+        ..Ruled::default()
+    };
+    change_terms(&chain, OPERATOR_KEY, 0, everyone_off).unwrap();
+    assert_eq!(callers(), Some(Vec::new()));
+
+    hosted(&chain, 21);
+    serve(&chain, OPERATOR_KEY, 21, "compute");
+    let nobody_listed = Ruled {
+        remove_callers: &[STRANGER],
+        ..Ruled::default()
+    };
+    let refused = change_terms(&chain, OPERATOR_KEY, 1, nobody_listed).unwrap_err();
     assert_eq!(refused.code, code::WRONG_STATE);
 }
 
@@ -264,13 +216,14 @@ fn two_votes_that_each_list_a_coordinator_both_stand_and_a_second_one_moves_noth
 fn a_slot_placed_or_taken_away_twice_is_as_the_first_left_it() {
     let chain = placed();
     hosted(&chain, 20);
-    place(&chain, DEPLOYER, 20, "compute").unwrap();
+    place(&chain, OPERATOR_KEY, 20, "compute").unwrap();
     let first = placement(&chain, 0).unwrap();
     chain.at(9, 0);
-    place(&chain, DEPLOYER, 20, "compute").unwrap();
+    place(&chain, OPERATOR_KEY, 20, "compute").unwrap();
     assert_eq!(placement(&chain, 0).unwrap(), first);
 
-    let unplace = |id: PlacementId| chain.submit(as_key(DEPLOYER), PROGRAM, &Op::Unplace { id });
+    let unplace =
+        |id: PlacementId| chain.submit(as_key(OPERATOR_KEY), PROGRAM, &Op::Unplace { id });
     unplace(0).unwrap();
     unplace(0).unwrap();
     as_node(&chain, 20, halo::Act::Unplace { id: 0 }).unwrap();

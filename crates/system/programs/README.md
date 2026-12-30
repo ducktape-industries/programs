@@ -1030,9 +1030,11 @@ among its needs. A `Set` over running code runs no `init`, so a lane that code n
 the placed code that serves it, as it loads
 ([halo](../halo/README.md)). **A program with node code says what that does on a computer in
 `Program::ON_A_COMPUTER`**, in the same part: a title and one sentence, for the person whose computer it
-is and for anybody who looks at what that computer runs, so it never says `your`. `has_switch` says that it may work for that person: they turn it on from the computer's page in Nodes, for
-their agents or the accounts they choose. A program that works for the whole network alone has none there: the
-network runs it on the computers it may, and it goes by the name the catalog gives it. Nodes shows a program that says nothing by its id
+is and for anybody who looks at what that computer runs, so it never says `your`. Its `works_for` says who has it
+work there: accounts its owner lets in, each by its slot's terms, which gives it a switch on the page of every
+computer in Nodes; the network alone, whose work names no account; or nobody by a call, for one that reads no
+terms. The last two have no switch there: an owner puts them on a computer from their own page in Software, and
+they go by the name the catalog gives them. Nodes shows a program that says nothing by its id
 alone, and founding's `catalog` test fails on a founded one. The part
 `<program>.tool-files`, the `ducktape.tool-files` section, is
 the agent tools it brings ([Tool files](../../app/harness/README.md#tool-files)).

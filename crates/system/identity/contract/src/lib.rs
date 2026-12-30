@@ -19,7 +19,7 @@ pub use abi::kernel::identity::{
 };
 use abi::open::{Later, Open};
 pub use abi::{AccountNumber, FOREIGN};
-pub use acting::{account_of, by_itself, name_and_number, nobody_signs_for};
+pub use acting::{account_of, asker, by_itself, name_and_number, nobody_signs_for};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use entrusted::{
     AgreedAhead, AgreedWith, DoneFor, Entrusted, Holder, NamedOp, SentAt, WholeOp, agreed_to,

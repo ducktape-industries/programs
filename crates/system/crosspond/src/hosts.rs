@@ -123,12 +123,12 @@ pub(crate) fn silent(ctx: &QueryCtx) -> Result<Option<String>, Error> {
         ),
         (None, Some(relay)) => format!(
             "node {}, which Halos names, runs crosspond no more: its owner places it there \
-             again with halo's PlaceOn, or, where its slot sits idle, starts its computer with \
+             again with halo's Place, or, where its slot sits idle, starts its computer with \
              the grant that slot lacks, or {by} names another with crosspond's Halos",
             hex(&relay.key)
         ),
         (None, None) => format!(
-            "a node's owner places crosspond on it with halo's PlaceOn, then {by} names it \
+            "a node's owner places crosspond on it with halo's Place, then {by} names it \
              with crosspond's Halos"
         ),
     };

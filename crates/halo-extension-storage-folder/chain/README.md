@@ -16,8 +16,8 @@ one press for somebody who owns the computer and holds a validator's vote.
 1. **Choose the computer.** One that is always on, since a file that lies there alone can't be read while it
    sleeps. On a validator's own disk it frees none of that validator's room. halo's `nodes_of` lists a person's
    computers with their keys, so don't ask them for a key.
-2. **Put this program on it.** halo's guide, `## Put a program to work on a computer`, says who sends what: it is
-   `place_on`, since the whole network calls it.
+2. **Put this program on it.** halo's guide, `## Put a program to work on a computer`, says how: its owner sends
+   one `place`, with `callers` `"everyone"`, since the whole network calls it.
 3. **Name the folder.** The computer's owner alone sends it:
 
    ```json

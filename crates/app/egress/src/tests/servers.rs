@@ -236,7 +236,7 @@ fn by_the_vote(chain: &MockChain, op: &Op) {
 }
 
 #[test]
-fn a_registered_service_outlives_the_web_and_stops_on_a_node_whose_owner_takes_http_back() {
+fn a_registered_service_outlives_the_web_and_stops_on_a_node_whose_owner_takes_egress_off_it() {
     let chain = policed_chain();
     let endpoint = endpoint_needing(&chain, SERVICE, vec![Capability::Http]);
     submit(&chain, OWNER, &endpoint).unwrap();
@@ -253,13 +253,7 @@ fn a_registered_service_outlives_the_web_and_stops_on_a_node_whose_owner_takes_h
     by_the_vote(&chain, &off);
     assert!(serving(&chain, HTTP).is_empty());
     assert_eq!(serving(&chain, SERVICE), [ADA.to_vec()]);
-    let allow = halo::Op::Allow {
-        node: ADA.to_vec(),
-        grants: vec![Capability::Submit],
-    };
-    chain
-        .submit(Origin::Signed(OWNER.to_vec()), halo::PROGRAM, &allow)
-        .unwrap();
+    halo::mock::taken_off(&chain, OWNER, &ADA, PROGRAM);
     assert!(serving(&chain, SERVICE).is_empty());
 }
 

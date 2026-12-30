@@ -285,22 +285,35 @@ fn a_server_inside_a_computer_is_its_owners_to_say_though_an_adapter_names_its_a
 
     let unlet = join(&chain, OWNER_KEY, PROVIDER, INSIDE, &[]).unwrap_err();
     assert_eq!(unlet.code, code::WRONG_STATE, "{}", unlet.message);
-    for part in [r#""add":["loopback"]"#, "place_for"] {
-        assert!(unlet.message.contains(part), "{}", unlet.message);
-    }
-    let powers = [Grant::Http, Grant::Secrets];
-    lets(&chain, OWNER_KEY, &NODE, &[Grant::Loopback], &powers);
-    let place = halo::Op::PlaceFor {
-        node: NODE.to_vec(),
-        program: PROGRAM.into(),
-        callers: Some(vec![account_of(&chain, OWNER_KEY)]),
-    };
-    let owner = Origin::Signed(OWNER_KEY.to_vec());
-    chain.submit(owner, halo::PROGRAM, &place).unwrap();
+    assert!(
+        !unlet.message.contains("change_optional"),
+        "{}",
+        unlet.message
+    );
+    let more = r#""does":["http", "secrets", "loopback"]"#;
+    assert!(unlet.message.contains(more), "{}", unlet.message);
+    placed_anew(&chain, NODE, &[Grant::Loopback], &[]);
     join(&chain, OWNER_KEY, PROVIDER, INSIDE, &[]).unwrap();
     let keyed = add_as(&chain, OWNER_KEY, NODE, "keyed", BASE).unwrap_err();
-    let mends = r#""add":["http", "secrets"]"#;
+    let mends = r#""does":["loopback", "http", "secrets"]"#;
     assert!(keyed.message.contains(mends), "{}", keyed.message);
+}
+
+#[test]
+fn a_network_that_lets_model_reach_no_server_inside_a_computer_is_asked_for_its_vote_first() {
+    let chain = with_a_strangers_adapter();
+    turn_on(&chain, OWNER_KEY, running_code(&chain)).unwrap();
+    offered(&chain, &[Grant::Http, Grant::Secrets]);
+    let unlet = join(&chain, OWNER_KEY, PROVIDER, INSIDE, &[]).unwrap_err();
+    let program = PROGRAM;
+    let vote = format!(
+        r#"{{"change_optional":{{"program":"{program}","add":["loopback"],"remove":[]}}}}"#
+    );
+    let (vote, place) = (
+        unlet.message.find(&vote),
+        unlet.message.find(r#"{"place":"#),
+    );
+    assert!(vote.is_some() && vote < place, "{}", unlet.message);
 }
 
 #[test]

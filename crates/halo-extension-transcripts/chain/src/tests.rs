@@ -90,10 +90,6 @@ impl Program for HoldsEveryBlobAsCode {
     }
 }
 
-fn the_vote() -> Origin {
-    Origin::Program("valset".into())
-}
-
 fn founded(placed_on: &[[u8; 32]]) -> MockChain {
     let mut chain = MockChain::founded(MockHost::roles());
     chain.seat::<identity::Identity>(identity::PROGRAM);
@@ -122,29 +118,9 @@ fn founded(placed_on: &[[u8; 32]]) -> MockChain {
     let register = abi::kernel::Ask::Identity(register);
     chain.kernel(identity::PROGRAM, register).unwrap();
     with_params(&chain, Vec::new());
-    let granted = halo::Op::Grants {
-        program: PROGRAM.into(),
-        grants: Some(halo::Grants {
-            grants: Vec::new(),
-            targets: Vec::new(),
-        }),
-    };
-    chain.submit(the_vote(), halo::PROGRAM, &granted).unwrap();
+    halo::mock::needs(&chain, PROGRAM, &[]);
     for node in [NODE, SPARE] {
-        let register = halo::Op::Register { owner };
-        let signed = Origin::Signed(node.to_vec());
-        chain.submit(signed, halo::PROGRAM, &register).unwrap();
-        let claim = halo::Op::Claim {
-            node: node.to_vec(),
-        };
-        let attach = halo::Op::Attach {
-            node: node.to_vec(),
-            attached: true,
-        };
-        for op in [claim, attach] {
-            let signed = Origin::Signed(OWNER_KEY.to_vec());
-            chain.submit(signed, halo::PROGRAM, &op).unwrap();
-        }
+        halo::mock::joins(&chain, &node, owner, OWNER_KEY);
     }
     placed_on.iter().for_each(|node| place(&chain, node));
     chain
@@ -179,17 +155,11 @@ fn with_params(chain: &MockChain, params: Vec<u8>) {
 }
 
 fn place(chain: &MockChain, node: &[u8]) {
-    let place = halo::Op::PlaceOn {
-        node: node.to_vec(),
-        program: PROGRAM.into(),
-        folder: None,
-    };
-    chain.submit(the_vote(), halo::PROGRAM, &place).unwrap();
+    halo::mock::serves(chain, OWNER_KEY, node, PROGRAM, &[]);
 }
 
-fn leaves(chain: &MockChain, id: u64) {
-    let unplace = halo::Op::Unplace { id };
-    chain.submit(the_vote(), halo::PROGRAM, &unplace).unwrap();
+fn leaves(chain: &MockChain, node: [u8; 32]) {
+    halo::mock::taken_off(chain, OWNER_KEY, &node, PROGRAM);
     let env = chain.env(PROGRAM);
     chain.at(env.height + 2, env.time);
 }
@@ -374,10 +344,10 @@ fn a_node_that_leaves_hands_its_sounds_on_or_their_askers_hear_that_it_is_off() 
     is_told(&chain, 1);
     is_told(&chain, 2);
     assert_eq!((on(&chain, NODE), on(&chain, SPARE)), (1, 1));
-    leaves(&chain, 0);
+    leaves(&chain, NODE);
     assert_eq!((on(&chain, NODE), on(&chain, SPARE)), (0, 2));
     assert!(heard(&chain).is_empty());
-    leaves(&chain, 1);
+    leaves(&chain, SPARE);
     assert_eq!(heard(&chain), [Said::Off, Said::Off]);
     assert_eq!(on(&chain, SPARE), 0);
     assert!(!is_kept(&chain));
@@ -392,7 +362,7 @@ fn once_the_last_computer_left_what_was_written_stands_and_what_failed_is_off_un
     says(&chain, NODE, 2, Said::Nothing).unwrap();
     says(&chain, NODE, 3, no_ogg.clone()).unwrap();
     let all = |chain: &MockChain| [1, 2, 3].map(|of| now(chain, of).unwrap());
-    leaves(&chain, 0);
+    leaves(&chain, NODE);
     let stand = [words("three o'clock"), Said::Nothing];
     assert_eq!(all(&chain), [stand[0].clone(), stand[1].clone(), Said::Off]);
     place(&chain, &NODE);
@@ -416,7 +386,7 @@ fn a_computers_kind_is_said_by_its_node_and_kept_while_the_program_is_placed_the
     says(NODE).unwrap();
     assert_eq!(kept(NODE).as_deref(), Some("Darwin arm64"));
     assert_eq!(says(SPARE).unwrap_err().code, code::UNAUTHORIZED);
-    leaves(&chain, 0);
+    leaves(&chain, NODE);
     assert_eq!(kept(NODE), None);
 }
 

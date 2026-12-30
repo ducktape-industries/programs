@@ -1,6 +1,6 @@
-//! Whom one program on a computer answers, being changed: every agent of the owner's or the ones
-//! chosen, and the accounts the owner lends all their computers to, found by name.
-use hosting_view::{Answers, Does, Stands, Whom};
+//! Whom one program on a computer of the reader's answers, being changed: everyone in the network, or the
+//! accounts ticked, of whom any other is found by name.
+use hosting_view::{Answers, Does};
 use view::TextField;
 use view::accounts::Found;
 use view::prelude::*;
@@ -8,7 +8,14 @@ use view::prelude::*;
 use crate::Nodes;
 use crate::computers::{Asked, Named};
 
-pub(crate) const LEND: &str = "nodes-lend";
+pub(crate) const PICK: &str = "nodes-let-in";
+
+/// What is ticked. The names stand while everyone is, and hold again once everyone is not.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Whom {
+    pub(crate) is_everyone: bool,
+    pub(crate) named: Vec<u64>,
+}
 
 /// The list open over the picker, and what is typed in its search.
 #[derive(Default)]
@@ -42,24 +49,7 @@ fn each_once(accounts: impl Iterator<Item = u64>) -> Vec<u64> {
     each
 }
 
-pub(crate) fn named_in(answers: &Answers) -> &[u64] {
-    match answers {
-        Answers::Anyone => &[],
-        Answers::ItsOwners { beside: each } | Answers::Named(each) => each,
-    }
-}
-
 impl Nodes {
-    fn whom_now(&self, does: &Does) -> Option<Whom> {
-        let Stands::On { answers, .. } = &does.stands else {
-            return None;
-        };
-        Some(Whom {
-            answers: answers.clone(),
-            lent: self.owned()?.computers.lent.clone(),
-        })
-    }
-
     pub(crate) fn whom_then(&self) -> Option<&Whom> {
         match self.owned.asked.as_ref()? {
             Asked::Who { then, .. } => Some(then),
@@ -75,108 +65,68 @@ impl Nodes {
     }
 
     pub(crate) fn ask_who(&mut self, does: &Does, cx: &mut Context<Self>) {
-        let Some(mut then) = self.whom_now(does) else {
+        let Some(slot) = does.slot() else {
             return;
         };
-        if then.answers == Answers::Anyone {
-            then.answers = Answers::ItsOwners { beside: Vec::new() };
-        }
         self.owned.refused = None;
         self.owned.people = Found::who_answer();
         self.owned.asked = Some(Asked::Who {
             program: does.program.clone(),
-            then,
+            then: Whom {
+                is_everyone: slot.listed == Answers::Everyone,
+                named: slot.listed.others().to_vec(),
+            },
         });
         cx.notify();
     }
 
     pub(crate) fn tick(&mut self, account: u64, cx: &mut Context<Self>) {
-        let ticks = |then: &mut Whom| match &mut then.answers {
-            Answers::ItsOwners { beside: each } | Answers::Named(each) => toggled(each, account),
-            Answers::Anyone => {}
-        };
-        self.changes(ticks, cx);
+        self.changes(|then| toggled(&mut then.named, account), cx);
     }
 
-    pub(crate) fn tick_lent(&mut self, account: u64, cx: &mut Context<Self>) {
-        self.changes(|then| toggled(&mut then.lent, account), cx);
+    pub(crate) fn tick_everyone(&mut self, cx: &mut Context<Self>) {
+        self.owned.picking = None;
+        self.changes(|then| then.is_everyone = !then.is_everyone, cx);
     }
 
-    fn its_owners(&self) -> Vec<u64> {
-        let Some(read) = self.owned() else {
-            return Vec::new();
-        };
-        let agents = read.agents.iter().map(|agent| agent.account);
-        each_once(agents.chain(read.computers.lent.iter().copied()))
-    }
-
-    pub(crate) fn tick_all_mine(&mut self, cx: &mut Context<Self>) {
-        let mine = self.its_owners();
-        self.changes(
-            |then| {
-                then.answers = match std::mem::replace(&mut then.answers, Answers::Anyone) {
-                    Answers::ItsOwners { beside } => {
-                        Answers::Named(each_once(mine.into_iter().chain(beside)))
-                    }
-                    Answers::Named(mut each) => {
-                        each.retain(|account| !mine.contains(account));
-                        Answers::ItsOwners { beside: each }
-                    }
-                    Answers::Anyone => Answers::Anyone,
-                }
-            },
-            cx,
-        );
-    }
-
-    fn named(&self, accounts: Vec<u64>) -> Vec<Named> {
-        let named = accounts.into_iter().map(|account| Named {
+    /// The reader's own agents, whoever the program answers now and whoever was picked since.
+    pub(crate) fn may_be_named(&self, does: &Does) -> Vec<Named> {
+        let mine = self.owned().map(|read| read.agents.as_slice());
+        let mine = mine.unwrap_or_default().iter().map(|agent| agent.account);
+        let now = does.slot().map(|slot| slot.listed.others());
+        let then = self.whom_then().map(|then| then.named.as_slice());
+        let others = now.into_iter().chain(then).flatten().copied();
+        let named = each_once(mine.chain(others)).into_iter();
+        let named = named.map(|account| Named {
             name: self.account_name(account),
             account,
         });
         named.collect()
     }
 
-    pub(crate) fn may_be_named(&self, does: &Does) -> Vec<Named> {
-        let then = self.whom_then().map(|then| &then.answers);
-        let mine = match then {
-            Some(Answers::Named(_)) => self.its_owners(),
-            Some(Answers::ItsOwners { .. } | Answers::Anyone) | None => Vec::new(),
-        };
-        let now = self.whom_now(does).map(|now| now.answers);
-        let now = now.iter().flat_map(named_in);
-        let then = then.into_iter().flat_map(named_in);
-        self.named(each_once(mine.into_iter().chain(now.chain(then).copied())))
-    }
-
-    pub(crate) fn may_be_lent_to(&self) -> Vec<Named> {
-        let now = self.owned().map(|read| read.computers.lent.as_slice());
-        let then = self.whom_then().map(|then| then.lent.as_slice());
-        let each = now.into_iter().chain(then).flatten().copied();
-        self.named(each_once(each))
-    }
-
     pub(crate) fn save_who(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
         let Some(Asked::Who { program, then }) = self.owned.asked.clone() else {
             return;
         };
-        let read = self.owned();
-        let does = read.and_then(|read| read.computers.of(&key)?.does(&program));
-        let now = does.and_then(|does| match &does.stands {
-            Stands::On { slot, .. } => Some((*slot, self.whom_now(does)?)),
-            _ => None,
-        });
-        let Some((slot, now)) = now else {
+        let on = self.does_on(&key, &program);
+        let on = on.filter(|(_, does, _)| does.is_on());
+        let Some(((_, does, says), owner)) = on.zip(self.storages.reader) else {
             self.owned.leaves_the_question();
             return cx.notify();
         };
-        let owner = self.storages.reader.unwrap_or_default();
-        let at = (owner, key.clone(), program);
-        let answers = move |host| hosting_view::answer(host, at, slot, now, then);
+        let then = match then.is_everyone {
+            true => Answers::Everyone,
+            false => Answers::Named {
+                its_owner: true,
+                others: then.named,
+            },
+        };
+        let node = key.clone();
+        let answers = move |host| hosting_view::answer(host, owner, node, does, then, says);
         self.sends(key, None, answers, cx);
     }
 
-    pub(crate) fn toggle_lending(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_whom_picker(&mut self, cx: &mut Context<Self>) {
         self.owned.picking = match self.owned.picking {
             Some(_) => None,
             None => Some(Picking::default()),
@@ -184,7 +134,7 @@ impl Nodes {
         cx.notify();
     }
 
-    pub(crate) fn place_lending(
+    pub(crate) fn place_whom_picker(
         &mut self,
         over: Bounds<Pixels>,
         window: &mut Window,
@@ -195,18 +145,18 @@ impl Nodes {
             return;
         };
         open.over = Some(over);
-        window.focus(design::picker_search(LEND));
+        window.focus(design::picker_search(PICK));
         cx.notify();
     }
 
-    pub(crate) fn move_in_lending(&mut self, index: usize, cx: &mut Context<Self>) {
+    pub(crate) fn move_in_whom_picker(&mut self, index: usize, cx: &mut Context<Self>) {
         if let Some(open) = &mut self.owned.picking {
             open.active = index;
         }
         cx.notify();
     }
 
-    pub(crate) fn enter_lending(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn enter_whom_picker(&mut self, cx: &mut Context<Self>) {
         let Some(open) = &self.owned.picking else {
             return;
         };
@@ -217,16 +167,16 @@ impl Nodes {
             return;
         }
         if let Some(account) = self.may_be_picked().get(on).copied() {
-            self.lends_to(account, cx);
+            self.lets_in(account, cx);
         }
     }
 
-    pub(crate) fn lends_to(&mut self, account: u64, cx: &mut Context<Self>) {
+    pub(crate) fn lets_in(&mut self, account: u64, cx: &mut Context<Self>) {
         self.owned.picking = None;
         self.changes(
             |then| {
-                if !then.lent.contains(&account) {
-                    then.lent.push(account);
+                if !then.named.contains(&account) {
+                    then.named.push(account);
                 }
             },
             cx,
@@ -235,10 +185,9 @@ impl Nodes {
 
     pub(crate) fn may_be_picked(&self) -> Vec<u64> {
         let found = self.owned.people.faces().iter().map(|face| face.number);
-        let others = found.filter(|account| Some(*account) != self.storages.reader);
-        let lent = self.whom_then().map(|then| then.lent.as_slice());
-        let lent = lent.unwrap_or_default();
-        others.filter(|account| !lent.contains(account)).collect()
+        let then = self.whom_then().map(|then| then.named.as_slice());
+        let ticked = then.unwrap_or_default();
+        found.filter(|account| !ticked.contains(account)).collect()
     }
 
     pub(crate) fn look_for_whom(&mut self, cx: &mut Context<Self>) {
@@ -257,7 +206,7 @@ impl Nodes {
     }
 
     pub(crate) fn look_for_whom_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        window.focus(design::picker_search(LEND));
+        window.focus(design::picker_search(PICK));
         Found::show_more(
             self,
             cx,

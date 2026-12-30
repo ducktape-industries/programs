@@ -15,6 +15,19 @@ pub fn account_of(ctx: &QueryCtx, program: &ProgramId) -> Result<Option<AccountN
     }
 }
 
+/// Who asks this run for something: the account it is sent as, or the one of its own that the program
+/// has which asks by itself. It is whom a computer's owner lets in there, or doesn't.
+pub fn asker(ctx: &QueryCtx) -> Result<Option<AccountNumber>, Error> {
+    let env = ctx.env();
+    if let Some(Principal::Account(account)) = env.sender {
+        return Ok(Some(account));
+    }
+    match env.sending_program() {
+        Ok(program) => account_of(ctx, &program),
+        Err(_) => Ok(None),
+    }
+}
+
 pub fn by_itself(ctx: &QueryCtx) -> Result<bool, Error> {
     let env = ctx.env();
     let from_itself = matches!(&env.origin, Origin::Program(program) if *program == env.program);

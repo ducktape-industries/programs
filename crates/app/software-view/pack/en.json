@@ -294,7 +294,6 @@
     "it_runs_on_your_computer_so": "Your own computer runs it already, so you are first asked to allow this there.",
     "it_takes_on_roles": "{count, plural, one {it takes on the {roles} role, which the version before it does not fill} other {it takes on the {roles} roles, which the version before it does not fill}}",
     "it_took_on_roles": "{count, plural, one {it took on the {roles} role, which the version before it does not fill} other {it took on the {roles} roles, which the version before it does not fill}}",
-    "it_works_on_computer_once": "It works on a computer once its owner switches it on, for the accounts they name. A vote can have it work for all of the owner's agents instead, new ones too.",
     "its_code_could_not_be": "its code could not be checked",
     "its_hook_is_removed": "Its hook is removed",
     "its_hook_is_set": "Its hook is set",

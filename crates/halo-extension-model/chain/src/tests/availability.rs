@@ -67,7 +67,7 @@ fn accounts_sharing_a_node_and_its_other_slots_ask_halo_no_more() {
     say(&chain, OWNER_KEY, NODE, "b");
     say(&chain, OWNER_KEY, NODE, "c");
     assert_eq!(asked_of_halo(), one);
-    program_placed_by_the_vote(&chain, "valset", &NODE);
+    program_serves(&chain, "valset", &NODE, &[]);
     assert_eq!(asked_of_halo(), one);
 }
 

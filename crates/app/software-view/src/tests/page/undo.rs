@@ -152,7 +152,7 @@ pub(super) fn brings_the_code_by_the_press(cx: &TestAppContext) {
         let comes = [MOVES_RECORDS, TAKES_EVERY_LINK].map(code);
         let is_away = comes.contains(&ask.id) && !is_here.get();
         Ok((!is_away).then(|| Sectioned {
-            section: section(&ask.id, &ask.name, RUNNING, &[], &[], &[], &[]),
+            section: section(&ask.id, &ask.name, RUNNING, &[], &[], &[]),
         }))
     });
 }

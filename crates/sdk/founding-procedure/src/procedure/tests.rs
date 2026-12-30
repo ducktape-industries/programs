@@ -28,10 +28,11 @@ use super::pack::Recommended;
 use crate::port::Port;
 use crate::sentences::PACK;
 
-mod allows;
 mod first_day;
 mod folder;
 mod labels;
+mod older;
+mod placing;
 mod welcome;
 mod words;
 
@@ -64,6 +65,9 @@ struct Chain {
     placed: Vec<String>,
     claimed: bool,
     let_in: BTreeMap<String, Vec<halo::Capability>>,
+    /// Whom what stands there answers, null for everyone.
+    answers: BTreeMap<String, Option<Vec<u64>>>,
+    works_for_the_network: Vec<String>,
     catalog: Option<egress_contract::RegisteredService>,
     endpoint: Option<egress_contract::Endpoint>,
     attached: bool,
@@ -110,6 +114,26 @@ impl Chain {
         let is_let = asks(&program).is_empty() || self.let_in.contains_key(&program);
         assert!(is_let, "{program} is placed before its owner let it");
         self.placed.push(program);
+    }
+
+    fn place(&mut self, program: String, does: Vec<halo::Capability>, callers: halo::Callers) {
+        if !does.is_empty() {
+            let let_in = self.let_in.entry(program.clone()).or_default();
+            let_in.extend(does);
+        }
+        if !self.placed.contains(&program) {
+            self.places(program.clone());
+        }
+        let owner = || Some(vec![FOUNDER_ACCOUNT]);
+        let answers = self.answers.entry(program).or_insert_with(owner);
+        match callers {
+            halo::Callers::Everyone => *answers = None,
+            halo::Callers::Named(added) => {
+                if let Some(answers) = answers {
+                    answers.extend(added);
+                }
+            }
+        }
     }
 
     fn home_of(&self, account: u64) -> String {
@@ -171,9 +195,20 @@ struct Fake {
     alone_votes: bool,
     declines: Option<&'static str>,
     asked: RefCell<Vec<Input>>,
-    keeps_one_list: bool,
+    halo: Knows,
     /// From before an agent's settings could name an adapter.
     has_an_older_harness: bool,
+}
+
+/// How a program is put on a computer by the halo the network runs.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Knows {
+    #[default]
+    Place,
+    /// From before `Place`, with a yes for each program.
+    EachYes,
+    /// From before a yes was for one program.
+    OneYesForAll,
 }
 
 fn adapter_of(word: &str) -> String {
@@ -262,6 +297,20 @@ fn asks(program: &str) -> Vec<halo::Capability> {
             halo::Capability::Input,
         ],
         _ => Vec::new(),
+    }
+}
+
+fn untold(program: String) -> halo::Does {
+    halo::Does {
+        for_owners: program == WORKSPACE,
+        program,
+        stands: None,
+        lacks: Vec::new(),
+        kept_back: Vec::new(),
+        asks: Later(Vec::new()),
+        may: Later(Vec::new()),
+        placing: Later(Vec::new()),
+        listed: Later(None),
     }
 }
 
@@ -396,6 +445,13 @@ impl Fake {
                     allowed: Vec::new(),
                     takes: Vec::new(),
                 })),
+                halo::Query::DoesThere { program, .. } => {
+                    let answers = chain.answers.get(&program).cloned().flatten();
+                    halo::Reply::DoesThere(Some(Open::of(&halo::Does {
+                        listed: Later(answers),
+                        ..untold(program)
+                    })))
+                }
                 halo::Query::Does { node, after, .. } => {
                     assert_eq!((node.as_slice(), after), (&HALO[..], None));
                     let programs = [
@@ -408,18 +464,14 @@ impl Fake {
                         let mut unsaid = asks(program);
                         let said = chain.let_in.get(program);
                         unsaid.retain(|power| !said.is_some_and(|said| said.contains(power)));
-                        let asks = match self.keeps_one_list {
-                            true => Vec::new(),
-                            false => unsaid.clone(),
+                        let asks = match self.halo {
+                            Knows::OneYesForAll => Vec::new(),
+                            _ => unsaid.clone(),
                         };
                         Open::of(&halo::Does {
-                            program: program.to_owned(),
-                            for_owners: program == WORKSPACE,
-                            stands: None,
-                            lacks: Vec::new(),
                             kept_back: unsaid,
                             asks: Later(asks),
-                            may: Later(Vec::new()),
+                            ..untold(program.to_owned())
                         })
                     });
                     halo::Reply::Does {
@@ -773,12 +825,20 @@ impl Fake {
                         };
                         assert!(chain.owners.replace(group).is_none());
                     }
-                    _ => {
-                        let halo::Op::PlaceOn { program, .. } = decoded(&op) else {
-                            panic!("the vote carries another op than PlaceOn");
-                        };
-                        chain.places(program);
-                    }
+                    _ => match decoded(&op) {
+                        halo::Op::SendWork {
+                            program,
+                            sends: true,
+                            ..
+                        } if self.halo == Knows::Place => {
+                            assert!(chain.placed.contains(&program), "nothing takes the work");
+                            chain.works_for_the_network.push(program);
+                        }
+                        halo::Op::PlaceOn { program, .. } if self.halo != Knows::Place => {
+                            chain.places(program);
+                        }
+                        other => panic!("unexpected halo vote {other:?}"),
+                    },
                 }
                 abi::encode(&valset::Voted::Enacted)
             }
@@ -806,24 +866,35 @@ impl Fake {
                         assert!(!chain.claimed, "it is the founder's already");
                         chain.claimed = true;
                     }
-                    halo::Op::AllowProgram { program, add, .. } if !self.keeps_one_list => {
+                    halo::Op::Place {
+                        node,
+                        program,
+                        does,
+                        callers,
+                    } if self.halo == Knows::Place => {
+                        assert_eq!(node, HALO);
+                        chain.place(program, does, callers);
+                    }
+                    halo::Op::AllowProgram { program, add, .. } if self.halo == Knows::EachYes => {
                         chain.let_in.entry(program).or_default().extend(add);
                     }
-                    halo::Op::ChangeAllowed { add, .. } if self.keeps_one_list => {
+                    halo::Op::ChangeAllowed { add, .. } if self.halo == Knows::OneYesForAll => {
                         let all = [model::PROGRAM, egress_contract::PROGRAM, WORKSPACE];
                         for program in all {
                             let let_in = chain.let_in.entry(program.to_owned()).or_default();
                             let_in.extend(add.clone());
                         }
                     }
-                    halo::Op::Attach { attached, .. } => chain.attached = attached,
+                    halo::Op::Attach { attached, .. } if self.halo != Knows::Place => {
+                        chain.attached = attached;
+                    }
                     halo::Op::PlaceFor {
                         program, callers, ..
-                    } => {
+                    } if self.halo != Knows::Place => {
                         assert_eq!((program.as_str(), callers), (WORKSPACE, None));
                         chain.places(program);
                     }
-                    halo::Op::LendTo { add, .. } => chain.lent = add,
+                    halo::Op::LendTo { add, .. } if self.halo != Knows::Place => chain.lent = add,
                     other => panic!("unexpected halo op {other:?}"),
                 }
                 Vec::new()
@@ -1035,6 +1106,14 @@ impl Port for Fake {
                 Answer::Queried(Err(refusal))
             }
             Request::Query { program, query }
+                if self.halo != Knows::Place
+                    && program == halo::PROGRAM
+                    && matches!(decoded(&query), halo::Query::DoesThere { .. }) =>
+            {
+                let refusal = Refusal::new(abi::reason::INVALID_INPUT, "no such query");
+                Answer::Queried(Err(refusal))
+            }
+            Request::Query { program, query }
                 if self.has_an_older_harness
                     && program == harness::PROGRAM
                     && matches!(decoded(&query), harness::Query::AccountsOf { .. }) =>
@@ -1213,7 +1292,6 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
     assert_eq!(fake.chain.borrow().halos, [own]);
     assert!(fake.chain.borrow().reached.is_empty());
     assert!(fake.chain.borrow().followed.is_empty());
-    assert!(fake.chain.borrow().attached);
     let agents = fake
         .chain
         .borrow()

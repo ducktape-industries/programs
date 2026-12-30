@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use abi::open::Open;
+use abi::open::{Later, Open};
 use abi::role::halo::Capability as Grant;
 use abi::stowed::{Amount, AtStorage, Readers, Stowage};
 use blobs_contract::storage::{Label, Offered, Standing, Storage, Storages, Stowing};
@@ -267,7 +267,6 @@ fn halo_is(cx: &TestAppContext, world: &Shared) {
                 targets: Vec::new(),
             })),
             Query::Optional { .. } => Reply::Optional(Vec::new()),
-            Query::ForOwners { .. } => Reply::ForOwners(None),
             Query::SlotsOf { .. } => Reply::SlotsOf {
                 height: 10,
                 placements: world.slots.iter().map(slot).collect(),
@@ -293,30 +292,41 @@ fn halo_is(cx: &TestAppContext, world: &Shared) {
                 let can = world.asks.iter().filter(|power| !lacks(power));
                 Reply::Machine(Some([Grant::Submit].iter().chain(can).copied().collect()))
             }
-            Query::May { .. } => Reply::May {
-                height: 10,
-                programs: vec![halo::ProgramMay {
-                    program: BUCKET.into(),
-                    may: world.may.clone(),
-                }],
-                next: None,
-            },
+            Query::DoesThere { node, program } => {
+                let unsaid = world.asks.iter().filter(|power| !world.may.contains(power));
+                let unsaid: Vec<Grant> = unsaid.copied().collect();
+                Reply::DoesThere(Some(Open::of(&halo::Does {
+                    program,
+                    for_owners: true,
+                    stands: world.slots.get(&node).map(|node| halo::Stands {
+                        id: u64::from(node[0]),
+                        callers: Some(vec![1]),
+                        for_its_owner: false,
+                        unrunnable: None,
+                    }),
+                    lacks: Vec::new(),
+                    kept_back: unsaid.clone(),
+                    asks: Later(unsaid.clone()),
+                    may: Later(world.may.clone()),
+                    placing: Later(unsaid),
+                    listed: Later(Some(vec![1])),
+                })))
+            }
             Query::Writes { .. } => Reply::Writes(Some(halo::Writes {
                 account: Some(1),
                 why: None,
             })),
-            Query::LentTo { .. } => Reply::LentTo {
-                height: 10,
-                accounts: Vec::new(),
-                next: None,
-            },
             Query::Does { .. } => Reply::Does {
                 height: 10,
                 programs: Vec::new(),
                 next: None,
             },
             Query::Beside { .. } => Reply::Beside(None),
-            Query::Lent { .. } => Reply::Lent(None),
+            Query::Lent { .. } => Reply::Lent(Some(Open::of(&halo::Lent {
+                share: Open::of(&halo::Share::default()),
+                most: None,
+                anyone: Later(false),
+            }))),
             Query::Node { .. } => Reply::Node(None),
             Query::Nodes { .. } => Reply::Nodes {
                 height: 10,
@@ -353,9 +363,9 @@ fn halo_is(cx: &TestAppContext, world: &Shared) {
             slots, may, asks, ..
         } = &mut *world.borrow_mut();
         match op {
-            halo::Op::AllowProgram { add, .. } => may.extend(add),
-            halo::Op::PlaceOn { node, .. } => {
-                assert_eq!(may, asks, "no node runs it before its owner's yes");
+            halo::Op::Place { node, does, .. } => {
+                *may = does;
+                assert_eq!(may, asks, "a placement names all it is to do there");
                 slots.insert(node);
             }
             halo::Op::Unplace { id } => slots.retain(|node| u64::from(node[0]) != id),
@@ -533,9 +543,9 @@ fn one_press_runs_it_tries_the_place_and_votes_it_onto_the_list() {
 }
 
 #[test]
-fn the_press_that_adds_a_storage_brings_its_owners_yes_too() {
-    let asks = "On your node it has no permission yet to use the internet and keep files in a \
-                folder of its own. Running it there asks you first.";
+fn the_press_that_adds_a_storage_lets_it_do_what_it_asks_for_there() {
+    let asks = "Running it on your node lets it use the internet and keep files in a folder of \
+                its own there. You are asked first.";
     for stands_there in [false, true] {
         let (mut cx, world) = shown(World {
             asks: vec![Grant::Http, Grant::Workdir],
@@ -546,15 +556,14 @@ fn the_press_that_adds_a_storage_brings_its_owners_yes_too() {
         assert!(cx.has_text(asks), "{:?}", cx.texts());
         assert!(!is_disabled(&cx, "nodes-storage-send"));
         click(&mut cx, "nodes-storage-send");
-        let yes = halo::Op::AllowProgram {
+        let puts = halo::Op::Place {
             node: node_key(),
             program: BUCKET.into(),
-            add: vec![Grant::Http, Grant::Workdir],
-            remove: Vec::new(),
+            does: vec![Grant::Http, Grant::Workdir],
+            callers: halo::Callers::Named(Vec::new()),
         };
         let sent = cx.host().requests::<Submit<halo::Contract>>();
-        assert_eq!(sent[0], yes);
-        assert_eq!(sent.len(), 2 - usize::from(stands_there));
+        assert_eq!(sent, [puts]);
         assert_eq!(world.borrow().slots, BTreeSet::from([node_key()]));
         assert_eq!(voted(&cx).len(), 2, "its place is tried and voted on");
     }

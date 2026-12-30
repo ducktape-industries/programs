@@ -204,7 +204,7 @@ fn which(products: &[Product], held: bool, works: Works, refused: Option<Refused
     let asked = say!(agents_work_on_your_account);
     Input {
         title: say!(which_ai).to_owned(),
-        caption: told([refused.as_deref(), Some(asked), Some(&folder::told(works))]),
+        caption: told([refused.as_deref(), Some(asked), folder::told(works)]),
         kind: InputKind::Choose {
             choices: std::iter::once(later())
                 .chain(again)

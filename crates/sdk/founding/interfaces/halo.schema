@@ -193,6 +193,46 @@
       }
     ],
     [
+      "Callers",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Everyone",
+              "Callers__Everyone"
+            ],
+            [
+              1,
+              "Named",
+              "Callers__Named"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Callers__Everyone",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Callers__Named",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Capability",
       {
         "enum": {
@@ -536,6 +576,14 @@
               [
                 "may",
                 "Later<Vec<Capability>>"
+              ],
+              [
+                "placing",
+                "Later<Vec<Capability>>"
+              ],
+              [
+                "listed",
+                "Later<Option<Vec<u64>>>"
               ]
             ]
           }
@@ -647,6 +695,16 @@
       }
     ],
     [
+      "Later<Option<Vec<u64>>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Vec<u64>>"
+          ]
+        }
+      }
+    ],
+    [
       "Later<Option<WentBack>>",
       {
         "tuple": {
@@ -699,6 +757,10 @@
               [
                 "most",
                 "Option<Open<Share>>"
+              ],
+              [
+                "anyone",
+                "Later<bool>"
               ]
             ]
           }
@@ -967,6 +1029,21 @@
               44,
               "Lends",
               "Op__Lends"
+            ],
+            [
+              45,
+              "Place",
+              "Op__Place"
+            ],
+            [
+              46,
+              "OpenMachine",
+              "Op__OpenMachine"
+            ],
+            [
+              47,
+              "SendWork",
+              "Op__SendWork"
             ]
           ]
         }
@@ -1434,6 +1511,25 @@
       }
     ],
     [
+      "Op__OpenMachine",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "open",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Optional",
       {
         "struct": {
@@ -1446,6 +1542,33 @@
               [
                 "grants",
                 "Vec<Capability>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Place",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "does",
+                "Vec<Capability>"
+              ],
+              [
+                "callers",
+                "Callers"
               ]
             ]
           }
@@ -1549,6 +1672,29 @@
               [
                 "proof",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SendWork",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "sends",
+                "bool"
               ]
             ]
           }
@@ -1879,6 +2025,26 @@
       }
     ],
     [
+      "Option<Open<Does>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Does>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Open<Lent>>",
       {
         "enum": {
@@ -2199,6 +2365,25 @@
       }
     ],
     [
+      "Placed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "slot",
+                "u64"
+              ],
+              [
+                "waits_for_vote",
+                "Vec<Capability>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Placement",
       {
         "struct": {
@@ -2468,6 +2653,11 @@
               40,
               "Lent",
               "Query__Lent"
+            ],
+            [
+              41,
+              "DoesThere",
+              "Query__DoesThere"
             ]
           ]
         }
@@ -2559,6 +2749,25 @@
               [
                 "limit",
                 "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__DoesThere",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "program",
+                "String"
               ]
             ]
           }
@@ -3259,6 +3468,11 @@
               40,
               "Lent",
               "Reply__Lent"
+            ],
+            [
+              41,
+              "DoesThere",
+              "Reply__DoesThere"
             ]
           ]
         }
@@ -3352,6 +3566,18 @@
                 "next",
                 "Option<String>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__DoesThere",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Does>>"
             ]
           }
         }
@@ -3813,6 +4039,10 @@
               [
                 "ApproveCommand",
                 "Removed"
+              ],
+              [
+                "Place",
+                "Placed"
               ]
             ]
           }
@@ -4149,12 +4379,12 @@
                 "bool"
               ],
               [
-                "h/",
-                "bool"
+                "open-to-everyone/",
+                "()"
               ],
               [
-                "mo",
-                "Vec<u8>"
+                "listed/",
+                "Vec<u64>"
               ],
               [
                 "np",
@@ -4199,6 +4429,14 @@
               [
                 "set-aside/",
                 "Option<Terms>"
+              ],
+              [
+                "h/",
+                "bool"
+              ],
+              [
+                "mo",
+                "Vec<u8>"
               ],
               [
                 "waiting/",
@@ -4558,10 +4796,6 @@
                 "()"
               ],
               [
-                "nodes their owners switch",
-                "()"
-              ],
-              [
                 "codes the vote approved",
                 "()"
               ],
@@ -4579,6 +4813,18 @@
               ],
               [
                 "what each computer's owner lets a program do",
+                "()"
+              ],
+              [
+                "whom each slot of its computer's owner answers",
+                "()"
+              ],
+              [
+                "what each computer takes by its slots",
+                "()"
+              ],
+              [
+                "what owners and the vote said beside placements",
                 "()"
               ]
             ]

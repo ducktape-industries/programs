@@ -74,7 +74,7 @@ ducktape logs 200
 For an owner who wants their agents to use a computer of theirs. Nothing lets them do that before its owner says yes, not the line the computer came by and not a vote. Read halo's `does` before asking: it may stand there already.
 
 1. Say what it means and ask once, in the words the owner's computer goes by: "May your agents each get a new, empty folder on the Mac in the shed? They run commands there and can use its internet connection. They can't read or change your own files unless you open a folder to them."
-2. On a yes, send [the page of their own computer](duck://example-0a1b2c3d/halo/this-computer) if they sit at it, where it is one switch, or ask with approvals for one request of two ops of halo: `allow_program` for this program there, adding `workdir` and `shell`, and then `place_for` with `callers` null. It lets in every agent of theirs, those made later too. An agent that manages itself, as the first team of a network does, comes in by the owner's `lend_to`.
+2. On a yes, ask with approvals for halo's `place` of this program there, with `does` naming `workdir` and `shell` and `callers` naming the agents they mean, whoever manages those. It is one card, and one yes: workspace runs there from then on, and answers those agents. If they sit at the computer, [its own page](duck://example-0a1b2c3d/halo/this-computer) has a switch for it instead. An agent nobody named is refused with the `place` that would let it in, ready to be asked of the owner: that is one question, and once answered it stands until the owner takes the agent off.
 3. Give each agent its tools, as above, and have one run `uname -a` there.
 
 ## Open a folder to an agent
@@ -103,7 +103,7 @@ No computer shows an agent its screen today, or takes a click or a key from one,
 ## Take it back
 
 - **One folder**: `change_reach` with it in `close`. A command that is reading there then ends.
-- **One agent off a computer**: closing its folders leaves it its own. halo's `change_terms` takes it off where workspace answers named accounts, and halo's `lend_to` or a `place_for` that names who stays where it works for the owner.
+- **One agent off a computer**: closing its folders leaves it its own. halo's `change_terms` of workspace's slot there, with the agent in `remove_callers`, takes it off. On a computer open to everyone there is no list to take it off: close the computer first (halo's `open_machine`).
 - **All of it**: halo's `unplace` of workspace's slot there. Commands still running stop, and what agents made in their folders stays on the disk. Remove the tool files that name the computer too, or the agents go on calling it.
 
 ## When a call is refused or stays silent
@@ -122,7 +122,7 @@ A call names the labels it wants (`Want { labels }`, none for any computer), the
 - the placement's halo terms carry every label wanted and take the agent's account;
 - the placement holds the grant the tool needs: `shell` for `bash`, `stop`, `read`, `write`, `edit`, `grep` and `glob`; `screen` for `screenshot`; `input` for `move`, `click`, `drag`, `scroll`, `type` and `key`.
 
-A call no placed node would take is refused at once, naming the labels, the account and the grant, and for a named computer whose it is and just which of halo's ops its owner signs to open it. One that a single node takes is that node's at once. Where several take it, the first to claim it runs it, so one that is off takes none. A node judges a call by its slot's terms once more as it comes to start it, and refuses one they no longer take: an agent an owner took off a sleeping computer runs nothing there once it wakes. A label is any text a placement's terms carry; `host=<name>` is the custom for one computer. A slot a node's owner places takes only calls that name the node's own label, `node=<key>`, and a call that names the node has named it: its want carries that label without the caller writing it.
+A call no placed node would take is refused at once, naming the labels, the account and the grant, and for a named computer whose it is and the `place` of halo its owner signs to let that account in, with what the tool needs. One that a single node takes is that node's at once. Where several take it, the first to claim it runs it, so one that is off takes none. A node judges a call by its slot's terms once more as it comes to start it, and refuses one they no longer take: an agent an owner took off a sleeping computer runs nothing there once it wakes. A label is any text a placement's terms carry; `host=<name>` is the custom for one computer. A slot starts out taking only calls that name the node's own label, `node=<key>`, until the vote sends it others too, and a call that names the node has named it: its want carries that label without the caller writing it.
 
 ## Answers longer than a call says
 
@@ -158,7 +158,7 @@ A halo that stops between the two leaves that one bundle held.
 
 `Reach` is kept per node and agent. A path opened again takes the new `writable`; opening what a reach covers already changes nothing, and a path or port is not taken back alone from a reach that lists none of its kind. A path the agent would still reach through another that stays open is refused, naming that one. Paths compare by their parts as written: `/data/` is `/data`, and a link on the computer is not followed.
 
-An owner who takes the last caller off a slot takes its place, since an owner leaves a slot one caller or more. Whoever is refused closing paths is told so with halo's `ChangeTerms` written out, and the request at the refusal's end is for the op that was sent: a person may have meant either, and this program cannot tell which.
+Whoever is refused closing paths is told so with halo's `ChangeTerms` written out, and the request at the refusal's end is for the op that was sent: a person may have meant either, and this program cannot tell which.
 
 A reach counts while the account that set it owns the node, so a node's next owner starts with nothing given. An open call runs with the reach it was claimed with; once its agent has less, it ends and its node stops it.
 

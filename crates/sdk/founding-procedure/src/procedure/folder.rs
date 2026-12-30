@@ -1,13 +1,12 @@
-//! Where the team runs its commands: what the founder is told, before the team is made, of what they
-//! lend it their computers for, workspace working on the node's computer for the founder's agents and
-//! the team they lend it to, and the tools over it in each member's home.
+//! Where the team runs its commands: what the founder is told of it before the team is made, workspace on the
+//! node's computer answering the team beside its founder, and the tools over it in each member's home.
 
-use halo_contract as halo;
+use halo_contract::{self as halo, Callers};
 
 use super::call::{self, Batch};
-use super::entry;
 use super::network::{self, HALO};
 use super::team::{self, Member, Team};
+use super::{entry, older};
 use crate::port::{Port, Refused};
 
 pub const WORKSPACE: &str = halo_extension_workspace_contract::PROGRAM;
@@ -17,20 +16,18 @@ pub const WORKSPACE: &str = halo_extension_workspace_contract::PROGRAM;
 pub enum Works {
     /// None: the pack brings no workspace.
     Nowhere,
-    /// Those the founder adds later and allows it on, since the node's cannot run any or its founder left
-    /// workspace out.
+    /// Those the founder adds later and lets it in on, since the node's cannot run any or its founder took
+    /// workspace off.
     Later,
     Here,
 }
 
-pub fn told(works: Works) -> String {
-    let restarts = say!(they_can_restart_your_nodes);
-    let commands = match works {
-        Works::Nowhere => return restarts.to_owned(),
-        Works::Later => say!(they_run_no_commands_here),
-        Works::Here => say!(they_run_commands_here),
-    };
-    format!("{commands} {restarts}")
+pub fn told(works: Works) -> Option<&'static str> {
+    match works {
+        Works::Nowhere => None,
+        Works::Later => Some(say!(they_run_no_commands_here)),
+        Works::Here => Some(say!(they_run_commands_here)),
+    }
 }
 
 pub async fn works(port: &impl Port, node: &[u8]) -> Result<Works, Refused> {
@@ -57,19 +54,34 @@ async fn hostable(port: &impl Port, node: &[u8]) -> Result<bool, Refused> {
     Ok(needs.grants.iter().all(|need| able.contains(need)))
 }
 
-pub async fn open(port: &impl Port, node: &[u8]) -> Result<(), Refused> {
-    if network::placed(port, node, WORKSPACE).await?.is_some() {
-        return Ok(());
-    }
-    let works = halo::Op::PlaceFor {
+async fn let_in(port: &impl Port, node: &[u8], team: &Team) -> Result<(), Refused> {
+    let there = halo::ask::DoesThere {
         node: node.to_vec(),
         program: WORKSPACE.to_owned(),
-        callers: None,
     };
-    call::send(port, HALO, &works).await.map(drop)
+    let Some(there) = call::asked_where_known(port, HALO, there).await? else {
+        return call::send(port, HALO, &older::lends_to(team))
+            .await
+            .map(drop);
+    };
+    let there = there.and_then(|there| there.read());
+    let listed = there.and_then(|there| there.listed.0).unwrap_or_default();
+    let mut members = team.members.iter().map(|member| member.account);
+    if members.any(|member| listed.contains(&member)) {
+        return Ok(());
+    }
+    let callers = team.members.iter().map(|member| member.account);
+    let place = halo::Op::Place {
+        node: node.to_vec(),
+        program: WORKSPACE.to_owned(),
+        does: Vec::new(),
+        callers: Callers::Named(callers.collect()),
+    };
+    call::send(port, HALO, &place).await.map(drop)
 }
 
 pub async fn give(port: &impl Port, node: &[u8], team: &Team) -> Result<(), Refused> {
+    let_in(port, node, team).await?;
     let mut asked = homes(port, &team.members).await?;
     loop {
         let tools: Vec<(String, Vec<u8>)> = asked

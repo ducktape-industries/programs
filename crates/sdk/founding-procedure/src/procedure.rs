@@ -1,14 +1,15 @@
 //! The pack declares the two stages it shows, each with the things it makes listed before any is made.
 
-mod allows;
 mod call;
 mod catalog;
 mod first_day;
 mod folder;
 mod models;
 mod network;
+mod older;
 mod owners;
 mod pack;
+mod placing;
 mod setup;
 mod team;
 #[cfg(test)]
@@ -25,10 +26,10 @@ use programs_contract::Entry;
 
 use crate::drive::{Driven, Stop};
 use crate::port::{Port, Refused};
-use allows::LetIn;
 use first_day::Day;
 use folder::{WORKSPACE, Works};
 use pack::Recommended;
+use placing::Placing;
 
 const CHAT: &str = chat_contract::PROGRAM;
 const CROSSPOND: &str = crosspond_contract::PROGRAM;
@@ -243,8 +244,8 @@ impl Runs {
         runs.map(|(_, program)| program).collect()
     }
 
-    fn but_those_kept_off(self, let_in: &LetIn) -> Self {
-        let runs = |program: &str| !let_in.keeps_off(program);
+    fn but_those_kept_off(self, placing: &Placing) -> Self {
+        let runs = |program: &str| !placing.keeps_off(program);
         Self {
             model: self.model && runs(MODEL),
             crosspond: self.crosspond && runs(CROSSPOND),
@@ -341,12 +342,12 @@ pub(crate) async fn founding(
     if works == Works::Here {
         work_there.push(WORKSPACE);
     }
-    let let_in = allows::let_in(port, &genesis.halo, &work_there, started_before);
+    let placing = placing::placing(port, &genesis.halo, &work_there, started_before);
     let reading = doing(
         say!(checking_what_your_computer_can_do),
         say!(what_your_computer_can_do_is_not_known),
     );
-    let let_in = stages.run(MADE, reading, let_in).await?;
+    let placing = stages.run(MADE, reading, placing).await?;
     let recommended = recommended.filter(|_| runs.takes_updates());
     let day = runs.first_day.then_some(Day {
         network: &named.network,
@@ -360,15 +361,15 @@ pub(crate) async fn founding(
     if day.is_none() {
         stages.leaves_nothing_to_begin_with();
     }
-    let runs = runs.but_those_kept_off(&let_in);
+    let runs = runs.but_those_kept_off(&placing);
     let works = match works {
-        Works::Here if let_in.keeps_off(WORKSPACE) => Works::Later,
+        Works::Here if placing.keeps_off(WORKSPACE) => Works::Later,
         works => works,
     };
     if let Some(linked) = recommended.filter(|_| runs.egress.is_some()) {
         stages.says_whose_updates_come(linked.name);
     }
-    let runs_there = (&runs, &let_in);
+    let runs_there = (&runs, &placing);
     let started = network::start(port, &genesis.halo, number, voter, runs_there, recommended);
     let starting = doing(
         say!(starting_what_the_network_runs_on),
@@ -393,17 +394,6 @@ pub(crate) async fn founding(
         }
         false => None,
     };
-    if works_here {
-        let letting_in = doing(
-            say!(letting_agents_work_on_this_node),
-            say!(agents_cannot_work_on_this_node_yet),
-        );
-        let opening = folder::open(port, &genesis.halo);
-        stages
-            .run(MADE, letting_in, opening)
-            .await
-            .map_err(Stop::Recover)?;
-    }
     stages.complete();
     let Some(model) = model else {
         stages.open_rooms(models::without(), day).await?;

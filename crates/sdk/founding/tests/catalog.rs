@@ -1,6 +1,8 @@
 //! What the shipped catalog offers and what the shipped founding founds agree.
 use std::collections::BTreeMap;
 
+use program::requires::WorksFor;
+
 fn programs() -> Vec<toml::Value> {
     let catalog: toml::Table = founding::offered().unwrap().parse().unwrap();
     catalog["programs"].as_array().unwrap().clone()
@@ -110,7 +112,7 @@ fn every_program_that_runs_on_computers_says_what_it_does_there_and_goes_by_its_
         let to_its_owner = words.find(|word| ["you", "your", "yours"].contains(word));
         assert_eq!(to_its_owner, None, "{program}: anybody reads what it says");
         let offered_as = titles.get(founding::name(program).unwrap());
-        if let Some(title) = offered_as.filter(|_| !does.has_switch) {
+        if let Some(title) = offered_as.filter(|_| does.works_for != WorksFor::Named) {
             without_a_switch += 1;
             assert_eq!(&does.title, title, "{program}");
         }

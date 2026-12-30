@@ -1,16 +1,17 @@
 //! What a program may start on a computer: one command, by the signature of the person who answers for that
-//! computer and nobody else's, in a row the computer reads itself, and gone with the yes it is part of.
+//! computer and nobody else's, in a row the computer reads itself, and gone with the slot it was approved for.
 
 use ::program::{Error, MockChain, MockHost, Program as _, code};
+use abi::carrier::halo;
 use abi::role::halo::Approved;
 use halo_contract::tables::APPROVED;
 use identity_contract::mock::HostIdentity as _;
 
-use super::may::{attached, beside, less, row, said};
-use super::owners::agent;
+use super::may::{owned, row, said};
+use super::older::agent;
 use super::slots::{
-    DEPLOYER, OPERATOR, OPERATOR_KEY, OUTSIDER, all_of, allow, describe, granting, lets, place,
-    placement, renaming, took,
+    OPERATOR, OPERATOR_KEY, OUTSIDER, all_of, as_node, describe, granting, nobody_new, place,
+    placement, places, renaming, took,
 };
 use super::{STRANGER, as_key, enacted, key, owned_by, owner_key};
 use crate::{ApprovedCommand, Capability, Command, Halo, Op, PROGRAM, Query, Removed, Reply};
@@ -21,9 +22,9 @@ const COMMAND: [Capability; 1] = [Capability::Command];
 const SCOUT: u64 = 80;
 const PUP: u64 = 81;
 
-/// A computer whose owner said yes to nothing, on a network that lets acp ask for commands.
+/// A computer where nothing runs yet, on a network that lets acp ask for commands.
 fn offered() -> MockChain {
-    let chain = attached();
+    let chain = owned();
     describe(&chain, NODE, Capability::ALL.to_vec()).unwrap();
     enacted(&chain, &granting(ACP, Some(row(&COMMAND)))).unwrap();
     chain
@@ -101,7 +102,8 @@ fn a_person_approves_a_command_and_the_computer_reads_it_as_they_signed_it() {
     let ended = approves(&chain, OPERATOR_KEY, agy()).unwrap();
     assert_eq!(ended, all_of(&[]));
     assert_eq!(said(&chain), [(ACP.to_owned(), COMMAND.to_vec())]);
-    place(&chain, OPERATOR_KEY, NODE, ACP).expect("no other yes is asked for");
+    let with_no_more = places(&chain, OPERATOR_KEY, NODE, ACP, &[], nobody_new());
+    with_no_more.expect("the approval lets it start commands");
     assert_eq!(placement(&chain, 0).unwrap().grants, COMMAND);
     let ctx = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
     let row = (key(NODE), ACP.to_owned(), "agy".to_owned());
@@ -187,29 +189,25 @@ fn nobody_approves_a_command_on_a_computer_no_person_answers_for() {
 }
 
 #[test]
-fn an_approved_command_ends_with_the_yes_it_is_part_of_and_no_later_yes_brings_it_back() {
-    let all = Capability::ALL.into_iter();
-    let everything_else: Vec<Capability> =
-        all.filter(|grant| *grant != Capability::Command).collect();
-    let ends: [&dyn Fn(&MockChain); 6] = [
-        &|chain| drop(took(chain, OPERATOR_KEY, &less(ACP, &COMMAND)).unwrap()),
-        &|chain| drop(allow(chain, OPERATOR_KEY, NODE, everything_else.clone()).unwrap()),
-        &|chain| {
+fn an_approved_command_ends_with_its_programs_slot_and_no_later_one_brings_it_back() {
+    let ends: [fn(&MockChain); 5] = [
+        |chain| {
             let unplace = Op::Unplace { id: 0 };
             chain
                 .submit(as_key(OPERATOR_KEY), PROGRAM, &unplace)
                 .unwrap();
         },
-        &|chain| {
-            enacted(chain, &Op::Unplace { id: 0 }).unwrap();
+        |chain| as_node(chain, NODE, halo::Act::Unplace { id: 0 }).unwrap(),
+        |chain| {
+            as_node(chain, NODE, halo::Act::Unplace { id: 0 }).unwrap();
             enacted(chain, &granting(ACP, None)).unwrap();
             enacted(chain, &granting(ACP, Some(row(&COMMAND)))).unwrap();
         },
-        &|chain| {
+        |chain| {
             chain.submit(as_key(NODE), PROGRAM, &Op::Leave).unwrap();
             owned_by(chain, NODE, OPERATOR);
         },
-        &|chain| {
+        |chain| {
             owned_by(chain, NODE, STRANGER);
             owned_by(chain, NODE, OPERATOR);
         },
@@ -221,7 +219,8 @@ fn an_approved_command_ends_with_the_yes_it_is_part_of_and_no_later_yes_brings_i
         assert_eq!(approved(&chain), agys(ACP, OPERATOR));
         end(&chain);
         assert_eq!(approved(&chain), [], "{at}");
-        lets(&chain, OPERATOR_KEY, NODE, ACP, &COMMAND).unwrap();
+        describe(&chain, NODE, Capability::ALL.to_vec()).unwrap();
+        place(&chain, OPERATOR_KEY, NODE, ACP).unwrap();
         assert_eq!(approved(&chain), [], "{at}");
     }
 }
@@ -322,22 +321,6 @@ fn a_command_that_a_card_could_not_show_whole_is_approved_by_nobody() {
     approves(&chain, OPERATOR_KEY, quoted.clone()).unwrap();
     let shown = r#"/home/ada/.local/bin/agy "it's" "\"안녕\"" """#;
     assert_eq!(quoted.line(), shown);
-}
-
-#[test]
-fn approving_a_command_ends_the_slot_of_that_program_somebody_else_placed() {
-    let chain = offered();
-    let compute = "compute";
-    let builds = [Capability::Process, Capability::Workdir];
-    enacted(&chain, &beside(compute, &COMMAND)).unwrap();
-    lets(&chain, OPERATOR_KEY, NODE, compute, &builds).unwrap();
-    place(&chain, DEPLOYER, NODE, compute).unwrap();
-    let command = approving(compute, "agy", agy());
-    let ended = took(&chain, OPERATOR_KEY, &command).unwrap();
-    assert_eq!((ended, placement(&chain, 0)), (all_of(&[0]), None));
-    place(&chain, OPERATOR_KEY, NODE, compute).unwrap();
-    let does = placement(&chain, 1).unwrap().grants;
-    assert!(does.contains(&Capability::Command), "{does:?}");
 }
 
 #[test]

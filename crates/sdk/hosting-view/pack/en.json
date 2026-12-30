@@ -19,15 +19,12 @@
   "no_network_may_word": {
     "grant_it_runs_without": "{grant} (it runs without this too)",
     "it_asks_for_something_this": "It asks for something this page is too old to name, so it is neither allowed nor run from here.",
-    "it_can_run_any_command": "It can run any command on the computer it is on, so it is never opened to everyone from here.",
     "it_has_not_said_why": "the computer has not said why",
     "its_owner_has_not_allowed": "its owner has not allowed all it needs",
-    "only_you_may_use_it": "Only you may use it there. The validators' vote opens it to everyone on this network.",
-    "running_it_there_asks_you": "On your node it has no permission yet to {asks}. Running it there asks you first.",
+    "only_you_may_use_it": "It answers only you there. You let others use it on that computer's page in Nodes.",
+    "running_it_there_lets_it": "Running it on your node lets it {asks} there. You are asked first.",
     "stop_running_it_on_your": "Stop running it on your node",
-    "work_for_computers_owner_and": "Work for a computer's owner and all their agents, once the owner switches it on",
-    "write_to_target_signed_as": "Write to {target}, signed as that node",
-    "you_and_all_your_agents": "You and all your agents may use it there, and whoever you lend your computers to. The validators' vote opens it to everyone on this network.",
-    "you_do_not_allow_it": "you do not allow it to {barred}"
+    "this_computer_answers_everyone": "Its owner lets everyone here use this computer. If you agree, it also gets the work that names no computer. Whoever runs a computer can read the work it gets, and answers for it.",
+    "write_to_target_signed_as": "Write to {target}, signed as that node"
   }
 }

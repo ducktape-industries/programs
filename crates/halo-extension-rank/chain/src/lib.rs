@@ -7,7 +7,7 @@ mod tests;
 mod upgrade;
 
 use ::program::kernel::error_from;
-use ::program::requires::{Halo, OnAComputer, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires, WorksFor};
 use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{
@@ -87,7 +87,7 @@ impl Program for Rank {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Ranking",
         says: "Asks a ranking service which results matter most, for agents that search.",
-        has_switch: false,
+        works_for: WorksFor::Named,
     });
 
     const TABLES: &'static [Table] = &joined::<

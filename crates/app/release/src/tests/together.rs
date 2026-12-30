@@ -16,7 +16,6 @@ const CALLS_THIS_CHAT: BlobId = BlobId::Sha256([20; 32]);
 const CALLS_OUT: BlobId = BlobId::Sha256([21; 32]);
 const OF_NEWER_RULES: BlobId = BlobId::Sha256([22; 32]);
 const CALLS_THIS_BOARD: BlobId = BlobId::Sha256([23; 32]);
-const WORKS_FOR_OWNERS: BlobId = BlobId::Sha256([24; 32]);
 const OF_LATER_RULES: BlobId = BlobId::Sha256([25; 32]);
 const TAKES_A_SEAT: BlobId = BlobId::Sha256([26; 32]);
 const ASKS_THAT_SEAT: BlobId = BlobId::Sha256([27; 32]);
@@ -34,7 +33,6 @@ fn halo_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
     let reply = match decoded::<Query>(request)? {
         Query::Grants { .. } => Reply::Grants(HAS_A_ROW.get().then(Grants::default)),
         Query::Optional { .. } => Reply::Optional(Vec::new()),
-        Query::ForOwners { .. } => Reply::ForOwners(None),
         other => return Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
     };
     Ok(abi::encode(&reply))
@@ -53,14 +51,6 @@ fn follows() -> MockHost {
             optional: Vec::new(),
         }),
         ..requires::Stated::default()
-    };
-    let on_a_computer = requires::Stated {
-        on_a_computer: Some(requires::StatedOnAComputer {
-            title: "Commands".into(),
-            says: "Agents run commands on it.".into(),
-            has_switch: true,
-        }),
-        ..on_nodes.clone()
     };
     let needs_rules = |version: u64| {
         let mut code = module_declaring(&ours, Some(Vec::new()), None);
@@ -115,10 +105,6 @@ fn follows() -> MockHost {
         (
             CALLS_OUT,
             module_declaring(&ours, Some(Vec::new()), Some(on_nodes)),
-        ),
-        (
-            WORKS_FOR_OWNERS,
-            module_declaring(&ours, Some(Vec::new()), Some(on_a_computer)),
         ),
         (OF_NEWER_RULES, needs_rules(IN_FORCE + 1)),
         (OF_LATER_RULES, needs_rules(IN_FORCE + 2)),
@@ -672,21 +658,19 @@ fn who_asks_at_a_seat_installs_by_itself_once_the_vote_gave_it() {
 
 #[test]
 fn an_update_that_installs_by_itself_asks_nobody_to_let_its_code_do_more_on_computers() {
-    for states_more in [CALLS_OUT, WORKS_FOR_OWNERS] {
-        let host = automatic();
-        arrives(&host, 1, chat(states_more, Params::Kept), states_more);
-        let sent = host.take_emitted();
-        let mut to_halo = sent_to(&sent, "halo");
-        let (seq, set) = sent_to(&sent, "programs").remove(0);
-        let at = took(&host, seq, &set);
-        assert_eq!(stands(&host, 1), State::Scheduled { at });
-        hears_they_go_together(&host, "Links show a picture.");
-        assert_eq!(asked_of_the_validators(&host), []);
-        chat_ends(&host, (at, states_more), None);
-        assert_eq!(stands(&host, 1), State::Landed);
-        to_halo.extend(sent_to(&host.take_emitted(), "halo"));
-        assert!(to_halo.is_empty(), "{to_halo:?}");
-    }
+    let host = automatic();
+    arrives(&host, 1, chat(CALLS_OUT, Params::Kept), CALLS_OUT);
+    let sent = host.take_emitted();
+    let mut to_halo = sent_to(&sent, "halo");
+    let (seq, set) = sent_to(&sent, "programs").remove(0);
+    let at = took(&host, seq, &set);
+    assert_eq!(stands(&host, 1), State::Scheduled { at });
+    hears_they_go_together(&host, "Links show a picture.");
+    assert_eq!(asked_of_the_validators(&host), []);
+    chat_ends(&host, (at, CALLS_OUT), None);
+    assert_eq!(stands(&host, 1), State::Landed);
+    to_halo.extend(sent_to(&host.take_emitted(), "halo"));
+    assert!(to_halo.is_empty(), "{to_halo:?}");
 }
 
 #[test]
@@ -1580,72 +1564,13 @@ fn what_new_code_may_do_on_nodes_goes_with_it_and_the_request_says_it() {
 
 #[test]
 fn an_update_leaves_a_new_power_to_the_owner_of_each_computer_that_may_run_it_already() {
-    for states_more in [CALLS_OUT, WORKS_FOR_OWNERS] {
-        let host = follows();
-        HAS_A_ROW.set(true);
-        arrives(&host, 1, chat(states_more, Params::Kept), states_more);
-        hears_they_go_together(&host, "Links show a picture.");
-        let (motion, note) = the_one_ask(&host);
-        assert_eq!(note, "Links show a picture.");
-        assert!(matches!(motion, Motion::Role { .. }), "{motion:?}");
-    }
-}
-
-#[test]
-fn what_works_for_a_computers_owner_does_so_by_the_same_vote_once_they_switch_it_on() {
     let host = follows();
-    arrives(
-        &host,
-        1,
-        chat(WORKS_FOR_OWNERS, Params::Kept),
-        WORKS_FOR_OWNERS,
-    );
-    hears_they_go_together(&host, "Agents run commands on your computers.");
+    HAS_A_ROW.set(true);
+    arrives(&host, 1, chat(CALLS_OUT, Params::Kept), CALLS_OUT);
+    hears_they_go_together(&host, "Links show a picture.");
     let (motion, note) = the_one_ask(&host);
-    let for_owners = halo_contract::Op::ForOwners {
-        program: CHAT.into(),
-        starts: Some(false),
-    };
-    let says = halo_contract::allows(&for_owners).unwrap();
-    assert!(note.contains(&says), "{note}");
-    assert!(says.contains("once they switch it on there"), "{says}");
-    let Motion::Together(parts) = motion else {
-        panic!("the program and what it may do: {motion:?}");
-    };
-    let asked = |part: &Part| match part {
-        Part::Role { op, .. } => op.clone(),
-        other => panic!("{other:?}"),
-    };
-    assert_eq!(parts.len(), 3);
-    assert_eq!(asked(&parts[2]), abi::encode(&for_owners));
-    assert_eq!(parts[2].goes_with(), [CHAT]);
-}
-
-#[test]
-fn a_halo_from_before_owners_could_be_served_holds_no_update_back() {
-    let host = follows();
-    let older = |env: Env, request: &[u8]| match decoded::<halo_contract::Query>(request)? {
-        halo_contract::Query::ForOwners { .. } => {
-            Err(Error::new(code::INVALID_INPUT, "no such query"))
-        }
-        _ => halo_role(env, request),
-    };
-    host.borrow_mut()
-        .siblings
-        .insert("halo".into(), Box::new(older));
-    arrives(
-        &host,
-        1,
-        chat(WORKS_FOR_OWNERS, Params::Kept),
-        WORKS_FOR_OWNERS,
-    );
-    hears_they_go_together(&host, "Agents run commands on your computers.");
-    let (motion, note) = the_one_ask(&host);
-    assert!(!note.contains("once they switch it on there"), "{note}");
-    let Motion::Together(parts) = motion else {
-        panic!("the program and what it may do: {motion:?}");
-    };
-    assert_eq!(parts.len(), 2);
+    assert_eq!(note, "Links show a picture.");
+    assert!(matches!(motion, Motion::Role { .. }), "{motion:?}");
 }
 
 #[test]

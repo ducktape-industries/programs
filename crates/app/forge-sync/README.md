@@ -35,7 +35,7 @@ The mirror keeps what it held, `state` says `failed` with `why`, and nothing tri
 |---|---|
 | the other network has not opened the role to this one, or no program fills it there | its people: crosspond's `decide`, or adding forge-sync |
 | this network shut the role to the other one, so `sync` is refused | whoever decides about links here, with the op the refusal names |
-| no computer there runs forge-sync | its people, with halo's `place_on` |
+| no computer there runs forge-sync | its people, with halo's `place` |
 | its forge-sync is so old that it can't say what a repository is | its people, by updating it |
 | the repository's name is wrong, or it has another one there now | whoever may send `mirror`: `repoint` gives it the right one and starts a sync |
 | the link is closed | whoever makes a new one; then `repoint` the mirror to it |
@@ -45,7 +45,7 @@ A sync that stays at one step for long waits on the other network, and nothing e
 
 ## Let a linked network mirror yours
 
-Open the role to it (crosspond's `decide`) and have a computer's owner put forge-sync to work on it (halo's `place_on`). The rest is done there. The role is one for all: that network can then copy every repository of this forge, not one you choose.
+Open the role to it (crosspond's `decide`) and have a computer's owner put forge-sync to work on it (halo's `place`). The rest is done there. The role is one for all: that network can then copy every repository of this forge, not one you choose.
 
 ## Stop mirroring
 

@@ -219,16 +219,14 @@ fn foundings(config: &Path) -> Result<Vec<(String, String)>> {
 }
 
 // halo's params with what the network lets each program it is founded with ask a computer's owner for,
-// as its code states it, and with each that works for a computer's owner. An app added later brings its
-// own in the vote that adds it. The config's name lanes alone, so no list beside the code can say
+// as its code states it. An app added later brings its own in the vote that adds it. The config's name lanes alone, so no list beside the code can say
 // otherwise.
 pub fn granted(
     lanes: Genesis,
     stated: &[(String, Stated)],
     founds: impl Fn(&str) -> bool,
 ) -> Result<Genesis> {
-    let names_lanes_alone =
-        lanes.grants.is_empty() && lanes.optional.is_empty() && lanes.for_owners.is_empty();
+    let names_lanes_alone = lanes.grants.is_empty() && lanes.optional.is_empty();
     if !names_lanes_alone {
         return Err(
             "halo's params name grants, which each program's code states (Program::REQUIRES)"
@@ -249,10 +247,6 @@ pub fn granted(
         beside.retain(|power| !waits_for_a_vote(power));
         if !beside.is_empty() {
             genesis.optional.push((id.clone(), beside));
-        }
-        let does = stated.on_a_computer.as_ref();
-        if does.is_some_and(|does| does.has_switch) {
-            genesis.for_owners.push((id.clone(), false));
         }
     }
     Ok(genesis)

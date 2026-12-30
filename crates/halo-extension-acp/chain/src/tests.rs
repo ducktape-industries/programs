@@ -270,30 +270,21 @@ fn describes(chain: &MockChain, node: [u8; 32], accepts: Vec<Capability>) {
 }
 
 fn computer(chain: &MockChain, owner_key: &[u8], node: [u8; 32], owner: AccountNumber) {
-    let submit = |origin: Origin, op: halo::Op| chain.submit(origin, halo::PROGRAM, &op).unwrap();
-    let key = || node.to_vec();
-    submit(by(&node), halo::Op::Register { owner });
-    submit(by(owner_key), halo::Op::Claim { node: key() });
+    halo::mock::joins(chain, &node, owner, owner_key);
     describes(chain, node, Capability::ALL.to_vec());
     places_acp(chain, owner_key, node, owner);
 }
 
 fn places_acp(chain: &MockChain, owner_key: &[u8], node: [u8; 32], owner: AccountNumber) {
-    let submit = |op: halo::Op| chain.submit(by(owner_key), halo::PROGRAM, &op).unwrap();
-    let key = || node.to_vec();
-    let allow = halo::Op::AllowProgram {
-        node: key(),
-        program: PROGRAM.into(),
-        add: vec![Capability::Command],
-        remove: Vec::new(),
-    };
-    submit(allow);
-    let place = halo::Op::PlaceFor {
-        node: key(),
-        program: PROGRAM.into(),
-        callers: Some(vec![owner]),
-    };
-    submit(place);
+    let callers = halo::Callers::Named(vec![owner]);
+    halo::mock::places(
+        chain,
+        owner_key,
+        &node,
+        PROGRAM,
+        &[Capability::Command],
+        callers,
+    );
 }
 
 fn founded(roles: ::program::Roles) -> World {

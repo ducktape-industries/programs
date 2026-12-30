@@ -1,6 +1,6 @@
 //! The program: one match over every op and one over every query, each handed to its rule, and what
 //! an op or a query of a vault or an ask is refused with.
-use ::program::requires::{Halo, OnAComputer, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires, WorksFor};
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid};
 use abi::role::halo::Capability;
@@ -42,7 +42,7 @@ impl Program for Secrets {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Secrets",
         says: "Moves the passwords and keys people stored here out to their own devices.",
-        has_switch: false,
+        works_for: WorksFor::Unasked,
     });
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
     const WALKS: &'static [&'static str] =

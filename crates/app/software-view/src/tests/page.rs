@@ -12,7 +12,7 @@ use halo::{Capability, Contract as Halo, Grants};
 use node_wire::{CatalogPage, Offered, PackPage, Packed, tells};
 use program::answers;
 use program::asks;
-use program::requires::{self, Stated, StatedEveryLink, StatedHalo, StatedOnAComputer};
+use program::requires::{self, Stated, StatedEveryLink, StatedHalo};
 use program::schema::{CALLS_SECTION, Callee, Calls, Table, part, table};
 use program::since;
 use programs::{Change, Holder, NOTICE, Op, PageResponse, Pending, Programs, Step};
@@ -241,7 +241,6 @@ fn section(
     takes_connections: &[u8],
     does: &[Capability],
     works_without: &[Capability],
-    switched: &[u8],
 ) -> Option<Vec<u8>> {
     let runs_the_old = code_asked == code(LIVE);
     if name == since::SECTION {
@@ -256,7 +255,6 @@ fn section(
         let takes_on = code_asked == code(TAKES_ON_A_ROLE);
         let mut takes = takes_connections.iter();
         let takes = takes.any(|byte| code_asked == code(*byte));
-        let has_switch = switched.iter().any(|byte| code_asked == code(*byte));
         let is_one_of = |codes: &[u8]| codes.iter().any(|byte| code_asked == code(*byte));
         let splits = is_one_of(&[SPLITS_CARRIER, SPLITS_CARRIER_STILL]);
         let lands_after = is_one_of(&[AFTER_CROSSPOND]);
@@ -266,11 +264,6 @@ fn section(
                 grants: does.to_vec(),
                 targets: Vec::new(),
                 optional: works_without.to_vec(),
-            }),
-            on_a_computer: has_switch.then(|| StatedOnAComputer {
-                title: "Files".to_owned(),
-                says: "Opens files there.".to_owned(),
-                has_switch,
             }),
             fills: takes_on.then(|| NEW_ROLE.to_owned()).into_iter().collect(),
             split_off: splits
@@ -349,7 +342,6 @@ fn receipt(program: &str, nested: Vec<Receipt>) -> Receipt {
 }
 
 type Rows = Vec<(&'static str, Grants)>;
-type ForOwners = Option<Vec<(String, bool)>>;
 
 struct Network {
     account: Option<u64>,
@@ -386,10 +378,6 @@ struct Network {
     does: Vec<Capability>,
     /// What those codes could do beside, whose halo then keeps what a computer's owner may add.
     works_without: Vec<Capability>,
-    /// The codes that state a switch on each computer.
-    switched: Vec<u8>,
-    /// What the vote says of each program on the computers people add; none from a halo before that.
-    for_owners: ForOwners,
     /// Whether what its host puts is held at once; a put stays open otherwise.
     holds_at_once: bool,
     rows: Rows,
@@ -468,8 +456,6 @@ impl Default for Network {
             takes_connections: Vec::new(),
             does: vec![Capability::Submit, Capability::Lane],
             works_without: Vec::new(),
-            switched: Vec::new(),
-            for_owners: None,
             holds_at_once: true,
             rows: Vec::new(),
             releases: None,
@@ -500,7 +486,6 @@ struct Chain {
     serves: Serves,
     rows: Rows,
     offered: Vec<(String, Vec<Capability>)>,
-    for_owners: ForOwners,
     releases: Option<Releases>,
     /// What of the frame sent last the reader sent as themselves.
     sent: Vec<Receipt>,
@@ -649,12 +634,6 @@ impl Chain {
     }
 
     fn allows(&mut self, op: halo::Op) {
-        if let halo::Op::ForOwners { program, starts } = op {
-            let ruled = self.for_owners.as_mut().expect("a halo that reads it");
-            ruled.retain(|(id, _)| *id != program);
-            ruled.extend(starts.map(|starts| (program, starts)));
-            return;
-        }
         if let halo::Op::ChangeOptional { program, add, .. } = op {
             self.offered.push((program, add));
             return;
@@ -1066,7 +1045,6 @@ fn halo_answers(
     chain: Held,
     takes_connections: Vec<u8>,
     (does, works_without): (Vec<Capability>, Vec<Capability>),
-    switched: Vec<u8>,
 ) {
     let keeps_optional = !works_without.is_empty();
     let rules = chain.borrow().protocol;
@@ -1079,7 +1057,6 @@ fn halo_answers(
                 &takes_connections,
                 &does,
                 &works_without,
-                &switched,
             ),
         }))
     });
@@ -1106,12 +1083,6 @@ fn halo_answers(
                 nodes: Vec::new(),
                 next: None,
             },
-            halo::Query::ForOwners { program } => {
-                let chain = chain.borrow();
-                let ruled = chain.for_owners.as_ref().ok_or_else(unread_by_halo)?;
-                let ruled = ruled.iter().find(|(id, _)| *id == program);
-                halo::Reply::ForOwners(ruled.map(|(_, starts)| *starts))
-            }
             halo::Query::Optional { program } if keeps_optional => {
                 let chain = chain.borrow();
                 let offered = chain.offered.iter().filter(|(id, _)| *id == program);
@@ -1190,7 +1161,6 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
         serves: network.serves,
         rows: network.rows,
         offered: Vec::new(),
-        for_owners: network.for_owners,
         releases: network.releases,
         sent: Vec::new(),
     };
@@ -1221,7 +1191,6 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
         chain.clone(),
         network.takes_connections,
         (network.does, network.works_without),
-        network.switched,
     );
     release_answers(&cx, chain.clone());
     takes_submits(&cx, &chain);

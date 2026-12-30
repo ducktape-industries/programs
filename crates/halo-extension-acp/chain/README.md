@@ -75,14 +75,14 @@ what that is before you ask.
 
    ```json
    {"approve_command": {"node": "<key>", "program": "ducktape-industries/acp", "name": "garden", "command": {"file": "/home/ada/agents/garden/bin/gardener", "words": ["acp"], "parts": null, "sha256": null, "folder": "/home/ada/agents/garden/home", "connect": [53, 443]}}}
-   {"place_for": {"node": "<key>", "program": "ducktape-industries/acp", "callers": [12]}}
+   {"place": {"node": "<key>", "program": "ducktape-industries/acp", "does": ["command"], "callers": {"named": [12]}}}
    ```
 
    Both are halo's. `command` is the one `set_up` answered, as it stands there, and `callers` the person's own number.
    Nothing says which agent runs by which command: acp finds the command itself, among those the person who manages the
    agent approved. So they have to manage it when somebody writes to it; hand it over if you made it (identity's
-   `set_manager`), and they have to say that they want it. Leave `place_for` out where acp runs on that computer
-   already. Where an agent owns the computer, that agent sends `place_for` itself once the person approved the command.
+   `set_manager`), and they have to say that they want it. Leave `place` out where acp runs on that computer
+   already. Where an agent owns the computer, that agent sends `place` itself once the person approved the command.
 8. **Write to the agent once.** Nothing starts yet: the computer finds that nobody named the file's checksum, tells it,
    and acp asks the person to approve that very file. Soon after they did, it answers by itself.
 
@@ -167,7 +167,7 @@ What went wrong stands in the agent's conversation in harness, in words. Most of
 | what it says | what to do |
 |---|---|
 | nothing, and the message waits | the computer is off or asleep: the line beside the agent names it. It answers once that is back, and never on another while the command stands approved there (`## See where an agent runs, and end it`) |
-| somebody approved no command yet | step 7. Where they did, that computer doesn't run acp: `place_for` again, and where that is refused halo's guide, `## When a computer is in trouble` |
+| somebody approved no command yet | step 7. Where they did, that computer doesn't run acp: `place` again, and where that is refused halo's guide, `## When a computer is in trouble` |
 | the file is not the one approved, or was not known yet | the agent updated itself, or nobody approved its file yet. Its person has a request for that file in approvals, and it answers by itself soon after they approve. Where they turned it down, step 7 asks them anew |
 | it was handed to somebody who has not said that they want it | they say so with identity's `set_manager`, naming themselves, and then step 7 is theirs |
 | it answers anyone | step 6 |

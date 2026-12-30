@@ -339,10 +339,8 @@ impl Software {
             ..Update::default()
         };
         let mine = self.hosted(&app).map(|hosted| hosted.mine.clone());
-        let mine = mine.unwrap_or_default();
-        let host = cx.host();
+        let yes = hosting_view::yes_where_it_runs(&app, &mine.unwrap_or_default());
         let prepares = async move {
-            let yes = hosting_view::yes_where_it_runs(&host, &app, &mine).await;
             Ok(match Prepared::of(&update, &says) {
                 Prepared::Asks(ask) => Prepared::Asks(Ask { yes, ..ask }),
                 ends => ends,

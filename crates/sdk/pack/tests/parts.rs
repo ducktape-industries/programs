@@ -13,7 +13,7 @@ use pack::{
     Built, DESCRIBE_SECTION, SOURCE_SECTION, Source, VIEW_SECTION, WARNING_SECTION, section,
 };
 use parts::{PARTS, SCHEMA};
-use program::requires::{Stated, StatedHalo, StatedOnAComputer};
+use program::requires::{Stated, StatedHalo};
 use program::schema::{self, Calls, Table};
 use program::since;
 use program::tools::Tools;
@@ -481,13 +481,6 @@ fn a_founding_lets_each_program_it_founds_ask_for_what_its_own_code_states() {
         optional: Vec::new(),
         for_owners: Vec::new(),
     };
-    let on_a_computer = |has_switch| {
-        Some(StatedOnAComputer {
-            title: "Bells".into(),
-            says: "Bells ring here.".into(),
-            has_switch,
-        })
-    };
     let bell = Stated {
         programs: vec!["bells/tower".into()],
         roles: vec!["scheduler".into()],
@@ -503,7 +496,6 @@ fn a_founding_lets_each_program_it_founds_ask_for_what_its_own_code_states() {
             ],
         }),
         fills: vec!["bells".into()],
-        on_a_computer: on_a_computer(false),
         ..Stated::default()
     };
     let chime = Stated {
@@ -512,7 +504,6 @@ fn a_founding_lets_each_program_it_founds_ask_for_what_its_own_code_states() {
             targets: Vec::new(),
             optional: Vec::new(),
         }),
-        on_a_computer: on_a_computer(true),
         ..Stated::default()
     };
     let stated = [
@@ -538,11 +529,6 @@ fn a_founding_lets_each_program_it_founds_ask_for_what_its_own_code_states() {
             ("bells/chime".to_owned(), bare)
         ],
         "a program the network is only offered may ask for nothing until a vote adds it"
-    );
-    assert_eq!(
-        granted.for_owners,
-        [("bells/chime".to_owned(), false)],
-        "what has a switch works for all of an owner's agents once they switch it on"
     );
     assert_eq!(
         granted.optional,

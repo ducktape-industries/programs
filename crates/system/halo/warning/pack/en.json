@@ -15,11 +15,22 @@
     "it_can_use_internet_at_ports": "It can use the internet (port {ports}) and send away what it reads. On a Mac, it can also reach that Mac and your home network at these ports, and other programs there can reach what it serves.",
     "it_can_write_only_in_folder": "It can write only in {folder}, and read that folder, its own files and the system's.",
     "it_cannot_use_internet": "It can't use the internet. On a Mac, other programs there can reach what it serves.",
+    "it_goes_for_every_program": "This goes for every program on it, and for each you put there later.",
+    "let_everyone_use_a_program": "Let everyone in this network use the program in slot {slot} of your computer?",
+    "let_everyone_use_computer": "Let everyone in this network use your computer?",
+    "let_everyone_use_program": "Let everyone in this network use {program} on your computer?",
+    "let_people_use_a_program": "Let {people} use the program in slot {slot} of your computer?",
+    "let_people_use_program": "Let {people} use {program} on your computer?",
+    "let_people_use_your_computers": "Let {people}, and their agents, use every program that works for you on your computers?",
     "let_program_do_this": "Let {program} do this on your computer?",
     "let_program_start_this": "Let {program} start this command on your computer?",
+    "let_the_network_put_programs": "Let whoever runs this network put programs on your computer, for everyone to use?",
+    "let_your_agents_use_program": "Let your agents, and whoever you lent your computers to, use {program} on your computer?",
     "nothing_starts_yet": "Nothing starts yet. The computer first tells which version it has, and you are asked once more for that one.",
     "only_this_version_starts": "Only the version it has now starts. After an update you are asked again.",
     "program_decides_for_you": "It can do all this without asking you: {program} starts it and answers its questions.",
-    "that_computer_is": "The computer is {computer}."
+    "put_program_there": "Put {program} on your computer?",
+    "that_computer_is": "The computer is {computer}.",
+    "who_may_run_commands_can": "Where one of them can run commands, everyone can have it run some."
   }
 }

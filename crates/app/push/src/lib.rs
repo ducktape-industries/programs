@@ -19,7 +19,7 @@ use crosspond_trait::Packet;
 pub use description::describe;
 use devices::{DEVICES, ORDER};
 pub use halo::PushHalo;
-use program::requires::{Halo, OnAComputer, Requires};
+use program::requires::{Halo, OnAComputer, Requires, WorksFor};
 use program::tools::Tools;
 use program::{
     AccountNumber, Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx,
@@ -69,7 +69,7 @@ impl Program for Push {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Phone notices",
         says: "Sends notices and calls to phones whose app is closed.",
-        has_switch: false,
+        works_for: WorksFor::Unasked,
     });
 
     const TABLES: &'static [program::schema::Table] = &[

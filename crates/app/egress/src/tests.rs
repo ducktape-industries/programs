@@ -297,74 +297,39 @@ fn owner_account(chain: &MockChain) -> AccountNumber {
 }
 
 fn register_node(chain: &MockChain, node: [u8; 32]) {
-    let register = halo::Op::Register {
-        owner: owner_account(chain),
-    };
-    chain
-        .submit(Origin::Signed(node.to_vec()), halo::PROGRAM, &register)
-        .unwrap();
-    let claim = halo::Op::Claim {
-        node: node.to_vec(),
-    };
-    chain
-        .submit(Origin::Signed(OWNER.to_vec()), halo::PROGRAM, &claim)
-        .unwrap();
-    let attach = halo::Op::Attach {
-        node: node.to_vec(),
-        attached: true,
-    };
-    chain
-        .submit(Origin::Signed(OWNER.to_vec()), halo::PROGRAM, &attach)
-        .unwrap();
+    halo::mock::joins(chain, &node, owner_account(chain), OWNER);
 }
 
-fn its_owner_lets(chain: &MockChain, node: [u8; 32], add: Vec<Capability>) {
-    let lets = halo::Op::AllowProgram {
-        node: node.to_vec(),
-        program: PROGRAM.into(),
-        add,
-        remove: Vec::new(),
-    };
-    let its_owner = Origin::Signed(OWNER.to_vec());
-    chain.submit(its_owner, halo::PROGRAM, &lets).unwrap();
+fn its_owner_lets(chain: &MockChain, node: [u8; 32], does: &[Capability]) {
+    let everyone = halo::Callers::Everyone;
+    halo::mock::places(chain, OWNER, &node, PROGRAM, does, everyone);
 }
 
 fn place(chain: &MockChain, node: [u8; 32], grants: Vec<Capability>) {
-    let by_the_vote = Origin::Program("valset".into());
+    has_a_row(chain);
+    halo::mock::serves(chain, OWNER, &node, PROGRAM, &grants);
+    halo::mock::needs(chain, PROGRAM, &grants);
+}
+
+fn has_a_row(chain: &MockChain) {
     let register = abi::kernel::identity::Ask::RegisterProgram {
         program: "valset".into(),
     };
     chain
         .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
-    let vote = |op: &halo::Op| chain.submit(by_the_vote.clone(), halo::PROGRAM, op);
     let named = halo::Op::ChangeGrants {
         program: PROGRAM.into(),
         add: halo::Grants::default(),
         remove: halo::Grants::default(),
     };
-    vote(&named).unwrap();
-    its_owner_lets(chain, node, grants.clone());
-    let granted = halo::Op::Grants {
-        program: PROGRAM.into(),
-        grants: Some(halo::Grants {
-            grants,
-            targets: Vec::new(),
-        }),
-    };
-    vote(&granted).unwrap();
-    let place = halo::Op::PlaceOn {
-        node: node.to_vec(),
-        program: PROGRAM.into(),
-        folder: None,
-    };
-    vote(&place).unwrap();
+    halo::mock::by_the_vote(chain, &named);
 }
 
 fn unplace(chain: &MockChain, id: u64) {
-    let by_the_vote = Origin::Program("valset".into());
+    let its_owner = Origin::Signed(OWNER.to_vec());
     chain
-        .submit(by_the_vote, halo::PROGRAM, &halo::Op::Unplace { id })
+        .submit(its_owner, halo::PROGRAM, &halo::Op::Unplace { id })
         .unwrap();
 }
 
@@ -725,7 +690,7 @@ fn an_open_service_is_answered_wherever_egress_runs_with_its_endpoints_grants() 
         place(&chain, STRANGER, lacking);
         assert!(serving(&chain, SERVICE).is_empty());
     }
-    its_owner_lets(&chain, ADA, needs.clone());
+    its_owner_lets(&chain, ADA, &needs);
     place(&chain, STRANGER, needs);
     assert_eq!(serving(&chain, SERVICE), [ADA.to_vec(), STRANGER.to_vec()]);
     let cleared = Op::Endpoint {

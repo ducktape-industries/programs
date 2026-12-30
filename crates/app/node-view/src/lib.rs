@@ -550,7 +550,6 @@ impl Nodes {
 
     pub(crate) fn close_page(&mut self) {
         self.led = None;
-        self.owned.rows_stand_anew();
         let Some(page) = self.open() else {
             self.opened = false;
             return;

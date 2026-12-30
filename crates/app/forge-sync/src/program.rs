@@ -1,6 +1,6 @@
 //! The program: each op and query handed to its rule, and the forge-sync protocol's entry, through
 //! which a linked network asks this forge's repositories, refs and packs and tells the packs it built.
-use ::program::requires::{Halo, OnAComputer, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires, WorksFor};
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::role::halo::Capability;
@@ -84,7 +84,7 @@ impl Program for ForgeSync {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Repository mirrors",
         says: "Packs repositories for linked networks that keep a copy.",
-        has_switch: false,
+        works_for: WorksFor::Unasked,
     });
 
     const TABLES: &'static [::program::schema::Table] = &[

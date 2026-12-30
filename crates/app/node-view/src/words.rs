@@ -2,7 +2,6 @@
 //! and panes' heads, the pulse, the epoch, the vote's labels, and why cells are empty.
 //! What a vote does in words is `voting.rs`'s, a validator's status word `row.rs`'s.
 use halo_contract::{Capability, Share};
-use hosting_view::May;
 use node_wire::traffic::{Peer, PeerPath};
 use valset_contract::{Candidates, GOES_ON_WITH_ONE_AWAY, Seating};
 use view::prelude::*;
@@ -354,40 +353,46 @@ pub(crate) fn what_runs(titles: Vec<String>, others: usize) -> String {
     each.join(", ")
 }
 
-pub(crate) fn let_run_apps(network: &str, name: &str) -> String {
-    say!(let_network_run_apps_on, network, name)
+pub(crate) fn anyone_can_use_it(network: &str) -> String {
+    say!(anyone_in_network_can_use, network)
 }
 
-pub(crate) fn network_places(allowed: bool) -> &'static str {
-    match allowed {
-        true => say!(validators_can_run_it_there),
-        false => say!(only_you_run_apps_there),
+/// Whom the programs on a computer answer, by the switch that opens it to everyone.
+pub(crate) fn whom_all_answer(is_open: bool) -> &'static str {
+    match is_open {
+        true => say!(every_program_that_is_on_here),
+        false => say!(while_it_is_off_each_program),
     }
 }
 
-/// What an app has its owner's yes to there: what it can do, and what it could once the network let it ask.
-pub(crate) fn can(may: &[Capability], waits: &[Capability], runs: bool) -> Option<String> {
-    let now = (!may.is_empty()).then(|| match runs {
-        true => say!(it_can, powers = design::powers(may)),
-        false => say!(once_it_runs_here_it, powers = design::powers(may)),
-    });
+pub(crate) fn unnamed_work_comes(network: &str) -> String {
+    say!(work_that_names_no_computer_comes, network)
+}
+
+pub(crate) fn unnamed_work_comes_for(network: &str, titles: &[String]) -> String {
+    let titles = design::listed(titles);
+    say!(work_that_names_no_computer_comes_for, titles, network)
+}
+
+/// What a program has its owner's yes to there: what it can do, and what it could once the network let it ask.
+pub(crate) fn can(may: &[Capability], waits: &[Capability]) -> Option<String> {
+    let now = (!may.is_empty()).then(|| say!(it_can, powers = design::powers(may)));
     let later = (!waits.is_empty())
         .then(|| say!(once_network_allows_it_too, powers = design::powers(waits)));
     let said: Vec<String> = now.into_iter().chain(later).collect();
     (!said.is_empty()).then(|| said.join(" "))
 }
 
-pub(crate) fn lets(app: &May) -> String {
-    let can = can(&app.may, &app.waits, app.runs);
-    can.unwrap_or_else(|| say!(it_asks_to, asks = design::powers(&app.asks.powers)))
+pub(crate) fn can_for_each(may: &[Capability]) -> String {
+    say!(for_each_of_them_it_can, powers = design::powers(may))
 }
 
-pub(crate) fn now_asks(asks: &[Capability]) -> String {
-    say!(it_now_asks_to, asks = design::powers(asks))
-}
-
-pub(crate) fn more_ask(count: usize) -> String {
-    say!(more_apps_ask, count)
+pub(crate) fn asks_for_more(asks: &[Capability], is_kept_back: bool) -> String {
+    let asks = design::powers(asks);
+    match is_kept_back {
+        true => say!(it_needs_to_and_does_not_run, asks),
+        false => say!(it_also_asks_to_and_runs, asks),
+    }
 }
 
 pub(crate) fn cannot_write(name: &str, network: &str, why: &str) -> String {
@@ -415,67 +420,35 @@ pub(crate) fn for_anyone(network: &str) -> String {
     say!(for_everyone_in_network, network)
 }
 
-pub(crate) fn no_longer_for_anyone(network: &str) -> String {
-    say!(it_answers_everyone_in_network, network)
+pub(crate) fn anyone_in(network: &str) -> String {
+    say!(anyone_in_network, network)
 }
 
-pub(crate) fn for_all_mine(others: &[String], has_agents: bool) -> String {
-    match (others.is_empty(), has_agents) {
-        (true, true) => say!(for_all_your_agents_new).to_owned(),
-        (false, true) => {
-            let others = design::listed(others);
-            say!(for_all_your_agents_new_ones, others)
+pub(crate) fn answers_everyone(network: &str) -> String {
+    say!(answers_everyone_in_network, network)
+}
+
+/// Whom a program on the reader's own computer answers.
+pub(crate) fn answers(the_reader: bool, others: Vec<String>) -> String {
+    match (the_reader, others.is_empty()) {
+        (true, true) => say!(answers_only_you_so_far).to_owned(),
+        (false, true) => say!(answers_nobody_yet).to_owned(),
+        (_, false) => {
+            let you = the_reader.then(|| say!(you).to_owned());
+            let names: Vec<String> = you.into_iter().chain(others).collect();
+            say!(answers_names, names = design::listed(&names))
         }
-        (false, false) => say!(for_others_and_for_all, others = design::listed(others)),
-        (true, false) => say!(for_all_your_agents_you).to_owned(),
-    }
-}
-
-pub(crate) fn for_named(names: &[String], has_agents: bool, network: &str) -> String {
-    match (names.is_empty(), has_agents) {
-        (false, _) => say!(for_names, names = design::listed(names)),
-        (true, true) => say!(for_no_agent_yet).to_owned(),
-        (true, false) => say!(for_no_agent_yet_once, network),
-    }
-}
-
-/// Whom a program that is off answers once it is switched on, and what of what it asks for it has only
-/// where it answers its owner's accounts alone.
-pub(crate) fn once_on_for_anyone(network: &str, its_owners_alone: &[Capability]) -> String {
-    let powers = design::powers(its_owners_alone);
-    match powers.is_empty() {
-        true => say!(once_on_for_everyone, network),
-        false => say!(once_on_for_everyone_without, network, powers),
-    }
-}
-
-pub(crate) fn once_on_for_all_mine(others: &[String]) -> String {
-    match others.is_empty() {
-        true => say!(once_on_for_all_yours).to_owned(),
-        false => say!(once_on_for_all_yours_and, others = design::listed(others)),
-    }
-}
-
-pub(crate) fn once_on_for_named(names: &[String]) -> String {
-    match names.is_empty() {
-        true => say!(once_on_for_you_alone).to_owned(),
-        false => say!(once_on_for_names, names = design::listed(names)),
     }
 }
 
 /// Whom a program answers on a computer that is somebody else's.
-pub(crate) fn for_whom(names: &[String], for_its_owner: bool) -> String {
-    let named = design::listed(names);
-    match (named.is_empty(), for_its_owner) {
-        (true, true) => say!(for_its_owner_and_agents).to_owned(),
-        (true, false) => say!(for_nobody_yet).to_owned(),
-        (false, true) => say!(for_its_owner_and_names, named),
-        (false, false) => say!(for_names, names = named),
+pub(crate) fn for_whom(others: Vec<String>, for_its_owner: bool) -> String {
+    let owner = for_its_owner.then(|| say!(its_owner).to_owned());
+    let names: Vec<String> = owner.into_iter().chain(others).collect();
+    match names.is_empty() {
+        true => say!(for_nobody_yet).to_owned(),
+        false => say!(for_names, names = design::listed(&names)),
     }
-}
-
-pub(crate) fn only_on(name: &str) -> String {
-    say!(only_on_name, name)
 }
 
 pub(crate) fn cannot(name: &str, whys: &[String], is_here: bool) -> String {
@@ -507,11 +480,7 @@ pub(crate) fn on_computers(count: usize) -> String {
 }
 
 pub(crate) fn who_may(title: &str, name: &str) -> String {
-    say!(who_may_use_title_on, title, name)
-}
-
-pub(crate) fn left_out(name: &str) -> String {
-    say!(agent_you_leave_out_cannot, name)
+    say!(who_may_use_title_on_name, title, name)
 }
 
 pub(crate) fn remove_from(network: &str) -> String {

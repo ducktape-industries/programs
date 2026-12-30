@@ -16,7 +16,6 @@ use abi::BlobId;
 use abi::bulk::Step;
 use conversations_contract::message::Status;
 use conversations_contract::{Address, Notice, Resource};
-use halo_contract as halo;
 use harness_contract::Thinking;
 use harness_contract::config::{Config, Pin, ServerTool};
 use hierarchy_contract::{Op, PageRequest, Parent, Placed, Spot, ask};
@@ -413,7 +412,6 @@ impl Plan {
         for (member, account) in ONBOARDING.members.iter().zip(&accounts) {
             wears(&mut steps, &member.face, *account, &mut pictures)?;
         }
-        steps.add::<halo::Contract>(&[chief], lent_to_a_team_that_manages_itself)?;
         for account in accounts.iter().rev() {
             steps.add::<identity::Contract>(&[*account, chief], |of| identity::Op::SetManager {
                 account: of[0],
@@ -463,13 +461,6 @@ fn wakes(steps: &mut Steps, watched: &Watched, account: u32) -> Result<(), Strin
         })?;
     }
     Ok(())
-}
-
-fn lent_to_a_team_that_manages_itself(chief: &[u64]) -> halo::Op {
-    halo::Op::LendTo {
-        add: chief.to_vec(),
-        remove: Vec::new(),
-    }
 }
 
 pub fn made(outputs: &[Vec<u8>]) -> Result<Vec<(&'static str, u64)>, String> {

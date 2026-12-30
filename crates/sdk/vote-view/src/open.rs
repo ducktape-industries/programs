@@ -224,18 +224,28 @@ async fn request(host: &Host, asked: &Asked) -> Result<Request, Error> {
     })
 }
 
-/// The validators whose key is on no account: none where identity keeps from the reader whose a key is.
-async fn on_no_account(host: &Host) -> Result<Vec<Vec<u8>>, Error> {
+/// Whether valset's `Ask` finds anybody to ask here: a program keeps people's answers, and some validator's key
+/// is on an account.
+pub async fn asks_somebody(host: &Host) -> Result<bool, Error> {
+    if host.seated(approvals_trait::NAME).await?.is_none() {
+        return Ok(false);
+    }
     let validators = host.query(valset_contract::ask::Validators).await?;
+    let on_none = on_no_account(host, &validators).await?;
+    Ok(on_none.len() < validators.len())
+}
+
+/// Those of `validators` whose key is on no account: none where identity keeps from the reader whose a key is.
+async fn on_no_account(host: &Host, validators: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, Error> {
     let references = validators.iter().cloned().map(Reference::Key).collect();
     let held = identity_contract::ask::Resolve { references };
     let held = match host.query_where_known(held).await {
         Err(refused) if refused.code == abi::reason::UNAUTHORIZED => None,
         answer => answer?,
     };
-    let each = validators.into_iter().zip(held.into_iter().flatten());
+    let each = validators.iter().zip(held.into_iter().flatten());
     let on_none = each.filter(|(_, account)| account.is_none());
-    Ok(on_none.map(|(key, _)| key).collect())
+    Ok(on_none.map(|(key, _)| key.clone()).collect())
 }
 
 async fn answered_at(host: &Host, vote: &Vote, reader: Option<u64>) -> Option<String> {
@@ -282,7 +292,8 @@ pub async fn read(host: &Host, reader: Option<u64>) -> Result<Open, Error> {
         votes.into_values().partition(Vote::is_open);
     votes.sort_by_key(|vote| (std::cmp::Reverse(vote.voters.len()), vote.id.clone()));
     if !votes.is_empty() {
-        let unasked = on_no_account(host).await?;
+        let validators = host.query(valset_contract::ask::Validators).await?;
+        let unasked = on_no_account(host, &validators).await?;
         for vote in &mut votes {
             let left = unasked.iter().filter(|key| !vote.voters.contains(key));
             vote.unasked = left.cloned().collect();

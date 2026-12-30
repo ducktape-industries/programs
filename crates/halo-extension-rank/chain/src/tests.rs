@@ -100,52 +100,21 @@ fn founded(trust: bool) -> MockChain {
     let endpoints = vec![JEV.to_owned()];
     listed(&chain, abi::encode(&Config { labels, endpoints }));
     for node in [NODE, UNPLACED] {
-        let register = halo::Op::Register { owner };
-        chain
-            .submit(Origin::Signed(node.to_vec()), halo::PROGRAM, &register)
-            .unwrap();
-        let claim = halo::Op::Claim {
-            node: node.to_vec(),
-        };
-        chain
-            .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &claim)
-            .unwrap();
-        let attach = halo::Op::Attach {
-            node: node.to_vec(),
-            attached: true,
-        };
-        chain
-            .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &attach)
-            .unwrap();
+        halo::mock::joins(&chain, &node, owner, OWNER_KEY);
     }
-    placed_by_the_vote(&chain, &NODE);
+    serves(&chain, OWNER_KEY, &NODE);
     chain
 }
 
-fn placed_by_the_vote(chain: &MockChain, node: &[u8]) {
-    let by_the_vote = Origin::Program("valset".into());
+fn serves(chain: &MockChain, key: &[u8], node: &[u8]) {
     let register = abi::kernel::identity::Ask::RegisterProgram {
         program: "valset".into(),
     };
     chain
         .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
-    let granted = halo::Op::Grants {
-        program: PROGRAM.into(),
-        grants: Some(halo::Grants {
-            grants: Vec::new(),
-            targets: Vec::new(),
-        }),
-    };
-    chain
-        .submit(by_the_vote.clone(), halo::PROGRAM, &granted)
-        .unwrap();
-    let place = halo::Op::PlaceOn {
-        node: node.to_vec(),
-        program: PROGRAM.into(),
-        folder: None,
-    };
-    chain.submit(by_the_vote, halo::PROGRAM, &place).unwrap();
+    halo::mock::needs(chain, PROGRAM, &[]);
+    halo::mock::serves(chain, key, node, PROGRAM, &[]);
 }
 
 fn service() -> Service {
@@ -429,7 +398,7 @@ fn anyone_adds_a_ranker_to_a_node_rank_runs_on_and_its_adder_alone_moves_or_remo
     assert!(said(&chain, NODE, "jev", State::Waiting).is_err());
     said(&chain, NODE, "jev", State::Ready).unwrap();
     assert_eq!(on(&chain, NODE), ["jev"]);
-    placed_by_the_vote(&chain, &UNPLACED);
+    serves(&chain, OWNER_KEY, &UNPLACED);
     add(&chain, OTHER_KEY, UNPLACED, "jev").unwrap();
     assert!(on(&chain, NODE).is_empty(), "added again, it moved");
     assert_eq!(on(&chain, UNPLACED), ["jev"]);
@@ -446,24 +415,8 @@ const RIVAL: [u8; 32] = [1; 32];
 const SPARE: [u8; 32] = [8; 32];
 
 fn placed(chain: &MockChain, node: [u8; 32], owner: AccountNumber, key: &[u8]) {
-    let register = halo::Op::Register { owner };
-    chain
-        .submit(Origin::Signed(node.to_vec()), halo::PROGRAM, &register)
-        .unwrap();
-    let claim = halo::Op::Claim {
-        node: node.to_vec(),
-    };
-    chain
-        .submit(Origin::Signed(key.to_vec()), halo::PROGRAM, &claim)
-        .unwrap();
-    let attach = halo::Op::Attach {
-        node: node.to_vec(),
-        attached: true,
-    };
-    chain
-        .submit(Origin::Signed(key.to_vec()), halo::PROGRAM, &attach)
-        .unwrap();
-    placed_by_the_vote(chain, &node);
+    halo::mock::joins(chain, &node, owner, key);
+    serves(chain, key, &node);
 }
 
 fn module() -> Vec<u8> {
@@ -482,30 +435,13 @@ fn ruled(chain: &MockChain, node: &[u8], labels: &[&str]) {
 }
 
 fn ruled_for(chain: &MockChain, node: &[u8], labels: &[&str], callers: Option<Vec<AccountNumber>>) {
-    let asked = halo::Query::Placements {
-        node: node.to_vec(),
-        after: None,
-        limit: None,
-    };
-    let halo::Reply::Placements { placements, .. } = chain.query(halo::PROGRAM, &asked).unwrap()
-    else {
-        panic!("Placements answers a page")
-    };
-    let slot = placements
-        .iter()
-        .find(|placement| placement.program == PROGRAM)
-        .expect("rank is placed on the node");
+    let id = halo::mock::slot_on(chain, node, PROGRAM).expect("rank is placed on the node");
     let terms = halo::Terms {
         labels: labels.iter().map(|label| label.to_string()).collect(),
         reserved: false,
         callers,
     };
-    let rule = halo::Op::Terms {
-        id: slot.id,
-        terms: Some(terms),
-    };
-    let by_the_vote = Origin::Program("valset".into());
-    chain.submit(by_the_vote, halo::PROGRAM, &rule).unwrap();
+    halo::mock::ruled(chain, OWNER_KEY, id, terms);
 }
 
 fn listed(chain: &MockChain, params: Vec<u8>) {
@@ -682,18 +618,13 @@ fn an_ask_its_node_left_goes_to_the_next_ready_ranker_and_ends_lost_with_none() 
         let signed = Origin::Signed(UNPLACED.to_vec());
         abi::decode::<bool>(&chain.submit(signed, PROGRAM, &lost).unwrap()).unwrap()
     };
-    let unplace = |id: u64| {
-        let by_the_vote = Origin::Program("valset".into());
-        chain
-            .submit(by_the_vote, halo::PROGRAM, &halo::Op::Unplace { id })
-            .unwrap();
-    };
+    let unplace = |node: [u8; 32]| halo::mock::taken_off(&chain, &node, &node, PROGRAM);
     assert!(!lost(NODE));
     assert_eq!(pending_on(&chain, NODE), [1], "a placed node loses nothing");
-    unplace(0);
+    unplace(NODE);
     assert!(!lost(NODE));
     assert_eq!(pending_on(&chain, SPARE), [1]);
-    unplace(2);
+    unplace(SPARE);
     assert!(!lost(SPARE));
     let answers: Answers = chain.query(ASKER, &()).unwrap();
     let [ended] = answers.try_into().unwrap();
@@ -708,17 +639,14 @@ fn halo_tells_rank_of_each_node_that_stopped_running_it() {
     ready(&chain, OTHER_KEY, NODE, "b-node");
     ready(&chain, OWNER_KEY, SPARE, "c-spare");
     waited(&chain, None);
-    let leaves = |id: u64| {
-        let by_the_vote = Origin::Program("valset".into());
-        chain
-            .submit(by_the_vote, halo::PROGRAM, &halo::Op::Unplace { id })
-            .unwrap();
+    let leaves = |node: [u8; 32]| {
+        halo::mock::taken_off(&chain, &node, &node, PROGRAM);
         let env = chain.env(PROGRAM);
         chain.at(env.height + 2, env.time);
     };
-    leaves(0);
+    leaves(NODE);
     assert_eq!(pending_on(&chain, SPARE), [1]);
-    leaves(2);
+    leaves(SPARE);
     let answers: Answers = chain.query(ASKER, &()).unwrap();
     let [ended] = answers.try_into().unwrap();
     assert_eq!(ended.unwrap_err().code.as_str(), halo_queue::NODE_LOST);
@@ -864,7 +792,7 @@ fn a_node_settles_only_the_seal_it_opened() {
 #[test]
 fn a_key_jev_refuses_fails_its_ranker_and_its_ask_goes_to_the_next_ready_one() {
     let chain = world();
-    placed_by_the_vote(&chain, &UNPLACED);
+    serves(&chain, OWNER_KEY, &UNPLACED);
     ready(&chain, OTHER_KEY, UNPLACED, "a-first");
     ready(&chain, OWNER_KEY, NODE, "b-second");
     assert!(asked(&chain, ask(None, vec![item(1)])).is_none());
@@ -1018,36 +946,18 @@ fn an_ask_that_named_its_ranker_ends_when_that_rankers_key_is_refused() {
     assert_eq!(ASKED_BY.get(&ctx, &id).unwrap(), None);
 }
 
-fn unplaced_by_its_owner(chain: &MockChain, node: [u8; 32]) {
-    let asked = halo::Query::Placements {
-        node: node.to_vec(),
-        after: None,
-        limit: None,
-    };
-    let halo::Reply::Placements { placements, .. } = chain.query(halo::PROGRAM, &asked).unwrap()
-    else {
-        panic!("Placements answers a page");
-    };
-    let unplace = halo::Op::Unplace {
-        id: placements[0].id,
-    };
-    chain
-        .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &unplace)
-        .unwrap();
-}
-
 #[test]
 fn the_pool_says_a_ranker_failed_while_its_node_does_not_run_rank_and_ready_once_it_does_again() {
     let chain = world();
     ready(&chain, OTHER_KEY, NODE, "one");
     assert_eq!(pool(&chain)[0].state, State::Ready);
 
-    unplaced_by_its_owner(&chain, NODE);
+    halo::mock::taken_off(&chain, OWNER_KEY, &NODE, PROGRAM);
     let left = State::Failed(NODE_LEFT.to_owned());
     assert_eq!(pool(&chain)[0].state, left);
     assert!(refusal(&chain, ask(None, vec![item(1)])).contains("no ranker is ready"));
 
-    placed_by_the_vote(&chain, &NODE);
+    serves(&chain, OWNER_KEY, &NODE);
     assert_eq!(pool(&chain)[0].state, State::Ready);
 }
 

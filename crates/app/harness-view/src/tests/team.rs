@@ -66,11 +66,8 @@ fn made(cx: &TestAppContext, language: &str) {
     let members: Vec<&str> = members.map(|member| member.name).collect();
     assert_eq!(created, members);
     assert_eq!(cx.host().requests::<OpBulk>().len(), 1, "one confirm");
-    let lent = halo_contract::Op::LendTo {
-        add: vec![CHIEF],
-        remove: Vec::new(),
-    };
-    assert_eq!(cx.host().requests::<Submit<Halo>>(), [lent]);
+    let on_computers = cx.host().requests::<Submit<Halo>>();
+    assert!(on_computers.is_empty(), "each member asks for itself");
     assert!(put(cx).contains("claude-listed"));
     assert_eq!(
         cx.host().requests::<Submit<starting_team::Greeted>>(),
@@ -85,9 +82,9 @@ fn an_empty_network_sets_up_the_team_as_one_bulk_and_tells_chief() {
     takes(&cx);
     cx.simulate_click("agents-empty-team");
     cx.run_until_parked();
-    let lends = "They work for anyone who writes to them, and may use your computers for whatever all your agents may, the ones you add later too. Nodes shows what that is. They can also restart the node on any computer of yours. If that computer alone runs the network, the network stops for those few seconds.";
+    let asks_first = "They work for anyone who writes to them. Before one of them runs commands on a computer of yours, it asks you, once for each computer.";
     assert!(
-        cx.has_text(lends),
+        cx.has_text(asks_first),
         "said before the press: {:?}",
         cx.texts()
     );

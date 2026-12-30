@@ -39,10 +39,6 @@
     "Agents",
     "에이전트"
   ],
-  "agents_cannot_work_on_this_node_yet": [
-    "Your agents can't work on this node yet",
-    "에이전트가 아직 이 노드에서 일할 수 없습니다"
-  ],
   "agents_have_no_folders_yet": [
     "Your agents have no folders on this node yet",
     "에이전트의 폴더가 아직 없습니다"
@@ -219,6 +215,10 @@
     "Giving your account the validator vote",
     "내 계정에 투표권을 주는 중"
   ],
+  "have_it_work_for_the_network": [
+    "let {program} work for the whole network on this node",
+    "이 노드의 {program}에 네트워크 전체의 일 맡기기"
+  ],
   "invite_someone": [
     "Invite someone",
     "사람 초대하기"
@@ -238,10 +238,6 @@
   "let_updates_install_themselves": [
     "install updates by themselves",
     "업데이트가 저절로 설치되게 하기"
-  ],
-  "letting_agents_work_on_this_node": [
-    "Letting your agents work on this node",
-    "에이전트가 이 노드에서 일하게 하는 중"
   ],
   "limited_no_reset_given": [
     "All {provider} accounts are limited. The provider gave no reset time.",
@@ -523,10 +519,6 @@
     "On the phone, choose Add this phone from another device. Create an account would make you a second one. The phone shows a code.",
     "휴대폰에서 ‘다른 기기에서 이 휴대폰 추가’를 고르세요. ‘계정 만들기’를 고르면 계정이 하나 더 생깁니다. 휴대폰에 코드가 나옵니다."
   ],
-  "place_on_this_node": [
-    "place {program} on this node",
-    "이 노드에 {program} 두기"
-  ],
   "post_in_founders": [
     "Post this in #founders?",
     "#founders 채널에 올릴까요?"
@@ -767,13 +759,9 @@
     "The message is in #founders now. If your team is set up, tech answers it there.",
     "#founders 채널에 글이 올라갔습니다. 팀을 만들어 두었다면 tech가 거기서 답합니다."
   ],
-  "they_can_restart_your_nodes": [
-    "They can also restart the node on any computer of yours.",
-    "내 컴퓨터에서 도는 노드를 다시 시작할 수도 있습니다."
-  ],
   "they_run_commands_here": [
-    "They can run commands on the computer your network runs on, for anyone who can write to them. The commands can use its internet connection but can't open your files. You can turn this off in Nodes.",
-    "네트워크가 도는 컴퓨터에서 명령을 실행할 수 있고, 말을 걸 수 있는 사람이면 누가 부탁해도 실행합니다. 명령은 그 컴퓨터의 인터넷을 쓸 수 있지만 내 파일은 열지 못합니다. ‘노드’에서 끌 수 있습니다."
+    "They can run commands on the computer your network runs on, for anyone who can write to them, and restart the network there. The commands can use its internet connection but can't open your files. You can turn this off in Nodes.",
+    "네트워크가 도는 컴퓨터에서 명령을 실행하고 네트워크를 다시 시작할 수 있으며, 말을 걸 수 있는 사람이면 누가 부탁해도 합니다. 명령은 그 컴퓨터의 인터넷을 쓸 수 있지만 내 파일은 열지 못합니다. ‘노드’에서 끌 수 있습니다."
   ],
   "they_run_no_commands_here": [
     "They run no commands on the computer your network runs on. On a computer you add later they can, once you allow it in Nodes.",

@@ -435,7 +435,7 @@ A core is judged beside no app: no version it brings needs an app's update (core
 An app whose code runs partly on nodes states what it asks for there (`Program::REQUIRES`, packed as
 `ducktape.requires`). The picked app shows that in plain words, whether or not the connected node offers the
 app, with where it runs, and one button for each
-node of the reader's that can run it, with what pressing it also allows there; for one whose computer does
+node of the reader's that can run it, with what running it there lets it do, all in that one press; for one whose computer does
 not accept what the app asks for, what to change there (crates/sdk/hosting-view). It is left out for a running
 app the network allows nothing yet: the vote above it lists all the app asks for, and no node may run it before. A running app halo has a
 grants row for and that runs on no node reads "Needs a node" in the list. Placing an app on a node is no
@@ -458,11 +458,6 @@ the code an update brings and the code that runs:
   says so over the button. Where the computer is somebody else's, halo's refusal names whom to ask;
 - what the code states as optional it does its work without, so an app that lacks nothing else stands among
   those that run, and its pane offers the same vote quietly, under "On people's computers" (`Row::offers`).
-
-An app may also work for whoever owns a computer (halo `ForOwners`). Its owner switches it on there either way,
-until the vote says so for the accounts they name and from then on for all their agents. An app does its work without that word (`Row::undecided`), so it is never held
-as not allowed for want of it: the vote that adds or updates the app carries it, said among what that vote
-allows, and a running app's pane offers a vote for it alone, under "On people's computers".
 
 Nobody can agree to what is not said to them, so where the code asks for a grant this page is too old to
 name, the page asks for none of that app's, and says so where the button would stand (`Row::votes`,

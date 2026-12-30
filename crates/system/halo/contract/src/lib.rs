@@ -1,5 +1,7 @@
 //! The halo program's interface: its lanes, the nodes that list themselves, what each one's owner
 //! lets it take and run, and the slots placed on them, as its callers speak to it.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod mock;
 mod placements;
 mod powers;
 pub mod tables;
@@ -14,7 +16,10 @@ use abi::role::halo::{QUERY, QueryAsk, SUBMIT};
 use abi::{AccountNumber, BlobId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use placements::{open_slots_key, rows_of_running, slots_key};
-pub use powers::{allows, lacking, letting, unheld, unsaid_of_owners, waits_for_owners};
+pub use powers::{
+    all_it_does, allows, does_there, lacking, letting_in, offering, placed_with, placing, unheld,
+    waits_for_owners,
+};
 use program::{Ctx, Error, ExecCtx, QueryCtx, Reply as Wanted, decoded, unexpected_reply};
 pub use tables::{HEARS, NODES, PLACED_FOR, TERMS};
 
@@ -28,9 +33,9 @@ pub const WAITING_PLACES: u64 = 32_768;
 /// any account answers for it.
 pub const LONGEST_COMPUTER_NAME: usize = 255;
 
-/// Whether `grant` is a power over the computer the code runs on, which that computer's owner says yes to
-/// program by program (`Op::AllowProgram`). The two that aren't speak to the network alone: they run and
-/// read nothing there.
+/// Whether `grant` is a power over the computer the code runs on, which a program has there only where
+/// that computer's owner placed it with that power (`Op::Place`). The two that aren't speak to the
+/// network alone: they run and read nothing there.
 pub fn over_a_computer(grant: Capability) -> bool {
     !matches!(grant, Capability::Submit | Capability::Lane)
 }
@@ -133,14 +138,14 @@ pub async fn placed_opens(
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Node {
     pub key: Vec<u8>,
-    /// The account that claimed the node: it says what the node runs, takes and lets the chain place.
+    /// The account that claimed the node: it alone says what the node runs and whom that answers.
     pub owner: Option<AccountNumber>,
     /// The account the node's own Register asks to claim it.
     pub asks: Option<AccountNumber>,
     pub since: u64,
 }
 
-/// Lanes from the vote or their namespace's program; nodes by own key; slots by owner or chain.
+/// Lanes from the vote or their namespace's program; nodes by own key; slots by the node's owner.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -162,14 +167,18 @@ pub enum Op {
     Register { owner: AccountNumber } = 3,
     /// Unlists the signing key with its slots, a page at a time; then the key's account stops acting.
     Leave = 4,
-    /// Removes a slot: the node's owner, the node itself, the slot's own program, or on a chain-placed
-    /// node its placers or the vote.
+    /// Takes a program off a node, with all its owner let it do there: the node's owner, the node itself or
+    /// the program itself.
     Unplace { id: PlacementId } = 6,
     /// The account a node's Register asks binds itself as owner; it or the owner gives the key its account.
     /// Where another account owned it, what ran there ends: the new owner said yes to none of it.
     /// The key alone tells one computer from another, and its own terminal shows it too: a name is
     /// whatever the computer calls itself.
     Claim { node: Vec<u8> } = 8,
+    /// As `Place` for the owner alone, whose yes `AllowProgram` said before; from the vote or the program's
+    /// placers, for everyone and the network's work, where the owner said so with `Attach` too. Read for the
+    /// views, requests and foundings of the release before `Place`, as are `Allow`, `Attach`,
+    /// `ChangeAllowed`, `PlaceFor`, `ForOwners`, `LendTo` and `AllowProgram`: nothing new sends one of them.
     PlaceOn {
         node: Vec<u8>,
         program: String,
@@ -187,15 +196,16 @@ pub enum Op {
         program: String,
         grants: Option<Grants>,
     } = 14,
-    /// The node's owner names the grants the node takes, within what its computer can do.
+    /// Refused, naming `Place` and `Unplace`: what a node takes is what its owner placed there.
     Allow {
         node: Vec<u8>,
         grants: Vec<Capability>,
     } = 15,
-    /// The node's owner turns on or off whether the chain places on the node. Off, each slot there
-    /// answers the owner alone; on again, whom it answered before.
+    /// Whether a node's owner lets the vote place on it (`PlaceOn`). Without `attached`, what everyone used
+    /// there answers the owner alone.
     Attach { node: Vec<u8>, attached: bool } = 16,
-    /// The vote or the program itself names the policy whose accounts place it, or none.
+    /// The vote or the program itself names the policy whose accounts say, as the vote does, which of its
+    /// slots get the work that names no computer (`Terms::labels` and `Terms::reserved`), or none.
     PlacersOf {
         program: String,
         policy: Option<u64>,
@@ -218,13 +228,14 @@ pub enum Op {
     CarryOn = 22,
     /// Moves the next page of a renamed program's slots to the id it runs under; halo books it.
     Follow { program: String } = 23,
-    /// The node's owner adds grants to those the node takes and takes some back, the rest as they are.
+    /// Refused as `Allow` is.
     ChangeAllowed {
         node: Vec<u8>,
         add: Vec<Capability>,
         remove: Vec<Capability>,
     } = 24,
-    /// Changes one slot's terms label by label and caller by caller, the rest as they are.
+    /// Changes one slot's terms label by label and caller by caller, the rest as they are. Its callers are
+    /// the node's owner's to say, its labels and whether it is reserved the vote's or the program's placers'.
     ChangeTerms {
         id: PlacementId,
         add_labels: Vec<String>,
@@ -250,9 +261,8 @@ pub enum Op {
         add: Vec<Coordinator>,
         remove: Vec<Vec<u8>>,
     } = 28,
-    /// The node's owner, or whoever that owner lends their computers to (`LendTo`), has the node's
-    /// computer start its halo again, and the node that runs it. Each counts with every agent it
-    /// manages.
+    /// The node's owner, or an account the owner let in by name to a program that has a shell there, has the
+    /// node's computer start its halo again, and the node that runs it.
     StartAgain { node: Vec<u8> } = 29,
     /// A computer leaves the network whole, by any key of its: its seat in valset, its place on the
     /// list, its slots and what each program keeps of it. Sent by its own key, its owner or the vote.
@@ -269,33 +279,28 @@ pub enum Op {
         invite: Vec<u8>,
         proof: Vec<u8>,
     } = 35,
-    /// Runs a program on a node for the accounts named alone, or, with none named, for the node's
-    /// owner, every agent of theirs and whoever they lend their computers to; one that runs there
-    /// already answers them from now on.
+    /// As `Place` for exactly `callers`, or, with none named, for the owner, the agents they have at each call
+    /// and whoever `LendTo` names; `AllowProgram` said that owner's yes before.
     PlaceFor {
         node: Vec<u8>,
         program: String,
         callers: Option<Vec<AccountNumber>>,
     } = 36,
-    /// The vote says that a program works for a computer's owner and their agents, once that owner
-    /// switches it on; none takes that back. `starts` is read and answered as it was said and starts
-    /// nothing: a halo from before it kept its owners' yes started the program on computers added later.
+    /// Changes nothing: every program works for whom the computer's owner names.
     ForOwners {
         program: String,
         starts: Option<bool>,
     } = 37,
-    /// The sender lends each computer it owns, now and later, to more accounts, or to some no
-    /// longer: for what works there for its owner, and to have it start again (`StartAgain`). Each
-    /// counts with every agent it manages.
+    /// The slots `PlaceFor` made for the sender with no callers named answer `add` and their agents too.
+    /// `remove` is refused, naming `ChangeTerms`.
     LendTo {
         add: Vec<AccountNumber>,
         remove: Vec<AccountNumber>,
     } = 38,
-    /// The node's owner lets one program do more on that computer and takes some back, the rest as it
-    /// is. A program has a power over a computer (`over_a_computer`) by this alone: no vote, no new
-    /// version of its code and no yes to another program gives it one. Taking back is never refused. The
-    /// slot ends, and `Removed` names it, where what is taken back is something the program needs, or
-    /// something it may have besides that another program's yes keeps on that computer's list.
+    /// The part of `Place` that says what a program may do there, without placing it, and what takes some of
+    /// it back. The slot ends, and `Removed` names it, where what is taken back is something the program
+    /// needs, or something it may have besides that another program's placement keeps on that computer's
+    /// list.
     AllowProgram {
         node: Vec<u8>,
         program: String,
@@ -307,8 +312,8 @@ pub enum Op {
     /// long as it is chosen, and one taken off the list is chosen no more.
     OpenByLink { through: Vec<Vec<u8>> } = 40,
     /// A person lets one program start one command on one computer, by `name`, and talk with it while it
-    /// runs. The person is whoever owns the computer, or manages the agent that owns it. It is the yes to
-    /// `Capability::Command` as well, and takes the place of what stood under that name.
+    /// runs. The person is whoever owns the computer, or manages the agent that owns it. It lets the program
+    /// have `Capability::Command` there as well, and takes the place of what stood under that name.
     ApproveCommand {
         node: Vec<u8>,
         program: String,
@@ -327,6 +332,38 @@ pub enum Op {
     /// The signing node says the most its halo can hold what it starts to, none of a kind it can hold to
     /// no limit.
     Lends { most: Open<Share> } = 44,
+    /// The node's owner puts a program on it, says what it may do there (`does`, of which what is no power
+    /// over a computer is left out) and whom it answers beside the owner. A program has a power over a
+    /// computer by this alone: no vote, no new version of its code and no placement of another program gives
+    /// it one. One that stands there keeps its slot and gets both besides what it has. `Placed` answers it.
+    Place {
+        node: Vec<u8>,
+        program: String,
+        does: Vec<Capability>,
+        callers: Callers,
+    } = 45,
+    /// The node's owner has every program on it, now and later, answer everyone in the network, or each
+    /// answer its own list again.
+    OpenMachine { node: Vec<u8>, open: bool } = 46,
+    /// The network sends `program`'s work that names no computer to `node` as well, or no longer: its slot
+    /// there is reserved or not, as `ChangeTerms` says it by the slot's id. The vote, or the program's
+    /// placers.
+    SendWork {
+        node: Vec<u8>,
+        program: String,
+        sends: bool,
+    } = 47,
+}
+
+/// Whom a program placed on a computer answers.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Callers {
+    /// Every account of the network, and what asks with none, such as a repository's checks.
+    Everyone = 0,
+    /// Beside the computer's owner, which may be nobody.
+    Named(Vec<AccountNumber>) = 1,
 }
 
 /// A command as a person approves it. What the computer starts is this and nothing else.
@@ -401,8 +438,8 @@ pub fn node_label(node: &[u8]) -> String {
     format!("node={}", abi::hex(node))
 }
 
-/// What a node's owner rules for it: whether the chain places there, the grants it allows, and
-/// the grants the node takes, those allowed within what its computer can do.
+/// What a node takes: `allowed`, what its owner placed its programs with, and `takes`, those of it that its
+/// computer can do. `chain_places` is what `Op::Attach` said last.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Hosting {
     pub node: Node,
@@ -425,7 +462,16 @@ pub struct Removed {
     pub more: bool,
 }
 
-/// The policy whose admitted accounts place one program on chain-placed nodes.
+/// What `Op::Place` answers: where the program stands, and what of it is not in force yet.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Placed {
+    pub slot: PlacementId,
+    /// What its owner lets it do there and the network lets it do on no computer. It has each of these there
+    /// as soon as the validators' vote lets it (`Op::ChangeOptional`, `Op::ChangeGrants`).
+    pub waits_for_vote: Vec<Capability>,
+}
+
+/// The policy whose admitted accounts say which slots of one program get the work that names no computer.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct ProgramPlacers {
     pub program: String,
@@ -565,27 +611,25 @@ pub enum Query {
         after: Option<String>,
         limit: Option<u32>,
     },
-    /// Whether the slot `id` takes a call of `caller`'s that wants `labels`: by its terms, or as one
-    /// it takes for its computer's owner. No for a slot that is gone.
+    /// Whether the slot `id` takes a call of `caller`'s that wants `labels`. No for a slot that is gone.
     #[ask(Reply::Takes(bool))]
     Takes {
         id: PlacementId,
         labels: Vec<String>,
         caller: Option<AccountNumber>,
     },
-    /// What the vote said as `starts` as it had `program` work for owners; none where it does not.
+    /// False for every program (`Op::ForOwners`).
     #[ask(Reply::ForOwners(Option<bool>))]
     ForOwners { program: String },
-    /// The accounts `owner` lends each computer of theirs to, beside every agent they manage, in
-    /// number order after `after`, at most `limit` (MAX_PAGE).
+    /// Whom `owner` named in `Op::LendTo`.
     #[ask(Reply::LentTo { height: u64, accounts: Vec<AccountNumber>, next: Option<AccountNumber> })]
     LentTo {
         owner: AccountNumber,
         after: Option<AccountNumber>,
         limit: Option<u32>,
     },
-    /// What the owner of `node` lets each program do there (`Op::AllowProgram`), in program order after
-    /// `after`, at most `limit` (MAX_PAGE).
+    /// What the owner of `node` lets each program do there (`Op::Place`), in program order after `after`, at
+    /// most `limit` (MAX_PAGE).
     #[ask(Reply::May { height: u64, programs: Vec<ProgramMay>, next: Option<String> })]
     May {
         node: Vec<u8>,
@@ -606,9 +650,13 @@ pub enum Query {
     /// How much of `node`'s computer the network may use, and the most it can be held to.
     #[ask(Reply::Lent(Option<Open<Lent>>))]
     Lent { node: Vec<u8> },
+    /// What `node`'s computer does or could do with one program, as `Does` lists it; none for an unlisted
+    /// key, and for a program with no grants row or that does not run.
+    #[ask(Reply::DoesThere(Option<Open<Does>>))]
+    DoesThere { node: Vec<u8>, program: String },
 }
 
-/// How much of a computer the network may use.
+/// Who may use a computer and how much of it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Lent {
     /// What its owner said (`Op::LimitUse`), none of a kind they set no limit for.
@@ -616,6 +664,8 @@ pub struct Lent {
     /// The most its halo says it can hold the network to, none of a kind it can hold to no limit; null
     /// before it said so, as one does whose release knows no limits.
     pub most: Option<Open<Share>>,
+    /// Whether every program there answers everyone in the network (`Op::OpenMachine`).
+    pub anyone: Later<bool>,
 }
 
 /// A command one program may start on a computer, the person who approved it, and the block they did in,
@@ -643,8 +693,7 @@ pub struct Asking {
     pub since: u64,
     /// What it calls itself, which one that brought no invite did not say.
     pub name: Option<String>,
-    /// Whether claiming it starts something there: never, since its owner first says yes to each
-    /// program by name.
+    /// Whether claiming it starts something there: never, since its owner places each program by name.
     pub starts: bool,
 }
 
@@ -652,18 +701,25 @@ pub struct Asking {
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Does {
     pub program: String,
-    /// The vote has it work for a computer's owner and their agents, so `PlaceFor` may name nobody.
+    /// True for every program.
     pub for_owners: bool,
     pub stands: Option<Stands>,
     /// What it needs that the computer cannot do, each with the computer's own reason where it told
     /// one; one it can do in part stands here with that reason.
     pub lacks: Vec<(Capability, Option<String>)>,
-    /// What it needs that the owner does not allow, which `AllowProgram` does.
+    /// What it needs that the owner has not let it do there.
     pub kept_back: Vec<Capability>,
-    /// What the network lets it ask for there that the owner has not said yes to, needed or not.
+    /// What the network lets it ask for there that the owner has not let it do, needed or not.
     pub asks: Later<Vec<Capability>>,
     /// What the owner lets it do there.
     pub may: Later<Vec<Capability>>,
+    /// What placing it there takes, as `does` of `Op::Place`: what it needs, what it can do without but asks
+    /// for with that, and what the node would hand it since another program there has it. The rest of `asks`
+    /// is asked for by itself.
+    pub placing: Later<Vec<Capability>>,
+    /// Whom the slot answers by its owner's own list, none for everyone: `Stands::callers`, but for a
+    /// computer open to everyone, whose lists hold again once it is not.
+    pub listed: Later<Option<Vec<AccountNumber>>>,
 }
 
 /// A program's slot on one computer, and whom it answers.
@@ -672,8 +728,8 @@ pub struct Stands {
     pub id: PlacementId,
     /// The accounts named, or none where anyone may call.
     pub callers: Option<Vec<AccountNumber>>,
-    /// The computer's owner may call too, with every agent of theirs and whoever they lend their
-    /// computers to (`LentTo`).
+    /// The computer's owner may call too, with every agent of theirs: true only until halo has written out
+    /// the list of a slot it kept so before `Op::Place`.
     pub for_its_owner: bool,
     /// Why the computer cannot run the program's live code, as it told.
     pub unrunnable: Option<String>,
@@ -763,6 +819,7 @@ pub enum Reply {
         next: Option<(String, String)>,
     },
     Lent(Option<Open<Lent>>),
+    DoesThere(Option<Open<Does>>),
 }
 
 /// What one listed node's halo says it runs.
@@ -789,6 +846,7 @@ impl program::Interface for Contract {
         ::program::schema::returns::<Removed>("TakeOut"),
         ::program::schema::returns::<Removed>("AllowProgram"),
         ::program::schema::returns::<Removed>("ApproveCommand"),
+        ::program::schema::returns::<Placed>("Place"),
     ];
 }
 
@@ -807,6 +865,8 @@ pub struct Genesis {
     pub lanes: Vec<Founded>,
     pub grants: Vec<(String, Grants)>,
     pub optional: Vec<(String, Vec<Capability>)>,
+    /// Read past, and written empty: who may use a program on a computer is what its owner says as they
+    /// place it. Params written before that was so name programs here, and the `Coordinators` stand behind.
     pub for_owners: Vec<(String, bool)>,
 }
 
@@ -859,7 +919,10 @@ fn op_variants_only_append() {
             "ApproveCommand",
             "TakeBackCommand",
             "LimitUse",
-            "Lends"
+            "Lends",
+            "Place",
+            "OpenMachine",
+            "SendWork"
         ]
     );
 }

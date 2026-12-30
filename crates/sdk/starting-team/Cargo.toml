@@ -17,7 +17,6 @@ design = { path = "../design" }
 ducklink = { workspace = true }
 egress-contract = { path = "../../app/egress/contract" }
 files-contract = { path = "../../app/files/contract" }
-halo-contract = { path = "../../system/halo/contract" }
 harness-contract = { path = "../../app/harness/contract" }
 hierarchy-contract = { path = "../../app/hierarchy/contract" }
 identity-contract = { path = "../../system/identity/contract" }

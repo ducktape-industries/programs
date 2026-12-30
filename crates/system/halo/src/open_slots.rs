@@ -5,7 +5,8 @@ use ::program::{Error, ExecCtx, QueryCtx, wrong_state};
 use halo_contract::tables::OPEN_SLOTS;
 use store::Item;
 
-use crate::placements::{FOLLOWING, NODE_OF, ruled, seated, stands};
+use crate::place::answers;
+use crate::placements::{FOLLOWING, NODE_OF, seated, stands};
 use crate::{PlacementId, Slot};
 
 pub(crate) const ALL_NOTED: Item<bool> = Item::new("open-slots-noted");
@@ -13,7 +14,7 @@ pub(crate) const ALL_NOTED: Item<bool> = Item::new("open-slots-noted");
 pub(crate) fn note(ctx: &ExecCtx, program: &str, id: PlacementId) -> Result<(), Error> {
     let naming_no_label = &[];
     let from_whoever_it_is = None;
-    let open = ruled(ctx, id)?.takes(naming_no_label, from_whoever_it_is);
+    let open = answers(ctx, id)?.takes(naming_no_label, from_whoever_it_is);
     let slot = (program.to_owned(), id);
     match open {
         true => OPEN_SLOTS.insert(ctx, &slot),

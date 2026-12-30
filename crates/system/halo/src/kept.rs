@@ -2,12 +2,12 @@
 
 use crate::commands::APPROVED_AT;
 use crate::may::ALL_SAID;
+use crate::older::{CHAIN_PLACES, FOR_OWNERS, LENT, NODES_SEEDED, OWNERS_SLOTS, SET_ASIDE};
 use crate::open_slots::ALL_NOTED;
-use crate::owners::{FOR_OWNERS, LENT, OWNERS_SLOTS};
+use crate::place::{LISTED, OPEN};
 use crate::placements::{
-    ACCEPTS_MIGRATED, ASKING, BESIDE, CHAIN_PLACES, CLAIMED, CODES, FOLLOWING, INVITED, LACKS,
-    NEXT_PLACEMENT, NO_ACCOUNT, NODE_OF, NODES_SEEDED, OPTIONAL, OWNED, PLACED, PLACED_AS,
-    PLACERS_OF, RUNS, SET_ASIDE, SLOTS,
+    ACCEPTS_MIGRATED, ASKING, BESIDE, CLAIMED, CODES, FOLLOWING, INVITED, LACKS, NEXT_PLACEMENT,
+    NO_ACCOUNT, NODE_OF, OPTIONAL, OWNED, PLACED, PLACED_AS, PLACERS_OF, RUNS, SLOTS,
 };
 use crate::rules::{LANES, NEXT};
 use crate::share::MOST_LENT;
@@ -51,8 +51,8 @@ pub(crate) const TABLES: &[Table] = &[
     APPROVED.table(),
     APPROVED_AT.table(),
     ALL_SAID.table(),
-    CHAIN_PLACES.table(),
-    NODES_SEEDED.table(),
+    OPEN.table(),
+    LISTED.table(),
     NEXT_PLACEMENT.table(),
     LANES.table(),
     NEXT.table(),
@@ -64,6 +64,8 @@ pub(crate) const TABLES: &[Table] = &[
     LENT.table(),
     BESIDE.table(),
     SET_ASIDE.table(),
+    CHAIN_PLACES.table(),
+    NODES_SEEDED.table(),
     WAITING.table(),
     WAITS_AT.table(),
     NEXT_WAITING.table(),

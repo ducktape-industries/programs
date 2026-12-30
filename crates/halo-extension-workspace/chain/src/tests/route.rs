@@ -17,39 +17,6 @@ pub(super) struct World {
     pub(super) placed: [halo::PlacementId; 2],
 }
 
-pub(super) fn by_the_vote(chain: &MockChain, op: &halo::Op) {
-    let vote = Origin::Program("valset".into());
-    chain.submit(vote, halo::PROGRAM, op).unwrap();
-}
-
-fn listed(chain: &MockChain, node: &[u8], owner: AccountNumber) {
-    let register = halo::Op::Register { owner };
-    chain
-        .submit(Origin::Signed(node.to_vec()), halo::PROGRAM, &register)
-        .unwrap();
-    let claim = halo::Op::Claim {
-        node: node.to_vec(),
-    };
-    chain
-        .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &claim)
-        .unwrap();
-    let ruled = [
-        halo::Op::Attach {
-            node: node.to_vec(),
-            attached: true,
-        },
-        halo::Op::Allow {
-            node: node.to_vec(),
-            grants: halo::Capability::ALL.to_vec(),
-        },
-    ];
-    for op in ruled {
-        chain
-            .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &op)
-            .unwrap();
-    }
-}
-
 fn described(chain: &MockChain, node: &[u8], accepts: Vec<halo::Capability>) {
     let store = chain.host(halo::PROGRAM);
     let env = Env {
@@ -86,38 +53,15 @@ pub(super) fn world() -> World {
             .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
             .unwrap();
     }
-    listed(&chain, &NODE_A, owner);
-    listed(&chain, &NODE_B, owner);
-    let screened = vec![halo::Capability::Shell, halo::Capability::Screen];
-    described(&chain, &NODE_B, screened);
-    let granted = halo::Op::Grants {
-        program: PROGRAM.into(),
-        grants: Some(halo::Grants {
-            grants: vec![halo::Capability::Shell],
-            targets: Vec::new(),
-        }),
-    };
-    by_the_vote(&chain, &granted);
-    let optional = halo::Op::Optional {
-        program: PROGRAM.into(),
-        grants: vec![halo::Capability::Screen],
-    };
-    by_the_vote(&chain, &optional);
     for node in [NODE_A, NODE_B] {
-        let lets = halo::Op::AllowProgram {
-            node: node.to_vec(),
-            program: PROGRAM.into(),
-            add: vec![halo::Capability::Shell, halo::Capability::Screen],
-            remove: Vec::new(),
-        };
-        let its_owner = Origin::Signed(OWNER_KEY.to_vec());
-        chain.submit(its_owner, halo::PROGRAM, &lets).unwrap();
-        let place = halo::Op::PlaceOn {
-            node: node.to_vec(),
-            program: PROGRAM.into(),
-            folder: None,
-        };
-        by_the_vote(&chain, &place);
+        halo::mock::joins(&chain, &node, owner, OWNER_KEY);
+    }
+    let screened = vec![halo::Capability::Shell, halo::Capability::Screen];
+    described(&chain, &NODE_B, screened.clone());
+    halo::mock::needs(&chain, PROGRAM, &[halo::Capability::Shell]);
+    halo::mock::may_ask_for(&chain, PROGRAM, &[halo::Capability::Screen]);
+    for node in [NODE_A, NODE_B] {
+        halo::mock::serves(&chain, OWNER_KEY, &node, PROGRAM, &screened);
     }
     World {
         chain,
@@ -158,11 +102,7 @@ pub(super) fn terms(
         reserved: false,
         callers,
     };
-    let ruled = halo::Op::Terms {
-        id,
-        terms: Some(terms),
-    };
-    by_the_vote(chain, &ruled);
+    halo::mock::ruled(chain, OWNER_KEY, id, terms);
 }
 
 pub(super) fn read() -> Tool {
@@ -754,16 +694,16 @@ fn a_call_that_names_its_node_is_that_nodes_at_once_and_refused_when_it_takes_no
     assert_eq!(runs_as, Some(nothing_opened), "kept as it is handed over");
     through_harness(&chain, scout, to_node(None, read(), 2));
     claimed(&chain, &NODE_A, 2).unwrap();
-    terms(&chain, placed[1], &[], Some(vec![scout + 1]));
+    let other = agent(&chain, "other");
+    terms(&chain, placed[1], &[], Some(vec![other]));
     through_harness(&chain, scout, to_node(Some(NODE_B), read(), 3));
     assert_eq!(codes(&chain), [code::WRONG_STATE], "node A takes it, B not");
     let answers: Answers = chain.query(HARNESS, &()).unwrap();
     let refused = answers.last().unwrap().clone().unwrap_err();
-    let slot = placed[1];
-    let opens = format!("halo's ChangeTerms of slot {slot} adding account {scout} to its callers");
+    let does = [halo::Capability::Shell, halo::Capability::Screen];
+    let lets_in = halo::Callers::Named(vec![scout]);
+    let opens = halo::placing(&abi::hex(&NODE_B), PROGRAM, &does, &lets_in);
     assert!(refused.message.contains(&opens), "{refused}");
-    let as_sent = format!(r#"{{"change_terms":{{"id":{slot},"add_callers":[{scout}],"#);
-    assert!(refused.message.contains(&as_sent), "{refused}");
 }
 
 #[test]
@@ -798,7 +738,7 @@ fn what_a_node_was_asked_to_stop_goes_with_the_node() {
     terms(&chain, placed[0], &["host=a"], None);
     chain.at(env.height + 3, env.time);
     assert_eq!(to_stop(&chain), [1], "a node that keeps its slot stops it");
-    by_the_vote(&chain, &halo::Op::Unplace { id: placed[0] });
+    halo::mock::taken_off(&chain, OWNER_KEY, &NODE_A, PROGRAM);
     chain.at(env.height + 6, env.time);
     assert!(to_stop(&chain).is_empty());
     let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
@@ -841,11 +781,7 @@ fn a_call_that_names_its_node_names_the_label_of_its_own_an_owners_slot_asks_for
         reserved: true,
         callers: Some(vec![scout]),
     };
-    let ruled = halo::Op::Terms {
-        id: placed[1],
-        terms: Some(owners),
-    };
-    by_the_vote(&chain, &ruled);
+    halo::mock::ruled(&chain, OWNER_KEY, placed[1], owners);
     through_harness(&chain, scout, to_node(Some(NODE_B), read(), 1));
     assert_eq!(pending(&chain, &NODE_B).len(), 1);
     assert_eq!(wanted(&chain, 1), Some(Want { labels: vec![own] }));
@@ -896,8 +832,8 @@ fn halo_tells_workspace_of_a_node_that_stopped_running_it_and_its_waiting_calls_
     through_harness(&chain, scout, on_a(1));
     terms(&chain, placed[1], &["host=a"], None);
     through_harness(&chain, scout, on_a(2));
-    for id in placed {
-        by_the_vote(&chain, &halo::Op::Unplace { id });
+    for node in [NODE_A, NODE_B] {
+        halo::mock::taken_off(&chain, OWNER_KEY, &node, PROGRAM);
     }
     assert!(codes(&chain).is_empty(), "halo books it for the next block");
     let env = chain.env(PROGRAM);
@@ -926,7 +862,7 @@ fn a_node_that_leaves_loses_its_calls_and_a_queued_call_no_slot_takes_any_more_i
         abi::encode(&Some(2u64))
     );
     assert!(codes(&chain).is_empty(), "a slot takes each of them still");
-    by_the_vote(&chain, &halo::Op::Unplace { id: placed[0] });
+    halo::mock::taken_off(&chain, OWNER_KEY, &NODE_A, PROGRAM);
     assert_eq!(placed_code(&chain, &lost), abi::encode(&false));
     assert_eq!(codes(&chain), [halo_queue::NODE_LOST]);
     assert!(to_stop(&chain).is_empty());

@@ -427,10 +427,6 @@
     "It was not updated, and runs as it did before.",
     "업데이트되지 않았고 전과 같이 돕니다."
   ],
-  "it_works_on_computer_once": [
-    "It works on a computer once its owner switches it on, for the accounts they name. A vote can have it work for all of the owner's agents instead, new ones too.",
-    "컴퓨터의 소유자가 켜면 그 컴퓨터에서, 소유자가 고른 계정에게 답합니다. 투표로 정하면 고르지 않아도 소유자의 모든 에이전트에게, 나중에 만든 에이전트에게도 답하게 할 수 있습니다."
-  ],
   "its_code_could_not_be": [
     "its code could not be checked",
     "코드를 확인할 수 없었습니다"

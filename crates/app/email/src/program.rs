@@ -1,7 +1,7 @@
 //! The program: init registers its hooks with conversations and opens the door's lane, an upgrade
 //! begins its walks over older rows, sends the letters it cut off on their way again and books what
 //! later runs owe, then one match over every op and every query.
-use ::program::requires::{Halo, OnAComputer, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires, WorksFor};
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx};
 use abi::open::Open;
@@ -45,7 +45,7 @@ impl Program for Email {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Email",
         says: "Receives mail for this network's addresses and passes on what they send.",
-        has_switch: false,
+        works_for: WorksFor::Unasked,
     });
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
     const WALKS: &'static [&'static str] = &moves::names::<{ MOVES.len() }>(MOVES);

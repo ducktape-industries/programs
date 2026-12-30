@@ -1,25 +1,26 @@
-//! What the apps that work from the start may do on the founder's computer: the powers named for each and
-//! no more, with nothing asked, and an app its founder left out stays out as a founding goes on.
+//! What works on the founder's computer from the start: by the powers named for each and no more, with nothing
+//! asked and for whom each is, and what its founder took off stays off as a founding goes on.
 use ::program::Program;
 use ::program::requires::Halo;
 
 use super::*;
-use crate::procedure::allows::FROM_THE_START;
 use crate::procedure::folder;
+use crate::procedure::placing::FROM_THE_START;
 
 const EGRESS: &str = egress_contract::PROGRAM;
 const METRICS: &str = metrics_contract::PROGRAM;
 const MODEL: &str = model::PROGRAM;
 
-fn placed(fake: &Fake) -> Vec<String> {
+pub(super) fn placed(fake: &Fake) -> Vec<String> {
     let mut placed = fake.chain.borrow().placed.clone();
     placed.sort();
     placed
 }
 
-fn leaves_out(fake: &Fake, program: &str) {
+pub(super) fn takes_off(fake: &Fake, program: &str) {
     let mut chain = fake.chain.borrow_mut();
     chain.let_in.remove(program);
+    chain.answers.remove(program);
     chain.placed.retain(|it| it != program);
 }
 
@@ -34,8 +35,31 @@ fn the_three_work_from_the_start_by_the_powers_named_for_them_and_nothing_is_ask
     assert_eq!(fake.chain.borrow().let_in, BTreeMap::from(named));
     let sent = fake.sent.borrow();
     let at = |op: &str| sent.iter().position(|sent| sent == op).unwrap();
-    assert!(at("halo Claim") < at("halo AllowProgram"));
-    assert!(at("halo AllowProgram") < at("valset Vote"));
+    assert!(at("halo Claim") < at("halo Place"));
+    assert!(at("halo Place") < at("valset Vote"));
+}
+
+#[test]
+fn an_agents_call_and_a_page_from_outside_come_here_for_everyone_and_the_rest_answers_its_founder()
+{
+    let fake = Fake {
+        way: "later",
+        unpooled: true,
+        ..Fake::default()
+    };
+    run(&fake, new()).unwrap();
+    let chain = fake.chain.borrow();
+    assert_eq!(chain.works_for_the_network, [MODEL, EGRESS]);
+    let its_founder = || Some(vec![FOUNDER_ACCOUNT]);
+    let answers = [
+        ("crosspond", its_founder()),
+        (EGRESS, None),
+        (METRICS, its_founder()),
+        (MODEL, None),
+        (WORKSPACE, its_founder()),
+    ];
+    let answers = answers.map(|(program, answers)| (program.to_owned(), answers));
+    assert_eq!(chain.answers, BTreeMap::from(answers));
 }
 
 #[test]
@@ -64,11 +88,11 @@ fn each_is_let_in_to_all_it_needs_there_and_to_nothing_its_code_does_not_name() 
 }
 
 #[test]
-fn a_founding_that_goes_on_keeps_out_an_app_its_founder_left_out() {
-    for program in [EGRESS, MODEL, WORKSPACE] {
+fn what_its_founder_took_off_stays_off_as_the_founding_goes_on() {
+    for program in ["crosspond", EGRESS, METRICS, MODEL, WORKSPACE] {
         let fake = Fake::default();
         run(&fake, new()).unwrap();
-        leaves_out(&fake, program);
+        takes_off(&fake, program);
         let stood = placed(&fake);
         run(&fake, resume(Action::Continue)).unwrap();
         assert_eq!(placed(&fake), stood, "{program}");
@@ -77,29 +101,29 @@ fn a_founding_that_goes_on_keeps_out_an_app_its_founder_left_out() {
 }
 
 #[test]
-fn a_founder_who_left_egress_out_is_promised_no_updates() {
+fn a_founder_who_took_egress_off_is_promised_no_updates() {
     let fake = Fake::default();
     recommending(Some(RECOMMENDED), &fake, new()).unwrap();
-    leaves_out(&fake, EGRESS);
+    takes_off(&fake, EGRESS);
     fake.showings.borrow_mut().clear();
     recommending(Some(RECOMMENDED), &fake, resume(Action::Continue)).unwrap();
     assert_eq!(whose_updates(&fake), [""]);
 }
 
 #[test]
-fn a_founder_who_left_the_commands_out_is_told_the_team_runs_none_there() {
+fn a_founder_who_took_the_commands_off_is_told_the_team_runs_none_there() {
     let fake = Fake {
         unpooled: true,
         said: RefCell::new([choose("later"), choose("later")].into()),
         ..Fake::default()
     };
     run(&fake, new()).unwrap();
-    leaves_out(&fake, WORKSPACE);
+    takes_off(&fake, WORKSPACE);
     run(&fake, resume(Action::Continue)).unwrap();
     let asked = fake.asked.borrow();
     let told: Vec<bool> = asked
         .iter()
-        .map(|input| input.caption.contains(&folder::told(Works::Later)))
+        .map(|input| input.caption.contains(folder::told(Works::Later).unwrap()))
         .collect();
     assert_eq!(told, [false, true]);
 }
@@ -113,18 +137,4 @@ fn a_founding_that_stopped_before_they_started_starts_them_as_it_goes_on() {
     fake.chain.borrow_mut().founder = Some(FOUNDER_ACCOUNT);
     run(&fake, resume(Action::Continue)).unwrap();
     assert_eq!(placed(&fake), [EGRESS, MODEL]);
-}
-
-#[test]
-fn a_network_of_an_earlier_pack_is_told_the_yes_in_the_one_list_its_halo_keeps() {
-    let fake = Fake {
-        keeps_one_list: true,
-        ..Fake::default()
-    };
-    run(&fake, new()).unwrap();
-    let every = ["crosspond", EGRESS, METRICS, MODEL, WORKSPACE];
-    assert_eq!(placed(&fake), every);
-    let sent = ops(&fake, "halo");
-    let allowed = sent.iter().filter(|op| *op == "halo ChangeAllowed");
-    assert_eq!(allowed.count(), 3);
 }

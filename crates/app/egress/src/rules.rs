@@ -9,6 +9,7 @@ use ::program::{
 };
 use abi::role::halo::{Capability, MAX_PAGE, Placement};
 use halo_queue::Terms;
+use identity_contract::AsksAccount as _;
 use store::{PageRequest, PageResponse};
 
 use crate::state::{Asked, ELECTED, ENDPOINTS, RESERVED_NODES, RETIRED, SERVERS, SERVICES};
@@ -484,7 +485,9 @@ impl Eligible {
             match self.answers(ctx, &placed, caller)? {
                 Answers::Never => {}
                 Answers::Refuses(terms) => {
-                    refusal.get_or_insert_with(|| self.refused(&placed, &terms, caller));
+                    if refusal.is_none() {
+                        refusal = Some(self.refused(ctx, &placed, &terms, caller)?);
+                    }
                 }
                 Answers::Yes => {
                     let open = halo_queue::held(ctx, &placed.node, fewer_than)?;
@@ -507,27 +510,34 @@ impl Eligible {
         }
     }
 
-    fn refused(&self, placed: &Placement, terms: &Terms, caller: Option<AccountNumber>) -> Error {
+    fn refused(
+        &self,
+        ctx: &QueryCtx,
+        placed: &Placement,
+        terms: &Terms,
+        caller: Option<AccountNumber>,
+    ) -> Result<Error, Error> {
         let unnamed = terms.reserved & self.wanted(terms, &placed.node).is_empty();
         let why = match (unnamed, caller) {
             (true, _) => format!(
-                "is reserved to requests that name one of its labels ({}), and a request names one only where its service's Assign list names the node by key: the validators' vote opens the slot to every request with halo's Terms, once the node's owner lets the network place there with Attach",
+                "is reserved to requests that name one of its labels ({}), and a request names one only where its service's Assign list names the node by key: the validators' vote sends this computer every other request too with halo's SendWork",
                 terms.labels.join(", ")
             ),
             (false, Some(account)) => format!(
-                "takes calls only from the accounts its terms name, and account {account} is not one: whoever rules the slot adds it with halo's ChangeTerms"
+                "takes calls only from the accounts its owner lets in, and account {account} is not one. {}",
+                asks_its_owner(ctx, &placed.node, account)?
             ),
             (false, None) => {
-                "takes calls only from the accounts its terms name, and this one was sent as none"
+                "takes calls only from the accounts its owner lets in, and this one was sent as none"
                     .to_owned()
             }
         };
-        unauthorized(format!(
+        Ok(unauthorized(format!(
             "no node that may answer {} takes this request: egress's slot {} on node {} {why}",
             self.service,
             placed.id,
             abi::hex(&placed.node)
-        ))
+        )))
     }
 
     fn web_is_off(&self) -> bool {
@@ -560,6 +570,12 @@ impl Eligible {
             }
         })
     }
+}
+
+fn asks_its_owner(ctx: &QueryCtx, node: &[u8], caller: AccountNumber) -> Result<String, Error> {
+    let owner = halo_queue::owner_of(ctx, node)?;
+    let place = halo_queue::letting_in(ctx, node, &ctx.env().program, &[], caller)?;
+    ctx.ask_account_to_sign(owner, &format!("halo's Place, {place}"))
 }
 
 pub(crate) fn serving(
@@ -644,7 +660,7 @@ pub(crate) async fn request(
         ));
     }
     let sender = ctx.env().sender.clone().and_then(|sender| sender.account());
-    let node = elect(ctx, request.service(), sender)?;
+    let node = elect(ctx, request.service(), identity_contract::asker(ctx)?)?;
     let parts = request.parts().to_vec();
     let asked = halo_queue::Asked {
         ask: abi::encode(&Asked { request, sender }),

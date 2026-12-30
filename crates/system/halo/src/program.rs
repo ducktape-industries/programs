@@ -8,19 +8,20 @@ use abi::carrier;
 use crate::changed::{self, Changed};
 use crate::commands;
 use crate::coordinators::{coordinators, found, name, open_by_link, opens_by_link};
+use crate::does::{does, does_there};
+use crate::older;
 use crate::open_slots::newest;
-use crate::owners::{does, for_owners, lend_to, lent_to, place_for, set_for_owners, takes_call};
+use crate::place::{open_machine, place, send_work, set_terms, takes_call, unplace};
 use crate::placements::{
-    Answers, allow, answered, asking, attach, beside, claim, describe, follow, grants, grants_of,
-    hears, held_slots, hosting, lacks, leave, machine, node, nodes, nodes_of, optional, other_key,
-    place_on, placed_slot, placement, placements, placers, ran, register, register_invited,
-    renamed, running, set_grants, set_optional, set_placers_of, set_terms, slot_of, slots,
-    slots_of, start_again, take_out, tell_unrunnable, terms, told_lacks, told_runs, unlist,
-    unplace, unrunnable, writes,
+    answered, asking, beside, claim, describe, follow, grants, grants_of, hears, held_slots,
+    hosting, lacks, leave, machine, node, nodes, nodes_of, optional, other_key, placed_slot,
+    placement, placements, placers, ran, register, register_invited, renamed, running, set_grants,
+    set_optional, set_placers_of, slot_of, slots, slots_of, start_again, take_out, tell_unrunnable,
+    told_lacks, told_runs, unlist, unrunnable, writes,
 };
 use crate::rules::{admit_lane_writer, close, init, lane, lanes, open, set};
 use crate::share;
-use crate::{Coordinators, Genesis, Op, PROGRAM, Query, Reply};
+use crate::{Coordinators, Genesis, Op, PROGRAM, Query, Reply, TERMS};
 
 pub struct Halo;
 
@@ -120,26 +121,32 @@ impl Program for Halo {
                 node,
                 program,
                 folder,
-            } => place_on(ctx, node, program, folder),
+            } => older::place_on(ctx, node, program, folder),
             Op::PlaceFor {
                 node,
                 program,
                 callers,
-            } => place_for(ctx, node, program, callers),
-            Op::ForOwners { program, starts } => set_for_owners(ctx, program, starts),
-            Op::LendTo { add, remove } => lend_to(ctx, add, remove),
-            Op::Terms { id, terms } => {
-                let by_name_alone = Answers {
-                    terms,
-                    for_its_owner: false,
-                };
-                set_terms(ctx, id, by_name_alone)
-            }
+            } => older::place_for(ctx, node, program, callers),
+            Op::ForOwners { .. } => Ok(()),
+            Op::LendTo { add, remove } => older::lend_to(ctx, add, remove),
+            Op::Place {
+                node,
+                program,
+                does,
+                callers,
+            } => place(ctx, node, program, does, callers),
+            Op::OpenMachine { node, open } => open_machine(ctx, node, open),
+            Op::SendWork {
+                node,
+                program,
+                sends,
+            } => send_work(ctx, node, program, sends),
+            Op::Terms { id, terms } => set_terms(ctx, id, terms.unwrap_or_default()),
             Op::CarryOn => crate::upgrade::carry_on(ctx),
             Op::Optional { program, grants } => set_optional(ctx, program, grants),
             Op::Grants { program, grants } => set_grants(ctx, program, grants),
-            Op::Allow { node, grants } => allow(ctx, node, grants),
-            Op::Attach { node, attached } => attach(ctx, node, attached),
+            Op::Allow { .. } | Op::ChangeAllowed { .. } => older::allow(),
+            Op::Attach { node, attached } => older::attach(ctx, node, attached),
             Op::PlacersOf { program, policy } => set_placers_of(ctx, program, policy),
             Op::Unlist { node } => unlist(ctx, node),
             Op::TakeOut { node } => take_out(ctx, node),
@@ -148,13 +155,12 @@ impl Program for Halo {
             Op::Hears { lost } => hears(ctx, lost),
             Op::Lacks { grants } => lacks(ctx, grants),
             Op::Follow { program } => follow(ctx, program),
-            Op::ChangeAllowed { node, add, remove } => changed::allowed(ctx, node, add, remove),
             Op::AllowProgram {
                 node,
                 program,
                 add,
                 remove,
-            } => changed::may(ctx, node, program, add, remove),
+            } => older::allow_program(ctx, node, program, add, remove),
             Op::ApproveCommand {
                 node,
                 program,
@@ -301,16 +307,17 @@ impl Program for Halo {
                     next,
                 }
             }
+            Query::DoesThere { node, program } => Reply::DoesThere(does_there(ctx, node, program)?),
             Query::Takes { id, labels, caller } => {
                 Reply::Takes(takes_call(ctx, id, &labels, caller)?)
             }
-            Query::ForOwners { program } => Reply::ForOwners(for_owners(ctx, &program)?),
+            Query::ForOwners { .. } => Reply::ForOwners(Some(false)),
             Query::LentTo {
                 owner,
                 after,
                 limit,
             } => {
-                let (accounts, next) = lent_to(ctx, owner, after, limit)?;
+                let (accounts, next) = crate::older::lent_to(ctx, owner, after, limit)?;
                 Reply::LentTo {
                     height: ctx.env().height,
                     accounts,
@@ -333,7 +340,7 @@ impl Program for Halo {
                     next,
                 }
             }
-            Query::Terms { id } => Reply::Terms(terms(ctx, id)?),
+            Query::Terms { id } => Reply::Terms(TERMS.get(ctx, &id)?),
             Query::Machine { key } => Reply::Machine(machine(ctx, &key)?),
             Query::Optional { program } => Reply::Optional(optional(ctx, &program)?),
             Query::Grants { program } => Reply::Grants(grants(ctx, &program)?),

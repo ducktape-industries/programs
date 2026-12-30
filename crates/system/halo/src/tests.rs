@@ -735,7 +735,8 @@ mod accounts;
 mod again;
 mod commands;
 mod may;
-mod owners;
+mod older;
+mod place;
 mod share;
 mod slots;
 mod two_writers;
@@ -865,7 +866,7 @@ fn a_founding_that_hands_over_coordinators_goes_on_from_their_sequence() {
         lanes: vec![founding("blobs", Class::Critical, true)],
         grants: Vec::new(),
         optional: Vec::new(),
-        for_owners: Vec::new(),
+        for_owners: vec![("workspace".into(), true)],
     };
     chain.init(PROGRAM, &(genesis, founded.clone())).unwrap();
     assert_eq!(coordinators(&chain), founded);

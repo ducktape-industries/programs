@@ -6,24 +6,22 @@ use moves::Move;
 
 use crate::Op;
 use crate::may::{self, ALL_SAID, all_said};
+use crate::older::{self, FOR_OWNERS, OWNERS_SLOTS, SET_ASIDE};
 use crate::open_slots::{ALL_NOTED, all_noted, note_a_page};
 use crate::placements::{
-    ASKING, CHAIN_PLACES, CODES, NODES_SEEDED, PLACED, askings_noted, codes_dropped,
-    owned_nodes_given_accounts, owners_seeded, unslotted_taken_away,
+    ASKING, CODES, PLACED, askings_noted, codes_dropped, owned_nodes_given_accounts,
+    unslotted_taken_away,
 };
 
 const PAGE: u64 = abi::role::halo::MAX_PAGE as u64;
+/// A page asks identity about each agent under one owner.
+const ONE_BY_ONE: u64 = 1;
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new("placements before slots", |ctx, after| {
         unslotted_taken_away(ctx, moves::row(after), PAGE)
     })
     .out_of(&[PLACED.prefix()]),
-    Move::new("nodes their owners switch", |ctx, _| {
-        Ok(moves::more(owners_seeded(ctx, PAGE)?))
-    })
-    .into(&[OWNER_GRANTS.table(), CHAIN_PLACES.table()])
-    .clearing(&[NODES_SEEDED.table()]),
     Move::new("codes the vote approved", |ctx, after| {
         codes_dropped(ctx, after, PAGE)
     })
@@ -47,6 +45,20 @@ pub(crate) const MOVES: &[Move] = &[
     )
     .into(&[MAY.table()])
     .whole_at(ALL_SAID.table(), all_said),
+    Move::new(
+        "whom each slot of its computer's owner answers",
+        |ctx, after| older::lists_written_out(ctx, moves::row(after), ONE_BY_ONE),
+    )
+    .out_of(&[OWNERS_SLOTS.prefix()]),
+    Move::new("what each computer takes by its slots", |ctx, after| {
+        may::kept_with_slots(ctx, moves::row(after), PAGE)
+    })
+    .into(&[OWNER_GRANTS.table()]),
+    Move::new(
+        "what owners and the vote said beside placements",
+        |ctx, after| Ok(older::rows_let_go(ctx, after, PAGE)),
+    )
+    .out_of(&[FOR_OWNERS.prefix(), SET_ASIDE.prefix()]),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

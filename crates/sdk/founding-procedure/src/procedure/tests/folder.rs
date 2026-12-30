@@ -1,22 +1,35 @@
-//! Where the team runs commands: what the founder is told of it, whom workspace works for there, and
-//! the tools in each member's home, or none of it where the computer cannot. The fake node tells what
-//! its computer can do only with halo's next write, as a new node does.
+//! Where the team runs commands: what the founder is told of it, whom workspace answers there, and the tools in
+//! each member's home, or none of it where the computer cannot. The fake node tells what its computer can do
+//! only with halo's next write, as a new node does.
 use super::*;
 use crate::procedure::folder::{self, Works};
 use crate::procedure::team;
 
 fn told(fake: &Fake, works: Works) -> bool {
-    fake.asked.borrow()[0]
-        .caption
-        .contains(&folder::told(works))
+    let told = folder::told(works).unwrap();
+    fake.asked.borrow()[0].caption.contains(told)
 }
 
 fn placed(fake: &Fake) -> bool {
     fake.chain.borrow().placed.contains(&WORKSPACE.to_owned())
 }
 
-fn lent(fake: &Fake) -> Vec<u64> {
-    fake.chain.borrow().lent.clone()
+/// Whom workspace answers there beside the founder.
+fn let_in(fake: &Fake) -> Vec<u64> {
+    let answers = fake.chain.borrow().answers.get(WORKSPACE).cloned();
+    let answers = answers.map(|answers| answers.expect("never everyone"));
+    let answers = answers.unwrap_or_default().into_iter();
+    answers.filter(|it| *it != FOUNDER_ACCOUNT).collect()
+}
+
+fn team_of(fake: &Fake) -> Vec<u64> {
+    let chain = fake.chain.borrow();
+    let account = |member: &str| {
+        let mut agents = chain.agents.iter();
+        let (_, account, _) = agents.find(|(name, ..)| name == member).unwrap();
+        *account
+    };
+    team::names().into_iter().map(account).collect()
 }
 
 fn holds_every_tool(fake: &Fake, home: &str) -> bool {
@@ -29,7 +42,7 @@ fn holds_every_tool(fake: &Fake, home: &str) -> bool {
 }
 
 #[test]
-fn a_folder_given_works_for_the_founder_who_lends_their_computers_to_the_team() {
+fn the_team_is_let_in_to_workspace_beside_the_founder_by_name() {
     let fake = Fake {
         unpooled: true,
         ..Fake::default()
@@ -40,20 +53,11 @@ fn a_folder_given_works_for_the_founder_who_lends_their_computers_to_the_team() 
         "the founder signs in without knowing of it"
     );
     assert!(placed(&fake));
-    let chain = fake.chain.borrow();
-    let chief = (chain.agents.iter()).find(|(name, ..)| name == team::names()[0]);
-    let (_, chief, _) = chief.unwrap();
-    assert_eq!(chain.lent, [*chief]);
-    let others = chain.agents.iter().filter(|(name, ..)| name != "validator");
-    let mut others = others.map(|(_, _, manager)| manager);
-    assert!(
-        others.all(|manager| manager == chief),
-        "each is let in with it"
-    );
+    assert_eq!(let_in(&fake), team_of(&fake));
 }
 
 #[test]
-fn a_network_opened_without_agents_lets_the_ones_its_founder_makes_later_work_on_its_node() {
+fn a_network_opened_without_agents_has_workspace_answer_its_founder_alone() {
     let fake = Fake {
         unpooled: true,
         way: "later",
@@ -62,7 +66,7 @@ fn a_network_opened_without_agents_lets_the_ones_its_founder_makes_later_work_on
     run(&fake, new()).unwrap();
     assert!(told(&fake, Works::Here), "it is told as the way is picked");
     assert!(placed(&fake));
-    assert!(lent(&fake).is_empty());
+    assert!(let_in(&fake).is_empty());
 }
 
 #[test]
@@ -76,18 +80,30 @@ fn a_computer_that_cannot_run_the_agents_commands_is_promised_no_folder_and_late
     run(&fake, new()).unwrap();
     assert!(told(&fake, Works::Later));
     assert!(!placed(&fake));
-    assert_eq!(lent(&fake).len(), 1, "the team works on those");
+    assert!(let_in(&fake).is_empty());
 }
 
 #[test]
-fn a_founding_stopped_between_the_team_and_its_folder_gives_it_as_it_goes_on() {
+fn a_founding_stopped_between_the_team_and_its_folder_gives_it_as_it_goes_on_and_once() {
     let fake = Fake::default();
     run(&fake, new()).unwrap();
-    let let_in = lent(&fake);
-    fake.chain.borrow_mut().placed.retain(|it| it != WORKSPACE);
+    let team = team_of(&fake);
+    let alone = Some(vec![FOUNDER_ACCOUNT]);
+    let answers = |answers| {
+        let mut chain = fake.chain.borrow_mut();
+        chain.answers.insert(WORKSPACE.to_owned(), answers);
+    };
+    answers(alone);
     run(&fake, resume(Action::Continue)).unwrap();
-    assert!(placed(&fake));
-    assert_eq!(lent(&fake), let_in);
+    assert_eq!(let_in(&fake), team);
+    let but_one = [vec![FOUNDER_ACCOUNT], team[1..].to_vec()].concat();
+    answers(Some(but_one));
+    run(&fake, resume(Action::Continue)).unwrap();
+    assert_eq!(
+        let_in(&fake),
+        team[1..],
+        "whom its founder took off stays off"
+    );
 }
 
 #[test]

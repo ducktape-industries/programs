@@ -1,5 +1,5 @@
 //! The program: every op and every query, each handed to its rule.
-use ::program::requires::{Halo, OnAComputer, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires, WorksFor};
 use ::program::schema::Anyone;
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
@@ -70,7 +70,7 @@ impl Program for Crosspond {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Crosspond",
         says: "Carries messages and updates to and from linked networks.",
-        has_switch: false,
+        works_for: WorksFor::Unasked,
     });
 
     fn tools() -> Tools {

@@ -791,7 +791,6 @@ fn halo_answers(cx: &TestAppContext, held: Held) {
                 grants: vec![Grant::Submit],
                 targets: Vec::new(),
             })),
-            halo::Query::ForOwners { .. } => halo::Reply::ForOwners(None),
             halo::Query::OpensByLink => {
                 let net = held.borrow();
                 let link = net.link.as_ref().ok_or_else(|| is_older(halo::PROGRAM))?;

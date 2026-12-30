@@ -1,21 +1,23 @@
-//! A computer starts again when its owner asks, an agent of theirs, or whoever they lend their
-//! computers to, and for nobody else.
+//! A computer starts again when its owner asks, or somebody they let in by name to a program that has a
+//! shell there, who could start it again by a command, and for nobody else.
 
 use ::program::{Error, MockChain, MockHost, code};
 use abi::carrier::halo;
 use abi::open::{Later, Open};
 use halo_contract::tables::STARTS_AGAIN;
-use identity_contract::Standing;
 
-use super::owners::{agent as made, agent_that, lend};
-use super::slots::{OPERATOR, OPERATOR_KEY, OUTSIDER, as_node, hosted, placed};
+use super::may::row;
+use super::older::agent as made;
+use super::slots::{OPERATOR, OPERATOR_KEY, OUTSIDER, as_node, granting, hosted, placed, places};
 use super::{as_key, enacted, key};
-use crate::{Op, PROGRAM, Runs};
+use crate::{Callers, Capability, Op, PROGRAM, Runs};
 
 const NODE: u8 = 20;
+const COMMANDS: (&str, &[Capability]) = ("workspace", &[Capability::Shell]);
+const BUILDS: (&str, &[Capability]) = ("compute", &[Capability::Process, Capability::Workdir]);
 const SCOUT: (u8, u64) = (50, 60);
 const PUP: (u8, u64) = (51, 61);
-const CHIEF: (u8, u64) = (52, 62);
+const GRACE: (u8, u64) = (52, 62);
 const TECH: (u8, u64) = (53, 63);
 
 fn runs(starts_again: bool) -> Runs {
@@ -37,18 +39,28 @@ fn told(chain: &MockChain, runs: &Runs) {
 fn hearing() -> MockChain {
     let chain = placed();
     hosted(&chain, NODE);
+    let (program, does) = COMMANDS;
+    enacted(&chain, &granting(program, Some(row(does)))).unwrap();
+    for (one, manager) in [
+        (SCOUT, OPERATOR),
+        (PUP, SCOUT.1),
+        (GRACE, GRACE.1),
+        (TECH, GRACE.1),
+    ] {
+        agent(&chain, one, manager);
+    }
     told(&chain, &runs(true));
     chain
+}
+
+fn lets_in(chain: &MockChain, (program, does): (&str, &[Capability]), who: &[u64]) {
+    let who = Callers::Named(who.to_vec());
+    places(chain, OPERATOR_KEY, NODE, program, does, who).unwrap();
 }
 
 fn agent(chain: &MockChain, (at, number): (u8, u64), manager: u64) {
     made(chain, number, manager);
     chain.hold(key(at), number);
-}
-
-fn a_team_that_manages_itself(chain: &MockChain) {
-    agent(chain, CHIEF, CHIEF.1);
-    agent(chain, TECH, CHIEF.1);
 }
 
 fn sent(chain: &MockChain, by: u8, op: &Op) -> Result<(), Error> {
@@ -75,15 +87,14 @@ fn asked_at(chain: &MockChain) -> Option<u64> {
 }
 
 #[test]
-fn its_owner_their_agents_and_whom_they_lend_it_to_have_a_computer_start_again() {
+fn its_owner_and_whom_they_let_in_to_a_shell_there_have_a_computer_start_again() {
     let chain = hearing();
-    agent(&chain, SCOUT, OPERATOR);
-    agent(&chain, PUP, SCOUT.1);
-    a_team_that_manages_itself(&chain);
-    refused(&chain, &[CHIEF.0, TECH.0]);
-    sent(&chain, OPERATOR_KEY, &lend(&[CHIEF.1], &[])).unwrap();
-    let askers = [OPERATOR_KEY, SCOUT.0, PUP.0, CHIEF.0, TECH.0];
-    for (height, by) in (100..).zip(askers) {
+    lets_in(&chain, COMMANDS, &[GRACE.1]);
+    lets_in(&chain, BUILDS, &[TECH.1]);
+    refused(&chain, &[SCOUT.0, PUP.0, TECH.0, OUTSIDER, NODE]);
+    let voted = enacted(&chain, &Op::StartAgain { node: key(NODE) });
+    assert!(voted.is_err());
+    for (height, by) in (100..).zip([OPERATOR_KEY, GRACE.0]) {
         chain.at(height, height);
         ask(&chain, by).unwrap();
         assert_eq!(asked_at(&chain), Some(height), "{by}");
@@ -91,56 +102,35 @@ fn its_owner_their_agents_and_whom_they_lend_it_to_have_a_computer_start_again()
 }
 
 #[test]
-fn whoever_a_computer_is_lent_to_no_longer_is_refused_from_then_on() {
+fn whoever_was_taken_off_is_refused_from_then_on() {
     let chain = hearing();
-    a_team_that_manages_itself(&chain);
-    sent(&chain, OPERATOR_KEY, &lend(&[CHIEF.1], &[])).unwrap();
-    ask(&chain, TECH.0).unwrap();
+    lets_in(&chain, COMMANDS, &[GRACE.1]);
+    ask(&chain, GRACE.0).unwrap();
     chain.at(100, 100);
-    sent(&chain, OPERATOR_KEY, &lend(&[], &[CHIEF.1])).unwrap();
-    refused(&chain, &[CHIEF.0, TECH.0]);
-}
-
-#[test]
-fn an_agent_under_one_that_was_paused_or_revoked_has_no_computer_start_again() {
-    let chain = hearing();
-    a_team_that_manages_itself(&chain);
-    agent(&chain, SCOUT, OPERATOR);
-    agent(&chain, PUP, SCOUT.1);
-    sent(&chain, OPERATOR_KEY, &lend(&[CHIEF.1], &[])).unwrap();
-    for standing in [Standing::Suspended, Standing::Revoked] {
-        agent_that(&chain, SCOUT.1, OPERATOR, standing);
-        agent_that(&chain, CHIEF.1, CHIEF.1, standing);
-        refused(&chain, &[PUP.0, TECH.0]);
-    }
-    agent_that(&chain, SCOUT.1, OPERATOR, Standing::Active);
-    ask(&chain, PUP.0).unwrap();
-}
-
-#[test]
-fn a_computer_whose_owner_let_nothing_run_there_starts_again_all_the_same() {
-    let chain = hearing();
-    a_team_that_manages_itself(&chain);
-    let nothing = Op::Allow {
-        node: key(NODE),
-        grants: Vec::new(),
+    let off = Op::ChangeTerms {
+        id: 0,
+        add_labels: Vec::new(),
+        remove_labels: Vec::new(),
+        reserved: None,
+        add_callers: Vec::new(),
+        remove_callers: vec![GRACE.1],
     };
-    sent(&chain, OPERATOR_KEY, &nothing).unwrap();
-    sent(&chain, OPERATOR_KEY, &lend(&[CHIEF.1], &[])).unwrap();
-    ask(&chain, TECH.0).unwrap();
-    assert!(asked_at(&chain).is_some());
+    sent(&chain, OPERATOR_KEY, &off).unwrap();
+    refused(&chain, &[GRACE.0]);
 }
 
 #[test]
-fn nobody_else_has_it_start_again() {
+fn who_may_use_a_computer_since_everyone_may_does_not_have_it_start_again() {
     let chain = hearing();
-    a_team_that_manages_itself(&chain);
-    let somebody_elses = lend(&[CHIEF.1], &[]);
-    sent(&chain, OUTSIDER, &somebody_elses).unwrap();
-    refused(&chain, &[OUTSIDER, CHIEF.0, TECH.0, NODE]);
-    let voted = enacted(&chain, &Op::StartAgain { node: key(NODE) });
-    assert!(voted.is_err());
-    assert_eq!(asked_at(&chain), None);
+    lets_in(&chain, COMMANDS, &[]);
+    let open = Op::OpenMachine {
+        node: key(NODE),
+        open: true,
+    };
+    sent(&chain, OPERATOR_KEY, &open).unwrap();
+    refused(&chain, &[GRACE.0, OUTSIDER]);
+    lets_in(&chain, COMMANDS, &[GRACE.1]);
+    ask(&chain, GRACE.0).unwrap();
 }
 
 #[test]

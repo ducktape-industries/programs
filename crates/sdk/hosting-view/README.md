@@ -14,51 +14,53 @@ The part of an app that runs on a node, for a view that offers it, as Software d
   whether the reader's are. A program with neither a row nor a statement has no part on a node, and
   `read` answers `None`;
 - the nodes it runs on (`SlotsOf`), and for each node the reader owns (`NodesOf`) whether it runs
-  there (`SlotOf`), who may call it there (`Terms`), what its owner has not said yes to (`May`, and
-  `Hosting` for what only speaks to the network), which is `Mine::refuses`, and what the computer itself
-  cannot do (`Machine`), which is `Mine::computer_lacks`: it told why it cannot (`Mine::cannot`, halo's
+  there, whom it answers and what its owner lets it do (`DoesThere`), so what running it there lets it do
+  beside that, which is `Mine::refuses`, and what the computer itself cannot do (`Machine`), which is `Mine::computer_lacks`: it told why it cannot (`Mine::cannot`, halo's
   `Lacks`), or its `halo-node.toml` narrows it.
 
-`computers` (`src/computer.rs`) answers an account's own computers and those that ask to be its: what
-runs on each, for whom, and what each could run. Which programs that is comes from halo's `GrantsOf`
-rows that the roster still runs, and their words from each one's code
-(`Program::ON_A_COMPUTER`). One that states a switch has it on each computer, and what
-it does there, for whom and why it cannot is halo's to say (`Does`); any other is `AtWork`, with how many
-computers run it now (`SlotsOf`).
-Each says what it asks for there and has no yes to, and what its owner lets it do (`Does::asks` and `may`, and
-`May` for a program with no switch): `lets` says yes to the first and `takes_back` ends the second, both halo's
-`AllowProgram`. What a program's code needs over a computer and halo's rows do not let it ask for, as after an
-update, halo hands to nobody and so tells no owner of. `computers` reads that off the code, asks the owner for it
-with the rest, and once they said yes holds it as `waits`: the network has yet to let the program ask. Where
-each other computer that runs the program has its owner's yes too, `Asks::for_the_vote` names it.
-Where the reader's votes pass a motion alone, which the view knows and hands in, `lets`
-and `switch_on` cast that vote in the same act as the yes, and as one vote with the placement where that is the vote's too,
-so a network of one person asks once. Else the yes stands
-by itself and Software offers the vote. A computer where the program stands idle is not among those read
-(`SlotsOf`): halo then leaves out what the vote carries, the yes stands all the same, and what the press says is
-halo's own answer, which names whom to ask. A halo older than a yes for each program has nowhere to keep one said ahead
-of the vote, so nothing of this is asked there, nor where the code asks for what this build cannot name.
-Nor is what only the owner's own placement has, where somebody else placed the slot (`PlacedSlot`): halo leaves it
-out of `Does` in the same way, since the yes would end that slot or never be let.
-`Does::would_answer` says whom a program that is off answers once it is switched on, for the view to say beside the
-switch, and `switch_on` does that: everyone by the vote (below), else with the yes and one `PlaceFor` as one act
-(`in_one_act`) for all the owner's agents and whom they
-lend their computers to where the vote lets the program answer them (`Does::for_owners`), else for the accounts
-named alone. Neither it nor `lets` reads anything first: a press lets the app ask its person for a few seconds only,
-and what a slow computer reads in between would spend it. `Computer::network_places` is whether the network may run programs there too, which
-`let_network_place` switches (`Attach`), and `Computer::limits` how much of the computer the network may use and
-the most it can be held to (`Lent`), which `limit_use` sets whole (`LimitUse`). `answer` changes whom a slot
-answers, and whom the owner's computers are lent to (`LendTo`), sending only what differs; `switch_off` takes a
-slot away, `take` claims a computer that asks and `turn_away` takes it off the list instead. `take_out` takes
-one of the owner's out of the network whole (halo's `TakeOut`), with the node on it (`Computer::node`). Each
-answers what was not kept as `Undone`, as `send` does below. A computer that has just come runs nothing until
-its owner switched something on.
+`computers` (`src/computer.rs`) answers the reader's own computers and those that ask to be theirs. A computer
+holds every program halo lists there (`Does`), in the words its code states (`Program::ON_A_COMPUTER`), and each
+program one placement: whether it stands, what it may do there and whom it answers (`Slot`). What a program does
+once it is switched on is halo's to say (`Does.placing`), so a page can tell it beside the switch.
+
+`WorksFor`, which a program's code states, decides how it is put on a computer, there and in Software alike (`Put`):
+
+- one that works for `Named` accounts answers its owner alone at first. Its switch stands on every computer's page;
+- one that works for the `Network` is placed for everyone, and the network is asked for its work;
+- one that is `Unasked` reads no terms, so nothing here says whom it answers.
+
+The last two have no switch: `Computers::others` names them with how many computers run each, and a page shows one
+on a computer only where it stands.
+
+Two things are the network's to say, and go in one act with what the owner does, so that they are asked with one
+card and neither stands without the other (`in_one_act`):
+
+- whether a computer gets the work that names none (halo's `SendWork`). It is asked for as a computer or a program
+  there is opened to everyone. Until the network agreed, `Computer::unsent` holds the programs that answer everyone
+  there and get no such work, with the vote on it where one is open; `ask_for_work` asks again;
+- whether a program may ask for a power its new code needs and halo's row of it lacks. halo hands that to nobody, so
+  `computers` reads it off the code, asks the owner for it with the rest (`Does::asks`), and holds it as `waits` once
+  they said yes. halo takes that vote only when the owner of every computer that runs the program said yes, which
+  `Asks::for_the_vote` minds.
+
+`Says` is how the reader has the network agree: their votes pass a motion alone (`Votes`), the voters are asked
+(`Asks`, valset's `Ask`), or nobody can be, as where every validator votes with its node's own key. A vote for powers
+goes along only in the first case, since Software asks for it with the rest of an update.
+
+`switch_on` places a program, `lets` lets it do what it asks for, `answer` changes whom it answers, sending only what
+differs, `open_to_everyone` opens a whole computer or closes it, and `switch_off` takes a program off. A program
+that gains an account is placed anew with that account named, since that card says what the account may have done
+there; one that loses an account has its terms changed, which asks nothing. None of these reads anything first: a
+press lets the app ask its person for a few seconds only, and what a slow computer reads in between would spend it.
+`limit_use` sets how much of the computer the network may use, whole (`LimitUse`), of what it can be held to
+(`Limits`, from `Lent`). `take` claims a computer that asks, `turn_away` takes it off the list instead, and
+`take_out` takes one of the owner's out of the network whole (`TakeOut`), with the node on it (`Computer::node`).
+Each answers what was not kept as `Undone`, as `send` does below.
 
 `seen` (`src/seen.rs`) answers any one computer as anybody may read it, by its halo's key or its node's: the keys halo
 lists it by (`listed`: the one asked, and the other where both said that they are one computer's, `Beside`), with
 the owner of each, and every program that stands there (`Does`), by the words its code states, with the accounts
-it answers, those the owner lends the computer to (`LentTo`) among them, and why it does not run. What an owner
-allows is not among it: that is for `computers`.
+it answers and why it does not run. What an owner lets it do is not among it: that is for `computers`.
 
 halo's `lacks` says what a computer cannot do and also what it does in part, without which a program runs. So both
 reads hold it against what the computer can do (`Machine`): `Able::No` is the first, `Able::Partly` the second.
@@ -69,23 +71,9 @@ halo has a key of its own, which is not its node's (`chain.status`), so a view n
 node" by comparing with `Door::halo` alone. The first may wait until that halo is listed, so a view
 asks it in a slot of its own; the second is answered at once.
 
-`send` does what the reader pressed. `Press::Run` places it. Where a vote may place it there and the reader's voices alone pass one
-(valset `Voices`, `Waiting`), it goes as valset `Vote(Role { halo, PlaceOn })`, as a founding places,
-so any account may call it. Otherwise the owner places it: with `PlaceFor` for themselves, all their agents and
-whom they lend to, where the vote has the app work for owners (halo `ForOwners`), and else with their own
-`PlaceOn`, which only they may call, until the vote opens it. `Press::Stop` is the
-owner's `Unplace`. What was not kept it answers as `vote` does (`vote_view::Undone`), so its caller tells
-what the reader declined on the app's card from what was refused.
-
-A vote may place an app on a node that lets the chain place on it, where the app would be handed nothing that only
-the owner's own placement has (`takes_a_vote`): halo refuses any other. `switch_on` casts the same vote in place of
-its `PlaceFor` (`Does::takes_a_vote`), so a press in Nodes and one in Software open the app to the same people.
-What the app asks for and has only where the owner placed it (`Does::asks_its_owner_alone`) it does without there,
-until `answer` keeps it to the owner's own accounts: the slot is theirs from that `PlaceFor` on.
-
-An app whose grants hold the shell (workspace) is never started from here, whatever the reader's
-node takes: a slot placed by the vote answers every caller, and one that runs any command would hand
-the computer to everyone. The section says so in place of the button; stopping it stays.
+`send` does what the reader pressed. `Press::Run` is the owner's `Place`, as `switch_on` sends it, and `Press::Stop`
+their `Unplace`. What was not kept it answers as `vote` does (`vote_view::Undone`), so its caller tells what the
+reader declined on the app's card from what was refused.
 
 An app that asks for a grant halo learned after this page was built is listed with the grants the page
 can name, and is neither allowed nor run from here: nobody can agree to what is not said to them.
@@ -96,19 +84,15 @@ asks about, is called by its key as Nodes shortens it. Each node's button names 
 two hears the same verb twice, and the name stands over the button too. Only the node an app runs on is not named
 again over the press that stops it there where the reader has no other: the line that says where the app runs does.
 
-On a node whose owner has not said yes to all the app asks for there, `Press::Run` sends that yes and the place
-as one act (`in_one_act`): `AllowProgram` names this app and those powers, and the app shows the owner one card for
-both, of which neither stands without the other. `yes_where_it_runs` answers the same yes for each computer
-of the reader's that runs the app, for a vote that has it do more there. A halo
-from before it kept a yes for each program is sent `ChangeAllowed`, which lets every program on that node.
-The section says over the button what will be asked, as connect-view does. Where the computer itself cannot do
+The app's card for that `Place` names the app, whom it answers and what it may do there, so nothing asks to allow it
+apart from that; the section says over the button what will be asked, as connect-view does. `yes_where_it_runs`
+answers the same op for each computer of the reader's that runs the app already, for a vote that has it do more
+there. Where the computer itself cannot do
 what the app needs, which no op changes, there is no button: the section says what the computer told of why, or,
 where it told nothing, what to add to its `halo-node.toml`.
 
 `unvoted` answers the row of a program of whose code the vote has yet to say something, and nothing where
-it said all: `Row::asks` says what that is in plain words. `Row::undecided` holds the vote that has it work for
-each computer's owner and all their agents (halo `ForOwners`), where its code states a switch and
-the network has not ruled; its work never waits on that one. `Row::lacks` holds the votes that add what halo's
+it said all: `Row::asks` says what that is in plain words. `Row::lacks` holds the votes that add what halo's
 row lacks of what the code states: halo `ChangeGrants` for what it needs, on which its work waits
 (`Row::lacks_a_need`), and `ChangeOptional` for what it does its work without (`Row::offers`), each only where
 something is missing, and naming what is missing alone: what another vote adds

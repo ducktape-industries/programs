@@ -140,16 +140,6 @@ fn every_member_starts_in_a_face_of_its_own_with_a_picture_for_each_look() {
 }
 
 #[test]
-fn the_founder_lends_every_computer_of_theirs_to_chief_who_manages_the_rest() {
-    let lent: Vec<halo::Op> = ops(&run(&steps(&planned())), halo::PROGRAM);
-    let to_chief = halo::Op::LendTo {
-        add: vec![CHIEF],
-        remove: Vec::new(),
-    };
-    assert_eq!(lent, [to_chief]);
-}
-
-#[test]
 fn every_file_of_the_team_is_chiefs_to_write() {
     let plan = planned();
     let ran = run(&steps(&plan));

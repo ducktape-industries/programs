@@ -262,11 +262,7 @@ async fn settled(
 ) -> Result<(), Error> {
     let node = node.to_vec();
     let waiting = waiting(ctx, &node)?;
-    let on_node: Vec<(String, String)> = model::ON_NODE
-        .rows_of(ctx, &ctx.env().program, model::ON_NODE.prefix_of(&node))?
-        .into_iter()
-        .map(|(_, key)| key)
-        .collect();
+    let on_node = on_node(ctx, &node)?;
     let before = accounts::kept(ctx).await?;
     let here = accounts::rows_here(ctx, &node)?;
     let kept = accounts::as_added(before.clone(), &here);
@@ -321,7 +317,13 @@ async fn settled(
     offered(ctx, &on_node).await
 }
 
-async fn offered(ctx: &Ctx, on_node: &[(String, String)]) -> Result<(), Error> {
+pub(crate) fn on_node(ctx: &QueryCtx, node: &Vec<u8>) -> Result<Vec<(String, String)>, Error> {
+    let rows = model::ON_NODE.prefix_of(node);
+    let rows = model::ON_NODE.rows_of(ctx, &ctx.env().program, rows)?;
+    Ok(rows.into_iter().map(|(_, key)| key).collect())
+}
+
+pub(crate) async fn offered(ctx: &Ctx, on_node: &[(String, String)]) -> Result<(), Error> {
     let program = &ctx.env().program;
     let mut providers = BTreeSet::new();
     for key in on_node {

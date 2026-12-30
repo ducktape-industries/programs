@@ -1,17 +1,16 @@
 //! A claimed node's key acts as the account identity keeps for it at halo's word, one that came by
 //! its owner's invite does at once, and each stops acting once the node leaves the list. Nothing runs
-//! on one before its owner said so by name, however it became theirs.
+//! on one before its owner placed it there by name, however it became theirs.
 
 use ::program::{Error, MockChain, Origin, Scheme, code};
 use identity::Identity;
 
-use super::slots::lets;
 use super::waiting::after_a_round_of_every_place;
 use super::{Roster, as_key, key, seat_validators};
 use crate::placements::INVITED;
 use crate::{
-    Capability, Genesis, Grants, Halo, LONGEST_COMPUTER_NAME, NODES, Node, Op, PROGRAM, Query,
-    Reply, Writes,
+    Callers, Capability, Genesis, Grants, Halo, LONGEST_COMPUTER_NAME, NODES, Node, Op, PROGRAM,
+    Query, Reply, Writes,
 };
 
 const OWNER: u8 = 60;
@@ -37,10 +36,10 @@ fn seated(mut chain: MockChain) -> MockChain {
 }
 
 fn founded() -> MockChain {
-    founded_with(Vec::new(), Vec::new())
+    founded_with(Vec::new())
 }
 
-fn founded_with(grants: Vec<(String, Grants)>, for_owners: Vec<(String, bool)>) -> MockChain {
+fn founded_with(grants: Vec<(String, Grants)>) -> MockChain {
     let mut chain = MockChain::default();
     chain.seat::<Halo>(PROGRAM);
     chain.seat::<Roster>(programs_contract::PROGRAM);
@@ -48,22 +47,21 @@ fn founded_with(grants: Vec<(String, Grants)>, for_owners: Vec<(String, bool)>) 
         lanes: Vec::new(),
         grants,
         optional: Vec::new(),
-        for_owners,
+        for_owners: Vec::new(),
     };
     chain.init(PROGRAM, &genesis).unwrap();
     chain
 }
 
-fn founded_with_work_for_owners() -> MockChain {
+fn founded_with_commands() -> MockChain {
     let needs = Grants {
         grants: vec![Capability::Shell],
         targets: Vec::new(),
     };
-    let grants = vec![("workspace".to_owned(), needs)];
-    founded_with(grants, vec![("workspace".to_owned(), true)])
+    founded_with(vec![("workspace".to_owned(), needs)])
 }
 
-fn works_for_its_owner(chain: &MockChain, node: u8) -> bool {
+fn runs_anything(chain: &MockChain, node: u8) -> bool {
     let asked = Query::Does {
         node: key(node),
         after: None,
@@ -73,8 +71,8 @@ fn works_for_its_owner(chain: &MockChain, node: u8) -> bool {
         Reply::Does { programs, .. } => programs,
         other => panic!("Does answers what a computer does, not {other:?}"),
     };
-    let mut stands = (programs.iter()).filter_map(|does| does.read().unwrap().stands);
-    stands.any(|stands| stands.for_its_owner)
+    let mut programs = programs.iter().map(|does| does.read().unwrap());
+    programs.any(|does| does.stands.is_some())
 }
 
 fn person(chain: &MockChain, n: u8) -> u64 {
@@ -526,42 +524,43 @@ fn a_node_its_owners_own_line_brought_takes_the_place_of_none_that_waits() {
     assert_eq!(listed(&chain, LEAVING).unwrap().asks, Some(owner));
 }
 
-/// What the owner sends to have commands run on the computer for them and their agents.
-fn has_it_work_for_its_owner(chain: &MockChain) -> Result<(), Error> {
-    let place = Op::PlaceFor {
+/// What the owner sends to have commands run on the computer.
+fn has_it_run_commands(chain: &MockChain, does: &[Capability]) -> Result<(), Error> {
+    let place = Op::Place {
         node: key(NODE),
         program: "workspace".into(),
-        callers: None,
+        does: does.to_vec(),
+        callers: Callers::Named(Vec::new()),
     };
     chain.submit(as_key(OWNER), PROGRAM, &place).map(drop)
 }
 
-fn only_its_owners_yes_by_name_has_it_run_anything(chain: &MockChain) {
-    assert!(!works_for_its_owner(chain, NODE), "nobody was asked yet");
-    let unasked = has_it_work_for_its_owner(chain).unwrap_err();
-    assert_eq!(unasked.code, code::WRONG_STATE);
-    assert!(unasked.message.contains("allow_program"), "{unasked:?}");
-    lets(chain, OWNER, NODE, "workspace", &[Capability::Shell]).unwrap();
-    has_it_work_for_its_owner(chain).unwrap();
-    assert!(works_for_its_owner(chain, NODE));
+fn only_its_owner_placing_it_there_has_it_run_anything(chain: &MockChain) {
+    assert!(!runs_anything(chain, NODE), "nobody was asked yet");
+    let names_no_power = has_it_run_commands(chain, &[]).unwrap_err();
+    assert_eq!(names_no_power.code, code::WRONG_STATE);
+    let whole = r#""does":["shell"]"#;
+    assert!(names_no_power.message.contains(whole), "{names_no_power:?}");
+    has_it_run_commands(chain, &[Capability::Shell]).unwrap();
+    assert!(runs_anything(chain, NODE));
 }
 
 #[test]
-fn a_computer_the_owners_own_line_brought_runs_nothing_until_they_say_yes_to_it_by_name() {
-    let chain = seated(founded_with_work_for_owners());
+fn a_computer_the_owners_own_line_brought_runs_nothing_until_they_place_it_there_by_name() {
+    let chain = seated(founded_with_commands());
     person(&chain, OWNER);
     invites_a_node(&chain);
     comes_invited(&chain, NODE, NODE).unwrap();
-    only_its_owners_yes_by_name_has_it_run_anything(&chain);
+    only_its_owner_placing_it_there_has_it_run_anything(&chain);
 }
 
 fn runs_nothing_as_it_is_claimed(comes: impl Fn(&MockChain, u64) -> Result<(), Error>) {
-    let chain = seated(founded_with_work_for_owners());
+    let chain = seated(founded_with_commands());
     let owner = person(&chain, OWNER);
     comes(&chain, owner).unwrap();
     assert!(!asks(&chain, owner)[0].starts);
     claimed(&chain, NODE).unwrap();
-    only_its_owners_yes_by_name_has_it_run_anything(&chain);
+    only_its_owner_placing_it_there_has_it_run_anything(&chain);
 }
 
 #[test]
@@ -576,19 +575,18 @@ fn a_computer_that_asked_runs_nothing_as_it_is_claimed_whether_a_line_brought_it
 
 #[test]
 fn a_line_run_again_on_an_owners_computer_starts_nothing_they_switched_off_and_is_used_up() {
-    let chain = seated(founded_with_work_for_owners());
+    let chain = seated(founded_with_commands());
     let owner = person(&chain, OWNER);
     person(&chain, STRANGER);
     invites_a_node(&chain);
     comes_invited(&chain, NODE, NODE).unwrap();
-    lets(&chain, OWNER, NODE, "workspace", &[Capability::Shell]).unwrap();
-    has_it_work_for_its_owner(&chain).unwrap();
+    has_it_run_commands(&chain, &[Capability::Shell]).unwrap();
     let switch_off = Op::Unplace { id: 0 };
     chain.submit(as_key(OWNER), PROGRAM, &switch_off).unwrap();
     for maker in [OWNER, STRANGER] {
         invites_for(&chain, maker, Some(owner));
         comes_invited(&chain, NODE, NODE).unwrap();
-        assert!(!works_for_its_owner(&chain, NODE), "it stays switched off");
+        assert!(!runs_anything(&chain, NODE), "it stays switched off");
         let used = comes_invited(&chain, LEAVING, LEAVING).unwrap_err();
         assert_eq!(used.code, code::NOT_FOUND);
     }

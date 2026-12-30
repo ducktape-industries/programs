@@ -827,72 +827,29 @@ fn described(chain: &MockChain, node: &[u8], accepts: Vec<halo::Capability>) {
         .unwrap();
 }
 
-fn granted_and_named(chain: &MockChain, grants: Vec<halo::Capability>) {
-    let by_the_vote = ::program::Origin::Program("valset".into());
-    let granted = halo::Op::Grants {
-        program: workspace::PROGRAM.into(),
-        grants: Some(halo::Grants {
-            grants,
-            targets: Vec::new(),
-        }),
-    };
-    chain
-        .submit(by_the_vote.clone(), halo::PROGRAM, &granted)
-        .unwrap();
-    let asked = halo::Query::Placements {
-        node: WORKSPACE_NODE.to_vec(),
-        after: None,
-        limit: None,
-    };
-    let halo::Reply::Placements { placements, .. } = chain.query(halo::PROGRAM, &asked).unwrap()
-    else {
-        panic!("halo answers Placements with the node's placements")
-    };
-    let placed = (placements.iter())
-        .find(|placement| placement.program == workspace::PROGRAM)
-        .unwrap();
-    let terms = halo::Terms {
-        labels: vec![WORKSPACE_LABEL.into()],
-        reserved: false,
-        callers: None,
-    };
-    let named = halo::Op::Terms {
-        id: placed.id,
-        terms: Some(terms),
-    };
-    chain.submit(by_the_vote, halo::PROGRAM, &named).unwrap();
-}
-
 pub(super) fn workspaced(mut world: World) -> World {
     world
         .chain
         .seat_awaiting::<workspace_chain::Workspace>(workspace::PROGRAM);
     let chain = &world.chain;
-    let register = halo::Op::Register { owner: world.ada };
-    chain
-        .submit(signed(&WORKSPACE_NODE), halo::PROGRAM, &register)
-        .unwrap();
-    let claim = halo::Op::Claim {
-        node: WORKSPACE_NODE.to_vec(),
-    };
-    chain.submit(signed(ADA), halo::PROGRAM, &claim).unwrap();
-    let screened = vec![halo::Capability::Shell, halo::Capability::Screen];
-    crate::tests::attached_by(chain, ADA, &WORKSPACE_NODE);
-    let allow = halo::Op::Allow {
-        node: WORKSPACE_NODE.to_vec(),
-        grants: screened.clone(),
-    };
-    chain.submit(signed(ADA), halo::PROGRAM, &allow).unwrap();
-    described(chain, &WORKSPACE_NODE, screened.clone());
-    crate::tests::placed_by_the_vote(chain, &WORKSPACE_NODE, workspace::PROGRAM);
-    let lets = halo::Op::AllowProgram {
-        node: WORKSPACE_NODE.to_vec(),
-        program: workspace::PROGRAM.into(),
-        add: screened.clone(),
-        remove: Vec::new(),
-    };
-    chain.submit(signed(ADA), halo::PROGRAM, &lets).unwrap();
-    granted_and_named(chain, screened);
+    halo::mock::joins(chain, &WORKSPACE_NODE, world.ada, ADA);
+    let screened = [halo::Capability::Shell, halo::Capability::Screen];
+    described(chain, &WORKSPACE_NODE, screened.to_vec());
+    halo::mock::needs(chain, workspace::PROGRAM, &screened);
+    halo::mock::places(
+        chain,
+        ADA,
+        &WORKSPACE_NODE,
+        workspace::PROGRAM,
+        &screened,
+        halo::Callers::Everyone,
+    );
+    answers_to(
+        chain,
+        &WORKSPACE_NODE,
+        workspace::PROGRAM,
+        &[WORKSPACE_LABEL],
+    );
     for (name, text) in workspace_tools() {
         commit(chain, ADA, &format!("/home/Scout/tools/{name}.toml"), &text);
     }
@@ -1606,17 +1563,9 @@ pub(super) fn computed(mut world: World) -> World {
         .chain
         .seat_awaiting::<compute_chain::Compute>(compute::PROGRAM);
     let chain = &world.chain;
-    let register = halo::Op::Register { owner: world.ada };
-    chain
-        .submit(signed(&COMPUTE_NODE), halo::PROGRAM, &register)
-        .unwrap();
-    let claim = halo::Op::Claim {
-        node: COMPUTE_NODE.to_vec(),
-    };
-    chain.submit(signed(ADA), halo::PROGRAM, &claim).unwrap();
-    crate::tests::attached_by(chain, ADA, &COMPUTE_NODE);
-    crate::tests::placed_by_the_vote(chain, &COMPUTE_NODE, compute::PROGRAM);
-    ruled(chain, &["host=a"]);
+    halo::mock::joins(chain, &COMPUTE_NODE, world.ada, ADA);
+    crate::tests::placed_for_everyone(chain, &COMPUTE_NODE, compute::PROGRAM, &[]);
+    answers_to(chain, &COMPUTE_NODE, compute::PROGRAM, &["host=a"]);
     let offer = compute::Offer {
         read: Vec::new(),
         toolchains: Vec::new(),
@@ -1634,26 +1583,18 @@ pub(super) fn computed(mut world: World) -> World {
     world
 }
 
-fn ruled(chain: &MockChain, labels: &[&str]) {
-    let asked = halo::Query::Placements {
-        node: COMPUTE_NODE.to_vec(),
-        after: None,
-        limit: None,
+/// The network sends the slot of `program` there the work that names one of these labels, or none.
+fn answers_to(chain: &MockChain, node: &[u8], program: &str, labels: &[&str]) {
+    let terms = halo::Terms {
+        labels: labels.iter().map(|label| label.to_string()).collect(),
+        reserved: false,
+        callers: None,
     };
-    let halo::Reply::Placements { placements, .. } = chain.query(halo::PROGRAM, &asked).unwrap()
-    else {
-        panic!("Placements answers a page")
+    let ruled = halo::Op::Terms {
+        id: halo::mock::slot_on(chain, node, program).expect("it stands there"),
+        terms: Some(terms),
     };
-    let terms = halo::Op::Terms {
-        id: placements[0].id,
-        terms: Some(halo::Terms {
-            labels: labels.iter().map(|label| label.to_string()).collect(),
-            reserved: false,
-            callers: None,
-        }),
-    };
-    let by_the_vote = ::program::Origin::Program("valset".into());
-    chain.submit(by_the_vote, halo::PROGRAM, &terms).unwrap();
+    halo::mock::by_the_vote(chain, &ruled);
 }
 
 pub(super) fn as_compute(chain: &MockChain, op: &compute::Op) {
@@ -1757,7 +1698,7 @@ fn passed(events: u64) -> compute::Op {
 fn a_compute_run_queued_for_a_thousand_blocks_still_wakes_with_its_end() {
     let world = computed(world());
     let chain = &world.chain;
-    ruled(chain, &["host=b"]);
+    answers_to(chain, &COMPUTE_NODE, compute::PROGRAM, &["host=b"]);
     let thread = queued_run(&world);
     chain.at(1_007, 9000);
     let [waits]: [String; 1] = told(chain, thread).try_into().unwrap();
@@ -1765,7 +1706,7 @@ fn a_compute_run_queued_for_a_thousand_blocks_still_wakes_with_its_end() {
         waits.contains("run 1 (/shared/runs/1), which waits: "),
         "{waits}"
     );
-    ruled(chain, &["host=a"]);
+    answers_to(chain, &COMPUTE_NODE, compute::PROGRAM, &["host=a"]);
     filled(chain);
     chain.at(1_008, 10_000);
     as_compute(chain, &passed(0));

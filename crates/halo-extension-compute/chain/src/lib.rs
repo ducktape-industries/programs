@@ -13,7 +13,7 @@ mod used;
 pub mod workload;
 
 use ::program::kernel::error_from;
-use ::program::requires::{Halo, OnAComputer, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires, WorksFor};
 use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{
@@ -121,7 +121,7 @@ impl Program for Compute {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Compute",
         says: "The network's projects are built and tested here, each kept apart from the rest of the computer. One that asks for a toolchain goes to a computer that offers it.",
-        has_switch: false,
+        works_for: WorksFor::Named,
     });
 
     const TABLES: &'static [Table] = &joined::<
@@ -421,24 +421,9 @@ fn asked_by_a_program(ctx: &QueryCtx) -> Result<(), Error> {
 }
 
 fn asker(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
-    if let Ok(account) = ctx.sender_account() {
-        return Ok(account);
-    }
-    let program = ctx.env().sending_program()?;
-    let identity_program = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity::Query::OfProgram {
-        program: program.clone(),
-    };
-    let answer = ctx.query_raw(identity_program, abi::encode(&asked))?;
-    match abi::decode(&answer).map_err(error_from)? {
-        identity::Reply::Number(Some(account)) => Ok(account),
-        identity::Reply::Number(None) => Err(unauthorized(format!(
-            "{program} asks a run as no account, and has none of its own"
-        ))),
-        _ => Err(wrong_state(
-            "identity answered OfProgram with another reply",
-        )),
-    }
+    identity::asker(ctx)?.ok_or_else(|| {
+        unauthorized("a run is asked for as an account, or by a program that has one of its own")
+    })
 }
 
 async fn offered(ctx: &Ctx, node: Vec<u8>, offer: Option<Offer>) -> Result<(), Error> {
@@ -547,7 +532,7 @@ impl Kind {
         }
     }
 
-    fn taken_by_none(&self, kept: Option<Kept>) -> String {
+    fn taken_by_none(&self, ctx: &QueryCtx, kept: Option<Kept>) -> Result<String, Error> {
         let wants = [
             self.labels.clone(),
             self.toolchain.clone().into_iter().collect(),
@@ -557,11 +542,14 @@ impl Kind {
             true => String::new(),
             false => format!(" that wants {}", wants.join(", ")),
         };
-        let opens = kept.map_or_else(String::new, |kept| kept.opens());
-        format!(
+        let opens = match kept {
+            Some(kept) => kept.opens(ctx, self.account)?,
+            None => String::new(),
+        };
+        Ok(format!(
             "no computer offered now takes a run of account {}{wants}.{opens} It starts by itself once one does: compute's Offers lists the computers and Terms says what each takes",
             self.account
-        )
+        ))
     }
 
     fn key(&self) -> Vec<u8> {
@@ -599,38 +587,61 @@ impl Taker {
         holds_it & terms.takes(&kind.labels, Some(kind.account))
     }
 
-    fn opened_to(&self, kind: &Kind) -> Option<Terms> {
-        self.terms.callers.as_ref()?;
-        let opened = Terms {
-            reserved: false,
-            callers: None,
+    /// A computer that has what a run of `kind` needs and doesn't take it, since its owner keeps it for some
+    /// accounts or the network sends it nothing yet.
+    fn could_take(&self, slot: Placement, kind: &Kind) -> Option<Kept> {
+        let ruled = |callers: Option<Vec<AccountNumber>>, reserved| Terms {
+            reserved,
+            callers,
             ..self.terms.clone()
         };
-        self.takes_by(&opened, kind).then_some(opened)
+        let named = self.terms.callers.as_ref();
+        let keeps_it_out = named.is_some_and(|named| !named.contains(&kind.account));
+        let is_sent_nothing = !self.takes_by(&ruled(None, self.terms.reserved), kind);
+        let was_never_sent_any = self.terms.labels == [halo_queue::node_label(&slot.node)];
+        let could = self.takes_by(&ruled(None, false), kind);
+        let is_its_owners = keeps_it_out || was_never_sent_any;
+        (could && is_its_owners).then_some(Kept {
+            slot,
+            keeps_it_out,
+            is_sent_nothing,
+        })
     }
 }
 
 struct Kept {
     slot: Placement,
-    opened: Terms,
-    chain_places: bool,
+    keeps_it_out: bool,
+    is_sent_nothing: bool,
 }
 
 impl Kept {
-    fn opens(&self) -> String {
-        let terms = json!({ "terms": { "id": self.slot.id, "terms": {
-            "labels": self.opened.labels,
-            "reserved": self.opened.reserved,
-            "callers": self.opened.callers,
-        } } });
-        let attach = json!({ "attach": { "node": abi::hex(&self.slot.node), "attached": true } });
-        let first = match self.chain_places {
-            true => String::new(),
-            false => format!(", once its owner lets the chain place there with {attach}"),
-        };
-        format!(
-            " One runs compute for some accounts alone, and the validators' vote opens it to everyone with halo's op {terms}{first}."
-        )
+    fn opens(&self, ctx: &QueryCtx, account: AccountNumber) -> Result<String, Error> {
+        let node = &self.slot.node;
+        let mut once = Vec::new();
+        if self.keeps_it_out {
+            let program = &ctx.env().program;
+            let place = halo_queue::letting_in(ctx, node, program, &[], account)?;
+            once.push(format!(
+                "its owner lets account {account} in with halo's op {place}"
+            ));
+        }
+        if self.is_sent_nothing {
+            let sends = json!({ "send_work": {
+                "node": abi::hex(node),
+                "program": &ctx.env().program,
+                "sends": true,
+            } });
+            once.push(format!(
+                "either the run names its label {} or the validators' vote sends it the runs that name no computer with halo's op {sends}",
+                halo_queue::node_label(node)
+            ));
+        }
+        Ok(format!(
+            " Computer {} takes it once {}.",
+            abi::hex(node),
+            once.join(", and ")
+        ))
     }
 }
 
@@ -860,18 +871,11 @@ fn why_untaken(ctx: &QueryCtx, kind: &Kind) -> Result<Option<String>, Error> {
                 return Ok(None);
             }
             anybody_offers = true;
-            if let Some(opened) = taker.opened_to(kind) {
-                let chain_places = halo_queue::chain_places(ctx, &slot.node)?;
-                let one = Kept {
-                    slot,
-                    opened,
-                    chain_places,
-                };
-                kept = [one]
-                    .into_iter()
-                    .chain(kept)
-                    .max_by_key(|kept| kept.chain_places);
-            }
+            let could = taker.could_take(slot, kind);
+            kept = kept.into_iter().chain(could).min_by_key(|kept| {
+                let steps = [kept.keeps_it_out, kept.is_sent_nothing];
+                steps.into_iter().filter(|step| *step).count()
+            });
         }
         after = next;
         if after.is_none() {
@@ -879,7 +883,7 @@ fn why_untaken(ctx: &QueryCtx, kind: &Kind) -> Result<Option<String>, Error> {
         }
     }
     Ok(Some(match anybody_offers {
-        true => kind.taken_by_none(kept),
+        true => kind.taken_by_none(ctx, kept)?,
         false => NOBODY_OFFERS.to_owned(),
     }))
 }

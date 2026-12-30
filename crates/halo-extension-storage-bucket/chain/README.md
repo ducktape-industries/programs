@@ -15,8 +15,8 @@ storage-folder on that computer.
    write and delete in it. A key for the whole account would hand this network everything else they keep there.
    An expiry rule on the bucket deletes files of the network, so it has none.
 2. **Put this program on a computer** that is always on. halo's guide, `## Put a program to work on a computer`,
-   says who sends what: it is `place_on`, since the whole network calls it. Any computer does, a small one too,
-   because what it takes in goes on to the bucket.
+   says how: its owner sends one `place`, with `callers` `"everyone"`, since the whole network calls it. Any
+   computer does, a small one too, because what it takes in goes on to the bucket.
 3. **The computer's owner fills the form in**: **Add storage** on Nodes, `duck://example-0a1b2c3d/halo`. For an
    owner who also holds a validator's vote that one press does step 2 and everything after this too.
 

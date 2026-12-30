@@ -55,6 +55,34 @@
     "It can't use the internet. On a Mac, other programs there can reach what it serves.",
     "인터넷에는 접속할 수 없습니다. Mac에서는 그 Mac의 다른 프로그램이 이 명령에 접속할 수 있습니다."
   ],
+  "it_goes_for_every_program": [
+    "This goes for every program on it, and for each you put there later.",
+    "지금 있는 모든 앱과 나중에 추가하는 앱에 다 적용됩니다."
+  ],
+  "let_everyone_use_a_program": [
+    "Let everyone in this network use the program in slot {slot} of your computer?",
+    "이 네트워크의 모두가 내 컴퓨터의 {slot}번 자리에 있는 앱을 쓰게 할까요?"
+  ],
+  "let_everyone_use_computer": [
+    "Let everyone in this network use your computer?",
+    "이 네트워크의 모두가 내 컴퓨터를 쓰게 할까요?"
+  ],
+  "let_everyone_use_program": [
+    "Let everyone in this network use {program} on your computer?",
+    "이 네트워크의 모두가 내 컴퓨터에서 {program} 앱을 쓰게 할까요?"
+  ],
+  "let_people_use_a_program": [
+    "Let {people} use the program in slot {slot} of your computer?",
+    "{people} 계정이 내 컴퓨터의 {slot}번 자리에 있는 앱을 쓰게 할까요?"
+  ],
+  "let_people_use_program": [
+    "Let {people} use {program} on your computer?",
+    "{people} 계정이 내 컴퓨터에서 {program} 앱을 쓰게 할까요?"
+  ],
+  "let_people_use_your_computers": [
+    "Let {people}, and their agents, use every program that works for you on your computers?",
+    "{people} 계정과 그 에이전트가 내 컴퓨터에서 나를 위해 일하는 앱을 모두 쓰게 할까요?"
+  ],
   "let_program_do_this": [
     "Let {program} do this on your computer?",
     "내 컴퓨터에서 {program}에 이 일을 허용할까요?"
@@ -62,6 +90,14 @@
   "let_program_start_this": [
     "Let {program} start this command on your computer?",
     "내 컴퓨터에서 {program}에 이 명령의 실행을 허용할까요?"
+  ],
+  "let_the_network_put_programs": [
+    "Let whoever runs this network put programs on your computer, for everyone to use?",
+    "이 네트워크를 운영하는 사람들이 내 컴퓨터에 앱을 올려 모두가 쓰게 할까요?"
+  ],
+  "let_your_agents_use_program": [
+    "Let your agents, and whoever you lent your computers to, use {program} on your computer?",
+    "내 에이전트와 내가 컴퓨터를 빌려준 계정이 내 컴퓨터에서 {program} 앱을 쓰게 할까요?"
   ],
   "nothing_starts_yet": [
     "Nothing starts yet. The computer first tells which version it has, and you are asked once more for that one.",
@@ -75,8 +111,16 @@
     "It can do all this without asking you: {program} starts it and answers its questions.",
     "나에게 묻지 않고 이 모든 일을 할 수 있습니다. 실행과 답변은 {program}에 맡깁니다."
   ],
+  "put_program_there": [
+    "Put {program} on your computer?",
+    "내 컴퓨터에서 {program} 앱을 켤까요?"
+  ],
   "that_computer_is": [
     "The computer is {computer}.",
     "컴퓨터: {computer}"
+  ],
+  "who_may_run_commands_can": [
+    "Where one of them can run commands, everyone can have it run some.",
+    "그중 명령을 실행하는 앱이 있으면 누구나 그 앱으로 명령을 실행할 수 있습니다."
   ]
 }

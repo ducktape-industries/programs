@@ -1,4 +1,4 @@
-use abi::open::Open;
+use abi::open::{Later, Open};
 use abi::role::halo::Share;
 use compute::{Call, Delivery, Offer as Offered, PageResponse, Query, Queued, Reply, State, Want};
 use metrics_trait::Asked as Metrics;
@@ -156,6 +156,7 @@ fn lent(cx: &TestAppContext, share: Option<Share>, most: Option<Share>) {
         Open::of(&Lent {
             share: Open::of(&share),
             most: most.as_ref().map(Open::of),
+            anyone: Later(false),
         })
     });
     cx.host()

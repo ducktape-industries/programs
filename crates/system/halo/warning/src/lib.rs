@@ -1,7 +1,7 @@
-//! The `halo` program's `ducktape.warning` module: what an op lets a program do on a person's computer, in
-//! the words the app asks them with before their key signs it. That card is the one place where a
-//! computer's owner is asked, whichever app or agent wants it, so it names the program and each power, and
-//! of a command the program may start there all that limits it.
+//! The `halo` program's `ducktape.warning` module: what an op lets a program do on a person's computer and
+//! whom it lets use it, in the words the app asks them with before their key signs it. That card is the one
+//! place where a computer's owner is asked, whichever app or agent wants it, so it names the program, each
+//! power and each person let in, and of a command the program may start there all that limits it.
 #[macro_use(say)]
 extern crate sentence as _;
 
@@ -9,7 +9,7 @@ extern crate sentence as _;
 mod tests;
 
 use describe::{DRAWN, Description, Value, around};
-use halo_contract::{Capability, Command, Op, over_a_computer};
+use halo_contract::{Callers, Capability, Command, Op, over_a_computer};
 
 use crate::sentences::PACK;
 
@@ -17,6 +17,39 @@ describe::export!(Op, warning);
 
 pub fn warning(op: &Op) -> Description {
     match op {
+        Op::Place {
+            node,
+            program,
+            does,
+            callers,
+        } => placed(node, program, does, callers),
+        Op::PlaceFor {
+            node,
+            program,
+            callers: Some(callers),
+        } => placed(node, program, &[], &Callers::Named(callers.clone())),
+        Op::PlaceFor {
+            node,
+            program,
+            callers: None,
+        } => placed_for_its_owner(node, program),
+        Op::OpenMachine { node, open: true } => opened(node),
+        Op::Attach {
+            node,
+            attached: true,
+        } => attached(node),
+        Op::LendTo { add, .. } if !add.is_empty() => lent(add),
+        Op::ChangeTerms {
+            id, add_callers, ..
+        } if !add_callers.is_empty() => let_in(*id, &Callers::Named(add_callers.clone())),
+        Op::Terms { id, terms } => {
+            let callers = terms.as_ref().and_then(|terms| terms.callers.clone());
+            match callers {
+                None => let_in(*id, &Callers::Everyone),
+                Some(named) if named.is_empty() => Description::default(),
+                Some(named) => let_in(*id, &Callers::Named(named)),
+            }
+        }
         Op::AllowProgram {
             node, program, add, ..
         } => asked(node, program, add),
@@ -35,8 +68,8 @@ pub fn warning(op: &Op) -> Description {
         | Op::Unplace { .. }
         | Op::Claim { .. }
         | Op::PlaceOn { .. }
-        | Op::PlaceFor { .. }
-        | Op::Terms { .. }
+        | Op::OpenMachine { .. }
+        | Op::SendWork { .. }
         | Op::ChangeTerms { .. }
         | Op::Optional { .. }
         | Op::ChangeOptional { .. }
@@ -63,6 +96,103 @@ pub fn warning(op: &Op) -> Description {
         | Op::Follow { .. }
         | Op::StartAgain { .. } => Description::default(),
     }
+}
+
+/// Where a program stands in a sentence that has people at [`DRAWN`].
+const THE_PROGRAM: &str = "\u{e000}";
+
+/// The line `sentence` is, with `people` where it has [`DRAWN`] and `program` where it has [`THE_PROGRAM`].
+fn both(sentence: &str, people: &[Value], program: &str) -> Vec<Value> {
+    let parts = sentence.split(THE_PROGRAM);
+    let parts: Vec<Vec<Value>> = parts.map(|part| around(part.to_owned(), people)).collect();
+    parts.join(&[Value::Program(program.to_owned())][..])
+}
+
+fn listed(accounts: &[u64]) -> Vec<Value> {
+    let each = accounts
+        .iter()
+        .map(|account| vec![Value::Account(*account)]);
+    each.collect::<Vec<_>>().join(&[Value::text(", ")][..])
+}
+
+fn placed(node: &[u8], program: &str, does: &[Capability], callers: &Callers) -> Description {
+    let computer = [Value::Key(node.to_vec())];
+    let named = [Value::Program(program.to_owned())];
+    Description::warning(PACK.in_each(|| {
+        let ask = match callers {
+            Callers::Everyone => around(say!(let_everyone_use_program, program = DRAWN), &named),
+            Callers::Named(people) if people.is_empty() => {
+                around(say!(put_program_there, program = DRAWN), &named)
+            }
+            Callers::Named(people) => {
+                let ask = say!(
+                    let_people_use_program,
+                    people = DRAWN,
+                    program = THE_PROGRAM
+                );
+                both(&ask, &listed(people), program)
+            }
+        };
+        let powers = does.iter().filter(|power| over_a_computer(**power));
+        let each = powers.map(|power| vec![Value::text(can(*power))]);
+        let ends = around(say!(that_computer_is, computer = DRAWN), &computer);
+        [ask].into_iter().chain(each).chain([ends]).collect()
+    }))
+}
+
+fn placed_for_its_owner(node: &[u8], program: &str) -> Description {
+    let program = [Value::Program(program.to_owned())];
+    let computer = [Value::Key(node.to_vec())];
+    Description::warning(PACK.in_each(|| {
+        vec![
+            around(say!(let_your_agents_use_program, program = DRAWN), &program),
+            around(say!(that_computer_is, computer = DRAWN), &computer),
+        ]
+    }))
+}
+
+fn opened(node: &[u8]) -> Description {
+    let computer = [Value::Key(node.to_vec())];
+    Description::warning(PACK.in_each(|| {
+        vec![
+            vec![Value::text(say!(let_everyone_use_computer))],
+            vec![Value::text(say!(it_goes_for_every_program))],
+            vec![Value::text(say!(who_may_run_commands_can))],
+            around(say!(that_computer_is, computer = DRAWN), &computer),
+        ]
+    }))
+}
+
+fn attached(node: &[u8]) -> Description {
+    let computer = [Value::Key(node.to_vec())];
+    Description::warning(PACK.in_each(|| {
+        vec![
+            vec![Value::text(say!(let_the_network_put_programs))],
+            around(say!(that_computer_is, computer = DRAWN), &computer),
+        ]
+    }))
+}
+
+fn lent(people: &[u64]) -> Description {
+    Description::warning(PACK.in_each(|| {
+        vec![around(
+            say!(let_people_use_your_computers, people = DRAWN),
+            &listed(people),
+        )]
+    }))
+}
+
+fn let_in(slot: u64, callers: &Callers) -> Description {
+    Description::warning(PACK.in_each(|| {
+        let ask = match callers {
+            Callers::Everyone => vec![Value::text(say!(let_everyone_use_a_program, slot = slot))],
+            Callers::Named(people) => around(
+                say!(let_people_use_a_program, people = DRAWN, slot = slot),
+                &listed(people),
+            ),
+        };
+        vec![ask]
+    }))
 }
 
 fn asked(node: &[u8], program: &str, add: &[Capability]) -> Description {

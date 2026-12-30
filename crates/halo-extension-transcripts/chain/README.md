@@ -45,9 +45,10 @@ Somebody uploads the recording of a meeting and wants the text.
 
 ## Switch it on
 
-The words cost nobody anything but the computer's time. Its owner switches on Voice to text for that computer in the
-app, or an agent of theirs sends halo's `PlaceOn` for `ducktape-industries/transcripts`; halo's guide says who may and
-what a computer has to be able to do. One that stays on is best, since recordings wait for it. Afterwards post a short
+The words cost nobody anything but the computer's time. Its owner puts Voice to text on that computer for everyone in
+the network, in the app or by halo's `place` for `ducktape-industries/transcripts`, and the validators' vote sends it
+the recordings, which name no computer. Both go in one request; halo's guide shows it, and what a computer has to be
+able to do. One that stays on is best, since recordings wait for it. Afterwards post a short
 voice message and see that it reads as its words. Messages from before stay as they are until somebody asks for them.
 
 ## Links

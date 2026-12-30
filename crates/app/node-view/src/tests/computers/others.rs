@@ -41,13 +41,13 @@ fn a_network() -> (TestAppContext, Shared) {
     lent.lets(SHELL);
     lent.slots = vec![
         slot(5, SHELL, Some(vec![20])),
-        slot(6, LETTERS, None),
-        slot(7, SILENT, Some(Vec::new())),
+        sent_its_work(slot(6, LETTERS, None)),
+        slot(7, SILENT, Some(vec![30])),
     ];
     lent.fails = Some("its code is newer than the computer.".into());
     let seated = Machine {
         node: Some(OTHER.to_vec()),
-        slots: vec![slot(8, LETTERS, None)],
+        slots: vec![sent_its_work(slot(8, LETTERS, None))],
         ..owned_by(HALL, Some(30))
     };
     let owns_itself = owned_by(STUDIO, Some(41));
@@ -119,12 +119,8 @@ fn what_somebody_elses_computer_runs_is_read_and_not_changed() {
     let letters = texts_of(&cx, &app(LETTERS));
     assert!(letters.contains(&"For everyone in Workshop".to_owned()));
     let silent = texts_of(&cx, &app(SILENT));
-    assert_eq!(silent[..2], [SILENT, "For nobody yet"]);
-    for id in [
-        "nodes-may-0",
-        "nodes-allow-network",
-        "nodes-computer-remove",
-    ] {
+    assert_eq!(silent, [SILENT, fails], "older code says nothing of itself");
+    for id in ["nodes-may-0", "nodes-everyone", "nodes-computer-remove"] {
         assert!(cx.find(id).is_none(), "{id}: {:?}", cx.texts());
     }
     click(&mut cx, &app(LETTERS));
@@ -154,9 +150,9 @@ fn a_program_only_the_computer_itself_may_call_is_for_the_network() {
         kind: identity::Kind::User,
         ..agent(41, "Nadia", KEEPER, false)
     };
-    assert_eq!(whom(nadia, vec![41]), "For Nadia");
+    assert_eq!(whom(nadia, vec![41]), "For its owner");
     let writer = agent(41, "writer", KEEPER, true);
-    assert_eq!(whom(writer, vec![41, 20]), "For writer and scout");
+    assert_eq!(whom(writer, vec![41, 20]), "For its owner and scout");
 }
 
 #[test]
@@ -178,19 +174,18 @@ fn a_program_runs_without_the_part_its_computer_cannot_do() {
 }
 
 #[test]
-fn whom_its_owner_lends_a_computer_to_is_named_where_a_program_is_for_its_owner() {
-    let mut lent = owned_by(ANNEX, Some(30));
-    lent.lets(SHELL);
-    lent.slots = vec![Slot {
-        callers: Some(vec![20]),
-        ..its_owners(5)
-    }];
-    let (mut cx, world) = opens_with(agents(), &THIS, vec![lent]);
-    world.borrow_mut().lent = vec![20, KEEPER];
-    click(&mut cx, &others_row(&ANNEX));
-    let whom = "For its owner and all their agents, and for scout and keeper";
-    let shown = texts_of(&cx, &format!("nodes-app-{SHELL}"));
-    assert_eq!(shown.last().map(String::as_str), Some(whom));
+fn whoever_its_owner_let_in_is_named_and_an_open_computer_answers_everyone() {
+    let whom = |is_open| {
+        let mut lent = owned_by(ANNEX, Some(30));
+        lent.lets(SHELL);
+        lent.is_open = is_open;
+        lent.slots = vec![slot(5, SHELL, Some(vec![30, 20, KEEPER]))];
+        let (mut cx, _) = opens_with(agents(), &THIS, vec![lent]);
+        click(&mut cx, &others_row(&ANNEX));
+        texts_of(&cx, &format!("nodes-app-{SHELL}")).pop().unwrap()
+    };
+    assert_eq!(whom(false), "For its owner, scout and keeper");
+    assert_eq!(whom(true), "For everyone in Workshop");
 }
 
 #[test]

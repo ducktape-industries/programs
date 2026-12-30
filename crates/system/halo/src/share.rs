@@ -1,13 +1,15 @@
 //! How much of a computer the network may use: what its owner said, which the computer's halo reads and
-//! holds everything it starts to, and the most that halo says it can hold that to.
+//! holds everything it starts to, and the most that halo says it can hold that to. `Lent` answers it beside
+//! whether everyone may use the computer.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, wrong_state};
 use abi::open::Open;
 use abi::role::halo::Share;
 use halo_contract::tables::SHARES;
 use store::Map;
 
-use crate::Lent;
+use crate::place::OPEN;
 use crate::placements::{claimed_signer, node, owned_by_sender};
+use crate::{Later, Lent};
 
 pub(crate) const MOST_LENT: Map<Vec<u8>, Open<Share>> = Map::new("most-lent/");
 
@@ -72,6 +74,7 @@ pub(crate) fn lent(ctx: &QueryCtx, key: &Vec<u8>) -> Result<Option<Open<Lent>>, 
     let lent = Lent {
         share: (SHARES.get(ctx, key)?).unwrap_or_else(|| Open::of(&Share::default())),
         most: MOST_LENT.get(ctx, key)?,
+        anyone: Later(OPEN.has(ctx, key)),
     };
     Ok(Some(Open::of(&lent)))
 }

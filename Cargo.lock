@@ -13129,7 +13129,6 @@ dependencies = [
  "files",
  "files-contract",
  "futures",
- "halo-contract",
  "harness-contract",
  "hierarchy-contract",
  "identity-contract",

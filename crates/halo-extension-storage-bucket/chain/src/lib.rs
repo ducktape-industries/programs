@@ -4,7 +4,7 @@ use abi::open::Open;
 use abi::role::halo::Capability;
 pub use contract::*;
 pub use storage_kind::chain::describe;
-use storage_kind::chain::{Keeps, Kind, OnAComputer};
+use storage_kind::chain::{Keeps, Kind, OnAComputer, WorksFor};
 
 pub struct Bucket;
 
@@ -25,7 +25,7 @@ impl Kind for Bucket {
     const ON_A_COMPUTER: OnAComputer = OnAComputer {
         title: "Storage in a bucket",
         says: "Keeps the contents of files in a bucket such as R2 or S3.",
-        has_switch: false,
+        works_for: WorksFor::Unasked,
     };
     const GRANTS: &'static [Capability] = &[
         Capability::Http,

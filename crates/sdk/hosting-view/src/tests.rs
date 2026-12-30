@@ -1,11 +1,14 @@
 //! The rows a vote gives halo for a program: what its code states and the kept row lacks. And what
 //! is never run from a page that cannot name all of it.
 use halo::Capability::{Http, Lane, Process, Secrets, Submit};
-use halo::{Capability, Grants, Op, allows, lacking};
-use program::requires::StatedHalo;
+use halo::{Callers, Capability, Grants, Op, allows, lacking};
+use program::requires::{StatedHalo, WorksFor};
 
+use valset_contract::{Motion, Op as ValsetOp};
+
+use crate::computer::Put;
 use crate::ui::never_run;
-use crate::{Hosted, Mine, Press, Row, motion};
+use crate::{Answers, Hosted, Mine, Press, Row, Says, motion};
 
 const MODEL: &str = "ducktape-industries/model";
 
@@ -83,8 +86,11 @@ fn a_node_read_anew_while_its_press_is_out_is_still_the_one_pressed() {
         key: vec![key; 32],
         slot,
         answers: None,
-        by_vote: false,
+        placing: Vec::new(),
         refuses,
+        works_for: WorksFor::Named,
+        is_open: false,
+        says: Says::Nobody,
         computer_lacks: Vec::new(),
         cannot: Vec::new(),
     };
@@ -122,7 +128,6 @@ fn a_row_offers_what_was_missing_only_once_it_is_completed() {
             Some(kept.clone()),
             Some(Vec::new()),
         ),
-        undecided: None,
         kept: Some(kept),
         optional: Vec::new(),
     };
@@ -143,7 +148,6 @@ fn a_row_says_in_plain_words_only_what_its_code_newly_asks() {
             kept,
             optional: Vec::new(),
             lacks,
-            undecided: None,
         };
         row.asks()
     };
@@ -171,7 +175,6 @@ fn an_app_waits_for_the_vote_only_over_what_its_code_needs() {
             lacks: lacking(MODEL, stated, Some(kept.clone()), Some(Vec::new())),
             kept: Some(kept),
             optional: Vec::new(),
-            undecided: None,
         };
         (row.lacks_a_need(), row.offers().collect::<Vec<_>>())
     };
@@ -230,7 +233,6 @@ fn a_reader_s_votes_are_in_once_every_row_that_is_missing_has_all_of_them() {
         kept: None,
         optional: Vec::new(),
         lacks: lacks.to_vec(),
-        undecided: None,
     };
     let mine = [vec![1; 32], vec![2; 32]];
     let stand = |voices: &[Vec<u8>], cast: [&[u8]; 2]| {
@@ -250,7 +252,6 @@ fn hosted(asks: Vec<Capability>, optional: Vec<Capability>) -> Hosted {
         asks,
         targets: Vec::new(),
         optional,
-        undecided: false,
         allowed: true,
         runs_on: Vec::new(),
         more: false,
@@ -282,7 +283,6 @@ fn a_view_votes_for_a_row_only_where_it_can_name_all_the_row_gains() {
         };
         Row {
             lacks: lacking(MODEL, stated, Some(kept.clone()), Some(Vec::new())),
-            undecided: None,
             kept: Some(kept),
             optional: Vec::new(),
         }
@@ -297,31 +297,83 @@ fn a_view_votes_for_a_row_only_where_it_can_name_all_the_row_gains() {
 }
 
 #[test]
-fn a_row_the_vote_has_yet_to_decide_of_lacks_nothing_and_says_what_a_vote_brings() {
-    let for_owners = Op::ForOwners {
+fn a_program_answers_its_owner_at_first_and_the_network_where_that_alone_has_work_for_it() {
+    let node = [7; 32];
+    let does = [Http, Submit];
+    let put = |works_for: WorksFor, is_open: bool| {
+        let put = Put {
+            node: &node,
+            program: MODEL,
+            does: &does,
+            works_for,
+            is_open,
+        };
+        put.ops()
+    };
+    let place = |callers: Callers| Op::Place {
+        node: node.to_vec(),
         program: MODEL.into(),
-        starts: Some(false),
+        does: vec![Http],
+        callers,
     };
-    let decided = Row {
-        kept: Some(row(vec![Http, Lane, Submit], &["identity"])),
-        optional: Vec::new(),
-        lacks: Vec::new(),
-        undecided: None,
+    let sends = Op::SendWork {
+        node: node.to_vec(),
+        program: MODEL.into(),
+        sends: true,
     };
-    let undecided = Row {
-        undecided: Some(for_owners.clone()),
-        ..decided.clone()
+    let its_owner = place(Callers::Named(Vec::new()));
+    let named = |is_open: bool| put(WorksFor::Named, is_open);
+    assert_eq!(named(false), (its_owner.clone(), Vec::new()));
+    assert_eq!(named(true), (its_owner.clone(), vec![sends.clone()]));
+    for is_open in [false, true] {
+        let everyone = (place(Callers::Everyone), vec![sends.clone()]);
+        assert_eq!(put(WorksFor::Network, is_open), everyone);
+        let unasked = put(WorksFor::Unasked, is_open);
+        assert_eq!(unasked, (its_owner.clone(), Vec::new()));
+    }
+}
+
+#[test]
+fn the_network_is_asked_for_what_it_says_in_the_way_the_reader_can() {
+    let sends = |program: &str| Op::SendWork {
+        node: vec![7; 32],
+        program: program.into(),
+        sends: true,
     };
-    assert!(decided.votes().is_empty());
-    assert!(decided.asks().is_empty());
-    assert_eq!(undecided.votes(), std::slice::from_ref(&for_owners));
-    assert_eq!(undecided.asks(), [say!(work_for_computers_owner_and)]);
-    assert_eq!(undecided.completed(), decided);
-    let waits = [valset_contract::Waiting {
-        motion: motion(&for_owners).into(),
-        voters: vec![vec![1; 32]],
-        from: valset_contract::Later(None),
-    }];
-    let standing = undecided.standing(&[vec![1; 32]], &waits);
-    assert_eq!((standing.cast, standing.mine_are_in), (1, true));
+    let powers = voted(row(vec![Http], &[]));
+    let of = |says: Says| says.of(Some(powers.clone()), vec![sends(MODEL), sends("compute")]);
+    let motions = |motion: &Motion| vote_view::open::motions(motion);
+    let work = [motion(&sends(MODEL)), motion(&sends("compute"))];
+    let Some(ValsetOp::Vote(voted)) = of(Says::Votes) else {
+        panic!("a reader whose votes pass alone votes");
+    };
+    assert_eq!(motions(&voted), [&[motion(&powers)][..], &work].concat());
+    let Some(ValsetOp::Ask {
+        motion: asked,
+        note,
+    }) = of(Says::Asks)
+    else {
+        panic!("else the voters are asked");
+    };
+    assert_eq!(
+        motions(&asked),
+        work,
+        "powers wait for the vote of an update"
+    );
+    assert!(!note.is_empty());
+    assert_eq!(of(Says::Nobody), None);
+    assert_eq!(Says::Asks.of(Some(powers.clone()), Vec::new()), None);
+}
+
+#[test]
+fn an_owner_is_told_apart_from_the_others_a_program_answers() {
+    let named = |its_owner: bool, others: &[u64]| Answers::Named {
+        its_owner,
+        others: others.to_vec(),
+    };
+    let of = |callers: Option<&[u64]>| Answers::of(callers, Some(4), false);
+    assert_eq!(of(None), Answers::Everyone);
+    assert_eq!(of(Some(&[9, 4])), named(true, &[9]));
+    assert_eq!(of(Some(&[9])), named(false, &[9]));
+    assert_eq!(Answers::of(Some(&[]), None, true), named(true, &[]));
 }

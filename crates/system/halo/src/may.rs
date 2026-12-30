@@ -1,25 +1,24 @@
-//! What a computer's owner lets each program do there, power by power (`Op::AllowProgram`). A
-//! program's rows say what the network lets its code ask for. Its code is handed a power over one
-//! computer only once that computer's owner said yes to that program and that power, whoever placed it
-//! there and whichever vote named the power since.
+//! What a computer's owner lets each program do there, power by power, which is part of placing it
+//! (`Op::Place`) and ends with its slot. A program's rows say what the network lets its code ask for. Its
+//! code is handed a power over one computer only once that computer's owner placed it there with that
+//! power, whichever vote named it since.
 //!
 //! A node hands a slot every grant of its program's row, and each optional one that its computer's own
 //! list (`OWNER_GRANTS`) holds, for whichever program the owner put it there. So each write that could
 //! add to either ends at `said_yes`, which refuses it where a slot would then be handed what its
-//! computer's owner never said yes to.
+//! computer's owner never said yes to. That list is every yes said there taken together, and `keep` writes
+//! both.
 use ::program::{Error, ExecCtx, QueryCtx, wrong_state};
 use halo_contract::tables::{GRANTS, MAY, OWNER_GRANTS};
-use identity_contract::AccountNumber;
 use store::Item;
 
 use crate::commands;
 use crate::placements::{
-    FOLLOWING, OPTIONAL, SLOTS, admitted, ask_its_owner, cut_page, grants, missing, node, optional,
-    owned_by_sender, owner_grants, page_size, placed_at, remove, runs_with, slots_for, stands,
-    tell,
+    FOLLOWING, OPTIONAL, SLOTS, admitted, cut_page, grants, missing, new_node_grants, node,
+    optional, owner_grants, page_size, placed_at, remove, runs_with, slots_for, tell,
 };
 use crate::{
-    Capability, MAX_PAGE, Node, ProgramMay, Removed, Slot, asks_to, letting, over_a_computer,
+    Callers, Capability, MAX_PAGE, NODES, Node, ProgramMay, Removed, asks_to, over_a_computer,
 };
 
 pub(crate) const ALL_SAID: Item<bool> = Item::new("may-noted");
@@ -67,6 +66,17 @@ fn powers(grants: Vec<Capability>) -> Vec<Capability> {
     powers
 }
 
+/// What of `does` the vote lets `program` ask for on no computer, so no owner's yes gives it there yet.
+pub(crate) fn unasked(
+    ctx: &QueryCtx,
+    program: &str,
+    does: &[Capability],
+) -> Result<Vec<Capability>, Error> {
+    let mut asks = grants(ctx, program)?.unwrap_or_default().grants;
+    asks.extend(optional(ctx, program)?);
+    Ok(missing(&powers(does.to_vec()), &asks))
+}
+
 /// What `program` would be handed on the node, or is, that its owner has not said yes to.
 pub(crate) fn unsaid(ctx: &QueryCtx, node: &[u8], program: &str) -> Result<Vec<Capability>, Error> {
     Ok(missing(
@@ -75,112 +85,55 @@ pub(crate) fn unsaid(ctx: &QueryCtx, node: &[u8], program: &str) -> Result<Vec<C
     ))
 }
 
-/// What a slot of `program` that `by` placed would be handed though nobody but the computer's owner gives
-/// it (`Capability::is_its_owners_alone`): a yes to that reaches only what the owner placed there too.
-/// Judged by what the owner said and never by what the computer told so far, so one that tells more
-/// later gives nobody more.
-fn past_its_owner(
-    ctx: &QueryCtx,
-    node: &Node,
-    program: &str,
-    by: AccountNumber,
-) -> Result<Vec<Capability>, Error> {
-    if node.owner == Some(by) {
-        return Ok(Vec::new());
-    }
-    let mut past = handed(ctx, &node.key, program)?;
-    past.retain(|power| power.is_its_owners_alone());
-    Ok(past)
-}
-
-/// Whether `node`'s owner said yes to all that a slot of `program` would be handed there, `by` having
-/// placed it.
-pub(crate) fn said_yes(
-    ctx: &ExecCtx,
-    node: &Node,
-    program: &str,
-    by: AccountNumber,
-) -> Result<(), Error> {
-    let sender = ctx.sender_account().ok();
-    let by_its_owner = sender.is_some() && sender == node.owner;
-    let past = past_its_owner(ctx, node, program, by)?;
-    if !past.is_empty() {
-        let ask = match by_its_owner {
-            true => "Place it yourself first (PlaceFor) for it to do that".to_owned(),
-            false => {
-                let its = asked_of_its_owner(ctx, &node.key, program)?;
-                ask_its_owner(ctx, node.owner, &its)?
-            }
-        };
-        let another_placed = another_placed(&node.key, program, &past);
-        return Err(wrong_state(format!("{another_placed}. {ask}")));
-    }
+/// Whether `node`'s owner said yes to all that a slot of `program` is handed there.
+pub(crate) fn said_yes(ctx: &QueryCtx, node: &Node, program: &str) -> Result<(), Error> {
     let unsaid = unsaid(ctx, &node.key, program)?;
     if unsaid.is_empty() {
         return Ok(());
     }
-    let its = letting(&abi::hex(&node.key), program, &unsaid);
-    let ask = match by_its_owner {
-        true => format!("Say so first: {its}"),
-        false => ask_its_owner(ctx, node.owner, &its)?,
-    };
-    let nobody_said = nobody_said(&node.key, program, &unsaid);
-    Err(wrong_state(format!("{nobody_said}. {ask}")))
+    Err(wrong_state(format!(
+        "{}, as they do by {}",
+        nobody_said(&node.key, program, &unsaid),
+        with_all_of_it(ctx, &node.key, program)?
+    )))
 }
 
-/// What a node's owner is asked to sign where only they may have `program` run there: the op refused,
-/// after their yes to what the program does there.
-pub(crate) fn asked_of_its_owner(
-    ctx: &QueryCtx,
-    node: &[u8],
-    program: &str,
-) -> Result<String, Error> {
-    let unsaid = unsaid(ctx, node, program)?;
-    Ok(match unsaid.is_empty() {
-        true => "this op".to_owned(),
-        false => format!(
-            "{} and then this op, in one request",
-            letting(&abi::hex(node), program, &unsaid)
-        ),
-    })
+/// The placement that lets `program` do there all that it is handed, and answer nobody new.
+fn with_all_of_it(ctx: &QueryCtx, node: &[u8], program: &str) -> Result<String, Error> {
+    let does = handed(ctx, node, program)?;
+    let nobody_new = Callers::Named(Vec::new());
+    Ok(crate::placing(&abi::hex(node), program, &does, &nobody_new))
 }
 
-/// All that `program` may ask the owner for there. What nobody but the owner gives is left out where
-/// somebody else placed it: their yes would end that slot and hand it nothing.
+/// All that `program` may ask an owner for.
 pub(crate) fn asked_for(
     ctx: &QueryCtx,
-    node: &Node,
     program: &str,
     needs: &[Capability],
 ) -> Result<Vec<Capability>, Error> {
     let beside = optional(ctx, program)?;
-    let mut asks = powers(needs.iter().copied().chain(beside).collect());
-    let slot = match placed_at(ctx, program.to_owned(), node.key.clone())? {
-        Some(id) => stands(ctx, id)?,
-        None => None,
-    };
-    if slot.is_some_and(|slot| node.owner != Some(slot.by)) {
-        asks.retain(|power| !power.is_its_owners_alone());
-    }
-    Ok(asks)
+    Ok(powers(needs.iter().copied().chain(beside).collect()))
+}
+
+/// What placing `program` there takes (`Does::placing`), with what it may do there already.
+pub(crate) fn placing(
+    ctx: &QueryCtx,
+    node: &[u8],
+    program: &str,
+) -> Result<Vec<Capability>, Error> {
+    let needs = grants(ctx, program)?.unwrap_or_default().grants;
+    let beside = optional(ctx, program)?;
+    let mut takes = crate::placed_with(&needs, &beside, &owner_grants(ctx, node)?);
+    takes.extend(may(ctx, node, program)?);
+    Ok(powers(takes))
 }
 
 fn nobody_said(node: &[u8], program: &str, unsaid: &[Capability]) -> String {
-    let would = would(node, program, unsaid);
-    format!("{would}, and that computer's owner has not said yes to it")
-}
-
-fn another_placed(node: &[u8], program: &str, past: &[Capability]) -> String {
-    let would = would(node, program, past);
-    format!("{would}, which only a program that computer's owner placed there themselves does")
-}
-
-fn would(node: &[u8], program: &str, does: &[Capability]) -> String {
-    let does: Vec<String> = (does.iter())
+    let does: Vec<String> = (unsaid.iter())
         .map(|power| asks_to(*power).to_lowercase())
         .collect();
     format!(
-        "{program} would {} on node {}",
+        "{program} would {} on node {}, and that computer's owner has not let it",
         does.join("; "),
         abi::hex(node)
     )
@@ -189,30 +142,19 @@ fn would(node: &[u8], program: &str, does: &[Capability]) -> String {
 /// For a write to `program`'s rows: every computer that runs it is asked about at once.
 pub(crate) fn said_yes_wherever_it_runs(ctx: &ExecCtx, program: &str) -> Result<(), Error> {
     let mut refusing = Vec::new();
-    for (key, id) in slots_for(ctx, program)? {
-        let (Some(node), Some(slot)) = (node(ctx, &key)?, stands(ctx, id)?) else {
-            continue;
-        };
-        let owner = match node.owner {
-            Some(owner) => format!("account {owner}"),
-            None => "its owner".to_owned(),
-        };
-        let past = past_its_owner(ctx, &node, program, slot.by)?;
-        if !past.is_empty() {
-            let another_placed = another_placed(&key, program, &past);
-            refusing.push(format!(
-                "{another_placed}: {owner} places it themselves first (PlaceFor)"
-            ));
-            continue;
-        }
+    for (key, _) in slots_for(ctx, program)? {
         let unsaid = unsaid(ctx, &key, program)?;
         if unsaid.is_empty() {
             continue;
         }
+        let owner = match node(ctx, &key)?.and_then(|node| node.owner) {
+            Some(owner) => format!("account {owner}"),
+            None => "its owner".to_owned(),
+        };
         refusing.push(format!(
             "{}: {owner} sends {}, or takes {program} off there",
             nobody_said(&key, program, &unsaid),
-            letting(&abi::hex(&key), program, &unsaid)
+            with_all_of_it(ctx, &key, program)?
         ));
     }
     match refusing.is_empty() {
@@ -224,7 +166,7 @@ pub(crate) fn said_yes_wherever_it_runs(ctx: &ExecCtx, program: &str) -> Result<
 /// For a write to what a computer takes: every program that runs there is asked about.
 pub(crate) fn said_yes_there(ctx: &ExecCtx, node: &Node) -> Result<(), Error> {
     for (_, slot) in SLOTS.scan(ctx, SLOTS.prefix_of(&node.key))? {
-        said_yes(ctx, node, &slot.program, slot.by)?;
+        said_yes(ctx, node, &slot.program)?;
     }
     Ok(())
 }
@@ -240,23 +182,21 @@ pub(crate) fn settled(ctx: &QueryCtx) -> Result<(), Error> {
     }
 }
 
-/// The owner's whole yes to `program` there. What it adds, the computer takes from now on, what speaks
-/// to the network alone too. What it takes back, the computer takes no more unless another program may
-/// do it there. A node hands its list to each program that may have it, so where another's yes keeps
-/// there what this one lost, this one's slot ends: taking back is never refused. A slot that somebody else
-/// placed ends too, where the yes is to what only the owner's own placement has.
-pub(crate) fn set(
+/// The owner's yes to `program` there with `does` besides.
+pub(crate) fn adds(
     ctx: &ExecCtx,
-    node: Vec<u8>,
-    program: String,
-    now: Vec<Capability>,
+    node: &[u8],
+    program: &str,
+    does: &[Capability],
 ) -> Result<(), Error> {
-    settled(ctx)?;
-    let listed = owned_by_sender(ctx, &node)?;
-    says(ctx, &listed, program, now)
+    let mut now = may(ctx, node, program)?;
+    now.extend(missing(does, &now));
+    say(ctx, node, program, now)
 }
 
-/// The whole yes to `program` there, of whoever may say it.
+/// The owner's whole yes to `program` there, of whoever may say it. What it takes back, the computer takes no
+/// more unless another program may do it there. A node hands its list to each program that may have it, so
+/// where another's yes keeps there what this one lost, this one's slot ends: taking back is never refused.
 pub(crate) fn says(
     ctx: &ExecCtx,
     listed: &Node,
@@ -270,16 +210,11 @@ pub(crate) fn says(
     let had = runs_with(ctx, &listed.key, &program)?;
     say(ctx, &listed.key, &program, now.clone())?;
     let mut slots = Vec::new();
-    let slot = match placed_at(ctx, program.clone(), listed.key.clone())? {
-        Some(id) => stands(ctx, id)?,
-        None => None,
-    };
-    if let Some(Slot { id, by, .. }) = slot {
+    if let Some(id) = placed_at(ctx, program.clone(), listed.key.clone())? {
         let needs = powers(grants(ctx, &program)?.unwrap_or_default().grants);
         let lost = missing(&had, &runs_with(ctx, &listed.key, &program)?);
-        let has_its_yes = missing(&needs, &now).is_empty()
-            && unsaid(ctx, &listed.key, &program)?.is_empty()
-            && past_its_owner(ctx, listed, &program, by)?.is_empty();
+        let has_its_yes =
+            missing(&needs, &now).is_empty() && unsaid(ctx, &listed.key, &program)?.is_empty();
         if !has_its_yes {
             remove(ctx, &listed.key, id, &program)?;
             slots.push(id);
@@ -295,46 +230,46 @@ pub(crate) fn says(
     Ok(())
 }
 
-/// Writes the yes, and with it what the computer takes.
-pub(crate) fn say(
-    ctx: &ExecCtx,
-    node: &[u8],
-    program: &str,
-    now: Vec<Capability>,
-) -> Result<(), Error> {
-    let before = may(ctx, node, program)?;
+fn say(ctx: &ExecCtx, node: &[u8], program: &str, now: Vec<Capability>) -> Result<(), Error> {
     let row = (program.to_owned(), node.to_vec());
     if let Some(from) = FOLLOWING.get(ctx, &row.0)? {
         commands::follow(ctx, node, &from, program)?;
         MAY.remove(ctx, &(from, row.1.clone()));
     }
-    keep(ctx, &row, powers(now.clone()))?;
-    let anyone: Vec<Capability> = (said_on(ctx, node)?.into_iter())
-        .flat_map(|(_, may)| may)
-        .collect();
-    let taken_back = match ALL_SAID.get(ctx)? {
-        Some(_) => missing(&before, &anyone),
-        None => Vec::new(),
-    };
-    let mut takes = owner_grants(ctx, node)?;
-    takes.retain(|grant| !taken_back.contains(grant));
-    takes.extend(missing(&now, &takes));
-    takes.sort();
-    OWNER_GRANTS.put(ctx, &row.1, &takes);
-    Ok(())
+    keep(ctx, &row, powers(now))
 }
 
-/// Every yes said, changed or taken back is written here, so no approved command outlives the yes it is
-/// part of, to come back to life with the next one or to pass to a new owner.
+/// The yes to a program ends with its slot.
+pub(crate) fn ends_there(ctx: &ExecCtx, node: &[u8], program: &str) -> Result<(), Error> {
+    say(ctx, node, program, Vec::new())
+}
+
+/// Every yes said, changed or taken back is written here, and with it what the computer takes. So no approved
+/// command outlives the yes it is part of, to come back to life with the next one or to pass to a new owner.
 fn keep(ctx: &ExecCtx, row: &(String, Vec<u8>), may: Vec<Capability>) -> Result<(), Error> {
     match may.is_empty() {
         true => MAY.remove(ctx, row),
         false => MAY.put(ctx, row, &may),
     }
-    match may.contains(&Capability::Command) {
-        true => Ok(()),
-        false => commands::end(ctx, &row.1, &row.0),
+    if !may.contains(&Capability::Command) {
+        commands::end(ctx, &row.1, &row.0)?;
     }
+    takes_what_was_said(ctx, &row.1)
+}
+
+/// The computer takes what speaks to the network alone, and what its owner lets some program do there. Before
+/// each slot of an earlier build has its yes noted, what it runs with stands on that list alone.
+fn takes_what_was_said(ctx: &ExecCtx, node: &Vec<u8>) -> Result<(), Error> {
+    if ALL_SAID.get(ctx)?.is_none() {
+        return Ok(());
+    }
+    let mut takes = new_node_grants();
+    for (_, may) in said_on(ctx, node)? {
+        takes.extend(missing(&may, &takes));
+    }
+    takes.sort();
+    OWNER_GRANTS.put(ctx, node, &takes);
+    Ok(())
 }
 
 type Said = ((String, Vec<u8>), Vec<Capability>);
@@ -349,18 +284,6 @@ fn said_on(ctx: &QueryCtx, node: &[u8]) -> Result<Vec<Said>, Error> {
         }
     }
     Ok(said)
-}
-
-/// The computer takes `grants` and nothing else, so no program may do there what is left out.
-pub(crate) fn narrow(ctx: &ExecCtx, node: &[u8], grants: &[Capability]) -> Result<(), Error> {
-    for (row, mut may) in said_on(ctx, node)? {
-        let had = may.len();
-        may.retain(|power| grants.contains(power));
-        if may.len() < had {
-            keep(ctx, &row, may)?;
-        }
-    }
-    Ok(())
 }
 
 /// The computer left the list or changed hands, so each yes said there ends.
@@ -410,6 +333,25 @@ pub(crate) fn listed(
 
 pub(crate) fn all_said(ctx: &ExecCtx) {
     ALL_SAID.put(ctx, &true);
+}
+
+/// Each yes an earlier build kept with no slot beside it ends, and each computer takes what was said there
+/// and nothing else.
+pub(crate) fn kept_with_slots(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    size: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let page = NODES.batch(ctx, after.as_deref(), size)?;
+    for (node, _) in page.rows {
+        for (row, _) in said_on(ctx, &node)? {
+            if placed_at(ctx, row.0.clone(), node.clone())?.is_none() {
+                keep(ctx, &row, Vec::new())?;
+            }
+        }
+        takes_what_was_said(ctx, &node)?;
+    }
+    Ok(page.next)
 }
 
 /// Each slot an earlier build placed keeps what it runs with, as its owner's yes. It ends where its owner

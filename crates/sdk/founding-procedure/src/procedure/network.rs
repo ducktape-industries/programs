@@ -1,6 +1,6 @@
 //! After genesis, on the network: the founder's account, the validator vote its node holds for it,
-//! the web app the network serves, and the halo programs placed on the node, which the founder claims
-//! and lets the network place on.
+//! the web app the network serves, and the node's computer, which the founder claims and puts what the
+//! network runs on.
 
 use abi::founding::Blob;
 use crosspond_contract as crosspond;
@@ -8,9 +8,9 @@ use halo_contract as halo;
 use identity_contract::{self as identity, PageRequest};
 use valset_contract::{self as valset, web};
 
-use super::allows::LetIn;
 use super::call::{self, Batch};
 use super::pack::Recommended;
+use super::placing::Placing;
 use super::{Runs, catalog, owners, updates};
 use crate::port::{Port, Refused};
 
@@ -120,15 +120,14 @@ pub async fn start(
     node: &[u8],
     founder: u64,
     voter: Option<identity::Op>,
-    (runs, let_in): (&Runs, &LetIn),
+    (runs, placing): (&Runs, &Placing),
     recommended: Option<Recommended>,
 ) -> Result<(), Refused> {
     let mut batch = Batch::default();
     if let Some(key) = voter {
         batch.add(IDENTITY, &key);
     }
-    let_in.say(&mut batch);
-    let mut votes = place(port, node, &runs.on_the_node(), &mut batch).await?;
+    let mut votes = placing.put(&mut batch);
     votes.extend(serve(port, &mut batch).await?);
     if runs.crosspond {
         votes.extend(link(port, node, &mut batch).await?);
@@ -265,41 +264,9 @@ async fn serve(port: &impl Port, batch: &mut Batch) -> Result<Option<Vote>, Refu
     Ok(Some(vote))
 }
 
-async fn hosting(port: &impl Port, node: &[u8]) -> Result<halo::Hosting, Refused> {
+pub async fn hosting(port: &impl Port, node: &[u8]) -> Result<halo::Hosting, Refused> {
     let listed = || halo::ask::Hosting { key: node.to_vec() };
     call::awaited(port, HALO, listed).await
-}
-
-async fn place(
-    port: &impl Port,
-    node: &[u8],
-    programs: &[&str],
-    batch: &mut Batch,
-) -> Result<Vec<Vote>, Refused> {
-    let held = placements(port, node).await?;
-    let unplaced: Vec<&str> = (programs.iter().copied())
-        .filter(|program| on(&held, program).is_none())
-        .collect();
-    if unplaced.is_empty() {
-        return Ok(Vec::new());
-    }
-    if !hosting(port, node).await?.chain_places {
-        let attach = halo::Op::Attach {
-            node: node.to_vec(),
-            attached: true,
-        };
-        batch.add(HALO, &attach);
-    }
-    let votes = unplaced.into_iter().map(|program| {
-        let place = halo::Op::PlaceOn {
-            node: node.to_vec(),
-            program: program.to_owned(),
-            folder: None,
-        };
-        let about = say!(place_on_this_node, program);
-        voted(batch, moved(abi::role::HALO, &place), about)
-    });
-    Ok(votes.collect())
 }
 
 async fn link(port: &impl Port, node: &[u8], batch: &mut Batch) -> Result<Option<Vote>, Refused> {
@@ -330,10 +297,12 @@ pub async fn placed(
     node: &[u8],
     program: &str,
 ) -> Result<Option<halo::PlacementId>, Refused> {
-    Ok(on(&placements(port, node).await?, program))
+    let held = placements(port, node).await?;
+    let placement = held.iter().find(|placement| placement.program == program);
+    Ok(placement.map(|placement| placement.id))
 }
 
-async fn placements(port: &impl Port, node: &[u8]) -> Result<Vec<halo::Placement>, Refused> {
+pub async fn placements(port: &impl Port, node: &[u8]) -> Result<Vec<halo::Placement>, Refused> {
     let (mut held, mut after) = (Vec::new(), None);
     loop {
         let asked = halo::ask::Placements {
@@ -348,9 +317,4 @@ async fn placements(port: &impl Port, node: &[u8]) -> Result<Vec<halo::Placement
             None => return Ok(held),
         }
     }
-}
-
-fn on(held: &[halo::Placement], program: &str) -> Option<halo::PlacementId> {
-    let placement = held.iter().find(|placement| placement.program == program);
-    placement.map(|placement| placement.id)
 }

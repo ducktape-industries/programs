@@ -15,6 +15,10 @@
     "Add a full node",
     "풀 노드 추가"
   ],
+  "add_someone_else": [
+    "Add someone else",
+    "다른 계정 추가"
+  ],
   "add_storage": [
     "Add storage",
     "스토리지 추가"
@@ -27,29 +31,41 @@
     "Address",
     "주소"
   ],
-  "agent_you_leave_out_cannot": [
-    "An agent you leave out cannot use it on {name} until you let it in here.",
-    "빼 둔 에이전트는 여기서 들이기 전까지 {name}에서 이것을 쓸 수 없습니다."
+  "agent_you_leave_out_asks": [
+    "An agent you leave out asks you when it needs this computer.",
+    "빼 둔 에이전트는 이 컴퓨터가 필요해지면 먼저 물어봅니다."
   ],
   "all_lanes_out_bytes_sent_in": [
     "All lanes: out {bytes_sent} · in {bytes_received} · {total} failures · {datagrams_dropped, number} datagrams dropped",
     "모든 레인: 보냄 {bytes_sent} · 받음 {bytes_received} · 실패 {total}번 · 버린 데이터그램 {datagrams_dropped, number}개"
   ],
-  "all_my_agents_new_ones": [
-    "All my agents, new ones too",
-    "새로 만드는 것까지 내 에이전트 모두"
-  ],
-  "allow_that_too": [
-    "Allow",
-    "허용"
-  ],
-  "also_on_all_your_computers": [
-    "Also on all your computers",
-    "내 컴퓨터 모두에서도"
-  ],
   "another_computer_signed_this_key": [
     "Another computer signed this, {key}. Run the command on the one this page is about.",
     "다른 컴퓨터({key})가 서명한 것입니다. 이 화면이 다루는 컴퓨터에서 명령을 실행하세요."
+  ],
+  "answers_everyone_in_network": [
+    "Answers everyone in {network}",
+    "{network}의 모두에게 답합니다"
+  ],
+  "answers_names": [
+    "Answers {names}",
+    "{names}에게 답합니다"
+  ],
+  "answers_nobody_yet": [
+    "Answers nobody yet",
+    "아직 아무에게도 답하지 않습니다"
+  ],
+  "answers_only_you_so_far": [
+    "Answers only you so far. An agent that needs it asks you once.",
+    "아직 나에게만 답합니다. 필요한 에이전트가 있으면 한 번 물어봅니다."
+  ],
+  "anyone_in_network": [
+    "Anyone in {network}",
+    "{network}의 누구나"
+  ],
+  "anyone_in_network_can_use": [
+    "Anyone in {network} can use it",
+    "{network}의 누구나 쓸 수 있게 하기"
   ],
   "apps": [
     "{others, plural, one {# app} other {# apps}}",
@@ -58,6 +74,10 @@
   "as_this_node_reaches_it": [
     "as this node reaches it",
     "이 노드가 닿는 방식"
+  ],
+  "ask_for_it": [
+    "Ask for it",
+    "요청하기"
   ],
   "asks_to_be_names": [
     "asks to be {name}'s",
@@ -343,6 +363,10 @@
     "Epoch {epoch, number} · {next}",
     "에포크 {epoch, number} · {next}"
   ],
+  "every_program_that_is_on_here": [
+    "Every program that is on here answers everyone, and so does each one you switch on later.",
+    "여기서 켜져 있는 프로그램은 모두에게 답하고, 나중에 켜는 것도 그렇습니다."
+  ],
   "everything_works_as_usual_meanwhile": [
     "Everything works as usual meanwhile.",
     "그동안 모두 평소처럼 작동합니다."
@@ -383,49 +407,21 @@
     "Follows the network",
     "네트워크를 따라가는 중"
   ],
-  "for_all_your_agents_new": [
-    "For all your agents, new ones too",
-    "새로 만드는 것까지 내 에이전트 모두에게"
-  ],
-  "for_all_your_agents_new_ones": [
-    "For all your agents, new ones too, and for {others}",
-    "새로 만드는 것까지 내 에이전트 모두와 {others}에게"
-  ],
-  "for_all_your_agents_you": [
-    "For all your agents. You have none here yet: press Change to let in someone else's.",
-    "내 에이전트 모두에게. 아직 여기에 내 에이전트가 없습니다. 다른 사람의 에이전트를 들이려면 ‘바꾸기’를 누르세요."
+  "for_each_of_them_it_can": [
+    "For each of them it can {powers}.",
+    "허락한 계정마다 할 수 있는 일: {powers}."
   ],
   "for_everyone_in_network": [
     "For everyone in {network}",
     "{network}의 모두에게"
   ],
-  "for_its_owner_and_agents": [
-    "For its owner and all their agents",
-    "소유자와 그 에이전트 모두에게"
-  ],
-  "for_its_owner_and_names": [
-    "For its owner and all their agents, and for {named}",
-    "소유자와 그 에이전트 모두, 그리고 {named}에게"
-  ],
   "for_names": [
     "For {names}",
     "{names}에게"
   ],
-  "for_no_agent_yet": [
-    "For you alone, none of your agents yet",
-    "아직 나만 쓸 수 있고, 내 에이전트는 쓸 수 없습니다"
-  ],
-  "for_no_agent_yet_once": [
-    "For no agent yet. Once you have one in {network}, choose it here.",
-    "아직 어떤 에이전트에게도 열지 않았습니다. {network}에 내 에이전트가 생기면 여기서 고르세요."
-  ],
   "for_nobody_yet": [
     "For nobody yet",
     "아직 누구에게도 열지 않았습니다"
-  ],
-  "for_others_and_for_all": [
-    "For {others}, and for all your agents once you have one",
-    "{others}에게, 그리고 내 에이전트가 생기면 그 모두에게"
   ],
   "for_the_network_itself": [
     "For the network itself",
@@ -539,17 +535,13 @@
     "in sync",
     "맞춰짐"
   ],
+  "it_also_asks_to_and_runs": [
+    "It also asks to {asks}. It runs without that until you let it.",
+    "더 요청하는 일: {asks}. 허용하기 전까지는 그것 없이 작동합니다."
+  ],
   "it_answered_at_block": [
     "It answered at block {at, number}: on, and caught up.",
     "블록 {at, number}에서 켜져 있고 최신 블록까지 따라왔다고 답했습니다."
-  ],
-  "it_answers_everyone_in_network": [
-    "It answers everyone in {network} now. Once you save, it answers only the ones you choose here.",
-    "지금은 {network}의 모두에게 답합니다. 저장하면 여기서 고른 에이전트에게만 답합니다."
-  ],
-  "it_asks_to": [
-    "It asks to {asks}.",
-    "허용을 요청하는 일: {asks}."
   ],
   "it_can": [
     "It can {powers}.",
@@ -575,9 +567,9 @@
     "It keeps a full copy of the network, and nothing more is needed of it.",
     "네트워크 전체를 그대로 보관하고 있어서, 더 해야 할 일이 없습니다."
   ],
-  "it_now_asks_to": [
-    "It now asks to {asks} too.",
-    "새로 요청하는 일: {asks}."
+  "it_needs_to_and_does_not_run": [
+    "It needs to {asks} and does not run until you let it.",
+    "꼭 필요한 일: {asks}. 허용하기 전에는 실행되지 않습니다."
   ],
   "it_runs_nothing_for_network": [
     "It runs nothing for the network now.",
@@ -602,6 +594,10 @@
   "its_key_is_on_no": [
     "Its key is on no account. Once it is a validator, nobody is asked for its votes until someone takes them on, on this page.",
     "이 컴퓨터의 키는 어느 계정에도 없습니다. 검증인이 되면, 누군가 이 화면에서 표를 맡을 때까지 아무에게도 투표를 묻지 않습니다."
+  ],
+  "its_owner": [
+    "its owner",
+    "소유자"
   ],
   "its_storage_and_traffic": [
     "Its storage and traffic.",
@@ -679,13 +675,9 @@
     "Latest",
     "최신"
   ],
-  "let_in_someone_elses_agents": [
-    "Let in someone else's agents",
-    "다른 사람의 에이전트 들이기"
-  ],
-  "let_network_run_apps_on": [
-    "Let {network} run apps on {name}",
-    "{network, particle, 이/가} {name}에서 앱을 실행하게 하기"
+  "let_it": [
+    "Let it",
+    "허용"
   ],
   "line_is_made_in_the_app": [
     "{network} names no server yet, so a browser can't make this line. Make it in the Ducktape app.",
@@ -758,10 +750,6 @@
   "more_apps": [
     "{others, plural, one {# more app} other {# more apps}}",
     "다른 앱 {others}개"
-  ],
-  "more_apps_ask": [
-    "{count, plural, one {# more app asks} other {# more apps ask}} to do something here",
-    "{count, plural, other {여기서 할 일을 허용해 달라는 앱 #개 더 보기}}"
   ],
   "more_apps_use_computers": [
     "{others, plural, one {# more app uses computers} other {# more apps use computers}}",
@@ -1099,37 +1087,9 @@
     "Once it is yours, you switch on what it may do.",
     "내 것이 되면 할 수 있는 일을 켭니다."
   ],
-  "once_it_runs_here_it": [
-    "Once it runs here, it can {powers}.",
-    "여기서 실행되면 할 수 있는 일: {powers}."
-  ],
   "once_network_allows_it_too": [
     "Once the network allows it too, it can {powers}.",
     "네트워크도 허용하면 할 수 있는 일: {powers}."
-  ],
-  "once_on_for_all_yours": [
-    "Once on, for all your agents, new ones too",
-    "켜면 새로 만드는 것까지 내 에이전트 모두가 쓸 수 있습니다"
-  ],
-  "once_on_for_all_yours_and": [
-    "Once on, for all your agents, new ones too, and for {others}",
-    "켜면 새로 만드는 것까지 내 에이전트 모두와 {others}도 쓸 수 있습니다"
-  ],
-  "once_on_for_everyone": [
-    "Once on, for everyone in {network}",
-    "켜면 {network}의 모두가 쓸 수 있습니다"
-  ],
-  "once_on_for_everyone_without": [
-    "Once on, for everyone in {network}. To let it {powers}, press Change then and choose only your own agents.",
-    "켜면 {network}의 모두가 쓸 수 있습니다. {powers}도 허용하려면 켠 뒤 ‘바꾸기’를 눌러 내 에이전트만 고르세요."
-  ],
-  "once_on_for_names": [
-    "Once on, for {names}",
-    "켜면 {names}에게 열립니다"
-  ],
-  "once_on_for_you_alone": [
-    "Once on, for you alone",
-    "켜면 나만 쓸 수 있습니다"
   ],
   "one_validator_is_enough": [
     "One validator is enough until {enough} computers can be validators together.",
@@ -1143,17 +1103,9 @@
     "Only {name} has these files. If it is lost, they are lost.",
     "이 파일들은 {name}에만 있습니다. 그곳을 잃으면 파일도 잃습니다."
   ],
-  "only_on_name": [
-    "Only on {name}",
-    "{name}에서만"
-  ],
   "only_validator_stays": [
     "This is the only validator, so it can't be removed: the network would stop. Promote another computer first.",
     "하나뿐인 검증인이라 뺄 수 없습니다. 빼면 네트워크가 멈춥니다. 먼저 다른 컴퓨터를 검증인으로 올리세요."
-  ],
-  "only_you_run_apps_there": [
-    "Only you run apps there. Turned on, the validators, and whoever they put in charge of an app, can run it there too. Whoever could use an app there before you turned this off can use it again.",
-    "거기서는 나만 앱을 실행합니다. 켜면 검증인과, 검증인이 앱을 맡긴 사람도 거기서 앱을 실행할 수 있습니다. 이 스위치를 끄기 전에 거기 있는 앱을 쓰던 사람은 다시 쓸 수 있게 됩니다."
   ],
   "open_each_to_vote": [
     "Some of them may be off now. Turn on all that are to be validators before the first vote, then open each in the list to vote for it, and keep them on until the last one is in: with two or three validators the network stops whenever one is off.",
@@ -1743,10 +1695,6 @@
     "Validators",
     "검증인"
   ],
-  "validators_can_run_it_there": [
-    "The validators, and whoever they put in charge of an app, can run it there too. Turned off, only you can, and what is on answers you alone, or all your agents where you chose all of them.",
-    "검증인과, 검증인이 앱을 맡긴 사람도 거기서 앱을 실행할 수 있습니다. 끄면 나만 실행할 수 있고, 켜져 있는 것은 나에게만 답합니다. 내 에이전트를 모두 고른 것은 내 모든 에이전트에게도 답합니다."
-  ],
   "validators_delete_file_once": [
     "{copies, plural, one {Validators delete a file once # storage has it} other {Validators delete a file once # storages have it}}",
     "스토리지 {copies}곳이 파일을 가지면 검증인은 그 파일을 지웁니다"
@@ -1823,10 +1771,6 @@
     "The network this app talks to: its height and history, every member, with how far each validator's signature is from the tip, the reader's own computers, how one is added and what each may do, every other computer that works for the network, whose it is and what it runs, this node's storage and traffic, and the validators' vote on one computer: promote, demote or remove it.",
     "이 앱이 연결된 네트워크: 높이와 기록, 모든 멤버와 검증인마다 서명이 최신 블록에서 얼마나 뒤처졌는지, 내 컴퓨터와 추가하는 방법, 컴퓨터마다 할 수 있는 일, 네트워크의 일을 하는 다른 모든 컴퓨터와 그 소유자, 거기서 실행되는 것, 이 노드의 저장 공간과 트래픽, 그리고 컴퓨터 하나를 승격, 강등하거나 제거하는 검증인 투표."
   ],
-  "what_it_may_do": [
-    "What it may do",
-    "할 수 있는 일"
-  ],
   "what_it_printed": [
     "What it printed",
     "출력된 내용"
@@ -1859,25 +1803,21 @@
     "What the whole network agrees on, like who may join and how often it makes a block, is in Network settings.",
     "누가 들어올 수 있는지, 블록을 얼마나 자주 만드는지처럼 네트워크 전체가 정하는 것은 ‘네트워크 설정’에 있습니다."
   ],
-  "what_you_allow": [
-    "What you allow",
-    "내가 허락하는 것"
-  ],
   "when_validators_delete_file": [
     "When validators delete a file",
     "검증인이 파일을 지우는 때"
+  ],
+  "while_it_is_off_each_program": [
+    "While it is off, each program answers only the ones you name.",
+    "꺼져 있으면 프로그램마다 내가 정한 계정에만 답합니다."
   ],
   "who_has_every_file_so": [
     "{who} has every file, so nothing is lost and every file still opens.",
     "{who, particle, 이/가} 모든 파일을 가지고 있으므로, 잃는 것 없이 모든 파일이 계속 열립니다."
   ],
-  "who_may_use_title_on": [
-    "Who may use {title, lower} on {name}",
-    "{name}에서 {title, particle, 을/를} 쓸 수 있는 에이전트"
-  ],
-  "whoever_is_let_in_here": [
-    "Whoever is let in here may use every computer of yours, new ones too, and so may the agents they manage. They can also restart the node on any of them. If that computer alone runs the network, the network stops for those few seconds.",
-    "여기서 들인 에이전트는 새로 추가하는 것까지 내 컴퓨터를 모두 쓸 수 있고, 그 에이전트가 관리하는 에이전트도 그렇습니다. 내 컴퓨터에서 도는 노드를 다시 시작할 수도 있습니다. 네트워크를 돌리는 컴퓨터가 그 한 대뿐이면 몇 초 동안 네트워크도 멈춥니다."
+  "who_may_use_title_on_name": [
+    "Who may use {title} on {name}",
+    "{name}에서 {title, particle, 을/를} 쓸 수 있는 계정"
   ],
   "with_enough_network_goes_on": [
     "With {enough}, the network goes on with one off, even after two are lost for good and voted out.",
@@ -1895,9 +1835,21 @@
     "Within recording: proposer {proposer_ms} ms · history {history_ms} ms (not added to the stack again)",
     "기록 단계 안: 제안자 {proposer_ms} ms · 기록 {history_ms} ms(다시 쌓지 않음)"
   ],
+  "work_that_names_no_computer_comes": [
+    "Work that names no computer, such as an agent's AI calls, comes here once {network} agrees.",
+    "컴퓨터를 정하지 않은 작업(에이전트의 AI 호출 등)은 {network}에서 동의하면 여기로도 옵니다."
+  ],
+  "work_that_names_no_computer_comes_for": [
+    "Work for {titles} that names no computer comes here once {network} agrees.",
+    "{titles, particle, 이/가} 맡는 작업 중 컴퓨터를 정하지 않은 것은 {network}에서 동의하면 여기로도 옵니다."
+  ],
   "workspace_as_counted": [
     "Workspace (allocated): {workspace} · counted {at_ms} at block {at_height, number}",
     "작업 공간(할당): {workspace} · {at_ms}, 블록 {at_height, number}에서 셈"
+  ],
+  "you": [
+    "you",
+    "나"
   ],
   "you_vote_for_this_computer": [
     "You vote for this computer now. Approvals asks you for each vote that is open.",

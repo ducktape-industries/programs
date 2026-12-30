@@ -76,19 +76,9 @@ fn computer(world: &World) {
     store
         .attempt(|| halo::Halo::carrier(&store.exec(env), act))
         .unwrap();
-    let allow = halo::Op::AllowProgram {
-        node: NODE.to_vec(),
-        program: acp::PROGRAM.into(),
-        add: vec![Capability::Command],
-        remove: Vec::new(),
-    };
-    by_ada(chain, allow);
-    let place = halo::Op::PlaceFor {
-        node: NODE.to_vec(),
-        program: acp::PROGRAM.into(),
-        callers: Some(vec![world.ada]),
-    };
-    by_ada(chain, place);
+    let ada_alone = halo::Callers::Named(Vec::new());
+    let does = [Capability::Command];
+    halo::mock::places(chain, ADA, &NODE, acp::PROGRAM, &does, ada_alone);
 }
 
 fn settings(provider: &str, tools: &[&str]) -> String {

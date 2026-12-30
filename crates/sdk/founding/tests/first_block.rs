@@ -514,45 +514,27 @@ fn owns(chain: &MockChain, node: [u8; 32], founder: u64) {
     by_its_owner(chain, &halo::Op::Claim { node });
 }
 
-fn attached(node: [u8; 32]) -> halo::Op {
-    halo::Op::Attach {
-        node: node.to_vec(),
-        attached: true,
-    }
-}
-
-fn placing(node: [u8; 32], program: &str) -> halo::Op {
-    halo::Op::PlaceOn {
-        node: node.to_vec(),
-        program: program.into(),
-        folder: None,
-    }
-}
-
-/// The owner of `node` says yes to all `program` does there.
-fn lets(chain: &MockChain, node: [u8; 32], program: &str) {
-    let needed = halo::ask::Grants {
-        program: program.into(),
-    };
-    let optional = halo::ask::Optional {
-        program: program.into(),
-    };
-    let mut add = asked(chain, needed).unwrap().grants;
-    add.extend(asked(chain, optional));
-    add.retain(|grant| halo::over_a_computer(*grant));
-    let yes = halo::Op::AllowProgram {
-        node: node.to_vec(),
-        program: program.into(),
-        add,
-        remove: Vec::new(),
-    };
-    by_its_owner(chain, &yes);
-}
-
+/// `program` stands on the founder's computer by what placing it there takes, for everyone, and the network sends
+/// it the work that names no computer.
 fn hosting(chain: &MockChain, program: &str) {
-    by_its_owner(chain, &attached(NODE));
-    lets(chain, NODE, program);
-    by_the_vote(chain, abi::role::HALO, &placing(NODE, program));
+    let there = halo::ask::DoesThere {
+        node: NODE.to_vec(),
+        program: program.into(),
+    };
+    let there = asked(chain, there).and_then(|there| there.read());
+    let place = halo::Op::Place {
+        node: NODE.to_vec(),
+        program: program.into(),
+        does: there.expect("it runs").placing.0,
+        callers: halo::Callers::Everyone,
+    };
+    by_its_owner(chain, &place);
+    let sent = halo::Op::SendWork {
+        node: NODE.to_vec(),
+        program: program.into(),
+        sends: true,
+    };
+    by_the_vote(chain, abi::role::HALO, &sent);
 }
 
 struct Asking<'a>(&'a MockChain);
@@ -578,7 +560,6 @@ fn asked<A: Question + 'static>(chain: &MockChain, ask: A) -> A::Reply {
 type OnComputers = (
     Option<halo::Grants>,
     Vec<halo::Capability>,
-    Option<bool>,
     Vec<halo::ProgramMay>,
 );
 
@@ -590,9 +571,6 @@ fn may_do_on_computers(chain: &MockChain, program: &str) -> OnComputers {
     let optional = halo::ask::Optional {
         program: program.clone(),
     };
-    let for_owners = halo::ask::ForOwners {
-        program: program.clone(),
-    };
     let said = halo::ask::May {
         node: NODE.to_vec(),
         after: None,
@@ -600,22 +578,17 @@ fn may_do_on_computers(chain: &MockChain, program: &str) -> OnComputers {
     };
     let (_, mut said, _) = asked(chain, said);
     said.retain(|said| said.program == program);
-    (
-        asked(chain, needed),
-        asked(chain, optional),
-        asked(chain, for_owners),
-        said,
-    )
+    (asked(chain, needed), asked(chain, optional), said)
 }
 
 #[test]
-fn no_upgrade_gives_back_what_the_vote_or_an_owner_took_from_programs_on_computers() {
+fn no_upgrade_lets_a_program_do_on_computers_what_the_vote_took_and_no_owner_let_it() {
     let offers = offers();
     let every: Vec<&Offer> = offers.iter().collect();
     let chain = founded(&every);
     let founder = account(&chain);
     owns_the_node(&chain, founder);
-    let nothing = (Some(halo::Grants::default()), Vec::new(), None, Vec::new());
+    let nothing = (Some(halo::Grants::default()), Vec::new(), Vec::new());
     for offer in &every {
         let program = || offer.id.clone();
         let taken = [
@@ -627,28 +600,11 @@ fn no_upgrade_gives_back_what_the_vote_or_an_owner_took_from_programs_on_compute
                 program: program(),
                 grants: Vec::new(),
             },
-            halo::Op::ForOwners {
-                program: program(),
-                starts: None,
-            },
         ];
         for op in &taken {
             by_the_vote(&chain, abi::role::HALO, op);
         }
     }
-    for offer in &every {
-        let lets = halo::Op::AllowProgram {
-            node: NODE.to_vec(),
-            program: offer.id.clone(),
-            add: vec![halo::Capability::Http],
-            remove: Vec::new(),
-        };
-        by_its_owner(&chain, &lets);
-    }
-    let node = NODE.to_vec();
-    let grants = Vec::new();
-    by_its_owner(&chain, &halo::Op::Allow { node, grants });
-
     let older = program::blob_id(HashKind::Sha256, "program", b"an older build").unwrap();
     let mut height = 1;
     for offer in &every {
@@ -660,7 +616,11 @@ fn no_upgrade_gives_back_what_the_vote_or_an_owner_took_from_programs_on_compute
             chain.at(height, height * 1000);
         }
         let hosting = asked(&chain, halo::ask::Hosting { key: NODE.to_vec() }).unwrap();
-        assert_eq!(hosting.allowed, [], "{} upgraded", offer.id);
+        let powers = hosting
+            .allowed
+            .into_iter()
+            .filter(|grant| halo::over_a_computer(*grant));
+        assert_eq!(powers.count(), 0, "{} upgraded", offer.id);
         for other in &every {
             let may = may_do_on_computers(&chain, &other.id);
             assert_eq!(may, nothing, "{}, {} upgraded", other.id, offer.id);

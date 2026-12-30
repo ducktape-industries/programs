@@ -11,7 +11,6 @@ use crate::row::Status;
 use crate::{Nodes, Pick, Screen, motions};
 
 mod computers;
-mod lending;
 mod limits;
 mod list;
 mod network;
@@ -19,6 +18,7 @@ mod node;
 mod others;
 mod parts;
 mod peer;
+mod picking;
 mod processing;
 mod pulse;
 mod seat;

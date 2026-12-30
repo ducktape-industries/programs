@@ -281,7 +281,7 @@ room or page ownership's `AmendItem` lets you write it as yourself.
 you `Ask` for one or vote yourself (its guide, `## Vote without being asked each time`).
 
 What nobody does for a person: write or edit a message, start a quickchat or answer what a task waits on them for,
-since readers would take the words for theirs; let a program do more on their computer (halo's `allow_program`) or
+since readers would take the words for theirs; let a program do more on their computer (halo's `place`) or
 open a folder there to an agent (workspace's `reach`), since they read what it opens on a card before they sign; ask
 the validators for a vote; anything of this program; what their own key has to sign, such as a sealed file; and what
 only a program may send, such as a compute run, which you send as yourself.
@@ -386,8 +386,8 @@ the owner, and `NodeInvited` follows their claim. Until then the invite stands, 
 keeps nobody out. `NodeInvited` refuses a person's invite, so nobody a person invites lists a computer as theirs.
 
 Whoever holds the secret of a person's own line can use it once, before its maker. That computer then stands among the
-maker's under a name it chose, and where the network starts programs for owners (halo's `ForOwners`) the maker's agents
-may run commands there. So the line goes from the page to the terminal and nowhere else, one that went elsewhere is
+maker's under a name it chose, and what the maker then puts there works for them on somebody else's machine, which
+reads all of it. So the line goes from the page to the terminal and nowhere else, one that went elsewhere is
 withdrawn, and a computer the maker does not know is taken off the list (`Unlist`).
 
 ## Ephemeral keys
@@ -446,7 +446,7 @@ its name and not by its tag, which a later build may move, and is looked for in 
   only (`in_person`) are an op that speaks in its sender's name, as a message; and one that uses what others entrusted
   to its sender, as valset's `Ask`. One that opens the sender's computer is taken in person, since nobody read its
   warning when somebody else had it sent, or from whoever agreed ahead and read theirs (`in_person_or_agreed`): halo's
-  `AllowProgram` that adds a power, workspace's `Reach` and `ChangeReach` that open more.
+  `Place`, `OpenMachine` that opens, `ChangeTerms` that lets somebody in, workspace's `Reach` and `ChangeReach` that open more.
 - **A screen that names both** asks `HadSent` with the sender, the program and the height.
 - A refusal undoes the record with the rest. Where the op's own work goes on, the record stands whatever becomes of it.
 
@@ -468,7 +468,7 @@ holder is suspended it doesn't count, and counts again after.
   the agents that act for an account at every level, for a person who means all of them.
 - **An agent that is listed** counts while the same account decides what it does, as with `Entrust`. `AgreedAhead` says
   under whom of those listed it stands (`under`).
-- A program that wants a warning read (halo's `AllowProgram`, workspace's `Reach`) asks `in_person_or_agreed`: the
+- A program that wants a warning read (halo's `Place`, workspace's `Reach`) asks `in_person_or_agreed`: the
   warning of `AgreeAhead` names those powers. One that speaks in the sender's name asks `in_person`.
 
 ## Blocks are kept once

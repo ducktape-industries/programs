@@ -709,7 +709,7 @@
     "suspend": "Suspend",
     "take_back": "Take back",
     "take_back_from_harness": "Take back from harness",
-    "they_work_for_anyone_who": "They work for anyone who writes to them, and may use your computers for whatever all your agents may, the ones you add later too. Nodes shows what that is. They can also restart the node on any computer of yours. If that computer alone runs the network, the network stops for those few seconds.",
+    "they_work_for_anyone_who": "They work for anyone who writes to them. Before one of them runs commands on a computer of yours, it asks you, once for each computer.",
     "who_can_start_its_conversations": "Who can start its conversations",
     "who_it_answers": "Who it answers",
     "who_it_answers_if_more": "Who it answers, if more than you",

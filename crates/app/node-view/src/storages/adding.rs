@@ -80,9 +80,6 @@ struct Making {
     program: String,
     node: Vec<u8>,
     runs: Option<(Mine, String)>,
-    /// What the program asks its owner for where it runs there already.
-    asks: Option<hosting_view::Asks>,
-    passes_alone: bool,
     settings: Vec<Typed>,
     lists: Option<Lists>,
     waits: Waits,
@@ -197,36 +194,36 @@ async fn slot(host: &Host, program: &str, node: &[u8]) -> Result<Option<u64>, Er
     Ok(host.query(asked).await?.map(|slot| slot.id))
 }
 
+/// Has the program run there: the vote on what its code asks for first, then its owner's placement. One that
+/// stands there and asks for more since has its owner's word first, which halo takes no such vote without.
 async fn placed(host: &Host, making: &Making, node: &Mine, code: &str) -> Result<(), Undone> {
     let program = &making.program;
-    let placed = slot(host, program, &node.key).await.map_err(said)?;
-    if placed.is_some() {
-        return lets_go_on(host, making, node).await;
-    }
-    let unvoted = hosting_view::unvoted(host, program, code).await;
-    if let Some(row) = unvoted.map_err(said)? {
-        let allowed = hosting_view::allow(host, &row.lacks, &making.waits).await;
-        if let Some(counted) = allowed?.pop() {
-            return Err(counted.into());
+    let puts = hosting_view::send(host.clone(), program.clone(), Press::Run(node.clone()));
+    let stands = slot(host, program, &node.key).await.map_err(said)?;
+    match (stands.is_some(), node.refuses.is_empty()) {
+        (true, true) => Ok(()),
+        (true, false) => {
+            puts.await?;
+            lets_ask(host, making, code).await
+        }
+        (false, _) => {
+            lets_ask(host, making, code).await?;
+            puts.await
         }
     }
-    let run = Press::Run(node.clone());
-    hosting_view::send(host.clone(), program.clone(), run).await
 }
 
-/// The owner's yes to what the program that stands there already asks them for since.
-async fn lets_go_on(host: &Host, making: &Making, node: &Mine) -> Result<(), Undone> {
-    if node.refuses.is_empty() {
+/// The vote that lets the program ask for what its code states, where the network has yet to.
+async fn lets_ask(host: &Host, making: &Making, code: &str) -> Result<(), Undone> {
+    let unvoted = hosting_view::unvoted(host, &making.program, code).await;
+    let Some(row) = unvoted.map_err(said)? else {
         return Ok(());
-    }
-    let for_the_vote = making.asks.iter().flat_map(|asks| &asks.for_the_vote);
-    let for_the_vote = for_the_vote.filter(|power| node.refuses.contains(power));
-    let asks = hosting_view::Asks {
-        powers: node.refuses.clone(),
-        for_the_vote: for_the_vote.copied().collect(),
     };
-    let (node, program) = (node.key.clone(), making.program.clone());
-    hosting_view::lets(host.clone(), node, program, asks, making.passes_alone).await
+    let counted = hosting_view::allow(host, &row.lacks, &making.waits).await?;
+    match counted.into_iter().last() {
+        Some(counted) => Err(counted.into()),
+        None => Ok(()),
+    }
 }
 
 async fn sealed(host: &Host, making: &Making, value: &str) -> Result<Setting, String> {
@@ -554,8 +551,6 @@ impl Nodes {
         let target = self.draft_target().ok_or(say!(no_app_here_runs_storage))?;
         let node = target.node.ok_or(say!(none_of_your_nodes_can))?;
         let settings = target.typed(&draft.fields)?;
-        let computer = self.owned().and_then(|read| read.computers.of(node));
-        let may = computer.and_then(|computer| computer.may(target.program));
         let lists = match draft.changes {
             Some(_) => None,
             None => Some(self.listing(&target)?),
@@ -566,8 +561,6 @@ impl Nodes {
             runs: target
                 .runs
                 .map(|(node, code)| (node.clone(), code.to_owned())),
-            asks: may.map(|may| may.asks.clone()),
-            passes_alone: self.voting.passes_alone(),
             settings,
             lists,
             waits: self.voting.shown(),

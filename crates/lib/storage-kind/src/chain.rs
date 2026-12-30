@@ -10,8 +10,8 @@ use blob::contract::{Op as Blobs, Query as BlobsQuery, Reply as BlobsReply};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AsksAccount as _;
 use program::answers::Answers;
-pub use program::requires::OnAComputer;
 use program::requires::{Halo, Requires};
+pub use program::requires::{OnAComputer, WorksFor};
 use program::schema::{Calls, Table};
 use program::tools::Tools;
 use program::{

@@ -2416,8 +2416,8 @@
     "모두 아래 설정으로 시작합니다. 나중에 각자의 ‘설정’에서 바꿀 수 있습니다."
   ],
   "they_work_for_anyone_who": [
-    "They work for anyone who writes to them, and may use your computers for whatever all your agents may, the ones you add later too. Nodes shows what that is. They can also restart the node on any computer of yours. If that computer alone runs the network, the network stops for those few seconds.",
-    "말을 거는 사람이면 누구에게나 일해 주고, 내 에이전트 모두에게 허락한 만큼 내 컴퓨터를 쓸 수 있습니다. 나중에 추가하는 컴퓨터도 같습니다. 무엇을 허락했는지는 ‘노드’에 나옵니다. 내 컴퓨터에서 도는 노드를 다시 시작할 수도 있습니다. 네트워크를 돌리는 컴퓨터가 그 한 대뿐이면 몇 초 동안 네트워크도 멈춥니다."
+    "They work for anyone who writes to them. Before one of them runs commands on a computer of yours, it asks you, once for each computer.",
+    "말을 거는 사람이면 누구에게나 일해 줍니다. 내 컴퓨터에서 명령을 실행하기 전에는 컴퓨터마다 한 번씩 허락을 구합니다."
   ],
   "they_work_in_rooms_which": [
     "They work in {rooms}, which open if they are not here yet. {lead} writes to you first, in #{room}.",

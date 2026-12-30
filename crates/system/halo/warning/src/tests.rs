@@ -1,5 +1,5 @@
 use describe::Value;
-use halo_contract::{Capability, Command, Op, over_a_computer};
+use halo_contract::{Callers, Capability, Command, Op, Terms, over_a_computer};
 
 use super::{PACK, can, warning};
 
@@ -8,6 +8,7 @@ fn lines(op: &Op) -> Vec<(String, Vec<String>)> {
         Value::Text(text) => text.clone(),
         Value::Program(program) => program.clone(),
         Value::Key(key) => format!("key {}", key.len()),
+        Value::Account(account) => format!("account {account}"),
         other => panic!("{other:?}"),
     };
     let line = |line: &Value| match line {
@@ -21,6 +22,152 @@ fn lines(op: &Op) -> Vec<(String, Vec<String>)> {
         (field.label.to_string(), lines.iter().map(line).collect())
     });
     said.collect()
+}
+
+/// The card's lines in English, once each language is seen to say as many and to name `named` in them.
+fn in_english(op: &Op, named: &[(usize, &str)]) -> Vec<String> {
+    let said = lines(op);
+    let brought = PACK.in_each(|| ()).len();
+    assert_eq!(said.len(), brought, "a card in each language of the pack");
+    let (language, english) = said[0].clone();
+    assert_eq!(language, "en");
+    for (language, each) in &said {
+        assert_eq!(each.len(), english.len(), "{language}");
+        for (at, named) in named {
+            assert!(each[*at].contains(named), "{language}: {each:?}");
+        }
+    }
+    english
+}
+
+#[test]
+fn placing_a_program_asks_for_it_whom_it_answers_and_all_it_does_at_once() {
+    let op = |callers| Op::Place {
+        node: vec![7; 2],
+        program: "o/bell".into(),
+        does: vec![Capability::Http, Capability::Submit, Capability::Shell],
+        callers,
+    };
+    let its_owner = op(Callers::Named(Vec::new()));
+    let some = op(Callers::Named(vec![15, 66]));
+    let everyone = op(Callers::Everyone);
+    let people = [(0, "o/bell"), (0, "account 15, account 66")];
+    for (op, named, asks) in [
+        (its_owner, &people[..1], "Put o/bell on your computer?"),
+        (
+            some,
+            &people[..],
+            "Let account 15, account 66 use o/bell on your computer?",
+        ),
+        (
+            everyone,
+            &people[..1],
+            "Let everyone in this network use o/bell on your computer?",
+        ),
+    ] {
+        assert_eq!(
+            in_english(&op, named),
+            [
+                asks,
+                "It can use the internet.",
+                "It can run any command there, as you.",
+                "The computer is key 2.",
+            ]
+        );
+    }
+}
+
+#[test]
+fn placing_a_program_the_old_way_names_whom_it_lets_in_too() {
+    let op = |callers| Op::PlaceFor {
+        node: vec![7; 2],
+        program: "o/bell".into(),
+        callers,
+    };
+    let the_owners =
+        "Let your agents, and whoever you lent your computers to, use o/bell on your computer?";
+    let named = "Let account 15, account 66 use o/bell on your computer?";
+    for (callers, asks) in [(Some(vec![15, 66]), named), (None, the_owners)] {
+        assert_eq!(
+            in_english(&op(callers), &[(0, "o/bell"), (1, "key 2")]),
+            [asks, "The computer is key 2."]
+        );
+    }
+}
+
+#[test]
+fn letting_the_network_place_and_lending_every_computer_say_whom_they_let_in() {
+    let attach = |attached| Op::Attach {
+        node: vec![7; 2],
+        attached,
+    };
+    let lend = |add, remove| Op::LendTo { add, remove };
+    assert_eq!(
+        in_english(&attach(true), &[(1, "key 2")]),
+        [
+            "Let whoever runs this network put programs on your computer, for everyone to use?",
+            "The computer is key 2."
+        ]
+    );
+    assert_eq!(
+        in_english(&lend(vec![15], Vec::new()), &[]),
+        [
+            "Let account 15, and their agents, use every program that works for you on your computers?"
+        ]
+    );
+    for lets_nobody_in in [attach(false), lend(Vec::new(), vec![15])] {
+        assert_eq!(lines(&lets_nobody_in), []);
+    }
+}
+
+#[test]
+fn opening_a_computer_says_that_it_goes_for_all_that_is_there_and_all_that_comes() {
+    let op = |open| Op::OpenMachine {
+        node: vec![7; 2],
+        open,
+    };
+    assert_eq!(
+        in_english(&op(true), &[(3, "key 2")]),
+        [
+            "Let everyone in this network use your computer?",
+            "This goes for every program on it, and for each you put there later.",
+            "Where one of them can run commands, everyone can have it run some.",
+            "The computer is key 2.",
+        ]
+    );
+    assert_eq!(lines(&op(false)), []);
+}
+
+#[test]
+fn whoever_a_slots_terms_let_in_is_named_and_nobody_is_asked_to_take_one_off() {
+    let change = |add_callers| Op::ChangeTerms {
+        id: 5,
+        add_labels: Vec::new(),
+        remove_labels: Vec::new(),
+        reserved: None,
+        add_callers,
+        remove_callers: vec![21],
+    };
+    let terms = |callers| Op::Terms {
+        id: 5,
+        terms: Some(Terms {
+            callers,
+            ..Terms::default()
+        }),
+    };
+    for lets_in in [change(vec![66]), terms(Some(vec![66]))] {
+        assert_eq!(
+            in_english(&lets_in, &[(0, "account 66"), (0, "5")]),
+            ["Let account 66 use the program in slot 5 of your computer?"]
+        );
+    }
+    assert_eq!(
+        in_english(&terms(None), &[(0, "5")]),
+        ["Let everyone in this network use the program in slot 5 of your computer?"]
+    );
+    for takes_off in [change(Vec::new()), terms(Some(Vec::new()))] {
+        assert_eq!(lines(&takes_off), []);
+    }
 }
 
 #[test]

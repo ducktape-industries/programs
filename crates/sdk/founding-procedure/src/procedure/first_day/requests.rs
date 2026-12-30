@@ -6,7 +6,7 @@ use abi::role;
 use approvals_contract::{ProgramOp, Target};
 use conversations_contract::parse_message;
 use crosspond_contract::{Decision, Op as Crosspond};
-use halo_contract::{Capability, Op as Halo};
+use halo_contract::{Callers, Capability, Op as Halo};
 use push_contract::Op as Push;
 use valset_contract as valset;
 
@@ -81,18 +81,12 @@ fn phone(day: Day<'_>, linked: Recommended) -> Option<Request> {
         name: linked,
         ..
     } = linked;
-    let node = day.node.to_vec();
     let key = day.node.try_into().ok()?;
-    let lets_it = Halo::AllowProgram {
-        node: node.clone(),
+    let places_it = Halo::Place {
+        node: day.node.to_vec(),
         program: NOTICES.to_owned(),
-        add: vec![Capability::Secrets],
-        remove: Vec::new(),
-    };
-    let places_it = Halo::PlaceOn {
-        node,
-        program: NOTICES.to_owned(),
-        folder: None,
+        does: vec![Capability::Secrets],
+        callers: Callers::Named(Vec::new()),
     };
     let route = moved(
         notifications_contract::CARRIER,
@@ -102,7 +96,6 @@ fn phone(day: Day<'_>, linked: Recommended) -> Option<Request> {
         },
     );
     let ops = [
-        (halo_contract::PROGRAM, abi::encode(&lets_it)),
         (halo_contract::PROGRAM, abi::encode(&places_it)),
         (valset::PROGRAM, abi::encode(&valset::Op::Vote(route))),
     ];

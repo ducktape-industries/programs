@@ -226,13 +226,7 @@ fn what_is_read_of_an_app_by_itself_stands_under_what_is_known_already_and_all_a
         press(&mut cx, app);
         assert!(cx.find("apps-node-reading").is_some(), "{:?}", cx.texts());
         has_none(&cx, &["apps-code"]);
-        halo_answers(
-            &cx,
-            chain.clone(),
-            vec![LIVE],
-            (does.clone(), Vec::new()),
-            Vec::new(),
-        );
+        halo_answers(&cx, chain.clone(), vec![LIVE], (does.clone(), Vec::new()));
         cx.host().answer_held::<Asked<Halo>>();
         cx.run_until_parked();
         has_none(&cx, &["apps-node-reading"]);
@@ -260,7 +254,7 @@ fn what_an_app_does_on_a_node_is_read_again_where_it_could_not_be_read() {
     }
 
     let does = Network::default().does;
-    halo_answers(&cx, chain, vec![LIVE], (does, Vec::new()), Vec::new());
+    halo_answers(&cx, chain, vec![LIVE], (does, Vec::new()));
     cx.host().answer_held::<Asked<Halo>>();
     cx.run_until_parked();
     has_none(&cx, &["apps-node-refused", "apps-nodes-refused"]);
@@ -336,7 +330,7 @@ fn a_core_that_cannot_be_read_costs_its_own_pane_until_it_is_tried_again() {
     reads(&cx, &["Not read", "2 new versions"]);
 
     let does = Network::default().does;
-    halo_answers(&cx, chain, Vec::new(), (does, Vec::new()), Vec::new());
+    halo_answers(&cx, chain, Vec::new(), (does, Vec::new()));
     press(&mut cx, "apps-core-retry");
     has_none(&cx, &["apps-core-refused"]);
     reads(&cx, &["Every validator runs the newest version."]);

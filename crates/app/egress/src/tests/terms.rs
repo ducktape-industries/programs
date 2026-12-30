@@ -2,72 +2,33 @@
 use super::*;
 
 fn slot(chain: &MockChain, key: [u8; 32]) -> u64 {
-    let asked = halo::Query::Placements {
-        node: key.to_vec(),
-        after: None,
-        limit: None,
-    };
-    let halo::Reply::Placements { placements, .. } = chain.query(halo::PROGRAM, &asked).unwrap()
-    else {
-        panic!("halo answers Placements")
-    };
-    placements[0].id
-}
-
-fn by_the_owner(chain: &MockChain, op: &halo::Op) {
-    chain
-        .submit(Origin::Signed(OWNER.to_vec()), halo::PROGRAM, op)
-        .unwrap();
+    halo::mock::slot_on(chain, &key, PROGRAM).unwrap()
 }
 
 fn runs_egress_for_its_owner_alone(chain: &MockChain, key: [u8; 32]) {
-    runs_egress(chain, key);
-    let detach = halo::Op::Attach {
-        node: key.to_vec(),
-        attached: false,
-    };
-    by_the_owner(chain, &detach);
+    register_node(chain, key);
+    has_a_row(chain);
+    let does = [Capability::Http];
+    let its_owner = halo::Callers::Named(vec![owner_account(chain)]);
+    halo::mock::places(chain, OWNER, &key, PROGRAM, &does, its_owner);
+    halo::mock::needs(chain, PROGRAM, &[Capability::Submit, Capability::Http]);
 }
 
 fn lets_in(chain: &MockChain, key: [u8; 32], account: AccountNumber) {
-    let change = halo::Op::ChangeTerms {
-        id: slot(chain, key),
-        add_labels: Vec::new(),
-        remove_labels: Vec::new(),
-        reserved: None,
-        add_callers: vec![account],
-        remove_callers: Vec::new(),
-    };
-    by_the_owner(chain, &change);
+    halo::mock::changes_whom(chain, OWNER, slot(chain, key), &[account], &[]);
 }
 
 fn names_its_callers(chain: &MockChain, key: [u8; 32], callers: &[AccountNumber]) {
-    let ruled = halo::Op::Terms {
-        id: slot(chain, key),
-        terms: Some(halo::Terms {
-            labels: Vec::new(),
-            reserved: false,
-            callers: Some(callers.to_vec()),
-        }),
+    let named = halo::Terms {
+        labels: Vec::new(),
+        reserved: false,
+        callers: Some(callers.to_vec()),
     };
-    chain
-        .submit(Origin::Program("valset".into()), halo::PROGRAM, &ruled)
-        .unwrap();
+    halo::mock::ruled(chain, OWNER, slot(chain, key), named);
 }
 
 fn opens_by_the_vote(chain: &MockChain, key: [u8; 32]) {
-    let attach = halo::Op::Attach {
-        node: key.to_vec(),
-        attached: true,
-    };
-    by_the_owner(chain, &attach);
-    let open = halo::Op::Terms {
-        id: slot(chain, key),
-        terms: None,
-    };
-    chain
-        .submit(Origin::Program("valset".into()), halo::PROGRAM, &open)
-        .unwrap();
+    halo::mock::serves(chain, OWNER, &key, PROGRAM, &[]);
 }
 
 fn told(chain: &MockChain) -> String {

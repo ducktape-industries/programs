@@ -143,5 +143,11 @@ pub async fn ask(ctx: &Ctx, choice: Choice) -> Result<Number, Error> {
     abi::decode(&answer).map_err(program::kernel::error_from)
 }
 
+/// Asks somebody to sign, and waits for the request's number; refused where nobody was asked.
+pub async fn ask_to_sign(ctx: &Ctx, to_sign: ToSign) -> Result<Number, Error> {
+    let answer = wait(ctx, &Op::AskToSign(to_sign)).await?;
+    abi::decode(&answer).map_err(program::kernel::error_from)
+}
+
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;

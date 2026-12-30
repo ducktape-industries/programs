@@ -6166,6 +6166,25 @@
       }
     ],
     [
+      "Past",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "slot",
+                "u64"
+              ],
+              [
+                "named",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ProgressAsk",
       {
         "struct": {
@@ -8826,11 +8845,23 @@
                 "Chosen"
               ],
               [
+                "asked-to-let-in/",
+                "u64"
+              ],
+              [
                 "answered-before/",
                 "Answered"
               ],
               [
                 "answered-before-noted",
+                "Reached"
+              ],
+              [
+                "answered-past/",
+                "Past"
+              ],
+              [
+                "answered-past-noted",
                 "Reached"
               ],
               [
@@ -9869,11 +9900,11 @@
                 "()"
               ],
               [
-                "computers that answer their owner alone",
+                "whom a computer the network did not choose answered",
                 "()"
               ],
               [
-                "whom a computer the network did not choose answered",
+                "whom the terms named of a computer that answered anyone",
                 "()"
               ]
             ]

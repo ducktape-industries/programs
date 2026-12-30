@@ -60,7 +60,7 @@ pub(crate) fn pack(
     let (placed, _) = halo_queue::slots(ctx, None, 1)?;
     if placed.is_empty() {
         return Err(wrong_state(
-            "no node of the network that holds the repository runs forge-sync, which packs the code a mirror takes: the owner of a node there places it with halo's PlaceOn, and Sync starts the mirror again",
+            "no node of the network that holds the repository runs forge-sync, which packs the code a mirror takes: the owner of a node there places it with halo's Place, and Sync starts the mirror again",
         ));
     }
     let heard = protocol::common::<forge_sync_protocol::Op>(ctx, peer.link)?;

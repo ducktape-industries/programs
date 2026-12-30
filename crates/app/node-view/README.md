@@ -56,25 +56,35 @@ its header, since the app names a computer by it where it asks for the reader's 
 one. One that is a validator or a resident too says so there, with
 how far its vote is and, where it is this node, the meter of its disk.
 
-A computer's page has a switch for each program whose own code says it has one
-(`Program::ON_A_COMPUTER`): its title and its sentence come from there too, so this view
-names no program. What a switch does is hosting-view's `switch_on`, `switch_off` and `answer`. Such a
-program is switched on for all the reader's agents, those made later too,
-where the vote lets it answer them, and else for the ones named. One that the network may run there is
-switched on for everyone where the reader's vote passes alone, as Software runs it, and Change narrows it to the
-reader's agents where the vote has it work for owners, after which it can be let do what only the owner's own
-placement has, such as reaching the servers inside that computer. A switch that is off says which of these its press
-does (`whom_once_on`), since the owner's last choice went with the slot. The press sends that and reads nothing
-first, so it does not outlast the moment it lets the app ask. Change (`src/whom.rs`) turns that box off
-and ticks agents one by one, or, with it on, lends every computer of the reader's to somebody else too,
-found by name (`src/ui/lending.rs`): their agents, or a team that manages itself. It says there that they may
-restart a computer's node too (halo's `StartAgain`).
-A program that works for the whole network alone has no switch there: which of them run is the network's to say,
-once the owner lets the network run programs on the computer and lets each of them do what it asks for (What
-you allow, below). Those programs are one folded row under the switches, which opens in place: each with its
-name, its sentence and how many computers run it now, and a press opens it in Software, whose page of an app
-says where it runs and runs it on one of the reader's. A program whose code says nothing yet goes by its id,
-and one whose code has no part on a node any more is left out, whatever row halo still keeps for it.
+A computer's page begins with one switch, whether anyone in the network can use the computer
+(`for_everyone` in `src/ui/computers.rs`, halo's `OpenMachine`). While it is on, every program there answers
+everyone, and so does each one switched on later. While it is off, each answers whom its owner named, and those
+lists stand untouched under an open computer until it closes again. Work that names no computer, such as an
+agent's AI calls, goes only where the network says, whoever a program answers, since whoever does that work reads
+it and could answer it falsely. So the same press asks the network for it (halo's `SendWork`), and the page says
+how far that is, with a press that asks again where no vote is open.
+
+Under that stands what it runs (`runs`): a switch for each program whose own code says that accounts ask it there
+(`Program::ON_A_COMPUTER`, `works_for`). Its title and its sentence come from there too, so this view names no
+program. On puts the program on the computer and off takes it off (halo's `Place`, `Unplace`): there is no yes
+beside it, and what a program does there is on the card the app shows before the owner's key signs. Once on, a row
+says whom the program answers, its owner alone at first, and what it can do there. Change (`src/whom.rs`) ticks
+the reader's agents, those let in already and whoever is found by name (`src/ui/picking.rs`), or everyone. Who
+manages an agent decides nothing about it: a team that manages itself is let in by name like any other. An agent
+that is left out asks the owner by itself as soon as it needs the computer, and their yes puts it on this list.
+
+After an update a program may ask for more than it does there. It goes on without that, or stands still where its new
+code needs it, and the row says which, with one press that lets it. That press brings the network's vote too
+where it passes with the reader's alone, and else the row says what waits for the network (`waits`). What a
+program can do without and would share with nobody else there (halo's `placing` leaves it out, as the servers
+inside a computer) is not asked for here: whatever needs it asks for it.
+
+A program whose work only the network gives, or that nobody calls, has no switch to put it there. Those are one
+folded row under the switches, which opens in place: each with its name, its sentence and how many computers run it
+now, and a press opens it in Software, whose page of an app says where it runs and runs it on one of the reader's.
+Once one stands on the computer it has a row like the others, whose switch takes it off. A program whose code
+says nothing yet goes by its id, and one whose code has no part on a node any more is left out, whatever row halo
+still keeps for it.
 Where the computer told halo why it cannot do something a program needs, its words stand in place of
 the switch. A computer tells which grants it takes before it tells why not the others, so a page opened
 in between, as the one of a computer that has just arrived is, says that it has not said why.
@@ -95,19 +105,7 @@ gigabyte is 2^30 bytes, as in Compute. A computer whose release knows no limits 
 can be held to nothing, since it starts no program, has no such section. Where the program that runs builds here
 (the role `runner`) runs on the computer, a press opens its screen, which shows what they use of it.
 
-Under that stands what the owner allows there (`allows` in `src/ui/computers.rs`): whether the
-validators, and whoever they let place a program, place it there too (`Attach`), and then one switch for each
-program with no switch above, which says what it can do there or asks to. No program does anything on a
-computer beside speaking to the network before its owner says yes to that program and each of those powers
-(halo's `AllowProgram`), so this is where that yes is read and taken back. Those with no yes yet are one folded
-row. A row pressed stays where it stood until the page is left, whatever became of the yes: one turned off
-goes under no fold, and one let from the fold stands under it, folded or not. A program that was let do
-something and asks for more, as one may after an update, stays on with what it
-has, and one press allows the rest; so does one with a switch of its own. It is asked as soon as the code that runs
-needs more, whether or not the network lets it ask for that yet: that press brings the vote too where it passes with
-the reader's alone, and else the row says what waits for the network (hosting-view, `waits`). The app itself then asks with a card that
-names each power, whoever sent the op. Allowing starts nothing, and what a program can do is said as what it
-could once it runs there. Where the computer got no account of its own its page says why (`Writes`).
+Where the computer got no account of its own its page says why (`Writes`).
 
 Where the computer has a seat, or is this node, a line over the switches says which and opens what its node
 keeps: the page of a member or of this node, below, from which Back leads to the switches. Whose votes nobody is
