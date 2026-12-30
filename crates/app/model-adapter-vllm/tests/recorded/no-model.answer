@@ -1,0 +1,1 @@
+{"error":{"message":"The model `other` does not exist. Valid aliases: thinker.","type":"NotFoundError","param":"model","code":404}}

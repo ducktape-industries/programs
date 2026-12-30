@@ -8,6 +8,7 @@ use model_adapter_google::ModelAdapterGoogle;
 use model_adapter_llamacpp::ModelAdapterLlamacpp;
 use model_adapter_openai::ModelAdapterOpenai;
 use model_adapter_trait::Adapter;
+use model_adapter_vllm::ModelAdapterVllm;
 
 fn onboarding() -> toml::Value {
     toml::from_str(include_str!("../onboarding.toml")).unwrap()
@@ -19,6 +20,7 @@ fn names_of_every_provider_and_its_models() -> Vec<String> {
         ModelAdapterGoogle::about(),
         ModelAdapterLlamacpp::about(),
         ModelAdapterOpenai::about(),
+        ModelAdapterVllm::about(),
     ];
     let names = providers.into_iter().flat_map(|provider| {
         let models = provider.naming.map(|naming| naming.prefix);

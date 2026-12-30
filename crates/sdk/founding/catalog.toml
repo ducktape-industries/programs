@@ -359,5 +359,9 @@ id = "ducktape-industries/model-adapter-llamacpp"
 why = "it calls a model that runs on a computer of the network's own; a network that has one adds it like any program"
 
 [[left_out]]
+id = "ducktape-industries/model-adapter-vllm"
+why = "it calls a model that runs on a computer of the network's own; a network that has one adds it like any program"
+
+[[left_out]]
 id = "ducktape-industries/rank"
 why = "it answers nothing until somebody pays the one outside service it asks, Jev, for a key; a network that has one adds it like any program"

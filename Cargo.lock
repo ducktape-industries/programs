@@ -1865,6 +1865,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "chat-completions"
+version = "0.1.0"
+dependencies = [
+ "harness-contract",
+ "model-adapter-trait",
+ "model-wire",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "chat-contract"
 version = "0.1.0"
 dependencies = [
@@ -5261,6 +5272,7 @@ dependencies = [
  "model-adapter-llamacpp",
  "model-adapter-openai",
  "model-adapter-trait",
+ "model-adapter-vllm",
  "ownership",
  "pack",
  "pages",
@@ -8702,12 +8714,12 @@ name = "model-adapter-llamacpp"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "chat-completions",
  "describe",
  "model-adapter-llamacpp-contract",
  "model-adapter-trait",
  "model-wire",
  "program",
- "serde",
  "serde_json",
 ]
 
@@ -8786,6 +8798,44 @@ dependencies = [
  "records",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "model-adapter-vllm"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "chat-completions",
+ "describe",
+ "harness-contract",
+ "model-adapter-trait",
+ "model-adapter-vllm-contract",
+ "model-wire",
+ "program",
+ "serde_json",
+]
+
+[[package]]
+name = "model-adapter-vllm-contract"
+version = "0.1.0"
+dependencies = [
+ "program",
+]
+
+[[package]]
+name = "model-adapter-vllm-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "model-adapter-vllm",
+]
+
+[[package]]
+name = "model-adapter-vllm-program"
+version = "0.1.0"
+dependencies = [
+ "model-adapter-vllm",
+ "program",
 ]
 
 [[package]]
@@ -10486,6 +10536,7 @@ dependencies = [
  "model-adapter-google",
  "model-adapter-llamacpp",
  "model-adapter-openai",
+ "model-adapter-vllm",
  "ownership",
  "pages",
  "parts",

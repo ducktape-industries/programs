@@ -1,6 +1,6 @@
-//! llama.cpp's server as the harness wire: a request as the body of its chat completions, the streamed chunks
-//! folded into harness events, a refusal read as a failure, and what it says of the models it serves.
-use std::collections::BTreeMap;
+//! OpenAI's chat completions as the harness wire: a request as the body of one, the streamed chunks folded
+//! into harness events, a refusal read as a failure, and what a server says of the models it serves.
+use std::marker::PhantomData;
 
 use serde_json::{Value, json};
 
@@ -11,7 +11,8 @@ use model_wire::{
     Thinking, Usage, UserBlock, page_words,
 };
 
-pub const PROVIDER: &str = "llamacpp";
+use crate::Server;
+
 pub const COMPLETIONS: &str = "/v1/chat/completions";
 pub const LISTED: &str = "/v1/models";
 const DONE: &str = "[DONE]";
@@ -19,11 +20,14 @@ const MADE_ID: &str = "chat-call-";
 const UNREAD_PDF: &str = "[a PDF, which this model can't read]";
 const FAILED: &str = "Error: ";
 
-fn rows(body: &[u8]) -> Option<Vec<Value>> {
-    let mut value: Value = serde_json::from_slice(body).ok()?;
-    match value.get_mut("data")?.take() {
-        Value::Array(rows) => Some(rows),
-        _ => None,
+fn rows<S: Server>(body: &[u8]) -> Result<Vec<Value>, Failure> {
+    let mut value: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+    match value.get_mut("data").map(Value::take) {
+        Some(Value::Array(rows)) => Ok(rows),
+        _ => {
+            let why = format!("{} named no list of models that reads", S::NAME);
+            Err(Failure::new(Class::Wire, why))
+        }
     }
 }
 
@@ -32,34 +36,33 @@ fn id_of(row: &Value) -> Option<&str> {
 }
 
 /// The models a server says it serves, by the names it gives them: a file's, or an alias.
-pub fn offered(body: &[u8]) -> Option<Vec<Offered>> {
-    let rows = rows(body)?;
+pub fn offered<S: Server>(body: &[u8]) -> Result<Vec<Offered>, Failure> {
+    let rows = rows::<S>(body)?;
     let offered = rows.iter().filter_map(id_of).map(|id| Offered {
         id: id.to_owned(),
         name: id.to_owned(),
         priority: None,
         draws: false,
     });
-    Some(offered.collect())
+    Ok(offered.collect())
 }
 
-/// What a server says of one of its models. It answers a call for a model it doesn't serve with the one
-/// it does, so that is told here.
-pub fn model(body: &[u8], name: &str) -> Result<Model, Failure> {
-    let unread = || Failure::new(Class::Wire, "llama.cpp named no list of models that reads");
-    let rows = rows(body).ok_or_else(unread)?;
+/// What a server says of one of its models. One that lacks it is told here, since some servers answer a
+/// call for a model they don't serve with the one they do.
+pub fn model<S: Server>(body: &[u8], name: &str) -> Result<Model, Failure> {
+    let rows = rows::<S>(body)?;
     let Some(row) = rows.iter().find(|row| id_of(row) == Some(name)) else {
         let served: Vec<&str> = rows.iter().filter_map(id_of).collect();
         let why = format!(
-            "this llama.cpp server has no model {name}: it has {}",
+            "this {} server has no model {name}: it has {}",
+            S::NAME,
             served.join(", ")
         );
         return Err(Failure::new(Class::Provider, why));
     };
-    let window = row["meta"]["n_ctx"].as_u64();
     Ok(Model {
-        provider: PROVIDER.to_owned(),
-        window: window.filter(|tokens| *tokens > 0),
+        provider: S::PROVIDER.to_owned(),
+        window: S::window(row, &rows).filter(|tokens| *tokens > 0),
         pictures: None,
     })
 }
@@ -161,7 +164,7 @@ fn summaries(blocks: &[Block]) -> impl Iterator<Item = Said> {
     })
 }
 
-fn assistant_message(blocks: &[Block]) -> Option<Value> {
+fn assistant_message<S: Server>(blocks: &[Block]) -> Option<Value> {
     let mut said = Vec::new();
     let mut reasoning = Vec::new();
     let mut calls = Vec::new();
@@ -188,7 +191,7 @@ fn assistant_message(blocks: &[Block]) -> Option<Value> {
     }
     let mut message = json!({ "role": "assistant", "content": said.join("\n\n") });
     if !reasoning.is_empty() {
-        message["reasoning_content"] = json!(reasoning.join("\n\n"));
+        message[S::REASONING] = json!(reasoning.join("\n\n"));
     }
     if !calls.is_empty() {
         message["tool_calls"] = json!(calls);
@@ -196,7 +199,7 @@ fn assistant_message(blocks: &[Block]) -> Option<Value> {
     Some(message)
 }
 
-pub fn body(request: &Request) -> Value {
+pub fn body<S: Server>(request: &Request) -> Value {
     let system: Vec<&str> = (request.system.iter())
         .map(String::as_str)
         .filter(|text| !text.is_empty())
@@ -213,7 +216,7 @@ pub fn body(request: &Request) -> Value {
             }
             Message::Assistant { blocks, .. } => {
                 told.extend(summaries(blocks));
-                if let Some(said) = assistant_message(blocks) {
+                if let Some(said) = assistant_message::<S>(blocks) {
                     messages.extend(user_message(std::mem::take(&mut told)));
                     messages.push(said);
                 }
@@ -253,41 +256,47 @@ pub fn body(request: &Request) -> Value {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-enum Streaming {
+enum Forming {
     Thought,
     Text,
+    Call { place: u64 },
 }
 
 /// A server says why it stopped, then what it used, then that it is done: the reply is made at the last.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-pub struct Fold {
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(bound = "")]
+pub struct Fold<S> {
     asked: String,
     model: String,
     response: String,
-    open: Option<(u64, Streaming)>,
-    said: BTreeMap<u64, Block>,
-    calls: BTreeMap<u64, u64>,
+    /// The last of them is the one forming, while one is.
+    said: Vec<Block>,
+    forming: Option<Forming>,
+    calls: u64,
     finish: Option<String>,
     usage: Option<Value>,
     used: Option<Usage>,
     events: u64,
+    #[serde(skip)]
+    server: PhantomData<S>,
 }
 
-impl events::Fold for Fold {
+impl<S: Server> events::Fold for Fold<S> {
     type Said = Event;
 
-    fn begun(asked: &str) -> Fold {
+    fn begun(asked: &str) -> Fold<S> {
         Fold {
             asked: asked.to_owned(),
             model: String::new(),
             response: String::new(),
-            open: None,
-            said: BTreeMap::new(),
-            calls: BTreeMap::new(),
+            said: Vec::new(),
+            forming: None,
+            calls: 0,
             finish: None,
             usage: None,
             used: None,
             events: 0,
+            server: PhantomData,
         }
     }
 
@@ -304,13 +313,13 @@ impl events::Fold for Fold {
     }
 }
 
-impl Metered for Fold {
+impl<S: Server> Metered for Fold<S> {
     fn used(&self) -> Option<Usage> {
         self.used
     }
 }
 
-impl Fold {
+impl<S: Server> Fold<S> {
     fn last(&mut self) -> Event {
         match self.finish.take() {
             Some(reason) => self.reply(&reason),
@@ -329,7 +338,7 @@ impl Fold {
             let message = format!("event {} is not JSON", self.events);
             return vec![Event::Failed(Failure::new(Class::Wire, message))];
         };
-        if let Some(failure) = streamed_failure(&chunk) {
+        if let Some(failure) = streamed_failure::<S>(&chunk) {
             return vec![Event::Failed(failure)];
         }
         if let Some(model) = chunk["model"].as_str().filter(|model| !model.is_empty()) {
@@ -344,121 +353,135 @@ impl Fold {
         let choice = &chunk["choices"][0];
         let mut events = self.grown(&choice["delta"]);
         if let Some(reason) = choice["finish_reason"].as_str() {
-            events.extend(self.close());
-            let calls = std::mem::take(&mut self.calls).into_values();
-            events.extend(calls.map(|index| Event::End { index }));
+            events.extend(self.stopped(reason));
             self.finish = Some(reason.to_owned());
         }
         events
     }
 
+    /// Nothing is said between two pieces of one call, so more of the call that is forming comes before
+    /// whatever else its chunk says.
     fn grown(&mut self, delta: &Value) -> Vec<Event> {
+        let calls = delta["tool_calls"].as_array().into_iter().flatten();
+        let (more, new): (Vec<&Value>, Vec<&Value>) = calls.partition(|call| {
+            let place = self.place(call);
+            self.forming == Some(Forming::Call { place })
+        });
         let mut events = Vec::new();
-        let thought = (delta["reasoning_content"].as_str()).filter(|text| !text.is_empty());
+        for call in more {
+            events.extend(self.call(call));
+        }
+        let thought = (delta[S::REASONING].as_str()).filter(|text| !text.is_empty());
         if let Some(text) = thought {
-            events.extend(self.stream(Streaming::Thought, text));
+            let block = Block::Reasoning {
+                text: String::new(),
+                sealed: None,
+            };
+            events.extend(self.says(Forming::Thought, block, text));
         }
         let text = delta["content"].as_str().filter(|text| !text.is_empty());
         if let Some(text) = text {
-            events.extend(self.stream(Streaming::Text, text));
+            let block = Block::Text {
+                text: String::new(),
+                citations: Vec::new(),
+            };
+            events.extend(self.says(Forming::Text, block, text));
         }
-        for call in delta["tool_calls"].as_array().into_iter().flatten() {
+        for call in new {
             events.extend(self.call(call));
         }
         events
     }
 
-    fn stream(&mut self, kind: Streaming, text: &str) -> Vec<Event> {
-        let mut events = Vec::new();
-        let index = match self.open {
-            Some((index, open)) if open == kind => index,
-            _ => {
-                events.extend(self.close());
-                let block = match kind {
-                    Streaming::Thought => Block::Reasoning {
-                        text: String::new(),
-                        sealed: None,
-                    },
-                    Streaming::Text => Block::Text {
-                        text: String::new(),
-                        citations: Vec::new(),
-                    },
-                };
-                let index = self.opened(block.clone());
-                self.open = Some((index, kind));
-                events.push(Event::Block { index, block });
-                index
-            }
-        };
-        events.push(self.grow(index, text));
-        events
+    fn place(&self, call: &Value) -> u64 {
+        call["index"].as_u64().unwrap_or(self.calls)
     }
 
     fn call(&mut self, call: &Value) -> Vec<Event> {
-        let place = call["index"].as_u64().unwrap_or(self.calls.len() as u64);
+        let place = self.place(call);
+        let forming = Forming::Call { place };
+        if self.forming != Some(forming) && place < self.calls {
+            let message = format!("the model's reply went on with call {place}, which had ended");
+            return vec![Event::Failed(Failure::new(Class::Wire, message))];
+        }
+        self.calls = place.saturating_add(1);
         let function = &call["function"];
-        let mut events: Vec<Event> = self.close().into_iter().collect();
-        let index = match self.calls.get(&place) {
-            Some(index) => *index,
-            None => {
-                let given = call["id"].as_str().filter(|id| !id.is_empty());
-                let made = || format!("{MADE_ID}{}-{place}", self.response);
-                let block = Block::ToolUse {
-                    id: given.map_or_else(made, str::to_owned),
-                    name: function["name"].as_str().unwrap_or_default().to_owned(),
-                    input: String::new(),
-                };
-                let index = self.opened(block.clone());
-                self.calls.insert(place, index);
-                events.push(Event::Block { index, block });
-                index
-            }
+        let given = call["id"].as_str().filter(|id| !id.is_empty());
+        let made = || format!("{MADE_ID}{}-{place}", self.response);
+        let block = Block::ToolUse {
+            id: given.map_or_else(made, str::to_owned),
+            name: function["name"].as_str().unwrap_or_default().to_owned(),
+            input: String::new(),
         };
         let arguments = match &function["arguments"] {
             Value::Null => String::new(),
             Value::String(text) => text.clone(),
             whole => whole.to_string(),
         };
-        if !arguments.is_empty() {
-            events.push(self.grow(index, &arguments));
+        self.says(forming, block, &arguments)
+    }
+
+    /// More of the block that is forming, or the first of a new one, which ends the one before it.
+    fn says(&mut self, forming: Forming, block: Block, text: &str) -> Vec<Event> {
+        let mut events = Vec::new();
+        if self.forming != Some(forming) {
+            events.extend(self.ended());
+            self.forming = Some(forming);
+            self.said.push(block.clone());
+            let index = self.newest();
+            events.push(Event::Block { index, block });
+        }
+        if !text.is_empty() {
+            events.push(self.grow(text));
         }
         events
     }
 
-    fn opened(&mut self, block: Block) -> u64 {
-        let index = self.said.len() as u64;
-        self.said.insert(index, block);
-        index
-    }
-
-    fn grow(&mut self, index: u64, text: &str) -> Event {
+    fn grow(&mut self, text: &str) -> Event {
         if let Some(
             Block::Text { text: held, .. }
             | Block::Reasoning { text: held, .. }
             | Block::ToolUse { input: held, .. },
-        ) = self.said.get_mut(&index)
+        ) = self.said.last_mut()
         {
             held.push_str(text);
         }
         Event::Delta {
-            index,
+            index: self.newest(),
             text: text.to_owned(),
         }
     }
 
-    fn close(&mut self) -> Option<Event> {
-        let (index, _) = self.open.take()?;
-        Some(Event::End { index })
+    fn newest(&self) -> u64 {
+        self.said.len().saturating_sub(1) as u64
+    }
+
+    fn ended(&mut self) -> Option<Event> {
+        self.forming.take()?;
+        Some(Event::End {
+            index: self.newest(),
+        })
+    }
+
+    /// harness runs a call as it ends, so one that the model did not finish never ends and is no part of
+    /// the answer.
+    fn stopped(&mut self, reason: &str) -> Option<Event> {
+        let finished = matches!(reason, "stop" | "tool_calls");
+        if !finished && matches!(self.forming, Some(Forming::Call { .. })) {
+            self.forming = None;
+            self.said.pop();
+        }
+        self.ended()
     }
 
     fn reply(&mut self, reason: &str) -> Event {
-        let calls = (self.said.values()).any(|block| matches!(block, Block::ToolUse { .. }));
+        let calls = (self.said.iter()).any(|block| matches!(block, Block::ToolUse { .. }));
         let (stop, stop_details) = match (reason, calls) {
             ("length", _) => (Stop::MaxTokens, None),
             ("content_filter", _) => (Stop::Refusal, Some(reason.to_owned())),
-            (_, true) => (Stop::ToolUse, None),
+            ("stop" | "tool_calls", true) => (Stop::ToolUse, None),
             ("stop", false) => (Stop::EndTurn, None),
-            (_, false) => {
+            _ => {
                 let message = format!("the model's reply ended with {reason}");
                 return Event::Failed(Failure::new(Class::Provider, message));
             }
@@ -471,8 +494,8 @@ impl Fold {
         };
         Event::Reply(Reply {
             model,
-            lane: Lane::of(PROVIDER, &self.asked),
-            said: std::mem::take(&mut self.said).into_values().collect(),
+            lane: Lane::of(S::PROVIDER, &self.asked),
+            said: std::mem::take(&mut self.said),
             stop,
             usage: read.map_or_else(Usage::default, |(usage, _)| usage),
             prompt: read.map(|(_, prompt)| prompt),
@@ -496,33 +519,26 @@ fn usage_of(usage: &Value) -> Option<(Usage, u64)> {
     Some((usage, prompt))
 }
 
-struct Wrong {
-    kind: Option<String>,
-    said: Option<String>,
+/// What a server says went wrong.
+pub struct Wrong {
+    pub kind: Option<String>,
+    pub said: Option<String>,
 }
 
 impl Wrong {
     fn of(value: &Value) -> Option<Wrong> {
         let error = value.get("error").filter(|error| !error.is_null())?;
-        let word = |key: &str| error[key].as_str().map(str::to_owned);
+        let said = error.as_str().or_else(|| error["message"].as_str());
         Some(Wrong {
-            kind: word("type"),
-            said: word("message"),
+            kind: error["type"].as_str().map(str::to_owned),
+            said: said.map(str::to_owned),
         })
     }
 
-    fn class(&self) -> Option<Class> {
-        let kind = self.kind.as_deref().unwrap_or_default();
+    /// Whether its words hold one of `words`, which are given in small letters.
+    pub fn says(&self, words: &[&str]) -> bool {
         let said = self.said.as_deref().unwrap_or_default().to_lowercase();
-        let overflows = kind == "exceed_context_size_error" || said.contains("context size");
-        let blames_a_picture = ["image input", "multimodal"]
-            .iter()
-            .any(|words| said.contains(words));
-        match (overflows, blames_a_picture) {
-            (true, _) => Some(Class::Overflow),
-            (false, true) => Some(Class::Pictures),
-            (false, false) => None,
-        }
+        words.iter().any(|words| said.contains(words))
     }
 
     fn words(&self) -> String {
@@ -535,20 +551,18 @@ impl Wrong {
     }
 }
 
-fn streamed_failure(chunk: &Value) -> Option<Failure> {
+fn streamed_failure<S: Server>(chunk: &Value) -> Option<Failure> {
     let wrong = Wrong::of(chunk)?;
     let message = format!("the model's reply failed as it streamed, {}", wrong.words());
-    Some(Failure::new(
-        wrong.class().unwrap_or(Class::Provider),
-        message,
-    ))
+    let class = S::class(&wrong).unwrap_or(Class::Provider);
+    Some(Failure::new(class, message))
 }
 
 pub fn refuses_account(status: u16) -> bool {
     status == 401
 }
 
-pub fn refused(status: u16, body: &[u8]) -> Failure {
+pub fn refused<S: Server>(status: u16, body: &[u8]) -> Failure {
     let value: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
     let wrong = Wrong::of(&value);
     let message = match (&wrong, page_words(body)) {
@@ -556,7 +570,7 @@ pub fn refused(status: u16, body: &[u8]) -> Failure {
         (None, Some(page)) => format!("the model's server answered {status}: {page}"),
         (None, None) => format!("the model's server answered {status}"),
     };
-    let class = match (wrong.and_then(|wrong| wrong.class()), status) {
+    let class = match (wrong.as_ref().and_then(S::class), status) {
         (Some(class), _) => class,
         (None, 429 | 500..) => Class::Overloaded,
         (None, _) => Class::Provider,

@@ -1,11 +1,12 @@
-//! llama.cpp's adapter against streams in the shape `llama-server` answers in: words, reasoning, a call
+//! A server of chat completions with a way of its own for each thing one may have: words, reasoning, a call
 //! of a tool in pieces, usage after the reason it stopped, a refusal and a stream cut short; what a
 //! conversation is asked as; and what the server says of its model.
-use model_adapter_llamacpp::ModelAdapterLlamacpp as LlamaCpp;
-use model_adapter_llamacpp::wire::{self, Fold};
+use chat_completions::wire::{self, Wrong};
+use chat_completions::{Server, wire::Fold};
+use harness_contract::{Flow, Partial, Wire};
 use model_adapter_trait::events::Fold as _;
 use model_adapter_trait::summary::{Metered, Summing};
-use model_adapter_trait::{Account, Adapter, Answer, Ask, Call, Method, Path, Said, Told};
+use model_adapter_trait::{Account, Answer, Ask, Call, Method, Path, Said, Told};
 use model_wire::{
     Block, Class, Event, Lane, Message, PDF, Request, Shown, Stop, SummaryEvent, Thinking, Tool,
     Usage, UserBlock,
@@ -13,6 +14,22 @@ use model_wire::{
 use serde_json::{Value, json};
 
 const MODEL: &str = "cadence-9b";
+
+enum Desk {}
+
+impl Server for Desk {
+    const PROVIDER: &'static str = "desk";
+    const NAME: &'static str = "Desk";
+    const REASONING: &'static str = "thought";
+
+    fn window(row: &Value, _: &[Value]) -> Option<u64> {
+        row["holds"].as_u64()
+    }
+
+    fn class(wrong: &Wrong) -> Option<Class> {
+        wrong.says(&["too long"]).then_some(Class::Overflow)
+    }
+}
 
 fn chunk(delta: Value, finish: Option<&str>) -> Value {
     json!({
@@ -37,7 +54,7 @@ fn used(prompt: u64, cached: u64, output: u64) -> Value {
 }
 
 fn heard(chunks: &[Value], done: bool) -> Vec<Event> {
-    let mut fold = Fold::begun(MODEL);
+    let mut fold = Fold::<Desk>::begun(MODEL);
     let lines = chunks.iter().map(Value::to_string);
     let mut events: Vec<Event> = lines.flat_map(|line| fold.event(&line)).collect();
     match done {
@@ -47,15 +64,32 @@ fn heard(chunks: &[Value], done: bool) -> Vec<Event> {
     events
 }
 
-fn account() -> Account {
-    Account {
-        base: "http://127.0.0.1:8080".into(),
-        signed_in: false,
+/// The calls harness runs of an answer, as it takes its events: each as its block ends.
+fn runs(events: &[Event]) -> Vec<(String, String)> {
+    let mut partial = Partial::new(Wire::Harness);
+    let mut ran = Vec::new();
+    for event in events {
+        assert_eq!(partial.flow, Flow::Open, "ahead of {event:?}: {events:?}");
+        harness_contract::fold(&mut partial, event.clone(), |_, input| input);
+        let ended = matches!(event, Event::End { .. });
+        if let Some(harness_contract::Said::ToolUse { id, input, .. }) = partial.said.last()
+            && ended
+        {
+            ran.push((id.clone(), input.clone()));
+        }
     }
+    let over = matches!(partial.flow, Flow::Ended | Flow::Failed { .. });
+    assert!(over, "{:?}: {events:?}", partial.flow);
+    ran
+}
+
+fn piece(index: u64, id: Option<&str>, arguments: &str) -> Value {
+    let name = id.map(|_| "files_read");
+    json!({ "index": index, "id": id, "function": { "name": name, "arguments": arguments } })
 }
 
 fn call(ask: Ask, request: &Request) -> Call {
-    match LlamaCpp::write(ask, account(), request.clone()) {
+    match chat_completions::write::<Desk>(ask, request.clone()) {
         Ok(Said::Call(call)) => call,
         Ok(Said::Known(_)) => panic!("nothing is known of it unasked"),
         Err(failure) => panic!("it can be asked: {}", failure.message),
@@ -63,9 +97,13 @@ fn call(ask: Ask, request: &Request) -> Call {
 }
 
 fn read(ask: Ask, status: u16, body: &str) -> Told {
-    LlamaCpp::read(Answer {
+    let account = Account {
+        base: "http://127.0.0.1:8080".into(),
+        signed_in: false,
+    };
+    chat_completions::read::<Desk>(Answer {
         ask,
-        account: account(),
+        account,
         status,
         headers: Vec::new(),
         body: body.as_bytes().to_vec(),
@@ -102,8 +140,8 @@ fn reasoning_words_and_a_call_in_pieces_fold_into_one_reply() {
     let events = heard(
         &[
             chunk(json!({ "role": "assistant", "content": null }), None),
-            chunk(json!({ "reasoning_content": "Look " }), None),
-            chunk(json!({ "reasoning_content": "first." }), None),
+            chunk(json!({ "thought": "Look " }), None),
+            chunk(json!({ "thought": "first." }), None),
             chunk(json!({ "content": "Reading." }), None),
             chunk(named, None),
             chunk(more, None),
@@ -132,7 +170,7 @@ fn reasoning_words_and_a_call_in_pieces_fold_into_one_reply() {
     ];
     assert_eq!(reply.said, said);
     assert_eq!(reply.stop, Stop::ToolUse);
-    assert_eq!(reply.lane, Lane::of("llamacpp", MODEL));
+    assert_eq!(reply.lane, Lane::of("desk", MODEL));
     let usage = Usage {
         input: 40,
         output: 20,
@@ -145,6 +183,96 @@ fn reasoning_words_and_a_call_in_pieces_fold_into_one_reply() {
         _ => None,
     });
     assert_eq!(ends.collect::<Vec<_>>(), [0, 1, 2]);
+    assert_eq!(runs(&events), [ran("call-a", r#"{"path":"/a"}"#)]);
+}
+
+fn ran(id: &str, input: &str) -> (String, String) {
+    (id.to_owned(), input.to_owned())
+}
+
+#[test]
+fn a_call_ends_as_the_next_block_opens_and_harness_runs_each_once() {
+    let events = heard(
+        &[
+            chunk(
+                json!({ "tool_calls": [piece(0, Some("call-a"), "{\"path\":")] }),
+                None,
+            ),
+            chunk(
+                json!({ "thought": "Then b.", "tool_calls": [piece(0, None, "\"/a\"}")] }),
+                None,
+            ),
+            chunk(
+                json!({ "tool_calls": [piece(1, Some("call-b"), "{}"), piece(2, Some("call-c"), "")] }),
+                None,
+            ),
+            chunk(json!({ "content": "Reading all three." }), None),
+            chunk(json!({}), Some("tool_calls")),
+        ],
+        true,
+    );
+    let calls = [
+        ran("call-a", r#"{"path":"/a"}"#),
+        ran("call-b", "{}"),
+        ran("call-c", "{}"),
+    ];
+    assert_eq!(runs(&events), calls);
+    let Some(Event::Reply(reply)) = events.last() else {
+        panic!("it ends in a reply: {events:?}");
+    };
+    let kinds = reply.said.iter().map(|block| match block {
+        Block::ToolUse { id, .. } => id.as_str(),
+        Block::Reasoning { .. } => "thought",
+        _ => "text",
+    });
+    let kinds: Vec<&str> = kinds.collect();
+    assert_eq!(kinds, ["call-a", "thought", "call-b", "call-c", "text"]);
+    assert_eq!(reply.stop, Stop::ToolUse);
+}
+
+#[test]
+fn a_call_the_model_did_not_finish_never_runs_and_one_that_ended_before_it_stands() {
+    let begun = [
+        chunk(
+            json!({ "tool_calls": [piece(0, Some("call-a"), "{}")] }),
+            None,
+        ),
+        chunk(
+            json!({ "tool_calls": [piece(1, Some("call-b"), "")] }),
+            None,
+        ),
+    ];
+    for reason in ["length", "content_filter", "abort", "error", "repetition"] {
+        let finish = chunk(json!({}), Some(reason));
+        let events = heard(&[begun.as_slice(), &[finish]].concat(), true);
+        assert_eq!(runs(&events), [ran("call-a", "{}")], "{reason}");
+        match events.last() {
+            Some(Event::Reply(reply)) => assert_eq!(reply.said.len(), 1, "{reason}: {reply:?}"),
+            Some(Event::Failed(failure)) => assert_eq!(failure.class, Class::Provider, "{reason}"),
+            other => panic!("{reason}: {other:?}"),
+        }
+    }
+    assert_eq!(runs(&heard(&begun, false)), [ran("call-a", "{}")]);
+}
+
+#[test]
+fn more_of_a_call_that_has_ended_is_no_answer_to_read() {
+    let events = heard(
+        &[
+            chunk(
+                json!({ "tool_calls": [piece(0, Some("call-a"), "{")] }),
+                None,
+            ),
+            chunk(json!({ "content": "Reading." }), None),
+            chunk(json!({ "tool_calls": [piece(0, None, "}")] }), None),
+        ],
+        false,
+    );
+    let failed = events.iter().find(|event| event.ends());
+    let Some(Event::Failed(failure)) = failed else {
+        panic!("it says it failed: {events:?}");
+    };
+    assert_eq!(failure.class, Class::Wire);
 }
 
 #[test]
@@ -213,7 +341,7 @@ fn conversation() -> Vec<Message> {
     vec![
         says("Read it."),
         Message::Assistant {
-            lane: Lane::of("llamacpp", MODEL),
+            lane: Lane::of("desk", MODEL),
             blocks: used,
         },
         Message::User {
@@ -233,7 +361,7 @@ fn a_conversation_goes_out_as_chat_messages() {
         messages: conversation(),
         ..Request::default()
     };
-    let body = wire::body(&asked);
+    let body = wire::body::<Desk>(&asked);
     let picture =
         json!({ "type": "image_url", "image_url": { "url": "data:image/png;base64,AAAA" } });
     let function = json!({ "name": "files_read", "arguments": "{}" });
@@ -257,7 +385,7 @@ fn a_conversation_goes_out_as_chat_messages() {
             {
                 "role": "assistant",
                 "content": "Reading.",
-                "reasoning_content": "Look first.",
+                "thought": "Look first.",
                 "tool_calls": [{ "id": "call-a", "type": "function", "function": function }],
             },
             {
@@ -274,7 +402,7 @@ fn a_conversation_goes_out_as_chat_messages() {
 #[test]
 fn a_summary_is_told_to_the_model_so_that_somebody_always_asks() {
     let summary = Message::Assistant {
-        lane: Lane::of("llamacpp", MODEL),
+        lane: Lane::of("desk", MODEL),
         blocks: vec![Block::Summary {
             text: "They want the boat painted.".into(),
             sealed: None,
@@ -287,7 +415,7 @@ fn a_summary_is_told_to_the_model_so_that_somebody_always_asks() {
             messages,
             ..Request::default()
         };
-        let messages = wire::body(&asked)["messages"].clone();
+        let messages = wire::body::<Desk>(&asked)["messages"].clone();
         let messages = messages.as_array().unwrap().iter();
         let messages = messages.map(|message| {
             let role = message["role"].as_str().unwrap().to_owned();
@@ -306,7 +434,7 @@ fn a_summary_is_told_to_the_model_so_that_somebody_always_asks() {
         [told("They want the boat painted.\n\nIn blue.")]
     );
     let called = Message::Assistant {
-        lane: Lane::of("llamacpp", MODEL),
+        lane: Lane::of("desk", MODEL),
         blocks: vec![Block::ToolUse {
             id: "call-a".into(),
             name: "files_read".into(),
@@ -338,9 +466,9 @@ fn a_model_with_tools_is_never_kept_from_thinking() {
         messages: vec![says("hi")],
         ..Request::default()
     };
-    assert_eq!(wire::body(&asked)["reasoning_effort"], "none");
+    assert_eq!(wire::body::<Desk>(&asked)["reasoning_effort"], "none");
     asked.tools = vec![tool("files_read")];
-    assert!(wire::body(&asked).get("reasoning_effort").is_none());
+    assert!(wire::body::<Desk>(&asked).get("reasoning_effort").is_none());
 }
 
 #[test]
@@ -374,7 +502,7 @@ fn a_turn_tells_the_tools_as_they_stand_now() {
 #[test]
 fn the_server_says_its_models_and_a_name_it_does_not_know_is_told() {
     let listed = json!({ "object": "list", "data": [
-        { "id": MODEL, "object": "model", "meta": { "n_ctx": 131_072, "n_ctx_train": 262_144 } },
+        { "id": MODEL, "object": "model", "holds": 131_072 },
     ]});
     let listed = listed.to_string();
     let Told::Models(models) = read(Ask::Models, 200, &listed) else {
@@ -399,35 +527,39 @@ fn the_server_says_its_models_and_a_name_it_does_not_know_is_told() {
 }
 
 #[test]
-fn a_refusal_reads_as_the_class_harness_acts_on() {
-    let error = |kind: &str, message: &str| {
-        json!({ "error": { "code": 400, "type": kind, "message": message } }).to_string()
-    };
-    let too_long = error("exceed_context_size_error", "the request is too long");
-    let blind = error(
-        "server_error",
-        "image input is not supported - hint: mmproj",
-    );
+fn a_refusal_is_told_in_the_servers_words_and_read_as_what_harness_acts_on() {
+    let error = |message: &str| json!({ "error": { "message": message } }).to_string();
+    let bare = json!({ "error": "Not now" }).to_string();
     let cases = [
-        (400, too_long, Class::Overflow),
-        (500, blind, Class::Pictures),
         (
-            503,
-            error("unavailable_error", "Loading model"),
-            Class::Overloaded,
+            400,
+            error("It is TOO long"),
+            Class::Overflow,
+            "It is TOO long",
         ),
-        (400, error("invalid_request_error", "no"), Class::Provider),
+        (
+            400,
+            error("no such thing"),
+            Class::Provider,
+            "no such thing",
+        ),
+        (503, bare, Class::Overloaded, "Not now"),
+        (502, "<html>".to_owned(), Class::Overloaded, "502"),
     ];
-    for (status, body, class) in cases {
+    for (status, body, class, words) in cases {
         let refused = failure(read(Ask::Turn, status, &body));
         assert_eq!(refused.class, class, "{body}");
+        assert!(refused.message.contains(words), "{}", refused.message);
     }
     let keyless = read(
         Ask::Turn,
         401,
-        &error("authentication_error", "Invalid API Key"),
+        &json!({ "error": "Unauthorized" }).to_string(),
     );
-    assert!(matches!(keyless, Told::Refused(_)), "{keyless:?}");
+    let Told::Refused(why) = keyless else {
+        panic!("the account is refused: {keyless:?}");
+    };
+    assert!(why.contains("Unauthorized"), "{why}");
 }
 
 #[test]
@@ -444,7 +576,7 @@ fn a_summary_is_a_turn_without_tools_and_counts_what_the_server_said() {
     assert!(body.get("tools").is_none());
     let words = json!("Read it.\n\nKeep the names.");
     assert_eq!(body["messages"][0]["content"], words);
-    let mut summing = Summing::<Fold>::begun(MODEL);
+    let mut summing = Summing::<Fold<Desk>>::begun(MODEL);
     let chunks = [
         chunk(json!({ "content": "So far." }), None),
         chunk(json!({}), Some("stop")),
@@ -457,5 +589,5 @@ fn a_summary_is_a_turn_without_tools_and_counts_what_the_server_said() {
         panic!("one summary: {said:?}");
     };
     assert_eq!((summary.text.as_str(), summary.tokens), ("So far.", 3));
-    assert_eq!(Fold::begun(MODEL).used(), None);
+    assert_eq!(Fold::<Desk>::begun(MODEL).used(), None);
 }

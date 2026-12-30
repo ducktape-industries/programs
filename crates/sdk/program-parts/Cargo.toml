@@ -54,6 +54,7 @@ model-adapter-anthropic = { path = "../../app/model-adapter-anthropic", optional
 model-adapter-google = { path = "../../app/model-adapter-google", optional = true }
 model-adapter-llamacpp = { path = "../../app/model-adapter-llamacpp", optional = true }
 model-adapter-openai = { path = "../../app/model-adapter-openai", optional = true }
+model-adapter-vllm = { path = "../../app/model-adapter-vllm", optional = true }
 ownership = { path = "../../system/ownership", optional = true }
 pages = { path = "../../app/pages", optional = true }
 profile = { path = "../../app/profile", optional = true }

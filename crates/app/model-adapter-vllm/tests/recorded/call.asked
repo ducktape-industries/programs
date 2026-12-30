@@ -1,0 +1,38 @@
+{
+  "model": "helper",
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  },
+  "messages": [
+    {
+      "role": "system",
+      "content": "You keep the files of a small team. Read a file with your tool before you say what it holds."
+    },
+    {
+      "role": "user",
+      "content": "What does the file /shared/hours.md say? Read it."
+    }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "files_read",
+        "description": "Reads a file of the network by its path.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      }
+    }
+  ],
+  "max_tokens": 300
+}

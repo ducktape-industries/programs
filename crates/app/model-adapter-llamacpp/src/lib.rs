@@ -4,10 +4,11 @@
 //! of agents whose settings name it.
 mod about;
 mod program;
-pub mod wire;
+mod server;
 
 pub use model_adapter_llamacpp_contract::*;
 pub use program::ModelAdapterLlamacpp;
+pub use server::LlamaCpp;
 
 pub fn describe(op: &Op) -> describe::Description {
     match *op {}

@@ -29,6 +29,7 @@
 #   crates/halo-extension-*/ an extension each: its `contract`, its program
 #                   (`chain`) and the code its halo placements run (`halo`)
 #   crates/lib/     libraries a program links: model-wire (the harness wire a model is asked by),
+#                   chat-completions (a model adapter for a server that speaks those, less what is its own),
 #                   canvas-files (where a canvas's room lives in files, for
 #                   the canvas view and chat's cards), conversation (what the
 #                   screen of a conversation and the views that embed it say to

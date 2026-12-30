@@ -1,0 +1,15 @@
+[package]
+name = "chat-completions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+model-adapter-trait = { path = "../../traits/model-adapter" }
+model-wire = { path = "../model-wire" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+# what harness makes of the events an answer is heard as
+harness-contract = { path = "../../app/harness/contract" }
