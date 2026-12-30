@@ -62,7 +62,7 @@ fn placed_for(chain: &MockChain, callers: Vec<AccountNumber>) {
     owner_says(chain, &place);
 }
 
-fn this_code_lands(chain: &MockChain) {
+pub(super) fn this_code_lands(chain: &MockChain) {
     let is_done = || {
         let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
         moves::are_done(&ctx, crate::upgrade::MOVES).unwrap()

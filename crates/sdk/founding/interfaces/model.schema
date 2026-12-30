@@ -435,6 +435,25 @@
       }
     ],
     [
+      "Answered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "slot",
+                "u64"
+              ],
+              [
+                "answers",
+                "Option<Vec<u64>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Assignment",
       {
         "struct": {
@@ -4362,6 +4381,26 @@
       }
     ],
     [
+      "Option<Vec<u64>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u64>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Vec<u8>>",
       {
         "enum": {
@@ -6916,6 +6955,46 @@
       }
     ],
     [
+      "Reached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Through",
+              "Reached__Through"
+            ],
+            [
+              1,
+              "All",
+              "Reached__All"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reached__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reached__Through",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reading",
       {
         "enum": {
@@ -8747,6 +8826,14 @@
                 "Chosen"
               ],
               [
+                "answered-before/",
+                "Answered"
+              ],
+              [
+                "answered-before-noted",
+                "Reached"
+              ],
+              [
                 "queue/request/",
                 "Stored"
               ],
@@ -9808,6 +9895,10 @@
               ],
               [
                 "computers that answer their owner alone",
+                "()"
+              ],
+              [
+                "whom a computer the network did not choose answered",
                 "()"
               ]
             ]

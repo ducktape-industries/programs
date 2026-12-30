@@ -17,6 +17,7 @@ mod readings;
 mod renewals;
 mod standstill;
 mod status;
+mod steered;
 #[cfg(test)]
 mod tests;
 mod told;
@@ -233,6 +234,8 @@ const OWN: &[Table] = &[
     UNREACHED.table(),
     told::TOLD.table(),
     adapters::CHOSEN.table(),
+    steered::ANSWERED.table(),
+    steered::NOTED.table(),
 ];
 
 impl Program for Model {
@@ -676,7 +679,7 @@ fn starting(
     let places =
         format!(r#"{{"place_for":{{"node":"{node}","program":"{program}","callers":null}}}}"#);
     Ok(format!(
-        "{lets}, and places it, in one request, with halo's PlaceFor, {places}, which answers them and every agent of theirs, or with accounts named in callers, which answers those alone"
+        "{lets}, and places it, in one request, with halo's PlaceFor, {places}, which answers them and every agent of theirs, or with some of these named in callers, which answers those alone"
     ))
 }
 
@@ -1113,8 +1116,8 @@ impl Destination {
     ) -> Result<Option<Self>, Error> {
         among
             .find_map(|to| match takes_there(ctx, to.slot, &to.node, whose) {
-                Ok(false) => None,
-                Ok(true) => Some(Ok(to.clone())),
+                Ok(Takes::It) => Some(Ok(to.clone())),
+                Ok(Takes::ButIsAnothers | Takes::Not) => None,
                 Err(broken) => Some(Err(broken)),
             })
             .transpose()
@@ -1157,13 +1160,22 @@ impl Whose {
         for node in nodes {
             let slot = halo_queue::placed_on(ctx, &node)?;
             if let Some(slot) = slot
-                && takes_there(ctx, slot.id, &node, self)?
+                && takes_there(ctx, slot.id, &node, self)? == Takes::It
             {
                 return Ok(true);
             }
         }
         Ok(false)
     }
+}
+
+/// Whether a computer takes a call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Takes {
+    It,
+    /// Its slot does, but an answer from there would steer an agent of somebody else (`steered`).
+    ButIsAnothers,
+    Not,
 }
 
 /// Whether the slot model has on `node` takes a call. model picks the computer itself, by the
@@ -1173,12 +1185,21 @@ fn takes_there(
     slot: PlacementId,
     node: &[u8],
     whose: Whose,
-) -> Result<bool, Error> {
+) -> Result<Takes, Error> {
     let Whose::Of(asker) = whose else {
-        return Ok(true);
+        return Ok(Takes::It);
     };
-    let named = halo_queue::terms_of(ctx, slot)?.naming(node);
-    halo_queue::takes(ctx, slot, named.as_slice(), asker)
+    let terms = halo_queue::terms_of(ctx, slot)?;
+    let named = steered::kept_by_its_owner(&terms, node);
+    if !halo_queue::takes(ctx, slot, named.as_slice(), asker)? {
+        return Ok(Takes::Not);
+    }
+    let is_the_networks_choice = named.is_none();
+    let may_answer = is_the_networks_choice || steered::may_answer(ctx, (slot, node), asker)?;
+    Ok(match may_answer {
+        true => Takes::It,
+        false => Takes::ButIsAnothers,
+    })
 }
 
 enum Purpose<'a> {
@@ -1234,12 +1255,20 @@ impl Destinations {
         if self.slots.is_empty() {
             return Ok(Some(not_found(none_ready_for(provider, need))));
         }
+        let mut anothers = None;
         for (slot, node) in &self.slots {
-            if takes_there(ctx, *slot, node, whose)? {
-                return Ok(None);
+            match takes_there(ctx, *slot, node, whose)? {
+                Takes::It => return Ok(None),
+                Takes::ButIsAnothers => anothers = anothers.or(Some((*slot, node.as_slice()))),
+                Takes::Not => {}
             }
         }
-        Ok(Some(unauthorized(none_open_to(ctx, provider, whose)?)))
+        let opened_by = match anothers {
+            Some(slot) => steered::chosen_by_the_network(ctx, slot)?,
+            None => "its owner says in Nodes, under Models, whom it answers".into(),
+        };
+        let none_open_to = none_open_to(ctx, provider, whose)?;
+        Ok(Some(unauthorized(format!("{none_open_to}: {opened_by}"))))
     }
 
     fn answering(self) -> Answering {
@@ -1449,7 +1478,7 @@ fn none_open_to(ctx: &QueryCtx, provider: &str, whose: Whose) -> Result<String, 
         Whose::Anybodys => "anybody".into(),
     };
     Ok(format!(
-        "no computer that holds an account of {provider} takes the calls of {whose}: its owner says in Nodes, under Models, whom it answers"
+        "no computer that holds an account of {provider} takes the calls of {whose}"
     ))
 }
 
@@ -1819,6 +1848,7 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
         )));
     }
     let mut ended = never_checked(ctx, &node)?;
+    ended |= steered::taken_off(ctx, &node);
     let page = PageRequest {
         after: None,
         limit: Some(limit.clamp(1, u64::from(MAX_PAGE))),

@@ -33,6 +33,8 @@ Whom the work is for decides the op, and who has to send it.
 
 A slot the owner makes with `place_on` answers the owner alone and none of their agents. That is the most common way a program ends up running and answering nobody.
 
+The first two rows let in fewer for model, since whoever answers an agent steers it. Where `place_for` put model on a computer, it answers the owner and the agents they manage there. An agent of somebody else, or one that manages itself, gets no answer from it, also where `callers` names it or the owner lends it their computers: for such an agent `place_on` is the op.
+
 1. Read `does` for the computer. What stands under `lacks` no op changes: pass the computer's words on. What stands under `asks` is its owner's to allow, and what of it stands under `kept_back` too has to be allowed first, whoever places the program, or the op below is refused with this one written out:
 
    ```json

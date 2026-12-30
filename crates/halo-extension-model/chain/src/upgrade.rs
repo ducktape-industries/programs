@@ -6,6 +6,7 @@ use contract::on_chain::{GONE, Login};
 use moves::Move;
 use store::Map;
 
+use crate::steered::{ANSWERED, NOTED};
 use crate::{CHECKED_FOR, Key, Op};
 
 const PAGE: u64 = abi::role::halo::MAX_PAGE as u64;
@@ -46,6 +47,12 @@ pub(crate) const MOVES: &[Move] = &[
         "computers that answer their owner alone",
         crate::owners_alone::asked,
     ),
+    Move::new(
+        "whom a computer the network did not choose answered",
+        crate::steered::note,
+    )
+    .whole_at(NOTED.table(), |ctx| NOTED.begun(ctx))
+    .refilling(&[ANSWERED.table()]),
 ];
 
 const SIGN_INS: &str = "sign-in/";

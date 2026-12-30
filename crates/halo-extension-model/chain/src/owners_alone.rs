@@ -60,6 +60,6 @@ fn shown_at(ctx: &QueryCtx, node: &[u8]) -> Result<Option<String>, Error> {
 fn why(node: &[u8]) -> String {
     let computer = design::fingerprint(node);
     format!(
-        "Let your agents go on using the AI accounts on your computer\nFrom this update on, the accounts on a computer answer only whom its owner names, and your computer {computer} names nobody but you. Approving lets in every agent of yours, later ones too, and whoever you lend your computers to. If you don't approve, your agents no longer use the accounts there and go on by others, if this network has any that take them. You can change it at any time in Nodes, by Change beside Models on that computer."
+        "Let your agents go on using the AI accounts on your computer\nFrom this update on, the accounts on a computer answer only whom its owner names, and your computer {computer} names nobody but you. Approving lets in every agent of yours, later ones too. If you don't approve, your agents no longer use the accounts there and go on by others, if this network has any that take them. You can change it at any time in Nodes, by Change beside Models on that computer."
     )
 }
