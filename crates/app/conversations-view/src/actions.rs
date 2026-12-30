@@ -837,8 +837,8 @@ impl Conversation {
         cx: &mut Context<Self>,
     ) {
         self.notice.clear();
-        let submit = cx.host().ask::<Submit<O::To>>(op);
-        cx.land(submit, |chat, result, cx| {
+        let sent = op.sent(cx.host());
+        cx.land(sent, |chat, result, cx| {
             cx.notify();
             match design::failure(&result) {
                 None => landed(chat, cx),
@@ -863,10 +863,13 @@ fn count_what_stands(root: u64, rows: &[MsgRow], messages: &mut [ChatMessage]) {
     }
 }
 
+/// What a press sends, to the program that takes it.
 pub(crate) trait Write {
-    type To: view::methods::Interface<Op = Self>;
+    fn sent(self, host: Host) -> impl Future<Output = Result<Submitted, Error>> + 'static;
 }
 
 impl Write for conversations_contract::Op {
-    type To = ::conversations_contract::Contract;
+    fn sent(self, host: Host) -> impl Future<Output = Result<Submitted, Error>> + 'static {
+        host.ask::<Submit<::conversations_contract::Contract>>(self)
+    }
 }

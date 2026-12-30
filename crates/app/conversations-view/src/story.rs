@@ -18,8 +18,10 @@ use crate::room::{room_of, screenful};
 use crate::{Conversation, Pane};
 use view::stamped::fresh_stamp;
 
-impl Write for agents_trait::Op {
-    type To = agents_trait::Asked;
+impl Write for agents_trait::act::Retry {
+    fn sent(self, host: Host) -> impl Future<Output = Result<Submitted, Error>> + 'static {
+        host.send(self)
+    }
 }
 
 /// Where what led to a post begins: when the first of what it answers was written here, else when
@@ -586,7 +588,7 @@ impl Conversation {
                 room.telling.again.remove(&conversation);
             }
         };
-        let retry = agents_trait::Op::Retry { conversation };
+        let retry = agents_trait::act::Retry { conversation };
         self.submit_then(retry, over, over, cx);
         cx.notify();
     }

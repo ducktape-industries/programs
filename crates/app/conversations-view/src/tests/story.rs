@@ -11,7 +11,7 @@ use agents_trait::{
 };
 use conversations::frame::Given;
 use std::collections::BTreeMap;
-use view::methods::{Framing, FramingGiven, LinkPlace};
+use view::methods::{Framing, FramingGiven, LinkPlace, NamedSubmit};
 use view::testing::laid::{Said, laid};
 
 const ANSWER: &str = "harness-41-answer";
@@ -875,6 +875,7 @@ fn stopped_it_says_why_and_a_press_asks_its_model_again() {
     for phone in [false, true] {
         let agent = Agent::at_work(ActivityState::Stopped, its_steps());
         let mut seen = agent.seen(asked(), phone);
+        seen.cx.host().fills("agents", Some("acme/agents"));
         for text in [
             "Stopped",
             "2 steps in 2 minutes",
@@ -891,6 +892,9 @@ fn stopped_it_says_why_and_a_press_asks_its_model_again() {
         let sent = seen.cx.host().requests::<Submit<agents_trait::Asked>>();
         let retry = agents_trait::Op::Retry { conversation: 41 };
         assert_eq!(sent, [retry.clone(), retry], "a refused one asks again");
+        let calls = seen.cx.host().requests::<NamedSubmit>().into_iter();
+        let to_it = calls.filter(|call| call.target == "acme/agents").count();
+        assert_eq!(to_it, 2, "they go to whichever program runs the agents");
         seen.cx
             .host()
             .handle::<Submit<agents_trait::Asked>>(|_| Ok(view::testing::applied(Vec::new())));

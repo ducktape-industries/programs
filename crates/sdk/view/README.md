@@ -806,8 +806,9 @@ let ended = cx.host().act(messaging_trait::act::Post(post)).await;           // 
 `programs` which program fills the role (`Filled`) within the same read, so a standing question is asked
 again when the role goes to another. `host.send(act)` answers the op's `Submitted`,
 `host.step(act)` makes it a step of a bulk, and `host.addressed(act)` the call of a host method that
-sends an op itself. A question by a trait that no role names (`resource`) goes to the program its
-address names: `host.query_of(program, ask)`.
+sends an op itself. `Submit` goes to a program by its name, so of a trait it does not build. A question
+by a trait that no role names (`resource`) goes to the program its address names:
+`host.query_of(program, ask)`.
 
 - **Where nobody fills the role** a question ends as `error::code::UNSUPPORTED`. Draw that as an answer:
   the part of the screen that needs it is not there, and nothing else fails.

@@ -543,6 +543,12 @@ impl<P: Interface> Method for Submit<P> {
     type Request = P::Op;
     type Reply = Submitted;
     fn leave_mark() {
+        const {
+            assert!(
+                P::TRAIT.is_none(),
+                "no program has a role's name: Host::send"
+            )
+        };
         asks::every_op::<P>();
     }
     fn refused(answer: &Result<Submitted, crate::Error>) -> Option<&crate::Error> {
