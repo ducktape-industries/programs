@@ -139,17 +139,27 @@ pub(crate) fn owed_for(
     agent: AccountNumber,
     said: &Message,
 ) -> Result<bool, Error> {
-    let takes_none = (said.place.as_ref()).is_some_and(|place| place.sealed || place.closed);
-    if takes_none || said.notice().is_some() {
-        return Ok(false);
-    }
-    reads(ctx, agent, &said.message_id)
+    let asks_for_words = said.notice().is_none() && takes_answers(said);
+    Ok(asks_for_words && reads(ctx, agent, &said.message_id)?)
+}
+
+fn takes_answers(said: &Message) -> bool {
+    let place = said.place.as_ref();
+    !place.is_some_and(|place| place.sealed || place.closed)
 }
 
 fn reads(ctx: &QueryCtx, agent: AccountNumber, message_id: &str) -> Result<bool, Error> {
+    Ok(read_by(ctx, agent, message_id)?.is_some())
+}
+
+fn read_by(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    message_id: &str,
+) -> Result<Option<Message>, Error> {
     match crate::messages::said_to(ctx, agent, message_id) {
-        Ok(said) => Ok(said.is_some_and(|said| !said.deleted)),
-        Err(refused) if refused.code == code::UNAUTHORIZED => Ok(false),
+        Ok(said) => Ok(said.filter(|said| !said.deleted)),
+        Err(refused) if refused.code == code::UNAUTHORIZED => Ok(None),
         Err(failed) => Err(failed),
     }
 }
@@ -231,6 +241,17 @@ pub(crate) fn to_people(
     Ok(waiting
         .filter_map(|waiting| Some((waiting.person?, waiting.record)))
         .collect())
+}
+
+pub(crate) fn a_person_waits_who_can_be_answered(
+    ctx: &QueryCtx,
+    thread: u64,
+) -> Result<bool, Error> {
+    let mut newest_first = to_people(ctx, thread)?.into_iter().rev();
+    Ok(newest_first.any(|(_, asked)| {
+        let said = read_by(ctx, asked.agent, &asked.message_id);
+        said.is_ok_and(|said| said.as_ref().is_some_and(takes_answers))
+    }))
 }
 
 /// Ends answers that never come. Whoever waits is told after it, since what is said there hands a

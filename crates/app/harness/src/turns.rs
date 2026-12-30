@@ -1547,7 +1547,8 @@ fn plan(
     let reached_compact_at = crowded(thread.context, window, turn.max_tokens, threshold);
     let passed_over = crate::optional_compaction::passed_over(ctx, thread.id)?;
     let may_wait_a_turn = reached_compact_at && !must_fit && !passed_over;
-    let a_person_waits = may_wait_a_turn && !crate::owed::to_people(ctx, thread.id)?.is_empty();
+    let a_person_waits =
+        may_wait_a_turn && crate::owed::a_person_waits_who_can_be_answered(ctx, thread.id)?;
     let by_size = must_fit || (may_wait_a_turn && !a_person_waits);
     let refused_twice = crate::refusals::compacts(ctx, thread.id)?;
     let must_compact = compact_source || compacting_idle || refused_twice;

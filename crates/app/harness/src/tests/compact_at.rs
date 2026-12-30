@@ -46,6 +46,67 @@ fn a_person_is_answered_before_a_summary_the_next_answer_does_not_need() {
     assert_eq!(path(&head), model_wire::SUMMARY, "no person waits for it");
 }
 
+fn asked_as_an_agent_writes_on(world: &World) -> String {
+    let chain = &world.chain;
+    agent_says(chain, "m9", &format!("<@{}> carry on", world.agent));
+    chain.at(3, 0);
+    let said = json!([{ "type": "text", "text": "Noted." }]);
+    model_says_after(chain, said, "end_turn", 1000);
+    let (_, head) = open_request(chain);
+    path(&head).to_owned()
+}
+
+fn asked_in_a_room_of_its_own() -> World {
+    let world = world();
+    configured(&world.chain, Some(1000));
+    super::places::channel(&world, "plans");
+    let said = format!("<@{}> remember the plan", world.agent);
+    world.post_owing(ADA, "plans", "m1", &said);
+    world.chain.at(2, 0);
+    learn(&world.chain, Some(WINDOW));
+    world
+}
+
+#[test]
+fn a_person_waits_for_an_answer_only_while_the_place_they_asked_at_takes_one() {
+    for (archived, asked) in [
+        (vec![true], model_wire::SUMMARY),
+        (vec![true, false], model_wire::TURN),
+    ] {
+        let world = asked_in_a_room_of_its_own();
+        let owed = owed_lines(&world.chain, world.agent);
+        for archived in archived {
+            let op = chat::Op::SetChannelArchived {
+                channel_id: "plans".into(),
+                archived,
+            };
+            world.chain.submit(signed(ADA), chat::PROGRAM, &op).unwrap();
+        }
+        assert_eq!(asked_as_an_agent_writes_on(&world), asked);
+        let still_owed = owed_lines(&world.chain, world.agent);
+        assert!(owed.iter().all(|line| still_owed.contains(line)));
+    }
+}
+
+#[test]
+fn a_person_whose_message_is_gone_or_unread_waits_for_no_answer() {
+    let deleted = asked_in_a_room_of_its_own();
+    let delete = ::conversations::Op::Delete {
+        resource: chat::room("plans"),
+        seq: 1,
+    };
+    let chain = &deleted.chain;
+    chain
+        .submit(signed(ADA), ::conversations::PROGRAM, &delete)
+        .unwrap();
+    let unread = world();
+    configured(&unread.chain, Some(1000));
+    super::owed::owing_in_a_room_it_does_not_read(&unread);
+    for world in [deleted, unread] {
+        assert_eq!(asked_as_an_agent_writes_on(&world), model_wire::SUMMARY);
+    }
+}
+
 #[test]
 fn a_summary_the_next_answer_needs_comes_before_a_persons_answer() {
     let world = world();

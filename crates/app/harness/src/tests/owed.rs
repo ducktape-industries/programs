@@ -443,7 +443,7 @@ fn said_in_a_room_of_ada_and_another(world: &World) -> (AccountNumber, ::convers
     (vale, said.items[0].clone())
 }
 
-fn owing_in_a_room_it_does_not_read(world: &World) -> u64 {
+pub(super) fn owing_in_a_room_it_does_not_read(world: &World) -> u64 {
     let chain = &world.chain;
     let thread = world.opened_owing("m1", "fix the build", Some(WINDOW));
     let (_, said) = said_in_a_room_of_ada_and_another(world);

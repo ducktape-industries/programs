@@ -2250,8 +2250,11 @@ whose stream failed or can't be read, unless a turn can go on without it: where 
 summary is asked again before the turn after it. One the provider turned down for good, with no such turn, leaves
 the conversation idle with a final error, and the next input compacts again; it is not treated
 as a context overflow. Nor does a person wait behind a summary the next answer does
-not need: while the conversation owes a person an answer, one due by `compact_at` alone is passed
-over, and it is made at the first step that owes no person one, or as the conversation rests, below. The text of either names what the provider said of a refusal
+not need: while a person waits for an answer the conversation can still give where they asked
+(`owed::a_person_waits_who_can_be_answered`), one due by `compact_at` alone is passed over, and it is
+made at the first step where none does, or as the conversation rests, below. Nobody waits so on a
+message that is gone or that the agent reads no more, nor at a place that takes no posts by now (a
+page removed, a task finished, a room archived) or whose program does not answer. The text of either names what the provider said of a refusal
 (its `stop_details`, as for a refused turn) and the provider's request id
 (`request-id`, `x-request-id`) when the answer carries one. A summary refused with HTTP 429/5xx or a
 retryable egress failure keeps the model-call retry path. Only an actual overflow
@@ -2429,7 +2432,9 @@ harness reads all this but the records in a message it
 sends itself as the turn ends (`Rested { thread }`, from
 harness alone), so the posts the turn made, and the turn each one handed on, are heard first. A
 record whose message is gone, or was said where the agent no longer reads (a page since filed in a
-Personal Workspace), is let go, and an agent that handed it that turn waits on it no more.
+Personal Workspace), is let go, and an agent that handed it that turn waits on it no more. One whose
+place takes no posts by now is asked for once more like any other, since the agent may say it
+somewhere else, and until then it holds no summary back (`## The context window`).
 When the conversation closes first, harness
 hands what is still owed to the agent's live conversation for each place (a closed bound one's
 place goes to the canonical one, a fresh one if none is open), as one heard input holding each
