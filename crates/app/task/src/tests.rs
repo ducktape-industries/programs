@@ -3,7 +3,8 @@
 //! name them, and a finished task closed to posts.
 use ::program::implements::Called;
 use ::program::{
-    Blob, BlobId, Env, Error, HashKind, MockHost, Program, ProgramId, blob_id, interface_code,
+    Blob, BlobId, Env, Error, HashKind, MessageId, MockHost, Outcome, Program, ProgramId, blob_id,
+    interface_code,
 };
 use std::sync::LazyLock;
 use store::ends::{LinkEnds, WaitEnd};
@@ -3134,6 +3135,71 @@ fn a_rename_of_the_rooms_program_loses_no_task_of_its_messages() {
     let both = [shown(before), shown(after)];
     assert_eq!(told_between(&host, general_renamed(), &[EVERY]), both);
     assert_eq!(linking(&host), both, "the name it had reaches them too");
+}
+
+fn rename_the_rooms_program(host: &MockHost) {
+    let before = general().program;
+    let describes = |_: Env, asked: &[u8]| described(CHAT_RENAMED, asked);
+    let which_program = |name: &str| abi::encode(&programs::Query::Program(name.to_owned()));
+    let (asked_before, asked_now) = (which_program(&before), which_program(CHAT_RENAMED));
+    let follows = move |env: Env, asked: &[u8]| match asked == asked_before {
+        true => programs_answers(env, &asked_now),
+        false => programs_answers(env, asked),
+    };
+    {
+        let mut held = host.borrow_mut();
+        held.siblings.insert(before.clone(), Box::new(describes));
+        (held.siblings).insert("programs".into(), Box::new(follows));
+    }
+    <Task as Program>::renamed(&host.exec(env()), &before, CHAT_RENAMED).unwrap();
+}
+
+#[test]
+fn a_wait_on_a_message_ends_on_an_answer_after_a_rename_of_the_rooms_program() {
+    let host = host_numbered_from(1104);
+    let id = open_linking(&host, MESSAGE);
+    await_on(&host, id, MESSAGE, Some(ORTHORY)).unwrap();
+    host.take_emitted();
+    rename_the_rooms_program(&host);
+    while !moves::are_done(&host.exec(env()), crate::upgrade::MOVES).unwrap() {
+        send(&host, TECH, Op::CarryOn).unwrap();
+    }
+    let sent = subscriptions_sent(&host);
+    assert_eq!(sent, [(true, address_of(RENAMED_MESSAGE))]);
+    let hears = |room: Resource| {
+        let thread = Address::in_thread(room, Some(3));
+        let taken = crate::heard::taken_in(&host.query(env()), &[thread]).unwrap();
+        !taken.is_empty()
+    };
+    assert!(hears(general_renamed()));
+    assert!(!hears(general()), "the name it had is let go");
+    announce(&host, posted(general_renamed(), Some(3), ORTHORY)).unwrap();
+    assert_eq!(wait_state(&host, id), None);
+}
+
+#[test]
+fn a_rename_stands_though_the_scheduler_books_no_run_for_its_walks() {
+    let host = host_numbered_from(1104);
+    open_linking(&host, MESSAGE);
+    host.take_emissions();
+    rename_the_rooms_program(&host);
+    let scheduler = MockHost::role(abi::role::SCHEDULER);
+    let sent = host.take_emissions().into_iter();
+    let booked: Vec<_> = sent.filter(|sent| sent.target == scheduler).collect();
+    assert_eq!(booked.len(), 1);
+    assert!(booked[0].reply, "a refusal comes to task's reply");
+    let refused_by = |program: &str| {
+        let ctx = host.exec(env().from_program(program, None));
+        let asked = MessageId {
+            program: PROGRAM.into(),
+            seq: 1,
+        };
+        let refused = Outcome::Rejected(::program::invalid("not now"));
+        <Task as Program>::reply(&ctx, &asked, &refused)
+    };
+    assert_eq!(refused_by(&scheduler), Ok(()));
+    let of_an_announcement = refused_by(SUBSCRIPTIONS);
+    assert!(of_an_announcement.is_err(), "it undoes the op it is of");
 }
 
 #[test]

@@ -197,12 +197,12 @@ secrets: the lane between vaults closed
 sessions: commits voided one by one
 task: listed by status
 task: old link rows let go
-task: links heard, a place's talk by its role
-task: places no link names by its role left
+task: links heard, a place's talk by the name its program has now
+task: places no link names any more left
 task: in the workspace, told of again as one ends
 task: open tasks reported, newest first
 task: notices of posts withdrawn
-task: messages linked under names task keeps
+task: messages linked by the name their program has now
 task: finished tasks listed for everyone
 task: each task's NOW lines listed
 task: tasks found by their words

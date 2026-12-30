@@ -1,6 +1,6 @@
 //! What an upgrade does before anyone meets the new code: it says again what
 //! task keeps for others and brings the rows earlier builds kept to what this one reads, a page a run.
-use ::program::{Error, ExecCtx};
+use ::program::{Error, ExecCtx, Outcome};
 use moves::Move;
 
 use crate::attributed::report_a_page;
@@ -37,6 +37,9 @@ pub(crate) const ASKS: &[&str] = &[
     messaging_trait::NAME,
 ];
 
+const LINKS_HEARD: &str = "links heard, a place's talk by the name its program has now";
+const PLACES_LEFT: &str = "places no link names any more left";
+
 pub(crate) const MOVES: &[Move] = &[
     Move::new("listed by status", |ctx, after| {
         file_a_page(ctx, &page(after))
@@ -46,11 +49,8 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, OLD_LINKS, after, 200))
     })
     .out_of(OLD_LINKS),
-    Move::new("links heard, a place's talk by its role", |ctx, after| {
-        hear_a_page(ctx, &page(after))
-    })
-    .into(&[LISTENED.table()]),
-    Move::new("places no link names by its role left", |ctx, after| {
+    Move::new(LINKS_HEARD, |ctx, after| hear_a_page(ctx, &page(after))).into(&[LISTENED.table()]),
+    Move::new(PLACES_LEFT, |ctx, after| {
         leave_a_page_no_link_names(ctx, &page(after))
     }),
     Move::new(
@@ -65,9 +65,10 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("notices of posts withdrawn", |ctx, after| {
         withdraw_a_page(ctx, &page(after))
     }),
-    Move::new("messages linked under names task keeps", |ctx, after| {
-        crate::said::keep_a_page(ctx, &page(after))
-    })
+    Move::new(
+        "messages linked by the name their program has now",
+        |ctx, after| crate::said::keep_a_page(ctx, &page(after)),
+    )
     .into(&[LINKING.table(), MESSAGES_LINKED.table()]),
     Move::new("finished tasks listed for everyone", |ctx, after| {
         list_a_page_finished(ctx, &PageRequest::resume(after, TASKS_A_PAGE))
@@ -101,6 +102,26 @@ pub(crate) const MOVES: &[Move] = &[
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
     moves::land(ctx, ASKS, &Op::CarryOn, work)
+}
+
+/// Every link is heard again where its program is named so now, in the next block, when each program
+/// has followed the rename.
+pub(crate) fn renamed(ctx: &ExecCtx) -> Result<(), Error> {
+    for walk in [LINKS_HEARD, PLACES_LEFT] {
+        moves::begin_again(ctx, MOVES, walk);
+    }
+    moves::book_apart(ctx, &Op::CarryOn)
+}
+
+/// A rename stands though the scheduler books no run for its walks: the next `CarryOn` or upgrade
+/// walks them. What any other program refuses undoes the op that asked it.
+pub(crate) fn answered(ctx: &ExecCtx, outcome: &Outcome) -> Result<(), Error> {
+    let answered_by = ctx.env().sending_program()?;
+    let is_of_a_booking = ctx.env().roles.get(abi::role::SCHEDULER) == Some(&answered_by);
+    match outcome {
+        Outcome::Rejected(refusal) if !is_of_a_booking => Err(refusal.clone()),
+        Outcome::Rejected(_) | Outcome::Applied { .. } => Ok(()),
+    }
 }
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

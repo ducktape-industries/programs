@@ -34,7 +34,10 @@ release: held for each other, judged again: it moved no row: it had the releases
 secrets: asks as choices: it asked each waiting ask as a choice and listed it in c/: the walk "asks taken away" takes every ask away, with its choice or its notice, however far this one came
 secrets: open asks apart: it listed the open asks in open/, which the walk "what asks were kept by let go" clears, however far it was filled
 task: in the workspace: it moved no row: it told the hierarchy role of every task, and the walk "in the workspace, told of again as one ends" tells it of each one again from the first
-task: links heard: the walk "links heard, a place's talk by its role" begins from the start and hears every link of an open task
-task: messages linked: the walk "messages linked under names task keeps" begins from the start, runs the same page and takes out the row a link was kept at before
+task: links heard: the walk "links heard, a place's talk by the name its program has now" begins from the start and hears every link of an open task
+task: links heard, a place's talk by its role: the walk "links heard, a place's talk by the name its program has now" begins from the start and hears every link of an open task
+task: messages linked: the walk "messages linked by the name their program has now" begins from the start, runs the same page and takes out the row a link was kept at before
+task: messages linked under names task keeps: the walk "messages linked by the name their program has now" begins from the start, runs the same page and takes out the row a link was kept at before
 task: open tasks reported: the walk "open tasks reported, newest first" begins from the start and reports every open task not reported yet
-task: places no link names left: the walk "places no link names by its role left" begins from the start and leaves every place no link names
+task: places no link names left: the walk "places no link names any more left" begins from the start and leaves every place no link names
+task: places no link names by its role left: the walk "places no link names any more left" begins from the start and leaves every place no link names

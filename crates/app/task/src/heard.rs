@@ -242,10 +242,21 @@ pub(crate) fn hear_link(ctx: &ExecCtx, id: TaskId, link: &str) -> Result<(), Err
 
 fn leave(ctx: &ExecCtx, path: String, id: TaskId, link: &str) -> Result<(), Error> {
     LISTENED.remove(ctx, &(path.clone(), id, link.to_owned()));
-    if !listened(ctx, &path)? {
+    if !listened(ctx, &path)? && !is_listened_under_its_name_now(ctx, &path)? {
         subscriptions_trait::unsubscribe(ctx, place_of(&path));
     }
     Ok(())
+}
+
+/// The subscriptions role keeps one subscription at an address, whichever name of its program says it.
+fn is_listened_under_its_name_now(ctx: &QueryCtx, path: &str) -> Result<bool, Error> {
+    let Place::Address(address) = place_of(path) else {
+        return Ok(false);
+    };
+    match subscriber_trait::canonical(ctx, &address)? {
+        Some(now) => listened(ctx, &now),
+        None => Ok(false),
+    }
 }
 
 pub(crate) fn unhear_link(ctx: &ExecCtx, id: TaskId, link: &str) -> Result<(), Error> {

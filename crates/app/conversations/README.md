@@ -741,7 +741,8 @@ the first name is given back. Inside conversations a program is named by its sto
 names in, `names::reply_out` translates every reply's resources and root keys out, and hook
 queries, told emits, watcher emits, the program a caller acts as, links read in and links written
 for readers cross the same way. An op or query under either name reaches the same conversation,
-and every answer names the program as it is now. Every query that translates reads `NAMES`.
+and every answer names the program as it is now, one asked by a trait (`by_trait.rs`) too: whoever asks keeps
+or compares the name it gets. Every query that translates reads `NAMES`.
 A rename is followed as its hook lands. A retired name is never given to a new program.
 
 ## Each reader's own lists

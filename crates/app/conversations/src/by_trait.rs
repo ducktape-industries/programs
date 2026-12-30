@@ -356,8 +356,11 @@ impl Resources for Conversations {
                         .find_map(|form| crate::link::of_chat(form, &tail))
                         .map(|(at, seq)| (at, Some(seq)))
                 });
-                let placed = crate::opened::placed(ctx, named)?;
-                Ok(placed.map(|(at, seq)| Described {
+                let Some((mut at, seq)) = crate::opened::placed(ctx, named)? else {
+                    return Ok(None);
+                };
+                Names::current(ctx).address(&mut at)?;
+                Ok(Some(Described {
                     at,
                     seq,
                     label: None,

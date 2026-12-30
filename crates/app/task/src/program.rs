@@ -3,7 +3,7 @@
 //! keeps the numbering it has.
 use ::program::requires::Requires;
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, Program, QueryCtx, wrong_state};
+use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, wrong_state};
 use abi::open::Open;
 
 use crate::brief::{brief, set_brief, write_brief};
@@ -27,6 +27,7 @@ impl Program for Task {
         Task: figures_trait, notifier_trait, personal_trait, resource_trait, subscriber_trait, tasks_trait
     ));
     const ASKS: ::program::implements::Traits = ::program::asks!();
+    const LANDS_AFTER: &'static [&'static str] = &["ducktape-industries/conversations"];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -66,8 +67,13 @@ impl Program for Task {
         })
     }
 
+    fn reply(ctx: &ExecCtx, _: &MessageId, outcome: &Outcome) -> Result<(), Error> {
+        crate::upgrade::answered(ctx, outcome)
+    }
+
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-        crate::state::NAMES.follow(ctx, from, to)
+        crate::state::NAMES.follow(ctx, from, to)?;
+        crate::upgrade::renamed(ctx)
     }
 
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {

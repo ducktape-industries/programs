@@ -1,5 +1,7 @@
 //! A renamed program keeps every conversation it had: rows stay under the name they were first
 //! written under, an op or a query under either name reaches them, and replies name it as it is.
+use resource_trait::{Resources, What};
+
 use super::*;
 
 const RENAMED: &str = "o/rooms";
@@ -68,6 +70,24 @@ fn a_renamed_program_keeps_its_conversations_and_replies_name_it_as_it_is_now() 
         super::key(GENERAL),
         "kept under the name it was first written under"
     );
+}
+
+#[test]
+fn a_link_to_a_message_names_a_renamed_program_as_it_is_now_to_whoever_asks_by_the_trait() {
+    let mut talk = Talk::with_room(Posting::Anyone);
+    talk.post(&ADA, "first", "hello", None);
+    talk.store.sibling::<Rooms>(RENAMED, &talk.rooms);
+    renamed(&mut talk, ROOMS, RENAMED);
+    for linked_as in [ROOMS, RENAMED] {
+        let room = Address::of(general(linked_as));
+        let link = What::Link {
+            tail: crate::link::path(&room, Some(1)),
+        };
+        let described = <crate::Conversations as Resources>::describe(&talk.reads(), link);
+        let described = described.unwrap().unwrap();
+        let in_its_thread = Address::in_thread(general(RENAMED), Some(1));
+        assert_eq!((described.at, described.seq), (in_its_thread, Some(1)));
+    }
 }
 
 #[test]
