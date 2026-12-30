@@ -60,20 +60,20 @@
     "에이전트 · {called}"
   ],
   "agent_frames_opened_at_block": [
-    "{agent} · {frames, plural, one {# frame} other {# frames}} · opened at block {opened, number}",
-    "{agent} · 프레임 {frames}개 · 블록 {opened, number}에서 열림"
+    "{agent} · {frames, plural, one {# frame} other {# frames}} · opened (Explorer {opened, number})",
+    "{agent} · 프레임 {frames}개 · 열림 (탐색기 {opened, number})"
   ],
   "agent_is_answered_by_provider": [
     "The agent is answered by {provider}, which needs no account here. Pick one above to change that.",
     "지금은 {provider}에서 답하며, 여기 계정은 필요 없습니다. 바꾸려면 위에서 하나를 고르세요."
   ],
   "agent_opened_at_block": [
-    "{agent} · opened at block {opened, number} · {asks}",
-    "{agent} · 블록 {opened, number}에서 열림 · {asks}"
+    "{agent} · opened (Explorer {opened, number}) · {asks}",
+    "{agent} · 열림 (탐색기 {opened, number}) · {asks}"
   ],
   "agent_opened_day_at_block": [
-    "{agent} · opened {day} at block {opened, number} · {asks}",
-    "{agent} · {day} 블록 {opened, number}에서 열림 · {asks}"
+    "{agent} · opened {day} · {asks}",
+    "{agent} · {day} 열림 · {asks}"
   ],
   "agent_s_conversations": [
     "{agent}'s conversations",
@@ -712,8 +712,8 @@
     "추정 요금"
   ],
   "event_event_block_height": [
-    "Event {event} · block {height}",
-    "이벤트 {event} · 블록 {height}"
+    "Event {event} · Explorer {height}",
+    "이벤트 {event} · 탐색기 {height}"
   ],
   "events": [
     "{next_seq, plural, one {# event} other {# events}}",
@@ -1024,12 +1024,12 @@
     "이 공급자의 계정들이 에이전트에게 답합니다. 계정은 ‘모델’에 있습니다."
   ],
   "its_last_count_model_asks": [
-    "Its last {count} model asks got no answer since block {since}, the newest at block {height}: {text}",
-    "블록 {since}부터 최근 모델 요청 {count}개가 답을 받지 못했습니다. 가장 최근은 블록 {height}입니다: {text}"
+    "Its last {count} model asks got no answer, from Explorer {since} to {height}: {text}",
+    "최근 모델 요청 {count}개가 답을 받지 못했습니다(탐색기 {since}부터 {height}까지): {text}"
   ],
   "its_last_model_ask_got": [
-    "Its last model ask got no answer at block {height}: {text}",
-    "최근 모델 요청이 블록 {height}에서 답을 받지 못했습니다: {text}"
+    "Its last model ask got no answer (Explorer {height}): {text}",
+    "최근 모델 요청이 답을 받지 못했습니다(탐색기 {height}): {text}"
   ],
   "its_manager_always": [
     "Its manager always.",
@@ -1252,8 +1252,8 @@
     "모델 호출 실패"
   ],
   "model_call_id_since_block": [
-    "model call {id} since block {made, number} {place}",
-    "블록 {made, number}부터 모델 호출 {id} {place}"
+    "model call {id} (Explorer {made, number}) {place}",
+    "모델 호출 {id} (탐색기 {made, number}) {place}"
   ],
   "model_call_retried": [
     "model call retried",
@@ -1512,8 +1512,8 @@
     "{path}에 파일이 없습니다."
   ],
   "no_model_call_is_open": [
-    "No model call is open for it · it last moved at block {last_height, number}",
-    "열린 모델 호출이 없습니다 · 마지막으로 움직인 블록은 {last_height, number}입니다"
+    "No model call is open for it · its last move: Explorer {last_height, number}",
+    "열린 모델 호출이 없습니다 · 마지막 움직임: 탐색기 {last_height, number}"
   ],
   "no_model_was_asked_anything": [
     "No model was asked anything {over}.",
@@ -2120,8 +2120,8 @@
     "보냄"
   ],
   "seq_block_height_time": [
-    "#{seq} · block {height, number} · {time}",
-    "#{seq} · 블록 {height, number} · {time}"
+    "#{seq} · Explorer {height, number} · {time}",
+    "#{seq} · 탐색기 {height, number} · {time}"
   ],
   "server_tools": [
     "Server tools",

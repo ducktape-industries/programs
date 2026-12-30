@@ -50,7 +50,7 @@ impl BlockClock {
 
     pub fn takes(&self, blocks: u64) -> String {
         let minutes = blocks.saturating_mul(self.block_ms).div_ceil(MINUTE_MS);
-        design::plural(minutes.max(1), "minute", "minutes")
+        say!(minutes, count = minutes.max(1))
     }
 
     /// The newest block came: it is the tip from here on once that moves by a minute, or to another day,

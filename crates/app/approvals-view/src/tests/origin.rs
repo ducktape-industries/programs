@@ -77,7 +77,7 @@ fn a_request_for_a_vote_says_how_many_agreed_beside_where_it_came_from() {
     cx.host().handle::<Asks<::valset::Valset>>(|query| {
         let agreed = Standing {
             stage: Stage::Waiting {
-                on: On::Words("1 of 3 agreed".to_owned()),
+                on: On::Words("1 of 3 approved".to_owned()),
             },
             since: 7,
         };
@@ -101,7 +101,7 @@ fn a_request_for_a_vote_says_how_many_agreed_beside_where_it_came_from() {
     cx.run_until_parked();
     let texts = cx.texts();
     assert!(cx.has_text("New version of Core and Halo"), "{texts:?}");
-    let said = "Where this came from · 1 of 3 agreed";
+    let said = "Where this came from · 1 of 3 approved";
     assert!(cx.has_text(said), "{texts:?}");
 }
 

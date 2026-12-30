@@ -263,7 +263,7 @@ fn party(party: &Party) -> describe::Value {
         Party::Account(number) => describe::Value::Account(*number),
         Party::Program(program) => describe::Value::Program(program.clone()),
         Party::Group(id) => links::group(*id),
-        Party::Vote => describe::Value::text(party.to_string()),
+        Party::Vote => describe::Value::text(links::BY_THE_VOTE),
     }
 }
 

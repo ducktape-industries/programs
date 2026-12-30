@@ -66,8 +66,9 @@ fn an_edit_of_a_branch_someone_deleted_keeps_its_words_and_goes_to_a_new_branch(
     cx.simulate_input("forge-commit-branch", "plainly");
     press(&mut cx, "forge-commit-go");
     assert_eq!(cx.host().requests::<ChainStatus>().len(), 1, "it is sent");
-    let newest = cx.host().requests::<ChainFacts>();
-    assert_eq!(newest.len(), 1, "it is dated by the newest block");
+    let asked = cx.host().requests::<ChainFacts>();
+    let newest = asked.iter().filter(|asked| asked.before.is_none());
+    assert_eq!(newest.count(), 1, "it is dated by the newest block");
     assert_eq!(words(&view), Some(mine));
 }
 

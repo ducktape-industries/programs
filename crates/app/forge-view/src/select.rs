@@ -156,8 +156,7 @@ pub(crate) struct Published {
     pub anchor: Anchor,
     pub author: String,
     pub body: String,
-    /// the block its review landed in
-    pub height: u64,
+    pub time: u64,
     /// its review is pinned at a head the change has moved on from
     pub outdated: bool,
 }
@@ -1191,7 +1190,7 @@ impl Forge {
                     ),
                     author: author.clone(),
                     body: comment.body.clone(),
-                    height: review.height,
+                    time: review.time,
                     outdated,
                 })
             })

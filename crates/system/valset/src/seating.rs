@@ -37,14 +37,14 @@ pub(crate) fn is_decided(ctx: &QueryCtx, key: &[u8]) -> Result<bool, Error> {
 pub(crate) enum WaitsFor {
     /// The word of the computer it seats.
     ItsComputer,
-    /// The block it is done from, the one an epoch opens at unless other votes go before it (`followed`).
-    Epoch(u64),
+    /// The epoch it is done at, a later one where other votes go before it (`followed`).
+    Epoch,
 }
 
 pub(crate) fn waits_for(ctx: &QueryCtx, motion: &Motion) -> Result<Option<WaitsFor>, Error> {
     let epoch = followed::PUT_OFF.get(ctx, &abi::encode(motion))?;
     let its_computer = seats(motion).map(|_| WaitsFor::ItsComputer);
-    let Some(waits_for) = epoch.map(WaitsFor::Epoch).or(its_computer) else {
+    let Some(waits_for) = epoch.map(|_| WaitsFor::Epoch).or(its_computer) else {
         return Ok(None);
     };
     Ok(has_its_votes(ctx, motion)?.then_some(waits_for))
@@ -137,7 +137,7 @@ fn seats_anyone(ctx: &QueryCtx) -> Result<(), Error> {
     let limited = rules::spending(ctx)?.stands().is_some();
     if !limited {
         return Err(wrong_state(
-            "no memory limit has been voted for this network, so two validators could come to different results: vote its work limits in Network settings first",
+            "this network has no memory limit, so two validators could come to different results: set its work limits in Network settings first",
         ));
     }
     Ok(())

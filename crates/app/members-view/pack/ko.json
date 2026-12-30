@@ -56,8 +56,8 @@
     "모두"
   ],
   "block_place": [
-    "block {place}",
-    "블록 {place}"
+    "Explorer {place}",
+    "탐색기 {place}"
   ],
   "cancel": [
     "Cancel",
@@ -228,8 +228,8 @@
     "DM 열기"
   ],
   "open_frame_in_explorer": [
-    "Open {frame} in Explorer",
-    "탐색기에서 {frame} 열기"
+    "Open {frame}",
+    "{frame} 열기"
   ],
   "ownership_holds_no_group_by": [
     "Ownership holds no group by this number.",

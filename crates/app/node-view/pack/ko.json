@@ -96,8 +96,8 @@
     "내 컴퓨터가 되려고 합니다"
   ],
   "at_tip": [
-    "at the tip",
-    "최신 블록"
+    "up to date",
+    "최신"
   ],
   "back_on_this_node": [
     "Back on this node",
@@ -112,8 +112,8 @@
     "블롭 저장소"
   ],
   "blob_store_as_observed": [
-    "Blob store {segment_bytes} in {segments, number} segments, {records, number} records, {framed_files, number} large-blob files · observed {observed_at_ms} at block {tip_height, number}",
-    "블롭 저장소 {segment_bytes}, 세그먼트 {segments, number}개, 레코드 {records, number}개, 큰 블롭 파일 {framed_files, number}개 · {observed_at_ms}, 블록 {tip_height, number}에서 관측"
+    "Blob store {segment_bytes} in {segments, number} segments, {records, number} records, {framed_files, number} large-blob files · observed {observed_at_ms} at height {tip_height, number}",
+    "블롭 저장소 {segment_bytes}, 세그먼트 {segments, number}개, 레코드 {records, number}개, 큰 블롭 파일 {framed_files, number}개 · {observed_at_ms}, 높이 {tip_height, number}에서 관측"
   ],
   "blob_transfers_fetching_started_started": [
     "Blob transfers: fetching {started, number} started, {failed, number} failed · serving {serving, number} started, {blobs, number} failed",
@@ -124,52 +124,52 @@
     "blobs가 다른 질문에 답했습니다"
   ],
   "block_age_at_delivery_behind_ms": [
-    "Block age at delivery {behind_ms} ms (outside processing) · preceding {commands} commands: {commands_ms} ms (outside processing)",
-    "도착할 때 블록 나이 {behind_ms} ms(처리 시간에 들지 않음) · 앞선 명령 {commands}개: {commands_ms} ms(처리 시간에 들지 않음)"
+    "Age at delivery {behind_ms} ms (outside processing) · preceding {commands} commands: {commands_ms} ms (outside processing)",
+    "도착할 때 나이 {behind_ms} ms(처리 시간에 들지 않음) · 앞선 명령 {commands}개: {commands_ms} ms(처리 시간에 들지 않음)"
   ],
   "block_hash": [
-    "block hash",
-    "블록 해시"
+    "hash",
+    "해시"
   ],
   "block_height": [
-    "block {height, number}",
-    "블록 {height, number}"
+    "height {height, number}",
+    "높이 {height, number}"
   ],
   "block_height_at_time_interval": [
-    "Block {height, number} at {time} · interval {interval} · {transactions} transactions · {rate}",
-    "블록 {height, number}, {time} · 간격 {interval} · 트랜잭션 {transactions}개 · {rate}"
+    "Height {height, number} at {time} · interval {interval} · {transactions} transactions · {rate}",
+    "높이 {height, number}, {time} · 간격 {interval} · 트랜잭션 {transactions}개 · {rate}"
   ],
   "block_height_processing_total_ms_ms": [
-    "Block {height, number} · processing {total_ms} ms",
-    "블록 {height, number} · 처리 {total_ms} ms"
+    "Height {height, number} · processing {total_ms} ms",
+    "높이 {height, number} · 처리 {total_ms} ms"
   ],
   "block_in_text": [
-    "block",
-    "블록"
+    "height",
+    "높이"
   ],
   "block_interval": [
-    "Block interval",
-    "블록 간격"
+    "Save interval",
+    "저장 간격"
   ],
   "block_time": [
-    "Block time",
-    "블록 시간"
+    "Save interval",
+    "저장 간격"
   ],
   "blocks_behind": [
     "{blocks, number} behind",
     "{blocks, number}개 뒤처짐"
   ],
   "blocks_of_seconds": [
-    "aims at {seconds} s a block",
-    "블록당 목표 {seconds}초"
+    "aims to save every {seconds} s",
+    "목표 저장 간격 {seconds}초"
   ],
   "blocks_range": [
-    "Blocks {range}",
-    "블록 {range}"
+    "Heights {range}",
+    "높이 {range}"
   ],
   "blocks_under_tip": [
-    "{behind, plural, one {# block} other {# blocks}} under the tip",
-    "최신보다 {behind}블록 뒤"
+    "{behind, number} behind the newest",
+    "최신보다 {behind, number} 뒤"
   ],
   "bring_back": [
     "Bring back",
@@ -288,8 +288,8 @@
     "프로그램 상태를 세는 중"
   ],
   "counts_since_node_started_at": [
-    "Counts since the node started at block {node_started_at_height, number} ({node_started_at_ms}). Payload bytes, not wire bytes.",
-    "노드가 블록 {node_started_at_height, number}({node_started_at_ms})에서 시작한 뒤의 수치입니다. 전송 바이트가 아니라 내용 바이트입니다."
+    "Counts since the node started at height {node_started_at_height, number} ({node_started_at_ms}). Payload bytes, not wire bytes.",
+    "노드가 높이 {node_started_at_height, number}({node_started_at_ms})에서 시작한 뒤의 수치입니다. 전송 바이트가 아니라 내용 바이트입니다."
   ],
   "cpus": [
     "CPUs",
@@ -316,8 +316,8 @@
     "이 요청으로 검증인이 파일을 지우는 때가 바뀌지는 않습니다. 요청한 시점의 규칙은 스토리지 {copies}곳이 가졌을 때 지우는 것입니다."
   ],
   "deleting_stays_as_none_now": [
-    "This doesn't change when validators delete a file. As of this request they keep every one, and letting them delete any takes a vote of its own.",
-    "이 요청으로 검증인이 파일을 지우는 때가 바뀌지는 않습니다. 요청한 시점에 검증인은 모든 파일을 보관하며, 지우게 하려면 따로 투표해야 합니다."
+    "This doesn't change when validators delete a file. As of this request they keep every one, and letting them delete any takes a request of its own.",
+    "이 요청으로 검증인이 파일을 지우는 때가 바뀌지는 않습니다. 요청한 시점에 검증인은 모든 파일을 보관하며, 지우게 하려면 따로 요청해야 합니다."
   ],
   "demote": [
     "Demote",
@@ -348,8 +348,8 @@
     "닫기"
   ],
   "doesnt_propose": [
-    "Doesn't propose",
-    "블록을 제안하지 않음"
+    "Doesn't sign",
+    "서명하지 않음"
   ],
   "dont_add_it": [
     "Don't add it",
@@ -568,8 +568,8 @@
     "더 요청하는 일: {asks}. 허용하기 전까지는 그것 없이 작동합니다."
   ],
   "it_answered_at_block": [
-    "It answered at block {at, number}: on, and caught up.",
-    "블록 {at, number}에서 켜져 있고 최신 블록까지 따라왔다고 답했습니다."
+    "It answered at height {at, number}: on, and caught up.",
+    "높이 {at, number}에서 켜져 있고 최신 상태까지 따라왔다고 답했습니다."
   ],
   "it_can": [
     "It can {powers}.",
@@ -580,8 +580,8 @@
     "{network}에 새 기기를 데려오는 서버를 정하면 풀 노드로도 만들 수 있습니다."
   ],
   "it_hasnt_answered_this_vote": [
-    "It hasn't answered this vote yet. It becomes a validator only once it does.",
-    "이 투표에는 아직 답하지 않았습니다. 답해야만 검증인이 됩니다."
+    "It hasn't answered this request yet. It becomes a validator only once it does.",
+    "이 요청에는 아직 답하지 않았습니다. 답해야만 검증인이 됩니다."
   ],
   "it_is_on_but_does": [
     "It is on, but does not run: {why}.",
@@ -604,11 +604,11 @@
     "지금은 네트워크를 위해 실행하는 것이 없습니다."
   ],
   "it_said_at_block": [
-    "It said at block {at, number} that it was on and caught up. A vote asks it again.",
-    "블록 {at, number}에서 켜져 있고 최신 블록까지 따라왔다고 알렸습니다. 투표하면 다시 묻습니다."
+    "It said at height {at, number} that it was on and caught up. A request asks it again.",
+    "높이 {at, number}에서 켜져 있고 최신 상태까지 따라왔다고 알렸습니다. 요청하면 다시 묻습니다."
   ],
   "it_votes_for_network": [
-    "It votes for {network}, and that ends too: {others, plural, one {# validator is} other {# validators are}} left.",
+    "It is a validator of {network}, and that ends too: {others, plural, one {# validator is} other {# validators are}} left.",
     "{network}의 검증인 역할도 함께 끝납니다. 검증인이 {others}개 남습니다."
   ],
   "its_copy_of_network_stays": [
@@ -620,8 +620,8 @@
     "이 컴퓨터의 키"
   ],
   "its_key_is_on_no": [
-    "Its key is on no account. Once it is a validator, nobody is asked for its votes until someone takes them on, on this page.",
-    "이 컴퓨터의 키는 어느 계정에도 없습니다. 검증인이 되면, 누군가 이 화면에서 표를 맡을 때까지 아무에게도 투표를 묻지 않습니다."
+    "Its key is on no account. Once it is a validator, nobody is asked to approve for it until someone takes that on, on this page.",
+    "이 컴퓨터의 키는 어느 계정에도 없습니다. 검증인이 되면, 누군가 이 화면에서 승인을 맡을 때까지 이 컴퓨터의 승인은 아무에게도 묻지 않습니다."
   ],
   "its_owner": [
     "its owner",
@@ -632,8 +632,8 @@
     "저장 공간과 통신량입니다."
   ],
   "its_storage_and_traffic_here": [
-    "Its storage and traffic, and the votes on it.",
-    "저장 공간과 통신량, 그리고 이 컴퓨터에 대한 투표입니다."
+    "Its storage and traffic, and what is asked for it.",
+    "저장 공간과 통신량, 그리고 이 컴퓨터에 대한 요청입니다."
   ],
   "joined_day": [
     "joined {day}",
@@ -676,12 +676,12 @@
     "{name}에서 한도를 정할 수 없는 것: {kinds}. Mac에서는 디스크만 정할 수 있습니다."
   ],
   "known_from_the_next_block": [
-    "known from the next block",
-    "다음 블록부터 나옵니다"
+    "known in a moment",
+    "곧 나옵니다"
   ],
   "label_blocks": [
-    "{label} blocks",
-    "{label} 블록"
+    "{label} history",
+    "{label} 기록"
   ],
   "lacks": [
     "Lacks",
@@ -696,8 +696,8 @@
     "레인"
   ],
   "last_shown_blocks_newest": [
-    "The last {shown} blocks, the newest {newest}",
-    "최근 블록 {shown}개, 가장 최근 {newest}"
+    "The last {shown} save intervals, the newest {newest}",
+    "최근 저장 간격 {shown}개, 가장 최근 {newest}"
   ],
   "last_signed_since": [
     "last signed {since, number}",
@@ -732,8 +732,8 @@
     "이 줄은 앞으로 7일 안에 한 번만 쓸 수 있습니다. 줄을 실행한 컴퓨터는 여기에 내 컴퓨터가 되겠다고 요청합니다. 여기에 보이는 키가 그 컴퓨터의 터미널에 나온 키와 같을 때만 수락하세요."
   ],
   "live_block_stream_ended": [
-    "The live block stream ended",
-    "실시간 블록 전송이 끝났습니다"
+    "The node stopped sending them",
+    "노드가 더 이상 보내지 않습니다"
   ],
   "live_bytes_live": [
     "{live_bytes} live",
@@ -760,8 +760,8 @@
     "줄을 만드는 중"
   ],
   "mean_of_blocks_range": [
-    "mean of blocks {range}",
-    "블록 {range}의 평균"
+    "mean of heights {range}",
+    "높이 {range}의 평균"
   ],
   "memory": [
     "Memory",
@@ -908,20 +908,20 @@
     "더 새것"
   ],
   "newest_block": [
-    "Newest block",
-    "최신 블록"
+    "Height",
+    "높이"
   ],
   "next": [
     "Next",
     "다음"
   ],
   "next_block": [
-    "Next block",
-    "다음 블록"
+    "Next",
+    "다음"
   ],
-  "next_in_blocks": [
-    "next in {length, plural, one {# block} other {# blocks}}",
-    "다음은 {length}블록 뒤"
+  "next_in": [
+    "next in {length}",
+    "다음까지 {length}"
   ],
   "next_namespaces": [
     "Next namespaces",
@@ -964,16 +964,16 @@
     "이 범위에는 남아 있는 기록이 없습니다. 재지 않은 것은 0으로 치지 않습니다."
   ],
   "no_slow_block_in_this": [
-    "no slow block in this window",
-    "이 범위에 느린 블록이 없음"
+    "nothing slow in this window",
+    "이 범위에 느린 것이 없음"
   ],
   "no_vote_seen": [
-    "no vote seen",
-    "투표가 보이지 않음"
+    "no signature seen",
+    "서명이 보이지 않음"
   ],
   "nobody_is_asked_for_its": [
-    "Nobody is asked for its votes",
-    "아무에게도 투표를 묻지 않습니다"
+    "Nobody is asked to approve for it",
+    "이 컴퓨터의 승인은 아무에게도 묻지 않습니다"
   ],
   "nobodys_yet": [
     "nobody's yet",
@@ -1012,8 +1012,8 @@
     "그곳이 쓸 만한지 알리기 전에 노드의 답이 끊겼습니다."
   ],
   "node_this_app_is_connected": [
-    "The node this app is connected to isn't voting right now, so it can't see the validators' votes.",
-    "이 앱이 연결된 노드는 지금 투표하지 않아, 검증인의 투표를 볼 수 없습니다."
+    "The node this app is connected to isn't signing right now, so it can't see the validators' signatures.",
+    "이 앱이 연결된 노드는 지금 서명하지 않아, 검증인의 서명을 볼 수 없습니다."
   ],
   "nodes": [
     "Nodes",
@@ -1076,8 +1076,8 @@
     "여기서 켜기 전에는 그 컴퓨터에서 아무것도 돌지 않습니다."
   ],
   "observed_observed_at_ms_node_started_node_started_at_ms": [
-    "Observed {observed_at_ms} · node started {node_started_at_ms} at block {node_started_at_height, number} · oldest remembered slow block {oldest} · threshold >{block_time_ms} ms",
-    "{observed_at_ms}에 관측 · 노드는 {node_started_at_ms}, 블록 {node_started_at_height, number}에서 시작 · 기억하는 가장 오래된 느린 블록 {oldest} · 기준 >{block_time_ms} ms"
+    "Observed {observed_at_ms} · node started {node_started_at_ms} at height {node_started_at_height, number} · oldest remembered as slow {oldest} · threshold >{block_time_ms} ms",
+    "{observed_at_ms}에 관측 · 노드는 {node_started_at_ms}, 높이 {node_started_at_height, number}에서 시작 · 느렸다고 기억하는 가장 오래된 높이 {oldest} · 기준 >{block_time_ms} ms"
   ],
   "of_most": [
     "of {most}",
@@ -1144,8 +1144,8 @@
     "하나뿐인 검증인이라 뺄 수 없습니다. 빼면 네트워크가 멈춥니다. 먼저 다른 컴퓨터를 검증인으로 올리세요."
   ],
   "open_each_to_vote": [
-    "Some of them may be off now. Turn on all that are to be validators before the first vote, then open each in the list to vote for it, and keep them on until the last one is in: with two or three validators the network stops whenever one is off.",
-    "지금 꺼져 있는 컴퓨터도 있을 수 있습니다. 검증인이 될 컴퓨터를 첫 투표 전에 모두 켜고, 목록에서 하나씩 열어 투표하세요. 마지막 컴퓨터가 검증인이 될 때까지 계속 켜 두세요. 검증인이 둘이나 셋이면 하나만 꺼져도 네트워크가 멈춥니다."
+    "Some of them may be off now. Turn on all that are to be validators before the first request, then open each in the list to approve it, and keep them on until the last one is in: with two or three validators the network stops whenever one is off.",
+    "지금 꺼져 있는 컴퓨터도 있을 수 있습니다. 검증인이 될 컴퓨터를 첫 요청 전에 모두 켜고, 목록에서 하나씩 열어 승인하세요. 마지막 컴퓨터가 검증인이 될 때까지 계속 켜 두세요. 검증인이 둘이나 셋이면 하나만 꺼져도 네트워크가 멈춥니다."
   ],
   "open_network_settings": [
     "Open Network settings",
@@ -1209,7 +1209,7 @@
   ],
   "peak_value_at_height": [
     "peak {value} at {height, number}",
-    "최고 {value}, 블록 {height, number}"
+    "최고 {value}, 높이 {height, number}"
   ],
   "peer": [
     "Peer",
@@ -1224,8 +1224,8 @@
     "이 노드의 디스크에서 실제로 차지하는 바이트"
   ],
   "pick_block_to_see_how": [
-    "Pick a block to see how this node processed it.",
-    "블록을 고르면 이 노드가 어떻게 처리했는지 보입니다."
+    "Pick a column to see how this node processed it.",
+    "열을 고르면 이 노드가 어떻게 처리했는지 보입니다."
   ],
   "pieces": [
     "{blobs, plural, one {# piece} other {# pieces}}",
@@ -1236,20 +1236,20 @@
     "쓸 수 있는 곳입니다. 승인을 요청하는 중입니다."
   ],
   "place_works_voting_it_onto": [
-    "The place works. Voting it onto the list.",
-    "쓸 수 있는 곳입니다. 목록에 올리는 투표를 하는 중입니다."
+    "The place works. Asking to put it on the list.",
+    "쓸 수 있는 곳입니다. 목록에 올리도록 요청하는 중입니다."
   ],
   "previous_block": [
-    "Previous block",
-    "이전 블록"
+    "Previous",
+    "이전"
   ],
   "processing_shows_only_slow_blocks": [
-    "Processing shows only the slow blocks this node remembers; an absent block is unknown, not fast.",
-    "처리 시간에는 이 노드가 기억하는 느린 블록만 보입니다. 보이지 않는 블록은 빠른 것이 아니라 알 수 없는 것입니다."
+    "Processing shows only what this node remembers as slow; a height that is absent is unknown, not fast.",
+    "처리 시간에는 이 노드가 느렸다고 기억하는 것만 보입니다. 보이지 않는 높이는 빠른 것이 아니라 알 수 없는 것입니다."
   ],
   "processing_slow_blocks_only": [
-    "Processing · slow blocks only",
-    "처리 시간 · 느린 블록만"
+    "Processing · slow ones only",
+    "처리 시간 · 느린 것만"
   ],
   "program": [
     "Program",
@@ -1264,8 +1264,8 @@
     "프로그램 상태"
   ],
   "program_state_logical_keys_and": [
-    "Program state (logical): the keys and values confirmed state serves, counted {at_ms} at block {at_height, number}.",
-    "프로그램 상태(논리): 확정된 상태가 내주는 키와 값이며, {at_ms}, 블록 {at_height, number}에서 세었습니다."
+    "Program state (logical): the keys and values confirmed state serves, counted {at_ms} at height {at_height, number}.",
+    "프로그램 상태(논리): 확정된 상태가 내주는 키와 값이며, {at_ms}, 높이 {at_height, number}에서 세었습니다."
   ],
   "promote": [
     "Promote",
@@ -1296,8 +1296,8 @@
     "{rate} / 초"
   ],
   "reading_block_history": [
-    "Reading block history",
-    "블록 기록 불러오는 중"
+    "Reading the history",
+    "기록 불러오는 중"
   ],
   "reading_kinds_of_storage": [
     "Reading the kinds of storage",
@@ -1408,8 +1408,8 @@
     "쓰는 양 보기"
   ],
   "sending_your_vote": [
-    "Sending your vote",
-    "투표를 보내는 중"
+    "Sending your approval",
+    "승인을 보내는 중"
   ],
   "set_limit": [
     "Set a limit",
@@ -1420,8 +1420,8 @@
     "{name} 설정이 저장됨"
   ],
   "shaded_columns_no_measurement_pointing": [
-    "Shaded columns: no measurement. Pointing at a block picks it on every chart.",
-    "음영 처리된 열은 재지 못한 것입니다. 블록을 가리키면 모든 차트에서 그 블록이 선택됩니다."
+    "Shaded columns: no measurement. Pointing at a column picks it on every chart.",
+    "음영 처리된 열은 재지 못한 것입니다. 열을 가리키면 모든 차트에서 그 열이 선택됩니다."
   ],
   "share_in_use_available_bytes_available": [
     "{share}% in use · {available_bytes} available to the node",
@@ -1440,8 +1440,8 @@
     "{since_ms}부터({elapsed_ms})"
   ],
   "slow_block_processing_unavailable_why": [
-    "Slow-block processing unavailable: {why}",
-    "느린 블록의 처리 시간을 볼 수 없습니다: {why}"
+    "What was slow can't be shown: {why}",
+    "무엇이 느렸는지 볼 수 없습니다: {why}"
   ],
   "slowest_commit_step_step_program": [
     "Slowest commit step: {step} · {program} · {ms} ms",
@@ -1488,8 +1488,8 @@
     "나중에 ‘노드’의 ‘저장 공간’에서 다시 뺄 수 있습니다."
   ],
   "storage_is_added_by_validators": [
-    "A storage is added by the validators' vote. You hold none here.",
-    "스토리지는 검증인의 투표로 추가합니다. 여기에 내 표가 없습니다."
+    "A storage is added once whoever approves changes here agrees. You are not one of them.",
+    "스토리지는 이 네트워크의 변경을 승인하는 사람이 동의해야 추가됩니다. 나는 그중 하나가 아닙니다."
   ],
   "storage_is_asked_for": [
     "The place works. The storage is added once the network approves it.",
@@ -1512,8 +1512,8 @@
     "저장 공간을 볼 수 없습니다: {refusal}"
   ],
   "storage_was_voted_for_when": [
-    "The storage was voted for. When validators delete a file stays as it was. {why}",
-    "스토리지는 투표로 추가했습니다. 검증인이 파일을 지우는 때는 그대로입니다. {why}"
+    "Adding the storage was approved. When validators delete a file stays as it was. {why}",
+    "스토리지 추가는 승인됐습니다. 검증인이 파일을 지우는 때는 그대로입니다. {why}"
   ],
   "streams": [
     "Streams",
@@ -1536,12 +1536,12 @@
     "검증인 {validators, number}개 중 {synced, number}개 맞춰짐"
   ],
   "take_back_my_vote": [
-    "Take back my vote",
-    "내 표 취소"
+    "Take back my approval",
+    "내 승인 취소"
   ],
   "take_on_its_votes": [
-    "Take on its votes",
-    "표 맡기"
+    "Approve for it from now on",
+    "승인 맡기"
   ],
   "take_out": [
     "Take out",
@@ -1592,8 +1592,8 @@
     "이 컴퓨터"
   ],
   "this_computer_votes_for_network": [
-    "This computer votes for the network, but its key is on no account, so a vote that needs it reaches nobody. Whoever has an account here and can run a command on it can take its votes on.",
-    "이 컴퓨터는 네트워크에서 투표하지만 키가 어느 계정에도 없어, 표가 필요한 투표가 아무에게도 닿지 않습니다. 여기에 계정이 있고 그 컴퓨터에서 명령을 실행할 수 있는 사람이 표를 맡을 수 있습니다."
+    "This computer is a validator, but its key is on no account, so a request that needs its approval reaches nobody. Whoever has an account here and can run a command on it can approve for it from then on.",
+    "이 컴퓨터는 검증인이지만 키가 어느 계정에도 없어, 이 컴퓨터의 승인이 필요한 요청이 아무에게도 닿지 않습니다. 여기에 계정이 있고 그 컴퓨터에서 명령을 실행할 수 있는 사람이 승인을 맡을 수 있습니다."
   ],
   "this_is_computer_you_are": [
     "This is the computer you are using now. It joined {network} and named you as its owner. Nothing runs on it until you make it yours.",
@@ -1632,12 +1632,12 @@
     "이 노드는 저장 공간을 알리지 않습니다."
   ],
   "this_node_does_not_report_slow_blocks": [
-    "This node does not report its slow blocks.",
-    "이 노드는 느린 블록을 알리지 않습니다."
+    "This node does not report what it was slow at.",
+    "이 노드는 무엇이 느렸는지 알리지 않습니다."
   ],
   "this_node_doesnt_report_its": [
-    "This node doesn't report its validators' votes.",
-    "이 노드는 검증인의 투표를 알리지 않습니다."
+    "This node doesn't report its validators' signatures.",
+    "이 노드는 검증인의 서명을 알리지 않습니다."
   ],
   "this_node_has_free_free": [
     "This node has {free} free, which is not enough.",
@@ -1652,8 +1652,8 @@
     "이 노드"
   ],
   "this_node_remembers_no_processing": [
-    "This node remembers no processing of the block picked.",
-    "이 노드에는 고른 블록을 처리한 기록이 없습니다."
+    "This node remembers no processing of the column picked.",
+    "이 노드에는 고른 열을 처리한 기록이 없습니다."
   ],
   "this_node_row": [
     "This node…",
@@ -1676,8 +1676,8 @@
     "계속 열 수 있게 하려면 {other, particle, 이/가} 모든 파일을 가질 때까지 기다리거나, 먼저 모든 파일을 검증인에게 되돌리세요."
   ],
   "total_in_blocks_blocks": [
-    "{total} in blocks {blocks}",
-    "블록 {blocks}에서 {total}개"
+    "{total} at heights {blocks}",
+    "높이 {blocks}에서 {total}개"
   ],
   "traffic_unavailable_refusal": [
     "Traffic unavailable: {refusal}",
@@ -1692,8 +1692,8 @@
     "트랜잭션"
   ],
   "transactions_per_block": [
-    "Transactions per block",
-    "블록당 트랜잭션"
+    "Transactions per save",
+    "저장당 트랜잭션"
   ],
   "transactions_per_second": [
     "Transactions per second",
@@ -1761,7 +1761,7 @@
   ],
   "value_at_height": [
     "{value} at {height, number}",
-    "{value}, 블록 {height, number}"
+    "{value}, 높이 {height, number}"
   ],
   "value_ms": [
     "{value, number} ms",
@@ -1776,32 +1776,32 @@
     "검증"
   ],
   "vote": [
-    "Vote",
-    "투표하기"
+    "Approve",
+    "승인하기"
   ],
   "vote_and_enact": [
-    "Vote and enact",
-    "투표하고 적용하기"
+    "Approve and apply",
+    "승인하고 적용하기"
   ],
   "vote_counted_votes_of_needed": [
-    "Vote counted: {votes} of {needed}",
-    "표 집계됨: {needed}표 중 {votes}표"
+    "Approved, {votes} of {needed} so far",
+    "승인했습니다. 지금까지 {needed}곳 중 {votes}곳"
   ],
   "vote_gathering": [
-    "Vote gathering",
-    "투표 진행 중"
+    "Waiting for approval",
+    "승인을 기다리는 중"
   ],
   "voted": [
-    "Voted",
-    "투표함"
+    "Approved",
+    "승인함"
   ],
   "votes_are_in": [
-    "The votes are in",
-    "필요한 표가 모두 모였습니다"
+    "Enough have approved",
+    "필요한 승인이 모두 모였습니다"
   ],
   "votes_cant_be_read_refusal": [
-    "The votes can’t be read: {refusal}",
-    "표를 읽을 수 없습니다: {refusal}"
+    "What is waiting for approval can’t be read: {refusal}",
+    "승인을 기다리는 요청을 읽을 수 없습니다: {refusal}"
   ],
   "waiting_for_computer_it_shows": [
     "Waiting for the computer. It shows up here by itself.",
@@ -1816,8 +1816,8 @@
     "그 안에 있는 것은 그대로 남습니다."
   ],
   "what_it_is": [
-    "The network this app talks to: its height and history, every member, with how far each validator's signature is from the tip, the reader's own computers, how one is added and what each may do, every other computer that works for the network, whose it is and what it runs, this node's storage and traffic, and the validators' vote on one computer: promote, demote or remove it.",
-    "이 앱이 연결된 네트워크: 높이와 기록, 모든 멤버와 검증인마다 서명이 최신 블록에서 얼마나 뒤처졌는지, 내 컴퓨터와 추가하는 방법, 컴퓨터마다 할 수 있는 일, 네트워크의 일을 하는 다른 모든 컴퓨터와 그 소유자, 거기서 실행되는 것, 이 노드의 저장 공간과 트래픽, 그리고 컴퓨터 하나를 승격, 강등하거나 제거하는 검증인 투표."
+    "The network this app talks to: its height and history, every member, with how far each validator's signature is from the newest, the reader's own computers, how one is added and what each may do, every other computer that works for the network, whose it is and what it runs, this node's storage and traffic, and asking for one computer to be promoted, demoted or removed.",
+    "이 앱이 연결된 네트워크: 높이와 기록, 모든 멤버와 검증인마다 서명이 최신에서 얼마나 뒤처졌는지, 내 컴퓨터와 추가하는 방법, 컴퓨터마다 할 수 있는 일, 네트워크의 일을 하는 다른 모든 컴퓨터와 그 소유자, 거기서 실행되는 것, 이 노드의 저장 공간과 트래픽, 그리고 컴퓨터 하나를 승격, 강등하거나 제거하는 요청."
   ],
   "what_it_printed": [
     "What it printed",
@@ -1844,12 +1844,12 @@
     "{network}에서 {name}에 실행하는 빌드, 에이전트의 명령, 다른 앱이 모두 이 한도를 함께 씁니다. 비워 두면 한도가 없습니다."
   ],
   "what_this_node_hears_of_it": [
-    "How far it has signed, how it is reached, and the votes on it.",
-    "어디까지 서명했는지, 어떻게 닿는지, 그리고 이 컴퓨터에 대한 투표입니다."
+    "How far it has signed, how it is reached, and what is asked for it.",
+    "어디까지 서명했는지, 어떻게 닿는지, 그리고 이 컴퓨터에 대한 요청입니다."
   ],
   "what_whole_network_agrees_on": [
-    "What the whole network agrees on, like who may join and how often it makes a block, is in Network settings.",
-    "누가 들어올 수 있는지, 블록을 얼마나 자주 만드는지처럼 네트워크 전체가 정하는 것은 ‘네트워크 설정’에 있습니다."
+    "What the whole network agrees on, like who may join and how often it saves, is in Network settings.",
+    "누가 들어올 수 있는지, 얼마나 자주 저장하는지처럼 네트워크 전체가 정하는 것은 ‘네트워크 설정’에 있습니다."
   ],
   "when_validators_delete_file": [
     "When validators delete a file",
@@ -1872,8 +1872,8 @@
     "{name}에서 {title, particle, 을/를} 쓸 수 있는 계정"
   ],
   "with_enough_network_goes_on": [
-    "With {enough}, the network goes on with one off, even after two are lost for good and voted out.",
-    "{enough}대면 두 대를 영영 잃고 투표로 뺀 뒤에도, 한 대가 꺼진 채로 네트워크가 계속됩니다."
+    "With {enough}, the network goes on with one off, even after two are lost for good and taken out.",
+    "{enough}대면 두 대를 영영 잃고 뺀 뒤에도, 한 대가 꺼진 채로 네트워크가 계속됩니다."
   ],
   "with_one_storage_losing_it": [
     "With one storage, losing it loses the older files. You can add a second later.",
@@ -1896,20 +1896,20 @@
     "{titles, particle, 이/가} 맡는 작업 중 컴퓨터를 정하지 않은 것은 {network}에서 동의하면 여기로도 옵니다."
   ],
   "workspace_as_counted": [
-    "Workspace (allocated): {workspace} · counted {at_ms} at block {at_height, number}",
-    "작업 공간(할당): {workspace} · {at_ms}, 블록 {at_height, number}에서 셈"
+    "Workspace (allocated): {workspace} · counted {at_ms} at height {at_height, number}",
+    "작업 공간(할당): {workspace} · {at_ms}, 높이 {at_height, number}에서 셈"
   ],
   "you": [
     "you",
     "나"
   ],
   "you_vote_for_this_computer": [
-    "You vote for this computer now. Approvals asks you for each vote that is open.",
-    "이제 이 컴퓨터의 표를 맡았습니다. 열려 있는 투표마다 ‘승인’에서 묻습니다."
+    "You approve for this computer now. Approvals asks you about each request that is open.",
+    "이제 이 컴퓨터의 승인을 맡았습니다. 열려 있는 요청마다 ‘승인’에서 묻습니다."
   ],
   "you_vote_for_this_computer_now": [
-    "You vote for this computer now. Approvals asks you from the next vote on.",
-    "이제 이 컴퓨터의 표를 맡았습니다. 다음 투표부터 ‘승인’에서 묻습니다."
+    "You approve for this computer now. Approvals asks you from the next request on.",
+    "이제 이 컴퓨터의 승인을 맡았습니다. 다음 요청부터 ‘승인’에서 묻습니다."
   ],
   "your_computer": [
     "Your computer",
@@ -1920,15 +1920,15 @@
     "내 컴퓨터"
   ],
   "your_vote_is_last_one": [
-    "Your vote is the last one it needs. The network then asks this computer, and it becomes a validator once it answers that it is on and has caught up. You can take the vote back until then.",
-    "내 표로 필요한 표가 모두 모입니다. 그러면 네트워크가 이 컴퓨터에 묻고, 켜져 있고 최신 블록까지 따라왔다고 답하면 검증인이 됩니다. 그때까지는 내 표를 취소할 수 있습니다."
+    "Your approval is the last one it needs. The network then asks this computer, and it becomes a validator once it answers that it is on and has caught up. You can take the approval back until then.",
+    "내 승인으로 필요한 승인이 모두 모입니다. 그러면 네트워크가 이 컴퓨터에 묻고, 켜져 있고 최신 상태까지 따라왔다고 답하면 검증인이 됩니다. 그때까지는 내 승인을 취소할 수 있습니다."
   ],
   "your_vote_is_taken_back": [
-    "Your vote is taken back",
-    "내 표를 취소했습니다"
+    "Your approval is taken back",
+    "내 승인을 취소했습니다"
   ],
   "your_vote_reaches_quorum_this": [
-    "Your vote reaches the quorum: this happens now, and a vote can't be taken back.",
-    "내 표로 정족수가 찹니다. 바로 적용되며, 투표는 되돌릴 수 없습니다."
+    "Your approval is the last one it needs: this happens now, and the approval can't be taken back.",
+    "내 승인으로 필요한 승인이 모두 모입니다. 바로 적용되며, 승인은 되돌릴 수 없습니다."
   ]
 }

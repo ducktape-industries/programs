@@ -36,7 +36,7 @@ fn does(grants: &[Capability]) -> describe::Value {
     describe::Value::text(each.collect::<Vec<_>>().join("; "))
 }
 
-const KEPT_FOR_ITS_LINK: &str = "this network's name, a fingerprint of its first block, and the public keys of the computers that run it with each change of them. None of their addresses";
+const KEPT_FOR_ITS_LINK: &str = "this network's name, a fingerprint of its founding, and the public keys of the computers that run it with each change of them. None of their addresses";
 
 const WHO_SEES_ITS_ADDRESS: &str =
     "whoever opens a public link to a page or a file here, also one made before";

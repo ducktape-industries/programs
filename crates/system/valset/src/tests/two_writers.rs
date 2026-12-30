@@ -155,7 +155,7 @@ fn a_vote_taken_back_after_the_motion_passed_is_refused_naming_the_block() {
     let late =
         store.refused(|| Valset::execute(&store.exec(at(12, 1)), Op::Unvote(motion.clone())));
     assert_eq!(late.code, code::WRONG_STATE);
-    assert!(late.message.contains("passed at block 11"), "{late:?}");
+    assert!(late.message.contains("approved at block 11"), "{late:?}");
 }
 
 #[test]
@@ -185,5 +185,5 @@ fn a_motion_dropped_after_it_passed_before_is_taken_back_twice_as_once() {
     }
     let late =
         store.refused(|| Valset::execute(&store.exec(at(41, 1)), Op::Unvote(cancel.clone())));
-    assert!(late.message.contains("passed at block 40"), "{late:?}");
+    assert!(late.message.contains("approved at block 40"), "{late:?}");
 }

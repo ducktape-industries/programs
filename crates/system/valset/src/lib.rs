@@ -73,36 +73,39 @@ pub fn describe(op: &Op) -> describe::Description {
             "Take an invite back".into(),
             vec![field("nonce", Value::bytes(nonce))],
         ),
-        Op::Vote(motion) => voted("Vote", motion),
-        Op::Unvote(motion) => voted("Take back the vote", motion),
+        Op::Vote(motion) => voted("Approve", motion),
+        Op::Unvote(motion) => voted("Take back the approval", motion),
         Op::Carry { role, op } => {
             let motion = Motion::Role {
                 role: role.clone(),
                 op: op.clone(),
             };
-            voted("Send on what passed", &motion)
+            voted("Send on what was approved", &motion)
         }
         Op::Lapse => ("End what can no longer pass".into(), vec![]),
-        Op::Tell => ("Tell who still has to vote".into(), vec![]),
-        Op::VoteSince { motion, .. } => voted("Vote", motion),
+        Op::Tell => ("Tell who still has to approve".into(), vec![]),
+        Op::VoteSince { motion, .. } => voted("Approve", motion),
         Op::Ask { motion, note } => {
-            let (title, mut fields) = voted("Ask for votes", motion);
+            let (title, mut fields) = voted("Ask for approval", motion);
             fields.push(field("note", Value::text(note)));
             (title, fields)
         }
         Op::AskFrom { motion, note, from } => {
-            let (title, mut fields) = voted("Ask for votes", motion);
+            let (title, mut fields) = voted("Ask for approval", motion);
             fields.push(field("note", Value::text(note)));
             fields.push(field("from", Value::text(from)));
             (title, fields)
         }
-        Op::Decline(motion) => voted("Decline to vote", motion),
-        Op::TellAsked { .. } => ("Ask who still has to vote".into(), vec![]),
-        Op::CarryTogether(parts) => voted("Send on what passed", &Motion::Together(parts.clone())),
-        Op::CastEntrusted { motion, .. } => voted("Cast the votes entrusted for", motion),
-        Op::CastRefused { motion, .. } => voted("Ask the voters of", motion),
-        Op::TellPassed { .. } => ("Tell what a vote left out".into(), vec![]),
-        Op::TellAskers { .. } => ("Tell who asked how a vote ended".into(), vec![]),
+        Op::Decline(motion) => voted("Decline", motion),
+        Op::TellAsked { .. } => ("Ask who still has to approve".into(), vec![]),
+        Op::CarryTogether(parts) => voted(
+            "Send on what was approved",
+            &Motion::Together(parts.clone()),
+        ),
+        Op::CastEntrusted { motion, .. } => voted("Give the approvals entrusted for", motion),
+        Op::CastRefused { motion, .. } => voted("Ask who has to approve", motion),
+        Op::TellPassed { .. } => ("Tell what was left out".into(), vec![]),
+        Op::TellAskers { .. } => ("Tell who asked how it ended".into(), vec![]),
         Op::Begun => ("Tell that newer rules began".into(), vec![]),
         Op::EpochOpened => ("Carry out what waited for this epoch".into(), vec![]),
         Op::ReplaceAsked { motion, .. } => voted("Take back the requests it replaces", motion),
@@ -163,7 +166,10 @@ fn voted(act: &str, motion: &Motion) -> (String, Vec<describe::Field>) {
             vec![
                 field("terms", Value::text(proposal.terms())),
                 field("version", Value::count(proposal.founding.version)),
-                field("requested block", Value::count(proposal.requested)),
+                field(
+                    "requested at Explorer number",
+                    Value::count(proposal.requested),
+                ),
             ],
         ),
         Motion::Core(core) => (
@@ -182,15 +188,15 @@ fn voted(act: &str, motion: &Motion) -> (String, Vec<describe::Field>) {
             parts.iter().flat_map(|part| of_part(act, part)).collect(),
         ),
         Motion::Setting(Setting::Limits(Some(limits))) => (
-            "limit what a run and a block may spend".to_owned(),
+            "limit what a run and a save may spend".to_owned(),
             vec![
                 field("steps in a run", Value::count(limits.fuel)),
                 field("bytes a run may hold", Value::count(limits.memory_bytes)),
-                field("steps in a block", Value::count(limits.block_fuel)),
+                field("steps in a save", Value::count(limits.block_fuel)),
             ],
         ),
         Motion::Setting(Setting::Limits(None)) => (
-            "let runs and blocks spend without a limit".to_owned(),
+            "let runs and saves spend without a limit".to_owned(),
             Vec::new(),
         ),
         Motion::Setting(Setting::MemberCap { members }) => (
@@ -198,7 +204,7 @@ fn voted(act: &str, motion: &Motion) -> (String, Vec<describe::Field>) {
             vec![field("members", Value::count(u64::from(*members)))],
         ),
         Motion::Setting(Setting::BlockTime { millis }) => (
-            format!("make a block every {millis} ms"),
+            format!("save every {millis} ms"),
             vec![field("milliseconds", Value::count(*millis))],
         ),
         Motion::Setting(Setting::PreparationMemory { bytes }) => (
@@ -259,7 +265,7 @@ fn previous(previous: protocol::Activation) -> [describe::Field; 2] {
 
 fn activation(change: &protocol::Upgrade) -> Vec<describe::Field> {
     use describe::{Value, field};
-    let begins = field("first block", Value::count(change.next.from));
+    let begins = field("begins at Explorer number", Value::count(change.next.from));
     previous(change.previous)
         .into_iter()
         .chain([begins])

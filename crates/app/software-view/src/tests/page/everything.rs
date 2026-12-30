@@ -20,13 +20,17 @@ fn everything_new_goes_to_one_vote_with_what_the_reader_says_of_it() {
         assert_eq!(started(&cx), [(vote(both()), says)]);
         reads(
             &cx,
-            &[say!(nothing_new_is_left_to), "In a vote", "0 of 1 agreed"],
+            &[
+                say!(nothing_new_is_left_to),
+                "Waiting for approval",
+                "0 of 1 approved",
+            ],
         );
         has_none(&cx, &[START, "apps-says", "apps-tick-identity"]);
 
         agreed(&mut cx, &chain);
         comes(&mut cx, &chain, LANDS);
-        assert!(!cx.has_text("In a vote"), "{:?}", cx.texts());
+        assert!(!cx.has_text("Waiting for approval"), "{:?}", cx.texts());
         reads(&cx, &["Nothing new"]);
     }
 }
@@ -78,7 +82,7 @@ fn a_vote_is_named_by_the_app_it_was_pressed_for_wherever_the_reader_went() {
     cx.host().stream::<OpPut>().send(Putting::Held(Vec::new()));
     cx.run_until_parked();
     assert_eq!(asked(&cx), [vote(vec![to(CROSSPOND, NEW_CROSSPOND, 6)])]);
-    let started = "Vote started: update Crosspond";
+    let started = "Asked for approval: update Crosspond";
     assert!(hears(&cx, started), "{:?}", cx.heard());
 }
 
@@ -252,13 +256,12 @@ fn a_vote_for_an_older_version_is_told_of_where_the_newer_one_starts() {
     let sees = format!("vote-see-{}", id(&older));
     press(&mut cx, "apps-update-all");
     assert!(cx.find(START).is_some(), "{:?}", cx.texts());
-    let both =
-        "A vote for another version of Accounts and Crosspond is open already: 1 of 2 agreed.";
+    let both = "Another version of Accounts and Crosspond is waiting for approval already: 1 of 2 approved.";
     reads(&cx, &[both]);
     assert!(cx.find(&sees).is_some(), "{:?}", cx.texts());
     press(&mut cx, "app-ducktape-industries/crosspond");
-    let one = "A vote for another version of Crosspond is open already: 1 of 2 agreed.";
-    reads(&cx, &[one, "New version", "Start a vote"]);
+    let one = "Another version of Crosspond is waiting for approval already: 1 of 2 approved.";
+    reads(&cx, &[one, "New version", "Ask to update"]);
 }
 
 #[test]
@@ -277,10 +280,14 @@ fn a_vote_that_is_older_for_only_some_of_what_it_brings_stands_there_once() {
     });
     press(&mut cx, "apps-update-all");
     let brings = "It brings another version of Validators than the one offered now.";
-    reads(&cx, &["In a vote", "1 of 2 agreed", brings]);
-    assert!(!says(&cx, "is open already"), "{:?}", cx.texts());
+    reads(&cx, &["Waiting for approval", "1 of 2 approved", brings]);
+    assert!(
+        !says(&cx, "is waiting for approval already"),
+        "{:?}",
+        cx.texts()
+    );
     press(&mut cx, "app-valset");
-    let open = "A vote for another version of Validators is open already: 1 of 2 agreed.";
+    let open = "Another version of Validators is waiting for approval already: 1 of 2 approved.";
     reads(&cx, &[open]);
 }
 
@@ -300,7 +307,7 @@ fn every_vote_that_is_open_already_stands_beside_what_is_left() {
     let agreed = cx
         .texts()
         .iter()
-        .filter(|text| *text == "1 of 2 agreed")
+        .filter(|text| *text == "1 of 2 approved")
         .count();
     assert_eq!(agreed, 2, "{:?}", cx.texts());
 }

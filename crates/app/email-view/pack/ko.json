@@ -200,12 +200,12 @@
     "보내는 주소"
   ],
   "from_then_on_who_says": [
-    "From then on {who} says who reads this address, and can hand it on or close it. You can't take it back, but a vote of the network's validators can.",
-    "이 주소는 {who}에게 넘어갑니다. 읽을 사람을 정하고 주소를 넘기거나 닫는 일은 그때부터 새 소유자가 합니다. 넘긴 뒤에 직접 되돌릴 수는 없고, 네트워크의 검증인 투표로만 되돌릴 수 있습니다."
+    "From then on {who} says who reads this address, and can hand it on or close it. You can't take it back, but whoever approves changes in this network can.",
+    "이 주소는 {who}에게 넘어갑니다. 읽을 사람을 정하고 주소를 넘기거나 닫는 일은 그때부터 새 소유자가 합니다. 넘긴 뒤에 직접 되돌릴 수는 없고, 이 네트워크의 변경을 승인하는 사람만 되돌릴 수 있습니다."
   ],
   "from_then_on_you_say": [
-    "From then on you say who reads this address, and can hand it on or close it. Nobody else who decides now can take it back, but a vote of the network's validators can.",
-    "이 주소는 내 것이 됩니다. 읽을 사람을 정하고 주소를 넘기거나 닫는 일은 그때부터 내가 합니다. 지금 함께 정하는 사람들은 되돌릴 수 없고, 네트워크의 검증인 투표로만 되돌릴 수 있습니다."
+    "From then on you say who reads this address, and can hand it on or close it. Nobody else who decides now can take it back, but whoever approves changes in this network can.",
+    "이 주소는 내 것이 됩니다. 읽을 사람을 정하고 주소를 넘기거나 닫는 일은 그때부터 내가 합니다. 지금 함께 정하는 사람들은 되돌릴 수 없고, 이 네트워크의 변경을 승인하는 사람만 되돌릴 수 있습니다."
   ],
   "goes_out_from_address": [
     "Goes out from {address}",

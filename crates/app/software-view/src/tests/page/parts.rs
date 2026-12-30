@@ -333,7 +333,10 @@ fn a_core_that_cannot_be_read_costs_its_own_pane_until_it_is_tried_again() {
     halo_answers(&cx, chain, Vec::new(), (does, Vec::new()));
     press(&mut cx, "apps-core-retry");
     has_none(&cx, &["apps-core-refused"]);
-    reads(&cx, &["Every validator runs the newest version."]);
+    reads(
+        &cx,
+        &["Every computer that keeps this network runs the newest version."],
+    );
 }
 
 #[test]

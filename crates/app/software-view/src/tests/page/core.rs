@@ -67,8 +67,8 @@ fn one_press_puts_the_newest_version_to_the_vote_and_the_page_follows_each_compu
     reads(
         &cx,
         &[
-            "In a vote",
-            "0 of 1 agreed",
+            "Waiting for approval",
+            "0 of 1 approved",
             "This waits for your approval.",
         ],
     );
@@ -157,10 +157,10 @@ fn the_core_goes_in_the_one_vote_for_all_unless_it_is_unticked() {
     let all = all.motion().unwrap();
     assert_eq!(asked(&cx), [all]);
     press(&mut cx, "the-core");
-    reads(&cx, &["In a vote", "0 of 1 agreed"]);
+    reads(&cx, &["Waiting for approval", "0 of 1 approved"]);
     has_none(&cx, &[ASK]);
     press(&mut cx, "app-identity");
-    reads(&cx, &["In a vote"]);
+    reads(&cx, &["Waiting for approval"]);
 
     let mut cx = network(on(offers_the_newest()));
     press(&mut cx, "apps-update-all");
@@ -180,7 +180,7 @@ fn a_vote_for_an_older_core_is_told_of_beside_the_press_for_the_newer_one() {
         motions: vec![cast(&Motion::CoreUpdate(Open::of(&older)), &[0])],
         ..on(offers_the_newest())
     });
-    let open = "A vote for another version of Core and Halo is open already: 1 of 2 agreed.";
+    let open = "Another version of Core and Halo is waiting for approval already: 1 of 2 approved.";
     reads(&cx, &[open]);
     assert!(cx.find(ASK).is_some(), "{:?}", cx.texts());
     press(&mut cx, "apps-update-all");
@@ -218,9 +218,9 @@ fn a_vote_that_names_another_source_says_whom_to_ask_before_it_is_approved() {
                 ..offers_the_newest()
             })
         });
-        reads(&cx, &["In a vote", "1 of 3 agreed"]);
+        reads(&cx, &["Waiting for approval", "1 of 3 approved"]);
         has_none(&cx, &[ASK]);
-        let ask = "Ask Kevin, who voted for it, before you approve.";
+        let ask = "Ask Kevin, who approved it already, before you do.";
         assert_eq!(says(&cx, ask), why.is_some(), "{:?}", cx.texts());
         assert!(why.is_none_or(|why| says(&cx, why)), "{:?}", cx.texts());
         assert_eq!(cx.find(check).is_some(), names_a_check);
@@ -353,12 +353,8 @@ fn the_first_to_try_is_named_and_another_goes_first_only_where_two_may_be_away()
     };
     for (validators, instead, votes) in [
         (3, "the network waits until Eddy starts it again", false),
-        (
-            4,
-            "the validators can vote node-1 out on the Nodes page",
-            false,
-        ),
-        (7, "the validators can let another computer go first", true),
+        (4, "you can ask on the Nodes page to take node-1 out", false),
+        (7, "you can ask to let another computer go first", true),
     ] {
         let nodes = vec![runs(Some(OLD_CORE), 1); validators];
         let mut cx = network(moving_to(tries.clone(), nodes, validators));
@@ -371,7 +367,7 @@ fn the_first_to_try_is_named_and_another_goes_first_only_where_two_may_be_away()
             ],
         );
         assert!(says(&cx, instead), "{:?}", cx.texts());
-        assert_eq!(cx.has_text("Start a vote to let another go first"), votes);
+        assert_eq!(cx.has_text("Ask to let another go first"), votes);
         if votes {
             press(&mut cx, ASK);
             let note = "This lets another computer try the new version first. node-1 (Eddy) went first and is not back.";
@@ -398,7 +394,7 @@ fn a_version_the_first_went_back_from_says_why_and_can_be_tried_again() {
             "Update failed",
             "The network goes on as before, on the version it had.",
             "node-1 (Eddy) tried the new version and went back: it ended before it signed.",
-            "Start a vote to try it again",
+            "Ask to try it again",
         ],
     );
     press(&mut cx, ASK);
@@ -453,15 +449,12 @@ fn new_rules_are_a_vote_of_their_own_once_enough_validators_execute_them() {
     for behind in [0, 1] {
         let mut cx = network(moving_to(signed.clone(), nodes(behind), 4));
         assert_eq!(cx.has_text("New rules waiting"), behind == 0);
-        reads(
-            &cx,
-            &["Start a vote to begin the new rules", CANNOT_GO_BACK],
-        );
+        reads(&cx, &["Ask to begin the new rules", CANNOT_GO_BACK]);
         press(&mut cx, "apps-update-all");
         reads(
             &cx,
             &[
-                "New network rules. They cannot be undone, so they are a vote of their own, under Core.",
+                "New network rules. They cannot be undone, so they are asked for by themselves, under Core.",
             ],
         );
         press(&mut cx, "the-core");
@@ -471,7 +464,7 @@ fn new_rules_are_a_vote_of_their_own_once_enough_validators_execute_them() {
             version: RUNNING + 1,
         });
         assert_eq!(started(&cx), [(begins, String::new())]);
-        reads(&cx, &["In a vote"]);
+        reads(&cx, &["Waiting for approval"]);
         has_none(&cx, &[ASK]);
     }
 }
@@ -513,8 +506,8 @@ fn a_network_that_hears_no_node_takes_its_first_jump_by_a_command_on_each_valida
     has_none(&cx, &[ASK, "apps-core-upgrade"]);
 
     for (stands, from, votes) in [
-        (hears_no_node(node_key(0)), 385, "0 of 1 agreed"),
-        (has_an_open_jump(257), 257, "1 of 3 agreed"),
+        (hears_no_node(node_key(0)), 385, "0 of 1 approved"),
+        (has_an_open_jump(257), 257, "1 of 3 approved"),
     ] {
         let mut cx = network(stands);
         reads(&cx, &["New rules waiting", votes, CANNOT_GO_BACK]);
@@ -534,7 +527,7 @@ fn a_command_copied_long_after_the_page_opened_names_a_block_its_votes_can_still
             assert_eq!(command, jumps_by_command(from), "at block {at}");
         }
     };
-    let nobody = "0 of 1 agreed";
+    let nobody = "0 of 1 approved";
     follows(
         hears_no_node(node_key(0)),
         [
@@ -546,9 +539,9 @@ fn a_command_copied_long_after_the_page_opened_names_a_block_its_votes_can_still
     follows(
         has_an_open_jump(257),
         [
-            (254, 257, "1 of 3 agreed"),
-            (255, 1_089, "0 of 3 agreed"),
-            (540, 1_665, "0 of 3 agreed"),
+            (254, 257, "1 of 3 approved"),
+            (255, 1_089, "0 of 3 approved"),
+            (540, 1_665, "0 of 3 approved"),
         ],
     );
 }
@@ -631,7 +624,7 @@ fn a_version_another_network_sent_goes_to_the_vote_with_its_note_and_release_is_
         assert_eq!(started(&cx), [asks]);
         assert!(told(&cx).is_empty());
         assert!(put(&cx).is_empty());
-        reads(&cx, &["In a vote"]);
+        reads(&cx, &["Waiting for approval"]);
     }
 }
 
@@ -642,7 +635,10 @@ fn a_version_a_release_asked_for_is_not_held_against_it_for_naming_no_source() {
         asked: vec![request(&motion, SENT_NOTE.into(), vec![READER])],
         ..arrived(release::State::ReadyToSet, new_core())
     });
-    reads(&cx, &["In a vote", "This waits for your approval."]);
+    reads(
+        &cx,
+        &["Waiting for approval", "This waits for your approval."],
+    );
     assert!(!says(&cx, "gives no source"), "{:?}", cx.texts());
 }
 
@@ -651,7 +647,7 @@ fn a_version_not_here_yet_is_brought_first_and_not_asked_for() {
     let mut cx = network(arrived(release::State::Announced, new_core()));
     reads(
         &cx,
-        &["Its files have to come here before anyone can vote for it."],
+        &["Its files have to come here before anyone can approve it."],
     );
     has_none(&cx, &[ASK]);
     press(&mut cx, FETCH);

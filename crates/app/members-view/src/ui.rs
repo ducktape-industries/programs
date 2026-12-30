@@ -979,8 +979,6 @@ fn activity(
             .iter()
             .enumerate()
             .map(|(index, signed)| {
-                let place = design::grouped(signed.height);
-                let label = explorer::row(&signed.title, signed.applied, &place, signed.position);
                 let color = verdict(signed.applied, theme);
                 let mark = div().size(MARK).flex_shrink_0().bg(color);
                 let row = design::table_row(
@@ -996,12 +994,12 @@ fn activity(
                     .child(
                         design::link(
                             format!("members-tx-{index}"),
-                            format!("{} · {}", words::block(&place), signed.position),
+                            words::place(signed),
                             explorer::sent(number, signed.height, signed.position),
                             ladder,
                             theme,
                         )
-                        .aria_label(words::open_in_explorer(&label)),
+                        .aria_label(words::opens(signed)),
                     )
                     .child(
                         div()

@@ -41,10 +41,10 @@ stands. What a node offers by itself only the page shows. The words people quote
 
 | on the page | what it means | what to do |
 |---|---|---|
-| "Vote on all" | several new versions fit together | press it, look through the list, start the vote. New rules of the network are never in it, since they can't be undone and take a vote of their own |
+| "Ask to update all" | several new versions fit together | press it, look through the list, press Ask. New rules of the network are never in it, since they can't be undone and take a vote of their own |
 | a vote is open | the validators' people have been asked | valset `asked` says who has yet to answer |
 | "Updates first" | other apps have to be updated before or with this one | its pane names them |
-| "Not updated" | this very version was tried and did not go in, and all runs as before | its pane has the reason, as programs `unlanded` has. Start the vote again once that is mended |
+| "Not updated" | this very version was tried and did not go in, and all runs as before | its pane has the reason, as programs `unlanded` has. Ask again once that is mended |
 | "Needs a node", "Not allowed yet" | the part of the app that works on a computer runs nowhere, or was not given what it asks for | the pane has the button, or the vote, for it |
 | it fits nowhere | an app of that name was changed or made here | the network looks after that one itself (programs, `## Change an app that runs here`) |
 
@@ -53,7 +53,7 @@ will be different for the people here, and start with one app rather than all wh
 
 ## Put an app back as it was
 
-"Take back" stands in the pane of an app whose change has not come yet. After it came, the pane has "Start a vote to undo it", for as
+"Take back" stands in the pane of an app whose change has not come yet. After it came, the pane has "Ask to undo it", for as
 long as the version before can still read what the app has kept since, and says why where it can't. An agent does the same with programs
 (`## Take a change back`), and has to look at that itself.
 

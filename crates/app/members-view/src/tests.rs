@@ -437,13 +437,13 @@ fn choosing_a_person_shows_their_devices_the_agents_they_manage_and_their_activi
         "Recent activity",
         "newest first",
         "Post in #general",
-        "block 12 · 0",
-        "block 11 · 0",
+        "Explorer 12 · 0",
+        "Explorer 11 · 0",
         "1m",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
-    assert!(!cx.has_text("block 12 · 1"));
+    assert!(!cx.has_text("Explorer 12 · 1"));
     assert!(cx.host().requests::<ChainBlock>().is_empty());
     assert!(cx.find("members-open-dm").is_none());
     cx.simulate_click("members-explorer");
@@ -476,12 +476,12 @@ fn an_agent_names_its_manager_its_standing_and_its_devices() {
         "Active",
         "1 device",
         "sandbox",
-        "block 12 · 1",
+        "Explorer 12 · 1",
         "Its manager renames, suspends or revokes it, and keeps its keys, in Account → My agents.",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
-    assert!(!cx.has_text("block 12 · 0") && !cx.has_text("block 11 · 0"));
+    assert!(!cx.has_text("Explorer 12 · 0") && !cx.has_text("Explorer 11 · 0"));
     cx.simulate_click("members-open-dm");
     assert_eq!(
         cx.host().visited(view::methods::LinkPlace::Here),
@@ -768,7 +768,7 @@ fn an_activity_read_anew_that_lands_the_same_draws_nothing() {
     let (mut cx, view) = ready();
     cx.simulate_click("members-row-7");
     cx.run_until_parked();
-    assert!(cx.has_text("block 12 · 0"), "{:?}", cx.texts());
+    assert!(cx.has_text("Explorer 12 · 0"), "{:?}", cx.texts());
     let asked = cx.host().requests::<Query<activity_trait::Asked>>().len();
     let renders = cx.renders();
     let shown = view.read(|view| view.member().cloned().expect("a member is shown"));
@@ -850,12 +850,12 @@ fn an_account_chosen_again_shows_its_activity_at_once_and_reads_it_anew() {
     let (mut cx, _) = ready();
     cx.simulate_click("members-row-7");
     cx.run_until_parked();
-    assert!(cx.has_text("block 12 · 0"), "{:?}", cx.texts());
+    assert!(cx.has_text("Explorer 12 · 0"), "{:?}", cx.texts());
     chain(&mut cx, vec![block(13, vec![tx(EDDY)])]);
     cx.simulate_key_down("members-list", "down");
     cx.simulate_key_down("members-list", "up");
     cx.run_until_parked();
-    assert!(cx.has_text("block 13 · 0") && !cx.has_text("block 12 · 0"));
+    assert!(cx.has_text("Explorer 13 · 0") && !cx.has_text("Explorer 12 · 0"));
     cx.host().never::<ChainBlocks>();
     cx.simulate_key_down("members-list", "down");
     cx.run_until_parked();
@@ -865,7 +865,7 @@ fn an_account_chosen_again_shows_its_activity_at_once_and_reads_it_anew() {
     assert!(cx.has_text("eddy's bio"));
     assert!(!cx.is_reading("Reading the activity"));
     assert!(
-        cx.has_text("block 13 · 0") && cx.find("members-tx-0").is_some(),
+        cx.has_text("Explorer 13 · 0") && cx.find("members-tx-0").is_some(),
         "{:?}",
         cx.texts()
     );
@@ -895,14 +895,14 @@ fn recent_activity_says_what_each_transaction_did_and_opens_it() {
     };
     assert_eq!(
         label("members-tx-0").as_deref(),
-        Some("Open Post in #general, Accepted, block 12 · 0 in Explorer")
+        Some("Open Post in #general, Accepted, Explorer 12 · 0")
     );
     assert_eq!(
         label("members-tx-1").as_deref(),
-        Some("Open Used forge, Rejected, block 11 · 2 in Explorer"),
+        Some("Open Used forge, Rejected, Explorer 11 · 2"),
         "the chain keeps that transaction no longer"
     );
-    assert!(cx.has_text("Used forge") && cx.has_text("block 11 · 2"));
+    assert!(cx.has_text("Used forge") && cx.has_text("Explorer 11 · 2"));
     assert_eq!(
         cx.host().requests::<ChainBlocks>().len(),
         1,

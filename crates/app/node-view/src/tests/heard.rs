@@ -47,7 +47,7 @@ fn a_node_says_how_it_stands_beside_its_key() {
     );
     let network = &cx.interactivity("nodes-network").aria;
     let says = network.description.as_deref().unwrap_or_default();
-    assert!(says.starts_with("Connected. block "), "{says}");
+    assert!(says.starts_with("Connected. height "), "{says}");
 }
 
 #[test]

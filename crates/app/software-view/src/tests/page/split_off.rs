@@ -37,7 +37,7 @@ fn an_app_split_off_is_added_by_the_same_vote_and_held_as_the_one_it_came_out_of
         &[
             "Updates together",
             "Carrier summary, added new",
-            "Start a vote for 2 apps",
+            "Ask to update 2 apps",
         ],
     );
     assert!(started(&cx).is_empty());
@@ -112,7 +112,7 @@ fn new_code_goes_after_the_newer_code_it_lands_after_and_alone_only_where_there_
     let mut cx = network(lands_after(NEW_CROSSPOND));
     press(&mut cx, "app-identity");
     press(&mut cx, "apps-update");
-    reads(&cx, &["Updates together", "Start a vote for 2 apps"]);
+    reads(&cx, &["Updates together", "Ask to update 2 apps"]);
     press(&mut cx, START);
     let accounts = to("identity", AFTER_CROSSPOND, 5);
     let first = to(CROSSPOND, NEW_CROSSPOND, 6);

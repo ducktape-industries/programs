@@ -167,7 +167,7 @@ fn one_request_asks_for_all_of_it_and_a_part_for_a_change_left_out_is_not_sent()
     ]);
     asks(&chain, &all);
     let why = request(&chain, ADA).why;
-    let headline = "account 10 asks for your vote to update the software its computers run and 2 programs, and change 2 settings of the halo program\n";
+    let headline = "account 10 asks for your approval to update the software its computers run and 2 programs, and change 2 settings of the halo program\n";
     assert!(why.starts_with(headline), "{why}");
     both_approve(&chain);
     let applied = || Outcome::Applied;
@@ -219,7 +219,10 @@ fn a_request_tells_each_kind_of_change_apart_whatever_its_note_says() {
     let why = request(&chain, ADA).why;
     let does = "to update 2 programs, add the program acme/new, remove the program acme/gone, rename the program acme/here to acme/there, and let the program acme/eyes fill the role eyes";
     let headline = why.lines().next().unwrap();
-    assert_eq!(headline, format!("account 10 asks for your vote {does}"));
+    assert_eq!(
+        headline,
+        format!("account 10 asks for your approval {does}")
+    );
 }
 
 #[test]
@@ -240,10 +243,13 @@ fn a_vote_on_one_op_of_a_role_says_in_its_first_line_what_the_op_does() {
         asks(&chain, &motion);
         let why = request(&chain, ADA).why;
         let headline = why.lines().next().unwrap();
-        assert_eq!(headline, format!("account 10 asks for your vote to {does}"));
+        assert_eq!(
+            headline,
+            format!("account 10 asks for your approval to {does}")
+        );
         both_approve(&chain);
         let (label, _) = super::passed::link(&chain, &motion);
-        assert_eq!(label, Some(format!("One vote to {does}")));
+        assert_eq!(label.map(|label| label.to_lowercase()), Some(does));
     }
 }
 
@@ -587,9 +593,9 @@ fn a_link_to_a_vote_says_how_many_agreed_and_what_became_of_it() {
     };
     assert_eq!(stage(), None);
     sends(&chain, BY_ADA, &asks_for(&web)).unwrap();
-    assert_eq!(stage(), agreed("0 of 3 agreed"));
+    assert_eq!(stage(), agreed("0 of 3 approved"));
     sends(&chain, BY_BOB, &Op::Vote(web.clone())).unwrap();
-    assert_eq!(stage(), agreed("2 of 3 agreed"));
+    assert_eq!(stage(), agreed("2 of 3 approved"));
     sends(&chain, BY_ADA, &Op::Vote(web.clone())).unwrap();
-    assert!(matches!(stage(), Some(Stage::Over { word, .. }) if word == "Passed"));
+    assert!(matches!(stage(), Some(Stage::Over { word, .. }) if word == "Approved"));
 }

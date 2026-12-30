@@ -1,7 +1,7 @@
 {
   "account_cannot_vote_yet": [
-    "Your account can't vote yet",
-    "내 계정에 아직 투표권이 없습니다"
+    "Your account can't approve changes yet",
+    "내 계정이 아직 변경을 승인할 수 없습니다"
   ],
   "account_is_there": [
     "Your agents answer you with this account. In Models you can add another one or take one out.",
@@ -212,8 +212,8 @@
     "**{task}.** 이 일에는 AI 계정과 에이전트 팀이 있어야 합니다. 할 일을 열고 ‘상세 정보’에서 담당자로 tech를 고르세요. 그러면 tech가 바로 시작하고, 진행되는 대로 메모를 고쳐 씁니다."
   ],
   "giving_your_account_a_vote": [
-    "Giving your account the validator vote",
-    "내 계정에 투표권을 주는 중"
+    "Letting your account approve changes here",
+    "내 계정이 변경을 승인할 수 있게 하는 중"
   ],
   "have_it_work_for_the_network": [
     "let {program} work for the whole network on this node",
@@ -812,16 +812,16 @@
     "업데이트는 {from}에서 저절로 받아 설치됩니다. 네트워크 설정에서 끌 수 있습니다."
   ],
   "vote_is_counted": [
-    "Your vote for “{about}” is counted, {votes, number} of the {needed, number} it needs: it holds once the other validators vote for it.",
-    "‘{about}’ 투표에 내 표를 냈습니다. 필요한 {needed, number}표 가운데 {votes, number}표가 모였고, 다른 검증인도 찬성해야 통과됩니다."
+    "You approved “{about}”, {votes, number} of the {needed, number} approvals it needs: it holds once the others approve it too.",
+    "‘{about}’ 요청을 승인했습니다. 필요한 승인 {needed, number}건 가운데 {votes, number}건이 모였고, 나머지도 승인해야 적용됩니다."
   ],
   "vote_not_answered_yet": [
-    "The validators' vote for “{about}” passed, but it has not been answered yet.",
-    "‘{about}’ 투표는 통과됐지만 아직 답이 오지 않았습니다."
+    "“{about}” is approved, but it has not been answered yet.",
+    "‘{about}’ 요청은 승인됐지만 아직 답이 오지 않았습니다."
   ],
   "vote_was_refused": [
-    "The validators' vote for “{about}” passed, but it was refused: {why}",
-    "‘{about}’ 투표는 통과됐지만 받아들여지지 않았습니다: {why}"
+    "“{about}” was approved, but the network refused it: {why}",
+    "‘{about}’ 요청은 승인됐지만 네트워크가 받아들이지 않았습니다: {why}"
   ],
   "waited_on_nothing": [
     "The founding waited on nothing it asked for.",

@@ -118,7 +118,7 @@ fn unplaced(
 }
 
 /// One review as a timeline event: who, what they concluded (the verdict
-/// is the verb), the block it landed in, then what it says and the line
+/// is the verb), when they did, then what it says and the line
 /// comments it carried, quoted.
 fn review_card(
     forge: &Forge,
@@ -132,7 +132,7 @@ fn review_card(
     let wearer = forge.faces().by(&review.author);
     let (verb, when) = (
         verdict_verb(review.draft.verdict),
-        words::block(review.height),
+        words::said_at(review.time),
     );
     let said = design::heard([format!("{author} {verb}"), when.clone()]);
     let mut head = timeline_head(

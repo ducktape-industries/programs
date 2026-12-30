@@ -13,7 +13,7 @@
     "logo_is_removed": "The logo is removed.",
     "logo_of_name": "The logo of {name}",
     "name_has_no_logo_and": "{name} has no logo, and the letter {letter} stands for it",
-    "nobody_may_change_logo_yet": "Nobody may change the logo yet: this network has named no owners. Its validators' vote names them.",
+    "nobody_may_change_logo_yet": "Nobody may change the logo yet: this network has named no owners. Whoever approves changes here can name them.",
     "only_networks_owners_can_change": "Only the network’s owners can change the logo.",
     "reading_logo": "Reading the logo",
     "saving": "Saving",

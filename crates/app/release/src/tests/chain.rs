@@ -309,7 +309,7 @@ fn ends(chain: &MockChain, ended: State, says: String) {
 #[track_caller]
 fn is_scheduled(chain: &MockChain) {
     let (at, ..) = WAITING.get().expect("a Set programs took");
-    let says = format!("It lands at block {at}");
+    let says = "It goes in by itself soon".to_owned();
     ends(chain, State::Scheduled { at }, says);
 }
 

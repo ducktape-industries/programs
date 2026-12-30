@@ -24,7 +24,7 @@ pub(crate) fn follows(ctx: &QueryCtx, update: &WebUpdate) -> Result<(), Error> {
     let served = WEB.get(ctx)?.map(|web| web.archive);
     if served != update.previous {
         return Err(wrong_state(
-            "the network took up another web app since this vote opened: read Web and vote anew",
+            "the network took up another web app since this was asked: read Web and ask anew",
         ));
     }
     Ok(())

@@ -40,8 +40,8 @@
     "키와 로그인 정보를 봉인해 보관"
   ],
   "kept_until_voted_off_or_unseen": [
-    "It is deleted when the validators vote it off, or once none of those computers has been connected there for {days} days.",
-    "검증인들이 투표로 끄거나, 그 컴퓨터들이 {days}일 동안 한 번도 연결되지 않으면 지워집니다."
+    "It is deleted once turning it off is approved, or once none of those computers has been connected there for {days} days.",
+    "끄는 것이 승인되거나, 그 컴퓨터들이 {days}일 동안 한 번도 연결되지 않으면 지워집니다."
   ],
   "linked_network_link_link": [
     "Linked network · link {link}",
@@ -88,8 +88,8 @@
     "화면 보기"
   ],
   "servers_keep_name_and_keys": [
-    "{count, plural, one {While it is on, {servers} keeps this network’s name, a fingerprint of its first block, and the public keys of the computers that run it, with each change of them. It keeps none of their addresses.} other {While it is on, {servers} keep this network’s name, a fingerprint of its first block, and the public keys of the computers that run it, with each change of them. They keep none of their addresses.}}",
-    "켜져 있는 동안 {servers}에 이 네트워크의 이름, 첫 블록의 지문, 네트워크를 돌리는 컴퓨터들의 공개 키와 그 변화가 보관됩니다. 컴퓨터의 주소는 보관되지 않습니다."
+    "{count, plural, one {While it is on, {servers} keeps this network’s name, a fingerprint of its founding, and the public keys of the computers that run it, with each change of them. It keeps none of their addresses.} other {While it is on, {servers} keep this network’s name, a fingerprint of its founding, and the public keys of the computers that run it, with each change of them. They keep none of their addresses.}}",
+    "켜져 있는 동안 {servers}에 이 네트워크의 이름, 네트워크를 만든 기록의 지문, 네트워크를 돌리는 컴퓨터들의 공개 키와 그 변화가 보관됩니다. 컴퓨터의 주소는 보관되지 않습니다."
   ],
   "start_commands_you_approve": [
     "start commands you approve",

@@ -534,13 +534,11 @@ fn pressing_a_line_number_opens_the_composer_and_stage_keeps_the_comment() {
 #[test]
 fn a_published_comment_sits_under_its_line() {
     let cx = file("reviewed");
-    assert!(
-        cx.texts()
-            .iter()
-            .any(|text| text.starts_with("line ") && text.contains(" · block ")),
-        "{:?}",
-        cx.texts()
-    );
+    let texts = cx.texts();
+    let under_a_line = |text: &&String| text.starts_with("line ") && !text.contains("block");
+    let said = texts.iter().find(under_a_line);
+    let parts = said.map(|text| text.split(" · ").count());
+    assert_eq!(parts, Some(3), "the line, its side and when: {texts:?}");
 }
 
 #[test]

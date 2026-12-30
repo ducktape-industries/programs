@@ -105,9 +105,9 @@ fn a_page_nobody_draws_asks_its_node_nothing_and_is_read_anew_as_it_is_drawn() {
     assert_eq!(hidden, before);
     cx.simulate_drawn(true);
     cx.run_until_parked();
-    assert!(cx.has_text("Blocks 4,108–4,207"), "{:?}", cx.texts());
+    assert!(cx.has_text("Heights 4,108–4,207"), "{:?}", cx.texts());
     at_block(&mut cx, &heads, 4208);
-    assert!(cx.has_text("Blocks 4,109–4,208"), "{:?}", cx.texts());
+    assert!(cx.has_text("Heights 4,109–4,208"), "{:?}", cx.texts());
 }
 
 #[test]

@@ -90,10 +90,10 @@ to begin newer rules (`RULES_FIRST`). Once the first set has landed the page is 
 
 ## Everything new
 
-"Vote on all" opens a pane that lists all that is new, the core first, each with a tick. It is judged as
+"Ask to update all" opens a pane that lists all that is new, the core first, each with a tick. It is judged as
 the pane opens and again at each tick, since leaving one out can keep another from fitting. What does not
 fit has no tick and says why; what something ticked cannot go without is ticked for good. What goes only once
-others have landed has no tick either, and does not bring them in. "Start the vote" puts what is ticked in one
+others have landed has no tick either, and does not bring them in. "Ask" puts what is ticked in one
 vote, and after it passes programs lands the apps in the order they need.
 What each app needs of the others is named to programs (`Step::after`), and one whose code or whose
 base is not what was judged by then is left out alone, with those that need it (programs' README,
@@ -200,7 +200,7 @@ only beside the codes it was judged beside and for the codes that were offered t
 once any of either changes (`Pack::still_judged`): no vote starts for code that nobody judged.
 
 A check belongs to the pane its press was made in (`Asked::place`). An app's pane shows and starts only what
-was asked for that app, also right after "Vote on all", and the pane for everything new only what was asked
+was asked for that app, also right after "Ask to update all", and the pane for everything new only what was asked
 for all of it (`Software::checked_for`). A vote whose check outlasts the reader's stay on its pane is said by
 the name it was pressed for. Only why an app does not fit stands on its pane whichever press found it
 (`Software::unfit`), since the pane for everything new sends the reader there for it.
@@ -408,12 +408,12 @@ Validators restart into a voted core one at a time (valset `Turns`), the first o
 pane follows that (`core/turning.rs`): who tries it first, who restarts now, who is still to come, and how many
 run it. One vote can be needed on the way:
 
-- *Start a vote to try it again*, after the first went back to the version before. The network goes on as it
+- *Ask to try it again*, after the first went back to the version before. The network goes on as it
   was, and the pane says so first.
-- *Start a vote to let another go first*, while the first is away and seven or more validators can spare a
+- *Ask to let another go first*, while the first is away and seven or more validators can spare a
   second. With fewer the pane says what is left: its owner, by name, starts its computer again, or the
   validators vote it out (four to six).
-- *Start a vote to begin the new rules*, once a quorum of the validators executes a newer version than the network
+- *Ask to begin the new rules*, once a quorum of the validators executes a newer version than the network
   runs and none is on trial (valset `Begin`). It names no block, so a request answered days later still
   begins them. A validator still on an older version stops following the network then, and the pane says so.
 

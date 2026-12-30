@@ -36,12 +36,12 @@ fn nodes(built: &[Platform], from: Option<String>) -> Line {
     Line::of(What::Nodes, say!(new_version_of_core_and), detail)
 }
 
-fn begins(change: &Upgrade) -> Line {
+fn begins(network: &Network, change: &Upgrade) -> Line {
     let title = say!(
         rules_of_version_version_begin,
         version = change.next.version
     );
-    let at = design::grouped(change.next.from);
+    let at = network.clock.at(change.next.from);
     Line::of(What::Other, title, say!(at_block_at_this_cannot, at))
 }
 
@@ -72,7 +72,7 @@ fn line(network: &Network, motion: &Motion) -> Line {
         Motion::Core(core) => nodes(&core.platforms, None),
         Motion::WebUpdate(update) => web_app(&update.archive),
         Motion::Web { archive } => web_app(archive),
-        Motion::Upgrade(change) | Motion::UpgradeVouched(change) => begins(change),
+        Motion::Upgrade(change) | Motion::UpgradeVouched(change) => begins(network, change),
         Motion::Begin(begin) => {
             let title = say!(rules_of_version_version_begin, version = begin.version);
             Line::of(What::Other, title, say!(this_cannot_be_undone))

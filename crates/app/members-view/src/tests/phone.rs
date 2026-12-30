@@ -232,7 +232,7 @@ fn a_phone_row_opens_its_member_and_back_returns() {
         "account 9 · Agent",
         "Recent activity",
         "Post in #general",
-        "block 12 · 0",
+        "Explorer 12 · 0",
         " · 0s",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());

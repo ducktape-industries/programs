@@ -27,7 +27,7 @@ fn a_program_row_opens_its_page() {
     for (capability, allows) in [
         (
             "chain",
-            "reads the chain: blocks, transactions and what the node tells its readers about itself",
+            "reads the network's record: what was sent, by whom and when, and what the node tells its readers about itself",
         ),
         ("op", "sends operations to the chain in your name"),
         ("clipboard", "reads and writes the clipboard"),
@@ -119,7 +119,7 @@ fn a_program_without_a_view_says_it_draws_nothing() {
     );
     assert!(cx.has_text("126 KB"), "the code's size alone: {texts:?}");
     assert!(
-        cx.has_text("validators' vote"),
+        cx.has_text("the network's approval"),
         "identity fills a role: {texts:?}"
     );
     assert!(cx.find("explorer-program-role").is_some());

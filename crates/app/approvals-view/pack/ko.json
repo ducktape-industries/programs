@@ -160,8 +160,8 @@
     "기록"
   ],
   "in_block_height": [
-    "in block {height, number}",
-    "블록 {height, number}"
+    "Explorer {height, number}",
+    "탐색기 {height, number}"
   ],
   "in_full": [
     "In full",
@@ -300,8 +300,8 @@
     "전달"
   ],
   "passed": [
-    "Passed",
-    "통과됨"
+    "Approved",
+    "승인됨"
   ],
   "passed_on": [
     "passed on",
@@ -448,16 +448,16 @@
     "나머지와 다름"
   ],
   "vote_passed": [
-    "the vote passed",
-    "투표 통과"
+    "approved",
+    "승인됨"
   ],
   "vote_passed_and_its_op": [
-    "the vote passed, and its op was refused: {why}",
-    "투표는 통과했지만 작업이 거부됨: {why}"
+    "approved, and the network refused it: {why}",
+    "승인됐지만 네트워크가 거부함: {why}"
   ],
   "vote_passed_and_network_refused": [
-    "The vote passed, and the network refused it: {why}",
-    "투표는 통과했지만 네트워크가 거부했습니다: {why}"
+    "This was approved, and the network refused it: {why}",
+    "승인됐지만 네트워크가 거부했습니다: {why}"
   ],
   "waiting": [
     "Waiting",
@@ -500,7 +500,7 @@
     "취소됨"
   ],
   "your_vote": [
-    "Your vote",
-    "내 투표"
+    "Network change",
+    "네트워크 변경"
   ]
 }

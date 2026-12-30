@@ -32,8 +32,8 @@
     "상위 폴더와 같게"
   ],
   "block": [
-    "Block",
-    "블록"
+    "Number in Explorer",
+    "탐색기 번호"
   ],
   "both_folders_open_now_each": [
     "Both folders open now, each with its own files. Nothing moves between them by itself.",

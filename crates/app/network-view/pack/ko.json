@@ -64,8 +64,8 @@
     "승인을 요청했습니다: {does}"
   ],
   "at_block_at_this_cannot": [
-    "At block {at}. This cannot be undone.",
-    "블록 {at}에서 시작합니다. 되돌릴 수 없습니다."
+    "Around {at}. This cannot be undone.",
+    "{at}쯤 시작합니다. 되돌릴 수 없습니다."
   ],
   "automatic": [
     "Automatic",
@@ -76,8 +76,8 @@
     "앱의 새 코드가 여기서 돌기 전에 검증인의 컴퓨터가 그 코드를 준비합니다. 이 값은 그때 코드 하나가 쓸 수 있는 최대 메모리입니다. 더 필요한 코드는 돌지 못하고, 앱은 그대로 남습니다."
   ],
   "block_time": [
-    "Block time",
-    "블록 시간"
+    "Save interval",
+    "저장 간격"
   ],
   "built_from_repository_at_commit": [
     "Built from {repository} at {commit}",
@@ -92,8 +92,8 @@
     "초대로만"
   ],
   "by_invite_each_new_computer": [
-    "By invite, each new computer needs one from a validator. Open to anyone, any computer joins without asking. A new computer never votes until the validators make it one of them.",
-    "‘초대로만’이면 새 컴퓨터마다 검증인의 초대가 필요합니다. ‘누구에게나 열림’이면 어떤 컴퓨터든 묻지 않고 들어옵니다. 새 컴퓨터는 검증인들이 검증인으로 받아들일 때까지 투표하지 않습니다."
+    "By invite, each new computer needs one from a validator. Open to anyone, any computer joins without asking. A new computer approves nothing until the validators make it one of them.",
+    "‘초대로만’이면 새 컴퓨터마다 검증인의 초대가 필요합니다. ‘누구에게나 열림’이면 어떤 컴퓨터든 묻지 않고 들어옵니다. 새 컴퓨터는 검증인들이 검증인으로 받아들일 때까지 아무것도 승인하지 못합니다."
   ],
   "by_itself_once_programs_and": [
     "By itself once programs and release are updated in Software",
@@ -144,8 +144,8 @@
     "거절함"
   ],
   "each_new_computer_needs_invite": [
-    "Each new computer needs an invite from a validator, because only people here read this network. A new computer never votes until the validators make it one of them.",
-    "여기 있는 사람만 이 네트워크를 읽으므로, 새 컴퓨터마다 검증인의 초대가 필요합니다. 새 컴퓨터는 검증인들이 검증인으로 받아들일 때까지 투표하지 않습니다."
+    "Each new computer needs an invite from a validator, because only people here read this network. A new computer approves nothing until the validators make it one of them.",
+    "여기 있는 사람만 이 네트워크를 읽으므로, 새 컴퓨터마다 검증인의 초대가 필요합니다. 새 컴퓨터는 검증인들이 검증인으로 받아들일 때까지 아무것도 승인하지 못합니다."
   ],
   "egress_asks_for_something_this": [
     "Egress asks for something this page is too old to name, so web access cannot be turned on from here. Update Operations in Software first.",
@@ -188,8 +188,8 @@
     "{at}부터"
   ],
   "fuel_and_memory_bytes_run_block_fuel": [
-    "{fuel} and {memory_bytes} a run, {block_fuel} a block",
-    "실행당 {fuel}, {memory_bytes} · 블록당 {block_fuel}"
+    "{fuel} and {memory_bytes} a run, {block_fuel} a save",
+    "실행당 {fuel}, {memory_bytes} · 저장당 {block_fuel}"
   ],
   "halo_which_keeps_this_choice": [
     "Halo, which keeps this choice, is too old here. Update it in Software.",
@@ -224,8 +224,8 @@
     "이 네트워크가 어떻게 시작했는지 기록됩니다"
   ],
   "in_vote": [
-    "In a vote",
-    "투표 중"
+    "Waiting for approval",
+    "승인을 기다리는 중"
   ],
   "install_updates_from_network_automatically": [
     "Install updates from {network} automatically",
@@ -252,12 +252,12 @@
     "지금 돌리는 것을 그대로 둡니다."
   ],
   "it_passed_on_at_at": [
-    "It passed on {at} at {passed}.",
-    "{at} {passed}에 통과했습니다."
+    "It was approved on {at} at {passed}.",
+    "{at} {passed}에 승인됐습니다."
   ],
   "it_passed_or_it_was": [
-    "It passed, or it was taken back.",
-    "통과했거나 취소됐습니다."
+    "It was approved, or it was taken back.",
+    "승인됐거나 취소됐습니다."
   ],
   "it_stays_as_it_was": [
     "It stays as it was set when this network began. Changing it needs the newer rules that Core in Software begins.",
@@ -268,8 +268,8 @@
     "보통 컴퓨터로 네트워크에 남습니다."
   ],
   "it_then_votes_with_others": [
-    "It then votes with the others.",
-    "이제 다른 검증인과 함께 투표합니다."
+    "It then approves changes with the others.",
+    "이제 다른 검증인과 함께 변경을 승인합니다."
   ],
   "its_one_validator_agrees": [
     "its one validator agrees",
@@ -344,8 +344,8 @@
     "이 네트워크가 받아들이는 최대 수"
   ],
   "most_work_and_memory_one": [
-    "The most work and memory one run of an app may use, and the most work one block may hold. Without limits, one long run can hold everyone up.",
-    "앱이 한 번 실행될 때 쓸 수 있는 최대 연산과 메모리, 그리고 블록 하나에 담을 수 있는 최대 연산입니다. 한도가 없으면 긴 실행 하나가 모두를 멈춰 세울 수 있습니다."
+    "The most work and memory one run of an app may use, and the most work the network takes on for one save. Without limits, one long run can hold everyone up.",
+    "앱이 한 번 실행될 때 쓸 수 있는 최대 연산과 메모리, 그리고 네트워크가 저장 한 번에 담을 수 있는 최대 연산입니다. 한도가 없으면 긴 실행 하나가 모두를 멈춰 세울 수 있습니다."
   ],
   "name_fills_no_role": [
     "{name} fills no role",
@@ -424,8 +424,8 @@
     "새 컴퓨터"
   ],
   "new_time_between_blocks_in": [
-    "New time between blocks, in seconds",
-    "새 블록 간격(초)"
+    "New save interval, in seconds",
+    "새 저장 간격(초)"
   ],
   "new_version_of_core_and": [
     "New version of Core and Halo",
@@ -444,8 +444,8 @@
     "새 버전"
   ],
   "new_versions_of_this_networks": [
-    "New versions of this network’s software and apps come from the networks it follows, and wait for a vote in Software. An automatic one installs new versions of apps that fit by itself.",
-    "이 네트워크의 소프트웨어와 앱의 새 버전은 따라가는 네트워크에서 오며, ‘소프트웨어’에서 투표를 기다립니다. ‘자동’으로 둔 곳은 여기에 맞는 앱의 새 버전을 스스로 설치합니다."
+    "New versions of this network’s software and apps come from the networks it follows, and wait for approval in Software. An automatic one installs new versions of apps that fit by itself.",
+    "이 네트워크의 소프트웨어와 앱의 새 버전은 따라가는 네트워크에서 오며, ‘소프트웨어’에서 승인을 기다립니다. ‘자동’으로 둔 곳은 여기에 맞는 앱의 새 버전을 스스로 설치합니다."
   ],
   "no_longer_linked_so_nothing": [
     "No longer linked, so nothing comes from here",
@@ -460,12 +460,12 @@
     "이유는 적혀 있지 않습니다"
   ],
   "no_vote_is_open": [
-    "No vote is open",
-    "열린 투표가 없습니다"
+    "Nothing is waiting for approval",
+    "승인을 기다리는 요청이 없습니다"
   ],
   "nobody_is_asked_for_this": [
     "Nobody is asked for this one: a validator can agree only from its own computer, once that computer runs the new version. Run this command there.",
-    "이 투표는 아무에게도 묻지 않습니다. 검증인은 자기 컴퓨터에서만, 그 컴퓨터가 새 버전을 돌린 뒤에 동의할 수 있습니다. 그 컴퓨터에서 이 명령을 실행하세요."
+    "이 요청은 아무에게도 묻지 않습니다. 검증인은 자기 컴퓨터에서만, 그 컴퓨터가 새 버전을 돌린 뒤에 동의할 수 있습니다. 그 컴퓨터에서 이 명령을 실행하세요."
   ],
   "nobody_to_ask": [
     "Nobody to ask",
@@ -552,20 +552,20 @@
     "다른 변경 {more}개"
   ],
   "part_of_this_network_that": [
-    "The part of this network that counts its votes is from before this could be changed. Update Operations in Software first.",
-    "이 네트워크에서 투표를 세는 부분이 이것을 바꿀 수 있기 전의 것입니다. 먼저 ‘소프트웨어’에서 ‘운영’을 업데이트하세요."
+    "The part of this network that counts approvals is from before this could be changed. Update Operations in Software first.",
+    "이 네트워크에서 승인을 세는 부분이 이것을 바꿀 수 있기 전의 것입니다. 먼저 ‘소프트웨어’에서 ‘운영’을 업데이트하세요."
   ],
   "passed": [
-    "Passed",
-    "통과"
+    "Approved",
+    "승인됨"
   ],
   "passed_in_part": [
-    "Passed in part",
-    "일부만 통과"
+    "Approved in part",
+    "일부만 승인됨"
   ],
   "passed_waiting": [
-    "Passed, waiting",
-    "통과, 기다리는 중"
+    "Approved, waiting",
+    "승인됨, 기다리는 중"
   ],
   "people_with_account_here_and": [
     "People with an account here and this network’s computers read what is here. New people and new computers come in by invite only.",
@@ -632,36 +632,36 @@
     "계정이 있는 사람은 이 네트워크의 컴퓨터에 직접 물어 비공개 방이나 개인 페이지를 읽을 수 있습니다. 봉인한 것만 보이지 않습니다."
   ],
   "start_vote": [
-    "Start the vote",
-    "투표 시작"
+    "Ask",
+    "요청하기"
   ],
   "start_vote_for_no_limits": [
-    "Start a vote for no limits",
-    "한도를 없애는 투표 시작"
+    "Ask for no limits",
+    "한도 없애기 요청"
   ],
   "start_vote_to_join_by": [
-    "Start a vote to join by invite only",
-    "초대로만 들어오게 하는 투표 시작"
+    "Ask to join by invite only",
+    "초대로만 들어오게 요청"
   ],
   "start_vote_to_let_anyone": [
-    "Start a vote to let anyone join",
-    "누구나 들어오게 하는 투표 시작"
+    "Ask to let anyone join",
+    "누구나 들어오게 요청"
   ],
   "start_vote_to_let_anyone_read": [
-    "Start a vote to let anyone read",
-    "누구나 읽게 하는 투표 시작"
+    "Ask to let anyone read",
+    "누구나 읽게 요청"
   ],
   "start_vote_to_let_only": [
-    "Start a vote to let only people here read",
-    "여기 있는 사람만 읽게 하는 투표 시작"
+    "Ask to let only people here read",
+    "여기 있는 사람만 읽게 요청"
   ],
   "start_vote_to_turn_it": [
-    "Start a vote to turn it off",
-    "끄는 투표 시작"
+    "Ask to turn it off",
+    "끄기 요청"
   ],
   "start_vote_to_turn_it_on": [
-    "Start a vote to turn it on",
-    "켜는 투표 시작"
+    "Ask to turn it on",
+    "켜기 요청"
   ],
   "started_by": [
     "Started by",
@@ -672,8 +672,8 @@
     "여기 있는 사람에게는 여전히 열려 있습니다"
   ],
   "take_back_my_vote": [
-    "Take back my vote",
-    "내 표 취소"
+    "Take back my approval",
+    "내 승인 취소"
   ],
   "they_go_through_every_computer": [
     "They go through every computer that runs egress with the web permission, and not for its owner alone, other people’s among them.",
@@ -700,20 +700,20 @@
     "이 네트워크는 아직 다른 네트워크의 업데이트를 받을 수 없습니다."
   ],
   "this_network_names_no_server": [
-    "A link is looked up at a server that introduces devices to each other, and this network names none. A vote in Invites names one.",
-    "링크는 기기들을 서로 소개하는 서버에서 찾습니다. 이 네트워크에는 정해진 서버가 없습니다. 초대 화면에서 투표로 정합니다."
+    "A link is looked up at a server that introduces devices to each other, and this network names none. Ask for one in Invites.",
+    "링크는 기기들을 서로 소개하는 서버에서 찾습니다. 이 네트워크에는 정해진 서버가 없습니다. 초대 화면에서 요청하세요."
   ],
   "this_page_cannot_say_what": [
     "This page cannot say what it is.",
     "이 화면은 이것이 무엇인지 말할 수 없습니다."
   ],
   "this_page_is_from_before": [
-    "This page is from before this vote, so it cannot say what it does. Update Operations in Software before you approve it.",
-    "이 화면은 이 투표보다 먼저 나온 것이라 투표가 무엇을 하는지 말할 수 없습니다. 찬성하기 전에 ‘소프트웨어’에서 ‘운영’을 업데이트하세요."
+    "This page is from before this request, so it cannot say what it does. Update Operations in Software before you approve it.",
+    "이 화면은 이 요청보다 먼저 나온 것이라 무엇을 하는 요청인지 말할 수 없습니다. 승인하기 전에 ‘소프트웨어’에서 ‘운영’을 업데이트하세요."
   ],
   "this_vote_is_over": [
-    "This vote is over",
-    "이 투표는 끝났습니다"
+    "This request is over",
+    "이 요청은 끝났습니다"
   ],
   "title_with_more": [
     "{title}, with {more}",
@@ -724,8 +724,8 @@
     "다시 시도"
   ],
   "turning_automatic_on_starts_vote": [
-    "Turning Automatic on starts a vote, since what comes is then installed with nobody here looking.",
-    "‘자동’을 켜려면 투표를 시작합니다. 켜면 여기 있는 사람이 보지 않아도 오는 것이 설치되기 때문입니다."
+    "Turning Automatic on has to be approved, since what comes is then installed with nobody here looking.",
+    "‘자동’을 켜려면 승인을 받아야 합니다. 켜면 여기 있는 사람이 보지 않아도 오는 것이 설치되기 때문입니다."
   ],
   "under_way": [
     "Under way",
@@ -764,20 +764,20 @@
     "네트워크의 새 규칙이 시작되면 검증인에게 묻습니다."
   ],
   "version_version_starts_from_block": [
-    "Version {version} starts from block {requested, number}. {import}",
-    "버전 {version, particle, 이/가} 블록 {requested, number}부터 시작합니다. {import}"
+    "Version {version} starts from height {requested, number}. {import}",
+    "버전 {version, particle, 이/가} 높이 {requested, number}부터 시작합니다. {import}"
   ],
   "vote": [
-    "Vote",
-    "투표"
+    "Request",
+    "요청"
   ],
   "vote_for_exactly_this_is": [
-    "A vote for exactly this is open already.",
-    "이미 똑같은 투표가 열려 있습니다."
+    "Exactly this is waiting for approval already.",
+    "똑같은 요청이 이미 승인을 기다리고 있습니다."
   ],
   "vote_this_page_cannot_read": [
-    "A vote this page cannot read",
-    "이 화면이 읽을 수 없는 투표"
+    "A request this page cannot read",
+    "이 화면이 읽을 수 없는 요청"
   ],
   "web_access": [
     "Web access",
@@ -804,12 +804,12 @@
     "바뀌는 것"
   ],
   "what_it_is": [
-    "The votes that are open on this network, what each would change and who agreed, and the settings that have one value for the whole of it.",
-    "진행 중인 투표에서 어떤 변경을 제안했고 누가 찬성했는지 확인합니다. 네트워크 전체에 공통으로 적용되는 설정도 볼 수 있습니다."
+    "What is waiting for approval on this network, what each request would change and who approved it, and the settings that have one value for the whole of it.",
+    "승인을 기다리는 요청이 무엇을 바꾸고 누가 승인했는지 확인합니다. 네트워크 전체에 공통으로 적용되는 설정도 볼 수 있습니다."
   ],
   "what_it_was_for": [
     "What it was for",
-    "무엇을 위한 투표였는지"
+    "무엇을 위한 요청이었는지"
   ],
   "what_others_can_learn": [
     "What others can learn",
@@ -820,8 +820,8 @@
     "이것이 닿지 않는 곳"
   ],
   "what_this_network_runs_and": [
-    "What this network runs, and how it is set, changes by a vote of its validators. Anyone here can start one: for new versions in Software, for the rest in Network settings.",
-    "이 네트워크가 무엇을 돌리고 어떻게 설정하는지는 검증인의 투표로 바뀝니다. 여기 있는 누구나 투표를 시작할 수 있습니다. 새 버전은 ‘소프트웨어’에서, 나머지는 ‘네트워크 설정’에서 시작합니다."
+    "What this network runs, and how it is set, changes once its validators approve it. Anyone here can ask: for new versions in Software, for the rest in Network settings.",
+    "이 네트워크가 무엇을 돌리고 어떻게 설정하는지는 검증인이 승인해야 바뀝니다. 요청은 여기 있는 누구나 할 수 있습니다. 새 버전은 ‘소프트웨어’에서, 나머지는 ‘네트워크 설정’에서 요청합니다."
   ],
   "what_was_left_out": [
     "What was left out",
@@ -876,12 +876,12 @@
     "{whole}.{decimals}초"
   ],
   "work_in_one_block": [
-    "Work in one block",
-    "블록 하나의 연산"
+    "Work for one save",
+    "저장 한 번의 연산"
   ],
   "work_in_one_block_in": [
-    "Work in one block, in millions of steps",
-    "블록 하나의 연산(백만 단계)"
+    "Work for one save, in millions of steps",
+    "저장 한 번의 연산(백만 단계)"
   ],
   "work_in_one_run": [
     "Work in one run",
@@ -900,15 +900,15 @@
     "{work, number}백만 단계"
   ],
   "you_hold_its_vote": [
-    "you hold its vote",
-    "표를 내가 가지고 있음"
+    "you approve its changes",
+    "변경은 내가 승인함"
   ],
   "you_hold_validator_vote": [
-    "you hold a validator vote",
-    "검증인 표를 가지고 있음"
+    "you are one of those who approve changes",
+    "나도 변경을 승인함"
   ],
   "your_vote_is_taken_back": [
-    "Your vote is taken back: {about}",
-    "내 표를 취소했습니다: {about}"
+    "Your approval is taken back: {about}",
+    "내 승인을 취소했습니다: {about}"
   ]
 }

@@ -82,7 +82,7 @@ fn a_vote_another_started_for_the_same_web_app_is_shown_in_place_of_a_second() {
         ..offered_beside(Serves::NoneVoted)
     });
     press(&mut cx, "app-web");
-    reads(&cx, &["In a vote", "1 of 3 agreed"]);
+    reads(&cx, &["Waiting for approval", "1 of 3 approved"]);
     has_none(&cx, &["apps-update"]);
 }
 

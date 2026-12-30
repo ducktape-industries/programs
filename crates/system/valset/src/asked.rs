@@ -14,7 +14,7 @@ use valset_contract::request_key;
 
 use crate::askers::{self, Came};
 use crate::entrusted;
-use crate::notices::{carried_out, proposed, sent_out, stops, tell_apart, voters_of};
+use crate::notices::{begins, carried_out, proposed, sent_out, stops, tell_apart, voters_of};
 use crate::protocol::START;
 use crate::rules::{self, MOVED, VOTES, named, quorum, validators};
 use crate::schedule;
@@ -30,7 +30,7 @@ pub(crate) const UNDER: Set<Place> = Set::new("asked-under/");
 type Place = (String, Vec<u8>);
 
 const PAGE: u64 = 20;
-const RESTARTS: &str = "Each computer then restarts into the new version by itself, and the network may pause for a moment. Its rules stay the same, so another vote can take it back to the version before.";
+const RESTARTS: &str = "Each computer then restarts into the new version by itself, and the network may pause for a moment. Its rules stay the same, so it can be taken back to the version before the same way.";
 const TAKES_ITS_SEAT: &str = "The computer then becomes a validator once it is on and has caught up. Until it is, the network runs as it does now.";
 
 fn seat(ctx: &QueryCtx) -> Option<ProgramId> {
@@ -68,14 +68,14 @@ pub(crate) fn ask(
     if let Some(waits_for) = seating::waits_for(ctx, &motion)? {
         let then = match waits_for {
             WaitsFor::ItsComputer => {
-                "the computer becomes a validator once it is on and has caught up".to_owned()
+                "the computer becomes a validator once it is on and has caught up"
             }
-            WaitsFor::Epoch(block) => format!(
-                "it is done by itself from block {block} on, once an earlier change of validators has taken effect"
-            ),
+            WaitsFor::Epoch => {
+                "it is done by itself once an earlier change of validators has taken effect"
+            }
         };
         return Err(wrong_state(format!(
-            "nobody is left to ask: the votes are in, and {then}"
+            "nobody is left to ask: enough have approved, and {then}"
         )));
     }
     match stands {
@@ -102,7 +102,7 @@ pub(crate) fn ask(
     let nobody_is_left = matches!(stands, Stands::Now) && left.is_empty();
     if nobody_is_left {
         return Err(wrong_state(
-            "nobody is left to ask: each validator an account votes for has voted, and any other votes with its node's own key (ducktape vote)",
+            "nobody is left to ask: everybody whose account answers for a validator has approved, and any other validator approves with its node's own key (ducktape vote)",
         ));
     }
     if let Some(key) = seating::seats(&motion) {
@@ -541,7 +541,7 @@ fn needs(declined: &[AccountNumber]) -> String {
     let who: Vec<String> = declined.iter().map(ToString::to_string).collect();
     let who = who.join(", ");
     format!(
-        "account {who} declined, and the motion passes only with their vote: it stays open, should they vote after all"
+        "account {who} declined, and it goes through only with their approval: it stays open, should they approve after all"
     )
 }
 
@@ -699,7 +699,7 @@ pub(crate) fn decline(ctx: &ExecCtx, motion: &Motion) -> Result<(), Error> {
         asked.is_some_and(|asked| [asked.waits_on, asked.declined].concat().contains(&who));
     if !was_asked {
         return Err(wrong_state(
-            "no request to vote for this motion waits on you: it passed, it can pass no more, or you voted for it (Unvote takes a vote back)",
+            "no request for this waits on you: it was approved, it can be approved no more, or you approved it yourself (Unvote takes that back)",
         ));
     }
     entrusted::declines(ctx, motion, who)?;
@@ -741,17 +741,17 @@ fn words(ctx: &QueryCtx, motion: &Motion, asked: &Asked) -> Result<String, Error
     let by = name.rsplit('/').next().unwrap_or(&name);
     let seated = validators(ctx)?.len();
     let once = match quorum(seated) {
-        1 => "Approving casts your vote, and yours is enough.".to_owned(),
-        needed => format!("Approving casts your vote. It passes once {needed} of {seated} are in."),
+        1 => "Your approval is enough.".to_owned(),
+        needed => format!("It happens once {needed} of {seated} have approved."),
     };
     let (asks, then, otherwise) = match motion {
         Motion::CoreUpdate(_) => (
-            "to update the software this network runs".to_owned(),
+            "for your approval to update the software this network runs".to_owned(),
             RESTARTS.to_owned(),
             "If you decline, nothing changes.",
         ),
         Motion::Together(parts) => (
-            format!("to {}", carried_out(parts)),
+            format!("for your approval to {}", carried_out(parts)),
             match parts.iter().any(|part| matches!(part, Part::Core(_))) {
                 true => RESTARTS.to_owned(),
                 false => "Each then changes over by itself.".to_owned(),
@@ -759,19 +759,24 @@ fn words(ctx: &QueryCtx, motion: &Motion, asked: &Asked) -> Result<String, Error
             "If you decline, nothing changes.",
         ),
         Motion::Role { role, op } if taken_out(role, op).is_none() => (
-            format!("to {}", sent_out(role, op)),
+            format!("for your approval to {}", sent_out(role, op)),
             String::new(),
             "If you decline, nothing changes.",
         ),
         Motion::Begin(_) => (
-            "to begin the new rules of this network's software".to_owned(),
+            "for your approval to begin the new rules of this network's software".to_owned(),
             "The new rules then begin for every computer a little later. This cannot be undone, and a computer still on an older version stops following the network until it is updated.".to_owned(),
             "If you decline, the network keeps the rules it has.",
+        ),
+        Motion::Upgrade(change) | Motion::UpgradeVouched(change) => (
+            "you to approve new rules".to_owned(),
+            begins(ctx, change, "after this was asked")?,
+            "If you decline, nothing changes.",
         ),
         other => {
             let proposed = proposed(ctx, other)?;
             let instead = proposed.instead.unwrap_or_default();
-            let asks = format!("for {}. {instead}", proposed.called);
+            let asks = format!("you to approve {}. {instead}", proposed.called);
             let asks = asks.trim_end_matches(['.', ' ']).to_owned();
             let takes_its_seat = seating::seats(other).map(|_| TAKES_ITS_SEAT.to_owned());
             (
@@ -781,7 +786,7 @@ fn words(ctx: &QueryCtx, motion: &Motion, asked: &Asked) -> Result<String, Error
             )
         }
     };
-    let headline = format!("{by} asks for your vote {asks}");
+    let headline = format!("{by} asks {asks}");
     let stops = stops(ctx, motion)?.unwrap_or_default();
     let note = asked.note.trim();
     let lines = [&headline, note, &once, &then, &stops, otherwise];

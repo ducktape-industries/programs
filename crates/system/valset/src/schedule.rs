@@ -214,7 +214,7 @@ impl Schedule {
             matches!(self, Self::Recorded { decisions, .. } if *decisions == previous);
         if !follows_the_latest {
             return Err(wrong_state(
-                "the network decided what its nodes run since this vote opened: read Decisions and vote anew",
+                "the network decided what its nodes run since this was asked: read Decisions and ask anew",
             ));
         }
         Ok(())

@@ -40,8 +40,8 @@ pub(crate) fn begun(ctx: &ExecCtx) -> Result<(), Error> {
 
 pub(crate) fn announce(ctx: &ExecCtx, adopted: &Adopted) {
     let (below, text) = match adopted {
-        Adopted::Web(_) => (WEB, "the validators' vote put up a web app"),
-        Adopted::Core(_) => (CORE, "the validators' vote chose what the nodes run"),
+        Adopted::Web(_) => (WEB, "the network put up a web app"),
+        Adopted::Core(_) => (CORE, "the network chose what its computers run"),
         Adopted::Rules(_) => (RULES, "newer rules began"),
     };
     let event = abi::encode(adopted);
@@ -53,8 +53,8 @@ pub(crate) fn vote_end(ctx: &ExecCtx, motion: &Motion, came: VoteCame) {
         return;
     };
     let text = match &came {
-        VoteCame::Applied | VoteCame::GoesOn(_) => "the vote passed and its op applied".to_owned(),
-        VoteCame::Refused { why } => format!("the vote passed and its op was refused: {why}"),
+        VoteCame::Applied | VoteCame::GoesOn(_) => "it was approved, and its op applied".to_owned(),
+        VoteCame::Refused { why } => format!("it was approved, and its op was refused: {why}"),
         VoteCame::Dropped { why } => why.clone(),
     };
     let id = abi::hex(&named(ctx, motion));

@@ -4,6 +4,7 @@
 use halo_contract::{Capability, Share};
 use node_wire::traffic::{Peer, PeerPath};
 use valset_contract::{Candidates, GOES_ON_WITH_ONE_AWAY, Seating};
+use view::block_clock::BlockClock;
 use view::prelude::*;
 
 use crate::Unheard;
@@ -251,6 +252,7 @@ pub(crate) struct EpochPlace {
     pub(crate) epoch: u64,
     pub(crate) into: u64,
     pub(crate) length: u64,
+    pub(crate) block_ms: u64,
 }
 
 impl EpochPlace {
@@ -260,11 +262,16 @@ impl EpochPlace {
             epoch: status.epoch,
             into: (status.height + 1) % length,
             length,
+            block_ms: status.block_time_ms,
         })
     }
 
     pub(crate) fn next(&self) -> String {
-        say!(next_in_blocks, length = self.length - self.into)
+        let pace = BlockClock {
+            block_ms: self.block_ms,
+            ..BlockClock::default()
+        };
+        say!(next_in, length = pace.takes(self.length - self.into))
     }
 }
 

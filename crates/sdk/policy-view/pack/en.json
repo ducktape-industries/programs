@@ -1,6 +1,6 @@
 {
   "a_network_may_word": {
-    "access_roles_lists_name_no": "the access role's lists name no group and no vote, so these writers can't be set there too",
+    "access_roles_lists_name_no": "the access role's lists name no group and no network approval, so these writers can't be set there too",
     "ada_or_12": "Ada or #12",
     "agents_conversations": "Agents' conversations",
     "and": "and",
@@ -71,7 +71,7 @@
     "transfer_label": "Transfer {label}",
     "transfer_to_name": "Transfer to {name}",
     "under_this_policy": "Under this policy",
-    "validators_vote": "the validators' vote",
+    "validators_vote": "the network's approval",
     "who_can_edit": "Who can edit",
     "who_can_edit_label": "Who can edit {label}",
     "who_should_own_it_their": "Who should own it: their name or account number.",

@@ -3,7 +3,9 @@
 //! types them inline in `app/(tabs)/members/index.tsx` and `[number].tsx`;
 //! each cites its line. Where the two trees say a thing differently, each
 //! word is named for where it shows.
-use view::design;
+use view::{design, explorer};
+
+use crate::activity::Signed;
 
 pub(crate) fn managed_where(harnessed: bool) -> &'static str {
     match harnessed {
@@ -50,11 +52,16 @@ pub(crate) fn no_account(number: u64) -> String {
     say!(no_account_number, number)
 }
 
-pub(crate) fn block(place: &str) -> String {
-    say!(block_place, place)
+/// Where the Explorer has what an account sent.
+pub(crate) fn place(signed: &Signed) -> String {
+    let number = say!(block_place, place = design::grouped(signed.height));
+    format!("{number} · {}", signed.position)
 }
 
-pub(crate) fn open_in_explorer(frame: &str) -> String {
+/// The name its link is read by: what was sent, whether it applied, and where the Explorer has it.
+pub(crate) fn opens(signed: &Signed) -> String {
+    let (sent, applied) = (&signed.title, explorer::verdict(signed.applied));
+    let frame = format!("{sent}, {applied}, {}", place(signed));
     say!(open_frame_in_explorer, frame)
 }
 

@@ -40,16 +40,16 @@ fn a_vote_that_passes_closes_its_request_for_who_has_not_answered_and_tells_its_
     answer(&chain, ORTHORY, Op::Ran { n }).unwrap();
     passed(&chain, 7, None);
     assert_eq!(approval(&chain, n).state, State::Decided { refused: None });
-    assert_eq!(status(&chain, n), Some(("Passed".into(), Tone::Good)));
+    assert_eq!(status(&chain, n), Some(("Approved".into(), Tone::Good)));
     assert!(actions(&chain, n, STRANGER).is_empty());
     assert_eq!(listed(&chain, waiting(EDDY)), [other]);
-    let outcome = b"the vote passed and its op applied".to_vec();
+    let outcome = b"it was approved, and its op applied".to_vec();
     assert_eq!(
         told(&chain, ASKER),
         [(Reason::Result, outcome, Actor::Account(VALSET))]
     );
     let words = worded(&chain, ASKER);
-    assert_eq!(words.title, "The vote you asked for passed");
+    assert_eq!(words.title, "What you asked for was approved");
     assert_eq!(words.body, "let tech write a file");
     answer(&chain, EDDY, Op::Ran { n }).unwrap();
     let ran = [(ORTHORY, Answered::Ran), (EDDY, Answered::Ran)];
@@ -129,7 +129,7 @@ fn a_vote_whose_op_was_refused_says_why_even_after_every_signer_answered() {
     assert_eq!(status(&chain, n), Some(("Answered".into(), Tone::Quiet)));
     passed(&chain, 7, Some("no such change"));
     assert_eq!(status(&chain, n), Some(("Refused".into(), Tone::Danger)));
-    let outcome = b"the vote passed and its op was refused: no such change".to_vec();
+    let outcome = b"it was approved, and its op was refused: no such change".to_vec();
     let last = told(&chain, ASKER).pop();
     assert_eq!(
         last,
@@ -138,7 +138,7 @@ fn a_vote_whose_op_was_refused_says_why_even_after_every_signer_answered() {
     let words = worded(&chain, ASKER);
     assert_eq!(
         words.title,
-        "The vote you asked for passed, and its op was refused"
+        "What you asked for was approved, and then refused"
     );
     assert_eq!(words.body, "no such change");
 }

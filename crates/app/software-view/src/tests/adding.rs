@@ -1042,7 +1042,7 @@ fn an_app_that_runs_is_allowed_by_one_vote_what_its_code_states_and_the_network_
             ..Update::default()
         };
         assert_eq!(started(&cx), [(update.motion().unwrap(), update.note(why))]);
-        reads(&cx, &["In a vote"]);
+        reads(&cx, &["Waiting for approval"]);
         has_none(&cx, &[start]);
     }
 }
@@ -1159,8 +1159,8 @@ fn an_app_is_added_with_what_it_needs_by_one_vote_anyone_with_an_account_starts(
                 "To add",
                 "Views",
                 "2 apps",
-                "The validators",
-                "Start a vote to add sessions and town",
+                "Whoever approves changes here",
+                "Ask to add sessions and town",
                 &code,
             ],
         );
@@ -1177,7 +1177,7 @@ fn an_app_is_added_with_what_it_needs_by_one_vote_anyone_with_an_account_starts(
         assert!(cx.host().requests::<Submit<Programs>>().is_empty());
         for app in ["app-ducktape-industries/town", "app-sessions"] {
             press(&mut cx, app);
-            reads(&cx, &["In a vote to add it", "0 of 1 agreed"]);
+            reads(&cx, &["Waiting for approval to add it", "0 of 1 approved"]);
             has_none(&cx, &["apps-add"]);
         }
 
@@ -1236,7 +1236,7 @@ fn a_name_another_holds_is_added_by_a_vote_and_a_new_bare_one_only_at_founding()
             ..Network::default()
         });
         press(&mut cx, "app-ducktape-industries/rank");
-        reads(&cx, &["The validators"]);
+        reads(&cx, &["Whoever approves changes here"]);
         press(&mut cx, "apps-add");
         assert!(cx.host().requests::<Submit<Programs>>().is_empty());
         assert_eq!(asked(&cx), [rank_with(&[]).motion().unwrap()]);

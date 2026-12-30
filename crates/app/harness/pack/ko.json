@@ -56,8 +56,8 @@
     "답에서 네트워크가 쓴 시간"
   ],
   "own_time_means": [
-    "What an answer took beyond the model: waiting for an account, reaching the computer that asks, and coming back into a block.",
-    "답 하나에서 모델이 쓴 시간을 뺀 나머지입니다. 계정을 기다리고, 물어볼 컴퓨터에 닿고, 답이 블록에 담겨 돌아오는 시간입니다."
+    "What an answer took beyond the model: waiting for an account, reaching the computer that asks, and coming back to the network.",
+    "답 하나에서 모델이 쓴 시간을 뺀 나머지입니다. 계정을 기다리고, 물어볼 컴퓨터에 닿고, 답이 네트워크로 돌아오는 시간입니다."
   ],
   "token_time": [
     "Time to write one token",

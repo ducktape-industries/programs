@@ -281,9 +281,9 @@ fn each_person_gets_one_request_and_their_approval_is_their_own_vote() {
     assert_eq!(asked(&chain)[0].waits_on, [ADA, BOB]);
     assert_eq!(
         bobs.why,
-        "account 10 asks for your vote for letting any computer join\n\
+        "account 10 asks you to approve letting any computer join\n\
          Pictures open at once.\n\
-         Approving casts your vote. It passes once 3 of 4 are in.\n\
+         It happens once 3 of 4 have approved.\n\
          If you decline, nothing changes."
     );
     approves(&chain, BOBS, &bobs);
@@ -351,7 +351,7 @@ fn a_request_names_what_the_vote_is_for_in_one_sentence() {
     ] {
         asks(&chain, &motion);
         let why = request(&chain, ADA).why;
-        let headline = format!("account 10 asks for your vote for {called}");
+        let headline = format!("account 10 asks you to approve {called}");
         assert!(why.starts_with(&headline), "{why}");
         both_approve(&chain);
     }
@@ -448,7 +448,7 @@ fn an_ask_sent_again_takes_the_place_of_the_one_before_it() {
     sends(&chain, BOBS, &again).unwrap();
     assert_eq!(became(&chain, &before), (State::Withdrawn, vec![]));
     let now = request(&chain, ADA).why;
-    assert!(now.starts_with("account 14 asks for your vote"), "{now}");
+    assert!(now.starts_with("account 14 asks you to approve"), "{now}");
     assert!(now.contains("Anyone can then add a computer."), "{now}");
 }
 
@@ -465,7 +465,7 @@ fn a_newer_core_is_asked_for_in_place_of_the_one_before_it() {
     passes(&chain, SETTLED);
     assert_eq!(became(&chain, &replaced), (State::Withdrawn, vec![]));
     let why = request(&chain, ADA).why;
-    let headline = "release asks for your vote to update the software this network runs\n";
+    let headline = "release asks for your approval to update the software this network runs\n";
     assert!(why.starts_with(headline), "{why}");
     both_approve(&chain);
     assert_eq!(outcome(&chain, &first), None);
@@ -701,7 +701,7 @@ fn nobody_is_asked_for_a_seat_that_waits_for_the_computers_word_alone() {
     assert!(asked(&chain)[0].waits_on.is_empty());
     assert!(requests(&chain, ADA).is_empty());
     let again = sends(&chain, ADAS, &asks_for(&seats)).unwrap_err();
-    assert!(again.message.contains("the votes are in"), "{again:?}");
+    assert!(again.message.contains("enough have approved"), "{again:?}");
     follows(&chain, 5);
     assert_eq!(outcome(&chain, &seats), Some(Outcome::Applied));
     assert!(asked(&chain).is_empty());

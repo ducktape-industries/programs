@@ -166,7 +166,7 @@ fn an_accounts_upgrade_goes_to_the_programs_as_it_was_typed() {
         "Code id",
         "At block",
         &format!("Block {earliest} or later."),
-        "The validators get 60 blocks to look, and can cancel it by vote until it lands.",
+        "The validators get 60 blocks to look, and can cancel it until it lands.",
     ] {
         assert!(cx.has_text(said), "{said}: {:?}", cx.texts());
     }
@@ -286,7 +286,7 @@ fn a_reader_with_voices_and_no_account_proposes_the_same_change_to_the_vote() {
         })]
     );
     assert!(cx.host().requests::<Submit<Programs>>().is_empty());
-    assert!(cx.has_text("Vote counted, 1 of 2: Schedule · chat."));
+    assert!(cx.has_text("Approved, 1 of 2 so far: Schedule · chat."));
 }
 
 #[test]
@@ -303,9 +303,12 @@ fn a_reader_with_neither_an_account_nor_voices_sees_who_and_presses_nothing() {
     ] {
         assert!(cx.find(press).is_none(), "{press}");
     }
-    assert!(cx.has_text("validators' vote"), "identity is a role's");
+    assert!(
+        cx.has_text("the network's approval"),
+        "identity is a role's"
+    );
     assert!(cx.has_text("Builders"), "the explorer is a team's");
-    assert!(cx.has_text("by vote") && cx.has_text("by Ada"));
+    assert!(cx.has_text("by the network") && cx.has_text("by Ada"));
 }
 
 #[test]
@@ -314,7 +317,7 @@ fn access_says_who_changes_a_program() {
     assert!(cx.has_text("Access"));
     assert!(cx.has_text("changes by an account wait 60 blocks (about 1 min)"));
     assert!(cx.has_text(
-        "Whoever a program's row names changes its code. Only the validators' vote takes out a program that fills a role."
+        "Whoever a program's row names changes its code. A program that fills a role is taken out only once whoever approves changes here agrees."
     ));
 }
 
@@ -422,7 +425,7 @@ fn a_scheduled_change_says_who_made_it_and_the_names_holder_cancels_it() {
         by: None,
     });
     let mut cx = reader(Some(3), ADA, false, scheduled);
-    assert!(cx.has_text("by Ada") && cx.has_text("by vote"));
+    assert!(cx.has_text("by Ada") && cx.has_text("by the network"));
     assert!(cx.has_text("validators can cancel for 12 min"));
     assert!(
         cx.find("explorer-cancel-2").is_none(),

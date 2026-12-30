@@ -35,6 +35,7 @@ use link::Link;
 use network::Network;
 use setting::Setting;
 use values::{Entries, Wrong};
+use votes::Vote;
 use web::Web;
 
 const VOTE_ROUTE: &str = "vote/";
@@ -280,7 +281,9 @@ impl Operations {
             self.network.ask_anew();
             return self.read_again(cx);
         }
-        if network.clock.heard(head.height, head.time, to_come) {
+        let asked_for = network.votes.iter().filter_map(Vote::begins_at);
+        let said_as_a_time: Vec<u64> = to_come.into_iter().chain(asked_for).collect();
+        if network.clock.heard(head.height, head.time, said_as_a_time) {
             cx.notify();
         }
     }

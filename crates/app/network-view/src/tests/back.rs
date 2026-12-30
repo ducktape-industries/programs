@@ -221,5 +221,5 @@ fn a_vote_shown_only_beside_the_list_is_not_what_the_door_opens_on() {
     assert_eq!(steps(&cx).last(), Some(&list));
     held.borrow_mut().waiting.clear();
     is_redeployed(&mut cx);
-    reads(&cx, &["No vote is open"]);
+    reads(&cx, &["Nothing is waiting for approval"]);
 }

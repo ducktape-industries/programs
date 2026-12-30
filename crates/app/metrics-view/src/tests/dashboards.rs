@@ -64,7 +64,7 @@ fn charts_asked(cx: &TestAppContext) -> Vec<Asks> {
 #[test]
 fn the_first_dashboard_opens_with_a_line_for_each_thing_of_its_charts() {
     let (mut cx, _) = seated(speed());
-    for said in ["Speed", "Blocks a minute", "Time in blocks", "Orders", "9"] {
+    for said in ["Speed", "Saves a minute", "Time by program", "Orders", "9"] {
         says(&cx, said);
     }
     says(&cx, "Orders place_order");
@@ -240,7 +240,7 @@ fn what_somebody_changed_says_who_and_is_put_back_as_it_was() {
         ),
         (
             added,
-            "Put on: Time in blocks",
+            "Put on: Time by program",
             Op::TakeChart {
                 dashboard: 1,
                 number: 2,
@@ -387,7 +387,7 @@ fn whoever_is_not_signed_in_sees_the_charts_and_no_button_that_is_refused() {
         },
     }];
     let (mut cx, _) = seated_as(None, world);
-    says(&cx, "Time in blocks");
+    says(&cx, "Time by program");
     says(&cx, "Taken off: Free disk");
     for button in [
         "metrics-dashboard-new",
@@ -399,7 +399,7 @@ fn whoever_is_not_signed_in_sees_the_charts_and_no_button_that_is_refused() {
     press(&mut cx, "metrics-chart-2-more");
     assert!(cx.find("metrics-menu/takes").is_none());
     press(&mut cx, "metrics-menu/opens");
-    says(&cx, "What Time in blocks means.");
+    says(&cx, "What Time by program means.");
     assert!(cx.find("metrics-puts-on").is_none());
 }
 
@@ -411,11 +411,11 @@ fn a_phone_has_the_dashboards_and_the_list_under_tabs() {
     let (mut cx, _) = seated(world);
     cx.simulate_touch(true);
     cx.run_until_parked();
-    says(&cx, "Time in blocks");
+    says(&cx, "Time by program");
     press(&mut cx, "metrics-front-dashboard-2");
     says(&cx, "Free disk");
     says(&cx, "attic");
-    assert!(!cx.has_text("Time in blocks"));
+    assert!(!cx.has_text("Time by program"));
     press(&mut cx, "metrics-front-figures");
     press(&mut cx, "metrics-program-acme/orders");
     says(&cx, "3.4 ms");

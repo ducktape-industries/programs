@@ -9,7 +9,7 @@ const START: &str = "apps-update-checked";
 pub const BOARD: &str = "ducktape-industries/board";
 const AFTER_VALIDATORS: &str = "It goes once Validators has changed.";
 const AFTER_PROGRAMS: &str = "It goes once Programs has changed.";
-const GOES_AFTER: &str = "Chat goes after Validators: the Validators this network runs now does not know the vote for it yet. Start a vote for Chat once Validators has changed.";
+const GOES_AFTER: &str = "Chat goes after Validators: the Validators this network runs now is too old for this request. Ask for Chat once Validators has changed.";
 
 pub(super) fn ballot(waiting: &valset::Waiting) -> valset::Pending {
     valset::Pending {
@@ -194,7 +194,7 @@ fn an_app_asked_for_by_itself_waits_for_what_can_ask() {
         &cx,
         &[
             "Updates first",
-            "Start a vote for 4 apps",
+            "Ask to update 4 apps",
             GOES_AFTER,
             say!(this_also_casts_your_vote),
         ],
@@ -266,8 +266,8 @@ fn each_validator_joins_by_the_same_press_and_the_last_one_passes_it() {
     reads(
         &cx,
         &[
-            "In a vote",
-            "1 of 2 agreed",
+            "Waiting for approval",
+            "1 of 2 approved",
             "Programs, Accounts, Crosspond and Validators",
         ],
     );

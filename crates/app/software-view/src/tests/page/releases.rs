@@ -532,7 +532,7 @@ fn a_reader_release_does_not_tell_has_nothing_brought() {
     reads(
         &cx,
         &[
-            "Whoever this network tells of its updates has it brought here, or the validators' vote does.",
+            "Whoever this network tells of its updates has it brought here, or whoever approves changes here does.",
         ],
     );
     has_none(&cx, &["apps-fetch", "apps-update"]);
@@ -657,7 +657,7 @@ fn what_a_followed_network_still_sends_is_told_and_why_nobody_could_be_asked() {
         ),
         (
             refused,
-            "The validators could not be asked for what sealpond sent: valset is behind",
+            "Nobody could be asked to approve what sealpond sent: valset is behind",
         ),
     ] {
         let cx = network(on_release(Releases {

@@ -6,9 +6,9 @@ use view::testing::TestAppContext;
 use super::host::*;
 
 const TURN: &str = "network-link-turn";
-const KEPT: &str = "While it is on, relay.example:9100 keeps this network’s name, a fingerprint of its first block, and the public keys of the computers that run it, with each change of them. It keeps none of their addresses.";
+const KEPT: &str = "While it is on, relay.example:9100 keeps this network’s name, a fingerprint of its founding, and the public keys of the computers that run it, with each change of them. It keeps none of their addresses.";
 const LOOKED_UP: &str = "Anyone who has the link can look this up there.";
-const UNTIL: &str = "It is deleted when the validators vote it off, or once none of those computers has been connected there for 90 days.";
+const UNTIL: &str = "It is deleted once turning it off is approved, or once none of those computers has been connected there for 90 days.";
 const ADDRESS: &str = "While it is on, whoever opens a public link to a page or a file here can see the internet address of the computer this network runs on. That includes links made before.";
 
 fn turned(through: Vec<Vec<u8>>) -> Motion {
@@ -39,16 +39,16 @@ fn the_short_link_is_turned_on_and_off_again_by_a_vote_each() {
     let only_here =
         "duck://wasabi-725bcad1 opens this network only on a device that has been here before.";
     let told = [KEPT, LOOKED_UP, UNTIL, ADDRESS];
-    reads(&cx, &[only_here, "Start a vote to turn it on"]);
+    reads(&cx, &[only_here, "Ask to turn it on"]);
     reads(&cx, &told);
     press(&mut cx, TURN);
     let on = turned(vec![server_key(0)]);
     assert_eq!(sent(&cx), [ask(on.clone())]);
-    reads(&cx, &["Short link: On", "0 of 1 agreed"]);
+    reads(&cx, &["Short link: On", "0 of 1 approved"]);
     has_none(&cx, &[TURN]);
     approve(&mut cx, &held, &on, &[0]);
     let anywhere = "duck://wasabi-725bcad1 opens this network from anywhere. Members get in at once, a new phone is added from another device, and newcomers need an invite.";
-    reads(&cx, &[anywhere, "Start a vote to turn it off"]);
+    reads(&cx, &[anywhere, "Ask to turn it off"]);
     reads(&cx, &told);
     press(&mut cx, TURN);
     let off = turned(Vec::new());
@@ -88,7 +88,7 @@ fn a_link_no_server_has_taken_yet_says_what_it_waits_for() {
         "Not working yet",
         waits,
         "Open Software",
-        "Start a vote to turn it off",
+        "Ask to turn it off",
     ];
     reads(&cx, &needs);
 }

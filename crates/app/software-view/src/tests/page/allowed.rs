@@ -254,7 +254,7 @@ fn a_running_app_that_lacks_something_on_a_node_is_allowed_by_a_vote_one_press_s
         let motion = hosting_view::motion(&gains("files"));
         let note = "Files runs already, and needs this to do its work.\nLet files run on nodes and there take connections from other computers.";
         assert_eq!(started(&cx), [(motion, note.to_owned())]);
-        reads(&cx, &["In a vote", "0 of 1 agreed"]);
+        reads(&cx, &["Waiting for approval", "0 of 1 approved"]);
         has_none(&cx, &["apps-allow"]);
 
         agreed(&mut cx, &chain);
@@ -279,7 +279,7 @@ fn the_press_that_starts_a_vote_stays_pressed_until_the_vote_stands_there() {
     valset_answers(&cx, chain);
     cx.host().answer_held::<Asked<Valset>>();
     cx.run_until_parked();
-    reads(&cx, &["In a vote", "0 of 1 agreed"]);
+    reads(&cx, &["Waiting for approval", "0 of 1 approved"]);
     has_none(&cx, &["apps-allow"]);
 }
 

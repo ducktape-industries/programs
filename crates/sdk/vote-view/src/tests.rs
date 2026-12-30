@@ -202,8 +202,8 @@ fn a_computer_is_waited_for_only_by_the_vote_that_seats_it() {
 #[test]
 fn a_vote_that_is_counted_with_enough_votes_has_passed() {
     let counted = |votes| RoleVote::Counted { votes, needed: 2 }.message();
-    assert_eq!(counted(1), "Vote counted, 1 of 2");
-    assert_eq!(counted(2), "Vote passed, the change follows by itself");
+    assert_eq!(counted(1), "Approved, 1 of 2 so far");
+    assert_eq!(counted(2), "Approved, the change follows by itself");
 }
 
 mod asked {

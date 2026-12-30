@@ -9,12 +9,12 @@ fn what_the_validators_agreed_to_is_taken_back_by_a_vote_with_what_cannot_stay_w
     press(&mut cx, "apps-update");
     press(&mut cx, "apps-update-checked");
     agreed(&mut cx, &chain);
-    reads(&cx, &["Start a vote to take it back"]);
+    reads(&cx, &["Ask to take it back"]);
     press(&mut cx, "apps-take-back");
     let says = "This takes back a change to Accounts that is still to come.";
     let asks = (takes_back(&[CROSSPOND, "identity"]), says.to_owned());
     assert_eq!(started(&cx).last(), Some(&asks));
-    reads(&cx, &[say!(in_vote_to_take_it), "0 of 1 agreed"]);
+    reads(&cx, &[say!(in_vote_to_take_it), "0 of 1 approved"]);
     has_none(&cx, &["apps-take-back"]);
 
     agreed(&mut cx, &chain);
@@ -63,8 +63,8 @@ fn a_vote_others_opened_to_take_it_back_shows_how_far_it_is_and_asks_for_no_othe
         &[
             "Updates around 3:41 PM",
             say!(in_vote_to_take_it),
-            "1 of 3 agreed",
-            "It happens by itself once enough votes are in.",
+            "1 of 3 approved",
+            "It happens by itself once enough have approved.",
         ],
     );
     has_none(&cx, &["apps-take-back"]);
@@ -82,7 +82,7 @@ fn a_change_that_brings_no_code_offered_here_says_what_it_does_and_who_made_it()
         cx
     };
     let mut cx = removed(7);
-    reads(&cx, &["Ana", "Start a vote to take it back"]);
+    reads(&cx, &["Ana", "Ask to take it back"]);
     press(&mut cx, "apps-take-back");
     assert_eq!(asked(&cx), [takes_back(&["files"])]);
 

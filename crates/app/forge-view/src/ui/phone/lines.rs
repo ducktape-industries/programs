@@ -740,10 +740,10 @@ fn comment_card(index: usize, comment: &Published, look: &Look) -> Stateful<Div>
         )
         .child(design::beside(parts::caption(
             say!(
-                line_line_side_block_height,
+                line_line_side_at,
                 line,
                 side,
-                height = comment.height
+                at = words::said_at(comment.time)
             ),
             ladder,
             theme,

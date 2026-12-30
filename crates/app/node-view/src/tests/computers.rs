@@ -1376,7 +1376,7 @@ fn work_that_names_no_computer_waits_until_the_network_agrees() {
     }];
     cx.host().stand::<Valset>().moved();
     cx.run_until_parked();
-    let so_far = format!("{COMES_LATER} 1 of 2 agreed");
+    let so_far = format!("{COMES_LATER} 1 of 2 approved");
     assert_eq!(texts_of(&cx, "nodes-work-waits"), [so_far]);
     let mut machines = world.borrow_mut();
     machines.machines[0].slots[0].reserved = false;
@@ -1944,7 +1944,7 @@ fn a_computer_is_removed_whole_after_a_yes() {
 
 #[test]
 fn removing_one_that_keeps_the_network_says_what_goes_and_what_stays() {
-    let ends = "It votes for Workshop, and that ends too: 1 validator is left.";
+    let ends = "It is a validator of Workshop, and that ends too: 1 validator is left.";
     for (node, votes) in [(OTHER, true), (RESIDENT, false)] {
         let keeps = Machine {
             node: Some(node.to_vec()),

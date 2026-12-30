@@ -23,7 +23,7 @@ pub fn describe(op: &Op) -> describe::Description {
     let suggested = |target: &Target, why: &str, signers: &[AccountNumber]| {
         let sends = match target {
             Target::Op { program, .. } => format!("an operation of {program}"),
-            Target::Vote { role, .. } => format!("a vote on the {role} role's program"),
+            Target::Vote { role, .. } => format!("an operation for the {role} role"),
             Target::Choice { program, .. } => format!("a choice of {program}"),
             Target::Ops(ops) => format!("{} operations run as one", ops.len()),
         };
@@ -83,7 +83,7 @@ pub fn describe(op: &Op) -> describe::Description {
         }
         Op::WithdrawChoice { key } => (format!("Withdraw choice {key}"), Vec::new()),
         Op::Decided { role, refused, .. } => (
-            format!("Close the requests for a passed vote on the {role} role's program"),
+            format!("Close the approved requests for the {role} role"),
             refused
                 .iter()
                 .map(|why| field("refused", Value::text(why.clone())))
@@ -91,11 +91,11 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Voted { role, came, .. } => match came {
             VoteCame::GoesOn(call) => (
-                format!("Close the requests for a passed vote on the {role} role's program"),
+                format!("Close the approved requests for the {role} role"),
                 vec![field("goes on in", Value::text(call.program.clone()))],
             ),
             VoteCame::Dropped { why, .. } => (
-                format!("End the requests for a vote on the {role} role's program that is gone"),
+                format!("End the requests for the {role} role that came to nothing"),
                 vec![field("why", Value::text(why.clone()))],
             ),
         },

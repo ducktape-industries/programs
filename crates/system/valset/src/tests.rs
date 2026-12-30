@@ -1287,7 +1287,7 @@ fn a_vote_on_a_roles_op_carries_it_for_the_program_that_runs_it_to_say() {
             role: role.into(),
             op: op.clone(),
         }));
-        assert_eq!(described.title, "Vote");
+        assert_eq!(described.title, "Approve");
         let to = describe::To::Role(role.into());
         assert_eq!(
             described.fields,
@@ -1339,17 +1339,17 @@ fn a_vote_reads_in_the_words_of_the_program_its_role_is_bound_to() {
     };
     let said = halo::describe(&close);
     let read = vote(abi::role::HALO, abi::encode(&close)).unfolded(Some(said.clone()));
-    assert_eq!(read.title, "Vote · Close lane · chat");
+    assert_eq!(read.title, "Approve · Close lane · chat");
     assert_eq!(read.fields, said.fields);
     let read = crate::describe(&Op::Unvote(Motion::Role {
         role: abi::role::HALO.into(),
         op: abi::encode(&close),
     }));
     let read = read.unfolded(Some(said.clone()));
-    assert_eq!(read.title, "Take back the vote · Close lane · chat");
+    assert_eq!(read.title, "Take back the approval · Close lane · chat");
     assert_eq!(read.fields, said.fields);
     let read = vote(abi::role::EGRESS, vec![1]).unfolded(None);
-    assert_eq!(read.title, "Vote · egress");
+    assert_eq!(read.title, "Approve · egress");
     let bytes = describe::Value::bytes(&[1]);
     assert_eq!(read.fields, [describe::field("op", bytes)]);
     let taken_back = crate::describe(&Op::Unvote(Motion::Role {
@@ -1357,7 +1357,7 @@ fn a_vote_reads_in_the_words_of_the_program_its_role_is_bound_to() {
         op: abi::encode(&close),
     }));
     let read = taken_back.unfolded(Some(said.clone()));
-    assert_eq!(read.title, "Take back the vote · Close lane · chat");
+    assert_eq!(read.title, "Take back the approval · Close lane · chat");
     assert_eq!(read.fields, said.fields);
 }
 
@@ -1366,15 +1366,15 @@ fn a_vote_on_who_reads_says_who_may_and_not_how_a_query_is_answered() {
     let said = [
         (
             QueryPolicy::Signed,
-            "Vote · let anyone with a key read this network",
+            "Approve · let anyone with a key read this network",
         ),
         (
             QueryPolicy::Open,
-            "Vote · let anyone read this network, without a key too",
+            "Approve · let anyone read this network, without a key too",
         ),
         (
             QueryPolicy::Closed,
-            "Vote · let only the people here read this network",
+            "Approve · let only the people here read this network",
         ),
     ];
     for (policy, title) in said {

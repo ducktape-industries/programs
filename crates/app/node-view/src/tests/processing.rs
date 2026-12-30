@@ -47,10 +47,10 @@ fn pick_the_newest(cx: &mut TestAppContext) {
 #[test]
 fn slow_block_phases_and_transaction_follow_the_shared_selection_on_phone() {
     let mut cx = measuring();
-    assert!(cx.has_text("Pick a block to see how this node processed it."));
+    assert!(cx.has_text("Pick a column to see how this node processed it."));
     pick_the_newest(&mut cx);
     let detail = texts_of(&cx, "nodes-processing-detail").join(" ");
-    assert!(detail.contains("Block 4,200 · processing 2000 ms"));
+    assert!(detail.contains("Height 4,200 · processing 2000 ms"));
     assert!(detail.contains("Committing: 1000 ms"));
     assert!(detail.contains("harness · position 2 · 600 ms abcdef"));
     assert!(cx.find("history-processing").is_some());
@@ -66,17 +66,17 @@ fn slow_block_phases_and_transaction_follow_the_shared_selection_on_phone() {
     click(&mut cx, "nodes-slowest-transaction");
     assert_eq!(cx.host().requests::<ClipboardWrite>(), ["abcdef"]);
     click(&mut cx, "nodes-point-previous");
-    assert!(cx.has_text("This node remembers no processing of the block picked."));
+    assert!(cx.has_text("This node remembers no processing of the column picked."));
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
     click(&mut cx, "nodes-network");
-    assert!(cx.has_text("Processing · slow blocks only"));
+    assert!(cx.has_text("Processing · slow ones only"));
     click(&mut cx, "nodes-point-next");
     assert!(
         texts_of(&cx, "nodes-health-detail")
             .join(" ")
-            .contains("Block 4,200 at")
+            .contains("Height 4,200 at")
     );
     assert!(
         texts_of(&cx, "nodes-processing-detail")
@@ -94,7 +94,7 @@ fn older_hosts_do_not_turn_unavailable_processing_into_zero() {
     assert!(
         texts_of(&cx, "nodes-health-detail")
             .join(" ")
-            .contains("Block 4,200 at")
+            .contains("Height 4,200 at")
     );
 }
 
@@ -143,7 +143,7 @@ fn delayed_processing_finishes_each_live_read_instead_of_being_cancelled_by_head
         cx.run_until_parked();
         let last = height - 1;
         assert!(cx.has_text(&format!(
-            "Blocks {}–{}",
+            "Heights {}–{}",
             design::grouped(last - 99),
             design::grouped(last)
         )));
@@ -151,12 +151,12 @@ fn delayed_processing_finishes_each_live_read_instead_of_being_cancelled_by_head
         assert!(
             texts_of(&cx, "nodes-health-detail")
                 .join(" ")
-                .contains(&format!("Block {} at", design::grouped(last)))
+                .contains(&format!("Height {} at", design::grouped(last)))
         );
         assert!(
             texts_of(&cx, "nodes-processing-detail")
                 .join(" ")
-                .contains(&format!("Block {} · processing", design::grouped(last)))
+                .contains(&format!("Height {} · processing", design::grouped(last)))
         );
     }
 }
@@ -174,11 +174,11 @@ fn changing_range_discards_the_old_processing_request() {
     assert!(
         texts_of(&cx, "nodes-processing-detail")
             .join(" ")
-            .contains("Block 4,200 · processing")
+            .contains("Height 4,200 · processing")
     );
     assert!(
         texts_of(&cx, "nodes-health-detail")
             .join(" ")
-            .contains("Block 4,200 at")
+            .contains("Height 4,200 at")
     );
 }

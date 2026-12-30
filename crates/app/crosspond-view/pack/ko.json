@@ -68,8 +68,8 @@
     "열린 포트와 {links} 중 각 포트가 받는 연결"
   ],
   "epochs_of_epoch_length_blocks": [
-    "epochs of {epoch_length, number} blocks",
-    "에포크당 블록 {epoch_length, number}개"
+    "each epoch {epoch_length, number} heights long",
+    "에포크 하나에 높이 {epoch_length, number}개"
   ],
   "first_rows_are_shown": [
     "The first {rows} are shown.",
@@ -152,8 +152,8 @@
     "네트워크 ID"
   ],
   "newest_block_whose_header_link": [
-    "the newest block whose header the link holds",
-    "이 연결이 보관한 헤더 중 가장 새로운 블록"
+    "the newest one the link holds",
+    "이 연결이 보관한 것 중 가장 새로운 헤더"
   ],
   "next_in": [
     "Next in",
@@ -364,8 +364,8 @@
     "신뢰하는 에포크"
   ],
   "validators_vote": [
-    "the validators' vote",
-    "검증인 투표"
+    "the network's approval",
+    "네트워크 승인"
   ],
   "via_via": [
     ", via {via}",

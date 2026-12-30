@@ -16,8 +16,8 @@
     "카메라 화면을 보여 줍니다. 그리는 것은 앱이고, 뷰는 보지 못합니다"
   ],
   "allows_chain": [
-    "reads the chain: blocks, transactions and what the node tells its readers about itself",
-    "체인을 읽습니다. 블록과 트랜잭션, 그리고 노드가 자신에 대해 알려 주는 것입니다"
+    "reads the network's record: what was sent, by whom and when, and what the node tells its readers about itself",
+    "네트워크의 기록을 읽습니다. 무엇이 누구에게서 언제 왔는지, 그리고 노드가 자신에 대해 알려 주는 것입니다"
   ],
   "allows_clipboard": [
     "reads and writes the clipboard",

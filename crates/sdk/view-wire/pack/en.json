@@ -10,7 +10,7 @@
     "allows_blob": "reads blobs the node holds",
     "allows_browse": "asks for web links, which this app opens in your browser instead",
     "allows_camera": "shows your camera's picture: the app draws it, the view never sees it",
-    "allows_chain": "reads the chain: blocks, transactions and what the node tells its readers about itself",
+    "allows_chain": "reads the network's record: what was sent, by whom and when, and what the node tells its readers about itself",
     "allows_clipboard": "reads and writes the clipboard",
     "allows_clock": "wakes on a timer",
     "allows_code": "hands the app texts to colour as code, a line at a time",

@@ -404,8 +404,8 @@ fn a_network_with_no_owners_named_says_who_names_them() {
     cx.run_until_parked();
     assert!(cx.find("change").is_none());
     assert!(cx.has_text(
-        "Nobody may change the logo yet: this network has named no owners. Its validators' vote \
-         names them."
+        "Nobody may change the logo yet: this network has named no owners. Whoever approves \
+         changes here can name them."
     ));
 }
 

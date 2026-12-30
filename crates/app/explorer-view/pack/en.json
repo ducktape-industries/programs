@@ -72,7 +72,7 @@
     "hook_caption_words": "hook, {caption_words}",
     "hook_changed_by": "hook, {changed_by}",
     "in_block_height": "In block {height, number}",
-    "it_lands_at_this_block": "It lands at this block once the validators carry the vote.",
+    "it_lands_at_this_block": "It lands at this block once it is approved.",
     "its_code": "Its code",
     "its_code_names_no_commit": "its code names no commit",
     "its_view_asks_nothing_of": "Its view asks nothing of the host.",
@@ -205,7 +205,7 @@
     "validator_place": "validator {place}",
     "validators": "Validators",
     "validators_can_cancel_for_block_time_ms": "validators can cancel for {block_time_ms} min",
-    "validators_vote": "validators' vote",
+    "validators_vote": "the network's approval",
     "view": "View",
     "view_has_none": "A view has none.",
     "view_in_text": "view",
@@ -220,7 +220,7 @@
     "add": "Add",
     "add_program": "Add a program",
     "add_program_or_view": "Add a program or a view",
-    "by_vote": "by vote",
+    "by_vote": "by the network",
     "new_program": "a new program",
     "params_changed": "params changed",
     "params_unchanged": "params unchanged",
@@ -254,8 +254,8 @@
     "set_view_program": "Set view {program}",
     "upgrade": "Upgrade",
     "upgrade_name": "Upgrade {name}",
-    "validators_get_blocks_to_look": "The validators get {blocks} blocks to look, and can cancel it by vote until it lands.",
-    "whoever_row_names_changes_its": "Whoever a program's row names changes its code. Only the validators' vote takes out a program that fills a role."
+    "validators_get_blocks_to_look": "The validators get {blocks} blocks to look, and can cancel it until it lands.",
+    "whoever_row_names_changes_its": "Whoever a program's row names changes its code. A program that fills a role is taken out only once whoever approves changes here agrees."
   },
   "the_manifest_says": {
     "explorer": "Explorer",

@@ -161,7 +161,7 @@ pub(super) fn asked_of_the_validators(host: &MockHost) -> Vec<valset_contract::O
     asked.map(|(_, op)| decoded(&op).unwrap()).collect()
 }
 
-const BEGINS_THE_OFFER: &str = "This vote is for these versions alone.";
+const BEGINS_THE_OFFER: &str = "This request is for these versions alone.";
 
 fn the_one_ask(host: &MockHost) -> (Motion, String) {
     let (motion, note) = the_one_request(host);

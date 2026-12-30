@@ -58,12 +58,7 @@ fn each_row_says_its_state_where_it_is_and_what_it_signed() {
     );
     assert_eq!(
         row(&cx, 3),
-        [
-            "0102",
-            "Doesn't propose",
-            "10.0.0.9:4000",
-            say!(on_no_account)
-        ]
+        ["0102", "Doesn't sign", "10.0.0.9:4000", say!(on_no_account)]
     );
     assert!(!cx.has_text(say!(node_this_app_is_connected)));
     heads.send(head());
@@ -180,7 +175,7 @@ fn a_closed_head_stream_explicitly_marks_live_updates_unavailable() {
     heads.close();
     cx.run_until_parked();
     assert!(cx.has_text("Not live") && reads_aloud(cx.root(), "4,200"));
-    let unavailable = "Live updates unavailable: The live block stream ended";
+    let unavailable = "Live updates unavailable: The node stopped sending them";
     assert!(cx.has_text(unavailable));
     let mut quiet = Vec::new();
     quiet_status_dots(&cx, cx.find("nodes-list").expect("the list"), &mut quiet);

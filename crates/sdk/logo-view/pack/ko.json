@@ -64,8 +64,8 @@
     "{name}에는 로고가 없어 글자 {letter, particle, 이/가} 대신합니다"
   ],
   "nobody_may_change_logo_yet": [
-    "Nobody may change the logo yet: this network has named no owners. Its validators' vote names them.",
-    "아직 아무도 로고를 바꿀 수 없습니다. 이 네트워크에 정해진 소유자가 없습니다. 검증인의 투표로 정합니다."
+    "Nobody may change the logo yet: this network has named no owners. Whoever approves changes here can name them.",
+    "아직 아무도 로고를 바꿀 수 없습니다. 이 네트워크에 정해진 소유자가 없습니다. 이 네트워크의 변경을 승인하는 사람이 정할 수 있습니다."
   ],
   "only_networks_owners_can_change": [
     "Only the network’s owners can change the logo.",

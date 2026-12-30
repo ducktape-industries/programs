@@ -12,8 +12,8 @@
     "지금보다 늦은 정도"
   ],
   "behind_now_means": [
-    "How long ago the newest block a computer has was made. It grows while no block comes.",
-    "컴퓨터가 가진 가장 새 블록이 만들어진 지 얼마나 됐는지입니다. 블록이 안 오는 동안 늘어납니다."
+    "How long ago the newest state a computer has was saved. It grows while the network saves nothing.",
+    "컴퓨터가 가진 가장 새 상태가 저장된 지 얼마나 됐는지입니다. 네트워크가 저장하지 않는 동안 늘어납니다."
   ],
   "blobs_kept": [
     "Files and code kept",
@@ -32,20 +32,20 @@
     "아무도 안 쓰게 된 내용이 컴퓨터에서 아직 차지하는 크기입니다."
   ],
   "block_time": [
-    "Time in blocks",
-    "블록 안에서 쓴 시간"
+    "Time by program",
+    "프로그램이 쓴 시간"
   ],
   "block_time_means": [
-    "How long blocks worked on each program. The more one takes, the longer everything else waits.",
-    "블록이 프로그램마다 쓴 시간입니다. 하나가 많이 쓸수록 나머지가 오래 기다립니다."
+    "How long the network worked on each program. The more one takes, the longer everything else waits.",
+    "네트워크가 프로그램마다 쓴 시간입니다. 하나가 많이 쓸수록 나머지가 오래 기다립니다."
   ],
   "blocks_a_minute": [
-    "Blocks a minute",
-    "블록 속도"
+    "Saves a minute",
+    "1분에 저장한 횟수"
   ],
   "blocks_a_minute_means": [
-    "How many blocks the network made each minute, by the clock of one of its computers. Everything people and agents do waits for the next one.",
-    "1분에 만들어진 블록 수입니다. 한 컴퓨터의 시계로 잽니다. 사람과 에이전트가 하는 모든 일이 다음 블록을 기다립니다."
+    "How many times the network saved what happened each minute, by the clock of one of its computers. Everything people and agents do waits for the next one.",
+    "네트워크가 있었던 일을 1분에 몇 번 저장했는지입니다. 한 컴퓨터의 시계로 잽니다. 사람과 에이전트가 하는 모든 일이 다음 저장을 기다립니다."
   ],
   "bytes_received": [
     "Received over connections",
@@ -76,20 +76,20 @@
     "숫자"
   ],
   "followed_anew": [
-    "Blocks followed anew",
-    "블록을 다시 따라가기 시작한 횟수"
+    "Connected anew",
+    "다시 이어진 횟수"
   ],
   "followed_anew_means": [
-    "How many times a computer's halo began to follow the blocks: once as it starts, and again each time they stopped coming.",
-    "컴퓨터의 halo가 블록을 따라가기 시작한 횟수입니다. 켜질 때 한 번, 블록이 끊겨 다시 이을 때마다 한 번씩 셉니다."
+    "How many times a computer's halo began to follow the network: once as it starts, and again each time the network stopped reaching it.",
+    "컴퓨터의 halo가 네트워크를 따라가기 시작한 횟수입니다. 켜질 때 한 번, 끊겨서 다시 이을 때마다 한 번씩 셉니다."
   ],
   "halo_behind": [
     "Program host behind",
     "프로그램 실행기가 뒤처진 시간"
   ],
   "halo_behind_means": [
-    "How long ago the newest block was made that a computer's halo, which runs programs there, knew as it told its numbers. It grows while the halo lags behind the network.",
-    "컴퓨터에서 프로그램을 실행하는 halo가 숫자를 보낼 때 알고 있던 가장 새 블록이 얼마나 전의 것인지입니다. halo가 네트워크를 따라가지 못하면 늘어납니다."
+    "How long ago the newest state was saved that a computer's halo, which runs programs there, knew as it told its numbers. It grows while the halo lags behind the network.",
+    "컴퓨터에서 프로그램을 실행하는 halo가 숫자를 보낼 때 알고 있던 가장 새 상태가 얼마나 전에 저장된 것인지입니다. halo가 네트워크를 따라가지 못하면 늘어납니다."
   ],
   "halo_started": [
     "Since its program host started",
@@ -144,8 +144,8 @@
     "동작 하나에 걸린 시간"
   ],
   "op_time_means": [
-    "How long one run of each op takes in a block.",
-    "동작마다 한 번 실행하는 데 블록에서 걸리는 시간입니다."
+    "How long the network works on one run of each op.",
+    "동작마다 한 번 실행하는 데 네트워크가 쓰는 시간입니다."
   ],
   "ops": [
     "Ops",
@@ -240,8 +240,8 @@
     "거절된 실행"
   ],
   "placed_runs_refused_means": [
-    "How many of those runs ended refused. Work that ends so is mostly handed out again a block later, and some programs end a run so on purpose for just that, so a steady number need not be a fault.",
-    "그 가운데 거절로 끝난 횟수입니다. 그렇게 끝난 일은 대개 다음 블록에 다시 맡겨집니다. 바로 그러려고 일부러 거절로 끝내는 프로그램도 있어서, 늘 비슷한 수가 나온다면 고장이 아닐 수 있습니다."
+    "How many of those runs ended refused. Work that ends so is mostly handed out again at once, and some programs end a run so on purpose for just that, so a steady number need not be a fault.",
+    "그 가운데 거절로 끝난 횟수입니다. 그렇게 끝난 일은 대개 곧바로 다시 맡겨집니다. 바로 그러려고 일부러 거절로 끝내는 프로그램도 있어서, 늘 비슷한 수가 나온다면 고장이 아닐 수 있습니다."
   ],
   "queries": [
     "Questions answered",
@@ -325,11 +325,11 @@
   ],
   "signed_behind": [
     "Signatures behind",
-    "서명이 늦은 블록 수"
+    "서명이 뒤처진 정도"
   ],
   "signed_behind_means": [
-    "How many blocks behind the newest each validator last signed.",
-    "검증자마다 마지막으로 서명한 블록이 가장 새 블록보다 몇 개 뒤인지입니다."
+    "How many saves behind the newest each validator last signed.",
+    "검증자마다 마지막으로 서명한 저장이 가장 새 저장보다 몇 번 뒤인지입니다."
   ],
   "silent_for": [
     "Time since last heard from",
@@ -348,16 +348,16 @@
     "행을 읽고 쓴 시간"
   ],
   "state_time_means": [
-    "The part of a program's time in blocks that went into reading and writing its rows.",
-    "프로그램이 블록 안에서 쓴 시간 가운데 행을 읽고 쓰는 데 든 시간입니다."
+    "The part of a program's time that went into reading and writing its rows.",
+    "프로그램이 쓴 시간 가운데 행을 읽고 쓰는 데 든 시간입니다."
   ],
   "stood_still": [
     "Stood still",
     "멈춰 있던 시간"
   ],
   "stood_still_means": [
-    "How long no block came once a round was due. More than a few seconds says that the network stood: its computers were off, asleep or stuck.",
-    "다음 숫자를 읽을 때가 됐는데도 블록이 나오지 않은 시간입니다. 몇 초를 넘으면 네트워크가 멈춰 있던 것입니다. 컴퓨터가 꺼졌거나, 잠들었거나, 막혔을 때 그렇습니다."
+    "How long the network saved nothing once a round was due. More than a few seconds says that the network stood: its computers were off, asleep or stuck.",
+    "다음 숫자를 읽을 때가 됐는데도 네트워크가 저장하지 않은 시간입니다. 몇 초를 넘으면 네트워크가 멈춰 있던 것입니다. 컴퓨터가 꺼졌거나, 잠들었거나, 막혔을 때 그렇습니다."
   ],
   "stored": [
     "Kept in rows",
@@ -376,19 +376,19 @@
     "프로그램의 답에서 읽는 숫자마다 마지막으로 읽은 뒤 지난 시간입니다. 네트워크가 멈춰 있던 시간은 뺍니다. 5분이면 정상입니다."
   ],
   "work_a_block": [
-    "Work on a block",
-    "블록 하나를 처리하는 시간"
+    "Work on a save",
+    "저장 한 번에 드는 시간"
   ],
   "work_a_block_means": [
-    "How long a computer works on one block. Blocks come slower once this is longer than the time between them.",
-    "컴퓨터가 블록 하나를 처리하는 데 걸리는 시간입니다. 블록 사이의 시간보다 길어지면 블록이 늦어집니다."
+    "How long a computer works on one save. The network slows down once this is longer than the time between them.",
+    "컴퓨터가 저장 한 번을 처리하는 데 걸리는 시간입니다. 저장 간격보다 길어지면 네트워크가 느려집니다."
   ],
   "write_time": [
     "Time until written",
     "써질 때까지 걸린 시간"
   ],
   "write_time_means": [
-    "How long what a program on a computer sent, and waited for, took to come back in a block.",
-    "컴퓨터의 프로그램이 보내고 기다린 것이 블록에 담겨 돌아올 때까지 걸린 시간입니다."
+    "How long what a program on a computer sent, and waited for, took to come back saved.",
+    "컴퓨터의 프로그램이 보내고 기다린 것이 저장되어 돌아올 때까지 걸린 시간입니다."
   ]
 }

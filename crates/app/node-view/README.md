@@ -28,7 +28,7 @@ node on it and its halo may each have one, and halo says that the two are one co
 own stands under Your computers alone, with its seat said there, and the two groups are then named Other
 validators and Other residents, so that what they count is what they list. Whose a member is, is read and kept
 with the members (`queries::Listed`), so a row stands in its place from the first draw. A
-member's row says its key, its state (In sync, N behind, Quiet, or Doesn't propose for a
+member's row says its key, its state (In sync, N behind, Quiet, or Doesn't sign for a
 resident), this node, where it is reached, the newest block it signed as the node tells it
 (`tells::Network`), the path to it as the node has it for every member (`tells::Traffic`), and who operates
 it or that its key is on no account; this node's row carries a Storage meter of its disk. Who operates a computer
@@ -175,7 +175,7 @@ same way.
 
 ## The network
 
-Height (with the epoch and when the next starts), Block time (the mean of the newest blocks'
+Height (with the epoch and when the next starts), Save interval (the mean of the newest blocks'
 measured intervals), Transactions per second over them, and Validators in sync: all of now, whatever
 window History shows. History
 reads lightweight `chain.facts` pages for block intervals, transactions per block and per second.
@@ -190,7 +190,7 @@ retained history.
 The charts are the design charts Compute draws, on a block-height axis: a value now, the peak (or
 the value at the block pointed at), a 0/half/top grid, a dashed cadence line named under the plot,
 and a pointer that picks one block on every chart. One pick (`History::picked`) marks the charts, fills
-the row under them with its full timestamp and measurements, which Previous and Next block step on
+the row under them with its full timestamp and measurements, which Previous and Next step on
 from, and chooses the block whose processing is listed. It lasts as the pointer leaves the plot and
 goes with a press on Latest, with another window, or as the block leaves the window. With none picked
 the charts say their peaks and the row the window's last block. Until the first range is read each chart
@@ -227,7 +227,7 @@ and the votes left of a press are not sent.
 The blocks the connected node was slow to apply (`tells::SlowBlocks`) are drawn as phase-stacked
 columns in the Processing chart. The picked block's timing,
 slowest transaction and slowest commit step are listed under the charts, and with none picked one line
-asks for a pick. Block age at delivery and
+asks for a pick. Its age at delivery and
 preceding commands are outside processing; proposer/history durations are already within recording
 and are not stacked again. Inconsistent phase sums are not drawn as valid stacks. Only slow blocks
 are remembered, locally and since the node started; missing records are neither zero processing
@@ -350,7 +350,7 @@ only whether the node answers and leads here for these.
 
 ## Another member
 
-What the connected node hears of it: the newest block it signed and how far under the tip, the
+What the connected node hears of it: the newest block it signed and how far behind the newest, the
 path to it, and the payload out and in across its lanes, with a note that
 a node reports its disk and history only to a client connected to it. It ends with what the
 computer runs (Other computers, above), unless it is the reader's, whose own page says it.
@@ -396,7 +396,7 @@ it answered the vote that is open, or why no vote for it can pass now, and then 
 valset from before `Seating` says nothing and takes the vote as it always did.
 
 Once the votes are in, Promote gives way to a line that the computer is waited for, for as long as that takes,
-with the network running on as before. Take back my vote (`Unvote`) is there for whoever cast one of the
+with the network running on as before. Take back my approval (`Unvote`) is there for whoever cast one of the
 votes, and ends the wait.
 
 ### Whose votes nobody is asked for
@@ -406,7 +406,7 @@ by invite has its key on none, so nobody is asked, and a vote that needs it stan
 to everyone and gives a reader with an account the steps to take its votes on (`taking.rs`), whoever they
 are: what proves that the computer is theirs is what its own key signs there.
 
-1. Take on its votes makes a program account the reader manages, named after the computer (identity
+1. Approve for it from now on makes a program account the reader manages, named after the computer (identity
    `CreateAgent`), which identity tells as a computer's once the key is on it. One they made for it
    before is taken up again, so a page left halfway goes on.
 2. The page shows the command to run on that computer (`ducktape wallet consent --node-key --account N`)

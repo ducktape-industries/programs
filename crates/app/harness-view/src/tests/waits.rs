@@ -2,8 +2,8 @@
 //! and its block, in a window and on a phone, and a turn no call is open for.
 use super::*;
 
-const WAITING: &str = "Waiting on model call 41 since block 9,001 at node abababab";
-const LOST: &str = "No model call is open for it · it last moved at block 9,003";
+const WAITING: &str = "Waiting on model call 41 (Explorer 9,001) at node abababab";
+const LOST: &str = "No model call is open for it · its last move: Explorer 9,003";
 
 fn opened(net: Net) -> (TestAppContext, Shared) {
     let (mut cx, shared) = seated(net, EDDY);
@@ -38,7 +38,7 @@ fn a_call_no_node_took_yet_says_it_waits_in_the_queue() {
         ..Net::default()
     };
     let (cx, _) = opened(net);
-    let words = "Waiting on model call 41 since block 9,001 in the queue, taken by no node yet";
+    let words = "Waiting on model call 41 (Explorer 9,001) in the queue, taken by no node yet";
     assert!(cx.has_text(words), "{:?}", cx.texts());
     assert!(!cx.has_text(LOST), "{:?}", cx.texts());
 }
@@ -112,7 +112,7 @@ fn learning_the_window_says_its_request() {
     net.threads[0].asking = Asking::Learning;
     net.pending = vec![requested(43, harness::metadata_as(7), 9004)];
     let (cx, _) = opened(net);
-    let words = "Waiting on model call 43 since block 9,004 at node abababab";
+    let words = "Waiting on model call 43 (Explorer 9,004) at node abababab";
     assert!(cx.has_text(words), "{:?}", cx.texts());
 }
 

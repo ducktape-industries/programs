@@ -24,6 +24,7 @@ pub const WITHDRAW: &str = "Withdraw";
 pub mod ended {
     pub const APPROVED: &str = "Approved";
     pub const DECLINED: &str = "Declined";
+    /// What older code says of a vote that passed, which reads as `APPROVED` now.
     pub const PASSED: &str = "Passed";
     pub const REFUSED: &str = "Refused";
     pub const ANSWERED: &str = "Answered";

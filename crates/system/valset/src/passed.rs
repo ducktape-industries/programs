@@ -235,8 +235,8 @@ pub(crate) fn words(ctx: &QueryCtx, id: &Vec<u8>) -> Result<Option<Words>, Error
         return Ok(None);
     };
     let title = match passed.done() {
-        Done::Nothing => "A vote passed, but nothing of it was carried out",
-        Done::InPart => "A vote passed, but part of it was left out",
+        Done::Nothing => "Approved, but nothing of it was carried out",
+        Done::InPart => "Approved, but part of it was left out",
         Done::Whole | Done::UnderWay => return Ok(None),
     };
     let Some(motion) = passed.motion.read() else {
@@ -244,7 +244,7 @@ pub(crate) fn words(ctx: &QueryCtx, id: &Vec<u8>) -> Result<Option<Words>, Error
     };
     let not_done = not_done(&passed);
     let more = not_done.len().saturating_sub(SAID);
-    let more = (more > 0).then(|| format!("The vote's page says the other {more}."));
+    let more = (more > 0).then(|| format!("The request's page says the other {more}."));
     let said = not_done.into_iter().take(SAID).chain(more);
     let item = [OBJECT.to_owned(), abi::hex(id)];
     Ok(Some(Words::of(

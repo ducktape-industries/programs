@@ -130,14 +130,14 @@ fn a_world() -> World {
         figures: vec![
             counted(
                 "blocks-a-minute",
-                "Blocks a minute",
+                "Saves a minute",
                 Unit::Count,
                 Of::Network,
                 Takes::Mean,
             ),
             counted(
                 "block-time",
-                "Time in blocks",
+                "Time by program",
                 Unit::Microseconds,
                 Of::Programs,
                 Takes::Growing,
@@ -495,7 +495,7 @@ fn yesterday_says_what_moved_and_from_what() {
         change: 900_000,
     }];
     let (cx, _) = seated(world);
-    says(&cx, "Time in blocks: acme/orders");
+    says(&cx, "Time by program: acme/orders");
     says(&cx, "2 s the day before");
     says(&cx, "1 min");
 }

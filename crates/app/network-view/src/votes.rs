@@ -65,6 +65,14 @@ impl Vote {
         parts.any(|part| setting_of(&part.motion) == Some(setting))
     }
 
+    /// The block the rules it brings begin at, where it names one.
+    pub fn begins_at(&self) -> Option<u64> {
+        self.parts.iter().find_map(|part| match &part.motion {
+            Motion::Upgrade(change) | Motion::UpgradeVouched(change) => Some(change.next.from),
+            _ => None,
+        })
+    }
+
     /// The rules a vote begins where it speaks for what the voter's own computer runs, so that
     /// nobody can answer it from a request.
     pub fn vouches(&self) -> Option<Upgrade> {

@@ -15,7 +15,8 @@
 // - `words`: every sentence both designs say; `markdown`: where a document's links go; `blob`:
 //   the open file's lines, text and blocks, read once for either design (the SDK's `markdown`
 //   crate parses and draws them); `card`: a change, or one message of it, in a link's card; `labels`: the labels of the bare duck:// links a document
-//   draws; `sources`: the texts the host colours a line per row;
+//   draws; `sources`: the texts the host colours a line per row; `moments`: the days forge says by
+//   their blocks;
 //   `line`: the merge line the open change waits in; `list`: a list as one Tab stop.
 // - `ui`: the desktop's screens; `ui::phone`: the phone's (the Expo app's).
 //
@@ -43,6 +44,7 @@ mod landing;
 mod line;
 mod list;
 mod markdown;
+mod moments;
 mod queries;
 mod resolve;
 mod schemas;
@@ -164,6 +166,7 @@ impl View for Forge {
         self.follow_editors(cx);
         self.follow_links(cx);
         self.follow_code(cx);
+        self.follow_moments(cx);
         self.sync(cx);
         cx.observe_self(Self::settle_all).detach();
     }

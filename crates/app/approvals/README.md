@@ -240,8 +240,8 @@ names), so the signers hear an ask and the asker hears the outcome from the acco
 agent harness runs is woken by both.
 `Notifier::words` words each notice for the role: `<asker> asks you to approve` to a signer,
 `<signer> <answer> what you asked` to the asker, with the request's why, opening the request. Once
-the validators' vote is `Decided` the asker's says that the vote passed, or that it passed and its op
-was refused, with the refusal.
+the validators' vote is `Decided` the asker's says that what they asked for was approved, or that it was
+approved and then refused, with the refusal.
 
 ## Announced
 

@@ -1039,7 +1039,7 @@ fn a_request_whose_vote_passed_and_was_refused_says_why() {
     assert!(!shows(&cx, "approval-refused-why"));
     book.refuse_what_passed(3, why);
     let cx = opened(&book, 3);
-    let said = format!("The vote passed, and the network refused it: {why}");
+    let said = format!("This was approved, and the network refused it: {why}");
     assert!(cx.has_text(&said), "{:?}", cx.texts());
 }
 

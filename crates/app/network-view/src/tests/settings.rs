@@ -36,7 +36,7 @@ fn every_setting_stands_in_the_list_with_its_value() {
         &cx,
         &[
             "Network settings",
-            "5 validators · 11 computers · you hold a validator vote",
+            "5 validators · 11 computers · you are one of those who approve changes",
             "New computers",
             "By invite",
             "Computer limit",
@@ -45,7 +45,7 @@ fn every_setting_stands_in_the_list_with_its_value() {
             "Anyone",
             "Short link",
             "Whether its link works anywhere",
-            "Block time",
+            "Save interval",
             "1 second",
             "Work limits",
             "None",
@@ -128,7 +128,7 @@ fn a_press_says_whom_it_asks_and_that_it_changes_at_once_where_enough_agreed_ahe
     enter(&mut cx, "network-seconds", "2");
     press(&mut cx, START);
     assert_eq!(sent(&cx), [ask(seconds(2000))]);
-    assert_eq!(cx.heard(), ["Sent: Block time"]);
+    assert_eq!(cx.heard(), ["Sent: Save interval"]);
 }
 
 #[test]
@@ -137,7 +137,7 @@ fn a_press_starts_a_vote_and_the_setting_changes_once_enough_validators_agree() 
     let (mut cx, held) = settings_on_chain(Net::default());
     press(&mut cx, "block-time");
     let soon = "It changes for everyone at once, around 3:40 PM at the earliest.";
-    reads(&cx, &[soon, "Start the vote"]);
+    reads(&cx, &[soon, "Ask"]);
     enter(&mut cx, "network-seconds", "0.5");
     press(&mut cx, START);
     assert_eq!(sent(&cx), [ask(motion.clone())]);
@@ -145,8 +145,8 @@ fn a_press_starts_a_vote_and_the_setting_changes_once_enough_validators_agree() 
         &cx,
         &[
             say!(in_vote),
-            "Block time: 0.5 seconds",
-            "0 of 4 agreed",
+            "Save interval: 0.5 seconds",
+            "0 of 4 approved",
             YOURS,
             "1 second",
         ],
@@ -158,8 +158,8 @@ fn a_press_starts_a_vote_and_the_setting_changes_once_enough_validators_agree() 
     reads(
         &cx,
         &[
-            "1 of 4 agreed",
-            "Waiting for Kevin, Mina, Orthory and Sam to approve. It happens by itself once enough votes are in.",
+            "1 of 4 approved",
+            "Waiting for Kevin, Mina, Orthory and Sam to approve. It happens by itself once enough have approved.",
         ],
     );
     assert!(!cx.has_text(YOURS), "{:?}", cx.texts());
@@ -221,12 +221,15 @@ fn a_time_a_setting_changes_at_moves_with_blocks_that_come_late() {
 #[test]
 fn the_only_validator_approves_what_they_started_too() {
     let (mut cx, held) = settings_on_chain(Net::alone());
-    reads(&cx, &["1 validator · 3 computers · you hold its vote"]);
+    reads(
+        &cx,
+        &["1 validator · 3 computers · you approve its changes"],
+    );
     press(&mut cx, "new-computers");
     press(&mut cx, "network-door-open");
     let motion = Motion::Door { open: true };
     assert_eq!(sent(&cx), [ask(motion.clone())]);
-    reads(&cx, &["By invite", "0 of 1 agreed", YOURS]);
+    reads(&cx, &["By invite", "0 of 1 approved", YOURS]);
     approve(&mut cx, &held, &motion, &[0]);
     reads(&cx, &["Open to anyone"]);
 }
@@ -236,14 +239,20 @@ fn a_vote_that_is_open_leads_to_its_own_page_and_keeps_no_one_from_proposing_ano
     let minute = seconds(60_000);
     let mut cx = settings(waiting(&minute, &[1]));
     press(&mut cx, "block-time");
-    reads(&cx, &["Block time: 60 seconds", "Propose something else"]);
+    reads(
+        &cx,
+        &["Save interval: 60 seconds", "Propose something else"],
+    );
     press(&mut cx, &format!("vote-see-{}", id(&minute)));
     let page = format!("duck://wasabi-725bcad1/valset/vote/{}", id(&minute));
     assert_eq!(visited(&cx), page);
     enter(&mut cx, "network-seconds", "2");
     press(&mut cx, START);
     assert_eq!(sent(&cx), [ask(seconds(2000))]);
-    reads(&cx, &["Block time: 60 seconds", "Block time: 2 seconds"]);
+    reads(
+        &cx,
+        &["Save interval: 60 seconds", "Save interval: 2 seconds"],
+    );
 }
 
 #[test]
@@ -252,7 +261,7 @@ fn what_is_in_a_vote_already_is_not_asked_for_again() {
     press(&mut cx, "block-time");
     enter(&mut cx, "network-seconds", "2");
     press(&mut cx, START);
-    reads(&cx, &["A vote for exactly this is open already."]);
+    reads(&cx, &["Exactly this is waiting for approval already."]);
     let mut cx = settings(waiting(&Motion::Door { open: true }, &[1]));
     press(&mut cx, "new-computers");
     has_none(&cx, &["network-door-open"]);
@@ -382,7 +391,7 @@ fn the_most_computers_and_the_work_limits_take_what_is_entered() {
     assert_eq!(sent(&cx), asked);
     reads(
         &cx,
-        &["Work limits: 900 million steps and 128 MB a run, 1,000 million steps a block"],
+        &["Work limits: 900 million steps and 128 MB a run, 1,000 million steps a save"],
     );
 }
 
@@ -421,7 +430,7 @@ fn a_row_says_what_one_run_may_use_and_its_page_what_a_block_may_too() {
         limits: Some((Some(limits), None)),
         ..Net::alone()
     });
-    let whole = "2,000 million steps and 256 MB a run, 10,000 million steps a block";
+    let whole = "2,000 million steps and 256 MB a run, 10,000 million steps a save";
     let short = "2,000 million steps, 256 MB";
     assert_eq!(under(&cx, "Work limits")[0], short);
     assert!(!cx.has_text(whole), "{:?}", cx.texts());
@@ -503,7 +512,7 @@ fn a_valset_too_old_to_say_leaves_what_it_can_say() {
     });
     reads(&cx, &["Anyone", "Not known"]);
     press(&mut cx, "block-time");
-    let first = "The part of this network that counts its votes is from before this could be changed. Update Operations in Software first.";
+    let first = "The part of this network that counts approvals is from before this could be changed. Update Operations in Software first.";
     reads(&cx, &[first]);
     press(&mut cx, "new-computers");
     for id in ["network-door-open", "network-door-shut"] {
@@ -531,7 +540,7 @@ fn whoever_has_an_account_starts_a_vote_and_a_reader_without_one_is_told_who_can
         press(&mut cx, row);
         reads(
             &cx,
-            &["Only someone with an account here can start a vote."],
+            &["Only someone with an account here can ask for this."],
         );
         has_none(&cx, &["network-door-open", "network-seconds", START]);
     }
@@ -572,5 +581,5 @@ fn a_page_already_open_follows_what_others_change() {
     held.borrow_mut().waiting = vec![waits(&seconds(2000), vec![node_key(1)])];
     cx.host().stand::<valset::Valset>().moved();
     cx.run_until_parked();
-    reads(&cx, &["1 of 4 agreed", "Block time: 2 seconds"]);
+    reads(&cx, &["1 of 4 approved", "Save interval: 2 seconds"]);
 }

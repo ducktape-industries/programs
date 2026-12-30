@@ -34,7 +34,7 @@ pub(super) fn render(
         page = page.caption(words::repo_facts(
             &forge.principal_name(&info.repo.owner),
             info.repo.refs_count,
-            info.repo.last_activity,
+            &forge.moments.day(info.repo.last_activity),
         ));
     }
     let archived = forge.archived().then(|| archived_row(ladder, theme));

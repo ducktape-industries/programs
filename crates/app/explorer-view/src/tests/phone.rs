@@ -775,12 +775,12 @@ fn the_programs_page_lists_what_is_scheduled_runs_and_is_listed() {
     let mut cx = on_phone();
     click(&mut cx, "explorer-tab-programs");
     shows(&cx, "Remove forge at block 120");
-    shows(&cx, "by vote");
+    shows(&cx, "by the network");
     shows(&cx, "sha256:abababab…abab · Ada");
     shows(&cx, "view only · sha256:efefefef…efef · Builders");
     shows(
         &cx,
-        "Whoever a program's row names changes its code. Only the validators' vote takes out a program that fills a role.",
+        "Whoever a program's row names changes its code. A program that fills a role is taken out only once whoever approves changes here agrees.",
     );
 }
 
@@ -1014,7 +1014,7 @@ fn a_reader_with_voices_proposes_a_cancel_of_the_votes_change_to_the_vote() {
     });
     assert_eq!(cx.host().requests::<Submit<Valset>>(), [motion]);
     assert!(cx.host().requests::<Submit<Programs>>().is_empty());
-    shows(&cx, "Vote counted, 1 of 2: Cancel · forge.");
+    shows(&cx, "Approved, 1 of 2 so far: Cancel · forge.");
 }
 
 #[test]

@@ -731,16 +731,19 @@ pub(crate) fn opened_words(shown: &Transcript, called: Called) -> String {
         Some(reached) => reached.name.to_owned(),
         None => say!(asks_no_model_until_its).to_owned(),
     };
-    let opened = shown.thread.opened;
     match shown.first {
         Some(time) => say!(
             agent_opened_day_at_block,
             agent,
             day = design::day(time),
-            opened,
             asks
         ),
-        None => say!(agent_opened_at_block, agent, opened, asks),
+        None => say!(
+            agent_opened_at_block,
+            agent,
+            opened = shown.thread.opened,
+            asks
+        ),
     }
 }
 

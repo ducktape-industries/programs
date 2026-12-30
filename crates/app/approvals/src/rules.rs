@@ -674,7 +674,7 @@ fn ended_as(approval: &Approval) -> Option<LinkStatus> {
     match (&approval.state, &approval.target, last) {
         (State::Open, _, _) => None,
         (State::Withdrawn, _, _) => status(ended::WITHDRAWN, Tone::Quiet),
-        (State::Decided { refused: None }, _, _) => status(ended::PASSED, Tone::Good),
+        (State::Decided { refused: None }, _, _) => status(ended::APPROVED, Tone::Good),
         (State::Decided { refused: Some(_) }, _, _) => status(ended::REFUSED, Tone::Danger),
         (State::Closed, Target::Vote { .. }, _) => status(ended::ANSWERED, Tone::Quiet),
         (State::Closed, _, Some(Answered::Declined)) => status(ended::DECLINED, Tone::Danger),
@@ -1123,10 +1123,10 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
             (format!("{asker} asks you to approve"), ask)
         }
         (Reason::Result, State::Decided { refused: None }, _) => {
-            ("The vote you asked for passed".to_owned(), ask)
+            ("What you asked for was approved".to_owned(), ask)
         }
         (Reason::Result, State::Decided { refused: Some(why) }, _) => {
-            let passed = "The vote you asked for passed, and its op was refused";
+            let passed = "What you asked for was approved, and then refused";
             (passed.to_owned(), why.clone())
         }
         (Reason::Result, _, Some(last)) => {
@@ -1182,8 +1182,8 @@ fn outcome_of(approval: &Approval) -> Option<String> {
 
 fn passed(refused: &Option<String>) -> String {
     match refused {
-        None => "the vote passed and its op applied".to_owned(),
-        Some(why) => format!("the vote passed and its op was refused: {why}"),
+        None => "it was approved, and its op applied".to_owned(),
+        Some(why) => format!("it was approved, and its op was refused: {why}"),
     }
 }
 

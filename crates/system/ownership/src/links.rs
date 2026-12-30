@@ -60,11 +60,15 @@ fn group_label(ctx: &QueryCtx, id: GroupId) -> Result<Option<String>, Error> {
     Ok(named.map(|name| format!("{name} ({numbered})")))
 }
 
+/// The validators' vote, as a person reads it among who may do something.
+pub(crate) const BY_THE_VOTE: &str = "whoever approves changes here";
+
 fn called(ctx: &QueryCtx, parties: &[Party]) -> Result<String, Error> {
     first_few(parties, |party| {
         let group = match party {
             Party::Group(id) => group_label(ctx, *id)?,
-            Party::Account(_) | Party::Program(_) | Party::Vote => None,
+            Party::Vote => Some(BY_THE_VOTE.to_owned()),
+            Party::Account(_) | Party::Program(_) => None,
         };
         match group {
             Some(named) => Ok(named),

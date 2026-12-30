@@ -77,7 +77,7 @@ fn an_approved_vote_is_told_at_the_change_that_carries_it_and_no_block_before_it
     assert!(!approved.went_through);
     let said = approved.said;
     assert!(crate::words::is_outcome(&said));
-    assert!(said.contains("Vote passed, change refused"));
+    assert!(said.contains("Approved, change refused"));
     assert!(said.contains("cannot change the room rules"));
     assert!(said.contains(&abi::hex(&frame)));
     assert!(!said.contains("applied"));

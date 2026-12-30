@@ -687,7 +687,7 @@ fn still_open(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
     }
     match decision(ctx, motion)? {
         Some(Decision { height, .. }) => Err(wrong_state(format!(
-            "the motion passed at block {height}: no vote for it is left to take back"
+            "it was approved at block {height}: no approval of it is left to take back"
         ))),
         None => Ok(()),
     }
@@ -722,7 +722,7 @@ fn counted(voters: &[Vec<u8>], needed: usize) -> Voted {
 }
 
 fn keep_votes(ctx: &ExecCtx, motion: &Motion, voters: &Vec<Vec<u8>>) -> Result<(), Error> {
-    let gone = WorkEnd::withdrawn("no validator votes for the motion any more");
+    let gone = WorkEnd::withdrawn("nobody approves it any more");
     match voters.is_empty() {
         true => dropped(ctx, motion, gone),
         false => {
@@ -1270,7 +1270,7 @@ fn carry_out_after_a_wait(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
         },
         Err(refusal) => {
             let why = format!(
-                "the votes were in, and it can't be done now: {}",
+                "it was approved, and it can't be done now: {}",
                 refusal.message
             );
             dropped(ctx, &motion, WorkEnd::failed(why))?;

@@ -10,7 +10,9 @@ use crate::state::{ChangeTab, Filter, RepoTab};
 use forge::{
     ChangeFilter, ChangeState, MergeStanding, MergeWay, Op, PageRequest, PageResponse, Query, Reply,
 };
-use view::methods::{HostSession, KeyState, Session, WatchKey};
+use view::methods::{
+    ChainFacts, Facts, FactsAsk, FactsPage, HostSession, KeyState, Session, WatchKey,
+};
 use view::methods::{Query as ProgramQuery, Submit};
 use view::testing::TestAppContext;
 use view::{Entity, Theme, wire};
@@ -653,8 +655,26 @@ pub(crate) fn amended_lists(cx: &TestAppContext) -> Vec<(Vec<u64>, Vec<u64>)> {
         .collect()
 }
 
+/// When each block of this host's node came.
+const ACTIVE: u64 = 1_767_000_000_000;
+
+/// The one block an ask reaches, of a node that lists every one.
+fn listed(asked: &FactsAsk) -> FactsPage {
+    let height = asked.before.map_or(1_200_000, |before| before - 1);
+    let block = Facts {
+        height,
+        time: ACTIVE,
+        ..Facts::default()
+    };
+    FactsPage {
+        blocks: vec![block],
+        listed_from: None,
+    }
+}
+
 pub(crate) fn configure(cx: &mut TestAppContext, mode: &'static str) {
     cx.host().measure_text();
+    cx.host().handle::<ChainFacts>(|asked| Ok(listed(&asked)));
     cx.host()
         .handle::<Ask>(move |query| Ok(answer(&query, mode)));
     cx.host()
@@ -1197,7 +1217,7 @@ fn the_repositories_list_shows_every_column_of_the_plan() {
         assert!(cx.has_text(column), "{column}: {:?}", cx.texts());
     }
     let active = card.repo.last_activity;
-    assert!(cx.has_text(&format!("block {active}")));
+    assert!(cx.has_text(&design::day(ACTIVE)), "{:?}", cx.texts());
     assert!(
         cx.texts()
             .iter()
@@ -1210,6 +1230,38 @@ fn the_repositories_list_shows_every_column_of_the_plan() {
         cx.host().visited(view::methods::LinkPlace::Here),
         [format!("duck://explorer/block/{active}")]
     );
+}
+
+#[test]
+fn a_repository_last_active_in_a_block_the_node_lists_no_more_says_its_number_in_explorer() {
+    let from_a_later_one = |cx: &mut TestAppContext| {
+        configure(cx, "default");
+        cx.host().handle::<ChainFacts>(|asked| {
+            Ok(FactsPage {
+                blocks: Vec::new(),
+                listed_from: asked.before,
+            })
+        });
+    };
+    let (cx, _) = booted_with(2, &TestAppContext::new(), from_a_later_one);
+    let Reply::RepoCards { page, .. } = reply("repo-cards") else {
+        panic!("the repo cards fixture")
+    };
+    let active = page.items[0].repo.last_activity;
+    assert!(cx.has_text(&words::block(active)), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_day_a_repository_was_last_active_is_asked_for_once() {
+    let mut cx = project_open("default");
+    let days = |cx: &TestAppContext| cx.host().requests::<ChainFacts>();
+    let asked = days(&cx);
+    let heights: std::collections::BTreeSet<_> = asked.iter().map(|asked| asked.before).collect();
+    assert_eq!(heights.len(), asked.len(), "{asked:?}");
+    assert!(!asked.is_empty());
+    cx.host().stand::<forge::Forge>().moved();
+    cx.run_until_parked();
+    assert_eq!(days(&cx).len(), asked.len());
 }
 
 #[test]

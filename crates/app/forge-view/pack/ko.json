@@ -172,12 +172,8 @@
     "빈 줄, {line}번째 줄"
   ],
   "block_height": [
-    "block {height, number}",
-    "블록 {height, number}"
-  ],
-  "block_last_activity": [
-    "block {last_activity, number}",
-    "블록 {last_activity, number}"
+    "Explorer {height, number}",
+    "탐색기 {height, number}"
   ],
   "body": [
     "Body",
@@ -875,9 +871,9 @@
     "line {line}",
     "{line}번째 줄"
   ],
-  "line_line_side_block_height": [
-    "line {line} · {side} · block {height}",
-    "{line}번째 줄 · {side} · 블록 {height}"
+  "line_line_side_at": [
+    "line {line} · {side} · {at}",
+    "{line}번째 줄 · {side} · {at}"
   ],
   "lines": [
     "{rows, plural, one {# line} other {# lines}}",
@@ -1324,8 +1320,8 @@
     "소유자 {owner} · 참조 {refs_count}개 · 활동"
   ],
   "owner_owner_refs_active_block": [
-    "owner {owner} · {refs, plural, one {# ref} other {# refs}} · active block {active}",
-    "소유자 {owner} · 참조 {refs}개 · 마지막 활동 블록 {active}"
+    "owner {owner} · {refs, plural, one {# ref} other {# refs}} · active {active}",
+    "소유자 {owner} · 참조 {refs}개 · 마지막 활동 {active}"
   ],
   "page": [
     "The page",

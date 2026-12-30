@@ -373,7 +373,7 @@ fn storage_comes_whole_once_it_is_counted() {
 fn counting_state_again_is_seen_to_go_on_and_says_when_it_was_counted() {
     let (mut cx, _) = opened(0);
     click(&mut cx, "nodes-row-0");
-    assert!(shows(&cx, "at block 4,201."));
+    assert!(shows(&cx, "at height 4,201."));
     cx.host().never::<Tells<tells::Storage>>();
     click(&mut cx, "nodes-storage-refresh");
     assert_eq!(
@@ -385,7 +385,7 @@ fn counting_state_again_is_seen_to_go_on_and_says_when_it_was_counted() {
     cx.host().answer_held::<Tells<tells::Storage>>();
     cx.run_until_parked();
     assert!(!cx.interactivity("nodes-storage-refresh").aria.busy);
-    assert!(shows(&cx, "at block 4,205."));
+    assert!(shows(&cx, "at height 4,205."));
 }
 
 #[test]

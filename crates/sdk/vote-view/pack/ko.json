@@ -20,8 +20,8 @@
     "{names, particle, 이/가} 내 요청을 미리 승인해 두어서, 누르면 바로 이루어집니다."
   ],
   "it_happens_by_itself_once": [
-    "It happens by itself once enough votes are in.",
-    "표가 충분히 모이면 저절로 이루어집니다."
+    "It happens by itself once enough have approved.",
+    "승인이 충분히 모이면 저절로 이루어집니다."
   ],
   "it_needs_approval": [
     "It needs approval",
@@ -52,12 +52,12 @@
     "{count}명 중 {needed}명의 승인이 필요합니다"
   ],
   "nobody_is_asked_for_vote": [
-    "Nobody is asked for the vote of {one}: that computer is on no account. Whoever runs it can take its votes on in Nodes.",
-    "{one}의 표는 아무에게도 묻지 않습니다. 그 컴퓨터가 어느 계정에도 없습니다. 그 컴퓨터를 돌리는 사람이 ‘노드’에서 표를 맡을 수 있습니다."
+    "Nobody is asked to approve for {one}: that computer is on no account. Whoever runs it can take that on in Nodes.",
+    "{one}의 승인은 아무에게도 묻지 않습니다. 그 컴퓨터가 어느 계정에도 없습니다. 그 컴퓨터를 돌리는 사람이 ‘노드’에서 승인을 맡을 수 있습니다."
   ],
   "nobody_is_asked_for_votes": [
-    "Nobody is asked for the votes of {several}: those computers are on no account. Whoever runs one can take its votes on in Nodes.",
-    "{several}의 표는 아무에게도 묻지 않습니다. 그 컴퓨터들이 어느 계정에도 없습니다. 그 컴퓨터를 돌리는 사람이 ‘노드’에서 표를 맡을 수 있습니다."
+    "Nobody is asked to approve for {several}: those computers are on no account. Whoever runs one can take that on in Nodes.",
+    "{several}의 승인은 아무에게도 묻지 않습니다. 그 컴퓨터들이 어느 계정에도 없습니다. 그 컴퓨터를 돌리는 사람이 ‘노드’에서 승인을 맡을 수 있습니다."
   ],
   "nothing_changes_yet": [
     "Nothing changes yet.",
@@ -68,8 +68,8 @@
     "승인되면 저절로 이루어집니다."
   ],
   "only_someone_with_account_here": [
-    "Only someone with an account here can start a vote.",
-    "여기에 계정이 있는 사람만 투표를 시작할 수 있습니다."
+    "Only someone with an account here can ask for this.",
+    "여기에 계정이 있는 사람만 요청할 수 있습니다."
   ],
   "open_approvals": [
     "Open Approvals",
@@ -80,68 +80,68 @@
     "‘노드’ 열기"
   ],
   "see_vote": [
-    "See the vote",
-    "투표 보기"
+    "See the request",
+    "요청 보기"
   ],
   "this_waits_for_your_approval": [
     "This waits for your approval.",
     "내 승인을 기다립니다."
   ],
   "vote_counted_votes_of_needed": [
-    "Vote counted, {votes} of {needed}",
-    "표가 세어짐, {needed}표 중 {votes}표"
+    "Approved, {votes} of {needed} so far",
+    "승인했습니다. 지금까지 {needed}곳 중 {votes}곳"
   ],
   "vote_passed_change_applied": [
-    "Vote passed, change applied",
-    "투표 통과, 변경 적용됨"
+    "Approved, change applied",
+    "승인됨, 변경 적용됨"
   ],
   "vote_passed_change_follows": [
-    "Vote passed, the change follows by itself",
-    "투표 통과, 변경은 곧 저절로 적용됨"
+    "Approved, the change follows by itself",
+    "승인됨, 변경은 곧 저절로 적용됨"
   ],
   "vote_passed_change_refused_error": [
-    "Vote passed, change refused: {error}",
-    "투표 통과, 변경 거부됨: {error}"
+    "Approved, change refused: {error}",
+    "승인됐지만 변경이 거부됨: {error}"
   ],
   "vote_passed_this_change_follows": [
-    "The vote passed. This change follows by itself once the network runs on the change of validators before it. A computer that leaves signs blocks for a little while after that, so don't turn it off at once.",
-    "투표가 통과했습니다. 바로 앞의 검증인 변경이 네트워크에 반영되면 이 변경도 저절로 이루어집니다. 빠지는 컴퓨터는 그 뒤에도 잠시 블록에 서명하니 바로 끄지 마세요."
+    "This is approved. It follows by itself once the change of validators before it has taken effect. A computer that leaves goes on working for the network for a little while after that, so don't turn it off at once.",
+    "승인됐습니다. 바로 앞의 검증인 변경이 네트워크에 반영되면 이 변경도 저절로 이루어집니다. 빠지는 컴퓨터는 그 뒤에도 잠시 네트워크의 일을 하니 바로 끄지 마세요."
   ],
   "vote_passed_this_computer_becomes": [
-    "The vote passed. This computer becomes a validator once it is on and has caught up. Until then the network runs as it does now.",
-    "투표가 통과했습니다. 이 컴퓨터는 켜져서 최신 블록까지 따라오면 검증인이 됩니다. 그때까지 네트워크는 지금처럼 돕니다."
+    "This is approved. This computer becomes a validator once it is on and has caught up. Until then the network runs as it does now.",
+    "승인됐습니다. 이 컴퓨터는 켜져서 최신 상태까지 따라오면 검증인이 됩니다. 그때까지 네트워크는 지금처럼 돕니다."
   ],
   "vote_refused_error": [
-    "Vote refused: {error}",
-    "투표가 거부됨: {error}"
+    "Your approval was refused: {error}",
+    "내 승인이 거부됨: {error}"
   ],
   "vote_sent_change_not_confirmed": [
-    "Vote sent, change not confirmed",
-    "표를 보냈지만 변경은 확인되지 않음"
+    "Approval sent, change not confirmed",
+    "승인을 보냈지만 변경은 확인되지 않음"
   ],
   "votes": [
-    "Votes",
-    "표"
+    "Approvals",
+    "승인"
   ],
   "votes_of_needed_agreed": [
-    "{votes} of {needed} agreed",
-    "{needed}명 중 {votes}명 동의"
+    "{votes} of {needed} approved",
+    "{needed}곳 중 {votes}곳 승인"
   ],
   "waiting_for_names_to_approve": [
     "Waiting for {names} to approve.",
     "{names}의 승인을 기다리고 있습니다."
   ],
   "whoever_votes_here_gets_request": [
-    "Whoever votes for this network's computers gets a request in Approvals.",
-    "이 네트워크의 투표를 맡은 사람에게 ‘승인’ 요청이 갑니다."
+    "Whoever approves changes here gets a request in Approvals.",
+    "이 네트워크의 변경을 승인하는 사람에게 ‘승인’ 요청이 갑니다."
   ],
   "with_validators_network_goes_on": [
-    "With {validators} validators the network goes on with one of them off, until {spare, plural, one {# is} other {# are}} lost for good and voted out: then the {left} left all have to be on. With {enough} it goes on with one off, even after two are lost for good and voted out.",
-    "검증인이 {validators}개면 하나가 꺼져도 네트워크가 계속됩니다. 그러나 {spare}개를 영영 잃고 투표로 빼고 나면 남은 {left}개가 모두 켜져 있어야 합니다. {enough}개면 두 개를 영영 잃고 투표로 뺀 뒤에도 하나가 꺼진 채로 계속됩니다."
+    "With {validators} validators the network goes on with one of them off, until {spare, plural, one {# is} other {# are}} lost for good and taken out: then the {left} left all have to be on. With {enough} it goes on with one off, even after two are lost for good and taken out.",
+    "검증인이 {validators}개면 하나가 꺼져도 네트워크가 계속됩니다. 그러나 {spare}개를 영영 잃고 빼고 나면 남은 {left}개가 모두 켜져 있어야 합니다. {enough}개면 두 개를 영영 잃고 뺀 뒤에도 하나가 꺼진 채로 계속됩니다."
   ],
   "with_validators_network_stops": [
-    "With {validators} validators the network stops whenever one of them is off or can't be reached. With {enough} it goes on with one off, even after two are lost for good and voted out.",
-    "검증인이 {validators}개면 하나만 꺼지거나 연결되지 않아도 네트워크가 멈춥니다. {enough}개면 두 개를 영영 잃고 투표로 뺀 뒤에도 하나가 꺼진 채로 계속됩니다."
+    "With {validators} validators the network stops whenever one of them is off or can't be reached. With {enough} it goes on with one off, even after two are lost for good and taken out.",
+    "검증인이 {validators}개면 하나만 꺼지거나 연결되지 않아도 네트워크가 멈춥니다. {enough}개면 두 개를 영영 잃고 뺀 뒤에도 하나가 꺼진 채로 계속됩니다."
   ],
   "you": [
     "You",

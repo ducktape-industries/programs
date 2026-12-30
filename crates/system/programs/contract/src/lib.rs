@@ -1149,7 +1149,7 @@ pub fn describe(op: &Op) -> describe::Description {
 fn holder_value(holder: &Holder) -> describe::Value {
     use describe::Value;
     match holder {
-        Holder::Vote => Value::text("the validators' vote"),
+        Holder::Vote => Value::text("whoever approves changes here"),
         Holder::Account(account) => Value::Account(*account),
         Holder::Accounts(accounts) => {
             Value::List(accounts.iter().copied().map(Value::Account).collect())

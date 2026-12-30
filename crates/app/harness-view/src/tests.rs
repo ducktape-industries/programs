@@ -2957,7 +2957,7 @@ fn an_agent_whose_configuration_harness_cannot_run_says_what_is_wrong() {
     opens_its_usage(&mut cx);
     assert!(cx.has_text(problem), "{:?}", cx.texts());
     let opened = format!(
-        "Scout · opened {} at block 8,960 · asks no model until its configuration is fixed",
+        "Scout · opened {} · asks no model until its configuration is fixed",
         view::design::day(post(1, "").time)
     );
     assert!(cx.has_text(&opened), "{opened}: {:?}", cx.texts());
@@ -3616,7 +3616,7 @@ fn a_conversation_shows_the_model_it_keeps_and_not_its_agents_new_front() {
     opens_the_conversation(&mut cx);
     opens_its_usage(&mut cx);
     let opened = format!(
-        "Scout · opened {} at block 8,960 · {SONNET}",
+        "Scout · opened {} · {SONNET}",
         view::design::day(post(1, "").time)
     );
     assert!(cx.has_text(&opened), "{opened}: {:?}", cx.texts());

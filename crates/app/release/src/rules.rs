@@ -1640,8 +1640,8 @@ fn reads_why(why: &Why, program: &str) -> String {
         Why::Cancelled { by: Some(account) } => {
             format!("account {account} cancelled it before it landed")
         }
-        Why::Cancelled { by: None } => "the validators' vote cancelled it before it landed".into(),
-        Why::Overruled => format!("the validators' vote changed {program} instead"),
+        Why::Cancelled { by: None } => "the network cancelled it before it landed".into(),
+        Why::Overruled => format!("the network changed {program} another way instead"),
     }
 }
 
@@ -1891,7 +1891,7 @@ fn way_in(codes: &Codes<'_>, arrived: &Arrival) -> Result<WayIn, Error> {
         let names = each_other.iter();
         let names: Vec<&str> = names.map(|(_, step)| step.change.program()).collect();
         return Ok(WayIn::NoOneVote(judge::Reason::says(format!(
-            "It goes in only together with {}, which another channel brings, and one vote is asked for what one channel brings. Somebody here has to say yes to each.",
+            "It goes in only together with {}, which another channel brings, and each request is for what one channel brings. Somebody here has to say yes to each.",
             names.join(" and ")
         ))));
     }
@@ -2894,13 +2894,13 @@ fn reads(arrived: &Arrival) -> Option<(String, String)> {
     let stands = match &arrived.state {
         State::Announced => "It waits for your go, and is fetched once you give it".to_owned(),
         State::Review { why, .. } => format!("It waits for your review. {why}"),
-        State::Scheduled { at } => format!("It lands at block {at}"),
-        State::Landed if by_vote => "The validators' vote took it up".to_owned(),
+        State::Scheduled { .. } => "It goes in by itself soon".to_owned(),
+        State::Landed if by_vote => "The network approved it and took it up".to_owned(),
         State::Landed => "It runs now".to_owned(),
         State::SetRefused { why } => format!("It could not be applied: {why}"),
         State::NotLanded { why } => format!("It was scheduled and did not land: {why}"),
         State::ReadyToSet if by_vote => {
-            "It is fetched and waits for the validators' vote".to_owned()
+            "It is fetched and waits for the network's approval".to_owned()
         }
         State::ReadyToSet => {
             "It is fetched, and changes more than code: it waits for you to choose it".to_owned()

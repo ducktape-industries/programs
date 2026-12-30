@@ -40,7 +40,7 @@ fn a_policy_reads_as_who_may_write_by_it_whatever_its_name_says() {
         (Writers::Owner, "only account 1".to_owned()),
         (
             Writers::Listed(vec![BOB, Party::Group(team), Party::Vote]),
-            format!("account 1, account 2, {named}, the validators' vote"),
+            format!("account 1, account 2, {named}, whoever approves changes here"),
         ),
     ] {
         let id = made(&chain, "ada", "Only me", write);

@@ -49,27 +49,27 @@ fn web_access_is_turned_off_and_on_again_by_a_vote_each() {
         &[
             "Agents here can open public web pages.",
             services,
-            "Start a vote to turn it off",
+            "Ask to turn it off",
         ],
     );
     press(&mut cx, TURN);
     let off = switched(egress::Servers::Nobody).motion();
     assert_eq!(sent(&cx), [ask(off.clone())]);
-    reads(&cx, &["Web access: Off", "0 of 1 agreed"]);
+    reads(&cx, &["Web access: Off", "0 of 1 approved"]);
     has_none(&cx, &[TURN]);
     approve(&mut cx, &held, &off, &[0]);
     reads(
         &cx,
         &[
             "Agents here cannot open public web pages.",
-            "Start a vote to turn it on",
+            "Ask to turn it on",
         ],
     );
     press(&mut cx, TURN);
     let on = switched(egress::Servers::Anyone).motion();
     assert_eq!(sent(&cx)[1..], [ask(on.clone())]);
     approve(&mut cx, &held, &on, &[0]);
-    reads(&cx, &["Start a vote to turn it off"]);
+    reads(&cx, &["Ask to turn it off"]);
 }
 
 #[test]
@@ -86,17 +86,17 @@ fn turning_it_on_gives_egress_what_its_code_asks_a_node_for_and_says_so_to_who_a
     let both = Motion::Together(vec![offers_http(), switched(egress::Servers::Anyone)]);
     for (web, motion) in [(unoffered, both), (chosen_alone, offers_http().motion())] {
         let (mut cx, held) = shows_on_chain(web, Net::alone());
-        reads(&cx, &[ALLOWS, "Start a vote to turn it on"]);
+        reads(&cx, &[ALLOWS, "Ask to turn it on"]);
         press(&mut cx, TURN);
         let asked = Op::Ask {
             motion: motion.clone(),
             note: ALLOWS.into(),
         };
         assert_eq!(sent(&cx), [asked]);
-        reads(&cx, &["0 of 1 agreed"]);
+        reads(&cx, &["0 of 1 approved"]);
         has_none(&cx, &[TURN]);
         approve(&mut cx, &held, &motion, &[0]);
-        reads(&cx, &["Start a vote to turn it off"]);
+        reads(&cx, &["Ask to turn it off"]);
     }
 }
 
@@ -115,7 +115,7 @@ fn a_vote_others_opened_to_turn_it_off_stands_in_place_of_the_press() {
         &cx,
         &[
             "Web access: Off",
-            "1 of 4 agreed",
+            "1 of 4 approved",
             "This waits for your approval.",
         ],
     );
@@ -134,7 +134,7 @@ fn web_access_no_computer_answers_for_says_so_until_one_does() {
         &[
             "Needs a node",
             "Open Egress in Software",
-            "Start a vote to turn it off",
+            "Ask to turn it off",
         ],
     );
     held.borrow_mut().web = Some(Web::on());
@@ -184,7 +184,7 @@ fn a_reader_without_an_account_sees_how_it_stands_and_who_can_change_it() {
         &cx,
         &[
             "Agents here can open public web pages.",
-            "Only someone with an account here can start a vote.",
+            "Only someone with an account here can ask for this.",
         ],
     );
     has_none(&cx, &[TURN]);

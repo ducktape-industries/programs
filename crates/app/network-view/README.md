@@ -81,7 +81,7 @@ its votes on (vote-view `ui::unasked`). It offers:
 - *Open Approvals*, which opens the request that waits for the reader.
 - *Ask for approval*, for a vote cast before anyone was asked, and *Ask them again*, once somebody
   declined and nobody is left to answer.
-- *Take back my vote* (`Unvote`), for the reader's own.
+- *Take back my approval* (`Unvote`), for the reader's own.
 - a command to run on each validator's own computer, for a vote that speaks for what that computer runs
   (`Motion::UpgradeVouched`), which nobody answering a request has looked at.
 
@@ -104,7 +104,7 @@ and what a vote would make it:
 | | Computer limit | valset `MemberCap` | `MemberCap` |
 | | Reading | valset `QueryPolicy` | `Queries` |
 | | Short link | halo `OpensByLink`, `Coordinators`, valset `Speaks` | halo `OpenByLink` |
-| How it runs | Block time | valset `BlockTime`, else the node's status | `BlockTime` |
+| How it runs | Save interval | valset `BlockTime`, else the node's status | `BlockTime` |
 | | Work limits | valset `Limits` | `Limits` |
 | | Preparing updates | valset `PreparationMemory` | `PreparationMemory` |
 | | Web access | egress `Servers`, `ServingPage` | egress `Servers`, halo `Optional` |
@@ -130,7 +130,7 @@ out, and *Only people here* is `Closed`. Its press moves between those two, from
 Where only people here read, New computers stands at *By invite* with no press, as valset refuses to open
 that door.
 
-A setting with a vote open says *In a vote*, and its pane shows that vote above the entry, in the shape
+A setting with a vote open says *Waiting for approval*, and its pane shows that vote above the entry, in the shape
 Software shows one in (vote-view `ui`). The entry stays, under *Propose something else*, else anyone's odd
 proposal would keep the others from making one: two values may stand in two votes, and each is asked for by
 itself. An entry for exactly what is open starts nothing and says that the vote is open, since asking again

@@ -74,9 +74,9 @@ fn a_node_that_cannot_say_whom_it_reaches_leaves_that_out() {
 
 #[test]
 fn what_keeps_every_computer_from_a_seat_is_said_in_their_place_and_leads_to_where_it_is_settled() {
-    let refused = Some("no memory limit has been voted for this network".into());
+    let refused = Some("this network has no memory limit".into());
     let mut cx = pane_of(&THIS, Candidates { refused, ..both() });
-    let why = "No memory limit has been voted for this network.";
+    let why = "This network has no memory limit.";
     assert_eq!(texts_of(&cx, "nodes-together-refused"), [why]);
     assert!(cx.find("nodes-together-connected").is_none());
     assert!(!cx.has_text(say!(open_each_to_vote)), "no vote is next");
@@ -102,7 +102,7 @@ fn nothing_is_suggested_while_fewer_could_validate_nor_to_a_reader_who_does_not_
 
 #[test]
 fn the_suggestion_fits_a_phone_360_390_and_430_wide() {
-    let refused = Some("no memory limit has been voted for this network".into());
+    let refused = Some("this network has no memory limit".into());
     for candidates in [both(), Candidates { refused, ..both() }] {
         let mut cx = pane_of(&THIS, candidates);
         cx.simulate_touch(true);

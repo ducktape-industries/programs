@@ -170,7 +170,7 @@ pub(crate) async fn carry(ctx: &Ctx, parts: Vec<Part>) -> Result<(), Error> {
         outcomes[at] = outcome;
         rules::became(ctx, &motion, Outcome::Each(outcomes.clone()), left_out)?;
         if is_done {
-            let end = WorkEnd::done("another vote that passed did the same");
+            let end = WorkEnd::done("another request that was approved did the same");
             crate::asked::over(ctx, &part.motion(), end)?;
         }
     }

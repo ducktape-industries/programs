@@ -172,7 +172,7 @@ fn became(chain: &MockChain, work: &Work) -> Option<Outcome> {
 
 #[test]
 fn whoever_asked_for_a_vote_hears_what_its_op_came_to() {
-    let refusal = "the vote passed and its op was refused: no such work";
+    let refusal = "it was approved, and its op was refused: no such work";
     let refused = Outcome::Refused {
         code: code::NOT_FOUND.into(),
         why: "no such work".into(),
@@ -181,7 +181,7 @@ fn whoever_asked_for_a_vote_hears_what_its_op_came_to() {
         (
             Work::AtOnce,
             Outcome::Applied,
-            WorkEnd::done("the vote passed and its op applied"),
+            WorkEnd::done("it was approved, and its op applied"),
         ),
         (Work::Refused, refused, WorkEnd::failed(refusal)),
     ] {

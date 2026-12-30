@@ -118,7 +118,7 @@
     "new_message": "New message",
     "no_agent_instructions": "No agent instructions",
     "no_answer_came_back": "no answer came back",
-    "no_block_took_this_conversations": "No block took this conversation's seal in time. Send again to seal it.",
+    "no_block_took_this_conversations": "The network didn't take this conversation's seal in time. Send again to seal it.",
     "no_description": "No description",
     "no_members_added_open_channel": "No members added. An open channel needs none.",
     "no_messages_here_yet": "No messages here yet.",

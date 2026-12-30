@@ -6,7 +6,7 @@ use view::testing::TestAppContext;
 use super::host::*;
 
 const KEVIN: u64 = 2;
-const WHEN: &str = "It passed on 1 Jan 1970 at 3:40 PM.";
+const WHEN: &str = "It was approved on 1 Jan 1970 at 3:40 PM.";
 const LEFT_OUT: &str = "What was left out";
 const WAS_FOR: &str = "What it was for";
 const CHAT: &str = "ducktape-industries/chat";
@@ -109,7 +109,7 @@ fn a_part_its_program_refused_is_named_with_the_reason() {
     for touch in [false, true] {
         let outcome = Outcome::Each(vec![Outcome::Applied, refused(why)]);
         let cx = opened(outcome, Vec::new(), touch);
-        reads(&cx, &["Passed in part", WHEN, "Asked by", "Kevin"]);
+        reads(&cx, &["Approved in part", WHEN, "Asked by", "Kevin"]);
         let left_out = under(&cx, LEFT_OUT);
         let expected = ["Update chat and files", "Programs: Op did not decode"];
         assert_eq!(left_out[..2], expected);
@@ -136,7 +136,7 @@ fn a_change_programs_had_as_it_answered_the_vote_and_never_landed_is_named_with_
     ];
     for row in rows {
         let cx = opened(applied(), vec![never_landed(row, does_not_load())], false);
-        reads(&cx, &["Passed in part", WHEN]);
+        reads(&cx, &["Approved in part", WHEN]);
         let expected = ["New version of chat", "Its code does not load", WAS_FOR];
         assert_eq!(under(&cx, LEFT_OUT)[..3], expected, "{row:?}");
     }
@@ -151,7 +151,7 @@ fn a_change_of_another_time_or_to_other_code_is_not_the_votes() {
         ..never_landed([HEIGHT, HEIGHT + 60], does_not_load())
     };
     let cx = opened(applied(), vec![after, another, before], false);
-    reads(&cx, &["Passed", WHEN]);
+    reads(&cx, &["Approved", WHEN]);
     assert!(!cx.has_text(LEFT_OUT), "{:?}", cx.texts());
 }
 
@@ -165,7 +165,7 @@ fn a_program_the_vote_left_out_is_named_whether_or_not_programs_says_why() {
             (None, "No reason was given"),
         ] {
             let cx = opened_without(&[CHAT], applied(), unlanded, touch);
-            reads(&cx, &["Passed in part"]);
+            reads(&cx, &["Approved in part"]);
             let expected = ["New version of chat", why, WAS_FOR];
             assert_eq!(under(&cx, LEFT_OUT)[..3], expected);
         }
@@ -187,7 +187,7 @@ fn a_vote_of_which_nothing_was_done_says_so_however_its_parts_came_to_nothing() 
         opened_without(&[CHAT], web_refused(), vec![files], false),
     ] {
         reads(&cx, &["Nothing done", LEFT_OUT, "The web app changed"]);
-        assert!(!cx.has_text("Passed in part"), "{:?}", cx.texts());
+        assert!(!cx.has_text("Approved in part"), "{:?}", cx.texts());
     }
 }
 

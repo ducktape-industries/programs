@@ -7,8 +7,9 @@ use notifications_trait::{Report, Strength};
 use notifier_trait::{Actor, Change, Kind as Told, Reason, Reported, Source, Words};
 
 use super::*;
-use crate::notices::{carried_out, stops_with};
+use crate::notices::{begins, carried_out, stops_with};
 use crate::protocol::{Activation, Upgrade, after_opening};
+use crate::rules::{BLOCK_TIME, Moving};
 use crate::{Few, Limits, Part, Setting};
 
 const CID: AccountNumber = 15;
@@ -143,7 +144,7 @@ fn a_waiting_vote_is_told_to_who_manages_the_validators_still_to_vote_until_it_p
     assert_eq!(first[0].relations[0].strength, Some(Strength::Alert));
     let said = words(&store, &first[0]).unwrap();
     assert_eq!(said.title, "account 10 proposes letting any computer join");
-    assert_eq!(said.body, "Your vote is needed.");
+    assert_eq!(said.body, "Your approval is needed.");
     let id = first[0].object.id();
     assert_eq!(said.link.unwrap(), format!("valset/vote/{id}"));
     assert!(said.waits);
@@ -251,10 +252,28 @@ fn a_vote_whose_block_has_come_is_worded_no_longer_and_its_notice_is_taken_back(
         version: previous.version + 1,
         from,
     };
-    let begins = Motion::UpgradeVouched(Upgrade { previous, next });
-    let first = sends(&store, 1, None, Op::Vote(begins));
+    let change = Upgrade { previous, next };
+    let first = sends(&store, 1, None, Op::Vote(Motion::UpgradeVouched(change)));
     let said = words(&store, &first[0]).unwrap();
     assert_eq!(said.title, "account 10 proposes new rules");
+    let version = next.version;
+    let at_number = format!("Version {version} begins at number {from} in Explorer.");
+    assert_eq!(said.body, format!("{at_number} Your approval is needed."));
+    let in_two_hours = Moving {
+        now: Some(7_200_000 / (from - height)),
+        next: None,
+    };
+    BLOCK_TIME.put(&store.exec(its_own()), &in_two_hours);
+    let from_now = format!("Version {version} begins about 2 hours from now.");
+    let said = words(&store, &first[0]).unwrap();
+    assert_eq!(said.body, format!("{from_now} Your approval is needed."));
+    let asked_at = store.query(Env {
+        height,
+        ..its_own()
+    });
+    let counted = begins(&asked_at, &change, "after this was asked").unwrap();
+    let after = format!("Version {version} begins about 2 hours after this was asked.");
+    assert_eq!(counted, after);
     assert_eq!(words_at(&store, from, &first[0]), None);
     let its_block = Env {
         height: from,
@@ -310,13 +329,15 @@ fn a_vote_on_a_validator_names_its_computer() {
     let stops = stops_with(Few::of(3).unwrap());
     assert_eq!(
         said.body,
-        format!("It stays in the network as an ordinary computer. {stops} Your vote is needed.")
+        format!(
+            "It stays in the network as an ordinary computer. {stops} Your approval is needed."
+        )
     );
 }
 
 #[test]
 fn whoever_votes_hears_what_one_computer_off_does_to_so_few_validators() {
-    let six = "With 6 it goes on with one off, even after two are lost for good and voted out.";
+    let six = "With 6 it goes on with one off, even after two are lost for good and taken out.";
     for (validators, says) in [
         (
             3,
@@ -324,11 +345,11 @@ fn whoever_votes_hears_what_one_computer_off_does_to_so_few_validators() {
         ),
         (
             4,
-            "With 4 validators the network goes on with one of them off, until 1 is lost for good and voted out: then the 3 left all have to be on.",
+            "With 4 validators the network goes on with one of them off, until 1 is lost for good and taken out: then the 3 left all have to be on.",
         ),
         (
             5,
-            "With 5 validators the network goes on with one of them off, until 2 are lost for good and voted out: then the 3 left all have to be on.",
+            "With 5 validators the network goes on with one of them off, until 2 are lost for good and taken out: then the 3 left all have to be on.",
         ),
     ] {
         let few = Few::of(validators).unwrap();
@@ -356,7 +377,7 @@ fn a_vote_that_takes_a_computer_out_whole_says_so_alone_and_among_others() {
         format!("take the computer {first_digits} out of the network")
     );
     let stops = stops_with(Few::of(3).unwrap());
-    assert_eq!(said.body, format!("{stops} Your vote is needed."));
+    assert_eq!(said.body, format!("{stops} Your approval is needed."));
 }
 
 #[test]
@@ -370,7 +391,7 @@ fn a_setting_is_told_with_what_it_replaces() {
         ),
         (
             Setting::BlockTime { millis: 1500 },
-            "account 10 proposes a new block time",
+            "account 10 proposes a new save interval",
             "1.5 seconds.",
         ),
         (
@@ -383,6 +404,6 @@ fn a_setting_is_told_with_what_it_replaces() {
         let first = sends(&store, 20, Some(ADA), vote);
         let said = words(&store, &first[0]).unwrap();
         assert_eq!(said.title, title);
-        assert_eq!(said.body, format!("{instead} Your vote is needed."));
+        assert_eq!(said.body, format!("{instead} Your approval is needed."));
     }
 }

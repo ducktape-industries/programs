@@ -159,7 +159,7 @@ pub(crate) fn none_listed(are_tags: bool, is_searched: bool) -> String {
     said.to_owned()
 }
 
-pub(crate) fn repo_facts(owner: &str, refs: u64, active: u64) -> String {
+pub(crate) fn repo_facts(owner: &str, refs: u64, active: &str) -> String {
     say!(owner_owner_refs_active_block, owner, refs, active)
 }
 

@@ -60,17 +60,17 @@ pub(crate) fn standing(ctx: &QueryCtx, path: &[String]) -> Result<Option<Standin
     };
     let stage = match open(ctx, &id)? {
         Some(motion) => Some(Stage::Waiting {
-            on: On::Words(agreed(ctx, &motion)?),
+            on: On::Words(approved(ctx, &motion)?),
         }),
         None => done(ctx, &id)?.map(ended),
     };
     Ok(stage.map(|stage| Standing { stage, since }))
 }
 
-fn agreed(ctx: &QueryCtx, motion: &Motion) -> Result<String, Error> {
+fn approved(ctx: &QueryCtx, motion: &Motion) -> Result<String, Error> {
     let waits_for = seating::waits_for(ctx, motion)?.map(|waits_for| match waits_for {
         WaitsFor::ItsComputer => CATCHES_UP,
-        WaitsFor::Epoch(_) => SIGNS_FIRST,
+        WaitsFor::Epoch => SIGNS_FIRST,
     });
     if let Some(waits_for) = waits_for {
         return Ok(waits_for.to_owned());
@@ -79,7 +79,7 @@ fn agreed(ctx: &QueryCtx, motion: &Motion) -> Result<String, Error> {
     let mut voters = VOTES.get(ctx, &abi::encode(motion))?.unwrap_or_default();
     voters.retain(|voter| validators.contains(voter));
     Ok(format!(
-        "{} of {} agreed",
+        "{} of {} approved",
         voters.len(),
         quorum(validators.len())
     ))
@@ -88,8 +88,8 @@ fn agreed(ctx: &QueryCtx, motion: &Motion) -> Result<String, Error> {
 fn ended(done: Done) -> Stage {
     let (word, tone) = match done {
         Done::UnderWay => return Stage::UnderWay,
-        Done::Whole => ("Passed", Tone::Good),
-        Done::InPart => ("Passed in part", Tone::Warning),
+        Done::Whole => ("Approved", Tone::Good),
+        Done::InPart => ("Approved in part", Tone::Warning),
         Done::Nothing => ("Nothing done", Tone::Danger),
     };
     Stage::Over {

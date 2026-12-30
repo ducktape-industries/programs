@@ -41,13 +41,13 @@ fn a_chart_scrolled_up_or_down_is_not_drawn_anew() {
 #[test]
 fn the_same_selected_block_drives_all_health_values_and_both_layouts() {
     let (mut cx, _) = ready();
-    assert!(detail(&cx).contains("Block 4,200 at"));
+    assert!(detail(&cx).contains("Height 4,200 at"));
     assert!(detail(&cx).contains("interval 1000 ms · 0 transactions · 0.00/s"));
     click(&mut cx, "nodes-point-previous");
-    assert!(detail(&cx).contains("Block 4,199 at"));
+    assert!(detail(&cx).contains("Height 4,199 at"));
     for title in [
-        "Block interval",
-        "Transactions per block",
+        "Save interval",
+        "Transactions per save",
         "Transactions per second",
     ] {
         assert!(cx.has_text(title), "{title}");
@@ -61,7 +61,7 @@ fn the_same_selected_block_drives_all_health_values_and_both_layouts() {
         "the phone opens on the list"
     );
     click(&mut cx, "nodes-network");
-    assert!(detail(&cx).contains("Block 4,199 at"));
+    assert!(detail(&cx).contains("Height 4,199 at"));
 }
 
 #[test]
@@ -72,18 +72,18 @@ fn pointing_at_a_block_picks_it_on_every_chart() {
     let nodes = cx.open::<Nodes>();
     cx.run_until_parked();
     point_at(&mut cx, &nodes, 4150);
-    assert!(detail(&cx).contains("Block 4,150 at"));
+    assert!(detail(&cx).contains("Height 4,150 at"));
     assert!(shows(&cx, "at 4,150"));
     cx.simulate_focus("history-interval-plot");
     cx.simulate_key_down("history-interval-plot", "right");
-    assert!(detail(&cx).contains("Block 4,151 at"));
+    assert!(detail(&cx).contains("Height 4,151 at"));
     cx.simulate_key_down("history-interval-plot", "escape");
     assert!(
-        detail(&cx).contains("Block 4,151 at") && !shows(&cx, "peak "),
+        detail(&cx).contains("Height 4,151 at") && !shows(&cx, "peak "),
         "leaving keeps the block picked, on the charts as in the row"
     );
     click(&mut cx, "nodes-history-live");
-    assert!(detail(&cx).contains("Block 4,200 at") && shows(&cx, "peak "));
+    assert!(detail(&cx).contains("Height 4,200 at") && shows(&cx, "peak "));
 }
 
 #[test]
@@ -109,9 +109,9 @@ fn a_history_window_stays_put_on_heads_and_can_return_to_the_latest_window() {
     });
     heads.send(head());
     cx.run_until_parked();
-    assert!(cx.has_text("Blocks 4,001–4,100"));
+    assert!(cx.has_text("Heights 4,001–4,100"));
     assert!(
-        cx.has_text("mean of blocks 4,201–4,300"),
+        cx.has_text("mean of heights 4,201–4,300"),
         "what stands under now is read on"
     );
     click(&mut cx, "nodes-history-newer");
@@ -121,7 +121,7 @@ fn a_history_window_stays_put_on_heads_and_can_return_to_the_latest_window() {
     );
     let reads = cx.host().requests::<ChainFacts>().len();
     click(&mut cx, "nodes-history-live");
-    assert!(cx.has_text("Blocks 4,201–4,300"));
+    assert!(cx.has_text("Heights 4,201–4,300"));
     assert_eq!(cx.host().requests::<ChainFacts>().len(), reads);
 }
 
@@ -131,7 +131,7 @@ fn a_refused_older_window_says_so_and_the_latest_still_stands_behind_it() {
     cx.host()
         .refuse::<ChainFacts>("unavailable", "History is not retained.");
     click(&mut cx, "nodes-history-older");
-    assert!(cx.has_text("Blocks 4,001–4,100"));
+    assert!(cx.has_text("Heights 4,001–4,100"));
     assert!(cx.has_text("History unavailable: History is not retained."));
     assert!(cx.find("history-interval").is_none());
     cx.host().never::<ChainFacts>();
@@ -140,7 +140,7 @@ fn a_refused_older_window_says_so_and_the_latest_still_stands_behind_it() {
     let retry = cx.interactivity("nodes-history-retry");
     assert!(retry.aria.busy && retry.on_click.is_none());
     click(&mut cx, "nodes-history-live");
-    assert!(cx.has_text("Blocks 4,101–4,200"));
+    assert!(cx.has_text("Heights 4,101–4,200"));
 }
 
 #[test]
@@ -152,7 +152,7 @@ fn an_obsolete_held_range_cannot_overwrite_a_newer_selection() {
     click(&mut cx, "nodes-history-live");
     cx.host().answer_held::<ChainFacts>();
     cx.run_until_parked();
-    assert!(detail(&cx).contains("Block 4,200 at"));
+    assert!(detail(&cx).contains("Height 4,200 at"));
 }
 
 #[test]
@@ -212,7 +212,7 @@ fn an_old_network_status_cannot_replace_the_new_networks_history() {
     cx.host().answer_held::<ChainStatus>();
     cx.run_until_parked();
     assert!(cx.has_text("Other network"));
-    assert!(detail(&cx).contains("Block 40 at"));
+    assert!(detail(&cx).contains("Height 40 at"));
 }
 
 #[test]
@@ -271,7 +271,7 @@ fn successful_live_reads_progress_even_when_each_answer_arrives_after_the_next_h
         assert!(cx.find("nodes-health-detail").is_some(), "height {height}");
         let last = height - 1;
         assert!(cx.has_text(&format!(
-            "Blocks {}–{}",
+            "Heights {}–{}",
             design::grouped(last - 99),
             design::grouped(last)
         )));

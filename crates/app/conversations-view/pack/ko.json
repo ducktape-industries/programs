@@ -768,8 +768,8 @@
     "새 메시지"
   ],
   "no_block_took_upload_in": [
-    "No block took the upload in time: remove it and attach it again",
-    "업로드가 제때 블록에 반영되지 않았습니다. 파일을 빼고 다시 첨부하세요"
+    "The network didn't take the upload in time: remove it and attach it again",
+    "네트워크가 업로드를 제때 받지 못했습니다. 파일을 빼고 다시 첨부하세요"
   ],
   "no_conversation": [
     "No conversation",
@@ -1244,8 +1244,8 @@
     "보냈습니다"
   ],
   "sent_as_validators_vote_for": [
-    "Sent as the validators' vote for the {role} role",
-    "{role} 역할에 대한 검증인 투표로 보냅니다"
+    "Sent as the network's approval for the {role} role",
+    "{role} 역할에 대한 네트워크 승인으로 보냅니다"
   ],
   "sent_but_its_outcome_did": [
     "Sent, but its outcome did not post ({why}): {said}",

@@ -402,7 +402,8 @@ fn title(
                     owner,
                     refs_count = info.repo.refs_count
                 ))
-                .child(block_link(
+                .child(active_link(
+                    forge,
                     id("forge-repo-activity"),
                     info.repo.last_activity,
                     theme,
@@ -422,13 +423,14 @@ fn title(
         .into_any_element()
 }
 
-pub(crate) fn block_link(
+pub(crate) fn active_link(
+    forge: &Forge,
     id: impl Into<ElementId>,
     height: u64,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let label = words::block(height);
+    let label = forge.moments.day(height);
     design::link(
         id,
         label.clone(),

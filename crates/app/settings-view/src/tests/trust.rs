@@ -196,8 +196,7 @@ fn a_computer_someone_manages_is_no_agent_of_theirs_and_ends_with_their_account(
     cx.run_until_parked();
     cx.simulate_click("settings/delete/begin");
     cx.run_until_parked();
-    let takes =
-        "The account of the computer you manage ends too, and with it the vote it may give you.";
+    let takes = "The account of the computer you manage ends too, and with it any say it gives you in this network’s changes.";
     assert!(cx.has_text(takes), "{:?}", cx.texts());
     cx.simulate_input("settings/delete/name", "Maya");
     cx.simulate_click("settings/delete/confirm");

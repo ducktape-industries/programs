@@ -258,7 +258,7 @@ fn older_stands_where_it_was_pressed_and_the_window_left_is_shown_until_the_next
     cx.host().never::<ChainFacts>();
     for _ in 0..2 {
         click(&mut cx, "nodes-history-older");
-        assert!(cx.has_text("Blocks 4,101–4,200"), "{:?}", cx.texts());
+        assert!(cx.has_text("Heights 4,101–4,200"), "{:?}", cx.texts());
         assert!(cx.find("nodes-health-detail").is_some() && cx.find("block-4200").is_some());
         assert!(cx.find("nodes-history-reading").is_some());
         assert_eq!(in_the_pane(&cx, "nodes-history-older"), older);
@@ -266,7 +266,7 @@ fn older_stands_where_it_was_pressed_and_the_window_left_is_shown_until_the_next
     cx.host().handle::<ChainFacts>(|page| Ok(facts(page)));
     cx.host().answer_held::<ChainFacts>();
     cx.run_until_parked();
-    assert!(cx.has_text("Blocks 3,901–4,000"), "{:?}", cx.texts());
+    assert!(cx.has_text("Heights 3,901–4,000"), "{:?}", cx.texts());
     assert!(cx.find("nodes-history-reading").is_none());
     assert_eq!(in_the_pane(&cx, "nodes-history-older"), older);
 }
@@ -293,8 +293,8 @@ fn the_presses_of_history_stand_still_whatever_blocks_it_shows() {
         })
     };
     let before = presses(&cx);
-    assert!(cx.has_text("Blocks 9,951–10,050"), "{:?}", cx.texts());
+    assert!(cx.has_text("Heights 9,951–10,050"), "{:?}", cx.texts());
     click(&mut cx, "nodes-history-older");
-    assert!(cx.has_text("Blocks 9,851–9,950"), "{:?}", cx.texts());
+    assert!(cx.has_text("Heights 9,851–9,950"), "{:?}", cx.texts());
     assert_eq!(presses(&cx), before);
 }

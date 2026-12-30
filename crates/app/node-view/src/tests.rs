@@ -352,16 +352,16 @@ fn the_network_pane_reads_height_block_time_throughput_and_validators() {
         "Workshop",
         "Connected",
         "Height",
-        "Epoch 42 · next in 99 blocks",
-        "Block time",
+        "Epoch 42 · next in 2 minutes",
+        "Save interval",
         "1.0 s",
-        "mean of blocks 4,101–4,200",
+        "mean of heights 4,101–4,200",
         "Transactions",
         "2.0 / s",
-        "200 in blocks 4,101–4,200",
+        "200 at heights 4,101–4,200",
         "2 of 3 in sync",
         "1 quiet · 1 resident",
-        "2 of 3 validators in sync · 1 resident · block 4,200",
+        "2 of 3 validators in sync · 1 resident · height 4,200",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
@@ -397,7 +397,7 @@ fn a_row_picks_its_member_and_the_network_row_picks_the_network() {
     click(&mut cx, "nodes-row-1");
     assert!(cx.find("nodes-health").is_none());
     assert!(cx.find("nodes-peer").is_some());
-    assert!(shows(&cx, "1 block under the tip"));
+    assert!(shows(&cx, "1 behind the newest"));
     assert!(shows(
         &cx,
         "A node reports its disk and history only to a client connected to it"

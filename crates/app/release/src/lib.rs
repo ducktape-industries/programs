@@ -161,7 +161,7 @@ pub fn describe(op: &Op) -> describe::Description {
             Vec::new(),
         ),
         Op::AskForVotes { link, channel } => (
-            format!("Ask the validators to vote for what {channel} brought over link {link}"),
+            format!("Ask for approval of what {channel} brought over link {link}"),
             Vec::new(),
         ),
         Op::NotAsked { link, channel, .. } => (

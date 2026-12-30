@@ -130,7 +130,7 @@ fn a_press_says_what_was_asked_and_a_refusal_says_why() {
         press(&mut cx, "apps-allow");
         let words = match is_refused {
             true => why,
-            false => "Vote started: allow Files on a node",
+            false => "Asked for approval: allow Files on a node",
         };
         assert!(hears(&cx, words), "{:?}", cx.heard());
     }

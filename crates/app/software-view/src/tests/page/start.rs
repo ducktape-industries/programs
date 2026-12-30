@@ -6,8 +6,8 @@ use super::older::BOARD;
 use super::*;
 use crate::tests::REQUEST;
 
-const LATER: &str = "Chat goes after Programs: the Programs this network runs now may refuse a change made for the new one. Start a vote for Chat once Programs has changed.";
-const WAITS_FOR: &str = "The validators' computers take the new code first. Enough of them have to be on for this, and it can take a few minutes.";
+const LATER: &str = "Chat goes after Programs: the Programs this network runs now may refuse a change made for the new one. Ask for Chat once Programs has changed.";
+const WAITS_FOR: &str = "The computers that keep this network take the new code first. Enough of them have to be on for this, and it can take a few minutes.";
 
 #[test]
 fn an_app_goes_to_the_vote_by_one_press_and_changes_by_itself_once_the_validators_agree() {
@@ -25,8 +25,8 @@ fn an_app_goes_to_the_vote_by_one_press_and_changes_by_itself_once_the_validator
         reads(
             &cx,
             &[
-                "In a vote",
-                "0 of 1 agreed",
+                "Waiting for approval",
+                "0 of 1 approved",
                 "This waits for your approval.",
             ],
         );
@@ -39,7 +39,7 @@ fn an_app_goes_to_the_vote_by_one_press_and_changes_by_itself_once_the_validator
                 "Updates around 3:41 PM",
                 "Until then it runs as it does now.",
                 "Made by",
-                "The validators",
+                "Whoever approves changes here",
             ],
         );
         comes(&mut cx, &chain, LANDS);
@@ -53,7 +53,11 @@ fn what_has_to_go_with_an_app_is_shown_before_the_vote_starts() {
     let (mut cx, chain) = on_chain(Network::default());
     reads(
         &cx,
-        &["3 apps run · 2 to add", "2 new versions", "Vote on all"],
+        &[
+            "3 apps run · 2 to add",
+            "2 new versions",
+            "Ask to update all",
+        ],
     );
     press(&mut cx, "app-identity");
     assert!(!cx.has_text(&code(IDENTITY)), "{:?}", cx.texts());
@@ -62,17 +66,13 @@ fn what_has_to_go_with_an_app_is_shown_before_the_vote_starts() {
     press(&mut cx, "apps-update");
     reads(
         &cx,
-        &[
-            "Updates together",
-            CROSSPOND_SAYS,
-            "Start a vote for 2 apps",
-        ],
+        &["Updates together", CROSSPOND_SAYS, "Ask to update 2 apps"],
     );
     assert!(started(&cx).is_empty());
 
     press(&mut cx, "apps-update-checked");
     assert_eq!(asked(&cx), [vote(both())]);
-    reads(&cx, &["In a vote", "Together with"]);
+    reads(&cx, &["Waiting for approval", "Together with"]);
     agreed(&mut cx, &chain);
     reads(
         &cx,
@@ -109,7 +109,7 @@ fn new_code_built_before_an_app_it_calls_answered_one_more_query_goes_with_it() 
     });
     press(&mut cx, "app-identity");
     press(&mut cx, "apps-update");
-    reads(&cx, &["Updates together", "Start a vote for 2 apps"]);
+    reads(&cx, &["Updates together", "Ask to update 2 apps"]);
 }
 
 fn programs_first() -> Network {
@@ -124,7 +124,7 @@ fn an_app_the_programs_that_runs_may_refuse_is_voted_on_once_the_new_one_has_lan
     let (mut cx, chain) = on_chain(programs_first());
     press(&mut cx, "app-ducktape-industries/chat");
     press(&mut cx, "apps-update");
-    reads(&cx, &["Updates first", "Start a vote for 3 apps", LATER]);
+    reads(&cx, &["Updates first", "Ask to update 3 apps", LATER]);
     press(&mut cx, "apps-update-checked");
     let programs = after(&["identity"], to("programs", NEW_PROGRAMS, 4));
     let first = both().into_iter().chain([programs]);
@@ -159,7 +159,7 @@ fn what_only_a_screen_of_the_new_programs_asks_comes_after_it_and_does_not_hold_
     });
     press(&mut cx, "app-ducktape-industries/chat");
     press(&mut cx, "apps-update");
-    reads(&cx, &["Updates first", "Start a vote for 3 apps", LATER]);
+    reads(&cx, &["Updates first", "Ask to update 3 apps", LATER]);
     press(&mut cx, "apps-update-checked");
     let programs = after(&["identity"], to("programs", SCREEN_ASKS_CHAT, 4));
     let first = both().into_iter().chain([programs]);
@@ -176,7 +176,7 @@ fn a_screen_with_no_program_brings_the_app_it_asks_for_what_the_one_here_does_no
     });
     press(&mut cx, &format!("app-{SHELF}"));
     press(&mut cx, "apps-update");
-    reads(&cx, &["Start a vote for 2 apps"]);
+    reads(&cx, &["Ask to update 2 apps"]);
 }
 
 #[test]
@@ -220,7 +220,7 @@ fn a_vote_never_brings_an_app_for_a_role_the_network_fills_with_its_own() {
     });
     press(&mut cx, "app-x/town");
     press(&mut cx, "apps-update");
-    reads(&cx, &["Start a vote for 2 apps"]);
+    reads(&cx, &["Ask to update 2 apps"]);
 
     let mut cx = network(Network {
         runs: vec![("x/town", 4), ("their/rooms", 5)],
@@ -236,7 +236,7 @@ fn a_vote_never_brings_an_app_for_a_role_the_network_fills_with_its_own() {
         &cx,
         &[
             "their/rooms goes on filling the sessions role.",
-            "Start a vote to add Rooms",
+            "Ask to add Rooms",
         ],
     );
 }
@@ -278,10 +278,7 @@ fn under_rules_that_know_it_apps_that_need_each_other_are_said_to_change_all_or_
     });
     press(&mut cx, "app-x/rooms");
     press(&mut cx, "apps-update");
-    reads(
-        &cx,
-        &["Updates together", AS_ONE, "Start a vote for 2 apps"],
-    );
+    reads(&cx, &["Updates together", AS_ONE, "Ask to update 2 apps"]);
     press(&mut cx, "apps-update-checked");
 
     let motions = asked(&cx);
@@ -456,7 +453,7 @@ fn a_reader_with_no_account_sees_what_is_new_and_starts_no_vote() {
         &cx,
         &[
             "New version",
-            "Only someone with an account here can start a vote.",
+            "Only someone with an account here can ask for this.",
         ],
     );
     has_none(&cx, &["apps-update"]);
@@ -478,7 +475,7 @@ fn an_open_vote_says_whose_answers_nobody_is_asked_for_and_leads_to_nodes() {
     press(&mut cx, "app-identity");
     let left = [7, 8].map(|at| design::short_hex(&abi::hex(&computers::node_key(at))));
     let said = format!(
-        "Nobody is asked for the votes of {}: those computers are on no account. Whoever runs one can take its votes on in Nodes.",
+        "Nobody is asked to approve for {}: those computers are on no account. Whoever runs one can take that on in Nodes.",
         left.join(", ")
     );
     reads(&cx, &[&said]);
@@ -501,7 +498,7 @@ fn an_open_vote_shows_how_far_it_is_and_leads_whoever_it_waits_for_to_their_requ
 
     let mut cx = network(open(READER));
     press(&mut cx, "app-identity");
-    reads(&cx, &["1 of 3 agreed", "This waits for your approval."]);
+    reads(&cx, &["1 of 3 approved", "This waits for your approval."]);
     has_none(&cx, &["apps-update"]);
     let vote_page = format!("duck://duckpond-725bcad1/valset/vote/{}", id(&motion));
     assert_eq!(opens(&mut cx, &see), vote_page);
@@ -516,8 +513,8 @@ fn an_open_vote_shows_how_far_it_is_and_leads_whoever_it_waits_for_to_their_requ
     reads(
         &cx,
         &[
-            "1 of 3 agreed",
-            "Waiting for tech to approve. It happens by itself once enough votes are in.",
+            "1 of 3 approved",
+            "Waiting for tech to approve. It happens by itself once enough have approved.",
         ],
     );
     has_none(&cx, &[&approve]);

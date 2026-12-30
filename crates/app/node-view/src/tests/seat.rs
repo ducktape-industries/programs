@@ -113,15 +113,15 @@ fn what_its_node_said_stands_beside_the_press() {
     for (seating, says) in [
         (
             follows(4100, None),
-            "It said at block 4,100 that it was on and caught up. A vote asks it again.",
+            "It said at height 4,100 that it was on and caught up. A request asks it again.",
         ),
         (
             follows(4100, Some(4150)),
-            "It hasn't answered this vote yet. It becomes a validator only once it does.",
+            "It hasn't answered this request yet. It becomes a validator only once it does.",
         ),
         (
             follows(4151, Some(4150)),
-            "It answered at block 4,151: on, and caught up.",
+            "It answered at height 4,151: on, and caught up.",
         ),
     ] {
         let cx = page_of_the_resident(Network {
@@ -237,12 +237,12 @@ fn a_computer_that_follows_is_said_to_need_no_vote_and_is_seated_only_by_whoever
 #[test]
 fn a_computer_that_needs_no_vote_and_could_have_none_says_why_and_offers_no_press() {
     let refused = Seating {
-        refused: Some("no memory limit has been voted for this network".into()),
+        refused: Some("this network has no memory limit".into()),
         ..follows(4100, None)
     };
     let cx = page_of_the_resident(where_few_could(refused));
     assert!(cx.find("nodes-needs-no-vote").is_some());
-    let why = "No memory limit has been voted for this network.";
+    let why = "This network has no memory limit.";
     assert_eq!(texts_of(&cx, "nodes-seat"), [why]);
     assert!(cx.find("nodes-promote").is_none());
 }

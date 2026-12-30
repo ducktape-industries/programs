@@ -15,7 +15,6 @@ use crate::words;
 use forge_contract::{Checks, RepoCard};
 use view::Rems;
 use view::design::{Ladder, widths};
-use view::faces::Wearer;
 
 pub(crate) fn listed<'a>(forge: &Forge, cards: &'a Paged<RepoCard, Forge>) -> Vec<&'a RepoCard> {
     let needle = forge.search.text().trim().to_lowercase();
@@ -124,7 +123,6 @@ fn repo_row(
     cx: &App,
 ) -> AnyElement {
     let name = info.name.clone();
-    let wearer = forge.faces().by(&info.repo.owner);
     let press = div()
         .id(id(format!("forge-repo-{name}-open")))
         .when_some(forge.whole_link(&name), |press, address| {
@@ -155,9 +153,9 @@ fn repo_row(
         .child(press)
         .child(repo_title(forge, info, (items, index), theme, ladder, cx))
         .child(repo_facts(
+            forge,
             info,
             owner,
-            wearer,
             table,
             active == Some(2),
             theme,
@@ -297,14 +295,15 @@ fn copy_button(
 }
 
 fn repo_facts(
+    forge: &Forge,
     info: &RepoCard,
     owner: String,
-    wearer: Wearer,
     table: bool,
     active: bool,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Div {
+    let wearer = forge.faces().by(&info.repo.owner);
     let column = |cell: Div, width: Rems| cell.when(table, |cell| cell.flex_none().w(width));
     div()
         .flex()
@@ -351,7 +350,8 @@ fn repo_facts(
                 .justify_end()
                 .role(Role::GridCell)
                 .child(design::item(
-                    crate::ui::block_link(
+                    crate::ui::active_link(
+                        forge,
                         id(format!("forge-repo-{}-activity", info.name)),
                         info.repo.last_activity,
                         theme,
@@ -426,7 +426,7 @@ pub(crate) fn overview(
             ))
             .into_any_element();
     }
-    column = column.child(summary(&rows, cards, theme, ladder));
+    column = column.child(summary(forge, &rows, cards, theme, ladder));
     let names: Vec<String> = rows.iter().map(|info| info.name.clone()).collect();
     let heights: Vec<u64> = rows.iter().map(|info| info.repo.last_activity).collect();
     let (at, cell) = forge
@@ -508,6 +508,7 @@ fn at_least(count: u64, cards: &Paged<RepoCard, Forge>) -> String {
 }
 
 fn summary(
+    forge: &Forge,
     rows: &[&RepoCard],
     cards: &Paged<RepoCard, Forge>,
     theme: &Theme,
@@ -558,10 +559,7 @@ fn summary(
             .into_any_element(),
     );
     if let Some(newest) = rows.iter().max_by_key(|info| info.repo.last_activity) {
-        let at = say!(
-            block_last_activity,
-            last_activity = newest.repo.last_activity
-        );
+        let at = forge.moments.day(newest.repo.last_activity);
         cells.push(
             figure("newest", say!(last_active), newest.name.clone())
                 .note(at)

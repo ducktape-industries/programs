@@ -167,7 +167,7 @@ fn what_a_vote_left_out_is_told_to_who_asked_and_who_votes() {
     assert_eq!(told, [ADA, BOB]);
     assert!(reported(&chain, ASK).is_empty(), "nobody is told twice");
     let words = words(&chain, result);
-    assert_eq!(words.title, "A vote passed, but part of it was left out");
+    assert_eq!(words.title, "Approved, but part of it was left out");
     assert_eq!(
         words.body,
         "It did not change a setting of the halo program: it goes with the change of acme/moved, which was left out. The change of the program acme/moved was left out."
@@ -177,7 +177,7 @@ fn what_a_vote_left_out_is_told_to_who_asked_and_who_votes() {
     assert!(!words.waits);
     let (label, word) = link(&chain, &all);
     assert!(label.is_some());
-    assert_eq!(word, "Passed in part");
+    assert_eq!(word, "Approved in part");
 }
 
 #[test]
@@ -193,7 +193,7 @@ fn a_vote_whose_op_its_program_cannot_read_is_told_as_one_nothing_came_of() {
     let results = results(&chain);
     assert_eq!(results.len(), 1);
     let words = words(&chain, &results[0]);
-    let title = "A vote passed, but nothing of it was carried out";
+    let title = "Approved, but nothing of it was carried out";
     assert_eq!(words.title, title);
     let begins = "It did not change a setting of the halo program: ";
     assert!(words.body.starts_with(begins), "{}", words.body);
@@ -218,10 +218,7 @@ fn a_vote_each_change_of_which_was_left_out_is_told_as_one_nothing_came_of() {
         let results = results(&chain);
         assert_eq!(results.len(), 1);
         let words = words(&chain, &results[0]);
-        assert_eq!(
-            words.title,
-            "A vote passed, but nothing of it was carried out"
-        );
+        assert_eq!(words.title, "Approved, but nothing of it was carried out");
         assert_eq!(
             words.body,
             "The change of the program acme/moved was left out."
@@ -267,7 +264,7 @@ fn a_vote_that_passes_again_is_told_anew_and_taken_back_once_all_of_it_is_done()
     assert_eq!(passes(&chain), [2, 0, 2]);
     chain.seat::<super::together::Slots>("halo");
     assert_eq!(passes(&chain), [2, 0, 2, 0]);
-    assert_eq!(link(&chain, &motion).1, "Passed");
+    assert_eq!(link(&chain, &motion).1, "Approved");
 }
 
 #[test]
@@ -281,7 +278,7 @@ fn a_vote_all_of_which_was_carried_out_is_told_to_who_asked_alone() {
     let to = told.relations.iter().map(|to| to.recipient);
     assert_eq!(to.collect::<Vec<_>>(), [ADA]);
     assert!(passed(&chain, &all).unwrap().left_out.is_empty());
-    assert_eq!(link(&chain, &all).1, "Passed");
+    assert_eq!(link(&chain, &all).1, "Approved");
 }
 
 #[test]

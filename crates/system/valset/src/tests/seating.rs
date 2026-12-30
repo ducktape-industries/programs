@@ -324,7 +324,7 @@ fn two_computers_validate_only_under_a_memory_limit() {
     let store = founded_without_limits(&[1]).unwrap();
     joins(&store, 2);
     let why = why_refused(&store, 1, seats(2));
-    assert!(why.contains("no memory limit has been voted"), "{why}");
+    assert!(why.contains("no memory limit"), "{why}");
     let limited = Motion::Setting(Setting::Limits(Some(Limits::default())));
     votes(&store, 1, 11, limited);
     votes(&store, 1, 12, seats(2));
@@ -364,7 +364,7 @@ fn a_votes_link_says_that_the_computer_is_waited_for() {
         }
     };
     votes(&store, 1, 10, seats(3));
-    assert_eq!(on(&store), "1 of 2 agreed");
+    assert_eq!(on(&store), "1 of 2 approved");
     votes(&store, 2, 11, seats(3));
     assert_eq!(on(&store), "the computer to catch up");
 }

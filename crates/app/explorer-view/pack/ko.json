@@ -128,8 +128,8 @@
     "{number}"
   ],
   "by_vote": [
-    "by vote",
-    "투표"
+    "by the network",
+    "네트워크 승인"
   ],
   "by_your_account": [
     "by your account",
@@ -308,8 +308,8 @@
     "블록 {height, number}"
   ],
   "it_lands_at_this_block": [
-    "It lands at this block once the validators carry the vote.",
-    "검증인이 투표로 통과시키면 이 블록에 적용됩니다."
+    "It lands at this block once it is approved.",
+    "승인되면 이 블록에 적용됩니다."
   ],
   "its_code": [
     "Its code",
@@ -976,12 +976,12 @@
     "검증인이 {block_time_ms}분 동안 취소할 수 있음"
   ],
   "validators_get_blocks_to_look": [
-    "The validators get {blocks} blocks to look, and can cancel it by vote until it lands.",
-    "검증인은 블록 {blocks}개 동안 살펴보고, 적용되기 전까지 투표로 취소할 수 있습니다."
+    "The validators get {blocks} blocks to look, and can cancel it until it lands.",
+    "검증인은 블록 {blocks}개 동안 살펴보고, 적용되기 전까지 취소할 수 있습니다."
   ],
   "validators_vote": [
-    "validators' vote",
-    "검증인 투표"
+    "the network's approval",
+    "네트워크 승인"
   ],
   "view": [
     "View",
@@ -1020,8 +1020,8 @@
     "이 노드에 저장된 체인: 블록, 트랜잭션, 계정과 프로그램."
   ],
   "whoever_row_names_changes_its": [
-    "Whoever a program's row names changes its code. Only the validators' vote takes out a program that fills a role.",
-    "프로그램의 코드는 그 줄에 적힌 쪽이 바꿉니다. 역할을 맡은 프로그램을 빼는 일은 검증인 투표로만 할 수 있습니다."
+    "Whoever a program's row names changes its code. A program that fills a role is taken out only once whoever approves changes here agrees.",
+    "프로그램의 코드는 그 줄에 적힌 쪽이 바꿉니다. 역할을 맡은 프로그램은 이 네트워크의 변경을 승인하는 사람이 승인해야만 뺄 수 있습니다."
   ],
   "wire": [
     "Wire",

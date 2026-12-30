@@ -272,8 +272,8 @@
     "되돌릴 수 없습니다. 모든 기기에서 내 키가 더는 쓰이지 않고, 사진과 소개, 상태가 지워지며, 내가 관리하는 에이전트 {agents}개도 함께 끝납니다."
   ],
   "delete_takes_computers": [
-    "{computers, plural, one {The account of the computer you manage ends too, and with it the vote it may give you.} other {The accounts of the # computers you manage end too, and with them the votes they may give you.}}",
-    "내가 관리하는 컴퓨터 {computers}대의 계정도 함께 끝나고, 그 컴퓨터로 하던 투표도 할 수 없게 됩니다."
+    "{computers, plural, one {The account of the computer you manage ends too, and with it any say it gives you in this network’s changes.} other {The accounts of the # computers you manage end too, and with them any say they give you in this network’s changes.}}",
+    "내가 관리하는 컴퓨터 {computers}대의 계정도 함께 끝나고, 그 컴퓨터로 하던 네트워크 변경 승인도 할 수 없게 됩니다."
   ],
   "delete_takes_no_agent": [
     "This can’t be undone. Your keys stop working on every device, and your picture, bio and status are removed.",

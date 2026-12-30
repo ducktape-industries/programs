@@ -45,7 +45,10 @@ fn the_last_update_is_undone_by_a_vote_one_press_starts_and_not_offered_again() 
         assert!(put(&cx).is_empty());
         reads(
             &cx,
-            &["In a vote", "The vote is to go back to the version before."],
+            &[
+                "Waiting for approval",
+                "The request is to go back to the version before.",
+            ],
         );
         has_none(&cx, &["apps-undo"]);
 
@@ -56,7 +59,7 @@ fn the_last_update_is_undone_by_a_vote_one_press_starts_and_not_offered_again() 
                 "Undoing",
                 "Goes back to the version before around 3:41 PM",
                 "Until then it runs as it does now.",
-                "Start a vote to take it back",
+                "Ask to take it back",
             ],
         );
         has_none(&cx, &["apps-undo"]);
@@ -85,10 +88,7 @@ fn an_undo_whose_press_was_spent_goes_by_the_next_without_reading_every_app_agai
     press(&mut cx, "apps-undo");
     reads(
         &cx,
-        &[
-            say!(everything_is_ready_press_once),
-            "Start a vote to undo it",
-        ],
+        &[say!(everything_is_ready_press_once), "Ask to undo it"],
     );
     let refused = std::slice::from_ref(&back);
     assert_eq!(asked(&cx), refused, "the one the host refused");
@@ -98,7 +98,7 @@ fn an_undo_whose_press_was_spent_goes_by_the_next_without_reading_every_app_agai
     press(&mut cx, "apps-undo");
     assert_eq!(asked(&cx), [back.clone(), back]);
     assert_eq!(read(&cx), read_once);
-    reads(&cx, &["In a vote"]);
+    reads(&cx, &["Waiting for approval"]);
 }
 
 #[test]
@@ -227,7 +227,7 @@ fn the_vote_for_all_names_every_update_that_cannot_be_undone() {
         &cx,
         &[
             "This update cannot be undone: it changes how Rooms keeps its records, and the version before it cannot read them.",
-            "Start a vote",
+            "Ask to update",
         ],
     );
     press(&mut cx, "apps-update");
@@ -264,9 +264,9 @@ fn a_vote_others_started_to_undo_it_is_shown_in_place_of_a_second() {
     reads(
         &cx,
         &[
-            "In a vote",
-            "1 of 2 agreed",
-            "The vote is to go back to the version before.",
+            "Waiting for approval",
+            "1 of 2 approved",
+            "The request is to go back to the version before.",
         ],
     );
     has_none(&cx, &["apps-undo", "apps-update"]);

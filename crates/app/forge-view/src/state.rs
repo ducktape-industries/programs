@@ -177,6 +177,8 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) code_sources: crate::sources::CodeSources,
     #[serde(skip)]
+    pub(crate) moments: crate::moments::Moments,
+    #[serde(skip)]
     pub(crate) diff_cache: crate::ui::diff::DiffCache,
     #[serde(skip)]
     pub(crate) repo_policy: policy_view::Held,

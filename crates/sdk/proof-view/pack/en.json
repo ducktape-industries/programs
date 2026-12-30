@@ -3,10 +3,10 @@
     "bytes": "{bytes, plural, one {# byte} other {# bytes}}",
     "encrypted": "Encrypted",
     "encryption_details": "Encryption details",
-    "open_block_height_in_explorer": "Open block {height, number} in Explorer",
+    "open_block_height_in_explorer": "Open {height, number} in Explorer",
     "public_key_of_who": "public key of {who}"
   },
   "no_network_may_word": {
-    "block": "Block"
+    "block": "Explorer"
   }
 }

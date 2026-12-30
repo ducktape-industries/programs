@@ -11,8 +11,8 @@ use vote_view::ui::{WAITS_FOR_AN_EPOCH, WAITS_FOR_ITS_COMPUTER, stops_with};
 use super::host::*;
 
 const YOURS: &str = "This waits for your approval.";
-const OVER: &str = "This vote is over";
-const NONE: &str = "No vote is open";
+const OVER: &str = "This request is over";
+const NONE: &str = "Nothing is waiting for approval";
 const KEVIN: u64 = 2;
 const MINA: u64 = 3;
 const ORTHORY: u64 = 4;
@@ -69,8 +69,8 @@ fn an_open_vote_says_what_changes_who_asked_and_where_the_reader_answers() {
         &[
             "Operations",
             "Asked by Kevin",
-            "1 of 4 agreed",
-            "Block time: 2 seconds",
+            "1 of 4 approved",
+            "Save interval: 2 seconds",
             "Now: 1 second",
             "Nothing changes until 4 of the 5 validators agree. Leaving it alone keeps the network as it is.",
             YOURS,
@@ -117,7 +117,7 @@ fn a_vote_says_whose_answer_nobody_is_asked_for_and_leads_to_that_computer() {
     let key = abi::hex(&node_key(5));
     let short = view::design::short_hex(&key);
     let said = format!(
-        "Nobody is asked for the vote of {short}: that computer is on no account. Whoever runs it can take its votes on in Nodes."
+        "Nobody is asked to approve for {short}: that computer is on no account. Whoever runs it can take that on in Nodes."
     );
     reads(&cx, &[&said]);
     let answers = under(&cx, "Validators");
@@ -261,7 +261,7 @@ fn a_vote_about_a_computer_names_it_and_whose_it_is() {
         &cx,
         &[
             "node-5 (Sam) becomes a validator",
-            "It then votes with the others.",
+            "It then approves changes with the others.",
         ],
     );
 }
@@ -303,7 +303,7 @@ fn a_promotion_with_its_votes_waits_for_its_computer_and_asks_nobody() {
         waiting: vec![waits(&promotes, vec![node_key(0)])],
         ..Net::default()
     });
-    reads(&cx, &["Passed, waiting", WAITS_FOR_ITS_COMPUTER.said()]);
+    reads(&cx, &["Approved, waiting", WAITS_FOR_ITS_COMPUTER.said()]);
     has_none(&cx, &[&named("ask", &promotes)]);
     assert!(cx.find(&named("take-back", &promotes)).is_some());
 }
@@ -321,7 +321,7 @@ fn a_change_of_validators_too_soon_after_another_waits_for_it_and_asks_nobody() 
         })],
         ..Net::default()
     });
-    reads(&cx, &["Passed, waiting", WAITS_FOR_AN_EPOCH.said()]);
+    reads(&cx, &["Approved, waiting", WAITS_FOR_AN_EPOCH.said()]);
     has_none(&cx, &[&named("ask", &demotes)]);
     assert!(cx.find(&named("take-back", &demotes)).is_some());
 }
@@ -349,7 +349,7 @@ fn a_vote_somebody_cast_with_nobody_asked_is_asked_for_by_a_press() {
         waiting: vec![waits(&motion, vec![node_key(1)])],
         ..Net::default()
     });
-    reads(&cx, &["Started by Kevin", "1 of 4 agreed"]);
+    reads(&cx, &["Started by Kevin", "1 of 4 approved"]);
     press(&mut cx, &named("ask", &motion));
     assert_eq!(sent(&cx), [ask(motion.clone())]);
     reads(&cx, &[YOURS, "Asked by tech"]);
@@ -387,10 +387,10 @@ fn a_reader_takes_back_their_own_vote_and_nobody_elses() {
         asked: vec![request(&motion, KEVIN, &[MINA, ORTHORY, 5])],
         ..Net::default()
     });
-    reads(&cx, &["2 of 4 agreed"]);
+    reads(&cx, &["2 of 4 approved"]);
     press(&mut cx, &named("take-back", &motion));
     assert_eq!(sent(&cx), [Op::Unvote(motion.clone())]);
-    reads(&cx, &["1 of 4 agreed", "Declined"]);
+    reads(&cx, &["1 of 4 approved", "Declined"]);
     has_none(&cx, &[&named("take-back", &motion)]);
 }
 
@@ -417,7 +417,7 @@ fn a_vote_that_speaks_for_the_voters_own_computer_gives_its_command_and_asks_nob
     let rules = format!("The rules of version {RUNNING} begin");
     reads(
         &cx,
-        &[&rules, "At block 193. This cannot be undone.", &command],
+        &[&rules, "Around 3:43 PM. This cannot be undone.", &command],
     );
     has_none(&cx, &[&named("ask", &motion)]);
     assert_eq!(copied(&mut cx, &named("command", &motion)), command);
@@ -434,8 +434,8 @@ fn a_vote_of_a_later_kind_is_shown_with_what_to_update_and_nothing_to_press_on_i
         })],
         ..Net::default()
     });
-    let too_old = "This page is from before this vote, so it cannot say what it does. Update Operations in Software before you approve it.";
-    reads(&cx, &["A vote this page cannot read", too_old]);
+    let too_old = "This page is from before this request, so it cannot say what it does. Update Operations in Software before you approve it.";
+    reads(&cx, &["A request this page cannot read", too_old]);
     let ask = format!("network-ask-{}", vote_view::open::id(later.bytes()));
     has_none(&cx, &[&ask]);
     press(&mut cx, "network-to-software");
@@ -526,7 +526,7 @@ fn what_waits_for_the_reader_comes_first() {
     let rows: Vec<String> = rows.take(2).collect();
     assert_eq!(
         rows,
-        ["Block time: 2 seconds", "New computers: Open to anyone"]
+        ["Save interval: 2 seconds", "New computers: Open to anyone"]
     );
     reads(&cx, &[YOURS]);
 }
@@ -536,7 +536,7 @@ fn a_vote_that_passes_goes_from_an_open_page() {
     let motion = two_seconds();
     let (mut cx, held) = on_chain(asked_by_kevin(&motion, ""));
     approve(&mut cx, &held, &motion, &[0, 2]);
-    reads(&cx, &["3 of 4 agreed"]);
+    reads(&cx, &["3 of 4 approved"]);
     assert!(!cx.has_text(YOURS), "{:?}", cx.texts());
     approve(&mut cx, &held, &motion, &[3]);
     reads(&cx, &[NONE]);
@@ -559,8 +559,8 @@ fn a_notice_opens_its_vote_which_says_so_once_it_is_over() {
         });
         reads(&cx, &["New computers: Open to anyone", "Now: By invite"]);
         approve(&mut cx, &held, &other, &[0, 2, 3]);
-        let when = "It passed on 1 Jan 1970 at 3:40 PM.";
-        reads(&cx, &["New computers: Open to anyone", "Passed", when]);
+        let when = "It was approved on 1 Jan 1970 at 3:40 PM.";
+        reads(&cx, &["New computers: Open to anyone", "Approved", when]);
     }
 }
 
@@ -578,7 +578,7 @@ fn a_vote_on_a_page_of_its_own_says_what_it_does_once_and_whole() {
         .iter()
         .filter(|text| *text == "New computers: Open to anyone");
     assert_eq!(said.count(), 1, "{texts:?}");
-    reads(&cx, &["Vote"]);
+    reads(&cx, &["Request"]);
 }
 
 #[test]
@@ -589,7 +589,7 @@ fn a_notice_of_a_vote_long_over_says_so_with_no_other_open() {
             route: Some(format!("vote/{}", id(&two_seconds()))),
             ..Net::default()
         });
-        reads(&cx, &[OVER, "It passed, or it was taken back."]);
+        reads(&cx, &[OVER, "It was approved, or it was taken back."]);
     }
 }
 
@@ -598,7 +598,7 @@ fn each_screen_leads_to_the_other() {
     let mut cx = open(Net::default());
     reads(&cx, &["Operations", NONE]);
     press(&mut cx, "network-to-settings");
-    reads(&cx, &["Network settings", "Block time"]);
+    reads(&cx, &["Network settings", "Save interval"]);
     press(&mut cx, "network-to-votes");
     reads(&cx, &["Operations", NONE]);
 }

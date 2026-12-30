@@ -4,8 +4,8 @@
     "{who} 계정에서 키 하나가 빠집니다"
   ],
   "a_vote_reaches_everything": [
-    "A vote can change the code of any program here. Where yours alone is enough, this hands over control of the whole network.",
-    "투표로는 이 네트워크에 있는 어떤 프로그램의 코드도 바꿀 수 있습니다. 내 표 하나로 통과되는 네트워크라면 전체를 맡기는 것과 같습니다."
+    "What you approve for this network can change the code of any program here. Where your approval alone is enough, this hands over control of the whole network.",
+    "이 네트워크의 변경을 승인하면 여기 있는 어떤 프로그램의 코드도 바꿀 수 있습니다. 내 승인 하나로 충분한 네트워크라면 전체를 맡기는 것과 같습니다."
   ],
   "accounts_stop_for_good": [
     "{count, plural, one {# account stops for good} other {# accounts stop for good}}: {who}",
@@ -32,8 +32,8 @@
     "그동안 아무 일도 하지 못합니다. 키는 그대로 남습니다. 네트워크 운영자가 멈추면 이 계정이 관리하는 계정도 함께 멈춥니다."
   ],
   "it_is_whatever_you_can_do": [
-    "That is anything you can do here: change or delete apps, code and files, cast your vote, run commands on your computers, and let others read your secrets.",
-    "내가 여기서 할 수 있는 일 전부입니다. 앱과 코드와 파일을 바꾸거나 지우고, 내 표를 던지고, 내 컴퓨터에서 명령을 실행하고, 내 비밀값을 다른 사람이 읽게 할 수도 있습니다."
+    "That is anything you can do here: change or delete apps, code and files, approve changes of the network, run commands on your computers, and let others read your secrets.",
+    "내가 여기서 할 수 있는 일 전부입니다. 앱과 코드와 파일을 바꾸거나 지우고, 네트워크의 변경을 승인하고, 내 컴퓨터에서 명령을 실행하고, 내 비밀값을 다른 사람이 읽게 할 수도 있습니다."
   ],
   "it_stops_once_taken_back": [
     "You can take it back in your settings at any time, and it stops at once.",

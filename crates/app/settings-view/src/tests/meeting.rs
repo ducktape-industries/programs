@@ -323,8 +323,8 @@ fn a_press_has_the_validators_asked_and_the_page_turns_once_the_vote_passed() {
             ELSEWHERE,
             "Use the server workshop uses",
             RELAY,
-            "0 of 1 agreed",
-            "Waiting for Ada to approve. It happens by itself once enough votes are in.",
+            "0 of 1 approved",
+            "Waiting for Ada to approve. It happens by itself once enough have approved.",
         ],
     );
     assert_eq!(cx.heard(), ["Asked for approval of the server"]);
@@ -375,7 +375,7 @@ fn a_vote_for_another_server_shows_that_one_beside_what_the_links_offer() {
         &[
             "Use this server",
             "other.example.org:9100",
-            "0 of 1 agreed",
+            "0 of 1 approved",
             "Use the server workshop uses",
             RELAY,
         ],
@@ -459,7 +459,7 @@ fn a_valset_that_asks_nobody_yet_offers_no_press() {
         &cx,
         &[
             "Use the server workshop uses",
-            "The validators can't be asked for it from here yet. Update this network in Software first.",
+            "It can't be asked for from here yet. Update this network in Software first.",
         ],
     );
     assert!(cx.find(ASK).is_none(), "{:?}", cx.texts());

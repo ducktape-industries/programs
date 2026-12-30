@@ -1,7 +1,7 @@
 {
   "access_roles_lists_name_no": [
-    "the access role's lists name no group and no vote, so these writers can't be set there too",
-    "access의 쓰기 목록은 그룹이나 투표를 지원하지 않아 같은 쓰기 권한을 설정할 수 없습니다"
+    "the access role's lists name no group and no network approval, so these writers can't be set there too",
+    "access의 쓰기 목록은 그룹이나 네트워크 승인을 지원하지 않아 같은 쓰기 권한을 설정할 수 없습니다"
   ],
   "ada_or_12": [
     "Ada or #12",
@@ -272,8 +272,8 @@
     "이 정책이 적용되는 항목"
   ],
   "validators_vote": [
-    "the validators' vote",
-    "검증인 투표"
+    "the network's approval",
+    "네트워크 승인"
   ],
   "who_can_edit": [
     "Who can edit",

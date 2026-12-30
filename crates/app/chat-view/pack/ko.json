@@ -532,8 +532,8 @@
     "응답이 없습니다"
   ],
   "no_block_took_this_conversations": [
-    "No block took this conversation's seal in time. Send again to seal it.",
-    "이 대화의 봉인이 제때 블록에 반영되지 않았습니다. 봉인하려면 메시지를 다시 보내세요."
+    "The network didn't take this conversation's seal in time. Send again to seal it.",
+    "네트워크가 이 대화의 봉인을 제때 받지 못했습니다. 봉인하려면 메시지를 다시 보내세요."
   ],
   "no_description": [
     "No description",

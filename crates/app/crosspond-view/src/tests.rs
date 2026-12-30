@@ -225,7 +225,7 @@ fn a_network_that_joined_through_the_door_is_listed_with_the_roles_it_takes() {
 fn the_header_a_link_holds_is_told_as_a_block() {
     let cx = owing(7);
     assert!(has(&cx, "769,666"));
-    assert!(has(&cx, "the newest block whose header the link holds"));
+    assert!(has(&cx, "the newest one the link holds"));
 }
 
 #[test]

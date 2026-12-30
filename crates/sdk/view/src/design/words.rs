@@ -267,7 +267,7 @@ mod tests {
         );
         assert_eq!(
             sentence(&error("unknown_program", "$bulk")),
-            "This network can’t take these changes as one yet. It can from protocol 3, once its validators vote it in."
+            "This network can’t take these changes as one yet. It can from protocol 3, once that is approved here."
         );
         assert_eq!(
             sentence(&error("unauthorized", OF_NO_ACCOUNT)),

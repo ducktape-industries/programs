@@ -572,7 +572,7 @@ fn review_line(
         name: forge.who_did(&review.author, Act::Reviewed(review.height)),
         wearer: forge.faces().by(&review.author),
         agent: forge.is_agent(&review.author),
-        meta: words::block(review.height),
+        meta: words::said_at(review.time),
         inset: forge.inset(),
     };
     line.draw(said, ladder, theme)

@@ -17,6 +17,7 @@ use crate::asked::is_asked;
 use crate::askers::ASK;
 use crate::candidates::LOSES_TWO_AND_SPARES_ONE;
 use crate::passed::RESULT;
+use crate::protocol::{Activation, Upgrade};
 use crate::rules::{
     MEMBERS, VOTES, block_time, member_cap, motion_of, preparation_memory, validators,
 };
@@ -30,7 +31,7 @@ use crate::{
 
 pub(crate) const TOLD: Map<Vec<u8>, Told> = Map::new("told/");
 
-const YOUR_VOTE: &str = "Your vote is needed.";
+const YOUR_APPROVAL: &str = "Your approval is needed.";
 
 /// A motion whose vote someone was told of, and who.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -185,27 +186,43 @@ fn of_a_vote_that_waits(ctx: &QueryCtx, id: &Vec<u8>) -> Result<Option<Words>, E
         Some(proposer) => voter(ctx, proposer)?,
         None => return Ok(None),
     };
-    let Proposed { called, instead } = proposed(ctx, &motion)?;
+    let Proposed {
+        called,
+        proposes,
+        instead,
+    } = proposed(ctx, &motion)?;
     let body = instead
         .into_iter()
         .chain(stops(ctx, &motion)?)
-        .chain([YOUR_VOTE.to_owned()]);
+        .chain([YOUR_APPROVAL.to_owned()]);
     let item = [OBJECT.to_owned(), abi::hex(id)];
     Ok(Some(Words {
         waits: true,
         ..Words::of(
             &ctx.env().program,
             &item,
-            called.clone(),
-            format!("{by} proposes {called}"),
+            called,
+            format!("{by} proposes {proposes}"),
             body.collect::<Vec<_>>().join(" "),
         )
     }))
 }
 
+/// What a motion is for: `called` names it where it stands alone, `proposes` is what stands after "proposes".
 pub(crate) struct Proposed {
     pub(crate) called: String,
+    proposes: String,
     pub(crate) instead: Option<String>,
+}
+
+impl Proposed {
+    fn does(does: String) -> Proposed {
+        Proposed {
+            proposes: format!("to {does}"),
+            called: does,
+            instead: None,
+        }
+    }
 }
 
 pub(crate) fn stops(ctx: &QueryCtx, motion: &Motion) -> Result<Option<String>, Error> {
@@ -219,11 +236,11 @@ pub(crate) fn stops_with(few: Few) -> String {
     let stops = match spare {
         0 => "stops whenever one of them is off or can't be reached.".to_owned(),
         spare => format!(
-            "goes on with one of them off, until {spare} {are} lost for good and voted out: then the {left} left all have to be on."
+            "goes on with one of them off, until {spare} {are} lost for good and taken out: then the {left} left all have to be on."
         ),
     };
     let enough = format!(
-        "With {LOSES_TWO_AND_SPARES_ONE} it goes on with one off, even after two are lost for good and voted out."
+        "With {LOSES_TWO_AND_SPARES_ONE} it goes on with one off, even after two are lost for good and taken out."
     );
     format!("With {validators} validators the network {stops} {enough}")
 }
@@ -245,7 +262,7 @@ pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Erro
         Motion::Door { open: false } => called("letting computers join by invite only"),
         Motion::Role { role, op } => match taken_out(role, op) {
             Some(key) => (removing(ctx, &key)?, None),
-            None => (format!("one vote to {}", sent_out(role, op)), None),
+            None => return Ok(Proposed::does(sent_out(role, op))),
         },
         Motion::Queries { policy } => called(match policy {
             QueryPolicy::Signed => "letting anyone with a key read this network",
@@ -253,21 +270,22 @@ pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Erro
             QueryPolicy::Closed => "letting only the people here read this network",
         }),
         Motion::ImportProtocol(_) => called("recording this network's first rules"),
-        Motion::Upgrade(change) | Motion::UpgradeVouched(change) => {
-            let version = change.next.version;
-            let from = change.next.from;
-            let begins = format!("Version {version} begins at block {from}.");
-            ("new rules".to_owned(), Some(begins))
-        }
+        Motion::Upgrade(change) | Motion::UpgradeVouched(change) => (
+            "new rules".to_owned(),
+            Some(begins(ctx, change, "from now")?),
+        ),
         Motion::Begin(begin) => {
-            let begins = format!("Version {} begins soon after enough agree.", begin.version);
+            let begins = format!(
+                "Version {} begins soon after enough have approved.",
+                begin.version
+            );
             ("new rules".to_owned(), Some(begins))
         }
         Motion::Core(_) | Motion::CoreUpdate(_) => {
             called("a new version of the network's software")
         }
         Motion::Web { .. } | Motion::WebUpdate(_) => called("a new web app"),
-        Motion::Together(parts) => (format!("one vote to {}", carried_out(parts)), None),
+        Motion::Together(parts) => return Ok(Proposed::does(carried_out(parts))),
         Motion::Setting(Setting::Limits(Some(_))) => called("new work limits"),
         Motion::Setting(Setting::Limits(None)) => called("running without work limits"),
         Motion::Setting(Setting::MemberCap { members }) => {
@@ -281,7 +299,7 @@ pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Erro
                 .map(|now| format!(" instead of {now}"))
                 .unwrap_or_default();
             let instead = format!("{} seconds{instead}.", seconds(*millis));
-            ("a new block time".to_owned(), Some(instead))
+            ("a new save interval".to_owned(), Some(instead))
         }
         Motion::Setting(Setting::PreparationMemory { bytes }) => {
             let now = preparation_memory(ctx)?.now.unwrap_or(PREPARATION_BYTES);
@@ -290,7 +308,11 @@ pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Erro
             (called.to_owned(), Some(instead))
         }
     };
-    Ok(Proposed { called, instead })
+    Ok(Proposed {
+        proposes: called.clone(),
+        called,
+        instead,
+    })
 }
 
 pub(crate) fn sent_out(role: &str, op: &[u8]) -> String {
@@ -380,6 +402,30 @@ fn listed(words: &[String]) -> String {
         Some((last, others)) => format!("{} and {last}", others.join(", ")),
         None => String::new(),
     }
+}
+
+/// When rules that name their first block begin, counted from this one.
+pub(crate) fn begins(ctx: &QueryCtx, change: &Upgrade, counted: &str) -> Result<String, Error> {
+    let Activation { version, from } = change.next;
+    let ahead = from.saturating_sub(ctx.env().height);
+    Ok(match block_time(ctx)?.now {
+        Some(millis) => {
+            let lasts = lasts(ahead.saturating_mul(millis));
+            format!("Version {version} begins about {lasts} {counted}.")
+        }
+        None => format!("Version {version} begins at number {from} in Explorer."),
+    })
+}
+
+fn lasts(millis: u64) -> String {
+    let minutes = millis.div_ceil(60_000).max(1);
+    let (count, unit) = match minutes {
+        ..90 => (minutes, "minute"),
+        90..2880 => ((minutes + 30) / 60, "hour"),
+        _ => ((minutes + 720) / 1440, "day"),
+    };
+    let more = if count == 1 { "" } else { "s" };
+    format!("{count} {unit}{more}")
 }
 
 pub(crate) fn seconds(millis: u64) -> String {

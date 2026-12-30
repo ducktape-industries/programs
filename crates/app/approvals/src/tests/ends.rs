@@ -126,7 +126,7 @@ fn a_vote_its_signers_cast_is_told_by_notice_and_its_end_by_the_call() {
     };
     let validators = Origin::Program(MockHost::role(abi::role::VALIDATORS));
     chain.submit(validators, PROGRAM, &decided).unwrap();
-    let why = "the vote passed and its op was refused: no such change";
+    let why = "it was approved, and its op was refused: no such change";
     let request = ducklink::path(PROGRAM, &["1"]);
     assert_eq!(heard(&chain), [WorkEnd::failed(why).at(request)]);
     assert_eq!(told_anew(&chain), [b"ran by 15"]);

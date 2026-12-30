@@ -1,7 +1,7 @@
 {
   "block": [
-    "Block",
-    "블록"
+    "Explorer",
+    "탐색기"
   ],
   "bytes": [
     "{bytes, plural, one {# byte} other {# bytes}}",
@@ -16,8 +16,8 @@
     "암호화 정보"
   ],
   "open_block_height_in_explorer": [
-    "Open block {height, number} in Explorer",
-    "‘탐색기’에서 블록 {height} 열기"
+    "Open {height, number} in Explorer",
+    "‘탐색기’에서 {height} 열기"
   ],
   "public_key_of_who": [
     "public key of {who}",

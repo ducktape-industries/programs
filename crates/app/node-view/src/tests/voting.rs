@@ -295,7 +295,7 @@ fn a_reader_who_votes_gets_what_each_member_may_become() {
     assert!(asks.contains(&stops), "{asks:?}");
     click(&mut cx, "nodes-confirm-yes");
     assert_eq!(submitted(&cx), [voted(promotes())]);
-    assert!(cx.has_text("Vote counted: 1 of 2"));
+    assert!(cx.has_text("Approved, 1 of 2 so far"));
 }
 
 #[test]
@@ -370,7 +370,7 @@ fn a_vote_is_on_its_way_until_the_page_has_read_what_it_did() {
     click(&mut cx, "nodes-promote");
     click(&mut cx, "nodes-confirm-yes");
     assert_eq!(submitted(&cx).len(), 1);
-    let counted = "Vote counted: 1 of 3";
+    let counted = "Approved, 1 of 3 so far";
     assert!(cx.has_text(say!(sending_your_vote)) && !cx.has_text(counted));
     assert!(is_disabled(&cx, "nodes-promote"));
     let network = Network::default();
@@ -440,7 +440,7 @@ fn no_press_votes_before_the_votes_are_read() {
     });
     cx.run_until_parked();
     click(&mut cx, "nodes-row-0");
-    let unread = "The votes can’t be read: not yet";
+    let unread = "What is waiting for approval can’t be read: not yet";
     assert!(cx.has_text(unread), "{:?}", cx.texts());
     let Some(view::wire::Node::Container(view::wire::ContainerNode {
         interactivity: Some(interactivity),
@@ -491,7 +491,7 @@ fn a_vote_says_what_it_came_to() {
     );
     assert_eq!(
         said(Ended::Applied(Vec::new())),
-        Ok("Voted".into()),
+        Ok("Approved".into()),
         "landed, its output unreadable"
     );
     assert_eq!(
@@ -499,12 +499,12 @@ fn a_vote_says_what_it_came_to() {
             votes: 1,
             needed: 2
         })),
-        Ok("Vote counted: 1 of 2".into())
+        Ok("Approved, 1 of 2 so far".into())
     );
-    let refusal = Error::new("unauthorized", "only a validator votes");
+    let refusal = Error::new("unauthorized", "only a validator may approve");
     assert_eq!(
         said(Ended::Refused(refusal)),
-        Err("That didn’t go through: only a validator votes".into())
+        Err("That didn’t go through: only a validator may approve".into())
     );
 }
 
@@ -597,7 +597,7 @@ fn a_vote_to_remove_a_member_takes_its_computer_out_of_the_network_whole() {
         node: THIS.to_vec(),
     };
     assert_eq!(submitted(&cx), [voted(hosting_view::motion(&out))]);
-    assert!(cx.has_text("Vote counted, 1 of 2"));
+    assert!(cx.has_text("Approved, 1 of 2 so far"));
 }
 
 #[test]
@@ -620,5 +620,5 @@ fn a_vote_is_told_on_the_page_a_link_opened_though_its_computer_is_gone_by_then(
     });
     click(&mut cx, "nodes-confirm-yes");
     assert!(cx.find("nodes-remove").is_none(), "{:?}", cx.texts());
-    assert!(cx.has_text("Vote counted, 1 of 2"), "{:?}", cx.texts());
+    assert!(cx.has_text("Approved, 1 of 2 so far"), "{:?}", cx.texts());
 }

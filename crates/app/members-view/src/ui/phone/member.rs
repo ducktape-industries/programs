@@ -434,8 +434,6 @@ fn signed_row(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let place = design::grouped(signed.height);
-    let label = explorer::row(&signed.title, signed.applied, &place, signed.position);
     let open = opens(explorer::sent(number, signed.height, signed.position));
     let when = design::wraps(div(), ladder)
         .flex()
@@ -445,10 +443,7 @@ fn signed_row(
         .text_color(theme.muted)
         .child(inline_link(
             format!("members-tx-{index}"),
-            (
-                format!("{} · {}", words::block(&place), signed.position),
-                words::open_in_explorer(&label),
-            ),
+            (words::place(signed), words::opens(signed)),
             open,
             ladder,
             theme,

@@ -64,12 +64,12 @@ fn a_row_says_its_value_and_its_note_and_an_open_vote_how_many_agreed_and_who_as
     );
     assert_eq!(
         named(&cx, "block-time"),
-        "Block time. In a vote. How often it saves what happened"
+        "Save interval. Waiting for approval. How often it saves what happened"
     );
     let cx = open(voting);
     assert_eq!(
         named(&cx, &format!("vote-{}", id(&motion))),
-        "Block time: 2 seconds. 1 of 4 agreed. Asked by Kevin"
+        "Save interval: 2 seconds. 1 of 4 approved. Asked by Kevin"
     );
 }
 
@@ -94,14 +94,14 @@ fn what_a_press_sent_is_told_as_it_lands() {
     press(&mut cx, "block-time");
     enter(&mut cx, "network-seconds", "2");
     press(&mut cx, "network-start");
-    let told = "Asked for approval: Block time";
+    let told = "Asked for approval: Save interval";
     assert!(hears(&cx, told), "{:?}", cx.heard());
     let mut cx = open(Net {
         waiting: vec![waits(&motion, vec![node_key(0)])],
         ..Net::default()
     });
     press(&mut cx, &format!("network-take-back-{}", id(&motion)));
-    let told = "Your vote is taken back";
+    let told = "Your approval is taken back";
     assert!(hears(&cx, told), "{:?}", cx.heard());
 }
 

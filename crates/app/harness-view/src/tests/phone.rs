@@ -272,7 +272,7 @@ fn a_step_says_which_of_the_record_it_is_once_it_is_unfolded() {
     );
     assert!(cx.find("step-1-0-meta").is_none(), "{:?}", cx.texts());
     tap(&mut cx, &["step-1-0-press", "step-1-0-meta"]);
-    let which = format!("#1 · block 9,001 · {}", design::date(1_760_000_001_000));
+    let which = format!("#1 · Explorer 9,001 · {}", design::date(1_760_000_001_000));
     assert_eq!(cx.host().requests::<ClipboardWrite>(), [which]);
     tap(&mut cx, &["step-1-0-press"]);
     assert!(cx.find("step-1-0-meta").is_none(), "{:?}", cx.texts());
