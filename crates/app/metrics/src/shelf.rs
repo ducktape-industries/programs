@@ -284,7 +284,9 @@ pub(crate) fn spreads_said_from_here(
 }
 
 /// How a reading stands to the one its teller said before it. Where it is of a count begun anew, or of another
-/// teller's, what was said before is no part of it: neither the totals nor how they spread.
+/// teller's, what was said before is no part of it: neither the totals nor how they spread. `covers` is how many
+/// rounds it tells of. Of what every node counts alike it is none where the count began within the round, since
+/// the blocks went on before that; what a computer counts of itself lacks nothing then.
 struct After {
     said: Vec<Total>,
     is_known: bool,
@@ -293,7 +295,7 @@ struct After {
 }
 
 impl After {
-    fn of(said: Option<&Said>, teller: Teller, places: &[Place], now: u64) -> After {
+    fn of(shelf: Shelf, said: Option<&Said>, teller: Teller, places: &[Place], now: u64) -> After {
         let nothing = vec![Total::default(); places.len()];
         let began = slot_at(teller.began);
         let is_after = |said: &&Said| {
@@ -317,12 +319,15 @@ impl After {
                 covers,
             };
         }
-        let counted = slot_at(now.saturating_sub(teller.began)).saturating_add(1);
+        let covers = match (shelf, slot_at(now.saturating_sub(teller.began))) {
+            (Shelf::Alike(_), 0) => 0,
+            (_, counted) => covers.min(counted.saturating_add(1)),
+        };
         After {
             said: nothing,
             is_known: true,
             is_anew: true,
-            covers: covers.min(counted),
+            covers,
         }
     }
 }
@@ -388,7 +393,7 @@ pub(crate) fn keep(
         is_known,
         is_anew,
         covers,
-    } = After::of(last.as_ref(), teller, &places, now);
+    } = After::of(shelf, last.as_ref(), teller, &places, now);
     if is_anew {
         spread::forget_said(ctx, &seat);
     }
@@ -415,7 +420,8 @@ pub(crate) fn keep(
         let is_known = is_known & !took_over;
         let came = match reading.read {
             Read::Standing(_) => total,
-            Read::Growing(_) | Read::Mean { .. } if is_known => less(total, before),
+            Read::Growing(_) if is_known & (covers > 0) => less(total, before),
+            Read::Mean { .. } if is_known => less(total, before),
             Read::Growing(_) | Read::Mean { .. } => Total::default(),
         };
         let so_far = &mut row.totals[place];

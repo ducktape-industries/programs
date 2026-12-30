@@ -148,22 +148,51 @@ fn what_was_not_read_a_whole_day_yet_stands_in_the_order_of_its_last_hour() {
 }
 
 #[test]
-fn a_computer_that_started_again_adds_what_it_counted_since() {
+fn a_round_in_which_a_node_began_to_count_anew_is_a_gap_of_what_grows_and_no_dip() {
     let world = network();
-    let ops = Counted::Ops.name();
-    let since = |began, placed| {
-        let tell = tells_since(began, &[(OF, PLACE, Counted::Ops, placed)]);
-        world.submit(HERE, &tell).unwrap();
+    let since = |began, ran, took| {
+        let count = |of, total, per| Count { of, total, per };
+        let told = vec![Told {
+            program: OF.map(str::to_owned),
+            part: PLACE.map(str::to_owned),
+            counts: vec![
+                count(Counted::Ops, ran, None),
+                count(Counted::OpTime, took, Some(ran)),
+            ],
+        }];
+        let node = Some(Counts { began, told });
+        world.submit(HERE, &Op::Tell { node, halo: None }).unwrap();
     };
-    since(START - DAY, 1_000);
+    let from = world.now();
+    since(START - DAY, 1_000, 50_000);
     world.rounds(1);
-    since(START - DAY, 1_010);
+    since(START - DAY, 1_010, 50_500);
     world.rounds(1);
-    since(world.now() - MINUTE, 4);
-    assert_eq!(world.newest(ops), [(placing(), Some(4))]);
+    since(world.now() - MINUTE, 2, 160);
+    let newest = |figure: Counted| world.newest(figure.name());
+    assert_eq!(newest(Counted::Ops), [(placing(), None)]);
+    assert_eq!(newest(Counted::OpTime), [(placing(), Some(80))]);
     world.rounds(1);
-    since(world.now() - MINUTE - EVERY, 9);
-    assert_eq!(world.newest(ops), [(placing(), Some(5))]);
+    since(world.now() - MINUTE - EVERY, 12, 660);
+    let line = |step| world.line(Counted::Ops.name(), &placing(), from, world.now(), step);
+    assert_eq!(line(EVERY), [Some(10), None, Some(10)]);
+    assert_eq!(line(3 * EVERY), [Some(30)], "at the pace of what was read");
+}
+
+#[test]
+fn a_computer_that_starts_again_in_each_round_shows_it_in_what_it_counts_of_itself() {
+    let world = network();
+    let starts = |began| {
+        let once = tells_since(began, &[(None, None, Counted::HeadsBegun, 1)]);
+        world.submit(HERE, &once).unwrap();
+        let newest = world.newest(Counted::HeadsBegun.name()).into_iter();
+        newest.map(|(_, starts)| starts).collect::<Vec<_>>()
+    };
+    starts(START - DAY);
+    for _ in 0..3 {
+        world.rounds(1);
+        assert_eq!(starts(world.now() - MINUTE), [Some(1)]);
+    }
 }
 
 #[test]

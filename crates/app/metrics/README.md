@@ -374,10 +374,14 @@ its number and not a mean of means.
 
 What came since a teller said something last is told by two things, who it is and when its count `began`. The
 same count goes on, and what came is the difference. A count begun anew after that, as by a restart, came whole
-since then. Another teller, or the first one, has nothing to go on from: its first reading adds nothing, and the
+since then. Of a computer itself that is all there was. Of what every node counts alike (`Shelf::Alike`) it is only
+a part where the count began within the round it is told in, since the blocks went on before that: what grows adds
+nothing and has a gap there, as the part would look like a network that stood nearly still just as it was updated,
+while a mean of the part is as true as any and stands. What several computers add up lacks what the one that began
+anew did before. Another teller, or the first one, has nothing to go on from: its first reading adds nothing, and the
 time before it is a gap. So it is with a count that began before what was told last, which is another node's: the
-halo asks that one now, and its total holds what was told already. For a figure made of an answer nobody says when
-a count began, so one whose total fell goes on as if another teller had taken over, and says so in `trouble`.
+halo asks that one now, and its total holds what was told already. For a figure made of an answer nobody says when a
+count began, so one whose total fell goes on as if another teller had taken over, and says so in `trouble`.
 
 How a mean spreads stands in rows of its own (`spread/`), since most places have none and one of a program's ops
 takes as much room as a hundred totals. They hold all there has been in each bucket, as `at/` holds each total, so
