@@ -19,6 +19,7 @@ const TAGS: usize = 691;
 const BRANCHES: usize = 116;
 const ROWS_A_BLOCK: u64 = 110;
 const LOOKS_A_BLOCK: u64 = 8;
+const HALF_A_SECOND: u64 = 500_000_000;
 
 const BLOB_PUT: u64 = 3 * price::ROW_WRITTEN;
 
@@ -207,8 +208,13 @@ fn charged<T>(sandbox: &MemorySandbox, pieces: Pieces, run: impl FnOnce() -> T) 
 // Nine tenths of a default run hold it, and the rest is left to what forge computes.
 #[track_caller]
 fn within_a_default_run<T>(sandbox: &MemorySandbox, pieces: Pieces, run: impl FnOnce() -> T) -> T {
-    let (ran, charged) = charged(sandbox, pieces, run);
     let most = Limits::default().fuel / 10 * 9;
+    within(most, sandbox, pieces, run)
+}
+
+#[track_caller]
+fn within<T>(most: u64, sandbox: &MemorySandbox, pieces: Pieces, run: impl FnOnce() -> T) -> T {
+    let (ran, charged) = charged(sandbox, pieces, run);
     let work = sandbox.forge.borrow().work;
     assert!(charged <= most, "{charged} fuel: {work:?}");
     ran
@@ -360,8 +366,9 @@ fn runs_to_receive(sandbox: &MemorySandbox, pack: &[u8], refs: &[(Oid, Oid, &str
                 shallow: Vec::new(),
                 refs: left.clone(),
             };
-            let output =
-                within_a_default_run(sandbox, Pieces::Full, || without_the_chain(sandbox, op));
+            let output = within(HALF_A_SECOND, sandbox, Pieces::Full, || {
+                without_the_chain(sandbox, op)
+            });
             let received: Received = abi::decode(&output).unwrap();
             let refused = received
                 .refs

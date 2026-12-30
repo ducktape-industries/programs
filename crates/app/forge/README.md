@@ -576,9 +576,11 @@ each object. A pack the blobs role does not hold is `not_found`; a held blob
 of another kind is `invalid`.
 
 A push of any size goes in as many runs as it takes, each a `Receive`, and forge
-says how many: a run takes entries of the pack until its budget is spent (see
-"Bounds"), stores them, and answers in `next` the byte the next `Receive` goes on
-from. Once the whole pack is in, it decides the refs in order on what is left of
+says how many: a run takes entries of the pack until its budget is spent, half a
+second of a node's work (see "Bounds"), stores them, and answers in `next` the
+byte the next `Receive` goes on from. Everyone waits for the block a run stands
+in, so a large push takes more blocks and no longer ones.
+Once the whole pack is in, it decides the refs in order on what is left of
 the same budget, and answers those it came to; the sender asks the rest again
 without the pack. A small push is one run, as a `Push` is, and one that is
 refused stores nothing. forge keeps no cursor of its own, so a sender that breaks
@@ -1419,12 +1421,16 @@ past the budget as full ones. Three rules keep forge inside it:
   question ends its page there and goes on from its cursor; one with no page is refused as
   `capacity`. `Bounds` cannot hold this number: a founding fixes them, and core's price is not the
   founding's.
-- A push counts on the same `BUDGET` what each object and each ref costs to take, and ends its run
-  there (`Receive`). An object costs what storing it writes (`OBJECT_STORED`: its blob put, its row,
+- A push counts at the same prices what each object and each ref costs to take, and ends its run
+  (`Receive`) at half a second of a node's work (`MOST_A_RUN_OF_A_PUSH_SPENDS`), a third of `BUDGET`.
+  A question holds nobody up, and everyone waits for the block a push's run stands in.
+  An object costs what storing it writes (`OBJECT_STORED`: its blob put, its row,
   the stage it may wait in; a row more for the link of a commit or a tag) and its bytes: those its entry in the pack unpacks to (`BYTE_INFLATED`), those it is made of,
   which are hashed and handed over (`BYTE_MADE`, and `TREE_BYTE_MORE` for the ids a tree names), and
   those of the delta's base it is made from (`BASE_BYTE`). Every run reads the whole pack
-  (`PACK_BYTE_READ`). A ref (`REF_MOVED`) costs its rows, and what the programs told of it spend of
+  (`PACK_BYTE_READ`). For one of 16 MiB, the most git-remote-duck sends at once, that is a third of
+  what a run may spend, so a much smaller share would go into reading it again.
+  A ref (`REF_MOVED`) costs its rows, and what the programs told of it spend of
   the same frame's fuel: the one in the role `ci` reads the commit's workflows. Its walk back to the
   old head counts as a question's reads do. The numbers are forge's wasm as it was measured. A
   network that votes itself a larger run gets no larger ones from forge: a run of thousands of

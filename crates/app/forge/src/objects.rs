@@ -22,10 +22,9 @@ use crate::state::{
     Place, SPINES, TAKEN_IN_BY, place_of,
 };
 
-// What one run may spend, in fuel: three quarters of what a network founded with the default limits
-// gives it. Each read counts at core's price with the work forge makes of what it read, and so does
-// each object and each ref a push takes.
 pub(crate) const BUDGET: u64 = store::FUEL_OF_A_PAGE;
+const FUEL_OF_A_SECOND: u64 = 1_000_000_000;
+const MOST_A_RUN_OF_A_PUSH_SPENDS: u64 = FUEL_OF_A_SECOND / 2;
 // A full piece of a blob read, and what opening a shorter one costs before its bytes; a row or a
 // blob's header looked up, its key and call with it; and a blob no program holds, which core asks the
 // blobs program about.
@@ -193,7 +192,7 @@ impl<'a> ObjectStore<'a> {
         let left = Left {
             objects: u64::MAX,
             bytes: u64::MAX,
-            fuel: BUDGET,
+            fuel: MOST_A_RUN_OF_A_PUSH_SPENDS,
             spared: 0,
             last: None,
             refused: false,
