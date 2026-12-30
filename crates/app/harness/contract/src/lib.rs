@@ -1611,7 +1611,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Frames(PageResponse<Frame>))]
-    #[tool_query(description = "A conversation's frames in order: posts heard, turns with what the model said and its tool calls, results, notices. What was said in a private conversation (a direct room, a quickchat), and what the agent says and does for it, is told to its people and to the agent alone: anyone else is answered every frame, with one line in place of its words. So is an agent for what the model refused for good, since the agent's own model would refuse it as well: only a person reads that whole.", example = examples::frames)]
+    #[tool_query(description = "A conversation's frames in order: posts heard, turns with what the model said and its tool calls, results, notices. Long frames end a page early, so it may hold fewer than asked for and still have next. What was said in a private conversation (a direct room, a quickchat), and what the agent says and does for it, is told to its people and to the agent alone: anyone else is answered every frame, with one line in place of its words. So is an agent for what the model refused for good, since the agent's own model would refuse it as well: only a person reads that whole.", example = examples::frames)]
     Frames { thread: u64, page: PageRequest },
     #[ask(Reply::Held(Vec<Body>))]
     #[tool_query(description = "The inputs a conversation holds behind its running loop. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::held)]
@@ -1645,7 +1645,7 @@ pub enum Query {
     #[tool_query(description = "A conversation's token and cost tally so far.", example = examples::tally)]
     Tally { thread: u64 },
     #[ask(Reply::Frames(PageResponse<Frame>))]
-    #[tool_query(description = "A conversation's frames from seq from on. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::frames_from)]
+    #[tool_query(description = "A conversation's frames from seq from on. Long frames end a page early, so it may hold fewer than asked for and still have next. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::frames_from)]
     FramesFrom {
         thread: u64,
         from: u64,
@@ -2009,7 +2009,7 @@ pub enum Query {
     #[tool_query(description = "One conversation's row of FinalErrors: why its model asks go unanswered, and null while they are answered.", example = examples::final_error)]
     FinalError { thread: u64 },
     #[ask(Reply::Gists(PageResponse<Open<Gist>>))]
-    #[tool_query(description = "A conversation's frames from seq from on as a person follows its work, a page at a time: who said what to it, and at which places a post answers it (one posted at any of them answers it, and none is named where no answer is owed), each call it made in the words its tool gives itself with the kind of act it is, what it posted and where, where a turn ended with nothing it called left to answer and the words it ended on, which calls came back or were refused, and the duck:// links a call that writes answered. No tool input, no result and no private model text; what it does for its own affairs (its topic and bookings) is left out, so a frame may tell nothing. FramesFrom answers the same frames whole. Anyone may. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::gists)]
+    #[tool_query(description = "A conversation's frames from seq from on as a person follows its work, a page at a time: who said what to it, and at which places a post answers it (one posted at any of them answers it, and none is named where no answer is owed), each call it made in the words its tool gives itself with the kind of act it is, what it posted and where, where a turn ended with nothing it called left to answer and the words it ended on, which calls came back or were refused, and the duck:// links a call that writes answered. No tool input, no result and no private model text; what it does for its own affairs (its topic and bookings) is left out, so a frame may tell nothing. FramesFrom answers the same frames whole. Long frames end a page early, so it may hold fewer than asked for and still have next. Anyone may. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::gists)]
     Gists {
         thread: u64,
         from: u64,

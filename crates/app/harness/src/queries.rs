@@ -99,15 +99,10 @@ pub(crate) fn frames_from(
     from: u64,
     page: &PageRequest,
 ) -> Result<PageResponse<Frame>, Error> {
-    let listing = page.listing(ctx, FRAMES.key(&thread))?;
-    let mut scan = listing.scan_ahead(&FRAMES.key(&thread));
-    scan.start = scan.start.max(FRAMES.key(&(thread, from)));
-    let rows = FRAMES
-        .scan(ctx, scan)?
-        .into_iter()
-        .map(|(key, frame)| (FRAMES.key(&key), frame));
     let seen = sight.of_conversation(thread);
-    listing.reply(rows).try_map(|frame| seen.frame(frame))
+    FRAMES
+        .range_from(ctx, &thread, &(thread, from), page)?
+        .try_map(|(_, frame)| seen.frame(frame))
 }
 
 pub(crate) fn calls(

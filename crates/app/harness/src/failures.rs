@@ -203,11 +203,15 @@ fn is_settled(ctx: &ExecCtx, thread: &ThreadRow) -> Result<bool, Error> {
         FRAMES.key(&(thread.id, thread.last_input)),
         FRAMES.prefix_of(&thread.id).end,
     );
-    let frames = FRAMES.scan(ctx, since)?;
-    Ok(frames.into_iter().any(|(_, frame)| {
-        let was_answered = matches!(frame.body, Body::Turn { .. });
-        was_answered || crate::refusals::is_given_up(&frame.body)
-    }))
+    for read in FRAMES.walk(ctx, since)?.frames() {
+        let body = read?.body;
+        let was_answered = matches!(body, Body::Turn { .. });
+        let is_over = was_answered || crate::refusals::is_given_up(&body);
+        if is_over {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 pub(crate) fn compaction_over(ctx: &ExecCtx, thread: &ThreadRow) -> Result<(), Error> {

@@ -162,11 +162,14 @@ pub(crate) fn asked_after(
         .map_or(0, |frame| frame.time);
     let next = MOMENTS.key(&(thread, kind, time, seq + 1));
     let next = Range::new(next, MOMENTS.prefix_of(&(thread, kind)).end);
-    let mut frames = Vec::new();
-    for (_, _, _, seq) in MOMENTS.scan(ctx, next.limit(limit))? {
-        frames.extend(FRAMES.get(ctx, &(thread, seq))?);
-    }
-    Ok(frames)
+    let next = MOMENTS.scan(ctx, next.limit(limit))?.into_iter();
+    let mut asked = next.filter_map(|(_, _, _, seq)| {
+        let at = (thread, seq);
+        let read = FRAMES.get(ctx, &at).transpose()?;
+        Some(read.map(|frame| (at, frame)))
+    });
+    let page = crate::transcript::a_page_of(&mut asked)?;
+    Ok(page.into_iter().map(|(_, frame)| frame).collect())
 }
 
 fn steps_at(ctx: &QueryCtx, thread: u64, time: u64) -> Result<StepsBy, Error> {

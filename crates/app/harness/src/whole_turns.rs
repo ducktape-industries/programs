@@ -262,7 +262,8 @@ fn untold(ctx: &ExecCtx, thread: &ThreadRow) -> Result<Vec<Frame>, Error> {
     let whole = FRAMES.prefix_of(&thread.id);
     let since = Range::new(FRAMES.key(&(thread.id, told + 1)), whole.end);
     let mut news = Vec::new();
-    for (_, frame) in FRAMES.scan(ctx, since)? {
+    for read in FRAMES.walk(ctx, since)?.frames() {
+        let frame = read?;
         let Some(body) = as_news(frame.body) else {
             continue;
         };

@@ -3,13 +3,18 @@ use super::*;
 use crate::state::{FRAMES, THREADS};
 use crate::transcript::{gather_page, hold_reads_page};
 use crate::{Asking, Body, Context, Frame, ThreadRow};
-use ::program::{BlobId, ExecCtx, HashKind, MockHost, Range};
+use ::program::{BlobId, ExecCtx, HashKind, MockHost, QueryCtx, Range};
 use std::collections::BTreeMap;
 use store::Map;
 
 type Kept = BTreeMap<(u64, u64), Frame>;
 
-fn row(id: u64) -> ThreadRow {
+pub(super) fn walked(ctx: &QueryCtx, range: Range) -> Vec<((u64, u64), Frame)> {
+    let walk = FRAMES.walk(ctx, range).unwrap();
+    walk.collect::<Result<_, _>>().unwrap()
+}
+
+pub(super) fn row(id: u64) -> ThreadRow {
     ThreadRow {
         id,
         agent: 12,
@@ -62,7 +67,7 @@ fn of_every_size(seq: u64) -> Frame {
 fn reads_as(ctx: &ExecCtx, kept: &Kept) {
     let all: Vec<_> = kept.clone().into_iter().collect();
     let every = Range::prefix(FRAMES.key(&()));
-    assert_eq!(FRAMES.scan(ctx, every.clone()).unwrap(), all);
+    assert_eq!(walked(ctx, every.clone()), all);
     for (at, frame) in kept {
         assert_eq!(FRAMES.get(ctx, at).unwrap().as_ref(), Some(frame));
     }
@@ -78,9 +83,9 @@ fn reads_as(ctx: &ExecCtx, kept: &Kept) {
     ] {
         let range = Range::new(FRAMES.key(&from), Some(FRAMES.key(&to))).limit(limit);
         let within = all.iter().filter(|(at, _)| *at >= from && *at < to);
-        let rising = FRAMES.scan(ctx, range.clone()).unwrap();
+        let rising = walked(ctx, range.clone());
         assert!(rising.iter().eq(within.clone().take(limit as usize)));
-        let falling = FRAMES.scan(ctx, range.reverse()).unwrap();
+        let falling = walked(ctx, range.reverse());
         assert!(falling.iter().eq(within.rev().take(limit as usize)));
     }
     let mut paged = Vec::new();
@@ -235,7 +240,7 @@ fn a_walk_gathers_what_an_earlier_build_kept_a_frame_at_a_time() {
         row.frames = frames;
         THREADS.put(&ctx, &thread, &row);
     }
-    kept.extend(FRAMES.scan(&ctx, FRAMES.prefix_of(&())).unwrap());
+    kept.extend(walked(&ctx, FRAMES.prefix_of(&())));
     assert_eq!(kept.len(), 490);
     let mut after = None;
     let mut pages = 0;
@@ -243,7 +248,7 @@ fn a_walk_gathers_what_an_earlier_build_kept_a_frame_at_a_time() {
         let runs = rows(host, "frame-run/");
         after = gather_page(&ctx, after, 64).unwrap();
         assert!(rows(host, "frame-run/") - runs <= 64);
-        let read = FRAMES.scan(&ctx, FRAMES.prefix_of(&())).unwrap();
+        let read = walked(&ctx, FRAMES.prefix_of(&()));
         assert!(read.into_iter().eq(kept.clone()));
         pages += 1;
         if after.is_none() {

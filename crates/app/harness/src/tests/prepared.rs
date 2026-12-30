@@ -392,7 +392,7 @@ fn what_opens_a_call_is_not_kept_while_the_copy_of_the_settings_is_of_another_ve
 
 fn answers(chain: &MockChain, thread: u64) -> Vec<u64> {
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
-    let frames = FRAMES.scan(&ctx, FRAMES.prefix_of(&thread)).unwrap();
+    let frames = super::transcript::walked(&ctx, FRAMES.prefix_of(&thread));
     let answers = frames
         .into_iter()
         .filter(|(_, frame)| matches!(frame.body, Body::Turn { .. } | Body::Compaction { .. }));

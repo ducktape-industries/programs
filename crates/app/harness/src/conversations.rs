@@ -1370,8 +1370,8 @@ fn located(ctx: &QueryCtx, agent: &Agent, place: &Place) -> Result<(), Error> {
 
 fn whole(ctx: &ExecCtx, id: u64, first: u64) -> Result<Vec<Frame>, Error> {
     let every = FRAMES.prefix_of(&id);
-    let frames = FRAMES.scan(ctx, Range::new(FRAMES.key(&(id, first)), every.end))?;
-    Ok(frames.into_iter().map(|(_, frame)| frame).collect())
+    let range = Range::new(FRAMES.key(&(id, first)), every.end);
+    FRAMES.walk(ctx, range)?.frames().collect()
 }
 
 fn answered(frames: &[Frame]) -> usize {

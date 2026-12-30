@@ -968,9 +968,14 @@ costs no more than what a hold writes: its row and three of the kernel's. A conv
 each by itself. Every 32 frames the 32 before those are gathered into runs (`src/transcript.rs`):
 a run is one blob of whole frames, 64 KiB of them or one longer frame, under one row, since most
 frames are a few hundred bytes and a chain holds millions. A frame written again after it was
-gathered is kept by itself and read in place of the run's. A page reads the runs and blobs of the frames
-it answers and no other: the frames kept by themselves stand after every run of their conversation, so
-one that read them first would read them again at each page of a long one. A frame that records what a read tool
+gathered is kept by itself and read in place of the run's. A frame longer than a run becomes one as it stands,
+its blob held on the run's line and never read. Any length of a frame may stand there, since an op's answer is
+kept whole, so nothing reads frames by their number alone. A reader goes through them one at a time
+(`Transcript::walk`), with one run or one longer frame open, and keeps of each what it needs; what answers
+or walks many takes a page (`Transcript::page`), which ends at its limit or with the frame that brings it to
+8 MiB. So a run holds as much of a long conversation as of a short one, and `src/tests/holding.rs` fails where
+one holds more than the least memory a network may give a run. A page reads the runs and blobs of the frames
+it answers and no other. A frame that records what a read tool
 answered names the answer's blob, and holds it on a line of its own (`frame-read/<thread>/<seq>`)
 from the moment it is written, a fork's copy on its own; the call's line holds the answer only until
 then. Transcript holds are independent of model-request holds, so closing or compacting a
@@ -1980,7 +1985,8 @@ takes a page (`store::LISTED`) and books the run of the page behind it: the answ
 it comes to rest, those that are over and still to be told of, what a conversation heard while it was
 asking (`held/`), of which the model is asked once all is taken in, the places that hear that the model refused,
 the conversations that wait for a provider, what was said to an agent while it heard nothing, and the
-conversations an upgrade cut off. What may be too much by itself, or may be refused by another program, has
+conversations an upgrade cut off. Of a conversation's frames, any one of which may be long, a page is
+bounded in bytes as well (What is stored). What may be too much by itself, or may be refused by another program, has
 a run to itself: each conversation that a message, an answer or a change wakes, so a post stands whatever
 comes of who hears it; each tool call; each answer that never came; each program's line in the list of
 programs. A run still reads every row of what one conversation or one place is owed, which is a small

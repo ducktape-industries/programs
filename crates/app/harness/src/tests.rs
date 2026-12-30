@@ -46,6 +46,7 @@ mod hand;
 mod handoff;
 mod heard_live;
 mod held;
+mod holding;
 mod idle_compaction;
 mod image_generate;
 mod kept;

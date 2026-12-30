@@ -17,6 +17,16 @@ pub(crate) enum Unread<V> {
     Blob(BlobId),
 }
 
+impl<V> Unread<V> {
+    pub(crate) fn blob_longer_than(&self, ctx: &QueryCtx, bytes: u64) -> Option<BlobId> {
+        let Unread::Blob(id) = self else {
+            return None;
+        };
+        let header = ctx.blob_stat(*id)?;
+        (header.len > bytes).then_some(*id)
+    }
+}
+
 impl<K, V> Payloads<K, V>
 where
     K: KeyCodec + Ord,
@@ -55,12 +65,14 @@ where
         }
     }
 
+    fn blob(&self, ctx: &QueryCtx, key: &K, id: BlobId) -> Result<Vec<u8>, Error> {
+        let missing = || corrupt("transcript", &self.key(key), "payload blob is missing");
+        Ok(ctx.blob_get(id).ok_or_else(missing)?.body)
+    }
+
     fn read(&self, ctx: &QueryCtx, key: &K, id: BlobId) -> Result<V, Error> {
-        let bytes = self.rows.key(key);
-        let blob = ctx
-            .blob_get(id)
-            .ok_or_else(|| corrupt("transcript", &bytes, "payload blob is missing"))?;
-        abi::decode(&blob.body).map_err(|error| corrupt("transcript", &bytes, error.to_string()))
+        abi::decode(&self.blob(ctx, key, id)?)
+            .map_err(|error| corrupt("transcript", &self.key(key), error.to_string()))
     }
 
     pub(crate) fn put(&self, ctx: &ExecCtx, key: &K, value: &V) -> Result<(), Error> {
@@ -93,16 +105,30 @@ where
         self.read_each(ctx, self.unread(ctx, scan)?)
     }
 
-    pub(crate) fn read_each(
+    fn read_each(&self, ctx: &QueryCtx, rows: Vec<(K, Unread<V>)>) -> Result<Vec<(K, V)>, Error> {
+        let read = |(key, payload)| Ok((self.whole(ctx, &key, payload)?, key));
+        let rows = rows.into_iter().map(read);
+        rows.map(|read| read.map(|(value, key)| (key, value)))
+            .collect()
+    }
+
+    pub(crate) fn whole(&self, ctx: &QueryCtx, key: &K, payload: Unread<V>) -> Result<V, Error> {
+        match payload {
+            Unread::Whole(value) => Ok(value),
+            Unread::Blob(id) => self.read(ctx, key, id),
+        }
+    }
+
+    pub(crate) fn encoded(
         &self,
         ctx: &QueryCtx,
-        rows: Vec<(K, Unread<V>)>,
-    ) -> Result<Vec<(K, V)>, Error> {
-        let read = |(key, payload)| match payload {
-            Unread::Whole(value) => Ok((key, value)),
-            Unread::Blob(id) => self.read(ctx, &key, id).map(|value| (key, value)),
-        };
-        rows.into_iter().map(read).collect()
+        key: &K,
+        payload: &Unread<V>,
+    ) -> Result<Vec<u8>, Error> {
+        match payload {
+            Unread::Whole(value) => Ok(abi::encode(value)),
+            Unread::Blob(id) => self.blob(ctx, key, *id),
+        }
     }
 
     /// The rows of a range with no blob read, for a reader that answers only some of them.
@@ -163,7 +189,7 @@ where
     }
 }
 
-pub(crate) fn listed<K, V>(
+fn listed<K, V>(
     ctx: &QueryCtx,
     head: Vec<u8>,
     page: &PageRequest,

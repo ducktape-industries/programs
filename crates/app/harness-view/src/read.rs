@@ -806,16 +806,23 @@ pub(crate) async fn frames(
     from: u64,
     count: u64,
 ) -> Result<Vec<Frame>, Error> {
-    let span = PageRequest {
-        after: None,
-        limit: Some(count),
-    };
-    let asked = harness_contract::ask::FramesFrom {
-        thread,
-        from,
-        page: span,
-    };
-    Ok(host.query(asked).await?.items)
+    let mut read: Vec<Frame> = Vec::new();
+    let mut after = None;
+    loop {
+        let left = count.saturating_sub(read.len() as u64);
+        let asked = harness_contract::ask::FramesFrom {
+            thread,
+            from,
+            page: PageRequest::resume(after, left),
+        };
+        let page = host.query(asked).await?;
+        read.extend(page.items);
+        let is_whole = read.len() as u64 >= count;
+        after = page.next.filter(|_| !is_whole);
+        if after.is_none() {
+            return Ok(read);
+        }
+    }
 }
 
 // a provider's own models as harness last listed them

@@ -110,10 +110,10 @@ pub(crate) fn read(
     };
     let whole = FRAMES.prefix_of(&thread);
     let range = Range::new(FRAMES.key(&(thread, row.base)), whole.end);
-    let frames = FRAMES
-        .scan(ctx, range)?
-        .into_iter()
-        .map(|(_, frame)| crate::turns::shown(ctx, thread, frame));
+    let frames = FRAMES.walk(ctx, range)?.frames();
+    let frames: Vec<Frame> = frames
+        .map(|read| read.map(|frame| crate::turns::shown(ctx, thread, frame)))
+        .collect::<Result<_, _>>()?;
     let measured = match row.context {
         Context::Measured(tokens) if tokens > 0 => Some(tokens),
         Context::Measured(_) | Context::Overflowed => None,

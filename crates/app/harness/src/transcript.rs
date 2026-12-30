@@ -1,17 +1,19 @@
 //! A conversation's frames: the newest each kept by itself, since a turn can still rewrite them,
-//! the ones before them gathered into runs, each one blob of whole frames one after another. What a
-//! read answered is held by the frame that names it, so it stays readable as long as the frame does.
+//! the ones before them gathered into runs, each one blob of whole frames one after another. One may be
+//! of any length, so they are read one at a time (`walk`) or a page bounded in bytes (`page`).
 use ::program::{BlobId, Error, ExecCtx, HashKind, Order, QueryCtx, Range, corrupt};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use std::collections::BTreeMap;
+use std::iter::Peekable;
+use std::vec::IntoIter;
 use store::{KeyCodec, Map, PageRequest, PageResponse};
 
-use crate::payloads::{Payloads, Unread, listed};
+use crate::payloads::{Payloads, Unread};
 use crate::state::{FRAMES, THREADS};
 use crate::{Body, Frame, ThreadRow};
 
 const GROUP: u64 = 32;
 const RUN: usize = 64 * 1024;
+const PAGE: usize = 8 * 1024 * 1024;
 const HOLDS: u64 = 32;
 
 pub(crate) const READS_HELD: &str = "reads held by their frames";
@@ -48,6 +50,112 @@ impl Back<'_> {
         let gathered = self.run.pop_if(|frame| frame.seq == at.1);
         Ok(alone.or(gathered))
     }
+}
+
+/// The frames of a range in its order, with one run or one longer frame open at a time.
+pub(crate) struct Walk<'a> {
+    transcript: &'a Transcript,
+    ctx: &'a QueryCtx,
+    range: Range,
+    left: u64,
+    alone: Peekable<IntoIter<(At, Unread<Frame>)>>,
+    runs: Peekable<IntoIter<(At, Run)>>,
+    open: Peekable<IntoIter<(At, Frame)>>,
+}
+
+/// The frames of a range up to its limit, or fewer where they fill a page before.
+pub(crate) struct Page {
+    pub(crate) frames: Vec<(At, Frame)>,
+    pub(crate) goes_on: bool,
+}
+
+impl Walk<'_> {
+    pub(crate) fn frames(self) -> impl Iterator<Item = Result<Frame, Error>> {
+        self.map(|read| read.map(|(_, frame)| frame))
+    }
+
+    fn goes_on(&mut self) -> bool {
+        let has_rows = self.alone.peek().is_some() || self.runs.peek().is_some();
+        let has_frames = has_rows || self.open.peek().is_some();
+        has_frames && self.left > 0
+    }
+
+    fn open_the_next_run(&mut self) -> Result<bool, Error> {
+        let order = self.range.order;
+        let alone = self.alone.peek().map(|(at, _)| *at);
+        let comes_next = |(first, run): &(At, Run)| {
+            let begins = match order {
+                Order::Ascending => *first,
+                Order::Descending => (first.0, run.last),
+            };
+            alone.is_none_or(|at| !comes_before(order, &at, &begins))
+        };
+        let Some((first, run)) = self.runs.next_if(comes_next) else {
+            return Ok(false);
+        };
+        let frames = self.transcript.read(self.ctx, &first, &run)?.into_iter();
+        let mut frames: Vec<(At, Frame)> = frames
+            .map(|frame| ((first.0, frame.seq), frame))
+            .filter(|(at, _)| self.range.admits(&self.transcript.key(at)))
+            .collect();
+        if order == Order::Descending {
+            frames.reverse();
+        }
+        self.open = frames.into_iter().peekable();
+        Ok(true)
+    }
+
+    fn read_next(&mut self) -> Result<Option<(At, Frame)>, Error> {
+        while self.open.peek().is_none() {
+            if !self.open_the_next_run()? {
+                break;
+            }
+        }
+        let order = self.range.order;
+        let alone = self.alone.peek().map(|(at, _)| *at);
+        let comes_next =
+            |(at, _): &(At, Frame)| alone.is_none_or(|one| comes_before(order, at, &one));
+        if let Some(gathered) = self.open.next_if(comes_next) {
+            return Ok(Some(gathered));
+        }
+        self.open.next_if(|(at, _)| Some(*at) == alone);
+        let Some((at, payload)) = self.alone.next() else {
+            return Ok(None);
+        };
+        let frame = self.transcript.alone.whole(self.ctx, &at, payload)?;
+        Ok(Some((at, frame)))
+    }
+}
+
+impl Iterator for Walk<'_> {
+    type Item = Result<(At, Frame), Error>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.left = self.left.checked_sub(1)?;
+        self.read_next().transpose()
+    }
+}
+
+fn comes_before(order: Order, one: &At, other: &At) -> bool {
+    match order {
+        Order::Ascending => one < other,
+        Order::Descending => one > other,
+    }
+}
+
+pub(crate) fn a_page_of(
+    frames: &mut impl Iterator<Item = Result<(At, Frame), Error>>,
+) -> Result<Vec<(At, Frame)>, Error> {
+    let mut page = Vec::new();
+    let mut bytes = 0;
+    while bytes < PAGE {
+        let Some(read) = frames.next().transpose()? else {
+            break;
+        };
+        bytes += borsh::object_length(&read.1).unwrap_or(PAGE);
+        page.push(read);
+    }
+    Ok(page)
 }
 
 impl Transcript {
@@ -139,8 +247,8 @@ impl Transcript {
         limit: u64,
     ) -> Result<Vec<Frame>, Error> {
         let next = Range::new(self.key(&(thread, seq + 1)), self.prefix_of(&thread).end);
-        let frames = self.scan(ctx, next.limit(limit))?;
-        Ok(frames.into_iter().map(|(_, frame)| frame).collect())
+        let page = self.page(ctx, next.limit(limit))?;
+        Ok(page.frames.into_iter().map(|(_, frame)| frame).collect())
     }
 
     /// The frames of the run that holds this one, none where no run does.
@@ -203,44 +311,27 @@ impl Transcript {
         })
     }
 
-    pub(crate) fn scan(&self, ctx: &QueryCtx, range: Range) -> Result<Vec<(At, Frame)>, Error> {
-        let limit = range.limit.unwrap_or(u64::MAX);
-        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
-        if limit == 0 {
-            return Ok(Vec::new());
-        }
-        let falls = range.order == Order::Descending;
+    pub(crate) fn walk<'a>(&'a self, ctx: &'a QueryCtx, range: Range) -> Result<Walk<'a>, Error> {
         let alone = self.alone.unread(ctx, range.clone())?;
-        let mut rows: BTreeMap<At, Unread<Frame>> = alone.into_iter().collect();
-        for (first, run) in self.runs_over(ctx, &range)? {
-            let last = (first.0, run.last);
-            let is_further = rows.len() >= limit
-                && match falls {
-                    true => rows
-                        .keys()
-                        .rev()
-                        .nth(limit - 1)
-                        .is_some_and(|at| *at > last),
-                    false => rows.keys().nth(limit - 1).is_some_and(|at| *at < first),
-                };
-            if is_further {
-                break;
-            }
-            if self.key(&last) < range.start {
-                continue;
-            }
-            for frame in self.read(ctx, &first, &run)? {
-                let at = (first.0, frame.seq);
-                if range.admits(&self.key(&at)) {
-                    rows.entry(at).or_insert(Unread::Whole(frame));
-                }
-            }
-        }
-        let rows = match falls {
-            true => rows.into_iter().rev().take(limit).collect(),
-            false => rows.into_iter().take(limit).collect(),
-        };
-        self.alone.read_each(ctx, rows)
+        let mut runs = self.runs_over(ctx, &range)?;
+        runs.retain(|(first, run)| self.key(&(first.0, run.last)) >= range.start);
+        Ok(Walk {
+            transcript: self,
+            ctx,
+            left: range.limit.unwrap_or(u64::MAX),
+            range,
+            alone: alone.into_iter().peekable(),
+            runs: runs.into_iter().peekable(),
+            open: Vec::new().into_iter().peekable(),
+        })
+    }
+
+    pub(crate) fn page(&self, ctx: &QueryCtx, range: Range) -> Result<Page, Error> {
+        let mut walk = self.walk(ctx, range)?;
+        Ok(Page {
+            frames: a_page_of(&mut walk)?,
+            goes_on: walk.goes_on(),
+        })
     }
 
     pub(crate) fn range_of<H: KeyCodec>(
@@ -249,9 +340,25 @@ impl Transcript {
         head: &H,
         page: &PageRequest,
     ) -> Result<PageResponse<(At, Frame)>, Error> {
-        let key = |at: &At| self.key(at);
-        listed(ctx, self.key(head), page, key, |range| {
-            self.scan(ctx, range)
+        self.range_from(ctx, head, head, page)
+    }
+
+    pub(crate) fn range_from<H: KeyCodec>(
+        &self,
+        ctx: &QueryCtx,
+        head: &H,
+        from: &impl KeyCodec,
+        page: &PageRequest,
+    ) -> Result<PageResponse<(At, Frame)>, Error> {
+        let head = self.key(head);
+        let listing = page.listing(ctx, head.clone())?;
+        let mut ahead = listing.scan_ahead(&head);
+        ahead.start = ahead.start.max(self.key(from));
+        let Page { frames, goes_on } = self.page(ctx, ahead)?;
+        let last = frames.last().filter(|_| goes_on);
+        Ok(match last.map(|(at, _)| self.key(at)) {
+            Some(last) => listing.page(frames, Some(last)),
+            None => listing.reply(frames.into_iter().map(|row| (self.key(&row.0), row))),
         })
     }
 
@@ -264,31 +371,46 @@ impl Transcript {
             return Ok(0);
         }
         let next = Range::new(self.key(&(thread, from)), Some(self.key(&(thread, to))));
-        let gathered = self.alone.scan(ctx, next.limit(GROUP))?;
+        let gathered = self.alone.unread(ctx, next.limit(GROUP))?;
         if (gathered.len() as u64) < GROUP {
             return Ok(0);
         }
-        let mut runs: Vec<(u64, u64, Vec<u8>)> = Vec::new();
-        for ((_, seq), frame) in &gathered {
-            let frame = abi::encode(frame);
-            match runs.last_mut() {
-                Some((_, last, held)) if held.len() + frame.len() <= RUN => {
-                    *last = *seq;
-                    held.extend(frame);
-                }
-                _ => runs.push((*seq, *seq, frame)),
+        let mut run: Option<(u64, u64, Vec<u8>)> = None;
+        for (at, payload) in &gathered {
+            if let Some(frames) = payload.blob_longer_than(ctx, RUN as u64) {
+                self.keep_run(ctx, thread, run.take())?;
+                ctx.blob_hold_on(frames, self.runs.key(at))?;
+                self.runs.put(ctx, at, &Run { last: at.1, frames });
+                continue;
             }
+            let frame = self.alone.encoded(ctx, at, payload)?;
+            let is_full = |(_, _, held): &mut (u64, u64, Vec<u8>)| held.len() + frame.len() > RUN;
+            self.keep_run(ctx, thread, run.take_if(is_full))?;
+            let (_, last, held) = run.get_or_insert_with(|| (at.1, at.1, Vec::new()));
+            *last = at.1;
+            held.extend(frame);
         }
-        for (first, last, held) in runs {
-            let at = (thread, first);
-            let line = self.runs.key(&at);
-            let frames = ctx.blob_put_on(HashKind::Sha256, "transcript", held, line)?;
-            self.runs.put(ctx, &at, &Run { last, frames });
-        }
+        self.keep_run(ctx, thread, run)?;
         for (at, _) in &gathered {
             self.alone.remove(ctx, at);
         }
         Ok(GROUP)
+    }
+
+    fn keep_run(
+        &self,
+        ctx: &ExecCtx,
+        thread: u64,
+        run: Option<(u64, u64, Vec<u8>)>,
+    ) -> Result<(), Error> {
+        let Some((first, last, held)) = run else {
+            return Ok(());
+        };
+        let at = (thread, first);
+        let line = self.runs.key(&at);
+        let frames = ctx.blob_put_on(HashKind::Sha256, "transcript", held, line)?;
+        self.runs.put(ctx, &at, &Run { last, frames });
+        Ok(())
     }
 }
 
@@ -357,15 +479,15 @@ pub(crate) fn hold_reads_page(
         Some(at) => every.after(FRAMES.key(&at)),
         None => every,
     };
-    let mut frames = FRAMES.scan(ctx, next.limit(limit))?;
+    let page = FRAMES.page(ctx, next.limit(limit))?;
     let mut held = 0;
-    for (at, frame) in &frames {
+    for (at, frame) in &page.frames {
         held += u64::from(FRAMES.hold_read(ctx, at, frame)?);
         if held == HOLDS {
             return Ok(Some(abi::encode(at)));
         }
     }
-    let is_full = frames.len() as u64 == limit;
-    let last = frames.pop().filter(|_| is_full);
-    Ok(last.map(|(at, _)| abi::encode(&at)))
+    let goes_on = page.goes_on || page.frames.len() as u64 == limit;
+    let last = page.frames.last().filter(|_| goes_on);
+    Ok(last.map(|(at, _)| abi::encode(at)))
 }

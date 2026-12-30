@@ -79,6 +79,24 @@ fn a_conversation_reads_frames_without_associating_call_state() {
 }
 
 #[test]
+fn frames_that_come_fewer_a_page_than_asked_for_are_read_to_the_last() {
+    let net = Net {
+        frames_a_page: Some(1),
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    opens_the_conversation(&mut cx);
+    assert!(
+        cx.has_text("Reading the deploy log first."),
+        "{:?}",
+        cx.texts()
+    );
+    let asked = frames_asked(&cx);
+    let goes_on = |query: &&harness::Query| matches!(query, harness::Query::FramesFrom { page, .. } if page.after.is_some());
+    assert!(asked.iter().any(|query| goes_on(&query)), "{asked:?}");
+}
+
+#[test]
 fn a_new_frame_reads_only_what_came_after_those_held() {
     let (mut cx, shared) = seated(Net::default(), EDDY);
     let changes = cx.host().stand::<harness::Harness>();

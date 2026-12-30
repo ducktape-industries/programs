@@ -2,7 +2,7 @@
 //! model searches it and reads a frame in parts, an input left out of its context window included;
 //! and the thread's topic, the one line the agent says it is about, which people read beside it;
 //! and a work conversation the agent opens from this one, bound to a place.
-use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unexpected_reply};
+use ::program::{Error, ExecCtx, QueryCtx, Range, invalid, not_found, unexpected_reply};
 use messaging_trait::Resource;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -40,6 +40,7 @@ const LISTED: u64 = 20;
 const LINE_SHOWN: usize = 500;
 const MATCHES_SHOWN: usize = 20;
 const TEXT_A_PAGE: usize = 1 << 20;
+const FRAMES_A_PAGE: u64 = 4096;
 const READS_ITS_RECORD: [&str; 2] = [Search::NAME, Read::NAME];
 
 struct Line<'a> {
@@ -125,13 +126,15 @@ fn search(ctx: &QueryCtx, thread: u64, args: &SearchArgs) -> Result<Value, Error
     let limit = index(args.limit.unwrap_or(LISTED).max(1));
     let mut hits = Vec::new();
     let mut read = 0;
-    for seq in from.max(first)..=last {
-        if read >= TEXT_A_PAGE {
-            return Ok(json!({ "hits": hits, "next": format!("{seq}:1") }));
-        }
-        let Some(frame) = kept(ctx, thread, seq)? else {
-            continue;
-        };
+    let mut reached = last;
+    let range = Range::new(
+        FRAMES.key(&(thread, from.clamp(first, last + 1))),
+        Some(FRAMES.key(&(thread, last + 1))),
+    );
+    for frame in FRAMES.walk(ctx, range.limit(FRAMES_A_PAGE))?.frames() {
+        let frame = crate::refusals::readable(ctx, thread, frame?);
+        let seq = frame.seq;
+        reached = seq;
         let passed_over = args.frame.is_none() & answers_its_record(&frame.body);
         if passed_over {
             continue;
@@ -153,8 +156,12 @@ fn search(ctx: &QueryCtx, thread: u64, args: &SearchArgs) -> Result<Value, Error
             }
             hits.push(hit);
         }
+        if read >= TEXT_A_PAGE {
+            break;
+        }
     }
-    Ok(json!({ "hits": hits, "next": null }))
+    let next = (reached < last).then(|| format!("{}:1", reached + 1));
+    Ok(json!({ "hits": hits, "next": next }))
 }
 
 impl ReadTool for Search {

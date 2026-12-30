@@ -688,6 +688,10 @@ pub(crate) fn shown(ctx: &QueryCtx, thread: u64, frame: Frame) -> Frame {
         };
     }
     let note = too_large(frame.seq, &frame.body);
+    leaving_out(frame, note)
+}
+
+fn leaving_out(frame: Frame, note: String) -> Frame {
     Frame {
         body: withheld(frame.body, note),
         ..frame
@@ -702,10 +706,10 @@ pub(crate) fn is_left_out(ctx: &QueryCtx, thread: u64, seq: u64) -> bool {
 fn tail(ctx: &ExecCtx, thread: &ThreadRow) -> Result<Vec<Frame>, Error> {
     let whole = FRAMES.prefix_of(&thread.id);
     let range = Range::new(FRAMES.key(&(thread.id, thread.tail_from)), whole.end);
-    let frames = FRAMES.scan(ctx, range)?.into_iter();
-    Ok(frames
-        .map(|(_, frame)| shown(ctx, thread.id, frame))
-        .collect())
+    let frames = FRAMES.walk(ctx, range)?.frames();
+    frames
+        .map(|read| read.map(|frame| shown(ctx, thread.id, frame)))
+        .collect()
 }
 
 fn beside(ctx: &ExecCtx, thread: u64, frames: &[Frame], asked: &Asked) -> Result<Beside, Error> {
@@ -809,11 +813,10 @@ fn sealed_paired(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     PAIRED_WITH_SETTLED_RECEIPTS.insert(ctx, &thread.id);
     let from = FRAMES.key(&(thread.id, thread.base));
     let range = Range::new(from, Some(FRAMES.key(&(thread.id, thread.tail_from))));
-    let sealed: Vec<Frame> = FRAMES
-        .scan(ctx, range)?
-        .into_iter()
-        .map(|(_, frame)| shown(ctx, thread.id, frame))
-        .collect();
+    let sealed = FRAMES.walk(ctx, range)?.frames();
+    let sealed: Vec<Frame> = sealed
+        .map(|read| read.map(|frame| shown(ctx, thread.id, frame)))
+        .collect::<Result<_, _>>()?;
     let repaired = crate::pairing::paired(crate::pairing::Owed::default(), sealed.clone());
     if repaired != sealed {
         unseal(thread);
@@ -1119,11 +1122,14 @@ fn settled(
 ) -> Result<std::collections::BTreeSet<u64>, Error> {
     let from = FRAMES.key(&(thread.id, thread.base));
     let whole = FRAMES.prefix_of(&thread.id);
-    let frames: Vec<Frame> = FRAMES
-        .scan(ctx, Range::new(from, whole.end))?
-        .into_iter()
-        .map(|(_, frame)| frame)
-        .collect();
+    let frames = FRAMES.walk(ctx, Range::new(from, whole.end))?.frames();
+    let without_the_withheld = |frame: Frame| match WITHHELD.has(ctx, &(thread.id, frame.seq)) {
+        true => leaving_out(frame, String::new()),
+        false => frame,
+    };
+    let frames: Vec<Frame> = frames
+        .map(|read| read.map(without_the_withheld))
+        .collect::<Result<_, _>>()?;
     let kept = crate::pairing::server_uses_kept(frames.clone());
     let mut open = std::collections::BTreeSet::new();
     let mut waiting = std::collections::BTreeSet::new();
@@ -1436,8 +1442,12 @@ fn claim(ctx: &ExecCtx, id: u64, tried: &Tried) -> Result<Option<Step>, Error> {
 fn owes_an_unread_message(ctx: &ExecCtx, thread: &ThreadRow) -> Result<bool, Error> {
     let whole = FRAMES.prefix_of(&thread.id);
     let unread = Range::new(FRAMES.key(&(thread.id, thread.seen + 1)), whole.end);
-    let frames = FRAMES.scan(ctx, unread)?;
-    Ok(frames.iter().any(|(_, frame)| frame.body.owes_an_answer()))
+    for read in FRAMES.walk(ctx, unread)?.frames() {
+        if read?.body.owes_an_answer() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn plan(
@@ -2268,12 +2278,21 @@ fn lightened(ctx: &ExecCtx, thread: &mut ThreadRow, text: &str) -> Result<bool, 
 fn largest_input(ctx: &ExecCtx, thread: &ThreadRow) -> Result<Option<Frame>, Error> {
     let whole = FRAMES.prefix_of(&thread.id);
     let range = Range::new(FRAMES.key(&(thread.id, thread.base)), whole.end);
-    let frames = FRAMES.scan(ctx, range)?.into_iter().map(|(_, frame)| frame);
-    let kept = frames.filter(|frame| {
-        let input = frame.body.role() == Some(Role::User);
-        input && shrinks(&frame.body) && !is_left_out(ctx, thread.id, frame.seq)
-    });
-    Ok(kept.max_by_key(|frame| frame.body.size()))
+    let mut largest: Option<(u64, Frame)> = None;
+    for read in FRAMES.walk(ctx, range)?.frames() {
+        let frame = read?;
+        let is_input = frame.body.role() == Some(Role::User);
+        let may_go = is_input && shrinks(&frame.body) && !is_left_out(ctx, thread.id, frame.seq);
+        if !may_go {
+            continue;
+        }
+        let size = frame.body.size();
+        let is_largest = largest.as_ref().is_none_or(|(most, _)| size >= *most);
+        if is_largest {
+            largest = Some((size, frame));
+        }
+    }
+    Ok(largest.map(|(_, frame)| frame))
 }
 
 fn shrinks(body: &Body) -> bool {

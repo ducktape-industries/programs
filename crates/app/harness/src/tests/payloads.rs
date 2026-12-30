@@ -1,4 +1,5 @@
 //! Transcript payload identity, conversion and lifetime preserve complete frame contents.
+use super::transcript::walked;
 use super::*;
 use crate::state::{FRAMES, HELD, LIVE, Live};
 use crate::{Body, Frame};
@@ -58,14 +59,14 @@ fn physical_conversion_is_bounded_resumable_and_idempotent() {
     FRAMES
         .put(&ctx, &(7, 2), &result(2, "new full 2".repeat(512)))
         .unwrap();
-    let before = FRAMES.scan(&ctx, FRAMES.prefix_of(&7u64)).unwrap();
+    let before = walked(&ctx, FRAMES.prefix_of(&7u64));
     crate::payloads::store_transcripts_page(&ctx, None, 1).unwrap();
     assert_eq!(old.scan(&ctx, Range::prefix("frame/")).unwrap().len(), 1);
-    assert_eq!(FRAMES.scan(&ctx, FRAMES.prefix_of(&7u64)).unwrap(), before);
+    assert_eq!(walked(&ctx, FRAMES.prefix_of(&7u64)), before);
     crate::payloads::store_transcripts_page(&ctx, None, 1).unwrap();
     crate::payloads::store_transcripts_page(&ctx, None, 1).unwrap();
     assert!(old.all(&ctx).unwrap().is_empty());
-    assert_eq!(FRAMES.scan(&ctx, FRAMES.prefix_of(&7u64)).unwrap(), before);
+    assert_eq!(walked(&ctx, FRAMES.prefix_of(&7u64)), before);
 }
 
 #[test]
@@ -109,9 +110,7 @@ fn mixed_storage_keeps_descending_limits_and_reports_missing_blobs() {
         .put(&ctx, &(7, 2), &result(2, "second".repeat(512)))
         .unwrap();
     old.put(&ctx, &(7, 3), &result(3, "third".into()));
-    let rows = FRAMES
-        .scan(&ctx, FRAMES.prefix_of(&7u64).reverse().limit(2))
-        .unwrap();
+    let rows = walked(&ctx, FRAMES.prefix_of(&7u64).reverse().limit(2));
     assert_eq!(
         rows.iter().map(|(key, _)| key.1).collect::<Vec<_>>(),
         vec![3, 2]

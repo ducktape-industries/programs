@@ -655,6 +655,7 @@ struct Net {
     between_asks: Vec<u64>,
     kept: Vec<harness::ConversationModel>,
     prices: Vec<harness::ModelPrice>,
+    frames_a_page: Option<usize>,
     refuses: Option<fn(&harness::Query) -> bool>,
     holds: Option<fn(&harness::Query) -> bool>,
     /// the tasks that are to be done by whoever reads
@@ -802,6 +803,7 @@ impl Default for Net {
             between_asks: Vec::new(),
             kept: Vec::new(),
             prices: Vec::new(),
+            frames_a_page: None,
             refuses: None,
             holds: None,
             due: Vec::new(),
@@ -1277,16 +1279,19 @@ fn seated_in(
                 from,
                 page: asked,
             } => {
-                let span = net
+                let read = asked.after.as_ref().map_or(0, |seq| seq[0].into());
+                let mut span: Vec<Frame> = net
                     .frames
                     .iter()
-                    .filter(|(id, frame)| *id == thread && frame.seq >= from)
-                    .map(|(_, frame)| frame.clone());
-                let span: Vec<Frame> = match asked.limit {
-                    Some(limit) => span.take(limit as usize).collect(),
-                    None => span.collect(),
-                };
-                harness::Reply::Frames(page(span))
+                    .filter(|(id, frame)| *id == thread && frame.seq >= from.max(read + 1))
+                    .map(|(_, frame)| frame.clone())
+                    .take(asked.limit.map_or(usize::MAX, |limit| limit as usize))
+                    .collect();
+                let is_cut_short = net.frames_a_page.is_some_and(|most| span.len() > most);
+                span.truncate(net.frames_a_page.unwrap_or(usize::MAX));
+                let last = span.last().filter(|_| is_cut_short);
+                let next = last.map(|frame| vec![frame.seq as u8]);
+                harness::Reply::Frames(harness::PageResponse { next, ..page(span) })
             }
             harness::Query::Gists {
                 thread,
