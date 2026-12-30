@@ -53,6 +53,8 @@ pub struct Compute {
     /// The program that keeps the network's files, for the link to what a run kept.
     #[serde(default)]
     files: view::Seat,
+    #[serde(default)]
+    published: view::Published,
     #[serde(skip)]
     answers: design::Answers,
 }
@@ -72,6 +74,7 @@ impl Default for Compute {
             told: design::Told::default(),
             chain: String::new(),
             files: view::Seat::default(),
+            published: view::Published::default(),
             answers: design::Answers::default(),
         }
     }
@@ -308,6 +311,7 @@ impl View for Compute {
         })
         .detach();
         cx.follow_seat(self, files_trait::NAME, |view| &mut view.files, |_, _| {});
+        cx.follow_publisher(self, |view| &mut view.published);
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
             Ok(head) => view.time_is(head.time, cx),
             Err(refused) => cx.log_refused("the chain's heads", &refused),

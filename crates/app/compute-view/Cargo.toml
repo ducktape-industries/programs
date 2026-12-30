@@ -32,6 +32,7 @@ sentences = { path = "../../sdk/sentences" }
 [dev-dependencies]
 compute = { path = "../../halo-extension-compute/chain" }
 identity = { path = "../../system/identity" }
+profile-trait = { path = "../../traits/profile" }
 serde_json.workspace = true
 
 [package.metadata.ducktape]

@@ -218,6 +218,47 @@ fn the_page_that_opens_links_is_an_https_address_a_link_can_go_on_from() {
 }
 
 #[test]
+fn an_owner_names_where_people_get_ducktape_and_nothing_a_shell_would_run_stands_there() {
+    let host = host_of(Some(OWNERS_GROUP));
+    for site in [
+        "http://ducktape.example.org",
+        "https://ducktape.example.org/",
+        "https://ducktape.example.org; id",
+        "",
+    ] {
+        let refused = set(&host, EDDY, PUBLISHER, text(site)).unwrap_err();
+        assert_eq!(refused.code, code::INVALID_INPUT, "{site}");
+    }
+    let site = text("https://ducktape.example.org");
+    let refused = set(&host, TECH, PUBLISHER, site.clone()).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    set(&host, EDDY, PUBLISHER, site.clone()).unwrap();
+    let named = entries(&host, &[PUBLISHER]).remove(0).1;
+    assert_eq!(named.map(|entry| entry.value), Some(site));
+    clear(&host, EDDY, PUBLISHER).unwrap();
+    assert_eq!(entries(&host, &[PUBLISHER]), [(PUBLISHER.to_owned(), None)]);
+}
+
+#[test]
+fn whoever_signs_reads_where_people_will_get_ducktape() {
+    let set = describe(&Op::Set {
+        name: PUBLISHER.into(),
+        value: text("https://ducktape.example.org"),
+    });
+    assert_eq!(set.title, "Say where people here get Ducktape");
+    let says = |label: &str, text: &str| describe::field(label, describe::Value::text(text));
+    let site = says("site", "https://ducktape.example.org");
+    let script = "the script at https://ducktape.example.org/join";
+    let runs = says("what a computer added here runs", script);
+    assert_eq!(set.fields, [site, runs]);
+    let cleared = describe(&Op::Clear {
+        name: PUBLISHER.into(),
+    });
+    let ours = "Have people here get Ducktape from https://ducktape.industries";
+    assert_eq!(cleared.title, ours);
+}
+
+#[test]
 fn a_name_the_profile_does_not_take_and_a_value_of_another_kind_are_refused() {
     let host = host_of(Some(OWNERS_GROUP));
     for name in ["Logo", "logo ", "banner", ""] {
@@ -339,6 +380,7 @@ fn kinds_answer_the_name_table() {
         ("bio".to_owned(), Kind::Text),
         ("reports".to_owned(), Kind::Text),
         ("links".to_owned(), Kind::Text),
+        ("publisher".to_owned(), Kind::Text),
     ];
     assert_eq!(ask(&host, Query::Kinds), Reply::Kinds(table));
 }

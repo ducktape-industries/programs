@@ -2,7 +2,7 @@
 use ::program::code;
 use abi::role::halo::{Coordinator, Coordinators};
 
-use super::{JOIN, Key, Seated, command, is_at_the_web, text};
+use super::{Key, Publisher, Seated, command, is_at_the_web, text};
 
 const NODE: Key = [1; 32];
 const OTHER: Key = [2; 32];
@@ -61,7 +61,9 @@ fn a_network_with_no_validator_seated_leads_nobody_in() {
 
 #[test]
 fn the_command_names_each_validator_at_a_web_address_by_its_key_and_that_address() {
-    assert_eq!(command(&[seated(NODE)]), JOIN);
+    let publisher = Publisher::unless_named();
+    let run = "curl -fsSL https://ducktape.industries/join | sh -s --";
+    assert_eq!(command(&publisher, &[seated(NODE)]), run);
     let validators = [
         at(NODE, "wss://member.example:443"),
         seated(RELAY),
@@ -72,7 +74,8 @@ fn the_command_names_each_validator_at_a_web_address_by_its_key_and_that_address
         "01".repeat(32),
         "02".repeat(32)
     );
-    assert_eq!(command(&validators), format!("{JOIN} '--through={named}'"));
+    let through = format!("{run} '--through={named}'");
+    assert_eq!(command(&publisher, &validators), through);
 }
 
 #[test]

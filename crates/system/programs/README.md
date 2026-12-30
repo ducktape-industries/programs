@@ -2107,10 +2107,11 @@ and `make wasm-founding` writes the result as `founding.tar.gz`, which
 `ducktape init` founds once its `founding.toml` is filled. The bundle's `founding.wasm`
 (`crates/sdk/founding-procedure`) is the procedure a node runs to found from it. A ducktape
 release publishes it (core `ops/README.md`), and its channel's `release.json` names the pack, whose
-name is its sha256, and the commit it was built from:
+name is its sha256, and the commit it was built from. `PUBLISHER` is the site this network's people get Ducktape
+from (profile's guide, `## Say where people here get Ducktape`):
 
 ```sh
-curl -fsS https://dl.ducktape.industries/ducktape/release.json | jq '{programs, programs_time, pack}'
+curl -fsSL "$PUBLISHER/ducktape/release.json" | jq '{programs, programs_time, pack}'
 ```
 
 To add poll to it:

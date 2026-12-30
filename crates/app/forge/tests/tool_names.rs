@@ -5,9 +5,11 @@ use common::*;
 
 use forge::RefMove;
 use forge::tool::{CommitArgs, FileArg, LogArgs, ReposArgs, ToolOp, ToolQuery, ToolSaid};
+use program::implements::Called;
 use serde_json::Value;
 
 const REPO: &str = "orchard";
+const PROFILE: &str = "acme/profile";
 
 fn commit(content: &str, from: Option<&str>, branch: Option<&str>) -> Op {
     Op::Tool(ToolOp::Commit(CommitArgs {
@@ -37,8 +39,12 @@ fn made(output: &[u8]) -> Value {
 }
 
 fn read(sandbox: &MemorySandbox, asked: ToolQuery) -> Result<Value, program::Error> {
-    match abi::decode::<Reply>(&ask(sandbox, &Query::Tool(asked))?).unwrap() {
-        Reply::Tool { json, .. } => Ok(serde_json::from_str(&json).unwrap()),
+    Ok(said(&ask(sandbox, &Query::Tool(asked))?))
+}
+
+fn said(answer: &[u8]) -> Value {
+    match abi::decode::<Reply>(answer).unwrap() {
+        Reply::Tool { json, .. } => serde_json::from_str(&json).unwrap(),
         other => panic!("{other:?}"),
     }
 }
@@ -113,4 +119,38 @@ fn a_page_of_repositories_gives_the_steps_that_set_a_computer_up_as_the_guide_ha
         assert!(said.contains(step), "{said}");
         assert!(guide.contains(step), "{step}");
     }
+}
+
+fn set_up_where_the_profile_names(site: Option<&'static str>) -> String {
+    use profile_trait::{Op as Asks, PUBLISHER, Query as Asked, Reply as Answer};
+    let sandbox = founded_under_ownership();
+    let profile = move |_: Env, asked: &[u8]| {
+        let Some(Asked::Entries { names }) = Called::opened::<Asks, Asked>(asked) else {
+            panic!("forge asks the profile only its entries");
+        };
+        assert_eq!(names, [PUBLISHER]);
+        let named = site.map(|site| profile_trait::Value::Text(site.into()));
+        Ok(abi::encode(&Answer::Entries(vec![named])))
+    };
+    let mut state = sandbox.forge.borrow_mut();
+    state.siblings.insert(PROFILE.into(), Box::new(profile));
+    drop(state);
+    let env = Env {
+        roles: MockHost::roles_with(profile_trait::NAME, PROFILE),
+        ..MockHost::env(forge::PROGRAM)
+    };
+    let asked = Query::Tool(ToolQuery::Repos(ReposArgs { cursor: None }));
+    let page = said(&Forge::answer(&sandbox.forge.query(env), asked).unwrap());
+    page["on_a_computer"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn whoever_clones_is_led_to_the_release_of_whoever_the_network_gets_ducktape_from() {
+    let here = set_up_where_the_profile_names(Some("https://ducktape.example.org"));
+    let release = "https://ducktape.example.org/ducktape/release.json";
+    assert!(here.contains(release), "{here}");
+    assert!(!here.contains("ducktape.industries"), "{here}");
+    let unnamed = set_up_where_the_profile_names(None);
+    let ours = "https://ducktape.industries/ducktape/release.json";
+    assert!(unnamed.contains(ours), "{unnamed}");
 }

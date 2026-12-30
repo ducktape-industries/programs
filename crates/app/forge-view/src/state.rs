@@ -46,6 +46,8 @@ pub struct Forge {
     pub(crate) files: view::Seat,
     #[serde(default)]
     pub(crate) talks: view::Seat,
+    #[serde(default)]
+    pub(crate) published: view::Published,
     /// Why who reads is not known, until the host hands a session.
     #[serde(skip)]
     pub(crate) session_unread: Option<String>,

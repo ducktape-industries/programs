@@ -131,7 +131,7 @@ where
     let by_trait = asked
         .into_iter()
         .flatten()
-        .filter(|role| !own.contains(role));
+        .filter(|role| !own.contains(role) && !P::ASKS_WHERE_KNOWN.contains(role));
     let named = |called: Called| (called.callee, called.schema);
     let by_trait = by_trait.map(|role| (Callee::Role(role.to_owned()), asking(role, &[role])));
     Some(others.into_iter().map(named).chain(by_trait).collect())
@@ -757,6 +757,50 @@ mod tests {
         assert!(!unmet(runs::<Bell<1, crate::within::Nothing>>()));
         let own = super::calls::<Bell<1, Rings>>(vec![], vec![Some("bells")]);
         assert_eq!(own, Some(vec![]), "a program asks nobody else for its own");
+    }
+
+    struct Asker<const WHERE_KNOWN: bool>;
+
+    impl<const WHERE_KNOWN: bool> Program for Asker<WHERE_KNOWN> {
+        const NAME: &'static str = "asker";
+        type Op = Op;
+        type Query = ();
+        type Reply = ();
+        const TABLES: &'static [Table] = &[];
+        const ASKS: crate::implements::Traits = &[BELLS, DOORS];
+        const ASKS_WHERE_KNOWN: &'static [&'static str] = match WHERE_KNOWN {
+            true => &["bells"],
+            false => &[],
+        };
+
+        fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_program_that_asks_a_trait_only_where_it_is_known_is_held_to_nobody_by_it() {
+        fn held_to<P: Program>() -> (Vec<Callee>, Vec<String>)
+        where
+            P::Op: BorshSchema,
+            P::Query: BorshSchema,
+            P::Reply: BorshSchema,
+        {
+            let calls = calls::<P>(vec![], vec![Some("bells"), Some("doors")]).unwrap();
+            let asks = crate::requires::of::<P>().asks;
+            (
+                calls.into_iter().map(|(callee, _)| callee).collect(),
+                asks.into_iter().map(|asked| asked.of).collect(),
+            )
+        }
+        let role = |name: &str| Callee::Role(name.to_owned());
+        let both = (
+            vec![role("bells"), role("doors")],
+            vec!["bells".to_owned(), "doors".to_owned()],
+        );
+        assert_eq!(held_to::<Asker<false>>(), both);
+        let doors = (vec![role("doors")], vec!["doors".to_owned()]);
+        assert_eq!(held_to::<Asker<true>>(), doors);
     }
 
     #[test]

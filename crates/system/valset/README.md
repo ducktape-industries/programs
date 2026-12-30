@@ -95,7 +95,7 @@ While the network is `closed`, a browser makes no account and takes no invite, s
 
 ## Letting a computer in
 
-A computer joins with an invite. A validator's own key signs it, so the validator's computer makes it by a command, and no op of yours does: tell its person what to do there, and never ask them for the texts it prints. With `ducktape` on both computers (https://ducktape.industries/start.md, step 1):
+A computer joins with an invite. A validator's own key signs it, so the validator's computer makes it by a command, and no op of yours does: tell its person what to do there, and never ask them for the texts it prints. With `ducktape` on both computers (`<site>/start.md`, step 1, where `<site>` is where this network's people get Ducktape: profile's guide, `## Say where people here get Ducktape`):
 
 1. On the validator's computer, `ducktape --workspace <the node's folder> invite` prints an invite that lets one computer in and is good for 72 hours. `ducktape --workspace <its owner's wallet folder> --node <the node's address> access` prints the link the other computer reaches this network by, which begins `duck://`.
 2. Both go to the other person in private, outside this network. Whoever holds them gets in, and what is posted here everyone reads.
@@ -115,7 +115,7 @@ Most new networks are kept by one computer, the one `validators` answers. All th
 1. **A second computer that keeps a full copy.** Let one in as above, one that is mostly on, and leave it a resident: that takes no vote. A computer that came by the app's own line (identity's guide, `## Add a computer`) runs things for its owner and keeps no copy; `members` tells which do.
 2. **A copy of the first computer's key**, kept in private and away from it. It is the file `identity.key` in the node's folder. Where the network was founded in the app, the app there offers to save it once a second computer has joined; else its owner copies the file. Nobody can make that key again, and whoever has it can write the network's blocks, so it goes into no message and no file here.
 
-The copy alone can be read and takes nothing new, and the key alone brings no word back. With both, the second computer goes on from the last block it copied, once it is certain that the first never comes back: two computers that sign with one key split the network. The steps are at https://ducktape.industries/docs/troubleshooting.md, under "You lost a computer", and the same for before it happens at https://ducktape.industries/docs/computers.md.
+The copy alone can be read and takes nothing new, and the key alone brings no word back. With both, the second computer goes on from the last block it copied, once it is certain that the first never comes back: two computers that sign with one key split the network. The steps are at `<site>/docs/troubleshooting.md`, under "You lost a computer", and the same for before it happens at `<site>/docs/computers.md`, where `<site>` is where this network's people get Ducktape (profile's guide, `## Say where people here get Ducktape`).
 
 This keeps what was written. For a network that also goes on by itself while a computer is off, it takes several validators, and a second one alone makes it worse, as the next section says.
 

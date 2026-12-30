@@ -13,16 +13,15 @@ mod runs;
 
 use runs::Runs;
 
-const GUIDE: &str = "https://ducktape.industries/start.html#compute";
-
-fn add_computer(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    design::link(
+fn add_computer(view: &Compute, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
+    let publisher = view.published.publisher()?;
+    Some(design::link(
         "add-computer",
         say!(how_to_add_computer),
-        GUIDE,
+        publisher.compute_guide(),
         ladder,
         theme,
-    )
+    ))
 }
 
 fn counted(held: usize, more: bool) -> String {
@@ -212,7 +211,7 @@ fn offers_pane(
             .px(design::space::BLOCK)
             .py(design::space::SM)
             .child(design::quiet(say!(builds_and_checks_run_on), theme))
-            .child(add_computer(ladder, theme)),
+            .children(add_computer(view, ladder, theme)),
     )
 }
 
@@ -494,7 +493,7 @@ impl Render for Compute {
                                     &theme,
                                 )
                                 .flex_none()
-                                .child(add_computer(ladder, &theme)),
+                                .children(add_computer(self, ladder, &theme)),
                             ),
                     )
             }

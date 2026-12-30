@@ -10,6 +10,9 @@ use store::{PageRequest, PageRows};
 
 program::within!("profile");
 
+mod publisher;
+pub use publisher::{PUBLISHER, Publisher, UNLESS_NAMED, is_a_publishers_site, publisher};
+
 /// The trait as a view asks it.
 pub type Asked = program::within::ByTrait<Op>;
 

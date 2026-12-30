@@ -197,6 +197,10 @@ gives it work. "This network names no
 coordinator" means no line or invite would lead anybody here: valset's guide, `## Opening the network to the public`,
 says how one is named. An unused line is withdrawn as any invite is.
 
+The line downloads Ducktape and runs it, from the site this network says its people get it from. Where people here run
+another Ducktape than the one it brings, an owner names another site: profile's guide,
+`## Say where people here get Ducktape`.
+
 ## Add a device, or take a lost one off
 
 To use an account on one more device, its person opens the app there, puts in the network's link,
@@ -381,7 +385,10 @@ declares (`found-by-link`, valset's `Speaks`). Where none does, on a network tha
 `OpenByLink`), whose computers run an older core, or that no coordinator took yet, the line holds the text `node_seal::reach` reads in its place: the secret, the network's
 name, its coordinators and every seated validator, any of which lets the computer in.
 
-The answer's `join` is the command every such line begins with. That older text names a validator by its key alone, by
+The answer's `join` is the command every such line begins with: it runs the script at `/join` of the site that the
+network's profile names (`profile_trait::publisher`), asked as the line is made, and of the makers' where the profile
+names none or no program fills its role, or the one that does is from before the question. A profile that answers something else than a site refuses the line, since the
+command would run what nobody chose. The older text names a validator by its key alone, by
 which only a coordinator leads there, and a coordinator need know no web address. So the command names, as
 `--through=<key>@<address>`, each seated validator whose address, as valset has it when the line is made, is a web address
 (`ws://` or `wss://`), and `halo join` calls those first. The key stands beside the address because it alone proves the

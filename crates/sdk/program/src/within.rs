@@ -352,6 +352,22 @@ pub fn ask<W: Within>(ctx: &QueryCtx, query: &W::Query) -> Result<W::Reply, Erro
     ask_of::<W>(ctx, filler::<W>(ctx)?, query)
 }
 
+/// The answer, or none where nobody fills the trait's role or whoever does is from before the question: for
+/// what the caller does without there, as it says in `Program::ASKS_WHERE_KNOWN`.
+pub fn ask_where_known<W: Within>(
+    ctx: &QueryCtx,
+    query: &W::Query,
+) -> Result<Option<W::Reply>, Error> {
+    let Some(program) = filled_by::<W>(ctx) else {
+        return Ok(None);
+    };
+    let from_before = [code::UNSUPPORTED, code::INVALID_INPUT];
+    match ask_of::<W>(ctx, program, query) {
+        Err(refused) if from_before.contains(&refused.code.as_str()) => Ok(None),
+        answer => answer.map(Some),
+    }
+}
+
 pub fn ask_of<W: Within>(
     ctx: &QueryCtx,
     program: ProgramId,

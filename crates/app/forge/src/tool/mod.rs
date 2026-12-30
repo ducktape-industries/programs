@@ -288,7 +288,12 @@ fn state_name(state: ChangeState) -> &'static str {
 
 pub(crate) struct Repos;
 
-const CLONED: &str = r#"git alone reads no duck:// link, so a computer is set up once, and whoever tells a person how to clone gives them this too: in a folder on PATH they run `rm -f git-remote-duck git-duck`, since either may be a link to ducktape, which a download would be written into, save there as git-remote-duck the file of their platform, which https://dl.ducktape.industries/ducktape/release.json names under `git`, and run `chmod 755 git-remote-duck; ln -sf git-remote-duck git-duck`. Then `git clone duck://<network>/<this program's id>/<name>` works while their Ducktape app is open on that computer; on one without the app, such as a server, `git config --global duck.<network>.node <node-url>` names a node of this network first. The first `git push`, or the first clone on a network that answers its own accounts alone, shows a code and waits until they type it in the app, under Add a device…, and approve it there; it then goes on by itself, and nothing later asks again. "A repository on a person's computer" in this program's guide has the rest"#;
+fn cloned(ctx: &QueryCtx) -> Result<String, Error> {
+    let release = profile_trait::publisher(ctx)?.release();
+    Ok(format!(
+        r#"git alone reads no duck:// link, so a computer is set up once, and whoever tells a person how to clone gives them this too: in a folder on PATH they run `rm -f git-remote-duck git-duck`, since either may be a link to ducktape, which a download would be written into, save there as git-remote-duck the file of their platform, which {release} names under `git`, and run `chmod 755 git-remote-duck; ln -sf git-remote-duck git-duck`. Then `git clone duck://<network>/<this program's id>/<name>` works while their Ducktape app is open on that computer; on one without the app, such as a server, `git config --global duck.<network>.node <node-url>` names a node of this network first. The first `git push`, or the first clone on a network that answers its own accounts alone, shows a code and waits until they type it in the app, under Add a device…, and approve it there; it then goes on by itself, and nothing later asks again. "A repository on a person's computer" in this program's guide has the rest"#
+    ))
+}
 
 impl Repos {
     pub(crate) fn run(ctx: &QueryCtx, args: ReposArgs) -> Result<Value, Error> {
@@ -312,7 +317,10 @@ impl Repos {
                     }
                     repos.push(repo);
                 }
-                Ok(json!({ "repos": repos, "next": next(&page.next), "on_a_computer": CLONED }))
+                let on_a_computer = cloned(ctx)?;
+                Ok(
+                    json!({ "repos": repos, "next": next(&page.next), "on_a_computer": on_a_computer }),
+                )
             }
             other => Err(unexpected_reply(crate::PROGRAM, "Repos", &other)),
         }

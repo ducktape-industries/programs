@@ -95,7 +95,10 @@ names, as `resource` is of the program that keeps the page or the room.
   which `calls!()` does not compile) and calls the crate's functions. It links no `-contract` of the
   program that answers. One that can do nothing with a program that speaks an early version alone
   says from which it asks, `asks!(files: 2)`, and `programs` then holds it back until the role's
-  program speaks that one.
+  program speaks that one. One that does as well where the role's program is from before the trait asks it
+  with `within::ask_where_known`, which answers none there, and names it in `Program::ASKS_WHERE_KNOWN`:
+  then neither's update waits for the other's. That is for a program that has to go in early, as identity
+  goes with `programs`; anywhere else, waiting gets a network the better answer.
 - **A view asks as a program does**: it links the crate and asks the trait's question of its host
   (`host.query(files_trait::ask::Stat { .. })`, `crates/sdk/view/README.md`), and the view SDK asks
   `programs` which program fills the role, again whenever that changes. What a view asks by a trait it

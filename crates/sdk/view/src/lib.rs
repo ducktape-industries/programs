@@ -45,6 +45,8 @@ mod media;
 mod revised;
 mod running;
 pub use running::Running;
+mod published;
+pub use published::Published;
 mod seats;
 pub use seats::Seat;
 mod spotlight;

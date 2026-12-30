@@ -1054,7 +1054,7 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "Set the faces this network lends its people and agents that set no picture of their own, each shown one by its number. faces is the whole list in order, in place of the one before (StandIns answers it), so send the others back to change one; an empty list lends none. Until one is set, the network lends the water birds this program's code brings, which StandIns answers. One added at the end changes nobody's face but those who come to wear it. Each is a picture, and one for each look of SetLook it has, all blobs as SetAvatar takes them. An operator of the network (Operators) or the validators' vote.", example = examples::set_stand_ins)]
     SetStandIns { faces: Vec<StandIn> },
-    #[tool_op(ends = at_once, description = "Make an invite that adds a computer; the guide's ## Add a computer has the steps. With key null the answer's line is whole, for whoever sits at that computer to paste into its terminal. Everyone can read such a line here, so the computer it brings waits in halo's Asking until its owner says yes (halo's Claim) or no (Unlist). With key, the 32-byte Ed25519 public key of a secret made on a person's own device, line is null and join is the command that goes before the text that device writes, which holds that secret: the network's own link, or the node's access text where the link leads nobody here yet; a computer that person adds for themselves this way is theirs at once. owner is whose computer it will be: null is yourself, and for an agent the person above it. What an agent makes, or anyone for somebody else, asks that owner whoever made the secret (NodeInvite says which). It stands under your account until one computer uses it, or until WithdrawInvite with the key this answers. It lets no person in. Refused where no person stands above you and owner is null, and with key null where the network names no coordinator (halo's ChangeCoordinators). Any account that acts may.", returns = ComputerInvite, example = examples::invite_node)]
+    #[tool_op(ends = at_once, description = "Make an invite that adds a computer; the guide's ## Add a computer has the steps. With key null the answer's line is whole, for whoever sits at that computer to paste into its terminal. Everyone can read such a line here, so the computer it brings waits in halo's Asking until its owner says yes (halo's Claim) or no (Unlist). With key, the 32-byte Ed25519 public key of a secret made on a person's own device, line is null and join is the command that goes before the text that device writes, which holds that secret: the network's own link, or the node's access text where the link leads nobody here yet; a computer that person adds for themselves this way is theirs at once. Both begin with a script of whoever publishes the Ducktape people use here, which the network's profile names. owner is whose computer it will be: null is yourself, and for an agent the person above it. What an agent makes, or anyone for somebody else, asks that owner whoever made the secret (NodeInvite says which). It stands under your account until one computer uses it, or until WithdrawInvite with the key this answers. It lets no person in. Refused where no person stands above you and owner is null, and with key null where the network names no coordinator (halo's ChangeCoordinators). Any account that acts may.", returns = ComputerInvite, example = examples::invite_node)]
     InviteNode {
         key: Option<Vec<u8>>,
         owner: Option<AccountNumber>,
@@ -1489,13 +1489,11 @@ pub enum Query {
     KeysGone { accounts: Vec<AccountNumber> },
 }
 
-/// What somebody pastes on a computer to add it, before the text that says to which network.
-pub const JOIN: &str = "curl -fsSL https://ducktape.industries/join | sh -s --";
-
 /// An invite that adds a computer as it was made: its key; `join`, the command the computer runs
-/// with the invite's text after it in single quotes, `JOIN` and in `--through` the validators that
-/// registered a web address; and `line`, that command and text whole, where the network made the
-/// secret, which only its maker can write otherwise.
+/// with the invite's text after it in single quotes, which runs the script of whoever publishes the
+/// Ducktape used here and names in `--through` the validators that registered a web address; and
+/// `line`, that command and text whole, where the network made the secret, which only its maker can
+/// write otherwise.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct ComputerInvite {
     pub key: Vec<u8>,

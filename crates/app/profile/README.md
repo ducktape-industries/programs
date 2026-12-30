@@ -52,6 +52,38 @@ keeps the page can list it, and its links are asked for there instead. Or run a 
 begins with identity's query `Opens`. Until this stands nobody here is offered a link in the app. Changing it changes
 the links copied from then on, and those already sent go on leading where they did.
 
+## Say where people here get Ducktape
+
+An invite that adds a computer, the links to a guide on a screen, and what an agent tells somebody who wants to clone all
+lead to one site. `{"entries": {"names": ["publisher"]}}` answers which, and null means `https://ducktape.industries`:
+that is the `<site>` in every guide here. Name yours if people here run a Ducktape that you build, or if they are to
+have it from a server of yours:
+
+```json
+{"set": {"name": "publisher", "value": {"text": "https://ducktape.example.org"}}}
+```
+
+It holds from the next invite and the next look at a screen, with no build and no update, and on no other network. Put
+the site up first. Under its address these have to answer:
+
+| Path | What stands there |
+|---|---|
+| `/join` | the script an invite's line runs on the computer it adds, with the invite as its argument: `curl -fsSL <site>/join \| sh -s -- '<invite>'`. Start from the one at `https://ducktape.industries/join`, which takes `halo` from the address in its `FROM` |
+| `/ducktape/release.json` | the newest release, by platform (`linux-x86_64`, `linux-aarch64`, `macos-aarch64`): under `git` the `git-remote-duck` people clone with, under `commands` and `ducktape-sealed` what an agent keeps a secret with, each with its `url` and `sha256`. `ducktape-sealed-<platform>` stands beside it too |
+| `/start.html#compute` | how a computer is added that runs builds and checks |
+| `/start.md` | how an agent starts a network and puts a computer in it |
+| `/docs/git` | how a person's computer is set up to clone and push |
+| `/docs/computers.md` | what a computer of a network's does, and how it is looked after |
+| `/docs/troubleshooting.md` | what to do when something does not work |
+
+Send on to `https://ducktape.industries` what you have nothing of your own for: a redirect does, but for
+`/ducktape/release.json`, since an agent that asks for it is answered the redirect and not the file. Whoever adds a computer
+runs what stands under `/join` there, as themselves, so an owner names only a site they would run a script from. A
+computer that is here already goes on taking its updates from whoever built the `ducktape` it runs, whatever this says.
+
+`{"clear": {"name": "publisher"}}` leads people back. Whoever hands out programs they build themselves builds their own
+site in as the one that holds until a network names another, and then no network of theirs has to say anything.
+
 ## Word a screen another way
 
 "Call the button Errand here" and "call the whole app Errands" are lines put here with `Say`: every screen on this
@@ -156,6 +188,12 @@ A profile takes the names `kinds()` lists (lib.rs), each with the kind of value 
   another names the pond room it shares with it.
 - `links` (`LINKS`): a text, the `https://` address of the web page that opens this network's links for people with no
   account. `shareable-view` puts a link's own part after it and a `#`, and offers no link where there is no value.
+- `publisher` (`PUBLISHER`): a text, the `https://` address under which people here get Ducktape and read its guides.
+  Whoever sends somebody to an address under it asks `profile_trait::publisher`, a view its `follow_publisher`, and both
+  answer `UNLESS_NAMED` (`crates/traits/profile`) where there is no value or no program fills the role: whoever hands
+  out programs of their own puts their site there. It goes into a command people paste into a shell, so
+  `is_a_publishers_site` lets nothing in it that a shell reads. Each path code sends somebody to is a function of
+  `Publisher`, and a test holds the list above to them; the others stand in guides.
 
 A new kind of information is a new name added at the end of that table. A name is never renamed, given another kind or removed, and `Value` (a text, or a blob with its media type) and `Kind` never gain a variant.
 

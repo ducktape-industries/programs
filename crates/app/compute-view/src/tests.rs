@@ -366,6 +366,35 @@ fn the_page_says_what_runs_builds_and_links_how_to_add_one_with_offers_or_none()
     }
 }
 
+fn people_get_ducktape_from(cx: &mut TestAppContext, site: &'static str) {
+    use profile_trait::{PUBLISHER, Query, Reply, Value};
+    cx.host()
+        .handle::<Asked<profile_trait::Asked>>(move |query| {
+            let Query::Entries { names } = query else {
+                panic!("unexpected profile query: {query:?}");
+            };
+            assert_eq!(names, [PUBLISHER]);
+            Ok(Reply::Entries(vec![Some(Value::Text(site.into()))]))
+        });
+    cx.host().stand::<profile_trait::Asked>().moved();
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_network_that_names_where_its_people_get_ducktape_leads_there_from_the_next_press() {
+    for touch in [false, true] {
+        let mut cx = opened_with(false, true, touch);
+        for site in ["https://ducktape.example.org", "https://example.org/duck"] {
+            people_get_ducktape_from(&mut cx, site);
+            cx.simulate_click("add-computer");
+            cx.run_until_parked();
+            let visited = cx.host().visited(LinkPlace::Here);
+            let guide = format!("{site}/start.html#compute");
+            assert_eq!(visited.last(), Some(&guide));
+        }
+    }
+}
+
 #[test]
 fn a_phone_goes_from_compute_to_a_node_to_a_run_and_every_page_fits() {
     let mut cx = opened_with(false, true, true);

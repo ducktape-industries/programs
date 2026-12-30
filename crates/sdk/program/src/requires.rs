@@ -165,6 +165,7 @@ pub fn of<P: Program>() -> Stated {
         })
         .collect(),
         asks: (P::ASKS.iter())
+            .filter(|(of, _)| !P::ASKS_WHERE_KNOWN.contains(of))
             .map(|(of, versions)| Asks {
                 of: (*of).to_owned(),
                 versions: versions.to_vec(),

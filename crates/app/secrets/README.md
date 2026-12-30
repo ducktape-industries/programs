@@ -108,10 +108,11 @@ openssl rand -hex 24 | ducktape-sealed secret put 21/db-password --for 15
 The number before the name is the agent's own account, here 21. It works in the shell the workspace program gives an agent
 too, on the `ducktape` lent there. Where that computer has no `ducktape-sealed`, the agent brings it into its own folder first,
 and runs it only where it is the file that the release names, since it will hold the password. `kind` is `linux-x86_64`,
-`linux-aarch64` or `macos-aarch64`, and on a Mac `shasum -a 256` stands for `sha256sum`:
+`linux-aarch64` or `macos-aarch64`, on a Mac `shasum -a 256` stands for `sha256sum`, and `<site>` is where this
+network's people get Ducktape (profile's guide, `## Say where people here get Ducktape`):
 
 ```sh
-at=https://dl.ducktape.industries/ducktape kind=linux-x86_64
+at=<site>/ducktape kind=linux-x86_64
 curl -fsSLo ducktape-sealed $at/ducktape-sealed-$kind
 sum=$(curl -fsSL $at/release.json | jq -r ".commands.\"ducktape-sealed\".\"$kind\".sha256")
 echo "$sum  ducktape-sealed" | sha256sum --check && chmod +x ducktape-sealed

@@ -102,6 +102,7 @@ impl View for Forge {
         self.touch = window.touch();
         self.fences = fence_view::Fences::new(cx);
         cx.follow_seat(self, files_trait::NAME, |forge| &mut forge.files, |_, _| {});
+        cx.follow_publisher(self, |forge| &mut forge.published);
         cx.follow_seat(
             self,
             messaging_trait::NAME,

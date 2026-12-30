@@ -802,6 +802,7 @@ dependencies = [
  "profile-protocol",
  "program",
  "records",
+ "serde",
  "store",
 ]
 

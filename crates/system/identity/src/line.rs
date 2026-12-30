@@ -1,8 +1,8 @@
-//! The line that adds a computer: the command each begins with, which names the validators at a web
-//! address, and, for whoever sends one op, what follows it with the invite's secret, which everyone
-//! can read here: the network's own link (`ducklink::NetworkLink`), or, until a validator says that the
-//! link finds the network, the text of core's `node_seal::reach`, unsigned, since a program has no
-//! node's key.
+//! The line that adds a computer: the command each begins with, which runs the script of whoever publishes
+//! the Ducktape used here (`profile_trait::publisher`) and names the validators at a web address, and, for
+//! whoever sends one op, what follows it with the invite's secret, which everyone can read here: the
+//! network's own link (`ducklink::NetworkLink`), or, until a validator says that the link finds the
+//! network, the text of core's `node_seal::reach`, unsigned, since a program has no node's key.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, unexpected_reply, wrong_state};
 use abi::carrier::valset::FOUND_BY_LINK;
 use abi::open::Open;
@@ -13,9 +13,10 @@ use borsh::BorshSerialize;
 use ducklink::{Brings, ChainId, Lets, NetworkLink};
 use ed25519_dalek::SigningKey;
 use light::Trust;
+use profile_trait::{Publisher, publisher};
 use store::Item;
 
-use crate::{ComputerInvite, JOIN};
+use crate::ComputerInvite;
 
 pub(crate) const LINES_MADE: Item<u64> = Item::new("lines-made");
 const SECRET: &[u8] = b"ducktape:identity:line";
@@ -65,7 +66,7 @@ pub(crate) fn by_a_secret_of_its_makers(
 ) -> Result<ComputerInvite, Error> {
     Ok(ComputerInvite {
         key,
-        join: command(&seated(ctx)?),
+        join: command(&publisher(ctx)?, &seated(ctx)?),
         line: None,
     })
 }
@@ -74,8 +75,8 @@ pub(crate) fn made(ctx: &ExecCtx, maker: AccountNumber) -> Result<ComputerInvite
     let chain = String::from_utf8_lossy(&ctx.env().chain_id).into_owned();
     let seated = seated(ctx)?;
     let listed = coordinators(ctx)?;
+    let join = command(&publisher(ctx)?, &seated);
     let secret = secret(ctx, maker)?;
-    let join = command(&seated);
     let text = match link(ctx, &chain, &listed.list, secret)? {
         Some(link) => link.to_string(),
         None => text(chain, seated, listed, secret)?,
@@ -88,15 +89,16 @@ pub(crate) fn made(ctx: &ExecCtx, maker: AccountNumber) -> Result<ComputerInvite
     })
 }
 
-fn command(seated: &[Seated]) -> String {
+fn command(publisher: &Publisher, seated: &[Seated]) -> String {
+    let run = format!("curl -fsSL {} | sh -s --", publisher.join_script());
     let at_the_web = seated.iter().filter_map(|Seated { key, web }| {
         let web = web.as_deref()?;
         Some(format!("{}@{web}", abi::hex(key)))
     });
     let named: Vec<String> = at_the_web.collect();
     match named.is_empty() {
-        true => JOIN.to_owned(),
-        false => format!("{JOIN} '{THROUGH}{}'", named.join(",")),
+        true => run,
+        false => format!("{run} '{THROUGH}{}'", named.join(",")),
     }
 }
 

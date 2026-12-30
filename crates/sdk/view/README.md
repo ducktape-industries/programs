@@ -804,6 +804,9 @@ address names: `host.query_of(program, ask)`.
 - **`host.seated(role)`** is the program's id, for a link to its screen or an address of its things;
   `host.seat(role)` refuses where there is none. A view that draws by it keeps a `view::Seat` and follows it
   with `cx.follow_seat`, so its first picture has the link.
+- **`cx.follow_publisher`** keeps a `view::Published`, for a link to a guide of ours: `publisher()` is the site this
+  network's people get Ducktape from, ours where nobody named another, and none while it is unread, when no link is
+  drawn. No view writes our address itself, since another network's people may run another Ducktape.
 - **A view's code says which questions it asks by a trait** (`files/query/Stat`), so a network that takes
   updates by itself brings the view once the program there answers them. One the view does without where the
   program is older goes by `query_where_known`, which answers `None` there and holds no update.

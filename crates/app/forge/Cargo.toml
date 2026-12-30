@@ -45,6 +45,8 @@ both-edits = { path = "../../lib/both-edits" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 # each change's own conversation
 messaging-trait = { path = "../../traits/messaging" }
+# whose release a person who clones downloads git-remote-duck from
+profile-trait = { path = "../../traits/profile" }
 resource-trait = { path = "../../traits/resource" }
 # what forge's own queries of a change's conversation answer in, from before the traits
 # whom a repository admits, where a program fills the access role

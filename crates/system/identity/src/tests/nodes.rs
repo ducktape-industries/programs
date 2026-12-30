@@ -1,6 +1,7 @@
 //! A listed node's key: the account halo manages for it, made the first time, by an invite too, and
 //! stopped or let act again at halo's word.
 
+use ::program::implements::Called;
 use abi::carrier::valset::FOUND_BY_LINK;
 use abi::protocol::Founding;
 use abi::role::halo::Coordinator;
@@ -8,9 +9,10 @@ use ducklink::{ChainId, Lets, NetworkLink};
 
 use super::invites::{INVITE, used_by};
 use super::*;
-use crate::{ComputerInvite, JOIN};
+use crate::ComputerInvite;
 
 const HALO: &str = "halo";
+const PROFILE: &str = "acme/profile";
 pub(super) const NODE: [u8; 32] = [0x35; 32];
 const OTHER_NODE: [u8; 32] = [0x36; 32];
 const REMOVED: [u8; 32] = [0x37; 32];
@@ -468,6 +470,30 @@ fn leads_by(store: &MockHost, coordinators: Vec<Coordinator>, speaks: &'static [
         .insert(role(abi::role::HALO), Box::new(listed));
 }
 
+fn runs(script: &str) -> String {
+    let through = format!("{}@{AT_THE_WEB}", abi::hex(&OTHER_NODE));
+    format!("curl -fsSL {script} | sh -s -- '--through={through}'")
+}
+
+fn where_the_profile_names(store: &MockHost, site: Option<&'static str>) -> Env {
+    use profile_trait::{Op as Asks, PUBLISHER, Query as Asked, Reply as Answer, Value};
+    let profile = move |_: Env, asked: &[u8]| {
+        let Some(Asked::Entries { names }) = Called::opened::<Asks, Asked>(asked) else {
+            panic!("identity asks the profile only its entries");
+        };
+        assert_eq!(names, [PUBLISHER]);
+        let named = site.map(|site| Value::Text(site.into()));
+        Ok(abi::encode(&Answer::Entries(vec![named])))
+    };
+    let mut state = store.borrow_mut();
+    state.siblings.insert(PROFILE.into(), Box::new(profile));
+    drop(state);
+    Env {
+        roles: MockHost::roles_with(profile_trait::NAME, PROFILE),
+        ..signed(store, ALICE)
+    }
+}
+
 fn made_here(store: &MockHost, maker: &[u8], owner: Option<u64>) -> ComputerInvite {
     invites(store, maker, Op::InviteNode { key: None, owner })
 }
@@ -480,7 +506,7 @@ fn whoever_sends_one_op_is_answered_the_whole_line_and_its_computer_asks_its_own
     add_agent_key(&store, ALICE, scout, &FRESH).unwrap();
     let first = made_here(&store, &FRESH, None);
     let line = first.line.expect("the network writes the line it made");
-    let join = format!("{JOIN} '--through={}@{AT_THE_WEB}'", abi::hex(&OTHER_NODE));
+    let join = runs("https://ducktape.industries/join");
     assert_eq!(first.join, join);
     assert!(line.starts_with(&format!("{join} 'duck://#")), "{line}");
     assert!(line.ends_with('\''), "{line}");
@@ -501,6 +527,34 @@ fn whoever_sends_one_op_is_answered_the_whole_line_and_its_computer_asks_its_own
     };
     run(&store, &signed(&store, &FRESH), withdraw).unwrap();
     assert_eq!(brings_in(&store, &first.key), None);
+}
+
+#[test]
+fn every_line_runs_the_script_of_whoever_the_network_says_people_get_ducktape_from() {
+    let store = memory();
+    create(&store, ALICE, "Alice");
+    leads_by(&store, vec![relay()], &["stated-frames"]);
+    let made = |env: Env, key: Option<Vec<u8>>| {
+        let op = Op::InviteNode { key, owner: None };
+        store.attempt(|| Identity::execute(&store.exec(env), op))?;
+        let made: ComputerInvite = abi::decode(&store.take_output()).unwrap();
+        Ok::<_, ::program::Error>(made)
+    };
+    let here = Some("https://ducktape.example.org");
+    let whole = made(where_the_profile_names(&store, here), None).unwrap();
+    let join = runs("https://ducktape.example.org/join");
+    assert_eq!(whole.join, join);
+    let line = whole.line.expect("the network writes the line it made");
+    assert!(line.starts_with(&format!("{join} 'duck://#")), "{line}");
+    let hers = made(where_the_profile_names(&store, here), Some(INVITE.to_vec()));
+    assert_eq!(hers.unwrap().join, join, "a device writes the rest itself");
+
+    let unnamed = made(where_the_profile_names(&store, None), None).unwrap();
+    assert_eq!(unnamed.join, runs("https://ducktape.industries/join"));
+
+    let runs_more = Some("https://ducktape.example.org;id");
+    let refused = made(where_the_profile_names(&store, runs_more), None).unwrap_err();
+    assert_eq!(refused.code, ::program::code::WRONG_STATE);
 }
 
 #[test]

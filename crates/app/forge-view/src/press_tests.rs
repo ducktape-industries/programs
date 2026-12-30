@@ -462,6 +462,25 @@ fn an_empty_repository_says_how_git_is_set_up_before_the_first_push() {
 }
 
 #[test]
+fn an_empty_repository_leads_to_the_guide_of_whoever_the_network_gets_ducktape_from() {
+    for mut cx in [opened("unborn").0, repository("unborn")] {
+        cx.host().handle::<Asked<profile_trait::Asked>>(|query| {
+            let profile_trait::Query::Entries { names } = query else {
+                panic!("unexpected profile query: {query:?}");
+            };
+            assert_eq!(names, [profile_trait::PUBLISHER]);
+            let site = profile_trait::Value::Text("https://ducktape.example.org".into());
+            Ok(profile_trait::Reply::Entries(vec![Some(site)]))
+        });
+        cx.run_until_parked();
+        press(&mut cx, "forge-tab-code");
+        press(&mut cx, "forge-git-guide");
+        let visited = cx.host().visited(LinkPlace::Here);
+        assert_eq!(visited, ["https://ducktape.example.org/docs/git"]);
+    }
+}
+
+#[test]
 fn a_search_over_changes_that_finds_none_says_where_it_looked() {
     for mut cx in [opened("default").0, repository("default")] {
         press(&mut cx, "forge-tab-changes");

@@ -19,7 +19,7 @@ pub const ROLE: &str = profile_trait::NAME;
 pub const OWNED: [&str; 1] = [<state::Say as store::Kind>::KIND];
 pub(crate) const LOGO: &str = "logo";
 
-pub fn kinds() -> [(&'static str, Kind); 4] {
+pub fn kinds() -> [(&'static str, Kind); 5] {
     [
         (
             LOGO,
@@ -30,6 +30,7 @@ pub fn kinds() -> [(&'static str, Kind); 4] {
         ("bio", Kind::Text),
         ("reports", Kind::Text),
         (LINKS, Kind::Text),
+        (PUBLISHER, Kind::Text),
     ]
 }
 
@@ -43,6 +44,14 @@ pub fn kind_of(name: &str) -> Option<Kind> {
 pub fn describe(op: &Op) -> describe::Description {
     use describe::field;
     let (title, fields) = match op {
+        Op::Set { name, value } if name == PUBLISHER => (
+            "Say where people here get Ducktape".to_owned(),
+            got_from(value),
+        ),
+        Op::Clear { name } if name == PUBLISHER => (
+            format!("Have people here get Ducktape from {UNLESS_NAMED}"),
+            vec![],
+        ),
         Op::Set { name, value } => (
             format!("Set the network's {name}"),
             vec![field("value", shown(value))],
@@ -68,6 +77,16 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
     };
     describe::Description { title, fields }
+}
+
+fn got_from(site: &Value) -> Vec<describe::Field> {
+    let named = describe::field("site", shown(site));
+    let Value::Text(site) = site else {
+        return vec![named];
+    };
+    let script = describe::Value::text(format!("the script at {site}/join"));
+    let runs = describe::field("what a computer added here runs", script);
+    vec![named, runs]
 }
 
 fn worded(wording: &Wording) -> describe::Field {
@@ -105,6 +124,7 @@ fn names_are_only_added_never_renamed_retyped_or_removed() {
             ("bio", Kind::Text),
             ("reports", Kind::Text),
             ("links", Kind::Text),
+            ("publisher", Kind::Text),
         ]
     );
 }

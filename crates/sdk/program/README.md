@@ -132,7 +132,8 @@ against (its own contract is held to say what it answers, and to link no contrac
 leaves out), packed as the `ducktape.calls` section (`CALLS_SECTION`): a `Callee::Role` where the program
 fills a role (a network may fill it with another program that honours the contract), else a
 `Callee::Program` by name. Each role whose trait it links and does not implement itself is there too, with an
-interface that holds nothing but the trait ([docs/roles.md](../../../docs/roles.md), "Traits").
+interface that holds nothing but the trait ([docs/roles.md](../../../docs/roles.md), "Traits"), unless
+`Program::ASKS_WHERE_KNOWN` names it.
 Whom the view packed into the code asks stands apart, in its `ducktape.asks`
 section (`asks::SECTION`), the same `Calls`, of those the program does not call by their contract. Each way a view has to
 ask a program leaves a mark in its code (`asks`) that the linker drops with the code that asks, so what is
@@ -145,7 +146,7 @@ what it reaches through a role, whichever program fills it, and by id only a pro
 that id. The same section states the roles the program itself fills (`Stated::fills`): those of
 `Program::FILLS`, then each protocol role `Program::CROSSPOND` speaks and each role whose trait
 `Program::IMPLEMENTS` names, the traits it asks others by with the versions it knows (`Stated::asks`, from
-`Program::ASKS`; [docs/roles.md](../../../docs/roles.md), "Traits"), and those protocol roles it takes from
+`Program::ASKS` but for those in `Program::ASKS_WHERE_KNOWN`; [docs/roles.md](../../../docs/roles.md), "Traits"), and those protocol roles it takes from
 every linked network (`Stated::every_link`, from the entry's `every_link`), which crosspond opens with
 no port. A protocol role is stated there alone, and a `FILLS` that names one does not compile. Last come the programs
 an update to this one goes in after: those of `Program::SPLIT_OFF`, which do since this code what the program did

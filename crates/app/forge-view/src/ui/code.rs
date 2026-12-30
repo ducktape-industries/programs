@@ -23,8 +23,6 @@ use crate::words;
 use forge_contract::{BlobView, Content, EntryKind, Query, Reply};
 use view::design::Ladder;
 
-const GIT_GUIDE: &str = "https://ducktape.industries/docs/git";
-
 pub(crate) fn render(
     forge: &Forge,
     cx: &mut Context<Forge>,
@@ -381,9 +379,10 @@ fn no_commits(
             .text_type(ladder.secondary)
             .child(copied(command.mono(), forge, cx))
     });
-    let git = (!forge.only_reads()).then(|| {
+    let publisher = forge.published.publisher().filter(|_| !forge.only_reads());
+    let git = publisher.map(|publisher| {
         let git = say!(first_push_from_computer);
-        design::link("forge-git-guide", git, GIT_GUIDE, ladder, theme)
+        design::link("forge-git-guide", git, publisher.git_guide(), ladder, theme)
     });
     let said = match forge.only_reads() {
         true => say!(code_pushed_to_this_ref_shows),

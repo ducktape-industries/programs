@@ -2,11 +2,12 @@
 //! entries of the names and kinds the profile takes, and each blob entry holds its blob on its line.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, unexpected_reply};
 use ownership_contract::{Query as OwnershipQuery, Reply as OwnershipReply, network_owners_or};
+use profile_trait::is_a_publishers_site;
 
 use crate::state::{ENTRIES, OWNERS};
 use crate::{
-    AccountNumber, Entry, GroupId, Kind, LINKS, LOGO, PageRequest, PageResponse, Value, kind_of,
-    kinds,
+    AccountNumber, Entry, GroupId, Kind, LINKS, LOGO, PUBLISHER, PageRequest, PageResponse, Value,
+    kind_of, kinds,
 };
 
 const HTTPS: &str = "https://";
@@ -22,8 +23,10 @@ pub(crate) fn set(ctx: &ExecCtx, name: String, value: Value) -> Result<(), Error
     if !is_of_its_kind {
         return Err(invalid(format!("{name} takes {kind:?}, not {value:?}")));
     }
-    if name == LINKS {
-        opens_links(&value)?;
+    match name.as_str() {
+        LINKS => opens_links(&value)?,
+        PUBLISHER => publishes(&value)?,
+        _ => {}
     }
     let already_stands = ENTRIES
         .get(ctx, &name)?
@@ -60,6 +63,15 @@ fn opens_links(page: &Value) -> Result<(), Error> {
         true => Ok(()),
         false => Err(invalid(format!(
             "{LINKS} takes the https:// address of the web page that opens links, with no # or ? in it, not {page:?}"
+        ))),
+    }
+}
+
+fn publishes(site: &Value) -> Result<(), Error> {
+    match site {
+        Value::Text(site) if is_a_publishers_site(site) => Ok(()),
+        other => Err(invalid(format!(
+            "{PUBLISHER} takes the https:// address people here get Ducktape under, in letters, digits and . - _ ~ % : / alone and with no / at its end, since it stands in a command they paste into a terminal: not {other:?}"
         ))),
     }
 }

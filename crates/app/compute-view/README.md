@@ -11,7 +11,7 @@ The Compute view: every computer that takes the network's runs, as the `ducktape
 - **By the keys and by ear:** a row says how the run stands, who asked, what it runs, since when and what it uses beside its name, and a node's key is read letter by letter. Under a pointer a run or a computer opened takes the keys to its panel's Close or its page's Back, and that gives them back to its row. A run that ends while it is open is said.
 - **A run that ends while it is open** stays, with how it ended, until it is put away, and **Open in Files** leads to what it kept; while it runs Files holds nothing there. The one a person opened is kept from the press on and compute is asked how it stands by itself (`Run`, `Compute::run` in `src/lib.rs`), whatever the lists hold and even once its computer offers nothing. One that its computer has not among the last that ended says Ended and no more.
 - **A computer that takes runs no more** when the board is read again: its page goes back to Compute, and no other's page takes its place.
-- **Adding one:** under the computers, that builds and checks run on a Linux computer or a Mac, and a link to the guide that adds one (`https://ducktape.industries/start.html#compute`).
+- **Adding one:** under the computers, that builds and checks run on a Linux computer or a Mac, and a link to the guide that adds one, on the site this network's people get Ducktape from (`view::Published`).
 - **Nothing offered and nothing queued:** an empty state saying the same with the same link. A new network starts here: its founding asks nothing about compute, so this page is where its owner learns what compute needs.
 
 ## In use

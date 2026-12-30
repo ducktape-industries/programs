@@ -45,6 +45,10 @@ pub trait Program {
     // of, with the versions it knows. `calls!()` does not compile where one is linked and none said.
     const ASKS: Traits = &[];
 
+    // Those of them it asks only where they are known (`within::ask_where_known`), by name: it does as well
+    // where the role's program is from before the trait, so no update of either waits for the other's.
+    const ASKS_WHERE_KNOWN: &'static [&'static str] = &[];
+
     const ENDS: &'static str = "";
 
     const FLUSHES: &'static [&'static str] = &[];
