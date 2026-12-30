@@ -2,6 +2,7 @@
 //! whatever it was, with what somebody else wrote meanwhile left as it stands.
 use pages::{BlockEdit, BlockId, Kind, Style};
 use view::methods::ClipboardFiles;
+use view::wire::Node;
 
 use super::two_writers::{ADA, BO, Desk, Net, copied, put, settle};
 use crate::hand::field_id;
@@ -632,12 +633,51 @@ fn an_undo_in_an_address_or_a_comment_leaves_the_page_as_it_is() {
     assert_eq!(comments.consumes_keys, crate::undo::keys());
 }
 
-#[test]
-fn under_a_finger_the_bar_takes_back_a_word_and_a_deleted_block() {
-    let (net, mut ada) = on(&["one", "two"]);
+fn under_a_finger(words: &[&str]) -> (Net, Desk) {
+    let (net, mut ada) = on(words);
     ada.cx.simulate_touch(true);
     ada.cx.simulate_resize(390., 844.);
     ada.cx.run_until_parked();
+    (net, ada)
+}
+
+#[test]
+fn under_a_finger_the_bar_takes_back_a_list_and_the_keyboard_stays_in_the_line() {
+    let (net, mut ada) = under_a_finger(&["one", "two"]);
+    let kinds = |net: &Net| Vec::from_iter(page_of(net).into_iter().map(|line| line.2));
+    ada.writes_in(5);
+    for (pressed, first) in [
+        ("pages-bar-list", Kind::Bullet { indent: 0 }),
+        (UNDO, Kind::Paragraph),
+    ] {
+        ada.cx.simulate_press(pressed);
+        ada.cx.run_until_parked();
+        assert_eq!(kinds(&net), [first, Kind::Paragraph]);
+        let types_in = ada.cx.focused().and_then(Node::key);
+        assert_eq!(types_in, Some(&*field_id(5)), "after {pressed}");
+    }
+    ada.stands_as(&net);
+}
+
+#[test]
+fn under_a_finger_the_bar_takes_back_a_list_and_raises_no_keyboard_that_was_put_away() {
+    let (net, mut ada) = under_a_finger(&["one", "two"]);
+    ada.writes_in(5);
+    ada.cx.simulate_press("pages-bar-list");
+    ada.cx.run_until_parked();
+    ada.cx.simulate_mouse_down(PAPER, Default::default());
+    ada.cx.simulate_mouse_up(PAPER, Default::default());
+    ada.cx.run_until_parked();
+    ada.cx.simulate_press(UNDO);
+    ada.cx.run_until_parked();
+    assert_eq!(page_of(&net)[0].2, Kind::Paragraph);
+    let types_in = ada.cx.focused().and_then(Node::key);
+    assert_ne!(types_in, Some(&*field_id(5)));
+}
+
+#[test]
+fn under_a_finger_the_bar_takes_back_a_word_and_a_deleted_block() {
+    let (net, mut ada) = under_a_finger(&["one", "two"]);
     ada.writes_in(5);
     let rests = |ada: &Desk| ada.cx.interactivity(UNDO).aria.disabled;
     assert_eq!(rests(&ada), Some(true));

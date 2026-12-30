@@ -52,8 +52,9 @@ pub(super) fn foot(view: &Pages, table: BlockId, cx: Cx, k: &Kit) -> Option<Stat
     let is_in_hand = view.cell_in_hand().is_some_and(|cell| cell.row() == table);
     let doc = view.doc.as_ref().filter(|_| is_in_hand);
     let has_deleted = doc.is_some_and(|doc| doc.last_deleted_from(table));
-    let undo = cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| {
-        view.take_back(Way::Back, window, cx)
+    let undo = cx.listener(|view: &mut Pages, event: &ClickEvent, window, cx| {
+        view.take_back(Way::Back, window, cx);
+        view.goes_on_writing(event, window);
     });
     let undo = design::button(
         "pages-table-undo-delete",

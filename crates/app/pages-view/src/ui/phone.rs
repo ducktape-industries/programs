@@ -58,7 +58,9 @@ pub(crate) fn render(view: &Pages, ladder: design::Ladder, cx: Cx) -> AnyElement
         .role(Role::Group)
         .aria_label(words::PAGES)
         .when(view.doc.is_some(), |pages| {
-            pages.capture_shortcut(view::Shortcut::FIND, find)
+            pages
+                .capture_any_mouse_down(super::press_begins(cx))
+                .capture_shortcut(view::Shortcut::FIND, find)
         })
         .size_full()
         .flex()
@@ -305,9 +307,12 @@ fn keyboard_bar(view: &Pages, row: BlockId, cx: Cx, k: &Kit) -> AnyElement {
         .min_w_0()
     };
     let can_undo = view.doc.as_ref().is_some_and(Doc::has_a_step);
-    let undo: Press = Box::new(cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| {
-        view.take_back(Way::Back, window, cx)
-    }));
+    let undo: Press = Box::new(
+        cx.listener(|view: &mut Pages, event: &ClickEvent, window, cx| {
+            view.take_back(Way::Back, window, cx);
+            view.goes_on_writing(event, window);
+        }),
+    );
     let marks = |id: &'static str, glyph: &'static str, label: Words, mark: Mark, cx: Cx| {
         let is_on = written.is_some_and(|row| row.is_marked(&mark));
         let press = cx.listener(move |view: &mut Pages, _: &ClickEvent, window, cx| {

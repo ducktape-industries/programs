@@ -12,6 +12,8 @@ struct Form {
     #[serde(skip)]
     over: Option<Bounds<Pixels>>,
     picked: usize,
+    /// How many people a network found, where it is one that looks for them.
+    found: Option<usize>,
     #[serde(skip)]
     scroll: UniformListScrollHandle,
 }
@@ -25,7 +27,7 @@ impl crate::View for Form {
 }
 
 impl Form {
-    fn list(&self, theme: &Theme, cx: &mut Context<Self>) -> Option<PickerList> {
+    fn list(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Option<PickerList> {
         let over = self.over.filter(|_| self.is_open)?;
         let closed = cx.listener(|view: &mut Self, _: &(), _, cx| {
             view.is_open = false;
@@ -37,10 +39,15 @@ impl Form {
             over,
             &self.search,
             &self.scroll,
-            &POINTER,
+            ladder,
             theme,
         );
         let list = list.on_dismiss(move |window, app| closed(&(), window, app));
+        if let Some(found) = self.found {
+            let people = (0..found).map(|at| format!("Person {at}"));
+            let people = people.map(|name| picker_choice(name.clone(), name, |_, _| {}));
+            return Some(people.fold(list.sought(true, |_, _| {}), PickerList::choice));
+        }
         let choices = ["Ada", "Grace"].into_iter().enumerate();
         Some(choices.fold(list, |list, (at, name)| {
             let pick = cx.listener(move |view: &mut Self, _: &(), _, cx| {
@@ -55,8 +62,8 @@ impl Form {
 }
 
 impl crate::Render for Form {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = Theme::light();
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (ladder, theme) = (window.ladder(), Theme::light());
         let opened = cx.listener(|view: &mut Self, _: &(), _, cx| {
             view.is_open = true;
             cx.notify();
@@ -70,11 +77,11 @@ impl crate::Render for Form {
             "who",
             "Who",
             ["Ada", "Grace"][self.picked],
-            &POINTER,
+            &ladder,
             &theme,
             move |window, app| opened(&(), window, app),
         );
-        let list = self.list(&theme, cx);
+        let list = self.list(&ladder, &theme, cx);
         let anchor = crate::sensor("anchor", div().size_full())
             .absolute()
             .inset_0()
@@ -86,7 +93,7 @@ impl crate::Render for Form {
                 picker_with(control.open(self.is_open), list)
                     .children(self.is_open.then_some(anchor)),
             )
-            .child(button("make", "Make", &POINTER, &theme, |_, _, _| {}))
+            .child(button("make", "Make", &ladder, &theme, |_, _, _| {}))
     }
 }
 
@@ -124,6 +131,34 @@ fn a_list_its_words_narrow_stays_where_it_opened() {
     cx.run_until_parked();
     assert!(cx.find("who-none").is_some(), "{:?}", cx.texts());
     assert!(opened_at.is_some() && held(&cx) == opened_at);
+}
+
+#[test]
+fn a_list_a_network_finds_stays_over_a_phones_keyboard_where_it_opened() {
+    let mut cx = TestAppContext::new();
+    cx.simulate_touch(true);
+    let form = cx.open::<Form>();
+    let finds = |cx: &mut TestAppContext, people| {
+        cx.update(&form, |form, _, cx| {
+            form.found = Some(people);
+            cx.notify();
+        });
+        cx.run_until_parked();
+    };
+    finds(&mut cx, 2);
+    cx.simulate_click("who");
+    cx.simulate_bounds("anchor", (24., 120.), (420., 44.));
+    cx.run_until_parked();
+    let held = |cx: &TestAppContext| cx.style("who-held").min_size.height;
+    let opened_at = held(&cx);
+    for people in [40, 1] {
+        finds(&mut cx, people);
+        assert_eq!(held(&cx), opened_at, "{people} found");
+    }
+    assert!(opened_at.is_some());
+    finds(&mut cx, 40);
+    let rows = cx.style("who-rows").size.height;
+    assert_eq!(rows, Some(Rems(TOUCH.control.0 * 6.).into()));
 }
 
 #[test]

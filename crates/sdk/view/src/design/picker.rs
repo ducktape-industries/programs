@@ -16,6 +16,8 @@ use crate::{
 };
 
 const SHOWN_ROWS: usize = 12;
+/// A phone's keyboard is up for as long as a list is: its search takes the keys as it opens.
+const ROWS_OVER_A_KEYBOARD: usize = 6;
 const CAPTION_ROOM: Rems = rem(96.);
 const OFF_ITS_CONTROL: Rems = rem(6.);
 const FRAME_LINES: Rems = rem(3.);
@@ -233,6 +235,13 @@ struct Sought {
     enter: Act,
 }
 
+fn shown_rows(ladder: &Ladder) -> usize {
+    match ladder.touch {
+        true => ROWS_OVER_A_KEYBOARD,
+        false => SHOWN_ROWS,
+    }
+}
+
 fn holding(choices: &[PickerChoice], typed: &str) -> Vec<usize> {
     let typed = typed.to_lowercase();
     let words: Vec<String> = typed.split_whitespace().map(str::to_owned).collect();
@@ -404,10 +413,11 @@ impl PickerList {
             None => holding(&choices, &drawn).into(),
         };
         let count = matches.len();
-        let opened = if sought.is_some() {
-            count
-        } else {
-            choices.len()
+        let shown_rows = shown_rows(&ladder);
+        let opened = match sought.is_some() {
+            true if ladder.touch => shown_rows,
+            true => count,
+            false => choices.len(),
         };
         let last = count.saturating_sub(1);
         let active = active.min(last);
@@ -535,7 +545,7 @@ impl PickerList {
                 let rows =
                     crate::uniform_list(SharedString::from(format!("{id}-rows")), count, paint)
                         .track_scroll(&scroll)
-                        .h(Rems(ladder.control.0 * count.min(SHOWN_ROWS) as f32));
+                        .h(Rems(ladder.control.0 * count.min(shown_rows) as f32));
                 let list = list.build().py(space::XXS).child(rows);
                 Some(list.into_any_element())
             }
@@ -571,7 +581,7 @@ impl PickerList {
             .child(head)
             .children(body)
             .children(refused);
-        let rows = opened.clamp(1, SHOWN_ROWS) as f32;
+        let rows = opened.clamp(1, shown_rows) as f32;
         let height_it_opened_with =
             Rems(ladder.control.0 * (1. + rows)) + space::XXS + space::XXS + FRAME_LINES;
         let held = div()

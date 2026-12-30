@@ -103,6 +103,12 @@ pub(crate) fn kit(view: &Pages, ladder: design::Ladder, cx: &App) -> Kit {
     }
 }
 
+/// Around the page and every control beside it, so it is told who was writing before the control a
+/// press falls on takes the keyboard.
+fn press_begins(cx: Cx) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static + use<> {
+    cx.listener(|view: &mut Pages, _: &MouseDownEvent, _, _| view.open_page.focus.press_begins())
+}
+
 pub(crate) fn render(view: &Pages, ladder: design::Ladder, cx: Cx) -> AnyElement {
     let k = &kit(view, ladder, cx);
     let body = match view.doc.is_some() {
@@ -149,7 +155,9 @@ pub(crate) fn render(view: &Pages, ladder: design::Ladder, cx: Cx) -> AnyElement
         .role(Role::Group)
         .aria_label(words::PAGES)
         .when(view.doc.is_some(), |pages| {
-            pages.capture_shortcut(view::Shortcut::FIND, find)
+            pages
+                .capture_any_mouse_down(press_begins(cx))
+                .capture_shortcut(view::Shortcut::FIND, find)
         })
         .size_full()
         .flex()
