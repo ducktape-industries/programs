@@ -88,11 +88,15 @@ next in `wake`.
 
 ## Find what no trigger watches
 
-Most of what goes wrong was never thought of. Metrics `moved` answers what was far from the day before and from
-the same day a week before, whatever program it is of. Ask it once a day, look into what you can't explain, and
-mend what is wrong. Where it would come again unseen, set a trigger on the
-figure that showed it. `firings` with `trigger` null lists what went wrong lately and what it was: two that keep
-coming back together most often have one cause that nobody mended yet.
+Most of what goes wrong was never thought of. When somebody asks how the network is, or wants all of it looked
+over, metrics `moved` answers what was far from the day before and from the same day a week before, whatever
+program it is of. Look into what you can't explain, and mend what is wrong. Where it would come again unseen, set
+a trigger on the figure that showed it. `firings` with `trigger` null lists what went wrong lately and what it
+was: two that keep coming back together most often have one cause that nobody mended yet.
+
+Take such a look when it was asked for, never by yourself: whoever pays for your model pays for it too. Who wants
+one every morning asks for that, and then you book the next as you end each (harness's guide,
+`## Later, and when something happens`).
 
 ## What it announces
 
