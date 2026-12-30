@@ -5,7 +5,7 @@ use identity_contract::{EphemeralKey, ListedKey};
 use view::design::{self, Kind, space};
 use view::faces::Faces;
 use view::prelude::*;
-use view::{Div, Reread};
+use view::{Div, FontWeight, Reread};
 pub use vote_view::ui::Shown;
 
 use crate::{
@@ -75,8 +75,11 @@ pub fn sheet<V: Shares>(on: Drawn, cx: &mut Context<V>) -> Option<AnyElement> {
     let name = links.thing.as_ref().map(|thing| thing.name.clone());
     let name = name.map(|name| design::row_caption(name, ladder, theme));
     let network = design::network_called(shown.chain);
-    let leads_home = links.ways.ready().is_some_and(|ways| ways.leads_home);
-    let address = leads_home.then(|| say!(they_see_its_address, network));
+    let ways = links.ways.ready();
+    let has_page = links.page().is_some();
+    let sharing = has_page.then(|| say!(sharing_a_link, network));
+    let warns = (has_page || links.is_open()) && ways.is_some_and(|ways| ways.leads_home);
+    let address = warns.then(|| say!(they_see_its_address, network));
     let refused = links.refused.clone().map(|why| {
         design::alerted(div().id("outside-refused"))
             .text_type(ladder.secondary)
@@ -88,18 +91,50 @@ pub fn sheet<V: Shares>(on: Drawn, cx: &mut Context<V>) -> Option<AnyElement> {
         .flex_col()
         .gap(space::LG)
         .p(space::BLOCK)
-        .child(design::quiet(say!(who_has_link_opens_it, network), theme))
+        .child(public_access(links, shown))
+        .children(sharing.map(|says| design::quiet(says, theme)))
         .children(address.map(|says| design::quiet(says, theme)))
         .children(standing(on, cx))
         .children(asked(on))
         .children(refused)
         .child(another(on, cx));
+    let done = cx.listener(|view: &mut V, _: &ClickEvent, _, cx| close(view, cx));
+    let done = design::icon_button(
+        "outside-close",
+        design::icon("x", ladder.icon),
+        say!(close_window),
+        ladder,
+        theme,
+        done,
+    );
+    let title = design::heading("outside-head-title", CALLED, 2, theme)
+        .text_type(ladder.title)
+        .font_weight(FontWeight::MEDIUM)
+        .flex_1()
+        .min_w_0();
+    let head = div().flex().items_center().child(title).child(done);
     let dismiss = cx.listener(|view: &mut V, _: &(), _, cx| close(view, cx));
     let sheet = design::sheet("outside-sheet", CALLED, ladder, theme)
         .on_dismiss(dismiss)
-        .child(design::sheet_title("outside-head", CALLED, ladder, theme).children(name))
+        .child(
+            design::sheet_head("outside-head", theme)
+                .child(head)
+                .children(name),
+        )
         .child(body);
     Some(sheet.into_any_element())
+}
+
+fn public_access(links: &OpenLinks, shown: Shown) -> Div {
+    let status = &links.is_open;
+    let failed = status.unread().is_some() || status.refused().is_some();
+    let says = match status.ready() {
+        _ if failed => say!(could_not_check_access),
+        Some(true) => say!(shared_by_link),
+        Some(false) => say!(no_active_links),
+        None => say!(checking_access),
+    };
+    div().text_color(shown.theme.foreground).child(says)
 }
 
 /// Each link of the thing, or why they can't be read.
@@ -117,7 +152,9 @@ fn standing<V: Shares>(on: Drawn, cx: &mut Context<V>) -> Vec<Div> {
     let each = links.links().iter();
     rows.extend(each.map(|link| row(on, link, cx)));
     let mut open = links.links().iter().filter(|link| link.opens);
-    if open.any(|link| password(shared, &link.key.key).is_none()) {
+    let missing =
+        links.page().is_some() && open.any(|link| password(shared, &link.key.key).is_none());
+    if missing {
         rows.push(design::quiet(say!(only_its_maker_copies_it), shown.theme));
     }
     if links.listed.ready().is_some_and(|listed| listed.is_cut) {
@@ -156,9 +193,8 @@ fn row<V: Shares>(on: Drawn, link: &ListedKey, cx: &mut Context<V>) -> Div {
             design::row_caption(opened, ladder, theme)
         }));
     let password = password.filter(|_| link.opens);
-    let page = ways.and_then(|ways| ways.page.as_ref());
     let address = password
-        .zip(page)
+        .zip(links.page())
         .and_then(|(word, page)| acts::link(page, shown.chain, &link.key.place, &word));
     let copies = address.map(|address| copies(links, &link.key.key, address, shown, cx));
     let ends = ways.and_then(|ways| ends(links, link, ways, shown, cx));
@@ -358,7 +394,7 @@ fn another<V: Shares>(on: Drawn, cx: &mut Context<V>) -> Div {
         return unread.unwrap_or_else(reading);
     };
     if ways.page.is_none() {
-        return design::quiet(say!(no_page_opens_links, network), theme);
+        return design::quiet(say!(no_new_links), theme);
     }
     if shown.reader.is_none() {
         return design::quiet(say!(needs_account, network), theme);

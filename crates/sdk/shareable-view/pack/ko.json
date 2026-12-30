@@ -15,9 +15,17 @@
     "Cancel",
     "취소"
   ],
+  "checking_access": [
+    "Checking for active public links…",
+    "열려 있는 공개 링크를 확인하는 중…"
+  ],
   "clear_link": [
     "Clear",
     "지우기"
+  ],
+  "close_window": [
+    "Close window",
+    "창 닫기"
   ],
   "copied": [
     "Copied",
@@ -26,6 +34,10 @@
   "copy_link": [
     "Copy link",
     "링크 복사"
+  ],
+  "could_not_check_access": [
+    "Could not check whether any public links are active.",
+    "열려 있는 공개 링크가 있는지 확인하지 못했습니다."
   ],
   "end_link": [
     "End",
@@ -87,9 +99,13 @@
     "Only an account of {network} makes a link.",
     "링크는 {network} 계정이 있어야 만들 수 있습니다."
   ],
-  "no_page_opens_links": [
-    "No web page opens the links of {network} yet. One of its owners names one in its profile.",
-    "{network}의 링크를 여는 웹 페이지가 아직 없습니다. 네트워크 소유자가 프로필에 정할 수 있습니다."
+  "no_active_links": [
+    "No public links are active.",
+    "지금 열려 있는 공개 링크가 없습니다."
+  ],
+  "no_new_links": [
+    "You can’t make new public links on this network yet.",
+    "이 네트워크에서는 아직 새 공개 링크를 만들 수 없습니다."
   ],
   "no_password_was_made": [
     "This device made no password for the link. Try again.",
@@ -167,6 +183,14 @@
     "See links",
     "링크 보기"
   ],
+  "shared_by_link": [
+    "Shared by public link. To stop sharing, end all active links or ask a network operator to end them.",
+    "링크로 공개 중입니다. 공개를 멈추려면 열려 있는 링크를 모두 끝내거나 네트워크 운영자에게 끝내 달라고 하세요."
+  ],
+  "sharing_a_link": [
+    "If you share a link, anyone with it can read this in a browser without an app or account. They’ll see later changes too, but nothing else on {network}.",
+    "링크를 공유하면 받은 사람은 누구나 앱이나 계정 없이 웹 브라우저에서 볼 수 있습니다. 나중에 고친 내용도 보이고, {network}의 다른 것은 보이지 않습니다."
+  ],
   "show_more": [
     "Show more",
     "더 보기"
@@ -202,10 +226,6 @@
   "what_was_read_stays": [
     "What somebody read or copied stays with them.",
     "이미 읽거나 복사한 내용은 그 사람에게 남습니다."
-  ],
-  "who_has_link_opens_it": [
-    "Anyone with the link can open it in a web browser, with no app and no account. They also see what is changed in it later, and nothing else on {network}.",
-    "링크를 받은 사람은 누구나 앱이나 계정 없이 웹 브라우저에서 볼 수 있습니다. 나중에 고친 내용도 보이고, {network}의 다른 것은 보이지 않습니다."
   ],
   "you_asked_for_link_until": [
     "You asked for a link until {day}.",

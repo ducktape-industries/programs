@@ -10,8 +10,10 @@ Five facts stand here, each on who says it. Whether a link opens the thing now (
 links it has (`EphemeralKeys`), is identity's, so a stopped opener and a closed network are judged there
 and nowhere again. Whether this reader opens one herself or asks for it is valset's (`QueryPolicy`), and so
 is whose approval it then takes (vote-view's `Voters`). Which web page opens this network's links is the network's own word, in its profile
-(`links`): that page has to know how to reach it, so until the network names one, no link is offered. Whether whoever
-opens a link may see the internet address of the computer the network runs on is halo's: a network that chose to
+(`links`): that page has to know how to reach it, so until the network names one, no new link or copy is offered.
+Opening the sheet asks `ShownOutside` afresh: a link may have expired since the thing opened, or still
+work after the network took the address away. The sheet says whether any link is active and how to stop
+sharing independently of whether a new one can be made. Whether whoever opens a link may see the internet address of the computer the network runs on is halo's: a network that chose to
 be found by its link (`OpensByLink`) is one whose computer answers a browser directly, and the sheet and the note
 to its validators say so. The password is nobody's but its maker's: it is kept among the view's shared
 settings (files-sealed), which only her own devices open, before the op leaves, so that a link that

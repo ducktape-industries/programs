@@ -319,25 +319,65 @@ fn a_page_kept_from_others_offers_no_link() {
 }
 
 #[test]
-fn a_network_that_names_no_page_for_its_links_offers_none_and_says_who_can() {
+fn without_a_web_page_the_sheet_says_what_is_open_and_still_lets_me_end_it() {
+    for touch in [false, true] {
+        let net = Net {
+            page: None,
+            links: vec![of(1, Some(ME))],
+            is_found_by_its_link: true,
+            ..Net::default()
+        };
+        let (mut cx, _) = plans_on(net);
+        if touch {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 844.);
+            cx.run_until_parked();
+            click(&mut cx, "pages-page-open");
+        }
+        click(&mut cx, OPENS);
+        assert!(says(&cx, "Shared by public link. To stop sharing"));
+        assert!(cx.has_text(ADDRESS));
+        assert!(!says(&cx, "Only whoever made a link"));
+        assert!(says(&cx, "You can’t make new public links"));
+        assert!(!says(&cx, "If you share a link"));
+        assert!(cx.find(MAKES).is_none());
+        click(&mut cx, &end_id(&[1; 32]));
+        cx.simulate_slide_to("outside-end-confirm");
+        cx.run_until_parked();
+        moved(&mut cx);
+        assert!(cx.has_text("No public links are active."));
+        assert!(says(&cx, "You can’t make new public links"));
+        assert!(!cx.has_text(ADDRESS));
+        assert!(!says(&cx, "Anyone with the link"));
+        assert!(!says(&cx, "If you share a link"));
+        assert!(cx.find(MAKES).is_none());
+        click(&mut cx, "outside-close");
+        assert!(cx.find(SHEET).is_none());
+    }
+}
+
+#[test]
+fn opening_the_sheet_checks_again_for_a_link_that_ended_while_the_page_stayed_open() {
     let net = Net {
         page: None,
+        links: vec![of(1, Some(ME))],
         ..Net::default()
     };
-    let (mut cx, _) = plans_on(net);
+    let (mut cx, held) = plans_on(net);
+    assert!(is_said_open(&cx));
+    held.borrow_mut().links[0] = link(vec![1; 32], NOW - 1, Some(ME));
     click(&mut cx, OPENS);
-    assert!(
-        says(&cx, "No web page opens the links of"),
-        "{:?}",
-        cx.texts()
-    );
-    assert!(cx.find(MAKES).is_none());
+    assert!(!is_said_open(&cx));
+    assert!(cx.has_text("No public links are active."));
+    assert!(says(&cx, "You can’t make new public links"));
 }
 
 #[test]
 fn a_link_made_on_an_open_network_opens_the_page_at_once_and_its_maker_copies_it() {
     let (mut cx, held) = plans_on(Net::default());
     click(&mut cx, OPENS);
+    assert!(cx.has_text("No public links are active."));
+    assert!(says(&cx, "If you share a link"));
     assert!(cx.has_text("Make a link"), "{:?}", cx.texts());
     click(&mut cx, "outside-days-30");
     click(&mut cx, MAKES);

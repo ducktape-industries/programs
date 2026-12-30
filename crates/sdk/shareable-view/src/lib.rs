@@ -139,6 +139,10 @@ impl OpenLinks {
         self.is_shown
     }
 
+    fn page(&self) -> Option<&str> {
+        self.ways.ready()?.page.as_deref()
+    }
+
     fn links(&self) -> &[ListedKey] {
         self.listed.ready().map_or(&[], |listed| &listed.links)
     }
@@ -285,6 +289,7 @@ pub fn leads_to<V: Shares>(view: &mut V, place: ResourceAddress, cx: &mut Contex
 pub fn open<V: Shares>(view: &mut V, cx: &mut Context<V>) {
     view.keeps_passwords(cx);
     let links = view.links();
+    links.is_open.ask_anew();
     links.is_shown = true;
     links.refused = None;
     cx.notify();

@@ -73,6 +73,31 @@ fn links(net: &Network, path: &str) -> Vec<ListedKey> {
 }
 
 #[test]
+fn without_a_web_page_the_public_link_window_promises_no_access_and_closes() {
+    for touch in [false, true] {
+        let net = seeded_now();
+        let mut cx = at_shared(&net, touch);
+        cx.host()
+            .handle::<OfProfile>(|_| Ok(profile_trait::Reply::Entries(vec![None])));
+        press(&mut cx, "files/entry/readme.txt");
+        if touch {
+            press(&mut cx, "files/actions");
+        }
+        press(&mut cx, OPENS);
+        assert!(cx.has_text("No public links are active."));
+        assert!(cx.has_text("You can’t make new public links on this network yet."));
+        assert!(cx.find("outside-make").is_none());
+        let promises = cx.texts().iter().any(|text| {
+            text.contains("Anyone with the link") || text.contains("If you share a link")
+        });
+        assert!(!promises);
+        press(&mut cx, "outside-close");
+        assert!(cx.find("outside-sheet").is_none());
+        assert!(cx.has_text("readme.txt"));
+    }
+}
+
+#[test]
 fn a_file_is_opened_outside_and_closed_again_from_the_desktop_and_the_phone() {
     for touch in [false, true] {
         let net = seeded_now();
@@ -83,6 +108,7 @@ fn a_file_is_opened_outside_and_closed_again_from_the_desktop_and_the_phone() {
             press(&mut cx, "files/actions");
         }
         press(&mut cx, OPENS);
+        assert!(cx.has_text("No public links are active."));
         press(&mut cx, "outside-make");
         let made = links(&net, README);
         let [link] = made.as_slice() else {
