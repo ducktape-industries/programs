@@ -20,6 +20,8 @@ const DASH: f32 = 4.;
 const DASHES: usize = 3;
 const TICKS: u64 = 4;
 const GLYPH: f32 = 0.55;
+/// The letters that would fit between two ticks' words, so that they read as two.
+const APART: usize = 2;
 const DAY: u64 = 86_400_000;
 const SHADES: [f32; 6] = [1., 0.72, 0.52, 0.38, 0.26, 0.14];
 const INKS: [f32; 4] = [1., 0.5, 0.3, 0.16];
@@ -86,6 +88,23 @@ pub fn nearest(series: &Series, time: u64) -> Option<(u64, f64)> {
         .iter()
         .min_by_key(|(at, _)| at.abs_diff(time))
         .copied()
+}
+
+/// The stretches of a line of one value a `step` from `from` on in which none was read, for
+/// [`Chart::gaps`]. The last step alone is none: what was read in it may be on its way still.
+pub fn gaps_in<T>(values: &[Option<T>], from: u64, step: u64) -> Vec<(u64, u64)> {
+    let mut gaps: Vec<(u64, u64)> = Vec::new();
+    let steps = (0..).zip(values).filter(|(_, value)| value.is_none());
+    for (at, _) in steps {
+        let begins = from + at * step;
+        match gaps.last_mut().filter(|(_, ends)| *ends == begins) {
+            Some((_, ends)) => *ends = begins + step,
+            None => gaps.push((begins, begins + step)),
+        }
+    }
+    let last = from + (values.len() as u64).saturating_sub(1) * step;
+    gaps.pop_if(|(begins, _)| *begins == last);
+    gaps
 }
 
 pub fn time_at(plot: Bounds<Pixels>, span: Span, x: Pixels) -> u64 {
@@ -378,8 +397,8 @@ fn tick(span: Span, time: u64) -> String {
 }
 
 fn share_taken(width: Pixels, letter: Pixels, words: &str) -> f32 {
-    let room = f32::from(letter) * words.chars().count().max(1) as f32;
-    room.max(1.) / f32::from(width).max(1.)
+    let room = f32::from(letter) * (words.chars().count() + APART) as f32;
+    room / f32::from(width).max(1.)
 }
 
 fn first_said(from: u64, by: u64, words: &str, said_at: &impl Fn(u64) -> String) -> u64 {
@@ -958,10 +977,40 @@ mod tests {
         };
         assert_eq!(named(296.), 3);
         assert_eq!(named(200.), 2);
-        assert_eq!(named(120.), 1);
+        assert_eq!(named(140.), 1);
+        assert_eq!(named(120.), 0);
         assert_eq!(named(90.), 0);
         assert_eq!(named(0.), 0);
         assert_eq!(named(2_000.), 3);
+    }
+
+    #[test]
+    fn two_ticks_words_never_touch_on_a_narrow_plot() {
+        let span = Span {
+            from: 0,
+            to: 86_400_000,
+            picked: None,
+        };
+        let (width, letter) = (170., 11. * GLYPH);
+        let clock = |time: u64| {
+            let minutes = time / 60_000 + 485;
+            let half = if (minutes / 720).is_multiple_of(2) {
+                "AM"
+            } else {
+                "PM"
+            };
+            let hour = (minutes / 60 + 11) % 12 + 1;
+            format!("{hour}:{:02} {half}", minutes % 60)
+        };
+        let taken = share_taken(px(width), px(letter), &clock(span.to));
+        let ticks = marks(span, taken, clock);
+        let words: Vec<&str> = ticks.iter().map(|(_, words)| words.as_str()).collect();
+        assert_eq!(words, ["4:05 PM", "12:05 AM"]);
+        let half = |words: &str| words.len() as f32 * letter / 2.;
+        for pair in ticks.windows(2) {
+            let ((first, before), (second, after)) = (&pair[0], &pair[1]);
+            assert!((second - first) * width >= half(before) + half(after) + letter);
+        }
     }
 
     #[derive(Default, serde::Serialize, serde::Deserialize)]
@@ -1240,6 +1289,62 @@ mod tests {
             assert_eq!(top("1,235/s now", "peak 12,350/s at 0:45", width), before);
             assert_eq!(top("1,235/s now", "8/s at 0:05", width), before);
         }
+    }
+
+    #[test]
+    fn a_time_nothing_was_read_in_is_a_gap_but_for_the_step_that_may_come_still() {
+        let read = |values: &[Option<u64>]| gaps_in(values, 100, 10);
+        assert_eq!(read(&[Some(1), Some(0), Some(2)]), []);
+        assert_eq!(
+            read(&[None, None, Some(1), None, Some(2)]),
+            [(100, 120), (130, 140)]
+        );
+        assert_eq!(read(&[Some(1), Some(2), None]), []);
+        assert_eq!(read(&[Some(1), None, None]), [(110, 130)]);
+        assert_eq!(read(&[]), []);
+    }
+
+    #[test]
+    fn a_line_joins_no_points_further_apart_than_it_is_told_and_one_alone_is_a_dot() {
+        use crate::wire::{CanvasCommand, CanvasShape, Node};
+        let series = Series {
+            points: vec![(0, 0.), (10, 100.), (50, 50.), (90, 0.), (100, 100.)],
+            top: 100.,
+            step: false,
+        };
+        let drawn = |joins: Option<u64>| {
+            let span = Span {
+                from: 0,
+                to: 100,
+                picked: None,
+            };
+            let (node, _, _) = crate::testing::lower(|_: &mut Context<()>| {
+                let area = size(px(100.), px(100.));
+                trace(canvas(), &series, span, joins, area, gpui::black())
+            });
+            let Node::Canvas { commands, .. } = node else {
+                panic!("a canvas: {node:?}");
+            };
+            let (mut lines, mut dots) = (Vec::new(), Vec::new());
+            for command in &commands[..] {
+                match command {
+                    CanvasCommand::Draw {
+                        shape: CanvasShape::Line { from, to },
+                        ..
+                    } => lines.push([from[0], from[1], to[0], to[1]]),
+                    CanvasCommand::Draw {
+                        shape: CanvasShape::Circle { center, radius },
+                        ..
+                    } => dots.push([center[0], center[1], *radius]),
+                    other => panic!("neither a line nor a dot: {other:?}"),
+                }
+            }
+            (lines, dots)
+        };
+        assert_eq!(drawn(None).0.len(), 4);
+        let (lines, dots) = drawn(Some(10));
+        assert_eq!(lines, [[0., 100., 10., 0.], [90., 100., 100., 0.]]);
+        assert_eq!(dots, [[50., 50., LINE], [100., 0., 3.]]);
     }
 
     #[test]

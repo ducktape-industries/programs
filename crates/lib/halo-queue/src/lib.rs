@@ -11,7 +11,10 @@ use ::program::{
     Cause, Ctx, Error, ExecCtx, Origin, ProgramId, QueryCtx, Reply, Ticket, decoded, invalid,
     not_found, unauthorized, unexpected_reply, wrong_state,
 };
-use abi::role::halo::{Event as Handed, FOLLOW, FollowAsk, MAX_PAGE, Placement, SUBMIT, Seeding};
+use abi::open::Open as Shared;
+use abi::role::halo::{
+    Event as Handed, FOLLOW, FollowAsk, MAX_PAGE, Placement, SUBMIT, Seeding, Share,
+};
 use abi::role::halo::{QUERY, QueryAsk};
 use awaits_contract::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -477,6 +480,24 @@ pub fn terms_of(ctx: &QueryCtx, id: abi::role::halo::PlacementId) -> Result<halo
     match abi::decode(&answer).map_err(error_from)? {
         HaloReply::Terms(terms) => Ok(terms.unwrap_or_default()),
         _ => Err(wrong_state("halo answered Terms with another reply")),
+    }
+}
+
+/// The key the computer that `node` runs placed code on goes by wherever something is counted by computer.
+pub fn computer_of(ctx: &QueryCtx, node: &[u8]) -> Result<Vec<u8>, Error> {
+    Ok(halo::computer(node, halo::beside(ctx, node)?))
+}
+
+/// How much of the computer its owner lets the network use, null for one halo doesn't list.
+pub fn share_of(ctx: &QueryCtx, node: &[u8]) -> Result<Option<Shared<Share>>, Error> {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    let asked = HaloQuery::Lent {
+        node: node.to_vec(),
+    };
+    let answer = ctx.query_raw(halo.clone(), abi::encode(&asked))?;
+    match abi::decode(&answer).map_err(error_from)? {
+        HaloReply::Lent(lent) => Ok(lent.and_then(|lent| lent.read()).map(|lent| lent.share)),
+        other => Err(unexpected_reply(&halo, "Lent", &other)),
     }
 }
 

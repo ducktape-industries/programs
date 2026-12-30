@@ -1,15 +1,18 @@
 //! Compute's placed code: it starts at once every run compute hands its node, stopping a cancelled one and sending what
 //! each kept, asks compute to fill its node's free places whenever it reads its slot's terms, and on a
 //! load waits on the runs an earlier load left that the halo holds, starts the never started, requeues the lost.
+//! While any goes on it tells compute what the network uses of the computer.
 mod ran;
 mod sources;
 mod steps;
 mod times;
+mod used;
 
 use abi::role::halo::{Event, Heads, LAND, PLACEMENT, PROCESS, Placement, ProcessAsk, SUBMIT};
 use borsh::BorshDeserialize;
 use compute::{Call, End, Offer, Op};
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
+use std::pin::Pin;
 
 pub const RESTARTED: &str =
     "this node's halo holds this run no more: the halo restarted while it ran";
@@ -86,6 +89,8 @@ pub(crate) async fn requeue(ctx: &Ctx, id: u64, why: String) -> Result<(), Error
     submit(ctx, &Op::Requeue { id, why }).await
 }
 
+type Work<'a> = Pin<Box<dyn Future<Output = Result<(), Error>> + 'a>>;
+
 fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
     ran.into_iter().collect()
 }
@@ -105,6 +110,8 @@ impl Awaiting for ComputeHalo {
                 halo_queue::placed_follow_terms(&ctx, id).await?;
                 let stops = ran::stops_followed(&ctx.env().program, &node);
                 halo_queue::placed_follow(&ctx, &stops).await?;
+                let used = used::followed(&ctx.env().program, &node);
+                halo_queue::placed_follow(&ctx, &used).await?;
                 let lost = Op::Lost {
                     node: Vec::new(),
                     limit: 0,
@@ -112,6 +119,7 @@ impl Awaiting for ComputeHalo {
                 halo_queue::placed_hears(&ctx, &lost, &Op::Hear).await
             }
             event if halo_queue::terms_read(&event) => submit(&ctx, &Op::Fill { node }).await,
+            event if used::moved(&event) => used::goes_on(&ctx, node).await,
             Event::Head { .. } | Event::Lane { .. } => Ok(()),
             event => {
                 if let Some(asked) = ran::stops(&event)? {
@@ -124,9 +132,14 @@ impl Awaiting for ComputeHalo {
                     return Ok(());
                 };
                 let offer = offer(&ctx, &node, since)?;
-                let taken_up = (assigned.each())
-                    .map(|(row, come)| ran::taken_up(&ctx, row, come, offer.clone()));
-                first_refusal(program::all(taken_up).await)
+                let mut work: Vec<Work<'_>> = Vec::new();
+                for (row, come) in assigned.each() {
+                    work.push(Box::pin(ran::taken_up(&ctx, row, come, offer.clone())));
+                }
+                if !work.is_empty() {
+                    work.push(Box::pin(used::begins(&ctx, &node)));
+                }
+                first_refusal(program::all(work).await)
             }
         }
     }

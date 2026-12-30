@@ -20,6 +20,7 @@ use crate::{ComputeHalo, RESTARTED};
 mod placed;
 mod sources;
 mod times;
+mod used;
 
 #[test]
 fn a_kept_run_reads_in_the_chains_words_each_file_executable_as_the_run_left_it() {
@@ -420,6 +421,12 @@ struct Node {
     handed: Option<Call>,
     runs_on: bool,
     disk_free: Option<u64>,
+    /// What this halo counts, none for one from before halos counted that.
+    in_use: Option<halo::InUse>,
+    row: Option<compute::Use>,
+    /// What compute answers later of this computer, and the block it is asked at.
+    then: Option<compute::ComputerUse>,
+    asked_at: Option<u64>,
 }
 
 impl Node {
@@ -437,6 +444,10 @@ impl Node {
             handed: None,
             runs_on: false,
             disk_free: None,
+            in_use: None,
+            row: None,
+            then: None,
+            asked_at: None,
         }
     }
 
@@ -465,6 +476,7 @@ impl Node {
                 self.stopped += 1;
                 abi::encode(&None::<halo::Stopped>)
             }
+            ProcessAsk::Used => abi::encode(&Open::of(self.in_use.as_ref().unwrap())),
             other => panic!("{other:?}"),
         }
     }
@@ -486,6 +498,21 @@ impl Node {
                 disk_free: self.disk_free,
                 ..halo::HaloCounted::default()
             }))),
+            halo::PROCESS_TAKES => {
+                let used = abi::encode(&ProcessAsk::Used)[0];
+                let takes: Vec<u8> = self.in_use.iter().map(|_| used).collect();
+                Ok(abi::encode(&takes))
+            }
+            halo::QUERY_AT => {
+                let ask: halo::QueryAt = abi::decode(&call.payload).unwrap();
+                self.asked_at = Some(ask.height);
+                let items = self.then.iter().map(Open::of).collect();
+                Ok(abi::encode(&compute::Reply::Uses(compute::PageResponse {
+                    height: ask.height,
+                    items,
+                    next: None,
+                })))
+            }
             halo::LAND => {
                 self.landed += 1;
                 match self.refuses {
@@ -535,6 +562,7 @@ impl Node {
         let host = MockHost::default();
         let held = self.held.clone();
         let handed = self.handed.clone();
+        let used = self.row.clone();
         let rows = Box::new(move |_, asked: &[u8]| {
             let asked: abi::Scan = abi::decode(asked).unwrap();
             let new = handed
@@ -549,6 +577,12 @@ impl Node {
                     key,
                     value: abi::encode(&(call(), 1u64)),
                 }),
+                (_, key) if key == compute::USES.key(&NODE.to_vec()) => {
+                    used.as_ref().map(|used| halo::Row {
+                        key,
+                        value: abi::encode(used),
+                    })
+                }
                 (false, key) if key == stop() => Some(halo::Row {
                     key,
                     value: Vec::new(),

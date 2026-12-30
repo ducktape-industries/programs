@@ -82,18 +82,7 @@ impl Times {
     }
 
     pub(crate) fn gaps(self, values: &[Option<u64>]) -> Vec<(u64, u64)> {
-        let mut gaps: Vec<(u64, u64)> = Vec::new();
-        let slots = values.iter().enumerate();
-        let unread = slots.filter(|(_, value)| value.is_none());
-        for (slot, _) in unread {
-            let from = self.at(slot);
-            let to = from + self.step;
-            match gaps.last_mut().filter(|(_, end)| *end == from) {
-                Some((_, end)) => *end = to,
-                None => gaps.push((from, to)),
-            }
-        }
-        gaps
+        design::gaps_in(values, self.from, self.step)
     }
 }
 

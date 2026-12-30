@@ -80,6 +80,20 @@ Only a person approves one: whoever owns the computer, or manages the agent that
 
 `commands` lists what was approved on a computer and by whom. `take_back_command` takes one back at any time, and stops it where it runs.
 
+## Limit how much of a computer the network uses
+
+What programs start on a computer may take all of it until its owner says otherwise, which costs nothing while nobody else needs it. When somebody says that their computer is slow while the network works on it, or wants to keep a part of it for themselves, its owner sets a limit; never set or propose one nobody missed.
+
+1. Read `lent` for the computer. `share` is the limit as it stands, null for each kind without one. `most` is what the computer can be held to: a Mac has a limit on `disk` alone, and where `most` is null its release knows no limits yet and has to be updated first.
+2. Put the owner's words into numbers. `cpu` is in hundredths of a CPU, `memory` and `disk` are in bytes. "Leave me a fifth" on a computer whose `most` says `cpu` 2400 is 1920. Leave a kind they did not speak of as `share` has it, since the op sets all three.
+3. Their account alone sends it, so an agent asks for it in approvals:
+
+   ```json
+   {"limit_use": {"node": "<key>", "to": {"cpu": 1920, "memory": null, "disk": null}}}
+   ```
+
+It holds from the next blocks on, for what runs already too, and nothing starts again for it. Tell them what they will notice: builds there take longer under `cpu`, and one that needs more than `memory` ends saying that memory ran out. Under `disk` builds keep less between runs and start from further back; a run may write past it until it ends. With all three null the limit is gone.
+
 ## Bring a computer in
 
 Send the person [the page that adds a computer](duck://example-0a1b2c3d/halo/add). It shows the one line to paste in a terminal on the new computer, and since their own device made it, the computer is theirs the moment it arrives.
@@ -118,7 +132,7 @@ What happens to the network itself when the computer that keeps it breaks, and w
 
 - `duck://example-0a1b2c3d/halo/add` opens Nodes at Add a computer, with the line to paste on the new one. Send it to anybody who wants to bring a computer in, rather than explain how.
 - `duck://example-0a1b2c3d/halo/this-computer` opens the reader's own computer that the app runs on, with a switch for each program that works for them there and what the network may do on it. Send it for "let my agents use this laptop".
-- `duck://example-0a1b2c3d/halo/node/<key hex>` opens one computer or member by its key: what runs there, what it lacks, and to its owner the switches and Remove. Send it when you name a computer.
+- `duck://example-0a1b2c3d/halo/node/<key hex>` opens one computer or member by its key: what runs there, what it lacks, and to its owner the switches, how much of it the network may use, and Remove. Send it when you name a computer.
 - `duck://example-0a1b2c3d/halo/here` opens the node the reader's app is connected to.
 - `duck://example-0a1b2c3d/halo` opens the list, the reader's own computers first.
 
@@ -126,7 +140,7 @@ What happens to the network itself when the computer that keeps it breaks, and w
 
 ## What is kept
 
-halo keeps the lanes every halo carries, the nodes that list themselves with their own key, what each node's computer can do and why it can't do the rest, what its owner rules for it, what its owner lets each program do there, the commit, core and protocol its halo says it runs, each program's grants row, optional grants, placers and word on working for owners, the coordinators and those of them the network is found by its link through, and the slots with their terms. Each list is set whole by the op that names it, or changed by the op named `change_` after it: that one names only what it adds and takes off, laid on the list as it stands (`src/changed.rs`), so two who each change one at once both have theirs. A key that acts as no account sends only the ops that name the node's own key; every other op refuses it (`src/program.rs`).
+halo keeps the lanes every halo carries, the nodes that list themselves with their own key, what each node's computer can do and why it can't do the rest, what its owner rules for it, what its owner lets each program do there, how much of it the owner lets the network use and the most its halo can hold that to, the commit, core and protocol its halo says it runs, each program's grants row, optional grants, placers and word on working for owners, the coordinators and those of them the network is found by its link through, and the slots with their terms. Each list is set whole by the op that names it, or changed by the op named `change_` after it: that one names only what it adds and takes off, laid on the list as it stands (`src/changed.rs`), so two who each change one at once both have theirs. A key that acts as no account sends only the ops that name the node's own key; every other op refuses it (`src/program.rs`).
 
 A program's node code rides the program's own wasm as its `halo_call` entry, and a node runs it from the program's live code in programs, so one programs Set moves chain and node code at one height.
 
@@ -169,6 +183,10 @@ So the two rows the vote sets say what the network lets a program ask for, and g
 An approved command is a row beside the yes to `command` (`approved/`, `src/commands.rs`), keyed by the node, the program and the name, in the shape core reads (`Approved`). The computer's halo reads it proven at each start, compares the file with it, and stops what runs once the row goes or says something else. So the row is the whole limit: core has no other source for any part of it, and a halo older than the grant starts none. `approve_command` writes the yes and the row in one act, since a person who approved a command has said yes to the power. A yes can also stand alone, and then lets the program start nothing. The block it was approved in stands beside it (`approved-at/`), which `commands` answers as `at`: two approvals may say the same, and a program that asks a person about one has to know it from the next. A row never stands without its yes. Each write of a yes goes through one function (`keep` in `src/may.rs`), which ends the program's approvals there as `command` goes, so none comes back with a later yes or passes to a computer's new owner, and a rename moves both together. The person is found by following the owner's managers up to an account that is a person's. An agent, the validators' vote and an owner that no person manages are refused, since what the command acts with is a person's own. Taking back is the owner's as well, whoever that is. What would not show on the card as it is, such as a mark that turns the text around or a path with `..`, is refused, because the card is all the person sees.
 
 Taking back a power is never refused. It takes the program's slot away where the program needs that power, and also where it may only have it besides while another program's yes keeps the power on that computer's list, since the node would hand it on. A yes outlives a slot the vote or a placer took away, so they may place it there again, and ends with the owner's own `unplace`, as the computer leaves the list and as it changes hands. A program's rename takes its yes along. A computer that changes hands, as the account it asks claims it, comes to its new owner as one that just joined: its slots and each yes said there end, and its list and `attach` are a new node's. The upgrade that brought this wrote, for each slot that stood, a yes to what it ran with, and ended each slot whose owner's list kept back something it needs. A yes was written for all but an optional `shell`: that had reached its program on every computer that let some other program have one, so it was taken off the program's row instead, and its owner is asked like anyone. Where a network went back to an earlier halo and then returned, a slot that one handed more than its owner's yes ends, and its owner is asked for the rest.
+
+## How much of a computer the network uses
+
+The owner's word stands in `SHARES`, a row of the halo role whose key and shape abi names, by node: a kind left out has no limit, and no row is no limit at all. The computer's halo reads it proven beside its placements and holds what every program placed there starts to it, together (core README). No op here judges a run by it, and nothing is refused for a computer that is full. The halo tells the most it can hold that to (`lends`) after each `Describe`, which clears it, so a computer whose halo went back to a release without limits says none; `limit_use` refuses a limit on a kind that `most` doesn't name, since nobody should believe in one that isn't kept. A new owner said nothing yet, so a claim clears the share (`src/share.rs`).
 
 ## A program hears that a node does less
 

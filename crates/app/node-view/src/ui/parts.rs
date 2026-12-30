@@ -127,6 +127,8 @@ pub(super) enum Elsewhere {
     NetworkSettings,
     /// Network settings, from beside what they hold back.
     WhatHoldsItBack,
+    /// Where the use of a computer shows.
+    Compute,
 }
 
 impl Elsewhere {
@@ -136,6 +138,7 @@ impl Elsewhere {
             Elsewhere::NetworkSettings | Elsewhere::WhatHoldsItBack => {
                 (valset_contract::PROGRAM, &["settings"])
             }
+            Elsewhere::Compute => (compute_contract::PROGRAM, &[]),
         }
     }
 }
@@ -161,6 +164,7 @@ pub(super) fn opens(
         Elsewhere::Software => ("nodes-to-software", say!(open_software)),
         Elsewhere::NetworkSettings => ("nodes-to-network-settings", say!(open_network_settings)),
         Elsewhere::WhatHoldsItBack => ("nodes-to-what-holds-it-back", say!(open_network_settings)),
+        Elsewhere::Compute => ("nodes-to-compute", say!(see_what_is_used)),
     };
     let link = link(view, place)?;
     Some(design::open_button(id, label, link, ladder, theme))

@@ -1,12 +1,13 @@
-//! Which of what compute answers is worth following over time: how many runs wait for a computer, and how
-//! much disk each computer that takes them has free.
+//! Which of what compute answers is worth following over time: how many runs wait for a computer, and of
+//! each computer that takes them how much the network uses and how much disk there is left for a build.
 use figures_trait::{Definition, Figures, Of, Own, Source, Takes, Tongue, Unit, Worded};
 use sentence::say;
 
 use crate::Compute;
 use crate::sentences::PACK;
 
-fn standing(word: &str, (title, meaning, also): Worded, unit: Unit, of: Of, source: Source) -> Own {
+fn own(word: &str, worded: Worded, unit: Unit, of: Of, takes: Takes, source: Source) -> Own {
+    let (title, meaning, also) = worded;
     Own {
         word: word.to_owned(),
         figure: Definition {
@@ -15,10 +16,20 @@ fn standing(word: &str, (title, meaning, also): Worded, unit: Unit, of: Of, sour
             also,
             unit,
             of,
-            takes: Takes::Standing,
+            takes,
             source,
         },
     }
+}
+
+fn used(word: &str, worded: Worded, unit: Unit, takes: Takes, field: &str) -> Own {
+    let source = Source {
+        query: r#"{"uses":{"page":{"limit":100}}}"#.to_owned(),
+        at: format!("/uses/items/*/{field}"),
+        thing: Some("/uses/items/*/computer".to_owned()),
+        per: None,
+    };
+    own(word, worded, unit, Of::Computers, takes, source)
 }
 
 impl Figures for Compute {
@@ -37,9 +48,50 @@ impl Figures for Compute {
             thing: Some("/disks/items/*/node".to_owned()),
             per: None,
         };
+        let cpu = Tongue::each(&PACK, || (say!(cpu_time), say!(cpu_time_means)));
+        let memory = Tongue::each(&PACK, || (say!(memory_used), say!(memory_used_means)));
+        let disk = Tongue::each(&PACK, || (say!(disk_used), say!(disk_used_means)));
+        let room = Tongue::each(&PACK, || (say!(disk_room), say!(disk_room_means)));
+        let each = Of::Computers;
         vec![
-            standing("runs-waiting", waiting, Unit::Count, Of::Network, line),
-            standing("build-disk-free", free, Unit::Bytes, Of::Computers, disks),
+            own(
+                "runs-waiting",
+                waiting,
+                Unit::Count,
+                Of::Network,
+                Takes::Standing,
+                line,
+            ),
+            used(
+                "cpu-time",
+                cpu,
+                Unit::Microseconds,
+                Takes::Growing,
+                "cpu_us",
+            ),
+            used(
+                "memory-used",
+                memory,
+                Unit::Bytes,
+                Takes::Standing,
+                "memory",
+            ),
+            used("disk-used", disk, Unit::Bytes, Takes::Standing, "disk"),
+            used(
+                "build-disk-room",
+                room,
+                Unit::Bytes,
+                Takes::Standing,
+                "disk_room",
+            ),
+            own(
+                "build-disk-free",
+                free,
+                Unit::Bytes,
+                each,
+                Takes::Standing,
+                disks,
+            ),
         ]
     }
 }

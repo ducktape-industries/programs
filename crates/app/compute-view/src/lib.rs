@@ -1,18 +1,25 @@
-//! Compute: every node's offer of confined runs, the runs each node runs now and the runs no node
-//! claimed yet, each with who asked and what it runs, re-read whenever compute writes.
+//! Compute: every computer that takes the network's runs, how much of it the network uses now and went on
+//! using, the runs it has and those that ended there, and the runs no computer took yet, each with who
+//! asked and what it runs, re-read whenever compute writes.
 
 #[macro_use(say)]
 extern crate view as _;
 
 use serde::{Deserialize, Serialize};
-use view::accounts::Accounts;
+use view::accounts::{Accounts, Holder, Principal, unnamed};
 use view::block_clock::BlockClock;
-use view::methods::Session;
+use view::methods::{ChainHeads, Session};
 use view::prelude::*;
+
+use used::{InUse, Limits, Past, Uses};
+use went::{Charts, Reach};
 
 #[cfg(test)]
 mod tests;
 mod ui;
+mod used;
+mod went;
+mod words;
 
 pub const PAGE: u64 = 20;
 
@@ -26,6 +33,16 @@ pub struct Compute {
     /// The run that was opened, from the press on: compute is asked for it by itself.
     #[serde(default)]
     run: Reread<Run>,
+    /// The run went on still as it was opened, so that it ended is news.
+    #[serde(default)]
+    saw_it_go_on: bool,
+    #[serde(default)]
+    reach: Reach,
+    #[serde(skip)]
+    charts: Charts,
+    /// The newest time metrics may have read something at.
+    #[serde(skip)]
+    now: u64,
     #[serde(skip)]
     accounts: Accounts,
     #[serde(skip)]
@@ -43,6 +60,10 @@ impl Default for Compute {
             shown: PAGE,
             node: None,
             run: Reread::default(),
+            saw_it_go_on: false,
+            reach: Reach::default(),
+            charts: Charts::default(),
+            now: 0,
             accounts: Accounts::default(),
             told: design::Told::default(),
             chain: String::new(),
@@ -67,19 +88,28 @@ impl Board {
     }
 
     fn timed(&mut self, clock: &BlockClock, was: Option<&Board>) {
-        let running = self.offers.iter_mut().flat_map(|offer| &mut offer.running);
-        for run in running.chain(&mut self.queued) {
+        for offer in &mut self.offers {
+            let was = was.and_then(|was| was.offer(&offer.node));
+            let said = was.and_then(|was| was.uses.as_ref());
+            if let Some(uses) = &mut offer.uses {
+                uses.timed(clock, said);
+            }
+        }
+        let runs = self.offers.iter_mut();
+        let runs = runs.flat_map(|offer| offer.running.iter_mut().chain(&mut offer.ended));
+        for run in runs.chain(&mut self.queued) {
             run.timed(clock, was.and_then(|was| was.run(run.id)));
         }
     }
 
     pub fn run(&self, id: u64) -> Option<&Run> {
-        let running = self.offers.iter().flat_map(|offer| &offer.running);
-        running.chain(&self.queued).find(|run| run.id == id)
+        let there = self.offers.iter().flat_map(Offer::runs);
+        there.chain(&self.queued).find(|run| run.id == id)
     }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Offer {
     pub node: String,
     pub labels: Vec<String>,
@@ -89,11 +119,25 @@ pub struct Offer {
     pub connect: Option<Vec<u16>>,
     pub running: Vec<Run>,
     pub running_more: bool,
+    /// The last runs that ended there, the newest first.
+    pub ended: Vec<Run>,
+    /// How much of the computer its owner lets the network use.
+    pub limits: Limits,
+    /// What the network uses of it, none before it said so.
+    pub uses: Option<InUse>,
+}
+
+fn short(node: &str) -> &str {
+    node.get(..8).unwrap_or(node)
 }
 
 impl Offer {
     pub fn short(&self) -> &str {
-        self.node.get(..8).unwrap_or(&self.node)
+        short(&self.node)
+    }
+
+    pub fn runs(&self) -> impl Iterator<Item = &Run> {
+        self.running.iter().chain(&self.ended)
     }
 }
 
@@ -115,18 +159,35 @@ pub struct Run {
     pub height: u64,
     pub since: String,
     pub node: Option<String>,
+    /// What it uses while it goes on, as its computer says it: known of a run on the board alone.
+    pub uses: Uses,
+    /// How it ended, of a run whose computer is known to have ended it.
+    pub past: Option<Past>,
     pub what: What,
 }
 
 impl Run {
-    /// When it was handed over or asked for, by the clock. compute keeps a height, so a time once said
-    /// stands: counted from a later tip it would only be further off.
+    /// When it was handed over, asked for or ended, by the clock. compute keeps a height, so a time once
+    /// said stands: counted from a later tip it would only be further off.
     fn timed(&mut self, clock: &BlockClock, was: Option<&Run>) {
         let said = was.filter(|was| (was.placed, was.height) == (self.placed, self.height));
-        self.since = said.map_or_else(
-            || design::clock(clock.came(self.height)),
-            |said| said.since.clone(),
-        );
+        let came = || match self.placed {
+            Placed::Queued | Placed::Running => design::clock(clock.came(self.height)),
+            Placed::Ended => at(clock, self.height),
+        };
+        self.since = said.map_or_else(came, |said| said.since.clone());
+    }
+}
+
+/// When a block came, with its day where that is not today.
+fn at(clock: &BlockClock, block: u64) -> String {
+    design::moment(clock.came(block), clock.time)
+}
+
+impl InUse {
+    fn timed(&mut self, clock: &BlockClock, was: Option<&InUse>) {
+        let said = was.filter(|was| was.height == self.height);
+        self.at = said.map_or_else(|| at(clock, self.height), |said| said.at.clone());
     }
 }
 
@@ -178,9 +239,8 @@ pub fn run_of(id: u64, requester: String, ask: &[u8], placed: Placed, height: u6
         requester,
         placed,
         height,
-        since: String::new(),
-        node: None,
         what,
+        ..Run::default()
     }
 }
 
@@ -240,6 +300,11 @@ impl View for Compute {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
+        cx.follow::<ChainHeads>((), |view, head, cx| match head {
+            Ok(head) => view.time_is(head.time, cx),
+            Err(refused) => cx.log_refused("the chain's heads", &refused),
+        })
+        .detach();
         self.reread(cx);
         self.reread_run(cx);
     }
@@ -274,13 +339,16 @@ impl Compute {
         if is_gone {
             self.node = None;
         }
+        self.read_went(cx);
         if is_gone | self.is_short() {
             cx.notify();
         }
     }
 
+    /// A run whose end is known has nothing more to say.
     fn reread_run(&mut self, cx: &mut Context<Self>) {
-        let Some(was) = self.run.ready().cloned() else {
+        let was = self.run.ready().filter(|run| run.past.is_none());
+        let Some(was) = was.cloned() else {
             return;
         };
         cx.reread(
@@ -292,7 +360,7 @@ impl Compute {
     }
 
     fn ended(&self) -> Option<u64> {
-        let run = self.run.ready()?;
+        let run = self.run.ready().filter(|_| self.saw_it_go_on)?;
         (run.placed == Placed::Ended).then_some(run.id)
     }
 
@@ -316,11 +384,13 @@ impl Compute {
     fn open_node(&mut self, node: String, cx: &mut Context<Self>) {
         self.node = Some(node);
         self.run = Reread::default();
+        self.read_went(cx);
         cx.notify();
     }
 
     fn open_run(&mut self, id: u64, cx: &mut Context<Self>) {
         let run = self.board.ready().and_then(|board| board.run(id));
+        self.saw_it_go_on = run.is_some_and(|run| run.placed != Placed::Ended);
         let run = run.cloned().map_or(Loadable::Idle, Loadable::Ready);
         self.run = Reread::default();
         *self.run = run;
@@ -331,19 +401,51 @@ impl Compute {
     fn back(&mut self, cx: &mut Context<Self>) {
         match self.run.ready() {
             Some(_) => self.run = Reread::default(),
-            None => self.node = None,
+            None => {
+                self.node = None;
+                self.read_went(cx);
+            }
         }
         cx.notify();
     }
 
+    /// What an account goes by, empty while its name is read.
     fn who(&self, account: Option<u64>) -> String {
-        let Some(account) = account else {
-            return say!(no_account).to_owned();
+        let account = account.map(Principal::Account);
+        account.map_or_else(
+            || say!(no_account).to_owned(),
+            |account| self.accounts.names().member(&account),
+        )
+    }
+
+    fn who_aloud(&self, account: Option<u64>) -> String {
+        let name = self.who(account);
+        match account.filter(|_| name.is_empty()) {
+            Some(account) => unnamed(&Principal::Account(account)),
+            None => name,
+        }
+    }
+
+    /// What a computer goes by, empty while its name is read.
+    fn called(&self, node: &str) -> String {
+        let key = abi::unhex(node).unwrap_or_default();
+        let is_refused = self.accounts.refused().is_some();
+        let name = match self.accounts.names().holder(&key) {
+            Holder::Account(account) => self.who(Some(account)),
+            Holder::Coming => String::new(),
+            Holder::Nobody => say!(node_offer, offer = short(node)),
         };
-        let number = say!(account_account, account);
-        match self.accounts.faces().name(account) {
-            Some(name) => format!("{name} · {number}"),
-            None => number,
+        match name.is_empty() & is_refused {
+            true => say!(node_offer, offer = short(node)),
+            false => name,
+        }
+    }
+
+    fn called_aloud(&self, node: &str) -> String {
+        let name = self.called(node);
+        match name.is_empty() {
+            true => say!(node_offer, offer = short(node)),
+            false => name,
         }
     }
 }
@@ -358,51 +460,99 @@ fn first(limit: u64) -> compute_contract::PageRequest {
 async fn read_run(host: Host, was: Run) -> Result<Run, Error> {
     let state = host.query(compute_contract::ask::Run { id: was.id });
     let Some(state) = state.await? else {
-        let placed = Placed::Ended;
-        return Ok(Run { placed, ..was });
+        return read_ended(host, was).await;
     };
     let mut run = standing(state);
     run.timed(&BlockClock::read(&host).await?, Some(&was));
     Ok(run)
 }
 
+/// A run that `was` still going on and compute holds no more: how it ended, where its computer has it
+/// among the last, and what it was asked to do, which nobody keeps of a run that ended.
+async fn read_ended(host: Host, was: Run) -> Result<Run, Error> {
+    let node = was.node.as_deref().and_then(abi::unhex);
+    let past = match node {
+        Some(node) => {
+            host.query(compute_contract::ask::EndedRuns { node })
+                .await?
+        }
+        None => Vec::new(),
+    };
+    let mut past = past.iter().filter_map(|ended| ended.read());
+    let Some(ended) = past.find(|ended| ended.id == was.id) else {
+        return Ok(Run {
+            placed: Placed::Ended,
+            since: String::new(),
+            ..was
+        });
+    };
+    let node = was.node.clone().unwrap_or_default();
+    let mut run = Run {
+        requester: was.requester.clone(),
+        what: was.what.clone(),
+        ..used::ended(&node, ended)
+    };
+    run.timed(&BlockClock::read(&host).await?, Some(&was));
+    Ok(run)
+}
+
+async fn read_offer(
+    host: &Host,
+    (node, offer): (Vec<u8>, compute_contract::Offer),
+) -> Result<Offer, Error> {
+    let handed = host.query(compute_contract::ask::Handed {
+        node: node.clone(),
+        page: first(u64::from(abi::role::halo::MAX_PAGE)),
+    });
+    let terms = host.query(compute_contract::ask::Terms { node: node.clone() });
+    let uses = host.query(compute_contract::ask::Uses {
+        node: Some(node.clone()),
+        page: first(1),
+    });
+    let ended = host.query(compute_contract::ask::EndedRuns { node: node.clone() });
+    let lent = host.query(halo_contract::ask::Lent { node: node.clone() });
+    let (handed, terms, uses, ended, lent) = futures::try_join!(handed, terms, uses, ended, lent)?;
+    let key = abi::hex(&node);
+    let running_more = handed.next.is_some();
+    let mut running: Vec<Run> = handed.items.into_iter().map(running).collect();
+    let told = uses.items.first().and_then(|told| told.read());
+    if let Some(told) = &told {
+        used::given(told, &mut running);
+    }
+    let ended = ended.iter().filter_map(|ended| ended.read());
+    let ended = ended.map(|ended| used::ended(&key, ended)).collect();
+    let share = lent.and_then(|lent| lent.read()?.share.read());
+    Ok(Offer {
+        labels: terms.labels,
+        reserved: terms.reserved,
+        toolchains: offer.toolchains.into_iter().map(|(name, _)| name).collect(),
+        read: offer.read,
+        connect: offer.connect,
+        running,
+        running_more,
+        ended,
+        limits: share.map(Limits::from).unwrap_or_default(),
+        uses: told.as_ref().map(InUse::from),
+        node: key,
+    })
+}
+
 async fn read_board(host: Host, shown: u64, was: Option<Board>) -> Result<Board, Error> {
-    let offers = host
-        .query(compute_contract::ask::Offers { page: first(shown) })
-        .await?;
+    let offers = host.query(compute_contract::ask::Offers { page: first(shown) });
+    let waiting = host.query(compute_contract::ask::Queued { page: first(PAGE) });
+    let (offers, waiting) = futures::try_join!(offers, waiting)?;
+    let more = offers.next.is_some();
+    let offers = offers
+        .items
+        .into_iter()
+        .map(|offer| read_offer(&host, offer));
     let mut board = Board {
         asked: shown,
-        more: offers.next.is_some(),
-        ..Board::default()
+        offers: futures::future::try_join_all(offers).await?,
+        more,
+        queued_more: waiting.next.is_some(),
+        queued: waiting.items.into_iter().map(queued).collect(),
     };
-    for (node, offer) in offers.items {
-        let page = first(u64::from(abi::role::halo::MAX_PAGE));
-        let asked = compute_contract::ask::Handed {
-            node: node.clone(),
-            page,
-        };
-        let pending = host.query(asked).await?;
-        let terms = host
-            .query(compute_contract::ask::Terms { node: node.clone() })
-            .await?;
-        let key = abi::hex(&node);
-        let running_more = pending.next.is_some();
-        board.offers.push(Offer {
-            node: key,
-            labels: terms.labels,
-            reserved: terms.reserved,
-            toolchains: offer.toolchains.into_iter().map(|(name, _)| name).collect(),
-            read: offer.read,
-            connect: offer.connect,
-            running: pending.items.into_iter().map(running).collect(),
-            running_more,
-        });
-    }
-    let waiting = host
-        .query(compute_contract::ask::Queued { page: first(PAGE) })
-        .await?;
-    board.queued_more = waiting.next.is_some();
-    board.queued = waiting.items.into_iter().map(queued).collect();
     board.timed(&BlockClock::read(&host).await?, was.as_ref());
     Ok(board)
 }

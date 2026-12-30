@@ -2,8 +2,8 @@
 //! in the words the programs that run there state themselves, and changing any of it (README).
 use futures::future::try_join_all;
 use halo_contract::{
-    Asking, Capability, Contract as Halo, Grants, Op, Placement, PlacementId, Removed, ask,
-    over_a_computer,
+    Asking, Capability, Contract as Halo, Grants, Op, Open, Placement, PlacementId, Removed, Share,
+    ask, over_a_computer,
 };
 use program::requires::StatedOnAComputer;
 use schedule_view::Reader;
@@ -46,8 +46,29 @@ pub struct Computer {
     pub may: Vec<May>,
     /// The validators, and whoever they let place a program, may place it there too.
     pub network_places: bool,
+    pub limits: Limits,
     /// Why the network takes nothing the computer writes; none where it does.
     pub unheard: Option<String>,
+}
+
+/// How much of a computer its owner lets the network use, none of a kind without a limit, and the most
+/// it can be held to: none of a kind it can hold to no limit, and none at all where its release knows
+/// no limits yet.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Limits {
+    pub share: Share,
+    pub most: Option<Share>,
+}
+
+impl From<Open<halo_contract::Lent>> for Limits {
+    fn from(lent: Open<halo_contract::Lent>) -> Limits {
+        let lent = lent.read();
+        let share = lent.as_ref().and_then(|lent| lent.share.read());
+        Limits {
+            share: share.unwrap_or_default(),
+            most: lent.and_then(|lent| lent.most?.read()),
+        }
+    }
 }
 
 /// What a program with no switch there would do on a computer, and its owner's yes to it.
@@ -428,8 +449,9 @@ async fn computer(
     let writes = host.query(ask::Writes { key: key.clone() });
     let hosting = host.query(ask::Hosting { key: key.clone() });
     let can = host.query(ask::Machine { key: key.clone() });
-    let (rows, node, hosting, writes, can) =
-        futures::try_join!(does_on(host, &key), node, hosting, writes, can)?;
+    let lent = host.query(ask::Lent { node: key.clone() });
+    let (rows, node, hosting, writes, can, lent) =
+        futures::try_join!(does_on(host, &key), node, hosting, writes, can, lent)?;
     let can = can.unwrap_or_default();
     let Some(hosting) = hosting else {
         return Ok(None);
@@ -490,6 +512,7 @@ async fn computer(
         others,
         may: may.collect(),
         network_places: hosting.chain_places,
+        limits: lent.map(Limits::from).unwrap_or_default(),
         unheard: writes.and_then(|writes| writes.why),
     }))
 }
@@ -672,6 +695,12 @@ fn with_its_owner(owner: u64, named: Vec<u64>) -> Vec<u64> {
 
 pub async fn let_network_place(host: Host, node: Vec<u8>, attached: bool) -> Result<(), Undone> {
     sent(&host, Op::Attach { node, attached }).await
+}
+
+/// Lets the network use `to` of the computer, whole: a kind left out has no limit.
+pub async fn limit_use(host: Host, node: Vec<u8>, to: Share) -> Result<(), Undone> {
+    let to = Open::of(&to);
+    sent(&host, Op::LimitUse { node, to }).await
 }
 
 /// Whom a program on a computer answers, and the accounts its owner lends every computer of theirs

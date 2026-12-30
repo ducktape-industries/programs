@@ -10,6 +10,7 @@ mod owners;
 mod placements;
 mod program;
 mod rules;
+mod share;
 #[cfg(test)]
 mod tests;
 mod tools;
@@ -51,6 +52,54 @@ fn accounts(callers: &[u64]) -> Vec<String> {
 
 fn does_if_any(label: &'static str, grants: &[Capability]) -> Option<describe::Field> {
     (!grants.is_empty()).then(|| describe::field(label, does(grants)))
+}
+
+const NO_LIMIT: &str = "no limit";
+
+fn hundredths(cpu: u32) -> String {
+    let whole = cpu / 100;
+    match cpu % 100 {
+        0 => whole.to_string(),
+        rest => format!("{whole}.{rest:02}")
+            .trim_end_matches('0')
+            .to_owned(),
+    }
+}
+
+fn gigabytes(bytes: u64) -> String {
+    let tenths = u128::from(bytes) * 10 / (1 << 30);
+    match tenths % 10 {
+        0 => format!("{} GB", tenths / 10),
+        rest => format!("{}.{rest} GB", tenths / 10),
+    }
+}
+
+fn limits(node: &[u8], to: &Open<Share>) -> (String, Vec<describe::Field>) {
+    use describe::{Value, field};
+    let computer = field("computer", Value::text(abi::hex(node)));
+    let Some(share) = to.read() else {
+        let unread = "in words this version does not read".to_owned();
+        return (
+            "Limit how much of a computer this network uses".to_owned(),
+            vec![computer, field("limit", Value::text(unread))],
+        );
+    };
+    if share == Share::default() {
+        return (
+            "Let this network use a computer without a limit".to_owned(),
+            vec![computer],
+        );
+    }
+    let or_none = |limit: Option<String>| Value::text(limit.unwrap_or_else(|| NO_LIMIT.to_owned()));
+    (
+        "Limit how much of a computer this network uses".to_owned(),
+        vec![
+            computer,
+            field("CPUs", or_none(share.cpu.map(hundredths))),
+            field("memory", or_none(share.memory.map(gigabytes))),
+            field("disk", or_none(share.disk.map(gigabytes))),
+        ],
+    )
 }
 
 fn starts(node: &[u8], command: &Command) -> Vec<describe::Field> {
@@ -255,6 +304,11 @@ pub fn describe(op: &Op) -> describe::Description {
                 .iter()
                 .map(|(grant, why)| field(grant.as_str(), Value::text(why.clone())))
                 .collect(),
+        ),
+        Op::LimitUse { node, to } => limits(node, to),
+        Op::Lends { .. } => (
+            "Say how much of itself this computer can hold the network to".to_owned(),
+            Vec::new(),
         ),
         Op::CarryOn => ("Move halo's older rows on by a page".to_owned(), Vec::new()),
         Op::Follow { program } => (

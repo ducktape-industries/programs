@@ -316,6 +316,7 @@ fn halo_is(cx: &TestAppContext, world: &Shared) {
                 next: None,
             },
             Query::Beside { .. } => Reply::Beside(None),
+            Query::Lent { .. } => Reply::Lent(None),
             Query::Node { .. } => Reply::Node(None),
             Query::Nodes { .. } => Reply::Nodes {
                 height: 10,

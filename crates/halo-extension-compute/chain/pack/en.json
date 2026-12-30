@@ -1,7 +1,15 @@
 {
   "a_network_may_word": {
+    "cpu_time": "CPU time used on the building computers",
+    "cpu_time_means": "How much CPU time this network used on each computer that takes runs: two CPUs at work for an hour are two hours. Read while a run goes on there.",
     "disk_free": "Free disk on the building computers",
-    "disk_free_means": "How much is free on the disk of each computer that takes runs, as it stood when a run last ended there.",
+    "disk_free_means": "How much is free on the disk of each computer that takes runs, as it last stood while a run went on there or as one ended.",
+    "disk_room": "Disk a build can still get",
+    "disk_room_means": "How much a build could still write on each computer that takes runs, within what its owner lets the network use. Old build files that would give way count as room.",
+    "disk_used": "Disk used by build caches",
+    "disk_used_means": "How much of its disk each computer that takes runs keeps old build files on, so that the next build is quicker.",
+    "memory_used": "Memory used on the building computers",
+    "memory_used_means": "How much memory this network holds on each computer that takes runs, without the files read into it, as it last stood while a run went on there or as one ended.",
     "runs_waiting": "Runs that wait",
     "runs_waiting_means": "How many builds and test runs wait for a computer with room."
   },

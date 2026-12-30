@@ -57,6 +57,8 @@ pub fn warning(op: &Op) -> Description {
         | Op::OpenByLink { .. }
         | Op::Hears { .. }
         | Op::Lacks { .. }
+        | Op::LimitUse { .. }
+        | Op::Lends { .. }
         | Op::CarryOn
         | Op::Follow { .. }
         | Op::StartAgain { .. } => Description::default(),

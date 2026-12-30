@@ -7,7 +7,7 @@ use view::design::{Kind, Ladder, Tone};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful, Toggled};
 
-use super::{lending, list, parts, taking};
+use super::{lending, limits, list, parts, taking};
 use crate::computers::{Asked, Line, Read, Refused, Seat, Switch, short};
 use crate::whom::named_in;
 use crate::{Nodes, Pick, words};
@@ -52,7 +52,7 @@ fn toned(
         .child(words.into())
 }
 
-fn verbs(buttons: impl IntoIterator<Item = AnyElement>) -> Div {
+pub(super) fn verbs(buttons: impl IntoIterator<Item = AnyElement>) -> Div {
     div()
         .flex()
         .flex_wrap()
@@ -73,7 +73,7 @@ pub(super) fn head(
     parts::title(id, title)
 }
 
-fn button(
+pub(super) fn button(
     id: &'static str,
     label: impl Into<SharedString>,
     kind: Kind,
@@ -84,7 +84,7 @@ fn button(
     design::button(id, label, ladder, theme, press).kind(kind)
 }
 
-fn refusal(
+pub(super) fn refusal(
     view: &Nodes,
     key: &[u8],
     of_a_rule: bool,
@@ -520,6 +520,11 @@ pub(super) fn computer(
                 return page.child(who(view, read, key, does, then, ladder, theme, cx));
             }
         }
+        Some(Asked::Limits(entries)) => {
+            return page.child(limits::asked(
+                view, read, computer, entries, ladder, theme, cx,
+            ));
+        }
         Some(Asked::Remove) => {
             return page.child(remove(view, read, computer, ladder, theme, cx));
         }
@@ -528,6 +533,7 @@ pub(super) fn computer(
     page.child(standing(view, read, key, one_page, ladder, theme))
         .children(keeps_the_network(view, key, ladder, theme, cx))
         .child(may_do(view, read, computer, ladder, theme, cx))
+        .children(limits::section(view, read, computer, ladder, theme, cx))
         .child(allows(view, read, computer, ladder, theme, cx))
         .child(removes(view, computer, ladder, theme, cx))
 }
@@ -1096,7 +1102,7 @@ fn removes(
     design::section(theme).child(verbs([ask.into_any_element()]))
 }
 
-fn cancels(
+pub(super) fn cancels(
     id: &'static str,
     back_to: &'static str,
     ladder: &Ladder,

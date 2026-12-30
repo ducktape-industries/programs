@@ -9,6 +9,7 @@ use view::prelude::*;
 
 use crate::Unheard;
 use crate::computers::Seat;
+use crate::limits::Kind;
 use crate::storage::Growth;
 
 pub(crate) const NO_VALUE: &str = "—";
@@ -522,4 +523,64 @@ pub(crate) fn key(short: &str) -> String {
 
 pub(crate) fn fingerprint(fingerprint: &str) -> String {
     say!(fingerprint_fingerprint, fingerprint)
+}
+
+impl Kind {
+    pub(crate) fn title(self) -> &'static str {
+        match self {
+            Kind::Cpus => say!(cpus),
+            Kind::Memory => say!(memory),
+            Kind::Disk => say!(disk),
+        }
+    }
+
+    /// What its field asks for.
+    pub(crate) fn asked(self) -> &'static str {
+        match self {
+            Kind::Cpus => say!(cpus),
+            Kind::Memory => say!(memory_in_gb),
+            Kind::Disk => say!(disk_in_gb),
+        }
+    }
+}
+
+pub(crate) fn how_much_may_use(network: &str) -> String {
+    say!(how_much_network_may_use, network)
+}
+
+pub(crate) fn how_much_of_it(name: &str, network: &str) -> String {
+    say!(how_much_of_name_may_network_use, name, network)
+}
+
+pub(crate) fn no_limit(network: &str, name: &str) -> String {
+    say!(no_limit_all_of_name, network, name)
+}
+
+pub(crate) fn shares_this(name: &str, network: &str) -> String {
+    say!(what_runs_on_name_shares_this, name, network)
+}
+
+pub(crate) fn keeps_no_limit(name: &str) -> String {
+    say!(name_cannot_keep_limit_yet, name)
+}
+
+pub(crate) fn cannot_be_limited(name: &str, kinds: &str) -> String {
+    say!(kinds_cannot_be_limited_on_name, name, kinds)
+}
+
+pub(crate) fn limit(kind: Kind, limit: Option<u64>) -> String {
+    match limit {
+        None => say!(no_limit).to_owned(),
+        Some(limit) if kind == Kind::Cpus => kind.written(limit),
+        Some(limit) => say!(count_gb, count = kind.written(limit)),
+    }
+}
+
+/// All there is of `kind`, in whole gigabytes.
+pub(crate) fn of_most(kind: Kind, most: u64) -> String {
+    let most = match kind {
+        Kind::Cpus => kind.written(most),
+        Kind::Memory | Kind::Disk => say!(count_gb, count = design::grouped(most >> 30)),
+    };
+    say!(of_most, most)
 }

@@ -1,17 +1,17 @@
-//! How compute reads on screen: the offers beside the chosen one (what it offers, the runs its node
-//! runs, the runs queued) and an opened run beside them; on a phone, and where they do not fit, one
-//! page at a time.
-use view::design::{Column, Ladder, Nav, Page, Tone, WidthClass};
+//! How compute reads on screen: the computers beside the chosen one (what the network uses of it, the runs
+//! there and what it offers) and an opened run beside them; on a phone, and where they do not fit, one page
+//! at a time.
+use view::design::{Ladder, Nav, Page, Tone, WidthClass};
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, FontWeight, Stateful};
 
 use crate::{Board, Compute, Offer, Placed, Run};
 
-const NUMBER: Column = Column::Fixed(design::widths::NUMBER);
-const STATE: Column = Column::Fixed(design::widths::NUMBER);
-const WHO: Column = Column::Share(1.3);
-const WHAT: Column = Column::Share(2.);
-const SINCE: Column = Column::Fixed(design::widths::NUMBER);
+mod in_use;
+mod run;
+mod runs;
+
+use runs::Runs;
 
 const GUIDE: &str = "https://ducktape.industries/start.html#compute";
 
@@ -23,20 +23,6 @@ fn add_computer(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
         ladder,
         theme,
     )
-}
-
-fn queued_runs(board: &Board) -> Runs<'_> {
-    let count = design::grouped(board.queued.len() as u64);
-    Runs {
-        id: "runs-queued",
-        title: say!(queued),
-        count: match board.queued_more {
-            true => say!(oldest_count, count),
-            false => count,
-        },
-        empty: say!(no_run_waits_for_node),
-        listed: &board.queued,
-    }
 }
 
 fn counted(held: usize, more: bool) -> String {
@@ -53,38 +39,12 @@ fn running_count(board: &Board) -> String {
     counted(held, more | board.more)
 }
 
-struct Runs<'a> {
-    id: &'static str,
-    title: &'static str,
-    count: String,
-    empty: &'static str,
-    listed: &'a [Run],
-}
-
-fn running_runs(offer: &Offer) -> Runs<'_> {
-    Runs {
-        id: "runs-running",
-        title: say!(running),
-        count: counted(offer.running.len(), offer.running_more),
-        empty: say!(this_node_runs_nothing_now),
-        listed: &offer.running,
-    }
-}
-
 fn caption(board: &Board) -> String {
     say!(
         board_running_queued_more_queued,
         board = running_count(board),
         queued_more = counted(board.queued.len(), board.queued_more)
     )
-}
-
-fn placed_word(run: &Run) -> (&'static str, Tone) {
-    match run.placed {
-        Placed::Running => (say!(running), Tone::Good),
-        Placed::Queued => (say!(queued), Tone::Quiet),
-        Placed::Ended => (say!(ended), Tone::Quiet),
-    }
 }
 
 fn what_runs(run: &Run) -> String {
@@ -100,20 +60,42 @@ fn since(run: &Run) -> String {
     match run.placed {
         Placed::Running => say!(claimed_at_since, since = run.since),
         Placed::Queued => say!(asked_at_since, since = run.since),
-        Placed::Ended => say!(ended_in_text).to_owned(),
+        Placed::Ended if run.since.is_empty() => say!(ended_in_text).to_owned(),
+        Placed::Ended => say!(ended_at_since, since = run.since),
     }
 }
 
-fn offer_caption(offer: &Offer) -> String {
-    let labels = match offer.labels.is_empty() {
-        true => say!(no_labels).to_owned(),
-        false => offer.labels.join(", "),
-    };
-    say!(
-        labels_running_more_running,
-        labels,
-        running_more = counted(offer.running.len(), offer.running_more)
-    )
+fn run_key(id: u64) -> String {
+    format!("run-{id}")
+}
+
+fn heading(id: &'static str, title: &'static str, ladder: &Ladder) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Heading)
+        .aria_level(2)
+        .text_type(ladder.body)
+        .font_weight(FontWeight::MEDIUM)
+        .child(title)
+}
+
+/// How many runs a computer has, and how many CPUs all of the network keeps at work there.
+fn busy(offer: &Offer) -> String {
+    let running = counted(offer.running.len(), offer.running_more);
+    let cpus = offer.uses.as_ref().and_then(|uses| uses.cpus);
+    match (offer.running.is_empty(), cpus, offer.limits.cpus) {
+        (true, ..) => say!(nothing_running).to_owned(),
+        (false, None, _) => say!(running_more_running, running_more = running),
+        (false, Some(cpus), Some(most)) => say!(
+            running_on_cpus_of_most,
+            running,
+            cpus = design::measured(cpus),
+            most = design::chosen(most)
+        ),
+        (false, Some(cpus), None) => {
+            say!(running_on_cpus, running, cpus = design::measured(cpus))
+        }
+    }
 }
 
 fn reach(offer: &Offer) -> (&'static str, Tone) {
@@ -137,7 +119,13 @@ fn one_page(view: &Compute, cx: &App) -> bool {
     cx.touch() | !holds_the_run
 }
 
-fn offer_row(offer: &Offer, picked: bool, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+fn offer_row(
+    view: &Compute,
+    offer: &Offer,
+    picked: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
     let key = offer_key(offer);
     let row = design::row(key.clone(), ladder, theme)
         .flex_none()
@@ -148,21 +136,19 @@ fn offer_row(offer: &Offer, picked: bool, ladder: &Ladder, theme: &Theme) -> Sta
         false => row,
     };
     let (word, tone) = reach(offer);
+    let name = view.called(&offer.node);
+    let title = design::row_title(name.clone(), ladder, theme);
     let head = design::wraps(div(), ladder)
         .flex()
         .items_center()
         .justify_between()
         .gap_x(design::space::SM)
-        .child(design::row_title(
-            say!(node_offer, offer = offer.short()),
-            ladder,
-            theme,
-        ))
+        .child(view.accounts.once_named(title, [&*name]))
         .child(design::status(format!("{key}-reach"), word, tone, theme));
     let words = design::row_words(head)
         .min_w(px(0.))
-        .child(design::row_caption(offer_caption(offer), ladder, theme));
-    row.aria_description(format!("{word}, {}", offer_caption(offer)))
+        .child(design::row_caption(busy(offer), ladder, theme));
+    row.aria_description(format!("{word}, {}", busy(offer)))
         .child(design::lead(
             design::icon("server", ladder.icon_row).text_color(theme.muted),
         ))
@@ -184,7 +170,7 @@ fn offers_pane(
         .flex_col()
         .overflow_y_scroll()
         .child(
-            design::section_head("compute-offers", say!(offers), ladder, theme)
+            design::section_head("compute-offers", say!(computers), ladder, theme)
                 .child(design::grouped(board.offers.len() as u64)),
         );
     for offer in &board.offers {
@@ -197,9 +183,12 @@ fn offers_pane(
             }
         });
         pane = pane.child(
-            design::pressed(offer_row(offer, is_picked, ladder, theme), ladder)
+            design::pressed(offer_row(view, offer, is_picked, ladder, theme), ladder)
                 .role(Role::Button)
-                .aria_label(say!(show_node_offer, offer = offer.short()))
+                .aria_label(say!(
+                    show_computer,
+                    computer = view.called_aloud(&offer.node)
+                ))
                 .when(!one_page, |row| row.aria_toggled(is_picked.into()))
                 .focusable()
                 .on_click(pressed),
@@ -207,7 +196,13 @@ fn offers_pane(
     }
     let further = design::Further::of(board.more, view.reads_more(), view.board.refused());
     let more = cx.listener(|view: &mut Compute, _: &ClickEvent, _, cx| view.show_more(cx));
-    let more = design::show_more(further, ("more", say!(nodes_in_text)), ladder, theme, more);
+    let more = design::show_more(
+        further,
+        ("more", say!(computers_in_text)),
+        ladder,
+        theme,
+        more,
+    );
     pane = pane.children(more);
     pane.child(
         div()
@@ -244,292 +239,67 @@ fn listed(words: &[String], none: &str) -> String {
     }
 }
 
-fn offer_head(
+fn computer_head(view: &Compute, offer: &Offer, ladder: &Ladder, theme: &Theme) -> Div {
+    let (word, tone) = reach(offer);
+    let state = design::status("offer-reach", word, tone, theme);
+    let name = view.called(&offer.node);
+    let title = design::row_title(name.clone(), ladder, theme);
+    design::section(theme).child(design::status_line(
+        view.accounts.once_named(title, [&*name]),
+        Some(state.into_any_element()),
+        Some(busy(offer).into()),
+        None,
+        ladder,
+        theme,
+    ))
+}
+
+/// What a computer takes and lets a run have.
+fn offered(
     view: &Compute,
     offer: &Offer,
     cx: &Context<Compute>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
-    let (word, tone) = reach(offer);
-    let state = design::status("offer-reach", word, tone, theme);
     let ports = offer.connect.iter().flatten().map(u16::to_string);
     let connect = listed(&ports.collect::<Vec<_>>(), say!(its_node_only));
+    let key = copied(
+        ("offer-key", say!(node_key_in_text), &offer.node),
+        view,
+        cx,
+        ladder,
+        theme,
+    );
+    let read = listed(&offer.read, say!(nothing_outside_its_run));
+    let labels = listed(&offer.labels, say!(none));
+    let toolchains = listed(&offer.toolchains, say!(none));
     design::section(theme)
         .gap(design::space::XXS)
-        .child(design::status_line(
-            design::row_title(say!(node_offer, offer = offer.short()), ladder, theme),
-            Some(state.into_any_element()),
-            Some(offer_caption(offer).into()),
-            None,
-            ladder,
-            theme,
-        ))
-        .child(fact(
-            say!(node_key),
-            copied(
-                ("offer-key", say!(node_key_in_text), &offer.node),
-                view,
-                cx,
-                ladder,
-                theme,
-            ),
-            ladder,
-            theme,
-        ))
-        .child(fact(
-            say!(toolchains),
-            listed(&offer.toolchains, say!(none)),
-            ladder,
-            theme,
-        ))
-        .child(fact(
-            say!(reads),
-            listed(&offer.read, say!(nothing_outside_its_run)),
-            ladder,
-            theme,
-        ))
+        .child(fact(say!(node_key), key, ladder, theme))
+        .child(fact(say!(labels), labels, ladder, theme))
+        .child(fact(say!(toolchains), toolchains, ladder, theme))
+        .child(fact(say!(reads), read, ladder, theme))
         .child(fact(say!(connects_to), connect, ladder, theme))
 }
 
-fn cell(column: Column, child: impl IntoElement) -> Div {
-    design::cell(column, child)
-}
-
-fn table_head(ladder: &Ladder, theme: &Theme) -> Div {
-    design::table_head(ladder, theme)
-        .px(design::space::BLOCK)
-        .child(cell(NUMBER, say!(run)))
-        .child(cell(STATE, say!(state)))
-        .child(cell(WHO, say!(who_asked)))
-        .child(cell(WHAT, say!(what_it_runs)))
-        .child(cell(SINCE, say!(since)))
-}
-
-fn run_key(id: u64) -> String {
-    format!("run-{id}")
-}
-
-fn run_row(
+/// A computer: what is in use of it, the runs there, those that `wait` for any one, and what it offers.
+fn computer(
     view: &Compute,
-    run: &Run,
-    row: Stateful<Div>,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Compute>,
-) -> Stateful<Div> {
-    let id = run.id;
-    let is_open = view.run.ready().is_some_and(|open| open.id == id);
-    let opens = cx.listener(move |view: &mut Compute, _: &ClickEvent, window, cx| {
-        view.open_run(id, cx);
-        let way_out = match one_page(view, cx) {
-            true => "compute-run-page-back",
-            false => "run-close",
-        };
-        if !window.touch() {
-            window.focus(way_out);
-        }
-    });
-    let is_beside = !one_page(view, cx);
-    let (word, _) = placed_word(run);
-    let who = view.who(run.account);
-    let says = say!(
-        word_asked_by_who_run,
-        word,
-        who,
-        run = what_runs(run),
-        since = since(run)
-    );
-    design::pressed(row.when(is_open, |row| row.bg(theme.accent_soft)), ladder)
-        .role(Role::Button)
-        .aria_label(say!(open_run_id, id))
-        .aria_description(says)
-        .when(is_beside, |row| row.aria_toggled(is_open.into()))
-        .focusable()
-        .on_click(opens)
-}
-
-fn table_row(
-    view: &Compute,
-    run: &Run,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Compute>,
-) -> Stateful<Div> {
-    let id = run_key(run.id);
-    let (word, tone) = placed_word(run);
-    let line = design::table_row(SharedString::from(id.clone()), ladder, theme)
-        .px(design::space::BLOCK)
-        .child(cell(NUMBER, format!("#{}", run.id)))
-        .child(cell(
-            STATE,
-            design::status(format!("{id}-state"), word, tone, theme),
-        ))
-        .child(cell(WHO, view.who(run.account)))
-        .child(cell(WHAT, design::mono(what_runs(run))))
-        .child(cell(SINCE, run.since.clone()));
-    run_row(view, run, line, ladder, theme, cx)
-}
-
-fn phone_row(
-    view: &Compute,
-    run: &Run,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Compute>,
-) -> Stateful<Div> {
-    let id = run_key(run.id);
-    let (word, tone) = placed_word(run);
-    let head = design::wraps(div(), ladder)
-        .flex()
-        .items_center()
-        .justify_between()
-        .gap_x(design::space::SM)
-        .child(design::row_title(
-            format!("#{} · {}", run.id, view.who(run.account)),
-            ladder,
-            theme,
-        ))
-        .child(design::status(format!("{id}-state"), word, tone, theme));
-    let words = design::row_words(head)
-        .min_w(px(0.))
-        .child(design::row_caption(
-            format!("{} · {}", what_runs(run), since(run)),
-            ladder,
-            theme,
-        ));
-    let row = design::row(id, ladder, theme).flex_none().child(words);
-    run_row(view, run, row, ladder, theme, cx)
-}
-
-fn runs_section(
-    view: &Compute,
-    runs: Runs,
+    offer: &Offer,
+    wait: Option<Runs>,
     narrow: bool,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Compute>,
-) -> Div {
-    let head = design::section_head(runs.id, runs.title, ladder, theme).child(runs.count);
-    let mut shown = div().flex().flex_col().child(head);
-    if runs.listed.is_empty() {
-        return shown.child(
-            div()
-                .px(design::space::BLOCK)
-                .py(design::space::SM)
-                .child(design::quiet(runs.empty, theme)),
-        );
+) -> Vec<Div> {
+    let mut parts = vec![in_use::section(view, offer, ladder, theme, cx)];
+    let lists = [Some(runs::running(offer)), wait, runs::ended(offer)];
+    for runs in lists.into_iter().flatten() {
+        parts.push(runs::section(view, runs, narrow, ladder, theme, cx));
     }
-    if !narrow {
-        shown = shown.child(table_head(ladder, theme));
-    }
-    for run in runs.listed {
-        shown = match narrow {
-            true => shown.child(phone_row(view, run, ladder, theme, cx)),
-            false => shown.child(table_row(view, run, ladder, theme, cx)),
-        };
-    }
-    shown
-}
-
-/// Where a run keeps its log and what it made. Files holds nothing there before the run ended.
-fn kept_to(
-    view: &Compute,
-    run: &Run,
-    cx: &Context<Compute>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Option<Div> {
-    let folder = run.what.kept.as_ref()?;
-    let segments: Vec<&str> = folder.split('/').filter(|part| !part.is_empty()).collect();
-    let link = ducklink::mint(&view.chain, files_contract::PROGRAM, &segments);
-    let link = link.filter(|_| run.placed == Placed::Ended);
-    let open = link.map(|link| {
-        let open = design::link("run-kept", say!(open_in_files), link, ladder, theme);
-        div().flex().child(open)
-    });
-    let folder = copied(
-        ("run-folder", say!(folder_in_text), folder),
-        view,
-        cx,
-        ladder,
-        theme,
-    );
-    let kept = div().flex().flex_col().child(folder);
-    Some(fact(say!(kept_to), kept.children(open), ladder, theme))
-}
-
-fn run_panel(
-    view: &Compute,
-    run: &Run,
-    cx: &Context<Compute>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Div {
-    let what = &run.what;
-    let (word, _) = placed_word(run);
-    let mut panel = design::section(theme)
-        .gap(design::space::XXS)
-        .child(fact(say!(state), word, ladder, theme))
-        .child(fact(say!(who_asked), view.who(run.account), ladder, theme))
-        .child(fact(say!(through), run.requester.clone(), ladder, theme));
-    if run.placed != Placed::Ended {
-        panel = panel.child(fact(say!(since), since(run), ladder, theme));
-    }
-    if let Some(node) = &run.node {
-        let node = copied(
-            ("run-node", say!(node_key_in_text), node),
-            view,
-            cx,
-            ladder,
-            theme,
-        );
-        panel = panel.child(fact(say!(node), node, ladder, theme));
-    }
-    if let Some(why) = &what.unread {
-        let unread = say!(unread_why, why);
-        return panel
-            .child(fact(say!(what_it_runs), unread, ladder, theme))
-            .children(kept_to(view, run, cx, ladder, theme));
-    }
-    let mono = |text: String| design::mono(text).whitespace_normal();
-    let command = what.command.join(" ");
-    let command = copied(
-        ("run-command", say!(command_in_text), &command),
-        view,
-        cx,
-        ladder,
-        theme,
-    );
-    panel
-        .child(fact(
-            say!(label),
-            what.label.clone().unwrap_or_else(|| say!(none).to_owned()),
-            ladder,
-            theme,
-        ))
-        .child(fact(
-            say!(toolchain),
-            what.toolchain
-                .clone()
-                .unwrap_or_else(|| say!(none).to_owned()),
-            ladder,
-            theme,
-        ))
-        .child(fact(say!(command), command, ladder, theme))
-        .child(fact(
-            say!(inputs),
-            mono(listed(&what.inputs, say!(none))),
-            ladder,
-            theme,
-        ))
-        .child(fact(
-            say!(environment),
-            mono(listed(&what.env, say!(none))),
-            ladder,
-            theme,
-        ))
-        .children(kept_to(view, run, cx, ladder, theme))
+    parts.push(offered(view, offer, cx, ladder, theme));
+    parts
 }
 
 fn desktop(
@@ -554,42 +324,25 @@ fn desktop(
         .flex_1()
         .min_w(px(0.))
         .overflow_y_scroll();
-    if let Some(offer) = chosen {
-        right = right
-            .child(offer_head(view, offer, cx, ladder, theme))
-            .child(runs_section(
-                view,
-                running_runs(offer),
-                narrow,
-                ladder,
-                theme,
-                cx,
-            ));
-    }
-    right = right.child(runs_section(
-        view,
-        queued_runs(board),
-        narrow,
-        ladder,
-        theme,
-        cx,
-    ));
+    let wait = runs::queued(board);
+    right = match chosen {
+        Some(offer) => right
+            .child(computer_head(view, offer, ladder, theme))
+            .children(computer(view, offer, wait, narrow, ladder, theme, cx)),
+        None => {
+            right.children(wait.map(|wait| runs::section(view, wait, narrow, ladder, theme, cx)))
+        }
+    };
     let mut body = div().flex().flex_1().min_h(px(0.)).child(left).child(right);
     if let Some(run) = view.run.ready() {
-        let opener = match run.placed {
-            Placed::Ended => chosen.map(offer_key),
-            Placed::Queued | Placed::Running => Some(run_key(run.id)),
-        };
+        let its_row = board.run(run.id).map(|run| run_key(run.id));
+        let opener = its_row.or_else(|| chosen.map(offer_key));
         let close = cx.listener(move |view: &mut Compute, _: &ClickEvent, window, cx| {
             view.back(cx);
             if let Some(opener) = opener.clone() {
                 window.focus(opener);
             }
         });
-        let named = design::row_title(say!(run_id, id = run.id), ladder, theme)
-            .id("run-title")
-            .role(Role::Heading)
-            .aria_level(2);
         let head = div()
             .flex()
             .items_center()
@@ -599,7 +352,7 @@ fn desktop(
             .py(design::space::SM)
             .border_b_1()
             .border_color(theme.border)
-            .child(named)
+            .child(run::title(run, ladder, theme))
             .child(
                 design::button("run-close", say!(close), ladder, theme, close)
                     .named(say!(close_run_id, id = run.id))
@@ -616,7 +369,7 @@ fn desktop(
                 .border_l_1()
                 .border_color(theme.border)
                 .child(head)
-                .child(run_panel(view, run, cx, ladder, theme)),
+                .child(run::panel(view, board, run, cx, ladder, theme)),
         );
     }
     body
@@ -629,8 +382,9 @@ fn paged_home(
     theme: &Theme,
     cx: &mut Context<Compute>,
 ) -> Stateful<Div> {
-    let queued = runs_section(view, queued_runs(board), true, ladder, theme, cx);
-    offers_pane(view, board, None, true, ladder, theme, cx).child(queued)
+    let wait = runs::queued(board);
+    let wait = wait.map(|wait| runs::section(view, wait, true, ladder, theme, cx));
+    offers_pane(view, board, None, true, ladder, theme, cx).children(wait)
 }
 
 fn paged_offer(
@@ -647,15 +401,7 @@ fn paged_offer(
         .flex_1()
         .min_h(px(0.))
         .overflow_y_scroll()
-        .child(offer_head(view, offer, cx, ladder, theme))
-        .child(runs_section(
-            view,
-            running_runs(offer),
-            true,
-            ladder,
-            theme,
-            cx,
-        ))
+        .children(computer(view, offer, None, true, ladder, theme, cx))
 }
 
 fn paged(
@@ -667,11 +413,15 @@ fn paged(
 ) -> Page {
     let offer = (view.node.as_ref()).and_then(|node| board.offer(node));
     let run = view.run.ready();
-    let opened_by = match run {
-        Some(run) if run.placed != Placed::Ended => Some(run_key(run.id)),
-        Some(_) if offer.is_some() => Some("compute-offer-page-back".to_owned()),
-        Some(_) => board.offers.first().map(offer_key),
-        None => offer.map(offer_key),
+    let is_listed = |run: &Run| match offer {
+        Some(offer) => offer.runs().any(|listed| listed.id == run.id),
+        None => board.queued.iter().any(|listed| listed.id == run.id),
+    };
+    let opened_by = match (run, offer) {
+        (Some(run), _) if is_listed(run) => Some(run_key(run.id)),
+        (Some(_), Some(_)) => Some("compute-offer-page-back".to_owned()),
+        (Some(_), None) => board.offers.first().map(offer_key),
+        (None, offer) => offer.map(offer_key),
     };
     let back = cx.listener(move |view: &mut Compute, _: &ClickEvent, window, cx| {
         view.back(cx);
@@ -683,30 +433,30 @@ fn paged(
     if let Some(run) = run {
         return design::page(
             "compute-run-page",
-            say!(run_id, id = run.id),
+            what_runs(run),
             Nav::back(2, back),
             ladder,
             theme,
         )
-        .caption(since(run))
+        .caption(say!(run_id, id = run.id))
         .child(
             div()
                 .id("compute-run")
                 .flex_1()
                 .min_h(px(0.))
                 .overflow_y_scroll()
-                .child(run_panel(view, run, cx, ladder, theme)),
+                .child(run::panel(view, board, run, cx, ladder, theme)),
         );
     }
     match offer {
         Some(offer) => design::page(
             "compute-offer-page",
-            say!(node_offer, offer = offer.short()),
+            view.called(&offer.node),
             Nav::back(1, back),
             ladder,
             theme,
         )
-        .caption(offer_caption(offer))
+        .caption(format!("{} · {}", reach(offer).0, busy(offer)))
         .child(paged_offer(view, offer, ladder, theme, cx)),
         None => design::page("compute-page", say!(compute), Nav::Child, ladder, theme)
             .caption(caption(board))

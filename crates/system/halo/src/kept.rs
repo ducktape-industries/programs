@@ -10,11 +10,12 @@ use crate::placements::{
     PLACERS_OF, RUNS, SET_ASIDE, SLOTS,
 };
 use crate::rules::{LANES, NEXT};
+use crate::share::MOST_LENT;
 use crate::waiting::{NEXT_WAITING, WAITING, WAITS_AT};
 use ::program::schema::Table;
 use halo_contract::tables::{
     ACCEPTS, APPROVED, COORDINATORS, GRANTS, HEARS, MAY, NODES, OPEN_SLOTS, OPENS_BY_LINK,
-    OWNER_GRANTS, PLACED_FOR, STARTS_AGAIN, TERMS, UNRUNNABLE,
+    OWNER_GRANTS, PLACED_FOR, SHARES, STARTS_AGAIN, TERMS, UNRUNNABLE,
 };
 
 pub(crate) const TABLES: &[Table] = &[
@@ -38,6 +39,8 @@ pub(crate) const TABLES: &[Table] = &[
     ACCEPTS.table(),
     ACCEPTS_MIGRATED.table(),
     LACKS.table(),
+    SHARES.table(),
+    MOST_LENT.table(),
     UNRUNNABLE.table(),
     RUNS.table(),
     STARTS_AGAIN.table(),

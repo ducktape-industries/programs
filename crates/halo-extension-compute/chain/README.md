@@ -57,7 +57,7 @@ The words of a run's `body`. compute refuses one it doesn't know, by its name, s
 | `label` | what people read it as while it runs |
 | `keep` | `to`, the folder; `outputs = "blobs"`, or a `kind`, puts each output as a blob in place of a file, as a program's wasm is wanted |
 
-It can't ask for cores or memory, reaches the internet only at the ports its computer offers, and has nobody at a keyboard. Where it must run on one computer, the step names a label its owner or the vote gave it: `compute = { labels = ["host=build-1"] }`, or `["node=<key>"]` for one that its owner lends to some accounts.
+It can't ask for cores or memory: it has what its computer lets this network use, shared with whatever else runs there, and `ended_runs` says what the last ones took. It reaches the internet only at the ports its computer offers, and has nobody at a keyboard. Where it must run on one computer, the step names a label its owner or the vote gave it: `compute = { labels = ["host=build-1"] }`, or `["node=<key>"]` for one that its owner lends to some accounts.
 
 ## Attach a computer
 
@@ -71,7 +71,7 @@ A computer takes runs once compute is put to work on it. An agent does that with
    {"offer": {"node": "<key>", "offer": {"read": [], "toolchains": [["node-26", "/opt/node-26"]], "connect": [443, 53]}}}
    ```
 
-   A computer takes 8 runs at once until its owner says another number with `at_once`. Two is kinder on a laptop somebody works at.
+   A computer takes 8 runs at once until its owner says another number with `at_once`. Two is kinder on a laptop somebody works at. Runs take what CPUs, memory and disk the computer has, unless its owner limits what this network may use of it, all its programs together (halo's `## Limit how much of a computer the network uses`): nothing has to be said for a computer to take runs.
 4. **Try it** with a run of a second: the tool above with `command = ["uname", "-a"]`, no `inputs` and `turn = "ahead"`. It passed, and its log names the computer's system. For checks, push a workflow file as forge-ci's guide shows and read the check.
 
 | The computer or a run's end says | What mends it |
@@ -85,6 +85,7 @@ A computer takes runs once compute is put to work on it. An agent does that with
 | `bwrap gives a run no /proc of its own: …`, with no word of AppArmor | the computer is a container that masks `/proc`: its person unmasks it, or picks another |
 | `start it where systemd's user manager runs, or as its service with Delegate=yes and DelegateSubgroup=halo` | its person starts ducktape from the app or their own desktop session, not from a bare login |
 | `confined runs need Linux or macOS, …` | another computer |
+| `memory ran out on this computer and a part of the run was ended` | it says nothing of the code, so the run ends `errored`: the run takes less, or fewer run beside it (`at_once`), or its owner lets the network use more, where there is a limit |
 | on a Mac, `git` or `cc` finds no developer tools | its person says `xcode-select --install` there; then start the computer again with halo's `start_again` |
 | on a Mac, `…/usr/bin/git: Operation not permitted` | its core is from before a halo let runs read the developer tools: bring the core up to date, or offer in `read` the folder `xcode-select -p` answers there |
 | `the chunks were refused: … this frame holds none` | the computer has no account to keep the log with: halo's `writes` says why |
@@ -115,9 +116,17 @@ profile pasta /usr/bin/pasta{,.avx2} flags=(unconfined) {
 
 ## See what runs and what waits
 
-`glances` with a computer's key lists what it runs, and without one what waits, each with who asked and since when. A run that waits while computers stand idle wants something none of them has: its first note says what. `cancel` ends one of yours by the number its first note gave. Of its own answers compute names two worth following (`figures.rs`, the `figures` trait), for a network that keeps figures over time: how many wait, and how much disk each computer has free. The computer says that itself as each run there is over, and `disks` answers what each said and when, so a disk that fills is seen before a build fails for want of room. A computer whose core is from before halos counted it says nothing.
+`glances` with a computer's key lists what it runs, and without one what waits, each with who asked and since when. A run that waits while computers stand idle wants something none of them has: its first note says what. `cancel` ends one of yours by the number its first note gave.
 
 A task that waits for a run waits on the run's own address, `duck://example-0a1b2c3d/@ducktape-industries/compute/run/<n>`, and wakes as the run ends.
+
+## See what a computer and its runs use
+
+`uses` answers for each computer what this network uses of it, and for each run that goes on there what it takes: CPUs on average over the last minute or two, memory, and on the disk what build caches keep. It is never the whole computer, which its owner may be using for other things. `ended_runs` answers the last 20 runs that ended on one computer, each with the CPU time and the most memory it took, how long it was there, how many runs it shared the computer with and whether memory ran out. Read it before you say that a build is slow for want of something: one that took one CPU of twenty waits for itself, and one that shared them with seven others waits for those.
+
+How much of the computer its owner lets this network use is halo's to answer (`lent`), and there is none until somebody sets it. What a computer doesn't measure is null, never nothing: a Mac counts little besides a finished run's CPU time, and a computer whose core is from before halos counted this says how much of its disk is free alone (`disks`).
+
+Of its own answers compute names six worth following (`figures.rs`, the `figures` trait), for a network that keeps figures over time: how many runs wait, and of each computer the CPU time used, the memory and disk used, how much a build could still write there (`build-disk-room`) and how much of the disk is free (`build-disk-free`). A computer with build caches is never short of the last while the one before it still has room, since old build files give way. Each names a computer by the key it goes by in every figure (`ComputerUse::computer`, halo's contract `computer`): its node's where it keeps a copy of the chain, else its halo's. `build-disk-free` alone keeps to the halo's key, under which it was kept and watched before the others came.
 
 ## Links
 
@@ -135,6 +144,12 @@ Each place goes to the account that holds the fewest of that node's places, the 
 The node starts every run it is handed at once and the machine's OS shares its cores among them. A stopped node holds at most its slot's runs and is handed nothing more; `lost` hands its runs again once it holds compute's placement no more. A run ends once, on the chain, and that end is what its asker hears: `cancel` ends it there and then, without waiting for a node that may answer no more, and leaves a row that asks the node to stop the run. The node follows those rows, also the ones written while it was away, stops the run, keeps nothing of it and takes the row away with `stopped`; `lost` takes away a gone node's.
 
 `Terms` answers what halo rules for a node's slot. A computer that had no offer while every run needed one waits for an offer or a new placement, once a network's compute is upgraded.
+
+## What is used
+
+The computer's halo counts and compute keeps what it says. compute's placed code asks its halo (`process`, `Used`) and sends the answer as `Uses`: as runs are handed to a computer that ran none, as each run there is over, and while any goes on, 60 blocks after the last word (`TOLD_EVERY`). Nothing but compute's own row carries that on. The placed code follows the row of its computer; at each write that lists a run it waits for the block 60 later and speaks if nobody has since. A row that lists no run ends it, so a computer that runs nothing sends nothing, and what `uses` answers of one stands as it was when its last run ended.
+
+`Uses` lists the runs the halo holds, one that has ended too until its end is taken in. Compute puts each beside the runs it has handed to the computer (`used.rs`): one that goes on stands in the computer's row, with an average that begins as it was handed over or 60 blocks ago, whichever is later; one that is over is told of in `ended_runs`, where its end already stands. A halo counts CPU time from nothing again as it starts, so compute adds up what came between two words and its total only grows. What other programs used while no run went on isn't added: no word was said over that time, and it would stand as the next run's.
 
 ## What confines a run
 

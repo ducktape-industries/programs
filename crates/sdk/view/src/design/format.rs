@@ -14,6 +14,33 @@ pub fn grouped(number: u64) -> String {
     out
 }
 
+/// A measured number, given in hundredths, to one place and whole from a hundred on: `1180` → `11.8`,
+/// `6400` → `64.0`, `14820` → `148`.
+pub fn measured(hundredths: u64) -> String {
+    match hundredths.saturating_add(5) / 10 {
+        tenths if tenths < 1_000 => format!("{}.{}", tenths / 10, tenths % 10),
+        _ => grouped(hundredths.saturating_add(50) / 100),
+    }
+}
+
+/// A number somebody set, given in hundredths, as they would write it: `1920` → `19.2`, `6400` → `64`.
+pub fn chosen(hundredths: u64) -> String {
+    let whole = grouped(hundredths / 100);
+    match hundredths % 100 {
+        0 => whole,
+        part if part % 10 == 0 => format!("{whole}.{}", part / 10),
+        part => format!("{whole}.{part:02}"),
+    }
+}
+
+/// Bytes as hundredths of a gigabyte as memory is counted in, 2^30 bytes, for [`measured`] and
+/// [`chosen`].
+pub fn gigabytes(bytes: u64) -> u64 {
+    const GIGABYTE: u128 = 1 << 30;
+    let hundredths = (u128::from(bytes) * 100 + GIGABYTE / 2) / GIGABYTE;
+    u64::try_from(hundredths).unwrap_or(u64::MAX)
+}
+
 /// An avatar's letter: the first grapheme of `name`, uppercased where
 /// that applies (`alice` → `A`, `김민지` → `김`), else `•`.
 pub fn initial(name: &str) -> String {
@@ -195,6 +222,24 @@ pub fn plural(count: u64, one: &str, many: &str) -> String {
 mod tests {
     use super::*;
     use crate::sentence::Speech;
+
+    #[test]
+    fn a_measured_number_keeps_one_place_and_a_chosen_one_what_was_chosen() {
+        let measures = [0, 4, 6, 1180, 1500, 9_994, 9_995, 14_820, 123_456];
+        assert_eq!(
+            measures.map(measured),
+            [
+                "0.0", "0.0", "0.1", "11.8", "15.0", "99.9", "100", "148", "1,235"
+            ]
+        );
+        let choices = [1900, 1920, 1925, 1905, 100_000];
+        assert_eq!(
+            choices.map(chosen),
+            ["19", "19.2", "19.25", "19.05", "1,000"]
+        );
+        let bytes = [0, 1 << 30, 64 << 30, (3 << 30) / 2, u64::MAX];
+        assert_eq!(bytes.map(gigabytes), [0, 100, 6400, 150, 1_717_986_918_400]);
+    }
 
     #[test]
     fn counts_read_grouped_and_agreed() {

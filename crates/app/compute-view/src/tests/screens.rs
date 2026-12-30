@@ -1,5 +1,7 @@
-//! The compute view's screens for the design canvas: the board, refused and empty on a desktop, and
-//! a phone going from the board to a node to a run.
+//! The compute view's screens for the design canvas: the board, what is in use of a computer against a
+//! limit and without one, refused and empty on a desktop, and a phone going from the board to a computer
+//! to a run.
+use super::measured::{in_use, kept, limited, press, read_on, seen};
 use super::*;
 use view::testing::{Screen, export_screens};
 
@@ -19,6 +21,33 @@ fn ended(mut cx: TestAppContext, ids: &[&str]) -> TestAppContext {
     cx
 }
 
+/// A day that begins quiet, breaks off for a while and grows busy.
+fn a_day() -> Vec<Option<u64>> {
+    let busy = |at: u64| 900 + (at * 7919) % 900;
+    let of = |at: u64| match at {
+        0..90 => Some(0),
+        90..150 => Some(busy(at) / 2),
+        150..180 => None,
+        _ => Some(busy(at)),
+    };
+    (0..288).map(of).collect()
+}
+
+/// The charts, drawn as wide as their plots stand.
+fn drawn(mut cx: TestAppContext, ids: &[&str]) -> TestAppContext {
+    kept(&cx, a_day());
+    read_on(&mut cx, 1);
+    for id in ids {
+        press(&mut cx, id);
+    }
+    for kind in ["cpus", "memory", "disk"] {
+        let sensor = format!("used-{kind}-sensor");
+        cx.simulate_bounds(&sensor, (0., 0.), (170., 96.));
+    }
+    cx.run_until_parked();
+    cx
+}
+
 fn open(state: &str) -> TestAppContext {
     let offer = format!("offer-{SHORT}");
     match state {
@@ -35,6 +64,12 @@ fn open(state: &str) -> TestAppContext {
             cx
         }
         "empty" => opened_with(false, false, false),
+        "used" => drawn(limited(false), &[]),
+        "no-limit" => drawn(seen(Share::default(), in_use(), false), &[]),
+        "unkept" => limited(false),
+        "ran-out" => pressed(limited(false), &["run-40"]),
+        "phone-used" => drawn(limited(true), &[&offer]),
+        "phone-ran-out" => pressed(limited(true), &[&offer, "run-40"]),
         "phone-board" => opened_with(false, true, true),
         "phone-node" => pressed(opened_with(false, true, true), &[&offer]),
         "phone-run" => pressed(opened_with(false, true, true), &[&offer, "run-41"]),
@@ -57,12 +92,26 @@ const fn screen(name: &'static str, state: &'static str, touch: bool) -> Screen 
     }
 }
 
-const SCREENS: [Screen; 9] = [
+/// As high as all that is in use of a computer stands, so that a still shows it to its end.
+const fn whole(name: &'static str, state: &'static str, touch: bool) -> Screen {
+    Screen {
+        height: if touch { 1500 } else { 900 },
+        ..screen(name, state, touch)
+    }
+}
+
+const SCREENS: [Screen; 15] = [
     screen("desktop-board", "board", false),
     screen("desktop-run", "run", false),
     screen("desktop-ended", "ended", false),
     screen("desktop-refused", "refused", false),
     screen("desktop-empty", "empty", false),
+    whole("desktop-used", "used", false),
+    whole("desktop-no-limit", "no-limit", false),
+    whole("desktop-unkept", "unkept", false),
+    screen("desktop-ran-out", "ran-out", false),
+    whole("phone-used", "phone-used", true),
+    screen("phone-ran-out", "phone-ran-out", true),
     screen("phone-board", "phone-board", true),
     screen("phone-node", "phone-node", true),
     screen("phone-run", "phone-run", true),

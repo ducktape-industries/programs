@@ -27,8 +27,9 @@ mod tests;
 mod ui;
 
 pub use computer::{
-    Able, Answers, AtWork, Computer, Computers, Does, May, Stands, Whom, answer, computers,
-    let_network_place, lets, switch_off, switch_on, take, take_out, takes_back, turn_away,
+    Able, Answers, AtWork, Computer, Computers, Does, Limits, May, Stands, Whom, answer, computers,
+    let_network_place, lets, limit_use, switch_off, switch_on, take, take_out, takes_back,
+    turn_away,
 };
 pub use door::{Door, door};
 pub use seen::{Runs, Seen, listed, listed_beside, seen};

@@ -14,6 +14,7 @@ use view::methods::{CreateInvite, HaloAt, InviteCreate, InviteDevice, refusal};
 use view::prelude::*;
 use vote_view::Undone;
 
+use crate::limits::Entry;
 use crate::whom::Picking;
 use crate::{Nodes, Pick};
 
@@ -98,6 +99,8 @@ pub(crate) enum Asked {
         program: String,
         then: Whom,
     },
+    /// How much of it the network may use.
+    Limits(Vec<Entry>),
     Remove,
 }
 

@@ -736,6 +736,7 @@ mod again;
 mod commands;
 mod may;
 mod owners;
+mod share;
 mod slots;
 mod two_writers;
 mod waiting;

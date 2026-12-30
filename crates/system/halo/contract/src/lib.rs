@@ -8,7 +8,7 @@ pub use abi::carrier::Runs;
 pub use abi::open::{Later, Open};
 pub use abi::role::halo::{
     Capability, Class, Coordinator, Coordinators, Grants, Lane, LaneId, MAX_NAME, MAX_PAGE,
-    Placement, PlacementId, Slot,
+    Placement, PlacementId, Share, Slot,
 };
 use abi::role::halo::{QUERY, QueryAsk, SUBMIT};
 use abi::{AccountNumber, BlobId};
@@ -321,6 +321,12 @@ pub enum Op {
         program: String,
         name: String,
     } = 42,
+    /// The node's owner says how much of the computer the network may use, the whole of it: a kind left
+    /// at none is used without a limit.
+    LimitUse { node: Vec<u8>, to: Open<Share> } = 43,
+    /// The signing node says the most its halo can hold what it starts to, none of a kind it can hold to
+    /// no limit.
+    Lends { most: Open<Share> } = 44,
 }
 
 /// A command as a person approves it. What the computer starts is this and nothing else.
@@ -597,6 +603,19 @@ pub enum Query {
         after: Option<(String, String)>,
         limit: Option<u32>,
     },
+    /// How much of `node`'s computer the network may use, and the most it can be held to.
+    #[ask(Reply::Lent(Option<Open<Lent>>))]
+    Lent { node: Vec<u8> },
+}
+
+/// How much of a computer the network may use.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Lent {
+    /// What its owner said (`Op::LimitUse`), none of a kind they set no limit for.
+    pub share: Open<Share>,
+    /// The most its halo says it can hold the network to, none of a kind it can hold to no limit; null
+    /// before it said so, as one does whose release knows no limits.
+    pub most: Option<Open<Share>>,
 }
 
 /// A command one program may start on a computer, the person who approved it, and the block they did in,
@@ -743,6 +762,7 @@ pub enum Reply {
         commands: Vec<Open<ApprovedCommand>>,
         next: Option<(String, String)>,
     },
+    Lent(Option<Open<Lent>>),
 }
 
 /// What one listed node's halo says it runs.
@@ -837,7 +857,9 @@ fn op_variants_only_append() {
             "AllowProgram",
             "OpenByLink",
             "ApproveCommand",
-            "TakeBackCommand"
+            "TakeBackCommand",
+            "LimitUse",
+            "Lends"
         ]
     );
 }

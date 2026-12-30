@@ -314,6 +314,57 @@
       }
     ],
     [
+      "ComputerUse",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "computer",
+                "Vec<u8>"
+              ],
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "cpus",
+                "Option<u64>"
+              ],
+              [
+                "cpu_us",
+                "Option<u64>"
+              ],
+              [
+                "memory",
+                "Option<u64>"
+              ],
+              [
+                "files_read",
+                "Option<u64>"
+              ],
+              [
+                "disk",
+                "Option<u64>"
+              ],
+              [
+                "disk_room",
+                "Option<u64>"
+              ],
+              [
+                "runs",
+                "Vec<Open<RunUse>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Delivery",
       {
         "enum": {
@@ -481,6 +532,77 @@
       }
     ],
     [
+      "EndedRun",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "label",
+                "Option<String>"
+              ],
+              [
+                "toolchain",
+                "Option<String>"
+              ],
+              [
+                "keep",
+                "String"
+              ],
+              [
+                "outcome",
+                "Outcome"
+              ],
+              [
+                "ran_out_of_memory",
+                "bool"
+              ],
+              [
+                "assigned",
+                "u64"
+              ],
+              [
+                "ended",
+                "u64"
+              ],
+              [
+                "took_ms",
+                "Option<u64>"
+              ],
+              [
+                "cpu_us",
+                "Option<u64>"
+              ],
+              [
+                "memory",
+                "Option<u64>"
+              ],
+              [
+                "memory_most",
+                "Option<u64>"
+              ],
+              [
+                "others",
+                "Option<u64>"
+              ],
+              [
+                "share",
+                "Option<Open<Share>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Event",
       {
         "struct": {
@@ -630,6 +752,49 @@
       }
     ],
     [
+      "Going",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "assigned",
+                "u64"
+              ],
+              [
+                "pace",
+                "Option<Pace>"
+              ],
+              [
+                "memory",
+                "Option<u64>"
+              ],
+              [
+                "files_read",
+                "Option<u64>"
+              ],
+              [
+                "memory_seen",
+                "Option<u64>"
+              ],
+              [
+                "said",
+                "u64"
+              ],
+              [
+                "others",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "HeldCall",
       {
         "struct": {
@@ -642,6 +807,45 @@
               [
                 "ticket",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "InUse",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "cpu_us",
+                "Option<u64>"
+              ],
+              [
+                "memory",
+                "Option<u64>"
+              ],
+              [
+                "files_read",
+                "Option<u64>"
+              ],
+              [
+                "disk",
+                "Option<u64>"
+              ],
+              [
+                "disk_room",
+                "Option<u64>"
+              ],
+              [
+                "disk_free",
+                "Option<u64>"
+              ],
+              [
+                "runs",
+                "Vec<Open<RunInUse>>"
               ]
             ]
           }
@@ -1092,6 +1296,11 @@
               "Op__DiskFree"
             ],
             [
+              24,
+              "Uses",
+              "Op__Uses"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -1381,7 +1590,100 @@
       }
     ],
     [
+      "Op__Uses",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "used",
+                "Open<InUse>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Open<CheckOffer>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<ComputerUse>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<EndedRun>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<InUse>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<RunInUse>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<RunUse>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Share>",
       {
         "sequence": {
           "elements": "u8",
@@ -1467,6 +1769,26 @@
       }
     ],
     [
+      "Option<Open<Share>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Share>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Open<WaitEnd>>",
       {
         "enum": {
@@ -1481,6 +1803,26 @@
               1,
               "Some",
               "Open<WaitEnd>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Pace>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Pace"
             ]
           ]
         }
@@ -1770,6 +2112,37 @@
       }
     ],
     [
+      "Pace",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ],
+              [
+                "counted",
+                "u64"
+              ],
+              [
+                "cpu_us",
+                "u64"
+              ],
+              [
+                "cpus",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRequest",
       {
         "struct": {
@@ -1904,6 +2277,29 @@
       }
     ],
     [
+      "PageResponse<Open<ComputerUse>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<ComputerUse>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Queued>",
       {
         "struct": {
@@ -1986,6 +2382,16 @@
               14,
               "Disks",
               "Query__Disks"
+            ],
+            [
+              15,
+              "Uses",
+              "Query__Uses"
+            ],
+            [
+              16,
+              "EndedRuns",
+              "Query__EndedRuns"
             ]
           ]
         }
@@ -2015,6 +2421,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__EndedRuns",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
               ]
             ]
           }
@@ -2155,6 +2576,25 @@
       }
     ],
     [
+      "Query__Uses",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Queued",
       {
         "struct": {
@@ -2285,6 +2725,16 @@
               14,
               "Disks",
               "Reply__Disks"
+            ],
+            [
+              15,
+              "Uses",
+              "Reply__Uses"
+            ],
+            [
+              16,
+              "EndedRuns",
+              "Reply__EndedRuns"
             ]
           ]
         }
@@ -2309,6 +2759,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Disk>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__EndedRuns",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<EndedRun>>"
             ]
           }
         }
@@ -2423,6 +2885,18 @@
       }
     ],
     [
+      "Reply__Uses",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<ComputerUse>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Returns<Op>",
       {
         "struct": {
@@ -2474,6 +2948,99 @@
               [
                 "expiry",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RunInUse",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "assigned",
+                "u64"
+              ],
+              [
+                "cpu_us",
+                "Option<u64>"
+              ],
+              [
+                "memory",
+                "Option<u64>"
+              ],
+              [
+                "files_read",
+                "Option<u64>"
+              ],
+              [
+                "memory_most",
+                "Option<u64>"
+              ],
+              [
+                "ran_out_of_memory",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RunUse",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "cpus",
+                "Option<u64>"
+              ],
+              [
+                "cpu_us",
+                "Option<u64>"
+              ],
+              [
+                "memory",
+                "Option<u64>"
+              ],
+              [
+                "files_read",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Share",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "cpu",
+                "Option<u32>"
+              ],
+              [
+                "memory",
+                "Option<u64>"
+              ],
+              [
+                "disk",
+                "Option<u64>"
               ]
             ]
           }
@@ -2720,6 +3287,18 @@
                 "Disk"
               ],
               [
+                "uses/",
+                "Use"
+              ],
+              [
+                "ended_runs/",
+                "Vec<Open<EndedRun>>"
+              ],
+              [
+                "handed_at/",
+                "u64"
+              ],
+              [
                 "kept/",
                 "()"
               ],
@@ -2845,6 +3424,53 @@
       }
     ],
     [
+      "Use",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "computer",
+                "Vec<u8>"
+              ],
+              [
+                "pace",
+                "Option<Pace>"
+              ],
+              [
+                "cpu_us",
+                "Option<u64>"
+              ],
+              [
+                "memory",
+                "Option<u64>"
+              ],
+              [
+                "files_read",
+                "Option<u64>"
+              ],
+              [
+                "disk",
+                "Option<u64>"
+              ],
+              [
+                "disk_room",
+                "Option<u64>"
+              ],
+              [
+                "runs",
+                "Vec<Going>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Vec<(String, String)>",
       {
         "sequence": {
@@ -2949,6 +3575,19 @@
       }
     ],
     [
+      "Vec<Going>",
+      {
+        "sequence": {
+          "elements": "Going",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Input>",
       {
         "sequence": {
@@ -2966,6 +3605,58 @@
       {
         "sequence": {
           "elements": "KeptFile",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<ComputerUse>>",
+      {
+        "sequence": {
+          "elements": "Open<ComputerUse>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<EndedRun>>",
+      {
+        "sequence": {
+          "elements": "Open<EndedRun>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<RunInUse>>",
+      {
+        "sequence": {
+          "elements": "Open<RunInUse>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<RunUse>>",
+      {
+        "sequence": {
+          "elements": "Open<RunUse>",
           "length_range": {
             "end": 4294967295,
             "start": 0

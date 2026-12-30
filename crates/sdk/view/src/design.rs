@@ -128,8 +128,8 @@ pub use carried::{
 };
 pub use cells::{table, table_cell};
 pub use chart::{
-    Chart, Line, Series, Span, Stacks, chart, chart_to_come, column_at, ink, nearest, plot, shade,
-    stacked, time_at, trace,
+    Chart, Line, Series, Span, Stacks, chart, chart_to_come, column_at, gaps_in, ink, nearest,
+    plot, shade, stacked, time_at, trace,
 };
 pub use copied::{ValueToCopy, value_to_copy};
 pub use counted::counted;
@@ -138,8 +138,8 @@ pub use disc::disc_button;
 pub use faces::{NAME_TAG_H, face, initialed, name_tag};
 pub(crate) use format::set_utc_offset;
 pub use format::{
-    ago, ago_in_words, clock, date, day, day_and_month, day_of, first_day_of_its_year, grouped,
-    hour, initial, local, moment, plural,
+    ago, ago_in_words, chosen, clock, date, day, day_and_month, day_of, first_day_of_its_year,
+    gigabytes, grouped, hour, initial, local, measured, moment, plural,
 };
 use frame_to_come::CardsFrame;
 pub use further::{FURTHER, Further, show_earlier, show_more};

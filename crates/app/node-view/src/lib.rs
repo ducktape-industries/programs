@@ -14,6 +14,7 @@ use vote_view::ui::COMPUTER;
 
 mod computers;
 mod health;
+mod limits;
 mod motions;
 mod others;
 mod peers;

@@ -1,6 +1,11 @@
 //! A working value of each compute op, as `#[tool_op]` names them: what an agent edits rather than
 //! build one from the schema.
-use crate::{Alive, End, Event, Job, KeptFile, KeptFiles, Offer, Op, Outcome, Told, Want, stream};
+use abi::open::Open;
+
+use crate::{
+    Alive, End, Event, InUse, Job, KeptFile, KeptFiles, Offer, Op, Outcome, RunInUse, Told, Want,
+    stream,
+};
 
 const NODE: [u8; 32] = [0xab; 32];
 const RUN: u64 = 7;
@@ -106,6 +111,30 @@ pub(crate) fn fill() -> Op {
 pub(crate) fn disk_free() -> Op {
     Op::DiskFree {
         free: 1_400_000_000_000,
+    }
+}
+
+pub(crate) fn uses() -> Op {
+    let run = RunInUse {
+        id: RUN,
+        assigned: 4_096,
+        cpu_us: Some(912_000_000),
+        memory: Some(9_800_000_000),
+        files_read: Some(21_000_000_000),
+        memory_most: Some(31_000_000_000),
+        ran_out_of_memory: false,
+    };
+    let used = InUse {
+        cpu_us: Some(912_400_000),
+        memory: Some(9_900_000_000),
+        files_read: Some(21_000_000_000),
+        disk: Some(148_000_000_000),
+        disk_room: Some(52_000_000_000),
+        disk_free: Some(1_400_000_000_000),
+        runs: vec![Open::of(&run)],
+    };
+    Op::Uses {
+        used: Open::of(&used),
     }
 }
 

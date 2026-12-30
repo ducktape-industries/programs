@@ -19,6 +19,7 @@ use crate::placements::{
     unplace, unrunnable, writes,
 };
 use crate::rules::{admit_lane_writer, close, init, lane, lanes, open, set};
+use crate::share;
 use crate::{Coordinators, Genesis, Op, PROGRAM, Query, Reply};
 
 pub struct Halo;
@@ -86,6 +87,7 @@ impl Program for Halo {
                 | Op::Leave
                 | Op::Unplace { .. }
                 | Op::Lacks { .. }
+                | Op::Lends { .. }
                 | Op::TakeOut { .. }
                 | Op::Beside { .. }
         );
@@ -189,6 +191,8 @@ impl Program for Halo {
             Op::ChangeCoordinators { add, remove } => crate::coordinators::change(ctx, add, remove),
             Op::OpenByLink { through } => open_by_link(ctx, through),
             Op::StartAgain { node } => start_again(ctx, node),
+            Op::LimitUse { node, to } => share::limit(ctx, node, &to),
+            Op::Lends { most } => share::lends(ctx, &most),
         }
     }
 
@@ -288,6 +292,7 @@ impl Program for Halo {
                 }
             }
             Query::Lacks { key } => Reply::Lacks(told_lacks(ctx, &key)?),
+            Query::Lent { node } => Reply::Lent(share::lent(ctx, &node)?),
             Query::Does { node, after, limit } => {
                 let (programs, next) = does(ctx, node, after, limit)?;
                 Reply::Does {

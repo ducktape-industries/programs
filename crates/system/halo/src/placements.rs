@@ -12,12 +12,13 @@ use abi::carrier::halo::{Granted, Held};
 use abi::open::Open;
 use abi::role::halo::Code;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use halo_contract::tables::{ACCEPTS, GRANTS, OWNER_GRANTS, STARTS_AGAIN, UNRUNNABLE};
+use halo_contract::tables::{ACCEPTS, GRANTS, OWNER_GRANTS, SHARES, STARTS_AGAIN, UNRUNNABLE};
 use identity_contract::{AccountNumber, AsksAccount as _, invite_proven};
 use store::{Item, Map, Set};
 
 use crate::coordinators::KEY;
 use crate::owners::{self, FOR_OWNERS, OWNERS_SLOTS};
+use crate::share::MOST_LENT;
 use crate::{
     Asking, Capability, Grants, HEARS, Hosting, LONGEST_COMPUTER_NAME, MAX_PAGE, NODES, Node, Op,
     PLACED_FOR, Placement, PlacementId, ProgramGrants, ProgramPlacers, Removed, Running, Runs,
@@ -689,6 +690,7 @@ fn owned_by(ctx: &ExecCtx, node: Node, owner: AccountNumber) -> Result<(), Error
         }
         may::forget(ctx, &node.key)?;
         allows_nothing_yet(ctx, &node.key);
+        SHARES.remove(ctx, &node.key);
         if let Some(before) = node.owner {
             OWNED.remove(ctx, &(before, node.key.clone()));
         }
@@ -820,6 +822,7 @@ pub(crate) fn describe(ctx: &ExecCtx, mut accepted: Vec<Capability>) -> Result<(
     }
     ACCEPTS.put(ctx, &key, &accepted);
     LACKS.remove(ctx, &key);
+    MOST_LENT.remove(ctx, &key);
     for (told, _) in UNRUNNABLE.scan(ctx, UNRUNNABLE.prefix_of(&key))? {
         UNRUNNABLE.remove(ctx, &told);
     }
@@ -832,7 +835,7 @@ pub(crate) fn describe(ctx: &ExecCtx, mut accepted: Vec<Capability>) -> Result<(
     Ok(())
 }
 
-fn claimed_signer(ctx: &ExecCtx) -> Result<Vec<u8>, Error> {
+pub(crate) fn claimed_signer(ctx: &ExecCtx) -> Result<Vec<u8>, Error> {
     let key = ctx.env().signer()?;
     let listed = listed_node(ctx, &key)?;
     if listed.owner.is_none() {
@@ -1262,6 +1265,8 @@ pub(crate) fn forget(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     }
     ACCEPTS.remove(ctx, &key);
     LACKS.remove(ctx, &key);
+    MOST_LENT.remove(ctx, &key);
+    SHARES.remove(ctx, &key);
     may::forget(ctx, &key)?;
     RUNS.remove(ctx, &key);
     STARTS_AGAIN.remove(ctx, &key);

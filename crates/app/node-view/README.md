@@ -80,7 +80,16 @@ reader has nothing left to approve (`Host::under_way`): while the app asks them,
 stands as it stood. Nothing here says that they declined, whether it was a switch, a vote or a storage
 (`Undone::is_declined`).
 
-Under those switches stands what the owner allows there (`allows` in `src/ui/computers.rs`): whether the
+Under those switches stands how much of the computer the network may use (`src/ui/limits.rs`): the owner's word in
+halo (`LimitUse`), which the computer's halo holds everything it starts there to, all of it together. Nothing is
+limited until they say so, and the page says that and no more, since most owners never need to. Set a limit asks
+in the page's place for as many of CPUs, memory and disk as the computer told that it can be held to (`Lent`'s
+`most`, disk alone on a Mac), each beside the most there is; an empty one is no limit, and one nobody changed goes
+back as it stood, to the byte (`src/limits.rs`). A gigabyte is 2^30 bytes, as in Compute. A computer whose release
+knows no limits yet says to update it, and one that can be held to nothing, since it starts no program, has no such
+section. Where the program that measures the use runs on the computer, a press opens its screen.
+
+Under that stands what the owner allows there (`allows` in `src/ui/computers.rs`): whether the
 validators, and whoever they let place a program, place it there too (`Attach`), and then one switch for each
 program with no switch above, which says what it can do there or asks to. No program does anything on a
 computer beside speaking to the network before its owner says yes to that program and each of those powers

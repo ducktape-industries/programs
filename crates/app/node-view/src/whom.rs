@@ -63,7 +63,7 @@ impl Nodes {
     pub(crate) fn whom_then(&self) -> Option<&Whom> {
         match self.owned.asked.as_ref()? {
             Asked::Who { then, .. } => Some(then),
-            Asked::Remove => None,
+            Asked::Limits(_) | Asked::Remove => None,
         }
     }
 

@@ -37,15 +37,16 @@ by itself and Software offers the vote. A computer where the program stands idle
 (`SlotsOf`): halo then leaves out what the vote carries, the yes stands all the same, and what the press says is
 halo's own answer, which names whom to ask. A halo older than a yes for each program has nowhere to keep one said ahead
 of the vote, so nothing of this is asked there, nor where the code asks for what this build cannot name.
-`switch_on` sends the yes and one `PlaceFor` as one act (`with_yes`): for all the
-owner's agents and whom they lend their computers to where the vote lets the program answer them
-(`Does::for_owners`), else for the accounts named alone. `Computer::network_places` is whether the network
-may run programs there too, which `let_network_place` switches (`Attach`). `answer` changes whom a slot answers, and
-whom the owner's computers are lent to (`LendTo`), sending only what differs; `switch_off` takes a slot
-away, `take` claims a computer that asks and `turn_away` takes it off the list instead. `take_out` takes one
-of the owner's out of the network whole (halo's `TakeOut`), with the node on it (`Computer::node`). Each
-answers what was not kept as `Undone`, as `send` does below. A
-computer that has just come runs nothing until its owner switched something on.
+`switch_on` sends the yes and one `PlaceFor` as one act (`with_yes`): for all the owner's agents and whom they
+lend their computers to where the vote lets the program answer them (`Does::for_owners`), else for the accounts
+named alone. `Computer::network_places` is whether the network may run programs there too, which
+`let_network_place` switches (`Attach`), and `Computer::limits` how much of the computer the network may use and
+the most it can be held to (`Lent`), which `limit_use` sets whole (`LimitUse`). `answer` changes whom a slot
+answers, and whom the owner's computers are lent to (`LendTo`), sending only what differs; `switch_off` takes a
+slot away, `take` claims a computer that asks and `turn_away` takes it off the list instead. `take_out` takes
+one of the owner's out of the network whole (halo's `TakeOut`), with the node on it (`Computer::node`). Each
+answers what was not kept as `Undone`, as `send` does below. A computer that has just come runs nothing until
+its owner switched something on.
 
 `seen` (`src/seen.rs`) answers any one computer as anybody may read it, by its halo's key or its node's: the keys halo
 lists it by (`listed`: the one asked, and the other where both said that they are one computer's, `Beside`), with

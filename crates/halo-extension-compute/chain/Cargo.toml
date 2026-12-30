@@ -20,6 +20,8 @@ files-trait = { path = "../../traits/files" }
 # a check that an earlier build ran is told of by forge-ci's own op (`migrate::told_as_runs`), so this
 # code comes in only beside a forge-ci that takes it
 forge-ci-contract = { path = "../../app/forge-ci/contract" }
+# what the queue asks halo is this program's call too, so an update of it waits for a halo that answers
+halo-contract = { path = "../../system/halo/contract" }
 halo-queue = { path = "../../lib/halo-queue" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }

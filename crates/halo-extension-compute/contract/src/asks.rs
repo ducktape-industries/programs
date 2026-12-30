@@ -46,6 +46,19 @@ pub(crate) fn disks() -> Query {
     Query::Disks { page: page() }
 }
 
+pub(crate) fn uses() -> Query {
+    Query::Uses {
+        node: None,
+        page: page(),
+    }
+}
+
+pub(crate) fn ended_runs() -> Query {
+    Query::EndedRuns {
+        node: NODE.to_vec(),
+    }
+}
+
 pub(crate) fn queued() -> Query {
     Query::Queued { page: page() }
 }

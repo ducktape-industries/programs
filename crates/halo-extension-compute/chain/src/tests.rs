@@ -16,6 +16,7 @@ mod announced;
 mod by_trait;
 mod inputs;
 mod outputs;
+mod used;
 
 const NODE: [u8; 32] = [7; 32];
 const RESERVED: [u8; 32] = [8; 32];

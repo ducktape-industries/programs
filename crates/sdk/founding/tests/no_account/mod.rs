@@ -39,6 +39,7 @@ const PAST_THE_FIRST_LINE: [Past; 5] = [
             "Beside",
             "Lacks",
             "Leave",
+            "Lends",
             "Register",
             "RegisterInvited",
             "TakeOut",

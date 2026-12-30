@@ -8,7 +8,7 @@ use abi::open::{Later, Open};
 use crosspond_contract::{Contract as Crosspond, Reply as Linked};
 use ducklink::{Brings, Lets, NetworkLink};
 use halo_contract as contract;
-use halo_contract::{Asking, Capability, Contract as Halo, Coordinator, Op};
+use halo_contract::{Asking, Capability, Contract as Halo, Coordinator, Op, Share};
 use program::requires::{self, Stated, StatedHalo, StatedOnAComputer};
 use programs::{Entry, Programs};
 use view::methods::{
@@ -19,11 +19,12 @@ use view::methods::{
 
 use super::*;
 
+mod limits;
 mod others;
 
 const READER: u64 = 1;
 const SHELL: &str = "example/shell";
-const TESTS: &str = "example/tests";
+const TESTS: &str = compute_contract::PROGRAM;
 const SILENT: &str = "example/silent";
 const LETTERS: &str = "example/letters";
 const GONE: &str = "example/gone";
@@ -75,6 +76,9 @@ struct Machine {
     chain_places: bool,
     has_no_account: Option<&'static str>,
     node: Option<Vec<u8>>,
+    limit: Share,
+    /// The most it says it can be held to, none before its release knows limits.
+    most: Option<Share>,
 }
 
 #[derive(Clone, Default)]
@@ -158,6 +162,8 @@ fn shed() -> Machine {
         chain_places: false,
         has_no_account: None,
         node: None,
+        limit: Share::default(),
+        most: Some(Share::default()),
     }
 }
 
@@ -361,6 +367,12 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
             ];
             all.into_iter().filter(|power| machine.can(power)).collect()
         })),
+        Query::Lent { node } => Reply::Lent(machine(&node).map(|machine| {
+            Open::of(&contract::Lent {
+                share: Open::of(&machine.limit),
+                most: machine.most.as_ref().map(Open::of),
+            })
+        })),
         Query::Writes { key } => Reply::Writes(machine(&key).map(|machine| contract::Writes {
             account: machine.has_no_account.is_none().then_some(40),
             why: machine.has_no_account.map(str::to_owned),
@@ -493,6 +505,10 @@ fn halo_applies(world: &mut World, op: Op) -> Submitted {
             let has_all = needs(&program).iter().all(|need| may.contains(need));
             let slots = &mut machine.slots;
             slots.retain(|slot| slot.program != program || has_all);
+        }
+        Op::LimitUse { node, to } => {
+            let machine = machines.iter_mut().find(|machine| machine.key == node);
+            machine.unwrap().limit = to.read().unwrap();
         }
         Op::Attach { node, attached } => {
             let machine = machines.iter_mut().find(|machine| machine.key == node);

@@ -1,13 +1,19 @@
+use abi::open::Open;
+use abi::role::halo::Share;
 use compute::{Call, Delivery, Offer as Offered, PageResponse, Query, Queued, Reply, State, Want};
-use view::methods::{ClipboardWrite, HostSession, LinkPlace, NodeStatus, Session};
+use metrics_contract::Contract as Metrics;
+use view::methods::{ClipboardWrite, Head, HostSession, LinkPlace, NodeStatus, Session};
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
 
 use super::*;
 
+mod measured;
 mod screens;
 
+/// A computer that goes by the name attic.
 const NODE: [u8; 32] = [0xab; 32];
+const ATTIC: u64 = 140;
 const SHORT: &str = "abababab";
 const TIP: u64 = 100;
 const NOW: u64 = 1_800_000_000_000;
@@ -108,26 +114,56 @@ fn answer(query: Query, more: bool, offers: bool) -> Result<Reply, Error> {
             stopping: false,
         }))),
         Query::Run { id: 42 } => Ok(Reply::Run(Some(State::Queued(queued(42, 17))))),
+        Query::Uses { .. } => Ok(Reply::Uses(page(Vec::new(), false))),
+        Query::EndedRuns { .. } => Ok(Reply::EndedRuns(Vec::new())),
         other => panic!("unexpected compute query: {other:?}"),
     }
 }
 
 fn named(cx: &TestAppContext) {
     cx.host().handle::<Asked<identity::Identity>>(|query| {
-        let tech = identity::Profile {
-            number: 21,
-            name: "tech".into(),
+        if let identity::Query::Resolve { references } = &query {
+            let attic = identity::Reference::Key(NODE.to_vec());
+            let held = references.iter();
+            let held = held.map(|one| (*one == attic).then_some(ATTIC));
+            return Ok(identity::Reply::Resolved(held.collect()));
+        }
+        let named = |number: u64, name: &str| identity::Profile {
+            number,
+            name: name.into(),
             kind: identity::Kind::User,
         };
-        let answer = identity::mock::found(&[tech.into()], &query);
+        let known = [named(21, "tech").into(), named(ATTIC, "attic").into()];
+        let answer = identity::mock::found(&known, &query);
         Ok(answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
     });
+    cx.host().refuse::<Asked<Metrics>>(
+        error::code::UNKNOWN_PROGRAM,
+        "ducktape-industries/metrics does not run here",
+    );
+    lent(cx, None);
     let status = NodeStatus {
         height: TIP,
         block_time_ms: 60_000,
         ..NodeStatus::default()
     };
     cx.host().at_tip(status, NOW);
+}
+
+/// How much of each computer its owner lets the network use.
+fn lent(cx: &TestAppContext, share: Option<Share>) {
+    use halo_contract::{Contract, Lent, Query, Reply};
+    let lent = share.map(|share| {
+        Open::of(&Lent {
+            share: Open::of(&share),
+            most: None,
+        })
+    });
+    cx.host()
+        .handle::<Asked<Contract>>(move |query| match query {
+            Query::Lent { .. } => Ok(Reply::Lent(lent.clone())),
+            other => panic!("unexpected halo query: {other:?}"),
+        });
 }
 
 fn opened_with(more: bool, offers: bool, touch: bool) -> TestAppContext {
@@ -139,6 +175,10 @@ fn opened_with(more: bool, offers: bool, touch: bool) -> TestAppContext {
     cx.host().stream::<HostSession>().send(Session {
         chain_id: "garage#0a1b2c3d".into(),
         ..Session::default()
+    });
+    cx.host().stream::<ChainHeads>().send(Head {
+        time: NOW,
+        ..Head::default()
     });
     cx.simulate_touch(touch);
     cx.run_until_parked();
@@ -178,16 +218,17 @@ fn a_desktop_shows_the_offers_beside_the_chosen_nodes_runs_and_the_queue() {
         &[
             "Compute",
             "1 running · 1 queued",
-            "Offers",
-            &format!("node {SHORT}"),
-            "host=lat1 · 1 running",
+            "Computers",
+            "attic",
+            "1 running",
             "Open",
+            "host=lat1",
             "rust-1.96.1",
             "/nix/store",
             "its node only",
             "Running",
             "#41",
-            "tech · account 21",
+            "tech",
             "check 7 programs/gates/gates",
             "Queued",
             "#42",
@@ -229,7 +270,6 @@ fn pressing_a_run_opens_what_it_runs_and_who_asked_and_close_puts_it_away() {
         ],
     );
     let taken = [
-        ("run-node", "ab".repeat(32)),
         ("run-command", "sh -c cargo test".to_owned()),
         ("run-folder", KEPT.to_owned()),
         ("offer-key", "ab".repeat(32)),
@@ -333,7 +373,11 @@ fn a_phone_goes_from_compute_to_a_node_to_a_run_and_every_page_fits() {
     cx.run_until_parked();
     has(
         &cx,
-        &[&format!("node {SHORT}"), "Queued", "#42 · account 17"],
+        &[
+            "attic",
+            "Queued",
+            &format!("#42 · account 17 · asked at {}", came(97)),
+        ],
     );
     let fits = |cx: &TestAppContext| {
         let dense = cx.dense().to_vec();
@@ -342,7 +386,8 @@ fn a_phone_goes_from_compute_to_a_node_to_a_run_and_every_page_fits() {
     fits(&cx);
     cx.simulate_click(&format!("offer-{SHORT}"));
     cx.run_until_parked();
-    has(&cx, &["Running", "#41 · tech · account 21"]);
+    let ran = format!("#41 · tech · claimed at {}", came(91));
+    has(&cx, &["Running", &ran]);
     fits(&cx);
     cx.simulate_click("run-41");
     cx.run_until_parked();
@@ -404,6 +449,8 @@ fn answers(cx: &TestAppContext, nodes: Nodes, waiting: &'static [u64], between: 
                 let waits = waits.then(|| State::Queued(queued(id, 17)));
                 Ok(Reply::Run(handed.or(waits)))
             }
+            Query::Uses { .. } => Ok(Reply::Uses(page(Vec::new(), false))),
+            Query::EndedRuns { .. } => Ok(Reply::EndedRuns(Vec::new())),
             other => panic!("unexpected compute query: {other:?}"),
         });
 }
@@ -427,7 +474,7 @@ fn a_run_that_ends_while_its_page_is_open_stays_there_and_opens_what_it_kept() {
     has(&queued, &["Run 42", "Ended"]);
     queued.simulate_back();
     queued.run_until_parked();
-    has(&queued, &["Offers"]);
+    has(&queued, &["Computers"]);
     assert_eq!(queued.back_handler(), None, "Compute has no page under it");
 
     let mut running = a_phone_on(nodes, &[], &["offer-01010101", "run-41"]);
@@ -443,10 +490,10 @@ fn a_run_that_ends_while_its_page_is_open_stays_there_and_opens_what_it_kept() {
     assert_eq!(running.host().visited(LinkPlace::Here), [link]);
     running.simulate_back();
     running.run_until_parked();
-    has(&running, &["This node runs nothing now."]);
+    has(&running, &["This computer runs nothing now."]);
     running.simulate_back();
     running.run_until_parked();
-    has(&running, &["Offers"]);
+    has(&running, &["Computers"]);
     assert_eq!(running.back_handler(), None);
 }
 
@@ -478,7 +525,7 @@ fn a_run_that_starts_while_its_page_is_open_stays_and_leads_back_where_it_was_op
     has(&cx, &["Run 42", "Running"]);
     cx.simulate_back();
     cx.run_until_parked();
-    has(&cx, &["Offers"]);
+    has(&cx, &["Computers"]);
 }
 
 #[test]
@@ -494,9 +541,9 @@ fn a_run_on_its_way_from_the_queue_to_a_node_stays_as_it_stood_until_the_node_ha
 #[test]
 fn the_page_of_a_node_that_offers_no_more_is_left_and_no_other_node_s_takes_its_place() {
     let mut cx = a_phone_on(&[(1, &[]), (2, &[])], &[], &["offer-02020202"]);
-    lacks(&cx, &["Offers"]);
+    lacks(&cx, &["Computers"]);
     stands(&mut cx, &[(1, &[])], &[]);
-    has(&cx, &["Offers"]);
+    has(&cx, &["Computers"]);
     assert_eq!(cx.back_handler(), None);
 }
 
@@ -521,15 +568,16 @@ fn the_offer_row_says_which_is_picked() {
 }
 
 #[test]
-fn a_run_keeps_its_number_state_and_time_whole_however_narrow_the_table() {
+fn a_run_keeps_its_figures_and_its_time_whole_however_narrow_the_table() {
     let cx = opened(false);
     let width = |cell: &view::wire::Node| {
         let style = cell.style().expect("a cell has its width");
         view::testing::drawn_px(cx.styles()[style].size.width)
     };
     let widths: Vec<_> = cx.node("run-41").children().iter().map(width).collect();
-    let kept = Some(64.);
-    assert_eq!(widths, [kept, kept, None, None, kept]);
+    let kept = [Some(80.), Some(80.), Some(72.)];
+    assert_eq!(widths[..3], [Some(64.), None, None]);
+    assert_eq!(widths[3..], kept);
 }
 
 #[test]
@@ -557,14 +605,14 @@ fn holds_the_keys(cx: &TestAppContext, key: &str) -> bool {
 #[test]
 fn a_row_says_what_it_shows_and_an_opened_run_takes_the_keys_and_gives_them_back() {
     let says = format!(
-        "Running, asked by tech · account 21, check 7 programs/gates/gates, claimed at {}",
+        "Running, asked by tech, check 7 programs/gates/gates, claimed at {}",
         came(91)
     );
     for touch in [false, true] {
         let mut cx = opened_with(false, true, touch);
         let offer = format!("offer-{SHORT}");
         let offered = cx.interactivity(&offer).aria.description.clone();
-        assert_eq!(offered.as_deref(), Some("Open, host=lat1 · 1 running"));
+        assert_eq!(offered.as_deref(), Some("Open, 1 running"));
         if touch {
             cx.simulate_click(&offer);
             cx.run_until_parked();

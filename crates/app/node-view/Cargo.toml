@@ -35,6 +35,8 @@ meeting-view = { path = "../../sdk/meeting-view" }
 programs-contract = { path = "../../system/programs/contract" }
 halo-contract = { path = "../../system/halo/contract" }
 hosting-view = { path = "../../sdk/hosting-view" }
+# where the use of a computer shows, once the program that measures it runs there
+compute-contract = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
 # what each program does on a computer, as its code states it
 program = { path = "../../sdk/program" }
 schedule-view = { path = "../../sdk/schedule-view" }

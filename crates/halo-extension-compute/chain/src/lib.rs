@@ -9,6 +9,7 @@ mod outputs;
 #[cfg(test)]
 mod tests;
 mod upgrade;
+mod used;
 pub mod workload;
 
 use ::program::kernel::error_from;
@@ -30,6 +31,7 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use store::{Indexed, Item, Map, Set, ends};
 use subscriptions_trait::{Announced, Went};
+pub use used::{Going, Pace, USES, Use};
 use workload::Workload;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -87,6 +89,9 @@ const OWN: &[Table] = &[
     migrate::STOPPING.table(),
     STOPS.table(),
     DISKS.table(),
+    USES.table(),
+    used::ENDED_RUNS.table(),
+    used::HANDED_AT.table(),
     outputs::FOLDERS.table(),
     outputs::LOOKED_AT.table(),
 ];
@@ -171,6 +176,14 @@ impl Program for Compute {
             Query::Disks { page } => {
                 let page = page.bounded(u64::from(MAX_PAGE));
                 Ok(Reply::Disks(DISKS.range(ctx, &page)?.map(|(_, disk)| disk)))
+            }
+            Query::Uses { node, page } => {
+                let page = page.bounded(u64::from(MAX_PAGE));
+                Ok(Reply::Uses(used::uses(ctx, node, &page)?))
+            }
+            Query::EndedRuns { node } => {
+                let ended = used::ENDED_RUNS.get(ctx, &node)?;
+                Ok(Reply::EndedRuns(ended.unwrap_or_default()))
             }
             Query::LinkEnds(ask) => Ok(Reply::LinkEnds(::store::ends::answer(ctx, ask, |path| {
                 run_ends(ctx, path)
@@ -289,7 +302,8 @@ async fn executed(ctx: &Ctx, op: Op) -> Result<(), Error> {
             STOPS.remove(ctx, &(node, id, assigned));
             Ok(())
         }
-        Op::DiskFree { free } => said_disk_free(ctx, free),
+        Op::DiskFree { free } => used::said_disk_free(ctx, free),
+        Op::Uses { used } => used::said(ctx, &used),
     }
 }
 
@@ -647,23 +661,6 @@ fn said_at_once(ctx: &ExecCtx, node: &[u8], runs: Option<u32>) -> Result<(), Err
     Ok(())
 }
 
-fn said_disk_free(ctx: &ExecCtx, free: u64) -> Result<(), Error> {
-    let node = ctx.env().signer()?;
-    if halo_queue::placed_on(ctx, &node)?.is_none() {
-        return Err(unauthorized(format!(
-            "node {} runs no compute: only a computer that does says how much of its disk is free",
-            abi::hex(&node)
-        )));
-    }
-    let disk = Disk {
-        node: node.clone(),
-        free,
-        at: ctx.env().height,
-    };
-    DISKS.put(ctx, &node, &disk);
-    Ok(())
-}
-
 struct Room {
     taker: Taker,
     held: u64,
@@ -741,6 +738,7 @@ async fn handed_to(ctx: &Ctx, id: u64, run: &Run, node: Option<Vec<u8>>) -> Resu
 
 async fn assign(ctx: &Ctx, id: u64, node: Vec<u8>) -> Result<(), Error> {
     halo_queue::assign_untimed(ctx, id, node).await?;
+    used::handed(ctx, id);
     let started = format!("{} was handed to a computer", called(ctx, id));
     announce(ctx, id, |address| Went::Started.at(address, started));
     Ok(())
@@ -950,7 +948,7 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<LostRuns, Error> {
         keep_offer(ctx, &node, None)?;
         AT_ONCE_SAID.remove(ctx, &node);
     }
-    DISKS.remove(ctx, &node);
+    used::forget(ctx, &node);
     seat(ctx, &node)?;
     let stops = STOPS.range_of(ctx, &node, &page)?;
     for stop in &stops.items {
@@ -1198,10 +1196,9 @@ fn refused(ctx: &ExecCtx, event: &Event) -> Result<(), Error> {
     let Some(asked) = asked_by(ctx, event.id) else {
         return Ok(());
     };
-    let node = asked.node.as_deref();
     let ended = unanswered(
         event.id,
-        node,
+        asked.node(),
         Outcome::Errored,
         &wrong_state(refused.error),
     );
@@ -1236,7 +1233,6 @@ fn closes(
 ) -> Option<Vec<u8>> {
     let id = ended.run;
     let untold = asked.as_ref().is_some_and(|asked| asked.untold);
-    let account = asked.map(|asked| asked.run.account);
     let said = SAID_ENDED.get(ctx, &id).ok()?;
     SAID_ENDED.remove(ctx, &id);
     let (outcome, line) = said
@@ -1251,15 +1247,25 @@ fn closes(
             ..ended.clone()
         }));
     }
+    let account = asked.as_ref().map(|asked| asked.run.account);
     announce_end(ctx, id, account, outcome, line);
+    // a run ends all the same where what it used can't be read
+    let _ = asked.map(|asked| used::ended(ctx, id, &asked, outcome));
+    used::is_over(ctx, id);
     answer.is_err().then(|| Told::Ended(ended).event())
 }
 
-/// An open run by its number: what it is and the node it was handed to.
+/// An open run by its number: what it is, and the node it was handed to with the block it was at.
 struct Asking {
     run: Run,
-    node: Option<Vec<u8>>,
+    on: Option<(Vec<u8>, u64)>,
     untold: bool,
+}
+
+impl Asking {
+    fn node(&self) -> Option<&[u8]> {
+        self.on.as_ref().map(|(node, _)| node.as_slice())
+    }
 }
 
 fn told_nothing(delivery: &Delivery) -> bool {
@@ -1278,20 +1284,23 @@ fn told_whole(ended: &Ended) -> Vec<u8> {
 }
 
 fn asked_by(ctx: &QueryCtx, id: u64) -> Option<Asking> {
-    let (ask, delivery, node) = match state(ctx, id).ok()?? {
+    let (ask, delivery, on) = match state(ctx, id).ok()?? {
         State::Queued(queued) => (queued.ask, queued.delivery, None),
-        State::Handed { call, .. } => (call.ask, call.delivery, Some(call.node)),
+        State::Handed { call, .. } => {
+            let on = Some((call.node, call.assigned));
+            (call.ask, call.delivery, on)
+        }
     };
     let run = run_of(&ask).ok()?;
     Some(Asking {
         run,
-        node,
+        on,
         untold: told_nothing(&delivery),
     })
 }
 
 fn node_of(asked: &Option<Asking>) -> Option<&[u8]> {
-    asked.as_ref()?.node.as_deref()
+    asked.as_ref()?.node()
 }
 
 fn called(ctx: &QueryCtx, id: u64) -> String {
@@ -1456,6 +1465,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::DiskFree { free } => (
             "Say how much of this computer's disk is free".to_owned(),
             vec![field("bytes", Value::count(*free))],
+        ),
+        Op::Uses { .. } => (
+            "Say what the network uses of this computer".to_owned(),
+            Vec::new(),
         ),
         Op::Lost { node, limit } => (
             format!("Queue again up to {limit} runs of node {}", abi::hex(node)),

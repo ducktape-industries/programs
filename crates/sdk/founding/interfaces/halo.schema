@@ -687,6 +687,25 @@
       }
     ],
     [
+      "Lent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "share",
+                "Open<Share>"
+              ],
+              [
+                "most",
+                "Option<Open<Share>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "MoveReached",
       {
         "enum": {
@@ -938,6 +957,16 @@
               42,
               "TakeBackCommand",
               "Op__TakeBackCommand"
+            ],
+            [
+              43,
+              "LimitUse",
+              "Op__LimitUse"
+            ],
+            [
+              44,
+              "Lends",
+              "Op__Lends"
             ]
           ]
         }
@@ -1337,6 +1366,40 @@
       }
     ],
     [
+      "Op__Lends",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "most",
+                "Open<Share>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__LimitUse",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "to",
+                "Open<Share>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Open",
       {
         "struct": {
@@ -1657,7 +1720,33 @@
       }
     ],
     [
+      "Open<Lent>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Runs>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Share>",
       {
         "sequence": {
           "elements": "u8",
@@ -1784,6 +1873,46 @@
               1,
               "Some",
               "Node"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Lent>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Lent>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Share>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Share>"
             ]
           ]
         }
@@ -2334,6 +2463,11 @@
               39,
               "Commands",
               "Query__Commands"
+            ],
+            [
+              40,
+              "Lent",
+              "Query__Lent"
             ]
           ]
         }
@@ -2530,6 +2664,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Lent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -3105,6 +3254,11 @@
               39,
               "Commands",
               "Reply__Commands"
+            ],
+            [
+              40,
+              "Lent",
+              "Reply__Lent"
             ]
           ]
         }
@@ -3293,6 +3447,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Lane>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Lent",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Lent>>"
             ]
           }
         }
@@ -3712,6 +3878,29 @@
       }
     ],
     [
+      "Share",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "cpu",
+                "Option<u32>"
+              ],
+              [
+                "memory",
+                "Option<u64>"
+              ],
+              [
+                "disk",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Slot",
       {
         "struct": {
@@ -3910,6 +4099,14 @@
               [
                 "lacks/",
                 "Vec<(Capability, String)>"
+              ],
+              [
+                "share/",
+                "Open<Share>"
+              ],
+              [
+                "most-lent/",
+                "Open<Share>"
               ],
               [
                 "unrunnable/",

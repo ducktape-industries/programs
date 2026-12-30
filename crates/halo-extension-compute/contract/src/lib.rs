@@ -8,7 +8,9 @@ mod check;
 mod examples;
 #[cfg(test)]
 mod tests;
+mod used;
 
+use abi::open::Open;
 pub use abi::role::halo::http::Response;
 use abi::{BlobId, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -21,6 +23,7 @@ pub use runner_trait::{
     turn_of,
 };
 pub use store::{PageRequest, PageResponse};
+pub use used::{ComputerUse, ENDED_KEPT, EndedRun, InUse, RunInUse, RunUse, TOLD_EVERY};
 
 pub const PROGRAM: &str = "ducktape-industries/compute";
 pub const AT_ONCE: u32 = 8;
@@ -147,8 +150,10 @@ pub enum Op {
         description = "The next page of what compute's rows from earlier builds need. An upgrade starts it and compute books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account, or a node an account claimed."
     )]
     CarryOn = 22,
-    #[tool_op(ends = at_once, description = "A computer's node alone, where compute is placed: how many bytes are free on the disk its runs are built on, as its halo counts them once a run there has ended. Disks answers what each said last.", example = crate::examples::disk_free)]
+    #[tool_op(ends = at_once, description = "A computer's node alone, where compute is placed and its core counts nothing else yet: how many bytes are free on the disk its runs are built on, once a run there has ended. Any later one says it with Uses. Disks answers what each said last.", example = crate::examples::disk_free)]
     DiskFree { free: u64 } = 23,
+    #[tool_op(ends = at_once, description = "A computer's node alone, where compute is placed: what the network uses of that computer as its halo counts it, and what each run there uses, one that has just ended too. Its placed code sends it as a run starts where none ran, as each one ends, and every 60 blocks while any goes on, so a computer that runs nothing sends nothing. null is what a computer doesn't measure. Uses answers what each said last, EndedRuns what the runs that ended had used.", example = crate::examples::uses)]
+    Uses { used: Open<InUse> } = 24,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -208,8 +213,17 @@ pub enum Query {
     #[tool_query(description = "How many runs wait for a computer, however many that is. Glances answers them.", example = crate::asks::how_many_wait)]
     HowManyWait = 13,
     #[ask(Reply::Disks(PageResponse<crate::Disk>))]
-    #[tool_query(description = "How many bytes are free on the disk of each computer that takes runs, as it stood when a run last ended there and in which block it said so, by key, a page at a time. One whose core counts no disk isn't in it.", example = crate::asks::disks)]
+    #[tool_query(description = "How many bytes are free on the disk of each computer that takes runs, as it last said while a run went on there or as one ended, and in which block, by key, a page at a time. One whose core counts no disk isn't in it. How much a run could still write there, within what its owner lets the network use, is Uses's disk_room.", example = crate::asks::disks)]
     Disks { page: PageRequest } = 14,
+    #[ask(Reply::Uses(PageResponse<Open<crate::ComputerUse>>))]
+    #[tool_query(description = "What the network uses of each computer that takes runs, or of the one named by node, and each run that goes on there: CPUs on average over the last minute or two, in hundredths (1180 is 11.8); memory, with the files read into it apart, since those are given back once something needs the room; and what build caches keep on the disk. It is what the network uses and never the whole computer, as the computer last said it, in the block at: a run that goes on has it say so about once a minute, and one that ran nothing since says nothing new. null is what a computer doesn't measure, as a Mac doesn't measure most of it. How much its owner lets the network use is halo's (Lent). By key, a page at a time.", example = crate::asks::uses)]
+    Uses {
+        node: Option<Vec<u8>>,
+        page: PageRequest,
+    } = 15,
+    #[ask(Reply::EndedRuns(Vec<Open<crate::EndedRun>>))]
+    #[tool_query(description = "The last 20 runs that ended on one computer, the newest first: what each was, how it ended and whether memory ran out, how long it was there, the CPU time it took (over took_ms that is its CPUs on average), the most memory it was seen to hold, with how many other runs it shared the computer, and how much of the computer its owner let the network use then. Read it to see whether a build is short of something, and what a run had to share.", example = crate::asks::ended_runs)]
+    EndedRuns { node: Vec<u8> } = 16,
 }
 
 /// The disk one computer's runs are built on: the bytes free there, and the block it said so in.
@@ -249,6 +263,8 @@ pub enum Reply {
     Glances(PageResponse<Glance>) = 12,
     HowManyWait(u64) = 13,
     Disks(PageResponse<Disk>) = 14,
+    Uses(PageResponse<Open<ComputerUse>>) = 15,
+    EndedRuns(Vec<Open<EndedRun>>) = 16,
 }
 
 pub struct Contract;

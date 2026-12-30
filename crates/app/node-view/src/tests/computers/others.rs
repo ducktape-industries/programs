@@ -34,6 +34,7 @@ fn agents() -> Vec<identity::Profile> {
 fn a_network() -> (TestAppContext, Shared) {
     let mine = Machine {
         node: Some(THIS.to_vec()),
+        most: Some(limits::MOST),
         ..shed()
     };
     let mut lent = owned_by(ANNEX, Some(30));
@@ -273,6 +274,15 @@ fn open(state: &str) -> TestAppContext {
     match state {
         "phone-list" => (),
         "own" | "phone-own" => click(&mut cx, &row(SHED)),
+        "limits" | "phone-limits" => {
+            click(&mut cx, &row(SHED));
+            limits::sets_one(&mut cx);
+        }
+        "limited" => {
+            click(&mut cx, &row(SHED));
+            limits::sets_one(&mut cx);
+            click(&mut cx, "nodes-limits-save");
+        }
         "seated" => click(&mut cx, "nodes-row-1"),
         "another" | "phone-another" => click(&mut cx, &others_row(&ANNEX)),
         "phone-gone" => opens_by_link(&mut cx, &[0x99; 32]),
@@ -292,12 +302,15 @@ const fn screen(name: &'static str, state: &'static str, height: u32, touch: boo
     }
 }
 
-const SCREENS: [Screen; 7] = [
+const SCREENS: [Screen; 10] = [
     screen("desktop-own", "own", 1100, false),
+    screen("desktop-limits", "limits", 900, false),
+    screen("desktop-limited", "limited", 1100, false),
     screen("desktop-seated", "seated", 900, false),
     screen("desktop-another", "another", 900, false),
     screen("phone-list", "phone-list", 1100, true),
     screen("phone-own", "phone-own", 1200, true),
+    screen("phone-limits", "phone-limits", 900, true),
     screen("phone-another", "phone-another", 844, true),
     screen("phone-gone", "phone-gone", 844, true),
 ];

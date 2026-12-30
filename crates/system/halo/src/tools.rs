@@ -3,7 +3,9 @@
 use ::program::schema::Return;
 use ::program::tools::{Described, Tool, example};
 
-use crate::{Capability, Class, Command, Coordinator, Grants, Op, Query, Terms};
+use abi::open::Open;
+
+use crate::{Capability, Class, Command, Coordinator, Grants, Op, Query, Share, Terms};
 
 pub const ENDS: &str = "\
     Open at_once\nSet at_once\nClose at_once\nRegister at_once\nLeave at_once\n\
@@ -15,7 +17,8 @@ pub const ENDS: &str = "\
     ChangeCoordinators at_once\nStartAgain at_once\nPlaceFor at_once\n\
     ForOwners at_once\nLendTo at_once\nTakeOut at_once\nBeside at_once\n\
     RegisterInvited at_once\nAllowProgram at_once\nOpenByLink at_once\n\
-    ApproveCommand at_once\nTakeBackCommand at_once\n";
+    ApproveCommand at_once\nTakeBackCommand at_once\nLimitUse at_once\n\
+    Lends at_once\n";
 
 pub(crate) struct Ops;
 
@@ -228,6 +231,29 @@ impl Described for Ops {
                         Capability::Process,
                         "bwrap is not on this computer's PATH".into(),
                     )],
+                },
+            ),
+            op(
+                "LimitUse",
+                "Say how much of a computer this network may use: its owner's word, by the owner's account alone, whole each time. cpu is in hundredths of a CPU (1600 is 16 CPUs), memory and disk are in bytes. A kind left null has no limit, and all three null, like never sending this, lets the network use the whole computer. Everything programs start there (builds, agents' commands, other apps) stays inside it together, what goes on already too, and nothing starts again for it; what the node and its halo do themselves, such as agents' answers, is outside it. Work waits longer under a limit on cpu. A run that needs more memory than the limit is ended and says that memory ran out. disk is what builds keep between runs, the stalest emptied first. Another network on the same computer has a limit of its own. Refused for 0, since that would leave programs waiting (Unplace switches one off), and for a kind the computer has not said it can hold: read Lent's most first.",
+                Op::LimitUse {
+                    node: node_key(),
+                    to: Open::of(&Share {
+                        cpu: Some(1600),
+                        memory: Some(64 << 30),
+                        disk: None,
+                    }),
+                },
+            ),
+            op(
+                "Lends",
+                "A computer's own halo sends it by its key, once an account claimed it: the most it can hold what the network runs there to, in the units of LimitUse, none of a kind it can hold to no limit, such as cpu on a Mac. The query Lent answers it. It follows each word of what the computer can do, which clears what was said before.",
+                Op::Lends {
+                    most: Open::of(&Share {
+                        cpu: Some(2400),
+                        memory: Some(128 << 30),
+                        disk: Some(900 << 30),
+                    }),
                 },
             ),
             op(
@@ -540,6 +566,11 @@ impl Described for Queries {
                 "Lacks",
                 "What one computer cannot do and why, as it told, by its key: each grant with the sentence that says what is missing there, such as a package to install. Empty where it told nothing. Read it before you say that a computer cannot do something, and pass the sentence on.",
                 Query::Lacks { key: node_key() },
+            ),
+            query(
+                "Lent",
+                "How much of one computer this network may use, by its key. share is what its owner said (LimitUse), null for each kind they set no limit on, so all null is the whole computer. most is the most its halo can hold the network to, none of a kind it can't limit, and null where it said nothing, as one whose release knows no limits. cpu is in hundredths of a CPU, memory and disk in bytes. What programs use there now is compute's to say. Null for an unlisted key.",
+                Query::Lent { node: node_key() },
             ),
             query(
                 "Does",
