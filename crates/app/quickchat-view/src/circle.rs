@@ -471,11 +471,6 @@ impl Quickchats {
         self.circle.front.is_none() & self.has_whom_to_ask() & !self.asking().sending()
     }
 
-    fn place(&self, touch: bool) -> Place {
-        let place = self.circle.place;
-        place.unwrap_or_else(|| Place::at_rest(touch))
-    }
-
     /// How large a person made what is open here. A question to ask is one field, which has no other height.
     fn extent(&self) -> Extent {
         let is_a_talk = self.circle.front.is_some() | self.asking().sending();
@@ -487,7 +482,7 @@ impl Quickchats {
     }
 
     fn stands(&self, screen: &Screen) -> Stands {
-        let place = self.place(screen.touch);
+        let place = Place::of(self.circle.place, screen);
         place.stands_in(self.extent(), screen)
     }
 
@@ -570,7 +565,7 @@ impl Quickchats {
 }
 
 fn screen(window: &Window) -> Screen {
-    Screen::of(window.viewport_size(), window.rem_size(), window.touch())
+    Screen::of(window.viewport_size(), window.rem_size(), &window.ladder())
 }
 
 fn known<T>(read: Result<Option<T>, Error>, cx: &mut Context<Quickchats>) -> Option<T> {

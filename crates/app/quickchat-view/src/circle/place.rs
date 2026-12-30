@@ -9,7 +9,8 @@
 //! What stands on a whole pixel is whole here: the app draws a box from one pixel to another, and a line
 //! round a face where it falls, so a half would leave more room on one side of the face than on the other.
 use borsh::{BorshDeserialize, BorshSerialize};
-use conversations_contract::frame::Ground;
+use conversations_contract::frame::{Ground, pressed_up_to};
+use view::design::Ladder;
 use view::motion::{Pose, Timing};
 use view::prelude::*;
 use view::{Anchor, CursorStyle, Div, Rems, Stateful, StyleRefinement, relative};
@@ -43,6 +44,7 @@ const LEAST_WIDE: f32 = 280.;
 const LEAST_TALL: f32 = 200.;
 const NARROW: f32 = 600.;
 const DOCKS: f32 = CLEAR + HALF;
+const OFF_WHAT_IS_PRESSED: f32 = 6.;
 /// How tall the row at the head is where the picture stands at the foot.
 const HEAD: f32 = 44.;
 const FIRST_BESIDE: f32 = 54.;
@@ -70,14 +72,16 @@ pub(crate) struct Screen {
     pub(crate) width: f32,
     pub(crate) height: f32,
     pub(crate) touch: bool,
+    a_few_words_wide: bool,
 }
 
 impl Screen {
-    pub(crate) fn of(size: Size<Pixels>, rem: Pixels, touch: bool) -> Self {
+    pub(crate) fn of(size: Size<Pixels>, rem: Pixels, ladder: &Ladder) -> Self {
         Screen {
             width: in_design(size.width, rem),
             height: in_design(size.height, rem),
-            touch,
+            touch: ladder.touch,
+            a_few_words_wide: ladder.narrow,
         }
     }
 
@@ -100,17 +104,21 @@ pub(crate) fn in_design(length: Pixels, rem: Pixels) -> f32 {
 }
 
 impl Place {
-    pub(crate) fn at_rest(touch: bool) -> Self {
-        let (across, down) = match touch {
-            true => (DOCKS, 96.),
+    /// Where a person `left` it, else where it rests.
+    pub(crate) fn of(left: Option<Place>, screen: &Screen) -> Self {
+        left.unwrap_or_else(|| Place::at_rest(screen))
+    }
+
+    /// As if it were dropped there, so on a low screen, where that is in the upper half, what it opens
+    /// hangs down from it.
+    fn at_rest(screen: &Screen) -> Self {
+        let pressed = pressed_up_to(screen.a_few_words_wide);
+        let (across, over_the_foot) = match screen.touch {
+            true => (DOCKS, pressed + OFF_WHAT_IS_PRESSED + HALF),
             false => (52., 108.),
         };
-        Place {
-            at_left: false,
-            at_top: false,
-            across,
-            down,
-        }
+        let at = (screen.width - across, screen.height - over_the_foot);
+        Place::dropped(at, screen)
     }
 
     pub(crate) fn dropped(at: (f32, f32), screen: &Screen) -> Self {
@@ -504,11 +512,13 @@ mod tests {
         width: 1440.,
         height: 900.,
         touch: false,
+        a_few_words_wide: false,
     };
     const PHONE: Screen = Screen {
         width: 390.,
         height: 780.,
         touch: true,
+        a_few_words_wide: false,
     };
 
     const AS_IT_COMES: Extent = Extent {
@@ -565,6 +575,34 @@ mod tests {
     }
 
     #[test]
+    fn on_a_phone_it_rests_over_what_is_pressed_in_a_field_and_opens_where_there_is_more_room() {
+        let large_letters = Screen {
+            width: 200.,
+            height: 433.,
+            a_few_words_wide: true,
+            ..PHONE
+        };
+        let largest = Screen {
+            width: 125.,
+            height: 271.,
+            ..large_letters
+        };
+        for (screen, hangs) in [(PHONE, false), (large_letters, false), (largest, true)] {
+            let rests = Place::at_rest(&screen).stands_in(AS_IT_COMES, &screen);
+            let (_, middle) = rests.centre(&screen);
+            let lowest = screen.height - (middle + HALF);
+            let pressed = pressed_up_to(screen.a_few_words_wide);
+            assert!(lowest > pressed, "{screen:?}: {lowest}");
+            assert_eq!(rests.at_top, hangs, "{screen:?}");
+            assert!(
+                rests.tall > screen.height / 2.,
+                "{screen:?}: {}",
+                rests.tall
+            );
+        }
+    }
+
+    #[test]
     fn the_field_keeps_clear_of_the_picture_where_that_stands_beside_it() {
         let stands = Place::dropped((120., 500.), &PHONE).stands_in(AS_IT_COMES, &PHONE);
         let over_it = Ground {
@@ -582,13 +620,13 @@ mod tests {
 
     #[test]
     fn a_talk_is_as_tall_as_the_room_over_it_and_no_taller_than_reads_well() {
-        let stands = Place::at_rest(false).stands_in(AS_IT_COMES, &DESK);
+        let stands = Place::at_rest(&DESK).stands_in(AS_IT_COMES, &DESK);
         assert_eq!((stands.wide, stands.tall), (400., 520.));
         let low = Screen {
             height: 400.,
             ..DESK
         };
-        let lowered = Place::at_rest(false).stands_in(AS_IT_COMES, &low);
+        let lowered = Place::at_rest(&low).stands_in(AS_IT_COMES, &low);
         assert_eq!(lowered.tall, 400. - 108. + 28. - 16.);
         let (frame, words) = (stands.frame_at_most(), stands.words_at_most());
         assert_eq!((frame, words), (520. - 2. - 44., 520. - 2. - 44. - 55.));
@@ -598,16 +636,16 @@ mod tests {
 
     #[test]
     fn a_hand_carries_it_off_its_dock_as_wide_as_it_was_and_turns_it_past_the_middle() {
-        let docked = Place::at_rest(true).stands_in(AS_IT_COMES, &PHONE);
+        let docked = Place::at_rest(&PHONE).stands_in(AS_IT_COMES, &PHONE);
         let mut held = Held::from(docked.centre(&PHONE));
         held.goes((-100., -10.));
         let carried = held.stands_in(AS_IT_COMES, &PHONE);
-        assert_eq!(carried.centre(&PHONE), (246., 674.));
+        assert_eq!(carried.centre(&PHONE), (246., 626.));
         assert_eq!((carried.at_left, carried.at_top), (false, false));
         assert_eq!(carried.wide, docked.wide);
         held.goes((-100., -400.));
         let carried = held.stands_in(AS_IT_COMES, &PHONE);
-        assert_eq!(carried.centre(&PHONE), (146., 274.));
+        assert_eq!(carried.centre(&PHONE), (146., 226.));
         assert_eq!((carried.at_left, carried.at_top), (true, true));
     }
 
@@ -668,7 +706,7 @@ mod tests {
 
     #[test]
     fn a_hand_makes_it_no_larger_than_there_is_room_and_no_smaller_than_can_be_used() {
-        let stands = Place::at_rest(false).stands_in(AS_IT_COMES, &DESK);
+        let stands = Place::at_rest(&DESK).stands_in(AS_IT_COMES, &DESK);
         let mut pulled = stands.taken(400.);
         pulled.goes((-3000., -3000.));
         let most = sized(1440. - 52. + 28. - 16., 900. - 108. + 28. - 16.);
@@ -683,7 +721,7 @@ mod tests {
 
     #[test]
     fn it_is_as_large_as_a_person_made_it_and_gives_way_to_a_smaller_screen_alone() {
-        let place = Place::at_rest(false);
+        let place = Place::at_rest(&DESK);
         let extent = sized(700., 640.);
         let stands = place.stands_in(extent, &DESK);
         assert_eq!((stands.wide, stands.drawn_tall(20.)), (700., 640.));

@@ -45,6 +45,17 @@ pub const ACCESSORIES: &str = "conversations.accessories";
 
 pub const ACCESSORY_ACT: &str = "conversations.accessory.act";
 
+/// How far over the foot of a phone's screen a conversation's field reaches with what is pressed in it,
+/// a thread's with a voice being recorded too, in design pixels. Where the screen is `a_few_words_wide`
+/// (`Ladder::narrow`), the field has its buttons in more rows. What stands over every screen rests over
+/// that.
+pub const fn pressed_up_to(a_few_words_wide: bool) -> f32 {
+    match a_few_words_wide {
+        true => 160.,
+        false => 110.,
+    }
+}
+
 #[derive(BorshSerialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Given {
     pub entry: Option<u64>,

@@ -15,7 +15,7 @@ use view::{CursorStyle, Div, FontWeight, FrameStopped, Rems, Stateful, relative}
 
 use super::Unposted;
 use super::place::{
-    DROP, DROP_FOOT, FACE, FIELD, LINE, ROW, SMALL_FACE, SMALL_ZONE, Screen, Stands, ZONE,
+    DROP, DROP_FOOT, FACE, FIELD, LINE, Place, ROW, SMALL_FACE, SMALL_ZONE, Screen, Stands, ZONE,
     in_design, px_of,
 };
 use crate::asking::Opener;
@@ -79,17 +79,17 @@ impl Quickchats {
         if !self.circle.is_read | self.circle.is_hidden | asks_nothing_here {
             return root.into_any_element();
         }
-        let (rem, touch) = (cx.rem_size(), ladder.touch);
-        let (place, extent) = (self.place(touch), self.extent());
+        let (rem, letters) = (cx.rem_size(), *ladder);
+        let (left, extent) = (self.circle.place, self.extent());
         let held = self.circle.held.filter(|held| held.is_lifted);
         let (stands, is_near) = cx.measure(move |size| {
-            let screen = Screen::of(size, rem, touch);
+            let screen = Screen::of(size, rem, &letters);
             match held {
                 Some(held) => (
                     held.stands_in(extent, &screen),
                     held.is_near_the_drop(&screen),
                 ),
-                None => (place.stands_in(extent, &screen), false),
+                None => (Place::of(left, &screen).stands_in(extent, &screen), false),
             }
         });
         let look = Look {
@@ -100,7 +100,7 @@ impl Quickchats {
         };
         let (shape, others) = match self.circle.is_open {
             true => {
-                let beside = touch.then(|| folds_at_a_press(cx));
+                let beside = ladder.touch.then(|| folds_at_a_press(cx));
                 (Some(self.opened(&look, cx)), Vec::from_iter(beside))
             }
             false => self.folded(&look, cx),

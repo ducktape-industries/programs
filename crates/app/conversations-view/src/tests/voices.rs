@@ -1,7 +1,9 @@
 //! A voice from the press that starts it to the post that carries it, and the card it plays on, on a
 //! pointer and on touch, against a host that says what its microphone and its speaker do.
+use super::full_width::{drawn, page_wide};
 use super::kept_drafts::{hears_the_change, record};
 use super::seals::{elsewhere, lands};
+use super::threads::room_of;
 use super::*;
 use crate::voice::Stage;
 use conversations::{Op, Said};
@@ -10,6 +12,7 @@ use std::collections::BTreeMap;
 use view::methods::{
     BlobGet, ClipboardWrite, HostMethods, HostShow, Hosted, OpPut, Picked, Place, Putting,
 };
+use view::testing::laid::laid;
 use view::wire::{MicCommand, Node};
 use view::{MediaState, MediaStatus, Playback, Taken};
 
@@ -290,6 +293,36 @@ fn the_button_itself_waits_for_the_microphone_and_a_press_on_it_takes_the_wait_b
         assert_eq!(offers(&cx).as_deref(), Some(words::SAY_A_VOICE.said()));
         assert!(cx.find("chat-voice-1").is_none(), "touch: {touch}");
         view.read(|chat| assert!(!chat.microphone_is_held()));
+    }
+}
+
+#[test]
+fn on_a_phone_what_keeps_a_recording_is_within_what_a_field_says_it_reaches() {
+    const USUAL: (f32, f32) = (402., 780.);
+    const LARGE_LETTERS: (f32, f32) = (200., 433.);
+    let looks = [(false, USUAL), (true, USUAL), (true, LARGE_LETTERS)];
+    for (full_width, (wide, tall)) in looks {
+        for (route, thread) in [(page_wide(), ""), (a_whole_page_thread(2), "/2")] {
+            let kept = Kept::default();
+            let (mut cx, view) = drawn(full_width, route, Talk::new(), |cx| kept.serve(cx));
+            cx.simulate_resize(wide, tall);
+            cx.run_until_parked();
+            cx.simulate_click(&mic(true));
+            records(&mut cx, 1, 24);
+            let key = format!("draft-{}{thread}", room_of(&view));
+            let stands = laid(cx.node(&format!("{key}/drop")), cx.styles(), wide);
+            let [field, keep] = ["drop", "keep"].map(|part| {
+                let place = stands.place(&format!("{key}/{part}"));
+                place.expect("it is drawn")
+            });
+            let reaches = field.bottom - keep.top;
+            let is_narrow = view.read(|chat| chat.layout.narrow());
+            assert_eq!(is_narrow, (wide, tall) == LARGE_LETTERS);
+            assert!(
+                reaches <= conversations::frame::pressed_up_to(is_narrow),
+                "{wide} wide, full width: {full_width}, thread: {thread:?}: {reaches}"
+            );
+        }
     }
 }
 
