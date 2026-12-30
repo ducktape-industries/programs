@@ -106,7 +106,8 @@ the commit leaves (`Form::find_writers`), and a name nobody or several go by sto
 
 A file is shown to somebody with no account by a link that opens it alone (the files program's guide).
 `outside.rs` names it to `shareable-view`, which draws the sheet of its links and, while one opens the file,
-a line over it that says so to everyone here. A folder, a symlink, a file a sealed folder holds and one out
+a line over it that says so to everyone here. A link that ends in the sheet's name (`shareable_view::SHEET`) opens the
+file with the sheet over it, where no file of that name stands (`queries::linked`). A folder, a symlink, a file a sealed folder holds and one out
 of a zip name none. The passwords of the reader's own links are the one shared setting files-view keeps.
 
 ## The page left stays until the folder gone to is read

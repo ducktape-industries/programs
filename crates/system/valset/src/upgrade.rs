@@ -4,7 +4,8 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::Op;
-use crate::asked::{UNDER, index};
+use crate::asked::{UNDER, index, who_asked};
+use crate::askers::ASKERS;
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new("asks by what they change", index).refilling(&[UNDER.table()]),
@@ -16,6 +17,7 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, &["reports"], after, 1))
     })
     .out_of(&["reports"]),
+    Move::new("who asked and hears the end", who_asked).into(&[ASKERS.table()]),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

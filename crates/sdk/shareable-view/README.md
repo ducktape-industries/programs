@@ -15,9 +15,12 @@ password is nobody's but its maker's: it is kept among the view's shared
 settings (files-sealed), which only her own devices open, before the op leaves, so that a link that
 opens is never one nobody can give. What is left where a vote was declined opens nothing.
 
-Whoever asks for a link has to come back for it: the password is on her devices alone, and nobody tells her
-that the vote passed. So the sheet says, before the press and while she waits, who has to approve it and that
-the link is copied in this same place then, and offers no link to copy before one opens. Where the votes that
+Whoever asks for a link has to come back for it: the password is on her devices alone. So the sheet says,
+before the press and while she waits, who has to approve it, what brings her back and that the link is copied
+in this same place then, and offers no link to copy before one opens. What brings her back is valset's notice
+of how the ask ended (`AskFrom`), which opens the thing's own link with `public-link` after it (`SHEET`), so
+one press on her phone leads from the approval to the sheet. An older valset tells nobody, so there the ask goes
+as a plain `Ask`, and the sheet tells her to open it again herself. Where the votes that
 pass it come with her press, it says that the link opens at once. `approval.rs` has how
 each that was asked for stands. One that was declined says so until another is asked for or opened, and none
 is shown whose day went by, since approving it would open nothing: the day counts from the ask. A link the
@@ -33,7 +36,8 @@ it closed.
 A view keeps one `OpenLinks` and says through `Shares` where, who reads and on which network. It calls
 `settle` with the `Thing` it shows as it settles, or with none where what it shows is not for everyone
 here, puts `kept` among the fields of its shared settings, and draws `ui::line` over the thing and
-`ui::sheet`, with the faces it holds, at its root; `open` opens the sheet. `ui::line` stands for everyone here while a link is
+`ui::sheet`, with the faces it holds, at its root; `open` opens the sheet, and `leads_to` does as soon as the
+view shows the thing, which it calls for a link of its own that ends in `SHEET`. `ui::line` stands for everyone here while a link is
 open: nobody's work is read outside without its people knowing. No clock runs, so the line may
 stand a little after the last link ended.
 

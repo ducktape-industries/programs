@@ -10,6 +10,7 @@ use super::asked::{ADAS, BOBS, asks, both_approve, network_of, outcome, roles, s
 use super::notices::{FEED, asks_words};
 use super::together::{APP, MOVED, grant, seats_programs, sets};
 use super::*;
+use crate::askers::ASK;
 use crate::passed::RESULT;
 use crate::{Done, OBJECT, Passed};
 
@@ -51,28 +52,36 @@ impl notifications_trait::Notifications for Feed {
     notifications_trait::tells_no_one!();
 }
 
-fn network_with_notices() -> MockChain {
+pub(super) fn network_with_notices() -> MockChain {
     let roles = MockHost::roles_and(roles(), notifications_trait::NAME, FEED);
     let mut chain = seats_programs(network_of(roles));
     chain.seat::<Feed>(FEED);
     chain
 }
 
-fn results(chain: &MockChain) -> Vec<Report> {
+pub(super) fn reported(chain: &MockChain, kind: &str) -> Vec<Report> {
     let reports: Vec<Report> = chain.query(FEED, &()).unwrap();
-    let results = reports.into_iter();
-    results
-        .filter(|report| report.object.kind() == RESULT)
+    let of_this_kind = reports.into_iter();
+    of_this_kind
+        .filter(|report| report.object.kind() == kind)
         .collect()
 }
 
+fn results(chain: &MockChain) -> Vec<Report> {
+    reported(chain, RESULT)
+}
+
 fn words(chain: &MockChain, report: &Report) -> Words {
+    words_for(chain, report, BOB)
+}
+
+pub(super) fn words_for(chain: &MockChain, report: &Report, recipient: AccountNumber) -> Words {
     let asked = Env {
         origin: Origin::Program(FEED.into()),
         ..chain.env(crate::PROGRAM)
     };
     let host = chain.host(crate::PROGRAM);
-    match Valset::query(&host.query(asked), asks_words(report)).unwrap() {
+    match Valset::query(&host.query(asked), asks_words(report, recipient)).unwrap() {
         Reply::Words(Some(words)) => *words,
         other => panic!("{other:?}"),
     }
@@ -103,7 +112,7 @@ fn all_passed(chain: &MockChain) -> Vec<Option<Motion>> {
     }
 }
 
-fn id(chain: &MockChain, motion: &Motion) -> Vec<u8> {
+pub(super) fn id(chain: &MockChain, motion: &Motion) -> Vec<u8> {
     let host = chain.host(crate::PROGRAM);
     let asked = host.query(chain.env(crate::PROGRAM));
     crate::rules::named(&asked, motion)
@@ -156,6 +165,7 @@ fn what_a_vote_left_out_is_told_to_who_asked_and_who_votes() {
         told.push(noted.recipient);
     }
     assert_eq!(told, [ADA, BOB]);
+    assert!(reported(&chain, ASK).is_empty(), "nobody is told twice");
     let words = words(&chain, result);
     assert_eq!(words.title, "A vote passed, but part of it was left out");
     assert_eq!(
@@ -261,12 +271,15 @@ fn a_vote_that_passes_again_is_told_anew_and_taken_back_once_all_of_it_is_done()
 }
 
 #[test]
-fn a_vote_all_of_which_was_carried_out_tells_nobody() {
+fn a_vote_all_of_which_was_carried_out_is_told_to_who_asked_alone() {
     let chain = network_with_notices();
     let all = Motion::Together(vec![sets(&chain, &[APP]), grant("one", &[APP])]);
     asks(&chain, &all);
     both_approve(&chain);
     assert!(results(&chain).is_empty());
+    let [told] = reported(&chain, ASK).try_into().unwrap();
+    let to = told.relations.iter().map(|to| to.recipient);
+    assert_eq!(to.collect::<Vec<_>>(), [ADA]);
     assert!(passed(&chain, &all).unwrap().left_out.is_empty());
     assert_eq!(link(&chain, &all).1, "Passed");
 }

@@ -26,7 +26,19 @@ impl Shares for Files {
     }
 }
 
+fn address(path: &str) -> ResourceAddress {
+    ResourceAddress {
+        program: PROGRAM.to_owned(),
+        kind: FILE.to_owned(),
+        id: path.to_owned(),
+    }
+}
+
 impl Files {
+    pub(crate) fn leads_to_its_links(&mut self, path: &str, cx: &mut Context<Self>) {
+        shareable_view::leads_to(self, address(path), cx);
+    }
+
     pub(crate) fn settle_outside(&mut self, cx: &mut Context<Self>) {
         let thing = self.shown_to_everyone();
         shareable_view::settle(self, thing, cx);
@@ -40,11 +52,7 @@ impl Files {
         let is_a_file = matches!(file.file()?.node, NodeRow::File { .. });
         let lies_open = file.sealed.is_none() & file.zip.is_none();
         (is_a_file & lies_open).then(|| Thing {
-            place: ResourceAddress {
-                program: PROGRAM.to_owned(),
-                kind: FILE.to_owned(),
-                id: path.clone(),
-            },
+            place: address(path),
             name: name_of(path).to_owned(),
         })
     }

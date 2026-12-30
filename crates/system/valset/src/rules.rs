@@ -20,6 +20,7 @@ use scheduler_contract::run_apart;
 use store::{Item, Map, PageRequest, PageResponse, Set};
 use valset_contract::{VoteCame, may_be_away};
 
+use crate::askers::Came;
 use crate::schedule::next_epoch;
 use crate::stands::{admissible, can_pass};
 use crate::together::{not_taken, sends_on, takes_the_place_of};
@@ -167,7 +168,11 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         Op::ClearHalo => clear_halo(ctx, signer?),
         Op::Declare { speaks } => declare(ctx, signer?, speaks),
         Op::WithdrawInvite { nonce } => withdraw_invite(ctx, &signer?, &nonce),
-        Op::Ask { motion, note } => crate::asked::ask(ctx, motion, note),
+        Op::Ask { motion, note } => crate::asked::ask(ctx, motion, note, None),
+        Op::AskFrom { motion, note, from } => {
+            let from = crate::askers::place_of(ctx, &from)?;
+            crate::asked::ask(ctx, motion, note, Some(from))
+        }
         Op::Decline(motion) => crate::asked::decline(ctx, &motion),
         Op::TellAsked { after: None } => votes_for_someone(ctx, signer?),
         Op::CarryOn => crate::upgrade::carry_on(ctx),
@@ -178,6 +183,7 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         | Op::ReplaceAsked { .. }
         | Op::CarryTogether(_)
         | Op::TellPassed { .. }
+        | Op::TellAskers { .. }
         | Op::CastEntrusted { .. }
         | Op::CastRefused { .. }
         | Op::Begun
@@ -509,7 +515,7 @@ fn vote(ctx: &ExecCtx, word: &Word, motion: Motion) -> Result<(), Error> {
         false => Ending::later(&named(ctx, &motion), None),
     })?;
     if is_enough {
-        pass(ctx, motion.clone())?;
+        pass(ctx, motion.clone(), voter)?;
     }
     ctx.set_return_data(abi::encode(&voted));
     match (word, voter) {
@@ -562,11 +568,11 @@ pub(crate) fn put_in(
     Ok(counted(&voters, needed))
 }
 
-/// Enacts a motion whose votes are enough.
-pub(crate) fn pass(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
+/// Enacts a motion whose votes are enough, `by` whoever's word was the last it took.
+pub(crate) fn pass(ctx: &ExecCtx, motion: Motion, by: Option<AccountNumber>) -> Result<(), Error> {
     let seated = validators(ctx)?.len();
     VOTES.remove(ctx, &abi::encode(&motion));
-    enact(ctx, motion)?;
+    enact(ctx, motion, by)?;
     recount(ctx, seated)
 }
 
@@ -731,6 +737,8 @@ fn keep_votes(ctx: &ExecCtx, motion: &Motion, voters: &Vec<Vec<u8>>) -> Result<(
     }
 }
 
+/// Lets go of the votes for a motion. One that people are still asked for is over as its ask is
+/// (`asked`), and not before.
 pub(crate) fn dropped(ctx: &ExecCtx, motion: &Motion, end: WorkEnd) -> Result<(), Error> {
     let record = abi::encode(motion);
     if !VOTES.has(ctx, &record) {
@@ -745,7 +753,10 @@ pub(crate) fn dropped(ctx: &ExecCtx, motion: &Motion, end: WorkEnd) -> Result<()
     }
     let why = end.said.clone();
     crate::announced::vote_end(ctx, motion, VoteCame::Dropped { why });
-    Unhindered(ctx).end(&work, end)
+    match crate::asked::is_asked(ctx, &record) {
+        true => Ok(()),
+        false => Unhindered(ctx).end(&work, end),
+    }
 }
 
 pub(crate) fn lapse(ctx: &ExecCtx) -> Result<(), Error> {
@@ -783,7 +794,7 @@ fn recount(ctx: &ExecCtx, seated: usize) -> Result<(), Error> {
             return Ok(());
         };
         VOTES.remove(ctx, &abi::encode(&motion));
-        enact(ctx, motion)?;
+        enact(ctx, motion, None)?;
     }
 }
 
@@ -1070,11 +1081,11 @@ pub(crate) fn scheduled(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
     crate::schedule::Schedule::read(ctx)?.permits(&env.chain_id, env.height, motion)
 }
 
-fn enact(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
+fn enact(ctx: &ExecCtx, motion: Motion, by: Option<AccountNumber>) -> Result<(), Error> {
     let work = named(ctx, &motion);
     let passed = motion.clone();
     seating::let_go(ctx, &passed);
-    crate::passed::keep(ctx, &passed)?;
+    crate::passed::keep(ctx, &passed, by)?;
     put_in_force(ctx, motion)?;
     crate::asked::passed(ctx, &passed)?;
     others_are_over(ctx, &passed)?;
@@ -1083,6 +1094,7 @@ fn enact(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
         return Ok(());
     }
     decide(ctx, &passed, Outcome::Applied);
+    crate::askers::hear(ctx, &work, &Came::Approved(by))?;
     Unhindered(ctx).end(&work, WorkEnd::done("the motion passed and was enacted"))
 }
 
@@ -1257,7 +1269,7 @@ fn carry_out_after_a_wait(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
     match admissible(ctx, &motion) {
         Ok(()) => match followed::waits_until(ctx, &motion)? {
             Some(until) => followed::put_off(ctx, &motion, until)?,
-            None => pass(ctx, motion)?,
+            None => pass(ctx, motion, None)?,
         },
         Err(refusal) => {
             let why = format!(

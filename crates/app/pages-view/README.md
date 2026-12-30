@@ -157,7 +157,8 @@ words as they were written.
 
 A page that everyone here reads can be shown to somebody with no account by a link (the pages program's
 guide says how it reads there). `src/outside.rs` names the page to `shareable-view`, which draws the globe's
-sheet and, while a link opens the page, a line under its title that says so to everyone who has it open. A
+sheet and, while a link opens the page, a line under its title that says so to everyone who has it open. The
+link `<page>/public-link` opens the page with that sheet over it (`Target::Outside`). A
 page conversations' `Access` keeps to some readers, a version, a card and a page that was removed name
 none, so they offer no link. A page with nothing sealed on it has no shared settings, so the view opens
 them, for the passwords of the reader's own links, when the sheet first opens.

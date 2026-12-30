@@ -143,6 +143,41 @@
       }
     ],
     [
+      "Asker",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "what",
+                "String"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ],
+              [
+                "call",
+                "Option<u64>"
+              ],
+              [
+                "came",
+                "Option<Came>"
+              ],
+              [
+                "heard_by_their_call",
+                "bool"
+              ],
+              [
+                "told",
+                "Option<Came>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Assignment",
       {
         "struct": {
@@ -483,6 +518,110 @@
       }
     ],
     [
+      "Came",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Approved",
+              "Came__Approved"
+            ],
+            [
+              1,
+              "LeftOut",
+              "Came__LeftOut"
+            ],
+            [
+              2,
+              "Declined",
+              "Came__Declined"
+            ],
+            [
+              3,
+              "DoneMeanwhile",
+              "Came__DoneMeanwhile"
+            ],
+            [
+              4,
+              "Replaced",
+              "Came__Replaced"
+            ],
+            [
+              5,
+              "Void",
+              "Came__Void"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Came__Approved",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Came__Declined",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Came__DoneMeanwhile",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Came__LeftOut",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Came__Replaced",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Came__Void",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Candidates",
       {
         "struct": {
@@ -788,6 +927,10 @@
               [
                 "is_told",
                 "bool"
+              ],
+              [
+                "by",
+                "Later<Option<u64>>"
               ]
             ]
           }
@@ -2219,6 +2362,16 @@
               "Op__EpochOpened"
             ],
             [
+              24,
+              "AskFrom",
+              "Op__AskFrom"
+            ],
+            [
+              25,
+              "TellAskers",
+              "Op__TellAskers"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -2239,6 +2392,29 @@
               ],
               [
                 "note",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AskFrom",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "motion",
+                "Motion"
+              ],
+              [
+                "note",
+                "String"
+              ],
+              [
+                "from",
                 "String"
               ]
             ]
@@ -2483,6 +2659,21 @@
               [
                 "after",
                 "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__TellAskers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "vote",
+                "Vec<u8>"
               ]
             ]
           }
@@ -2787,6 +2978,26 @@
               1,
               "Some",
               "BlobId"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Came>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Came"
             ]
           ]
         }
@@ -5746,6 +5957,10 @@
                 "()"
               ],
               [
+                "askers/",
+                "Asker"
+              ],
+              [
                 "stand/",
                 "Stand"
               ],
@@ -6354,6 +6569,10 @@
               ],
               [
                 "number of the last report let go",
+                "()"
+              ],
+              [
+                "who asked and hears the end",
                 "()"
               ]
             ]

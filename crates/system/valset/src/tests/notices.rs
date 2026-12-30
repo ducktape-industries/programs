@@ -97,7 +97,7 @@ fn words(store: &MockHost, report: &Report) -> Option<Words> {
     words_at(store, 3, report)
 }
 
-pub(super) fn asks_words(report: &Report) -> Query {
+pub(super) fn asks_words(report: &Report, recipient: AccountNumber) -> Query {
     let change = Change {
         seq: 1,
         source: Source {
@@ -105,7 +105,7 @@ pub(super) fn asks_words(report: &Report) -> Query {
             object: report.object.clone(),
         },
         revision: 1,
-        recipient: BOB,
+        recipient,
         reason: Reason::Assignment,
         kind: Told::Added,
         detail: Vec::new(),
@@ -123,7 +123,7 @@ fn words_at(store: &MockHost, height: u64, report: &Report) -> Option<Words> {
         height,
         ..seated(Origin::Program(FEED.into()), None)
     });
-    match Valset::query(&asked, asks_words(report)).unwrap() {
+    match Valset::query(&asked, asks_words(report, BOB)).unwrap() {
         Reply::Words(words) => words.map(|words| *words),
         other => panic!("{other:?}"),
     }

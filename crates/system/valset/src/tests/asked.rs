@@ -17,11 +17,11 @@ use crate::{Asked, Begin, CoreUpdate, Later, Limits, Runs};
 
 const RULES: u64 = abi::version::Version::Running as u64;
 const PUBLISHER: &str = "a-network/release";
-const NOTE: &str = "Pictures open at once.";
+pub(super) const NOTE: &str = "Pictures open at once.";
 pub(super) const ADAS: u8 = 20;
 pub(super) const BOBS: u8 = 21;
 const NOBODYS: u8 = 4;
-const EPOCHS: u64 = 12;
+pub(super) const EPOCHS: u64 = 12;
 /// The blocks what a vote books runs in: the telling, then what that takes back.
 const SETTLED: u64 = 3;
 

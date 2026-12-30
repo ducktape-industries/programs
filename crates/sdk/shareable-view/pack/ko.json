@@ -1,4 +1,8 @@
 {
+  "a_notice_leads_here": [
+    "You get a notice once it is approved. Open it to copy the link here. Nothing opens before that.",
+    "승인되면 알림이 옵니다. 알림을 누르면 이 창이 열리고, 여기서 링크를 복사할 수 있습니다. 그 전에는 아무것도 열리지 않습니다."
+  ],
   "anyone_with_link_sees_this": [
     "Anyone with the link sees this, with no account.",
     "링크가 있으면 계정 없이도 누구나 볼 수 있습니다."

@@ -14,6 +14,7 @@ use scheduler_contract::run_apart;
 use store::Map;
 
 use crate::asked::is_asked;
+use crate::askers::ASK;
 use crate::candidates::LOSES_TWO_AND_SPARES_ONE;
 use crate::passed::RESULT;
 use crate::rules::{
@@ -166,6 +167,7 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
     match object.kind() {
         OBJECT => of_a_vote_that_waits(ctx, &id),
         RESULT => crate::passed::words(ctx, &id),
+        ASK => crate::askers::words(ctx, &id, change.recipient),
         _ => Ok(None),
     }
 }

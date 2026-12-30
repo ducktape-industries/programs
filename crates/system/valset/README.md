@@ -152,7 +152,7 @@ A computer claimed in halo first has its key on an account that halo manages and
 2. **Ask,** with the motion and a note: `{"ask": {"motion": {"door": {"open": true}}, "note": "Anyone can then add a computer without an invite."}}`. For an op of a program whose role the validators hold, the motion is `{"role": {"role": "halo", "op": {…}}}`, its op written in JSON as that program takes it where harness's `network_call` sends the ask; anything that sends bytes takes the hex that `network_encode` answers for it.
 3. **Write the note for someone who has seen none of your work:** in their language, with no ids, first what changes for them and then why, and whether it can be undone. It is all they read before they press. valset adds what a vote does.
 4. **Put changes that belong together in one ask** (`together`, "Several at once" below), and never one thing in many: a person who is asked ten times stops reading.
-5. **Hear how it ended.** Your call ends when the vote does: passed, with what the op it sent came to, or declined, or replaced. Passed is not yet done, since the program may refuse the op: `Decision` says which.
+5. **Hear how it ended.** Your call ends when the vote does: passed, with what the op it sent came to, or declined, or replaced. Passed is not yet done, since the program may refuse the op: `Decision` says which. A person who asked, in the app or by an op they signed, gets a notice instead, on their phone too, with who approved or declined. It opens the vote, or the place they asked from where the ask was `ask_from` with that place's link in `from`.
 
 Where the validators' people can't be asked, because no account votes for their validators, `ducktape vote` on each validator's own computer is the way.
 
@@ -384,9 +384,9 @@ messages.
 ## How a vote ends
 
 A vote counted leaves the motion open, so the call that cast it ends when the motion does: enacted, refused as
-the computer it seats says its word or as the epoch it waited for opens, left with no vote, its member gone,
-or no longer able to pass, which valset looks at after each protocol decision and at the block a motion's own
-activation closes (`Lapse`, booked by valset alone).
+the computer it seats says its word or as the epoch it waited for opens, left with no vote while nobody is
+asked for it, its member gone, or no longer able to pass, which valset looks at after each protocol decision
+and at the block a motion's own activation closes (`Lapse`, booked by valset alone).
 
 A passed `Role` motion's op goes out in a run of valset's own (`Carry`, valset alone), by a call, so
 the last vote answers `Enacted` at once and takes no part in what the op does. `Decision` answers
@@ -416,13 +416,13 @@ says what became of it (`src/passed.rs`):
   decision and the programs left out together, since an op counts as applied where the programs role left out
   every change in it. The notice, the vote's link, the end of the vote's work, what is announced of it and the
   page all ask it. A page that learns of a change that never landed adds it to `left_out` first;
-- once every program its ops went to has answered, and something was left out, it tells who had people asked
-  and everyone who votes for a validator, whoever of them voted: one notice, of an object of its own
-  (`result/<the hex of the motion's sha256>`), since the notice that asks for a vote goes back as the vote
-  passes. It says what was not done and why, and opens the vote. It is told in a run of its own
+- once every program its ops went to has answered, and something was left out, it tells everyone who votes for
+  a validator, whoever of them voted, and whoever asked for it and hears its end by no call: one notice, of an
+  object of its own (`result/<the hex of the motion's sha256>`), since the notice that asks for a vote goes
+  back as the vote passes. It says what was not done and why, and opens the vote. It is told in a run of its own
   (`TellPassed`, valset alone), so nothing that refuses there costs the vote or the parts that were taken.
   The same motion passing again takes that notice back, and tells anew where something is left out again;
-- a vote of which nothing was left out tells nobody.
+- a vote of which nothing was left out is told to nobody but whoever asked for it ("What whoever asked hears").
 
 A change that programs scheduled and the kernel refuses at its height is not known here: it is in programs'
 `Unlanded`. A vote that passed before valset kept its motion answers null, and is in no list.
@@ -471,10 +471,11 @@ its vote.
   asks nobody until a quorum's nodes say they execute that version: a node that says another version than
   before books the walk. Should too many fall back meanwhile, the requests are taken back and it waits again.
   An `Upgrade` names the block it begins at, which nobody can know ahead, so it is refused until then.
-- Whoever asks hears how it ended, as whoever votes does: `Ask` ends later (awaits), under the motion's own
-  name, as the motion passes and its op has run. It ends as failed once the motion can pass no more, another
-  takes its place, or those who declined are too many for it to pass without them. That last one leaves the
-  motion open, and a new `Ask` waits anew.
+- Whoever asks by a call that waits hears how it ended, as whoever votes does ("What whoever asked hears" has
+  the others): `Ask` ends later (awaits), under the motion's own name, as the motion passes and its op has run.
+  It ends as failed once the motion can pass no more, another takes its place, or those who declined are too
+  many for it to pass without them. That last one leaves the motion open, and a new `Ask` waits anew. A motion
+  that lost its last vote is over only where nobody is asked for it.
 - A request can wait for days, and whoever brought a core's files, the web app's or a program's code may let
   go of them the day after. So valset holds what a motion puts in force on lines of its own (`hold`)
   for as long as the motion is asked for, and lets go once it is over or in force, which holds the files for
@@ -497,6 +498,37 @@ where the votes are in and the motion waits for a new validator's word or for an
 has to vote is a validator whose node key sits on nobody's account, or on one whose manager nobody signs for,
 which votes with that key (`ducktape vote`). A motion that vouches for the voter's own node (`UpgradeVouched`)
 is a poor thing to ask for, since whoever answers has not looked at that node.
+
+### What whoever asked hears
+
+Whoever asked goes on with something else while people decide, so each hears once how it ended, wherever they
+are by then (`src/askers.rs`). `askers/` keeps a row for each account that asked for a motion, since several may
+ask for the same one: what they asked for in a line (the first of their `note`, else what the motion does),
+the place they asked from (`AskFrom`), the ticket of the call they asked with, how it ended and what a notice
+told them.
+
+- Where their call still waits for the motion (awaits), its end tells them, and nothing else does. That is read
+  before the motion's work ends, as nothing waits for it any more afterwards.
+- Everyone else gets a notice, `ask/<the hex of the motion's sha256>`: who approved it, once the op it sent has
+  run; who declined it, where it can't pass without them; that it is done already, by another vote or because
+  what it changes is gone; that something newer took its place; or why nobody can approve it any more. It opens
+  the place they asked from, else the vote.
+- Its actor is whose act ended it, and the notifications role tells nobody of their own act. So whoever asked
+  and then gave the last vote themselves hears nothing of it. Who approved is kept with the vote (`passed/`),
+  since the op it sent may be answered blocks later. Nobody did where an epoch or a seat that went passed it.
+- Something left out is told by the notice of "What became of a vote", to whoever asked as to whoever votes, and
+  that is then the only one they get.
+- A decline leaves the motion open. The next end is therefore told as well, and takes the notice of the decline
+  back first; another decline is not. Once somebody asks anew, everyone who asked before waits with them.
+- The place they asked from is on this network, since a notice opens a path here: `AskFrom` refuses a link into
+  another one, by the name and the genesis it gives. A network that keeps no record of its founding knows
+  its name alone, and goes by that.
+- An ask that goes on under newer rules has not ended: its rows move to the motion it goes on as.
+- It is told in a run of its own (`TellAskers`, valset alone), so nothing that refuses there costs the vote, and
+  told again it says nothing twice.
+
+What an earlier build was asked for is put there as this one lands (`upgrade`). That build kept nobody's call,
+so an account whose call waits just then hears of it by a notice as well.
 
 ## Votes that are entrusted
 

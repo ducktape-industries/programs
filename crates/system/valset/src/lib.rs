@@ -4,6 +4,7 @@
 //! manages the program account it sits on: any of that user's devices votes for it.
 mod announced;
 mod asked;
+mod askers;
 mod by_trait;
 mod entrusted;
 mod followed;
@@ -89,12 +90,19 @@ pub fn describe(op: &Op) -> describe::Description {
             fields.push(field("note", Value::text(note)));
             (title, fields)
         }
+        Op::AskFrom { motion, note, from } => {
+            let (title, mut fields) = voted("Ask for votes", motion);
+            fields.push(field("note", Value::text(note)));
+            fields.push(field("from", Value::text(from)));
+            (title, fields)
+        }
         Op::Decline(motion) => voted("Decline to vote", motion),
         Op::TellAsked { .. } => ("Ask who still has to vote".into(), vec![]),
         Op::CarryTogether(parts) => voted("Send on what passed", &Motion::Together(parts.clone())),
         Op::CastEntrusted { motion, .. } => voted("Cast the votes entrusted for", motion),
         Op::CastRefused { motion, .. } => voted("Ask the voters of", motion),
         Op::TellPassed { .. } => ("Tell what a vote left out".into(), vec![]),
+        Op::TellAskers { .. } => ("Tell who asked how a vote ended".into(), vec![]),
         Op::Begun => ("Tell that newer rules began".into(), vec![]),
         Op::EpochOpened => ("Carry out what waited for this epoch".into(), vec![]),
         Op::ReplaceAsked { motion, .. } => voted("Take back the requests it replaces", motion),

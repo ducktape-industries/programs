@@ -126,17 +126,53 @@ async fn guard(host: &Host, path: &str, reader: Option<u64>) -> Result<Option<Gu
     Ok(Some(Guard { at, admits, owner }))
 }
 
-pub(crate) async fn entry(
+/// Where a link's path leads.
+pub(crate) struct Linked {
+    pub path: String,
+    pub found: At,
+    /// Whether it leads on to the links that show the file outside.
+    pub to_its_links: bool,
+}
+
+/// What stands at the path of a link. One that ends in the name of the sheet of a file's links, where
+/// nothing stands there itself, leads to that file.
+pub(crate) async fn linked(
     host: Host,
     path: String,
     clear: String,
     reader: Option<u64>,
     device: Option<Device>,
+) -> Result<Linked, Error> {
+    let found = entry(&host, &path, &clear, reader, device.as_ref()).await?;
+    let file = path.strip_suffix(shareable_view::SHEET);
+    let file = file.and_then(|file| file.strip_suffix('/'));
+    let file = file.filter(|_| matches!(found, At::Nothing));
+    let Some(file) = file.map(str::to_owned) else {
+        return Ok(Linked {
+            path,
+            found,
+            to_its_links: false,
+        });
+    };
+    let found = entry(&host, &file, &clear, reader, device.as_ref()).await?;
+    Ok(Linked {
+        path: file,
+        found,
+        to_its_links: true,
+    })
+}
+
+async fn entry(
+    host: &Host,
+    path: &str,
+    clear: &str,
+    reader: Option<u64>,
+    device: Option<&Device>,
 ) -> Result<At, Error> {
-    if let Some(sealed) = Protection::at(&host, reader, &path, &clear).await? {
-        return crate::sealing::entry(&host, device.as_ref(), &sealed, &path).await;
+    if let Some(sealed) = Protection::at(host, reader, path, clear).await? {
+        return crate::sealing::entry(host, device, &sealed, path).await;
     }
-    let entry = open_entry(&host, path).await?;
+    let entry = open_entry(host, path.to_owned()).await?;
     Ok(entry.map_or(At::Nothing, At::Entry))
 }
 

@@ -51,7 +51,15 @@ pub(crate) fn who(on: Drawn, ways: &Ways) -> Div {
 /// What a press that asks for a link comes to, and where the link is then.
 pub(crate) fn comes_of_it(ways: &Ways, reader: Option<u64>) -> String {
     let asked = ways.voters.are_asked(reader);
-    format!("{asked} {}", say!(once_approved_copy_it_here))
+    format!("{asked} {}", once_approved(ways))
+}
+
+/// Where whoever asked for a link gets it, and what brings them back to it.
+fn once_approved(ways: &Ways) -> &'static str {
+    match ways.tells {
+        true => say!(a_notice_leads_here),
+        false => say!(once_approved_copy_it_here),
+    }
 }
 
 /// The same of a press that asks for an open link to be ended.
@@ -99,7 +107,7 @@ pub(crate) fn stands(on: Drawn, (asks, vote): (Asks, &Vote), ways: &Ways) -> Div
         }
         false => asked,
     };
-    let comes = is_hers.then(|| comes_to(&asks, vote));
+    let comes = is_hers.then(|| comes_to(&asks, vote, ways));
     div()
         .flex()
         .flex_col()
@@ -159,9 +167,9 @@ pub(crate) fn asked_for(
 }
 
 /// What whoever asked does next.
-fn comes_to(asks: &Asks, vote: &Vote) -> &'static str {
+fn comes_to(asks: &Asks, vote: &Vote, ways: &Ways) -> &'static str {
     match (asks, vote.was_declined()) {
-        (Asks::Opens { .. }, false) => say!(once_approved_copy_it_here),
+        (Asks::Opens { .. }, false) => once_approved(ways),
         (Asks::Opens { .. }, true) => say!(nothing_opened_ask_again),
         (Asks::Ends(_), false) => say!(link_stays_open_until_then),
         (Asks::Ends(_), true) => say!(link_stays_open_ask_again),

@@ -3,7 +3,7 @@
 //! it is ended there. A folder offers no link.
 use abi::open::Open;
 use identity::{ListedKey, ResourceAddress};
-use view::methods::Query as Ask;
+use view::methods::{Description, HostRoute, ProgramDescribe, Query as Ask};
 
 use super::*;
 
@@ -33,6 +33,8 @@ fn at_shared(net: &Network, touch: bool) -> TestAppContext {
         let page = profile_trait::Value::Text("https://link.example.org".to_owned());
         Ok(profile_trait::Reply::Entries(vec![Some(page); names.len()]))
     });
+    cx.host()
+        .handle::<ProgramDescribe>(|_| Ok(Some(Description::default())));
     cx.host()
         .handle::<HostRandom>(|bytes| Ok(vec![SECRET; bytes as usize]));
     press(&mut cx, "files/place/shared");
@@ -90,6 +92,28 @@ fn a_file_is_opened_outside_and_closed_again_from_the_desktop_and_the_phone() {
         cx.run_until_parked();
         assert_eq!(links(&net, README), [], "{:?}", cx.texts());
         assert!(!cx.has_text(LINE), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_link_to_the_sheet_opens_the_file_with_it_unless_a_file_of_that_name_stands_there() {
+    let net = seeded();
+    let named = vec![put(&net, "/shared/public-link", b"a list of links")];
+    commit(&net, net.me(), "Keep a list", named);
+    for is_shown in [false, true] {
+        let mut cx = at_shared(&net, false);
+        let routes = cx.host().stream::<HostRoute>();
+        if is_shown {
+            press(&mut cx, "files/entry/readme.txt");
+        }
+        routes.send("shared/readme.txt/public-link".to_owned());
+        cx.run_until_parked();
+        assert!(cx.has_text("read me"), "{:?}", cx.texts());
+        assert!(cx.find("outside-sheet").is_some(), "{:?}", cx.texts());
+        routes.send("shared/public-link".to_owned());
+        cx.run_until_parked();
+        assert!(cx.has_text("a list of links"), "{:?}", cx.texts());
+        assert!(cx.find("outside-sheet").is_none(), "{:?}", cx.texts());
     }
 }
 

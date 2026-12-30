@@ -114,6 +114,18 @@ pub enum Op {
     /// halo's `TakeOut` pass at once: carries out one motion that waited for it (`Waiting::from`) and books
     /// itself for the one after.
     EpochOpened,
+    /// `Ask` by somebody who says where they are: `from` is the `duck://` link the notice of how it ended
+    /// opens, such as the page a link was asked for on. After `Ask` alone it opens the vote.
+    AskFrom {
+        motion: Motion,
+        note: String,
+        from: String,
+    },
+    /// valset's own: tells whoever asked for the motion of this sha256 how it ended, and takes back what
+    /// they were told where it is open anew.
+    TellAskers {
+        vote: Vec<u8>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -746,7 +758,9 @@ fn op_variants_only_append() {
             "TakenOut",
             "CastEntrusted",
             "CastRefused",
-            "EpochOpened"
+            "EpochOpened",
+            "AskFrom",
+            "TellAskers"
         ]
     );
 }

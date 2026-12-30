@@ -20,6 +20,7 @@
     "you_asked_for_link_until": "You asked for a link until {day}."
   },
   "no_network_may_word": {
+    "a_notice_leads_here": "You get a notice once it is approved. Open it to copy the link here. Nothing opens before that.",
     "anyone_with_link_sees_this": "Anyone with the link sees this, with no account.",
     "asking": "Asking",
     "clear_link": "Clear",

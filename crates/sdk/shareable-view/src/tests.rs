@@ -1,5 +1,5 @@
 use super::*;
-use crate::acts::{ending_note, link, opening_note};
+use crate::acts::{ending_note, leads_here, link, opening_note};
 use crate::approval::{asked_for, asks, comes_of_it, waits_for_a_link};
 use crate::ui::{opened_by, stands};
 use identity_contract::Rights;
@@ -53,6 +53,7 @@ fn ways() -> Ways {
         voters: Voters::default(),
         names: BTreeMap::from([(9, "Ada".to_owned())]),
         now: NOW,
+        tells: true,
     }
 }
 
@@ -76,6 +77,18 @@ fn a_link_names_the_network_the_program_and_the_thing_and_no_folder() {
     let at_theirs = "https://acme.example/open/#tidepool-0a1b2c3d/pages/7?access=word";
     assert_eq!(theirs.as_deref(), Some(at_theirs));
     assert_eq!(file, Some(format!("{at}/files/May%20trip.md?access=word")));
+}
+
+#[test]
+fn the_link_back_to_the_sheet_is_the_things_own_with_the_sheet_after_it() {
+    let chain = "tidepool#0a1b2c3d";
+    let page = leads_here(chain, &place("ducktape-industries/pages", "7"));
+    let at = "duck://tidepool-0a1b2c3d/@ducktape-industries";
+    assert_eq!(page, Some(format!("{at}/pages/7/public-link")));
+    let file = place("ducktape-industries/files", "/home/ada/May trip.md");
+    let file = leads_here(chain, &file);
+    let trip = "files/home/ada/May%20trip.md/public-link";
+    assert_eq!(file, Some(format!("{at}/{trip}")));
 }
 
 #[test]
@@ -266,6 +279,14 @@ fn an_ask_says_who_made_it_and_a_press_whom_it_asks_and_where_the_link_is_then()
     };
     assert_eq!(
         comes_of_it(&ways, Some(7)),
+        "Ada gets a request in Approvals. You get a notice once it is approved. Open it to copy the link here. Nothing opens before that."
+    );
+    let tells_nobody = Ways {
+        tells: false,
+        ..ways
+    };
+    assert_eq!(
+        comes_of_it(&tells_nobody, Some(7)),
         "Ada gets a request in Approvals. Once it is approved, open this window again and copy the link here. Nothing opens before that."
     );
 }

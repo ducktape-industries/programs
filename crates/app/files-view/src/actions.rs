@@ -9,6 +9,7 @@ use view::design::Pages;
 use view::prelude::*;
 
 use crate::finding::asked_in;
+use crate::queries::Linked;
 use crate::sealing::At;
 use crate::state::{Left, Note, ROOT, Route, Sheet, name_of, parent_of};
 use crate::{Files, queries, words};
@@ -207,17 +208,23 @@ impl Files {
     fn open_through(&mut self, path: String, open: Open, cx: &mut Context<Self>) {
         let clear = self.clear_to(&path);
         let (reader, device) = (self.reader.account, self.device());
-        let read = queries::entry(cx.host(), path.clone(), clear, reader, device);
-        let asked = path.clone();
-        let read = cx.land(read, move |view, found, cx| match found {
-            Ok(found) => {
+        let read = queries::linked(cx.host(), path.clone(), clear, reader, device);
+        let read = cx.land(read, move |view, linked, cx| match linked {
+            Ok(Linked {
+                path,
+                found,
+                to_its_links,
+            }) => {
                 view.opening = None;
                 let route = match found {
                     At::Entry(entry) => Route::of(&entry),
                     At::Shut(folder) => Route::Folder(folder),
-                    At::Nothing => Route::File(asked),
+                    At::Nothing => Route::File(path.clone()),
                 };
                 open(view, route, cx);
+                if to_its_links {
+                    view.leads_to_its_links(&path, cx);
+                }
             }
             Err(refusal) => view.does_not_open(refusal, cx),
         });

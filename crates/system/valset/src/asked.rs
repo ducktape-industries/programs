@@ -4,7 +4,9 @@
 use std::collections::BTreeSet;
 
 use ::program::within::{Sealed, call, filled_by};
-use ::program::{AccountNumber, BlobId, Error, ExecCtx, ProgramId, QueryCtx, Reply, wrong_state};
+use ::program::{
+    AccountNumber, BlobId, Error, ExecCtx, Principal, ProgramId, QueryCtx, Reply, wrong_state,
+};
 use approvals_trait::{Choice, Op as Approvals, Settled};
 use awaits_contract::{Ending, Ends as _, Unhindered, WorkEnd};
 use identity_contract::{AsksAccount as _, CallsAccount as _};
@@ -12,6 +14,7 @@ use scheduler_contract::run_apart;
 use store::{Map, PageRequest, Set};
 use valset_contract::request_key;
 
+use crate::askers::{self, Came};
 use crate::entrusted;
 use crate::notices::{carried_out, proposed, sent_out, stops, tell_apart, voters_of};
 use crate::protocol::START;
@@ -53,8 +56,13 @@ pub(crate) fn is_asked(ctx: &QueryCtx, motion: &[u8]) -> bool {
 }
 
 /// Whoever asks has the votes entrusted to them cast, so nobody asks as somebody else: a right to vote
-/// is never passed on.
-pub(crate) fn ask(ctx: &ExecCtx, motion: Motion, note: String) -> Result<(), Error> {
+/// is never passed on. `from` is the path of what the ask came from.
+pub(crate) fn ask(
+    ctx: &ExecCtx,
+    motion: Motion,
+    note: String,
+    from: Option<String>,
+) -> Result<(), Error> {
     identity_contract::in_person(ctx)?;
     let by = ctx.sender_account()?;
     ctx.env().role(abi::role::APPROVALS)?;
@@ -82,6 +90,7 @@ pub(crate) fn ask(ctx: &ExecCtx, motion: Motion, note: String) -> Result<(), Err
     withdraw(ctx, &id, at_once)?;
     replace(ctx, &motion, None, at_once)?;
     stand_under(ctx, &id, &motion);
+    askers::asks(ctx, &id, by, (headline(ctx, &motion, &note)?, from))?;
     let asked = Asked {
         motion: Open::of(&motion),
         by,
@@ -104,6 +113,14 @@ pub(crate) fn ask(ctx: &ExecCtx, motion: Motion, note: String) -> Result<(), Err
     Unhindered(ctx).ending(Ending::later(&id, None))
 }
 
+/// What an ask is for in one line: the first of what it says it brings, else what the motion does.
+fn headline(ctx: &QueryCtx, motion: &Motion, note: &str) -> Result<String, Error> {
+    match note.trim().lines().next() {
+        Some(line) => Ok(line.to_owned()),
+        None => Ok(proposed(ctx, motion)?.called),
+    }
+}
+
 /// Takes back what was asked for once nobody has to decide it: the thing it changes is gone, or a part
 /// of another vote did the same, which may itself have had it asked for.
 pub(crate) fn over(ctx: &ExecCtx, motion: &Motion, end: WorkEnd) -> Result<(), Error> {
@@ -113,11 +130,13 @@ pub(crate) fn over(ctx: &ExecCtx, motion: &Motion, end: WorkEnd) -> Result<(), E
         return Ok(());
     }
     take_back(ctx, &id, apart)?;
+    askers::hear(ctx, &id, &Came::DoneMeanwhile)?;
     Unhindered(ctx).end(&id, end)
 }
 
 /// Whoever asked for the motion, or voted for it, hears that nothing is left to wait for.
-fn given_up(ctx: &ExecCtx, id: &Vec<u8>, why: &str) -> Result<(), Error> {
+fn given_up(ctx: &ExecCtx, id: &Vec<u8>, came: &Came, why: &str) -> Result<(), Error> {
+    askers::hear(ctx, id, came)?;
     Unhindered(ctx).end(id, WorkEnd::failed(why))
 }
 
@@ -140,6 +159,26 @@ pub(crate) fn index(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<Option<Vec<
     for (id, asked) in &page.items {
         if let Ok(motion) = rules::motion_of(asked.motion.bytes()) {
             stand_under(ctx, id, &motion);
+        }
+    }
+    Ok(page.next)
+}
+
+/// Puts a page of who asked an earlier build for a vote among those who hear how one ends (`upgrade`).
+pub(crate) fn who_asked(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<Option<Vec<u8>>, Error> {
+    let page = ASKED.range(
+        ctx,
+        &PageRequest {
+            after,
+            limit: Some(PAGE),
+        },
+    )?;
+    for (id, asked) in &page.items {
+        let has_asked_since = askers::has_asked(ctx, id, asked.by);
+        let motion = rules::motion_of(asked.motion.bytes());
+        if let Some(motion) = motion.ok().filter(|_| !has_asked_since) {
+            let what = headline(ctx, &motion, &asked.note)?;
+            askers::asks(ctx, id, asked.by, (what, None))?;
         }
     }
     Ok(page.next)
@@ -177,9 +216,11 @@ fn replace(
             let is_a_later_word = walked.as_ref().is_some_and(|walked| moved >= walked.since);
             if !is_a_later_word && is_replaced(ctx, id, motion)? {
                 take_back(ctx, id, send)?;
+                let by = ctx.env().sender.as_ref().and_then(Principal::account);
                 given_up(
                     ctx,
                     id,
+                    &Came::Replaced(by),
                     "another motion took its place, which changes all this one does",
                 )?;
             }
@@ -413,14 +454,17 @@ pub(crate) fn tell(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<(), Error> {
             Stands::Over(refusal) => {
                 entrusted::over(ctx, &id)?;
                 take_back(ctx, &id, at_once)?;
-                given_up(ctx, &id, &refusal.message)?;
+                let why = &refusal.message;
+                given_up(ctx, &id, &Came::Void(why.clone()), why)?;
             }
             Stands::Now | Stands::From(..) | Stands::OnceRun(_) => {
                 let declined = asked.declined.clone();
                 let first = Entrusted::AreCastFirst;
                 ask_who_is_left(ctx, &id, asked, &motion, &stands, first)?;
-                if passes_only_with(ctx, &declined, &motion)? {
-                    given_up(ctx, &id, &needs(&declined))?;
+                let cannot_pass = passes_only_with(ctx, &declined, &motion)?;
+                let the_last = declined.last().copied();
+                if let Some(by) = the_last.filter(|_| cannot_pass) {
+                    given_up(ctx, &id, &Came::Declined(by), &needs(&declined))?;
                 }
             }
         }
@@ -570,9 +614,10 @@ fn go_on(
     withdraw(ctx, before, at_once)?;
     let anew = "newer rules were decided, and it is asked for anew on them";
     rules::dropped(ctx, was, WorkEnd::withdrawn(anew))?;
-    given_up(ctx, before, anew)?;
+    Unhindered(ctx).end(before, WorkEnd::failed(anew))?;
     let id = named(ctx, motion);
     entrusted::goes_on_as(ctx, before, &id)?;
+    askers::go_on_as(ctx, before, &id)?;
     let somebody_asked_since = ASKED.has(ctx, &id);
     if !somebody_asked_since {
         hold(ctx, &id, files(motion)?)?;

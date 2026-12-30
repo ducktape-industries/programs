@@ -145,6 +145,7 @@ page shows them nothing, and bringing it back shows it again while the link last
 - `duck://example-0a1b2c3d/@ducktape-industries/pages/190412077315/2/comments`: the same, with that block's comments open. Send it when something there waits for their answer.
 - `duck://example-0a1b2c3d/@ducktape-industries/pages/190412077315/v/1`: the page with everything marked that changed since version 1. Send it to somebody who agreed to that version.
 - `duck://example-0a1b2c3d/@ducktape-industries/pages/190412077315/run/5`: its History, open at one run of edits: what one person changed in a go, before and after. `unseen` and `run_heads` name the numbers.
+- `duck://example-0a1b2c3d/@ducktape-industries/pages/190412077315/public-link`: the page, with the window open where a link for people with no account is made, copied and ended. Send it to whoever asked for such a link, since only they can copy it.
 
 One comment has a link of conversations' (its guide, `## Links`), which opens the page at it. The page of a link that was removed says so, and opens by itself once it is brought back. A link that names no page leaves the reader where they are and says so.
 

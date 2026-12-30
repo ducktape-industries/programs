@@ -253,6 +253,10 @@ and let somebody who opens the sealed one put the file elsewhere.
 - `duck://example-0a1b2c3d/@ducktape-industries/files/shared/launch/plan.md`: a file, drawn as what it is.
   A `.md` file reads as a document, an `.html` file as its page, a picture as itself. Send it whenever you
   made or changed a file for somebody. In a message it shows as a card.
+- `duck://example-0a1b2c3d/@ducktape-industries/files/shared/launch/plan.md/public-link`: the file, with the
+  window open where a link for people with no account is made, copied and ended. Send it to whoever asked for
+  such a link, since only they can copy it. A file that is itself called `public-link` opens as any other, but
+  for one at the top of a zip.
 - `duck://example-0a1b2c3d/@ducktape-industries/files/shared/site.zip/index.html`: a page inside a zip.
 - `duck://example-0a1b2c3d/@ducktape-industries/canvas`: every canvas on the network, the newest first.
 - `duck://example-0a1b2c3d/@ducktape-industries/canvas/shared/design/signup.grida`: one canvas, opened to

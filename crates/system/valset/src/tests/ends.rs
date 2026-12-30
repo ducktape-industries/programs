@@ -135,7 +135,7 @@ fn votes(chain: &MockChain, voter: u8, op: &Op) {
     chain.submit(signed, crate::PROGRAM, op).unwrap();
 }
 
-fn heard(chain: &MockChain) -> Vec<WorkEnd> {
+pub(super) fn heard(chain: &MockChain) -> Vec<WorkEnd> {
     let height = chain.env(ASKER).height;
     chain.at(height + 4, 0);
     chain.query(ASKER, &()).unwrap()
@@ -217,15 +217,19 @@ fn a_motion_nobody_votes_for_any_more_ends_the_request_its_signers_answered() {
 /// Ada has one of the four validators and Bob two, so nothing passes without Bob.
 fn has_valset_ask(motion: impl FnOnce(&MockChain) -> Motion) -> (MockChain, Motion) {
     let mut chain = beside_programs();
+    let motion = motion(&chain);
+    asks_by_a_call(&mut chain, &motion);
+    (chain, motion)
+}
+
+pub(super) fn asks_by_a_call(chain: &mut MockChain, motion: &Motion) {
     chain.seat_awaiting::<Asker>(ASKER);
     chain.register(ASKER, 903);
-    let motion = motion(&chain);
-    let ask = Asked::Ask(crate::PROGRAM.into(), abi::encode(&asks_for(&motion)));
+    let ask = Asked::Ask(crate::PROGRAM.into(), abi::encode(&asks_for(motion)));
     chain
         .submit(Origin::Signed(key(ADAS)), ASKER, &ask)
         .unwrap();
-    assert_eq!(heard(&chain), [], "nobody has voted");
-    (chain, motion)
+    assert_eq!(heard(chain), [], "nobody has voted");
 }
 
 #[test]
@@ -299,6 +303,7 @@ fn nobody_else_sends_a_passed_op_on_tells_of_a_vote_or_ends_one() {
         Op::TellAsked {
             after: Some(vec![1]),
         },
+        Op::TellAskers { vote: vec![1] },
     ] {
         let forged = chain.submit(Origin::Signed(key(1)), crate::PROGRAM, &op);
         assert_eq!(forged.unwrap_err().code, code::UNAUTHORIZED);

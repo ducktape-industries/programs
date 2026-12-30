@@ -10,7 +10,7 @@ use view::host::Ended;
 use view::methods::{HostRandom, Submit};
 use view::prelude::*;
 
-use crate::{Act, Acting, Shares, Thing, password_at};
+use crate::{Act, Acting, SHEET, Shares, Thing, Ways, password_at};
 
 const DUCK: &str = "duck://";
 const SECRET_BYTES: u32 = 32;
@@ -30,6 +30,45 @@ pub(crate) fn link(
     let at = at.strip_prefix(DUCK)?;
     let page = page.trim_end_matches('/');
     Some(format!("{page}/#{at}?access={password}"))
+}
+
+/// The link that opens the thing at `place` here, with this sheet over it.
+pub(crate) fn leads_here(chain: &str, place: &ResourceAddress) -> Option<String> {
+    let parts = place.id.split('/').filter(|part| !part.is_empty());
+    let tail: Vec<&str> = parts.chain([SHEET]).collect();
+    ducklink::mint(chain, &place.program, &tail)
+}
+
+/// What the validators' people are told beside an op they are asked for, and the link that whoever asked
+/// is brought back to once it ended, where they are told of that.
+struct Asked {
+    note: String,
+    from: Option<String>,
+}
+
+impl Asked {
+    fn about(thing: &Thing, chain: &str, ways: &Ways, note: String) -> Asked {
+        let from = leads_here(chain, &thing.place).filter(|_| ways.tells);
+        Asked { note, from }
+    }
+
+    fn votes(self, motion: Motion) -> Vote {
+        let Asked { note, from } = self;
+        match from {
+            Some(from) => Vote::AskFrom { motion, note, from },
+            None => Vote::Ask { motion, note },
+        }
+    }
+}
+
+/// Whether this network's valset tells whoever asks how it ended.
+pub(crate) async fn tells(host: &Host) -> bool {
+    let asked = Asked {
+        note: String::new(),
+        from: Some(String::new()),
+    };
+    let op = abi::encode(&asked.votes(Motion::Door { open: true }));
+    vote_view::reads(host, valset_contract::PROGRAM, op).await
 }
 
 fn begins<V: Shares>(view: &mut V, act: Act, sending: Task<()>, cx: &mut Context<V>) {
@@ -106,6 +145,8 @@ fn sends<V: Shares>(view: &mut V, secret: [u8; SECRET_BYTES as usize], cx: &mut 
     };
     let until = links.until(ways.now);
     let by_the_vote = ways.is_closed;
+    let note = opening_note(&thing, until);
+    let asked = by_the_vote.then(|| Asked::about(&thing, &chain, ways, note));
     let secret = SigningKey::from_bytes(&secret);
     let key = secret.verifying_key().to_bytes().to_vec();
     let bound = EphemeralUse {
@@ -126,8 +167,7 @@ fn sends<V: Shares>(view: &mut V, secret: [u8; SECRET_BYTES as usize], cx: &mut 
     if let Err(refused) = keeps(view, &key, Some(password), cx) {
         return comes_to(view, Some(design::sentence(&refused)), cx);
     }
-    let note = by_the_vote.then(|| opening_note(&thing, until));
-    let sent = send(cx.host(), op, note);
+    let sent = send(cx.host(), op, asked);
     let sending = cx.hear(sent, move |view: &mut V, ended, cx| {
         let has_no_link = matches!(ended, Ended::Refused(_) | Ended::Unsent(_) | Ended::Lost);
         if has_no_link {
@@ -139,7 +179,7 @@ fn sends<V: Shares>(view: &mut V, secret: [u8; SECRET_BYTES as usize], cx: &mut 
 }
 
 pub(crate) fn end<V: Shares>(view: &mut V, key: Vec<u8>, cx: &mut Context<V>) {
-    let reader = view.reader();
+    let (chain, reader) = (view.chain().to_owned(), view.reader());
     let links = view.links();
     let link = links.links().iter().find(|link| link.key.key == key);
     let thing = links.thing.clone().filter(|_| links.acting.is_none());
@@ -147,8 +187,13 @@ pub(crate) fn end<V: Shares>(view: &mut V, key: Vec<u8>, cx: &mut Context<V>) {
         return;
     };
     let ends_it_herself = ways.ends(&link.key, reader);
-    let note = (!ends_it_herself).then(|| ending_note(&thing));
-    let sent = send(cx.host(), Op::RemoveEphemeralKey { key: key.clone() }, note);
+    let note = ending_note(&thing);
+    let asked = (!ends_it_herself).then(|| Asked::about(&thing, &chain, ways, note));
+    let sent = send(
+        cx.host(),
+        Op::RemoveEphemeralKey { key: key.clone() },
+        asked,
+    );
     let ended = key.clone();
     let sending = cx.hear(sent, move |view: &mut V, answer, cx| {
         if ends_it_herself & matches!(answer, Ended::Applied(_)) {
@@ -159,9 +204,9 @@ pub(crate) fn end<V: Shares>(view: &mut V, key: Vec<u8>, cx: &mut Context<V>) {
     begins(view, Act::Ends(key), sending, cx);
 }
 
-/// From the reader's own account, or to the validators' people with `note` for them.
-async fn send(host: Host, op: Op, note: Option<String>) -> Ended {
-    let Some(note) = note else {
+/// From the reader's own account, or as what the validators' people are asked for.
+async fn send(host: Host, op: Op, asked: Option<Asked>) -> Ended {
+    let Some(asked) = asked else {
         let sent = host.ask::<Submit<Contract>>(op).await;
         return host.ended(identity_contract::PROGRAM, sent).await;
     };
@@ -169,7 +214,7 @@ async fn send(host: Host, op: Op, note: Option<String>) -> Ended {
         role: abi::role::IDENTITY.to_owned(),
         op: abi::encode(&op),
     };
-    let sent = host.ask::<Submit<Valset>>(Vote::Ask { motion, note }).await;
+    let sent = host.ask::<Submit<Valset>>(asked.votes(motion)).await;
     host.ended(valset_contract::PROGRAM, sent).await
 }
 

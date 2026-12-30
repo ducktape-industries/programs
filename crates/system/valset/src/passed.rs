@@ -11,9 +11,10 @@ use scheduler_contract::run_apart;
 use store::{Map, PageRequest, PageResponse, Set};
 
 use crate::asked::ASKED;
+use crate::askers::{self, Came};
 use crate::notices::{carried_out, proposed, report, voters_of};
 use crate::rules::{DECIDED, named};
-use crate::{Done, Motion, OBJECT, Op, Open, Outcome, Part, Passed};
+use crate::{Done, Later, Motion, OBJECT, Op, Open, Outcome, Part, Passed};
 
 /// The object a notice of what became of a vote is about, apart from the one that asks for votes: that
 /// one goes back as the vote passes.
@@ -30,6 +31,8 @@ pub(crate) struct Kept {
     left_out: Vec<ProgramId>,
     /// Whether a notice of what it left out stands, from this time or from one it passed before.
     is_told: bool,
+    /// Whose word was the last it took: nobody's where a seat that went or an epoch passed it.
+    by: Later<Option<AccountNumber>>,
 }
 
 pub(crate) const PASSED: Map<Vec<u8>, Kept> = Map::new("passed/");
@@ -42,7 +45,7 @@ fn at(height: u64, id: &[u8]) -> (u64, Vec<u8>) {
 }
 
 /// Before the vote is decided, while its decision still names the block the motion passed in before this.
-pub(crate) fn keep(ctx: &ExecCtx, motion: &Motion) -> Result<(), Error> {
+pub(crate) fn keep(ctx: &ExecCtx, motion: &Motion, by: Option<AccountNumber>) -> Result<(), Error> {
     let id = named(ctx, motion);
     if let Some(before) = DECIDED.get(ctx, &id)? {
         IN_ORDER.remove(ctx, &at(before.height, &id));
@@ -55,6 +58,7 @@ pub(crate) fn keep(ctx: &ExecCtx, motion: &Motion) -> Result<(), Error> {
         answered: ctx.env().height,
         left_out: Vec::new(),
         is_told: PASSED.get(ctx, &id)?.is_some_and(|before| before.is_told),
+        by: Later(by),
     };
     PASSED.put(ctx, &id, &kept);
     Ok(())
@@ -160,13 +164,22 @@ impl Over {
     }
 }
 
-/// Once every program the motion's ops went to has answered: who asked for it and who votes here are told
-/// where some of it was left out.
+/// Once every program the motion's ops went to has answered: who asked for it hears that it was done, or,
+/// with who votes here, what was left out.
 pub(crate) fn over(ctx: &ExecCtx, motion: &Motion) -> Result<Over, Error> {
+    let vote = named(ctx, motion);
+    let passed = passed(ctx, &vote)?;
+    let done = passed.as_ref().map_or(Done::Whole, Passed::done);
+    let came = match done {
+        Done::Whole | Done::UnderWay => {
+            Came::Approved(PASSED.get(ctx, &vote)?.and_then(|kept| kept.by.0))
+        }
+        Done::InPart | Done::Nothing => Came::LeftOut,
+    };
+    askers::hear(ctx, &vote, &came)?;
     tell_apart(ctx, motion)?;
-    let passed = passed(ctx, &named(ctx, motion))?;
     Ok(Over {
-        done: passed.as_ref().map_or(Done::Whole, Passed::done),
+        done,
         why: passed.as_ref().map(not_done).unwrap_or_default().join(" "),
     })
 }
@@ -200,7 +213,9 @@ pub(crate) fn tell(ctx: &ExecCtx, vote: &Vec<u8>) -> Result<(), Error> {
     if kept.is_told {
         let mut to: BTreeSet<AccountNumber> =
             voters_of(ctx)?.still_to_vote(&[]).into_iter().collect();
-        to.extend(kept.asked_by);
+        if kept.asked_by.is_some() {
+            to.extend(askers::told_with_the_voters(ctx, vote)?);
+        }
         says(&to.into_iter().collect::<Vec<_>>())?;
     }
     PASSED.put(ctx, vote, &kept);

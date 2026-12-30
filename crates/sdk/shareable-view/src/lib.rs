@@ -32,6 +32,9 @@ const DAYS: [u64; 3] = [1, 7, 30];
 const A_WEEK: usize = 1;
 const PASSWORDS: &str = "links/";
 
+/// What stands after a thing's own link where a link opens this sheet over it ([`leads_to`]).
+pub const SHEET: &str = "public-link";
+
 /// One thing a program shows outside: where it is, and what people here call it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Thing {
@@ -44,6 +47,8 @@ pub struct Thing {
 #[derive(Default)]
 pub struct OpenLinks {
     thing: Option<Thing>,
+    /// Where a link leads to this sheet, until the view shows that thing or goes on to another.
+    awaited: Option<ResourceAddress>,
     is_open: Reread<bool>,
     listed: Reread<Listed>,
     ways: Reread<Ways>,
@@ -75,6 +80,8 @@ struct Ways {
     voters: Voters,
     names: BTreeMap<u64, String>,
     now: u64,
+    /// Whether whoever asks for a vote is told how it ended. An older valset tells nobody.
+    tells: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -211,14 +218,23 @@ impl Ways {
 /// calls it as it settles, so the links are those of what stands on its screen.
 pub fn settle<V: Shares>(view: &mut V, thing: Option<Thing>, cx: &mut Context<V>) {
     let place = |thing: &Option<Thing>| thing.as_ref().map(|thing| thing.place.clone());
+    let shown = place(&thing);
     let links = view.links();
-    if place(&links.thing) != place(&thing) {
-        *links = OpenLinks::default();
+    if place(&links.thing) != shown {
+        let is_ahead = |awaited: &ResourceAddress| shown.as_ref().is_none_or(|at| at == awaited);
+        *links = OpenLinks {
+            awaited: links.awaited.take().filter(is_ahead),
+            ..OpenLinks::default()
+        };
     }
     links.thing = thing;
-    let Some(place) = place(&links.thing) else {
+    let Some(place) = shown else {
         return;
     };
+    if links.awaited.as_ref() == Some(&place) {
+        links.awaited = None;
+        open(view, cx);
+    }
     let asked = ask::ShownOutside {
         place: place.clone(),
     };
@@ -255,6 +271,13 @@ fn list<V: Shares>(view: &mut V, place: ResourceAddress, cx: &mut Context<V>) {
         },
         reads_ways_anew,
     );
+}
+
+/// Opens the sheet over the thing at `place` as soon as the view shows it: a link that ends in [`SHEET`]
+/// was opened.
+pub fn leads_to<V: Shares>(view: &mut V, place: ResourceAddress, cx: &mut Context<V>) {
+    view.links().awaited = Some(place);
+    cx.notify();
 }
 
 pub fn open<V: Shares>(view: &mut V, cx: &mut Context<V>) {
@@ -312,7 +335,8 @@ async fn ways(host: Host, reader: Option<u64>, openers: Vec<u64>) -> Result<Ways
             None => Ok(false),
         }
     };
-    let (policy, page, votes, voters, clock, faces, operates) = futures::try_join!(
+    let tells = async { Ok(acts::tells(host).await) };
+    let (policy, page, votes, voters, clock, faces, operates, tells) = futures::try_join!(
         host.query(valset_contract::ask::QueryPolicy),
         page(host),
         votes::read(host, reader),
@@ -320,6 +344,7 @@ async fn ways(host: Host, reader: Option<u64>, openers: Vec<u64>) -> Result<Ways
         BlockClock::read(host),
         view::accounts::named(host, openers.iter().copied()),
         operates,
+        tells,
     )?;
     let named = openers.into_iter().filter_map(|account| {
         let name = faces.name(&Principal::Account(account))?;
@@ -333,6 +358,7 @@ async fn ways(host: Host, reader: Option<u64>, openers: Vec<u64>) -> Result<Ways
         voters,
         names: named.collect(),
         now: clock.time,
+        tells,
     })
 }
 

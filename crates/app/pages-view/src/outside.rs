@@ -2,7 +2,7 @@
 //! everyone here reads, since pages shows no other outside.
 use files_sealed::settings::{Seat, Shared, Sharing};
 use identity_contract::ResourceAddress;
-use pages_contract::{PROGRAM, discussed};
+use pages_contract::{PROGRAM, PageId, discussed};
 use resource_trait::{Posting, Readers};
 use shareable_view::{OpenLinks, Shares, Thing, ui};
 use view::prelude::*;
@@ -52,6 +52,14 @@ impl Shares for Pages {
     }
 }
 
+fn address(page: PageId) -> ResourceAddress {
+    ResourceAddress {
+        program: PROGRAM.to_owned(),
+        kind: discussed::PAGE.to_owned(),
+        id: page.to_string(),
+    }
+}
+
 impl Pages {
     fn open_settings(&mut self, cx: Cx) {
         self.outside.has_opened_settings = true;
@@ -84,11 +92,7 @@ impl Pages {
         let is_everyones = access.readers == Readers::Anyone;
         let is_live = access.posting != Posting::Closed;
         (is_everyones & is_live).then(|| Thing {
-            place: ResourceAddress {
-                program: PROGRAM.to_owned(),
-                kind: discussed::PAGE.to_owned(),
-                id: doc.page.id.to_string(),
-            },
+            place: address(doc.page.id),
             name: doc.called(),
         })
     }
@@ -103,6 +107,10 @@ impl Pages {
 
     pub(crate) fn show_its_links(&mut self, cx: Cx) {
         shareable_view::open(self, cx);
+    }
+
+    pub(crate) fn leads_to_its_links(&mut self, page: PageId, cx: Cx) {
+        shareable_view::leads_to(self, address(page), cx);
     }
 
     fn shown<'a>(&'a self, k: &'a Kit) -> ui::Shown<'a> {

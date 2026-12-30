@@ -172,7 +172,7 @@ pub(crate) async fn cast(ctx: &Ctx, motion: Motion, by: AccountNumber) -> Result
         stand(ctx, &motion, &voices, Stand::VotedFor);
         let voted = rules::put_in(ctx, &motion, &voters, voices)?;
         if matches!(voted, Voted::Enacted) {
-            rules::pass(ctx, motion.clone())?;
+            rules::pass(ctx, motion.clone(), Some(by))?;
         }
     }
     crate::notices::tell_apart(ctx);

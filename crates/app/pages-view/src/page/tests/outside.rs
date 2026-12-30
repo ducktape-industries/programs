@@ -8,9 +8,9 @@ use identity::{EphemeralKey, ListedKey, Op, ResourceAddress, Rights};
 use resource_trait::Readers;
 use resource_trait::before::Access;
 use valset_contract::{Asked, Motion, QueryPolicy};
-use view::methods::{ClipboardWrite, NodeStatus, StoreSet};
+use view::methods::{ClipboardWrite, Description, NodeStatus, ProgramDescribe, StoreSet};
 
-use super::left::{Chain, PLANS, goes_to, quiet, seated};
+use super::left::{Chain, NOTES, PLANS, goes_to, quiet, seated};
 use super::*;
 
 type OfIdentity = view::methods::Query<identity::Identity>;
@@ -28,7 +28,8 @@ const SECRET: u8 = 7;
 const LINE: &str = "Anyone with the link sees this, with no account.";
 const OPENS: &str = "pages-outside";
 const MAKES: &str = "outside-make";
-const COMES: &str = "eddy gets a request in Approvals. Once it is approved, open this window again and copy the link here. Nothing opens before that.";
+const SHEET: &str = "outside-sheet";
+const COMES: &str = "eddy gets a request in Approvals. You get a notice once it is approved. Open it to copy the link here. Nothing opens before that.";
 
 /// What the network holds: the links of the page, the votes about them, and the web page it names to open
 /// them.
@@ -112,9 +113,10 @@ fn holds(cx: &TestAppContext, held: &Held, chain: Chain) {
             }))
         }
         identity::Query::ShownOutside { place } => {
-            assert_eq!(place, plans());
-            let is_open = net.borrow().links.iter().any(|link| link.opens);
-            Ok(identity::Reply::ShownOutside(is_open))
+            let has_an_open_one = net.borrow().links.iter().any(|link| link.opens);
+            Ok(identity::Reply::ShownOutside(
+                (place == plans()) & has_an_open_one,
+            ))
         }
         identity::Query::Operates { account: ME } => {
             Ok(identity::Reply::Operates(net.borrow().operates))
@@ -156,8 +158,10 @@ fn holds(cx: &TestAppContext, held: &Held, chain: Chain) {
     });
     let net = held.clone();
     host.handle::<Votes>(move |op| {
-        let valset_contract::Op::Ask { motion, note } = op else {
-            panic!("the sheet asks for a vote and casts none: {op:?}");
+        let (motion, note) = match op {
+            valset_contract::Op::AskFrom { motion, note, .. }
+            | valset_contract::Op::Ask { motion, note } => (motion, note),
+            op => panic!("the sheet asks for a vote and casts none: {op:?}"),
         };
         net.borrow_mut().asked.push(Asked {
             motion: Open::of(&motion),
@@ -168,6 +172,7 @@ fn holds(cx: &TestAppContext, held: &Held, chain: Chain) {
         });
         Ok(view::testing::applied(Vec::new()))
     });
+    host.handle::<ProgramDescribe>(|_| Ok(Some(Description::default())));
     host.handle::<HostRandom>(|bytes| Ok(vec![SECRET; bytes as usize]));
     host.handle::<ClipboardWrite>(|_| Ok(()));
     let status = NodeStatus {
@@ -386,9 +391,14 @@ fn a_closed_network_says_who_approves_a_link_and_where_it_is_once_they_have() {
     }
     click(&mut cx, MAKES);
     let asked = cx.host().requests::<Votes>();
-    let [valset_contract::Op::Ask { motion, note }] = asked.as_slice() else {
+    let [valset_contract::Op::AskFrom { motion, note, from }] = asked.as_slice() else {
         panic!("one vote is asked for: {asked:?}");
     };
+    let back = format!(
+        "duck://dognet-b5b6ea90/@{}/{PLANS}/public-link",
+        pages::PROGRAM
+    );
+    assert_eq!(*from, back, "how it ended leads back to the sheet");
     let Motion::Role { role, op } = motion else {
         panic!("identity's op is voted on: {motion:?}");
     };
@@ -417,6 +427,44 @@ fn a_closed_network_says_who_approves_a_link_and_where_it_is_once_they_have() {
     assert!(is_said_open(&cx) & cx.has_text("Your link"));
     assert!(!says(&cx, "Waiting for"), "{:?}", cx.texts());
     assert!(cx.find(&copy_id(&drawn().0)).is_some());
+}
+
+#[test]
+fn whoever_asks_a_network_that_tells_nobody_how_it_ended_reads_to_come_back() {
+    let net = Net {
+        is_closed: true,
+        ..Net::default()
+    };
+    let (mut cx, _) = plans_on(net);
+    cx.host().handle::<ProgramDescribe>(|_| Ok(None));
+    click(&mut cx, OPENS);
+    let comes = "Once it is approved, open this window again and copy the link here.";
+    assert!(says(&cx, comes), "{:?}", cx.texts());
+    click(&mut cx, MAKES);
+    let asked = cx.host().requests::<Votes>();
+    let is_plain = matches!(asked.as_slice(), [valset_contract::Op::Ask { .. }]);
+    assert!(is_plain, "{asked:?}");
+}
+
+#[test]
+fn a_link_to_the_sheet_opens_the_page_with_it_and_the_pages_own_link_does_not() {
+    let sheet = format!("{PLANS}/public-link");
+    let leads_there = |shown: PageId, route: &str| {
+        let (mut cx, _) = plans_on(Net::default());
+        let routes = cx.host().stream::<HostRoute>();
+        if shown != PLANS {
+            routes.send(shown.to_string());
+            cx.run_until_parked();
+        }
+        assert!(cx.find(SHEET).is_none());
+        routes.send(route.to_owned());
+        cx.run_until_parked();
+        cx.find(SHEET).is_some()
+    };
+    for shown in [PLANS, NOTES] {
+        assert!(leads_there(shown, &sheet), "from {shown}");
+        assert!(!leads_there(shown, &PLANS.to_string()), "from {shown}");
+    }
 }
 
 /// The vote passes: identity opens the key the sheet drew, by nobody's account.
@@ -565,7 +613,7 @@ fn anothers_link_is_seen_with_who_opened_it_and_only_the_votes_can_be_asked_to_e
     };
     let is_asked = matches!(
         asked.as_slice(),
-        [valset_contract::Op::Ask { motion, .. }] if *motion == ends
+        [valset_contract::Op::AskFrom { motion, .. }] if *motion == ends
     );
     assert!(is_asked, "{asked:?}");
     assert!(is_said_open(&cx), "it opens until they agree");

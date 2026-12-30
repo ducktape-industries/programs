@@ -1144,12 +1144,14 @@ impl Pages {
                     self.open_run(run, cx);
                 }
             }
+            Target::Outside(page) => self.leads_to_its_links(page, cx),
         }
         cx.notify();
     }
 }
 
-/// Where a pages link points: a page, one of its blocks, one of its versions or one of its runs.
+/// Where a pages link points: a page, one of its blocks, one of its versions, one of its runs or the sheet of
+/// the links that show it outside.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Target {
     Page(pages_contract::PageId),
@@ -1158,6 +1160,7 @@ pub(crate) enum Target {
     Message(pages_contract::PageId, Option<pages_contract::BlockId>, u64),
     Version(pages_contract::PageId, u64),
     Run(pages_contract::PageId, u64),
+    Outside(pages_contract::PageId),
 }
 
 /// A page a link or a route asked for, or the visit the window's history returned the reader to.
@@ -1175,7 +1178,8 @@ impl Target {
             | Target::Comments(page, _)
             | Target::Message(page, ..)
             | Target::Version(page, _)
-            | Target::Run(page, _) => page,
+            | Target::Run(page, _)
+            | Target::Outside(page) => page,
         }
     }
 
@@ -1210,6 +1214,7 @@ pub(crate) fn target_of(tail: &[&str]) -> Option<Target> {
             ducklink::number(n)?,
         )),
         [page, "run", run] => Some(Target::Run(ducklink::number(page)?, ducklink::number(run)?)),
+        [page, shareable_view::SHEET] => Some(Target::Outside(ducklink::number(page)?)),
         [page, block, comments] if *comments == pages_contract::discussed::COMMENTS => Some(
             Target::Comments(ducklink::number(page)?, ducklink::number(block)?),
         ),

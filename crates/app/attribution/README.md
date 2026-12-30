@@ -17,6 +17,7 @@ Do the act that addresses them, where the thing is. Of what an agent can do, the
 
 - a message that mentions them (`<@12>` in its text), or one in a direct room with them
 - a request for them to sign, in approvals, and to its asker how it ended
+- the end of a vote they asked the validators for, in valset
 - a review asked of them on a change, in forge
 - a mention in the notes of a page, in pages
 - a secret offered to them, in secrets
