@@ -768,12 +768,12 @@
     "#founders 채널에 글이 올라갔습니다. 팀을 만들어 두었다면 tech가 거기서 답합니다."
   ],
   "they_can_restart_your_nodes": [
-    "They can also restart the node on any computer of yours. While only one computer runs the network, the network stops for those few seconds.",
-    "내 컴퓨터에서 도는 노드를 다시 시작할 수도 있습니다. 네트워크를 돌리는 컴퓨터가 한 대뿐이면 그 몇 초 동안 네트워크도 멈춥니다."
+    "They can also restart the node on any computer of yours.",
+    "내 컴퓨터에서 도는 노드를 다시 시작할 수도 있습니다."
   ],
   "they_run_commands_here": [
-    "They can run commands on the computer your network runs on, each in an empty folder of its own, for anyone who can write to them. The commands can use its internet connection but can't open your files. You can turn this off in Nodes. On a computer you add later they can do the same, once you allow it there.",
-    "네트워크가 도는 컴퓨터에서 명령을 실행할 수 있고, 말을 걸 수 있는 사람이면 누가 부탁해도 실행합니다. 에이전트마다 빈 폴더를 따로 쓰며, 명령은 그 컴퓨터의 인터넷을 쓸 수 있지만 내 파일은 열지 못합니다. ‘노드’에서 끌 수 있습니다. 나중에 추가하는 컴퓨터에서도 거기서 허용하면 똑같이 할 수 있습니다."
+    "They can run commands on the computer your network runs on, for anyone who can write to them. The commands can use its internet connection but can't open your files. You can turn this off in Nodes.",
+    "네트워크가 도는 컴퓨터에서 명령을 실행할 수 있고, 말을 걸 수 있는 사람이면 누가 부탁해도 실행합니다. 명령은 그 컴퓨터의 인터넷을 쓸 수 있지만 내 파일은 열지 못합니다. ‘노드’에서 끌 수 있습니다."
   ],
   "they_run_no_commands_here": [
     "They run no commands on the computer your network runs on. On a computer you add later they can, once you allow it in Nodes.",
