@@ -3,12 +3,32 @@
 use std::fs;
 use std::path::Path;
 
+use model_adapter_anthropic::ModelAdapterAnthropic;
+use model_adapter_google::ModelAdapterGoogle;
+use model_adapter_llamacpp::ModelAdapterLlamacpp;
+use model_adapter_openai::ModelAdapterOpenai;
+use model_adapter_trait::Adapter;
+
 fn onboarding() -> toml::Value {
     toml::from_str(include_str!("../onboarding.toml")).unwrap()
 }
 
+fn names_of_every_provider_and_its_models() -> Vec<String> {
+    let providers = [
+        ModelAdapterAnthropic::about(),
+        ModelAdapterGoogle::about(),
+        ModelAdapterLlamacpp::about(),
+        ModelAdapterOpenai::about(),
+    ];
+    let names = providers.into_iter().flat_map(|provider| {
+        let models = provider.naming.map(|naming| naming.prefix);
+        [provider.name, provider.product].into_iter().chain(models)
+    });
+    names.map(|name| name.to_lowercase()).collect()
+}
+
 #[test]
-fn every_member_has_a_prompt_that_takes_any_model() {
+fn every_member_has_a_prompt_that_takes_any_model_and_names_none() {
     let onboarding = onboarding();
     let members = onboarding["members"].as_array().unwrap();
     let prompts: Vec<&str> = (members.iter())
@@ -18,14 +38,15 @@ fn every_member_has_a_prompt_that_takes_any_model() {
         prompts,
         ["agents/chief.md", "agents/tech.md", "agents/reviewer.md"]
     );
+    let names = names_of_every_provider_and_its_models();
     for prompt in prompts {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(prompt);
         let body = fs::read_to_string(path).unwrap();
         assert!(!body.starts_with("+++"));
-        assert_eq!(
-            body.lines().next(),
-            Some("You are a Claude agent, built on Anthropic's Claude Agent SDK.")
-        );
+        let said = body.to_lowercase();
+        for name in &names {
+            assert!(!said.contains(name), "{prompt} names {name}");
+        }
         let config = format!(
             "+++\nprovider = \"local\"\nmodel = \"chosen-model\"\nmax_tokens = 1\n+++\n{body}"
         );

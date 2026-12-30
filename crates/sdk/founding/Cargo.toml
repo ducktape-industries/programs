@@ -23,6 +23,7 @@ futures = { workspace = true }
 gitcore = { workspace = true }
 identity-contract = { path = "../../system/identity/contract" }
 light = { workspace = true, features = ["local"] }
+model-adapter-trait = { path = "../../traits/model-adapter" }
 protocol = { path = "../protocol" }
 starting-team = { path = "../starting-team" }
 wasm-encoder = "0.251"
