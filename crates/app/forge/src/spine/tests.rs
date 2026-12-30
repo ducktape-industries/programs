@@ -15,7 +15,8 @@ use crate::made_from::{Landing, ThroughSquashes};
 use crate::objects::{ObjectStore, blob_id_of, oid_of};
 use crate::placing::{has_more, let_go, page, queue};
 use crate::state::{
-    BOUNDS, CHANGES, HEADED, HeldLink, LINKS, MADE_FROM, MadeFrom, OBJECTS, PLACED_TO, SPINES,
+    BOUNDS, CHANGES, HEADED, HeldLink, LANDED_IN, LINKS, MADE_FROM, MadeFrom, OBJECTS, PLACED_TO,
+    SPINES,
 };
 use crate::{Bounds, Change, ChangeState, Principal, ReviewCounts, Revision};
 
@@ -246,7 +247,14 @@ impl Drawn {
         }
     }
 
+    /// As builds did that kept no row in `LANDED_IN`.
     fn leaves_out(&mut self, percent: usize) {
+        let landed = LANDED_IN.prefix();
+        let mut placed = self.placed.borrow_mut();
+        placed
+            .state
+            .retain(|key, _| !key.starts_with(landed.as_bytes()));
+        drop(placed);
         for commit in self.commits.clone() {
             let made = MADE_FROM.get(&ctx(&self.whole), &key(&commit)).unwrap();
             let Some(mut made) = made else {
@@ -317,6 +325,16 @@ impl Drawn {
 
     fn grows_by(&mut self, commits: usize, from: Oid) -> Oid {
         (0..commits).fold(from, |tip, _| self.grows(&[tip]))
+    }
+
+    fn squashes_from(&mut self, first: usize, onto: Oid) -> Oid {
+        let at = self.commits.len();
+        let made = MadeFrom {
+            rebased: None,
+            commits: self.commits[first..].iter().map(key).collect(),
+        };
+        self.hold(vec![onto], id(5_000 + at), Some(made));
+        id(at)
     }
 
     fn names(&self) -> BTreeMap<Oid, Vec<Oid>> {
@@ -608,6 +626,39 @@ impl LongLived {
     }
 }
 
+/// A branch that goes on from its own head each time it landed, and main with the squashes of it.
+struct LandsAgain {
+    drawn: Drawn,
+    branch: Oid,
+    main: Oid,
+}
+
+impl LandsAgain {
+    fn that_landed(times: usize) -> LandsAgain {
+        let nothing = Shape {
+            commits: 0,
+            ..MIXED
+        };
+        let mut drawn = Drawn::of(nothing, 0);
+        let root = drawn.grows(&[]);
+        let mut again = LandsAgain {
+            drawn,
+            branch: root,
+            main: root,
+        };
+        for _ in 0..times {
+            again.lands();
+        }
+        again
+    }
+
+    fn lands(&mut self) {
+        let first = self.drawn.commits.len();
+        self.branch = self.drawn.grows_by(3, self.branch);
+        self.main = self.drawn.squashes_from(first, self.main);
+    }
+}
+
 impl Drawn {
     fn rows_read_by(&self, act: impl FnOnce()) -> u64 {
         self.placed.borrow_mut().work = Work::default();
@@ -618,12 +669,25 @@ impl Drawn {
 
     #[track_caller]
     fn rows_to_merge(&self, [ours, theirs]: [Oid; 2], base: Oid) -> u64 {
+        self.rows_to_find(base, &[], &[ours, theirs])
+    }
+
+    #[track_caller]
+    fn rows_to_land(&self, source: Oid, target: Oid, base: Oid) -> u64 {
+        self.rows_to_find(base, &[source], &[target])
+    }
+
+    #[track_caller]
+    fn rows_to_find(&self, base: Oid, sides: &[Oid], long: &[Oid]) -> u64 {
         self.place();
+        let [one, other] = [sides, long].concat()[..] else {
+            panic!("{sides:?} {long:?}")
+        };
         self.rows_read_by(|| {
             let ctx = ctx(&self.placed);
             let store = ObjectStore::new(&ctx);
-            let history = ThroughSquashes::between(store, &[], &[ours, theirs], WALK).unwrap();
-            let bases = merge_bases(&history, &[ours], &theirs, WALK).unwrap();
+            let history = ThroughSquashes::between(store, sides, long, WALK).unwrap();
+            let bases = merge_bases(&history, &[one], &other, WALK).unwrap();
             assert_eq!(bases, [base]);
         })
     }
@@ -674,15 +738,48 @@ fn a_squash_costs_a_merge_no_more_where_its_branch_stood_on_a_long_one_that_is_o
         let open = long.drawn.grows_by(commits, long.taken_last);
         let first = long.drawn.commits.len();
         long.drawn.grows_by(3, open);
-        let made = MadeFrom {
-            rebased: None,
-            commits: long.drawn.commits[first..].iter().map(key).collect(),
-        };
-        let squash = id(long.drawn.commits.len());
-        long.drawn.hold(vec![long.main], id(5_000), Some(made));
+        let squash = long.drawn.squashes_from(first, long.main);
         let sides = [long.branch, squash];
         long.drawn.rows_to_merge(sides, long.taken_last)
     }));
+}
+
+#[test]
+fn a_branch_that_goes_on_after_it_landed_costs_what_it_has_since_however_often_it_did() {
+    costs_no_more([10, 300].map(|times| {
+        let mut again = LandsAgain::that_landed(times);
+        let went_on = again.drawn.grows_by(3, again.branch);
+        (again.drawn).rows_to_land(went_on, again.main, again.branch)
+    }));
+}
+
+#[test]
+fn a_squashs_place_costs_what_lands_in_it_however_often_its_branch_landed_before() {
+    costs_no_more([10, 300].map(|times| {
+        let mut again = LandsAgain::that_landed(times);
+        again.drawn.place();
+        again.lands();
+        again.drawn.place_under(&[again.branch]);
+        (again.drawn).rows_read_by(|| again.drawn.place_under(&[again.main]))
+    }));
+}
+
+#[test]
+fn a_run_of_places_ends_by_what_it_reads_too() {
+    let mut long = LongLived::that_took_main_in(0);
+    let mut line = long.taken_last;
+    for _ in 0..40 {
+        let side = long.drawn.grows_by(40, long.taken_last);
+        long.drawn.place_under(&[side]);
+        line = long.drawn.grows(&[line, side]);
+    }
+    let read = long.drawn.rows_read_by(|| {
+        let ctx = ctx(&long.drawn.placed);
+        queue(&ctx, &line).unwrap();
+        page(&ctx).unwrap();
+        assert!(has_more(&ctx).unwrap());
+    });
+    assert!(read < 1_500, "{read} rows");
 }
 
 #[test]

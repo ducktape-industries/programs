@@ -18,14 +18,14 @@ use store::{KeyCodec, Set};
 use crate::counts::{Brought, may_go, stays};
 use crate::stages::Upload;
 use crate::state::{
-    BROUGHT_BY, HeldLink, LINKS, MADE_FROM, MadeFrom, OBJECTS, OnSpine, PLACED_BY_TREE, Place,
-    SPINES, TAKEN_IN_BY, place_of,
+    BROUGHT_BY, HeldLink, LANDED_IN, LINKS, MADE_FROM, MadeFrom, OBJECTS, OnSpine, PLACED_BY_TREE,
+    Place, SPINES, TAKEN_IN_BY, place_of,
 };
 
 // What one run may spend, in fuel: three quarters of what a network founded with the default limits
 // gives it. Each read counts at core's price with the work forge makes of what it read, and so does
 // each object and each ref a push takes.
-const BUDGET: u64 = store::FUEL_OF_A_PAGE;
+pub(crate) const BUDGET: u64 = store::FUEL_OF_A_PAGE;
 // A full piece of a blob read, and what opening a shorter one costs before its bytes; a row or a
 // blob's header looked up, its key and call with it; and a blob no program holds, which core asks the
 // blobs program about.
@@ -279,6 +279,12 @@ impl<'a> ObjectStore<'a> {
         self.spend_row()?;
         let row = (side.as_bytes().to_vec(), by.as_bytes().to_vec());
         Ok(TAKEN_IN_BY.has(self.sandbox, &row))
+    }
+
+    pub(crate) fn has_landed_in(&self, id: &Oid, squash: &Oid) -> gitcore::Result<bool> {
+        self.spend_row()?;
+        let row = (id.as_bytes().to_vec(), squash.as_bytes().to_vec());
+        Ok(LANDED_IN.has(self.sandbox, &row))
     }
 
     pub(crate) fn placed_with(&self, tree: &Oid, under: &AtDepth) -> gitcore::Result<Vec<AtDepth>> {

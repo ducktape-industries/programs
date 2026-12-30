@@ -1,5 +1,5 @@
-//! What a commit brings onto the spine below it. A walk down its other sides ends at the spine, or at a side
-//! that a merge of the spine took in whole, since the spine holds all beneath that one too: so a commit's place
+//! What a commit brings onto the spine below it. A walk down its other sides ends at the spine, or at a commit
+//! that one of the spine took in whole, since the spine holds all beneath that one too: so a commit's place
 //! costs what the commit brings, however often and however much its spine was merged into before.
 use std::collections::BTreeSet;
 
@@ -8,25 +8,31 @@ use gitcore::{Error, Oid, Result};
 use crate::objects::ObjectStore;
 use crate::spine::{Placed, Reads, Shortened};
 
-/// A walk down a commit's other sides: `ends`, where it stopped, `held`, what the spine holds of the rest, and
-/// `met`, the commits of the spine that brought any of it. It reads `left_to_walk` commits more at most.
+/// A walk down a commit's other sides: `ends`, where it stopped, `held`, what the spine holds of the rest,
+/// `met`, the commits of the spine that brought any of it, and `landed`, what a squash there was made from.
+/// It reads `left_to_walk` commits more at most.
 pub(crate) struct Bringing<'a> {
     store: ObjectStore<'a>,
     history: Shortened<'a>,
+    reads: Reads,
     spine: Placed,
+    ends_at_what_landed: bool,
     left_to_walk: usize,
     walked: BTreeSet<Oid>,
     ends: BTreeSet<Oid>,
     held: BTreeSet<Oid>,
     met: BTreeSet<Oid>,
+    landed: BTreeSet<Oid>,
     ended_elsewhere: bool,
 }
 
-/// A merge of the spine that brought a commit in.
+/// A commit of the spine that brought another one in: a merge that took it in whole as a side, or a squash that
+/// it landed in whole.
 struct BroughtBy {
     id: Oid,
     sides: Vec<Oid>,
     took_it_in: bool,
+    landed_it: bool,
 }
 
 impl BroughtBy {
@@ -46,14 +52,30 @@ impl<'a> Bringing<'a> {
         Bringing {
             history: Shortened::whole(store.clone(), reads),
             store,
+            reads,
             spine,
+            ends_at_what_landed: false,
             left_to_walk: walk,
             walked: BTreeSet::new(),
             ends: BTreeSet::new(),
             held: BTreeSet::new(),
             met: BTreeSet::new(),
+            landed: BTreeSet::new(),
             ended_elsewhere: false,
         }
+    }
+
+    pub(crate) fn that_ends_at_what_landed(self) -> Bringing<'a> {
+        Bringing {
+            ends_at_what_landed: true,
+            ..self
+        }
+    }
+
+    /// A walk of its own onto the same spine, with what this one has left to walk.
+    pub(crate) fn over_again(&self) -> Bringing<'a> {
+        let spine = self.spine.clone();
+        Bringing::onto(self.store.clone(), self.reads, spine, self.left_to_walk)
     }
 
     pub(crate) fn walk(&mut self, tips: &[Oid]) -> Result<()> {
@@ -71,8 +93,13 @@ impl<'a> Bringing<'a> {
                 self.met.insert(by.id);
                 self.hold_all_beneath(&by.sides_but_one_taken_in(&id))?;
             }
+            let has_landed = brought_by.iter().any(|by| by.landed_it);
+            if has_landed {
+                self.landed.insert(id);
+            }
             let is_taken_in = brought_by.iter().any(|by| by.took_it_in);
-            if is_taken_in {
+            let is_an_end = is_taken_in || (has_landed && self.ends_at_what_landed);
+            if is_an_end {
                 self.ends.insert(id);
                 continue;
             }
@@ -96,6 +123,18 @@ impl<'a> Bringing<'a> {
 
     pub(crate) fn left_to_walk(&self) -> usize {
         self.left_to_walk
+    }
+
+    pub(crate) fn landed(&self) -> &BTreeSet<Oid> {
+        &self.landed
+    }
+
+    pub(crate) fn made_into_what_it_holds(&self) -> Result<BTreeSet<Oid>> {
+        let mut made = BTreeSet::new();
+        for id in self.met.union(&self.held) {
+            made.extend(self.store.made_of(id)?);
+        }
+        Ok(made)
     }
 
     pub(crate) fn squashes_of(&self, new: &BTreeSet<Oid>) -> Result<BTreeSet<Oid>> {
@@ -175,11 +214,13 @@ impl<'a> Bringing<'a> {
             let below = self.store.placed(by)?.below();
             let mut sides = self.history.parents(&by)?;
             sides.retain(|side| Some(*side) != below);
-            let took_it_in = sides.contains(id) && self.store.is_taken_in_by(id, &by)?;
+            let is_a_side = sides.contains(id);
+            let may_have_landed_it = !is_a_side && self.reads == Reads::ForAMerge;
             of_the_spine.push(BroughtBy {
                 id: by,
                 sides,
-                took_it_in,
+                took_it_in: is_a_side && self.store.is_taken_in_by(id, &by)?,
+                landed_it: may_have_landed_it && self.store.has_landed_in(id, &by)?,
             });
         }
         Ok(of_the_spine)

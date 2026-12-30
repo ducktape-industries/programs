@@ -5,7 +5,7 @@
 use crate::common;
 use common::*;
 use forge::Revision;
-use forge::tables::{BROUGHT_BY, MADE_FROM, PLACED_BY_TREE, SPINES, TAKEN_IN_BY};
+use forge::tables::{BROUGHT_BY, LANDED_IN, MADE_FROM, PLACED_BY_TREE, SPINES, TAKEN_IN_BY};
 
 const MAIN: &str = "refs/heads/main";
 const LOWER: &str = "refs/heads/lower";
@@ -569,6 +569,7 @@ fn written_by_an_older_build(waits: &Waits, taken: Taken) {
         BROUGHT_BY.prefix(),
         PLACED_BY_TREE.prefix(),
         TAKEN_IN_BY.prefix(),
+        LANDED_IN.prefix(),
     ];
     let is_a_place = |key: &[u8]| places.iter().any(|each| key.starts_with(each.as_bytes()));
     let mut forge = waits.sandbox.forge.borrow_mut();

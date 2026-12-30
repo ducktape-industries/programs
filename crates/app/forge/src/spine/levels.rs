@@ -29,10 +29,62 @@ struct Level {
     stood_on: Vec<Oid>,
 }
 
+/// What the other histories of a level hold beside the longest one, and what of that one they led to: what they
+/// share with it, the squashes there of what is new, and the deepest commit there with a tree of theirs.
+/// `through` walked what the new ones were made from.
+struct Found<'a> {
+    onto: Bringing<'a>,
+    through: Bringing<'a>,
+    new: BTreeSet<Oid>,
+    shared: BTreeSet<Oid>,
+    squashes: BTreeSet<Oid>,
+    twins: BTreeSet<Oid>,
+}
+
+impl Found<'_> {
+    fn every_one(&self) -> BTreeSet<Oid> {
+        &(&self.shared | &self.squashes) | &self.twins
+    }
+
+    fn is_all_known(&self) -> bool {
+        let walks = [&self.onto, &self.through];
+        !walks.iter().any(|walk| walk.may_go_on_below_the_spine())
+    }
+
+    /// A walk that ended at what landed passed over all beneath it. A new commit, or one that a new one was made
+    /// from, may lie there where a squash of the longest history was made from it too.
+    fn may_have_passed_over_some(&self) -> bool {
+        let led_to_others = !self.squashes.is_empty() || !self.through.landed().is_empty();
+        led_to_others && !self.onto.landed().is_empty()
+    }
+}
+
 impl LeftIn {
-    fn of(commits: BTreeSet<Oid>, levels: Vec<Level>) -> LeftIn {
+    /// Nothing asked of two sides with one base goes beneath it, so what they stand on there ends their history.
+    fn down_to_one_base(
+        commits: BTreeSet<Oid>,
+        longest: Placed,
+        base: Placed,
+        beneath: &BTreeSet<Oid>,
+    ) -> LeftIn {
+        let line = (base.id != longest.id).then_some(base);
+        let mut levels = down_one_line(longest, 0, line);
+        if let Some(base) = levels.last_mut() {
+            base.stood_on.extend(beneath);
+        }
+        LeftIn::of(commits, levels, beneath)
+    }
+
+    fn of(commits: BTreeSet<Oid>, levels: Vec<Level>, ends: &BTreeSet<Oid>) -> LeftIn {
         let mut steps = BTreeMap::new();
-        let mut held_below = 0;
+        for end in ends {
+            let step = Step {
+                stands_on: Vec::new(),
+                left_out: 0,
+            };
+            steps.insert(*end, step);
+        }
+        let mut held_below = ends.len() as u64;
         for level in levels.into_iter().rev() {
             let holds = level.longest.row.holds;
             let step = Step {
@@ -54,33 +106,37 @@ impl<'a> Shortened<'a> {
         mut walk: usize,
     ) -> Result<Option<LeftIn>> {
         let mut left_in: BTreeSet<Oid> = tips.iter().copied().chain([longest.id]).collect();
-        let mut others = tips.to_vec();
+        let mut others: Vec<Oid> = left_in.iter().copied().collect();
+        others.retain(|id| *id != longest.id);
         let mut levels = Vec::new();
         loop {
-            let mut onto = Bringing::onto(self.store.clone(), self.reads, longest.clone(), walk);
-            onto.walk(&others)?;
-            let new = onto.new_ones();
-            let mut stood_on = self.stood_on(&onto, &new, &others)?;
-            if self.reads == Reads::ForAMerge {
-                stood_on.extend(self.stood_on_through_squashes(&mut onto, &new)?);
-                if levels.is_empty() {
-                    stood_on.extend(self.deepest_twins(&onto, &new)?);
-                }
-            }
-            if onto.may_go_on_below_the_spine() {
+            let is_the_first = levels.is_empty();
+            let Some(found) = self.found_on(&longest, &others, is_the_first, walk)? else {
                 return Ok(None);
-            }
+            };
+            let mut stood_on = found.every_one();
             stood_on.remove(&longest.id);
-            left_in.extend(new.iter().chain(&stood_on));
-            let beside_it = new.len() as u64;
-            let (on_its_spine, elsewhere) = self.deepest_first(&onto, &stood_on)?;
+            left_in.extend(found.new.iter().chain(&stood_on));
+            let are_two_sides = is_the_first && others.len() == 1;
+            let one_base = match are_two_sides {
+                true => self.one_base(&longest, &found)?,
+                false => None,
+            };
+            if let Some(base) = one_base {
+                stood_on.remove(&base.id);
+                return Ok(Some(LeftIn::down_to_one_base(
+                    left_in, longest, base, &stood_on,
+                )));
+            }
+            let beside_it = found.new.len() as u64;
+            let (on_its_spine, elsewhere) = self.deepest_first(&found.onto, &stood_on)?;
             let is_one_line = elsewhere.is_empty();
             let every_one = on_its_spine.iter().chain(&elsewhere);
             others = every_one.clone().map(|placed| placed.id).collect();
             let next = every_one.cloned().fold(None, Placed::longer);
             let Some(next) = next.filter(|_| !is_one_line) else {
                 levels.extend(down_one_line(longest, beside_it, on_its_spine));
-                return Ok(Some(LeftIn::of(left_in, levels)));
+                return Ok(Some(LeftIn::of(left_in, levels, &BTreeSet::new())));
             };
             if !self.are_counted_alike(&longest, &next)? {
                 return Ok(None);
@@ -92,8 +148,76 @@ impl<'a> Shortened<'a> {
             });
             others.retain(|id| *id != next.id);
             longest = next;
-            walk = onto.left_to_walk();
+            walk = found.through.left_to_walk();
         }
+    }
+
+    fn found_on(
+        &self,
+        longest: &Placed,
+        others: &[Oid],
+        is_the_first: bool,
+        walk: usize,
+    ) -> Result<Option<Found<'a>>> {
+        let onto = Bringing::onto(self.store.clone(), self.reads, longest.clone(), walk);
+        let mut found = self.found_by(onto.that_ends_at_what_landed(), others)?;
+        if found.may_have_passed_over_some() {
+            found = self.found_by(found.through.over_again(), others)?;
+        }
+        let asks_for_twins = is_the_first && self.reads == Reads::ForAMerge;
+        if asks_for_twins {
+            found.twins = self.deepest_twins(&found.onto, &found.new)?;
+        }
+        Ok(Some(found).filter(Found::is_all_known))
+    }
+
+    fn found_by(&self, mut onto: Bringing<'a>, others: &[Oid]) -> Result<Found<'a>> {
+        onto.walk(others)?;
+        let mut through = onto.over_again();
+        let new = onto.new_ones();
+        let mut shared = self.stood_on(&onto, &new, others)?;
+        let mut squashes = BTreeSet::new();
+        if self.reads == Reads::ForAMerge {
+            for id in &new {
+                shared.extend(self.held_of_what_made(&mut through, id)?);
+            }
+            squashes = onto.squashes_of(&new)?;
+        }
+        Ok(Found {
+            onto,
+            through,
+            new,
+            shared,
+            squashes,
+            twins: BTreeSet::new(),
+        })
+    }
+
+    /// The shared commit that holds the most, where it holds every other one that was found. A squash made from
+    /// new commits is none by itself: it leads on to what they stand on.
+    fn one_base(&self, longest: &Placed, found: &Found<'a>) -> Result<Option<Placed>> {
+        if found.shared.contains(&longest.id) {
+            return Ok(Some(longest.clone()));
+        }
+        if found.squashes.contains(&longest.id) {
+            return Ok(None);
+        }
+        let mut base = None;
+        for id in &found.shared {
+            base = Placed::longer(base, self.store.placed(*id)?);
+        }
+        let Some(base) = base else {
+            return Ok(None);
+        };
+        let mut others: Vec<Oid> = found.every_one().into_iter().collect();
+        others.retain(|id| ![base.id, longest.id].contains(id));
+        let walk = found.through.left_to_walk();
+        let onto = Bringing::onto(self.store.clone(), self.reads, base.clone(), walk);
+        let mut onto = onto.that_ends_at_what_landed();
+        onto.walk(&others)?;
+        let holds_the_others = onto.new_ones().is_empty() && !onto.may_go_on_below_the_spine();
+        let is_the_one = holds_the_others && self.are_counted_alike(longest, &base)?;
+        Ok(Some(base).filter(|_| is_the_one))
     }
 
     fn stood_on(
@@ -110,19 +234,11 @@ impl<'a> Shortened<'a> {
         Ok(stood_on)
     }
 
-    fn stood_on_through_squashes(
-        &self,
-        onto: &mut Bringing<'a>,
-        new: &BTreeSet<Oid>,
-    ) -> Result<BTreeSet<Oid>> {
-        let mut stood_on = onto.squashes_of(new)?;
-        for id in new {
-            stood_on.extend(self.held_of_what_made(onto, id)?);
-        }
-        Ok(stood_on)
-    }
-
     fn held_of_what_made(&self, onto: &mut Bringing<'a>, id: &Oid) -> Result<BTreeSet<Oid>> {
+        let begins_its_history = self.parents(id)?.is_empty();
+        if begins_its_history {
+            return Ok(BTreeSet::new());
+        }
         let mut lowest = Vec::new();
         for first in self.first_it_was_made_from(id)? {
             lowest.push(self.store.first_off_the_line_of(id, first)?);
@@ -211,7 +327,11 @@ impl<'a> Shortened<'a> {
     }
 }
 
-fn down_one_line(longest: Placed, beside_it: u64, line: Vec<Placed>) -> Vec<Level> {
+fn down_one_line(
+    longest: Placed,
+    beside_it: u64,
+    line: impl IntoIterator<Item = Placed>,
+) -> Vec<Level> {
     let mut levels = vec![Level {
         longest,
         beside_it,

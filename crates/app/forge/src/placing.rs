@@ -1,6 +1,5 @@
 //! Gives each commit its place on its spine, parents before children, in forge's own run a block after
 //! a ref first reaches it. A place rests on the commit's own history alone, so it never changes.
-use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::vec::IntoIter;
 
@@ -11,16 +10,18 @@ use gitcore::{CommitLink, Error as GitError, Link, Objects, Oid};
 use crate::Op;
 use crate::bringing::Bringing;
 use crate::held::oid_from;
-use crate::objects::{ObjectStore, ROW_WRITTEN, blob_id_of, oid_of};
+use crate::objects::{BUDGET, ObjectStore, ROW_WRITTEN, blob_id_of, oid_of};
 use crate::ops::cap;
 use crate::spine::{Placed, Reads};
 use crate::state::{
-    BROUGHT_BY, OnSpine, PLACED_BY_TREE, PLACED_TO, PLACING, PlacedTo, REFS, SPINES, TAKEN_IN_BY,
-    TO_PLACE, load_bounds, storage,
+    BROUGHT_BY, LANDED_IN, MADE_FROM, OnSpine, PLACED_BY_TREE, PLACED_TO, PLACING, PlacedTo, REFS,
+    SPINES, TAKEN_IN_BY, TO_PLACE, load_bounds, storage,
 };
 
 const ROWS_A_PAGE: u64 = 100;
 const ROWS_OF_A_PLACE: usize = 2;
+const ROWS_OF_ONE_THAT_LANDS: u64 = 2;
+const MOST_THAT_LAND_BY_ROWS: u64 = BUDGET / 2 / (ROWS_OF_ONE_THAT_LANDS * ROW_WRITTEN);
 pub(crate) const MOST_PLACES_A_RUN_GIVES: usize = ROWS_A_PAGE as usize / ROWS_OF_A_PLACE;
 
 pub(crate) fn queue(ctx: &ExecCtx, id: &Oid) -> Result<(), Error> {
@@ -41,19 +42,34 @@ pub(crate) fn queue_refs(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<Option
     Ok(page.next)
 }
 
-pub(crate) fn let_go(ctx: &ExecCtx, id: &[u8]) -> Result<(), Error> {
+/// How many rows went with the place. The commit's row in `MADE_FROM` names some of them, so it goes after this.
+pub(crate) fn let_go(ctx: &ExecCtx, id: &[u8]) -> Result<u64, Error> {
     let id = id.to_vec();
     let Some(row) = SPINES.get(ctx, &id)? else {
-        return Ok(());
+        return Ok(0);
     };
     SPINES.remove(ctx, &id);
     PLACED_BY_TREE.remove(ctx, &(bytes_of(&row.tree), row.depth, id.clone()));
+    let made = MADE_FROM.get(ctx, &id)?.map(|made| made.commits);
+    let landed = made
+        .filter(|made| land_by_rows(made.len()))
+        .unwrap_or_default();
+    let rows = ROWS_OF_A_PLACE + 2 * (row.brought.len() + landed.len());
     for start in &row.brought {
         let by = (bytes_of(start), id.clone());
         BROUGHT_BY.remove(ctx, &by);
         TAKEN_IN_BY.remove(ctx, &by);
     }
-    Ok(())
+    for landed in landed {
+        let by = (landed, id.clone());
+        BROUGHT_BY.remove(ctx, &by);
+        LANDED_IN.remove(ctx, &by);
+    }
+    Ok(rows as u64)
+}
+
+fn land_by_rows(commits: usize) -> bool {
+    commits as u64 <= MOST_THAT_LAND_BY_ROWS
 }
 
 fn bytes_of(id: &BlobId) -> Vec<u8> {
@@ -78,7 +94,6 @@ pub(crate) fn page(ctx: &ExecCtx) -> Result<u64, Error> {
         ctx,
         store: ObjectStore::querying(ctx, &bounds, u64::MAX),
         walk: cap(bounds.log_walk),
-        rows: Cell::new(0),
     };
     let mut waits = Waits {
         ctx,
@@ -96,13 +111,13 @@ pub(crate) fn page(ctx: &ExecCtx) -> Result<u64, Error> {
             }
             Err(_) => placing.start(id).map_err(crate::ops::refusal_of)?,
         }
-        if placing.fills_a_page(&waits.path) {
+        if placing.rows_spent(&waits.path) >= ROWS_A_PAGE {
             break;
         }
     }
-    let written = placing.rows.get() + waits.path.len() as u64;
+    let spent = placing.rows_spent(&waits.path);
     waits.keep()?;
-    Ok(written)
+    Ok(spent)
 }
 
 /// What waits for its place. A run takes it up where the one before stopped and never looks for it again.
@@ -121,8 +136,7 @@ impl Waits<'_> {
         let Some(waiting) = self.take()? else {
             return Ok(None);
         };
-        placing.store.worked(2 * ROW_WRITTEN);
-        placing.wrote(1);
+        placing.store.worked(ROW_WRITTEN);
         let unread = || storage("a commit that waits for its place has no object id".to_owned());
         oid_from(&waiting).map(Some).ok_or_else(unread)
     }
@@ -166,38 +180,38 @@ struct Placing<'a> {
     ctx: &'a ExecCtx,
     store: ObjectStore<'a>,
     walk: usize,
-    rows: Cell<u64>,
 }
 
-/// What a commit brings onto the longest history among its parents, and the sides it is the first to take in.
+/// What a commit brings onto the longest history among its parents: how many commits, the ones a walk is led to
+/// it from, the sides it is the first to take in, and what lands in it whole.
 struct Brought {
     commits: u64,
     starts: BTreeSet<Oid>,
     taken_in: BTreeSet<Oid>,
+    landed: BTreeSet<Oid>,
 }
 
+/// A place, and what stands in `TAKEN_IN_BY` and in `LANDED_IN` beside it.
 struct Place {
     row: OnSpine,
     taken_in: BTreeSet<Oid>,
+    landed: BTreeSet<Oid>,
 }
 
 impl Place {
     fn rows(&self) -> usize {
-        ROWS_OF_A_PLACE + self.row.brought.len() + self.taken_in.len()
+        ROWS_OF_A_PLACE + self.row.brought.len() + self.taken_in.len() + 2 * self.landed.len()
     }
 }
 
 impl Placing<'_> {
-    fn wrote(&self, rows: usize) {
-        self.rows.set(self.rows.get() + rows as u64);
+    fn rows_spent(&self, path: &[Oid]) -> u64 {
+        let spent = BUDGET.saturating_sub(self.store.fuel_left());
+        spent / ROW_WRITTEN + path.len() as u64
     }
 
-    fn fills_a_page(&self, path: &[Oid]) -> bool {
-        self.rows.get() + path.len() as u64 >= ROWS_A_PAGE
-    }
-
-    fn pay_for(&self, rows: usize) -> gitcore::Result<()> {
-        match self.store.affords(ROW_WRITTEN * rows as u64) {
+    fn has_left_for(&self, rows: usize) -> gitcore::Result<()> {
+        match self.store.fuel_left() >= ROW_WRITTEN * rows as u64 {
             true => Ok(()),
             false => Err(GitError::CapReached),
         }
@@ -230,7 +244,7 @@ impl Placing<'_> {
             }
         }
         if !unplaced.is_empty() {
-            self.pay_for(1 + unplaced.len())?;
+            self.has_left_for(1 + unplaced.len())?;
             path.push(id);
             path.extend(unplaced);
             return Ok(());
@@ -272,17 +286,14 @@ impl Placing<'_> {
         let of_git: Vec<Oid> = (sides.iter().copied())
             .filter(|side| commit.parents.contains(side))
             .collect();
-        let named = self.store.made_of(id)?;
-        let Some(for_a_merge) = self.brought(Reads::ForAMerge, &sides, named, &below)? else {
+        let made = self.store.made_of(id)?.into_iter().collect();
+        let Some(for_a_merge) = self.brought(Reads::ForAMerge, &sides, made, &below)? else {
             return Ok(None);
         };
-        let Some(as_git) = self.brought(Reads::AsGit, &of_git, Vec::new(), &below)? else {
+        let Some(as_git) = self.brought(Reads::AsGit, &of_git, BTreeSet::new(), &below)? else {
             return Ok(None);
         };
-        let taken_in = for_a_merge.taken_in;
-        let mut brought = for_a_merge.starts;
-        brought.extend(as_git.starts);
-        brought.extend(&taken_in);
+        let brought = &(&for_a_merge.starts | &as_git.starts) | &for_a_merge.taken_in;
         let row = OnSpine {
             depth: below.row.depth + 1,
             below: Some(blob_id_of(&below.id)),
@@ -292,7 +303,11 @@ impl Placing<'_> {
             tree: blob_id_of(&commit.tree),
             brought: brought.iter().map(blob_id_of).collect(),
         };
-        Ok(Some(Place { row, taken_in }))
+        Ok(Some(Place {
+            row,
+            taken_in: for_a_merge.taken_in,
+            landed: for_a_merge.landed,
+        }))
     }
 
     fn jump_from(&self, below: &Placed) -> gitcore::Result<BlobId> {
@@ -310,7 +325,7 @@ impl Placing<'_> {
         &self,
         reads: Reads,
         sides: &[Oid],
-        mut named: Vec<Oid>,
+        made: BTreeSet<Oid>,
         below: &Placed,
     ) -> gitcore::Result<Option<Brought>> {
         let mut onto = Bringing::onto(self.store.clone(), reads, below.clone(), self.walk);
@@ -323,6 +338,7 @@ impl Placing<'_> {
         if a_squash_below_leads_past_them {
             taken_in.clear();
         }
+        let mut named = made.clone();
         for id in &new {
             if self.lacks_a_parent(id)? {
                 return Ok(None);
@@ -331,34 +347,65 @@ impl Placing<'_> {
                 named.extend(self.store.made_of(id)?);
             }
         }
-        let named: BTreeSet<Oid> = named.into_iter().collect();
         let mut gone = BTreeSet::new();
         for id in &named {
             if !self.store.has(id)? {
                 gone.insert(*id);
             }
         }
-        let still_held: Vec<Oid> = named.difference(&gone).copied().collect();
-        onto.walk(&still_held)?;
-        if onto.may_go_on_below_the_spine() {
+        let held = |ids: &BTreeSet<Oid>| -> Vec<Oid> { ids.difference(&gone).copied().collect() };
+        let mut through = onto.over_again().that_ends_at_what_landed();
+        through.walk(&held(&made))?;
+        let landed = self.landed_whole(&through, &made)?;
+        taken_in.extend(sides.iter().filter(|side| landed.contains(*side)));
+        through.walk(&held(&named))?;
+        let is_all_known =
+            !onto.may_go_on_below_the_spine() && !through.may_go_on_below_the_spine();
+        if !is_all_known {
             return Ok(None);
         }
-        new.extend(named.into_iter().filter(|id| !onto.holds(id)));
+        new.extend(named.iter().filter(|id| !through.holds(id)));
+        let has_landed = |id: &Oid| landed.contains(id) || onto.landed().contains(id);
         let mut starts = BTreeSet::new();
         for id in &new {
-            let parents = match gone.contains(id) {
+            let mut parents = match gone.contains(id) {
                 true => Vec::new(),
                 false => onto.parents(id)?,
             };
-            if !parents.iter().any(|parent| new.contains(parent)) {
+            parents.retain(|parent| new.contains(parent));
+            if parents.is_empty() {
                 starts.insert(*id);
+            }
+            if !has_landed(id) {
+                starts.extend(parents.into_iter().filter(has_landed));
             }
         }
         Ok(Some(Brought {
             commits,
             starts,
             taken_in,
+            landed,
         }))
+    }
+
+    /// What lands whole in a commit made from `made`, so that its spine holds all beneath it too: each of them
+    /// that landed in none before it. None does where a commit beneath them is left out.
+    fn landed_whole(
+        &self,
+        through: &Bringing,
+        made: &BTreeSet<Oid>,
+    ) -> gitcore::Result<BTreeSet<Oid>> {
+        if !land_by_rows(made.len()) {
+            return Ok(BTreeSet::new());
+        }
+        let landed = &through.new_ones() - &through.made_into_what_it_holds()?;
+        for id in &landed {
+            let is_left_out = !made.contains(id) || self.lacks_a_parent(id)?;
+            if is_left_out {
+                return Ok(BTreeSet::new());
+            }
+        }
+        Ok(landed)
     }
 
     fn start(&self, id: Oid) -> gitcore::Result<()> {
@@ -374,29 +421,41 @@ impl Placing<'_> {
             tree: blob_id_of(&commit.tree),
             brought: Vec::new(),
         };
-        self.store.worked(ROW_WRITTEN * ROWS_OF_A_PLACE as u64);
-        let taken_in = BTreeSet::new();
-        self.write(id, Place { row, taken_in });
+        let place = Place {
+            row,
+            taken_in: BTreeSet::new(),
+            landed: BTreeSet::new(),
+        };
+        self.write(id, place);
         Ok(())
     }
 
     fn put(&self, id: Oid, place: Place) -> gitcore::Result<()> {
-        self.pay_for(place.rows())?;
+        self.has_left_for(place.rows())?;
         self.write(id, place);
         Ok(())
     }
 
     fn write(&self, id: Oid, place: Place) {
-        self.wrote(place.rows());
-        let Place { row, taken_in } = place;
+        self.store.worked(ROW_WRITTEN * place.rows() as u64);
+        let Place {
+            row,
+            taken_in,
+            landed,
+        } = place;
         let key = id.as_bytes().to_vec();
         SPINES.put(self.ctx, &key, &row);
         PLACED_BY_TREE.insert(self.ctx, &(bytes_of(&row.tree), row.depth, key.clone()));
         for start in &row.brought {
             BROUGHT_BY.insert(self.ctx, &(bytes_of(start), key.clone()));
         }
-        for side in taken_in {
-            TAKEN_IN_BY.insert(self.ctx, &(side.as_bytes().to_vec(), key.clone()));
+        for landed in landed {
+            let by = (landed.as_bytes().to_vec(), key.clone());
+            BROUGHT_BY.insert(self.ctx, &by);
+            LANDED_IN.insert(self.ctx, &by);
+        }
+        for taken in taken_in {
+            TAKEN_IN_BY.insert(self.ctx, &(taken.as_bytes().to_vec(), key.clone()));
         }
         self.store.now_on_spine(id, row);
     }

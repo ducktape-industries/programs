@@ -892,6 +892,12 @@ it keeps of each commit, which `src/placing.rs` writes and `src/spine.rs` reads:
   from there on the spine holds the side with all beneath it, and a walk ends there. It does not stand there
   where the spine held a squash already that was made from something the merge brings, since only a walk that
   goes on past the side finds that squash.
+- **What landed in a squash** stands in `LANDED_IN` beside it, each commit of it, where the spine then holds all
+  beneath it too: git's links say nothing of that. So a branch that goes on from its own head once it landed is
+  walked down to there and no further, however often it landed. None of a squash stands there where one commit
+  beneath was left out of it, being another open change's or none forge holds. A squash that forge gave its place
+  before it kept `LANDED_IN` has no row there, nor has one made from more than some 3,500 commits, half of what a
+  run may write.
 - **A tree** that a commit of the source shares with one of the spine says the source landed so far by a
   squash forge did not make. `PLACED_BY_TREE` finds the deepest such commit of the spine, which tells as
   much as all of them would.
@@ -899,9 +905,15 @@ it keeps of each commit, which `src/placing.rs` writes and `src/spine.rs` reads:
 `Shortened` reads the histories a level at a time (`src/spine/levels.rs`). It walks from the others down onto
 the spine of the longest one (`src/bringing.rs`), so what is read commit by commit is what the others hold beside
 it. The commits of the longest that they stand on take the place of its parents, with the number of commits left
-out above them. Where those lie on one line, that is all. Else they are histories too, and the next level reads
-them the same way. No level walks down its longest history, so a merge into a branch costs what came since the
-two last met, however long the branch lived, however often it took the target in and whatever took it in.
+out above them. Where one of them holds all the others, it is the one base of the two, and nothing asked of these goes
+beneath it. Where they lie on one line, that is all too. Else they are histories themselves, and the next level
+reads them the same way. No level walks down its longest history, so a merge into a branch costs what came since the
+two last met, however long the branch lived, however often it took the target in or landed there and whatever took
+it in.
+
+A merge's walk ends at what landed (`LANDED_IN`) and so passes over all beneath it. Where a squash of the longest
+history was also made from a commit the walk took for new, or from one that such a commit was made from, that one may
+lie there without being known to. Such a level is read once more, past what landed.
 
 A merge stands on a history through squashes too: on a squash there that was made from something it brings, and
 on whatever of that history a squash it brings was made from. The second is looked for only where there may be
@@ -934,7 +946,8 @@ The places themselves hold to this:
 - **A place costs what its commit brings.** The walk down the commit's other sides (`src/bringing.rs`) ends at
   the spine, or at a side that stands in `TAKEN_IN_BY`, so a branch that takes its target in every hour pays
   for the last hour each time. A merge that got its place before forge kept `TAKEN_IN_BY` has no row there,
-  so the next merge above it walks on past its side once more.
+  so the next merge above it walks on past its side once more. The walk down what a squash was made from ends at
+  what stands in `LANDED_IN` as well.
 - **Every commit another one stands on has its place first and loses it last**, but for those under a start,
   so forge gives places down to the first commit that has one and looks no further. A commit
   and its place go together, before all the commit names, so what goes over many blocks leaves no gap,
@@ -944,10 +957,10 @@ The places themselves hold to this:
   what waits, the new head of a branch and each commit forge makes, and `PLACING` how far down an
   unfinished run came. A push or a merge stands though the scheduler refuses that run, and what waits gets its
   place in the next one booked. A commit with no place yet is read itself, so a merge onto one that landed in the
-  same block costs one commit more. A run ends once it wrote 100 rows, as every block commits what such a run
-  writes (`crates/sdk/moves/README.md`, rule 5); only one commit that brought much in may write more. So a long
-  history pushed for the first time, or held since before forge kept places, gets them over many runs, some
-  25 commits in each, all but the first in turn with the rows other programs move
+  same block costs one commit more. A run ends once what it read and wrote costs what 100 written rows do, as every
+  block commits what such a run writes (`crates/sdk/moves/README.md`, rule 5); only one commit that brought much
+  in may cost more. So a long history pushed for the first time, or held since before forge kept places, gets
+  them over many runs, some 20 commits in each, all but the first in turn with the rows other programs move
   (`scheduler_contract::again_in_turn`), and is read whole until they are there: a merge then costs what git's
   own walk does, and is refused where its target is more than `log_walk` ahead. A question looks for a placed
   commit below the target's tip and gives up after `MOST_PLACES_A_RUN_GIVES` commits. What just landed waits

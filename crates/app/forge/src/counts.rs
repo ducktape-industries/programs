@@ -27,7 +27,7 @@ use crate::state::{
 // `crates/sdk/moves/README.md`, rule 5.
 const ROWS_A_RUN: u64 = 100;
 const ROWS_OF_A_HOLD: u64 = 3;
-const ROWS_OF_A_COMMIT: u64 = 6;
+const ROWS_OF_A_COMMIT: u64 = 2;
 const NAMES_A_ROW: usize = 1_000;
 const NAMES_READ_AS_A_ROW: usize = 200;
 
@@ -430,10 +430,10 @@ impl Run<'_> {
         let has_rows_of_its_own =
             header.is_none_or(|header| matches!(header.kind.as_str(), "commit" | "tag"));
         if has_rows_of_its_own {
-            self.writes(ROWS_OF_A_COMMIT);
+            let of_its_place = crate::placing::let_go(self.ctx, &key)?;
+            self.writes(ROWS_OF_A_COMMIT + of_its_place);
             LINKS.remove(self.ctx, &key);
             MADE_FROM.remove(self.ctx, &key);
-            crate::placing::let_go(self.ctx, &key)?;
         }
         Ok(())
     }
