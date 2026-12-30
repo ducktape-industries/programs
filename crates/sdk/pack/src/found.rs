@@ -5,6 +5,8 @@
 //! founded with them can follow that channel, which replaces only code it numbered, so with `released`
 //! a founding that runs code from the first block which is not among them is refused, and so is one
 //! that offers an app which is not among them and asks the codes beside it for what they do not know.
+//! What the channel's `by-hand.toml` says people do themselves for those codes goes into the founding as it
+//! is, for whoever founds with a script of their own.
 //! Each names the commit it was built from: a program founded without one could be replaced by code of
 //! any origin.
 //! What a program needs beside it, what its node code is granted and the roles it fills, its own code
@@ -26,6 +28,7 @@ use crate::{Result, SOURCE_SECTION, section, validate};
 
 pub const FOUNDING: &str = "founding.toml";
 pub const CATALOG: &str = "catalog.toml";
+pub const BY_HAND: &str = "by-hand.toml";
 
 #[derive(Clone, Copy)]
 pub struct Codes<'a> {
@@ -83,6 +86,10 @@ pub fn found(config: &Path, codes: Codes, out: &Path) -> Result<()> {
     named(config, &written)?;
     named(config, &founding)?;
     copied(config, out)?;
+    let by_hand = codes.released.map(|channel| channel.join(BY_HAND));
+    if let Some(steps) = by_hand.filter(|steps| steps.is_file()) {
+        fs::copy(steps, out.join(BY_HAND))?;
+    }
     for (file, text) in foundings(config)? {
         let founded = catalog::founded_in_roles(&file, &text, &said)?;
         fs::write(out.join(file), founded)?;

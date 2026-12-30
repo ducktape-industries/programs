@@ -334,10 +334,15 @@ fn a_released_code_is_founded_in_place_of_the_one_built_beside_it() {
 
     found().unwrap();
     assert_eq!(fs::read(out.join("bell.wasm")).unwrap(), new);
+    assert!(!out.join("by-hand.toml").exists());
 
+    let steps = "\"bells/bell\" = [\"2 May 2026: its owner winds it once.\"]\n";
     fs::write(released.join("bells/bell.wasm"), &sent).unwrap();
+    fs::write(released.join("by-hand.toml"), steps).unwrap();
     found().unwrap();
     assert_eq!(fs::read(out.join("bell.wasm")).unwrap(), sent);
+    let told = fs::read_to_string(out.join("by-hand.toml")).unwrap();
+    assert_eq!(told, steps, "a founder's script reads what the codes ask");
 }
 
 #[test]

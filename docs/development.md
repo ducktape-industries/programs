@@ -489,7 +489,8 @@ op that lived on `main` for a day and was never released is enough to be refused
 the newest of the recommended network's `stable` there, so an op the founding procedure sends has to be
 released on that channel before a pack is made that sends it. `CONFIG` is this checkout's there too, so a
 program's params have to suit the code that channel carries as well as the one built here: a params file goes
-only once the channel carries the code that reads none.
+only once the channel carries the code that reads none. Where `<dir>` holds a `by-hand.toml`, what people do
+themselves for those codes, by program, the bundle holds it too, for whoever founds with a script of their own.
 `make wasm-founding ANCHORS=<file>` names the networks whoever publishes the pack recommends: this
 repository names none, so a pack built without it offers nobody. The file is toml: each
 `[[offered]]` is a network the founded one may link to later by its validators' vote alone, each `[[links]]` one it is linked to
