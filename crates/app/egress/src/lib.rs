@@ -10,8 +10,11 @@ mod tests;
 mod upgrade;
 
 pub use egress_contract::*;
+pub use halo_queue::placed_http_open;
 pub use program::Egress;
-pub use rules::{Placed, placed_assigned, placed_endpoint, placed_follow, service_key};
+pub use rules::{
+    Placed, placed_assigned, placed_endpoint, placed_follow, placed_still_mine, service_key,
+};
 
 pub const EXPIRED: &str = halo_queue::EXPIRED;
 pub const STREAM_CUT: &str = halo_queue::CUT;

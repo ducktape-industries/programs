@@ -748,6 +748,10 @@ pub fn placed_assigned(
     Ok(Some((due, lost)))
 }
 
+pub fn placed_still_mine(ctx: &QueryCtx, row: &RequestRow) -> Result<bool, Error> {
+    halo_queue::placed_still_mine(ctx, row.id, row.made)
+}
+
 pub fn placed_endpoint(ctx: &QueryCtx, name: &str) -> Result<Option<Endpoint>, Error> {
     ENDPOINTS.row_of(ctx, &ctx.env().program, &name.to_owned())
 }

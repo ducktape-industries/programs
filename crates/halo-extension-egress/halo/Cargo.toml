@@ -17,3 +17,7 @@ program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+
+[dev-dependencies]
+# the row of an open request, as its node reads it
+halo-queue = { path = "../../lib/halo-queue" }

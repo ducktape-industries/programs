@@ -6,6 +6,8 @@
 use ::program::{
     Awaiting, Ctx, Error, MockChain, MockHost, Origin, Program, ProgramId, QueryCtx, code,
 };
+use abi::role::halo::HTTP_WHILE;
+use abi::role::halo::http::Method;
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::{Item, PageRequest, PageResponse};
 
@@ -922,6 +924,87 @@ fn a_refused_runs_call_is_handed_again_while_it_is_open_and_never_once_the_chain
     assert_eq!(handed_again(&expired, 1), open);
     expired.at(5, 0);
     assert_eq!(handed_again(&expired, 1), []);
+}
+
+struct AsksOutside;
+
+impl Program for AsksOutside {
+    const NAME: &'static str = WORKER;
+    type Op = u64;
+    type Query = ();
+    type Reply = ();
+
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl Awaiting for AsksOutside {
+    async fn execute(ctx: Ctx, call: u64) -> Result<(), Error> {
+        let head = Head {
+            method: Method::Get,
+            target: "https://example.com/".to_owned(),
+            headers: Vec::new(),
+        };
+        let opened = placed_http_open(&ctx, &NODE, call, &head, b"").await;
+        opened.map(drop)
+    }
+}
+
+fn row_a_request_goes_on_for(call: u64) -> While {
+    let opened = Opened {
+        status: 200,
+        headers: Vec::new(),
+        stream: 1,
+    };
+    let (ran, calls) =
+        MockHost::placed().run_placed::<AsksOutside>(&call, |_| Ok(abi::encode(&opened)));
+    ran.unwrap();
+    let [asked] = calls.as_slice() else {
+        panic!("{calls:?}");
+    };
+    assert_eq!(asked.target, HTTP_WHILE);
+    let (row, _, _): (While, Head, Vec<u8>) = abi::decode(&asked.payload).unwrap();
+    row
+}
+
+#[test]
+fn a_request_sent_for_a_call_goes_on_for_a_row_that_goes_however_the_call_is_over_on_its_node() {
+    let row = row_a_request_goes_on_for(1);
+    assert_eq!((&*row.program, &row.under), (WORKER, &assigned_to(&NODE)));
+    assert!(row.key.starts_with(&row.under));
+    let named = || Delivery::Named {
+        name: b"call".to_vec(),
+    };
+    let over: [fn(&MockChain, Delivery); 4] = [
+        |chain, _| {
+            chain.at(3, 0);
+            work(chain, NODE, &done(1)).unwrap();
+        },
+        |chain, _| {
+            chain.at(5, 0);
+        },
+        |chain, named| {
+            let withdraw = Ask::Withdraw(named);
+            chain
+                .submit(Origin::Signed(OWNER_KEY.to_vec()), ASKER, &withdraw)
+                .unwrap();
+        },
+        |chain, _| {
+            placed_other(chain);
+            chain.at(2, 0);
+            let node = OTHER.to_vec();
+            work(chain, NODE, &Work::Hand { id: 1, node }).unwrap();
+        },
+    ];
+    for ends in over {
+        let chain = chain();
+        ask(&chain, asked(NODE, named(), Some(3)));
+        let stands = || chain.host(WORKER).borrow().state.contains_key(&row.key);
+        assert!(stands());
+        ends(&chain, named());
+        assert!(!stands());
+    }
 }
 
 fn call_with_no_expiry(chain: &MockChain, id: u64, node: [u8; 32], delivery: Delivery) {

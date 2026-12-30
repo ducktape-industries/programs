@@ -50,7 +50,7 @@
     "placed_ask_longest": "Longest without an answer",
     "placed_ask_longest_means": "How long the one that waits longest had waited when it was counted. A server that fell silent in the middle of its answer shows here as http.next. What waits for something to happen, such as a lock or a message, may wait for as long as it likes.",
     "placed_ask_time": "Time until answered",
-    "placed_ask_time_means": "How long one of those took to be answered. http.connect is the computer's own way out to a server, http.open the wait until the server began to answer, http.next the wait for each next piece of its answer.",
+    "placed_ask_time_means": "How long one of those took to be answered. http.connect is the computer's own way out to a server, http.open and http.while the wait until the server began to answer, http.next the wait for each next piece of its answer.",
     "placed_asks": "Asked of computers",
     "placed_asks_means": "How many times a program's own code asked something of the computer it runs on and was answered, by what it asked and by computer: a server's answer, a write to the network, a file.",
     "placed_asks_refused": "Asked and refused",

@@ -151,6 +151,8 @@ Whoever added an account is told as it goes out of use after it worked (`told.rs
 
 A key is shown to its provider before it is said ready: the node asks for the provider's list of models, which costs nothing. One the provider refuses has failed, and the reason says that and none of the provider's words, since the reason is public and a provider may repeat the key in them. A provider that gives no answer refuses nothing: that key is ready, and its first call tells.
 
+A turn or a summary ends with its provider's answer, unless whoever asked takes it back first or its node loses model. The node sends the request for the row that names the call to it (halo-queue's `placed_http_open`), so its halo then closes the connection to the provider, in the middle of the answer too, and the node reports nothing more of that call.
+
 ## An answer heard as it forms
 
 A call's ask says who may hear its answer before it lands (`x-harness-forming`, `docs/harness-wire.md`), and the node it is named to says the words on model's own lane, `<model>/live-model-feed`. The program that asked learns where by the `harness-provider` trait's `Feed`, and anyone who names that program by `LiveFeed`: the lane, the node and what to ask it there, which names the call, the attempt and the height from which the chain holds that attempt, so a node a block behind waits for it instead of refusing. It answers nothing while no node has the call or when nobody may hear it. A call given again is another attempt, at another node or the same, and so another feed.

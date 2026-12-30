@@ -226,14 +226,16 @@ For every program, by the names in its code:
 | `placed-asks`, `placed-asks-refused`, `placed-ask-time` | each thing it asks, on each computer | how many were answered there, how many of those with a refusal, and how long an answer took |
 | `placed-asks-waiting`, `placed-ask-longest` | the same | how many wait for their answer now, and how long the one that waits longest has |
 
-What a program asks of the computer its own code runs on goes by the names of the host calls: `http.open` is the
-wait until a server begins to answer, `http.next` the wait for each next piece of that answer, `submit` an op it
-sends. Two are no calls: `http.connect` is the computer's own way out to a server, from the name to the
-handshake, and `submit.landed` how long an op it sent took to be in a block. So a server that is slow shows at
-`http.open` or `http.next` on every computer, and a computer's own connection at `http.connect` on that one. An
-answer that never ends counts nowhere until it does, and shows in `placed-ask-longest` meanwhile. An ask that is
-there to wait, such as a lock, a lane or a watched key, waits long with nothing wrong, so set a condition on the
-asks you mean and not on all.
+What a program asks of the computer its own code runs on goes by the names of the host calls: `http.open` is
+the wait until a server begins to answer, `http.while` the same for a request that is let go once the network
+ended what it was sent for, as egress's and model's are, `http.next` the wait for each next piece of that
+answer, and `submit` an op it sends. A request let go so counts as refused. Two are no calls: `http.connect` is
+the computer's own way out to a server, from the name to the handshake, and `submit.landed` how long an op it
+sent took to be in a block. So a server that is slow shows at `http.open`, `http.while` or `http.next` on every
+computer, and a computer's own connection at `http.connect` on that one. An answer that never ends counts
+nowhere until it does, and shows in `placed-ask-longest` meanwhile. An ask that is there to wait, such as a
+lock, a lane or a watched key, waits long with nothing wrong, so set a condition on the asks you mean and not
+on all.
 
 `op-time`, `query-time`, `placed-ask-time`, `work-a-block` and `write-time` take a spread, so each of them has its
 `@95`. A computer whose core is from before there were spreads tells their means alone, and `@95` is null.

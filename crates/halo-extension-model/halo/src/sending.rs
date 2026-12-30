@@ -113,8 +113,11 @@ pub(crate) fn merged_into(
     headers
 }
 
+/// Sends a call to an account's provider: for `row`, the call of this network it answers, no longer than
+/// that one is open here, or for model itself.
 pub(crate) async fn sent(
     ctx: &Ctx,
+    row: Option<&contract::Call>,
     account: &Account,
     call: &Call,
     now_ms: u64,
@@ -125,7 +128,11 @@ pub(crate) async fn sent(
         Reached::Expired(why) => return Ok(Sent::Unsent(why)),
     };
     let head = headed(account, call, shown).map_err(invalid)?;
-    match ctx.http_open(&head, &call.body).await {
+    let opened = match row {
+        Some(row) => halo_queue::placed_http_open(ctx, &row.node, row.id, &head, &call.body).await,
+        None => ctx.http_open(&head, &call.body).await,
+    };
+    match opened {
         Ok(opened) => Ok(Sent::Opened(opened)),
         Err(error) if NEVER_OPENED.contains(&&*error.code) => Ok(Sent::Unsent(error.message)),
         Err(error) => Err(error),
@@ -144,7 +151,7 @@ pub(crate) async fn told(ctx: &Ctx, account: &Account, ask: Ask) -> Result<Told,
         Written::Known(told) => return Ok(told),
         Written::Failed(failure) => return Ok(Told::Failed(failure)),
     };
-    let opened = match sent(ctx, account, &call, now).await.map_err(words)? {
+    let opened = match sent(ctx, None, account, &call, now).await.map_err(words)? {
         Sent::Opened(opened) => opened,
         Sent::Refused(why) | Sent::Unsent(why) => return Err(why),
     };

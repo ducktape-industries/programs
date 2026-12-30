@@ -11,6 +11,7 @@ use ::program::{
     unauthorized, wrong_state,
 };
 use abi::open::Open as Shared;
+use abi::role::halo::http::{Head, Opened, While};
 use abi::role::halo::{Event as Handed, FOLLOW, FollowAsk, MAX_PAGE, Placement, Seeding, Share};
 use awaits_role::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -687,6 +688,24 @@ fn calls_assigned(ctx: &QueryCtx, keys: Vec<Vec<u8>>) -> Result<Vec<Call>, Error
     let ids = assigned_ids(keys)?.into_iter();
     ids.filter_map(|id| placed_call(ctx, id).transpose())
         .collect()
+}
+
+/// Asks a server outside for a call assigned to `node`, no longer than the call is open there: once it
+/// was answered, ended early or handed on, this, or the next piece of the stream, is refused and
+/// [`placed_still_mine`] says false.
+pub async fn placed_http_open(
+    ctx: &Ctx,
+    node: &[u8],
+    id: u64,
+    head: &Head,
+    body: &[u8],
+) -> Result<Opened, Error> {
+    let assigned = While {
+        program: ctx.env().program.clone(),
+        under: assigned_to(node),
+        key: ASSIGNED.key(&(node.to_vec(), id)),
+    };
+    ctx.http_open_while(&assigned, head, body).await
 }
 
 /// Whether a node's work on a call still answers it: false once the call ended or was handed on.

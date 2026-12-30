@@ -38,7 +38,7 @@ fn a_call_of_a_provider_no_program_calls_is_given_back_with_why_and_its_account_
         panic!("model may hand the call on");
     };
     assert_eq!(why, "no program of this network calls gone");
-    assert!(!node.asked.iter().any(|asked| asked == halo::HTTP_OPEN));
+    assert!(!node.asked.iter().any(|asked| asked == halo::HTTP_WHILE));
 }
 
 fn searched(provider: &str, blocks: Vec<Block>) -> Message {

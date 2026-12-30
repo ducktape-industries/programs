@@ -1,5 +1,6 @@
 //! One elected request, answered by the node's catalog or sent by HTTP whole or streamed. A server
-//! may send without end, so a stream is cut where a single event is more than a block carries.
+//! may send without end, so a stream is cut where a single event is more than a block carries. The halo
+//! lets a request go once the chain ended it, and then there is nobody left to answer.
 use abi::role::halo::http::{Head, Opened, Response};
 use egress_contract::{
     Answer, Delivery, Endpoint, Event, HTTP, Op, Request, RequestRow, StreamEnd,
@@ -139,16 +140,26 @@ pub(crate) async fn answered(ctx: &Ctx, row: RequestRow) -> Result<(), Error> {
         Ok(prepared) => prepared,
         Err(reason) => return failed(ctx, row.id, reason).await,
     };
-    let opened = match opened(ctx, &head, &body).await {
+    let opened = match opened(ctx, &row, &head, &body).await {
         Ok(opened) => opened,
-        Err(reason) => return failed(ctx, row.id, reason).await,
+        Err(error) => return broke(ctx, &row, error).await,
     };
     let events = opened.headers.iter().any(event_stream);
     match row.delivery {
         Delivery::Events { .. } | Delivery::Batches { .. } if events => {
-            streamed(ctx, row.id, opened).await
+            streamed(ctx, &row, opened).await
         }
-        _ => answer(ctx, row.id, whole(ctx, opened).await).await,
+        _ => match whole(ctx, opened).await {
+            Ok(response) => answer(ctx, row.id, Ok(response)).await,
+            Err(error) => broke(ctx, &row, error).await,
+        },
+    }
+}
+
+async fn broke(ctx: &Ctx, row: &RequestRow, error: Error) -> Result<(), Error> {
+    match egress::placed_still_mine(ctx, row)? {
+        true => failed(ctx, row.id, said(error)).await,
+        false => Ok(()),
     }
 }
 
@@ -160,14 +171,14 @@ async fn answer(ctx: &Ctx, id: u64, reply: Result<Response, String>) -> Result<(
     submit(ctx, &Op::Answer { id, answer }).await
 }
 
-async fn opened(ctx: &Ctx, head: &Head, body: &[u8]) -> Result<Opened, String> {
-    let mut opened = ctx.http_open(head, body).await.map_err(said)?;
+async fn opened(ctx: &Ctx, row: &RequestRow, head: &Head, body: &[u8]) -> Result<Opened, Error> {
+    let mut opened = egress::placed_http_open(ctx, &row.node, row.id, head, body).await?;
     opened.headers = end_to_end(opened.headers);
     Ok(opened)
 }
 
-async fn whole(ctx: &Ctx, opened: Opened) -> Result<Response, String> {
-    let body = ctx.http_rest(opened.stream).await.map_err(said)?;
+async fn whole(ctx: &Ctx, opened: Opened) -> Result<Response, Error> {
+    let body = ctx.http_rest(opened.stream).await?;
     Ok(Response {
         status: opened.status,
         headers: opened.headers,
@@ -188,7 +199,8 @@ fn cut(reason: &str) -> StreamEnd {
     }
 }
 
-async fn streamed(ctx: &Ctx, id: u64, opened: Opened) -> Result<(), Error> {
+async fn streamed(ctx: &Ctx, row: &RequestRow, opened: Opened) -> Result<(), Error> {
+    let id = row.id;
     let Opened {
         status,
         headers,
@@ -209,6 +221,7 @@ async fn streamed(ctx: &Ctx, id: u64, opened: Opened) -> Result<(), Error> {
                 };
                 (std::mem::take(&mut splitter).finish(), Some(complete))
             }
+            Err(_) if !egress::placed_still_mine(ctx, row)? => return Ok(()),
             Err(_) => (Vec::new(), Some(cut(BROKEN))),
         };
         if !events.is_empty() {

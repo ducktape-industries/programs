@@ -200,8 +200,8 @@
     "답을 받기까지 걸린 시간"
   ],
   "placed_ask_time_means": [
-    "How long one of those took to be answered. http.connect is the computer's own way out to a server, http.open the wait until the server began to answer, http.next the wait for each next piece of its answer.",
-    "그 요청 하나가 답을 받기까지 걸린 시간입니다. http.connect는 컴퓨터가 서버에 연결하는 시간, http.open은 서버가 답을 시작할 때까지, http.next는 답의 다음 조각을 기다린 시간입니다."
+    "How long one of those took to be answered. http.connect is the computer's own way out to a server, http.open and http.while the wait until the server began to answer, http.next the wait for each next piece of its answer.",
+    "그 요청 하나가 답을 받기까지 걸린 시간입니다. http.connect는 컴퓨터가 서버에 연결하는 시간, http.open과 http.while은 서버가 답을 시작할 때까지, http.next는 답의 다음 조각을 기다린 시간입니다."
   ],
   "placed_asks": [
     "Asked of computers",

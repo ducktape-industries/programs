@@ -79,8 +79,10 @@ async fn handled(ctx: &Ctx, row: Call) -> Result<(), Error> {
             return replying.failed(ctx, why).await;
         }
     };
-    match answer::answer(ctx, &ask, &mut replying).await {
+    match answer::answer(ctx, &row, &ask, &mut replying).await {
         Ok(()) => Ok(()),
+        // the halo let the provider's answer go, and nobody is left to tell why it broke off
+        Err(_) if !halo_queue::placed_still_mine(ctx, row.id, row.assigned)? => Ok(()),
         Err(error) => replying.failed(ctx, error.message).await,
     }
 }

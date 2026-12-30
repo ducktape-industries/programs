@@ -79,6 +79,13 @@ whole is refused `capacity` once it is more than a block carries (`abi::BLOCK_BY
 own one-call `http` reads until the server stops, so it is only for one the node's owner chose and
 whose answers may be longer than a block, as storage-bucket's are.
 
+`http_open_while` opens a request for a row of the chain, one that says the work is still wanted here: once
+that row is gone the halo lets the request go, and it, or the stream's next piece, is refused. A program
+whose calls wait in halo-queue opens them with its `placed_http_open`, whose row stands while a call is open
+at its node, and where a request fails and `placed_still_mine` says false there is nobody to answer. So what
+the network ended doesn't go on at the other server either. A halo from before this sends the request to its
+end.
+
 `crosspond` is a program's door to other networks. `Program::CROSSPOND` (none by
 default) names the protocol roles (`crosspond/<name>`, `is_protocol_role`) the
 program speaks with their versions, and the entry a delivery runs: a frame the

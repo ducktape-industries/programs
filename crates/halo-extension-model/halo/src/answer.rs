@@ -164,7 +164,12 @@ async fn fitted(adapter: &Adapter<'_>, request: &Request) -> Result<Request, Err
     Ok(fit::fit(request, reader, &plains))
 }
 
-pub(crate) async fn answer(ctx: &Ctx, ask: &Ask, replying: &mut Replying) -> Result<(), Error> {
+pub(crate) async fn answer(
+    ctx: &Ctx,
+    row: &contract::Call,
+    ask: &Ask,
+    replying: &mut Replying,
+) -> Result<(), Error> {
     let failed = |failure: Json| response(400, Vec::new(), JSON, failure);
     let body = match parts(ctx, ask).await {
         Ok(body) => body,
@@ -220,7 +225,7 @@ pub(crate) async fn answer(ctx: &Ctx, ask: &Ask, replying: &mut Replying) -> Res
             windows: Vec::new(),
         };
     }
-    let first = sent(ctx, &account, &call, now_ms).await?;
+    let first = sent(ctx, Some(row), &account, &call, now_ms).await?;
     let unauthorized = matches!(&first, Sent::Opened(opened) if opened.status == UNAUTHORIZED);
     let since_renewed = match unauthorized {
         true => accounts::named(ctx, id)
@@ -230,7 +235,7 @@ pub(crate) async fn answer(ctx: &Ctx, ask: &Ask, replying: &mut Replying) -> Res
     };
     let (account, sending) = match since_renewed {
         Some(renewed) => {
-            let again = sent(ctx, &renewed, &call, now_ms).await?;
+            let again = sent(ctx, Some(row), &renewed, &call, now_ms).await?;
             (renewed, again)
         }
         None => (account, first),

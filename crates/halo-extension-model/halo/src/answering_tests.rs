@@ -3,8 +3,11 @@
 //! restart left is lost, a streamed one writes what its provider says and never its silence, and is
 //! cut where one event goes on past what a block carries, and a picture a call names by its blobs is
 //! read on this node and sent whole. A turn whose asker wants only what it acts on lands so, and is
-//! said on its attempt's feed as it forms, to the listeners model admits.
+//! said on its attempt's feed as it forms, to the listeners model admits. One the chain ended meanwhile
+//! is answered by nobody.
+use std::cell::Cell;
 use std::collections::{BTreeMap, VecDeque};
+use std::rc::Rc;
 
 use abi::open::Open;
 use abi::role::halo::http::{self, Head, Method, Opened};
@@ -114,6 +117,9 @@ struct Node {
     lands_after: u64,
     lane: Vec<LaneAsk>,
     has_feeds: bool,
+    /// How many pieces of the answer come before the chain ends the call.
+    over_after: Option<u64>,
+    open: Rc<Cell<bool>>,
     /// The program whose code answers nothing here.
     fails: Option<&'static str>,
 }
@@ -139,6 +145,8 @@ impl Node {
             lands_after: 0,
             lane: Vec::new(),
             has_feeds: true,
+            over_after: None,
+            open: Rc::new(Cell::new(true)),
             fails: None,
         }
     }
@@ -231,7 +239,11 @@ impl Node {
                     .then(|| serde_json::to_vec(&self.accounts).unwrap());
                 Ok(abi::encode(&accounts))
             }
-            halo::HTTP_OPEN if self.says.is_some() => {
+            halo::HTTP_WHILE | halo::HTTP_NEXT if self.over_after == Some(self.came) => {
+                self.open.set(false);
+                Err(Error::new(code::STALE, "the row it was sent for is gone"))
+            }
+            halo::HTTP_WHILE if self.says.is_some() => {
                 self.sent.clone_from(&asked.payload);
                 Ok(abi::encode(&Opened {
                     status: 200,
@@ -239,7 +251,7 @@ impl Node {
                     stream: 1,
                 }))
             }
-            halo::HTTP_OPEN => Err(self.opens.clone()),
+            halo::HTTP_WHILE => Err(self.opens.clone()),
             halo::HTTP_NEXT => {
                 let said = self.says.as_mut().and_then(VecDeque::pop_front);
                 self.came += u64::from(said.is_some());
@@ -282,10 +294,11 @@ impl Node {
             (CALLS.key(&1u64), abi::encode(&(self.call.clone(), 1u64))),
             (model::ASSIGNMENTS.key(&1u64), abi::encode(&assignment)),
         ];
+        let open = self.open.clone();
         let rows = Box::new(move |_, asked: &[u8]| {
             let asked: abi::Scan = abi::decode(asked).unwrap();
             let rows = (held.clone().into_iter())
-                .filter(|(key, _)| *key == asked.lo)
+                .filter(|(key, _)| open.get() && *key == asked.lo)
                 .map(|(key, value)| halo::Row { key, value })
                 .collect();
             Ok(abi::encode(&halo::Rows { rows, next: None }))
@@ -388,7 +401,7 @@ fn a_call_whose_access_expired_is_given_back_unsent_and_its_account_stays() {
     let mut node = Node::holding(vec![account(Auth::Grant(expired))]);
     let report = node.reported(&assigned());
     assert!(matches!(report, Report::Unsent { gone: false, .. }));
-    assert!(!node.asked.iter().any(|asked| asked == halo::HTTP_OPEN));
+    assert!(!node.asked.iter().any(|asked| asked == halo::HTTP_WHILE));
 }
 
 #[test]
@@ -407,6 +420,27 @@ fn a_call_no_connection_opened_for_is_given_back_and_one_cut_after_it_was_sent_f
     let cut = Answer::Failed("the connection closed".into());
     let report = node.reported(&assigned());
     assert!(matches!(report, Report::Answer(answer, _) if answer == cut));
+}
+
+#[test]
+fn a_call_the_chain_ended_is_answered_by_nobody() {
+    let mut unopened = Node::holding(vec![keyed()]);
+    unopened.over_after = Some(0);
+    unopened.runs(&assigned()).unwrap();
+    assert!(unopened.asked.iter().any(|asked| asked == halo::HTTP_WHILE));
+    assert!(unopened.landed.is_empty(), "{:?}", unopened.landed);
+
+    let mut streaming = Node::streaming_a_turn_of_openai(&a_long_silent_thought());
+    streaming.over_after = Some(300);
+    streaming.runs(&assigned()).unwrap();
+    assert_eq!(streaming.came, 300);
+    let only_words = (streaming.landed.iter()).all(|op| {
+        let Op::Report { report, .. } = op else {
+            return false;
+        };
+        matches!(report, Report::Events(_))
+    });
+    assert!(only_words, "{:?}", streaming.landed);
 }
 
 #[test]
