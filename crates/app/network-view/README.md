@@ -143,8 +143,9 @@ since a server then keeps something of it for whoever has the link:
 
 - On where the vote chose coordinators and a validator's node says that one took the network from it
   (`found-by-link`, valset's `Speaks`); its press chooses none.
-- Not working yet where the vote chose and no validator says so. The pane names what they need: the newest Core
-  and Halo, and what `ducktape link` on one of them says, which is also how a network of an early release
+- Not working yet where the vote chose and no validator says so. The view can't tell why, so the pane names the
+  two usual causes, a server that finds no networks by their links and validators without the newest Core and
+  Halo, and for any other what `ducktape link` on a validator says. That is how a network of an early release
   learns that whoever runs the server enters it by hand.
 - Off otherwise. Its press chooses every coordinator the network names.
 - Needs a server where the network names none, and Invites, where that vote is started, is one press away.

@@ -127,7 +127,7 @@
     "install_updates_from_network_automatically": "Install updates from {network} automatically",
     "install_updates_from_network_by": "Install updates from {network} by hand",
     "it_changes_for_everyone_at": "It changes for everyone at once, {at} at the earliest.",
-    "it_is_on_but_no": "It is on, but no server has this network yet. The validators need the newest Core and Halo. On one of them, the command ducktape link says what is still missing.",
+    "it_is_on_but_no": "It is on, but no server has this network yet. That takes a server below that finds networks by their links, and validators with the newest Core and Halo. If it has both and still does not work, the command ducktape link on a validator says what is missing.",
     "it_stays_in_network_as": "It stays in the network as an ordinary computer.",
     "it_then_votes_with_others": "It then votes with the others.",
     "its_one_validator_agrees": "its one validator agrees",

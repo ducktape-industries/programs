@@ -240,8 +240,8 @@
     "업데이트를 여기로 보내지 않습니다: {why}"
   ],
   "it_is_on_but_no": [
-    "It is on, but no server has this network yet. The validators need the newest Core and Halo. On one of them, the command ducktape link says what is still missing.",
-    "켜져 있지만 아직 이 네트워크를 받은 서버가 없습니다. 검증인 컴퓨터에 최신 Core와 Halo가 필요합니다. 그중 한 컴퓨터에서 ducktape link 명령을 실행하면 무엇이 남았는지 나옵니다."
+    "It is on, but no server has this network yet. That takes a server below that finds networks by their links, and validators with the newest Core and Halo. If it has both and still does not work, the command ducktape link on a validator says what is missing.",
+    "켜져 있지만 아직 이 네트워크를 받은 서버가 없습니다. 아래 서버가 네트워크를 링크로 찾아 주어야 하고, 검증인 컴퓨터에 최신 Core와 Halo가 있어야 합니다. 둘 다 갖췄는데도 작동하지 않으면 검증인 컴퓨터에서 ducktape link 명령을 실행해 보세요. 무엇이 빠졌는지 나옵니다."
   ],
   "it_keeps_what_it_runs": [
     "It keeps what it runs now.",

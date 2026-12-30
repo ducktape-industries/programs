@@ -77,13 +77,15 @@ fn whoever_is_asked_to_agree_reads_what_is_kept_for_whom_and_until_when() {
 }
 
 #[test]
-fn a_link_no_server_has_taken_yet_says_what_the_validators_need() {
+fn a_link_no_server_has_taken_yet_says_what_it_waits_for() {
     let (cx, _) = shows(Link {
         is_taken: false,
         ..Link::on()
     });
+    let waits = "It is on, but no server has this network yet. That takes a server below that finds networks by their links, and validators with the newest Core and Halo. If it has both and still does not work, the command ducktape link on a validator says what is missing.";
     let needs = [
         "Not working yet",
+        waits,
         "Open Software",
         "Start a vote to turn it off",
     ];
