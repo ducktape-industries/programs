@@ -15,6 +15,10 @@
     "Every key is dropped, and nothing brings it back.",
     "키가 모두 지워지고, 되돌릴 수 없습니다."
   ],
+  "exact_names_of_programs": [
+    "Exact names: {programs}.",
+    "정확한 이름: {programs}."
+  ],
   "it_decides_itself_what_it_does": [
     "Nobody else manages that account. It decides itself what it does and whom it listens to.",
     "이 계정을 관리하는 다른 계정은 없습니다. 무슨 일을 하고 누구의 말을 들을지 스스로 정합니다."
@@ -28,8 +32,8 @@
     "내가 여기서 할 수 있는 일 전부입니다. 앱과 코드와 파일을 바꾸거나 지우고, 내 표를 던지고, 내 컴퓨터에서 명령을 실행하고, 내 비밀값을 다른 사람이 읽게 할 수도 있습니다."
   ],
   "it_stops_once_taken_back": [
-    "You can take it back at any time, and it stops at once.",
-    "언제든 거둘 수 있고, 거두면 바로 멈춥니다."
+    "You can take it back in your settings at any time, and it stops at once.",
+    "설정에서 언제든 거둘 수 있고, 거두면 바로 멈춥니다."
   ],
   "key_can_no_longer_sign": [
     "{key} can no longer sign as this account.",
@@ -42,6 +46,10 @@
   "no_program_acts_for_it": [
     "No program acts for it until it is given one again.",
     "움직일 프로그램을 다시 정해 줄 때까지 스스로 아무 일도 하지 않습니다."
+  ],
+  "op_in_program": [
+    "{op} in {program}",
+    "{program}의 {op}"
   ],
   "owners_can_do_this_as_you": [
     "From now on whoever owns this network can do this as you, without asking you each time",

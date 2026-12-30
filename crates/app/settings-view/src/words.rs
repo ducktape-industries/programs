@@ -6,6 +6,7 @@
 use identity_contract::view::Removal;
 use identity_contract::{Category, Holder, Kind, NamedOp, Ownership, Party, Standing};
 use view::accounts::{Names, Principal};
+use view::design::capital;
 use view::methods::Session;
 use view::{HelpSection, Words};
 
@@ -110,24 +111,20 @@ pub(crate) fn not_in_use(to: Holder, name: &str) -> String {
     }
 }
 
-fn op_named(op: &NamedOp) -> String {
-    view::design::capital(&op.op.replace('_', " "))
-}
-
 /// Each program once, with the ops of it: `Forge: Squash merge, Merge ask · Task: Set status`.
 pub(crate) fn ops(ops: &[NamedOp]) -> String {
     let of_one = ops.chunk_by(|one, next| one.program == next.program);
     let said = of_one.map(|ops| {
-        let named: Vec<String> = ops.iter().map(op_named).collect();
-        let program = view::design::program_called(&ops[0].program);
+        let named: Vec<String> = ops.iter().map(|op| capital(&op.spoken().0)).collect();
+        let (_, program) = ops[0].spoken();
         format!("{program}: {}", named.join(", "))
     });
     said.collect::<Vec<_>>().join(" · ")
 }
 
 pub(crate) fn act(op: &NamedOp) -> String {
-    let program = view::design::program_called(&op.program);
-    say!(op_in_program, op = op_named(op), program)
+    let (op, program) = op.spoken();
+    say!(op_in_program, op = capital(&op), program)
 }
 
 pub(crate) fn renamed(name: &str) -> String {
@@ -184,7 +181,7 @@ pub(crate) fn runs_badge(kind: &Kind) -> Option<String> {
         Kind::Program {
             script: Some(_), ..
         } => runs,
-        _ => view::design::capital(&runs),
+        _ => capital(&runs),
     })
 }
 

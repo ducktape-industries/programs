@@ -37,6 +37,8 @@ pub use identity_contract::*;
 pub use program::Identity;
 pub use rules::account_key;
 
+use std::collections::BTreeSet;
+
 use ::program::BlobId;
 
 /// An op as a person reads it: a title and its fields. The source of the
@@ -64,7 +66,10 @@ pub fn describe(op: &Op) -> describe::Description {
     };
     let named = |ops: &[NamedOp]| {
         let ops = ops.iter();
-        let ops = ops.map(|NamedOp { program, op }| Value::text(format!("{op} of {program}")));
+        let ops = ops.map(|named| {
+            let (op, program) = named.spoken();
+            Value::text(format!("{op} in {program}"))
+        });
         Value::List(ops.collect())
     };
     let picture_shown = |picture: &Option<BlobId>| match picture {
@@ -469,11 +474,16 @@ pub fn describe(op: &Op) -> describe::Description {
             managed_by,
             ops,
         } => {
-            let managed_by = managed_by.map(|person| field("managed by", Value::Account(person)));
+            let decides = managed_by.filter(|manager| *to != Holder::Account(*manager));
+            let managed_by = decides.map(|manager| field("managed by", Value::Account(manager)));
             let fields = [field("who", holder(to))].into_iter().chain(managed_by);
+            let programs: BTreeSet<String> = ops.iter().map(|op| op.program.clone()).collect();
+            let programs = Value::List(programs.into_iter().map(Value::Program).collect());
             (
                 "Let someone act as you".into(),
-                fields.chain([field("for", named(ops))]).collect(),
+                fields
+                    .chain([field("for", named(ops)), field("programs", programs)])
+                    .collect(),
             )
         }
         Op::TakeBack { to, ops } => (

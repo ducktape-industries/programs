@@ -113,8 +113,8 @@ fn who_lets_someone_act_as_them_reads_who_can_and_who_decides_for_an_agent() {
         lines_of(english.expect("English is one of the languages"))
     };
     let agent = entrust(Holder::Account(21), Some(15), std::slice::from_ref(&merges));
-    let [head, covers, decides, ends] = agent.as_slice() else {
-        panic!("who can, what it covers, who decides, how it ends");
+    let [head, covers, decides, ends, exactly] = agent.as_slice() else {
+        panic!("who can, what it covers, who decides, how it ends, which programs exactly");
     };
     assert!(
         head.starts_with("From now on #21 can do this as you"),
@@ -122,10 +122,11 @@ fn who_lets_someone_act_as_them_reads_who_can_and_who_decides_for_an_agent() {
     );
     assert_eq!(
         covers,
-        "This covers squash_merge (ducktape-industries/forge), and nothing else."
+        "This covers squash merge in Forge, and nothing else."
     );
     assert!(decides.starts_with("#15 manages that account"), "{decides}");
-    assert!(ends.contains("take it back at any time"), "{ends}");
+    assert!(ends.contains("take it back in your settings"), "{ends}");
+    assert_eq!(exactly, "Exact names: ducktape-industries/forge.");
 
     let own_manager = entrust(Holder::Account(21), Some(21), std::slice::from_ref(&merges));
     assert!(
@@ -136,15 +137,54 @@ fn who_lets_someone_act_as_them_reads_who_can_and_who_decides_for_an_agent() {
     let person = entrust(Holder::Account(18), None, std::slice::from_ref(&merges));
     assert_eq!(
         person.len(),
-        3,
+        4,
         "a person decides for themselves: {person:?}"
     );
     let votes = [merges, named("valset", "vote")];
     let everything = entrust(Holder::Owners, None, &votes);
-    assert_eq!(everything.len(), 5, "{everything:?}");
+    assert_eq!(everything.len(), 6, "{everything:?}");
     assert!(everything[0].contains("whoever owns this network"));
-    assert!(everything[1].contains("(ducktape-industries/forge), vote (valset),"));
+    assert!(everything[1].contains("squash merge in Forge, vote in Valset,"));
     assert!(everything[2].contains("the whole network"));
+    assert_eq!(
+        everything[5],
+        "Exact names: ducktape-industries/forge, valset."
+    );
+}
+
+/// How much of one part of a line the app draws: it cuts what is longer.
+const DRAWN_WHOLE: usize = 160;
+
+#[test]
+fn every_op_somebody_entrusts_stays_on_the_card_however_many_there_are() {
+    let program = "ducktape-industries/forge";
+    let ops = (0..40).map(|nth| NamedOp {
+        program: program.into(),
+        op: format!("squash_merge_{nth}"),
+    });
+    let told = warning(&Op::Entrust {
+        to: Holder::Account(21),
+        managed_by: None,
+        ops: ops.collect(),
+    });
+    for language in &told.fields {
+        let said = lines_of(language);
+        for nth in 0..40 {
+            let op = format!("squash merge {nth}");
+            assert!(said[1].contains(&op), "{op}: {}", said[1]);
+        }
+        let Value::List(lines) = &language.value else {
+            panic!("{language:?}");
+        };
+        let parts = lines.iter().flat_map(|line| match line {
+            Value::List(parts) => parts.as_slice(),
+            other => panic!("{other:?}"),
+        });
+        for part in parts {
+            let Value::Text(text) = part else { continue };
+            assert!(text.chars().count() <= DRAWN_WHOLE, "{text}");
+        }
+    }
 }
 
 #[test]

@@ -32,6 +32,17 @@ pub struct NamedOp {
     pub op: String,
 }
 
+impl NamedOp {
+    /// The op and its program as a person reads them: `squash merge` and `Forge`.
+    pub fn spoken(&self) -> (String, String) {
+        let program = self.program.rsplit('/').next().unwrap_or_default();
+        let mut letters = program.chars();
+        let first = letters.next().map(char::to_uppercase);
+        let program = first.into_iter().flatten().chain(letters).collect();
+        (self.op.replace('_', " "), program)
+    }
+}
+
 /// One op `account` entrusted to `to`.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Entrusted {

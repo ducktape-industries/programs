@@ -6,6 +6,8 @@ extern crate sentence as _;
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeSet;
+
 use describe::{DRAWN, Description, Value, around};
 use identity_contract::{AccountNumber, Holder, NamedOp, Op};
 
@@ -129,9 +131,13 @@ fn revoked(accounts: &[AccountNumber]) -> Description {
 }
 
 fn by_name(accounts: &[AccountNumber]) -> Vec<Value> {
-    let who = accounts.iter();
-    let who = who.flat_map(|account| [Value::text(", "), Value::Account(*account)]);
-    who.skip(1).collect()
+    one_by_one(accounts.iter().map(|account| Value::Account(*account)))
+}
+
+/// Each a part of its line, since an app cuts a part that is long and never leaves one out.
+fn one_by_one(named: impl Iterator<Item = Value>) -> Vec<Value> {
+    let named = named.flat_map(|one| [Value::text(", "), one]);
+    named.skip(1).collect()
 }
 
 fn agreed_ahead(others: &[AccountNumber]) -> Description {
@@ -153,6 +159,7 @@ fn entrusted(to: Holder, managed_by: Option<AccountNumber>, ops: &[NamedOp]) -> 
     let (program, vote) = VOTE;
     let is_a_vote = |named: &NamedOp| named.program == program && named.op == vote;
     let votes = ops.iter().any(is_a_vote);
+    let programs: BTreeSet<String> = ops.iter().map(|named| named.program.clone()).collect();
     said(|| {
         let (head, decides) = match to {
             Holder::Account(who) => {
@@ -172,16 +179,29 @@ fn entrusted(to: Holder, managed_by: Option<AccountNumber>, ops: &[NamedOp]) -> 
                 (vec![head], Some(vec![decides]))
             }
         };
-        let named = ops.iter().flat_map(|NamedOp { program, op }| {
-            let program = Value::Program(program.clone());
-            let of = [Value::text(", "), Value::text(op), Value::text(" (")];
-            of.into_iter().chain([program, Value::text(")")])
+        let named = ops.iter().map(|named| {
+            let (op, program) = named.spoken();
+            Value::text(say!(op_in_program, op, program))
         });
-        let named: Vec<Value> = named.skip(1).collect();
-        let covers = around(say!(this_covers_ops_and_nothing_else, ops = DRAWN), &named);
+        let covers = around(
+            say!(this_covers_ops_and_nothing_else, ops = DRAWN),
+            &one_by_one(named),
+        );
         let reaches = votes.then(|| vec![Value::text(say!(a_vote_reaches_everything))]);
         let ends = vec![Value::text(say!(it_stops_once_taken_back))];
-        let lines = [Some(head), Some(covers), reaches, decides, Some(ends)];
+        let programs = programs.iter().cloned().map(Value::Program);
+        let exactly = around(
+            say!(exact_names_of_programs, programs = DRAWN),
+            &one_by_one(programs),
+        );
+        let lines = [
+            Some(head),
+            Some(covers),
+            reaches,
+            decides,
+            Some(ends),
+            Some(exactly),
+        ];
         lines.into_iter().flatten().collect::<Vec<_>>()
     })
 }

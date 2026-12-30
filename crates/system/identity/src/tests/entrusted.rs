@@ -486,3 +486,35 @@ fn nobody_reads_as_a_person_who_entrusted_an_op() {
     let refused = town.chain.query::<_, Reply>(crate::PROGRAM, &asked);
     assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
 }
+
+#[test]
+fn a_right_reads_what_it_lets_do_and_who_manages_an_agent_it_does_not_manage_itself() {
+    let shown = |managed_by| {
+        let op = |program: &str, op: &str| NamedOp {
+            program: program.into(),
+            op: op.into(),
+        };
+        let entrust = Op::Entrust {
+            to: Holder::Account(21),
+            managed_by,
+            ops: vec![
+                op("valset", "vote"),
+                op("ducktape-industries/forge", "squash_merge"),
+            ],
+        };
+        crate::describe(&entrust).fields
+    };
+    let text = describe::Value::text;
+    let covers = vec![text("vote in Valset"), text("squash merge in Forge")];
+    let who = describe::field("who", describe::Value::Account(21));
+    let what = describe::field("for", describe::Value::List(covers));
+    let programs = ["ducktape-industries/forge", "valset"].map(String::from);
+    let programs = programs.map(describe::Value::Program).to_vec();
+    let exactly = describe::field("programs", describe::Value::List(programs));
+    let manager = describe::field("managed by", describe::Value::Account(17));
+    let managed = [who.clone(), manager, what.clone(), exactly.clone()];
+    assert_eq!(shown(Some(17)), managed);
+    let own = [who, what, exactly];
+    assert_eq!(shown(Some(21)), own);
+    assert_eq!(shown(None), own);
+}
