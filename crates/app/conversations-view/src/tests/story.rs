@@ -901,6 +901,26 @@ fn stopped_it_says_why_and_a_press_opens_where_its_model_is_asked_again() {
     }
 }
 
+/// As a quickchat frames it on a desktop, where the line over the field takes the story's place.
+#[test]
+fn stopped_over_a_screen_it_says_so_in_red_and_a_press_opens_where_its_model_is_asked_again() {
+    let agent = Agent::at_work(ActivityState::Stopped, its_steps());
+    let mut seen = agent.seen(asked(), false);
+    seen.framed(Given {
+        story: true,
+        full_width: true,
+        floats_on: Some(floating::STANDS),
+        ..Default::default()
+    });
+    seen.says("stopped");
+    let line = chip(ActivityState::Stopped);
+    let red = (seen.cx).update(&seen.view, |_, _, cx| cx.global::<Theme>().danger);
+    assert_eq!(seen.cx.style(&line).text.color, Some(red));
+    seen.presses(&line);
+    let opened = seen.cx.host().visited(LinkPlace::Beside);
+    assert!(opened[0].ends_with("/8/~41"), "{opened:?}");
+}
+
 #[test]
 fn where_nobody_tells_it_the_marks_stand_as_before() {
     let agent = Agent::at_work(ActivityState::Tools, its_steps());

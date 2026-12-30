@@ -399,7 +399,8 @@ pub fn height_of_a_mark(ladder: &Ladder) -> Rems {
     OVER_A_MARKS_WORDS + ladder.caption.line_h() + OVER_A_MARKS_WORDS
 }
 
-/// It goes at once, since what takes its place stands there already.
+/// It goes at once, since what takes its place stands there already. One that stopped is red, for it
+/// goes on only once somebody acts.
 pub fn mark(
     id: impl Into<ElementId>,
     shown: &Shown,
@@ -414,6 +415,10 @@ pub fn mark(
         true => design::gleams(said, theme.highlight, theme),
         false => said,
     };
+    let (ink, ground) = match shown.doing {
+        Doing::Stopped => (theme.danger, theme.danger_soft),
+        _ => (theme.highlight, theme.highlight_soft),
+    };
     div()
         .id(id)
         .motion(design::arrives())
@@ -424,8 +429,8 @@ pub fn mark(
         .px(design::space::SM)
         .py(OVER_A_MARKS_WORDS)
         .rounded(design::space::MD)
-        .bg(theme.highlight_soft)
-        .text_color(theme.highlight)
+        .bg(ground)
+        .text_color(ink)
         .text_type(ladder.caption)
         .aria_label(shown.said())
         .child(div().flex_none().child(format!("{} ·", shown.name)))

@@ -76,6 +76,25 @@ fn on_a_phone_a_mark_stands_under_the_message_it_answers() {
 }
 
 #[test]
+fn the_mark_of_an_agent_that_stopped_is_red_and_of_one_at_work_is_not() {
+    let thinking = work(41, Some(2), ActivityState::Preparing);
+    let stopped = work(42, Some(2), ActivityState::Stopped);
+    for touch in [false, true] {
+        let marks = vec![thinking.clone(), stopped.clone()];
+        let (mut cx, view, _) = opened_with(answering(marks));
+        if touch {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 640.);
+            cx.run_until_parked();
+        }
+        let theme = cx.update(&view, |_, _, cx| *cx.global::<Theme>());
+        let ink = |mark: &Mark| cx.style(&beside("m2", mark)).text.color;
+        assert_eq!(ink(&stopped), Some(theme.danger), "touch {touch}");
+        assert_eq!(ink(&thinking), Some(theme.highlight), "touch {touch}");
+    }
+}
+
+#[test]
 fn a_mark_answering_no_message_stands_at_the_end() {
     let writing = work(42, None, ActivityState::Answering);
     let (cx, _view, _) = opened_with(answering(vec![writing.clone()]));

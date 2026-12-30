@@ -553,6 +553,46 @@ fn an_agent_at_work_is_said_before_one_that_waits_its_turn() {
     assert!(cx.node(&room).children().is_empty());
 }
 
+fn inked(cx: &TestAppContext, node: &Node, ink: view::Hsla) -> usize {
+    let own = node.style().and_then(|style| cx.styles()[style].text.color);
+    let within = node.children().iter().map(|child| inked(cx, child, ink));
+    usize::from(own == Some(ink)) + within.sum::<usize>()
+}
+
+#[test]
+fn an_agent_that_stopped_is_red_over_the_field_and_a_press_opens_its_work() {
+    for touch in [true, false] {
+        let works = at_work();
+        let (mut cx, view) = match touch {
+            true => drawn(true, page_wide(), Talk::new(), |cx| works.serve(cx)),
+            false => at_a_desk(true, Talk::new(), |cx| works.serve(cx)),
+        };
+        let red = cx.update(&view, |_, _, cx| cx.global::<Theme>().danger);
+        let reds = |cx: &TestAppContext| inked(cx, cx.node(IN_THE_ROOM), red);
+        assert_eq!(reds(&cx), 0, "touch {touch}");
+
+        let stopped = work(41, ActivityState::Stopped);
+        works.marks.borrow_mut().push(stopped.clone());
+        cx.host().stand::<agents_trait::Asked>().moved();
+        cx.run_until_parked();
+        cx.simulate_click(&format!("{IN_THE_ROOM}-fold"));
+        cx.run_until_parked();
+        let said = says(&cx, IN_THE_ROOM);
+        let both = ["ada", "searching code", "ada", "stopped"];
+        assert_eq!(said[1..], both, "touch {touch} {said:?}");
+        assert_eq!(reds(&cx), 1, "its row alone, touch {touch}");
+
+        works.marks.borrow_mut().remove(0);
+        cx.host().stand::<agents_trait::Asked>().moved();
+        cx.run_until_parked();
+        assert_eq!(says(&cx, IN_THE_ROOM), ["ada", "stopped"], "touch {touch}");
+        assert_eq!(reds(&cx), 1, "touch {touch}");
+        let stopped = working_view::mark_key(&stopped.work());
+        let opened = pressed(&mut cx, &format!("chat-working-{stopped}"));
+        assert!(opened[0].ends_with("/8/~41"), "touch {touch} {opened:?}");
+    }
+}
+
 #[test]
 fn work_past_what_was_read_is_offered_whether_or_not_any_read_is_the_panes() {
     let elsewhere = |conversation| Working {

@@ -36,7 +36,18 @@ struct Item {
     caption: String,
     since: Option<Since>,
     moves: bool,
+    has_stopped: bool,
     opens: Opens,
+}
+
+impl Item {
+    /// Red once its agent stopped, since it goes on only once somebody acts.
+    fn ink(&self, goes_on: Hsla, theme: &Theme) -> Hsla {
+        match self.has_stopped {
+            true => theme.danger,
+            false => goes_on,
+        }
+    }
 }
 
 /// The time (ms) a row counts from, and what happened then.
@@ -197,6 +208,7 @@ fn doing_now(
         foreground: theme.highlight,
         ..*theme
     };
+    let ink = item.ink(theme.highlight, theme);
     let does = item.does.unwrap_or(item.what);
     let says = format!("{}, {does}", item.who);
     let doing = div().min_w_0().truncate().child(does);
@@ -218,7 +230,7 @@ fn doing_now(
         .items_center()
         .gap(space::SM)
         .text_type(ladder.body)
-        .text_color(theme.highlight)
+        .text_color(ink)
         .role(Role::Button)
         .aria_label(say!(open_says, says))
         .focusable()
@@ -268,6 +280,7 @@ fn answer((name, one): (String, AtWork), pane: Pane) -> Item {
         caption,
         since: given.since().map(Since::Asked),
         moves: one.doing.under_way(),
+        has_stopped: one.doing == Doing::Stopped,
         opens: Opens::Agent {
             agent: one.mark.agent,
             conversation: one.mark.conversation,
@@ -289,6 +302,7 @@ fn work_item(chat: &Conversation, pane: Pane, at: usize, work: Unfinished) -> It
         caption: stands.clone(),
         since: work.line.since().map(Since::Moved),
         moves: agent.is_some(),
+        has_stopped: false,
         who: agent.unwrap_or(stands),
         opens: Opens::Work(work.link),
     }
@@ -363,6 +377,7 @@ fn folded(
     (theme, ladder): (&Theme, &Ladder),
 ) -> Option<AnyElement> {
     let first = items.into_iter().next()?;
+    let ink = first.ink(theme.muted, theme);
     let does = first.does.filter(|_| others.is_none());
     let what = div()
         .id("what")
@@ -375,6 +390,7 @@ fn folded(
         false => what,
     };
     let line = line(chat, pane, theme, ladder)
+        .text_color(ink)
         .child(
             div()
                 .flex_none()
@@ -525,8 +541,8 @@ fn drawn_row(
 fn caption(item: &Item, theme: &Theme, ladder: &Ladder) -> Memo {
     let id = format!("{}-caption", item.id);
     let (stands, since) = (item.caption.clone(), item.since);
-    let (size, ink) = (ladder.caption, theme.muted);
-    let deps = (stands.clone(), since, size);
+    let (size, ink) = (ladder.caption, item.ink(theme.muted, theme));
+    let deps = (stands.clone(), since, size, item.has_stopped);
     memo(id.clone(), deps, move |_, app| {
         let ago = since.and_then(|since| app.timed(move |now| since.shown(now)));
         let said = match ago {

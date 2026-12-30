@@ -1020,6 +1020,10 @@ the whole conversation as one standing question (`working.rs`), and the turns of
 conversations it holds (`Turns`) as another; where a mark stands, what it
 says and how it is drawn is `working-view`'s, shared with chat-view.
 
+An agent that stopped goes on only once somebody acts, so its mark, its line over the field
+and its row there are red, while whatever goes on by itself is quiet or blue. A press leads to why it
+stopped and to Try again, which stand in its own conversation alone.
+
 What a reader reads over a line that says who is at work stands still as the work ends: the row of
 marks at the end, the line over the field and the one over another screen each keep their room, empty,
 until the view is out of sight, the thread closes or another room opens (`Drawn::had_a_line_of_work`), so the next
