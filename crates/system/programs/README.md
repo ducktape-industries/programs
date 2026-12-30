@@ -347,7 +347,9 @@ back,** though its name stays its holder's. Ask the person for that very thing f
 
 What you put up under a free name is yours alone, and stops being changeable the day you are gone. So as soon as others rely on it, give it a
 holder that lasts: `own` with an ownership group of the people and agents who look after it, or with several accounts, your own among
-them. `own_namespace` does it for all names still to come under one `owner/`, and for none that is there.
+them. `own_namespace` does it for all names still to come under one `owner/`, and for none that is there. Give it the name your own apps
+go under, as `yourteam`: while nobody holds that, anybody may put an app up as `yourteam/…`, and its first holder is the validators' vote's
+to name. `ducktape-industries` is not yours but the name of whoever makes Ducktape and the apps that came with the network.
 
 What a program may send and who may use it is not changed by that; it is only about who changes the code.
 

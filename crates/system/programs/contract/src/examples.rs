@@ -139,7 +139,7 @@ pub(crate) fn owner() -> Query {
 
 pub(crate) fn own_namespace() -> Op {
     Op::OwnNamespace {
-        namespace: "ducktape-industries".to_owned(),
+        namespace: "yourteam".to_owned(),
         holder: Holder::Accounts(vec![17, 21]),
     }
 }
@@ -163,7 +163,7 @@ pub(crate) fn standing() -> Query {
 }
 
 pub(crate) fn namespace() -> Query {
-    Query::Namespace("ducktape-industries".to_owned())
+    Query::Namespace("yourteam".to_owned())
 }
 
 pub(crate) fn views_at() -> Query {

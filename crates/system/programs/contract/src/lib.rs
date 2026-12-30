@@ -510,7 +510,7 @@ pub mod op {
         },
         #[tool_op(ends = at_once, description = "Upkeep that programs books for itself with the scheduler: on a network older than the rules that tell it what landed, it records the changes that have. Any account may send it and nobody has to.", example = crate::examples::fold)]
         Fold,
-        #[tool_op(ends = at_once, description = "Give an account, several, an ownership group, the account a key acts as or the validators' vote the sole right to make new names under namespace/, each of which is then theirs. Sent by its holder or the vote; where nobody holds the namespace, by the vote alone. It shuts out whoever made names there and moves no name that exists: own shares or hands on one app.", example = crate::examples::own_namespace)]
+        #[tool_op(ends = at_once, description = "Give an account, several, an ownership group, the account a key acts as or the validators' vote the sole right to make new names under namespace/, each of which is then theirs. namespace is the name your own apps go under, as yourteam in yourteam/tally: while nobody holds it, anybody may put an app up as yours. It is not ducktape-industries, under which come the apps of whoever makes Ducktape. Sent by its holder or the vote; where nobody holds the namespace, by the vote alone. It shuts out whoever made names there and moves no name that exists: own shares or hands on one app.", example = crate::examples::own_namespace)]
         OwnNamespace { namespace: String, holder: Holder },
         #[deprecated(
             note = "schedule with ScheduleOverIn and subscribe at the subscriptions role to the name (address_of), where programs announces how each change to it ends, whoever scheduled it"
