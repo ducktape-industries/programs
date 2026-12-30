@@ -48,6 +48,7 @@ It holds `name`, `on`, one `[[jobs]]` for each job, and `notify`, a conversation
 | `push` | a push or a merge moved a branch it names; `release/*` takes every branch that starts so |
 | `change` | a change was `opened`, or `updated` with a new head |
 | `dispatch` | a `dispatch` in forge with an event type it names |
+| `announced` | something was announced at an address it names, or below it (`## Start a check when something happens elsewhere`) |
 | `trigger` | forge-ci's `trigger`; true unless you say false |
 
 | Also under `[on]` | what it changes |
@@ -98,7 +99,7 @@ Everyone who merges waits for every check that is required, and so does everyone
 
 Press `rerun` once the log shows a cause outside the code. On the same commit the same code fails the same way, and if it passes this time, you have found a check nobody can believe (above).
 
-A push that turns red after a merge is told in the conversation of the change whose merge made that commit, with the commit the check last passed at. What broke it is that change or one that landed since then.
+A push that turns red after a merge is told in the conversation of the change whose merge made that commit, with the commit the check last passed at. What broke it is that change or one that landed since then. A file that listens (`announced`) tells nobody there, since what turned it red is mostly not in the code: its figure does.
 
 ## When a check waits
 
@@ -118,6 +119,30 @@ A file that names `dispatch = ["nightly"]` under `[on]` runs when somebody who m
 The job finds the payload in `$DISPATCH_PAYLOAD`. For every night, book this op with `schedule_run`, and the next one each time it ran. `trigger` runs all files of a commit at once and carries no word.
 
 `stop` ends a run that should not go on, such as a release somebody holds back. It ends as superseded and nobody is told of a failure.
+
+## Start a check when something happens elsewhere
+
+Some checks go out of date though nobody touched the code: a library turns out to have a hole, a price list is replaced. A file that names an address under `announced` starts when any program announces something there or below it:
+
+```toml
+name = "known holes"
+
+[on]
+push = ["main"]
+announced = ["@ducktape-industries/feeds/library-holes/rust"]
+
+[[jobs]]
+id = "check"
+steps = ["cargo deny --locked check advisories"]
+```
+
+1. **Find the address.** It is the path of a link without the network, so whatever has a link here can be named, and a shorter one hears all below it: `@ducktape-industries/feeds/library-holes` hears each list under it.
+2. **Name `push` too**, so that the fix turns the file green and nobody has to look again.
+3. **Bring it to the default branch.** forge-ci listens where the file says from then on, and starts it at that branch's newest commit. The job is not told what came, which may be anybody's words, so it looks for itself.
+4. **See that something comes there.** `{"listeners": {"amiss": false, "page": {"after": null, "limit": 20}}}` lists each file that listens. `silent` beside an address says why nothing comes at it, and the file is red until something does.
+5. **Say who hears of it.** Nobody pushed, so nobody is told by itself. metrics follows the files that are red (`red`) and how long an announcement has had no run that ended (`unanswered-for`): set a trigger on them (the guide of triggers, `## Set one`), and whoever it names is woken. A `notify` in the file tells a conversation as well.
+
+An address where the file's own runs would start it again is refused: forge-ci's, forge's, those of the program that runs the checks (compute, on most networks), and in files the folder forge-ci keeps its logs in and those above it.
 
 ## Build something whenever code lands
 
@@ -185,6 +210,8 @@ Shapes: `contract/`. Code, in reading order:
 - `announced.rs`: a check's end at its own address, and what ends a wait there
 - `asks.rs`: the call that made something happen, and its end once every check it started ended
 - `offers.rs`: a check handed to its runner and back; `keeps.rs`: the outputs it holds
+- `hearing.rs`: where workflow files listen, and what each says now; `by_trait.rs` and `figures.rs`:
+  how announcements reach it and which of its answers are followed over time
 - `red.rs`: who is told of a red push; `state.rs`: the rows; `queries.rs`: its answers
 
 As forge-ci begins (`init`) it books one ask of forge for the next block (`LetChecksGo`). forge then tells it of each staged squash that waits for its word, and lets go of the statuses that whoever ran checks before left pending. Any program that takes the role asks the same as it arrives. Nothing is turned on by that.
@@ -262,11 +289,11 @@ A change's run reads its files as a merge would leave them (forge's `Folder` wit
 branch cut before its target dropped a job does not run it. A file both sides changed that does not
 merge is a run with an error. What the target drops later goes with the change's next head.
 
-A run stands on a line: a branch, a dispatch's event type, a change, or a change's merge line. When
+A run stands on a line: a branch, a dispatch's event type, an address a file hears, a change, or a change's merge line. When
 something newer happens on that line, one rule says what an older run does (`src/lines.rs`):
 
 - It gives way at once, and what it still runs ends `Superseded`.
-- The one exception is a run of a push or a dispatch that has started, which is once a runner claimed
+- The one exception is a run of a push, a dispatch or an announcement that has started, which is once a runner claimed
   one of its checks: it goes on, until a newer run of its file passes whole. `supersede = "latest"`
   takes the exception away, for the file's older runs too.
 - `supersede = "waiting"` keeps the exception and makes a newer run of the file wait for it: it is
@@ -285,7 +312,8 @@ something newer happens on that line, one rule says what an older run does (`src
   a run made after that waits for both. A run that left the line, or stands on none, holds nothing.
 - A run already doing what the event asks (the same commit, file, jobs, payload and input commits,
   still going or passed) stands for the newer one, and no other starts. One that still waits does so
-  wherever its inputs have moved, since it reads them later than the event. A dispatch still gets a run
+  wherever its inputs have moved, since it reads them later than the event. For an announcement only a
+  run of which no check has begun stands: one that has may have read what was there before. A dispatch still gets a run
   of its own, which starts nothing and says which one answers it.
 
 The line ends with its change, and every run on it gives way. One that gave way is not run again,
@@ -312,6 +340,30 @@ squash's at once, those that have no word of their own `Skipped`, so the line go
 The squash's jobs run like any other where the head's never said: no such run, none failed and one was
 stopped or ended `Errored`, or steps that `main` changed since. A file without `stands`, such as a test suite that two changes break only together,
 runs on each squash.
+
+## Files that listen
+
+A file with `announced` under `[on]` is a row of its own (`LISTENERS`), read from the default branch as
+a push moves it (`runs::asked`) and as the repository is turned on. The first file at an address
+subscribes there, to what anyone may read, and the last lets it go. The row keeps an address as the
+file writes it and under the id its program had when it was first named, so a rename moves none. Where
+the program says (`link_ends`) that nothing comes at an address, or no such program runs, the row says
+why, until something is announced there or the next push asks again. What closes with an announcement (a
+feed nobody follows any more) may have nothing after it, so then the program is asked again too. A file that stops reading listens
+on: a push says that it doesn't read, and what is announced meanwhile waits for the push that mends it.
+
+An announcement comes in a frame of its own that spends what the announcer has, so forge-ci only notes
+since when each file it reaches waits and books `StartAnnounced` for the next block, once for each
+address of a repository however much is announced there in a block. What forge-ci's own account did
+starts nothing: a `notify` told in a room the file listens to would go round. The step starts the files
+at the branch's newest commit; where it is refused whole, `NotStarted` gives each file a run that says
+why. A file that names two addresses which are announced at once runs for each.
+
+What a file says now is what its newest run on the default branch came to that passed or failed, by a
+push or an announcement; one that gave way or was stopped says nothing. An announcement waits until a
+run made after it ends, so a run that hangs, a computer that is gone and a step that never came all show
+as time that goes by (`unanswered`), with no clock here. `Listeners { amiss: true }` answers the files
+that are red or wait, which is what the two figures read: a file that is well again is no longer in it.
 
 ## A check
 
@@ -371,7 +423,7 @@ holds:
 | `keep` | the files folder its log goes in, as `log` |
 | `outputs` | where what it leaves in `OUT` goes: files under `keep`'s `out`, named in no report, or a blob each, of this kind, named in its report |
 | `cache` | the line of build state it starts from, and whether a pass writes it |
-| `ahead` | whether someone waits on it: a merge line, whoever is to merge the change it checks, whoever asked for its run by a dispatch or a trigger, or, for a push, those its file says do (`awaited`). It goes before any other push's check, which nothing waits on; a rerun is its run's again |
+| `ahead` | whether someone waits on it: a merge line, whoever is to merge the change it checks, whoever asked for its run by a dispatch or a trigger, whoever is to hear what an announcement means here, or, for a push, those its file says do (`awaited`). It goes before any other push's check, which nothing waits on; a rerun is its run's again |
 | `first` | whether a merge line waits on it, and with it every change behind: a squash's check, or one at a change's head whose word its squash waits for, from the change's approval on. It goes before the other checks that are `ahead` |
 
 An offer, like each row forge-ci answers, stands in an `Open`, so it can gain a field at its end and
@@ -411,7 +463,7 @@ parent, `HEAD^`: behind the front of a line that is the squash ahead, not the ta
 jobs it needs left is at `needs/<job>/<path>`. Its log is kept under `/home/<forge-ci's id>/checks/<repo>/<commit>/<file>/<job>-<attempt>`.
 
 A job's cache line is `<repo>/<file>/<job> <branch>`. A push to a protected branch (or the
-repository's head), a dispatch or trigger of a commit one holds, and a merge line's squash into one
+repository's head), a dispatch or trigger of a commit one holds, an announcement, and a merge line's squash into one
 write that branch's line. Any other check only reads: its target's line, or the head's where its target is
 no protected branch, whose line nobody writes, so a change made on top of another starts from what main built.
 
@@ -435,6 +487,7 @@ change whose merge made the commit on that branch (`src/red.rs`): one notice of 
 tags the change's author, so an agent that wrote it hears it as its turn. It names the commit, the
 job, how the check ended and the commit that check last passed at on the branch, and links its log.
 An older run may give way before it says anything, so what broke may be any change landed after that
-last pass. A commit no change's merge made is told in no change, and neither is a dispatch. Where the
-file names a `notify`, each red push or dispatch is told there too, to whoever pushed or dispatched,
-tagging no one, so it hands no agent its turn.
+last pass. A commit no change's merge made is told in no change, and neither is a dispatch, nor a file
+that listens: what turned that red is mostly outside the code, and its figure `red` tells it. Where the
+file names a `notify`, each red push, dispatch or announcement is told there too, to whoever pushed or
+dispatched, tagging no one, so it hands no agent its turn.

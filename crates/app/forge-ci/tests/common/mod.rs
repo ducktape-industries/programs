@@ -7,7 +7,9 @@ use std::cell::Cell;
 pub use abi::open::{Later, Open};
 pub use forge::{CheckState, PageRequest, Revision};
 pub use forge_ci::runner::{self, CheckOffer, CheckOutput, Ended, From, Keep};
-pub use forge_ci::{Check, Event, ForgeCi, Need, Op, Query, Reply, Run, State, Unstarted};
+pub use forge_ci::{
+    Check, Event, ForgeCi, Listener as ListeningFile, Need, Op, Query, Reply, Run, State, Unstarted,
+};
 pub use program::{BlobId, Error, HashKind, MockChain, Origin, Principal, code};
 
 use gitcore::wire::pktline;
@@ -20,11 +22,13 @@ use program::{ExecCtx, MockHost, Program, QueryCtx};
 pub use gitcore::Oid;
 
 mod asker;
+mod bakery;
 mod listener;
 mod machine;
 mod rooms;
 pub use asker::{ASKER, Ask, Asker, Sent};
 pub use awaits_contract::{WorkEnd, WorkWent};
+pub use bakery::{BAKERY, Bakery, CELLAR, NEWS, OVEN};
 pub use listener::Listener;
 pub use machine::{Asked, MACHINE, MACHINE_ACCOUNT, ToldMachine};
 pub use rooms::{ROOMS, Red};
@@ -113,7 +117,8 @@ runners = [4]
 steps = ["lint"]
 "#;
 
-/// The programs role as far as anyone here asks it: each program runs as it is named, none renamed.
+/// The programs role as far as anyone here asks it: each program runs as it is named, none renamed,
+/// and of the bakery alone it says which code runs.
 struct Roster;
 
 impl Program for Roster {
@@ -130,10 +135,15 @@ impl Program for Roster {
             programs_contract::Query::Renames(_) => {
                 Ok(programs_contract::Reply::Renames(Vec::new()))
             }
-            programs_contract::Query::Program(_) => Ok(programs_contract::Reply::Program {
-                height: 0,
-                entry: None,
-            }),
+            programs_contract::Query::Program(program) => {
+                let is_the_bakery = program == BAKERY;
+                let entry = is_the_bakery.then(|| programs_contract::Entry {
+                    program,
+                    code: bakery::code_id(),
+                    params: Vec::new(),
+                });
+                Ok(programs_contract::Reply::Program { height: 0, entry })
+            }
             other => Err(Error::new(
                 code::UNSUPPORTED,
                 format!("the test's roster answers what was renamed, not {other:?}"),
@@ -248,6 +258,8 @@ impl World {
         chain.seat::<Roster>("programs");
         chain.seat::<other_messaging::Board>(ROOMS);
         chain.seat::<Listener>(listener);
+        chain.seat::<Bakery>(BAKERY);
+        chain.put_blob("program", bakery::code()).unwrap();
         chain.seat_awaiting::<machine::Machine>(MACHINE);
         chain.seat_awaiting::<Asker>(ASKER);
         for (key, account) in [OWNER, WRITER, STRANGER, MAC] {
@@ -259,6 +271,7 @@ impl World {
             (forge_ci::PROGRAM, CI_ACCOUNT),
             (MACHINE, MACHINE_ACCOUNT),
             (ROOMS, 905),
+            (BAKERY, 906),
         ];
         for (program, account) in programs {
             chain.register(program, account);
@@ -732,6 +745,25 @@ impl World {
         self.runs(Event::Push {
             reference: MAIN.to_vec(),
         })
+    }
+
+    pub fn for_the_news(&self) -> Vec<Run> {
+        let address = NEWS.to_owned();
+        self.runs(Event::Announced { address })
+    }
+
+    pub fn listeners(&self, amiss: bool) -> Vec<ListeningFile> {
+        let page = PageRequest::default();
+        match self.ask(&Query::Listeners { amiss, page }) {
+            Reply::Listeners(page) => page.items.iter().map(read).collect(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    pub fn listening(&self) -> ListeningFile {
+        let mut files = self.listeners(false);
+        assert_eq!(files.len(), 1, "one file listens");
+        files.remove(0)
     }
 
     pub fn offered(&self, account: u64) -> Vec<CheckOffer> {

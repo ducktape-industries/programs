@@ -40,6 +40,9 @@ fn subject(ctx: &QueryCtx, repo: &str, commit: &str, event: &Event) -> Result<Su
         Event::Push { reference } => format!("{repo} {} at {at}", branch(reference)),
         Event::Dispatch { event_type } => format!("{repo} at {at} for dispatch {event_type}"),
         Event::Trigger => format!("{repo} at {at}"),
+        Event::Announced { address } => {
+            format!("{repo} at {at} for what was announced at {address}")
+        }
     };
     let link = forge::link(ctx, &forge_contract::commit_path(repo, commit))?;
     Ok(Subject { words, link })

@@ -82,6 +82,14 @@ pub enum Op {
     Stop { run: u64 } = 15,
     #[tool_op(ends = at_once, description = "What the program running a check says of its run as it goes and as it ends, one event of the runner trait's: the check is Running once a machine has it, and ends as the run did.", example = crate::examples::told)]
     Told { check: u64, event: runner::RunEvent } = 16,
+    #[tool_op(ends = at_once, description = "forge-ci's own scheduled run alone: start, at the default branch's newest commit, the workflow files of a repository that listen at an address where something was announced a block before.", example = crate::examples::start_announced)]
+    StartAnnounced { repo: String, address: String } = 17,
+    #[tool_op(ends = at_once, description = "The scheduler alone: forge-ci's run that was to start the files that listen at an address was refused, so a run of each says why.", example = crate::examples::not_started)]
+    NotStarted {
+        repo: String,
+        address: String,
+        refused: RunRefused,
+    } = 18,
 }
 
 #[derive(
@@ -144,6 +152,9 @@ pub enum Query {
         event: Event,
         page: PageRequest,
     } = 10,
+    #[ask(Reply::Listeners(PageResponse<Open<Listener>>))]
+    #[tool_query(description = "The workflow files that start on announcements (announced under [on]), of every repository whose checks are on, a page at a time: the addresses each hears, with why nothing comes at one, its newest run on the default branch that passed or failed, whether the file is red now, and since when (ms) something announced to it has had no run that ended, or null where none waits. With amiss true, only those that are red or whose announcement waits.", example = crate::examples::listeners)]
+    Listeners { amiss: bool, page: PageRequest } = 11,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -161,6 +172,7 @@ pub enum Reply {
     Unstarted(Option<Unstarted>) = 8,
     LinkEnds(::store::ends::Endings) = 9,
     Latest(PageResponse<Open<Run>>) = 10,
+    Listeners(PageResponse<Open<Listener>>) = 11,
 }
 
 /// Who turned a repository's workflows on, and when.
@@ -239,6 +251,34 @@ pub enum Event {
     Merge {
         n: u64,
     },
+    /// Something was announced at or below an address the file names. Nothing of it reaches the job.
+    Announced {
+        address: String,
+    },
+}
+
+/// A workflow file of a default branch that starts on announcements. `file` is the repository and the
+/// file in one, as its figures name it; `run` the newest that passed or failed; `red` whether that one
+/// failed or nothing comes at one of the addresses; `unanswered` when (ms) the first announcement came
+/// that no run has answered by ending.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Listener {
+    pub file: String,
+    pub repo: String,
+    pub workflow: String,
+    pub name: Option<String>,
+    pub addresses: Vec<ListensAt>,
+    pub run: Option<u64>,
+    pub red: bool,
+    pub unanswered: Option<u64>,
+}
+
+/// An address a workflow file hears; `silent` says why nothing comes there, as its program answered
+/// when the file was last read, or when what was announced there last closed it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ListensAt {
+    pub address: String,
+    pub silent: Option<String>,
 }
 
 /// One workflow file run for one event; `error` says why it queued no check.

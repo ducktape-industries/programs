@@ -680,8 +680,28 @@
               5,
               "Merge",
               "Event__Merge"
+            ],
+            [
+              6,
+              "Announced",
+              "Event__Announced"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Event__Announced",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -867,6 +887,29 @@
       }
     ],
     [
+      "HeardAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "path",
+                "String"
+              ],
+              [
+                "silent",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Input",
       {
         "struct": {
@@ -1005,6 +1048,139 @@
       }
     ],
     [
+      "Listener",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "file",
+                "String"
+              ],
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "workflow",
+                "String"
+              ],
+              [
+                "name",
+                "Option<String>"
+              ],
+              [
+                "addresses",
+                "Vec<ListensAt>"
+              ],
+              [
+                "run",
+                "Option<u64>"
+              ],
+              [
+                "red",
+                "bool"
+              ],
+              [
+                "unanswered",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ListenerRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "Option<String>"
+              ],
+              [
+                "hears",
+                "Vec<HeardAt>"
+              ],
+              [
+                "spoke",
+                "Option<Spoke>"
+              ],
+              [
+                "unanswered",
+                "Vec<Unanswered>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ListensAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "silent",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Name",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "StoredAs",
+              "Name__StoredAs"
+            ],
+            [
+              1,
+              "Now",
+              "Name__Now"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Name__Now",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Name__StoredAs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Need",
       {
         "struct": {
@@ -1113,6 +1289,21 @@
               16,
               "Told",
               "Op__Told"
+            ],
+            [
+              17,
+              "StartAnnounced",
+              "Op__StartAnnounced"
+            ],
+            [
+              18,
+              "NotStarted",
+              "Op__NotStarted"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -1271,6 +1462,29 @@
       }
     ],
     [
+      "Op__NotStarted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "address",
+                "String"
+              ],
+              [
+                "refused",
+                "RunRefused"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Report",
       {
         "struct": {
@@ -1329,6 +1543,25 @@
               [
                 "change",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__StartAnnounced",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "address",
+                "String"
               ]
             ]
           }
@@ -1450,6 +1683,19 @@
     ],
     [
       "Open<Enrolment>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Listener>",
       {
         "sequence": {
           "elements": "u8",
@@ -1708,6 +1954,26 @@
       }
     ],
     [
+      "Option<Spoke>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Spoke"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<String>",
       {
         "enum": {
@@ -1919,6 +2185,29 @@
       }
     ],
     [
+      "PageResponse<Open<Listener>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Listener>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Open<Run>>",
       {
         "struct": {
@@ -2064,6 +2353,11 @@
               10,
               "Latest",
               "Query__Latest"
+            ],
+            [
+              11,
+              "Listeners",
+              "Query__Listeners"
             ]
           ]
         }
@@ -2152,6 +2446,25 @@
           "fields": {
             "unnamed_fields": [
               "LinkEnds"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Listeners",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "amiss",
+                "bool"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
             ]
           }
         }
@@ -2342,6 +2655,11 @@
               10,
               "Latest",
               "Reply__Latest"
+            ],
+            [
+              11,
+              "Listeners",
+              "Reply__Listeners"
             ]
           ]
         }
@@ -2402,6 +2720,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<(Vec<String>, Option<Open<WaitEnd>>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Listeners",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Listener>>"
             ]
           }
         }
@@ -2719,6 +3049,25 @@
       }
     ],
     [
+      "Spoke",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "run",
+                "u64"
+              ],
+              [
+                "red",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "State",
       {
         "enum": {
@@ -2973,6 +3322,26 @@
               [
                 "passed/",
                 "u64"
+              ],
+              [
+                "listeners/",
+                "ListenerRow"
+              ],
+              [
+                "listeners-at/",
+                "()"
+              ],
+              [
+                "listeners-amiss/",
+                "()"
+              ],
+              [
+                "listeners-booked/",
+                "u64"
+              ],
+              [
+                "ids/",
+                "Name"
               ]
             ]
           }
@@ -2992,6 +3361,45 @@
               [
                 "commit",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              7728696416041888801,
+              "subscriber",
+              "()"
+            ],
+            [
+              7013947173763757255,
+              "figures",
+              "()"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Unanswered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "run",
+                "Option<u64>"
               ]
             ]
           }
@@ -3100,6 +3508,19 @@
       }
     ],
     [
+      "Vec<HeardAt>",
+      {
+        "sequence": {
+          "elements": "HeardAt",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Input>",
       {
         "sequence": {
@@ -3117,6 +3538,19 @@
       {
         "sequence": {
           "elements": "Job",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<ListensAt>",
+      {
+        "sequence": {
+          "elements": "ListensAt",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -3165,6 +3599,19 @@
       }
     ],
     [
+      "Vec<Open<Listener>>",
+      {
+        "sequence": {
+          "elements": "Open<Listener>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Open<Run>>",
       {
         "sequence": {
@@ -3195,6 +3642,19 @@
       {
         "sequence": {
           "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Unanswered>",
+      {
+        "sequence": {
+          "elements": "Unanswered",
           "length_range": {
             "end": 4294967295,
             "start": 0

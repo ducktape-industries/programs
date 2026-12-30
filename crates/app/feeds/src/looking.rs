@@ -1,0 +1,244 @@
+//! A look at a feed, from its booking to its end. `Due` books the one after it and begins it, `Look`
+//! asks egress for the page and waits as long as that takes, and whatever has come of the feed in the
+//! meantime (another look, another address, nobody who follows it) leaves an answer that comes late with
+//! nothing to do.
+use ::program::within::filled_by;
+use ::program::{Ctx, Error, ExecCtx, MessageId, Outcome, QueryCtx, Reply as Wanted, unauthorized};
+use awaits_contract::{Ending, Ends as _, WorkEnd, cancelled};
+use pending_trait::Delivery;
+use scheduler_contract::{Op as Scheduler, RunRefused, When};
+
+use crate::fetching::{self, Came, Page};
+use crate::state::{FEEDS, FeedId, FeedRow, Look, SENT, keep};
+use crate::{Op, Trouble, Why, landing, telling};
+
+/// The name egress keeps a look's request under, so that it can be taken back.
+fn delivery(feed: FeedId, look: u64) -> Delivery {
+    Delivery::Named {
+        name: abi::encode(&(feed, look)),
+    }
+}
+
+fn book(ctx: &ExecCtx, row: &mut FeedRow, at: u64) {
+    row.booked += 1;
+    row.next = Some(at);
+    let env = ctx.env();
+    let Ok(scheduler) = env.role(abi::role::SCHEDULER) else {
+        return;
+    };
+    let (feed, booked) = (row.id, row.booked);
+    let due = Scheduler::ScheduleTold {
+        when: When::Time(at),
+        target: env.program.clone(),
+        payload: abi::encode(&Op::Due { feed, booked }),
+        told: RunRefused::told_as(|refused| Op::NotDue {
+            feed,
+            booked,
+            refused,
+        }),
+    };
+    ctx.emit(scheduler.clone(), &due, Wanted::Wanted);
+}
+
+fn book_next(ctx: &ExecCtx, row: &mut FeedRow) {
+    let at = ctx.env().time.saturating_add(row.between());
+    book(ctx, row, at);
+}
+
+fn begin(ctx: &ExecCtx, row: &mut FeedRow, asked: Option<u64>) {
+    book_next(ctx, row);
+    row.looks += 1;
+    let look = row.looks;
+    row.look = Some(Look { n: look, asked });
+    let feed = row.id;
+    let itself = ctx.env().program.clone();
+    let sent = ctx.emit(itself, &Op::Look { feed, look }, Wanted::Wanted);
+    SENT.put(ctx, &sent.seq, &(feed, look));
+}
+
+/// Begins a look whose end whoever sent this op hears.
+pub(crate) fn asked_for(ctx: &ExecCtx, row: &mut FeedRow) -> Result<(), Error> {
+    given_up(ctx, row, "it was changed again before it was read")?;
+    let asked = row.looks + 1;
+    ctx.ending(Ending::later(&(row.id, asked), telling::address(ctx, row)))?;
+    begin(ctx, row, Some(asked));
+    Ok(())
+}
+
+/// Lets a look go that has had no answer, and takes back what it asked of egress.
+fn let_go(ctx: &ExecCtx, row: &mut FeedRow) -> Option<Look> {
+    let look = row.look.take()?;
+    if let Some(egress) = filled_by::<egress_trait::Op>(ctx) {
+        let withdrawal = pending_trait::withdrawal(delivery(row.id, look.n));
+        ctx.emit(egress, &withdrawal, Wanted::Wanted);
+    }
+    Some(look)
+}
+
+fn ended(ctx: &ExecCtx, row: &FeedRow, look: Look, how: WorkEnd) -> Result<(), Error> {
+    match look.asked {
+        Some(asked) => ctx.end(&(row.id, asked), how.at(telling::address(ctx, row))),
+        None => Ok(()),
+    }
+}
+
+pub(crate) fn given_up(ctx: &ExecCtx, row: &mut FeedRow, why: &str) -> Result<(), Error> {
+    match let_go(ctx, row) {
+        Some(look) => {
+            let said = format!("{}: {why}", row.name);
+            ended(ctx, row, look, WorkEnd::withdrawn(said))
+        }
+        None => Ok(()),
+    }
+}
+
+fn troubled(ctx: &ExecCtx, row: &mut FeedRow, why: Why) {
+    let since = row.trouble.as_ref().map(|trouble| trouble.since);
+    row.trouble = Some(Trouble {
+        since: since.unwrap_or(ctx.env().time),
+        why,
+    });
+}
+
+/// Notes that a look came to nothing. A feed that never was read is looked at no more, since most often
+/// its address is wrong and whoever followed it hears so now; and so is one whose page is not to be read
+/// a second time, since each such page costs every validator the whole of it.
+fn failed(ctx: &ExecCtx, row: &mut FeedRow, look: Look, why: Why) -> Result<(), Error> {
+    row.look = None;
+    let may_pass = !matches!(why, Why::TooLong | Why::BrokeOff { .. });
+    match (row.read.is_some() && may_pass, &why) {
+        (false, _) => row.next = None,
+        (true, Why::AskedToWait { until }) if row.next < Some(*until) => book(ctx, row, *until),
+        (true, _) => {}
+    }
+    let said = format!("{} can't be read: {why}", row.name);
+    troubled(ctx, row, why);
+    ended(ctx, row, look, WorkEnd::failed(said))
+}
+
+pub(crate) fn due(ctx: &ExecCtx, feed: FeedId, booked: u64) -> Result<(), Error> {
+    let Some(mut row) = FEEDS.get(ctx, &feed)? else {
+        return Ok(());
+    };
+    let is_due = row.next.is_some_and(|next| next <= ctx.env().time);
+    if row.booked != booked || !is_due {
+        return Ok(());
+    }
+    if let Some(look) = let_go(ctx, &mut row) {
+        failed(ctx, &mut row, look, Why::Unanswered)?;
+    }
+    if row.next.is_some() {
+        begin(ctx, &mut row, None);
+    }
+    keep(ctx, &row)
+}
+
+pub(crate) fn not_due(
+    ctx: &ExecCtx,
+    feed: FeedId,
+    booked: u64,
+    refused: RunRefused,
+) -> Result<(), Error> {
+    let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
+    ctx.sent_by(&scheduler)?;
+    let row = FEEDS.get(ctx, &feed)?;
+    let is_waited_for = |row: &FeedRow| row.booked == booked && row.next.is_some();
+    let Some(mut row) = row.filter(is_waited_for) else {
+        return Ok(());
+    };
+    let said = refused.refusal.sentence;
+    troubled(ctx, &mut row, Why::BrokeOff { said });
+    book_next(ctx, &mut row);
+    keep(ctx, &row)
+}
+
+/// The feed a look is of, while it still waits for that very one.
+fn waits(ctx: &QueryCtx, feed: FeedId, n: u64) -> Result<Option<(FeedRow, Look)>, Error> {
+    let row = FEEDS.get(ctx, &feed)?;
+    Ok(row.and_then(|row| {
+        let look = row.look.filter(|look| look.n == n)?;
+        Some((row, look))
+    }))
+}
+
+pub(crate) async fn look(ctx: &Ctx, feed: FeedId, n: u64) -> Result<(), Error> {
+    let env = ctx.env();
+    if env.sending_program()? != env.program {
+        return Err(unauthorized("only feeds itself begins a look"));
+    }
+    let Some((row, _)) = waits(ctx, feed, n)? else {
+        return Ok(());
+    };
+    let mut at = row.url.clone();
+    let mut sent_on = 0;
+    loop {
+        let asked = fetching::request(&row, &at, delivery(feed, n));
+        let answer = egress_trait::request(ctx, asked).await;
+        let Some((row, look)) = waits(ctx, feed, n)? else {
+            return Ok(());
+        };
+        let came = answer
+            .map_err(|refused| refused.message)
+            .map_err(|said| Why::Unfetched { said })
+            .and_then(|answer| fetching::came(&row, answer, ctx.env().time));
+        let page = match came {
+            Ok(Came::SentOn(to)) if sent_on < fetching::SENT_ON_AT_MOST => {
+                at = fetching::joined(&at, &to);
+                sent_on += 1;
+                continue;
+            }
+            Ok(Came::SentOn(_)) => Err(Why::Unfetched {
+                said: "it only ever sends on to another address".to_owned(),
+            }),
+            Ok(Came::Here(page)) => Ok(page),
+            Err(why) => Err(why),
+        };
+        return over(ctx, row, look, page);
+    }
+}
+
+fn over(
+    ctx: &ExecCtx,
+    mut row: FeedRow,
+    look: Look,
+    page: Result<Option<Page>, Why>,
+) -> Result<(), Error> {
+    let landed = match page {
+        Ok(page) => landing::landed(ctx, &mut row, page)?,
+        Err(why) => Err(why),
+    };
+    match landed {
+        Ok(said) => {
+            row.look = None;
+            row.trouble = None;
+            row.read = Some(ctx.env().time);
+            ended(ctx, &row, look, WorkEnd::done(said))?;
+        }
+        Err(why) => failed(ctx, &mut row, look, why)?,
+    }
+    keep(ctx, &row)
+}
+
+/// How a look this program sent itself went. New code of this program ends one that waits, and it is
+/// begun again; any other refusal is a fault in reading what came.
+pub(crate) fn replied(ctx: &ExecCtx, sent: &MessageId, outcome: &Outcome) -> Result<(), Error> {
+    let Some((feed, n)) = SENT.get(ctx, &sent.seq)? else {
+        return Ok(());
+    };
+    SENT.remove(ctx, &sent.seq);
+    let Outcome::Rejected(refused) = outcome else {
+        return Ok(());
+    };
+    let Some((mut row, look)) = waits(ctx, feed, n)? else {
+        return Ok(());
+    };
+    let new_code = ::program::kernel::error_from(cancelled(&ctx.env().program));
+    if *refused == new_code {
+        let_go(ctx, &mut row);
+        begin(ctx, &mut row, look.asked);
+    } else {
+        let said = refused.message.clone();
+        failed(ctx, &mut row, look, Why::BrokeOff { said })?;
+    }
+    keep(ctx, &row)
+}

@@ -7,10 +7,10 @@ use forge_ci_contract::{Enrolment, Event, Unstarted};
 use forge_contract::{Change, ChangeState, Right, Watched};
 use scheduler_contract::next_block;
 
-use crate::forge::Heads;
+use crate::forge::{File, Heads};
 use crate::state::{ENROLLED, LAST_RUN};
-use crate::workflow::{WORKFLOWS, parse};
-use crate::{asks, checks, events, forge};
+use crate::workflow::WORKFLOWS;
+use crate::{asks, checks, events, forge, hearing};
 
 fn owner_of(repo: &str) -> String {
     format!("the owner of {repo} (forge's Access)")
@@ -40,9 +40,10 @@ pub(crate) async fn enroll(ctx: &Ctx, repo: String, change: Option<u64>) -> Resu
     let by = whoever_may_turn_it(ctx, &repo)?;
     let was_on = ENROLLED.has(ctx, &repo);
     if !was_on {
-        its_workflows_read(ctx, &repo)?;
+        let files = its_workflows(ctx, &repo)?;
         let height = ctx.env().height;
         ENROLLED.put(ctx, &repo, &Enrolment { by, height });
+        hearing::follow(ctx, &repo, &files)?;
     }
     let named = change.filter(|_| !was_on);
     let startable = match named {
@@ -60,12 +61,13 @@ pub(crate) async fn enroll(ctx: &Ctx, repo: String, change: Option<u64>) -> Resu
     Ok(())
 }
 
-fn its_workflows_read(ctx: &QueryCtx, repo: &str) -> Result<(), Error> {
+fn its_workflows(ctx: &QueryCtx, repo: &str) -> Result<Vec<File>, Error> {
     let Some(head) = forge::newest(ctx, repo)? else {
-        return Ok(());
+        return Ok(Vec::new());
     };
-    for file in forge::workflows_of(ctx, repo, &head, None)? {
-        let Err(why) = file.text.and_then(|text| parse(&text)) else {
+    let files = forge::workflows_of(ctx, repo, &head, None)?;
+    for file in &files {
+        let Err(why) = &file.workflow else {
             continue;
         };
         return Err(invalid(format!(
@@ -73,12 +75,13 @@ fn its_workflows_read(ctx: &QueryCtx, repo: &str) -> Result<(), Error> {
             file.name
         )));
     }
-    Ok(())
+    Ok(files)
 }
 
 pub(crate) fn withdraw(ctx: &ExecCtx, repo: &str) -> Result<(), Error> {
     whoever_may_turn_it(ctx, repo)?;
     ENROLLED.remove(ctx, &repo.to_owned());
+    hearing::turned_off(ctx, repo)?;
     let why = format!("superseded: forge-ci was turned off for {repo}");
     checks::end_repository(ctx, repo, &why)
 }

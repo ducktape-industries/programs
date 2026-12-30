@@ -14,19 +14,17 @@ doctest = false
 
 [dependencies]
 view = { path = "../../sdk/view" }
-feeds-contract = { package = "halo-extension-feeds-contract", path = "../../halo-extension-feeds/contract" }
-# the rooms a feed tells, where the network has rooms
-chat-contract = { path = "../chat/contract" }
-# an agent asked to show the network how a service is read
-harness-contract = { path = "../harness/contract" }
-quickchat-ask = { path = "../../lib/quickchat-ask" }
-quickchat-contract = { path = "../quickchat/contract" }
+feeds-contract = { path = "../feeds/contract" }
+# who owns this network, and so may change or end any feed
+ownership-contract = { path = "../../system/ownership/contract" }
 ducklink = { workspace = true }
-abi = { workspace = true }
 serde.workspace = true
 
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }
+
+[dev-dependencies]
+identity-contract = { path = "../../system/identity/contract" }
 
 [package.metadata.ducktape]
 ships = true

@@ -7,9 +7,10 @@ use forge_contract::{
     Query, Reply, Revision, Right,
 };
 
+use crate::hearing;
 use crate::runs::Started;
 use crate::state::Beside;
-use crate::workflow::{WORKFLOWS, is_a_workflow, parse, starts_on};
+use crate::workflow::{WORKFLOWS, Workflow, is_a_workflow, parse, starts_on};
 
 pub(crate) const EACH_PAGE: u64 = 50;
 
@@ -64,12 +65,12 @@ pub(crate) fn admits(
 
 pub(crate) struct File {
     pub(crate) name: String,
-    pub(crate) text: Result<String, String>,
+    pub(crate) workflow: Result<Workflow, String>,
 }
 
 impl File {
     pub(crate) fn starts_on(&self, event: &Event) -> bool {
-        starts_on(&self.text.clone().and_then(|text| parse(&text)), event)
+        starts_on(&self.workflow, event)
     }
 }
 
@@ -108,7 +109,11 @@ pub(crate) fn workflows_of(
         let name = String::from_utf8(name).ok()?;
         is_a_workflow(&name).then(|| File {
             name,
-            text: text(read.read()),
+            workflow: text(read.read()).and_then(|text| {
+                let workflow = parse(&text)?;
+                hearing::starts_no_loop(ctx, &workflow)?;
+                Ok(workflow)
+            }),
         })
     });
     Ok(read.collect())
@@ -215,7 +220,7 @@ pub(crate) fn holds(ctx: &QueryCtx, repo: &str, commit: &str, reference: &[u8]) 
     matches!(compared(ctx, repo, commit, into), Ok(Some((0, _))))
 }
 
-fn default_branch(ctx: &QueryCtx, repo: &str) -> Result<Vec<u8>, Error> {
+pub(crate) fn default_branch(ctx: &QueryCtx, repo: &str) -> Result<Vec<u8>, Error> {
     let asked = Query::Repo {
         repo: repo.to_owned(),
     };

@@ -6,7 +6,7 @@ use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::{Op, PROGRAM, Query, Reply};
-use crate::{checks, enrolment, events, offers, queries, runs, state};
+use crate::{checks, enrolment, events, hearing, offers, queries, runs, state};
 
 pub struct ForgeCi;
 
@@ -32,6 +32,8 @@ impl Program for ForgeCi {
         halo: None,
     };
 
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(ForgeCi: subscriber_trait, figures_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
 
     fn calls() -> Option<::program::schema::Calls> {
@@ -44,6 +46,10 @@ impl Program for ForgeCi {
 
     fn init(ctx: &ExecCtx, _: &[u8]) -> Result<(), Error> {
         enrolment::arrived(ctx)
+    }
+
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        state::NAMES.follow(ctx, from, to)
     }
 
     fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
@@ -86,6 +92,12 @@ impl Awaiting for ForgeCi {
             Op::Hand { check } => offers::hand(&ctx, check).await,
             Op::Withdraw { repo } => enrolment::withdraw(&ctx, &repo),
             Op::Start { repo, change } => enrolment::start(&ctx, repo, change).await,
+            Op::StartAnnounced { repo, address } => hearing::start(&ctx, &repo, &address),
+            Op::NotStarted {
+                repo,
+                address,
+                refused,
+            } => hearing::not_started(&ctx, &repo, &address, &refused),
         }
     }
 }

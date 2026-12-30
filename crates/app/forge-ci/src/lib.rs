@@ -3,11 +3,14 @@
 //! stands. The README lists the modules.
 mod announced;
 mod asks;
+mod by_trait;
 mod checks;
 mod description;
 mod enrolment;
 mod events;
+mod figures;
 mod forge;
+mod hearing;
 mod jobs;
 mod keeps;
 mod lines;
@@ -23,6 +26,8 @@ use ::program::{Error, QueryCtx, not_found};
 pub use description::describe;
 pub use forge_ci_contract::*;
 pub use program::ForgeCi;
+
+sentence::sentences!();
 
 fn own_account(ctx: &QueryCtx) -> Result<u64, Error> {
     identity_contract::account_of(ctx, &ctx.env().program)?

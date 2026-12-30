@@ -136,6 +136,16 @@ pub(crate) fn from_itself(ctx: &QueryCtx) -> Result<(), Error> {
     }
 }
 
+pub(crate) fn in_its_own_run(ctx: &QueryCtx) -> Result<(), Error> {
+    from_itself(ctx)?;
+    match ctx.env().cause {
+        Cause::Scheduled { .. } => Ok(()),
+        _ => Err(unauthorized(
+            "forge-ci acts on an event in its own scheduled run",
+        )),
+    }
+}
+
 fn no_longer_booked(ctx: &ExecCtx, event: &Watched) {
     if let Some(Started { repo, commit, .. }) = Started::of(event) {
         BOOKED.remove(ctx, &(repo, commit));
@@ -143,12 +153,7 @@ fn no_longer_booked(ctx: &ExecCtx, event: &Watched) {
 }
 
 pub(crate) async fn act(ctx: &Ctx, ask: Option<u64>, event: Watched) -> Result<(), Error> {
-    from_itself(ctx)?;
-    if !matches!(ctx.env().cause, Cause::Scheduled { .. }) {
-        return Err(unauthorized(
-            "forge-ci acts on an event in its own scheduled run",
-        ));
-    }
+    in_its_own_run(ctx)?;
     no_longer_booked(ctx, &event);
     let runs = made(ctx, event).await?;
     match ask {

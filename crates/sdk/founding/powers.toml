@@ -6,7 +6,6 @@
 "ducktape-industries/compute" = ["process"]
 "ducktape-industries/connect" = ["http", "secrets"]
 "ducktape-industries/egress" = ["http"]
-"ducktape-industries/feeds" = ["http"]
 "ducktape-industries/files" = ["secrets"]
 "ducktape-industries/model" = ["http", "secrets"]
 "ducktape-industries/push" = ["secrets"]

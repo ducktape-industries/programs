@@ -1,18 +1,17 @@
 //! What the view draws: the list beside the page that is open, or one of them at a time on a phone
 //! and in a pane too narrow for both. It only reads.
-mod check;
+mod entry;
 mod feed;
+mod form;
 mod list;
 mod parts;
-mod picker;
-mod settings;
-mod thing;
 
 use view::design::{self, Ladder};
 use view::prelude::*;
-use view::{AnyElement, Div, Rems, Stateful};
+use view::{Div, Paged, Rems, Stateful};
 
-use crate::{Feeds, Route, words};
+use crate::open::Named;
+use crate::{Feeds, Route};
 
 const LIST_W: Rems = design::widths::SIDE;
 const DETAIL_KEEPS: Rems = design::rem(280.);
@@ -24,9 +23,8 @@ const COLUMN: Rems = design::rem(560.);
 struct Look<'a> {
     ladder: &'a Ladder,
     theme: &'a Theme,
-    /// One page at a time: its title stands in the row over it.
+    /// One page at a time: a row over it leads back.
     alone: bool,
-    year: u16,
 }
 
 pub(crate) fn render(view: &Feeds, window: &mut Window, cx: &mut Context<Feeds>) -> Stateful<Div> {
@@ -41,15 +39,13 @@ pub(crate) fn render(view: &Feeds, window: &mut Window, cx: &mut Context<Feeds>)
         ladder,
         theme: &theme,
         alone: ladder.touch | !has_room,
-        year: cx.timed(words::year).unwrap_or_default(),
     };
     let body = match look.alone {
         true => page_alone(view, look, cx),
         false => beside_the_list(view, look, cx),
     };
     let nowhere = (!look.alone).then(|| led_nowhere(view, look, cx)).flatten();
-    let depth = view.route.depth();
-    let pops = view.visits.pops(depth);
+    let goes_back = view.form.is_some() || (look.alone & view.visits.pops(view.route.depth()));
     let back = cx.listener(|view: &mut Feeds, _: &BackEvent, _, cx| view.step_back(cx));
     div()
         .id("feeds")
@@ -62,7 +58,7 @@ pub(crate) fn render(view: &Feeds, window: &mut Window, cx: &mut Context<Feeds>)
         .bg(theme.background)
         .text_color(theme.foreground)
         .text_size(design::text::BODY)
-        .when(look.alone & pops, |root| root.on_back(back))
+        .when(goes_back, |root| root.on_back(back))
         .children(nowhere)
         .child(body)
 }
@@ -74,10 +70,7 @@ fn led_nowhere(view: &Feeds, look: Look, cx: &Context<Feeds>) -> Option<Div> {
 }
 
 fn beside_the_list(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
-    let opened = match view.route {
-        Route::List => nothing_open(view, look),
-        _ => opened(view, look, cx),
-    };
+    let opened = opened(view, look, cx);
     let detail = div()
         .id("feeds-detail")
         .flex_1()
@@ -97,34 +90,23 @@ fn page_alone(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
     let depth = view.route.depth();
     let back = cx.listener(|view: &mut Feeds, _: &ClickEvent, _, cx| view.step_back(cx));
     let under = cx.listener(|view: &mut Feeds, _: &ClickEvent, _, cx| view.step_under(cx));
-    let nav = match (view.route, view.visits.landed_on(depth)) {
+    let nav = match (&view.route, view.visits.landed_on(depth)) {
+        _ if view.form.is_some() => design::Nav::back(depth + 1, back),
         (Route::List, _) => design::Nav::Child,
         (_, false) => design::Nav::back(depth, back),
-        (Route::New | Route::Feed(_), true) => design::Nav::landed(depth, back, say!(feeds), under),
-        (Route::Settings(_) | Route::Thing(..), true) => {
-            design::Nav::landed(depth, back, name(view), under)
-        }
+        (route, true) => design::Nav::landed(depth, back, title(&route.under()), under),
     };
-    let title = match view.route {
-        Route::List => say!(feeds).to_owned(),
-        Route::New => say!(new_feed).to_owned(),
-        Route::Settings(_) => say!(settings).to_owned(),
-        Route::Feed(_) if view.open.draft.is_some() => say!(is_each_part_right).to_owned(),
-        Route::Feed(_) | Route::Thing(..) => name(view),
+    let is_the_list = view.route == Route::List && view.form.is_none();
+    let another = is_the_list.then(|| list::follows_another(view, look, cx));
+    let named = match &view.form {
+        Some(form) => form::title(form),
+        None => title(&view.route),
     };
-    let body = match view.route {
-        Route::List => list::alone(view, look, cx),
-        _ => opened(view, look, cx),
-    };
-    let trailing = match view.route {
-        Route::List => list::starts_one(view, look, cx),
-        Route::Feed(_) => feed::opens_settings(view, look, cx),
-        Route::New | Route::Settings(_) | Route::Thing(..) => None,
-    };
-    let page = design::page("feeds-page", title, nav, look.ladder, look.theme);
+    let (ladder, theme) = (look.ladder, look.theme);
+    let page = design::page("feeds-page", named, nav, ladder, theme);
     let page = page.over_content(led_nowhere(view, look, cx));
-    let page = match trailing {
-        Some(control) => page.trailing(control),
+    let page = match another.flatten() {
+        Some(another) => page.trailing(another),
         None => page,
     };
     let body = div()
@@ -132,39 +114,15 @@ fn page_alone(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
         .flex_1()
         .min_h_0()
         .overflow_y_scroll()
-        .child(body);
+        .child(opened(view, look, cx));
     page.child(body).into_any_element()
 }
 
-/// The open feed's name, or this program's until it is read.
-fn name(view: &Feeds) -> String {
-    let feed = view.open.feed();
-    match feed {
-        Some(_) if view.open.is_new() => say!(new_feed).to_owned(),
-        Some(feed) => feed.name.clone(),
-        None => say!(feeds).to_owned(),
-    }
-}
-
-fn nothing_open(view: &Feeds, look: Look) -> AnyElement {
-    let feeds = view.feeds.as_ref();
-    let has_none = feeds.is_some_and(|feeds| {
-        let is_read = !feeds.is_loading() & feeds.failed().is_none();
-        is_read & feeds.rows().is_empty()
-    });
-    match has_none {
-        true => empty(
-            "feeds-none",
-            say!(nothing_is_followed_yet),
-            say!(paste_address_of_calendar_list),
-            look,
-        ),
-        false => empty(
-            "feeds-pick",
-            say!(pick_feed),
-            say!(what_came_of_it_shows),
-            look,
-        ),
+fn title(route: &Route) -> &'static str {
+    match route {
+        Route::List => say!(feeds),
+        Route::Feed(_) => say!(feed),
+        Route::Entry(..) => say!(entry),
     }
 }
 
@@ -174,29 +132,71 @@ fn empty(id: &'static str, title: &str, hint: &str, look: Look) -> AnyElement {
 }
 
 fn opened(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
-    if view.route == Route::New {
-        return feed::new(view, look, cx);
+    if let Some(form) = &view.form {
+        return form::page(view, form, look, cx);
     }
-    let card = view.open.card();
-    match (card.ready(), card.failed()) {
-        (Some(Some(card)), _) => match view.route {
-            Route::Settings(_) => settings::page(view, &card.feed, look, cx),
-            Route::Thing(..) => thing::page(view, &card.feed, look, cx),
-            Route::List | Route::New | Route::Feed(_) => feed::page(view, card, look, cx),
-        },
-        (Some(None), _) => empty(
-            "feed-gone",
-            say!(no_feed_is_here),
-            say!(it_is_followed_no_more),
+    match &view.route {
+        Route::List if look.alone => list::alone(view, look, cx),
+        Route::List if list::has_none(view) => list::none(look),
+        Route::List => empty(
+            "feeds-pick",
+            say!(pick_a_feed),
+            say!(what_came_shows_here),
             look,
         ),
-        (None, Some(refusal)) => {
-            let why = words::unread(say!(this_feed_did_not_read), &design::sentence(refusal));
-            let retry = cx.listener(|view: &mut Feeds, _: &ClickEvent, _, cx| {
-                view.read_open(cx);
-            });
-            design::refused("feed", why, look.ladder, look.theme, retry).into_any_element()
-        }
+        Route::Feed(name) => named(view, name, look, cx),
+        Route::Entry(..) => entry(view, look, cx),
+    }
+}
+
+/// The feed of this name, or those below it.
+fn named(view: &Feeds, name: &str, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
+    match view.named_here() {
+        Named::Coming => parts::page_to_come(look),
+        Named::Refused(refusal) => refused(refusal, look, cx),
+        Named::Nothing => empty(
+            "feed-gone",
+            say!(no_feed_is_here),
+            say!(nobody_follows_one),
+            look,
+        ),
+        Named::One(feed) => feed::page(view, feed, look, cx),
+        Named::PathAbove(feeds) => above(view, name, feeds, look, cx),
+    }
+}
+
+fn above(
+    view: &Feeds,
+    path: &str,
+    feeds: &Paged<feeds_contract::Feed, Feeds>,
+    look: Look,
+    cx: &mut Context<Feeds>,
+) -> AnyElement {
+    let title = design::heading("feeds-path", path.to_owned(), 1, look.theme);
+    parts::column(look)
+        .child(title)
+        .child(list::below(view, feeds, look, cx))
+        .into_any_element()
+}
+
+fn entry(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
+    let entry = &view.open.entry;
+    match (entry.ready(), entry.failed()) {
+        (Some(Some(entry)), _) => entry::page(view, entry, look, cx),
+        (Some(None), _) => empty(
+            "entry-gone",
+            say!(nothing_is_here),
+            say!(it_is_no_longer_kept),
+            look,
+        ),
+        (None, Some(refusal)) => refused(refusal, look, cx),
         (None, None) => parts::page_to_come(look),
     }
+}
+
+fn refused(refusal: &Error, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
+    let why = design::sentence(refusal);
+    let why = say!(this_did_not_read, why = design::clause(&why));
+    let retry = parts::pressed(cx, |view, cx| view.reread_open(cx));
+    design::refused("feed", why, look.ladder, look.theme, retry).into_any_element()
 }

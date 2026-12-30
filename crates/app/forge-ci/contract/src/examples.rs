@@ -2,6 +2,7 @@
 //! what an agent edits rather than build one from the schema.
 use ::program::{BlobId, Principal};
 use forge_contract::Watched;
+use scheduler_contract::RunRefused;
 
 use crate::runner::{CheckOutput, Ended};
 use crate::{Event, Op, PageRequest, Query};
@@ -26,6 +27,17 @@ fn push() -> Watched {
         old: None,
         new: Some(COMMIT.into()),
         by: Some(Principal::Account(30)),
+    }
+}
+
+fn address() -> String {
+    "@ducktape-industries/feeds/bakery-news".into()
+}
+
+fn refused() -> RunRefused {
+    RunRefused {
+        entry: 7,
+        refusal: abi::Refusal::new("trap", "out of fuel"),
     }
 }
 
@@ -123,10 +135,22 @@ pub fn not_acted() -> Op {
     Op::NotActed {
         ask: 1,
         event: push(),
-        refused: scheduler_contract::RunRefused {
-            entry: 7,
-            refusal: abi::Refusal::new("trap", "out of fuel"),
-        },
+        refused: refused(),
+    }
+}
+
+pub fn start_announced() -> Op {
+    Op::StartAnnounced {
+        repo: repo(),
+        address: address(),
+    }
+}
+
+pub fn not_started() -> Op {
+    Op::NotStarted {
+        repo: repo(),
+        address: address(),
+        refused: refused(),
     }
 }
 
@@ -208,4 +232,11 @@ pub fn link_ends() -> Query {
         paths: vec![vec!["check".into(), "418".into()]],
         page: page(),
     })
+}
+
+pub fn listeners() -> Query {
+    Query::Listeners {
+        amiss: false,
+        page: page(),
+    }
 }

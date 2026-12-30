@@ -31,9 +31,17 @@ runner-trait = { path = "../../traits/runner" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 # where a check's end is announced
 subscriptions-trait = { path = "../../traits/subscriptions" }
+# where a workflow file listens
+subscriber-trait = { path = "../../traits/subscriber" }
+# which of its answers are followed over time, and what people read of them
+figures-trait = { path = "../../traits/figures" }
+sentence = { path = "../../sdk/sentence" }
 
 # how whoever asked for checks hears of their end
 awaits-contract = { path = "../../system/awaits/contract" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 other-messaging = { path = "../../lib/other-messaging" }

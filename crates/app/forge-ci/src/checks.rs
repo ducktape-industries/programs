@@ -10,7 +10,7 @@ use crate::state::{
     CHECKS, CHECKS_AT_COMMIT, CHECKS_GOING, CHECKS_OF_RUN, CHECKS_UNTAKEN, CheckRow, Job,
     LAST_CHECK, RUNS, RUNS_WAITING, RunRow, load_check, load_run, next, of_run,
 };
-use crate::{announced, asks, forge, keeps, lines, offers, red, runs};
+use crate::{announced, asks, forge, hearing, keeps, lines, offers, red, runs};
 
 const WAITS_FOR_THE_RUN_BEFORE: &str = "waits for the run of this file before it to end";
 const WAITS_FOR_THE_HEAD: &str = "waits for what this file says at the change's head";
@@ -224,6 +224,7 @@ pub(crate) fn finish(ctx: &ExecCtx, check: CheckRow, ending: Ending) -> Result<(
         lines::passed_whole(ctx, &run)?;
     }
     lines::next_goes(ctx, &run)?;
+    hearing::run_moved(ctx, &run)?;
     if matches!(check.state, State::Failed | State::Errored) {
         let red = red::Red {
             word: check.state.word(),

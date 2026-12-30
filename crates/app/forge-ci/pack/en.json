@@ -1,0 +1,10 @@
+{
+  "a_network_may_word": {
+    "red": "Red checks that listen",
+    "red_means": "1 for each workflow file that starts on announcements and is red: its newest run on the default branch failed, or nothing comes at an address it names.",
+    "unanswered": "Announcements without an answer",
+    "unanswered_means": "How long something announced to a workflow file has waited for a run of it that ends.",
+    "workflow_files": "Workflow files"
+  },
+  "no_network_may_word": {}
+}

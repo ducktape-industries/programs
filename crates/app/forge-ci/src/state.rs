@@ -5,7 +5,7 @@ use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use forge_ci_contract::runner::{CheckOutput, Input, Keep};
 use forge_ci_contract::{Enrolment, Event, Need, State};
-use store::{Item, Map, Set};
+use store::{Item, Map, Renamed, Set};
 
 pub(crate) const ENROLLED: Map<String, Enrolment> = Map::new("enrolled/");
 pub(crate) const BOOKED: Map<(String, String), u64> = Map::new("booked/");
@@ -29,6 +29,11 @@ pub(crate) const CHECKS_UNTAKEN: Set<u64> = Set::new("untaken/");
 pub(crate) const RUNS_HELD_ON_LANE: Set<(Vec<u8>, u64)> = Set::new("holding/");
 pub(crate) const CHANGE_LANDED_AS: Map<(String, String), u64> = Map::new("landed/");
 pub(crate) const LAST_RUN_PASSED: Map<(String, Vec<u8>, String), u64> = Map::new("passed/");
+pub(crate) const LISTENERS: Map<(String, String), ListenerRow> = Map::new("listeners/");
+pub(crate) const LISTENERS_AT: Set<(String, String, String)> = Set::new("listeners-at/");
+pub(crate) const LISTENERS_AMISS: Set<(String, String)> = Set::new("listeners-amiss/");
+pub(crate) const LISTENERS_BOOKED: Map<(String, String), u64> = Map::new("listeners-booked/");
+pub(crate) const NAMES: Renamed = Renamed::new("ids/");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     ENROLLED.table(),
@@ -53,6 +58,11 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     RUNS_HELD_ON_LANE.table(),
     CHANGE_LANDED_AS.table(),
     LAST_RUN_PASSED.table(),
+    LISTENERS.table(),
+    LISTENERS_AT.table(),
+    LISTENERS_AMISS.table(),
+    LISTENERS_BOOKED.table(),
+    NAMES.table(),
 ];
 
 /// One workflow file run for one event, read when it started, but for the commits of its inputs
@@ -77,6 +87,45 @@ pub(crate) struct RunRow {
     pub(crate) jobs: Vec<Job>,
     pub(crate) awaited: Later<bool>,
     pub(crate) approved: Later<bool>,
+}
+
+/// A workflow file of a repository's default branch that listens, by the repository and its name.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct ListenerRow {
+    pub(crate) name: Option<String>,
+    pub(crate) hears: Vec<HeardAt>,
+    pub(crate) spoke: Option<Spoke>,
+    pub(crate) unanswered: Vec<Unanswered>,
+}
+
+/// An address as the file writes it, and as it is kept: under the id its program had when it was first
+/// named, so a rename moves none. `silent` says why nothing comes there, until something does.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct HeardAt {
+    pub(crate) address: String,
+    pub(crate) path: String,
+    pub(crate) silent: Option<String>,
+}
+
+/// The newest run of a listening file that passed or failed.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct Spoke {
+    pub(crate) run: u64,
+    pub(crate) red: bool,
+}
+
+/// An announcement no run has answered by ending, by when it came, and the run made for it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct Unanswered {
+    pub(crate) since: u64,
+    pub(crate) run: Option<u64>,
+}
+
+impl ListenerRow {
+    pub(crate) fn is_red(&self) -> bool {
+        let one_is_silent = self.hears.iter().any(|at| at.silent.is_some());
+        one_is_silent || self.spoke.as_ref().is_some_and(|spoke| spoke.red)
+    }
 }
 
 /// A call that asked for checks: what they are of, in words and as an address, and how many of the

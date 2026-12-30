@@ -1,184 +1,110 @@
-//! The feeds view against a fake host: an address pasted is read, said to be right part by part and
-//! followed, what came of it is read and opened at its service, and a feed that cannot be read says
-//! why and offers only what helps.
+//! The feeds view against a fake host: each feed says how it is read and why it is not, a path above
+//! several lists them, an entry shows what it says and where it was published, and a feed is followed,
+//! changed and ended by whoever may.
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use abi::open::Open;
-use chat_contract::{PageRows, RoomName};
 use feeds_contract::{
-    Address, Card, Clock, Confirmed, Contract, Feed, Field, Form, Held, Kept, Op, PageResponse,
-    Parts, Query as Asks, Recipe, Reply, Sample, Sampled, Source, State, Thing, When, Why,
+    Contract, Entry, Headline, How, Op, PageResponse, Query as Asks, Reply, Trouble, Why,
 };
-use view::methods::{
-    ChainHeads, Head, HostNavigate, HostRandom, HostRoute, HostSession, LinkPlace, Navigation,
-    Session,
-};
+use view::methods::{ChainHeads, Head, HostNavigate, HostRoute, HostSession, LinkVisit};
+use view::methods::{Navigation, Session};
 use view::prelude::{Query as Asked, Submit};
-use view::testing::{TestAppContext, applied, refused};
+use view::testing::{TestAppContext, applied};
 
 use super::*;
-
-type Chat = chat_contract::Contract;
-type Quickchat = quickchat_contract::Contract;
 
 const MINUTE: u64 = 60_000;
 const HOUR: u64 = 60 * MINUTE;
 /// Friday 25 December 2026, 12:00.
 const NOW: u64 = 1_798_200_000_000;
-const MEETUP: &str = "https://www.meetup.com/hackland-makerspace";
-const PAGE_AT_MEETUP: &str = "https://www.meetup.com/hackland-makerspace/events/317870357/";
+const OWNER: u64 = 18;
+const ADA: u64 = 21;
+const CY: u64 = 30;
 
-#[derive(Default)]
+const RUST: &str = "library-holes/rust";
+const KIT: &str = "library-releases/shop-kit";
+const PRICES: &str = "supplier-prices";
+const PAGE_OF_RUST: &str = "https://example.org/holes.atom";
+
 struct World {
-    feeds: Vec<Card>,
-    sample: Option<Sample>,
-    things: Vec<Held>,
-    tells: Vec<RoomName>,
+    feeds: Vec<Feed>,
+    entries: Vec<Entry>,
 }
 
 type Shared = Rc<RefCell<World>>;
 
-fn in_auckland(day: u8, hour: u8) -> When {
-    When {
-        clock: Some(Clock {
-            year: 2027,
-            month: 1,
-            day,
-            time: Some((hour, 0)),
+fn a_feed(name: &str, every: u32, read: Option<u64>) -> Feed {
+    Feed {
+        name: name.into(),
+        url: PAGE_OF_RUST.into(),
+        how: How::Standard,
+        every,
+        by: ADA,
+        followed: NOW - 5 * HOUR,
+        came: 2,
+        newest: Some(2),
+        read,
+        next: Some(NOW + MINUTE),
+        behind: 0,
+        trouble: None,
+        overflowed: None,
+    }
+}
+
+fn rust() -> Feed {
+    a_feed(RUST, 10, Some(NOW - 5 * MINUTE))
+}
+
+fn given_up() -> Feed {
+    Feed {
+        next: None,
+        behind: 3,
+        trouble: Some(Trouble {
+            since: NOW - 12 * HOUR,
+            why: Why::Status { status: 404 },
         }),
-        zone: "Pacific/Auckland".into(),
-        ..When::default()
+        ..a_feed(PRICES, 240, Some(NOW - 3 * HOUR))
     }
 }
 
-fn meetup() -> Recipe {
-    Recipe {
-        name: "Meetup group".into(),
-        addresses: vec!["https://www.meetup.com/{group}".into()],
-        read: "https://www.meetup.com/{group}/events/ical/".into(),
-        headers: Vec::new(),
-        form: Form::Calendar,
-        parts: Parts {
-            id: "UID".into(),
-            title: "SUMMARY".into(),
-            words: "DESCRIPTION".into(),
-            at: "DTSTART".into(),
-            state: "STATUS".into(),
-            link: "URL".into(),
-            ..Parts::default()
+fn an_entry(n: u64, title: &str, link: &str) -> Entry {
+    Entry {
+        head: Headline {
+            n,
+            title: title.into(),
+            author: "mira".into(),
+            link: link.into(),
+            written: Some(NOW - 2 * HOUR),
+            came: NOW - HOUR,
         },
-        over: None,
-        skip: None,
-        since: None,
-        next: None,
+        id: n.to_string(),
+        text: "Reading a message reads past its end.\nFixed in 5.14.1.".into(),
     }
 }
 
-fn read_from(recipe: Option<Recipe>) -> Address {
-    Address {
-        address: MEETUP.into(),
-        by: 18,
-        recipe,
-        taught_by: None,
-        holes: vec![
-            ("group".into(), "hackland-makerspace".into()),
-            ("address".into(), MEETUP.into()),
-        ],
-        every: 15,
-        confirmed: None,
-        always: Vec::new(),
-        newest: None,
-        tag: None,
-        read: None,
-        next: None,
-    }
-}
-
-fn a_feed(id: u64, name: &str, address: Address, state: State) -> Card {
-    let feed = Feed {
-        id,
-        name: name.into(),
-        by: 18,
-        source: Source::Read(Box::new(address)),
-        state,
-        things: 0,
-        steps: 0,
-    };
-    Card { feed, look: None }
-}
-
-fn followed(id: u64, name: &str, state: State) -> Card {
-    let address = Address {
-        confirmed: Some(Confirmed { by: 18, time: 1 }),
-        read: Some(NOW - 3 * MINUTE),
-        ..read_from(Some(meetup()))
-    };
-    a_feed(id, name, address, state)
-}
-
-fn stopped(why: Why) -> State {
-    State::Stopped(Kept {
-        since: NOW - 26 * HOUR,
-        why,
-    })
-}
-
-fn open_day(day: u8, hour: u8) -> Thing {
-    Thing {
-        id: format!("event_{day}@meetup.com"),
-        title: "Open Day - Makers Night".into(),
-        words: "Every Thursday night".into(),
-        at: Some(in_auckland(day, hour)),
-        state: "CONFIRMED".into(),
-        link: PAGE_AT_MEETUP.into(),
-        ..Thing::default()
-    }
-}
-
-fn sampled(day: u8) -> Sampled {
-    let field = |at: &str, said: &str, when: Option<When>| Field {
-        at: at.into(),
-        said: said.into(),
-        when,
-    };
-    Sampled {
-        thing: open_day(day, 18),
-        fields: vec![
-            field("SUMMARY", "Open Day - Makers Night", None),
-            field("DTSTART", "20270107T180000", Some(in_auckland(day, 18))),
-            field("DTEND", "20270107T190000", Some(in_auckland(day, 19))),
-            field("DESCRIPTION", "Every Thursday night", None),
-            field("STATUS", "CONFIRMED", None),
-            field("URL", PAGE_AT_MEETUP, None),
+fn a_world(feeds: Vec<Feed>) -> World {
+    World {
+        feeds,
+        entries: vec![
+            an_entry(
+                2,
+                "A hole in shop-kit",
+                "https://example.org/holes/2?of=kit",
+            ),
+            an_entry(1, "A hole in till", "duck://elsewhere-00000000/till"),
         ],
     }
 }
 
-fn a_sample() -> Sample {
-    Sample {
-        host: "meetup.com".into(),
-        things: vec![sampled(7), sampled(14)],
-        came: 10,
-    }
-}
-
-fn held(n: u64, thing: Thing, was: Option<Thing>) -> Held {
-    Held {
-        n,
-        step: n,
-        time: NOW,
-        thing,
-        was,
-        was_there: false,
-    }
-}
-
-fn room(id: &str, name: &str) -> RoomName {
-    RoomName {
-        id: id.into(),
-        name: name.into(),
-    }
+fn called(account: u64) -> String {
+    let name = match account {
+        OWNER => "eve",
+        ADA => "ada",
+        CY => "cy",
+        other => panic!("nobody here is account {other}"),
+    };
+    name.into()
 }
 
 fn page<T>(items: Vec<T>) -> PageResponse<T> {
@@ -190,70 +116,51 @@ fn page<T>(items: Vec<T>) -> PageResponse<T> {
 }
 
 fn answer(world: &World, asked: Asks) -> Reply {
+    let is_at = |feed: &Feed, under: &Option<String>| {
+        under.as_ref().is_none_or(|under| {
+            let below = feed.name.strip_prefix(under.as_str());
+            below.is_some_and(|below| below.is_empty() || below.starts_with('/'))
+        })
+    };
     match asked {
-        Asks::Feeds { .. } => Reply::Feeds(page(world.feeds.clone()).map(Open::from)),
-        Asks::Feed { feed } => {
-            let mut feeds = world.feeds.iter();
-            Reply::Feed(feeds.find(|card| card.feed.id == feed).map(Open::of))
+        Asks::Feeds { under, .. } => {
+            let feeds = world.feeds.iter().filter(|feed| is_at(feed, &under));
+            Reply::Feeds(page(feeds.cloned().collect()).map(From::from))
         }
-        Asks::Sample { .. } => Reply::Sample(world.sample.as_ref().map(Open::of)),
-        Asks::Things { .. } => Reply::Things(page(world.things.clone()).map(Open::from)),
-        Asks::Thing { n, .. } => {
-            let mut things = world.things.iter();
-            Reply::Thing(things.find(|held| held.n == n).map(Open::of))
+        Asks::Entries { .. } => {
+            let heads = world.entries.iter().map(|entry| entry.head.clone());
+            Reply::Headlines(page(heads.collect()).map(From::from))
+        }
+        Asks::Entry { n, .. } => {
+            let mut entries = world.entries.iter();
+            let entry = entries.find(|entry| entry.head.n == n).cloned();
+            Reply::Entry(entry.map(From::from))
         }
         other => panic!("the view asks feeds {other:?}"),
     }
 }
 
-fn hosting(world: World) -> (TestAppContext, Shared) {
-    let cx = TestAppContext::new();
+fn owned(asked: ownership_contract::Query) -> ownership_contract::Reply {
+    use ownership_contract::{Query, Reply};
+    match asked {
+        Query::Owners => Reply::Owners(Some(1)),
+        Query::InGroup { account, .. } => Reply::InGroup(account == OWNER),
+        other => panic!("the view asks ownership {other:?}"),
+    }
+}
+
+fn seated(account: Option<u64>, world: World) -> (TestAppContext, Shared) {
+    let mut cx = TestAppContext::new();
     let world = Rc::new(RefCell::new(world));
     let host = cx.host();
     let of = world.clone();
     host.handle::<Asked<Contract>>(move |asked| Ok(answer(&of.borrow(), asked)));
-    host.handle::<Submit<Contract>>(|op| {
-        Ok(applied(match op {
-            Op::Try { .. } => abi::encode(&3u64),
-            _ => Vec::new(),
-        }))
+    host.handle::<Asked<ownership_contract::Contract>>(|asked| Ok(owned(asked)));
+    host.handle::<Asked<identity_contract::Contract>>(|asked| {
+        let answer = identity_contract::mock::people(called, &asked);
+        Ok(answer.unwrap_or_else(|| panic!("the view asks identity {asked:?}")))
     });
-    let of = world.clone();
-    host.handle::<Asked<Chat>>(move |asked| {
-        let rooms = match asked {
-            chat_contract::Query::HeardIn { address, .. } => {
-                assert_eq!(address, "@ducktape-industries/feeds/3");
-                of.borrow().tells.clone()
-            }
-            chat_contract::Query::RoomsNamed { starts, .. } => {
-                let rooms = [room("open-days", "open-days"), room("shop", "shop")];
-                let found = rooms.into_iter();
-                found
-                    .filter(|room| room.name.starts_with(&starts))
-                    .collect()
-            }
-            other => panic!("the view asks chat {other:?}"),
-        };
-        Ok(chat_contract::Reply::RoomNames(PageRows {
-            items: rooms,
-            next: None,
-        }))
-    });
-    host.handle::<Submit<Chat>>(|_| Ok(applied(Vec::new())));
-    host.handle::<HostRandom>(|len| Ok(vec![1; len as usize]));
-    host.runs(&[chat_contract::PROGRAM, quickchat_contract::PROGRAM]);
-    (cx, world)
-}
-
-fn opened_by(account: Option<u64>, world: World, route: &str) -> (TestAppContext, Shared) {
-    let (mut cx, world) = seated(account, world);
-    cx.host().stream::<HostRoute>().send(route.into());
-    cx.run_until_parked();
-    (cx, world)
-}
-
-fn seated(account: Option<u64>, world: World) -> (TestAppContext, Shared) {
-    let (mut cx, world) = hosting(world);
+    host.handle::<Submit<Contract>>(|_| Ok(applied(Vec::new())));
     cx.open::<Feeds>();
     cx.host().stream::<HostSession>().send(Session {
         account,
@@ -268,29 +175,15 @@ fn seated(account: Option<u64>, world: World) -> (TestAppContext, Shared) {
     (cx, world)
 }
 
-fn opened(world: World, route: &str) -> (TestAppContext, Shared) {
-    opened_by(Some(18), world, route)
+fn opened_by(account: u64, feeds: Vec<Feed>, route: &str) -> TestAppContext {
+    let (mut cx, _) = seated(Some(account), a_world(feeds));
+    cx.host().stream::<HostRoute>().send(route.into());
+    cx.run_until_parked();
+    cx
 }
 
 fn press(cx: &mut TestAppContext, name: &str) {
     cx.simulate_click(name);
-    cx.run_until_parked();
-}
-
-fn pick(cx: &mut TestAppContext, picker: &str, index: usize) {
-    open_list(cx, picker);
-    press(cx, &format!("{picker}-{index}"));
-}
-
-fn open_list(cx: &mut TestAppContext, picker: &str) {
-    press(cx, picker);
-    cx.simulate_bounds(&format!("{picker}-anchor"), (24., 120.), (420., 28.));
-    cx.run_until_parked();
-}
-
-fn moved(cx: &mut TestAppContext, world: &Shared, moves: impl FnOnce(&mut World)) {
-    moves(&mut world.borrow_mut());
-    cx.host().landed();
     cx.run_until_parked();
 }
 
@@ -299,462 +192,201 @@ fn sent(cx: &TestAppContext) -> Vec<Op> {
 }
 
 #[track_caller]
-fn says(cx: &TestAppContext, text: &str) {
-    assert!(cx.has_text(text), "{text:?} is not among {:?}", cx.texts());
+fn is_at(cx: &TestAppContext, place: &str) {
+    let steps = cx.host().requests::<HostNavigate>();
+    let last = steps.last();
+    assert!(
+        matches!(last, Some(Navigation::Visit(at) | Navigation::Replace(at)) if at == place.as_bytes()),
+        "{place} is not where {steps:?} leads"
+    );
 }
 
-fn asked_of(sample: Sample) -> World {
-    World {
-        feeds: vec![a_feed(
-            3,
-            "meetup.com",
-            read_from(Some(meetup())),
-            State::Asked,
-        )],
-        sample: Some(sample),
-        ..World::default()
-    }
+fn shows(cx: &TestAppContext, said: &str) -> bool {
+    cx.texts().iter().any(|text| text.contains(said))
+}
+
+#[track_caller]
+fn says(cx: &TestAppContext, said: &str) {
+    assert!(shows(cx, said), "{said:?} is not among {:?}", cx.texts());
 }
 
 #[test]
 fn a_route_names_the_page_it_opens() {
+    let kit = "사서함/shop kit".to_owned();
     for route in [
         Route::List,
-        Route::New,
-        Route::Feed(3),
-        Route::Settings(3),
-        Route::Thing(3, 7),
+        Route::Feed(RUST.into()),
+        Route::Feed(kit.clone()),
+        Route::Entry(kit, 14),
     ] {
         assert_eq!(route_of(&route.path()), Some(route));
     }
-    assert_eq!(route_of("/3/7/"), Some(Route::Thing(3, 7)));
-    assert_eq!(route_of("3/x"), None);
+    assert_eq!(route_of("14"), None);
 }
 
 #[test]
-fn a_pasted_address_is_read_and_waits_on_its_own_page() {
-    let (mut cx, world) = opened(World::default(), "");
+fn the_list_says_how_each_is_read_and_begins_with_those_that_are_not() {
+    let late = a_feed(KIT, 60, Some(NOW - 2 * HOUR));
+    let unread = a_feed("workshop-news", 240, None);
+    let cx = opened_by(CY, vec![rust(), late, given_up(), unread], "");
+    says(&cx, "Every 10 minutes, read 11:55 AM");
+    says(&cx, "Not read since 10:00 AM");
+    says(&cx, "Stopped, last read 9:00 AM");
+    says(&cx, say!(being_read_first_time));
+    let texts = cx.texts();
+    let at = |said: &str| texts.iter().position(|text| text.contains(said));
+    assert!(
+        at(PRICES) < at(RUST),
+        "one that is not read is not first: {texts:?}"
+    );
+}
+
+#[test]
+fn a_feed_says_why_it_is_not_read_and_whether_that_ends_by_itself() {
+    let cx = opened_by(CY, vec![given_up()], PRICES);
+    says(&cx, "The server answered 404.");
+    says(&cx, say!(looked_at_no_more));
+    let waiting = Feed {
+        trouble: Some(Trouble {
+            since: NOW - HOUR,
+            why: Why::AskedToWait { until: NOW + HOUR },
+        }),
+        overflowed: Some(NOW - HOUR),
+        ..rust()
+    };
+    let cx = opened_by(CY, vec![waiting], RUST);
+    says(&cx, "The server asked to be left alone until 1:00 PM.");
+    assert!(!shows(&cx, say!(looked_at_no_more)));
+    says(&cx, "At 11:00 AM more may have come than its page held.");
+    says(&cx, "Followed by ada, 7:00 AM");
+}
+
+#[test]
+fn an_entry_shows_what_it_says_and_opens_where_it_was_published() {
+    let mut cx = opened_by(CY, vec![rust()], RUST);
+    says(&cx, "mira, 10:00 AM");
+    press(&mut cx, "entry-2");
+    is_at(&cx, "library-holes/rust/2");
+    says(&cx, "Fixed in 5.14.1.");
+    says(&cx, "Open on example.org");
+    press(&mut cx, "entry-open");
+    let opened = cx.host().requests::<LinkVisit>();
+    assert_eq!(opened[0].link, "https://example.org/holes/2?of=kit");
+}
+
+/// A page outside writes what it likes there, so only a site of the web is offered to be opened.
+#[test]
+fn a_link_that_leads_elsewhere_is_shown_and_not_offered() {
+    let cx = opened_by(CY, vec![rust()], "library-holes/rust/1");
+    says(&cx, "duck://elsewhere-00000000/till");
+    assert!(cx.find("entry-open").is_none());
+}
+
+#[test]
+fn the_site_a_button_names_is_the_one_a_browser_opens() {
+    for link in [
+        "https://elsewhere.example/@github.com",
+        "https://github.com@elsewhere.example/holes",
+        r"https://elsewhere.example\@github.com/holes",
+    ] {
+        assert_eq!(words::host_of(link), Some("elsewhere.example"), "{link}");
+    }
+}
+
+#[test]
+fn a_path_above_several_lists_those_below_it() {
+    let npm = a_feed("library-holes/npm", 60, Some(NOW - MINUTE));
+    let kit = a_feed(KIT, 240, Some(NOW - MINUTE));
+    let mut cx = opened_by(CY, vec![npm, rust(), kit], "library-holes");
+    assert!(cx.find("below-library-holes/npm").is_some());
+    assert!(cx.find("below-library-releases/shop-kit").is_none());
+    press(&mut cx, "below-library-holes/rust");
+    is_at(&cx, RUST);
+    says(&cx, "A hole in shop-kit");
+}
+
+#[test]
+fn a_feed_is_followed_by_its_address_a_name_and_how_often() {
+    let mut cx = opened_by(ADA, Vec::new(), "");
     says(&cx, say!(nothing_is_followed_yet));
     press(&mut cx, "feeds-new");
-    assert!(cx.interactivity("feeds-read-it").on_click.is_none());
-    cx.simulate_input("feeds-address", " meetup.com/hackland-makerspace ");
-    world.borrow_mut().feeds = vec![a_feed(
-        3,
-        "meetup.com",
-        read_from(Some(meetup())),
-        State::Reading,
-    )];
-    press(&mut cx, "feeds-read-it");
-    assert_eq!(
-        sent(&cx),
-        [Op::Try {
-            address: "meetup.com/hackland-makerspace".into(),
-            recipe: None,
-        }]
-    );
-    says(&cx, "A computer of this network is reading meetup.com");
-    says(&cx, "Known here as: Meetup group");
-    moved(&mut cx, &world, |world| {
-        world.feeds[0].feed.state = State::Asked;
-        world.sample = Some(a_sample());
-    });
-    says(&cx, say!(is_each_part_right));
-    says(&cx, "The first of 10 that came");
-    says(&cx, "Thu 7 Jan 2027, 18:00");
+    cx.simulate_input("feed-url", &format!(" {PAGE_OF_RUST} "));
+    assert!(cx.interactivity("feed-send").on_click.is_none());
+    cx.simulate_input("feed-name", RUST);
+    press(&mut cx, "feed-every-10");
+    press(&mut cx, "feed-send");
+    let follow = Op::Follow {
+        name: RUST.into(),
+        url: PAGE_OF_RUST.into(),
+        every: 10,
+        how: None,
+    };
+    assert_eq!(sent(&cx), [follow]);
+    is_at(&cx, RUST);
 }
 
 #[test]
-fn each_part_is_said_right_on_real_things_and_a_wrong_one_is_read_from_another_field() {
-    let (mut cx, _) = opened(asked_of(a_sample()), "3");
-    says(&cx, say!(it_has_none));
-    press(&mut cx, "feeds-after");
-    says(&cx, "The second of 10 that came");
-    says(&cx, "Thu 14 Jan 2027, 18:00");
-    open_list(&mut cx, "feeds-part-at");
-    says(&cx, "DTSTART");
-    assert!(!cx.has_text("SUMMARY"), "a title is no date");
-    press(&mut cx, "feeds-part-at-1");
-    says(&cx, "Thu 14 Jan 2027, 19:00");
-    pick(&mut cx, "feeds-reads", 3);
-    says(&cx, "Every hour");
-    pick(&mut cx, "feeds-tells", 1);
-    says(&cx, "#open-days");
-    cx.simulate_input("feeds-name", "Hackland open days");
-    press(&mut cx, "feeds-follow");
-    let parts = Parts {
-        at: "DTEND".into(),
-        ..meetup().parts
-    };
-    assert_eq!(
-        sent(&cx),
-        [Op::Confirm {
-            feed: 3,
-            name: "Hackland open days".into(),
-            parts,
-            every: 60,
-        }]
-    );
-    assert_eq!(
-        cx.host().requests::<Submit<Chat>>(),
-        [chat_contract::Op::Hear {
-            channel_id: "open-days".into(),
-            address: "@ducktape-industries/feeds/3".into(),
-            on: true,
-        }]
-    );
-}
-
-#[test]
-fn when_a_thing_was_made_is_asked_about_only_where_the_recipe_reads_it() {
-    let asks = |created: &str| {
-        let mut recipe = meetup();
-        recipe.parts.created = created.into();
-        let world = World {
-            feeds: vec![a_feed(
-                3,
-                "meetup.com",
-                read_from(Some(recipe)),
-                State::Asked,
-            )],
-            ..asked_of(a_sample())
-        };
-        let (cx, _) = opened(world, "3");
-        cx.has_text("Created")
-    };
-    assert!(!asks(""));
-    assert!(asks("CREATED"));
-}
-
-#[test]
-fn a_room_is_found_by_its_name_and_no_room_at_all_may_be_told() {
-    let (mut cx, _) = opened(asked_of(a_sample()), "3");
-    says(&cx, say!(no_room));
-    open_list(&mut cx, "feeds-tells");
-    cx.simulate_input("feeds-tells-search", "sh");
-    cx.run_until_parked();
-    says(&cx, "#shop");
-    assert!(!cx.has_text("#open-days"), "{:?}", cx.texts());
-    press(&mut cx, "feeds-tells-0");
-    says(&cx, "#shop");
-    pick(&mut cx, "feeds-tells", 0);
-    press(&mut cx, "feeds-follow");
-    assert!(cx.host().requests::<Submit<Chat>>().is_empty());
-}
-
-#[test]
-fn a_feed_whose_room_may_not_be_told_is_followed_and_says_so() {
-    let (mut cx, _) = opened(asked_of(a_sample()), "3");
-    cx.host()
-        .handle::<Submit<Chat>>(|_| Ok(refused("unauthorized", "only its owner renames it")));
-    pick(&mut cx, "feeds-tells", 2);
-    press(&mut cx, "feeds-follow");
-    let told = cx.texts();
-    let says_so = |said: &String| said.starts_with("It is followed, but #shop is not told of it");
-    assert!(told.iter().any(says_so), "{told:?}");
-}
-
-#[test]
-fn a_feed_never_followed_is_let_go_by_cancel() {
-    let (mut cx, world) = opened(asked_of(a_sample()), "3");
-    world.borrow_mut().feeds.clear();
-    press(&mut cx, "feeds-cancel");
-    assert_eq!(sent(&cx), [Op::Unfollow { feed: 3 }]);
-    assert!(!cx.has_text(say!(is_each_part_right)), "{:?}", cx.texts());
-}
-
-#[test]
-fn the_list_says_of_each_feed_when_it_was_read_or_what_keeps_it() {
-    let host = || "api.github.com".to_owned();
-    let failing = |why| {
-        State::Failing(Kept {
-            since: NOW - HOUR,
-            why,
-        })
-    };
-    let feeds = vec![
-        followed(3, "Hackland open days", State::Following { trouble: None }),
-        followed(
-            4,
-            "Outline issues",
-            failing(Why::AskedToWait {
-                host: host(),
-                until: NOW + 3 * HOUR,
-            }),
-        ),
-        followed(
-            5,
-            "Shop inventory",
-            stopped(Why::Gone {
-                host: "docs.google.com".into(),
-                status: 404,
-            }),
-        ),
-        followed(6, "Status", failing(Why::NoComputer)),
-    ];
-    let world = World {
-        feeds,
-        ..World::default()
-    };
-    let (cx, _) = opened(world, "");
-    says(&cx, "Read 3 min ago");
-    says(&cx, "Reads again at 15:00");
-    says(&cx, "Stopped Thu 24 Dec");
-    says(&cx, "Not read since 11:00");
-}
-
-#[test]
-fn what_came_is_listed_with_what_moved_and_opens_at_its_service() {
-    let world = World {
-        feeds: vec![followed(
-            3,
-            "Hackland open days",
-            State::Following { trouble: None },
-        )],
-        things: vec![
-            held(9, open_day(14, 19), Some(open_day(14, 18))),
-            held(7, open_day(7, 18), None),
-        ],
-        tells: vec![room("open-days", "open-days")],
-        ..World::default()
-    };
-    let (mut cx, _) = opened(world, "3");
-    says(&cx, "Meetup group, hackland-makerspace");
-    says(&cx, "Read 3 min ago, every 15 minutes");
-    says(&cx, "Tells #open-days");
-    says(&cx, "Thu 14 Jan 2027, now 19:00. It was 18:00.");
-    says(&cx, "Thu 7 Jan 2027, 18:00, Confirmed");
-    press(&mut cx, "thing-9");
-    says(&cx, "Every Thursday night");
-    press(&mut cx, "Open on meetup.com");
-    assert_eq!(cx.host().visited(LinkPlace::Here), [PAGE_AT_MEETUP]);
-}
-
-#[test]
-fn a_stopped_feed_says_why_and_offers_what_helps() {
-    let gone = Why::Gone {
-        host: "docs.google.com".into(),
-        status: 404,
-    };
-    let mut card = followed(3, "Shop inventory", stopped(gone));
-    card.feed.things = 2;
-    let world = World {
-        feeds: vec![card],
-        ..World::default()
-    };
-    let (mut cx, world) = opened(world, "3");
-    says(&cx, "Stopped Thu 24 Dec, 10:00");
-    says(
-        &cx,
-        "docs.google.com says there is nothing at this address any more. What came before is \
-         still here.",
-    );
-    press(&mut cx, say!(read_now));
-    assert_eq!(sent(&cx), [Op::Look { feed: 3 }]);
-    moved(&mut cx, &world, |world| {
-        world.feeds[0].feed.state = stopped(Why::PartGone {
-            host: "docs.google.com".into(),
-            part: feeds_contract::Part::At,
-        });
-    });
-    assert!(cx.find("feed-read").is_none(), "{:?}", cx.texts());
-    press(&mut cx, say!(check_parts));
-    let again = Op::Again {
-        feed: 3,
-        address: None,
-        recipe: None,
-    };
-    assert_eq!(sent(&cx).last(), Some(&again));
-}
-
-#[test]
-fn a_feed_that_may_go_on_by_itself_offers_nothing_to_do() {
-    let silent = State::Failing(Kept {
-        since: NOW - HOUR,
-        why: Why::ComputerSilent {
-            node: vec![1; 32],
-            since: NOW - HOUR,
-        },
-    });
-    let world = World {
-        feeds: vec![followed(3, "Outline issues", silent)],
-        ..World::default()
-    };
-    let (cx, _) = opened(world, "3");
-    says(&cx, "The computer that reads this has not answered.");
-    for verb in ["feed-read", "feed-check", "feed-address"] {
-        assert!(cx.find(verb).is_none(), "{verb}: {:?}", cx.texts());
-    }
-}
-
-#[test]
-fn one_look_that_did_not_read_shows_why_beside_when_it_last_did() {
-    let trouble = Some(Why::NoAnswer {
-        host: "meetup.com".into(),
-        said: "it says 503, that it is in trouble itself".into(),
-    });
-    let world = World {
-        feeds: vec![followed(3, "Open days", State::Following { trouble })],
-        ..World::default()
-    };
-    let (cx, _) = opened(world, "3");
-    says(&cx, "Read 3 min ago, every 15 minutes");
-    let why = "meetup.com does not answer: it says 503, that it is in trouble itself.";
+fn what_was_typed_stays_where_following_is_refused() {
+    let mut cx = opened_by(ADA, Vec::new(), "");
+    let why = "`rust` is followed already";
+    cx.host().refuse::<Submit<Contract>>("wrong_state", why);
+    press(&mut cx, "feeds-new");
+    cx.simulate_input("feed-url", PAGE_OF_RUST);
+    cx.simulate_input("feed-name", "rust");
+    press(&mut cx, "feed-send");
     says(&cx, why);
+    assert!(cx.interactivity("feed-send").on_click.is_some());
 }
 
 #[test]
-fn an_unknown_service_is_shown_by_an_agent_that_is_asked() {
-    let unknown = State::Unread(Why::Unknown {
-        host: "tools.example.org".into(),
-    });
-    let world = World {
-        feeds: vec![a_feed(3, "tools.example.org", read_from(None), unknown)],
-        ..World::default()
-    };
-    let (mut cx, _) = opened(world, "3");
-    cx.host().handle::<Asked<harness_contract::Contract>>(|_| {
-        let helper = AskableAgent {
-            agent: 21,
-            name: "helper".into(),
+fn whoever_followed_it_and_an_owner_may_change_it_look_again_and_end_it() {
+    let address = "https://example.org/prices.xml";
+    for account in [ADA, OWNER] {
+        let mut cx = opened_by(account, vec![given_up()], PRICES);
+        press(&mut cx, "feed-again");
+        press(&mut cx, "feed-change");
+        cx.simulate_input("feed-url", address);
+        press(&mut cx, "feed-send");
+        press(&mut cx, "feed-stop");
+        assert_eq!(sent(&cx).len(), 2, "stopping is asked twice");
+        press(&mut cx, "feed-stop-yes");
+        let change = |url: Option<&str>, every| Op::Change {
+            name: PRICES.into(),
+            url: url.map(str::to_owned),
+            every,
+            how: None,
         };
-        Ok(harness_contract::Reply::Askable(page(vec![helper])))
-    });
-    cx.host()
-        .handle::<Submit<Quickchat>>(|_| Ok(applied(abi::encode(&41u64))));
-    says(
-        &cx,
-        "Nobody has shown this network how to read tools.example.org.",
-    );
-    pick(&mut cx, "feeds-ask-agent", 0);
-    let asked = cx.host().requests::<Submit<Quickchat>>();
-    let [quickchat_contract::Op::Ask { agent, blocks, .. }] = asked.as_slice() else {
-        panic!("{asked:?}");
-    };
-    assert_eq!(*agent, 21);
-    let said = format!("{blocks:?}");
-    assert!(said.contains(MEETUP), "{said}");
-    assert!(said.contains("feeds/3"), "{said}");
-    says(&cx, say!(agent_was_asked_it_goes));
-    assert!(cx.find("feeds-ask-agent").is_none(), "asked once");
-    cx.host().runs(&[]);
-    cx.run_until_parked();
-    assert!(
-        !cx.has_text(say!(agent_was_asked_it_goes)),
-        "{:?}",
-        cx.texts()
-    );
-}
-
-#[test]
-fn a_followed_feed_is_changed_and_stopped_from_its_settings() {
-    let world = World {
-        feeds: vec![followed(
-            3,
-            "Hackland open days",
-            State::Following { trouble: None },
-        )],
-        tells: vec![room("open-days", "open-days")],
-        ..World::default()
-    };
-    let (mut cx, world) = opened(world, "3");
-    press(&mut cx, "feed-settings");
-    assert!(cx.find("feed-rename").is_none(), "nothing was typed");
-    cx.simulate_input("feed-name", "Open days");
-    press(&mut cx, "feed-rename");
-    let renamed = Op::Change {
-        feed: 3,
-        name: Some("Open days".into()),
-        every: None,
-    };
-    pick(&mut cx, "feeds-reads", 5);
-    let every_day = Op::Change {
-        feed: 3,
-        name: None,
-        every: Some(1_440),
-    };
-    press(&mut cx, "Stop telling #open-days");
-    let hears = cx.host().requests::<Submit<Chat>>();
-    let is_told_no_more = matches!(
-        hears.as_slice(),
-        [chat_contract::Op::Hear { on: false, .. }]
-    );
-    assert!(is_told_no_more, "{hears:?}");
-    press(&mut cx, "feed-stop");
-    assert_eq!(sent(&cx), [renamed.clone(), every_day.clone()]);
-    world.borrow_mut().feeds.clear();
-    press(&mut cx, "feed-stop-yes");
-    assert_eq!(sent(&cx), [renamed, every_day, Op::Unfollow { feed: 3 }]);
-    assert!(cx.find("settings-title").is_none(), "{:?}", cx.texts());
-}
-
-#[test]
-fn whoever_has_no_account_here_reads_and_changes_nothing() {
-    let gone = Why::Gone {
-        host: "docs.google.com".into(),
-        status: 404,
-    };
-    let world = World {
-        feeds: vec![followed(3, "Shop inventory", stopped(gone))],
-        ..World::default()
-    };
-    let (cx, _) = opened_by(None, world, "3");
-    says(&cx, "Stopped Thu 24 Dec, 10:00");
-    for control in ["feeds-new", "feed-settings", "feed-address", "feed-read"] {
-        assert!(cx.find(control).is_none(), "{control}: {:?}", cx.texts());
+        let stop = Op::Unfollow {
+            name: PRICES.into(),
+        };
+        let asked = [change(None, None), change(Some(address), Some(240)), stop];
+        assert_eq!(sent(&cx), asked, "account {account}");
+        is_at(&cx, "");
     }
+    let cx = opened_by(CY, vec![given_up()], PRICES);
+    assert!(cx.find("feed-stop").is_none());
 }
 
 #[test]
-fn a_feed_picked_on_the_list_the_view_opened_on_is_a_visit_over_it() {
-    let open_days = followed(3, "Hackland open days", State::Following { trouble: None });
-    let world = World {
-        feeds: vec![open_days],
-        ..World::default()
-    };
-    let (mut cx, _) = seated(Some(18), world);
-    press(&mut cx, "3");
-    let steps = cx.host().requests::<HostNavigate>();
-    assert_eq!(steps, [Navigation::Visit(b"3".to_vec())]);
-}
-
-#[test]
-fn on_a_phone_one_page_stands_at_a_time_and_back_goes_to_the_one_under_it() {
-    let world = World {
-        feeds: vec![followed(
-            3,
-            "Hackland open days",
-            State::Following { trouble: None },
-        )],
-        things: vec![held(7, open_day(7, 18), None)],
-        ..World::default()
-    };
-    let (mut cx, _) = opened(world, "");
+fn back_on_a_phone_closes_the_form_and_then_goes_to_the_list() {
+    let (mut cx, _) = seated(Some(ADA), a_world(vec![rust()]));
     cx.simulate_touch(true);
     cx.run_until_parked();
-    press(&mut cx, "3");
-    says(&cx, "Meetup group, hackland-makerspace");
-    assert!(cx.find("feeds-rows").is_none(), "{:?}", cx.texts());
-    press(&mut cx, "thing-7");
-    says(&cx, "Every Thursday night");
+    press(&mut cx, RUST);
+    press(&mut cx, "feed-change");
     cx.simulate_back();
     cx.run_until_parked();
-    says(&cx, "Meetup group, hackland-makerspace");
-    press(&mut cx, "feeds-page-back");
-    assert!(cx.find("feeds-rows").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("feed-send").is_none());
+    says(&cx, "A hole in shop-kit");
+    cx.simulate_back();
+    cx.run_until_parked();
+    is_at(&cx, "");
 }
 
 #[test]
-fn a_link_that_names_no_feed_says_so_until_one_is_opened() {
-    for touch in [false, true] {
-        let open_days = followed(3, "Hackland open days", State::Following { trouble: None });
-        let world = World {
-            feeds: vec![open_days],
-            ..World::default()
-        };
-        let (mut cx, _) = seated(Some(18), world);
-        cx.simulate_touch(touch);
-        cx.simulate_link_to_nothing("nowhere");
-        press(&mut cx, "3");
-        assert!(cx.find(design::OPENS_NOTHING).is_none(), "touch {touch}");
-    }
+fn a_link_to_nothing_here_says_so_until_another_is_opened() {
+    let (mut cx, _) = seated(Some(ADA), a_world(vec![rust()]));
+    cx.simulate_link_to_nothing("14");
+    press(&mut cx, RUST);
+    assert!(cx.find(design::OPENS_NOTHING).is_none());
 }

@@ -6,9 +6,9 @@ use forge_ci_contract::Event;
 use forge_contract::change_conversation;
 use messaging_trait::{Address, Notice, Post, Resource, Said, Status};
 
-use crate::forge;
 use crate::runs::{branch, short};
 use crate::state::{CHANGE_LANDED_AS, CheckRow, LAST_RUN_PASSED, RunRow, load_run};
+use crate::{forge, hearing};
 
 pub(crate) struct Red<'a> {
     pub(crate) word: &'a str,
@@ -24,6 +24,7 @@ pub(crate) fn tell(ctx: &ExecCtx, run: &RunRow, red: Red) -> Result<(), Error> {
     let place = match &run.event {
         Event::Push { reference } => branch(reference),
         Event::Dispatch { event_type } => format!("dispatch {event_type}"),
+        Event::Announced { address } => format!("after an announcement at {address}"),
         Event::Opened { .. } | Event::Updated { .. } | Event::Merge { .. } | Event::Trigger => {
             return Ok(());
         }
@@ -51,7 +52,10 @@ pub(crate) fn tell(ctx: &ExecCtx, run: &RunRow, red: Red) -> Result<(), Error> {
         let at = Resource::new(&named.program, &named.kind, &named.id);
         post(ctx, at, &red.id, notice, None);
     }
-    tell_who_landed_it(ctx, run, &red, notice)
+    match hearing::speaks_for_its_file(ctx, run)? {
+        true => Ok(()),
+        false => tell_who_landed_it(ctx, run, &red, notice),
+    }
 }
 
 fn tell_who_landed_it(

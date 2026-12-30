@@ -1,25 +1,46 @@
-//! Every feed, the one opened last first, and the way to follow another.
+//! The feeds, all of them or those below a path, each with how it is read: those that are not read as
+//! they should be before the others.
+use feeds_contract::Feed;
 use view::Paged;
-use view::design::{self, Kind};
+use view::design::{self, Kind, Stand};
 use view::prelude::*;
 
-use super::parts::{Row, Rows, pressed};
-use super::{LIST_W, Look, empty, parts};
+use super::parts::{Listed, Row, pressed};
+use super::{LIST_W, Look, empty};
 use crate::{Feeds, Route, words};
 
+/// Whether every feed was read and there is none.
+pub(super) fn has_none(view: &Feeds) -> bool {
+    view.feeds.as_ref().is_some_and(|feeds| {
+        let is_read = !feeds.is_loading() & feeds.failed().is_none();
+        is_read & feeds.rows().is_empty()
+    })
+}
+
+pub(super) fn none(look: Look) -> AnyElement {
+    let (title, hint) = (say!(nothing_is_followed_yet), say!(what_can_be_followed));
+    empty("feeds-none", title, hint, look)
+}
+
 pub(super) fn beside(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
-    let new = pressed(cx, |view, cx| view.go(Route::New, cx));
-    let new = design::button("feeds-new", say!(new_feed), look.ladder, look.theme, new);
-    let new = new.kind(Kind::Outline);
-    let has_an_account = view.account.is_some();
-    let foot = div().flex().flex_col().p(design::space::BLOCK).child(new);
     let rows = div()
         .id("feeds-list")
         .flex_1()
         .min_h_0()
         .overflow_y_scroll()
         .py(design::space::SM)
-        .child(rows(view, look, cx));
+        .child(every(view, look, cx));
+    let new = pressed(cx, |view, cx| view.begin_to_follow(cx));
+    let new = design::button(
+        "feeds-new",
+        say!(follow_a_feed),
+        look.ladder,
+        look.theme,
+        new,
+    );
+    let foot = div().flex().flex_col().p(design::space::BLOCK);
+    let foot = foot.child(new.kind(Kind::Outline));
+    let has_an_account = view.account.is_some();
     div()
         .flex_none()
         .w(LIST_W)
@@ -33,96 +54,100 @@ pub(super) fn beside(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyEl
 }
 
 pub(super) fn alone(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
-    let feeds = view.feeds.as_ref();
-    let has_none = feeds.is_some_and(|feeds| {
-        let is_read = !feeds.is_loading() & feeds.failed().is_none();
-        is_read & feeds.rows().is_empty()
-    });
-    match has_none {
-        true => empty(
-            "feeds-none",
-            say!(nothing_is_followed_yet),
-            say!(paste_address_of_calendar_list),
-            look,
-        ),
-        false => rows(view, look, cx),
+    match has_none(view) {
+        true => none(look),
+        false => every(view, look, cx),
     }
 }
 
-/// The way to a new feed, in the title row of a phone.
-pub(super) fn starts_one(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> Option<AnyElement> {
+/// The way to follow another, in the title row of a phone.
+pub(super) fn follows_another(
+    view: &Feeds,
+    look: Look,
+    cx: &mut Context<Feeds>,
+) -> Option<AnyElement> {
     view.account?;
-    let new = pressed(cx, |view, cx| view.go(Route::New, cx));
+    let new = pressed(cx, |view, cx| view.begin_to_follow(cx));
     let plus = design::icon("plus", look.ladder.icon);
     let (ladder, theme) = (look.ladder, look.theme);
-    let new = design::icon_button("feeds-new", plus, say!(new_feed), ladder, theme, new);
+    let new = design::icon_button("feeds-new", plus, say!(follow_a_feed), ladder, theme, new);
     Some(new.into_any_element())
 }
 
-fn to_come(look: Look) -> AnyElement {
-    let rows = parts::to_come(look).rows(design::Lead::Nothing, design::placeholder::PAGE);
-    rows.build().into_any_element()
-}
-
-fn rows(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
-    let Some(feeds) = &view.feeds else {
-        return to_come(look);
-    };
-    if let Some(refusal) = feeds.failed() {
-        let why = words::unread(say!(feeds_did_not_read), &design::sentence(refusal));
-        let retry = pressed(cx, |view, cx| reread(view.feeds.as_mut(), cx));
-        return design::refused("feeds", why, look.ladder, look.theme, retry).into_any_element();
-    }
-    if feeds.is_loading() {
-        return to_come(look);
-    }
-    let mut rows = Vec::new();
-    for card in feeds.rows() {
-        let feed = card.feed.clone();
-        let id = feed.id;
-        let title = feed.name.clone();
-        let about = cx.timed(move |now| words::stands(&feed, now));
-        rows.push(Row {
-            id: id.to_string(),
-            lead: None,
-            title,
-            about: about.unwrap_or_default(),
-            is_open: view.route.feed() == Some(id),
-            address: view.link_to(Route::Feed(id)),
-            press: pressed(cx, move |view, cx| view.go(Route::Feed(id), cx)),
-        });
-    }
-    let list = Rows {
+fn every(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
+    let list = Listed {
         id: "feeds-rows",
+        more: "feeds-more",
         named: say!(feeds),
-        goes_on: feeds.goes_on(),
+        none: say!(nothing_is_followed_yet),
+        held: |view| view.feeds.as_mut(),
         stands: |view| &mut view.stand,
+        leads,
     };
-    let more = pressed(cx, |view, cx| more(view.feeds.as_mut(), cx));
-    let names = ("feeds-more", say!(feeds_in_text));
-    let more = design::show_more(feeds.further(), names, look.ladder, look.theme, more);
-    div()
-        .flex()
-        .flex_col()
-        .child(list.drawn(&view.stand, rows, look, cx))
-        .children(more)
-        .into_any_element()
+    rows(
+        view,
+        (list, ""),
+        (view.feeds.as_ref(), &view.stand),
+        look,
+        cx,
+    )
 }
 
-pub(super) fn reread<T: PartialEq + Clone + 'static>(
-    paged: Option<&mut Paged<T, Feeds>>,
+/// The feeds below the path that is open.
+pub(super) fn below(
+    view: &Feeds,
+    feeds: &Paged<Feed, Feeds>,
+    look: Look,
     cx: &mut Context<Feeds>,
-) {
-    if let Some(paged) = paged {
-        paged.reread(cx);
-    }
+) -> AnyElement {
+    let list = Listed {
+        id: "feeds-below",
+        more: "feeds-below-more",
+        named: say!(feeds),
+        none: say!(nothing_is_followed_yet),
+        held: |view| view.open.feeds.as_mut(),
+        stands: |view| &mut view.open.stand,
+        leads,
+    };
+    rows(
+        view,
+        (list, "below-"),
+        (Some(feeds), &view.open.stand),
+        look,
+        cx,
+    )
 }
 
-pub(super) fn more<T: PartialEq + Clone + 'static>(
-    paged: Option<&mut Paged<T, Feeds>>,
+fn leads(feed: &Feed) -> bool {
+    words::is_given_up(feed) || feed.behind > 1
+}
+
+/// The rows of a list, each called by its feed's name after what comes `before` it there.
+fn rows(
+    view: &Feeds,
+    (list, before): (Listed<Feed>, &str),
+    (held, stand): (Option<&Paged<Feed, Feeds>>, &Stand),
+    look: Look,
     cx: &mut Context<Feeds>,
-) {
-    if let Some(paged) = paged {
-        paged.more(cx);
-    }
+) -> AnyElement {
+    let row = |feed: &Feed, cx: &mut Context<Feeds>| {
+        let route = Route::Feed(feed.name.clone());
+        let address = view.link_to(&route);
+        Row {
+            id: format!("{before}{}", feed.name),
+            title: feed.name.clone(),
+            about: stands(feed, cx),
+            is_open: view.route.name() == Some(feed.name.as_str()),
+            address,
+            press: pressed(cx, move |view, cx| view.go(route.clone(), cx)),
+        }
+    };
+    list.drawn(held, stand, row, look, cx)
+}
+
+/// How a feed is read, in a line.
+pub(super) fn stands(feed: &Feed, cx: &mut Context<Feeds>) -> words::Said {
+    let feed = feed.clone();
+    let said = cx.timed(move |now| words::stands(&feed, now));
+    said.unwrap_or_default()
 }

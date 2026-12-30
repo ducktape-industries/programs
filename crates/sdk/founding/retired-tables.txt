@@ -111,3 +111,19 @@ task wt/ the task each hand-over to harness was of, by the message it was sent a
 task we/ the waits each hand-over told as over, by the same message: put and removed with it in the same frame, so no network holds a row between blocks
 identity outside-link/ the links that opened one place to somebody with no account, by key: the ops that wrote them ran on duckpond alone for a day and no release had them, and duckpond's one link is closed by CloseOutside before the code without it
 identity outside-links-of/ the same links by place: put and removed with the row above in the same frame
+feeds ahead/ what of a feed lay ahead, by its time: cleared by the walk "feeds read on a computer of the network let go"
+feeds at-host/ the feeds by the service they were read from: cleared by the walk "feeds read on a computer of the network let go"
+feeds feeds/ each feed before one was a path and an address, by its number: cleared by the walk "feeds read on a computer of the network let go"
+feeds handed/ which look was handed to a computer of the network: cleared by the walk "feeds read on a computer of the network let go"
+feeds holds/ where each thing of a feed stood in its order: cleared by the walk "feeds read on a computer of the network let go"
+feeds last the last number a feed was given: cleared by the walk "feeds read on a computer of the network let go"
+feeds leaving/ the feeds nobody followed any more whose things were still to be cleared: cleared by the walk "feeds read on a computer of the network let go"
+feeds looked how many looks there had been: cleared by the walk "feeds read on a computer of the network let go"
+feeds looks/ the looks no computer had answered: cleared by the walk "feeds read on a computer of the network let go"
+feeds moved/ the things of a feed by when they last changed: cleared by the walk "feeds read on a computer of the network let go"
+feeds news/ what was still to be told of a feed: cleared by the walk "feeds read on a computer of the network let go"
+feeds numbers/ the number of a thing by what its service knew it by: cleared by the walk "feeds read on a computer of the network let go"
+feeds recipes/ how each service was read: cleared by the walk "feeds read on a computer of the network let go"
+feeds samples/ what a feed was shown to be read as before somebody confirmed it: cleared by the walk "feeds read on a computer of the network let go"
+feeds things/ each thing of a feed: cleared by the walk "feeds read on a computer of the network let go"
+feeds told/ what had been told of a feed: cleared by the walk "feeds read on a computer of the network let go"

@@ -4,7 +4,7 @@ use crate::{FOREIGN, Op, PageRequest, Peer, PostPolicy, Principal, Query};
 use std::collections::BTreeMap;
 
 const ROOM: &str = "design";
-const HEARD: &str = "@ducktape-industries/feeds/3";
+const HEARD: &str = "@ducktape-industries/feeds/library-releases";
 
 fn room() -> String {
     ROOM.into()

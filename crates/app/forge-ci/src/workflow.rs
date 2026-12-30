@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use forge_ci_contract::Event;
 use forge_ci_contract::runner::Keep;
 use serde::Deserialize;
+use subscriber_trait::{lineage, spelled};
 
 pub(crate) use forge_ci_contract::WORKFLOWS;
 
@@ -52,6 +53,8 @@ struct On {
     stands: bool,
     #[serde(default)]
     dispatch: Vec<String>,
+    #[serde(default)]
+    announced: Vec<String>,
 }
 
 fn by_trigger() -> bool {
@@ -140,6 +143,7 @@ pub(crate) struct Workflow {
     updated: bool,
     trigger: bool,
     dispatch: Vec<String>,
+    pub(crate) announced: Vec<String>,
     pub(crate) jobs: Vec<Planned>,
 }
 
@@ -148,7 +152,7 @@ const CHANGE_EVENTS: [&str; 2] = ["opened", "updated"];
 pub(crate) fn starts_on(parsed: &Result<Workflow, String>, event: &Event) -> bool {
     match parsed {
         Ok(workflow) => workflow.starts_on(event),
-        Err(_) => true,
+        Err(_) => !matches!(event, Event::Announced { .. }),
     }
 }
 
@@ -164,6 +168,7 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
             "on.change takes \"opened\" and \"updated\", not {unknown:?}"
         ));
     }
+    let announced = addresses(&file.on.announced)?;
     let mut ids = BTreeSet::new();
     let mut jobs = Vec::new();
     for job in file.jobs {
@@ -196,9 +201,32 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
         updated: names("updated"),
         trigger: file.on.trigger,
         dispatch: file.on.dispatch,
+        announced,
         push: file.on.push,
         jobs,
     })
+}
+
+fn addresses(named: &[String]) -> Result<Vec<String>, String> {
+    let mut addresses: Vec<String> = Vec::new();
+    for address in named {
+        let spelled = spelled(address).ok_or_else(|| {
+            format!(
+                "on.announced takes addresses of this network, like \"@ducktape-industries/feeds/bakery-news\", not {address:?}"
+            )
+        })?;
+        let is_above = |one: &str, other: &str| {
+            lineage(other).is_some_and(|above| above.iter().any(|named| named == one))
+        };
+        let twice = |other: &&String| is_above(other, &spelled) || is_above(&spelled, other);
+        if let Some(other) = addresses.iter().find(twice) {
+            return Err(format!(
+                "on.announced names {spelled} and {other}, and what is announced at one reaches the other: keep the shorter"
+            ));
+        }
+        addresses.push(spelled);
+    }
+    Ok(addresses)
 }
 
 fn planned(job: JobFile) -> Result<Planned, String> {
@@ -311,6 +339,7 @@ impl Workflow {
             Event::Trigger => self.trigger,
             Event::Dispatch { event_type } => self.dispatch.contains(event_type),
             Event::Merge { .. } => false,
+            Event::Announced { address } => self.announced.contains(address),
         }
     }
 

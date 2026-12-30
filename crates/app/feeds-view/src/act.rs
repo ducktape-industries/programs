@@ -1,56 +1,178 @@
-//! What the view sends: each answer to a person's press as one run of ops, ending in the words of
-//! the first refusal.
-use feeds_contract::{Contract, FeedId, Op, PROGRAM};
+//! What a person does here: follow a feed, change one, look at it again and stop following it, one at
+//! a time, and what became of it where it did not go through.
+use feeds_contract::{Contract, Feed, Op};
+use serde::{Deserialize, Serialize};
+use view::TextField;
 use view::methods::{Submit, Submitted};
 use view::prelude::*;
 
-/// A feed's address on this network, as chat's Hear names it.
-pub(crate) fn address(feed: FeedId) -> String {
-    format!("@{PROGRAM}/{feed}")
+use crate::{Feeds, Route, words};
+
+/// The minutes between two looks that are offered: what a feed stays in blocks for makes a longer wait
+/// the first choice of one that is new.
+pub(crate) const EVERY: [u32; 4] = [10, 60, 240, 1_440];
+const AT_FIRST: u32 = 240;
+
+/// What is typed of a feed, to follow it or to change the one named by `of`.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(crate) struct Form {
+    pub(crate) of: Option<String>,
+    pub(crate) url: TextField,
+    pub(crate) name: TextField,
+    pub(crate) every: u32,
 }
 
-fn output(answer: Result<Submitted, Error>) -> Result<Vec<u8>, String> {
-    match answer {
-        Ok(Submitted::Applied { output, .. }) => Ok(output),
-        answer => Err(design::failure(&answer).unwrap_or_default()),
+impl Form {
+    fn op(&self) -> Op {
+        let (url, every) = (self.url.text().trim().to_owned(), self.every);
+        match self.of.clone() {
+            Some(name) => Op::Change {
+                name,
+                url: Some(url),
+                every: Some(every),
+                how: None,
+            },
+            None => Op::Follow {
+                name: self.name.text().trim().to_owned(),
+                url,
+                every,
+                how: None,
+            },
+        }
+    }
+
+    pub(crate) fn is_whole(&self) -> bool {
+        let is_said = |field: &TextField| !field.text().trim().is_empty();
+        is_said(&self.url) && (self.of.is_some() || is_said(&self.name))
     }
 }
 
-pub(crate) async fn send(host: Host, op: Op) -> Result<(), String> {
-    let answer = host.ask::<Submit<Contract>>(op).await;
-    output(answer).map(|_| ())
+impl Feeds {
+    pub(crate) fn begin_to_follow(&mut self, cx: &mut Context<Self>) {
+        let every = AT_FIRST;
+        self.show_form(
+            Form {
+                every,
+                ..Form::default()
+            },
+            cx,
+        );
+    }
+
+    pub(crate) fn begin_to_change(&mut self, feed: &Feed, cx: &mut Context<Self>) {
+        let form = Form {
+            of: Some(feed.name.clone()),
+            url: TextField::new(&feed.url),
+            name: TextField::default(),
+            every: feed.every,
+        };
+        self.show_form(form, cx);
+    }
+
+    fn show_form(&mut self, form: Form, cx: &mut Context<Self>) {
+        self.form = Some(form);
+        self.refused = None;
+        cx.notify();
+    }
+
+    pub(crate) fn close_form(&mut self, cx: &mut Context<Self>) {
+        self.form = None;
+        self.refused = None;
+        cx.notify();
+    }
+
+    pub(crate) fn looks_every(&mut self, every: u32, cx: &mut Context<Self>) {
+        if let Some(form) = &mut self.form {
+            form.every = every;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn send_form(&mut self, cx: &mut Context<Self>) {
+        let Some(form) = self.form.as_ref().filter(|form| form.is_whole()) else {
+            return;
+        };
+        self.act(form.op(), cx);
+    }
+
+    pub(crate) fn look_again(&mut self, name: String, cx: &mut Context<Self>) {
+        let again = Op::Change {
+            name,
+            url: None,
+            every: None,
+            how: None,
+        };
+        self.act(again, cx);
+    }
+
+    pub(crate) fn asks_to_stop(&mut self, is_stopping: bool, cx: &mut Context<Self>) {
+        self.open.is_stopping = is_stopping;
+        cx.notify();
+    }
+
+    pub(crate) fn stop(&mut self, name: String, cx: &mut Context<Self>) {
+        self.act(Op::Unfollow { name }, cx);
+    }
+
+    fn act(&mut self, op: Op, cx: &mut Context<Self>) {
+        if self.out.is_some() {
+            return;
+        }
+        self.refused = None;
+        let sent = cx.host().ask::<Submit<Contract>>(op.clone());
+        self.out = Some(cx.hear(sent, move |view, answer, cx| match answer {
+            Ok(Submitted::Applied { .. }) => view.went_through(&op, cx),
+            answer => {
+                let why = design::failure(&answer).unwrap_or_default();
+                view.did_not_go_through(&op, &why, cx);
+            }
+        }));
+        cx.notify();
+    }
+
+    fn went_through(&mut self, op: &Op, cx: &mut Context<Self>) {
+        let is_still_there = self.is_where_it_was_asked(op);
+        match op {
+            Op::Follow { name, .. } if is_still_there => self.go(Route::Feed(name.clone()), cx),
+            Op::Change { .. } if is_still_there => self.close_form(cx),
+            Op::Unfollow { .. } if is_still_there => self.go(Route::List, cx),
+            _ => {}
+        }
+        self.out = Some(cx.once_read_anew(Self::lets_go));
+    }
+
+    fn did_not_go_through(&mut self, op: &Op, why: &str, cx: &mut Context<Self>) {
+        self.refused = Some(match (self.is_where_it_was_asked(op), named(op)) {
+            (false, Some(name)) => words::refused_of(name, why),
+            _ => why.to_owned(),
+        });
+        self.lets_go(cx);
+    }
+
+    /// Whether what was pressed is still in front of whoever pressed it.
+    fn is_where_it_was_asked(&self, op: &Op) -> bool {
+        match (op, &self.form) {
+            (Op::Follow { .. }, form) => form.as_ref().is_some_and(|form| form.of.is_none()),
+            (_, Some(form)) => form.of.as_deref() == named(op),
+            (_, None) => self.route.name() == named(op),
+        }
+    }
+
+    fn lets_go(&mut self, cx: &mut Context<Self>) {
+        self.out = None;
+        self.open.is_stopping = false;
+        cx.notify();
+    }
+
+    pub(crate) fn is_busy(&self) -> bool {
+        self.out.is_some()
+    }
 }
 
-pub(crate) async fn try_an_address(host: Host, address: String) -> Result<FeedId, String> {
-    let op = Op::Try {
-        address,
-        recipe: None,
-    };
-    let answer = host.ask::<Submit<Contract>>(op).await;
-    let opened = output(answer)?;
-    abi::decode(&opened).map_err(|unread: abi::Refusal| unread.sentence)
-}
-
-pub(crate) async fn tell(host: Host, feed: FeedId, room: String, on: bool) -> Result<(), String> {
-    let op = chat_contract::Op::Hear {
-        channel_id: room,
-        address: address(feed),
-        on,
-    };
-    let answer = host.ask::<Submit<chat_contract::Contract>>(op).await;
-    output(answer).map(|_| ())
-}
-
-/// Follows a feed and has a room told of it: why the room is not told, where that alone is refused.
-pub(crate) async fn follow(
-    host: Host,
-    feed: FeedId,
-    confirm: Op,
-    room: Option<String>,
-) -> Result<Option<String>, String> {
-    send(host.clone(), confirm).await?;
-    let Some(room) = room else {
-        return Ok(None);
-    };
-    Ok(tell(host, feed, room, true).await.err())
+/// The feed something was asked of.
+fn named(op: &Op) -> Option<&str> {
+    match op {
+        Op::Follow { name, .. } | Op::Change { name, .. } | Op::Unfollow { name } => Some(name),
+        _ => None,
+    }
 }

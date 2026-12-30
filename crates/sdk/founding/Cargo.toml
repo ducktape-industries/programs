@@ -56,7 +56,7 @@ conversations = { path = "../../app/conversations" }
 crosspond = { path = "../../system/crosspond" }
 egress = { path = "../../app/egress" }
 email = { path = "../../app/email" }
-feeds = { path = "../../halo-extension-feeds/chain" }
+feeds = { path = "../../app/feeds" }
 files = { path = "../../app/files" }
 forge = { path = "../../app/forge" }
 forge-sync = { path = "../../app/forge-sync" }

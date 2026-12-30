@@ -1,0 +1,22 @@
+{
+  "red": [
+    "Red checks that listen",
+    "알림으로 도는 검사 중 빨간 것"
+  ],
+  "red_means": [
+    "1 for each workflow file that starts on announcements and is red: its newest run on the default branch failed, or nothing comes at an address it names.",
+    "알림으로 시작하는 워크플로 파일이 빨가면 1입니다. 기본 브랜치에서 마지막으로 돈 것이 실패했거나, 파일에 적힌 주소로 아무것도 오지 않는 경우입니다."
+  ],
+  "unanswered": [
+    "Announcements without an answer",
+    "답이 없는 알림"
+  ],
+  "unanswered_means": [
+    "How long something announced to a workflow file has waited for a run of it that ends.",
+    "워크플로 파일에 온 알림이 그 파일의 실행이 끝나기를 얼마나 기다렸는지입니다."
+  ],
+  "workflow_files": [
+    "Workflow files",
+    "워크플로 파일"
+  ]
+}

@@ -139,7 +139,7 @@ looks again and again, and nothing is forgotten.
 | something a person has to sign | `…/approvals/<n>` | it was run, declined or withdrawn |
 | a person's answer | the message that asks, with them as `awaited` | they answer there, or in the task's own conversation |
 | a file or a branch | its own link | it changes, once |
-| something at a service outside the network | `…/feeds/<feed>/<n>` | it is over there: a ticket closed, an event called off |
+| something published outside the network | `…/feeds/<name>`, or a path above several | the next of it comes |
 
 A person who tells you to hold on is asked nothing, so that is no `await`, which would put it on their list of what
 waits on them. `{"hold": {"task": 12, "link": "<where they said it>", "until": 3}}` keeps the task still until they speak

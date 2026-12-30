@@ -9,12 +9,13 @@ use forge_ci_contract::runner::{From, Input};
 use forge_ci_contract::{Event, State};
 use forge_contract::{CheckState, Watched};
 
+use crate::forge::File;
 use crate::state::{
     Beside, CHECKS_AT_COMMIT, Cached, CheckRow, Job, LAST_RUN, Place, RUNS, RUNS_OF_EVENT,
     RUNS_WAITING, RunRow, load_check, load_run, next, of_run,
 };
-use crate::workflow::{Named, Planned, StartedRun, WORKFLOWS, Workflow, parse, starts_on};
-use crate::{asks, checks, forge, lines, own_account, red};
+use crate::workflow::{Named, Planned, StartedRun, WORKFLOWS, Workflow, starts_on};
+use crate::{asks, checks, forge, hearing, lines, own_account, red};
 
 const DISPATCH_PAYLOAD: &str = "DISPATCH_PAYLOAD";
 
@@ -132,6 +133,9 @@ pub(crate) fn start(ctx: &ExecCtx, started: &Started) -> Result<Vec<u64>, Error>
     }
     lines::give_way(ctx, standing, &newest, started)?;
     answers.extend(newest.iter().map(|run| run.id));
+    for run in &answers {
+        hearing::answered_by(ctx, *run)?;
+    }
     Ok(answers)
 }
 
@@ -159,19 +163,22 @@ fn triggered_and_going(ctx: &QueryCtx, started: &Started) -> Result<Vec<RunRow>,
     Ok(going)
 }
 
-fn asked(ctx: &QueryCtx, started: &Started) -> Result<Vec<Asked>, Error> {
+fn asked(ctx: &ExecCtx, started: &Started) -> Result<Vec<Asked>, Error> {
     if matches!(started.event, Event::Merge { .. }) {
         return asked_by_the_line(ctx, started);
     }
-    let files = forge::workflows(ctx, started)?.into_iter().map(|file| {
-        let workflow = file.text.and_then(|text| parse(&text));
-        (file.name, workflow)
-    });
+    let files = forge::workflows(ctx, started)?;
+    if let Event::Push { reference } = &started.event
+        && *reference == forge::default_branch(ctx, &started.repo)?
+    {
+        hearing::follow(ctx, &started.repo, &files)?;
+    }
     Ok(files
-        .filter(|(_, workflow)| starts_on(workflow, &started.event))
-        .map(|(file, workflow)| Asked {
-            contexts: vec![file.clone()],
-            file,
+        .into_iter()
+        .filter(|file| starts_on(&file.workflow, &started.event))
+        .map(|File { name, workflow }| Asked {
+            contexts: vec![name.clone()],
+            file: name,
             workflow,
         })
         .collect())
@@ -182,16 +189,15 @@ fn asked_by_the_line(ctx: &QueryCtx, started: &Started) -> Result<Vec<Asked>, Er
     if wanted.is_empty() {
         return Ok(Vec::new());
     }
-    let mut files: BTreeMap<String, Result<String, String>> = forge::workflows(ctx, started)?
+    let mut files: BTreeMap<String, Result<Workflow, String>> = forge::workflows(ctx, started)?
         .into_iter()
-        .map(|file| (file.name, file.text))
+        .map(|file| (file.name, file.workflow))
         .collect();
     let of_the_line = wanted.into_iter().map(|(file, jobs)| Asked {
         contexts: contexts_of(&file, &jobs),
         workflow: files
             .remove(&file)
             .unwrap_or_else(|| Err(not_there(&file)))
-            .and_then(|text| parse(&text))
             .and_then(|parsed| holding(&file, parsed, &jobs)),
         file,
     });
@@ -325,6 +331,7 @@ pub(crate) fn its_turn(ctx: &ExecCtx, run: RunRow) -> Result<(), Error> {
             };
             RUNS.put(ctx, &run.id, &run);
             checks::skip_all(ctx, &run, &why)?;
+            hearing::run_moved(ctx, &run)?;
             tell_it_could_not_start(ctx, &run, &why)
         }
     }
@@ -348,7 +355,7 @@ fn file_of(ctx: &QueryCtx, run: &RunRow) -> Result<Workflow, String> {
     };
     let files = forge::workflows(ctx, &started).map_err(|refused| refused.message)?;
     let held = files.into_iter().find(|held| &held.name == file);
-    parse(&held.ok_or_else(|| not_there(file))?.text?)
+    held.ok_or_else(|| not_there(file))?.workflow
 }
 
 /// Whoever approved a change has it merged next, and its merge waits for what the files that stand
@@ -402,8 +409,15 @@ fn answering<'a>(
             && does(ctx, run, jobs)
             && run.target == started.target
     };
+    let may_have_read_what_was_before = |checks: &[CheckRow]| {
+        let has_begun = checks.iter().any(|check| check.started.is_some());
+        has_begun && matches!(started.event, Event::Announced { .. })
+    };
     for run in standing.iter().filter(asks_the_same) {
         let checks = of_run(ctx, run.id)?;
+        if may_have_read_what_was_before(&checks) {
+            continue;
+        }
         let goes_or_passed = checks::newest_attempts(&checks)
             .all(|check| check.state.going() || check.state == State::Passed);
         if goes_or_passed {
@@ -467,7 +481,7 @@ pub(crate) fn unstarted(ctx: &ExecCtx, started: &Started, why: &str) -> Result<V
         .collect()
 }
 
-fn broken(
+pub(crate) fn broken(
     ctx: &ExecCtx,
     started: &Started,
     file: &str,
@@ -479,6 +493,7 @@ fn broken(
     for context in contexts {
         checks::say(ctx, &run, context, CheckState::Errored, None)?;
     }
+    hearing::run_moved(ctx, &run)?;
     tell_it_could_not_start(ctx, &run, &why)?;
     Ok(run.id)
 }
@@ -511,7 +526,10 @@ fn stored(
     let notify = parsed.and_then(|parsed| parsed.notify.clone());
     let takes_its_line_whole =
         parsed.is_some_and(|parsed| parsed.started_run == StartedRun::IsReplaced);
-    let may_go_on = matches!(started.event, Event::Push { .. } | Event::Dispatch { .. });
+    let may_go_on = matches!(
+        started.event,
+        Event::Push { .. } | Event::Dispatch { .. } | Event::Announced { .. }
+    );
     let run = RunRow {
         id: next(ctx, &LAST_RUN)?,
         repo: started.repo.clone(),
@@ -550,7 +568,7 @@ fn cached(ctx: &QueryCtx, started: &Started) -> Result<Cached, Error> {
         Event::Merge { .. } => (target, true),
         Event::Opened { .. } | Event::Updated { .. } => (target, false),
         Event::Push { reference } => (Some(reference.clone()), true),
-        Event::Dispatch { .. } | Event::Trigger => {
+        Event::Dispatch { .. } | Event::Trigger | Event::Announced { .. } => {
             let holds =
                 |branch: &&Vec<u8>| forge::holds(ctx, &started.repo, &started.commit, branch);
             (protected.iter().find(holds).cloned(), true)

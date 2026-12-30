@@ -12,6 +12,7 @@ fn line(repo: &str, event: &Event) -> Option<(String, Vec<u8>)> {
     let line = match event {
         Event::Push { reference } => reference.clone(),
         Event::Dispatch { event_type } => format!("dispatch/{event_type}").into_bytes(),
+        Event::Announced { address } => format!("announced/{address}").into_bytes(),
         Event::Opened { n } | Event::Updated { n } => format!("change/{n}").into_bytes(),
         Event::Merge { n } => format!("merge/{n}").into_bytes(),
         Event::Trigger => return None,
@@ -84,7 +85,7 @@ pub(crate) fn next_goes(ctx: &ExecCtx, moved: &RunRow) -> Result<(), Error> {
     match moved.event {
         Event::Opened { n } | Event::Updated { n } => return tell_its_squash(ctx, moved, n),
         Event::Merge { .. } => return Ok(()),
-        Event::Push { .. } | Event::Dispatch { .. } | Event::Trigger => {}
+        Event::Push { .. } | Event::Dispatch { .. } | Event::Trigger | Event::Announced { .. } => {}
     }
     let standing = standing(ctx, &moved.repo, &moved.event)?;
     if one_ahead(ctx, &standing, &moved.workflow)? {
@@ -141,6 +142,9 @@ fn taken_by(started: &Started) -> String {
         }
         Event::Merge { n } => format!("superseded by change {n}'s squash {at}"),
         Event::Trigger => format!("superseded by a trigger at {at}"),
+        Event::Announced { address } => {
+            format!("superseded by something newer announced at {address}")
+        }
     }
 }
 

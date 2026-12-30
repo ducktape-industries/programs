@@ -1,0 +1,8 @@
+{
+  "a_network_may_word": {
+    "feeds": "Feeds",
+    "looks_behind": "Looks a feed is behind",
+    "looks_behind_means": "How many looks' worth of time went by since a feed that should be read more often was last read whole. A feed that is read as often as it should be has no value."
+  },
+  "no_network_may_word": {}
+}

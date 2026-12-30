@@ -70,6 +70,21 @@ pub fn describe(op: &Op) -> Description {
         ),
         Op::Told { check, .. } => (format!("Say how check {check} goes"), of(*check)),
         Op::Hand { check } => (format!("Hand check {check} to its runner"), of(*check)),
+        Op::StartAnnounced { repo, address } => (
+            format!("Start {repo}'s workflows that listen"),
+            vec![field("where", Value::Text(address.clone()))],
+        ),
+        Op::NotStarted {
+            repo,
+            address,
+            refused,
+        } => (
+            format!("Say that {repo}'s workflows that listen did not start"),
+            vec![
+                field("where", Value::Text(address.clone())),
+                field("why", Value::Text(refused.refusal.sentence.clone())),
+            ],
+        ),
     };
     Description { title, fields }
 }

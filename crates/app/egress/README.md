@@ -24,7 +24,7 @@ The call waits for the answer and comes back as `status`, `headers` and `body`.
 
 ## Look again every morning
 
-Book the look for the hour and end your turn; nothing is gained by staying awake for it. `schedule_run` takes this same op with a `time`, and the answer wakes you when it is there. Tell Ada what changed since yesterday, or nothing where nothing did, then book tomorrow's. For news of an address, such as a calendar, an RSS feed or a public list, the program feeds keeps the look up by itself.
+Book the look for the hour and end your turn; nothing is gained by staying awake for it. `schedule_run` takes this same op with a `time`, and the answer wakes you when it is there. Tell Ada what changed since yesterday, or nothing where nothing did, then book tomorrow's. For what a page publishes as a feed (Atom, RSS or JSON Feed: releases, a blog, security notices), the program feeds keeps the look up by itself and tells you when something new is there.
 
 ## Give an outside system a name
 
