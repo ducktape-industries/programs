@@ -8,7 +8,7 @@ use view::design::{self, Carries, Carrying, Lands, LetGo};
 use view::prelude::*;
 
 use crate::filed::{address, page_of};
-use crate::places::LevelAt;
+use crate::places::{Entry, LevelAt};
 use crate::{Cx, Pages, words};
 
 /// One page down the side: the page it sits under, how deep, its title, whether it unfolds, and whether
@@ -23,10 +23,15 @@ pub(crate) struct Found {
     pub(crate) is_kept: bool,
 }
 
-/// One line down the side: a page, or the rest of the level above it, with why it was not read.
+/// One line down the side: a page, a link, or the rest of the level above it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Line {
     Page(Found),
+    Link {
+        link: String,
+        parent: PageId,
+        depth: usize,
+    },
     More {
         under: Option<PageId>,
         depth: usize,
@@ -39,6 +44,7 @@ impl Line {
     pub(crate) fn pick(&self, mine: bool) -> Pick {
         match self {
             Line::Page(found) => Pick::Page(found.page),
+            Line::Link { link, .. } => Pick::Link(link.clone()),
             Line::More { under, .. } => Pick::More {
                 mine,
                 under: *under,
@@ -47,10 +53,18 @@ impl Line {
     }
 }
 
-/// A line the keys are on: a page, or the press that reads the rest of a level.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The same entry can still be in the answer for its former level when its new level arrives.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Identity<'a> {
+    Page(PageId),
+    Link(&'a str),
+}
+
+/// A line the keys are on: a page, a link or the press that reads the rest of a level.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Pick {
     Page(PageId),
+    Link(String),
     More { mine: bool, under: Option<PageId> },
 }
 
@@ -69,11 +83,11 @@ pub(crate) struct Destination {
     pub(crate) beside: Beside,
 }
 
-/// The place a carried page would stand in: the page it goes under, and the line right after it.
+/// The place a carried page would stand in: the page it goes under, and the slot among its entries.
 #[derive(PartialEq, Eq)]
 pub enum Place {
     Top,
-    Under(PageId, Option<Option<PageId>>),
+    Under(PageId, usize),
 }
 
 impl Place {
@@ -81,22 +95,20 @@ impl Place {
         let Some(parent) = to.parent else {
             return Place::Top;
         };
-        let next = match to.beside {
-            Beside::Before(next) => Some(Some(next)),
-            Beside::After(last) => (level(lines, to.parent))
-                .filter(|on| *on != Some(held))
-                .skip_while(|on| *on != Some(last))
-                .nth(1),
-            Beside::Last => None,
+        let siblings = level(lines, to.parent).filter(|on| *on != Some(held));
+        let slot = match to.beside {
+            Beside::Before(next) => siblings.take_while(|on| *on != Some(next)).count(),
+            Beside::After(last) => siblings.take_while(|on| *on != Some(last)).count() + 1,
+            Beside::Last => siblings.count(),
         };
-        Place::Under(parent, next)
+        Place::Under(parent, slot)
     }
 }
 
 fn pages(lines: &[Line]) -> impl Iterator<Item = &Found> {
     lines.iter().filter_map(|line| match line {
         Line::Page(found) => Some(found),
-        Line::More { .. } => None,
+        Line::Link { .. } | Line::More { .. } => None,
     })
 }
 
@@ -115,6 +127,7 @@ fn ancestors(lines: &[Line], page: PageId) -> Vec<PageId> {
 fn level(lines: &[Line], parent: Option<PageId>) -> impl Iterator<Item = Option<PageId>> {
     lines.iter().filter_map(move |line| match line {
         Line::Page(found) => (found.parent == parent).then_some(Some(found.page)),
+        Line::Link { parent: above, .. } => (Some(*above) == parent).then_some(None),
         Line::More { under, .. } => (*under == parent).then_some(None),
     })
 }
@@ -173,8 +186,9 @@ impl Pages {
     pub(crate) fn tree_at(&self, picks: &[Pick]) -> usize {
         let onto = self.carrying.carried_onto().copied().map(Pick::Page);
         let here = self.doc.as_ref().map(|doc| Pick::Page(doc.page.id));
-        let at = |pick: Pick| picks.iter().position(|line| *line == pick);
-        let found = [onto, self.tree_pick, here].into_iter().flatten();
+        let at = |pick: &Pick| picks.iter().position(|line| line == pick);
+        let found = [onto.as_ref(), self.tree_pick.as_ref(), here.as_ref()];
+        let found = found.into_iter().flatten();
         found.filter_map(at).next().unwrap_or(0)
     }
 
@@ -184,9 +198,13 @@ impl Pages {
     }
 
     pub(crate) fn press_in_tree(&mut self, pick: Pick, cx: Cx) {
-        self.tree_pick = Some(pick);
+        self.tree_pick = Some(pick.clone());
         match pick {
             Pick::Page(page) => self.open(page, cx),
+            Pick::Link(link) => {
+                cx.host().open_link(&link);
+                cx.notify();
+            }
             Pick::More { mine, under } => self.more_pages(mine, under, cx),
         }
     }
@@ -207,7 +225,7 @@ impl Pages {
         let rows: Vec<PageId> = pages(&lines).map(|found| found.page).collect();
         let on = match line {
             Line::Page(found) => Some(found.page),
-            Line::More { .. } => None,
+            Line::Link { .. } | Line::More { .. } => None,
         };
         let carried = design::carried_by_keys(self, &rows, on.as_ref(), event, window, cx);
         carried || self.step_in_tree(line, lines.get(at + 1), event, cx)
@@ -228,17 +246,21 @@ impl Pages {
         };
         let (folds, over) = match line {
             Line::Page(found) => (found.has_children.then_some(found.page), found.parent),
+            Line::Link { parent, .. } => (None, Some(*parent)),
             Line::More { under, .. } => (None, *under),
         };
         let unfolded = folds.filter(|page| self.unfolded.contains(page));
         let first_inside = next.and_then(|next| match next {
             Line::Page(found) => (found.parent == unfolded).then_some(Pick::Page(found.page)),
+            Line::Link { parent, link, .. } => {
+                (Some(*parent) == unfolded).then(|| Pick::Link(link.clone()))
+            }
             Line::More { .. } => None,
         });
         match (goes_in, folds, unfolded) {
             (true, Some(page), None) | (false, _, Some(page)) => self.fold(page, cx),
-            (true, _, Some(_)) => self.tree_pick = first_inside.or(self.tree_pick),
-            (false, _, None) => self.tree_pick = over.map(Pick::Page).or(self.tree_pick),
+            (true, _, Some(_)) => self.tree_pick = first_inside.or(self.tree_pick.take()),
+            (false, _, None) => self.tree_pick = over.map(Pick::Page).or(self.tree_pick.take()),
             (true, None, None) => {}
         }
         cx.notify();
@@ -251,19 +273,37 @@ impl Pages {
         lines
     }
 
-    fn level_lines(
-        &self,
+    fn level_lines<'a>(
+        &'a self,
         (mine, under): (bool, Option<PageId>),
         depth: usize,
-        drawn: &mut BTreeSet<PageId>,
+        drawn: &mut BTreeSet<Identity<'a>>,
         lines: &mut Vec<Line>,
     ) {
         let at = LevelAt::of(mine, under);
-        for row in self.rows_at(at) {
-            let stands_already = !drawn.insert(row.page);
-            if stands_already {
+        for entry in self.rows_at(at) {
+            let identity = match entry {
+                Entry::Page(row) => Identity::Page(row.page),
+                Entry::Link(address) => Identity::Link(address),
+            };
+            if !drawn.insert(identity) {
                 continue;
             }
+            let row = match entry {
+                Entry::Page(row) => row,
+                Entry::Link(address) => {
+                    if let Some((parent, link)) =
+                        under.zip(ducklink::on_chain(&self.chain, address))
+                    {
+                        lines.push(Line::Link {
+                            link,
+                            parent,
+                            depth,
+                        });
+                    }
+                    continue;
+                }
+            };
             let has_children = row.holds | !self.rows_at(LevelAt::Under(row.page)).is_empty();
             lines.push(Line::Page(Found {
                 page: row.page,

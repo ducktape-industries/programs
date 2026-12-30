@@ -1,5 +1,5 @@
 //! The pages down the side, read a level at a time as it unfolds: a place's pages that sit under no
-//! page, the newest first, and under an unfolded page the ones the workspace files there, in its
+//! page, the newest first, and under an unfolded page every entry the workspace files there, in its
 //! order.
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
@@ -25,7 +25,23 @@ pub(crate) struct Listed {
     pub(crate) is_kept: bool,
 }
 
-pub(crate) type Level = Paged<Listed, Pages>;
+/// One entry in workspace order: a page or the address of another resource.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Entry {
+    Page(Listed),
+    Link(String),
+}
+
+impl Entry {
+    pub(crate) fn page(&self) -> Option<PageId> {
+        match self {
+            Self::Page(row) => Some(row.page),
+            Self::Link(_) => None,
+        }
+    }
+}
+
+pub(crate) type Level = Paged<Entry, Pages>;
 
 /// Which level: a place's top, or the one under a page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -78,8 +94,18 @@ impl Places {
     pub(crate) fn title_of(&self, page: PageId) -> Option<&str> {
         let tops = self.shared.iter().chain(&self.home);
         let mut rows = tops.chain(self.under.values()).flat_map(Level::rows);
-        let row = rows.find(|row| row.page == page)?;
-        Some(&row.title)
+        rows.find_map(|entry| match entry {
+            Entry::Page(row) if row.page == page => Some(row.title.as_str()),
+            _ => None,
+        })
+    }
+
+    pub(crate) fn links<'a>(&'a self, chain: &'a str) -> impl Iterator<Item = String> + 'a {
+        let entries = self.under.values().flat_map(Level::rows);
+        entries.filter_map(move |entry| match entry {
+            Entry::Page(_) => None,
+            Entry::Link(address) => ducklink::on_chain(chain, address),
+        })
     }
 
     fn levels_mut(&mut self) -> impl Iterator<Item = &mut Level> {
@@ -144,19 +170,22 @@ pub(crate) async fn kept(host: &Host, pages: &[PageId]) -> Result<BTreeSet<PageI
     Ok(those(pages, keepers.iter().map(Option::is_some)))
 }
 
-async fn listed(host: &Host, titled: Vec<(PageId, String)>) -> Result<Vec<Listed>, Error> {
-    let pages: Vec<PageId> = titled.iter().map(|(page, _)| *page).collect();
-    let (holding, kept) = futures::try_join!(holding(host, &pages), kept(host, &pages))?;
-    let row = |(page, title)| Listed {
-        page,
-        title,
-        holds: holding.contains(&page),
-        is_kept: kept.contains(&page),
-    };
-    Ok(titled.into_iter().map(row).collect())
+async fn page_rows(
+    host: &Host,
+    pages: &[PageId],
+) -> Result<impl Fn(PageId, String) -> Entry + use<>, Error> {
+    let (holding, kept) = futures::try_join!(holding(host, pages), kept(host, pages))?;
+    Ok(move |page, title| {
+        Entry::Page(Listed {
+            page,
+            title,
+            holds: holding.contains(&page),
+            is_kept: kept.contains(&page),
+        })
+    })
 }
 
-async fn top(host: Host, place: Place, after: Option<Vec<u8>>) -> Result<Page<Listed>, Error> {
+async fn top(host: Host, place: Place, after: Option<Vec<u8>>) -> Result<Page<Entry>, Error> {
     let asked = pages_contract::ask::Titles {
         place,
         list: PageRequest::resume(after, ROWS),
@@ -178,13 +207,15 @@ async fn top(host: Host, place: Place, after: Option<Vec<u8>>) -> Result<Page<Li
         .filter(|(_, sits)| (sits.as_ref()).is_some_and(|sits| is_under_a_page(&sits.within)))
         .map(|(page, _)| page)
         .collect();
-    let rows = (titled.items.into_iter())
-        .filter(|titled| !under_a_page.contains(&titled.page))
-        .map(|titled| (titled.page, titled.title));
-    Ok((listed(&host, rows.collect()).await?, titled.next))
+    let mut top = titled.items;
+    top.retain(|row| !under_a_page.contains(&row.page));
+    let pages: Vec<_> = top.iter().map(|row| row.page).collect();
+    let page = page_rows(&host, &pages).await?;
+    let rows = top.into_iter().map(|row| page(row.page, row.title));
+    Ok((rows.collect(), titled.next))
 }
 
-async fn under(host: Host, above: PageId, after: Option<Vec<u8>>) -> Result<Page<Listed>, Error> {
+async fn under(host: Host, above: PageId, after: Option<Vec<u8>>) -> Result<Page<Entry>, Error> {
     let Some(above) = address(above) else {
         return Ok((Vec::new(), None));
     };
@@ -196,9 +227,15 @@ async fn under(host: Host, above: PageId, after: Option<Vec<u8>>) -> Result<Page
     let pages: Vec<PageId> = (level.items.iter())
         .filter_map(|address| page_of(address))
         .collect();
-    let mut titles = titles(&host, &pages).await?;
-    let rows = (pages.into_iter()).map(|page| (page, titles.remove(&page).unwrap_or_default()));
-    Ok((listed(&host, rows.collect()).await?, level.next))
+    let (mut titles, page) = futures::try_join!(titles(&host, &pages), page_rows(&host, &pages))?;
+    let rows = level
+        .items
+        .into_iter()
+        .map(|address| match page_of(&address) {
+            Some(id) => page(id, titles.remove(&id).unwrap_or_default()),
+            None => Entry::Link(address),
+        });
+    Ok((rows.collect(), level.next))
 }
 
 impl Pages {
@@ -244,5 +281,6 @@ impl Pages {
         for level in self.places.levels_mut().filter(shows_none) {
             level.show(0..1);
         }
+        self.settle_labels(cx);
     }
 }

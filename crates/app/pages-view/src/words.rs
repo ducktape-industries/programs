@@ -271,8 +271,8 @@ pub(crate) fn moved_under(above: Option<&str>) -> String {
 }
 pub(crate) const WRITE_AT_END: Words = crate::sentences::write_at_end_of_page;
 
-pub(crate) fn pages_under(title: &str) -> String {
-    say!(pages_under_title, title)
+pub(crate) fn items_under(title: &str) -> String {
+    say!(items_under_title, title)
 }
 
 pub(crate) const CONTENTS: Words = crate::sentences::contents;

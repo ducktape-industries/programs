@@ -172,6 +172,8 @@ impl Pages {
         if let Some(doc) = &self.doc {
             let links_of = doc.drawn().into_iter().flat_map(Row::links);
             links.extend(links_of.cloned());
+        } else {
+            links.extend(self.places.links(&self.chain));
         }
         links.extend(self.open_page.link_under.iter().map(|(_, url)| url.clone()));
         for (_, line) in self.card.lines.held() {

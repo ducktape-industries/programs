@@ -139,6 +139,7 @@ fn opened(cx: &mut TestAppContext) -> (Entity<Pages>, impl Sized + use<>) {
 pub(super) fn titles(pages: &Entity<Pages>) -> Vec<String> {
     let word = |line: Line| match line {
         Line::Page(found) => format!("{}{}", "  ".repeat(found.depth), found.title),
+        Line::Link { link, depth, .. } => format!("{}{link}", "  ".repeat(depth)),
         Line::More { .. } => "…".to_owned(),
     };
     pages.read(|view| view.lines(false).into_iter().map(word).collect())
@@ -166,6 +167,117 @@ fn the_side_lists_the_pages_under_no_page_and_reads_a_level_as_it_unfolds() {
     let unfolded = ["page 1", "  page 3", "  page 2", "page 5"];
     assert_eq!(titles(&pages), unfolded, "in the workspace's order");
     assert_eq!(levels_read(&cx), 1, "the level under it alone");
+}
+
+fn with_tasks(cx: &TestAppContext, filed: BTreeMap<PageId, Vec<PageId>>) {
+    use view::methods::{BlobSection, NamedQuery, Sectioned};
+
+    shared(cx, 1..3, 100, &Rc::new(RefCell::new(filed.clone())));
+    let host = cx.host();
+    host.handle::<Asked<hierarchy_trait::Asked>>(move |query| {
+        let mut answer = placing(&filed, query)?;
+        if let Answers::Beneath(rows) = &mut answer {
+            rows.items
+                .insert(0, "@ducktape-industries/task/7".to_owned());
+            rows.items.push("@ducktape-industries/task/8".to_owned());
+            rows.items.push("@ducktape-industries/task/9".to_owned());
+        }
+        Ok(answer)
+    });
+    host.handle::<Asked<programs_contract::Contract>>(|query| {
+        let programs_contract::Query::Program(program) = query else {
+            return Ok(view::testing::no_view_alone());
+        };
+        Ok(programs_contract::Reply::Program {
+            height: 3,
+            entry: Some(programs_contract::Entry {
+                program,
+                code: abi::BlobId::Sha256([1; 32]),
+                params: Vec::new(),
+            }),
+        })
+    });
+    host.handle::<BlobSection>(|ask| {
+        let section = (ask.name == ::program::schema::SECTION)
+            .then(|| abi::encode(&::program::schema::interface::<pages::Pages>()));
+        Ok(Some(Sectioned { section }))
+    });
+    host.handle::<NamedQuery>(|call| {
+        assert_eq!(call.target, "ducktape-industries/task");
+        let Query::LinkPreviews(asked) = abi::decode(&call.body).unwrap() else {
+            panic!("a question of titles");
+        };
+        let items = asked.paths.into_iter().map(|path| {
+            let title = format!("task {}", path[0]);
+            (path, Some(title))
+        });
+        Ok(abi::encode(&Reply::LinkPreviews(answered(items.collect()))))
+    });
+}
+
+fn shown_entries(cx: &TestAppContext) -> Vec<String> {
+    cx.texts()
+        .into_iter()
+        .filter(|text| text.starts_with("page ") || text.starts_with("task "))
+        .collect()
+}
+
+#[test]
+fn unfolding_shows_and_opens_tasks_in_workspace_order_with_or_without_pages() {
+    let task = ducklink::on_chain(super::left::CHAIN, "@ducktape-industries/task/7").unwrap();
+    let row = format!("pages-tree-link-{task}");
+    for (touch, width) in [(false, 1440.), (true, 390.)] {
+        for mixed in [false, true] {
+            let mut cx = TestAppContext::new();
+            let below = if mixed { vec![2] } else { Vec::new() };
+            with_tasks(&cx, BTreeMap::from([(1, below)]));
+            let (_pages, _session) = opened(&mut cx);
+            cx.simulate_resize(width, 844.);
+            cx.simulate_touch(touch);
+            cx.run_until_parked();
+            assert!(cx.find(&row).is_none());
+            cx.simulate_click("pages-tree-fold-1");
+            cx.run_until_parked();
+            let expected = match mixed {
+                true => ["page 1", "task 7", "page 2", "task 8", "task 9"],
+                false => ["page 1", "task 7", "task 8", "task 9", "page 2"],
+            };
+            assert_eq!(shown_entries(&cx), expected);
+            if touch {
+                cx.simulate_click(&row);
+            } else {
+                let tree = "pages-shared-list";
+                cx.simulate_focus(tree);
+                for key in ["right", "left", "right", "enter"] {
+                    cx.simulate_key_down(tree, key);
+                    cx.run_until_parked();
+                }
+            }
+            cx.run_until_parked();
+            let visits = cx.host().visited(view::methods::LinkPlace::Here);
+            assert_eq!(visits, [task.as_str()]);
+            cx.simulate_click("pages-tree-fold-1");
+            cx.run_until_parked();
+            assert!(cx.find(&row).is_none());
+        }
+    }
+}
+
+#[test]
+fn tasks_that_two_levels_both_hold_stand_once_until_the_old_level_is_folded() {
+    let mut cx = TestAppContext::new();
+    with_tasks(&cx, BTreeMap::from([(1, vec![]), (2, vec![])]));
+    let (_pages, _session) = opened(&mut cx);
+    for fold in ["pages-tree-fold-1", "pages-tree-fold-2"] {
+        cx.simulate_click(fold);
+        cx.run_until_parked();
+    }
+    let tasks = ["page 1", "task 7", "task 8", "task 9", "page 2"];
+    assert_eq!(shown_entries(&cx), tasks);
+    cx.simulate_click("pages-tree-fold-1");
+    cx.run_until_parked();
+    let moved = ["page 1", "page 2", "task 7", "task 8", "task 9"];
+    assert_eq!(shown_entries(&cx), moved);
 }
 
 #[test]

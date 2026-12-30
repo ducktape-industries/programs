@@ -7,7 +7,7 @@ use hierarchy_trait::{Place, Spot, act};
 use pages_contract::PageId;
 use view::host::Ended;
 
-use crate::places::{LevelAt, Listed};
+use crate::places::{Entry, LevelAt, Listed};
 use crate::tree::{Beside, Destination, Found};
 use crate::{Cx, Pages, words};
 
@@ -15,7 +15,7 @@ use crate::{Cx, Pages, words};
 /// left and joined have been read again.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Moved {
-    row: Listed,
+    row: Entry,
     joined: LevelAt,
     beside: Beside,
     unread: BTreeSet<LevelAt>,
@@ -23,8 +23,8 @@ pub(crate) struct Moved {
 }
 
 impl Moved {
-    fn spot_among(&self, rows: &[&Listed]) -> usize {
-        let stands = |page| rows.iter().position(|row| row.page == page);
+    fn spot_among(&self, rows: &[&Entry]) -> usize {
+        let stands = |page| rows.iter().position(|row| row.page() == Some(page));
         let spot = match self.beside {
             Beside::Before(next) => stands(next),
             Beside::After(last) => stands(last).map(|last| last + 1),
@@ -85,17 +85,17 @@ impl Pages {
         let before = self
             .moved
             .iter()
-            .position(|moved| moved.row.page == row.page);
+            .position(|moved| moved.row.page() == Some(row.page));
         if let Some(before) = before {
             unread.extend(self.moved.remove(before).unread);
         }
         let moved = Moved {
-            row: Listed {
+            row: Entry::Page(Listed {
                 page: row.page,
                 title: row.title.clone(),
                 holds: row.has_children,
                 is_kept: row.is_kept,
-            },
+            }),
             joined,
             beside: to.beside,
             unread,
@@ -105,11 +105,11 @@ impl Pages {
         moved
     }
 
-    pub(crate) fn rows_at(&self, at: LevelAt) -> Vec<&Listed> {
+    pub(crate) fn rows_at(&self, at: LevelAt) -> Vec<&Entry> {
         let read = self.places.level(at).map(|level| level.rows());
-        let mut rows: Vec<&Listed> = read.unwrap_or_default().iter().collect();
+        let mut rows: Vec<&Entry> = read.unwrap_or_default().iter().collect();
         for moved in &self.moved {
-            rows.retain(|row| row.page != moved.row.page);
+            rows.retain(|row| row.page() != moved.row.page());
             if moved.joined == at {
                 rows.insert(moved.spot_among(&rows), &moved.row);
             }

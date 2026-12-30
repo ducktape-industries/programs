@@ -1,4 +1,4 @@
-//! The pages down the side, drawn: each place's tree with a chevron on a page that holds pages,
+//! The pages down the side, drawn: each place's tree with a chevron on a page that holds entries,
 //! its rows carried by the design's `CarriedRows`, and while the field searches, each place's hits
 //! with the words found marked.
 use std::rc::Rc;
@@ -32,7 +32,7 @@ pub(crate) fn list(
     }
     let page = |line: &Line| match line {
         Line::Page(found) => Some(found.page),
-        Line::More { .. } => None,
+        Line::Link { .. } | Line::More { .. } => None,
     };
     let drawn: Rc<[PageId]> = lines.iter().filter_map(page).collect();
     let picks: Rc<[Pick]> = lines.iter().map(|line| line.pick(mine)).collect();
@@ -42,13 +42,13 @@ pub(crate) fn list(
         .active(at, picks.len())
         .on_move(cx.processor(move |view: &mut Pages, index: usize, _, cx| {
             if let Some(pick) = moved.get(index) {
-                view.pick_in_tree(*pick, cx);
+                view.pick_in_tree(pick.clone(), cx);
             }
         }))
         .on_press(
             cx.listener(move |view: &mut Pages, press: &design::Press, _, cx| {
                 if let Some(pick) = pressed.get(press.index) {
-                    view.press_in_tree(*pick, cx);
+                    view.press_in_tree(pick.clone(), cx);
                 }
             }),
         )
@@ -71,6 +71,11 @@ pub(crate) fn list(
                         .as_ref()
                         .is_some_and(|doc| doc.page.id == found.page),
                     open: view.unfolded.contains(&found.page),
+                    reading: view
+                        .places
+                        .under
+                        .get(&found.page)
+                        .is_some_and(|level| level.is_loading()),
                     is_picked,
                     is_active: index == at,
                 };
@@ -79,6 +84,10 @@ pub(crate) fn list(
                 carried.row(&found.page, &id, shown, cx, move |_, (shown, _), cx| {
                     tree_row(shown, cx, &k)
                 });
+            }
+            Line::Link { link, depth, .. } => {
+                let row = link_row(view, link, *depth, is_picked, k);
+                carried.child(items.item(index, row, Role::TreeItem));
             }
             Line::More {
                 under,
@@ -242,9 +251,10 @@ fn rest_row(
             .text_size(design::text::SECONDARY)
             .child(refused.to_owned())
     });
-    let words = match refused.is_some() {
-        true => words::TRY_AGAIN,
-        false => words::MORE_PAGES,
+    let words = match (refused.is_some(), under) {
+        (true, _) => words::TRY_AGAIN,
+        (false, Some(_)) => crate::sentences::show_more,
+        (false, None) => words::MORE_PAGES,
     };
     let more = div()
         .id(ElementId::Name(id.into()))
@@ -268,6 +278,49 @@ fn rest_row(
     (refused, more)
 }
 
+fn fold_slot() -> Div {
+    div()
+        .flex_none()
+        .min_w(SMALLEST_PRESS)
+        .min_h(SMALLEST_PRESS)
+        .flex()
+        .items_center()
+        .justify_center()
+}
+
+fn link_row(view: &Pages, link: &str, depth: usize, is_picked: bool, k: &Kit) -> Stateful<Div> {
+    let theme = k.theme;
+    let title = view.labels.title(link);
+    let label = title.as_deref().map(words::shown_title);
+    let row = div()
+        .id(ElementId::Name(format!("pages-tree-link-{link}").into()))
+        .min_h(k.ladder.row)
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .pl(indented(depth))
+        .pr(space::BLOCK)
+        .when(is_picked, |row| row.bg(theme.surface))
+        .child(fold_slot())
+        .child(design::icon("link", k.ladder.icon_row).text_color(theme.muted))
+        .aria_level(depth + 1)
+        .aria_selected(false)
+        .hover(move |style| style.bg(theme.surface))
+        .resource(link.to_owned());
+    match label {
+        Some(label) => {
+            let title = design::one_line(div(), &k.ladder)
+                .flex_1()
+                .min_w_0()
+                .child(label.clone());
+            row.aria_label(label).child(title)
+        }
+        None => row
+            .aria_label(words::LINK)
+            .child(design::reading("reading", words::LINK, &theme)),
+    }
+}
+
 /// All a page's row draws: the page found, whether it is the one open here, whether it unfolds, and
 /// whether the keys are on it or would come to it first.
 #[derive(PartialEq)]
@@ -276,6 +329,7 @@ struct Shown {
     link: Option<String>,
     here: bool,
     open: bool,
+    reading: bool,
     is_picked: bool,
     is_active: bool,
 }
@@ -287,19 +341,14 @@ fn tree_row(shown: &Shown, cx: Cx, k: &Kit) -> Stateful<Div> {
         link,
         here,
         open,
+        reading,
         is_picked,
         is_active,
     } = shown;
     let (here, open) = (*here, *open);
     let page = found.page;
     let label = words::shown_title(&found.title);
-    let slot = div()
-        .flex_none()
-        .min_w(SMALLEST_PRESS)
-        .min_h(SMALLEST_PRESS)
-        .flex()
-        .items_center()
-        .justify_center();
+    let slot = fold_slot();
     let folds = found.has_children;
     let fold = match folds {
         true => {
@@ -308,7 +357,7 @@ fn tree_row(shown: &Shown, cx: Cx, k: &Kit) -> Stateful<Div> {
             slot.id(ElementId::Name(format!("pages-tree-fold-{page}").into()))
                 .child(design::fold_mark(open, k.ladder.icon_row).text_color(theme.muted))
                 .role(Role::Button)
-                .aria_label(words::pages_under(&label))
+                .aria_label(words::items_under(&label))
                 .aria_expanded(open)
                 .on_click(toggle)
                 .consumes_click()
@@ -339,6 +388,13 @@ fn tree_row(shown: &Shown, cx: Cx, k: &Kit) -> Stateful<Div> {
             )
             .flex_1(),
         )
+        .when(*reading, |row| {
+            row.child(design::reading(
+                "reading",
+                words::items_under(&label),
+                &theme,
+            ))
+        })
         .when(found.is_kept, |row| kept(row, k))
         .aria_label(label)
         .aria_level(found.depth + 1)

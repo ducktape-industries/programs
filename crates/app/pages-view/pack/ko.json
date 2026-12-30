@@ -463,9 +463,9 @@
     "Pages to link",
     "연결할 페이지"
   ],
-  "pages_under_title": [
-    "Pages under {title}",
-    "{title}의 하위 페이지"
+  "items_under_title": [
+    "Items under {title}",
+    "{title} 아래 항목"
   ],
   "people": [
     "People",
@@ -554,6 +554,10 @@
   "searching": [
     "Searching",
     "찾는 중"
+  ],
+  "show_more": [
+    "Show more",
+    "더 보기"
   ],
   "show_more_pages": [
     "Show more pages",
