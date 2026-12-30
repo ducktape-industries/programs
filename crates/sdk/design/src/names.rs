@@ -1,4 +1,4 @@
-//! What accounts and groups are called on a screen, from what identity and ownership answered so far.
+//! What accounts, groups and programs are called on a screen, from their faces, groups and manifests.
 //! One asked for that was not read yet is noted (`Wanted`), so whoever keeps the names
 //! (`view::accounts`) asks for the ones a screen shows and no others.
 use std::collections::{BTreeMap, BTreeSet};
@@ -27,6 +27,7 @@ pub struct Wants {
     pub accounts: BTreeSet<AccountNumber>,
     pub afar: BTreeSet<(LinkId, AccountNumber)>,
     pub groups: BTreeSet<u64>,
+    pub programs: BTreeSet<String>,
     pub keys: BTreeSet<Vec<u8>>,
     pub logos: BTreeSet<LinkId>,
 }
@@ -64,6 +65,7 @@ pub struct Names {
     logos: Rc<BTreeMap<LinkId, Option<String>>>,
     handles: Rc<BTreeMap<AccountNumber, Handle>>,
     groups: Rc<BTreeMap<u64, Option<String>>>,
+    programs: Rc<BTreeMap<String, Option<String>>>,
     whole: bool,
     wanted: Wanted<Wants>,
 }
@@ -81,6 +83,7 @@ impl PartialEq for Names {
             && same(&self.handles, &other.handles)
             && same(&self.logos, &other.logos)
             && same(&self.groups, &other.groups)
+            && same(&self.programs, &other.programs)
     }
 }
 
@@ -135,6 +138,14 @@ impl Names {
             return false;
         }
         Rc::make_mut(&mut self.logos).insert(link, logo);
+        true
+    }
+
+    pub fn learn_program(&mut self, id: &str, title: Option<String>) -> bool {
+        if self.programs.get(id) == Some(&title) {
+            return false;
+        }
+        Rc::make_mut(&mut self.programs).insert(id.to_owned(), title);
         true
     }
 
@@ -327,6 +338,18 @@ impl Names {
                     Some(note) if !name.is_empty() => format!("{name} ({note})"),
                     _ => name.to_owned(),
                 }
+            }
+        }
+    }
+
+    pub fn program_title(&self, id: &str) -> Option<&str> {
+        match self.programs.get(id) {
+            Some(title) => title.as_deref(),
+            None if self.whole => None,
+            None => {
+                self.wanted
+                    .note(|wants| wants.programs.insert(id.to_owned()));
+                None
             }
         }
     }

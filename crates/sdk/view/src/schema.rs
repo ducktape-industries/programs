@@ -237,15 +237,21 @@ async fn screens_in(host: &Host, program: &str, code: BlobId) -> Result<Option<S
     Ok(screens)
 }
 
+pub async fn program_title(host: &Host, program: &str) -> Option<String> {
+    let code = code_of(host, program).await.ok()?;
+    let view = screens_in(host, program, code).await.ok()??;
+    view.title().map(str::to_owned)
+}
+
 pub async fn introduction_in(
     host: &Host,
     program: &str,
     code: BlobId,
 ) -> (Option<(String, String)>, Option<String>) {
     let screens = screens_in(host, program, code).await.ok().flatten();
-    let name = screens.as_ref().map(|view| {
-        let english = view.name_in_english().to_owned();
-        (english, view.name().to_owned())
+    let name = screens.as_ref().and_then(|view| {
+        let title = view.title()?;
+        Some((view.name_in_english().to_owned(), title.to_owned()))
     });
     let about = match screens.as_ref().and_then(Screens::about) {
         Some(about) => Some(about.to_owned()),
@@ -282,14 +288,19 @@ async fn listed_alone(host: &Host, name: &str) -> Result<Option<BlobId>, Unread>
 
 async fn code_screens(host: &Host, program: &str, code: BlobId) -> Result<Option<Screens>, Unread> {
     let key = format!("{KEPT_SCREENS}{program}");
-    let kept = store::get::<(BlobId, Option<Screens>)>(host, &key).await;
-    let kept = kept.ok().flatten().filter(|(kept, _)| *kept == code);
-    if let Some((_, screens)) = kept {
-        return Ok(screens);
+    let keeps = host.has(methods::Capability::Store);
+    if keeps {
+        let kept = store::get::<(BlobId, Option<Screens>)>(host, &key).await;
+        let kept = kept.ok().flatten().filter(|(kept, _)| *kept == code);
+        if let Some((_, screens)) = kept {
+            return Ok(screens);
+        }
     }
     let manifest = packed(host, code, MANIFEST_SECTION).await?;
     let screens = manifest.and_then(|manifest| Screens::read(&manifest));
-    store::set(host, &key, Some(&(code, screens.clone())));
+    if keeps {
+        store::set(host, &key, Some(&(code, screens.clone())));
+    }
     Ok(screens)
 }
 

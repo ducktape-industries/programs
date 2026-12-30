@@ -19,7 +19,7 @@ mod tests;
 pub use item::{Held, Item, Label, Standing};
 pub use kinds::{KINDS, Kind, PROGRAMS, kind};
 pub use page::PolicyPage;
-pub use reads::{Holdings, Items, holdings, items};
+pub use reads::{Holdings, Items, holdings, items, with_scopes};
 pub use words::{party, policy_name, scope, writers};
 
 view::sentences!();

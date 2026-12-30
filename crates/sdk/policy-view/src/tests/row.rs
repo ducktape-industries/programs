@@ -68,7 +68,8 @@ struct Policies {
 
 impl View for Policies {
     const NAME: &'static str = "Policies";
-    const CAPABILITIES: &'static [Capability] = &[Capability::Program, Capability::Host];
+    const CAPABILITIES: &'static [Capability] =
+        &[Capability::Program, Capability::Host, Capability::Blob];
     fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
         Self::default()
     }
@@ -120,9 +121,17 @@ fn a_policys_page_names_its_items_again_once_told_which_ids_the_network_runs_pro
     let mut cx = TestAppContext::new();
     cx.host()
         .handle::<Query<ownership::Ownership>>(|query| Ok(governs_a_repository(query)));
+    cx.host().runs(&["board"]);
+    cx.host().handle::<view::methods::BlobSection>(|_| {
+        let title = b"ducktape.view.manifest\nDecisions\n\n\n640\n0123abcd\n\n\nnone\n";
+        Ok(Some(view::methods::Sectioned {
+            section: Some(title.to_vec()),
+        }))
+    });
     let sessions = cx.host().stream::<HostSession>();
     cx.open::<Policies>();
     cx.run_until_parked();
+    assert!(cx.has_text("Decisions (board)"), "{:?}", cx.texts());
     assert!(cx.has_text("forge"), "{:?}", cx.texts());
     sessions.send(Session {
         runs_as: vec![(forge::PROGRAM.into(), "forge".into())],

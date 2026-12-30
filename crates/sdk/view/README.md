@@ -850,6 +850,8 @@ names there each screen it has a link for. They are read out of the manifest in 
 the view listed under that name where no program stands behind it, once per code and kept on this device, and said in
 the language the view that draws the link speaks. What a program answers of an empty path, which is the app, is not read as
 a name. An app whose view was not read, as another network's never is, goes by its program's own name.
+`schema::program_title` reads just the title of a running program, not a standalone view or a tool description.
+`Accounts` follows this read when a view draws a `Names::program_title`. A missing or blank title is `None`.
 A reader that already has the running code id can ask `schema::introduction_in` for the same view name and
 description. The name comes as a pair: the English name to compare with a catalog and the spoken one to
 show. Where there is no view description it reads the program's `about` from its tools section. Neither

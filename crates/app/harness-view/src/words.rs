@@ -581,7 +581,10 @@ pub(crate) fn named_parties(parties: &[identity_contract::Party], called: Called
 fn party_name(party: &Party, called: Called) -> String {
     match party {
         Party::Account(number) => called.name(*number),
-        Party::Program(program) => say!(program_program, program),
+        Party::Program(_) => {
+            let program = policy_view::party(party, called.names);
+            say!(program_program, program)
+        }
         Party::Group(_) | Party::Vote => policy_view::party(party, called.names),
     }
 }

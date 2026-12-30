@@ -58,6 +58,10 @@ impl Screens {
         self.name.now()
     }
 
+    pub(crate) fn title(&self) -> Option<&str> {
+        Some(self.name()).filter(|title| !title.trim().is_empty())
+    }
+
     pub(crate) fn name_in_english(&self) -> &str {
         &self.name.english
     }

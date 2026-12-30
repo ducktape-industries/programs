@@ -2,7 +2,7 @@
 //! words, what new items in each scope use, and the sheets that make, edit, remove and switch a
 //! policy and set a default. It reads the state and writes only through `policies.rs`.
 use ownership_contract::{Party, Policy, PolicyId, Scope};
-use policy_view::{Holdings, KINDS, PROGRAMS};
+use policy_view::Holdings;
 use view::design::{Kind as ButtonKind, Ladder};
 use view::prelude::*;
 use view::{Div, ElementId, Stateful, Svg};
@@ -59,8 +59,8 @@ fn listed(
     })
     .map(|(row_id, policy)| policy_row(holdings, row_id, policy, cx, ladder, theme))
     .collect();
-    let defaults: Vec<_> = scopes(holdings)
-        .into_iter()
+    let defaults: Vec<_> = holdings
+        .scopes()
         .map(|scope| default_row(holdings, scope, cx, ladder, theme))
         .collect();
     let none = holdings.policies.is_empty().then(|| {
@@ -167,24 +167,6 @@ fn policy_row(
         .child(design::chevron(ladder, theme))
 }
 
-fn scopes(holdings: &Holdings) -> Vec<Scope> {
-    let mut programs: Vec<String> = PROGRAMS.iter().map(|program| program.to_string()).collect();
-    let mut kinds: Vec<String> = KINDS.iter().map(|kind| kind.name.to_owned()).collect();
-    for default in &holdings.defaults {
-        match &default.scope {
-            Scope::Program(program) if !programs.contains(program) => {
-                programs.push(program.clone())
-            }
-            Scope::Kind(kind) if !kinds.contains(kind) => kinds.push(kind.clone()),
-            _ => {}
-        }
-    }
-    std::iter::once(Scope::Global)
-        .chain(programs.into_iter().map(Scope::Program))
-        .chain(kinds.into_iter().map(Scope::Kind))
-        .collect()
-}
-
 fn slug(scope: &Scope) -> String {
     match scope {
         Scope::Global => "all".to_owned(),
@@ -207,7 +189,7 @@ fn default_row(
             scope = name_of(holdings, holdings.inherited(&scope))
         ),
     };
-    let title = policy_view::scope(&scope);
+    let title = policy_view::scope(&scope, &holdings.names);
     let id = format!("settings/policies/default/{}", slug(&scope));
     let press = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
         v.open_policy_sheet(PolicySheet::Default(scope.clone()), cx)
@@ -272,7 +254,7 @@ pub(crate) fn sheet(
             (title, body)
         }
         PolicySheet::Default(scope) => {
-            let title = policy_view::scope(scope);
+            let title = policy_view::scope(scope, &holdings.names);
             let body = default(&open, holdings, scope, &title, cx, ladder, theme);
             (title, body)
         }

@@ -29,16 +29,21 @@ caller's one `op.bulk`.
   which `PolicyPage` follows for itself.
 - `writers(write, owner, reader, names)`: who may write the items on a policy,
   besides its owner, in words: "Anyone", "Only you", "You, Ada and board (group)" to
-  the owner, "Only Maya" to anyone else. `party(party, names)` and `scope(scope)`
-  ("Everything", "Everything in chat", "Chat messages") likewise, a program by the
-  name its screen goes by. `policy_name(policy, reader)`: the name its owner gave it,
+  the owner, "Only Maya" to anyone else. `party(party, names)` and `scope(scope, names)`
+  ("Everything", "Everything in Chat", "Chat messages") use the running view's title
+  in the reader's language. A program with no screen can go by what it keeps
+  ("External services"). An owner or writer keeps its address beside the title:
+  two programs may call themselves the same thing. Without a title or a name for
+  what it keeps, only the address identifies it. `policy_name(policy, reader)`: the name its owner gave it,
   but an owner's built-in "Only me" is "Only its owner" to anyone else.
 - `holdings(host, owner)`: one owner's side read whole (every page of
   `Policies` and `Defaults`, `Open`, `OnlyMe`, and the name of each account
-  and group a policy names), as `Holdings`, whose `default_of(scope)` is the
+  and group and the title of each program a policy names), as `Holdings`, whose `default_of(scope)` is the
   owner's own choice there and `inherited(scope)` what the guard falls back to
   without one (a kind's program, then everything, then the owner's "Only me",
-  `None` until ownership makes it).
+  `None` until ownership makes it). `with_scopes(host, owner)` also reads the titles
+  for Settings' default choices, including those set outside the known kinds.
+  These are defaults for future items, including the first one of each kind.
 - `items(host, policy)`: how many items are on a policy, as `Items`. ownership
   keeps no count, so this counts one page of `Linked` and says "20+ items" past
   it; a screen asks it once, when a sheet that needs the number opens, never for

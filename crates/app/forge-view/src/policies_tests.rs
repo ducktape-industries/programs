@@ -581,6 +581,25 @@ fn first_words(node: &view::wire::Node) -> Option<&str> {
 }
 
 #[test]
+fn the_repository_and_its_editors_sheet_name_the_program_that_can_write() {
+    let chat = ownership::Party::Program("chat".into());
+    let team = a_policy(6, 1, "Writers", Writers::Listed(vec![chat]));
+    let (mut cx, _) = opened_open(1, vec![(custody(), 1, team.clone())], vec![team]);
+    settings(&mut cx);
+    assert!(cx.has_text("You and Channels (chat)"), "{:?}", cx.texts());
+    assert!(cx.has_text("Channels (chat)"), "{:?}", cx.texts());
+    cx.simulate_click("forge-repo-policy");
+    cx.run_until_parked();
+    fn names_chat(node: &view::wire::Node) -> bool {
+        match node {
+            view::wire::Node::Text(text) => text.content == "Channels (chat)",
+            _ => node.children().iter().any(names_chat),
+        }
+    }
+    assert!(names_chat(cx.node("forge-repo-policy/editors")));
+}
+
+#[test]
 fn a_writer_that_is_no_account_wears_its_letter_and_never_a_face_still_to_come() {
     let chat = ownership::Party::Program("chat".into());
     let team = ownership::Party::Group(TEAM);

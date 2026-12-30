@@ -188,6 +188,13 @@ pub static PROGRAMS: [&str; 8] = [
     PROFILE,
 ];
 
+pub(crate) fn without_screen(program: &str) -> Option<Words> {
+    match program {
+        EGRESS => Some(crate::sentences::egress_services),
+        _ => None,
+    }
+}
+
 pub fn kind(name: &str) -> Option<&'static Kind> {
     KINDS.iter().find(|kind| kind.name == name)
 }

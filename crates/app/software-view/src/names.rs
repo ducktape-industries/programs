@@ -19,8 +19,8 @@ pub struct Introduction {
 pub async fn introduction(host: &Host, id: &str, code: abi::BlobId) -> Introduction {
     let (name, about) = view::schema::introduction_in(host, id, code).await;
     let (english, name) = match name {
-        Some((english, name)) if !name.trim().is_empty() => (Some(english), name),
-        _ => (None, design::program_called(id).replace(['-', '_'], " ")),
+        Some((english, name)) => (Some(english), name),
+        None => (None, design::program_called(id).replace(['-', '_'], " ")),
     };
     let about = about.as_deref().unwrap_or_default().trim();
     let line = about.lines().next().unwrap_or_default();

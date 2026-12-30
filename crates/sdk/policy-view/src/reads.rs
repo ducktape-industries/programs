@@ -1,9 +1,9 @@
 //! One owner's side of the ownership program, read whole: their policies, their open policy and
-//! their defaults; what the accounts and groups a policy names are called; and how many items are on
+//! their defaults; what the parties a policy names are called; and how many items are on
 //! one policy.
 use std::collections::BTreeSet;
 
-use futures::future::try_join_all;
+use futures::future::{join_all, try_join_all};
 use ownership_contract::{PageRequest, Party, Policy, PolicyId, Scope, ScopeDefault};
 use serde::{Deserialize, Serialize};
 use view::accounts::Names;
@@ -29,6 +29,24 @@ pub struct Holdings {
 }
 
 impl Holdings {
+    pub fn scopes(&self) -> impl Iterator<Item = Scope> + '_ {
+        let mut kinds: Vec<_> = crate::KINDS
+            .iter()
+            .map(|kind| kind.name.to_owned())
+            .collect();
+        for default in &self.defaults {
+            let Scope::Kind(kind) = &default.scope else {
+                continue;
+            };
+            if !kinds.contains(kind) {
+                kinds.push(kind.clone());
+            }
+        }
+        std::iter::once(Scope::Global)
+            .chain(programs(&self.defaults).map(Scope::Program))
+            .chain(kinds.into_iter().map(Scope::Kind))
+    }
+
     pub fn policy(&self, id: PolicyId) -> Option<&Policy> {
         self.policies.iter().find(|policy| policy.id == id)
     }
@@ -68,8 +86,25 @@ impl Holdings {
     }
 }
 
+fn programs(defaults: &[ScopeDefault]) -> impl Iterator<Item = String> + '_ {
+    let known = crate::PROGRAMS.iter().map(|id| (*id).to_owned());
+    let extra = defaults.iter().filter_map(|default| match &default.scope {
+        Scope::Program(id) if !crate::PROGRAMS.contains(&id.as_str()) => Some(id.clone()),
+        _ => None,
+    });
+    known.chain(extra)
+}
+
 // `owner`'s side, read whole: every page of their policies and of their defaults.
 pub async fn holdings(host: Host, owner: Party) -> Result<Holdings, Error> {
+    read(host, owner, false).await
+}
+
+pub async fn with_scopes(host: Host, owner: Party) -> Result<Holdings, Error> {
+    read(host, owner, true).await
+}
+
+async fn read(host: Host, owner: Party, scopes: bool) -> Result<Holdings, Error> {
     let policies = host.query_all(|page| ownership_contract::ask::Policies {
         owner: owner.clone(),
         page,
@@ -86,8 +121,11 @@ pub async fn holdings(host: Host, owner: Party) -> Result<Holdings, Error> {
     });
     let (policies, open, only_me, defaults) =
         futures::try_join!(policies, open, only_me, defaults)?;
-    let others = policies.iter().flat_map(parties);
-    let names = named(&host, others.filter(|party| *party != owner)).await?;
+    let others = policies.iter().flat_map(parties).filter(|p| *p != owner);
+    let names = match scopes {
+        true => named(&host, others.chain(programs(&defaults).map(Party::Program))).await?,
+        false => named(&host, others).await?,
+    };
     Ok(Holdings {
         owner,
         open,
@@ -103,11 +141,13 @@ pub(crate) async fn named(
     parties: impl IntoIterator<Item = Party>,
 ) -> Result<Names, Error> {
     let (mut accounts, mut groups) = (BTreeSet::new(), BTreeSet::new());
+    let mut programs = BTreeSet::new();
     for party in parties {
         match party {
             Party::Account(number) => accounts.insert(number),
             Party::Group(group) => groups.insert(group),
-            Party::Program(_) | Party::Vote => false,
+            Party::Program(id) => programs.insert(id),
+            Party::Vote => false,
         };
     }
     let groups = groups.into_iter().map(|group| {
@@ -115,7 +155,15 @@ pub(crate) async fn named(
         async move { Ok::<_, Error>((group, asked.await?.map(|found| found.name))) }
     });
     let accounts = view::accounts::named(host, accounts);
-    let (mut names, groups) = futures::try_join!(accounts, try_join_all(groups))?;
+    let titles = programs
+        .iter()
+        .map(|id| view::schema::program_title(host, id));
+    let people = async { futures::try_join!(accounts, try_join_all(groups)) };
+    let (people, titles) = futures::join!(people, join_all(titles));
+    let (mut names, groups) = people?;
+    for (id, title) in programs.iter().zip(titles) {
+        names.learn_program(id, title);
+    }
     for (group, name) in groups {
         names.learn_group(group, name);
     }

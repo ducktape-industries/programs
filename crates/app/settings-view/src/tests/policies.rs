@@ -31,6 +31,19 @@ pub(super) fn ada() -> identity::Profile {
 }
 
 pub(super) fn owning(cx: &TestAppContext) {
+    cx.host().handle::<view::methods::BlobSection>(|ask| {
+        assert_eq!(ask.name, wire::manifest::MANIFEST_SECTION);
+        let name = match ask.id.as_str() {
+            id if id == format!("sha256:{}", "01".repeat(32)) => "Agents",
+            id if id == format!("sha256:{}", "02".repeat(32)) => "Chat",
+            id if id == format!("sha256:{}", "03".repeat(32)) => "Files",
+            _ => return Ok(Some(view::methods::Sectioned { section: None })),
+        };
+        let text = format!("ducktape.view.manifest\n{name}\n\n\n640\n0123abcd\n\n\nnone\n");
+        Ok(Some(view::methods::Sectioned {
+            section: Some(text.into_bytes()),
+        }))
+    });
     let team = Writers::Listed(vec![Party::Account(9), Party::Program("board".into())]);
     team_is(cx, "Team", team);
 }
@@ -77,8 +90,31 @@ fn team_is(cx: &TestAppContext, name: &'static str, team: Writers) {
     });
 }
 
+fn ready() -> TestAppContext {
+    let cx = fixture("ready", false);
+    cx.host().handle::<Query<programs::Programs>>(|q| {
+        let programs::Query::Program(program) = q else {
+            panic!("unexpected programs query: {q:?}");
+        };
+        let code = match program.as_str() {
+            HARNESS => Some(1),
+            "ducktape-industries/chat" => Some(2),
+            "ducktape-industries/files" => Some(3),
+            "ducktape-industries/egress" => Some(4),
+            _ => None,
+        };
+        let entry = code.map(|byte| programs::Entry {
+            program,
+            code: abi::BlobId::Sha256([byte; 32]),
+            params: Vec::new(),
+        });
+        Ok(programs::Reply::Program { height: 42, entry })
+    });
+    cx
+}
+
 fn policies() -> TestAppContext {
-    let mut cx = fixture("ready", false);
+    let mut cx = ready();
     cx.host()
         .handle::<Submit<Ownership>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.simulate_click("settings/nav/policies");
@@ -120,6 +156,52 @@ fn amended(name: Option<&str>, add: &[&str], remove: &[&str]) -> ownership::Op {
 }
 
 #[test]
+fn both_designs_name_the_running_app_but_set_the_default_by_address() {
+    for phone in [false, true] {
+        let mut cx = ready();
+        cx.host()
+            .handle::<Submit<Ownership>>(|_| Ok(view::testing::applied(Vec::new())));
+        let writers = Writers::Listed(vec![Party::Program(HARNESS.into())]);
+        team_is(&cx, "Team", writers);
+        if phone {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 844.);
+            click(&mut cx, "settings/strip/policies");
+        } else {
+            click(&mut cx, "settings/nav/policies");
+        }
+        let writer = format!("Agents ({HARNESS})");
+        let caption = format!("You and {writer}");
+        assert!(cx.has_text(&caption), "{:?}", cx.texts());
+        for (id, title) in [
+            (HARNESS, "Everything in Agents"),
+            ("ducktape-industries/chat", "Everything in Chat"),
+            (
+                "ducktape-industries/egress",
+                "Everything in External services",
+            ),
+        ] {
+            assert!(cx.has_text(title), "{:?}", cx.texts());
+            click(&mut cx, &format!("settings/policies/default/program-{id}"));
+            let head = cx.node("settings/policies/default/head-title");
+            let titled = head
+                .children()
+                .iter()
+                .any(|child| matches!(child, wire::Node::Text(text) if text.content == title));
+            assert!(titled, "{title}: {:?}", cx.texts());
+            click(&mut cx, "settings/policies/default/pick/2");
+            let set = ownership::Op::SetDefault {
+                scope: Scope::Program(id.into()),
+                policy: Some(2),
+            };
+            assert_eq!(sent(&cx).last(), Some(&set));
+        }
+        edit(&mut cx);
+        assert!(cx.has_text(&writer), "{:?}", cx.texts());
+    }
+}
+
+#[test]
 fn the_pane_says_each_policy_in_words_and_what_new_items_use() {
     let cx = policies();
     for text in [
@@ -129,10 +211,10 @@ fn the_pane_says_each_policy_in_words_and_what_new_items_use() {
         "Team",
         "You, Ada and board",
         "Everything",
-        "Everything in chat",
-        "Everything in files",
+        "Everything in Chat",
+        "Everything in Files",
         "Chat messages",
-        "Egress services",
+        "External services",
         "Agents' conversations",
         "Inherit · Only me",
     ] {

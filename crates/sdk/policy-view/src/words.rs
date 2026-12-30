@@ -1,7 +1,6 @@
 //! A policy, a party and a default's scope, in the words a person reads.
 use ownership_contract::{ONLY_ME, Party, Policy, Scope, Writers};
 use view::accounts::{Names, Principal};
-use view::design::program_name;
 
 use crate::kind;
 
@@ -38,21 +37,29 @@ pub fn policy_name(policy: &Policy, reader: Option<&Party>) -> String {
     }
 }
 
+fn title<'a>(id: &str, names: &'a Names) -> Option<&'a str> {
+    names
+        .program_title(id)
+        .or_else(|| crate::kinds::without_screen(id).map(|words| words.said()))
+}
+
 pub fn party(party: &Party, names: &Names) -> String {
     match party {
         Party::Account(number) => names.member(&Principal::Account(*number)),
-        Party::Program(program) => program.clone(),
+        Party::Program(id) => match title(id, names) {
+            Some(name) => format!("{name} ({id})"),
+            None => id.clone(),
+        },
         Party::Group(group) => names.group(*group),
         Party::Vote => say!(validators_vote).to_owned(),
     }
 }
 
-// Where a default applies: "Everything", "Everything in chat", "Chat messages".
-pub fn scope(scope: &Scope) -> String {
+pub fn scope(scope: &Scope, names: &Names) -> String {
     match scope {
         Scope::Global => say!(everything).to_owned(),
         Scope::Program(program) => {
-            let program = program_name(program);
+            let program = title(program, names).unwrap_or(program);
             say!(everything_in_program, program)
         }
         Scope::Kind(name) => kind(name).map_or_else(|| name.clone(), |kind| kind.label.to_owned()),

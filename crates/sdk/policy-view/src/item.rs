@@ -500,7 +500,7 @@ impl Editing {
                 problem: Some(EMPTY.to_owned()),
             },
             false => {
-                let found = find(cx.host(), typed);
+                let found = transfer_to(cx.host(), typed);
                 let lookup = cx.land(found, |editing, found, cx| {
                     let problem = match found {
                         Ok(Found::Party(party, name)) => {
@@ -670,6 +670,16 @@ pub enum Found {
     Party(Party, String),
     Nobody,
     Several,
+}
+
+async fn transfer_to(host: Host, typed: String) -> Result<Found, Error> {
+    let found = find(host.clone(), typed).await?;
+    let Found::Party(owner @ Party::Program(_), _) = found else {
+        return Ok(found);
+    };
+    let names = named(&host, [owner.clone()]).await?;
+    let name = party(&owner, &names);
+    Ok(Found::Party(owner, name))
 }
 
 // The account (or program) `typed` names: `#12` or `12` by number, else every account whose name

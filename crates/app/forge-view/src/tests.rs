@@ -703,9 +703,25 @@ pub(crate) fn configure(cx: &mut TestAppContext, mode: &'static str) {
                 programs::Query::Roles => {
                     programs::Reply::Roles(abi::Roles::from_iter([(abi::role::ACCESS, "access")]))
                 }
+                programs::Query::Program(program) if program == "chat" => {
+                    programs::Reply::Program {
+                        height: 1,
+                        entry: Some(programs::Entry {
+                            program,
+                            code: abi::BlobId::Sha256([1; 32]),
+                            params: Vec::new(),
+                        }),
+                    }
+                }
                 query => panic!("unexpected programs query: {query:?}"),
             })
         });
+    cx.host().handle::<view::methods::BlobSection>(|_| {
+        let title = b"ducktape.view.manifest\nChannels\n\n\n640\n0123abcd\n\n\nnone\n";
+        Ok(Some(view::methods::Sectioned {
+            section: Some(title.to_vec()),
+        }))
+    });
     cx.host().mints(0);
     let opened = std::sync::atomic::AtomicU32::new(0);
     cx.host().handle::<view::methods::CodeOpen>(move |_| {

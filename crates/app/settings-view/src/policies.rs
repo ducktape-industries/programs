@@ -179,7 +179,7 @@ impl Settings {
         cx.reread(
             self,
             |view| &mut view.holdings,
-            |_, reading| policy_view::holdings(reading.host(), owner),
+            |_, reading| policy_view::with_scopes(reading.host(), owner),
             Self::refresh_policies,
         );
     }

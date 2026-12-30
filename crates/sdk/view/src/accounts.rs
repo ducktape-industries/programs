@@ -1,4 +1,4 @@
-//! The accounts and groups a view shows. Drawing a name or a face that is not read asks for it
+//! The accounts, groups and programs a view shows. Drawing a name or a face that is not read asks for it
 //! (`Names::wanted`): a question stands for each few accounts drawn, so the view draws again when
 //! one of them moves and never reads the ones it does not show. `Found` is a search by name.
 use std::collections::BTreeMap;
@@ -91,6 +91,7 @@ pub struct Accounts {
     logos: BTreeMap<LinkId, Standing>,
     afar: BTreeMap<(LinkId, AccountNumber), Standing>,
     groups: BTreeMap<u64, Standing>,
+    programs: BTreeMap<String, Task<()>>,
     keeps: bool,
     meeting: Option<Task<()>>,
     keeping: Option<Task<()>>,
@@ -144,6 +145,9 @@ impl Accounts {
                     }
                     for group in wants.groups {
                         ask_group(view, group, cx, shown);
+                    }
+                    for program in wants.programs {
+                        ask_program(view, program, cx, shown);
                     }
                 });
                 if asked.is_err() {
@@ -314,6 +318,28 @@ fn ask_keys<V: View>(view: &mut V, fresh: Vec<Vec<u8>>, cx: &mut Context<V>, sho
             _standing: standing,
         });
     }
+}
+
+fn ask_program<V: View>(view: &mut V, id: String, cx: &mut Context<V>, shown: Shown<V>) {
+    if (shown.of)(view).programs.contains_key(&id) {
+        return;
+    }
+    let program = id.clone();
+    let named = id.clone();
+    let task = cx.keep(
+        move |_, reading| {
+            let host = reading.host();
+            let program = program.clone();
+            async move { Ok(crate::schema::program_title(&host, &program).await) }
+        },
+        move |view, answer, cx| {
+            let names = &mut (shown.of)(view).faces.names;
+            if names.learn_program(&named, answer.ok().flatten()) {
+                shown.moved(view, cx);
+            }
+        },
+    );
+    (shown.of)(view).programs.insert(id, task);
 }
 
 fn ask_group<V: View>(view: &mut V, group: u64, cx: &mut Context<V>, shown: Shown<V>) {

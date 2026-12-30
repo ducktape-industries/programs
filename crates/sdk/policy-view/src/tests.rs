@@ -110,12 +110,14 @@ fn a_scope_with_no_default_inherits_the_next_wider_one() {
         holdings.inherited(&Scope::Kind("forge.repo".into())),
         Some(1)
     );
-    assert_eq!(scope(&message), "Chat messages");
+    let mut names = Names::of([]);
+    names.learn_program("docs", Some("Notebooks".into()));
+    assert_eq!(scope(&message, &names), "Chat messages");
     assert_eq!(
-        scope(&Scope::Program("ducktape-industries/files".into())),
-        "Everything in files"
+        scope(&Scope::Program("docs".into()), &names),
+        "Everything in Notebooks"
     );
-    assert_eq!(scope(&Scope::Global), "Everything");
+    assert_eq!(scope(&Scope::Global, &names), "Everything");
 }
 
 #[test]
