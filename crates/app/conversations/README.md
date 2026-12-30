@@ -81,9 +81,9 @@ The same news, first as its author's notes and then for its reader:
 > The new prices are on the website. A phone that had the page open shows the old ones until it is opened
 > again; nothing else changed.
 
-A message is markdown: paragraphs, headings, lists, tables, quotes, code, links, and a fold for what only
-some will want. An email address is a link too, as it stands or behind words, `[Mina](mina@example.org)`: a
-press opens an empty letter to it in the reader's own mail app.
+A message is markdown: paragraphs, headings, lists, tables, quotes, code, links and folds (`## Folded detail`).
+An email address is a link too, as it stands or behind words, `[Mina](mina@example.org)`: a press opens an
+empty letter to it in the reader's own mail app.
 
 ## Draw what is compared
 
@@ -412,8 +412,9 @@ This uses the existing posting/editing permissions, without a source lookup or h
 ## Folded detail
 
 `Details { summary, blocks }` is a summary line drawn first and blocks folded under it until
-the reader opens them: a report's result above it, its explanation folded. `parse_message` reads
-it from a `<details>` line and a `</details>` line, the fold's label on a `<summary>…</summary>`
+the reader opens them. A person or an agent may write one, but no prompt, tool or guide that ships
+asks an agent to fold its answer: whoever asked should read all of it without a press. `parse_message`
+reads it from a `<details>` line and a `</details>` line, the fold's label on a `<summary>…</summary>`
 line right after the opening one (or on it); the lines between parse as a message's do, folds
 nest, and an unclosed fold runs to the message's end. A fold without a summary is labelled
 Details where it is drawn. Mentions, tags, links, quoted messages, citations and plain text read
