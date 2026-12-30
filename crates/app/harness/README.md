@@ -779,6 +779,12 @@ a Set changes it with no hand edit (a conversation already open is told the chan
 lines, as its system prompt is kept until its next summary), and a Set that changes no
 declaration leaves the prompt, and its cache, as it was.
 
+One run builds it for every program at once, on the first question after anything landed, and a run
+that spends its fuel keeps nothing and would leave every agent silent. So what a program adds to that
+run stays small: harness walks its code once for the four sections it keeps of it (`code-section/`),
+and reads only names out of its tools section, whose descriptions, examples and shapes are most of
+its bytes (`schema::named_in`).
+
 A program brings its own agent tools with its code (`Program::TOOL_FILES`, its
 `ducktape.tool-files` section): harness offers them to every agent while that program runs, so
 nobody writes them into files on a new network. The `files_*` tools are files' that way, the `chat_*`

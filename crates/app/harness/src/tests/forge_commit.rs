@@ -132,6 +132,7 @@ fn what_programs_bring_is_kept_until_a_program_moves() {
 
 #[test]
 fn a_program_that_moves_has_its_own_code_read_again_and_no_other() {
+    use crate::schema::{Section, kept_section};
     use crate::tools::file::load;
     let world = forged(1000);
     let host = world.chain.host(PROGRAM);
@@ -142,7 +143,7 @@ fn a_program_that_moves_has_its_own_code_read_again_and_no_other() {
     let moved = world.chain.put_blob(programs::CODE_KIND, moved).unwrap();
     let reads = || host.borrow().work.blob_reads;
     let start = reads();
-    ::program::section::read(&ctx, moved, ::program::tools::FILES_SECTION).unwrap();
+    kept_section(&ctx, "another", moved, Section::ToolFiles).unwrap();
     let of_its_own = reads() - start;
     let brings_none = (roster.iter_mut())
         .find(|(program, _)| program == PROGRAM)

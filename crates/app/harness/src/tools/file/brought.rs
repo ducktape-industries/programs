@@ -8,7 +8,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map};
 
 use super::{Keeps, Schemas, ToolRead, made, settle};
-use crate::schema::kept_section;
+use crate::schema::{Section, kept_section};
 
 pub(crate) const BROUGHT: Item<Brought> = Item::new("tools-brought");
 pub(crate) const TEXTS: Map<(String, String), BroughtText> = Map::new("tool-brought/");
@@ -73,7 +73,7 @@ pub(super) fn read(ctx: &dyn Keeps, roster: &[(String, BlobId)]) -> Result<Read,
     let mut tools = Vec::new();
     let mut problems = Vec::new();
     for (program, code) in roster {
-        let section = kept_section(ctx, program, *code, tools::FILES_SECTION);
+        let section = kept_section(ctx, program, *code, Section::ToolFiles);
         let Ok(Some(section)) = section else {
             continue;
         };

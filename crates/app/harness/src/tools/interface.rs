@@ -17,7 +17,7 @@ use crate::calls::refusal;
 use crate::codec::{Fault, spoken};
 use crate::network_list::say_elsewhere;
 use crate::schema::{
-    Interface, Keeps, code_of, ends_in, guide_in, running, schema_in, schema_of, told_in,
+    Interface, Keeps, code_of, ends_in, guide_in, named_in, running, schema_in, schema_of, told_in,
 };
 
 fn refused(fault: Fault) -> Error {
@@ -269,7 +269,8 @@ fn roster(ctx: &ExecCtx) -> Result<Value, Error> {
     let told = running(ctx)?
         .into_iter()
         .map(|entry| {
-            let told = told_in(ctx, &entry.program, entry.code).map_err(|error| refusal(&error));
+            let told = named_in(ctx, &entry.program, entry.code);
+            let told = told.map_err(|error| refusal(&error));
             (entry.program, told)
         })
         .collect();

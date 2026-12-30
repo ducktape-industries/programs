@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use store::found;
 
 use crate::calls::refusal;
-use crate::schema::{schema_in, told_in};
+use crate::schema::{named_in, schema_in};
 use crate::tools::Tool;
 use crate::tools::search::Search;
 
@@ -82,7 +82,7 @@ pub(crate) fn say_elsewhere(searched: &str, texts: &[&str], answer: &mut Value) 
 
 fn line(ctx: &ExecCtx, program: &str, code: BlobId) -> (String, Option<Finder>) {
     let read = schema_in(ctx, program, code).and_then(|interface| {
-        let told = told_in(ctx, program, code)?;
+        let told = named_in(ctx, program, code)?;
         let index = discover::index(program, &interface, &told);
         Ok((finder(program, &interface), index))
     });

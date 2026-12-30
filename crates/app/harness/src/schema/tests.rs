@@ -9,6 +9,7 @@ use ::program::tools::Tools;
 use ::program::{MockChain, Program};
 use borsh::BorshSchema;
 use borsh::schema::BorshSchemaContainer;
+use borsh_json::discover;
 use programs::{Entry, Genesis, Programs};
 
 use super::*;
@@ -233,6 +234,53 @@ fn a_query_reads_the_code_and_keeps_nothing() {
         host.borrow().work.blob_reads > read,
         "a query kept what it read"
     );
+}
+
+#[test]
+fn a_frame_walks_a_code_once_for_all_it_reads_of_it() {
+    let chain = chain();
+    let host = chain.host(crate::PROGRAM);
+    let ctx = host.exec(chain.env(crate::PROGRAM));
+    let harness = crate::PROGRAM;
+    let code = described_code(
+        &interface::<crate::Harness>(),
+        &<crate::Harness as Program>::tools(),
+    );
+    let code = chain.put_blob(programs::CODE_KIND, code).unwrap();
+    schema_in(&ctx, harness, code).unwrap();
+    let read = host.borrow().work.blob_reads;
+    assert!(!told_in(&ctx, harness, code).unwrap().ops.is_empty());
+    ends_in(&ctx, harness, code).unwrap();
+    let brings = kept_section(&ctx, harness, code, Section::ToolFiles).unwrap();
+    assert_eq!(brings, None);
+    assert_eq!(
+        host.borrow().work.blob_reads,
+        read,
+        "the code was walked again"
+    );
+}
+
+#[test]
+fn a_list_of_programs_reads_the_names_a_whole_reading_gives() {
+    let chain = chain();
+    let ctx = chain.host(crate::PROGRAM).query(chain.env(crate::PROGRAM));
+    let code = described_code(
+        &interface::<crate::Harness>(),
+        &<crate::Harness as Program>::tools(),
+    );
+    let code = chain.put_blob(programs::CODE_KIND, code).unwrap();
+    let whole = told_in(&ctx, crate::PROGRAM, code).unwrap();
+    let named = named_in(&ctx, crate::PROGRAM, code).unwrap();
+    let interface = schema_in(&ctx, crate::PROGRAM, code).unwrap();
+    let names = |told: &Described, side: &str| {
+        let index = discover::index(crate::PROGRAM, &interface, told);
+        let names = index[side].as_object().unwrap().keys().cloned();
+        names.collect::<Vec<String>>()
+    };
+    assert_eq!(named.about, whole.about);
+    assert_eq!(names(&named, "ops"), names(&whole, "ops"));
+    assert_eq!(names(&named, "queries"), names(&whole, "queries"));
+    assert!(whole.ops.values().any(|op| op.deprecated.is_some()));
 }
 
 const RENAMED: &str = "o/chat";
