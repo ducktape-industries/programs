@@ -420,6 +420,7 @@ struct Hosting {
     chat: Option<Vec<Capability>>,
     rank: Option<Vec<Capability>>,
     works_without: Vec<Capability>,
+    works_for_owners: bool,
     takes: Vec<Capability>,
     /// What the computer itself does not accept.
     barred: Vec<Capability>,
@@ -483,7 +484,7 @@ fn hosting(cx: &TestAppContext, hosting: Hosting) {
             Query::Running { .. } => Computers::default().their_halos(),
             Query::Grants { program } => Reply::Grants(row(&program)),
             Query::Optional { .. } => Reply::Optional(hosting.works_without.clone()),
-            Query::ForOwners { .. } => Reply::ForOwners(None),
+            Query::ForOwners { .. } => Reply::ForOwners(hosting.works_for_owners.then_some(false)),
             Query::GrantsOf { .. } => Reply::GrantsOf {
                 height: 10,
                 grants: (row("chat").into_iter())
@@ -612,6 +613,24 @@ fn an_app_on_no_node_says_what_it_asks_there_and_its_reader_runs_it_on_theirs() 
 }
 
 #[test]
+fn an_app_that_works_for_a_computers_owner_answers_all_their_agents_from_the_press_that_runs_it() {
+    let on = Hosting {
+        chat: Some(CALLS_OUT.to_vec()),
+        works_for_owners: true,
+        takes: CALLS_OUT.to_vec(),
+        ..Hosting::default()
+    };
+    let mut cx = chat_on_a_node(false, on, false);
+    press(&mut cx, &press_id());
+    let place = halo::Op::PlaceFor {
+        node: HERE.to_vec(),
+        program: "chat".into(),
+        callers: None,
+    };
+    assert_eq!(cx.host().requests::<Submit<Halo>>(), [place]);
+}
+
+#[test]
 fn an_app_its_reader_turns_down_on_the_apps_card_leaves_the_page_as_it_stood() {
     let on = Hosting {
         chat: Some(CALLS_OUT.to_vec()),
@@ -708,6 +727,13 @@ fn what_only_a_computers_owner_gives_is_asked_as_they_place_an_app_and_not_as_th
     let voted = valset::Op::Vote(hosting_view::motion(&place));
     assert_eq!(cx.host().requests::<Submit<Valset>>(), [voted]);
     assert!(cx.host().requests::<Submit<Halo>>().is_empty());
+    let mut has_it = on(true);
+    has_it.takes.push(Capability::Loopback);
+    let mut cx = chat_on_a_node(true, has_it, false);
+    press(&mut cx, &press_id());
+    let sent = cx.host().requests::<Submit<Halo>>();
+    assert_eq!(sent.last(), Some(&place), "halo refuses the vote's there");
+    assert!(cx.host().requests::<Submit<Valset>>().is_empty());
 }
 
 #[test]

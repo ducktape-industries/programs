@@ -27,7 +27,7 @@ Whom the work is for decides the op, and who has to send it.
 
 | For whom | Op | Who sends it |
 |---|---|---|
-| the owner, all their agents, and whoever they lend their computers to | `place_for` with `callers` null, for a program that works so (`for_owners` answers it: workspace does on a new network) | the owner |
+| the owner, all their agents, and whoever they lend their computers to | `place_for` with `callers` null, for a program that works so (`for_owners` answers it: workspace and model do on a new network) | the owner |
 | some accounts | `place_for` with their numbers in `callers`, the owner's own among them if the owner calls it too | the owner |
 | everybody, and the programs that ask on their own, such as a repository's checks | `place_on` | the validators' vote, or an account it lets place that program, on a computer its owner attached |
 

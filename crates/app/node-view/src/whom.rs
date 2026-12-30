@@ -75,9 +75,12 @@ impl Nodes {
     }
 
     pub(crate) fn ask_who(&mut self, does: &Does, cx: &mut Context<Self>) {
-        let Some(then) = self.whom_now(does) else {
+        let Some(mut then) = self.whom_now(does) else {
             return;
         };
+        if then.answers == Answers::Anyone {
+            then.answers = Answers::ItsOwners { beside: Vec::new() };
+        }
         self.owned.refused = None;
         self.owned.people = Found::who_answer();
         self.owned.asked = Some(Asked::Who {

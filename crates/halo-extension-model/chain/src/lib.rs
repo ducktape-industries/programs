@@ -11,6 +11,7 @@ mod feeds;
 mod figures;
 mod in_short;
 mod lapses;
+mod owners_alone;
 mod panels;
 mod readings;
 mod renewals;
@@ -39,7 +40,7 @@ use attempts::{UNREACHED, UNSENT};
 use awaits_contract::Several;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
-use identity_contract::AsksAccount as _;
+use identity_contract::{AsksAccount as _, CallsAccount as _, name_and_number};
 pub use lapses::{ACCESS, LAPSES, Lapse};
 use model_trait::Answering;
 pub use readings::{CHECKS, Check};
@@ -264,13 +265,17 @@ impl Program for Model {
         "ducktape-industries/model-adapter-google",
         "ducktape-industries/model-adapter-openai",
     ];
-    // It hears a request from the agent it is for, and harness asked as itself before.
-    const LANDS_AFTER: &'static [&'static str] = &["ducktape-industries/harness"];
+    // It hears a request from the agent it is for, and harness asked as itself before. As it lands it asks
+    // owners to sign, by a trait that older approvals does not answer.
+    const LANDS_AFTER: &'static [&'static str] = &[
+        "ducktape-industries/harness",
+        "ducktape-industries/approvals",
+    ];
 
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Models",
         says: "Keeps the AI accounts and calls their models for the agents.",
-        has_switch: false,
+        has_switch: true,
     });
 
     const TABLES: &'static [Table] = &joined::<
@@ -651,9 +656,9 @@ fn does(powers: &[Grant]) -> String {
     does.collect::<Vec<_>>().join(" and ").to_lowercase()
 }
 
-/// How `node`'s owner has model do `needs` there. A server inside that computer is theirs alone to let it
-/// reach, in a slot they place for the accounts they name. A slot that may have the rest takes it as it
-/// stands.
+/// How `node`'s owner has model do `needs` there, for themselves and their agents. A server inside that
+/// computer is theirs alone to let it reach, in a slot they placed. A slot that may have the rest takes it
+/// as it stands.
 fn starting(
     ctx: &ExecCtx,
     node: &[u8],
@@ -668,15 +673,10 @@ fn starting(
     if slot.is_some_and(|slot| !inside || slot.by == sender) {
         return Ok(lets);
     }
-    let there = format!(r#""node":"{node}","program":"{program}""#);
-    let places = match inside {
-        true => format!(
-            r#"PlaceFor, {{"place_for":{{{there},"callers":[{sender}]}}}}, naming in callers each agent the account is for as well, since the slot answers nobody else"#
-        ),
-        false => format!(r#"PlaceOn, {{"place_on":{{{there}}}}}"#),
-    };
+    let places =
+        format!(r#"{{"place_for":{{"node":"{node}","program":"{program}","callers":null}}}}"#);
     Ok(format!(
-        "{lets}, and places it, in one request, with halo's {places}"
+        "{lets}, and places it, in one request, with halo's PlaceFor, {places}, which answers them and every agent of theirs, or with accounts named in callers, which answers those alone"
     ))
 }
 
@@ -1239,7 +1239,7 @@ impl Destinations {
                 return Ok(None);
             }
         }
-        Ok(Some(unauthorized(none_open_to(provider, whose))))
+        Ok(Some(unauthorized(none_open_to(ctx, provider, whose)?)))
     }
 
     fn answering(self) -> Answering {
@@ -1442,13 +1442,15 @@ fn none_ready_for(provider: &str, need: Option<Capability>) -> String {
     }
 }
 
-fn none_open_to(provider: &str, whose: Whose) -> String {
+fn none_open_to(ctx: &QueryCtx, provider: &str, whose: Whose) -> Result<String, Error> {
     let whose = match whose {
-        Whose::Of(Some(asker)) => format!("account {asker}"),
+        Whose::Of(Some(asker)) => name_and_number(&ctx.called(asker)?, asker),
         Whose::Of(None) => "one with no account".into(),
         Whose::Anybodys => "anybody".into(),
     };
-    format!("no computer that holds an account of {provider} takes the calls of {whose}")
+    Ok(format!(
+        "no computer that holds an account of {provider} takes the calls of {whose}: its owner says in Nodes, under Models, whom it answers (halo's PlaceFor)"
+    ))
 }
 
 fn none_other_for(provider: &str, need: Option<Capability>, limited: bool) -> String {

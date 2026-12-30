@@ -23,6 +23,7 @@ mod by_trait;
 mod callers;
 mod feeds;
 mod lapses;
+mod owners_alone;
 mod panels;
 mod registration;
 mod standstill;
@@ -629,11 +630,12 @@ fn any_account_adds_under_its_bases_provider_and_moves_or_removes_only_its_own()
     let lets = format!(
         r#"{{"allow_program":{{"node":"{node}","program":"{PROGRAM}","add":["http", "secrets"],"remove":[]}}}}"#
     );
-    let places = format!(r#"{{"place_on":{{"node":"{node}","program":"{PROGRAM}"}}}}"#);
+    let places =
+        format!(r#"{{"place_for":{{"node":"{node}","program":"{PROGRAM}","callers":null}}}}"#);
     let starts = format!(
-        "halo's AllowProgram, {lets}, and places it, in one request, with halo's PlaceOn, {places}"
+        "halo's AllowProgram, {lets}, and places it, in one request, with halo's PlaceFor, {places}, which answers them and every agent of theirs"
     );
-    assert!(idle.message.ends_with(&starts), "{idle}");
+    assert!(idle.message.contains(&starts), "{idle}");
     let inside = Op::Join {
         provider: "llamacpp".into(),
         node: unplaced.to_vec(),
@@ -649,10 +651,8 @@ fn any_account_adds_under_its_bases_provider_and_moves_or_removes_only_its_own()
     let lets = format!(
         r#"{{"allow_program":{{"node":"{node}","program":"{PROGRAM}","add":["loopback"],"remove":[]}}}}"#
     );
-    let places =
-        format!(r#"{{"place_for":{{"node":"{node}","program":"{PROGRAM}","callers":[{other}]}}}}"#);
     let starts = format!(
-        "halo's AllowProgram, {lets}, and places it, in one request, with halo's PlaceFor, {places}, naming in callers each agent"
+        "halo's AllowProgram, {lets}, and places it, in one request, with halo's PlaceFor, {places}"
     );
     assert!(idle.message.contains(&starts), "{idle}");
     remove_as(&chain, OTHER_KEY, "openai", "far").unwrap();

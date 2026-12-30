@@ -15,7 +15,7 @@ Say before they press what they give: a subscription or a paid key added here an
 
 You see it worked when `status` shows the account `ready`. A key is tried at its provider as it is added, so a mistyped one says `failed` at once, with why. An agent whose settings name a model of that provider answers from then on; which model it uses is set there, not here (harness's guide), and harness's `list_models` then `provider_models` say which the provider has.
 
-The form needs a computer that runs model. A new network's first one does. Where none does, the form says so: halo's `## Put a program to work on a computer`, for everybody.
+The form needs a computer that runs model. A new network's first one does. Where none does, the form says so: halo's `## Put a program to work on a computer`, for everybody, or for its owner and all their agents.
 
 ### A model on a computer of your own
 
@@ -24,7 +24,7 @@ A server that answers on a computer of the network, such as llama.cpp's on someb
 1. The computer's owner lets model run there and reach the servers inside it, as halo's guide says of a server that listens only inside a computer (`loopback`). A computer that holds no other account need not let model use the internet or keep secrets. Where `place_for` asks for one of the two all the same, another program there has it already, and a computer hands that on to each program that may have it: the owner says yes to it for model too, or keeps that other program elsewhere.
 2. The same owner sends `join` with the provider (`llamacpp`), that computer's key, a name, the address as the computer itself calls it (`http://127.0.0.1:8080`), `kind` `none` and `sealed` empty.
 
-Such a computer often belongs to one person who means it for one agent. They say so once at halo, with `callers` in `place_for`: an account takes the calls its computer takes, and the other agents go on by the other accounts. That list stays as they gave it, so an agent made later is let in by halo's `change_terms`. The list of the models an account reaches (`/models`, harness's `list_models`) uses none of it, so it is read for anybody, as `ask_usage` is: at a computer that takes whoever asks where one holds an account, and at any other where none does. So its owner sees the models before there is any agent.
+An account takes the calls its computer takes, and that computer's owner says whose those are. Placed with `place_for` and `callers` null, model answers the owner, every agent of theirs, later ones too, and whom they lend their computers to. Switched on in Nodes, or run from Software, it does the same, but for one case: where the network may run apps on that computer and the owner's vote passes alone, as a founder's does at first, it answers everybody. Change beside Models in Nodes narrows that to the owner's agents, or to the ones they name. Such a computer is often meant for one agent alone: its owner names it there, or in `callers`, and the other agents go on by the other accounts. That list stays as they gave it, so an agent made later is let in by them too. The list of the models an account reaches (`/models`, harness's `list_models`) uses none of it, so it is read for anybody, as `ask_usage` is: at a computer that takes whoever asks where one holds an account, and at any other where none does. So its owner sees the models before there is any agent.
 
 ## See how much is left
 
@@ -47,7 +47,7 @@ Agents that fall silent all at once mostly wait here. Ask `standstill` with the 
 - `out`: accounts of no use until somebody acts, each with who added it (`owner`) and why in its `state`. `lapsed` is a login that was signed out or a key the provider refused, and that person alone mends it, with the second link above. model told them itself when it happened, so ask once. `failed` never worked, the computer that holds it runs model no more, or no adapter of its provider is on, which `adapters` explains.
 - neither: the network has no account of that provider. Give the first link to whoever wants the agents to answer.
 
-A call refused as `unauthorized` waits for nothing: there are accounts, and no computer that holds one takes the calls of whoever asked (halo's `terms`).
+A call refused as `unauthorized` waits for nothing: there are accounts, and no computer that holds one takes the calls of whoever asked (halo's `terms`). A computer its owner placed model on with `place_on` answers the owner alone and none of their agents. Its owner opens it under Models on that computer's page in Nodes, or with `place_for`. Where one stood so with accounts on it while model still answered every agent there, the update that ended this asked its owner once to let theirs go on: that request waits in approvals until they press it.
 
 What waits goes on by itself as soon as one account can answer. Nobody has to ask an agent again; harness's `waits_on_provider` says which conversations are waiting.
 
@@ -85,7 +85,7 @@ Shapes: `../contract`; the placed code: `../halo`. An account is added sealed to
 
 model knows no provider: which call asks one something, how its answer reads and how a person signs in to it, the provider's adapter says, over `crates/traits/model-adapter`. A program asks model by the `model` trait (`crates/traits/model`), which another program at the `model` role would answer as well. What an asker has to know of a provider it asks there too (`Provider`, `Draws`), and whom to ask where nobody named one (`Choice`: the first provider, by its word, that has an account which answers that asker now), so no program but an adapter keeps a list of providers.
 
-Earlier code of model called Anthropic, Google and OpenAI itself. So an update from it brings their adapters along (`Program::SPLIT_OFF`; release README, "An app that was split off"), held as model is, and an adapter held so is on as it runs. An update that found an account no adapter would call then is refused as it lands (`adapters::every_account_is_called`), and the old code runs on. The update goes in after harness's newer code (`Program::LANDS_AFTER`): model hears a request as the agent's it is for, and older code of harness asked as itself.
+Earlier code of model called Anthropic, Google and OpenAI itself. So an update from it brings their adapters along (`Program::SPLIT_OFF`; release README, "An app that was split off"), held as model is, and an adapter held so is on as it runs. An update that found an account no adapter would call then is refused as it lands (`adapters::every_account_is_called`), and the old code runs on. The update goes in after the newer code of harness and of approvals (`Program::LANDS_AFTER`). model hears a request as the agent's it is for, and older code of harness asked as itself. As it lands, model asks each owner whose computer names nobody but them (`owners_alone.rs`), and older code of approvals answers no trait: the ask would be refused, and they would never hear of it.
 
 No query answers a credential: `Sealed` answers an account as it was sealed.
 

@@ -58,11 +58,13 @@ A computer's page has a switch for each program whose own code says it has one
 (`Program::ON_A_COMPUTER`): its title and its sentence come from there too, so this view
 names no program. What a switch does is hosting-view's `switch_on`, `switch_off` and `answer`. Such a
 program is switched on for all the reader's agents, those made later too,
-where the vote lets it answer them, and else for the ones named. Change (`src/whom.rs`) turns that box off
+where the vote lets it answer them, and else for the ones named. One that the network may run there is
+switched on for everyone where the reader's vote passes alone, as Software runs it, and Change narrows it to the
+reader's agents where the vote has it work for owners. Change (`src/whom.rs`) turns that box off
 and ticks agents one by one, or, with it on, lends every computer of the reader's to somebody else too,
 found by name (`src/ui/lending.rs`): their agents, or a team that manages itself. It says there that they may
 restart a computer's node too (halo's `StartAgain`).
-A program that works for the whole network has no switch there: which of them run is the network's to say,
+A program that works for the whole network alone has no switch there: which of them run is the network's to say,
 once the owner lets the network run programs on the computer and lets each of them do what it asks for (What
 you allow, below). Those programs are one folded row under the switches, which opens in place: each with its
 name, its sentence and how many computers run it now, and a press opens it in Software, whose page of an app

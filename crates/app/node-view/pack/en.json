@@ -368,7 +368,7 @@
     "your_vote_is_taken_back": "Your vote is taken back"
   },
   "no_network_may_word": {
-    "agent_you_leave_out_asks": "An agent you leave out asks you when it needs {name}.",
+    "agent_you_leave_out_cannot": "An agent you leave out cannot use it on {name} until you let it in here.",
     "allow_that_too": "Allow",
     "bring_back": "Bring back",
     "bytes_b": "{bytes} B",
@@ -381,6 +381,7 @@
     "for_all_your_agents_you": "For all your agents. You have none here yet: press Change to let in someone else's.",
     "for_everyone_in_network": "For everyone in {network}",
     "for_no_agent_yet": "For no agent yet",
+    "it_answers_everyone_in_network": "It answers everyone in {network} now. Once you save, it answers only the ones you choose here.",
     "it_asks_to": "It asks to {asks}.",
     "it_can": "It can {powers}.",
     "it_keeps_full_copy": "It keeps a full copy of the network, and nothing more is needed of it.",

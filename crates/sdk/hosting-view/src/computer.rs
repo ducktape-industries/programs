@@ -7,9 +7,8 @@ use halo_contract::{
 };
 use program::requires::StatedOnAComputer;
 use schedule_view::Reader;
-use valset_contract::{Contract as Valset, Op as ValsetOp};
 use view::Ended;
-use view::methods::{BulkStep, Submit};
+use view::methods::Submit;
 use view::prelude::*;
 use vote_view::Undone;
 
@@ -78,6 +77,9 @@ pub struct Does {
     pub may: Vec<Capability>,
     /// What it has that yes to, and the network has yet to let it ask for.
     pub waits: Vec<Capability>,
+    /// A vote may place it there for everyone, as nobody may what runs any command: that would hand them
+    /// the computer.
+    pub takes_a_vote: bool,
 }
 
 /// Whether a computer can do what a program needs of it.
@@ -123,6 +125,7 @@ struct Running {
 struct Switched {
     program: String,
     words: StatedOnAComputer,
+    needs: Vec<Capability>,
     /// What its code needs over a computer that the network does not let it ask for, as after an update.
     unlet: Vec<Capability>,
 }
@@ -343,6 +346,7 @@ async fn running(host: &Host) -> Result<Running, Error> {
             Some(words) if words.has_switch => switched.push(Switched {
                 program: row.program,
                 words,
+                needs: [row.grants.grants, unlet.clone()].concat(),
                 unlet,
             }),
             None if runs_on_none => {}
@@ -449,6 +453,11 @@ async fn computer(
             },
             None => Stands::Off,
         };
+        let could = [row.asks.0.as_slice(), &row.may.0].concat();
+        let runs_any_command = stated.needs.iter().chain(&could);
+        let runs_any_command = runs_any_command
+            .copied()
+            .any(|does| does == Capability::Shell);
         let Said { asks, may, waits } = Said::of(row, &shown(&stated.unlet));
         does.push(Does {
             program: program.clone(),
@@ -460,6 +469,7 @@ async fn computer(
             asks,
             may,
             waits,
+            takes_a_vote: !runs_any_command && crate::takes_a_vote(&hosting, &stated.needs, &could),
         });
     }
     let is_switched = |program: &String| {
@@ -543,15 +553,21 @@ pub async fn switch_on(
     does: Does,
     named: Vec<u64>,
 ) -> Result<(), Undone> {
-    let callers = match does.for_owners {
-        true => Answers::ItsOwners { beside: Vec::new() },
-        false => Answers::Named(named),
-    };
-    let owner = reader.account.unwrap_or_default();
-    let place = place_for(owner, &key, &does.program, callers);
-    let place = crate::step::<Halo>(&place);
     let there = (key.as_slice(), does.program.as_str());
-    allowed(&host, &reader, there, &does.asks, Some(place)).await
+    let passes = match does.takes_a_vote {
+        true => crate::passes_alone(&host, &reader).await,
+        false => Ok(false),
+    };
+    let is_for_everyone = passes.map_err(|error| design::sentence(&error))?;
+    let owner = reader.account.unwrap_or_default();
+    let asks = crate::may_ask(&does.asks, !is_for_everyone);
+    if is_for_everyone {
+        let place = crate::place_on(there);
+        return allowed(&host, &reader, there, &asks, None, Some(place)).await;
+    }
+    let callers = (!does.for_owners).then(|| with_its_owner(owner, named));
+    let place = place_for(there, callers);
+    allowed(&host, &reader, there, &asks, Some(place), None).await
 }
 
 pub(crate) fn letting(node: &[u8], program: &str, add: &[Capability], remove: &[Capability]) -> Op {
@@ -571,41 +587,36 @@ pub async fn lets(
     program: String,
     asks: Vec<Capability>,
 ) -> Result<(), Undone> {
-    allowed(&host, &reader, (&node, &program), &asks, None).await
+    allowed(&host, &reader, (&node, &program), &asks, None, None).await
 }
 
-/// The owner's yes to all a program asks for on a computer, what runs it there where that was pressed,
-/// and the reader's vote for what the network has yet to let it ask for, as one act.
+/// The owner's yes to all a program asks for on a computer, what places it there where that was pressed,
+/// the owner's own or the network's, and the reader's vote for what the network has yet to let it ask
+/// for, as one act.
 async fn allowed(
     host: &Host,
     reader: &Reader,
-    (node, program): (&[u8], &str),
+    there: (&[u8], &str),
     asks: &[Capability],
-    runs: Option<BulkStep>,
+    place: Option<Op>,
+    network_places: Option<Op>,
 ) -> Result<(), Undone> {
-    let vote = vote_with_yes(host, reader, (node, program), asks).await;
-    let vote = vote.map_err(|error| design::sentence(&error))?;
-    let cast = vote.as_ref().map(crate::step::<Valset>);
-    let then = runs.into_iter().chain(cast).collect();
-    let answer = crate::with_yes(host, node, program, asks, then).await;
-    match vote {
-        Some(vote) => {
-            let voted = vote_view::submitted(host, vote, answer).await;
-            crate::stopped(voted).map_or(Ok(()), Err)
-        }
-        None => crate::kept(&answer),
-    }
+    let lets = let_with_yes(host, reader, there, asks).await;
+    let lets = lets.map_err(|error| design::sentence(&error))?;
+    let networks = lets.into_iter().chain(network_places).collect();
+    crate::in_one_act(host, there, asks, place, networks).await
 }
 
-/// The vote that lets `program` ask computers for what of `asks` the network does not let it yet, where the
-/// reader's votes pass it alone and every other computer that runs it has its owner's yes already: halo
-/// takes it no sooner. Until then the yes stands by itself, and Software offers that vote.
-async fn vote_with_yes(
+/// What the vote lets with that yes: that `program` ask computers for what of `asks` the network does
+/// not let it yet, where the reader's votes pass it alone and every other computer that runs it has its
+/// owner's yes already: halo takes it no sooner. Until then the yes stands by itself, and Software
+/// offers that vote.
+async fn let_with_yes(
     host: &Host,
     reader: &Reader,
     (node, program): (&[u8], &str),
     asks: &[Capability],
-) -> Result<Option<ValsetOp>, Error> {
+) -> Result<Option<Op>, Error> {
     let held = ask::Grants {
         program: program.to_owned(),
     };
@@ -614,8 +625,7 @@ async fn vote_with_yes(
     if unlet.is_empty() {
         return Ok(None);
     }
-    let voices = schedule_view::voices(host, reader).await?.len() as u64;
-    if !crate::passes_alone(host, voices).await? {
+    if !crate::passes_alone(host, reader).await? {
         return Ok(None);
     }
     let slots = slots_of(host, program).await?;
@@ -626,15 +636,14 @@ async fn vote_with_yes(
             return Ok(None);
         }
     }
-    let lets = Op::ChangeGrants {
+    Ok(Some(Op::ChangeGrants {
         program: program.to_owned(),
         add: Grants {
             grants: unlet,
             targets: Vec::new(),
         },
         remove: Grants::default(),
-    };
-    Ok(Some(ValsetOp::Vote(crate::motion(&lets))))
+    }))
 }
 
 /// The owner takes back what they let `program` do there.
@@ -647,16 +656,18 @@ pub async fn takes_back(
     sent(&host, letting(&node, &program, &[], &may)).await
 }
 
-fn place_for(owner: u64, key: &[u8], program: &str, answers: Answers) -> Op {
-    let callers = match answers {
-        Answers::Named(named) => Some([owner].into_iter().chain(named).collect()),
-        Answers::ItsOwners { .. } | Answers::Anyone => None,
-    };
+/// Its owner places it: for the accounts named, or with none for themselves, all their agents and whom they
+/// lend their computers to.
+pub(crate) fn place_for((node, program): (&[u8], &str), callers: Option<Vec<u64>>) -> Op {
     Op::PlaceFor {
-        node: key.to_vec(),
+        node: node.to_vec(),
         program: program.to_owned(),
         callers,
     }
+}
+
+fn with_its_owner(owner: u64, named: Vec<u64>) -> Vec<u64> {
+    [owner].into_iter().chain(named).collect()
 }
 
 pub async fn let_network_place(host: Host, node: Vec<u8>, attached: bool) -> Result<(), Undone> {
@@ -688,13 +699,12 @@ pub async fn answer(
         | (Answers::Named(now), Answers::Named(then)) => names(&host, slot, &now, &then).await,
         (_, Answers::Anyone) => Ok(()),
         (_, Answers::ItsOwners { beside }) => {
-            let its_owners = Answers::ItsOwners { beside: Vec::new() };
-            sent(&host, place_for(owner, &key, &program, its_owners)).await?;
+            sent(&host, place_for((&key, &program), None)).await?;
             names(&host, slot, &[], &beside).await
         }
         (_, Answers::Named(named)) => {
-            let only_these = Answers::Named(named);
-            sent(&host, place_for(owner, &key, &program, only_these)).await
+            let only_these = with_its_owner(owner, named);
+            sent(&host, place_for((&key, &program), Some(only_these))).await
         }
     }
 }

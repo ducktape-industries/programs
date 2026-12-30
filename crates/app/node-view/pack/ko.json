@@ -27,9 +27,9 @@
     "Address",
     "주소"
   ],
-  "agent_you_leave_out_asks": [
-    "An agent you leave out asks you when it needs {name}.",
-    "빼 둔 에이전트는 {name, particle, 이/가} 필요할 때 물어봅니다."
+  "agent_you_leave_out_cannot": [
+    "An agent you leave out cannot use it on {name} until you let it in here.",
+    "빼 둔 에이전트는 여기서 들이기 전까지 {name}에서 이것을 쓸 수 없습니다."
   ],
   "all_lanes_out_bytes_sent_in": [
     "All lanes: out {bytes_sent} · in {bytes_received} · {total} failures · {datagrams_dropped, number} datagrams dropped",
@@ -502,6 +502,10 @@
   "it_answered_at_block": [
     "It answered at block {at, number}: on, and caught up.",
     "블록 {at, number}에서 켜져 있고 최신 블록까지 따라왔다고 답했습니다."
+  ],
+  "it_answers_everyone_in_network": [
+    "It answers everyone in {network} now. Once you save, it answers only the ones you choose here.",
+    "지금은 {network}의 모두에게 답합니다. 저장하면 여기서 고른 에이전트에게만 답합니다."
   ],
   "it_asks_to": [
     "It asks to {asks}.",

@@ -1002,7 +1002,7 @@ fn whom(
     let has_agents = !read.agents.is_empty();
     let called = |accounts: &[u64]| called(view, accounts);
     let (words, may_change) = match answers {
-        Answers::Anyone => (words::for_anyone(&network(view)), false),
+        Answers::Anyone => (words::for_anyone(&network(view)), does.for_owners),
         Answers::ItsOwners { beside } => {
             let others = [called(&read.computers.lent), called(beside)].concat();
             (words::for_all_mine(&others, has_agents), true)
@@ -1134,7 +1134,17 @@ fn who(
 ) -> Div {
     let name = read.name(key);
     let title = words::who_may(&does.title, &name);
-    let mut section = design::section(theme).child(head("nodes-who-title", title, ladder));
+    let is_for_everyone = matches!(
+        &does.stands,
+        Stands::On {
+            answers: Answers::Anyone,
+            ..
+        }
+    );
+    let narrows = is_for_everyone.then(|| words::no_longer_for_anyone(&network(view)));
+    let mut section = design::section(theme)
+        .child(head("nodes-who-title", title, ladder))
+        .children(narrows.map(|words| design::quiet(words, theme)));
     let all_mine = matches!(then.answers, Answers::ItsOwners { .. });
     let answers_the_owners = does.for_owners || all_mine;
     if answers_the_owners {

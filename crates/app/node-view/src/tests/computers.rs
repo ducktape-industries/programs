@@ -86,6 +86,8 @@ struct World {
     pages: usize,
     here: Option<Vec<u8>>,
     works_for_owners: bool,
+    /// The tests' code states a switch too, and runs no command outside a sandbox.
+    tests_have_a_switch: bool,
     lent: Vec<u64>,
     servers: Vec<Coordinator>,
     /// What the network newly lets a program ask for beside what it needs.
@@ -176,7 +178,7 @@ fn needs(program: &str) -> Vec<Capability> {
     }
 }
 
-fn says(program: &str) -> Option<StatedOnAComputer> {
+fn says(world: &World, program: &str) -> Option<StatedOnAComputer> {
     let (title, says) = match program {
         SHELL => ("Commands", "Agents run commands on it."),
         TESTS => ("Tests", "Projects are tested here."),
@@ -186,7 +188,7 @@ fn says(program: &str) -> Option<StatedOnAComputer> {
     Some(StatedOnAComputer {
         title: title.into(),
         says: says.into(),
-        has_switch: program == SHELL,
+        has_switch: program == SHELL || (program == TESTS && world.tests_have_a_switch),
     })
 }
 
@@ -337,11 +339,17 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
                 .collect(),
             next: None,
         },
-        Query::Hosting { key } => Reply::Hosting(machine(&key).map(|machine| contract::Hosting {
-            node: listed(&machine),
-            chain_places: machine.chain_places,
-            allowed: Vec::new(),
-            takes: Vec::new(),
+        Query::Hosting { key } => Reply::Hosting(machine(&key).map(|machine| {
+            contract::Hosting {
+                node: listed(&machine),
+                chain_places: machine.chain_places,
+                allowed: machine
+                    .may
+                    .iter()
+                    .flat_map(|(_, may)| may.clone())
+                    .collect(),
+                takes: Vec::new(),
+            }
         })),
         Query::Machine { key } => Reply::Machine(machine(&key).map(|machine| {
             let all = [
@@ -658,7 +666,7 @@ fn opens_with(
         let program = PROGRAMS.into_iter().find(is_its_code).unwrap();
         let more = world.since_its_update(program);
         let stated = Stated {
-            on_a_computer: says(program),
+            on_a_computer: says(&world, program),
             halo: (program != GONE).then(|| StatedHalo {
                 grants: needs(program).into_iter().chain(more).collect(),
                 targets: Vec::new(),
@@ -1687,24 +1695,44 @@ fn updated(cx: &mut TestAppContext, world: &Shared, program: &'static str) {
     cx.run_until_parked();
 }
 
+fn passed(world: &mut World, op: Op) {
+    match op {
+        Op::ChangeGrants { program, add, .. } => {
+            let runs =
+                |machine: &&Machine| machine.slots.iter().any(|slot| slot.program == program);
+            let is_let = |machine: &Machine| {
+                let may = machine.may(&program);
+                add.grants.iter().all(|power| may.contains(power))
+            };
+            match world.machines.iter().filter(runs).all(is_let) {
+                true => world.lets_that = true,
+                false => world.left_out = Some(NOBODY_SAID),
+            }
+        }
+        Op::PlaceOn { node, program, .. } => {
+            let mut machines = world.machines.iter_mut();
+            let machine = machines.find(|machine| machine.key == node).unwrap();
+            machine.slots.push(slot(9, &program, None));
+        }
+        other => panic!("not what the page votes for: {other:?}"),
+    }
+}
+
 fn votes_on(cx: &TestAppContext, world: &Shared) {
     let halos = world.clone();
     cx.host().handle::<Submit<Valset>>(move |op| {
-        let valset::Op::Vote(valset::Motion::Role { op, .. }) = op else {
+        let valset::Op::Vote(motion) = op else {
             panic!("not a vote of the page: {op:?}");
         };
-        let Op::ChangeGrants { program, add, .. } = abi::decode(&op).unwrap() else {
-            panic!("not what the page votes for");
+        let motions = match motion {
+            valset::Motion::Together(parts) => parts.iter().map(valset::Part::motion).collect(),
+            one => vec![one],
         };
-        let mut world = halos.borrow_mut();
-        let runs = |machine: &&Machine| machine.slots.iter().any(|slot| slot.program == program);
-        let is_let = |machine: &Machine| {
-            let may = machine.may(&program);
-            add.grants.iter().all(|power| may.contains(power))
-        };
-        match world.machines.iter().filter(runs).all(is_let) {
-            true => world.lets_that = true,
-            false => world.left_out = Some(NOBODY_SAID),
+        for motion in motions {
+            let valset::Motion::Role { op, .. } = motion else {
+                panic!("not a vote of the page: {motion:?}");
+            };
+            passed(&mut halos.borrow_mut(), abi::decode(&op).unwrap());
         }
         Ok(applied(abi::encode(&valset::Voted::Enacted)))
     });
@@ -1766,6 +1794,132 @@ fn one_press_lets_an_updated_app_do_more_where_the_reader_is_the_whole_vote() {
         assert_eq!(cx.host().requests::<OpBulk>().len(), 1, "one act");
         assert!(!cx.has_text(ASKS_FOR_KEYS) && !shows(&cx, KEYS_LATER));
     }
+}
+
+/// One computer the network may run apps on, the tests' switch among its own, and that switch turned on.
+fn tests_switched_on(change: impl FnOnce(&mut World, &mut Machine)) -> TestAppContext {
+    let (mut cx, world) = opens(&THIS, Vec::new());
+    votes_on(&cx, &world);
+    let halo = cx.host().stand::<Halo>();
+    let mut shares = Machine {
+        chain_places: true,
+        ..shed()
+    };
+    let mut held = world.borrow_mut();
+    held.needed = 1;
+    held.tests_have_a_switch = true;
+    change(&mut held, &mut shares);
+    held.machines.push(shares);
+    drop(held);
+    halo.moved();
+    cx.run_until_parked();
+    click(&mut cx, &row(SHED));
+    click(&mut cx, "nodes-may-1");
+    halo.moved();
+    cx.run_until_parked();
+    assert!(is_on(&cx, "nodes-may-1"), "{:?}", cx.texts());
+    cx
+}
+
+fn placed_for(program: &str, callers: Option<Vec<u64>>) -> Op {
+    Op::PlaceFor {
+        node: SHED.to_vec(),
+        program: program.into(),
+        callers,
+    }
+}
+
+fn runs_the_tests() -> Op {
+    Op::PlaceOn {
+        node: SHED.to_vec(),
+        program: TESTS.into(),
+        folder: None,
+    }
+}
+
+#[test]
+fn what_the_network_may_run_there_is_switched_on_for_everyone_where_the_reader_is_the_whole_vote() {
+    let mut cx = tests_switched_on(|_, _| {});
+    let voted = valset::Op::Vote(hosting_view::motion(&runs_the_tests()));
+    assert_eq!(cx.host().requests::<Submit<Valset>>(), [voted]);
+    assert!(sent(&cx).is_empty());
+    assert!(cx.has_text("For everyone in Workshop"), "{:?}", cx.texts());
+    click(&mut cx, "nodes-may-0");
+    let yes = says_yes(SHELL, &[Capability::Shell]);
+    let for_its_owner = [yes, placed_for(SHELL, None)];
+    assert_eq!(sent(&cx), for_its_owner, "any command is its owner's alone");
+    assert_eq!(cx.host().requests::<Submit<Valset>>().len(), 1);
+
+    let cx = tests_switched_on(|world, _| world.needed = 2);
+    let its_owners = placed_for(TESTS, Some(vec![READER, 20, 21]));
+    assert_eq!(sent(&cx), [its_owners]);
+    assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+}
+
+#[test]
+fn what_only_the_owners_own_placement_has_there_is_never_put_to_the_vote() {
+    let offered = Some((TESTS, Capability::Loopback));
+    let its_owners = placed_for(TESTS, Some(vec![READER, 20, 21]));
+    let cx = tests_switched_on(|world, machine| {
+        world.asks_more = offered;
+        machine.says(TESTS, &[Capability::Loopback], &[]);
+    });
+    assert_eq!(
+        sent(&cx),
+        [its_owners],
+        "they let it reach the servers there"
+    );
+    assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+
+    let cx = tests_switched_on(|world, _| world.asks_more = offered);
+    assert!(sent(&cx).is_empty(), "nor is it asked for on the way");
+    assert_eq!(cx.host().requests::<Submit<Valset>>().len(), 1);
+
+    let cx = tests_switched_on(|world, _| world.needs_more = Some((TESTS, Capability::Loopback)));
+    let yes = says_yes(TESTS, &[Capability::Loopback]);
+    assert_eq!(
+        sent(&cx),
+        [yes, placed_for(TESTS, Some(vec![READER, 20, 21]))]
+    );
+}
+
+#[test]
+fn one_vote_runs_an_app_for_everyone_and_lets_it_ask_for_what_its_code_newly_needs() {
+    let cx = tests_switched_on(|world, _| world.needs_more = Some((TESTS, Capability::Secrets)));
+    assert_eq!(sent(&cx), [says_yes(TESTS, &[Capability::Secrets])]);
+    let lets = Op::ChangeGrants {
+        program: TESTS.into(),
+        add: contract::Grants {
+            grants: vec![Capability::Secrets],
+            targets: Vec::new(),
+        },
+        remove: contract::Grants::default(),
+    };
+    let part = |op: &Op| valset::Part::Role {
+        role: abi::role::HALO.into(),
+        op: abi::encode(op),
+        with: Vec::new(),
+    };
+    let both = [lets, runs_the_tests()].iter().map(part).collect();
+    let voted = valset::Op::Vote(valset::Motion::Together(both));
+    assert_eq!(cx.host().requests::<Submit<Valset>>(), [voted]);
+    assert_eq!(cx.host().requests::<OpBulk>().len(), 1, "one act");
+}
+
+#[test]
+fn what_answers_everyone_is_narrowed_to_the_readers_agents_where_it_works_for_owners() {
+    let mut everyones = lends_all();
+    everyones.slots = vec![slot(3, SHELL, None)];
+    let (mut cx, _) = opens(&THIS, vec![everyones]);
+    click(&mut cx, &row(SHED));
+    click(&mut cx, "nodes-may-0-change");
+    let narrows = "It answers everyone in Workshop now. Once you save, it answers only the ones you choose here.";
+    assert!(cx.has_text(narrows), "{:?}", cx.texts());
+    assert!(is_on(&cx, "nodes-who-mine"));
+    click(&mut cx, "nodes-who-save");
+    assert_eq!(sent(&cx), [placed_for(SHELL, None)]);
+    let said = "For all your agents, new ones too";
+    assert!(cx.has_text(said), "{:?}", cx.texts());
 }
 
 #[test]

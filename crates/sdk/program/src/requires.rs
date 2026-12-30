@@ -56,8 +56,9 @@ pub struct OnAComputer {
     /// What its owner switches on, or the app's own name where there is no switch.
     pub title: &'static str,
     pub says: &'static str,
-    /// Whether a computer's page has a switch for it, which its owner turns on for the accounts they
-    /// choose. What works for the whole network has none: the network runs it on the computers it may.
+    /// Whether a computer's page has a switch for it, which its owner turns on for their agents or the
+    /// accounts they choose. What works for the whole network alone has none: the network runs it on the
+    /// computers it may.
     pub has_switch: bool,
 }
 

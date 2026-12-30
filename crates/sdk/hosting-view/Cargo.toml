@@ -15,6 +15,8 @@ futures.workspace = true
 # who reads, and the voices the reader's key has
 schedule-view = { path = "../schedule-view" }
 vote-view = { path = "../vote-view" }
+# several of the network's changes as one vote
+updating = { path = "../updating" }
 # the section a program's code states what it needs in
 program = { path = "../program" }
 halo-contract = { path = "../../system/halo/contract" }

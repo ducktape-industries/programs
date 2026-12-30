@@ -31,7 +31,8 @@ Each says what it asks for there and has no yes to, and what its owner lets it d
 update, halo hands to nobody and so tells no owner of. `computers` reads that off the code, asks the owner for it
 with the rest, and once they said yes holds it as `waits`: the network has yet to let the program ask. Where the
 reader's votes pass that vote alone, and each other computer that runs the program has its owner's yes too, `lets`
-and `switch_on` cast it in the same act as the yes, so a network of one person asks once. Else the yes stands
+and `switch_on` cast it in the same act as the yes, and as one vote with the placement where that is the vote's too,
+so a network of one person asks once. Else the yes stands
 by itself and Software offers the vote. A computer where the program stands idle is not among those read
 (`SlotsOf`): halo then leaves out what the vote carries, the yes stands all the same, and what the press says is
 halo's own answer, which names whom to ask. A halo older than a yes for each program has nowhere to keep one said ahead
@@ -61,12 +62,17 @@ halo has a key of its own, which is not its node's (`chain.status`), so a view n
 node" by comparing with `Door::halo` alone. The first may wait until that halo is listed, so a view
 asks it in a slot of its own; the second is answered at once.
 
-`send` does what the reader pressed. `Press::Run` places it. Where the node lets the chain place on it and the reader's voices alone pass a vote
+`send` does what the reader pressed. `Press::Run` places it. Where a vote may place it there and the reader's voices alone pass one
 (valset `Voices`, `Waiting`), it goes as valset `Vote(Role { halo, PlaceOn })`, as a founding places,
-so any account may call it. Otherwise it goes as the owner's own `PlaceOn`, and halo's rule for an owner's
-placement holds: only the owner may call it there, until the vote opens it. `Press::Stop` is the
+so any account may call it. Otherwise the owner places it: with `PlaceFor` for themselves, all their agents and
+whom they lend to, where the vote has the app work for owners (halo `ForOwners`), and else with their own
+`PlaceOn`, which only they may call, until the vote opens it. `Press::Stop` is the
 owner's `Unplace`. What was not kept it answers as `vote` does (`vote_view::Undone`), so its caller tells
 what the reader declined on the app's card from what was refused.
+
+A vote may place an app on a node that lets the chain place on it, where the app would be handed nothing that only
+the owner's own placement has (`takes_a_vote`): halo refuses any other. `switch_on` casts the same vote in place of
+its `PlaceFor` (`Does::takes_a_vote`), so a press in Nodes and one in Software open the app to the same people.
 
 An app whose grants hold the shell (workspace) is never started from here, whatever the reader's
 node takes: a slot placed by the vote answers every caller, and one that runs any command would hand

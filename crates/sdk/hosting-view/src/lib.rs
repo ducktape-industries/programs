@@ -10,7 +10,7 @@ use halo_contract::{
 };
 use program::requires::{self, Stated};
 use schedule_view::{Reader, Waits};
-use valset_contract::{Contract as Valset, Motion, Op as ValsetOp};
+use valset_contract::{Contract as Valset, Motion, Op as ValsetOp, Part};
 use view::bulk;
 use view::methods::{
     BlobSection, BulkStep, Bulked, Call, Interface, SectionAsk, Submit, Submitted,
@@ -215,8 +215,7 @@ async fn mine(
     if nodes.is_empty() {
         return Ok(Vec::new());
     }
-    let voices = schedule_view::voices(host, reader).await?.len() as u64;
-    let passes = passes_alone(host, voices).await?;
+    let passes = passes_alone(host, reader).await?;
     let mine = nodes.into_iter().map(|node| async move {
         let hosting = host.query(halo_contract::ask::Hosting {
             key: node.key.clone(),
@@ -234,7 +233,7 @@ async fn mine(
         let accepts = machine.await?.unwrap_or_default();
         let may = may(host, &node.key, program).await?;
         let slot = slot.await?;
-        let by_vote = passes && hosting.chain_places;
+        let by_vote = passes && takes_a_vote(&hosting, asks, optional);
         let its_owner_places_it = match &slot {
             Some(slot) => slot.by == account,
             None => !by_vote,
@@ -264,6 +263,19 @@ async fn mine(
         }))
     });
     Ok(try_join_all(mine).await?.into_iter().flatten().collect())
+}
+
+/// Whether a vote may place on that computer a program that needs `needs` and may ask for `optional`: the
+/// network runs apps there, and the program would be handed nothing that only what the owner placed
+/// themselves has.
+pub(crate) fn takes_a_vote(
+    hosting: &halo_contract::Hosting,
+    needs: &[Capability],
+    optional: &[Capability],
+) -> bool {
+    let is_allowed = |grant: &&Capability| hosting.allowed.contains(grant);
+    let mut handed = needs.iter().chain(optional.iter().filter(is_allowed));
+    hosting.chain_places && !handed.any(|grant| grant.is_its_owners_alone())
 }
 
 /// What the node's owner lets `program` do there. None from a halo that keeps one list for every
@@ -327,7 +339,9 @@ async fn cannot(host: &Host, key: &[u8], lacks: &[Capability]) -> Result<Vec<Str
     Ok(computer::each_once(whys.map(|(_, why)| why)))
 }
 
-async fn passes_alone(host: &Host, voices: u64) -> Result<bool, Error> {
+/// Whether the reader's votes pass a motion with nobody else's.
+async fn passes_alone(host: &Host, reader: &Reader) -> Result<bool, Error> {
+    let voices = schedule_view::voices(host, reader).await?.len() as u64;
     if voices == 0 {
         return Ok(false);
     }
@@ -420,6 +434,14 @@ pub fn motion(op: &halo_contract::Op) -> Motion {
     }
 }
 
+fn part(op: &halo_contract::Op) -> Part {
+    Part::Role {
+        role: abi::role::HALO.into(),
+        op: abi::encode(op),
+        with: Vec::new(),
+    }
+}
+
 /// The reader's vote for `op`, joined where it waits among the motions the reader was shown.
 pub async fn vote(host: &Host, op: &halo_contract::Op, waits: &Waits) -> Result<RoleVote, Undone> {
     schedule_view::cast(host, waits.vote(motion(op))).await
@@ -446,20 +468,46 @@ pub async fn send(host: Host, program: String, press: Press) -> Result<(), Undon
             return kept(&host.ask::<Submit<Halo>>(stop).await);
         }
     };
-    let place = halo_contract::Op::PlaceOn {
-        node: node.key.clone(),
-        program: program.clone(),
+    let there = (node.key.as_slice(), program.as_str());
+    if node.by_vote {
+        return in_one_act(&host, there, &node.refuses, None, vec![place_on(there)]).await;
+    }
+    let ruled = of_owners(&host, &program).await;
+    let ruled = ruled.map_err(|error| design::sentence(&error))?;
+    let place = match ruled.flatten() {
+        Some(_) => computer::place_for(there, None),
+        None => place_on(there),
+    };
+    in_one_act(&host, there, &node.refuses, Some(place), Vec::new()).await
+}
+
+/// Placed so by its owner a program answers them alone, and by the network's vote everyone.
+pub(crate) fn place_on((node, program): (&[u8], &str)) -> halo_contract::Op {
+    halo_contract::Op::PlaceOn {
+        node: node.to_vec(),
+        program: program.to_owned(),
         folder: None,
-    };
-    let vote = node.by_vote.then(|| ValsetOp::Vote(motion(&place)));
-    let runs = match &vote {
-        Some(vote) => step::<Valset>(vote),
-        None => step::<Halo>(&place),
-    };
-    let sent = with_yes(&host, &node.key, &program, &node.refuses, vec![runs]).await;
+    }
+}
+
+/// The owner's yes to what of `unsaid` a program does there, their own placement of it, and the reader's
+/// one vote for all that is the network's to say: one act, asked with one card.
+pub(crate) async fn in_one_act(
+    host: &Host,
+    there: (&[u8], &str),
+    unsaid: &[Capability],
+    place: Option<halo_contract::Op>,
+    networks: Vec<halo_contract::Op>,
+) -> Result<(), Undone> {
+    let vote = updating::motion_of(networks.iter().map(part).collect());
+    let vote = vote.map(ValsetOp::Vote);
+    let placed = place.iter().map(step::<Halo>);
+    let then = placed.chain(vote.iter().map(step::<Valset>)).collect();
+    let (node, program) = there;
+    let answer = with_yes(host, node, program, unsaid, then).await;
     match vote {
-        Some(vote) => stopped(vote_view::submitted(&host, vote, sent).await).map_or(Ok(()), Err),
-        None => kept(&sent),
+        Some(vote) => stopped(vote_view::submitted(host, vote, answer).await).map_or(Ok(()), Err),
+        None => kept(&answer),
     }
 }
 

@@ -414,6 +414,10 @@ pub(crate) fn for_anyone(network: &str) -> String {
     say!(for_everyone_in_network, network)
 }
 
+pub(crate) fn no_longer_for_anyone(network: &str) -> String {
+    say!(it_answers_everyone_in_network, network)
+}
+
 pub(crate) fn for_all_mine(others: &[String], has_agents: bool) -> String {
     match (others.is_empty(), has_agents) {
         (true, true) => say!(for_all_your_agents_new).to_owned(),
@@ -482,7 +486,7 @@ pub(crate) fn who_may(title: &str, name: &str) -> String {
 }
 
 pub(crate) fn left_out(name: &str) -> String {
-    say!(agent_you_leave_out_asks, name)
+    say!(agent_you_leave_out_cannot, name)
 }
 
 pub(crate) fn remove_from(network: &str) -> String {

@@ -10,7 +10,7 @@ struct World {
     other: AccountNumber,
 }
 
-fn agent(chain: &MockChain, name: &str) -> AccountNumber {
+pub(super) fn agent(chain: &MockChain, name: &str) -> AccountNumber {
     let manager = Origin::Signed(OWNER_KEY.to_vec());
     let create = identity::Op::CreateAgent { name: name.into() };
     let made = chain.submit(manager.clone(), identity::PROGRAM, &create);
@@ -53,28 +53,32 @@ fn one_computer_answers_one_agent() -> World {
     }
 }
 
+pub(super) fn asks_at(chain: &MockChain, agent: AccountNumber, target: &str) {
+    let op = Op::Request {
+        provider: "anthropic".into(),
+        prefer: None,
+        head: Head {
+            method: Method::Post,
+            target: target.into(),
+            headers: Vec::new(),
+        },
+        body: Vec::new(),
+        delivery: Delivery::Whole,
+        wait: None,
+    };
+    let asked = Fake::As(agent, op);
+    chain
+        .submit(Origin::Signed(OWNER_KEY.to_vec()), HARNESS, &asked)
+        .unwrap();
+}
+
 impl World {
     fn asks(&self, agent: AccountNumber) {
         self.asks_at(agent, model_wire::TURN);
     }
 
     fn asks_at(&self, agent: AccountNumber, target: &str) {
-        let op = Op::Request {
-            provider: "anthropic".into(),
-            prefer: None,
-            head: Head {
-                method: Method::Post,
-                target: target.into(),
-                headers: Vec::new(),
-            },
-            body: Vec::new(),
-            delivery: Delivery::Whole,
-            wait: None,
-        };
-        let asked = Fake::As(agent, op);
-        self.chain
-            .submit(Origin::Signed(OWNER_KEY.to_vec()), HARNESS, &asked)
-            .unwrap();
+        asks_at(&self.chain, agent, target);
     }
 
     fn refused(&self) -> Vec<String> {
@@ -109,13 +113,46 @@ fn a_call_no_computer_takes_is_refused_at_once_with_why() {
     let world = one_computer_answers_one_agent();
     world.asks(world.other);
     let why = format!(
-        "unauthorized: no computer that holds an account of anthropic takes the calls of account {}",
+        "unauthorized: no computer that holds an account of anthropic takes the calls of other (account {}): its owner says in Nodes, under Models, whom it answers (halo's PlaceFor)",
         world.other
     );
     assert_eq!(world.refused(), [why]);
     assert!(queued(&world.chain).is_empty());
     world.asks(world.named);
     assert_eq!(pending(&world.chain, NODE).len(), 1);
+}
+
+#[test]
+fn a_computer_that_works_for_its_owner_takes_the_calls_of_an_agent_they_make_later() {
+    let says = Model::ON_A_COMPUTER.unwrap();
+    assert!(says.has_switch, "what has the vote let it work for owners");
+    let World { chain, .. } = one_computer_answers_one_agent();
+    let works = halo::Op::ForOwners {
+        program: PROGRAM.into(),
+        starts: Some(false),
+    };
+    let by_the_vote = Origin::Program("valset".into());
+    chain.submit(by_the_vote, halo::PROGRAM, &works).unwrap();
+    let for_its_owner = halo::Op::PlaceFor {
+        node: NODE.to_vec(),
+        program: PROGRAM.into(),
+        callers: None,
+    };
+    chain
+        .submit(
+            Origin::Signed(OWNER_KEY.to_vec()),
+            halo::PROGRAM,
+            &for_its_owner,
+        )
+        .unwrap();
+    let later = agent(&chain, "later");
+    let world = World {
+        chain,
+        named: later,
+        other: later,
+    };
+    world.asks(later);
+    assert_eq!(pending(&world.chain, NODE), [(1, "closed".to_owned())]);
 }
 
 #[test]

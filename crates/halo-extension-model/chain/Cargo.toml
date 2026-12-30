@@ -9,10 +9,13 @@ license.workspace = true
 
 [dependencies]
 abi = { workspace = true }
+# an upgrade asks a computer's owner to let their agents go on
+approvals-trait = { path = "../../traits/approvals" }
 asker-trait = { path = "../../traits/asker" }
 awaits-contract = { path = "../../system/awaits/contract" }
 borsh = { workspace = true }
 contract = { package = "halo-extension-model-contract", path = "../contract" }
+crosspond-trait = { path = "../../traits/crosspond" }
 design = { path = "../../sdk/design" }
 describe = { path = "../../sdk/describe" }
 ducklink = { workspace = true }
@@ -44,6 +47,8 @@ sentences = { path = "../../sdk/sentences" }
 ownership = { path = "../../system/ownership" }
 blob = { workspace = true }
 access = { path = "../../system/access" }
+approvals = { path = "../../app/approvals" }
+approvals-contract = { path = "../../app/approvals/contract" }
 # the program the tests seat at the notifications role
 attribution = { path = "../../app/attribution" }
 awaits = { path = "../../system/awaits" }

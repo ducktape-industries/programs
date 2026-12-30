@@ -42,6 +42,10 @@ pub(crate) const MOVES: &[Move] = &[
     )
     .out_of(&[crate::readings::rows::TOGETHER.prefix()])
     .part_of_landing(),
+    Move::new(
+        "computers that answer their owner alone",
+        crate::owners_alone::asked,
+    ),
 ];
 
 const SIGN_INS: &str = "sign-in/";

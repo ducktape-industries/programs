@@ -137,7 +137,7 @@ fn a_provider_the_params_name_is_asked_of_that_program_as_the_agent() {
         });
     let why = why.expect("the conversation says why it got no answer");
     assert!(
-        why.contains(&format!("the calls of account {other}")),
+        why.contains(&format!("the calls of Other (account {other})")),
         "{why}"
     );
 }

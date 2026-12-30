@@ -158,6 +158,7 @@ model: nodes passed over
 model: sign-ins that went by ops
 model: number of the last report let go
 model: what each window says apart from how it became known
+model: computers that answer their owner alone
 ownership: policies by the one switched to
 ownership: index of programs policies name let go
 ownership: walk of that index let go

@@ -447,6 +447,7 @@ pub fn queued(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Queued>
     page.try_map(|(_, waiting)| Ok(requested_now(ctx, waiting)?.queued))
 }
 
+/// Read on the computer a program is placed on, from the rows it holds. In a block, ask `claimed_owner`.
 pub fn placed_owner(ctx: &QueryCtx, node: &[u8]) -> Result<Option<u64>, Error> {
     let program = ctx.env().role(abi::role::HALO)?.clone();
     let listed = halo::NODES.row_of(ctx, &program, &node.to_vec())?;
