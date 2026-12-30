@@ -146,9 +146,9 @@ fn agreed_ahead(others: &[AccountNumber]) -> Description {
     said(|| {
         [
             around(say!(requests_from_who_need_no_yes, who = DRAWN), &who),
-            vec![Value::text(say!(any_other_agent_still_asks))],
             vec![Value::text(say!(it_is_whatever_you_can_do))],
             vec![Value::text(say!(some_of_it_stays_done))],
+            vec![Value::text(say!(any_other_agent_still_asks))],
             vec![Value::text(say!(your_keys_stay_yours))],
         ]
     })

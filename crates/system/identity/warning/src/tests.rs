@@ -197,15 +197,15 @@ fn who_turns_on_auto_approvals_reads_whose_requests_and_how_far_it_goes() {
         lines_of(english.expect("English is one of the languages"))
     };
     let lines = agree(&[17, 18]);
-    let [whose, others, reach, risk, ends] = lines.as_slice() else {
-        panic!("whose requests, whose not, how far, the risk, how it ends: {lines:?}");
+    let [whose, reach, risk, others, ends] = lines.as_slice() else {
+        panic!("whose requests, how far, the risk, whose not, how it ends: {lines:?}");
     };
     assert!(whose.contains("every request from #17, #18 is"), "{whose}");
+    assert!(reach.contains("run commands on your computers"), "{reach}");
+    assert!(risk.contains("can't be undone"), "{risk}");
     assert!(
         others.contains("Any other agent, theirs or yours"),
         "{others}"
     );
-    assert!(reach.contains("run commands on your computers"), "{reach}");
-    assert!(risk.contains("can't be undone"), "{risk}");
     assert!(ends.contains("Your keys"), "{ends}");
 }
