@@ -44,7 +44,7 @@ pub(super) fn empty(
     ladder: &Ladder,
 ) -> AnyElement {
     let words = match (view.me, roster.model_ready) {
-        (None, _) => say!(harness_runs_no_agent_on).to_owned(),
+        (None, _) => say!(no_agent_runs_on_this).to_owned(),
         (Some(_), true) => offered_words(),
         (Some(_), false) => NO_MODEL.to_owned(),
     };

@@ -1159,9 +1159,10 @@ fn with_scout_on(state: &str, agent: identity::Account, harness_now: &str) -> Te
 }
 
 #[test]
-fn a_harness_agent_keeps_its_photo_and_opens_in_agents() {
+fn an_agent_run_here_keeps_its_photo_and_opens_its_page() {
     let mut cx = with_scout("ready", scripted(HARNESS));
-    assert!(cx.has_text("harness"), "{:?}", cx.texts());
+    let runs = cx.find("settings/agents/12/runs");
+    assert!(runs.is_none(), "{:?}", cx.texts());
     for gone in [
         "settings/agents/12/rename",
         "settings/agents/12/suspend",
@@ -1172,7 +1173,7 @@ fn a_harness_agent_keeps_its_photo_and_opens_in_agents() {
     ] {
         assert!(cx.find(gone).is_none(), "{gone}: {:?}", cx.texts());
     }
-    assert!(cx.has_text("Open in harness"), "{:?}", cx.texts());
+    assert!(cx.has_text("Open its page"), "{:?}", cx.texts());
     cx.simulate_click("settings/agents/12/open");
     assert_eq!(
         cx.host().visited(view::methods::LinkPlace::Here),
@@ -1184,7 +1185,7 @@ fn a_harness_agent_keeps_its_photo_and_opens_in_agents() {
 fn an_agent_harness_runs_under_its_new_name_still_opens_in_agents() {
     let renamed = "ducktape-industries/harness";
     let cx = with_scout_on("ready", scripted(renamed), renamed);
-    assert!(cx.has_text("Open in harness"), "{:?}", cx.texts());
+    assert!(cx.has_text("Open its page"), "{:?}", cx.texts());
     assert!(
         cx.find("settings/agents/12/rename").is_none(),
         "{:?}",
@@ -1193,14 +1194,9 @@ fn an_agent_harness_runs_under_its_new_name_still_opens_in_agents() {
 }
 
 #[test]
-fn an_external_agent_takes_a_key_and_runs_on_harness_from_its_row() {
+fn an_external_agent_takes_a_key_and_is_run_here_from_its_row() {
     let mut cx = with_scout("ready", scout());
-    for text in [
-        "External",
-        "Add a key…",
-        "Run it on harness…",
-        "Who it answers",
-    ] {
+    for text in ["External", "Add a key…", "Run it here…", "Who it answers"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
     cx.simulate_click("settings/agents/12/run");
@@ -1236,7 +1232,8 @@ fn an_agent_is_taken_on_only_where_a_program_runs_agents() {
 #[test]
 fn an_agent_another_program_runs_keeps_every_action_in_account() {
     let cx = with_scout("ready", scripted("forge"));
-    assert!(cx.has_text("forge"), "{:?}", cx.texts());
+    let runs = cx.find("settings/agents/12/runs");
+    assert!(runs.is_none(), "{:?}", cx.texts());
     for kept in [
         "settings/agents/12/rename",
         "settings/agents/12/suspend",

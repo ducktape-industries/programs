@@ -324,7 +324,7 @@ fn problem(
     Some(
         panel("agent-problem", theme.danger_soft, theme)
             .child(div().font_weight(FontWeight::MEDIUM).child(problem))
-            .child(caption(say!(harness_says_so_in_thread), theme))
+            .child(caption(say!(until_file_is_fixed_no), theme))
             .children(file.map(|file| div().flex().pt(space::XS).child(file))),
     )
 }

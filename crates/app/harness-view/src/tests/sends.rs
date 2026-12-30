@@ -38,7 +38,7 @@ fn a_create_refused_once_another_form_is_open_is_said_of_the_agent_it_was_for() 
     cx.host().never::<OpBulk>();
     sending_rover(&mut cx);
     leaves_for(&mut cx, &format!("create/{PAGER}"));
-    assert!(cx.has_text("Run Pager on harness"), "{:?}", cx.texts());
+    assert!(cx.has_text("Run Pager here"), "{:?}", cx.texts());
     cx.host().handle::<OpBulk>(|_| {
         Ok(Bulked::Refused {
             frame: [1; 32],
@@ -52,7 +52,7 @@ fn a_create_refused_once_another_form_is_open_is_said_of_the_agent_it_was_for() 
     let notice = format!("Creating Rover. {}", said_of_it());
     assert!(cx.has_text(&notice), "{:?}", cx.texts());
     assert!(!cx.has_text(&said_of_it()), "the open form was not refused");
-    assert!(cx.has_text("Run Pager on harness"), "{:?}", cx.texts());
+    assert!(cx.has_text("Run Pager here"), "{:?}", cx.texts());
 }
 
 #[test]

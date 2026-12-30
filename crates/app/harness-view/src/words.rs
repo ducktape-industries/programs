@@ -271,6 +271,17 @@ pub(crate) fn age(now: u64, then: u64) -> String {
     say!(then_ago, then = design::ago(now, then))
 }
 
+pub(crate) fn last_active(now: u64, then: u64) -> String {
+    say!(last_active_when, when = age(now, then))
+}
+
+pub(crate) fn since_it_moved(is_closed: bool, last: String) -> String {
+    match is_closed {
+        true => say!(last_active_when, when = last),
+        false => say!(since_last, last),
+    }
+}
+
 pub(crate) fn mentions(text: &str, called: Called) -> String {
     let mut read = String::with_capacity(text.len());
     let mut rest = text;
@@ -452,7 +463,7 @@ pub(crate) fn configured_words(setup: &AgentSetup) -> String {
         Configured::Unprovided { .. } => say!(no_provider_it_names_none).to_owned(),
         Configured::Malformed { malformed, .. } => say!(malformed_malformed, malformed),
         Configured::Unreadable { reason } => say!(unreadable_reason, reason),
-        Configured::External => say!(kept_outside_harness_its_agent).to_owned(),
+        Configured::External => say!(it_runs_outside_and_records).to_owned(),
     }
 }
 
@@ -513,7 +524,7 @@ pub(crate) fn models_link(view: &Agents) -> Option<String> {
 
 pub(crate) fn prompt_words(configured: &Configured) -> String {
     match prompt(configured) {
-        Ok("") => say!(no_system_prompt_harness_sends).to_owned(),
+        Ok("") => say!(no_system_prompt_only_the).to_owned(),
         Ok(prompt) => format!(
             "{} · “{}”",
             say!(lines, prompt = prompt.lines().count()),
@@ -531,7 +542,7 @@ pub(crate) fn prompt(configured: &Configured) -> Result<&str, &'static str> {
         Configured::Unreadable { .. } | Configured::Malformed { .. } => {
             Err(say!(no_system_prompt_is_read))
         }
-        Configured::External => Err(say!(its_loop_runs_outside_harness)),
+        Configured::External => Err(say!(it_runs_outside_this_network)),
     }
 }
 
@@ -668,15 +679,20 @@ pub(crate) fn status(shown: &Transcript, is_unserved: bool, does: Option<&Doing>
         true => turns_since_a_post,
         false => 0,
     };
+    let last_moved = |frames: String| match moved_at(row.last_time) {
+        None => frames,
+        Some(last) => say!(
+            frames_last_at_day,
+            frames,
+            last = design::clock(last),
+            day = design::day(last)
+        ),
+    };
     if row.closed {
         return Status {
             state: None,
             words: say!(closed).to_owned(),
-            caption: say!(
-                frames_closed_at_block_last_height,
-                frames,
-                last_height = row.last_height
-            ),
+            caption: last_moved(frames),
         };
     }
     let state = conversation_state(shown, is_unserved, does.is_some());
@@ -691,18 +707,7 @@ pub(crate) fn status(shown: &Transcript, is_unserved: bool, does: Option<&Doing>
                 turns => say!(frames_turns_since_last_message, frames, turns),
             },
         ),
-        None => {
-            let caption = match moved_at(row.last_time) {
-                None => frames,
-                Some(last) => say!(
-                    frames_last_at_day,
-                    frames,
-                    last = design::clock(last),
-                    day = design::day(last)
-                ),
-            };
-            (idle_words(shown), caption)
-        }
+        None => (idle_words(shown), last_moved(frames)),
     };
     Status {
         state: Some(state),

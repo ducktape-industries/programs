@@ -143,7 +143,7 @@ pub use found_by_link::agreed_to_with_a_short_link;
 mod powers;
 pub use powers::powers;
 mod words;
-pub use words::{badge, kind, named, note, runner_badge, runs};
+pub use words::{badge, kind, named, note, runner_badge, runs_itself};
 
 pub mod weight {
     pub const REGULAR: f64 = 400.;
@@ -837,7 +837,7 @@ mod tests {
         assert_eq!(note(&Kind::User), None);
     }
     #[test]
-    fn an_agent_says_who_runs_it() {
+    fn an_agent_whose_own_machine_runs_it_says_so() {
         use identity_contract::{Category, Kind, Script, Standing};
         let agent = |script| Kind::Program {
             manager: 7,
@@ -852,16 +852,17 @@ mod tests {
         let named = |number: u64| Some(format!("#{number}"));
         assert_eq!(
             kind(&harness, |_| None),
-            "Agent · harness",
+            "Agent",
             "a manager not read yet is not named by a number first"
         );
-        assert_eq!(runs(&harness).as_deref(), Some("harness"));
-        assert_eq!(runs(&agent(None)).as_deref(), Some("external"));
-        assert_eq!(runs(&Kind::User), None);
-        assert_eq!(runs(&Kind::System("chat".into())), None);
+        assert_eq!(runs_itself(&harness), None);
+        assert_eq!(runs_itself(&agent(None)), Some("external"));
+        assert_eq!(runs_itself(&Kind::User), None);
+        assert_eq!(runs_itself(&Kind::System("chat".into())), None);
         assert_eq!(
             runner_badge(&harness, named).as_deref(),
-            Some("Agent · harness · managed by #7")
+            Some("Agent · managed by #7"),
+            "one that runs here is an agent, with no name of a program beside it"
         );
         assert_eq!(
             runner_badge(&agent(None), named).as_deref(),

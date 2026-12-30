@@ -3,7 +3,7 @@
 use identity_contract::{AccountNumber, Category, Kind, Standing};
 use program::Principal;
 
-use crate::{program_name, say};
+use crate::say;
 
 /// The badge beside an account's name: "Agent · managed by Ada", or "Program · valset" for a system account. A user
 /// wears none. `name_of` names the manager.
@@ -34,16 +34,13 @@ pub fn badge(kind: &Kind, name_of: impl FnOnce(AccountNumber) -> Option<String>)
     }
 }
 
-pub fn runs(kind: &Kind) -> Option<String> {
+pub fn runs_itself(kind: &Kind) -> Option<&'static str> {
     match kind {
         Kind::Program {
             category: Category::Agent,
-            script,
+            script: None,
             ..
-        } => Some(match script {
-            Some(script) => program_name(&script.calls).to_owned(),
-            None => say!(external).into(),
-        }),
+        } => Some(say!(external)),
         Kind::User | Kind::Program { .. } | Kind::System(_) | Kind::Foreign { .. } => None,
     }
 }
@@ -60,7 +57,7 @@ pub fn runner_badge(
     name_of: impl FnOnce(AccountNumber) -> Option<String>,
 ) -> Option<String> {
     use Kind;
-    match (runs(kind), kind) {
+    match (runs_itself(kind), kind) {
         (Some(runs), Kind::Program { manager, .. }) => {
             Some(managed(&say!(agent_runs, runs), name_of(*manager)))
         }

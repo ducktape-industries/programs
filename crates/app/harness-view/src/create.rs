@@ -187,7 +187,7 @@ impl Draft {
         match (self.again, self.created) {
             (true, _) => say!(edit_name, name),
             (false, None) => say!(create_an_agent).to_owned(),
-            (false, Some(_)) => say!(run_name_on_harness, name),
+            (false, Some(_)) => say!(run_name_here, name),
         }
     }
 
@@ -204,7 +204,7 @@ impl Draft {
         match (self.again, self.created) {
             (true, _) => say!(save),
             (false, None) => say!(create),
-            (false, Some(_)) => say!(run_on_harness),
+            (false, Some(_)) => say!(run_here),
         }
     }
 
@@ -213,7 +213,7 @@ impl Draft {
         match (self.again, self.created) {
             (true, _) => say!(saving_name, name),
             (false, None) => say!(creating_name, name),
-            (false, Some(_)) => say!(handing_name_to_harness, name),
+            (false, Some(_)) => say!(handing_name_over, name),
         }
     }
 
@@ -223,7 +223,7 @@ impl Draft {
         let then = [
             say!(write_its_configuration),
             say!(make_it_yours_alone_to),
-            say!(hand_it_to_harness),
+            say!(have_it_run_here),
             say!(who_it_answers_if_more),
         ];
         made.into_iter().chain(then).collect()

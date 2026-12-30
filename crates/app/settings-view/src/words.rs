@@ -161,28 +161,8 @@ pub(crate) fn policy_changed(op: &ownership_contract::Op) -> &'static str {
     }
 }
 
-pub(crate) fn open_in(program: &str) -> String {
-    say!(
-        open_in_program,
-        program = view::design::program_name(program)
-    )
-}
-
-pub(crate) fn run_it_on(program: &str) -> String {
-    say!(
-        run_it_on_program,
-        program = view::design::program_name(program)
-    )
-}
-
 pub(crate) fn runs_badge(kind: &Kind) -> Option<String> {
-    let runs = view::design::runs(kind)?;
-    Some(match kind {
-        Kind::Program {
-            script: Some(_), ..
-        } => runs,
-        _ => capital(&runs),
-    })
+    view::design::runs_itself(kind).map(capital)
 }
 
 pub(crate) fn key_for(number: u64, created: bool) -> String {

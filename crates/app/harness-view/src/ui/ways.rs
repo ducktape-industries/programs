@@ -16,7 +16,9 @@ use crate::record::{How, State};
 use crate::spoken::Words;
 use crate::waits::held_by;
 use crate::walked::List;
-use crate::words::{age, conversation_label, first_line, lasted, when};
+use crate::words::{
+    age, conversation_label, first_line, last_active, lasted, since_it_moved, when,
+};
 use crate::work::{self, Stands};
 use crate::{Agents, Screen};
 
@@ -34,6 +36,7 @@ enum To {
 #[derive(Clone, PartialEq)]
 enum Aside {
     Ago(u64),
+    LastActive(u64),
     Words(String),
 }
 
@@ -41,14 +44,17 @@ impl Aside {
     fn drawn(&self) -> AnyElement {
         match self {
             Aside::Ago(then) => design::aged("ago", *then, age).into_any_element(),
+            Aside::LastActive(then) => design::aged("ago", *then, last_active).into_any_element(),
             Aside::Words(words) => words.clone().into_any_element(),
         }
     }
 
     fn heard(&self, app: &App) -> String {
+        let ago = |then| app.timed(move |now| design::ago_in_words(now, then));
         match *self {
-            Aside::Ago(then) => {
-                let ago = app.timed(move |now| design::ago_in_words(now, then));
+            Aside::Ago(then) => ago(then).unwrap_or_default(),
+            Aside::LastActive(then) => {
+                let ago = ago(then).map(|ago| say!(last_active_when, when = ago));
                 ago.unwrap_or_default()
             }
             Aside::Words(ref words) => words.clone(),
@@ -211,14 +217,13 @@ impl Way {
                 told(say!(answered), Ink::Plain, aside)
             }
             How::Rests => {
+                let said = match row.closed {
+                    true => say!(closed),
+                    false => say!(at_rest),
+                };
                 let last = moved_at(row.last_time).map(at);
-                match row.closed {
-                    true => told(say!(closed), Ink::Muted, last.unwrap_or_default()),
-                    false => {
-                        let since = last.map(|last| say!(since_last, last));
-                        told(say!(at_rest), Ink::Muted, since.unwrap_or_default())
-                    }
-                }
+                let since = last.map(|last| since_it_moved(row.closed, last));
+                told(said, Ink::Muted, since.unwrap_or_default())
             }
         };
         let place = harness_contract::Place::of_key(&row.place);
@@ -249,7 +254,10 @@ impl Way {
         let ago = Aside::from(session.moved);
         let failing = session.failing.as_ref();
         let Told { said, ink, aside } = match (failing, stage) {
-            _ if session.closed => told(say!(closed), Ink::Muted, ago),
+            _ if session.closed => {
+                let last = session.moved.map(Aside::LastActive);
+                told(say!(closed), Ink::Muted, last.unwrap_or_else(|| "".into()))
+            }
             _ if record.is_at_work(session.id) => {
                 let act = record.doing(session.id).act();
                 told(say!(working_now), Ink::Highlight, act)

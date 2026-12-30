@@ -515,8 +515,8 @@ pub(crate) fn agent_gone(agent: u64, theme: &Theme, ladder: &Ladder) -> impl Int
     design::empty_state(
         "agent-gone",
         "bot-off",
-        say!(not_run_by_harness),
-        say!(account_agent_has_no_script, agent),
+        say!(not_run_here),
+        say!(account_agent_isnt_run_here, agent),
         ladder,
         theme,
     )
@@ -559,7 +559,7 @@ pub(crate) fn thread_gone(id: u64, theme: &Theme, ladder: &Ladder) -> impl IntoE
         "thread-gone",
         "message-square",
         say!(no_such_conversation),
-        say!(harness_holds_no_conversation_id, id),
+        say!(there_is_no_conversation_id, id),
         ladder,
         theme,
     )

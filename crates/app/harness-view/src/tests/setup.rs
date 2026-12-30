@@ -315,7 +315,7 @@ fn an_agent_kept_outside_harness_shows_no_configuration_to_edit() {
     cx.simulate_click("agent-tab-setup");
     cx.run_until_parked();
     assert!(
-        cx.has_text(say!(kept_outside_harness_its_agent)),
+        cx.has_text(say!(it_runs_outside_and_records)),
         "{:?}",
         cx.texts()
     );
@@ -362,6 +362,24 @@ fn an_agent_kept_outside_harness_is_offered_nothing_that_would_be_refused_or_ope
             assert!(cx.find(&act).is_none(), "{act}: {:?}", cx.texts());
         }
     }
+}
+
+#[test]
+fn on_a_phone_why_a_file_does_not_read_stands_on_a_line_of_its_own() {
+    let mut net = Net::default();
+    net.setups[0].configured = Configured::Unreadable {
+        reason: "not_found: no file is there".into(),
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    presses(&mut cx, &["agent-12"]);
+    let mut texts = cx.texts().into_iter();
+    let told = texts.find(|text| text.contains("no file is there"));
+    let told = told.expect("why the file does not read is told");
+    let (why, then) = told.split_once('\n').expect("two lines");
+    assert!(why.ends_with("no file is there"), "{why}");
+    assert!(then.starts_with("Until the file is fixed"), "{then}");
 }
 
 #[test]

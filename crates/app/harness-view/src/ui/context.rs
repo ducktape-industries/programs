@@ -264,10 +264,7 @@ fn filled(
                     "context-head",
                     design::row_title(say!(context_now), ladder, theme),
                 ))
-                .child(design::quiet(
-                    say!(harness_holds_no_such_conversation),
-                    theme,
-                ));
+                .child(design::quiet(say!(there_is_no_such_conversation), theme));
         }
         None => {
             let shape = placeholders::words;

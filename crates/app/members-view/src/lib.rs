@@ -248,7 +248,7 @@ impl Told for Face {
                 category: identity_contract::Category::Computer,
                 ..
             } => say!(computer).into(),
-            kind @ identity_contract::Kind::Program { .. } => match design::runs(kind) {
+            kind @ identity_contract::Kind::Program { .. } => match design::runs_itself(kind) {
                 Some(runs) => format!("{} · {runs}", say!(agent)),
                 None => self.group().word().into(),
             },

@@ -204,6 +204,22 @@ fn a_conversation_nothing_was_said_in_tells_no_time_of_it() {
 }
 
 #[test]
+fn a_closed_conversation_says_when_it_last_moved_and_never_that_it_closed_then() {
+    for phone in [true, false] {
+        let mut closed = told(Vec::new());
+        let invoices = closed.threads.iter_mut().find(|row| row.id == INVOICES);
+        invoices.expect("the invoices' conversation").closed = true;
+        let mut cx = all_of(closed, phone);
+        presses(&mut cx, &["agent-sessions-closed"]);
+        tells(&cx, "thread-42", &["Closed", "last active 5m ago"]);
+        presses(&mut cx, &["thread-42", "conversation-tab-progress"]);
+        assert_eq!(written(&cx, "conversation-state"), ["Closed"]);
+        let last = format!("last active {}", view::design::clock(LAST_TIME));
+        assert_eq!(written(&cx, "conversation-aside"), [last]);
+    }
+}
+
+#[test]
 fn a_row_is_heard_with_its_age_in_words() {
     let heard = |cx: &TestAppContext, row: &str| {
         let label = cx.interactivity(row).aria.label.as_deref();
@@ -216,7 +232,10 @@ fn a_row_is_heard_with_its_age_in_words() {
         let mut cx = all_of(Net::default(), phone);
         presses(&mut cx, &["agent-sessions-closed"]);
         let closed = heard(&cx, "thread-3");
-        assert!(closed.contains("Closed, 5 minutes ago"), "{closed}");
+        assert!(
+            closed.contains("Closed, last active 5 minutes ago"),
+            "{closed}"
+        );
     }
 }
 

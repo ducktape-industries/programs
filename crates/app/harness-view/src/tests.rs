@@ -1904,7 +1904,7 @@ fn the_list_shows_each_agent_with_its_state() {
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
-    for gone in ["Pager", "Not handed to harness", "Continue"] {
+    for gone in ["Pager", "Not run here", "Continue"] {
         assert!(!cx.has_text(gone), "{gone}: {:?}", cx.texts());
     }
 }
@@ -2457,7 +2457,7 @@ fn a_create_link_continues_an_agent_at_its_configuration() {
         .stream::<HostRoute>()
         .send(format!("create/{PAGER}"));
     cx.run_until_parked();
-    assert!(cx.has_text("Run Pager on harness"), "{:?}", cx.texts());
+    assert!(cx.has_text("Run Pager here"), "{:?}", cx.texts());
     assert!(!cx.has_text("Create the account"), "{:?}", cx.texts());
     fill(&mut cx);
     cx.simulate_click("create-next");
@@ -3092,7 +3092,7 @@ fn a_create_link_continues_only_the_readers_own_scriptless_agent() {
             "{number}: {:?}",
             cx.texts()
         );
-        let refused = format!("{name} isn't an agent of yours waiting for harness.");
+        let refused = format!("{name} isn't an agent of yours waiting to run here.");
         assert!(cx.has_text(&refused), "{refused}: {:?}", cx.texts());
     }
     assert!(cx.host().requests::<Submit<Identity>>().is_empty());

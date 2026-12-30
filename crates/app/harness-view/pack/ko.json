@@ -11,9 +11,9 @@
     "account {agent}",
     "계정 {agent}"
   ],
-  "account_agent_has_no_script": [
-    "Account {agent} has no script that calls harness: its manager took it back, or never handed it over.",
-    "계정 {agent}에는 harness를 부르는 스크립트가 없습니다. 관리자가 거둬들였거나 맡긴 적이 없습니다."
+  "account_agent_isnt_run_here": [
+    "Account {agent} isn't run on this network: its manager took it back, or never handed it over.",
+    "{agent}번 계정은 이 네트워크에서 돌지 않습니다. 관리자가 거둬들였거나 맡긴 적이 없습니다."
   ],
   "account_agent_managed_by_manager": [
     "account {agent} · managed by {manager}",
@@ -660,12 +660,12 @@
     "끝남"
   ],
   "each_calls_prompt_grew_by": [
-    "Each call's prompt grew by the turn before it and what arrived since; the frames share that growth by size, up to harness's own measure of the context. The system prompt, the summary and what arrived after the last call are estimated from it.",
-    "각 호출의 프롬프트는 그 전 턴과 그 뒤에 들어온 것만큼 늘어납니다. 늘어난 양은 harness가 컨텍스트를 재는 기준에 따라 프레임들이 크기대로 나눠 가집니다. 시스템 프롬프트와 요약, 마지막 호출 뒤에 들어온 것은 여기서 추정한 값입니다."
+    "Each call's prompt grew by the turn before it and what arrived since; the frames share that growth by size, up to the measured size of the context. The system prompt, the summary and what arrived after the last call are estimated from it.",
+    "각 호출의 프롬프트는 그 전 턴과 그 뒤에 들어온 것만큼 늘어납니다. 늘어난 양은 잰 컨텍스트 크기까지 프레임들이 크기대로 나눠 가집니다. 시스템 프롬프트와 요약, 마지막 호출 뒤에 들어온 것은 여기서 추정한 값입니다."
   ],
   "each_paragraph_is_its_own": [
-    "Each paragraph is its own system block; harness adds its ducktape manual after them.",
-    "문단 하나가 시스템 블록 하나이고, harness가 그 뒤에 ducktape 설명서를 붙입니다."
+    "Each paragraph is its own system block; the ducktape manual is added after them.",
+    "문단 하나가 시스템 블록 하나이고, 그 뒤에 ducktape 설명서가 붙습니다."
   ],
   "each_tokens_each": [
     "{each} tokens each",
@@ -823,10 +823,6 @@
     "{frames, plural, one {# frame} other {# frames}}",
     "프레임 {frames}개"
   ],
-  "frames_closed_at_block_last_height": [
-    "{frames} · closed at block {last_height, number}",
-    "{frames} · 블록 {last_height, number}에서 닫힘"
-  ],
   "frames_last_at_day": [
     "{frames} · last at {last}, {day}",
     "{frames} · 마지막 {day} {last}"
@@ -855,49 +851,17 @@
     "{from} to {to}, {steps}",
     "{from}부터 {to}까지, {steps}"
   ],
-  "hand_it_to_harness": [
-    "Hand it to harness",
-    "harness에 맡기기"
-  ],
-  "handing_name_to_harness": [
-    "Handing {name} to harness",
-    "{name, particle, 을/를} harness에 맡기는 중"
-  ],
-  "harness_holds_no_conversation_id": [
-    "Harness holds no conversation {id}.",
-    "harness에 {id}번 대화가 없습니다."
-  ],
-  "harness_holds_no_frame_seq": [
-    "Harness holds no frame {seq} of it.",
-    "harness에 이 대화의 {seq}번 프레임이 없습니다."
-  ],
-  "harness_holds_no_such_conversation": [
-    "Harness holds no such conversation.",
-    "harness에 그런 대화가 없습니다."
-  ],
-  "harness_reads_it_at_each": [
-    "Harness reads it at each model call.",
-    "harness가 모델을 부를 때마다 읽습니다."
-  ],
-  "harness_reads_it_at_each_model": [
-    "Harness reads it at each model call. Only you may change it.",
-    "harness가 모델을 부를 때마다 읽습니다. 나만 바꿀 수 있습니다."
-  ],
-  "harness_runs_no_agent_on": [
-    "Harness runs no agent on this network. A manager creates one here; people then talk to it in chat.",
-    "이 네트워크에는 harness가 돌리는 에이전트가 없습니다. 관리자가 여기서 만들면, 사람들이 채팅에서 말을 겁니다."
-  ],
-  "harness_says_so_in_thread": [
-    "Harness says so in a thread once for each message that reaches the agent, and asks no model until the file is fixed.",
-    "harness는 에이전트에게 온 메시지마다 스레드에 이 사실을 한 번 알리고, 파일을 고칠 때까지 모델에 묻지 않습니다."
-  ],
-  "harness_stops_answering_for_it": [
-    "Harness stops answering for it. Its conversations and its configuration file stay.",
-    "harness가 더는 대신 답하지 않습니다. 대화와 설정 파일은 그대로 남습니다."
+  "handing_name_over": [
+    "Handing {name} over",
+    "{name, particle, 을/를} 맡기는 중"
   ],
   "has_not_come_back_yet": [
     "Has not come back yet",
     "아직 돌아오지 않음"
+  ],
+  "have_it_run_here": [
+    "Have it run here",
+    "여기서 돌게 맡기기"
   ],
   "high": [
     "High",
@@ -1027,13 +991,33 @@
     "is answering",
     "답하는 중"
   ],
+  "it_is_read_at_each": [
+    "It is read at each model call.",
+    "모델을 부를 때마다 읽습니다."
+  ],
+  "it_is_read_at_each_model": [
+    "It is read at each model call. Only you may change it.",
+    "모델을 부를 때마다 읽습니다. 나만 바꿀 수 있습니다."
+  ],
+  "it_runs_outside_and_records": [
+    "It runs outside this network and records its conversations here; no model is asked for it here",
+    "이 네트워크 밖에서 돌며 대화를 여기에 기록합니다. 여기서는 대신 모델에 묻지 않습니다"
+  ],
+  "it_runs_outside_this_network": [
+    "It runs outside this network, with a prompt of its own.",
+    "이 네트워크 밖에서 자체 프롬프트로 돕니다."
+  ],
+  "it_stops_answering_its_conversations": [
+    "It stops answering. Its conversations and its configuration file stay.",
+    "더는 답하지 않습니다. 대화와 설정 파일은 그대로 남습니다."
+  ],
   "it_stops_for_good_and": [
     "It stops for good, and no one can resume it.",
     "완전히 멈추며, 누구도 다시 시작할 수 없습니다."
   ],
   "its_account_stays_as_it": [
-    "Its account stays as it is; harness answers for it from here on.",
-    "계정은 그대로이고, 이제부터 harness가 대신 답합니다."
+    "Its account stays as it is; this network runs it from here on.",
+    "계정은 그대로이고, 이제부터 이 네트워크가 돌립니다."
   ],
   "its_accounts_answer_agent_models": [
     "Its accounts answer the agent: Models lists them.",
@@ -1046,10 +1030,6 @@
   "its_last_model_ask_got": [
     "Its last model ask got no answer at block {height}: {text}",
     "최근 모델 요청이 블록 {height}에서 답을 받지 못했습니다: {text}"
-  ],
-  "its_loop_runs_outside_harness": [
-    "Its loop runs outside harness, with a prompt of its own.",
-    "harness 밖에서 자체 프롬프트로 스스로 돕니다."
   ],
   "its_manager_always": [
     "Its manager always.",
@@ -1079,10 +1059,6 @@
     "keeps the current context",
     "지금 컨텍스트를 이어 갑니다"
   ],
-  "kept_outside_harness_its_agent": [
-    "Kept outside harness: its agent runs its own loop and records its conversations here, and harness asks no model for it",
-    "harness 밖에 있습니다. 에이전트가 스스로 돌며 대화를 여기에 기록하고, harness는 대신 모델에 묻지 않습니다"
-  ],
   "largest_frames": [
     "Largest frames",
     "가장 큰 프레임"
@@ -1094,6 +1070,10 @@
   "last_24_hours": [
     "Last 24 hours",
     "지난 24시간"
+  ],
+  "last_active_when": [
+    "last active {when}",
+    "마지막 활동 {when}"
   ],
   "last_at_time": [
     "last at {time}",
@@ -1444,8 +1424,8 @@
     "{place}에는 아직 {name}의 대화가 없습니다."
   ],
   "name_isnt_agent_of_yours": [
-    "{name} isn't an agent of yours waiting for harness.",
-    "{name, particle, 은/는} harness를 기다리는 내 에이전트가 아닙니다."
+    "{name} isn't an agent of yours waiting to run here.",
+    "{name, particle, 은/는} 여기서 돌리기를 기다리는 내 에이전트가 아닙니다."
   ],
   "name_stopped_on_error": [
     "{name} stopped on an error",
@@ -1483,9 +1463,9 @@
     "Newest",
     "최신"
   ],
-  "no_account_agent_to_hand": [
-    "No account {agent} to hand to harness.",
-    "harness에 맡길 {agent}번 계정이 없습니다."
+  "no_account_agent_to_run": [
+    "No account {agent} to run here.",
+    "여기서 돌릴 {agent}번 계정이 없습니다."
   ],
   "no_account_is_ready": [
     "no account is ready",
@@ -1498,6 +1478,10 @@
   "no_account_number_came_back_error": [
     "No account number came back: {error}",
     "계정 번호가 돌아오지 않았습니다: {error}"
+  ],
+  "no_agent_runs_on_this": [
+    "No agent runs on this network. A manager creates one here; people then talk to it in chat.",
+    "이 네트워크에서 도는 에이전트가 없습니다. 관리자가 여기서 만들면, 사람들이 채팅에서 말을 겁니다."
   ],
   "no_agents_yet": [
     "No agents yet",
@@ -1568,20 +1552,20 @@
     "공급자 없음"
   ],
   "no_provider_it_names_none": [
-    "No provider: it names none, so harness asks no model; pick one in its front matter",
-    "공급자가 없습니다. 파일에 적혀 있지 않아 harness가 모델에 묻지 않습니다. 머리말에서 하나를 고르세요"
+    "No provider: it names none, so no model is asked; pick one in its front matter",
+    "공급자가 없습니다. 파일에 적혀 있지 않아 모델에 묻지 않습니다. 머리말에서 하나를 고르세요"
   ],
   "no_such_conversation": [
     "No such conversation",
     "그런 대화가 없습니다"
   ],
-  "no_system_prompt_harness_sends": [
-    "No system prompt: harness sends its ducktape resource manual alone.",
-    "시스템 프롬프트가 없습니다. harness는 ducktape 자원 설명서만 보냅니다."
-  ],
   "no_system_prompt_is_read": [
     "No system prompt is read until the file is fixed.",
     "파일을 고칠 때까지 시스템 프롬프트를 읽지 않습니다."
+  ],
+  "no_system_prompt_only_the": [
+    "No system prompt: only the ducktape resource manual is sent.",
+    "시스템 프롬프트가 없습니다. ducktape 자원 설명서만 보냅니다."
   ],
   "no_tokens_were_used": [
     "No tokens were used",
@@ -1631,9 +1615,9 @@
     "not reported",
     "알려지지 않음"
   ],
-  "not_run_by_harness": [
-    "Not run by harness",
-    "harness가 돌리지 않음"
+  "not_run_here": [
+    "Not run here",
+    "여기서 돌리지 않음"
   ],
   "not_yet": [
     "Not yet",
@@ -1971,9 +1955,9 @@
     "Refused",
     "거절됨"
   ],
-  "refused_and_harness_kept_no": [
-    "Refused, and harness kept no more of it",
-    "거절됨. harness에 남은 내용은 이것뿐입니다"
+  "refused_and_no_more_of": [
+    "Refused, and no more of it was kept",
+    "거절됨. 남은 내용은 이것뿐입니다"
   ],
   "refused_in_text": [
     "refused",
@@ -2071,13 +2055,13 @@
     "a room's name",
     "방 이름"
   ],
-  "run_name_on_harness": [
-    "Run {name} on harness",
-    "{name, particle, 을/를} harness로 돌리기"
+  "run_here": [
+    "Run here",
+    "여기서 돌리기"
   ],
-  "run_on_harness": [
-    "Run on harness",
-    "harness로 돌리기"
+  "run_name_here": [
+    "Run {name} here",
+    "{name, particle, 을/를} 여기서 돌리기"
   ],
   "running_tool_calls": [
     "Running tool calls",
@@ -2195,6 +2179,10 @@
     "Show earlier",
     "이전 보기"
   ],
+  "show_every_call": [
+    "Show every call",
+    "모든 호출 보기"
+  ],
   "show_less": [
     "Show less",
     "접기"
@@ -2274,6 +2262,10 @@
   "still_open": [
     "Still open",
     "진행 중"
+  ],
+  "stop_running_it_here": [
+    "Stop running it here",
+    "여기서 그만 돌리기"
   ],
   "stopped": [
     "Stopped",
@@ -2371,10 +2363,6 @@
     "Take back",
     "거둬들이기"
   ],
-  "take_back_from_harness": [
-    "Take back from harness",
-    "harness에서 거둬들이기"
-  ],
   "taken_back_before_it_ran": [
     "Taken back before it ran",
     "실행되기 전에 취소됨"
@@ -2406,6 +2394,18 @@
   "then_ago": [
     "{then} ago",
     "{then} 전"
+  ],
+  "there_is_no_conversation_id": [
+    "There is no conversation {id}.",
+    "{id}번 대화가 없습니다."
+  ],
+  "there_is_no_frame_seq": [
+    "There is no frame {seq} in it.",
+    "이 대화에 {seq}번 프레임이 없습니다."
+  ],
+  "there_is_no_such_conversation": [
+    "There is no such conversation.",
+    "그런 대화가 없습니다."
   ],
   "these_accounts": [
     "These accounts…",
@@ -2442,6 +2442,10 @@
   "this_is_what_api_would": [
     "This is what the API would charge at its public prices. An account on a subscription isn’t charged this.",
     "API 공개 요금으로 셈한 금액입니다. 구독 계정에는 이 금액이 청구되지 않습니다."
+  ],
+  "this_network": [
+    "This network",
+    "이 네트워크"
   ],
   "this_provider_lists_no_model": [
     "This provider lists no model yet: look at its accounts in Models.",
@@ -2595,6 +2599,10 @@
     "Unreadable: {reason}",
     "읽을 수 없음: {reason}"
   ],
+  "until_file_is_fixed_no": [
+    "Until the file is fixed no model is asked, and each message that reaches the agent is told so in its thread.",
+    "파일을 고칠 때까지 모델에 묻지 않고, 에이전트에게 온 메시지마다 스레드에 이 사실을 한 번 알립니다."
+  ],
   "up_to_date": [
     "Up to date",
     "최신 상태입니다"
@@ -2708,7 +2716,7 @@
     "보여 줄 것"
   ],
   "what_it_is": [
-    "The agents harness runs, and how each one worked: threads, tool calls and usage.",
+    "The agents this network runs, and how each one worked: threads, tool calls and usage.",
     "에이전트별로 어떤 대화에서 무슨 도구를 썼는지, 사용량은 얼마인지 확인합니다."
   ],
   "what_it_is_asked_and": [

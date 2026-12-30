@@ -312,7 +312,7 @@ fn actions(
             .children(remove)
             .children(opens(
                 format!("settings/agents/{number}/open"),
-                words::open_in(&script.calls),
+                say!(open_its_page).to_owned(),
                 link,
                 "bot",
             ))

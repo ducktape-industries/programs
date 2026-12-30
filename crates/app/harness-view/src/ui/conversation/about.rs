@@ -67,7 +67,10 @@ pub(super) fn asker(view: &Agents, ask_by: Option<u64>, name: Option<&String>) -
     match (ask_by, name) {
         (Some(account), _) => (view.faces().of(account), view.called().name(account)),
         (None, Some(name)) => (Wearer::program(name.clone()), name.clone()),
-        (None, None) => (Wearer::program("harness"), "harness".to_owned()),
+        (None, None) => {
+            let name = say!(this_network);
+            (Wearer::program(name), name.to_owned())
+        }
     }
 }
 

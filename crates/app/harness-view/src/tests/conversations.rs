@@ -140,7 +140,8 @@ fn the_strip_says_what_the_conversation_did_last_or_that_it_closed() {
     cx.simulate_click("agent-sessions-closed");
     cx.run_until_parked();
     presses(&mut cx, &["thread-3", "conversation-usage"]);
-    for text in ["Closed", "0 frames · closed at block 9,003"] {
+    let last = last.replace("3 frames", "0 frames");
+    for text in ["Closed", last.as_str()] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
 }

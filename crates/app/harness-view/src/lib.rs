@@ -1219,7 +1219,7 @@ impl Agents {
                     }
                 },
                 Ok((None, _)) => {
-                    view.leads_nowhere(say!(no_account_agent_to_hand, agent), cx);
+                    view.leads_nowhere(say!(no_account_agent_to_run, agent), cx);
                 }
                 Err(refusal) => view.does_not_open(refusal, cx),
             }

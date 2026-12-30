@@ -123,6 +123,7 @@ fn the_metrics_show_the_ranges_figures_and_a_row_opens_the_calls_behind_it() {
         "{:?}",
         cx.texts()
     );
+    assert!(cx.has_text("Show every call"), "{:?}", cx.texts());
     cx.simulate_click("usage-clear-filter");
     cx.run_until_parked();
     assert!(

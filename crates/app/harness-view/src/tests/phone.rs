@@ -162,8 +162,8 @@ fn the_managers_sheet_edits_starts_forks_and_takes_back() {
         "starts from nothing",
         "Fork",
         "keeps the current context",
-        "Take back from harness",
-        "Harness stops answering for it. Its conversations and its configuration file stay.",
+        "Stop running it here",
+        "It stops answering. Its conversations and its configuration file stay.",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
@@ -679,7 +679,7 @@ fn a_link_that_leads_nowhere_says_so_and_back_with_no_visit_before_leads_to_the_
         ..Net::default()
     };
     let (mut cx, _) = opened_unread(held, &format!("create/{ADA}"));
-    let why = "Ada isn't an agent of yours waiting for harness.";
+    let why = "Ada isn't an agent of yours waiting to run here.";
     assert!(cx.has_text(why), "{:?}", cx.texts());
     assert_eq!(drawn(&cx), ("agents-link-page", None));
     cx.host().stream::<view::methods::HostBefore>().send(false);

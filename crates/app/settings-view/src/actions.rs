@@ -68,7 +68,7 @@ impl Settings {
         let [screen, account] = agents_trait::link::take_on(account);
         let chain = &self.session.chain_id;
         let link = ducklink::mint(chain, program, &[screen.as_str(), account.as_str()])?;
-        Some((words::run_it_on(program), link))
+        Some((say!(run_it_here_ellipsis).to_owned(), link))
     }
 
     // For another account: what is open, typed, sent and refused was the last one's.

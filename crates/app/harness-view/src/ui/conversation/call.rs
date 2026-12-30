@@ -203,7 +203,7 @@ fn came_back(
     };
     if text.is_empty() {
         let words = match is_refused {
-            true => say!(refused_and_harness_kept_no),
+            true => say!(refused_and_no_more_of),
             false => say!(came_back_with_nothing),
         };
         return quiet(words, look).into_any_element();

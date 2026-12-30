@@ -16,7 +16,7 @@ use crate::record::{Answered, How, State};
 use crate::run::Bearing;
 use crate::ui::worn_face;
 use crate::waits::held_by;
-use crate::words::{lasted, steps, when};
+use crate::words::{lasted, since_it_moved, steps, when};
 
 const PART: &str = "conversation-stands";
 const STOOD: &str = "conversation-stood";
@@ -153,12 +153,13 @@ impl Stood {
                 )
             },
             How::Rests => {
-                let said = match bearing.row.closed {
+                let is_closed = bearing.row.closed;
+                let said = match is_closed {
                     true => say!(closed),
                     false => say!(at_rest),
                 };
-                let since =
-                    moved_at(bearing.row.last_time).map(|last| say!(since_last, last = at(last)));
+                let last = moved_at(bearing.row.last_time).map(at);
+                let since = last.map(|last| since_it_moved(is_closed, last));
                 plain(said.to_owned(), Ink::Muted, since)
             }
         })

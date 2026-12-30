@@ -184,8 +184,8 @@ fn fields(
     form.child(labelled(
         say!(configuration_file),
         match draft.again {
-            true => say!(harness_reads_it_at_each),
-            false => say!(harness_reads_it_at_each_model),
+            true => say!(it_is_read_at_each),
+            false => say!(it_is_read_at_each_model),
         },
         input(
             Input::new("create-path", &draft.path, say!(configuration_file)),

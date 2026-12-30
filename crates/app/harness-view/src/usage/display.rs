@@ -1499,7 +1499,7 @@ fn behind(
     let clear = state.filter.as_ref().map(|_| {
         design::button(
             "usage-clear-filter",
-            say!(every_call),
+            say!(show_every_call),
             ladder,
             theme,
             cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.usage_filter(None, cx)),

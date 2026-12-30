@@ -122,7 +122,7 @@ fn read_through(
         .children(problem_of(setup).map(|problem| {
             notice(
                 "agent-problem",
-                format!("{problem} {}", say!(harness_says_so_in_thread)),
+                format!("{problem}\n{}", say!(until_file_is_fixed_no)),
                 opens_the_file(view, setup, theme, ladder),
                 true,
                 theme,
@@ -816,13 +816,13 @@ pub(super) fn sheet(
                     rows.child(
                         design::sheet_row(
                             "agent-sheet-remove",
-                            say!(take_back_from_harness),
+                            say!(stop_running_it_here),
                             ladder,
                             theme,
                             take_back,
                         )
                         .icon("x")
-                        .about(say!(harness_stops_answering_for_it))
+                        .about(say!(it_stops_answering_its_conversations))
                         .danger(),
                     )
                 })
