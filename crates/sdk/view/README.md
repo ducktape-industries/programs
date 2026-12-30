@@ -1582,6 +1582,11 @@ An answer whose bytes differ only by the block it was read at says what it said 
   `Capability::Chain`.
 - A question refused because no node is connected is asked again as the app says it is connected, by
   the slot itself, in a view that declares `Capability::Host`; in another, by its next read.
+- A read whose connection gave way to another (`stale_connection`) reached no node, and no view hears
+  of it, standing or not: the host asks it again by itself, and where the app still has the view on the
+  connection of before, once the app tells the view something or the person does something
+  (`src/host/reads.rs`, which lists what counts as a read). A write is told, since its sender decides
+  whether it goes again.
 - The clock moves no answer: a program that says what is due by now wrote nothing when it came due.
   Ask it for the times and compare them with the head's (`ChainHeads`), or, at the head where a time
   the view holds has passed, `slot.ask_anew()` and read again.

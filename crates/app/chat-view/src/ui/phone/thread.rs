@@ -36,9 +36,7 @@ pub(super) fn screen(
     let Some(root) = room.thread else {
         return page.into_any_element();
     };
-    let over = parts::names_notice(chat, cx, theme, ladder);
-    page.children(parts::band("chat-thread-over", over, ladder))
-        .children(parts::settings_started_again(chat, cx, theme, ladder))
+    page.children(parts::settings_started_again(chat, cx, theme, ladder))
         .children(parts::room_notice(chat, cx, theme, ladder))
         .child(crate::ui::room::frame(
             chat,

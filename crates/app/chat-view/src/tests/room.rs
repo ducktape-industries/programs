@@ -363,7 +363,7 @@ fn the_window_is_named_for_the_open_room() {
 }
 
 #[test]
-fn names_shown_stay_and_no_banner_shows_when_reading_them_again_is_refused() {
+fn names_shown_stay_when_reading_them_again_is_refused() {
     let (mut cx, view) = opened();
     let named = |view: &Entity<Chat>| {
         view.read(|chat| {
@@ -377,12 +377,10 @@ fn names_shown_stay_and_no_banner_shows_when_reading_them_again_is_refused() {
     cx.host().stand::<Identity>().moved();
     cx.run_until_parked();
     named(&view);
-    assert!(cx.find("chat-names-unread").is_none());
     knowing(&cx, roster());
     cx.host().stand::<Identity>().moved();
     cx.run_until_parked();
     named(&view);
-    assert!(cx.find("chat-names-unread").is_none());
 }
 
 #[test]
@@ -490,4 +488,30 @@ fn a_message_in_another_room_draws_nothing_and_a_renamed_room_is_named_again() {
         frame::given(&cx).rooms > named,
         "the room asks its names again"
     );
+}
+
+#[test]
+fn names_that_could_not_be_read_are_said_by_the_conversation_alone() {
+    for touch in [false, true] {
+        let mut cx = TestAppContext::new();
+        configure(&mut cx);
+        cx.host()
+            .refuse::<Ask<Identity>>("unavailable", "no node answered");
+        cx.simulate_touch(touch);
+        let view = cx.open::<Chat>();
+        seat(&mut cx);
+        let row = match touch {
+            false => "chat-sidebar-channel-general",
+            true => "chat-rooms-channel-general",
+        };
+        cx.simulate_click(row);
+        view.read(|chat| assert_eq!(chat.names().name(&Principal::Account(8)), None));
+        cx.run_until_parked();
+        view.read(|chat| {
+            assert!(chat.room.is_some());
+            assert!(chat.accounts.refused().is_some(), "touch: {touch}");
+        });
+        let is_said = (cx.texts().iter()).any(|text| text.contains("no node answered"));
+        assert!(!is_said, "touch: {touch}, {:?}", cx.texts());
+    }
 }

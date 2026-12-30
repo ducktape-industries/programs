@@ -53,7 +53,6 @@ pub fn render(
         pane.child(place_header(chat, room, theme, ladder))
     })
     .children(session_unread(chat, theme))
-    .children(names_unread(chat, cx, theme, ladder))
     .children(super::widget::pinned(chat, cx, theme, ladder))
     .children(
         super::filters::chips(chat, cx, theme, ladder).filter(|_| chat.search.query.is_empty()),
@@ -160,19 +159,6 @@ pub(crate) fn strip(
         .children(archived)
         .children(rules);
     Some(strip.into_any_element())
-}
-
-fn names_unread(
-    chat: &Chat,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<impl IntoElement> {
-    let refusal = chat.accounts.refused()?;
-    let again = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.read_names_again(cx));
-    let unread = words::unreadable_names(&design::sentence(refusal));
-    let again = button("chat-names-again", design::TRY_AGAIN, ladder, theme, again);
-    Some(stands("chat-names-unread", unread, theme).child(again))
 }
 
 pub(super) fn session_unread(chat: &Chat, theme: &Theme) -> Option<Stateful<Div>> {

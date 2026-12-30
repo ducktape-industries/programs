@@ -868,9 +868,8 @@ mod tests {
         everyone.borrow_mut().push(chief_afar());
         opens(&device, |cx| {
             serve(cx, &everyone);
-            let code = methods::refusal::STALE_CONNECTION;
-            cx.host()
-                .refuse::<StoreGet>(code, "The connection changed.");
+            let code = methods::refusal::HOST_FAULT;
+            cx.host().refuse::<StoreGet>(code, "The disk failed.");
         });
         assert_eq!(
             kept_on(&device),

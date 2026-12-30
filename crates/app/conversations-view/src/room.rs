@@ -57,6 +57,13 @@ impl Conversation {
         self.routed_thread.filter(|_| self.framed)
     }
 
+    pub(crate) fn drawn_panes(&self) -> Vec<Pane> {
+        match self.alone() {
+            Some(root) => vec![Pane::Thread(root)],
+            None => self.panes(),
+        }
+    }
+
     /// The one message a card shows. The card is no room: nothing is paged beside the message or
     /// follows it, no newest is gone to, no post is written, and where the reader stands and how
     /// far they read stay the room's own.

@@ -114,8 +114,7 @@ pub(super) fn screen(
             .child(strip)
             .into_any_element()
     });
-    let over = (parts::names_notice(chat, cx, theme, ladder).into_iter())
-        .chain(live)
+    let over = (live.into_iter())
         .chain(parts::session_unread(chat, theme, ladder))
         .chain(line)
         .chain(sealed)

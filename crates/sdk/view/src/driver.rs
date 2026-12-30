@@ -208,7 +208,11 @@ impl<V: View> Driver<V> {
     fn tick_wire(&mut self, events: Vec<wire::Event>) -> wire::Frame {
         self.busy = false;
         executor::begin_tick(&mut self.app.inner.tasks.borrow_mut());
-        self.app.inner.by_hand.set(events.iter().any(is_by_hand));
+        let is_by_hand = events.iter().any(is_by_hand);
+        self.app.inner.by_hand.set(is_by_hand);
+        if is_by_hand {
+            self.app.host().asks_what_waits();
+        }
         self.app.inner.speech.borrow().speak();
         let events = window::hear(&mut self.app, self.entity.id, events);
         self.settle();

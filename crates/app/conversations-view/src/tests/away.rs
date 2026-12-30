@@ -4,6 +4,7 @@ use super::full_width::{at_a_desk, drawn, page_wide};
 use super::linked::NOW;
 use super::writing::post_at;
 use super::*;
+use conversations::frame::Given;
 use std::cell::Cell;
 use view::host::Error;
 use view::methods::{ChainHeads, FrameAsk, Head, HostNetworkAway, NetworkAway, refusal};
@@ -242,4 +243,40 @@ fn a_post_that_waits_is_heard_with_when_it_goes_out() {
         crate::heard::line(chat, Pane::Timeline, post, Vec::new()).to_string()
     });
     assert!(heard.contains(GOES_OUT), "{heard}");
+}
+
+#[test]
+fn names_that_could_not_be_read_are_said_over_messages_and_not_beside_a_read_that_failed_too() {
+    for (touch, fails) in [(false, false), (false, true), (true, false), (true, true)] {
+        for alone in [None, Some(2)] {
+            let (mut cx, view, _) = opened_with(|cx| {
+                let (host, why) = (cx.host(), "connection refused");
+                host.refuse::<Ask<Identity>>("not_found", why);
+                if fails {
+                    host.refuse::<Ask<::conversations::Conversations>>("not_found", why);
+                }
+            });
+            cx.simulate_touch(touch);
+            if let Some(root) = alone {
+                cx.host().stream::<FramingGiven>().send(Framing {
+                    given: conversations::frame::encode(&Given::default()),
+                    hears: false,
+                    ..Framing::default()
+                });
+                cx.host()
+                    .stream::<HostRoute>()
+                    .send(a_whole_page_thread(root));
+                cx.run_until_parked();
+            }
+            view.read(|chat| {
+                assert_eq!(chat.alone(), alone);
+                assert_eq!(chat.names().name(&Principal::Account(7)), None);
+            });
+            cx.run_until_parked();
+            view.read(|chat| assert!(chat.accounts.refused().is_some()));
+            let is_said = cx.find("chat-names-unread").is_some();
+            let shown = format!("touch {touch}, {alone:?}: {:?}", cx.texts());
+            assert_eq!(is_said, !fails, "{shown}");
+        }
+    }
 }

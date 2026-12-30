@@ -257,15 +257,17 @@ pub(crate) fn older_unread(chat: &Conversation) -> Option<String> {
     room.older_failed.as_deref().map(words::unreadable_room)
 }
 
+/// Why names could not be read, where there is a message to miss them: a room or thread that could not be read
+/// says so itself.
 pub(crate) fn names_unread(chat: &Conversation) -> Option<String> {
-    let refusal = chat.accounts.refused()?;
+    let mut drawn = chat.drawn_panes().into_iter();
+    let nothing_is_read = drawn.all(|pane| chat.unread(pane).is_some());
+    let refusal = chat.accounts.refused().filter(|_| !nothing_is_read)?;
     Some(words::unreadable_names(&design::sentence(refusal)))
 }
 
 fn unanswered(chat: &Conversation, cx: &App) -> Option<String> {
-    let panes = chat.panes().into_iter();
-    let alone = chat.alone();
-    let drawn = panes.filter(|pane| alone.is_none() || pane.root() == alone);
+    let drawn = chat.drawn_panes().into_iter();
     let told = drawn.flat_map(|pane| crate::standstill::told(chat, pane, cx));
     let said: Vec<String> = told.map(|told| told.said).collect();
     (!said.is_empty()).then(|| said.join(" "))

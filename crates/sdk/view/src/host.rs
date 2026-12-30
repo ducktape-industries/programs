@@ -17,6 +17,7 @@ use std::rc::Rc;
 
 use crate::standing::says_the_same;
 use crate::wire::Request;
+use reads::Reads;
 
 const LASTS_AND_IS_SMALL: [&str; 1] = [methods::BlobManifest::KIND];
 
@@ -189,6 +190,7 @@ struct Registry {
     outbox: Vec<Request>,
     pending: HashMap<u64, Rc<RefCell<Slot>>>,
     former: HashMap<u64, Former>,
+    reads: Reads,
     cancels: Vec<u64>,
     diagnostics: HashMap<u64, String>,
     hosted: Option<methods::Hosted>,
@@ -234,11 +236,13 @@ impl Registry {
                 if let Some(slot) = self.pending.get(&id) {
                     slot.borrow_mut().kind = kind_of(&former.turned);
                 }
-                self.outbox.push(Request {
+                let request = Request {
                     id,
                     kind: former.turned.kind.to_owned(),
                     payload: std::mem::take(&mut former.turned.payload),
-                });
+                };
+                self.reads.goes_by(&request);
+                self.outbox.push(request);
                 self.former.insert(id, former);
                 return None;
             }
@@ -248,6 +252,26 @@ impl Registry {
             self.former.insert(id, former);
         }
         Some(answer)
+    }
+
+    /// Whether the app tells the view something of itself, whatever that is but the time.
+    fn is_told_by(&self, id: u64) -> bool {
+        let Some(slot) = self.pending.get(&id) else {
+            return false;
+        };
+        let slot = slot.borrow();
+        slot.stream && slot.kind.name != methods::ClockTicks::KIND
+    }
+
+    /// Whether the view hears nothing of `answer` ([`Reads::holds_back`]).
+    fn holds_back(&mut self, id: u64, answer: &Answer) -> bool {
+        if self.reads.holds_back(id, answer, &mut self.outbox) {
+            return true;
+        }
+        if answer.is_ok() && self.is_told_by(id) {
+            self.reads.asks_what_waits(&mut self.outbox);
+        }
+        false
     }
 }
 
@@ -421,6 +445,10 @@ impl Host {
         }));
         let mut registry = self.registry.borrow_mut();
         let id = registry.ask(kind.name, payload);
+        let Registry { outbox, reads, .. } = &mut *registry;
+        if let Some(request) = outbox.last() {
+            reads.asks(request);
+        }
         registry.pending.insert(id, slot.clone());
         let waits_for_it = self.tells_its_write.as_ref();
         let tells = waits_for_it.filter(|_| WRITES.contains(&kind.name));
@@ -431,8 +459,9 @@ impl Host {
     }
     fn close(&self, id: u64) {
         let mut registry = self.registry.borrow_mut();
-        let open = registry.pending.remove(&id).is_some();
+        let open = registry.pending.remove(&id).is_some() && !registry.reads.waits(id);
         registry.former.remove(&id);
+        registry.reads.let_go(id);
         let unsent = registry.outbox.iter().position(|request| request.id == id);
         match unsent {
             Some(at) => {
@@ -1000,14 +1029,22 @@ impl Host {
     /// Whether an answer is still to come to anything the view asked and has not let go of.
     pub(crate) fn waits_for_an_answer(&self) -> bool {
         let registry = self.registry.borrow();
-        let mut slots = registry.pending.values();
-        slots.any(|slot| slot.borrow().waits_for_an_answer())
+        let mut slots = registry.pending.iter();
+        slots.any(|(id, slot)| !registry.reads.waits(*id) && slot.borrow().waits_for_an_answer())
+    }
+
+    /// The person did something: a read that waits for the new connection may be answered by now.
+    pub(crate) fn asks_what_waits(&self) {
+        let mut registry = self.registry.borrow_mut();
+        let Registry { outbox, reads, .. } = &mut *registry;
+        reads.asks_what_waits(outbox);
     }
 
     pub(crate) fn close_stream(&self, id: u64) {
         let slot = {
             let mut registry = self.registry.borrow_mut();
             registry.former.remove(&id);
+            registry.reads.let_go(id);
             registry.pending.remove(&id)
         };
         if let Some(slot) = slot {
@@ -1022,6 +1059,9 @@ impl Host {
     pub fn fulfill(&self, id: u64, answer: Answer, done: bool) {
         let (slot, answer) = {
             let mut registry = self.registry.borrow_mut();
+            if registry.holds_back(id, &answer) {
+                return;
+            }
             let Some(answer) = registry.heard(id, answer, done) else {
                 return;
             };
@@ -1058,6 +1098,9 @@ impl Host {
 mod ended_tests;
 #[cfg(test)]
 mod former_tests;
+mod reads;
+#[cfg(test)]
+mod reads_tests;
 #[cfg(test)]
 mod under_way_tests;
 

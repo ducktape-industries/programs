@@ -154,15 +154,17 @@ impl Conversation {
         self.retry_seals(cx);
     }
 
+    /// Why the messages of `pane` could not be read.
+    pub(crate) fn unread(&self, pane: Pane) -> Option<Error> {
+        let room = self.room.as_ref()?;
+        match pane.root() {
+            None => room.messages.failed().cloned(),
+            Some(root) => room.threads.get(root)?.replies.failed().cloned(),
+        }
+    }
+
     fn retry_reads(&mut self, again: impl Fn(&Error) -> bool, cx: &mut Context<Self>) {
-        let refused = |pane: &Pane| match (&self.room, pane.root()) {
-            (None, _) => false,
-            (Some(room), None) => room.messages.failed().is_some_and(&again),
-            (Some(room), Some(root)) => {
-                let thread = room.threads.get(root);
-                thread.is_some_and(|thread| thread.replies.failed().is_some_and(&again))
-            }
-        };
+        let refused = |pane: &Pane| self.unread(*pane).is_some_and(|why| again(&why));
         let refused: Vec<Pane> = self.panes().into_iter().filter(refused).collect();
         for pane in refused {
             self.retry_read(pane, cx);

@@ -31,6 +31,14 @@ pub(crate) fn row(chat: &Chat, info: &ChannelInfo, name: String) -> String {
     said.into_iter().flatten().collect::<Vec<_>>().join(", ")
 }
 
+/// Why names could not be read, where no room stands: a room's conversation reads the same names and says so
+/// itself.
+fn names_unread(chat: &Chat) -> Option<String> {
+    let draws_a_room = chat.room.is_some() && !chat.inbox_open;
+    let refusal = chat.accounts.refused().filter(|_| !draws_a_room)?;
+    Some(words::unreadable_names(&design::sentence(refusal)))
+}
+
 pub(crate) fn told(chat: &Chat, place: &str, cx: &App) -> [Stateful<Div>; 6] {
     let telling = &chat.telling;
     let refused = match chat.notice.is_empty() {
@@ -41,8 +49,7 @@ pub(crate) fn told(chat: &Chat, place: &str, cx: &App) -> [Stateful<Div>; 6] {
         false => Some(chat.notice.clone()),
     };
     let refused = refused.map(Said::alert);
-    let names = (chat.accounts.refused())
-        .map(|why| Said::polite(words::unreadable_names(&design::sentence(why))));
+    let names = names_unread(chat).map(Said::polite);
     let again = (chat.shared.started_again()).then(|| Said::polite(words::SETTINGS_STARTED_AGAIN));
     let huddle = (chat.huddles.room.is_some()).then(|| Said::polite(words::HUDDLE_LIVE));
     let at = |what: &str| format!("chat-told-{what}/{place}");

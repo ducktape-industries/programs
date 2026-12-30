@@ -349,6 +349,24 @@ fn a_read_that_does_not_ask_whose_word_it_is_hears_the_same_answer_once() {
     view.read(|view| assert_eq!(view.heard, [Ok(5)]));
 }
 
+#[test]
+fn a_question_whose_connection_gave_way_shows_no_refusal_and_is_asked_again_as_the_person_acts() {
+    let counts = counts(&[("tea", 5)]);
+    let mut cx = TestAppContext::new();
+    let why = "view belongs to a previous network connection";
+    cx.host()
+        .refuse::<Query<Tally>>(refusal::STALE_CONNECTION, why);
+    cx.open::<Counted>();
+    cx.run_until_parked();
+    assert!(cx.has_text("…"), "{:?}", cx.texts());
+    answers(&cx, &counts);
+    cx.run_until_parked();
+    assert!(cx.has_text("…"), "nothing was told yet: {:?}", cx.texts());
+    cx.simulate_event(crate::wire::Event::Message(u32::MAX));
+    cx.run_until_parked();
+    assert!(cx.has_text("5"), "{:?}", cx.texts());
+}
+
 fn unconnected<V: View>(state: &[u8]) -> (TestAppContext, crate::Entity<V>) {
     let mut cx = TestAppContext::new();
     cx.host()

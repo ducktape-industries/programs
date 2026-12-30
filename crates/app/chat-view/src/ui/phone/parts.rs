@@ -117,30 +117,6 @@ pub(super) fn notice_action(
         .into_any_element()
 }
 
-pub(super) fn names_notice(
-    chat: &Chat,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    let refusal = chat.accounts.refused()?;
-    let again = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.read_names_again(cx));
-    let again = notice_action("chat-names-again", design::TRY_AGAIN, ladder, again);
-    let words = words::unreadable_names(&design::sentence(refusal));
-    Some(
-        notice(
-            "chat-names-unread",
-            NoticeKind::Warning,
-            None,
-            words,
-            Some(again),
-            theme,
-            ladder,
-        )
-        .into_any_element(),
-    )
-}
-
 pub(super) fn session_unread(chat: &Chat, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
     let words = words::unreadable_session(chat.session_unread.as_deref()?);
     let (id, kind) = ("chat-session-unread", NoticeKind::Warning);
