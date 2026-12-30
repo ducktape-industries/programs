@@ -68,7 +68,9 @@ pub(crate) fn asks_nothing(notice: &HarnessNotice) -> bool {
     tells_what_it_runs_on(notice)
         || matches!(
             notice,
-            HarnessNotice::WrittenDown { .. } | HarnessNotice::SaidByAnother { .. }
+            HarnessNotice::WrittenDown { .. }
+                | HarnessNotice::SaidByAnother { .. }
+                | HarnessNotice::HandedOn { .. }
         )
 }
 

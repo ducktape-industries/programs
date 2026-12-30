@@ -51,6 +51,41 @@ fn own(post: Post) -> Op {
     }
 }
 
+/// The post that says, by the trait `messaging`, what an op of this program's own says: none for one that
+/// says nothing, or whose words its readers alone open.
+pub(crate) fn post_of(op: Op) -> Option<Post> {
+    let (at, message_id, said) = match op {
+        Op::Post {
+            at,
+            message_id,
+            blocks,
+            ..
+        } => (at, message_id, Said::Blocks(blocks)),
+        Op::PostText {
+            at,
+            message_id,
+            text,
+        } => (at, message_id, Said::typed(&text)),
+        Op::Notify {
+            at,
+            message_id,
+            notice,
+            by,
+            text,
+        } => {
+            let by = by.and_then(|by| by.account());
+            (at, message_id, Said::Notice { notice, text, by })
+        }
+        _ => return None,
+    };
+    Some(Post {
+        at,
+        message_id,
+        said,
+        author: None,
+    })
+}
+
 impl Ahead for Conversations {
     fn in_person(_: AccountNumber, op: &Op) -> bool {
         crate::in_person::writes_words(op)

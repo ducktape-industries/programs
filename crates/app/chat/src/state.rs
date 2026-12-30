@@ -53,6 +53,8 @@ const OWN: &[Table] = &[
     CHANNEL_META.table(),
     MEMBERS.table(),
     SEAT_COUNTS.table(),
+    crate::people::SEATED.table(),
+    crate::people::NOTED.table(),
     crate::newcomers::NEWCOMERS_ROOM.table(),
     crate::hearing::HEARS.table(),
     crate::hearing::HEARD_IN.table(),

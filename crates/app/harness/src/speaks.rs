@@ -1,14 +1,17 @@
 //! Whose a thread is: the conversation of an agent bound to it, else the first open one that wrote
-//! there, hears what is said there and alone passes it on. What another one posts there it hears as
-//! `HarnessNotice::SaidByAnother`.
+//! there, hears what is said there and alone passes it on. What another one writes for it is handed to
+//! it (`errands.rs`). Where that one may post there itself, or says it above a buried thread, it hears
+//! the post as `HarnessNotice::SaidByAnother`.
 use std::collections::BTreeSet;
 
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, wrong_state};
-use messaging_trait::{Address, Message};
+use messaging_trait::{Address, Message, Resource};
+use rooms_trait::ROOM;
 use store::Map;
 
 use crate::agents::{keeps_one, running};
-use crate::conversations::{bound_at, heir};
+use crate::conversations::{self, bound_at, heir};
+use crate::errands::Rooms;
 use crate::state::{POST_ORIGINS, THREADS};
 use crate::threads::lasting;
 use crate::{Body, HarnessNotice, Op, Place, ThreadRow};
@@ -53,7 +56,7 @@ fn first_open(ctx: &QueryCtx, key: &(AccountNumber, String)) -> Result<Option<Th
     }
 }
 
-fn keeps_many(ctx: &QueryCtx, agent: AccountNumber) -> Result<bool, Error> {
+pub(crate) fn keeps_many(ctx: &QueryCtx, agent: AccountNumber) -> Result<bool, Error> {
     Ok(running(ctx, agent)?.is_some_and(|agent| !keeps_one(ctx, &agent.path)))
 }
 
@@ -127,8 +130,11 @@ fn not_the_writers(
     let Some(has) = has else {
         return Ok(None);
     };
-    let is_the_writers = has.id == writer || heir(ctx, writer)?.is_some_and(|to| to.id == has.id);
-    Ok((!is_the_writers).then_some(has))
+    Ok((!is_the_writers(ctx, writer, &has)?).then_some(has))
+}
+
+pub(crate) fn is_the_writers(ctx: &QueryCtx, writer: u64, row: &ThreadRow) -> Result<bool, Error> {
+    Ok(row.id == writer || heir(ctx, writer)?.is_some_and(|to| to.id == row.id))
 }
 
 pub(crate) fn taking_refused(
@@ -164,20 +170,96 @@ pub(crate) fn taking_refused(
     }
     let place = crate::place_names::place(ctx, place)?;
     let at = place.thread_address(place.root());
-    let has = match takes_from_whoever_is_bound {
-        true => holding(ctx, agent, &at)?,
-        false => having(ctx, agent, &at)?,
+    let one_voice = crate::audience::people_talk_in(ctx, &at.resource);
+    let has = match (one_voice, takes_from_whoever_is_bound) {
+        (true, _) => conversations::talking_at(ctx, agent, &at)?,
+        (false, true) => holding(ctx, agent, &at)?,
+        (false, false) => having(ctx, agent, &at)?,
     };
-    match not_the_writers(ctx, writer, has)? {
-        Some(has) if to != Some(has.id) => Err(wrong_state(format!(
+    let goes_to_whoever_has_it = to.is_some() && to == has.as_ref().map(|has| has.id);
+    if goes_to_whoever_has_it {
+        return Ok(());
+    }
+    if let Some(has) = not_the_writers(ctx, writer, has)? {
+        return Err(wrong_state(format!(
             "nothing was sent: {} belongs to your {}, and whoever writes there is talking with that \
              one, so it alone passes that place on, by the same op. {}",
             place.words(),
             has.title,
-            crate::conversations::handing(writer, has.id)
-        ))),
+            conversations::handing(writer, has.id)
+        )));
+    }
+    match to {
+        Some(to) if one_voice && place.root().is_some() => {
+            stays_with_the_rooms(ctx, to, &place, &at.resource)
+        }
         Some(_) | None => Ok(()),
     }
+}
+
+/// Refuses a thread of a room where people talk to a conversation opened for something else, which would
+/// be a second one to talk with there, unless it talks in that room already. A room is passed on whole.
+fn stays_with_the_rooms(
+    ctx: &QueryCtx,
+    to: u64,
+    place: &Place,
+    room: &Resource,
+) -> Result<(), Error> {
+    let Some(opened_for) = opened_for(ctx, to)? else {
+        return Ok(());
+    };
+    let mut its_places = conversations::also(ctx, to)?.into_iter();
+    let talks_there = is_a_room(&opened_for) || its_places.any(|its| its.resource() == *room);
+    match talks_there {
+        true => Ok(()),
+        false => Err(wrong_state(format!(
+            "nothing was sent: conversation {to} was opened for {}, and people talk with one \
+             conversation of yours in a room, so {} stays with the one that talks in that room. What \
+             conversation {to} posts there reaches that one by itself, which posts it",
+            opened_for.words(),
+            place.words()
+        ))),
+    }
+}
+
+/// What a conversation was opened for, whether or not it is open still.
+pub(crate) fn opened_for(ctx: &QueryCtx, id: u64) -> Result<Option<Place>, Error> {
+    let one = lasting(ctx, id)?;
+    Ok(one.and_then(|one| crate::channels::opened_bound(&one.place, &one.title)))
+}
+
+fn is_a_room(place: &Place) -> bool {
+    place.resource().kind == ROOM
+}
+
+/// Whether a conversation was opened to talk in a room, or for nothing of its own, as an agent's current
+/// one is.
+pub(crate) fn is_for_people(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
+    Ok(opened_for(ctx, id)?.is_none_or(|opened_for| is_a_room(&opened_for)))
+}
+
+/// A page of the threads kept from when any conversation posted in a room: one opened for something else
+/// lets go of those in rooms where people talk, so what is said there next reaches the one that talks
+/// there.
+pub(crate) fn let_go_in_rooms_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let page = SPEAKS.batch(ctx, after.as_deref(), limit)?;
+    let mut rooms = Rooms::default();
+    for (key, writer) in page.rows {
+        let Some(place) = Place::of_key(&key.1).filter(is_a_room) else {
+            continue;
+        };
+        if !is_for_people(ctx, writer)?
+            && rooms.people_talk_in(ctx, &place.resource())
+            && !conversations::also_posts_in(ctx, key.0, &place.thread_address(place.root()))?
+        {
+            SPEAKS.remove(ctx, &key);
+        }
+    }
+    Ok(page.next)
 }
 
 /// The posts a conversation sends, by any way it has to send them, known as its own from before they
@@ -226,8 +308,7 @@ impl Sending {
     }
 
     fn heard_by_whoever_has_it(&self, ctx: &ExecCtx, said: &Message) -> Result<(), Error> {
-        let opened_for = lasting(ctx, self.writer)?
-            .and_then(|writer| crate::channels::opened_bound(&writer.place, &writer.title));
+        let opened_for = opened_for(ctx, self.writer)?;
         let mut threads = crate::posted::buried_threads(ctx, self.agent, said);
         threads.push(crate::posted::beside(said));
         let mut heard_by = BTreeSet::new();

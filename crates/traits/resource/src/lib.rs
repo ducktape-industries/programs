@@ -144,8 +144,8 @@ pub trait Resources {
     }
 
     /// The program's resources that take what is said at each address for said to them too, as a
-    /// piece of work does the talk it came from: whoever works at one hears it there. None by
-    /// default.
+    /// piece of work does the talk it came from: whoever works at one hears it there, but in a room
+    /// people talk in, where one voice of an agent's answers them. None by default.
     fn taken_in(_ctx: &QueryCtx, _at: &[Address]) -> Result<Vec<(Address, Resource)>, Error> {
         Ok(Vec::new())
     }

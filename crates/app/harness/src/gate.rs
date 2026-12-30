@@ -259,6 +259,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Hand { .. }
         | Op::Carried { .. }
         | Op::Answered { .. }
+        | Op::LeaveUnsaid { .. }
         | Op::Rested { .. }
         | Op::CloseQuiet { .. }
         | Op::CarryOn

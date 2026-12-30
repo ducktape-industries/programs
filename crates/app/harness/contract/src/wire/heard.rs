@@ -59,6 +59,11 @@ fn told_words(told: &HeardInput) -> String {
         keys.push("threads=off".to_owned());
     }
     let mut said = keys.join(" ");
+    if let Some(to_say) = to_say_words(told) {
+        said.push('\n');
+        said.push_str(&to_say);
+        said.push('\n');
+    }
     if !text.is_empty() {
         said.push('\n');
         said.push_str(text);
@@ -69,6 +74,33 @@ fn told_words(told: &HeardInput) -> String {
     }
     said
 }
+
+/// What a conversation is told to do with words of its agent's that another one wrote.
+fn to_say_words(told: &HeardInput) -> Option<String> {
+    let HeardWhy::ToSay {
+        conversation,
+        opened_for,
+    } = &told.envelope.why
+    else {
+        return None;
+    };
+    let opened_for = opened_for
+        .as_ref()
+        .map(|place| format!(", opened for {},", place.words()));
+    let mut said = format!(
+        "Your conversation {conversation}{} wrote what stands below to be said here. {TO_SAY}",
+        opened_for.unwrap_or_default()
+    );
+    if let Via::Owed { owed, .. } = &told.via {
+        let closes = serde_json::json!({ "leave_unsaid": { "owed": owed } });
+        said.push_str(&format!(
+            " Where it was said already or is of no use to anybody now, close it with harness {closes}."
+        ));
+    }
+    Some(said)
+}
+
+const TO_SAY: &str = "You are the one who talks here, so say it here now as your own words: whole, with the attachments and citations it lists, and this number in `owed` where you post it. Change only what the talk since has made untrue. What is answered to it comes to you, and what you can't answer yourself you ask that conversation (harness hand).";
 
 fn via_words(via: &Via) -> Vec<String> {
     match via {
@@ -135,6 +167,7 @@ fn why_words(why: &HeardWhy) -> String {
         HeardWhy::Reaction { emoji } => format!("reaction:{emoji}"),
         HeardWhy::Agents => "agents".to_owned(),
         HeardWhy::Turn => "turn".to_owned(),
+        HeardWhy::ToSay { .. } => "to-say".to_owned(),
     }
 }
 

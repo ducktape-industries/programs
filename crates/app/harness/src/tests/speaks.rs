@@ -1,12 +1,13 @@
 //! A thread belongs to the first conversation of an agent that wrote there: whoever writes there goes
-//! on with that one, whatever is linked or bound around it, until it passes the thread on. Another of
-//! the agent's posts there what was asked of it there, and the one that has the thread hears the post.
+//! on with that one, whatever is linked or bound around it, until it passes the thread on. In a room
+//! the agent's settings open to all of its conversations another posts there too, and the one that has
+//! the thread hears the post; anywhere else its words are handed to that one (`errands`).
 use super::buried::{
     another_agent, answer_above, answer_in_the_thread, asked_in_the_thread, heard, in_thread,
     in_thread_of, link_in, opened, starts,
 };
 use super::covers::{asks_at, job, opened_for, seat_work, takes_in};
-use super::places::{opened_at, post};
+use super::places::{channel, opened_at, post};
 use super::post_facts::facts;
 use super::refusals::line as message;
 use super::schedule::{refused, schemed_and_linked, succeeded, turn};
@@ -15,28 +16,67 @@ use crate::buried::NEWER_POSTS;
 
 /// Ada asked in a thread of general and `first` answered her there; `task` is another conversation of
 /// the agent's, whose task takes that thread in.
-struct Talk {
-    world: World,
-    first: u64,
-    task: u64,
+pub(super) struct Talk {
+    pub(super) world: World,
+    pub(super) first: u64,
+    pub(super) task: u64,
 }
 
-fn talking() -> Talk {
-    let mut world = schemed_and_linked();
+pub(super) fn talking() -> Talk {
+    talks_in(schemed_and_linked())
+}
+
+/// General is a room each conversation of the agent's may post in.
+fn talking_where_each_may_post() -> Talk {
+    let world = schemed_and_linked();
+    let posting = crate::config::PromptConfig {
+        also_posts_in: vec!["general".into()],
+        ..crate::config::PromptConfig::parse(md(&scout()).as_bytes()).unwrap()
+    };
+    commit(&world.chain, ADA, CONFIG, &posting.write());
+    talks_in(world)
+}
+
+fn talks_in(mut world: World) -> Talk {
     seat_work(&mut world);
     let first = asked_in_the_thread(&world);
     turn(&world, 3, &[("f1", "post", answer_in_the_thread())]);
     succeeded(&world.chain, first, "f1");
     let task = opened_for(&world, "task");
-    takes_in(&world, "task", "general", Some(1));
+    takes_in(&world, "task", in_the_thread());
     Talk { world, first, task }
 }
 
-fn asks_the_task(world: &World) {
+fn in_the_thread() -> ::conversations::Address {
+    ::conversations::Address::in_thread(chat::room("general"), Some(1))
+}
+
+pub(super) fn asks_the_task(world: &World) {
     asks_at(world, "task", "t0", &world.asks("say how it went"));
 }
 
-fn posts_there(world: &World, conversation: u64, at: u64, call: &str, text: &str) {
+pub(super) fn posts_there(world: &World, conversation: u64, at: u64, call: &str, text: &str) {
+    calls(
+        world,
+        conversation,
+        at,
+        (call, "post", into_the_thread(text)),
+    );
+}
+
+/// The conversation is asked at this block and makes one call, which does what it asks.
+pub(super) fn calls(world: &World, conversation: u64, at: u64, made: (&str, &str, Value)) {
+    let call = made.0;
+    tries(world, conversation, at, made);
+    succeeded(&world.chain, conversation, call);
+}
+
+pub(super) fn tries(
+    world: &World,
+    conversation: u64,
+    at: u64,
+    (call, tool, input): (&str, &str, Value),
+) {
     let chain = &world.chain;
     chain.at(at, 0);
     let its_own = crate::turns::delivered(conversation);
@@ -44,44 +84,43 @@ fn posts_there(world: &World, conversation: u64, at: u64, call: &str, text: &str
         .into_iter()
         .find(|asked| asked.delivery == its_own)
         .expect("it is asked");
-    let says = json!([tool_use(call, "post", into_the_thread(text))]);
+    let says = json!([tool_use(call, tool, input)]);
     answer(chain, &asked, Answer::Output(reply(says, "tool_use", 10)));
     chain.at(at + 1, 0);
     let_call_run(chain, call);
-    succeeded(chain, conversation, call);
 }
 
-const RESULT: &str = "It **builds** again.\n\nHere is why it did not, in more words than one line of a room holds, since whoever asked for it reads all of it right where they asked.";
-const ITS_END: &str = "right where they asked.";
+pub(super) const RESULT: &str = "It **builds** again.\n\nHere is why it did not, in more words than one line of a room holds, since whoever asked for it reads all of it right where they asked.";
+pub(super) const ITS_END: &str = "right where they asked.";
 
-fn into_the_thread(text: &str) -> Value {
+pub(super) fn into_the_thread(text: &str) -> Value {
     json!({ "at": room_at("general"), "reply_to": 1, "text": text })
 }
 
-fn turns_of(chain: &MockChain, conversation: u64) -> usize {
+pub(super) fn turns_of(chain: &MockChain, conversation: u64) -> usize {
     let made = frames(chain, conversation).into_iter();
     made.filter(|body| matches!(body, Body::Turn { .. }))
         .count()
 }
 
-fn the_thread() -> Place {
+pub(super) fn the_thread() -> Place {
     thread_in_general(1)
 }
 
-fn thread_in_general(root: u64) -> Place {
+pub(super) fn thread_in_general(root: u64) -> Place {
     Place::Thread {
         channel: "general".into(),
         root,
     }
 }
 
-fn general() -> Place {
+pub(super) fn general() -> Place {
     Place::Channel {
         channel: "general".into(),
     }
 }
 
-fn binds(world: &World, conversation: u64, place: Place) -> Result<Vec<u8>, Error> {
+pub(super) fn binds(world: &World, conversation: u64, place: Place) -> Result<Vec<u8>, Error> {
     let bind = Op::Bind {
         thread: conversation,
         place,
@@ -90,13 +129,13 @@ fn binds(world: &World, conversation: u64, place: Place) -> Result<Vec<u8>, Erro
 }
 
 /// Two conversations of the agent's, each opened for a task of its own, and general with two threads.
-struct Tasks {
-    world: World,
-    first: u64,
-    second: u64,
+pub(super) struct Tasks {
+    pub(super) world: World,
+    pub(super) first: u64,
+    pub(super) second: u64,
 }
 
-fn two_tasks() -> Tasks {
+pub(super) fn two_tasks() -> Tasks {
     let mut world = schemed_and_linked();
     seat_work(&mut world);
     let [first, second] = ["first", "second"].map(|task| opened_for(&world, task));
@@ -120,7 +159,7 @@ fn bound_to_two_threads() -> Tasks {
 }
 
 /// The messages a conversation owes an answer, by their numbers.
-fn owes(world: &World, conversation: u64) -> Vec<u64> {
+pub(super) fn owes(world: &World, conversation: u64) -> Vec<u64> {
     let ctx = world.chain.host(PROGRAM).exec(world.chain.env(PROGRAM));
     let held = crate::owed::held_by(&ctx, conversation).unwrap();
     held.into_iter().map(|(_, record)| record.seq).collect()
@@ -158,35 +197,36 @@ fn listed_in_general(world: &World) -> Vec<u64> {
     bound.map(|bound| bound.conversation).collect()
 }
 
-fn into_it() -> Value {
+pub(super) fn into_it() -> Value {
     json!({ "resource": { "program": chat::PROGRAM, "kind": "room", "id": "general" }, "anchor": [{ "kind": "message", "id": "1" }] })
 }
 
-fn above_it() -> Value {
+pub(super) fn above_it() -> Value {
     json!({ "resource": { "program": chat::PROGRAM, "kind": "room", "id": "general" }, "anchor": [] })
 }
 
-fn said_by(at: Value, id: &str, text: &str) -> Value {
+pub(super) fn said_by(at: Value, id: &str, text: &str) -> Value {
     json!({ "post_text": { "at": at, "message_id": id, "text": text } })
 }
 
-fn booked(height: u64, op: Value) -> Value {
+pub(super) fn booked(height: u64, op: Value) -> Value {
     json!({ "height": height, "program": ::conversations::PROGRAM, "op": op })
 }
 
-fn to_harness(op: Value) -> Value {
+pub(super) fn to_harness(op: Value) -> Value {
     json!({ "program": PROGRAM, "op": op })
 }
 
-fn to_conversations(op: Value) -> Value {
+pub(super) fn to_conversations(op: Value) -> Value {
     json!({ "program": ::conversations::PROGRAM, "op": op })
 }
 
-/// How a conversation sends these words into the thread.
-type Sends<'a> = &'a dyn Fn(&World, u64);
-
 /// What a command on a computer is answered for an op it sends in a conversation.
-fn by_a_command(world: &World, thread: u64, op: Value) -> workspace_trait::CarriedAnswer {
+pub(super) fn by_a_command(
+    world: &World,
+    thread: u64,
+    op: Value,
+) -> workspace_trait::CarriedAnswer {
     let chain = &world.chain;
     let sent_before = carried(chain, thread).len();
     let carried_op = workspace_trait::Carried {
@@ -213,7 +253,7 @@ fn carried(chain: &MockChain, thread: u64) -> Vec<CarriedOp> {
     sent.items
 }
 
-fn said_there(chain: &MockChain) -> Vec<String> {
+pub(super) fn said_there(chain: &MockChain) -> Vec<String> {
     let asked = ::conversations::Query::Thread {
         resource: chat::room("general"),
         root_seq: 1,
@@ -231,7 +271,7 @@ fn said_there(chain: &MockChain) -> Vec<String> {
 
 /// The conversations rest from this block on, with nothing left that they owe; one that has work is
 /// asked once more before it does.
-fn rests(world: &World, mut at: u64) {
+pub(super) fn rests(world: &World, mut at: u64) {
     let chain = &world.chain;
     world.answered();
     chain.at(at, 0);
@@ -247,8 +287,8 @@ fn rests(world: &World, mut at: u64) {
 }
 
 #[test]
-fn a_result_stands_whole_in_the_thread_it_was_asked_for_in_and_the_talk_goes_on_with_the_first() {
-    let Talk { world, first, task } = talking();
+fn what_another_posts_where_each_may_stands_whole_and_the_talk_goes_on_with_the_first() {
+    let Talk { world, first, task } = talking_where_each_may_post();
     let chain = &world.chain;
     let before = said_there(chain);
     let turns = turns_of(chain, first);
@@ -292,7 +332,7 @@ fn a_result_stands_whole_in_the_thread_it_was_asked_for_in_and_the_talk_goes_on_
 
 #[test]
 fn what_another_posts_leaves_the_first_its_own_answer_there_and_no_turn_for_the_post() {
-    let Talk { world, first, task } = talking();
+    let Talk { world, first, task } = talking_where_each_may_post();
     let chain = &world.chain;
     asks_the_task(&world);
     in_thread(&world, ADA, "m3", "and the docs?");
@@ -310,7 +350,7 @@ fn what_another_posts_leaves_the_first_its_own_answer_there_and_no_turn_for_the_
 
 #[test]
 fn an_agent_that_asked_the_first_waits_for_its_answer_whatever_another_posts_there() {
-    let Talk { world, first, task } = talking();
+    let Talk { world, first, task } = talking_where_each_may_post();
     let chain = &world.chain;
     let chief = another_agent(&world, "Chief");
     let asking = opened(&world, chief, the_thread());
@@ -324,7 +364,7 @@ fn an_agent_that_asked_the_first_waits_for_its_answer_whatever_another_posts_the
 
 #[test]
 fn what_another_says_above_a_buried_thread_is_heard_by_the_one_that_has_it() {
-    let Talk { world, first, task } = talking();
+    let Talk { world, first, task } = talking_where_each_may_post();
     let chain = &world.chain;
     starts(&world, NEWER_POSTS);
     asks_the_task(&world);
@@ -338,43 +378,8 @@ fn what_another_says_above_a_buried_thread_is_heard_by_the_one_that_has_it() {
 }
 
 #[test]
-fn a_conversation_answers_what_it_owes_in_a_thread_another_has_by_whichever_way_it_posts() {
-    let notice = || {
-        let line = json!({ "kind": "build", "group": "b1", "subject": "it builds", "link": null, "status": "note", "detail": "", "concerns": [] });
-        json!({ "notify": { "at": into_it(), "message_id": "mine", "notice": line, "by": null, "text": null } })
-    };
-    let calls = |world: &World, op: Value| {
-        turn(world, 3, &[("f1", "network_call", to_conversations(op))]);
-    };
-    let post = || said_by(into_it(), "mine", "it builds");
-    let ways: [(&str, Sends); 4] = [
-        ("a call", &|world, _| calls(world, post())),
-        ("a notice", &|world, _| calls(world, notice())),
-        ("a booking", &|world, _| {
-            turn(world, 3, &[("f1", "schedule_run", booked(10, post()))]);
-            world.chain.at(11, 0);
-        }),
-        ("a command", &|world, first| {
-            by_a_command(world, first, post());
-        }),
-    ];
-    for (way, sends) in ways {
-        let world = schemed_and_linked();
-        let chain = &world.chain;
-        let first = asked_in_the_thread(&world);
-        let has = opened(&world, world.agent, the_thread());
-        assert_eq!(owes(&world, first).len(), 1, "{way}");
-        sends(&world, first);
-        let said = message(chain, "mine".into()).expect(way);
-        assert_eq!(said.thread, Some(1), "{way}");
-        assert!(owed_lines(chain, world.agent).is_empty(), "{way}");
-        assert!(heard(chain, has, "it builds"), "{way}");
-    }
-}
-
-#[test]
 fn a_post_that_is_refused_is_kept_as_nobodys_and_leaves_the_one_that_has_its_id_as_it_was() {
-    let Talk { world, first, task } = talking();
+    let Talk { world, first, task } = talking_where_each_may_post();
     let chain = &world.chain;
     in_thread(&world, ADA, "m3", "say it to all of us");
     let calls = [("f2", "mine"), ("f3", "m1")].map(|(call, id)| {
@@ -417,12 +422,22 @@ fn a_thread_is_passed_on_by_the_conversation_it_belongs_to_alone() {
         assert!(told.contains("it alone passes that place on"), "{told}");
     }
     rests(&world, 7);
+    channel(&world, "docs");
+    let docs = opened_at(&world, "docs");
+    let to_docs = to_harness(json!({ "bind": { "thread": docs, "place": place } }));
     in_thread(&world, ADA, "m3", "let the other one say it");
-    turn(&world, 12, &[("f2", "network_call", bind)]);
-    succeeded(chain, first, "f2");
+    let calls = [
+        ("f2", "network_call", bind),
+        ("f3", "network_call", to_docs),
+    ];
+    turn(&world, 12, &calls);
+    let told = refused(chain, first, "f2");
+    let stays = "stays with the one that talks in that room";
+    assert!(told.contains(stays), "{told}");
+    succeeded(chain, first, "f3");
     rests(&world, 14);
     in_thread(&world, ADA, "m4", "how did it go");
-    assert!(heard(chain, task, "how did it go"));
+    assert!(heard(chain, docs, "how did it go"));
     assert!(!heard(chain, first, "how did it go"));
 }
 
@@ -499,8 +514,8 @@ fn a_place_is_passed_on_from_the_conversation_bound_there_and_taken_from_no_othe
 
     in_thread_of(&world, 2, ADA, "m3", &world.asks("pass general on"));
     let calls = [
-        ("f1", "network_call", bind(&thread)),
-        ("f2", "network_call", bind(&room)),
+        ("f1", "network_call", bind(&room)),
+        ("f2", "network_call", bind(&thread)),
         (
             "f3",
             "open_work",

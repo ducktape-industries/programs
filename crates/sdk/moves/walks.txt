@@ -28,6 +28,7 @@ chat: rooms handed to another owner
 chat: what was kept of rooms nothing was said in let go
 chat: seating walks let go
 chat: a copy of a linked file for each message
+chat: people who sit in each room
 compute: the block from which no offer is needed
 compute: offers and runs
 compute: cancelled runs that waited for their node
@@ -142,6 +143,7 @@ harness: settings read before they named tools let go
 harness: what is waited for by its program
 harness: programs that told of what they cover
 harness: programs that gave work
+harness: threads in rooms by who talks there
 harness: searches by program let go
 harness: blocks answers were read from let go
 harness: code that ran let go

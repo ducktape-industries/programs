@@ -23,6 +23,7 @@ mod deploy;
 mod depth;
 mod encode;
 mod entrusted;
+mod errands;
 mod extensions;
 mod external;
 mod file_tools;

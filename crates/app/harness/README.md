@@ -367,7 +367,8 @@ manager narrows that with the change `answers` of identity's `SetAccount`: to on
   hears every place ("Which conversation hears a message", below).
 - `also_posts_in` (a list of room ids of the program at the `rooms` role; default empty): rooms where any conversation
   of the agent may post, edit and delete beside the places it is bound to, such as a network's
-  release log.
+  release log. In any other room with people in it one conversation of the agent talks ("One voice in a
+  room").
 - `keep_at_work` (a number of conversations; default none): the agent is told once, in its current
   conversation, when one of its conversations comes to rest and fewer than this many have work in
   hand, so it starts the next work it has leave for. It is a floor, never a limit: nothing keeps
@@ -1554,7 +1555,8 @@ prompt changed or read as sent again (`SystemChanged`, `SystemRestored`), the to
 (`ToolsChanged`, which the model gets as the tools and no words), a renewal (`Renewed`),
 a model change asked (`ModelChange`), what a streamed tool call said or how its end was lost
 (`Call`), text another conversation of the same agent handed it (`Handed`), what another one posted in a thread
-that belongs to this one (`SaidByAnother`, which gives no turn), the messages a turn ended without answering (`Unanswered`), that a conversation given work rests with nothing left to wake it (`Resting`), that a turn a person's
+that belongs to this one (`SaidByAnother`, which gives no turn), that words this one wrote for a place where another
+one talks went to that one to say (`HandedOn`, which gives none either), the messages a turn ended without answering (`Unanswered`), that a conversation given work rests with nothing left to wake it (`Resting`), that a turn a person's
 message gave had done nothing but post (`OnlyPosted`, in frames from when that was asked after), that an agent it
 tagged is suspended or revoked and never heard it (`NotTaken`), that work it was given is no
 longer its agent's (`TakenBack`), that fewer of its agent's conversations are at work than the
@@ -1638,32 +1640,77 @@ with no heir, the next to write there has the thread. The conversation that has 
 place, is the one that passes it on, by binding another there (`Bind`, `OpenWork`): sent from any other
 conversation of the agent, those are refused, and for a thread `OpenThread` too, while the agent's
 manager and whoever else may send them open and bind as before ("Binding, renewing and closing").
-Another of the agent's conversations posts there too, as the one that did what was asked for in the
-thread: its words stand whole where people wait for them, and the thread stays whose it is. A post of
-its, sent as a call, booked or by a command on a computer, answers what this conversation owed there and
-nothing another owes: which conversation writes a message is kept by its id before the op goes out,
-whichever of those ways sends it, and taken back where the op is refused (`post-origin/`,
-`speaks::Sending`). Once it stands, the conversation that has the thread hears it as `SaidByAnother`: the
-whole text, who wrote it and what that one was opened for. That gives it no turn, since nobody asked it
-anything, and it is held as any input is while that one is asking. So it knows what was said when
-somebody writes back, which reaches it alone, and it hands on (`Hand`) what only the writer can answer.
-A post at the top level that links a buried thread (below) is heard the same way by the conversation that
-has that thread. An agent that keeps a single conversation has nobody to tell apart, so none of this
-holds for it.
+What another of the agent's conversations writes for it goes to the one that has it ("One voice in a room").
+An agent that keeps a single conversation has nobody to tell apart, so none of this holds for it.
 
 A place whose program says it is a talk with the agent alone (`apart` in the trait `resource`'s `Access`,
 as a quickchat is) has a conversation opened for it by the first message there, so no two such talks
 are ever answered out of one, and `CloseQuiet` leaves it: such a talk goes on where it stood however long
 nobody wrote in it, and its agent still knows what was said.
+
 A resource may take in what is said elsewhere, as a task does the talk its links name: its own
 program says so (`resource`'s `taken_in`), asked, as a message comes, of each program that ever gave
 an agent work (`covers.rs`):
 a conversation bound to the resource whole hears the place as above and posts and reacts
-there as at its own, even where another conversation of its agent is bound to it.
+there as at its own, even where another conversation of its agent is bound to it. A room people talk in
+is taken in by none: what is said there reaches the conversation that talks there.
 A message heard through coverage
 and a notice whose `link` names that message reach the conversation once, whichever comes
 first: the second of the pair is not told, and the message heard again (an edit that relates
 it anew) is told as before.
+
+## One voice in a room
+
+People who talk with an agent in a room talk with one conversation of it, or whoever answers it is
+answered by one that doesn't know what was said. So in a room with people in it, its threads included, one
+conversation of the agent speaks (`conversations::talking_at`): the one bound to the thread, else the first
+that wrote there, else the one bound to the room, else the canonical one. One that was opened for something
+else that has to do with that room, such as a task that links a message in it, is none of these.
+
+What any other conversation of the agent writes there, at the top level or in a thread, is not posted
+(`src/errands.rs`), whichever way it was sent: by a call, booked, or by a command on a computer.
+
+1. The one that talks there gets the words whole, in the Markdown `post` takes, with the attachments and the
+   citations listed under them. They stand for it as an answer it owes at that place (`owed::to_say`,
+   `heard owed=N why=to-say`), so they wait while it is busy, and go to its heir, or to whoever talks there
+   next, as it closes. Where the agent has no conversation that would hear the place, one is opened.
+2. The writer is told where its words went (`HandedOn`; a booking and a command have it in their answer). It
+   is told so as of something done, since one that was refused would look for another place to say it. What
+   it owed at that place goes along, so one post answers the question. The words are read out of its op by the
+   trait `deeds` (`ByTrait`), so harness knows no program's posts; one whose words can't be read, as a sealed
+   one's, is refused, and named the tool `post` to write them with.
+3. The one that talks there says them as its own, and hears what is answered to them. An ordinary post of
+   its there closes nothing of this, since it may be about something else: only one that names them in `owed`
+   does, or `LeaveUnsaid` with their number, where they were said already or are of no use by now. `Answered` closes
+   messages by their seq and none of these, which have none. A `Hand` that names them leaves them where they are.
+4. What stays unsaid, also where the model refused, is said to it once more whole as its turn ends, since a
+   summary may have dropped the words and an heir never heard them. If that ends so too, the agent's manager
+   is told, and the room is not: nobody there knows that there was anything to say.
+
+Words for a thread anywhere else that another conversation has, such as a comment on a page, go the same way.
+Words at the top level that link a buried thread are for whoever has that thread, unless the writer talks at
+the top level itself.
+
+| Where any conversation of the agent still posts itself | why |
+|---|---|
+| a room of agents alone (`src/audience.rs`, by the trait `rooms`' `HasPeople`) | their work goes on there, and no person is talked with. A linked room, one that another program than whoever fills the role `rooms` keeps, and one of a network where nobody fills it count as having people |
+| a room its settings name in `also_posts_in` | it is a log, whose lines each belong to whoever did the work |
+| edits, deletes and reactions, where it may write at all (below) | they are no new words |
+
+In these the conversation that has a thread hears what another one posted there as `SaidByAnother`: the whole
+text, who wrote it and what that one was opened for. That gives it no turn, since nobody asked it anything,
+and it is held as any input is while that one is asking. Such a post answers what its writer owed there and
+nothing another owes: which conversation writes a message is kept by its id before the op goes out,
+whichever way it is sent, and taken back where the op is refused (`post-origin/`, `speaks::Sending`).
+
+The one that talks in a room may pass the room on whole, to any conversation. It gives none of its threads to
+one that was opened for something other than a room, since that would be a second voice there
+(`speaks::taking_refused`); `OpenWork` on a thread, with a brief for whoever writes there next, is a split
+it makes on purpose. The agent's manager binds what he likes.
+
+An agent whose turns are whole ("An agent whose turns are whole") keeps each thread a talk of its own, and
+none that talks for a room as a whole. A conversation of its that was opened for a room, or for nothing,
+begins a thread there itself; one opened for something else hands its words to the current one.
 
 ## What a bound conversation does
 
@@ -1674,10 +1721,11 @@ to it, above). It also posts, edits
 and deletes messages (no more) in each part of a resource it is bound to whole, in each place
 a resource it is bound to takes in, and in each channel its agent's front matter lists in
 `also_posts_in = [channel ids]` (default empty), such as a network's release log. The
-canonical conversation speaks everywhere else. Whichever conversation writes it, a post,
-thread reply, edit or delete into a place bound to another open conversation of the same
+canonical conversation speaks everywhere else. Whichever conversation writes it, an edit or a
+delete in a place bound to another open conversation of the same
 agent (a thread's binding first, then its channel's, as inputs route) is refused naming that
-conversation, which posts there. Two things are never refused so: a conversation's answer where
+conversation, and so is a post in a room of agents alone. A post anywhere another one talks to people goes
+to that one ("One voice in a room"). Two things are never refused so: a conversation's answer where
 it holds a record still open (below), and the post at the top level that links a thread that is buried
 (below), made where the conversation might post in that thread if it were not. An agent that keeps a
 single conversation is never refused either. A forge review of a change (`ReviewSubmit`, directly or booked) is the agent's act, not a
@@ -2400,7 +2448,8 @@ in the conversation that hears the thread. The link is all that says so,
 to the reader and to harness alike; the thread's last answerer stays as it was, since a link may only
 cite. An edit, a reaction and harness's own `ended-unanswered` notice land in the thread as before,
 and a person writes anywhere. harness judges what it sends for an agent by a call or a booking, not what
-a key of the agent's signs elsewhere (`connect`) nor what a command on a computer sends (`carried.rs`).
+a key of the agent's signs elsewhere (`connect`) nor, but for whose words they are ("One voice in a room"),
+what a command on a computer sends (`carried.rs`).
 
 ## Answers owed
 
@@ -2416,7 +2465,9 @@ is answered in place. A notice whose status is `Running` says that the work goes
 nothing: the records stay open, and the turn an agent handed it stays handed. One in which harness says, as the
 agent, that a message gets no answer (the model refused it, its turn ended without one, or the agent hears nothing
 of its author) is about that message alone: the agent's other records there stay open, and it hands the turn back
-only to an agent that waits for none of them. A post at the top level that links a buried thread answers there too. In a thread that belongs to another
+only to an agent that waits for none of them. A post at the top level that links a buried thread answers there too. Words
+another conversation wrote for this one to say are such a record too, which only a post that names them closes
+("One voice in a room"). In a thread that belongs to another
 conversation of the agent, either answers only what the one that wrote it owes, and hands a turn back
 only to an agent whose question that one held.
 `Answered { at, seq }`, sent as the agent, closes them the same way without

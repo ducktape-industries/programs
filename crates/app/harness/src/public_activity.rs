@@ -257,6 +257,10 @@ pub(crate) fn wrote(
             Destination::Unsaid | Destination::Nowhere => POST_PLACES.put(ctx, &key, &None),
             Destination::At(at) => {
                 let place = crate::place_names::place_named(ctx, at)?;
+                if crate::errands::is_anothers(ctx, conversation, &place)? {
+                    POST_PLACES.put(ctx, &key, &None);
+                    continue;
+                }
                 POST_PLACES.put(ctx, &key, &Some(place.clone()));
                 filed(ctx, conversation, &place)?;
                 crate::unsettled::posts_behind(ctx, conversation, block, &place)?;
@@ -280,8 +284,12 @@ fn wrote_an_answer(ctx: &ExecCtx, conversation: u64, said: &[Said]) -> Result<()
     })?;
     let place = words.place.filter(|_| words.stands == Stands::Last);
     if let Some(place) = place {
-        filed(ctx, conversation, &place)?;
-        POST_PLACES.put(ctx, &(conversation, words.call), &Some(place));
+        let shown = !crate::errands::is_anothers(ctx, conversation, &place)?;
+        if shown {
+            filed(ctx, conversation, &place)?;
+        }
+        let place = shown.then_some(place);
+        POST_PLACES.put(ctx, &(conversation, words.call), &place);
     }
     Ok(())
 }

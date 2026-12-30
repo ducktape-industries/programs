@@ -6,7 +6,7 @@ use moves::Move;
 use crate::finding::{ARCHIVED_BY_NAME, ARCHIVED_NOTED, BY_NAME, NOTED};
 use crate::state::{JoinWalk, OPENED, OPENED_NOTED};
 use crate::workspace::register_existing_page;
-use crate::{Op, PageRequest, shown, whose};
+use crate::{Op, PageRequest, people, shown, whose};
 
 fn page(after: Option<Vec<u8>>, limit: u64) -> PageRequest {
     PageRequest {
@@ -127,6 +127,11 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .into(&[crate::arriving::COPIES.table()])
     .out_of(&[crate::arriving::COPIES_ALL_SHARED.prefix()]),
+    Move::new("people who sit in each room", |ctx, _| {
+        Ok(moves::more(!people::note_page(ctx, 100)?))
+    })
+    .whole_at(people::NOTED.table(), |ctx| people::NOTED.begun(ctx))
+    .refilling(&[people::SEATED.table()]),
 ];
 
 /// Refuses this code on a network whose chat still keeps messages: the one it runs hands them over

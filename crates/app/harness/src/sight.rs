@@ -338,7 +338,11 @@ impl Seen<'_> {
         if !is_seen {
             envelope.text = SAID_PRIVATELY.to_owned();
             envelope.place.label = None;
-            if matches!(envelope.why, HeardWhy::Reaction { .. }) {
+            let says_more = matches!(
+                envelope.why,
+                HeardWhy::Reaction { .. } | HeardWhy::ToSay { .. }
+            );
+            if says_more {
                 envelope.why = HeardWhy::Notice;
             }
         }

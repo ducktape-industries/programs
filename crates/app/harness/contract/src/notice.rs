@@ -115,6 +115,9 @@ pub enum HarnessNotice {
         seq: u64,
         text: String,
     },
+    /// What this conversation wrote for a place where another one of its agent's talks was not posted: that
+    /// one has the words, and says them there.
+    HandedOn { to: Option<u64>, place: Place },
 }
 
 /// A tool as a model is offered it, its schema as JSON text.
@@ -210,6 +213,7 @@ impl HarnessNotice {
             HarnessNotice::ToolsChanged { .. } => "tools-changed",
             HarnessNotice::OnlyPosted => "only-posted",
             HarnessNotice::SaidByAnother { .. } => "said-by-another",
+            HarnessNotice::HandedOn { .. } => "handed-on",
         }
     }
 

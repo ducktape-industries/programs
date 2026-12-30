@@ -375,6 +375,12 @@ for a view that links to it. A room's owner posts there seated or not, so whethe
 there. An encrypted room stays members-only, archived or not: conversations refuses to open it, and the op goes
 with that.
 
+`seated-person/` holds a row for each person who sits in a room (`people.rs`), written with the seat, so
+whoever asks by the trait `rooms` (`HasPeople`) is told in one read whether what is said there is said to
+people or only among agents. harness asks it: where people talk, one conversation of an agent speaks. A room
+linked to another network has people whoever sits here. An upgrade notes the seats from before a page a run
+(`seated-person-noted`), and until it has, the room's own seats are read.
+
 ### The room newcomers are seated in
 
 The founding names its first room (`crates/sdk/founding/onboarding.toml`); a network founded before that

@@ -6820,6 +6820,14 @@
                 "u64"
               ],
               [
+                "seated-person/",
+                "()"
+              ],
+              [
+                "seated-person-noted",
+                "Reached"
+              ],
+              [
                 "newcomers-room",
                 "String"
               ],
@@ -7061,6 +7069,11 @@
               "()"
             ],
             [
+              515877418755906492,
+              "rooms/query/HasPeople",
+              "()"
+            ],
+            [
               728759308608532320,
               "deeds",
               "()"
@@ -7073,6 +7086,11 @@
             [
               3832022716729846548,
               "deeds/query/InItsOwn",
+              "()"
+            ],
+            [
+              4408931166010678899,
+              "deeds/query/ByTrait",
               "()"
             ],
             [
@@ -7631,6 +7649,10 @@
               ],
               [
                 "a copy of a linked file for each message",
+                "()"
+              ],
+              [
+                "people who sit in each room",
                 "()"
               ]
             ]

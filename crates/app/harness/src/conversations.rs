@@ -7,7 +7,7 @@ use ::program::{
 };
 use identity_role::AccountNumber;
 use messaging_trait::message::Status;
-use messaging_trait::{Message, Notice, Resource};
+use messaging_trait::{Address, Message, Notice, Resource};
 
 use crate::agents::{Agent, agent_named, managed, thread};
 use crate::gate::Act;
@@ -146,6 +146,23 @@ pub(crate) fn hearer(
     match heard_at(ctx, agent, places)? {
         Some((row, _, _)) => Ok(Some(row)),
         None => current(ctx, agent),
+    }
+}
+
+/// The conversation that talks at a place: a word said there reaches it. An agent that opens one for each
+/// thread has none where no thread of its own is.
+pub(crate) fn talking_at(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    at: &Address,
+) -> Result<Option<ThreadRow>, Error> {
+    let places = crate::agents::places_of(&crate::timelines::of(at), at.thread())?;
+    if let Some((row, _, _)) = heard_at(ctx, agent, &places)? {
+        return Ok(Some(row));
+    }
+    match crate::whole_turns::keeps_threads_apart(ctx, agent)? {
+        true => Ok(None),
+        false => current(ctx, agent),
     }
 }
 
@@ -1016,6 +1033,13 @@ pub(crate) fn in_place(ctx: &QueryCtx, row: &ThreadRow, does: &[Deeds]) -> Resul
         if speaks_for_a_buried_thread(ctx, row, &places, &mut also, does)? {
             continue;
         }
+        let another_says_it_when_due = match does.says() {
+            Some(said) => crate::errands::goes_to(ctx, row.agent, row.id, &said)?.is_some(),
+            None => false,
+        };
+        if another_says_it_when_due {
+            continue;
+        }
         return Err(elsewhere);
     }
     Ok(())
@@ -1157,6 +1181,9 @@ fn taking_the_thread(
         return Ok(String::new());
     }
     let place = Place::at(channel, Some(root_of(ctx, row.agent, channel, seq)?))?;
+    if crate::audience::people_talk_in(ctx, &place.resource()) {
+        return Ok(String::new());
+    }
     let bind = serde_json::json!({ "bind": { "thread": row.id, "place": in_words_of_an_op(ctx, &place)? } });
     Ok(format!(
         " Or, where this thread is yours to answer, take it alone, and it is heard and answered here from then on: {bind}"
@@ -1260,6 +1287,30 @@ fn root_of(ctx: &QueryCtx, agent: AccountNumber, channel: &str, seq: u64) -> Res
     let resource = crate::timelines::address_of(channel)?.resource;
     let said = crate::messages::said_at(ctx, agent, &resource, seq);
     Ok(said.and_then(|said| said.thread()).unwrap_or(seq))
+}
+
+/// An address with the thread of the message it names, which may be a reply, by that thread's root.
+pub(crate) fn in_its_thread(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    at: Address,
+) -> Result<Address, Error> {
+    let Some(seq) = at.thread() else {
+        return Ok(at);
+    };
+    let room = crate::timelines::of(&at);
+    let root = root_of(ctx, agent, &room, seq)?;
+    let timeline = crate::timelines::address_of(&room)?;
+    Ok(crate::timelines::thread_at(timeline, Some(root)))
+}
+
+/// Whether any conversation of an agent may post in the room of a place, by the agent's settings.
+pub(crate) fn also_posts_in(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    at: &Address,
+) -> Result<bool, Error> {
+    Ok(posts_also_in(ctx, agent)?.contains(&crate::timelines::of(at)))
 }
 
 fn posts_also_in(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<String>, Error> {

@@ -865,9 +865,11 @@ pub(crate) fn manual(
          should not. A person's direct message always reaches you; between two agents a direct room is \
          as any other, so tag the agent you write to there. A reaction never reaches you. A \
          thread stays with the first conversation of yours that wrote in it, while that one is open: \
-         it hears what is said there. Another of yours that has something for whoever talks there, such \
-         as the result of what they asked for in it, posts that there whole: the one that has the \
-         thread hears the post and what is answered to it, and hands on what only the other can answer.\n\
+         it hears what is said there. In a room with people in it one conversation of yours speaks, so \
+         that they talk with one that knows the talk: what another of yours writes for them, such as \
+         the result of what they asked for, isn't posted by that one but reaches the one that talks \
+         there (why=to-say), which says it there whole, hears what is answered to it, and asks the \
+         other (harness `hand`) what only that one can answer.\n\
          - Rules: what somebody wants from now on, of you or of others, is set in the program that can \
          keep it (who may, how much, until when), for nobody is held to what you only remember. What \
          none can keep is written where whoever has to keep to it is told (you: your settings file; \
@@ -928,7 +930,7 @@ pub(crate) fn name_of(ctx: &QueryCtx, actor: &Principal) -> String {
     }
 }
 
-fn bare_name(ctx: &QueryCtx, actor: &Principal) -> String {
+pub(crate) fn bare_name(ctx: &QueryCtx, actor: &Principal) -> String {
     match actor {
         Principal::Account(number) => {
             let named = tool_answers::names_of(ctx, BTreeSet::from([*number]));
@@ -1034,7 +1036,7 @@ fn spot_of(said: &Message) -> Spot {
 }
 
 /// So too where its program answers nothing of it: a message posted there says it itself.
-fn takes_threads(ctx: &QueryCtx, resource: &Resource) -> bool {
+pub(crate) fn takes_threads(ctx: &QueryCtx, resource: &Resource) -> bool {
     let access = crate::messages::access(ctx, resource).ok().flatten();
     access.flatten().is_none_or(|access| access.threads)
 }

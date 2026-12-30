@@ -71,7 +71,7 @@ impl Program for Harness {
         asker_trait,
         resource_trait
     ));
-    const ASKS: ::program::implements::Traits = ::program::asks!(files: 2, messaging: 2);
+    const ASKS: ::program::implements::Traits = ::program::asks!(files: 2, messaging: 2, rooms: 2);
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -639,6 +639,10 @@ impl Awaiting for Harness {
             Op::Answered { at, seq } => {
                 let agent = ctx.sender_account()?;
                 crate::owed::marked(&ctx, agent, &at, seq)
+            }
+            Op::LeaveUnsaid { owed } => {
+                let agent = ctx.sender_account()?;
+                crate::owed::left_unsaid(&ctx, agent, owed)
             }
             Op::Rested { thread } => crate::resting::rested(&ctx, thread),
             Op::Book {

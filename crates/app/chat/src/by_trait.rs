@@ -61,6 +61,10 @@ impl rooms_trait::Rooms for Chat {
         Ok(rooms.into())
     }
 
+    fn has_people(ctx: &QueryCtx, room: String) -> Result<Option<bool>, Error> {
+        crate::people::sit_in(ctx, &room)
+    }
+
     fn open_direct(ctx: &ExecCtx, with: AccountNumber) -> Result<(), Error> {
         let name = name_and_number(&ctx.called(with)?, with);
         let counterpart = with;

@@ -1,13 +1,15 @@
 //! The places a resource takes in, as its own program answers (`resource`'s `TakenIn`), asked of
 //! each program that ever gave an agent work: a conversation bound to the resource whole hears and
 //! posts there, after one bound to the place itself, and a message it hears there and the
-//! resource's notice of it reach it once, whichever comes first.
+//! resource's notice of it reach it once, whichever comes first. A room where people talk is taken in
+//! by none, since they talk with one conversation there (`errands.rs`).
 use ::program::{Error, ExecCtx, QueryCtx};
 use identity_role::AccountNumber;
 use messaging_trait::{Address, Message, Resource};
 use store::{Map, Set};
 
 use crate::agents::thread;
+use crate::errands::Rooms;
 use crate::state::BOUND;
 use crate::{Place, ThreadRow, place_names};
 
@@ -40,12 +42,16 @@ pub(crate) fn taken_in(ctx: &QueryCtx, places: &[String]) -> Result<Taken, Error
             &place.thread_address(place.root()),
         )?);
     }
+    let mut rooms = Rooms::default();
     for giver in givers {
         let giver = place_names::program_now(ctx, &giver)?;
         // what one program can't say of its own things keeps no agent from hearing a message
         let its_own = resource_trait::taken_in(ctx, &giver, asked.clone()).unwrap_or_default();
         for (at, resource) in its_own {
             let at = place_names::address(ctx, at)?;
+            if rooms.people_talk_in(ctx, &at.resource) {
+                continue;
+            }
             let root = at.thread();
             let by = Address::of(place_names::resource(ctx, resource)?);
             taken.push((Place::of(at, root).key(), Place::of(by, None).key()));

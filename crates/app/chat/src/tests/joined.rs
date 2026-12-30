@@ -44,6 +44,45 @@ fn anyone_joins_an_open_room_and_leaves_it_and_its_count_follows() {
     assert_eq!(counts(&chat, &["general"]), [0]);
 }
 
+fn has_people(chat: &Chat, room: &str) -> Option<bool> {
+    <crate::program::Chat as rooms_trait::Rooms>::has_people(&chat.reads(), room.into()).unwrap()
+}
+
+#[test]
+fn a_room_of_agents_has_people_from_when_one_sits_down_until_the_last_leaves_or_a_link_brings_them()
+{
+    let mut chat = Chat::default();
+    while !crate::people::note_page(&chat.next(&ADA), 1).unwrap() {}
+    chat.ok(&Principal::Account(AGENT), create("yard", PostPolicy::Open));
+    chat.ok(&VOICE, join("yard", true));
+    assert_eq!(seats(&chat, "yard").len(), 2);
+    assert_eq!(has_people(&chat, "yard"), Some(false));
+    chat.ok(&BO, join("yard", true));
+    assert_eq!(has_people(&chat, "yard"), Some(true));
+    chat.ok(&BO, join("yard", false));
+    assert_eq!(has_people(&chat, "yard"), Some(false));
+    let over_a_link = crate::Peer {
+        link: 7,
+        channel_id: "yard".into(),
+    };
+    crate::state::PEERS.put(&chat.next(&ADA), &"yard".to_owned(), &over_a_link);
+    assert_eq!(has_people(&chat, "yard"), Some(true));
+    assert_eq!(has_people(&chat, "nowhere"), None);
+}
+
+#[test]
+fn the_people_seated_before_they_were_noted_are_told_by_the_seats_until_the_walk_notes_them() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    chat.ok(&Principal::Account(AGENT), create("yard", PostPolicy::Open));
+    let ada_in_general = ("general".to_owned(), 1);
+    crate::people::SEATED.remove(&chat.next(&ADA), &ada_in_general);
+    let says = |chat: &Chat| ["general", "yard"].map(|room| has_people(chat, room));
+    assert_eq!(says(&chat), [Some(true), Some(false)]);
+    while !crate::people::note_page(&chat.next(&ADA), 1).unwrap() {}
+    assert!(crate::people::SEATED.has(&chat.reads(), &ada_in_general));
+    assert_eq!(says(&chat), [Some(true), Some(false)]);
+}
+
 #[test]
 fn a_members_only_room_takes_whom_its_owner_seats_and_anyone_in_it_leaves() {
     let mut chat = Chat::with_channel(PostPolicy::MembersOnly);

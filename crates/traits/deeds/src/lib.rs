@@ -1,8 +1,9 @@
 //! The `deeds` trait: what an op of a program's own does that whoever carries it for someone has to know,
 //! such as what it says and where, or whom it asks to sign, and how an op sealed by a trait reads in the
-//! program's own words. The program the op goes to is asked, so nobody else reads its ops or writes
-//! them. What an op sealed by a trait does that trait says, whoever takes it.
+//! program's own words and one of its own by a trait. The program the op goes to is asked, so nobody else
+//! reads its ops or writes them. What an op sealed by a trait does that trait says, whoever takes it.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use program::implements::Called;
 use program::within::{Nothing, Sealed, Within, asked_of};
 use program::{Error, ExecCtx, ProgramId, QueryCtx, unexpected_reply};
 pub use resource_trait::Address;
@@ -47,6 +48,9 @@ pub enum Query {
     /// The op of the asked program's own that does what this one, sealed by a trait, does: for whoever
     /// writes it out for somebody else to read or to send. None where it has no such op.
     InItsOwn { op: Vec<u8> } = 1,
+    /// The way back: the op sealed by the trait `of` that does what this one of the asked program's own
+    /// does, for whoever does it another way than by sending it. None where that trait has no such op.
+    ByTrait { of: String, op: Vec<u8> } = 2,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -55,12 +59,17 @@ pub enum Query {
 pub enum Reply {
     Of(Vec<Deed>) = 0,
     InItsOwn(Option<Vec<u8>>) = 1,
+    ByTrait(Option<Vec<u8>>) = 2,
 }
 
 pub trait Deeds {
     fn deeds(ctx: &QueryCtx, op: Vec<u8>) -> Result<Vec<Deed>, Error>;
 
     fn in_its_own(_: &QueryCtx, _: Vec<u8>) -> Result<Option<Vec<u8>>, Error> {
+        Ok(None)
+    }
+
+    fn by_trait(_: &QueryCtx, _: &str, _: Vec<u8>) -> Result<Option<Vec<u8>>, Error> {
         Ok(None)
     }
 }
@@ -73,6 +82,7 @@ pub fn answer<D: Deeds>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
     match query {
         Query::Of { op } => D::deeds(ctx, op).map(Reply::Of),
         Query::InItsOwn { op } => D::in_its_own(ctx, op).map(Reply::InItsOwn),
+        Query::ByTrait { of, op } => D::by_trait(ctx, &of, op).map(Reply::ByTrait),
     }
 }
 
@@ -94,6 +104,23 @@ pub fn in_its_own<W: Within>(ctx: &QueryCtx, program: &str, asked: &W) -> Result
         None => Ok(op),
         Some(Reply::InItsOwn(own)) => Ok(own.unwrap_or(op)),
         Some(reply) => Err(unexpected_reply(NAME, "InItsOwn", &reply)),
+    }
+}
+
+/// What the trait `W` calls an op of `program`, sealed by it or in the program's own words. None where the
+/// trait has no such op, or the program doesn't say.
+pub fn by_trait<W: Within>(ctx: &QueryCtx, program: &str, op: &[u8]) -> Result<Option<W>, Error> {
+    if let Some(asked) = Called::opened::<W, W>(op) {
+        return Ok(Some(asked));
+    }
+    let query = Query::ByTrait {
+        of: W::NAME.to_owned(),
+        op: op.to_vec(),
+    };
+    match asked_of::<Op>(ctx, program.to_owned(), &query)? {
+        None | Some(Reply::ByTrait(None)) => Ok(None),
+        Some(Reply::ByTrait(Some(sealed))) => Ok(Called::opened::<W, W>(&sealed)),
+        Some(reply) => Err(unexpected_reply(NAME, "ByTrait", &reply)),
     }
 }
 

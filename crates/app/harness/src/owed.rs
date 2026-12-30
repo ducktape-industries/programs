@@ -4,8 +4,10 @@
 //! again once and ended unanswered after, a page of them at a time and each end in a run of its own,
 //! so no run grows with how many there are; a closing conversation hands its records to the live one.
 //! What an agent harness doesn't run owes is held by a conversation it keeps itself, and ends with
-//! the last of them.
-use ::program::{Ctx, Error, ExecCtx, QueryCtx, Range, code, invalid, wrong_state};
+//! the last of them. Words another conversation of the agent wrote for a place (`errands.rs`) are owed
+//! there in the same way, by the one that talks there: until it says them, or leaves them
+//! unsaid (`LeaveUnsaid`).
+use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, Range, code, invalid, wrong_state};
 pub(crate) use harness_contract::Owed;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,6 +26,7 @@ use subscriptions_trait::{Went, announcement};
 use crate::agents::{harnessed_agent, places_of, running, sender_words, thread};
 
 use crate::conversations::route;
+use crate::errands::Errand;
 use crate::notice::UnansweredCall;
 use crate::own_runs;
 use crate::posted::Part;
@@ -32,7 +35,9 @@ use crate::state::{PLACES, THREADS};
 use crate::tools::Write;
 use crate::tools::deeds::Deeds;
 use crate::turns::{hears_next, say};
-use crate::{Body, Closed, Envelope, HarnessNotice, HeardInput, Op, OwnRun, Place, ThreadRow, Via};
+use crate::{
+    Body, Closed, Envelope, HarnessNotice, HeardInput, HeardWhy, Op, OwnRun, Place, ThreadRow, Via,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Record {
@@ -50,7 +55,16 @@ pub struct Record {
     pub asked: bool,
 }
 
+/// The seq of words to say, which no message has: messages are numbered from 1.
+const NO_MESSAGE: u64 = 0;
+
 impl Record {
+    /// Words to say aren't a message that was said. A post that doesn't name them says something else, so
+    /// they are owed still.
+    pub(crate) fn is_to_say(&self) -> bool {
+        matches!(self.envelope.why, HeardWhy::ToSay { .. })
+    }
+
     fn answered_at(&self, root_key: &str, thread: Option<u64>, seq: u64) -> bool {
         let same_place = self.root_key == root_key;
         let mut answers_it = answered_in(self.discussion, self.in_room);
@@ -275,13 +289,17 @@ pub(crate) fn turn_ended(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
     Ok(())
 }
 
-/// Whether an answer to a person is on its way that can still be given where they asked.
+/// Whether an answer to a person is on its way that can still be given where they asked, or words they
+/// are to read.
 pub(crate) fn a_persons_answer_is_on_its_way(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> {
     let newest_first = ON_THEIR_WAY.prefix_of(&thread).reverse();
     for (_, id) in ON_THEIR_WAY.scan(ctx, newest_first)? {
         let Some(asked) = RECORDS.get(ctx, &id)? else {
             continue;
         };
+        if asked.is_to_say() {
+            return Ok(true);
+        }
         if !from_a_person(ctx, &asked)? {
             continue;
         }
@@ -341,7 +359,8 @@ pub(crate) fn carry(
     let root_key = said.root_key();
     let head = (agent, root_key.clone(), said.seq);
     for (_, _, _, before) in RECORDS_AT.scan(ctx, RECORDS_AT.prefix_of(&head))? {
-        if let Some(record) = RECORDS.get(ctx, &before)? {
+        let record = RECORDS.get(ctx, &before)?;
+        if let Some(record) = record.filter(|record| !record.is_to_say()) {
             over(ctx, [(before, &record)], How::OwedNoMore)?;
         }
     }
@@ -363,6 +382,67 @@ pub(crate) fn carry(
     keep(ctx, id, &record);
     let author = record.envelope.author.account();
     announce(ctx, id, agent, author, Went::Asked)
+}
+
+/// Has whoever talks at a place owe it what another conversation of its agent wrote for it, together with
+/// what that one owes there itself, and answers which one it is. An agent that has none there yet has
+/// one from now on.
+pub(crate) fn to_say(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    writer: u64,
+    errand: Errand,
+) -> Result<Option<u64>, Error> {
+    let Errand {
+        at,
+        message_id,
+        text,
+    } = errand;
+    let id = next_id(ctx)?;
+    let root = at.thread();
+    let channel = crate::timelines::of(&at);
+    let timeline = crate::timelines::address_of(&channel)?;
+    let author = Principal::Account(agent);
+    let envelope = Envelope {
+        name: crate::agents::bare_name(ctx, &author),
+        author,
+        client: None,
+        why: HeardWhy::ToSay {
+            conversation: writer,
+            opened_for: crate::speaks::opened_for(ctx, writer)?,
+        },
+        threads: crate::agents::takes_threads(ctx, &timeline.resource),
+        place: crate::agents::spot(ctx, timeline.resource.clone(), Some(timeline)),
+        seq: None,
+        thread: root,
+        text,
+        names: None,
+    };
+    let record = Record {
+        agent,
+        root_key: at.root_key(),
+        channel,
+        root,
+        seq: NO_MESSAGE,
+        discussion: root,
+        in_room: false,
+        message_id,
+        envelope,
+        held_by: None,
+        closed: None,
+        asked: false,
+    };
+    keep(ctx, id, &record);
+    announce(ctx, id, agent, Some(agent), Went::Asked)?;
+    let talks = || crate::conversations::talking_at(ctx, agent, &at);
+    if talks()?.is_none() {
+        deliver(ctx, agent)?;
+    }
+    let Some(talks) = talks()? else {
+        return Ok(None);
+    };
+    passed_on(ctx, writer, &talks, &Place::of(at, root))?;
+    Ok(Some(talks.id))
 }
 
 fn who_waits(ctx: &QueryCtx, author: Option<AccountNumber>) -> Result<&'static str, Error> {
@@ -508,7 +588,7 @@ pub(crate) fn answered(
     seq: u64,
 ) -> Result<bool, Error> {
     let mut closed = owed_at(ctx, agent, root_key)?;
-    closed.retain(|(_, record)| record.answered_at(root_key, thread, seq));
+    closed.retain(|(_, record)| !record.is_to_say() && record.answered_at(root_key, thread, seq));
     end(ctx, &closed, How::Given)?;
     Ok(!closed.is_empty())
 }
@@ -548,7 +628,7 @@ pub(crate) fn still_waiting(
 ) -> Result<Vec<AccountNumber>, Error> {
     let owed = owed_at(ctx, agent, root_key)?.into_iter();
     let open = owed.filter(|(id, _)| !answered.contains(id));
-    let there = open.filter(|(_, record)| record.discussion == *discussion);
+    let there = open.filter(|(_, record)| !record.is_to_say() && record.discussion == *discussion);
     Ok(there
         .filter_map(|(_, record)| record.envelope.author.account())
         .collect())
@@ -561,8 +641,9 @@ pub(crate) fn held_there(
     (root_key, discussion): &Part,
 ) -> Result<Vec<(u64, Option<AccountNumber>)>, Error> {
     let held = held_by(ctx, conversation)?.into_iter();
-    let there =
-        held.filter(|(_, record)| record.root_key == *root_key && record.discussion == *discussion);
+    let messages = held.filter(|(_, record)| !record.is_to_say());
+    let there = messages
+        .filter(|(_, record)| record.root_key == *root_key && record.discussion == *discussion);
     Ok(there
         .map(|(id, record)| (id, record.envelope.author.account()))
         .collect())
@@ -608,7 +689,9 @@ fn handoffs_over(
     mut answered: BTreeSet<Option<u64>>,
 ) -> Result<bool, Error> {
     for (_, still_owed) in owed_at(ctx, agent, root_key)? {
-        answered.remove(&still_owed.discussion);
+        if !still_owed.is_to_say() {
+            answered.remove(&still_owed.discussion);
+        }
     }
     crate::posted::over(ctx, root_key, answered, agent)
 }
@@ -630,6 +713,17 @@ pub(crate) fn marked(
     }
 }
 
+pub(crate) fn left_unsaid(ctx: &ExecCtx, agent: AccountNumber, owed: u64) -> Result<(), Error> {
+    let record = RECORDS.get(ctx, &owed)?;
+    let words = record.filter(|record| record.agent == agent && record.is_to_say());
+    let Some(words) = words else {
+        return Err(wrong_state(format!(
+            "nothing was left unsaid: owed={owed} is no words another conversation of yours wrote for you to say. What was heard as why=to-say is, until it is said (harness Owed lists it with you as its author); a message somebody else wrote is marked with Answered"
+        )));
+    };
+    end(ctx, &[(owed, words)], How::OwedNoMore)
+}
+
 fn owes_nothing(
     ctx: &QueryCtx,
     agent: AccountNumber,
@@ -641,6 +735,9 @@ fn owes_nothing(
         let Some(record) = RECORDS.get(ctx, &id)? else {
             continue;
         };
+        if record.is_to_say() {
+            continue;
+        }
         let its_place = Address::of_root_key(&record.root_key);
         if let Some(place) = its_place.filter(|place| place.resource == at.resource) {
             let stands_at = crate::timelines::thread_at(place, record.root);
@@ -705,11 +802,12 @@ pub(crate) fn answering(
         let answers_there =
             |at: &Address| record.answered_at(&at.root_key(), at.thread(), u64::MAX);
         let is_its_own = record.agent == agent;
-        if is_its_own && said_at.iter().any(answers_there) {
+        let its_place = crate::timelines::address_of(&record.channel)?;
+        let is_said_near = record.is_to_say() && its_place.resource == said.at.resource;
+        if is_its_own && (is_said_near || said_at.iter().any(answers_there)) {
             closes.push(id);
             continue;
         }
-        let its_place = crate::timelines::address_of(&record.channel)?;
         // words in another conversation are for whoever reads that one, so they go there and answer nobody here
         if is_its_own && its_place.resource != said.at.resource {
             leaves.push(id);
@@ -808,13 +906,12 @@ pub(crate) fn closing_outside(ctx: &ExecCtx, closed: &ThreadRow) -> Result<(), E
 
 pub(crate) fn moved(ctx: &ExecCtx, from: u64, to: u64) -> Result<(), Error> {
     for (_, id) in RECORDS_BY.scan(ctx, RECORDS_BY.prefix_of(&from))? {
-        let Some(mut record) = RECORDS.get(ctx, &id)? else {
+        let Some(record) = RECORDS.get(ctx, &id)? else {
             RECORDS_BY.remove(ctx, &(from, id));
             continue;
         };
         let_go(ctx, id, &record);
-        record.held_by = Some(to);
-        keep(ctx, id, &record);
+        taken_over(ctx, id, record, to);
     }
     Ok(())
 }
@@ -825,12 +922,21 @@ pub(crate) fn to_work(
     to: &ThreadRow,
     place: &Place,
 ) -> Result<(), Error> {
-    for (id, mut record) in owed_there(ctx, from, to, place)? {
+    for (id, record) in owed_there(ctx, from, to, place)? {
         let_go(ctx, id, &record);
-        record.held_by = Some(to.id);
-        keep(ctx, id, &record);
+        taken_over(ctx, id, record, to.id);
     }
     Ok(())
+}
+
+/// Whoever owes an answer from now on has not been asked for it, however often the one before was.
+fn taken_over(ctx: &ExecCtx, id: u64, record: Record, to: u64) {
+    let owes = Record {
+        held_by: Some(to),
+        asked: false,
+        ..record
+    };
+    keep(ctx, id, &owes);
 }
 
 /// What one conversation owes at a place that another has now is owed by whoever hears it there, who
@@ -902,7 +1008,8 @@ pub(crate) fn hand(
         let Some(mut record) = RECORDS.get(ctx, &id)? else {
             continue;
         };
-        if record.agent == agent {
+        let goes_along = record.agent == agent && !record.is_to_say();
+        if goes_along {
             let_go(ctx, id, &record);
             record.held_by = Some(to);
             keep(ctx, id, &record);
@@ -945,7 +1052,7 @@ pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> 
             RECORDS_UNHEARD.remove(ctx, &(agent, id));
             continue;
         };
-        if !reads(ctx, record.agent, &record.message_id)? {
+        if is_gone(ctx, &record)? {
             gone.push((id, record));
             continue;
         }
@@ -988,6 +1095,11 @@ pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> 
     Ok(())
 }
 
+/// Whether the message was taken back, or its agent reads it no more.
+fn is_gone(ctx: &QueryCtx, record: &Record) -> Result<bool, Error> {
+    Ok(!record.is_to_say() && !reads(ctx, record.agent, &record.message_id)?)
+}
+
 fn from_a_person(ctx: &QueryCtx, record: &Record) -> Result<bool, Error> {
     match record.envelope.author.account() {
         Some(author) => crate::posted::is_person(ctx, author),
@@ -1021,11 +1133,11 @@ pub(crate) async fn looked_through(ctx: &Ctx, id: u64, below: Option<u64>) -> Re
             RECORDS_BY.remove(ctx, &(id, owed));
             continue;
         };
-        if !reads(ctx, record.agent, &record.message_id)? {
+        if is_gone(ctx, &record)? {
             gone.push((owed, record));
             continue;
         }
-        let asks_now = over || from_a_person(ctx, &record)?;
+        let asks_now = over || record.is_to_say() || from_a_person(ctx, &record)?;
         match was_asked(&record, owed, answers.as_deref()) {
             true if over => never_came.push(owed),
             false if asks_now => unasked.push((owed, record)),
@@ -1043,12 +1155,20 @@ pub(crate) async fn looked_through(ctx: &Ctx, id: u64, below: Option<u64>) -> Re
         return Ok(());
     }
     unasked.reverse();
-    let asks = match answers {
-        Some(answers) => crate::light::put_again(ctx, &answers, unasked),
-        None => asked_to_answer(ctx, unasked),
-    };
     let mut row = thread(ctx, id)?;
-    hears_next(ctx, &mut row, asks)
+    if let Some(answers) = answers {
+        let again = crate::light::put_again(ctx, &answers, unasked);
+        return hears_next(ctx, &mut row, again);
+    }
+    let (words, messages): (Vec<_>, Vec<_>) =
+        (unasked.into_iter()).partition(|(_, record): &(u64, Record)| record.is_to_say());
+    if !messages.is_empty() {
+        hears_next(ctx, &mut row, asked_to_answer(ctx, messages))?;
+    }
+    if !words.is_empty() {
+        hears_next(ctx, &mut row, told_again(ctx, words))?;
+    }
+    Ok(())
 }
 
 fn newest(ctx: &QueryCtx, conversation: u64, below: Option<u64>) -> Result<Vec<u64>, Error> {
@@ -1100,6 +1220,25 @@ fn asked_to_answer(ctx: &ExecCtx, unasked: Vec<(u64, Record)>) -> Body {
     Body::Harness { notice }
 }
 
+/// Words to say are told whole again, since what the conversation first heard may be summed up by now.
+fn told_again(ctx: &ExecCtx, words: Vec<(u64, Record)>) -> Body {
+    let items = words.into_iter().map(|(owed, mut record)| {
+        record.asked = true;
+        RECORDS.put(ctx, &owed, &record);
+        HeardInput {
+            envelope: record.envelope,
+            via: Via::Owed {
+                owed,
+                wait: None,
+                closed: record.closed,
+            },
+        }
+    });
+    Body::Heard {
+        items: items.collect(),
+    }
+}
+
 /// Ends one answer that was asked for once more, where its conversation rests still.
 pub(crate) async fn ends(ctx: &Ctx, id: u64, owed: u64) -> Result<(), Error> {
     let Some(record) = held(ctx, id, owed)? else {
@@ -1113,6 +1252,14 @@ pub(crate) async fn ends(ctx: &Ctx, id: u64, owed: u64) -> Result<(), Error> {
         return Ok(());
     }
     over(ctx, [(owed, &record)], How::NeverCame)?;
+    let left = match record.is_to_say() {
+        true => "says nothing there".to_owned(),
+        false => leaves_a_notice(ctx, owed, &record).await?,
+    };
+    reported(ctx, &row, lets_it_go(&row, &record, &left)).await
+}
+
+async fn leaves_a_notice(ctx: &Ctx, owed: u64, record: &Record) -> Result<String, Error> {
     let at = crate::timelines::address_of(&record.channel)?;
     let notice = Notice {
         kind: ENDED_UNANSWERED.into(),
@@ -1127,14 +1274,13 @@ pub(crate) async fn ends(ctx: &Ctx, id: u64, owed: u64) -> Result<(), Error> {
     let message_id = format!("{ENDED_UNANSWERED}-{}-{owed}", record.agent);
     let ended = crate::messages::notice(ctx, &at, message_id, notice)?;
     let sent = messaging_trait::post_as(ctx, record.agent, ended).await;
-    let left = match &sent {
+    Ok(match &sent {
         Ok(_) => "left an ended-unanswered notice there".to_owned(),
         Err(refused) => {
-            handed_over(ctx, [&record])?;
+            handed_over(ctx, [record])?;
             could_not_say_so(&crate::calls::refusal(refused))
         }
-    };
-    reported(ctx, &row, lets_it_go(&row, &record, &left)).await
+    })
 }
 
 fn held(ctx: &QueryCtx, conversation: u64, owed: u64) -> Result<Option<Record>, Error> {
@@ -1147,9 +1293,19 @@ fn could_not_say_so(why: &str) -> String {
 }
 
 fn lets_it_go(row: &ThreadRow, record: &Record, left: &str) -> String {
+    let undone = match &record.envelope.why {
+        HeardWhy::ToSay { conversation, .. } => format!(
+            "saying at {} what thread {conversation} wrote for it",
+            record.channel
+        ),
+        _ => format!(
+            "answering {}'s message {} at {}",
+            record.envelope.name, record.seq, record.channel
+        ),
+    };
     format!(
-        "thread {} ({}, agent {}): its turn ended twice without answering {}'s message {} at {}; harness {left} and lets it go",
-        row.id, row.title, row.agent, record.envelope.name, record.seq, record.channel
+        "thread {} ({}, agent {}): its turn ended twice without {undone}; harness {left} and lets it go",
+        row.id, row.title, row.agent
     )
 }
 

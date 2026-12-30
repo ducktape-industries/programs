@@ -11,6 +11,7 @@ use store::{PageRequest, PageResponse};
 
 use crate::calls::{refusal, relayable};
 use crate::conversations::{current, heir};
+use crate::errands::{self, Errand};
 use crate::own_runs;
 use crate::speaks::Sending;
 use crate::state::{AHEAD, AHEAD_KEPT, BOOKED, BOOKED_FOR, BOOKINGS, HEIRS, THREADS, UNDER_WAY};
@@ -204,15 +205,25 @@ pub(crate) async fn run_booked(ctx: &Ctx) -> Result<(), Error> {
     let booking = kept(ctx, entry)?;
     unran(&booking)?;
     let booking = begun(ctx, booking);
-    let said = match may_be_sent(ctx, &booking) {
-        Ok(does) => sent(ctx, &booking, does).await,
+    let said = match goes(ctx, &booking) {
+        Ok(Goes::Out(does)) => sent(ctx, &booking, does).await,
+        Ok(Goes::ToAnother { writer, errand }) => {
+            let told = errands::hand(ctx, booking.agent, writer, vec![errand]);
+            told.map(|told| errands::answer(told).to_string())
+        }
         Err(refused) => Err(refused),
     };
     let said = said.map_err(|error| refusal(&error));
     did(ctx, entry, said).await
 }
 
-fn may_be_sent(ctx: &QueryCtx, booking: &Booking) -> Result<Deeds, Error> {
+/// Where the op of a run that is due goes: another conversation may talk by now where its words are for.
+enum Goes {
+    Out(Deeds),
+    ToAnother { writer: u64, errand: Errand },
+}
+
+fn goes(ctx: &QueryCtx, booking: &Booking) -> Result<Goes, Error> {
     relayable(ctx, &booking.target, &booking.payload, false)?;
     let write = Write {
         target: booking.target.clone(),
@@ -221,10 +232,13 @@ fn may_be_sent(ctx: &QueryCtx, booking: &Booking) -> Result<Deeds, Error> {
     };
     let does = Deeds::of(ctx, &write.target, &write.payload)?;
     if let Some(writer) = booking.thread {
+        if let Some(errand) = errands::of(ctx, booking.agent, writer, &write, &does)? {
+            return Ok(Goes::ToAnother { writer, errand });
+        }
         crate::speaks::taking_refused(ctx, booking.agent, writer, &write.target, &write.payload)?;
     }
     crate::buried::refused(ctx, booking.agent, &does)?;
-    Ok(does)
+    Ok(Goes::Out(does))
 }
 
 async fn sent(ctx: &Ctx, booking: &Booking, does: Deeds) -> Result<String, Error> {

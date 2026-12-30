@@ -11,6 +11,7 @@ mod asked;
 mod asked_with;
 mod at_work;
 mod attached;
+mod audience;
 mod bookings;
 mod buried;
 mod by_trait;
@@ -28,6 +29,7 @@ mod covers;
 mod cut_off;
 mod deploy;
 mod earlier_calls;
+mod errands;
 mod extensions;
 mod external;
 mod failures;
@@ -402,6 +404,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 at.root_key()
             ),
             vec![field("seq", Value::count(*seq))],
+        ),
+        Op::LeaveUnsaid { owed } => (
+            format!("Leave unsaid the words owed as {owed}"),
+            vec![field("owed", Value::count(*owed))],
         ),
         Op::Rested { thread } => (
             format!("Say that conversation {thread} came to rest"),

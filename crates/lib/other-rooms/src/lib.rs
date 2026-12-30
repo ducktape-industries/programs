@@ -69,6 +69,11 @@ impl Rooms for Hall {
         Ok(page_of(opened))
     }
 
+    fn has_people(ctx: &QueryCtx, room: String) -> Result<Option<bool>, Error> {
+        let is_there = opened(ctx)?.iter().any(|open| open.id == room);
+        Ok(is_there.then_some(true))
+    }
+
     fn open_direct(_: &ExecCtx, _: u64) -> Result<(), Error> {
         a_screens()
     }

@@ -741,6 +741,10 @@ pub(crate) fn answered() -> Op {
     }
 }
 
+pub(crate) fn leave_unsaid() -> Op {
+    Op::LeaveUnsaid { owed: 27 }
+}
+
 pub(crate) fn owed() -> Query {
     Query::Owed {
         agent: 21,

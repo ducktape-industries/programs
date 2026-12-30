@@ -4391,6 +4391,11 @@
               24,
               "SaidByAnother",
               "HarnessNotice__SaidByAnother"
+            ],
+            [
+              25,
+              "HandedOn",
+              "HarnessNotice__HandedOn"
             ]
           ]
         }
@@ -4490,6 +4495,25 @@
               [
                 "text",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HarnessNotice__HandedOn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "to",
+                "Option<u64>"
+              ],
+              [
+                "place",
+                "Place"
               ]
             ]
           }
@@ -5002,6 +5026,11 @@
               9,
               "Turn",
               "HeardWhy__Turn"
+            ],
+            [
+              10,
+              "ToSay",
+              "HeardWhy__ToSay"
             ]
           ]
         }
@@ -5067,6 +5096,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "HeardWhy__ToSay",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "opened_for",
+                "Option<Place>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -7275,6 +7323,11 @@
               "Op__Broke"
             ],
             [
+              115,
+              "LeaveUnsaid",
+              "Op__LeaveUnsaid"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -7786,6 +7839,21 @@
               [
                 "event",
                 "Event"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__LeaveUnsaid",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owed",
+                "u64"
               ]
             ]
           }
@@ -26212,6 +26280,10 @@
               ],
               [
                 "programs that gave work",
+                "()"
+              ],
+              [
+                "threads in rooms by who talks there",
                 "()"
               ],
               [

@@ -1,9 +1,22 @@
 //! Where a conversation of an agent speaks and hears: a bound one in its own place alone, any other
 //! outside the places bound to another, and an answer in a thread at the one that spoke there first.
+//! What it writes for a room where another talks with people is `errands`'.
+use super::buried::another_agent;
 use super::schedule::{refused, schemed, succeeded, turn};
 use super::*;
 
 pub(super) fn channel(world: &World, id: &str) {
+    channel_by(world, ADA, id);
+}
+
+/// A room where agents alone talk, made by the one it answers.
+pub(super) fn agents_room(world: &World, id: &str) -> AccountNumber {
+    let chief = another_agent(world, "Chief");
+    channel_by(world, &key_of(chief), id);
+    chief
+}
+
+fn channel_by(world: &World, key: &[u8], id: &str) {
     let create = chat::Op::CreateChannel {
         channel_id: id.into(),
         name: id.into(),
@@ -11,7 +24,7 @@ pub(super) fn channel(world: &World, id: &str) {
     };
     world
         .chain
-        .submit(signed(ADA), chat::PROGRAM, &create)
+        .submit(signed(key), chat::PROGRAM, &create)
         .unwrap();
 }
 
@@ -70,11 +83,12 @@ fn a_bound_conversation_posts_and_listens_in_its_own_place_alone() {
     turn(&world, 4, &[("n1", "network_call", listen)]);
     let words = refused(chain, ops, "n1");
     assert!(words.contains("bound to chat channel ops"), "{words}");
-    let post = json!({ "post_text": { "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "general" }, "anchor": [] }, "message_id": "b1", "text": "later" } });
+    agents_room(&world, "yard");
+    let post = json!({ "post_text": { "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "yard" }, "anchor": [] }, "message_id": "b1", "text": "later" } });
     let booked = json!({ "program": ::conversations::PROGRAM, "op": post, "blocks": 2 });
     turn(&world, 8, &[("b1", "schedule_run", booked)]);
     let words = refused(chain, ops, "b1");
-    assert!(words.contains("not in chat channel general"), "{words}");
+    assert!(words.contains("not in chat channel yard"), "{words}");
 }
 
 #[test]
@@ -106,20 +120,21 @@ fn a_bound_conversation_also_posts_in_the_channels_its_configuration_names_and_n
     turn(&world, 6, &[("n1", "network_call", listen)]);
     let words = refused(chain, ops, "n1");
     assert!(words.contains("not in chat channel release"), "{words}");
-    let elsewhere = json!({ "post_text": { "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "general" }, "anchor": [] }, "message_id": "g1", "text": "no" } });
+    agents_room(&world, "yard");
+    let elsewhere = json!({ "post_text": { "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "yard" }, "anchor": [] }, "message_id": "g1", "text": "no" } });
     let call = json!({ "program": ::conversations::PROGRAM, "op": elsewhere });
     turn(&world, 8, &[("p2", "network_call", call)]);
     let words = refused(chain, ops, "p2");
-    assert!(words.contains("not in chat channel general"), "{words}");
+    assert!(words.contains("not in chat channel yard"), "{words}");
 }
 
 #[test]
-fn a_post_into_a_place_bound_to_another_conversation_is_refused_naming_it() {
+fn a_post_among_agents_into_a_place_bound_to_another_conversation_is_refused_naming_it() {
     let world = schemed();
     let chain = &world.chain;
     let canonical = world.opened("m1", "hello", Some(WINDOW));
-    channel(&world, "ops");
-    world.post(ADA, "ops", "o1", "a thread");
+    let chief = key_of(agents_room(&world, "ops"));
+    world.post(&chief, "ops", "o1", "a thread");
     let reply = ::conversations::Op::Post {
         at: ::conversations::Address::in_thread(chat::room("ops"), Some(1)),
         message_id: "o2".into(),
@@ -127,7 +142,7 @@ fn a_post_into_a_place_bound_to_another_conversation_is_refused_naming_it() {
         in_timeline: false,
     };
     chain
-        .submit(signed(ADA), ::conversations::PROGRAM, &reply)
+        .submit(signed(&chief), ::conversations::PROGRAM, &reply)
         .unwrap();
     let ops = opened_at(&world, "ops");
     let within = opened_in_thread(&world, "ops", 1);
@@ -152,8 +167,8 @@ fn a_conversation_bound_nowhere_is_offered_no_thread_to_take() {
     let world = schemed();
     let chain = &world.chain;
     let canonical = world.opened("m1", "hello", Some(WINDOW));
-    channel(&world, "ops");
-    world.post(ADA, "ops", "o1", "a thread");
+    let chief = key_of(agents_room(&world, "ops"));
+    world.post(&chief, "ops", "o1", "a thread");
     let ops = opened_at(&world, "ops");
     turn(
         &world,
@@ -175,11 +190,13 @@ fn a_bound_conversation_takes_the_thread_its_refused_post_was_for() {
     model_says(chain, hi, "end_turn");
     channel(&world, "ops");
     let ops = opened_at(&world, "ops");
+    let chief = key_of(agents_room(&world, "yard"));
+    world.post(&chief, "yard", "y1", "a thread");
     world.post(ADA, "ops", "o1", &format!("<@{}> say so", world.agent));
-    let into_it = |id: &str| post(id, "general", Some(1));
+    let into_it = |id: &str| post(id, "yard", Some(1));
     turn(&world, 4, &[("p1", "network_call", into_it("p1"))]);
     let words = refused(chain, ops, "p1");
-    let thread = json!({ "thread": { "channel": "general", "root": 1 } });
+    let thread = json!({ "thread": { "channel": "yard", "root": 1 } });
     let bind = json!({ "bind": { "thread": ops, "place": thread } });
     assert!(words.contains(&bind.to_string()), "{words}");
     let taken = json!({ "program": PROGRAM, "op": bind });
@@ -190,7 +207,7 @@ fn a_bound_conversation_takes_the_thread_its_refused_post_was_for() {
 }
 
 #[test]
-fn a_conversation_bound_to_a_channel_is_refused_in_a_thread_bound_to_another() {
+fn a_conversation_bound_to_a_room_of_agents_is_refused_in_a_thread_bound_to_another() {
     let world = schemed();
     let chain = &world.chain;
     world.opened("m1", "hello", Some(WINDOW));
@@ -200,11 +217,16 @@ fn a_conversation_bound_to_a_channel_is_refused_in_a_thread_bound_to_another() {
         json!([{ "type": "text", "text": "Hi." }]),
         "end_turn",
     );
-    channel(&world, "ops");
-    world.post(ADA, "ops", "o1", "a thread");
+    let chief = key_of(agents_room(&world, "ops"));
+    world.post(&chief, "ops", "o1", "a thread");
     let ops = opened_at(&world, "ops");
     let within = opened_in_thread(&world, "ops", 1);
-    world.post(ADA, "ops", "o2", &format!("<@{}> post here", world.agent));
+    world.post(
+        &chief,
+        "ops",
+        "o2",
+        &format!("<@{}> post here", world.agent),
+    );
     let calls = [
         ("q1", "network_call", post("q1", "ops", None)),
         ("q2", "network_call", post("q2", "ops", Some(1))),

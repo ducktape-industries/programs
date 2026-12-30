@@ -2,6 +2,7 @@
 //! its answer lands at the top level with the thread's link, which settles what it owed there and
 //! hands the turn back to where the thread is heard; a page's block goes by the same rule.
 use super::covers::{job, opened_for, seat_work, takes_in};
+use super::places::agents_room;
 use super::schedule::{answered, refused, schemed, succeeded, turn};
 use super::*;
 use crate::buried::NEWER_POSTS;
@@ -36,8 +37,12 @@ pub(super) fn in_thread(world: &World, key: &[u8], id: &str, text: &str) {
 }
 
 pub(super) fn starts(world: &World, posts: u64) {
+    starts_in(world, "general", BO, posts);
+}
+
+fn starts_in(world: &World, room: &str, key: &[u8], posts: u64) {
     for n in 0..posts {
-        world.post_owing(BO, "general", &format!("s{n}"), "another matter");
+        world.post_owing(key, room, &format!("s{n}"), "another matter");
     }
 }
 
@@ -103,14 +108,13 @@ pub(super) fn link_to_the_thread(chain: &MockChain) -> String {
 }
 
 pub(super) fn link_to_thread(chain: &MockChain, root: u64) -> String {
+    link_into(chain, "general", root)
+}
+
+fn link_into(chain: &MockChain, room: &str, root: u64) -> String {
     let label = String::from_utf8(chain.env(PROGRAM).chain_id.to_vec()).unwrap();
     let here = ducklink::ChainId::of(&label, &[0x11; 32]).unwrap();
-    ducklink::mint(
-        &here.to_string(),
-        chat::PROGRAM,
-        &["general", &root.to_string()],
-    )
-    .unwrap()
+    ducklink::mint(&here.to_string(), chat::PROGRAM, &[room, &root.to_string()]).unwrap()
 }
 
 pub(super) fn heard(chain: &MockChain, thread: u64, words: &str) -> bool {
@@ -270,17 +274,23 @@ fn one_answer_above_several_buried_threads_reaches_each_conversation_that_asked(
     }
 }
 
-fn task_covers_the_thread(world: &mut World) {
+/// Chief began a thread in a room of agents alone, which the task takes in.
+fn task_covers_a_thread_of_chiefs(world: &mut World) -> AccountNumber {
     seat_work(world);
-    world.post_owing(ADA, "general", "m1", "the build is red");
-    takes_in(world, "task", "general", Some(1));
+    let chief = agents_room(world, "yard");
+    world.post_owing(&key_of(chief), "yard", "m1", "the build is red");
+    takes_in(world, "task", in_the_yard(1));
+    chief
+}
+
+fn in_the_yard(root: u64) -> ::conversations::Address {
+    ::conversations::Address::in_thread(chat::room("yard"), Some(root))
 }
 
 #[test]
 fn a_conversation_bound_elsewhere_may_reply_under_the_answer_that_reached_it() {
     let mut world = linked();
-    let chief = another_agent(&world, "Chief");
-    task_covers_the_thread(&mut world);
+    let chief = task_covers_a_thread_of_chiefs(&mut world);
     let chain = &world.chain;
     let asking = opened(
         &world,
@@ -291,17 +301,18 @@ fn a_conversation_bound_elsewhere_may_reply_under_the_answer_that_reached_it() {
         },
     );
     let ask = format!("<@{}> is it fixed?", world.agent);
-    in_thread(&world, &key_of(chief), "m2", &ask);
+    said(&world, &key_of(chief), in_the_yard(1), "m2", &ask);
     let thread = world.threads()[0].id;
     chain.at(2, 0);
     learn(chain, Some(WINDOW));
-    starts(&world, NEWER_POSTS);
-    let text = format!("it builds {}", link_to_the_thread(chain));
-    turn(&world, 3, &[("p1", "post", answer_above(&text, &[]))]);
+    starts_in(&world, "yard", &key_of(chief), NEWER_POSTS);
+    let text = format!("it builds {}", link_into(chain, "yard", 1));
+    let above = json!({ "at": room_at("yard"), "text": text });
+    turn(&world, 3, &[("p1", "post", above)]);
     succeeded(chain, thread, "p1");
     assert!(heard(chain, asking, "it builds"));
     let its_seq = 2 + NEWER_POSTS + 1;
-    let under_it = json!({ "at": room_at("general"), "reply_to": its_seq, "text": "good" });
+    let under_it = json!({ "at": room_at("yard"), "reply_to": its_seq, "text": "good" });
     turn(&world, 5, &[("c1", "post", under_it)]);
     succeeded(chain, asking, "c1");
 }
@@ -309,23 +320,26 @@ fn a_conversation_bound_elsewhere_may_reply_under_the_answer_that_reached_it() {
 #[test]
 fn a_conversation_bound_elsewhere_answers_above_the_thread_it_heard_and_nowhere_else() {
     let mut world = linked();
-    task_covers_the_thread(&mut world);
+    let chief = key_of(task_covers_a_thread_of_chiefs(&mut world));
     let chain = &world.chain;
     let work = opened_for(&world, "task");
-    in_thread(&world, ADA, "m2", &format!("<@{}> fix it", world.agent));
+    let ask = format!("<@{}> fix it", world.agent);
+    said(&world, &chief, in_the_yard(1), "m2", &ask);
     assert!(heard(chain, work, "fix it"));
     chain.at(2, 0);
     learn(chain, Some(WINDOW));
     let owed = owed_lines(chain, world.agent);
-    starts(&world, NEWER_POSTS);
-    turn(&world, 3, &[("p1", "post", answer_in_the_thread())]);
+    starts_in(&world, "yard", &chief, NEWER_POSTS);
+    let there = |text: &str, reply_to: Option<u64>, owed: &[u64]| json!({ "at": room_at("yard"), "reply_to": reply_to, "text": text, "owed": owed });
+    let in_it = there("it builds", Some(1), &[]);
+    turn(&world, 3, &[("p1", "post", in_it)]);
     let told = refused(chain, work, "p1");
     assert!(told.contains("is buried"), "{told}");
-    turn(&world, 5, &[("p2", "post", answer_above("it builds", &[]))]);
+    turn(&world, 5, &[("p2", "post", there("it builds", None, &[]))]);
     let elsewhere = refused(chain, work, "p2");
     assert!(elsewhere.contains("is bound to"), "{elsewhere}");
     let text = format!("it builds {}", link_in(&told));
-    turn(&world, 7, &[("p3", "post", answer_above(&text, &owed))]);
+    turn(&world, 7, &[("p3", "post", there(&text, None, &owed))]);
     succeeded(chain, work, "p3");
     assert!(owed_lines(chain, world.agent).is_empty());
 }

@@ -1,6 +1,7 @@
 //! What an op of conversations' own does that whoever carries it has to know (the trait `deeds`): each
 //! message it posts, changes or takes back, and what it sets.
 use ::program::implements::Called;
+use ::program::within::Sealed;
 use ::program::{Error, QueryCtx};
 use deeds_trait::{Deed, Deeds};
 use messaging_trait::Op as Asked;
@@ -23,6 +24,15 @@ impl Deeds for Conversations {
         let asked = Called::opened::<Asked, Asked>(&op);
         let own = asked.and_then(|asked| crate::by_trait::own_of(ctx, asked));
         Ok(own.map(|own| abi::encode(&own)))
+    }
+
+    fn by_trait(_: &QueryCtx, of: &str, op: Vec<u8>) -> Result<Option<Vec<u8>>, Error> {
+        if of != messaging_trait::NAME {
+            return Ok(None);
+        }
+        let own = abi::decode(&op).ok();
+        let post = own.and_then(crate::by_trait::post_of);
+        Ok(post.map(|post| Sealed::of::<Asked>(&Asked::Post(post)).bytes()))
     }
 }
 

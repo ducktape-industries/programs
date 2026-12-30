@@ -23,7 +23,8 @@ pub(crate) fn fate(ctx: &QueryCtx, post: &PostHeard) -> Result<PostFate, Error> 
         Some(CallState::Voided { .. }) => PostFate::Withdrawn,
         Some(CallState::Showing | CallState::Relaying | CallState::Writing) => PostFate::Forms,
         _ if POST_ORIGINS.has(ctx, &post.message) => PostFate::Posted,
-        Some(CallState::Done { failed: false, .. }) => PostFate::Posted,
+        // its words were handed to the conversation that talks there, whose post they are
+        Some(CallState::Done { failed: false, .. }) => PostFate::Withdrawn,
         Some(CallState::Done { failed: true, .. }) => PostFate::Failed,
         None if crate::light::is_answer(call) => {
             match crate::unsettled::stand(ctx, conversation, call)? {

@@ -426,7 +426,8 @@ struct Asked {
 
 /// Each place an answer to what the model refused is waited for in; what else the conversation owes
 /// stands. An agent hears a post there as a turn of its own, which it has a use for only once no
-/// answer is coming: it may ask someone else.
+/// answer is coming: it may ask someone else. Words to say are asked for once more as the conversation
+/// rests, and nobody where they were for waits for them.
 fn who_hears(
     owes: Vec<Waiting>,
     told: &Told,
@@ -434,7 +435,8 @@ fn who_hears(
     let no_answer_comes = told.no_answer_comes();
     let mut places = BTreeMap::new();
     for answer in owes {
-        let hears_it = answer.person.is_some() || no_answer_comes;
+        let waits_for_it = !answer.record.is_to_say();
+        let hears_it = waits_for_it && (answer.person.is_some() || no_answer_comes);
         let was_refused = told.owed.contains(&answer.id);
         if !(hears_it && was_refused) {
             continue;

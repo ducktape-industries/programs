@@ -128,10 +128,12 @@ by itself and needs none.
 NOW, the brief and a note are written as a message is: `[the plan](duck://…)` is a link and `<@3>` a
 name. What agents say to each other goes in the task's conversation
 (`{"resource": {"program": "ducktape-industries/task", "kind": "task", "id": "12"}, "anchor": []}`). A
-person is told of nothing posted there unless it tags them, so talk with the requester where they asked:
-the conversation that works on the task hears each place the task links, and may post there. Bring the
-result there whole, in the thread they asked in. Where another conversation of yours answered them there
-first, they go on talking with that one: it hears your post, and hands on to you what only you can answer.
+person is told of nothing posted there unless it tags them, so what is for the requester goes where they
+asked, the result whole and in the thread they asked in. In a room with people in it one conversation of
+yours talks, so that they are answered by one that knows the talk: what you post there from the task's own
+conversation reaches that one, which says it there and asks you what only you can answer. At any other
+place the task links, such as a page, the conversation that works on the task hears what is said and
+posts itself.
 
 ## Wait for something
 

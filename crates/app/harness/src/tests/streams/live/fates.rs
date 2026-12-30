@@ -86,6 +86,34 @@ fn a_post_its_place_refuses_failed() {
 }
 
 #[test]
+fn a_post_for_a_room_another_talks_in_shows_nowhere_and_is_withdrawn_once_that_one_has_its_words() {
+    use super::super::super::places::{channel, opened_at};
+    let world = world();
+    let chain = &world.chain;
+    asked(&world);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Hi." }]),
+        "end_turn",
+    );
+    channel(&world, "ops");
+    let ops = opened_at(&world, "ops");
+    world.post(ADA, "ops", "o1", &world.asks("tell general"));
+    chain.at(5, 0);
+    let (request, _) = open_request(chain);
+    let post = heard_at(&heard_now(chain, ops), "toolu_p");
+    let events = post_events("toolu_p", &[BEGINS, ENDS]);
+    through(chain, &request, &events, 5);
+    assert!(drafted(chain).is_empty(), "another says it there");
+    from(chain, &request, &events, 5);
+    end(chain, &request, events.len() as u64);
+    chain.at(6, 0);
+    let_call_run(chain, "toolu_p");
+    assert!(message(chain, &post.message).is_none());
+    assert_eq!(fate(chain, &post), PostFate::Withdrawn);
+}
+
+#[test]
 fn a_post_taken_back_with_the_reply_that_made_it_is_withdrawn() {
     let world = world();
     let chain = &world.chain;

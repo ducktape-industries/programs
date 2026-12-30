@@ -1402,7 +1402,7 @@ fn closing_a_conversation_closed_already_changes_nothing_for_anyone() {
 }
 
 #[test]
-fn a_post_into_a_room_bound_to_another_conversation_is_refused_and_reaches_no_one() {
+fn a_post_into_a_room_another_conversation_talks_in_goes_to_that_one_alone() {
     let world = world();
     let chain = &world.chain;
     let canonical = answered(&world, "m1", "hello");
@@ -1422,12 +1422,15 @@ fn a_post_into_a_room_bound_to_another_conversation_is_refused_and_reaches_no_on
     answer(chain, &asked_for(chain, canonical), Answer::Output(handing));
     chain.at(5, 0);
     let_call_run(chain, "toolu_h");
-    let (words, refused) = result_of(chain, canonical, "toolu_h");
-    assert!(refused, "{words}");
-    let named = format!("chat channel j-b is bound to conversation {b} ");
-    assert!(words.contains(&named), "{words}");
-    assert!(posts(chain, b).is_empty(), "{:?}", posts(chain, b));
-    let before = frames(chain, canonical);
+    let handed = |from: u64, call: &str, to: u64, words: &str| {
+        assert!(!result_of(chain, from, call).1, "{call}");
+        let its_own = super::refusals::line(chain, format!("harness-{from}-{call}"));
+        assert!(its_own.is_none(), "{call} posts nothing itself");
+        let heard = posts(chain, to).into_iter();
+        let times = heard.filter(|text| text.ends_with(words)).count();
+        assert_eq!(times, 1, "{call}: {:?}", posts(chain, to));
+    };
+    handed(canonical, "toolu_h", b, "note for b");
 
     chain.at(6, 0);
     let mine = tool_use(
@@ -1446,16 +1449,11 @@ fn a_post_into_a_room_bound_to_another_conversation_is_refused_and_reaches_no_on
     let_call_run(chain, "toolu_m");
     let_call_run(chain, "toolu_g");
     assert!(!result_of(chain, a, "toolu_m").1);
-    let (outside, refused) = result_of(chain, a, "toolu_g");
-    assert!(refused, "a bound conversation posts in its own place alone");
-    assert!(outside.contains("bound to chat channel j-a"), "{outside}");
-    assert_eq!(
-        posts(chain, a).len(),
-        1,
-        "the writer never hears its own post"
-    );
-    assert_eq!(frames(chain, canonical), before, "nor the canonical one");
-    assert!(posts(chain, b).is_empty());
+    handed(a, "toolu_g", canonical, "note for all");
+    let own = posts(chain, a);
+    let hears_itself = own.iter().any(|text| text.contains("note for"));
+    assert!(!hears_itself, "the writer hears none of its words: {own:?}");
+    assert_eq!(posts(chain, b).len(), 1, "nor does anyone else");
 }
 
 pub(super) fn renew_of(world: &World, thread: u64) -> Result<u64, Error> {

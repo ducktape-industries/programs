@@ -14,12 +14,13 @@ use workspace_trait::{Carried, CarriedAnswer, CarriedQuery, CarriedRequest};
 
 use crate::CarriedOp;
 use crate::calls::{refusal, written};
+use crate::errands::{self, Parted};
 use crate::let_go::OWN;
 use crate::speaks::Sending;
 use crate::state::{CARRIED, CARRIED_ASKS, CARRIED_COUNT};
 use crate::threads::lasting;
 use crate::tools::Write;
-use crate::tools::deeds::{Deeds, posts_in};
+use crate::tools::deeds::posts_in;
 use crate::tools::interface::{answered, encoded, read_as};
 use crate::tools::left::Leaves;
 
@@ -171,10 +172,17 @@ async fn sent(
         payload: payload.clone(),
         rollback: false,
     };
-    let does = Deeds::of(ctx, &write.target, &write.payload)?;
-    let writes = vec![write];
+    let Parted {
+        own: writes,
+        does,
+        errands,
+    } = errands::parted(ctx, carried.agent, thread, vec![write])?;
+    if !errands.is_empty() {
+        let told = errands::hand(ctx, carried.agent, thread, errands)?;
+        return Ok(errands::answer(told));
+    }
     let left = Leaves::of(ctx, &writes)?;
-    let posts = posts_in(&[does]);
+    let posts = posts_in(&does);
     let sending = Sending::begun(ctx, carried.agent, thread, call, posts);
     let wrote = match written(ctx, carried.agent, thread, call, at, writes).await {
         Ok(wrote) => wrote,

@@ -16,6 +16,7 @@ mod newcomers;
 mod opened;
 mod ops;
 mod origin;
+mod people;
 mod previews;
 mod program;
 mod queries;

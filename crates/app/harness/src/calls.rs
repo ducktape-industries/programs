@@ -11,6 +11,7 @@ use files_trait::Snapshot;
 use serde_json::Value;
 
 use crate::agents::{running, thread};
+use crate::errands::Parted;
 use crate::let_go::{self, OWN, Waiter};
 use crate::model_program;
 use crate::owed::Answering;
@@ -18,7 +19,6 @@ use crate::own_runs;
 use crate::public_activity::Does;
 use crate::state::{AWAITED, CALL_POSITIONS, CALLS, FRAMES, LIVE, Live, SHOWN, THREADS};
 use crate::threads::{note_call, open_calls};
-use crate::tools::deeds::Deeds;
 use crate::tools::left::Leaves;
 use crate::tools::sign::Sent;
 use crate::tools::turn_end;
@@ -328,16 +328,16 @@ pub(crate) fn said_by(payload: &[u8]) -> Vec<u8> {
     }
 }
 
-/// What a call's ops do, once each may go out from the conversation that sends them.
-fn may_go_out(ctx: &QueryCtx, writer: &ThreadRow, writes: &[Write]) -> Result<Vec<Deeds>, Error> {
-    let each = Deeds::of_each(ctx, writes)?;
-    crate::conversations::in_place(ctx, writer, &each)?;
-    for (write, does) in writes.iter().zip(&each) {
-        let (agent, id) = (writer.agent, writer.id);
+/// What a call's conversation may send itself of its ops, and the words another one is to say.
+fn may_go_out(ctx: &QueryCtx, writer: &ThreadRow, writes: Vec<Write>) -> Result<Parted, Error> {
+    let (agent, id) = (writer.agent, writer.id);
+    let parted = crate::errands::parted(ctx, agent, id, writes)?;
+    crate::conversations::in_place(ctx, writer, &parted.does)?;
+    for (write, does) in parted.own.iter().zip(&parted.does) {
         crate::speaks::taking_refused(ctx, agent, id, &write.target, &write.payload)?;
-        crate::buried::refused(ctx, writer.agent, does)?;
+        crate::buried::refused(ctx, agent, does)?;
     }
-    Ok(each)
+    Ok(parted)
 }
 
 pub(crate) fn relayable(
@@ -1262,8 +1262,12 @@ async fn performed(
             Ok(Run::Step { step, writes, then }) => (writes, After::Then(then), step),
             Err(error) => return Ok(Performed::failed(refusal(&error))),
         };
-        let does = match may_go_out(ctx, &owner, &writes) {
-            Ok(does) => does,
+        let Parted {
+            own: writes,
+            does,
+            errands,
+        } = match may_go_out(ctx, &owner, writes) {
+            Ok(parted) => parted,
             Err(error) => return Ok(Performed::failed(refusal(&error))),
         };
         let left = match Leaves::of(ctx, &writes) {
@@ -1294,6 +1298,7 @@ async fn performed(
         if wrote.is_ok() {
             left.end_custody(ctx, owner.agent).await?;
             sending.stands(ctx);
+            crate::errands::hand_from_its_turn(ctx, owner.agent, id, errands)?;
             match answering {
                 Answering::Hands { owed, to } => crate::owed::hand(ctx, owner.agent, &owed, to)?,
                 Answering::Says { closes, leaves } => {

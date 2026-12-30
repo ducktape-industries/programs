@@ -110,6 +110,20 @@ fn an_agent_tagged_in_a_room_answers_there_and_a_room_of_chats_with_that_id_is_a
 }
 
 #[test]
+fn whoever_fills_the_role_says_whether_people_talk_in_a_room_and_in_any_other_they_may() {
+    let world = beside_the_hall();
+    let ctx = world.chain.host(PROGRAM).exec(world.chain.env(PROGRAM));
+    let talk_in = |program: &str, id: &str| {
+        let room = rooms_trait::room(program, id);
+        let room = crate::place_names::resource(&ctx, room).unwrap();
+        crate::audience::people_talk_in(&ctx, &room)
+    };
+    assert!(talk_in(HALL, "general"));
+    assert!(!talk_in(HALL, "absent"), "nobody talks in no room");
+    assert!(talk_in(chat::PROGRAM, "absent"), "the hall can't say");
+}
+
+#[test]
 fn what_an_agent_owes_is_told_at_the_place_where_a_mark_closes_it() {
     let world = beside_the_hall();
     let chain = &world.chain;

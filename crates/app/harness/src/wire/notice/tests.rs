@@ -289,6 +289,27 @@ fn what_another_conversation_posted_names_who_wrote_it_what_that_is_for_and_wher
 }
 
 #[test]
+fn words_handed_on_name_who_has_them_and_the_place_they_are_for() {
+    let handed = |to| HarnessNotice::HandedOn {
+        to,
+        place: Place::Thread {
+            channel: "general".into(),
+            root: 7,
+        },
+    };
+    let head = |to| {
+        let words = notice_words(&handed(to));
+        words.lines().next().unwrap_or_default().to_owned()
+    };
+    let place = "post=ducktape-industries/chat:room:general thread=7";
+    assert_eq!(
+        head(Some(4854)),
+        format!("harness handed-on conversation=4854 {place}")
+    );
+    assert_eq!(head(None), format!("harness handed-on {place}"));
+}
+
+#[test]
 fn the_words_of_an_end_name_what_ended() {
     let work = |waiter| HarnessNotice::WorkEnded {
         of: UnderWay {

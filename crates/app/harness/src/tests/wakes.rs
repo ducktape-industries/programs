@@ -233,7 +233,7 @@ fn a_conversation_finds_its_own_among_all_its_agent_handed_on_and_booked() {
     };
     let closed = |thread: u64| by_ada(Op::Close { thread });
 
-    for channel in ["side", "yard", "annex", "gone", "kept"] {
+    for channel in ["side", "yard", "gone", "kept"] {
         super::places::channel(&world, channel);
     }
     world.post(ADA, "yard", "y1", "a thread of its own");
@@ -254,7 +254,8 @@ fn a_conversation_finds_its_own_among_all_its_agent_handed_on_and_booked() {
             root: None,
         },
     });
-    super::covers::takes_in(&world, "side", "annex", None);
+    let annex = ::conversations::Address::of(super::covers::change("annex"));
+    super::covers::takes_in(&world, "side", annex.clone());
     let gone = bound_to(room("gone"));
     closed(gone);
     let taken_over = bound_to(room("kept"));
@@ -275,7 +276,7 @@ fn a_conversation_finds_its_own_among_all_its_agent_handed_on_and_booked() {
         (whole("side"), None, of_two),
         (whole("yard"), Some(1), in_a_thread),
         (whole("yard"), Some(9), of_two),
-        (whole("annex"), None, of_two),
+        (annex.root_key(), None, of_two),
         (whole("gone"), None, current),
         (whole("lobby"), Some(1), current),
         (whole("kept"), None, heir),

@@ -269,6 +269,9 @@ pub(crate) const MOVES: &[Move] = &[
         crate::covers::givers_page(ctx, after, 64)
     })
     .into(&[crate::covers::GIVERS.table()]),
+    Move::new("threads in rooms by who talks there", |ctx, after| {
+        crate::speaks::let_go_in_rooms_page(ctx, after, 64)
+    }),
     Move::new("searches by program let go", |ctx, after| {
         let tables = crate::retired::OF_SEARCHES_BY_PROGRAM;
         Ok(moves::clear(ctx, tables, after, 64))

@@ -90,6 +90,11 @@ pub enum Query {
         by: By,
         page: PageRequest,
     } = 1,
+    /// Whether people sit in the room, so that what is said there is said to them and not to agents and
+    /// programs alone. A room that people of another network read, or that everybody reads with no seat
+    /// kept, counts as having some. None where there is no such room.
+    #[ask(Reply::HasPeople(Option<bool>))]
+    HasPeople { room: String } = 2,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -98,6 +103,7 @@ pub enum Query {
 pub enum Reply {
     Directs(PageRows<String>) = 0,
     Rooms(PageRows<RoomName>) = 1,
+    HasPeople(Option<bool>) = 2,
 }
 
 pub trait Rooms {
@@ -114,6 +120,8 @@ pub trait Rooms {
         page: PageRequest,
     ) -> Result<PageRows<RoomName>, Error>;
 
+    fn has_people(ctx: &QueryCtx, room: String) -> Result<Option<bool>, Error>;
+
     fn open_direct(ctx: &ExecCtx, with: AccountNumber) -> Result<(), Error>;
 }
 
@@ -127,6 +135,7 @@ pub fn answer<R: Rooms>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
     match query {
         Query::Directs { account, page } => R::directs(ctx, account, page).map(Reply::Directs),
         Query::Named { starts, by, page } => R::named(ctx, starts, by, page).map(Reply::Rooms),
+        Query::HasPeople { room } => R::has_people(ctx, room).map(Reply::HasPeople),
     }
 }
 

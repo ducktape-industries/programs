@@ -48,6 +48,11 @@ pub enum HeardWhy {
     Agents,
     /// The place hands the agent the turn.
     Turn,
+    /// Another conversation of the agent wrote it, to be said there by the one that talks there.
+    ToSay {
+        conversation: u64,
+        opened_for: Option<crate::Place>,
+    },
 }
 
 /// The message that last asked a conversation's agent for something: who wrote it, where it stands and
@@ -73,7 +78,8 @@ impl AskedIn {
 }
 
 impl HeardWhy {
-    /// Whether it asks the agent for something, as a notice, a reaction and what a wait was for do not.
+    /// Whether it asks the agent for something, as a notice, a reaction, what a wait was for and its own words do
+    /// not.
     pub fn asks(&self) -> bool {
         match self {
             HeardWhy::Mention
@@ -82,9 +88,11 @@ impl HeardWhy {
             | HeardWhy::Listen
             | HeardWhy::Agents
             | HeardWhy::Turn => true,
-            HeardWhy::Watch | HeardWhy::Waited | HeardWhy::Notice | HeardWhy::Reaction { .. } => {
-                false
-            }
+            HeardWhy::Watch
+            | HeardWhy::Waited
+            | HeardWhy::Notice
+            | HeardWhy::Reaction { .. }
+            | HeardWhy::ToSay { .. } => false,
         }
     }
 }

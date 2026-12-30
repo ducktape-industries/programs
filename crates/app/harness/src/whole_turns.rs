@@ -3,7 +3,7 @@
 //! talk of its own. It is told only what is new there, and once; its calls of this network's tools
 //! run while it goes on, and each result is handed to it at once; the text its turn ends on is posted
 //! as its answer. It has the tools its settings name and no other, and some ops it never sends.
-use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, Range};
+use ::program::{AccountNumber, Ctx, Error, ExecCtx, Principal, QueryCtx, Range};
 use abi::role::halo::Capability;
 use harness_provider_trait::{Returned, Turns, Waits};
 use identity_role::CallsAccount as _;
@@ -82,6 +82,14 @@ pub(crate) fn of_provider(ctx: &QueryCtx, provider: &str, agent: u64) -> Result<
 pub(crate) fn does(ctx: &QueryCtx, agent: &Agent) -> Result<bool, Error> {
     match crate::agents::provider(ctx, &agent.path) {
         Some(provider) => of_provider(ctx, &provider, agent.number),
+        None => Ok(false),
+    }
+}
+
+/// Whether an agent has a conversation for each thread it talks in, and none for a room as a whole.
+pub(crate) fn keeps_threads_apart(ctx: &QueryCtx, agent: AccountNumber) -> Result<bool, Error> {
+    match running(ctx, agent)? {
+        Some(agent) => does(ctx, &agent),
         None => Ok(false),
     }
 }
