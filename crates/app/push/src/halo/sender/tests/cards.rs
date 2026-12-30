@@ -171,6 +171,37 @@ fn what_is_over_is_told_and_comes_down_once_it_stayed() {
 }
 
 #[test]
+fn a_card_that_moves_while_no_computer_answers_is_told_how_its_thing_stands_by_then() {
+    let chain = started();
+    raises(1, true);
+    phone(1, 1);
+    relay([Relay::IsSilent]);
+    for (order, line) in [(2, "reading"), (3, "writing"), (4, "asking")] {
+        says(Some(Some(Progress {
+            line: line.into(),
+            ..going()
+        })));
+        hears(&chain, moves(order)).unwrap();
+    }
+    alerts(RECORD, 1, None);
+    hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
+    let lines = shown().into_iter().map(|(.., words)| words.unwrap().line);
+    assert_eq!(lines.collect::<Vec<_>>(), ["reading", "asking"]);
+}
+
+#[test]
+fn an_end_is_told_once_and_comes_down_once_however_often_the_relay_fails() {
+    let chain = started();
+    raises(1, true);
+    says(Some(Some(over(900_000))));
+    let fails = [Relay::IsDown, Relay::TakesUnheard];
+    relay([fails, fails, fails].concat());
+    hears(&chain, moves(2)).unwrap();
+    let turns: Vec<Turn> = shown().iter().map(|(_, shown, _)| shown.turn).collect();
+    assert!(matches!(turns[..], [Turn::Tells, Turn::Ends { .. }]));
+}
+
+#[test]
 fn a_card_of_what_no_one_may_read_any_more_goes_with_no_words() {
     let chain = started();
     raises(1, true);

@@ -10125,6 +10125,8 @@ name = "push"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "awaits",
+ "awaits-contract",
  "blob",
  "borsh",
  "crosspond-trait",

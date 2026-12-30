@@ -1,18 +1,21 @@
-//! A sender's batch leaves through egress to the route's relay, and the relay's receipt names the
-//! wakes whose provider called the device gone, which retire their registrations. A batch the relay
-//! will never take ends here with no receipt.
+//! A sender's batch leaves through egress to the route's relay, and `HANDED` keeps how it stands: its
+//! sender hands one that failed again and goes on past one that is over. The relay's receipt names the
+//! wakes whose provider called the device gone, which retire their registrations.
 use abi::role::halo::http;
 use abi::{BlobId, HashKind};
+use borsh::BorshDeserialize;
 use egress_trait::{Request, WEB};
 use pending_trait::Delivery;
 use program::{Ctx, Error, ExecCtx, unauthorized, wrong_state};
 use push_contract::{
-    BATCH_HEADER, BATCH_TARGET, Receipt, Routed, Signed, header_value, never_taken,
+    BATCH_HEADER, BATCH_TARGET, Handed, Receipt, Routed, Signed, Stands, header_value, never_taken,
 };
+use store::Item;
 
 use crate::ROUTED;
 use crate::devices::{Retired, retire_gone};
 
+pub(crate) const HANDED: Item<Handed> = Item::new("handed");
 const BODY: &str = "push-batch";
 const THE_BATCH_ON_ITS_WAY_OUT: &[u8] = b"batch";
 
@@ -49,30 +52,33 @@ pub(crate) fn request(route: &Routed, signed: &Signed, body: BlobId) -> Request 
     }
 }
 
-pub(crate) async fn send(
-    ctx: &Ctx,
-    signed: &Signed,
-    body: BlobId,
-    wakes: Vec<Retired>,
-) -> Result<(), Error> {
-    let route = sending(ctx)?;
-    let response = egress_trait::request(ctx, request(&route, signed, body)).await?;
-    if never_taken(response.status) {
+/// The relay took the batch, or never will. What a later relay writes behind the receipt is passed over.
+fn receipt(response: &http::Response) -> Result<Receipt, Error> {
+    match response.status {
+        200 => Receipt::deserialize(&mut response.body.as_slice())
+            .map_err(|fault| wrong_state(format!("the push relay answered no receipt: {fault}"))),
+        status if never_taken(status) => Ok(Receipt { gone: Vec::new() }),
+        status => Err(wrong_state(format!("the push relay answered {status}"))),
+    }
+}
+
+/// How the batch stands by what came of this try. A batch has two where no computer answered the first:
+/// it is over by the answer of either, and failed by the newest alone.
+fn stands(ctx: &ExecCtx, tried: &Handed, stands: Stands) -> Result<(), Error> {
+    let Some(newest) = HANDED.get(ctx)? else {
         return Ok(());
+    };
+    let is_this_try = newest == *tried;
+    let is_this_batch = (newest.key, newest.sequence) == (tried.key, tried.sequence);
+    let is_told = match stands {
+        Stands::Failed { .. } => is_this_try,
+        Stands::Out | Stands::Over => is_this_batch,
+    };
+    if is_told {
+        HANDED.put(ctx, &Handed { stands, ..newest });
+        ctx.blob_release_lines(THE_BATCH_ON_ITS_WAY_OUT);
     }
-    if response.status != 200 {
-        return Err(wrong_state(format!(
-            "the push relay answered {}",
-            response.status
-        )));
-    }
-    let receipt: Receipt = abi::decode(&response.body).map_err(|fault| {
-        wrong_state(format!(
-            "the push relay answered no receipt: {}",
-            fault.sentence
-        ))
-    })?;
-    retire_gone(ctx, &wakes, &receipt.gone)
+    Ok(())
 }
 
 pub(crate) async fn send_batch(
@@ -81,8 +87,32 @@ pub(crate) async fn send_batch(
     body: Vec<u8>,
     wakes: Vec<Retired>,
 ) -> Result<(), Error> {
+    let route = sending(ctx)?;
+    let tried = Handed {
+        key: route.key,
+        sequence: signed.header.sequence,
+        at: ctx.env().height,
+        stands: Stands::Out,
+    };
+    HANDED.put(ctx, &tried);
     let body = ctx.blob_put_on(HashKind::Sha256, BODY, body, THE_BATCH_ON_ITS_WAY_OUT)?;
-    send(ctx, signed, body, wakes).await?;
-    ctx.blob_release_lines(THE_BATCH_ON_ITS_WAY_OUT);
-    Ok(())
+    let answer = egress_trait::request(ctx, request(&route, signed, body)).await;
+    match answer.and_then(|response| receipt(&response)) {
+        Ok(receipt) => {
+            stands(ctx, &tried, Stands::Over)?;
+            retire_gone(ctx, &wakes, &receipt.gone)
+        }
+        Err(Error { message: why, .. }) => stands(ctx, &tried, Stands::Failed { why }),
+    }
+}
+
+/// This program's new code ends every run that waited, with no word to it, so a batch on its way fails here.
+pub(crate) fn cut_off(ctx: &ExecCtx) -> Result<(), Error> {
+    match HANDED.get(ctx)? {
+        Some(tried) if tried.stands == Stands::Out => {
+            let why = "this program's code changed while the batch was on its way".into();
+            stands(ctx, &tried, Stands::Failed { why })
+        }
+        _ => Ok(()),
+    }
 }

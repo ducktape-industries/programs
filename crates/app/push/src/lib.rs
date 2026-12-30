@@ -84,6 +84,7 @@ impl Program for Push {
         seen::SEEN.table(),
         seen::WAITED.table(),
         through::ASKED.table(),
+        send::HANDED.table(),
     ];
 
     const IMPLEMENTS: Option<::program::implements::Implements> =
@@ -100,6 +101,10 @@ impl Program for Push {
 
     fn reply(_: &ExecCtx, _: &MessageId, _: &Outcome) -> Result<(), Error> {
         Ok(())
+    }
+
+    fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
+        send::cut_off(upgrade.may_wait())
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
@@ -126,6 +131,7 @@ impl Program for Push {
             Query::Says { change } => Reply::Says(says::says(ctx, change)?),
             Query::RouteAsked => Reply::RouteAsked(through::ASKED.get(ctx)?.map(Open::from)),
             Query::Waking => Reply::Waking(waking(ctx)?.map(Open::from)),
+            Query::Handed => Reply::Handed(send::HANDED.get(ctx)?.map(Open::from)),
         })
     }
 }

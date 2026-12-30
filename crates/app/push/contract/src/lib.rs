@@ -237,7 +237,7 @@ pub enum Op {
     Wait { waits: Vec<Waiting> },
     #[tool_op(ends = at_once, description = "From this program's own booked run alone: the minute Wait asked for is over.", example = waited_example)]
     Waited { waits: Vec<Waiting> },
-    #[tool_op(ends = at_once, description = "From the sending computer alone: a signed batch of wakes, which is posted to the relay through egress. An enrollment or a card the relay calls gone is dropped, unless it was replaced since.", example = send_batch_example)]
+    #[tool_op(ends = at_once, description = "From the sending computer alone: a signed batch of wakes, which is posted to the relay through egress. That the op applied says only that the batch is on its way: Handed answers what came of it. One that failed is sent again as it is, before any later one, and the relay sends nothing twice under one number. An enrollment or a card the relay calls gone is dropped, unless it was replaced since.", example = send_batch_example)]
     SendBatch {
         signed: Signed,
         body: Vec<u8>,
@@ -298,7 +298,7 @@ pub enum Query {
     #[tool_query(description = "The key a device seals a Seen to, or null where no other device of the account would be told.", example = seen_to_example)]
     SeenTo { account: u64, key: Vec<u8> },
     #[ask(Reply::Says(Option<Open<Says>>))]
-    #[tool_query(description = "To the sending computer alone: what one notice says, for the letter to the phone. Anyone else reads their own with the notifications program's Told.", example = says_example)]
+    #[tool_query(description = "To the sending computer alone: what one notice says, for the letter to the phone; null where it stands no more or nothing is left to say of it, and then no phone is woken for it. Anyone else reads their own with the notifications program's Told.", example = says_example)]
     Says { change: u64 },
     #[ask(Reply::RouteAsked(Option<Open<RouteAsked>>))]
     #[tool_query(description = "The route asked for with RouteThrough that is not set yet: through which network, with which key, and whether it waits for a link to that network, for its answer, or came to nothing and why. Null once it is set, which Routed then answers, and where none was asked for.", example = route_asked_example)]
@@ -306,6 +306,9 @@ pub enum Query {
     #[ask(Reply::Waking(Option<Open<Waking>>))]
     #[tool_query(description = "Whether a notice reaches a phone here whose app is closed, and how: the sending key and, in through, the network whose relay it goes through, null for a relay of this network's own. Null while none does: no route is set (Routed), the link it goes over is closed, or this program no longer runs on the computer that holds the key, as when somebody stopped it there. What a screen that says whether phone notices are on reads.", example = waking_example)]
     Waking,
+    #[ask(Reply::Handed(Option<Open<Handed>>))]
+    #[tool_query(description = "The batch of notices this network handed to the relay last, by the sending key and its number there, the block of its newest try in at, and how it stands: out while the relay has not answered, over once it took it or said that it never will, failed with why where the relay was down, answered with a fault or was cut off. A failed one is handed again at once and as often as it fails, and no later notice goes before it, so nothing that was to ring is lost while the relay is away. Null before the first. What to read when phones stay quiet though Waking answers a key.", example = handed_example)]
+    Handed,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -322,6 +325,7 @@ pub enum Reply {
     Says(Option<Open<Says>>),
     RouteAsked(Option<Open<RouteAsked>>),
     Waking(Option<Open<Waking>>),
+    Handed(Option<Open<Handed>>),
 }
 
 fn route_through_example() -> Op {
@@ -351,6 +355,10 @@ fn route_asked_example() -> Query {
 
 fn waking_example() -> Query {
     Query::Waking
+}
+
+fn handed_example() -> Query {
+    Query::Handed
 }
 
 fn set_route_example() -> Op {

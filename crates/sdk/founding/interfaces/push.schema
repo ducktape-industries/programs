@@ -772,6 +772,33 @@
       }
     ],
     [
+      "Handed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "[u8; 32]"
+              ],
+              [
+                "sequence",
+                "u64"
+              ],
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "stands",
+                "Stands"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Header",
       {
         "struct": {
@@ -1582,6 +1609,19 @@
       }
     ],
     [
+      "Open<Handed>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Letter>",
       {
         "sequence": {
@@ -1891,6 +1931,26 @@
               1,
               "Some",
               "NoticeSealed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Handed>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Handed>"
             ]
           ]
         }
@@ -3538,6 +3598,11 @@
               12,
               "Waking",
               "Query__Waking"
+            ],
+            [
+              13,
+              "Handed",
+              "Query__Handed"
             ]
           ]
         }
@@ -3601,6 +3666,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__Handed",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -4041,6 +4114,11 @@
               10,
               "Waking",
               "Reply__Waking"
+            ],
+            [
+              11,
+              "Handed",
+              "Reply__Handed"
             ]
           ]
         }
@@ -4077,6 +4155,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Device>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Handed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Handed>>"
             ]
           }
         }
@@ -4593,6 +4683,62 @@
       }
     ],
     [
+      "Stands",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Out",
+              "Stands__Out"
+            ],
+            [
+              1,
+              "Over",
+              "Stands__Over"
+            ],
+            [
+              2,
+              "Failed",
+              "Stands__Failed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Stands__Failed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stands__Out",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stands__Over",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/push>>",
       {
         "struct": {
@@ -4751,6 +4897,10 @@
               [
                 "route-asked",
                 "RouteAsked"
+              ],
+              [
+                "handed",
+                "Handed"
               ]
             ]
           }

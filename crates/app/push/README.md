@@ -21,10 +21,14 @@ Go down these in order. The first that answers as described is the reason.
 3. `"waking"` answers null while there is a route: the link to the relay's network is closed, and crosspond's `Link`
    says why, or push no longer runs on the computer named by the route's `key`: halo's `Does` for that key.
 4. That computer is off. Nothing goes out until it is on again.
-5. Their computer was up. An alert then waits a minute for them to see it there, and goes to no phone if they did.
+5. `"handed"` answers `failed` with why, and stays so when you ask again: the relay is down or turns this network
+   away. The sender keeps the notices and hands them over until the relay takes them, so they ring late and are not
+   lost. Tell whoever runs the relay. One that is `out` for minutes was given to a computer that sleeps, and goes
+   by another with the next notice.
+6. Their computer was up. An alert then waits a minute for them to see it there, and goes to no phone if they did.
    A call waits for nobody.
-6. They have more than one phone. Only the one whose app enrolled last is woken.
-7. What happened doesn't ring at all, or they silenced it themselves: attribution's guide,
+7. They have more than one phone. Only the one whose app enrolled last is woken.
+8. What happened doesn't ring at all, or they silenced it themselves: attribution's guide,
    `## Reach a person who is away`.
 
 Say which one it was in a sentence, not the list you went through.
@@ -107,10 +111,13 @@ The relay is the app publisher's HTTPS daemon (`pushd`). No notice travels throu
   `waited/<account>` for the sender to follow.
 - `SendBatch` is a batch's signed header, its body and, in the body's order, the registration each wake was built
   from. Push posts the body to the relay at `/v1/batch` through egress, with the header in `push-batch`, and reads
-  the relay's `Receipt`. A row is removed only while it still holds the ciphertext the batch names. A relay that says
-  the batch can never be taken (400, 421) ends it with no receipt; any other answer fails the op, and the sender keeps
-  the batch. Push holds the body as a blob for as long as the relay takes it, one at a time: a batch that failed
-  leaves its own until the next is handed.
+  the relay's `Receipt`. A row is removed only while it still holds the ciphertext the batch names.
+- The answer comes blocks after the op applied, and an op that waits tells nobody how it ended, so push writes how
+  the batch stands to `handed`, which the sender follows and `Handed` answers. It is `Out` as the op applies, `Over`
+  once the relay took it or says that it never can be taken (400, 421), and `Failed` with why by anything else: no
+  computer took the request, the connection was cut, another status, a body that is no receipt. New code of push
+  ends the runs that wait, so a batch that is out then fails as the code changes. Where a batch was handed twice, it
+  is over by either answer and failed by the newest try alone. Push holds the body as a blob while the batch is out.
 - A route set before relays named a web key (`route`) is no route any more: the network runs `SetRoute` once, which
   revokes the key at that route's link if it names another, and until then no notice reaches a phone. A device
   registered under it stays unread, so the sender drops it when it next looks for a phone of that account, and it is
@@ -154,8 +161,7 @@ to less than `LEAST` bytes, about what a locked phone shows of a message, since 
 asks no network for the rest. A ring alone is said with less, for its title is all a phone shows of it. `says` is
 none, and the device reads the notice from its own network (`Told` there), where
 
-- the program at the notifications role answers push nothing, as one built before it let push read, or one
-  that has nothing left to say of the notice;
+- the program at the notifications role refuses push, as one built before it let push read;
 - it does not fit once its text is cut that far, or holds a message said sealed that does not fit whole, since what is
   sealed cannot be cut. `in_short` then has the notice without it, in the words that stand for it, and the device
   says those where its network does not answer in the time its system gives it;
@@ -223,7 +229,7 @@ A card's row goes in one of three ways:
 The placement on the sending node follows the record of the program at the `notifications` role through
 the keys `notifications-contract` names. A notice wakes devices by the strength its change carries
 there: a ring as a ring, an alert as an alert, the end of either as `Over`; anything else wakes nothing.
-What is over before it left wakes nobody.
+What is over before its letter is written is not sent.
 
 A notice goes to one device of the account, the one enrolled last, called its phone here. A ring goes at
 once, since someone waits for the person now. An alert goes at once too, unless another of the account's
@@ -243,8 +249,8 @@ the phone: the alert waits a minute first, and goes if nobody saw it by then.
   of the record before it keeps its place in it, and follows `waited/`. A run that stops between the two
   books that wait again, and the second to end finds nothing left to send.
 
-An alert seen while it waited never went, yet its end is sent once the program that told it takes it back,
-and the phone finds nothing to take down.
+An alert seen while it waited, or taken back before its letter was written, never went, yet its end is
+sent once the record's page reaches it, and the phone finds nothing to take down.
 
 When the phone goes (it unregistered, or the relay called it gone), every alert and ring that went to it
 goes to the device enrolled before it, but for those that are over or were seen. So the sender keeps each
@@ -253,33 +259,52 @@ later is owed nothing from before: its app is open as it enrolls and shows what 
 only enrolled anew had it all already. What waits while an account has no device left goes nowhere.
 
 While this node cannot send (the network has no route, its link is closed, another node holds it) the
-sender passes the record by, and what came then wakes nobody. It keeps the change it reads on from: what
-it knew of an account's alerts before that is no longer known to stand, so of those none that waited
-goes, and none goes to a device enrolled before. What devices said was seen meanwhile still lies under
-`seen/`, which every run empties, and is taken down on the phone.
+sender passes the record by, and what came then wakes nobody, nor does a batch the relay was not done
+with. It keeps the change it reads on from: what it knew of an account's alerts before that is no longer
+known to stand, so of those none that waited goes, and none goes to a device enrolled before. What
+devices said was seen meanwhile still lies under `seen/`, which every run empties, and is taken down on
+the phone.
+
+One batch is out at a time. The relay keeps the last number it took of a sender: it answers that one with
+the first receipt and wakes nobody by a lower one, so a batch that overtook another would lose it. So the
+sender goes on only once `handed` says that its batch is over:
+
+- **It failed.** That is what has the sender hand the same batch over again, at once and under its own
+  number, as often as it fails. While the relay is down that is an op and a request every few blocks, of
+  the size of the batch.
+- **It is out.** The sender waits. Where a computer that egress gave the request to never answers,
+  nothing says so. So for each alert and ring that comes to somebody with a phone after the newest try,
+  the batch that is out is handed again once, by whichever computer egress picks then, and the relay
+  wakes nobody twice. Until such a notice comes, a batch that a silent computer holds waits, and what is
+  due behind it, a card's move too.
+- **It is over**, or its route is gone. The next batch takes everything that is due by then.
+
+What is due meanwhile stays where it is found, so what goes in the end is how things stand by then: the
+record is not read on while a batch is out, `seen/` keeps what was seen, and the node keeps as `left` the
+accounts whose enrollments moved or whose wait ended and the cards that moved. As a letter is written the
+notifications role is asked what the notice says, and one that it says nothing of, as one taken back
+meanwhile, is not sent. A card is told once how its thing stands, however often that moved. One batch
+holds a page of each, and cards in the room that is left, so none of them waits for another to run dry.
 
 The sender keeps, in one write, the record it follows, the change and the enrollment it has read through,
-its count of batches, the batch not yet answered, body and all, and what that batch makes of each
+its count of batches, the batch the relay is not done with, body and all, and what that batch makes of each
 account's alerts: through which one it met them, which wait, and which went to which enrollment. So
-whatever fails or stops, an account counts as told exactly what a kept batch holds. A batch is written
-there before it leaves and stays until the relay answers it: any failure hands the same batch over again,
-under its own number, at the sender's next event, before any later one. That write is the only one a batch
-waits for: what it makes of each account's alerts goes under the account once it is handed. The relay
-answers a number it has already taken with that batch's first receipt and sends nothing, so a device is
-woken once unless the relay lost its own record. A placement that starts again is handed every enrollment,
-and takes those past the ones it had read through as if just written. A device whose key nothing seals to
-is passed over. One whose enrollment does not read (an older app's shape, a seal to another key) is passed
-over too and named in `DropDevices`: its row goes, so nobody takes it for a phone that is reached, and an
-app that sees its row gone enrolls again.
+whatever fails or stops, an account counts as told exactly what a kept batch holds. That write is the
+only one a batch waits for: what it makes of each account's alerts goes under the account once it is
+handed. A device is woken once unless the relay lost its own record. A placement that starts again is
+handed every enrollment, and takes those past the ones it had read through as if just written. A device
+whose key nothing seals to is passed over. One whose enrollment does not read (an older app's shape, a
+seal to another key) is passed over too and named in `DropDevices`: its row goes, so nobody takes it for
+a phone that is reached, and an app that sees its row gone enrolls again.
 
 The sender follows the role's own row too (`tables::ROLES` of `programs-contract`), so when another
 program takes the `notifications` role it goes on with that one's record at once, from its newest
 change. What became of an account's alerts is kept with the record their numbers are of, and a number is
 never read against another record.
 
-All of it is kept in the node's own store, as `place`, `followed`, `handed.<account>` and `cards`. What a
-sender from before alerts waited kept as `marked.<account>`, and in `place` beside it, is read once and
-kept anew. So is a batch whose body an older sender put on the node: it is read from its bundle, which is
+All of it is kept in the node's own store, as `place`, `followed`, `left`, `handed.<account>` and
+`cards`. What a sender from before alerts waited kept as `marked.<account>`, and in `place` beside it, is
+read once and kept anew. So is a batch whose body an older sender put on the node: it is read from its bundle, which is
 let go. A node takes only letters, digits, `.`, `_` and `-` in such a name, not led by `.`, and
 refuses any other: the run ends there and wakes nobody. The node the tests play refuses the same names.
 

@@ -1561,6 +1561,13 @@ is asked with the `QUERY` host call, `ctx.call_raw(QUERY, QueryAsk { program, qu
 awaited; a program's `Query` sent through `ctx.query` there does not decode as a `Scan`, and the
 run is refused.
 
+Placed code sends an op with the `LAND` host call, which answers what the op returned once a block
+applied it. That is not yet the end of an op whose program waits past its block, as for a server it asks
+through egress: such an op goes on alone, and where it fails then, `LAND` has answered long ago and
+nothing tells the placed code. So where placed code lets go of something once its op is done, the program
+keeps in a row how that op stands, the placed code follows the row, and the program's `upgraded` writes
+there that what still waited was cut off, since new code ends it with no word (push's `handed`).
+
 A halo's host serves a placed run five host ops: `Query` (that row read), `BlobGet`
 (`ctx.blob_get`), `Crypto`, `Output` and `Await`, which every host call goes through. It refuses the
 rest: `ctx.blob_stat`, `ctx.blob_read`, `ctx.client`, `ctx.root` and reads and writes of the program's

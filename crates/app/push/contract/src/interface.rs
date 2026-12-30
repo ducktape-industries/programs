@@ -58,6 +58,28 @@ pub enum Asking {
     Ended { why: String } = 2,
 }
 
+/// The batch of notices handed to the relay last: by which sending key, under which number of that key's,
+/// and at which block, that of its newest try.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Handed {
+    pub key: Key,
+    pub sequence: u64,
+    pub at: u64,
+    pub stands: Stands,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Stands {
+    /// On its way: the relay has not answered.
+    Out = 0,
+    /// The relay took it, or will never take it.
+    Over = 1,
+    /// It came back with no answer that ends it, so its sender hands it again.
+    Failed { why: String } = 2,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Registration {
     pub generation: u64,

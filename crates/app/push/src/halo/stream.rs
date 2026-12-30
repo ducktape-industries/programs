@@ -69,7 +69,7 @@ pub fn owed(due: Vec<(u64, Due)>, handed: u64) -> Vec<(u64, Due)> {
         .collect()
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct Page {
     pub through: u64,
     pub recipients: BTreeMap<u64, Vec<(u64, Due)>>,

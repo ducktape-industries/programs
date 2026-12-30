@@ -1,7 +1,10 @@
 //! An alert beside another device that is up: it waits, goes to the phone where nobody saw it, never
 //! goes where somebody did, and is taken down where it was seen after it went.
+use push_contract::Saw;
+
 use super::older::{Carried, Stood};
 use super::*;
+use crate::seen::Said;
 
 const PHONE: u8 = 1;
 const COMPUTER: u8 = 7;

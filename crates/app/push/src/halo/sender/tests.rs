@@ -1,10 +1,11 @@
 //! The sender on a node it calls: what it hands the relay where the node refuses it a call, where
 //! it starts again, and where another program comes to fill the notifications role.
 mod cards;
+mod unanswered;
 mod unseen;
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 use abi::open::{Later, Open};
 use abi::role::halo::{
@@ -17,17 +18,28 @@ use borsh::io::{Read, Write};
 use notifications_contract::{Change, Kind, Notice, Object, Reason, Source, Strength, Words};
 use program::{Awaiting, Cause, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx};
 use push_contract::cards::{Card, Shown};
-use push_contract::{Class, Enrolled, Header, Holder, Path, Reads, RelayAt, Sealed};
+use push_contract::{Class, Enrolled, Header, Holder, Path, Reads, RelayAt, Sealed, SeenAt};
 use store::PageResponse;
 use store::progress::{Progress, Progresses};
 
 use super::*;
+use crate::Op;
 use crate::halo::PushHalo;
 
 const RECORD: &str = "notices";
 const LATER: &str = "later-notices";
 const ADA: u64 = 15;
 const NODE: [u8; 32] = [1; 32];
+
+/// What comes of one batch, once the run that handed it is over: the relay takes it, takes it with its
+/// answer cut off, never sees it, or no computer says anything of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Relay {
+    Takes,
+    TakesUnheard,
+    IsDown,
+    IsSilent,
+}
 
 /// What the chain and the node keep apart from any run: a refused run undoes none of it.
 #[derive(Default)]
@@ -44,15 +56,22 @@ struct Node {
     released: Vec<u64>,
     followed: Vec<(u32, ProgramId)>,
     sent: Vec<(Vec<u8>, u64, What)>,
-    /// What push answers a notice says; none where it refuses. Beside it, what each letter said.
+    /// Every change of a record and every batch is a block of its own.
+    height: u64,
+    /// What push answers a notice says that stands; none where it refuses. Beside it, what each letter said.
     says: Option<Option<Says>>,
     said: Vec<Option<Says>>,
+    /// What comes of the next batches, which the relay takes past these, and the one on its way.
+    relay: VecDeque<Relay>,
+    out: Option<(Handed, Vec<u8>, Vec<Retired>)>,
     /// The batches the relay took, by number, and every write and batch as the sender made them.
     numbers: Vec<u64>,
     made: Vec<String>,
     refuses: Option<&'static str>,
     /// The link its route goes over is closed.
     closed: bool,
+    /// Its route names another relay now.
+    has_moved: bool,
     dropped: Vec<Vec<u8>>,
     waits: Vec<Waiting>,
     taken_in: Vec<SeenAt>,
@@ -76,6 +95,17 @@ fn is_a_name(name: &str) -> bool {
 }
 
 impl Node {
+    fn next_height(&mut self) -> u64 {
+        self.height += 1;
+        self.height
+    }
+
+    fn is_over(&self, change: u64) -> bool {
+        let rows = self.rows.values().flatten();
+        let mut ends = rows.filter(|(key, _)| ENDS.key_of(key).is_ok());
+        ends.any(|(_, added)| told::<u64>(added) == change)
+    }
+
     fn answer(&mut self, call: &str, asked: &[u8]) -> Vec<u8> {
         match call {
             HOLD => Vec::new(),
@@ -134,7 +164,13 @@ impl Node {
     fn query(&self, QueryAsk { program, query }: QueryAsk) -> Vec<u8> {
         match program.as_str() {
             crate::PROGRAM => abi::encode(&match told(&query) {
-                Query::Routed => Reply::Routed(Some(Open::from(route()))),
+                Query::Routed => {
+                    let mut route = route();
+                    if self.has_moved {
+                        route.relay.key = [6; 32];
+                    }
+                    Reply::Routed(Some(Open::from(route)))
+                }
                 Query::Outbound => Reply::Authority((!self.closed).then(|| Authority {
                     path: Path::Local {
                         network: b"net".to_vec(),
@@ -154,7 +190,10 @@ impl Node {
                         height: 1,
                     })
                 }
-                Query::Says { .. } => Reply::Says(self.says.clone().flatten().map(Open::from)),
+                Query::Says { change } => {
+                    let says = self.says.clone().flatten();
+                    Reply::Says(says.filter(|_| !self.is_over(change)).map(Open::from))
+                }
                 other => panic!("the sender asked push {other:?}"),
             }),
             cards::OF => cards::answered(self.progress.clone().unwrap()),
@@ -208,11 +247,47 @@ impl Node {
         };
         let number = signed.header.sequence;
         self.made.push(format!("batch {number}"));
-        if self.numbers.contains(&number) {
-            return Vec::new();
+        let handed = Handed {
+            key: NODE,
+            sequence: number,
+            at: self.next_height(),
+            stands: Stands::Out,
+        };
+        self.stands(&handed);
+        self.out = Some((handed, body, wakes));
+        Vec::new()
+    }
+
+    fn stands(&mut self, handed: &Handed) -> Row {
+        let row = abi::encode(handed);
+        self.put(crate::PROGRAM, HANDED.key(), row.clone());
+        (HANDED.key(), Some(row))
+    }
+
+    /// What came of the batch on its way, as the chain keeps it; none where nobody says.
+    fn comes_back(&mut self) -> Option<Row> {
+        let (handed, body, wakes) = self.out.take()?;
+        let relay = self.relay.pop_front().unwrap_or(Relay::Takes);
+        if matches!(relay, Relay::Takes | Relay::TakesUnheard) {
+            self.takes(handed.sequence, &body, wakes);
+        }
+        let stands = match relay {
+            Relay::IsSilent => return None,
+            Relay::Takes => Stands::Over,
+            Relay::TakesUnheard | Relay::IsDown => Stands::Failed {
+                why: format!("{relay:?}"),
+            },
+        };
+        Some(self.stands(&Handed { stands, ..handed }))
+    }
+
+    /// The relay keeps the last number it took: that one and any before it wake nobody again.
+    fn takes(&mut self, number: u64, body: &[u8], wakes: Vec<Retired>) {
+        if self.numbers.last().is_some_and(|last| *last >= number) {
+            return;
         }
         self.numbers.push(number);
-        let letters: Vec<Wake> = told(&body);
+        let letters: Vec<Wake> = told(body);
         for (retired, wake) in wakes.into_iter().zip(letters) {
             if let Class::Card(shown) = wake.class {
                 self.shown.push((retired.key, shown, wake.letter));
@@ -223,7 +298,6 @@ impl Node {
             self.said
                 .push(letter.says.0.map(|says| says.read().unwrap()));
         }
-        Vec::new()
     }
 
     fn put(&mut self, record: &str, key: Vec<u8>, value: Vec<u8>) {
@@ -278,7 +352,10 @@ impl Program for Call {
             let QueryAsk { program, query } = told(&asked);
             ON.with_borrow(|node| match program.as_str() {
                 cards::OF => node.progress.is_none(),
-                crate::PROGRAM => matches!(told(&query), Query::Says { .. }) && node.says.is_none(),
+                crate::PROGRAM => match told(&query) {
+                    Query::Says { change } => node.says.is_none() && !node.is_over(change),
+                    _ => false,
+                },
                 _ => false,
             })
         };
@@ -381,8 +458,21 @@ fn started() -> MockChain {
     chain
 }
 
+fn runs(chain: &MockChain, event: &Event) -> Result<(), Error> {
+    chain.submit(Origin::Root, crate::PROGRAM, event).map(drop)
+}
+
+/// The sender's run at `event`, and its runs at what came of each batch it handed.
 fn hears(chain: &MockChain, event: Event) -> Result<(), Error> {
-    chain.submit(Origin::Root, crate::PROGRAM, &event).map(drop)
+    runs(chain, &event)?;
+    while let Some(row) = ON.with_borrow_mut(Node::comes_back) {
+        runs(chain, &changed(ANSWERED, vec![row]))?;
+    }
+    Ok(())
+}
+
+fn relay(comes: impl IntoIterator<Item = Relay>) {
+    ON.with_borrow_mut(|node| node.relay = comes.into_iter().collect());
 }
 
 fn changed(id: u32, writes: Vec<Row>) -> Event {
@@ -467,7 +557,7 @@ fn tells(record: &str, seq: u64, ends: Option<u64>, strength: Strength) {
         detail: Vec::new(),
         actor: Actor::Account(18),
         cause: Cause::Direct,
-        height: 1,
+        height: ON.with_borrow_mut(Node::next_height),
     };
     ON.with_borrow_mut(|node| {
         node.put(record, SEQ.key(), abi::encode(&seq));
@@ -539,7 +629,7 @@ fn an_alert_leaves_behind_the_one_write_that_holds_it() {
     hears(&chain, changed(ENROLLED, enrolls(phone(1, 1)))).unwrap();
     alerts(RECORD, 1, None);
     made();
-    hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
+    runs(&chain, &changed(FOLLOWED, Vec::new())).unwrap();
     assert_eq!(made(), [PLACE, "batch 1", "handed.15", PLACE]);
 }
 
@@ -564,7 +654,7 @@ fn says() -> Says {
 }
 
 #[test]
-fn an_alert_carries_what_its_notice_says_and_goes_without_where_push_is_not_told() {
+fn an_alert_carries_what_its_notice_says_and_does_not_go_once_it_says_nothing() {
     let chain = started();
     hears(&chain, changed(ENROLLED, enrolls(phone(1, 1)))).unwrap();
     alerts(RECORD, 1, None);
@@ -577,9 +667,9 @@ fn an_alert_carries_what_its_notice_says_and_goes_without_where_push_is_not_told
         hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
     }
     let notice = |change| (1, change, What::Notice);
-    assert_eq!(sent(), [notice(1), notice(2), notice(3)]);
+    assert_eq!(sent(), [notice(1), notice(3)]);
     let said = ON.with_borrow(|node| node.said.clone());
-    assert_eq!(said, [Some(says), None, None]);
+    assert_eq!(said, [Some(says), None]);
 }
 
 #[test]
@@ -593,20 +683,6 @@ fn a_ring_nobody_is_named_in_carries_what_its_program_says_of_it() {
     assert_eq!(sent(), [(1, 1, What::Ring { by: None })]);
     let said = ON.with_borrow(|node| node.said.clone());
     assert_eq!(said, [Some(says)]);
-}
-
-#[test]
-fn a_batch_nobody_answered_is_handed_again_whole_before_a_later_one() {
-    let chain = started();
-    hears(&chain, changed(ENROLLED, enrolls(phone(1, 1)))).unwrap();
-    alerts(RECORD, 1, None);
-    refuses(LAND);
-    assert!(hears(&chain, changed(FOLLOWED, Vec::new())).is_err());
-    assert!(sent().is_empty());
-    alerts(RECORD, 2, None);
-    hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
-    assert_eq!(sent(), [(1, 1, What::Notice), (1, 2, What::Notice)]);
-    assert_eq!(ON.with_borrow(|node| node.numbers.clone()), [1, 2]);
 }
 
 #[test]
@@ -645,6 +721,7 @@ fn the_sender_follows_the_row_of_the_role_beside_the_record_and_its_own_rows() {
         (CARDED, crate::PROGRAM),
         (SAW, crate::PROGRAM),
         (OVERDUE, crate::PROGRAM),
+        (ANSWERED, crate::PROGRAM),
     ] {
         assert!(followed().contains(&(follow.0, follow.1.to_owned())));
     }

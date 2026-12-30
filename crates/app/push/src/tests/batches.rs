@@ -1,4 +1,5 @@
-use std::cell::RefCell;
+use awaits_contract::Resolve as _;
+use program::Ticket;
 
 use super::*;
 use crate::batch::{Batch, Class, Wake};
@@ -86,29 +87,45 @@ fn a_relay_named_as_a_service_is_asked_at_that_service_and_a_url_through_http() 
     );
 }
 
-thread_local! {
-    static TAKEN: RefCell<Vec<Vec<u8>>> = RefCell::default();
-}
-
-/// Whatever fills the `egress` role, and the relay behind it.
+/// Whatever fills the `egress` role, and the relay behind it: a request stays open until a test says
+/// what comes of it.
 struct Relay;
+
+const OPEN: Item<Vec<Ticket>> = Item::new("open");
+const BODIES: Item<Vec<Vec<u8>>> = Item::new("bodies");
+
+/// What comes of the open request at this place: the relay's status and body, or a cut connection.
+#[derive(Clone, Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+struct Comes {
+    of: u32,
+    answer: Option<(u16, Vec<u8>)>,
+}
 
 impl Program for Relay {
     const NAME: &'static str = "relay";
     const IMPLEMENTS: Option<::program::implements::Implements> =
         Some(::program::implements!(Relay: egress_trait));
-    type Op = ();
+    type Op = Comes;
     type Query = ();
-    type Reply = ();
+    type Reply = Vec<Vec<u8>>;
 
-    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
-        Ok(())
+    fn execute(ctx: &ExecCtx, Comes { of, answer }: Comes) -> Result<(), Error> {
+        let mut open = OPEN.get(ctx)?.unwrap_or_default();
+        let ticket = open.remove(of as usize);
+        OPEN.put(ctx, &open);
+        let answer = match answer {
+            Some((status, body)) => Ok(abi::encode(&abi::role::halo::http::Response {
+                status,
+                headers: Vec::new(),
+                body,
+            })),
+            None => Err(program::wrong_state("the connection was cut")),
+        };
+        ctx.resolve(ticket, answer).map(drop)
     }
-}
 
-impl Awaiting for Relay {
-    async fn execute(_: Ctx, (): ()) -> Result<(), Error> {
-        Ok(())
+    fn query(ctx: &QueryCtx, (): ()) -> Result<Vec<Vec<u8>>, Error> {
+        Ok(BODIES.get(ctx)?.unwrap_or_default())
     }
 }
 
@@ -117,50 +134,181 @@ impl egress_trait::Egress for Relay {
         ctx: &Ctx,
         request: egress_trait::Request,
     ) -> impl Future<Output = Result<(), Error>> + 'static {
-        std::future::ready(taken(ctx, request))
+        std::future::ready(kept_open(ctx, request))
     }
 }
 
-fn taken(ctx: &Ctx, request: egress_trait::Request) -> Result<(), Error> {
+fn kept_open(ctx: &Ctx, request: egress_trait::Request) -> Result<(), Error> {
     let parts = request.body.into_iter().map(|id| ctx.blob_get(id).unwrap());
-    TAKEN.with_borrow_mut(|taken| taken.extend(parts.map(|part| part.body)));
-    ctx.set_return_data(abi::encode(&abi::role::halo::http::Response {
-        status: 200,
-        headers: Vec::new(),
-        body: abi::encode(&Receipt { gone: Vec::new() }),
-    }));
+    let mut bodies = BODIES.get(ctx)?.unwrap_or_default();
+    bodies.extend(parts.map(|part| part.body));
+    BODIES.put(ctx, &bodies);
+    let mut open = OPEN.get(ctx)?.unwrap_or_default();
+    open.push(ctx.defer()?);
+    OPEN.put(ctx, &open);
     Ok(())
+}
+
+struct Sending {
+    chain: MockChain,
+    push: MockHost,
+}
+
+impl Sending {
+    fn started() -> Self {
+        let mut chain = MockChain::founded(MockHost::roles_with(egress_trait::NAME, Relay::NAME));
+        chain.seat::<awaits::Awaits>(awaits::PROGRAM);
+        chain.seat::<Relay>(Relay::NAME);
+        let push = chain.seat_awaiting::<Push>(PROGRAM);
+        let route = Routed {
+            link: None,
+            key: KEY,
+            relay: relay(),
+        };
+        ROUTED.put(&push.exec(MockHost::env(PROGRAM)), &route);
+        for (program, number) in [(awaits::PROGRAM, 900), (Relay::NAME, 901), (PROGRAM, 902)] {
+            chain.register(program, number);
+        }
+        for key in [KEY, [13; 32]] {
+            chain.hold(key, OWNER);
+        }
+        Self { chain, push }
+    }
+
+    fn body(&self, sequence: u64) -> Vec<u8> {
+        batch(sequence)
+            .parts(&self.push.query(MockHost::env(PROGRAM)))
+            .1
+    }
+
+    fn hands_as(&self, key: Key, sequence: u64) -> Result<Vec<u8>, Error> {
+        let (header, body) = batch(sequence).parts(&self.push.query(MockHost::env(PROGRAM)));
+        let op = Op::SendBatch {
+            signed: Signed {
+                header,
+                signature: vec![1],
+            },
+            body,
+            wakes: Vec::new(),
+        };
+        self.chain
+            .submit(Origin::Signed(key.to_vec()), PROGRAM, &op)
+    }
+
+    fn hands_at(&self, height: u64, sequence: u64) {
+        self.chain.at(height, 0);
+        self.hands_as(KEY, sequence).unwrap();
+    }
+
+    fn comes(&self, of: u32, answer: Option<(u16, Vec<u8>)>) {
+        let comes = Comes { of, answer };
+        self.chain
+            .submit(Origin::Root, Relay::NAME, &comes)
+            .unwrap();
+    }
+
+    fn stands(&self) -> (u64, u64, Stands) {
+        let handed: Reply = self.chain.query(PROGRAM, &Query::Handed).unwrap();
+        let Reply::Handed(Some(handed)) = handed else {
+            panic!("{handed:?}")
+        };
+        let handed = handed.read().unwrap();
+        assert_eq!(handed.key, KEY);
+        (handed.sequence, handed.at, handed.stands)
+    }
+
+    fn holds_a_body(&self) -> bool {
+        !self.push.borrow().lines.is_empty()
+    }
+}
+
+fn receipt() -> Vec<u8> {
+    abi::encode(&Receipt { gone: Vec::new() })
 }
 
 #[test]
 fn a_batch_handed_whole_reaches_the_relay_and_leaves_no_body_behind() {
-    TAKEN.take();
-    let mut chain = MockChain::founded(MockHost::roles_with(egress_trait::NAME, Relay::NAME));
-    chain.seat_awaiting::<Relay>(Relay::NAME);
-    let push = chain.seat_awaiting::<Push>(PROGRAM);
-    let route = Routed {
-        link: None,
-        key: KEY,
-        relay: relay(),
-    };
-    ROUTED.put(&push.exec(MockHost::env(PROGRAM)), &route);
-    for key in [KEY, [13; 32]] {
-        chain.hold(key, OWNER);
+    let sending = Sending::started();
+    assert!(sending.hands_as([13; 32], 1).is_err());
+    sending.hands_as(KEY, 1).unwrap();
+    let taken: Vec<Vec<u8>> = sending.chain.query(Relay::NAME, &()).unwrap();
+    assert_eq!(taken, [sending.body(1)]);
+    assert_eq!(sending.stands(), (1, 1, Stands::Out));
+    assert!(sending.holds_a_body());
+    sending.comes(0, Some((200, receipt())));
+    assert_eq!(sending.stands(), (1, 1, Stands::Over));
+    assert!(!sending.holds_a_body());
+    assert!(sending.push.borrow().blobs.is_empty());
+}
+
+#[test]
+fn a_batch_is_over_once_the_relay_took_it_or_never_will_and_fails_by_any_other_end() {
+    let longer = [receipt(), vec![7]].concat();
+    let ends = [
+        (200, receipt()),
+        (200, longer),
+        (400, vec![]),
+        (421, vec![]),
+    ];
+    let failures = [
+        Some((200, b"<!doctype html>".to_vec())),
+        Some((403, Vec::new())),
+        Some((503, Vec::new())),
+        None,
+    ];
+    let answers = ends.map(|answer| (Some(answer), true)).into_iter();
+    for (answer, is_over) in answers.chain(failures.map(|answer| (answer, false))) {
+        let sending = Sending::started();
+        sending.hands_as(KEY, 1).unwrap();
+        sending.comes(0, answer.clone());
+        let (.., stands) = sending.stands();
+        assert_eq!(stands == Stands::Over, is_over, "{answer:?}");
+        assert_ne!(stands, Stands::Out, "{answer:?}");
+        assert!(!sending.holds_a_body());
     }
-    let (header, body) = batch(1).parts(&push.query(MockHost::env(PROGRAM)));
-    let op = Op::SendBatch {
-        signed: Signed {
-            header,
-            signature: vec![1],
-        },
-        body: body.clone(),
-        wakes: Vec::new(),
+}
+
+#[test]
+fn of_two_tries_either_ends_the_batch_and_the_newest_alone_fails_it() {
+    let sending = Sending::started();
+    sending.hands_at(2, 1);
+    sending.hands_at(3, 1);
+    sending.comes(0, None);
+    assert_eq!(sending.stands(), (1, 3, Stands::Out));
+    assert!(sending.holds_a_body());
+    sending.comes(0, None);
+    assert!(matches!(sending.stands(), (1, 3, Stands::Failed { .. })));
+
+    sending.hands_at(4, 1);
+    sending.hands_at(5, 1);
+    sending.comes(0, Some((200, receipt())));
+    assert_eq!(sending.stands(), (1, 5, Stands::Over));
+    sending.comes(0, None);
+    assert_eq!(sending.stands(), (1, 5, Stands::Over));
+
+    sending.hands_at(6, 2);
+    sending.hands_at(7, 2);
+    sending.comes(1, Some((200, receipt())));
+    sending.hands_at(8, 3);
+    sending.comes(0, Some((200, receipt())));
+    assert_eq!(sending.stands(), (3, 8, Stands::Out));
+    assert!(sending.holds_a_body());
+}
+
+#[test]
+fn a_batch_on_its_way_as_the_program_changes_fails_and_one_that_is_over_stays_so() {
+    let sending = Sending::started();
+    let changes = || {
+        let from = abi::BlobId::Sha256([6; 32]);
+        sending.chain.upgrade(PROGRAM, from).unwrap();
+        sending.chain.cancel_parked(PROGRAM);
     };
-    let stranger = Origin::Signed(vec![13; 32]);
-    assert!(chain.submit(stranger, PROGRAM, &op).is_err());
-    let sender = Origin::Signed(KEY.to_vec());
-    chain.submit(sender, PROGRAM, &op).unwrap();
-    assert_eq!(TAKEN.take(), [body]);
-    assert!(push.borrow().lines.is_empty());
-    assert!(push.borrow().blobs.is_empty());
+    changes();
+    sending.hands_as(KEY, 1).unwrap();
+    changes();
+    assert!(matches!(sending.stands(), (1, 1, Stands::Failed { .. })));
+    sending.hands_at(2, 1);
+    sending.comes(1, Some((200, receipt())));
+    changes();
+    assert_eq!(sending.stands(), (1, 2, Stands::Over));
 }

@@ -26,4 +26,6 @@ subscriber-trait = { path = "../../traits/subscriber" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
 
 [dev-dependencies]
+awaits = { path = "../../system/awaits" }
+awaits-contract = { path = "../../system/awaits/contract" }
 programs = { path = "../../system/programs" }

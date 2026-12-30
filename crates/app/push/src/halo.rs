@@ -1,6 +1,7 @@
 //! push's placed code: on the node that holds the route's sending key it follows the notices
 //! record, push's registrations, the cards its devices raised, what they said was seen and the waits
-//! that ended, and hands each batch of wakes to push's own `SendBatch`.
+//! that ended, and hands each batch of wakes to push's own `SendBatch` until the relay is done with it,
+//! which it follows too.
 mod cards;
 mod hosted;
 mod mark;
@@ -53,9 +54,10 @@ impl Awaiting for PushHalo {
             sender::FOLLOWED => sender::send(&ctx).await,
             sender::ENROLLED => sender::moved(&ctx, writes).await,
             sender::SEATED => sender::seated(&ctx).await,
-            sender::CARDED => cards::moved(&ctx, writes).await,
-            sender::SAW => sender::seen(&ctx, writes).await,
+            sender::CARDED => sender::carded(&ctx, writes).await,
+            sender::SAW => sender::said(&ctx, writes).await,
             sender::OVERDUE => sender::waited(&ctx, writes).await,
+            sender::ANSWERED => sender::answered(&ctx, writes).await,
             _ => Ok(()),
         }
     }

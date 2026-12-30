@@ -3,7 +3,9 @@
 use abi::open::Open;
 use identity_contract::{Kind, Query as Identity, Reply as Answer};
 use notifications_contract::{Query as Notices, ROLE, Reply as Noticed};
-use program::{AccountNumber, Error, Origin, QueryCtx, unauthorized, unexpected_reply};
+use program::{
+    AccountNumber, Error, Origin, QueryCtx, unauthorized, unexpected_reply, wrong_state,
+};
 use push_contract::{SaidBy, Says};
 
 use crate::ROUTED;
@@ -43,10 +45,13 @@ pub(crate) fn says(ctx: &QueryCtx, change: u64) -> Result<Option<Open<Says>>, Er
     let env = ctx.env();
     let record = env.role(ROLE)?;
     let told = match ctx.query(record, &Notices::Told { seq: change })? {
-        Noticed::Told(told) => told.and_then(|told| told.read()),
+        Noticed::Told(None) => return Ok(None),
+        Noticed::Told(Some(told)) => told
+            .read()
+            .ok_or_else(|| wrong_state("the notice is told in a shape push does not read"))?,
         other => return Err(unexpected_reply(record, "Told", &other)),
     };
-    let Some(says) = told.and_then(Says::of) else {
+    let Some(says) = Says::of(told) else {
         return Ok(None);
     };
     let said = says.said.as_ref().and_then(|(_, said)| said.read());
