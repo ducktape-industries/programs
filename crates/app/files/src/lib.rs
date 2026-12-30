@@ -17,6 +17,7 @@ mod inside;
 mod kept;
 mod lines;
 mod names;
+mod now;
 mod objects;
 mod page;
 pub mod paths;

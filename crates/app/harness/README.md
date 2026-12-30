@@ -997,7 +997,8 @@ are under "The settings file" below, and `Settings { agent }` answers what a fil
 body is the system prompt (`harness::Config`). The optional `opens_with = [paths]` list (also
 in `Pin`) names files whose trimmed text
 opens each model call's system prompt, one block per file in list order, read at the same files
-snapshot as the agent's configuration. Missing or empty files add nothing; another read error
+snapshot as the agent's configuration: the one files is at as the call is made, which the turn names, since
+the settings file may have stood since an older one that holds an opening file as it was then. Missing or empty files add nothing; another read error
 adds one `- <path> left out: <why>` block without stopping the call. With no list, no opening
 file is read. Front-matter and body edits preserve the list, and it stays live when a
 conversation keeps its model. A model call then sends each paragraph of the system prompt as its
@@ -1235,7 +1236,7 @@ up (`Card` without its current conversation, which is what the agent does), and 
 setup reads and answers nothing that a turn writes, so one question holds them all, and a turn moves one small
 answer, where a whole card would be sent at every turn.
 The setup `Agent`, `Card`, `Setups`, `AgentCard` and `ThreadCard` answer names the snapshot its
-configuration file has stood unchanged since (files' `LastChange`), the base a save of
+configuration file has stood unchanged since (the files trait's `Stands`), the base a save of
 it names, so a commit elsewhere in files moves none of them. Why a call found none it may use is model's `Standstill`,
 of which conversations wait for one now (`WaitsOnProvider`), and is kept in its conversation's `FinalErrors`.
 `Askable { account, page }` answers the agents an account may ask, number and name, in account

@@ -1,6 +1,6 @@
 //! What a question may cost: a grep's page ends by what it opened and sought in, however few bytes
-//! that was, and the pages lose and repeat nothing; paths asked or committed together read each
-//! folder above them once; and the newest changes of paths read nothing of what a commit changed
+//! that was, and the pages lose and repeat nothing; paths asked together read no folder above them,
+//! and those committed together each once; and the newest changes of paths read nothing of what a commit changed
 //! beside them.
 use super::*;
 use crate::objects::{Tree, put_on};
@@ -147,7 +147,7 @@ fn a_grep_of_a_file_of_short_lines_ends_its_page_at_a_line_and_loses_and_repeats
 }
 
 #[test]
-fn paths_asked_together_read_each_folder_above_them_once() {
+fn paths_asked_together_read_no_folder_above_them() {
     let host = host();
     let paths: Vec<String> = (0..50).map(|n| format!("/shared/deep/{n}")).collect();
     let changes = paths.iter().map(|path| put(&host, path, "x")).collect();
@@ -159,8 +159,8 @@ fn paths_asked_together_read_each_folder_above_them_once() {
     };
     let stand = entries.into_iter().map(|entry| entry.unwrap().path);
     assert_eq!(stand.collect::<Vec<_>>(), paths);
-    let (folders, files) = (3, paths.len() as u64);
-    assert_eq!(host.borrow().work.blob_gets, folders + files);
+    let files = paths.len() as u64;
+    assert_eq!(host.borrow().work.blob_gets, files);
 }
 
 fn blobs_read_to_commit(host: &MockHost, changes: Vec<Change>) -> u64 {

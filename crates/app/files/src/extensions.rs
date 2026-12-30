@@ -1,15 +1,16 @@
 //! What the head's entries are indexed by: the commit that made each and its extension, a row a path,
 //! and from it the files of an extension, newest created first, and the words of its name (`names.rs`).
 //! Every commit keeps them, and an upgrade's walk filled them for the files before.
-use ::program::{BlobId, Error, ExecCtx, QueryCtx, Range, invalid, wrong_state};
+use ::program::{Error, ExecCtx, QueryCtx, Range, invalid, wrong_state};
 
+use crate::now::Tree;
 use crate::objects::{At, Folders};
 use crate::paths::{join, segments};
 use crate::queries::info;
 use crate::sight::Sight;
 use crate::state::{
     BY_EXTENSION, COUNT, DATED_TO, DIFFS, DatedTo, EXTENSION_OF, EXTENSION_WALK, ExtensionWalk,
-    HEAD, Indexed, RECORDED_FROM, newest_first,
+    Indexed, RECORDED_FROM, newest_first,
 };
 use crate::tour;
 use crate::tree::{Met, TreeEdit};
@@ -270,7 +271,7 @@ pub(crate) fn find(
     ctx: &QueryCtx,
     extension: &str,
     page: &PageRequest,
-) -> Result<(Option<BlobId>, PageResponse<EntryInfo>), Error> {
+) -> Result<PageResponse<EntryInfo>, Error> {
     let plain = !extension.is_empty() && !extension.contains(['.', '/']);
     if !plain {
         return Err(invalid(format!(
@@ -279,9 +280,6 @@ pub(crate) fn find(
     }
     let under = BY_EXTENSION.key(&(extension.to_owned(),));
     let listing = page.listing(ctx, under.clone())?;
-    let Some(head) = HEAD.get(ctx)? else {
-        return Ok((None, listing.reply(Vec::<(Vec<u8>, EntryInfo)>::new())));
-    };
     let filled = EXTENSION_WALK.get(ctx)? == Some(ExtensionWalk::Done);
     if !filled {
         return Err(wrong_state(
@@ -294,20 +292,18 @@ pub(crate) fn find(
         .map(|(key, node)| (BY_EXTENSION.key(&key), (key.2, node)));
     let mut found = listing.reply(rows);
     let sight = Sight::of(ctx);
-    let folders = Folders::of(ctx);
-    let tree = TreeEdit::over(&folders, Some(head.root));
+    let (now, folders) = (Tree::now(ctx)?, Folders::of(ctx));
     let mut seen = Vec::with_capacity(found.items.len());
     for (path, node) in std::mem::take(&mut found.items) {
         let at = segments(&path)?;
-        let shown = tree.has_a_file_at(&at)? && !sight.hides(&at)?;
-        if shown {
+        let is_there = matches!(now.node(&folders, &at)?, Some(Node::File { .. }));
+        if is_there && !sight.hides(&at)? {
             seen.push(info(ctx, path, node, At::Head)?);
         }
     }
-    let entries = PageResponse {
+    Ok(PageResponse {
         height: found.height,
         items: seen,
         next: found.next,
-    };
-    Ok((Some(head.id), entries))
+    })
 }

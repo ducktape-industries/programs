@@ -1328,19 +1328,19 @@ fn plan(
     if waits {
         return Ok(None);
     }
-    let (snapshot, config, model) = match configured {
+    let (config, model) = match configured {
         Configured::Provided {
-            snapshot,
             config,
             provider,
             window,
+            ..
         } => {
             let reach = Reach {
                 provider,
                 name: config.model.clone(),
                 window,
             };
-            (snapshot, config, reach)
+            (config, reach)
         }
         unready @ (Configured::Unreadable { .. }
         | Configured::Malformed { .. }
@@ -1368,7 +1368,7 @@ fn plan(
         service: pick.service,
         account: pick.account,
         thread: thread.id,
-        config: snapshot,
+        config: copies::head(ctx)?.id(),
     };
     let whole = whole_turns::plan(ctx, thread, &model.provider)?;
     let fits_what_it_is_told = whole.is_some() || model.window != Window::Unasked;

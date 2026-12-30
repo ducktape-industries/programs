@@ -6,6 +6,7 @@ use store::Listing;
 
 use crate::delivery::Admission;
 use crate::folder::Folder;
+use crate::now::Tree;
 use crate::objects::{At, Folders, file_at, read};
 use crate::paths::{change_path, join};
 use crate::sight::Sight;
@@ -68,14 +69,9 @@ struct Children<'a> {
 
 impl<'a> Children<'a> {
     fn of(ctx: &'a QueryCtx, folder: String) -> Result<Self, Error> {
-        let head = HEAD
-            .get(ctx)?
-            .ok_or_else(|| wrong_state("folder has no snapshot"))?;
         let folders = Folders::of(ctx);
-        let held = match folders.node(&head.root, &change_path(&folder)?, At::Head)? {
-            Some(Node::Dir { tree, .. }) => folders.at(&tree, At::Head)?,
-            _ => folders.empty(),
-        };
+        let held = Tree::now(ctx)?.folder(&folders, &change_path(&folder)?)?;
+        let held = held.unwrap_or_else(|| folders.empty());
         Ok(Self { folder, held })
     }
 

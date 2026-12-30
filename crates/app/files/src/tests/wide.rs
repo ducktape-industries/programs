@@ -5,7 +5,8 @@ use super::*;
 use crate::lines::LET_GO_A_CALL;
 use crate::objects::{Access, Tree, put_on};
 use crate::page::TREE;
-use crate::state::HEAD;
+use crate::state::{FOLDERS, HEAD, STANDS};
+use crate::tables::{FolderNow, Stands};
 
 const FOLDER: &str = "/shared/many";
 const PICTURE: &str = "/shared/picture.png";
@@ -49,10 +50,24 @@ fn in_one_blob(files: usize) -> MockHost {
         tree: put_on(&ctx, TREE, abi::encode(tree), line).unwrap(),
         entries: tree.entries.len() as u64,
     };
+    let stands = |path: &str, folder: &Node| {
+        let Node::Dir { tree, entries } = *folder else {
+            unreachable!()
+        };
+        FOLDERS.put(&ctx, &path.to_owned(), &FolderNow { tree, entries });
+    };
     let folder = held(&many, lines(&["shared", "many"]));
+    stands(FOLDER, &folder);
     shared.entries.insert("many".into(), folder);
     let folder = held(&shared, lines(&["shared"]));
+    stands("/shared", &folder);
     root.entries.insert("shared".into(), folder);
+    let file = Stands {
+        since: head.seq,
+        is: picture.into(),
+        creator: Some(1),
+    };
+    (0..files).for_each(|n| STANDS.put(&ctx, &at(n), &file));
     let Node::Dir { tree: root, .. } = held(&root, lines(&[])) else {
         unreachable!()
     };

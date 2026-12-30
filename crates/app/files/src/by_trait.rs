@@ -58,6 +58,12 @@ impl files_trait::Files for Files {
         Ok(Stood { snapshot, entry })
     }
 
+    fn stands(ctx: &QueryCtx, path: &str) -> Result<Stood, Error> {
+        let (snapshot, entry) = queries::stands(ctx, path)?;
+        let snapshot = snapshot.map(Snapshot::named);
+        Ok(Stood { snapshot, entry })
+    }
+
     fn list(
         ctx: &QueryCtx,
         which: Which,

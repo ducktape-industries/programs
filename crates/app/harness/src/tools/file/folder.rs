@@ -1,8 +1,9 @@
 //! A folder's tool files as a model is told of them, kept at the folder's tree and at what runs: an
 //! unchanged folder is read once, for every agent and every model call that offers it. Each file is a
 //! row of its own, in the order the folder lists them, so what names one tool reads that one alone.
-use ::program::{BlobId, Error, QueryCtx, unexpected_reply};
+use ::program::{BlobId, Error, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use files_trait::{Node, Stood};
 use store::Map;
 
 use super::{FileTool, Keeps, Schemas, Shown, checked, listed, settle};
@@ -56,18 +57,11 @@ pub(super) enum Stands {
     Changed { snapshot: BlobId, tree: BlobId },
 }
 
-// the snapshot and the tree a folder is at now; none where it is not there
+// the tree a folder is at now and a snapshot it is so in; none where it is not there
 fn now(ctx: &QueryCtx, folder: &str) -> Result<Option<(BlobId, BlobId)>, Error> {
-    let asked = files_contract::Query::Stat {
-        path: folder.to_owned(),
-        at: None,
-    };
-    let (snapshot, entry) = match ctx.query(files_contract::PROGRAM, &asked)? {
-        files_contract::Reply::Stat { snapshot, entry } => (snapshot, entry),
-        other => return Err(unexpected_reply(files_contract::PROGRAM, "Stat", &other)),
-    };
+    let Stood { snapshot, entry } = files_trait::stands(ctx, folder)?;
     Ok(match (snapshot, entry.map(|entry| entry.node)) {
-        (Some(snapshot), Some(files_contract::Node::Dir { tree, .. })) => Some((snapshot, tree)),
+        (Some(snapshot), Some(Node::Dir { tree, .. })) => Some((snapshot.id(), tree)),
         _ => None,
     })
 }

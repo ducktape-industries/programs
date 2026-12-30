@@ -3,7 +3,7 @@
 //! them, as a copy harness keeps by path until the file changes.
 use std::collections::BTreeSet;
 
-use ::program::{BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, all};
+use ::program::{BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, all, not_found};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use files_trait::{Found, Newest, Snapshot, file_at, read_here, read_newest};
 use identity_contract::AccountNumber;
@@ -53,6 +53,7 @@ pub(crate) fn read(
 ) -> Result<(Snapshot, Vec<u8>), Error> {
     let copy = COPIES.get(ctx, &path.to_owned())?;
     let named = file_at(ctx, path, at)?;
+    let at = named.map(|found| found.snapshot).or(at);
     let (Some(copy), Some(Found { snapshot, file })) = (copy, named) else {
         return read_here(ctx, path, at);
     };
@@ -67,6 +68,11 @@ pub(crate) fn read(
         }
         Taken::Kept(_) | Taken::Failed { .. } => read_here(ctx, path, at),
     }
+}
+
+/// The snapshot files is at now, in which every path reads as it is now.
+pub(crate) fn head(ctx: &QueryCtx) -> Result<Snapshot, Error> {
+    files_trait::resolved(ctx, None)?.ok_or_else(|| not_found("files holds no snapshot yet"))
 }
 
 // those of these paths whose file, as it is now, harness has no copy of

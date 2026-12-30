@@ -334,7 +334,7 @@ pub(crate) fn unprompted(
     else {
         return crate::external::set_up(ctx, number);
     };
-    let configured = as_it_stands(ctx, &agent.path, configured(ctx, &agent.path)?)?;
+    let configured = configured(ctx, &agent.path)?;
     Ok(Some(ListedSetup {
         agent: agent.number,
         manager: agent.manager,
@@ -342,23 +342,6 @@ pub(crate) fn unprompted(
         path: agent.path,
         configured,
     }))
-}
-
-fn as_it_stands(
-    ctx: &QueryCtx,
-    path: &str,
-    mut configured: Configured,
-) -> Result<Configured, Error> {
-    let read_at = match &mut configured {
-        Configured::Unreadable { .. } | Configured::External => return Ok(configured),
-        Configured::Malformed { snapshot, .. }
-        | Configured::Unprovided { snapshot, .. }
-        | Configured::Provided { snapshot, .. } => snapshot,
-    };
-    if let Some(changed) = files_trait::changed(ctx, path)? {
-        *read_at = changed.id();
-    }
-    Ok(configured)
 }
 
 pub(crate) fn card(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<AgentSetup>, Error> {

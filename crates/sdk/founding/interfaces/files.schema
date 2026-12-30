@@ -707,6 +707,25 @@
       }
     ],
     [
+      "FolderNow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tree",
+                "BlobId"
+              ],
+              [
+                "entries",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "FoundBy",
       {
         "enum": {
@@ -5978,6 +5997,100 @@
       }
     ],
     [
+      "Standing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "File",
+              "Standing__File"
+            ],
+            [
+              1,
+              "Folder",
+              "Standing__Folder"
+            ],
+            [
+              2,
+              "Symlink",
+              "Standing__Symlink"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Standing__File",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "file",
+                "BlobId"
+              ],
+              [
+                "size",
+                "u64"
+              ],
+              [
+                "exec",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Standing__Folder",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Standing__Symlink",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "target",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stands",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "is",
+                "Standing"
+              ],
+              [
+                "creator",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "State",
       {
         "struct": {
@@ -6112,6 +6225,18 @@
               [
                 "diff/",
                 "Vec<DiffEntry>"
+              ],
+              [
+                "stands/",
+                "Stands"
+              ],
+              [
+                "folder/",
+                "FolderNow"
+              ],
+              [
+                "stands-whole",
+                "bool"
               ],
               [
                 "recorded_from",
@@ -6905,6 +7030,10 @@
               ],
               [
                 "commits to read",
+                "()"
+              ],
+              [
+                "what stands at each path",
                 "()"
               ]
             ]

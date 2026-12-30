@@ -13,6 +13,8 @@ use ::program::{
 use borsh::{BorshDeserialize, BorshSerialize};
 
 use crate::folder::{Folder, Read};
+use crate::state::STANDS;
+use crate::tables::Stands;
 pub(crate) use crate::{CHUNK, FILE, FileObj};
 use crate::{CHUNK_SIZE, Node, Span, Spans, chunk_len};
 
@@ -160,11 +162,12 @@ pub(crate) fn spans(
     }))
 }
 
-/// The folders one question or one commit reads, each once: the paths it names share those above
-/// them.
+/// The folders one question or one commit reads, and what stands at them now, each once: the paths it
+/// names share those above them.
 pub(crate) struct Folders<'a> {
     ctx: &'a QueryCtx,
     read: RefCell<BTreeMap<BlobId, Folder<'a>>>,
+    stands: RefCell<BTreeMap<String, Option<Stands>>>,
     newly_read: Rc<Cell<Read>>,
 }
 
@@ -173,8 +176,13 @@ impl<'a> Folders<'a> {
         Folders {
             ctx,
             read: RefCell::default(),
+            stands: RefCell::default(),
             newly_read: Rc::default(),
         }
+    }
+
+    pub(crate) fn ctx(&self) -> &'a QueryCtx {
+        self.ctx
     }
 
     pub(crate) fn empty(&self) -> Folder<'a> {
@@ -195,35 +203,13 @@ impl<'a> Folders<'a> {
         Ok(folder)
     }
 
-    pub(crate) fn above(
-        &self,
-        root: &BlobId,
-        path: &[String],
-        at: At,
-    ) -> Result<Option<(Folder<'a>, String)>, Error> {
-        let Some((name, folders)) = path.split_last() else {
-            return Ok(None);
-        };
-        let mut folder = self.at(root, at)?;
-        for name in folders {
-            let Some(Node::Dir { tree, .. }) = folder.node(name)? else {
-                return Ok(None);
-            };
-            folder = self.at(&tree, at)?;
+    pub(crate) fn stands(&self, path: String) -> Result<Option<Stands>, Error> {
+        if let Some(row) = self.stands.borrow().get(&path) {
+            return Ok(row.clone());
         }
-        Ok(Some((folder, name.clone())))
-    }
-
-    pub(crate) fn node(
-        &self,
-        root: &BlobId,
-        path: &[String],
-        at: At,
-    ) -> Result<Option<Node>, Error> {
-        match self.above(root, path, at)? {
-            Some((folder, name)) => folder.node(&name),
-            None => Ok(None),
-        }
+        let row = STANDS.get(self.ctx, &path)?;
+        self.stands.borrow_mut().insert(path, row.clone());
+        Ok(row)
     }
 }
 

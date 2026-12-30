@@ -13,7 +13,8 @@ use abi::open::Open;
 use ownership_contract::{PolicyId, Writers};
 
 use crate::commit::ReadBy;
-use crate::objects::{At, Folders};
+use crate::now::Tree;
+use crate::objects::Folders;
 use crate::paths::{change_path, join, segments};
 use crate::state::{BESIDE, CHAIN, GUARDED, HEAD, PERSONAL, SEALED, TOUCHED};
 use crate::{Change, Layout, Node, SealedFolder, SealedState, SealedTo};
@@ -227,12 +228,7 @@ fn empty_guarded(ctx: &QueryCtx, path: &str) -> Result<Vec<String>, Error> {
             "{folder} is in a sealed folder or holds one: one group decides a path"
         )));
     }
-    let root = HEAD.get(ctx)?.map(|row| row.root);
-    let node = match &root {
-        Some(root) => Folders::of(ctx).node(root, &segments, At::Head)?,
-        None => None,
-    };
-    match node {
+    match Tree::now(ctx)?.node(&Folders::of(ctx), &segments)? {
         Some(Node::Dir { entries: 0, .. }) => {}
         Some(Node::Dir { .. }) => {
             return Err(wrong_state(format!(

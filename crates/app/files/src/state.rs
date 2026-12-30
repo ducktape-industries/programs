@@ -1,5 +1,5 @@
 //! Everything files keeps in its own state: the head, every snapshot it minted in commit order,
-//! what each commit changed and guarded paths (files.path). Trees and
+//! what each commit changed, what stands at each path now and guarded paths (files.path). Trees and
 //! bytes live in blobs.
 use ::program::{BlobId, Error, QueryCtx, not_found};
 
@@ -43,7 +43,11 @@ pub(crate) fn changed_after(
     base: u64,
 ) -> Result<Option<(u64, usize)>, Error> {
     let after = |seq: Option<u64>| seq.filter(|seq| *seq > base);
-    let mut newest = after(CHANGED.get(ctx, &join(segments))?).map(|seq| (seq, segments.len()));
+    let changed = match segments.is_empty() {
+        true => COUNT.get(ctx)?,
+        false => CHANGED.get(ctx, &join(segments))?,
+    };
+    let mut newest = after(changed).map(|seq| (seq, segments.len()));
     for len in 1..segments.len() {
         let folder = after(TOUCHED.get(ctx, &join(&segments[..len]))?).map(|seq| (seq, len));
         newest = newest.max(folder);

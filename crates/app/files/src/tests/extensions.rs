@@ -318,6 +318,7 @@ fn a_run_of_the_walk_brings_a_bounded_number_of_files_however_many_a_folder_or_a
         path: "/x/7.md".into(),
     };
     change(&host, vec![gone]);
+    super::swept(&host);
     forget_the_index(&host);
     let mut before = dates(&host);
     let its_row_and_a_row_a_word = 3;

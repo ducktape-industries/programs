@@ -5,19 +5,19 @@
 //! (`extensions.rs`), and filled for older entries by a walk.
 use std::collections::BTreeSet;
 
-use ::program::{BlobId, Error, ExecCtx, QueryCtx, Range, corrupt, invalid, wrong_state};
+use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt, invalid, wrong_state};
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::found::{FoundBy, FoundLink};
 use store::{KeyCodec, LISTED, starting};
 
 use crate::budget::Spent;
+use crate::now::Tree;
 use crate::objects::{At, Folders};
 use crate::paths::{join, segments};
 use crate::queries::{info, opened};
 use crate::sight::Sight;
 use crate::state::{
-    HEAD, NAMED, NAMED_BY_PATH, NAMED_BY_PATH_WHOLE, NAMES_WALK, NamesWalk, WITHIN_A_WORD,
-    newest_first,
+    NAMED, NAMED_BY_PATH, NAMED_BY_PATH_WHOLE, NAMES_WALK, NamesWalk, WITHIN_A_WORD, newest_first,
 };
 use crate::tour;
 use crate::{EntryInfo, PageRequest, PageResponse};
@@ -244,7 +244,7 @@ impl Entries {
 
 struct Search<'a> {
     ctx: &'a QueryCtx,
-    root: BlobId,
+    now: Tree,
     entries: Entries,
     terms: Vec<String>,
     piece: String,
@@ -275,13 +275,16 @@ pub(crate) fn find(
         })?,
     };
     let sight = Sight::of(ctx);
-    let head = HEAD.get(ctx)?;
-    let folder = opened(ctx, &under, head.as_ref(), &sight)?;
+    let folders = Folders::of(ctx);
+    let folder = match under.is_empty() {
+        true => Some(under),
+        false => opened(&folders, &under, None, &sight)?.map(|(real, ..)| real),
+    };
     let pieces = terms.iter().flat_map(|term| words::pieces(term));
     let longest = pieces
         .map(|(piece, _)| piece)
         .max_by_key(|piece| piece.len());
-    let (Some((under, ..)), Some(head), Some(piece)) = (folder, head, longest) else {
+    let (Some(under), Some(piece)) = (folder, longest) else {
         return Ok(listing.page(Vec::new(), None));
     };
     let entries = Entries::below(&under);
@@ -297,11 +300,11 @@ pub(crate) fn find(
     }
     let search = Search {
         ctx,
-        root: head.root,
+        now: Tree::now(ctx)?,
         piece: piece.to_owned(),
         entries,
         most: usize::try_from(listing.limit()).unwrap_or(usize::MAX),
-        folders: Folders::of(ctx),
+        folders,
         sight,
         terms,
     };
@@ -454,12 +457,13 @@ impl Search<'_> {
         }
         let at: Vec<String> = path.split('/').skip(1).map(str::to_owned).collect();
         spent.shown(&path, at.len());
+        spent.steps(at.len() as u64);
         let is_hidden = self.sight.hides(&at)?;
         spent.asked(self.sight.newly_asked());
         if is_hidden {
             return Ok(None);
         }
-        let node = self.folders.node(&self.root, &at, At::Head)?;
+        let node = self.now.node(&self.folders, &at)?;
         spent.pages(self.folders.newly_read());
         node.map(|node| info(self.ctx, path, node, At::Head))
             .transpose()

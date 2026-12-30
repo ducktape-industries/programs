@@ -4,12 +4,12 @@
 //! a path beneath it is called by its last step alone, whether or not anything stands there. Where
 //! nothing stands, what a commit named there or a folder above it is gone, and of what none did files
 //! says nothing: one made a moment ago may not have reached the node that is asked.
-use ::program::{Error, QueryCtx};
+use ::program::{BlobId, Error, QueryCtx};
 use identity_contract::ReadingAccount as _;
 use store::things::{LISTED, Thing};
 
 use crate::paths::{join, segments};
-use crate::previews::{names_a_page, stands, text_of};
+use crate::previews::{first_bytes, names_a_page, stands, text_of};
 use crate::state::changed_after;
 use crate::{EntryInfo, Node, PageRequest, PageResponse};
 
@@ -66,8 +66,11 @@ pub(crate) fn thing(
 
 fn called(ctx: &QueryCtx, at: &[String], entry: &EntryInfo) -> Thing {
     let name = at.last().map_or("", String::as_str);
-    let is_a_page = matches!(entry.node, Node::File { .. }) & names_a_page(name);
-    match is_a_page.then(|| title_of(ctx, at)).flatten() {
+    let title = match &entry.node {
+        Node::File { file, .. } if names_a_page(name) => title_of(ctx, file),
+        Node::File { .. } | Node::Dir { .. } | Node::Symlink { .. } => None,
+    };
+    match title {
         Some(title) => Thing::named(at.to_vec(), title),
         None => Thing::named(at.to_vec(), name).found(),
     }
@@ -75,7 +78,7 @@ fn called(ctx: &QueryCtx, at: &[String], entry: &EntryInfo) -> Thing {
 
 /// None too for a page whose bytes the node that answers can't read now, which is then called by its
 /// file's name and holds up no other path asked beside it.
-fn title_of(ctx: &QueryCtx, at: &[String]) -> Option<String> {
-    let head = crate::queries::read(ctx, &join(at), None, 0, HEAD_OF_A_PAGE).ok()?;
-    crate::title::of_page(text_of(&head.bytes)?)
+fn title_of(ctx: &QueryCtx, page: &BlobId) -> Option<String> {
+    let head = first_bytes(ctx, page, HEAD_OF_A_PAGE).ok()?;
+    crate::title::of_page(text_of(&head)?)
 }

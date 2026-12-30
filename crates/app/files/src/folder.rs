@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use ::program::{BlobId, Error, ExecCtx, QueryCtx};
+use ::program::{AccountNumber, BlobId, Error, ExecCtx, QueryCtx};
 
 use crate::Node;
 use crate::lines;
@@ -177,6 +177,10 @@ impl<'a> Folder<'a> {
 
     pub(crate) fn access(&self, name: &str) -> Result<Option<Access>, Error> {
         self.page_with(name)?.access(name)
+    }
+
+    pub(crate) fn creator(&self, name: &str) -> Result<Option<AccountNumber>, Error> {
+        Ok(self.access(name)?.and_then(|access| access.creator))
     }
 
     pub(crate) fn nodes(&self) -> Nodes<'_> {

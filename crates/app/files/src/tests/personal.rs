@@ -229,6 +229,7 @@ fn the_commits_to_read_leave_out_those_that_make_write_or_close_a_personal_folde
         let history = read(Query::History { page: page() });
         assert_eq!(history.len(), every, "{when}: {history:?}");
         assert_eq!(read(Query::Commits { page: page() }), to_read, "{when}");
+        swept(&devices.host);
         let ctx = devices.host.exec(ada());
         for at in COMMITS.all(&ctx).unwrap() {
             COMMITS.remove(&ctx, &at);

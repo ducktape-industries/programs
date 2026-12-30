@@ -10,8 +10,8 @@ use std::str::FromStr;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::within::{ask, ask_outside, filled_by, filler, wait, wait_as, wanted_of};
 use program::{
-    AccountNumber, Ctx, Error, ExecCtx, HashKind, MessageId, ProgramId, QueryCtx, corrupt, invalid,
-    not_found, stale, unexpected_reply, wrong_state,
+    AccountNumber, Ctx, Error, ExecCtx, HashKind, MessageId, ProgramId, QueryCtx, code, corrupt,
+    invalid, not_found, stale, unexpected_reply, wrong_state,
 };
 use store::{PageRequest, PageResponse};
 
@@ -161,6 +161,10 @@ pub enum Query {
     Changed { path: String } = 4,
     /// The most bytes a new file holds on this network.
     Limit = 5,
+    /// `Stat` of what stands now, answered `Stood` with the newest snapshot in which anything on the
+    /// path's way changed. Whoever keeps the question standing is answered again as that way changes,
+    /// and never for a commit elsewhere, which `Stat` tells by the snapshot it names.
+    Stands { path: String } = 6,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -218,6 +222,11 @@ pub trait Files {
 
     fn stat(ctx: &QueryCtx, path: &str, at: Option<Snapshot>) -> Result<Stood, Error>;
 
+    /// By the newest snapshot, as by default, where no more is kept of when a path changed.
+    fn stands(ctx: &QueryCtx, path: &str) -> Result<Stood, Error> {
+        Self::stat(ctx, path, None)
+    }
+
     fn list(
         ctx: &QueryCtx,
         which: Which,
@@ -263,6 +272,7 @@ pub fn answer<F: Files>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
             Ok(Reply::Changed(changed.map(Snapshot)))
         }
         Query::Limit => F::limit(ctx).map(Reply::Limit),
+        Query::Stands { path } => F::stands(ctx, &path).map(Reply::Stood),
     }
 }
 
@@ -330,8 +340,29 @@ pub fn stood(ctx: &QueryCtx, path: &str, at: Option<Snapshot>) -> Result<Stood, 
     }
 }
 
+/// What stands at a path now, and a snapshot it stands so in. A files program from before the
+/// question answers its newest.
+pub fn stands(ctx: &QueryCtx, path: &str) -> Result<Stood, Error> {
+    let asked = Query::Stands {
+        path: path.to_owned(),
+    };
+    match ask::<Op>(ctx, &asked) {
+        Ok(Reply::Stood(stood)) => Ok(stood),
+        Ok(other) => Err(unread(ctx, "Stands", &other)),
+        Err(refused) if refused.code == code::UNSUPPORTED => stood(ctx, path, None),
+        Err(refused) => Err(refused),
+    }
+}
+
+fn stood_at(ctx: &QueryCtx, path: &str, at: Option<Snapshot>) -> Result<Stood, Error> {
+    match at {
+        Some(_) => stood(ctx, path, at),
+        None => stands(ctx, path),
+    }
+}
+
 pub fn stat(ctx: &QueryCtx, path: &str, at: Option<Snapshot>) -> Result<Option<EntryInfo>, Error> {
-    Ok(stood(ctx, path, at)?.entry)
+    Ok(stood_at(ctx, path, at)?.entry)
 }
 
 /// The snapshot named, else the newest.
@@ -350,7 +381,7 @@ pub struct Found {
 }
 
 pub fn file_at(ctx: &QueryCtx, path: &str, at: Option<Snapshot>) -> Result<Option<Found>, Error> {
-    let Stood { snapshot, entry } = stood(ctx, path, at)?;
+    let Stood { snapshot, entry } = stood_at(ctx, path, at)?;
     let file = entry.and_then(|entry| match entry.node {
         Node::File { file, .. } => Some(file),
         Node::Dir { .. } | Node::Symlink { .. } => None,
@@ -371,14 +402,6 @@ pub fn blobs(ctx: &QueryCtx, file: BlobId) -> Result<Vec<BlobId>, Error> {
     let held = held(ctx, file)?;
     let held = held.ok_or_else(|| not_found("the network holds no such file"))?;
     Ok(held.blobs())
-}
-
-pub fn changed(ctx: &QueryCtx, path: &str) -> Result<Option<Snapshot>, Error> {
-    let path = path.to_owned();
-    match ask::<Op>(ctx, &Query::Changed { path })? {
-        Reply::Changed(snapshot) => Ok(snapshot),
-        other => Err(unread(ctx, "Changed", &other)),
-    }
 }
 
 /// The most bytes a new file holds on this network, which a file kept outside the tree keeps to as

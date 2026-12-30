@@ -2,6 +2,7 @@
 //! every change and filled by a walk whatever moves meanwhile, and what a search costs.
 use super::*;
 use crate::folder::Read;
+use crate::now::Tree;
 use crate::objects::{At, Folders};
 use crate::sight::{Asked, Sight};
 use crate::state::{
@@ -561,12 +562,12 @@ fn what_a_search_opens_to_show_an_entry_is_counted_once_and_page_by_page() {
     changes.push(put(&host, "/shared/deep/a/b/log", "l"));
     commit(&host, ada(), None, changes).unwrap();
     let ctx = host.query(ada());
-    let root = HEAD.get(&ctx).unwrap().unwrap().root;
+    let before_the_rows = Tree::Of(HEAD.get(&ctx).unwrap().unwrap().root, At::Head);
     let (folders, sight) = (Folders::of(&ctx), Sight::of(&ctx));
     let opened_for = |path: &str| {
         let at = segments_of(path);
         assert!(!sight.hides(&at).unwrap());
-        assert!(folders.node(&root, &at, At::Head).unwrap().is_some());
+        assert!(before_the_rows.node(&folders, &at).unwrap().is_some());
         let Asked { paths, policies } = sight.newly_asked();
         assert_eq!(policies, 0, "nothing here is sealed");
         (paths, folders.newly_read())

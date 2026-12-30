@@ -616,15 +616,13 @@ pub(crate) fn streamed(partial: &Partial) -> bool {
 fn configured_now(ctx: &QueryCtx, row: &ThreadRow) -> Result<BlobId, Error> {
     let agent = harnessed_agent(ctx, row.agent)?;
     let path = agent.map(|agent| agent.path).unwrap_or_default();
-    let snapshot = configured(ctx, &path)?
-        .config()
-        .map(|(snapshot, _)| snapshot);
-    snapshot.ok_or_else(|| {
-        wrong_state(format!(
+    if configured(ctx, &path)?.config().is_none() {
+        return Err(wrong_state(format!(
             "thread {}'s model call was cut off, and its agent's configuration {path} can't be read",
             row.id
-        ))
-    })
+        )));
+    }
+    Ok(crate::copies::head(ctx)?.id())
 }
 
 pub(crate) fn queue_report(

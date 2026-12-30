@@ -64,6 +64,7 @@ files: names by word
 files: names by path
 files: files that lost a chunk let go
 files: commits to read
+files: what stands at each path
 forge: staged squashes by place
 forge: reviews asked, told
 forge: repositories listed

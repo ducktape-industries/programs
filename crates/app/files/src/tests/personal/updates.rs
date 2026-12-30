@@ -1,4 +1,5 @@
 use super::*;
+use crate::state::{COUNT, HEAD};
 
 const OTHER: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
 
@@ -112,6 +113,20 @@ fn a_deleted_file_holds_nothing_and_a_folder_answers_its_own_account_alone() {
     let query = Query::PersonalContents { path, since, page };
     let refused = ask(&devices.host, query).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED);
+}
+
+#[test]
+fn the_updates_of_a_folder_are_read_from_no_row_that_every_commit_moves() {
+    let devices = Devices::new();
+    put_bytes(&devices, 1, ID, b"mine");
+    let before = page(&devices, 0, None);
+    let rows = [HEAD.table().name, COUNT.table().name];
+    for row in rows {
+        let row = row.as_bytes().to_vec();
+        let unread = (devices.host.borrow_mut().state).insert(row, vec![u8::MAX]);
+        assert!(unread.is_some());
+    }
+    assert_eq!(page(&devices, 0, None), before);
 }
 
 #[test]

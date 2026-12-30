@@ -1,6 +1,7 @@
 //! One commit: each change checked against the `changed/` and `touched/` rows written since its
 //! base, the head's tree edited change by change with every object on its path's lines, then a new
-//! snapshot that records its diff. A change rewrites its nearest guard; a move carries its guards.
+//! snapshot that records its diff and what stands at each path it changed (`now.rs`). A change
+//! rewrites its nearest guard; a move carries its guards.
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{
@@ -9,8 +10,9 @@ use ::program::{
 };
 
 use crate::lines::LetGo;
+use crate::now::{Outcome, Tree};
 use crate::objects::{
-    At, COMMIT_CHUNKS, FileObj, Folders, SnapshotObj, check_chunks, digest, hold_chunks, put_file,
+    COMMIT_CHUNKS, FileObj, Folders, SnapshotObj, check_chunks, digest, hold_chunks, put_file,
     put_snapshot,
 };
 use crate::paths::{Roots, change_path, join};
@@ -18,7 +20,7 @@ use crate::state::{
     CHANGED, COUNT, DIFFS, FILE_LIMIT, HEAD, HISTORY, RECORDED_FROM, SNAPSHOTS, TOUCHED,
     changed_after, minted, newest_first, recorded_since,
 };
-use crate::tree::{Met, TreeEdit};
+use crate::tree::{Built, Met, TreeEdit};
 use crate::workspace::Told;
 use crate::{Change, Content, DiffEntry, DiffKind, Node, PUT_FOR, SnapshotRow};
 
@@ -133,6 +135,12 @@ pub(crate) fn commit(
             Step::Put { .. } | Step::Mkdir(_) | Step::Symlink { .. } => None,
         })
         .collect();
+    let landed: Vec<Vec<String>> = (steps.iter())
+        .filter_map(|step| match step {
+            Step::Rename { to, .. } => Some(to.clone()),
+            _ => None,
+        })
+        .collect();
     let mut named = BTreeSet::new();
     let mut left_to_open = BTreeSet::new();
     for step in &steps {
@@ -141,7 +149,7 @@ pub(crate) fn commit(
                 roots.beneath(segments)?;
             }
         }
-        unchanged_since_base(ctx, &folders, base, head.as_ref(), &step.paths())?;
+        unchanged_since_base(&folders, base, head.as_ref(), &step.paths())?;
         named.extend(step.paths().into_iter().map(<[String]>::to_vec));
         left_to_open.extend(step.leaves_to_open().map(<[String]>::to_vec));
     }
@@ -168,7 +176,8 @@ pub(crate) fn commit(
     for segments in &named {
         crate::homes::settle(ctx, &roots, segments, by)?;
     }
-    let (root, _) = edit.build(ctx)?;
+    let outcome = Outcome::of(&edit, &entries)?;
+    let Built { root, folders } = edit.build(ctx)?;
     ctx.blob_release_lines(COMMIT_CHUNKS.to_vec());
     let snapshot = SnapshotObj {
         root,
@@ -184,6 +193,7 @@ pub(crate) fn commit(
         ReadBy::Anyone | ReadBy::Only(_) | ReadBy::PersonalFolderItself => None,
     };
     let row = record(ctx, id, snapshot, &named, entries, personal)?;
+    outcome.keep(ctx, row.seq, root, folders, &landed)?;
     crate::commits::name(ctx, row.seq, &read_by);
     let_go.end(ctx)?;
     crate::watchers::tell(ctx, &row)?;
@@ -311,18 +321,19 @@ fn moved_since(
 }
 
 fn unchanged_since_base(
-    ctx: &QueryCtx,
     folders: &Folders,
     base: Option<u64>,
     head: Option<&SnapshotRow>,
     touched: &[&[String]],
 ) -> Result<(), Error> {
+    let ctx = folders.ctx();
     let Some(head) = head else {
         return Ok(());
     };
     let Some(base) = base else {
+        let now = Tree::now(ctx)?;
         for segments in touched {
-            if folders.node(&head.root, segments, At::Head)?.is_some() {
+            if now.node(folders, segments)?.is_some() {
                 return Err(there_already(segments));
             }
         }

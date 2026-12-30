@@ -281,7 +281,7 @@ impl Program for Files {
             Query::Entries { paths } => Ok(Reply::Entries(queries::entries(ctx, &paths)?)),
             Query::Folder { path, page } => Ok(Reply::Rows(queries::folder(ctx, &path, &page)?)),
             Query::WithExtension { extension, page } => {
-                let (_, found) = crate::extensions::find(ctx, &extension, &page)?;
+                let found = crate::extensions::find(ctx, &extension, &page)?;
                 Ok(Reply::Rows(queries::rows(found)))
             }
             Query::Spans { file, offset, len } => Ok(Reply::Spans(crate::objects::spans(
@@ -452,7 +452,8 @@ impl Program for Files {
             }
             Query::LinksInside(ask) => Ok(Reply::LinksInside(crate::inside::links(ctx, &ask)?)),
             Query::FindByExtension { extension, page } => {
-                let (snapshot, entries) = crate::extensions::find(ctx, &extension, &page)?;
+                let entries = crate::extensions::find(ctx, &extension, &page)?;
+                let snapshot = crate::state::HEAD.get(ctx)?.map(|head| head.id);
                 Ok(Reply::Listing { snapshot, entries })
             }
         }

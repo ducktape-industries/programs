@@ -1,5 +1,5 @@
 //! Every table files keeps, with the rows it holds: what a view follows and reads.
-use ::program::ProgramId;
+use ::program::{AccountNumber, BlobId, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Kind, Map, Owned, Set};
 
@@ -16,6 +16,10 @@ pub const FILE_LIMIT: Item<u64> = Item::new("file-limit");
 pub const CHANGED: Map<String, u64> = Map::new("changed/");
 pub const TOUCHED: Map<String, u64> = Map::new("touched/");
 pub const DIFFS: Map<u64, Vec<DiffEntry>> = Map::new("diff/");
+// what stands at each path of the head, and the tree of each folder there
+pub const STANDS: Map<String, Stands> = Map::new("stands/");
+pub const FOLDERS: Map<String, FolderNow> = Map::new("folder/");
+pub const STANDS_WHOLE: Item<bool> = Item::new("stands-whole");
 pub const RECORDED_FROM: Item<u64> = Item::new("recorded_from");
 pub const HOMES: Map<String, u64> = Map::new("home/");
 pub const HOME_OF: Map<u64, String> = Map::new("home-of/");
@@ -54,6 +58,40 @@ pub const NAMES_WALK: Item<NamesWalk> = Item::new("names-walk");
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct PathGuard {
     pub rev: u64,
+}
+
+/// What a path is and which account made it, since the commit that last named it or moved it with a
+/// folder above it. Where a folder above it was named later, nothing stands at it any more.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Stands {
+    pub since: u64,
+    pub is: Standing,
+    pub creator: Option<AccountNumber>,
+}
+
+/// A path as it is itself, so a folder whatever it holds.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Standing {
+    File { file: BlobId, size: u64, exec: bool },
+    Folder,
+    Symlink { target: String },
+}
+
+impl From<Node> for Standing {
+    fn from(node: Node) -> Standing {
+        match node {
+            Node::File { file, size, exec } => Standing::File { file, size, exec },
+            Node::Dir { .. } => Standing::Folder,
+            Node::Symlink { target } => Standing::Symlink { target },
+        }
+    }
+}
+
+/// What a folder holds now.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct FolderNow {
+    pub tree: BlobId,
+    pub entries: u64,
 }
 
 /// What an entry's name ends in, empty for what is no file or ends in nothing, and the commit that

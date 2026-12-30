@@ -11,10 +11,10 @@ use identity_contract::{
 use store::PageRequest;
 use unicode_normalization::UnicodeNormalization;
 
+use crate::now::Tree;
 use crate::objects::Folders;
 use crate::paths::{Keeper, Roots, join, segments};
-use crate::state::{GUARDED, HEAD, HOME_OF, HOMES, HOMES_RECORDED};
-use crate::tree::TreeEdit;
+use crate::state::{GUARDED, HOME_OF, HOMES, HOMES_RECORDED};
 
 pub(crate) fn owner(
     ctx: &QueryCtx,
@@ -212,8 +212,8 @@ pub(crate) fn settle(
 }
 
 fn made(ctx: &QueryCtx, folder: &[String]) -> Result<bool, Error> {
-    let head = HEAD.get(ctx)?.map(|row| row.root);
-    TreeEdit::over(&Folders::of(ctx), head).holds(folder)
+    let stands = Tree::now(ctx)?.itself(&Folders::of(ctx), folder)?;
+    Ok(stands.is_some())
 }
 
 pub(crate) fn record_those_made_before(ctx: &ExecCtx, roots: &Roots) -> Result<(), Error> {

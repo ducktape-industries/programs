@@ -252,6 +252,7 @@ impl Walk<'_, '_> {
         if stopped.is_none() {
             if !stands {
                 crate::extensions::forget(self.ctx, &self.path)?;
+                crate::now::forget(self.ctx, &join(&self.path));
             }
             self.ctx.blob_release_lines(own(lines));
             self.left = self.left.saturating_sub(1);

@@ -10,8 +10,10 @@ use ::program::{
 use crate::Node;
 use crate::folder::{Changes, Folder};
 use crate::lines;
+use crate::now::{Made, Tree};
 use crate::objects::{Access, At, FILE, Folders, body, put_file};
 use crate::paths::{Roots, join};
+use crate::tables::{FolderNow, Standing};
 
 pub(crate) const SYMLINKS_FOLLOWED_AT_MOST: usize = 40;
 
@@ -21,39 +23,45 @@ pub(crate) enum Followed {
     Missing,
 }
 
-enum Reach {
+/// Where a path led, and each path that was looked up on the way: it leads there for as long as none
+/// of them changes.
+pub(crate) struct Way {
+    pub(crate) by: Vec<Vec<String>>,
+    pub(crate) to: Followed,
+}
+
+pub(crate) enum Reach {
     Reached(Node),
     Missing,
     Linked { depth: usize, target: String },
 }
 
-pub(crate) fn follow(
-    folders: &Folders,
-    root: &BlobId,
-    segments: &[String],
-    at: At,
-) -> Result<Followed, Error> {
+pub(crate) fn follow(folders: &Folders, tree: Tree, segments: &[String]) -> Result<Way, Error> {
     let mut path = segments.to_vec();
+    let mut by = Vec::new();
     let mut last_link = None;
-    let mut links_followed = 0;
     loop {
-        let (depth, target) = match reach(folders, root, &path, at)? {
-            Reach::Reached(node) => return Ok(Followed::Reached { path, node }),
+        by.push(path.clone());
+        let (depth, target) = match reach(folders, tree, &path)? {
+            Reach::Reached(node) => {
+                let to = Followed::Reached { path, node };
+                return Ok(Way { by, to });
+            }
             Reach::Missing => {
-                return Ok(match last_link {
+                let to = match last_link {
                     Some((path, target)) => Followed::Dangling { path, target },
                     None => Followed::Missing,
-                });
+                };
+                return Ok(Way { by, to });
             }
             Reach::Linked { depth, target } => (depth, target),
         };
-        if links_followed == SYMLINKS_FOLLOWED_AT_MOST {
+        if by.len() > SYMLINKS_FOLLOWED_AT_MOST {
             return Err(invalid(format!(
                 "{} passes through more than {SYMLINKS_FOLLOWED_AT_MOST} symlinks",
                 join(segments)
             )));
         }
-        links_followed += 1;
         let link_is_the_last_segment = depth + 1 == path.len();
         if link_is_the_last_segment {
             last_link = Some((path.clone(), target.clone()));
@@ -64,7 +72,19 @@ pub(crate) fn follow(
     }
 }
 
-fn reach(folders: &Folders, root: &BlobId, path: &[String], at: At) -> Result<Reach, Error> {
+pub(crate) fn reach(folders: &Folders, tree: Tree, path: &[String]) -> Result<Reach, Error> {
+    match tree {
+        Tree::Now => crate::now::reach_now(folders, path),
+        Tree::Of(root, at) => reach_beneath(folders, &root, path, at),
+    }
+}
+
+fn reach_beneath(
+    folders: &Folders,
+    root: &BlobId,
+    path: &[String],
+    at: At,
+) -> Result<Reach, Error> {
     let mut dir = *root;
     for (depth, name) in path.iter().enumerate() {
         let Some(node) = folders.at(&dir, at)?.node(name)? else {
@@ -205,6 +225,12 @@ impl<'e> Walk<'e> {
     }
 }
 
+/// The tree an edit made: its root, and each folder beneath it that was written anew.
+pub(crate) struct Built {
+    pub(crate) root: BlobId,
+    pub(crate) folders: Vec<(Vec<String>, FolderNow)>,
+}
+
 pub(crate) struct TreeEdit<'a> {
     folders: &'a Folders<'a>,
     root: Slot<'a>,
@@ -235,6 +261,34 @@ impl<'a> TreeEdit<'a> {
             Walk::Gone => None,
             _ => Some(Met::Another),
         })
+    }
+
+    pub(crate) fn stands(&self, segments: &[String]) -> Result<Option<Made>, Error> {
+        let is = match self.reach(segments)? {
+            Walk::Edited(Slot::Open(_)) | Walk::Stored(_) => Standing::Folder,
+            Walk::Edited(Slot::Kept(node)) => node.clone().into(),
+            Walk::Leaf(node) => node.into(),
+            Walk::Gone => return Ok(None),
+        };
+        let creator = self.creator(segments)?;
+        Ok(Some(Made { is, creator }))
+    }
+
+    fn creator(&self, segments: &[String]) -> Result<Option<AccountNumber>, Error> {
+        let Some((name, above)) = segments.split_last() else {
+            return Ok(None);
+        };
+        let tree = match self.reach(above)? {
+            Walk::Edited(Slot::Open(dir)) => {
+                return Ok(dir.access(name)?.and_then(|access| access.creator));
+            }
+            Walk::Edited(Slot::Kept(Node::Dir { tree, .. })) => *tree,
+            Walk::Stored(tree) => tree,
+            Walk::Edited(Slot::Kept(Node::File { .. } | Node::Symlink { .. }))
+            | Walk::Leaf(_)
+            | Walk::Gone => return Ok(None),
+        };
+        self.folders.at(&tree, At::Head)?.creator(name)
     }
 
     pub(crate) fn has_a_file_at(&self, segments: &[String]) -> Result<bool, Error> {
@@ -322,7 +376,7 @@ impl<'a> TreeEdit<'a> {
             return Ok(None);
         };
         let lines = lines::end(ctx, &parent.lines, name)?;
-        let node = written(ctx, slot)?;
+        let node = written(ctx, slot, segments, &mut Vec::new())?;
         Ok(Some(Left { lines, node }))
     }
 
@@ -376,19 +430,18 @@ impl<'a> TreeEdit<'a> {
         Ok(left)
     }
 
-    pub(crate) fn build(self, ctx: &ExecCtx) -> Result<(BlobId, u64), Error> {
-        match self.root {
-            Slot::Kept(Node::Dir { tree, .. }) => {
-                let entries = self.folders.at(&tree, At::Head)?.count();
-                Ok((tree, entries))
-            }
+    pub(crate) fn build(self, ctx: &ExecCtx) -> Result<Built, Error> {
+        let mut folders = Vec::new();
+        let root = match self.root {
+            Slot::Kept(Node::Dir { tree, .. }) => Ok(tree),
             Slot::Kept(other) => Err(::program::corrupt(
                 crate::page::TREE,
                 &[],
                 format!("the root is a {}", other.kind()),
             )),
-            Slot::Open(dir) => write(ctx, dir),
-        }
+            Slot::Open(dir) => write(ctx, dir, &[], &mut folders).map(|root| root.tree),
+        }?;
+        Ok(Built { root, folders })
     }
 
     fn step<'e>(&self, at: Walk<'e>, name: &str) -> Result<Walk<'e>, Error> {
@@ -522,24 +575,41 @@ fn open_dir<'e, 'a>(
     Ok(dir)
 }
 
-fn written(ctx: &ExecCtx, slot: Slot) -> Result<Node, Error> {
+fn written(
+    ctx: &ExecCtx,
+    slot: Slot,
+    path: &[String],
+    folders: &mut Vec<(Vec<String>, FolderNow)>,
+) -> Result<Node, Error> {
     match slot {
         Slot::Kept(node) => Ok(node),
         Slot::Open(dir) => {
-            let (tree, entries) = write(ctx, dir)?;
-            Ok(Node::Dir { tree, entries })
+            let folder = write(ctx, dir, path, folders)?;
+            let node = Node::Dir {
+                tree: folder.tree,
+                entries: folder.entries,
+            };
+            folders.push((path.to_vec(), folder));
+            Ok(node)
         }
     }
 }
 
-fn write(ctx: &ExecCtx, dir: Dir) -> Result<(BlobId, u64), Error> {
+fn write(
+    ctx: &ExecCtx,
+    dir: Dir,
+    path: &[String],
+    folders: &mut Vec<(Vec<String>, FolderNow)>,
+) -> Result<FolderNow, Error> {
     let mut changes = Changes {
         access: dir.access,
         ..Changes::default()
     };
     for (name, slot) in dir.changed {
-        let node = slot.map(|slot| written(ctx, slot)).transpose()?;
-        changes.entries.insert(name, node);
+        let at = [path, std::slice::from_ref(&name)].concat();
+        let node = slot.map(|slot| written(ctx, slot, &at, folders));
+        changes.entries.insert(name, node.transpose()?);
     }
-    dir.stored.write(ctx, &dir.lines, changes)
+    let (tree, entries) = dir.stored.write(ctx, &dir.lines, changes)?;
+    Ok(FolderNow { tree, entries })
 }

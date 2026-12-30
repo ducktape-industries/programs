@@ -268,11 +268,30 @@ A folder that a build from before pages kept in one blob, however wide, is read 
 pages when it is next written; such a build, set back for a while, refuses a folder of pages (`the blob is a
 tree-index`) and changes nothing in it.
 
+## What stands now
+
+A node that keeps a question up to date asks it again once a block writes a row the question read, and the
+head is one row that every commit writes. So what stands at each path now has rows of its own (`src/now.rs`):
+`stands/` says of a path what it is, who made it and since which commit, `folder/` which tree a folder has. A
+question about what is at a path goes down that path by them, so a commit elsewhere moves nothing it read. One
+that needs no more of a folder than that it is there, or whose it is, leaves `folder/` unread, which moves with
+all beneath the folder. A commit writes the rows of each path it named or made, the tree of each folder it
+wrote, and those of all that is in a folder it moved. A row older than one above it says nothing, since its
+folder went or was made there again: it stays until the lines of what stood there are let go (Letting go).
+
+What names the newest snapshot still begins at the head and is asked again at every commit: `Head`, `Stat`,
+`List` and `Read` with no snapshot, `FindByExtension`, `Find` and the greps. So is a question about `/` itself,
+which every commit changes. Whoever keeps an answer up to date asks a question that names none (Reads), or, as
+a program, the files trait's `Stands`: what is at a path, and the newest snapshot in which anything on the way
+to it changed, links and where they lead among it. `Stat`, `List` and `Read` answer at that snapshot until the
+path changes again. `src/tests/waking.rs` holds the questions it lists to rows that no commit elsewhere
+moves, and a new question about a path joins them.
+
 ## Who writes a path
 
 Who writes a path is its guard's ownership policy to say (`Guard`, below), and on a network where a program
 fills the access role that program's too, with the path as the key: files answers a path's owner, its creator
-in the head tree, and for a home folder the account it is recorded to (`home/`).
+(What stands now), and for a home folder the account it is recorded to (`home/`).
 
 ## Homes
 
@@ -391,6 +410,9 @@ it commits nothing, and the place it reached is kept in `moves/`. `CarryOn` (any
 claimed) is the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it. A file whose
 object or a chunk the network no longer holds is held as far as it reads, and the walk goes on past it.
 
+Another gives the entries older than `stands/` and `folder/` theirs, 100 a run in path order, those of sealed
+folders too. Until it is through, which `stands-whole` says, what stands now is read from the head's tree.
+
 ## Found by kind and by name
 
 Every commit also keeps, for each entry of the head (a file, a folder, a symlink), the commit that created it
@@ -464,12 +486,12 @@ called by its last step, whether or not anything stands there.
 ## Reads
 
 Reads (stat, list, read, find, grep) take the head or any snapshot it minted, and an object a newer commit let
-go answers `not_found`, pruned on this node. Stat and read at an older snapshot of a path no commit has
-changed since (the `changed/` and `touched/` rows a base is checked by) read it from the head, where its
-objects stay held, when no link is on the way. `ChangedSince { path, snapshot }` answers by those same rows
-the newest commit after a snapshot that changed the path, something below it or a folder above it, or null:
-how anyone who read a path knows whether what it read still stands (a put of the same bytes counts, and no
-link is followed). `LastChange { path }` answers the commit since which a path stands as it does, the oldest
+go answers `not_found`, pruned on this node. Stat, list and read at an older snapshot answer what stands now,
+whose objects stay held, where no commit since changed anything on the way, links and where they lead among it
+(the `changed/` and `touched/` rows a base is checked by). `ChangedSince { path, snapshot }` answers by those
+same rows the newest commit after a snapshot that changed the path, something below it or a folder above it,
+or null: how anyone who read a path knows whether what it read still stands (a put of the same bytes counts,
+and no link is followed). `LastChange { path }` answers the commit since which a path stands as it does, the oldest
 recorded one when no recorded commit changed it: a base for a commit to that path, and an answer no commit
 elsewhere moves. A read follows symlinks: a target is absolute or relative to the link's folder, and a path
 follows at most 40 links, so a loop is refused.
@@ -496,11 +518,11 @@ reads every commit between its two snapshots at once and `Changes` a page of the
 from one to the other. `LastChanges { paths }` answers the id of each path's `LastChange`, so whoever keeps
 what a folder held (files-sealed's search index) asks again only for the folders whose id moved.
 
-A question for many paths (`Entries`) reads each folder above them once. What a screen keeps up to date it
-asks as rows (`Entries` for paths, `Folder` for a folder by name, `Listing` for it with its folders first, as
-a person reads one, `WithExtension` for a kind of file): they name no snapshot and no tree, so a commit
-elsewhere moves none of them, and a folder's page goes on by name whatever was committed since the page before
-it. A file's bytes are read by `Spans`, which says which blobs hold the range asked, so a reader counts no
+A question for many paths (`Entries`) looks up each folder above them once and reads no tree. What a screen
+keeps up to date it asks as rows (`Entries` for paths, `Folder` for a folder by name, `Listing` for it with
+its folders first, as a person reads one, `WithExtension` for a kind of file): they name no snapshot and no
+tree, so a commit elsewhere moves none of them (What stands now), and a folder's page goes on by name whatever
+was committed since the page before it. A file's bytes are read by `Spans`, which says which blobs hold the range asked, so a reader counts no
 chunks. `LinkContents { path, offset, len }` says the same of a link path (the link_contents contract,
 `store::contents`), so whoever opens a link reads what it names without knowing files. The blob a file's id
 names is a `FileObj` (kind `file`), which `ducktape blob read` decodes with no query, so its form is wire and
@@ -574,11 +596,11 @@ stays: blobs held for nothing, until that path is next removed or moved and its 
 them all at once, and index rows that no query answers.
 
 The rows an entry is found by go with its lines, so a row alone does not say its entry is there.
-`FindByExtension`, `WithExtension` and `FindByName` ask the head, and leave out a row with nothing at
+`FindByExtension`, `WithExtension` and `FindByName` ask what stands now, and leave out a row with nothing at
 its path. Two costs still
 grow with what a change names, in its own commit: a remove drops every guard at or beneath its
 path, since each one's policy must admit it, and a move holds all it moves on new lines and
-carries the rows each entry of it is found by.
+carries the rows each entry of it stands and is found by.
 
 ## The workspace
 

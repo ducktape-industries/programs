@@ -1,17 +1,17 @@
 //! File labels are read from the current filesystem, never copied into chat.
 use ::program::preview::{Preview, PreviewBody, byte_size, first_lines};
-use ::program::{Error, QueryCtx};
+use ::program::{BlobId, Error, QueryCtx};
 use ::store::contents::{LinkContents, LinkedContents};
+
+use crate::objects::{At, file_at};
+use crate::queries::entry_now;
 
 /// What a link stands at: its path's entry, or the file whose own inside its last step names, as a
 /// canvas's frame.
 pub(crate) type Stands<'a> = Option<(&'a [String], crate::EntryInfo)>;
 
 pub(crate) fn stands<'a>(ctx: &QueryCtx, path: &'a [String]) -> Result<Stands<'a>, Error> {
-    let entry_at = |path: &[String]| {
-        let (_, entry) = crate::queries::stat(ctx, &format!("/{}", path.join("/")), None)?;
-        Ok::<_, Error>(entry)
-    };
+    let entry_at = |path: &[String]| entry_now(ctx, &format!("/{}", path.join("/")));
     if let Some(entry) = entry_at(path)? {
         return Ok(Some((path, entry)));
     }
@@ -50,12 +50,12 @@ pub(crate) fn preview(
             caption: format!("Page · {}", byte_size(size)),
             body: PreviewBody::Page,
         },
-        crate::Node::File { size, .. } => {
-            let first = crate::queries::read(ctx, &joined, None, 0, crate::CHUNK_SIZE.min(size))?;
+        crate::Node::File { file, size, .. } => {
+            let first = first_bytes(ctx, &file, crate::CHUNK_SIZE.min(size))?;
             Preview {
                 title: name,
                 caption: format!("{joined} · {}", byte_size(size)),
-                body: match text_of(&first.bytes) {
+                body: match text_of(&first) {
                     Some(text) => PreviewBody::Lines {
                         first: 1,
                         lines: first_lines(text, lines),
@@ -80,7 +80,7 @@ pub(crate) fn preview(
 
 pub(crate) fn contents(ctx: &QueryCtx, ask: LinkContents) -> Result<Option<LinkedContents>, Error> {
     let path = format!("/{}", ask.path.join("/"));
-    let (_, entry) = crate::queries::stat(ctx, &path, None)?;
+    let entry = entry_now(ctx, &path)?;
     let Some(crate::Node::File { file, .. }) = entry.map(|entry| entry.node) else {
         return Ok(None);
     };
@@ -90,6 +90,10 @@ pub(crate) fn contents(ctx: &QueryCtx, ask: LinkContents) -> Result<Option<Linke
         size: held.size,
         spans: held.spans,
     }))
+}
+
+pub(crate) fn first_bytes(ctx: &QueryCtx, file: &BlobId, len: u64) -> Result<Vec<u8>, Error> {
+    crate::objects::read(ctx, &file_at(ctx, file, At::Head)?, 0, len)
 }
 
 fn items(entries: u64) -> String {

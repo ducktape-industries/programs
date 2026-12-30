@@ -27,6 +27,7 @@ mod previews;
 mod sealed;
 mod tags;
 mod two_writers;
+mod waking;
 mod watchers;
 mod wide;
 mod workspace;
@@ -125,6 +126,7 @@ fn host() -> MockHost {
     crate::state::EXTENSION_WALK.put(&host.exec(ada()), &walked);
     crate::state::NAMES_WALK.put(&host.exec(ada()), &crate::state::NamesWalk::Done);
     crate::state::NAMED_BY_PATH_WHOLE.put(&host.exec(ada()), &true);
+    crate::state::STANDS_WHOLE.put(&host.exec(ada()), &true);
     host
 }
 
@@ -238,6 +240,15 @@ fn commit(
     };
     host.attempt(|| Files::execute(&host.exec(env), op))?;
     Ok(abi::decode(&host.take_output()).unwrap())
+}
+
+fn swept(host: &MockHost) {
+    let ctx = host.exec(ada());
+    while !crate::state::LEAVING.all(&ctx).unwrap().is_empty() {
+        host.attempt(|| Files::execute(&ctx, Op::SweepRemoved))
+            .unwrap();
+        host.take_output();
+    }
 }
 
 fn refused(host: &MockHost, env: Env, op: Op) -> Error {

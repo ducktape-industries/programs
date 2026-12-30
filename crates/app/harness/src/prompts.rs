@@ -289,14 +289,9 @@ fn instruction_in(ctx: &QueryCtx, path: &str) -> Result<Option<String>, Error> {
 async fn before_revise(ctx: &Ctx, path: &str) -> Result<(Snapshot, Option<Vec<u8>>), Error> {
     match read_all(ctx, path, None).await {
         Ok((snapshot, bytes)) => Ok((snapshot, Some(bytes))),
-        Err(error) if error.code == code::NOT_FOUND => Ok((files_head(ctx)?, None)),
+        Err(error) if error.code == code::NOT_FOUND => Ok((crate::copies::head(ctx)?, None)),
         Err(error) => Err(error),
     }
-}
-
-fn files_head(ctx: &QueryCtx) -> Result<Snapshot, Error> {
-    files_trait::resolved(ctx, None)?
-        .ok_or_else(|| not_found("files holds no snapshot to write on"))
 }
 
 pub(crate) async fn revise(

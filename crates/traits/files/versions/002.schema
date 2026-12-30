@@ -1,0 +1,995 @@
+{
+  "declaration": "(Op, Query, Reply)",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(Op, Query, Reply)",
+      {
+        "tuple": {
+          "elements": [
+            "Op",
+            "Query",
+            "Reply"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, String)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
+      "BTreeMap<String, String>",
+      {
+        "sequence": {
+          "elements": "(String, String)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "BlobId",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "BlobId__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "BlobId__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId__Sha1",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 20]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId__Sha256",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Change",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Put",
+              "Change__Put"
+            ],
+            [
+              1,
+              "Remove",
+              "Change__Remove"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Change__Put",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "exec",
+                "bool"
+              ],
+              [
+                "meta",
+                "BTreeMap<String, String>"
+              ],
+              [
+                "size",
+                "u64"
+              ],
+              [
+                "blobs",
+                "Vec<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Change__Remove",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Commit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "base",
+                "Option<Snapshot>"
+              ],
+              [
+                "message",
+                "String"
+              ],
+              [
+                "changes",
+                "Vec<Change>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Contents",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "snapshot",
+                "Snapshot"
+              ],
+              [
+                "bytes",
+                "Vec<u8>"
+              ],
+              [
+                "ends",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "EntryInfo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "node",
+                "Node"
+              ],
+              [
+                "meta",
+                "BTreeMap<String, String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Held",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "size",
+                "u64"
+              ],
+              [
+                "meta",
+                "BTreeMap<String, String>"
+              ],
+              [
+                "pieces",
+                "Vec<Piece>"
+              ],
+              [
+                "sealed",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Node",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "File",
+              "Node__File"
+            ],
+            [
+              1,
+              "Dir",
+              "Node__Dir"
+            ],
+            [
+              2,
+              "Symlink",
+              "Node__Symlink"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Node__Dir",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tree",
+                "BlobId"
+              ],
+              [
+                "entries",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Node__File",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "file",
+                "BlobId"
+              ],
+              [
+                "size",
+                "u64"
+              ],
+              [
+                "exec",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Node__Symlink",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "target",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Commit",
+              "Op__Commit"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__Commit",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Commit"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<EntryInfo>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "EntryInfo"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Held>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Held"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Snapshot>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Snapshot"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PageRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<EntryInfo>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<EntryInfo>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Piece",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blob",
+                "BlobId"
+              ],
+              [
+                "len",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Stat",
+              "Query__Stat"
+            ],
+            [
+              1,
+              "List",
+              "Query__List"
+            ],
+            [
+              2,
+              "Read",
+              "Query__Read"
+            ],
+            [
+              3,
+              "Held",
+              "Query__Held"
+            ],
+            [
+              4,
+              "Changed",
+              "Query__Changed"
+            ],
+            [
+              5,
+              "Limit",
+              "Query__Limit"
+            ],
+            [
+              6,
+              "Stands",
+              "Query__Stands"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Changed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Held",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "file",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Limit",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__List",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "which",
+                "Which"
+              ],
+              [
+                "at",
+                "Option<Snapshot>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Read",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "at",
+                "Option<Snapshot>"
+              ],
+              [
+                "offset",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Stands",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Stat",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "at",
+                "Option<Snapshot>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Stood",
+              "Reply__Stood"
+            ],
+            [
+              1,
+              "Listed",
+              "Reply__Listed"
+            ],
+            [
+              2,
+              "Contents",
+              "Reply__Contents"
+            ],
+            [
+              3,
+              "Held",
+              "Reply__Held"
+            ],
+            [
+              4,
+              "Changed",
+              "Reply__Changed"
+            ],
+            [
+              5,
+              "Limit",
+              "Reply__Limit"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Changed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Snapshot>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Contents",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Contents"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Held",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Held>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Limit",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Listed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<EntryInfo>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Stood",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Stood"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Snapshot",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "BlobId"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stood",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "snapshot",
+                "Option<Snapshot>"
+              ],
+              [
+                "entry",
+                "Option<EntryInfo>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<BlobId>",
+      {
+        "sequence": {
+          "elements": "BlobId",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Change>",
+      {
+        "sequence": {
+          "elements": "Change",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<EntryInfo>",
+      {
+        "sequence": {
+          "elements": "EntryInfo",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Piece>",
+      {
+        "sequence": {
+          "elements": "Piece",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Which",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "In",
+              "Which__In"
+            ],
+            [
+              1,
+              "Beneath",
+              "Which__Beneath"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Which__Beneath",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Which__In",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "[u8; 20]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 20,
+            "start": 20
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}
