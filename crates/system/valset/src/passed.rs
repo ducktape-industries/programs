@@ -13,7 +13,7 @@ use store::{Map, PageRequest, PageResponse, Set};
 use crate::asked::ASKED;
 use crate::askers::{self, Came};
 use crate::notices::{carried_out, proposed, report, voters_of};
-use crate::rules::{DECIDED, named};
+use crate::rules::{self, DECIDED, named};
 use crate::{Done, Later, Motion, OBJECT, Op, Open, Outcome, Part, Passed};
 
 /// The object a notice of what became of a vote is about, apart from the one that asks for votes: that
@@ -72,6 +72,11 @@ pub(crate) fn answered(ctx: &ExecCtx, id: &Vec<u8>, left_out: Vec<ProgramId>) ->
         PASSED.put(ctx, id, &kept);
     }
     Ok(())
+}
+
+/// Whose word was the last a motion took to pass.
+pub(crate) fn by(ctx: &QueryCtx, id: &Vec<u8>) -> Result<Option<AccountNumber>, Error> {
+    Ok(PASSED.get(ctx, id)?.and_then(|kept| kept.by.0))
 }
 
 pub(crate) fn passed(ctx: &QueryCtx, id: &Vec<u8>) -> Result<Option<Passed>, Error> {
@@ -165,18 +170,21 @@ impl Over {
 }
 
 /// Once every program the motion's ops went to has answered: who asked for it hears that it was done, or,
-/// with who votes here, what was left out.
+/// with who votes here, what was left out. Whoever's vote had moved to it from a motion that goes on is asked
+/// for that one again.
 pub(crate) fn over(ctx: &ExecCtx, motion: &Motion) -> Result<Over, Error> {
     let vote = named(ctx, motion);
     let passed = passed(ctx, &vote)?;
     let done = passed.as_ref().map_or(Done::Whole, Passed::done);
     let came = match done {
-        Done::Whole | Done::UnderWay => {
-            Came::Approved(PASSED.get(ctx, &vote)?.and_then(|kept| kept.by.0))
-        }
+        Done::Whole | Done::UnderWay => Came::Approved(by(ctx, &vote)?),
         Done::InPart | Done::Nothing => Came::LeftOut,
     };
     askers::hear(ctx, &vote, &came)?;
+    if let Some(passed) = &passed {
+        rules::others_are_over(ctx, motion, passed)?;
+    }
+    crate::asked::tell_from_the_first(ctx);
     tell_apart(ctx, motion)?;
     Ok(Over {
         done,

@@ -5965,6 +5965,10 @@
                 "Stand"
               ],
               [
+                "moved-on/",
+                "()"
+              ],
+              [
                 "moves/",
                 "MoveReached"
               ],

@@ -9,10 +9,10 @@ use ::program::{AccountNumber, Ctx, Error, ExecCtx, QueryCtx, Reply, unauthorize
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::{NamedOp, agreed_to, entrusted_by};
 use scheduler_contract::{Op as Scheduler, RunRefused, When};
-use store::Map;
+use store::{Map, Set};
 
 use crate::asked::is_asked;
-use crate::rules::{self, VOTES, named, validators};
+use crate::rules::{self, SENT, VOTES, named, validators};
 use crate::stands::admissible;
 use crate::together::takes_the_place_of;
 use crate::voters::{VOTE, voter_for};
@@ -21,7 +21,7 @@ use crate::{Motion, Op, Voted, seating};
 /// Where a validator stands on a motion, when that isn't a vote its person cast themselves.
 #[derive(Clone, Copy, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(crate) enum Stand {
-    /// Its vote was taken back, declined, or went to a motion that takes this one's place.
+    /// Its person took its vote back, or declined.
     No,
     /// Its vote was cast by whom its person entrusted.
     VotedFor,
@@ -32,14 +32,67 @@ type Place = (Vec<u8>, Vec<u8>);
 
 pub(crate) const STAND: Map<Place, Stand> = Map::new("stand/");
 
-/// The validators nobody has spoken for on this motion, each with the person who votes for it.
+/// Each validator whose vote for a motion went to one that takes its place. That is no word on this one,
+/// since the other may leave out what this one changes. Kept only of a motion people are asked for.
+pub(crate) const MOVED_ON: Set<Place> = Set::new("moved-on/");
+
+pub(crate) fn moves_on(ctx: &ExecCtx, motion: &Motion, voices: &[Vec<u8>]) {
+    let id = named(ctx, motion);
+    let is_asked = is_asked(ctx, &abi::encode(motion));
+    for voice in voices {
+        let place = (id.clone(), voice.clone());
+        STAND.remove(ctx, &place);
+        if is_asked {
+            MOVED_ON.insert(ctx, &place);
+        }
+    }
+}
+
+fn moved_from(ctx: &QueryCtx, id: &Vec<u8>) -> Result<Vec<Place>, Error> {
+    MOVED_ON.scan(ctx, MOVED_ON.prefix_of(id))
+}
+
+/// The validators whose vote went from this motion to one that takes its place, for as long as that one is
+/// open with their vote or is being carried out. Until then nobody is asked for their vote or casts it.
+pub(crate) fn moved_on(ctx: &QueryCtx, motion: &Motion) -> Result<Vec<Vec<u8>>, Error> {
+    let moved = moved_from(ctx, &named(ctx, motion))?.into_iter();
+    let mut moved: Vec<Vec<u8>> = moved.map(|(_, key)| key).collect();
+    if moved.is_empty() {
+        return Ok(moved);
+    }
+    for (_, sent) in SENT.all(ctx)? {
+        if takes_the_place_of(ctx, &sent, motion) && rules::is_on_its_way(ctx, &sent)? {
+            return Ok(moved);
+        }
+    }
+    let mut stands_there = Vec::new();
+    for (record, voters) in VOTES.all(ctx)? {
+        if takes_the_place_of(ctx, &rules::motion_of(&record)?, motion) {
+            stands_there.extend(voters);
+        }
+    }
+    moved.retain(|key| stands_there.contains(key));
+    Ok(moved)
+}
+
+/// A motion is asked for anew, so everyone is asked who has no vote for it, wherever their vote went before.
+pub(crate) fn asked_anew(ctx: &ExecCtx, id: &Vec<u8>) -> Result<(), Error> {
+    for place in moved_from(ctx, id)? {
+        MOVED_ON.remove(ctx, &place);
+    }
+    Ok(())
+}
+
+/// The validators nobody has spoken for on this motion, each with the person who votes for it. One whose
+/// vote moved on is spoken for until the motion it went to is over.
 fn silent(ctx: &QueryCtx, motion: &Motion) -> Result<Vec<(AccountNumber, Vec<u8>)>, Error> {
     let voters = VOTES.get(ctx, &abi::encode(motion))?.unwrap_or_default();
+    let moved_on = moved_on(ctx, motion)?;
     let id = named(ctx, motion);
     let mut silent = Vec::new();
     for key in validators(ctx)? {
         let said_no = STAND.get(ctx, &(id.clone(), key.clone()))? == Some(Stand::No);
-        if said_no || voters.contains(&key) {
+        if said_no || voters.contains(&key) || moved_on.contains(&key) {
             continue;
         }
         if let Some(person) = voter_for(ctx, &key)? {
@@ -108,7 +161,7 @@ pub(crate) fn vote_ahead(
     let is_open = |voice: &Vec<u8>| open.iter().any(|(_, key)| key == voice);
     if vouches(motion) || !voices.iter().all(is_open) {
         return Err(unauthorized(
-            "this vote is the person's own to cast: they said no to the motion, or voted themselves for one it takes the place of, or it gives their word for what their own computer runs",
+            "this vote is the person's own to cast: they said no to the motion, or voted for another that changes the same, or it gives their word for what their own computer runs",
         ));
     }
     stand(ctx, motion, &voices, Stand::VotedFor);
@@ -182,7 +235,9 @@ pub(crate) async fn cast(ctx: &Ctx, motion: Motion, by: AccountNumber) -> Result
 fn stand(ctx: &ExecCtx, motion: &Motion, voices: &[Vec<u8>], stand: Stand) {
     let id = named(ctx, motion);
     for voice in voices {
-        STAND.put(ctx, &(id.clone(), voice.clone()), &stand);
+        let place = (id.clone(), voice.clone());
+        STAND.put(ctx, &place, &stand);
+        MOVED_ON.remove(ctx, &place);
     }
 }
 
@@ -202,7 +257,9 @@ pub(crate) fn declines(ctx: &ExecCtx, motion: &Motion, person: AccountNumber) ->
 pub(crate) fn vote_themselves(ctx: &ExecCtx, motion: &Motion, voices: &[Vec<u8>]) {
     let id = named(ctx, motion);
     for voice in voices {
-        STAND.remove(ctx, &(id.clone(), voice.clone()));
+        let place = (id.clone(), voice.clone());
+        STAND.remove(ctx, &place);
+        MOVED_ON.remove(ctx, &place);
     }
 }
 
@@ -215,7 +272,7 @@ pub(crate) fn over(ctx: &ExecCtx, id: &Vec<u8>) -> Result<(), Error> {
     for (place, _) in stands_on(ctx, id)? {
         STAND.remove(ctx, &place);
     }
-    Ok(())
+    asked_anew(ctx, id)
 }
 
 /// A motion asked for anew under another name keeps who said no to it; its votes are asked for anew.
@@ -226,5 +283,5 @@ pub(crate) fn goes_on_as(ctx: &ExecCtx, before: &Vec<u8>, now: &[u8]) -> Result<
             STAND.put(ctx, &(now.to_vec(), place.1), &stand);
         }
     }
-    Ok(())
+    asked_anew(ctx, before)
 }

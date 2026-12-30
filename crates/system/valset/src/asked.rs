@@ -4,9 +4,7 @@
 use std::collections::BTreeSet;
 
 use ::program::within::{Sealed, call, filled_by};
-use ::program::{
-    AccountNumber, BlobId, Error, ExecCtx, Principal, ProgramId, QueryCtx, Reply, wrong_state,
-};
+use ::program::{AccountNumber, BlobId, Error, ExecCtx, ProgramId, QueryCtx, Reply, wrong_state};
 use approvals_trait::{Choice, Op as Approvals, Settled};
 use awaits_contract::{Ending, Ends as _, Unhindered, WorkEnd};
 use identity_contract::{AsksAccount as _, CallsAccount as _};
@@ -22,8 +20,8 @@ use crate::rules::{self, MOVED, VOTES, named, quorum, validators};
 use crate::schedule;
 use crate::seating::{self, WaitsFor};
 use crate::stands::{Stands, stands, stands_whole};
-use crate::together::{RULES, code_brought, takes_the_place_of, things};
-use crate::{Asked, CoreUpdate, Motion, OBJECT, Op, Open, Part, taken_out};
+use crate::together::{RULES, changed, code_brought, is_covered, things};
+use crate::{Asked, CoreUpdate, Motion, OBJECT, Op, Open, Part, Passed, taken_out};
 
 pub(crate) const ASKED: Map<Vec<u8>, Asked> = Map::new("asked/");
 /// Every motion people are asked for, under each thing it changes (`things`).
@@ -88,7 +86,9 @@ pub(crate) fn ask(
     let id = named(ctx, &motion);
     hold(ctx, &id, files(&motion)?)?;
     withdraw(ctx, &id, at_once)?;
-    replace(ctx, &motion, None, at_once)?;
+    entrusted::asked_anew(ctx, &id)?;
+    let newer = Newer::asked_for(ctx, &motion, by);
+    replace(ctx, &newer, None, at_once)?;
     stand_under(ctx, &id, &motion);
     askers::asks(ctx, &id, by, (headline(ctx, &motion, &note)?, from))?;
     let asked = Asked {
@@ -184,29 +184,67 @@ pub(crate) fn who_asked(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<Option<
     Ok(page.next)
 }
 
-/// Where a walk of `replace` goes on, and the time its motion was asked for or passed at.
+/// A motion that takes the place of others, each of which changes nothing besides what this one does.
+struct Newer<'a> {
+    motion: &'a Motion,
+    /// All it names as it is asked for, and what it did change once it was carried out.
+    changes: BTreeSet<String>,
+    by: Option<AccountNumber>,
+}
+
+impl<'a> Newer<'a> {
+    fn asked_for(ctx: &QueryCtx, motion: &'a Motion, by: AccountNumber) -> Newer<'a> {
+        Newer {
+            motion,
+            changes: things(ctx, motion),
+            by: Some(by),
+        }
+    }
+
+    fn carried_out(
+        ctx: &QueryCtx,
+        motion: &'a Motion,
+        passed: &Passed,
+    ) -> Result<Newer<'a>, Error> {
+        Ok(Newer {
+            motion,
+            changes: changed(ctx, passed),
+            by: crate::passed::by(ctx, &named(ctx, motion))?,
+        })
+    }
+
+    fn takes_the_place_of(&self, ctx: &QueryCtx, id: &Vec<u8>) -> Result<bool, Error> {
+        let Some(asked) = ASKED.get(ctx, id)? else {
+            return Ok(false);
+        };
+        let other = rules::motion_of(asked.motion.bytes())?;
+        Ok(other != *self.motion && is_covered(ctx, &other, &self.changes))
+    }
+}
+
+/// Where a walk of `replace` goes on, and the time from which on a word is later than its motion's.
 struct Walked {
-    after: Place,
+    after: Option<Place>,
     since: u64,
 }
 
 /// Takes back what a motion takes the place of: a page of what is asked for that changes a thing it
-/// changes, the first in the frame that asks for it or passes it, each other in a run of its own. By then
-/// one may have been asked for or voted for since, which is a later word than the motion's and stays.
+/// changes, the first in the frame that asks for it or hears what it changed, each other in a run of its
+/// own. By then one may have been asked for or voted for since, which is a later word than the motion's
+/// and stays.
 fn replace(
     ctx: &ExecCtx,
-    motion: &Motion,
+    newer: &Newer<'_>,
     walked: Option<Walked>,
     send: fn(&ExecCtx, &Approvals),
 ) -> Result<(), Error> {
+    let after = walked.as_ref().and_then(|walked| walked.after.as_ref());
     let mut left = PAGE;
-    for thing in things(ctx, motion) {
-        let mut range = UNDER.prefix_of(&thing).limit(left);
-        match &walked {
-            Some(walked) if walked.after.0 > thing => continue,
-            Some(walked) if walked.after.0 == thing => {
-                range = range.after(UNDER.key(&walked.after));
-            }
+    for thing in &newer.changes {
+        let mut range = UNDER.prefix_of(thing).limit(left);
+        match after {
+            Some(after) if after.0 > *thing => continue,
+            Some(after) if after.0 == *thing => range = range.after(UNDER.key(after)),
             _ => {}
         }
         for place in UNDER.scan(ctx, range)? {
@@ -214,20 +252,20 @@ fn replace(
             let id = &place.1;
             let moved = MOVED.get(ctx, id)?.unwrap_or_default();
             let is_a_later_word = walked.as_ref().is_some_and(|walked| moved >= walked.since);
-            if !is_a_later_word && is_replaced(ctx, id, motion)? {
+            if !is_a_later_word && newer.takes_the_place_of(ctx, id)? {
                 take_back(ctx, id, send)?;
-                let by = ctx.env().sender.as_ref().and_then(Principal::account);
                 given_up(
                     ctx,
                     id,
-                    &Came::Replaced(by),
+                    &Came::Replaced(newer.by),
                     "another motion took its place, which changes all this one does",
                 )?;
             }
             if left == 0 {
-                let since = walked.map_or(ctx.env().time, |walked| walked.since);
+                let since = walked.as_ref();
+                let since = since.map_or(ctx.env().time, |walked| walked.since);
                 let next = Op::ReplaceAsked {
-                    motion: motion.clone(),
+                    motion: newer.motion.clone(),
                     since,
                     after: place,
                 };
@@ -239,21 +277,30 @@ fn replace(
     Ok(())
 }
 
-fn is_replaced(ctx: &QueryCtx, id: &Vec<u8>, by: &Motion) -> Result<bool, Error> {
-    let Some(asked) = ASKED.get(ctx, id)? else {
-        return Ok(false);
-    };
-    let other = rules::motion_of(asked.motion.bytes())?;
-    Ok(takes_the_place_of(ctx, by, &other))
-}
-
 pub(crate) fn replace_next(
     ctx: &ExecCtx,
     motion: &Motion,
     since: u64,
     after: Place,
 ) -> Result<(), Error> {
-    replace(ctx, motion, Some(Walked { after, since }), at_once)
+    let id = named(ctx, motion);
+    let newer = match (ASKED.get(ctx, &id)?, crate::passed::passed(ctx, &id)?) {
+        (Some(asked), _) => Newer::asked_for(ctx, motion, asked.by),
+        (None, Some(passed)) => Newer::carried_out(ctx, motion, &passed)?,
+        (None, None) => return Ok(()),
+    };
+    let after = Some(after);
+    replace(ctx, &newer, Some(Walked { after, since }), at_once)
+}
+
+/// Once every program a passed motion's ops went to has answered.
+pub(crate) fn took_the_place(ctx: &ExecCtx, motion: &Motion, passed: &Passed) -> Result<(), Error> {
+    let newer = Newer::carried_out(ctx, motion, passed)?;
+    let from_the_first = Walked {
+        after: None,
+        since: passed.at + 1,
+    };
+    replace(ctx, &newer, Some(from_the_first), apart)
 }
 
 /// What becomes of the votes entrusted to whoever asked, before the people still to vote are asked.
@@ -325,7 +372,8 @@ fn still_to_vote(
     if seating::waits_for(ctx, motion)?.is_some() {
         return Ok(Vec::new());
     }
-    let voters = VOTES.get(ctx, &abi::encode(motion))?.unwrap_or_default();
+    let mut voters = VOTES.get(ctx, &abi::encode(motion))?.unwrap_or_default();
+    voters.extend(entrusted::moved_on(ctx, motion)?);
     let mut left = Vec::new();
     for who in voters_of(ctx)?.still_to_vote(&voters) {
         let somebody_signs = ctx.why_nobody_signs(who)?.is_none();
@@ -539,14 +587,12 @@ pub(crate) fn runs_another(ctx: &ExecCtx) -> Result<(), Error> {
 pub(crate) fn passed(ctx: &ExecCtx, motion: &Motion) -> Result<(), Error> {
     let id = named(ctx, motion);
     entrusted::over(ctx, &id)?;
-    let decision = rules::decision(ctx, motion)?;
-    let is_on_its_way = decision.is_some_and(|passed| passed.outcome.is_on_its_way());
+    let is_on_its_way = rules::is_on_its_way(ctx, motion)?;
     if is_on_its_way {
         let mut files = files(motion)?;
         files.retain(|file| ctx.blob_stat(*file).is_some());
         hold(ctx, &id, files)?;
     }
-    replace(ctx, motion, None, apart)?;
     match is_on_its_way {
         true => withdraw(ctx, &id, apart).map(drop),
         false => take_back(ctx, &id, apart),

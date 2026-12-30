@@ -46,6 +46,7 @@ pub(crate) const TABLES: &[Table] = &[
     crate::asked::UNDER.table(),
     crate::askers::ASKERS.table(),
     crate::entrusted::STAND.table(),
+    crate::entrusted::MOVED_ON.table(),
     moves::TABLES[0],
     moves::TABLES[1],
     moves::TABLES[2],

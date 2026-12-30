@@ -23,12 +23,12 @@ use valset_contract::{VoteCame, may_be_away};
 use crate::askers::Came;
 use crate::schedule::next_epoch;
 use crate::stands::{admissible, can_pass};
-use crate::together::{not_taken, sends_on, takes_the_place_of};
+use crate::together::{changed, is_covered, not_taken, sends_on, takes_the_place_of};
 use crate::voters::{voter_for, voters_among};
 use crate::{
     Ballot, Decision, Genesis, INVITE_NAMESPACE, Invite, Membership, Motion, Op, Outcome, PROGRAM,
-    Pending, QueryPolicy, Role, Runs, Setting, Voted, Waiting, WebUpdate, followed, ready, seating,
-    turns,
+    Passed, Pending, QueryPolicy, Role, Runs, Setting, Voted, Waiting, WebUpdate, followed, ready,
+    seating, turns,
 };
 
 pub(crate) const MEMBERS: Map<Vec<u8>, Membership> = Map::new("m/");
@@ -533,7 +533,7 @@ pub(crate) fn put_in(
     voices: Vec<Vec<u8>>,
 ) -> Result<Voted, Error> {
     let validators = validators(ctx)?;
-    leave_others(ctx, motion, who, &voices)?;
+    leave_others(ctx, motion, &voices)?;
     let record = abi::encode(motion);
     let mut voters = VOTES.get(ctx, &record)?.unwrap_or_default();
     voters.retain(|held| validators.contains(held));
@@ -586,13 +586,9 @@ fn goes_on(motion: &Motion) -> bool {
 }
 
 /// A validator stands by its latest word: its votes for what the motion it votes for now takes the
-/// place of are taken back. That is a no to each of those, from those of `who` whose votes were there.
-fn leave_others(
-    ctx: &ExecCtx,
-    motion: &Motion,
-    who: &[AccountNumber],
-    voices: &[Vec<u8>],
-) -> Result<(), Error> {
+/// place of are taken back. That is no word on those, whose people are asked again where this motion ends
+/// without what one of them changes (`entrusted::moved_on`).
+fn leave_others(ctx: &ExecCtx, motion: &Motion, voices: &[Vec<u8>]) -> Result<(), Error> {
     for (record, cast) in VOTES.all(ctx)? {
         let other = motion_of(&record)?;
         let (gone, left): (Vec<_>, Vec<_>) =
@@ -603,38 +599,37 @@ fn leave_others(
         }
         keep_votes(ctx, &other, &left)?;
         moved(ctx, &named(ctx, &other));
-        crate::entrusted::say_no(ctx, &other, &gone);
-        crate::asked::unvoted(ctx, &other, &voting_for(ctx, who, &gone)?)?;
+        crate::entrusted::moves_on(ctx, &other, &gone);
     }
     Ok(())
 }
 
-/// Those of `who` who vote for one of these validators: nobody, where a node's key alone voted.
-fn voting_for(
-    ctx: &QueryCtx,
-    who: &[AccountNumber],
-    keys: &[Vec<u8>],
-) -> Result<Vec<AccountNumber>, Error> {
-    if who.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut voters = Vec::new();
-    for key in keys {
-        voters.extend(voter_for(ctx, key)?);
-    }
-    let theirs = who.iter().filter(|person| voters.contains(person));
-    Ok(theirs.copied().collect())
-}
-
-fn others_are_over(ctx: &ExecCtx, passed: &Motion) -> Result<(), Error> {
+/// Once a passed motion was carried out, every other one all of whose changes it made is over, whoever
+/// voted for it or was asked for it. What it left out is still to be decided, so a motion for that goes on,
+/// and so does one that somebody asked for or voted for since.
+pub(crate) fn others_are_over(
+    ctx: &ExecCtx,
+    motion: &Motion,
+    passed: &Passed,
+) -> Result<(), Error> {
+    let changed = changed(ctx, passed);
     for (record, _) in VOTES.all(ctx)? {
         let other = motion_of(&record)?;
-        if takes_the_place_of(ctx, passed, &other) {
+        let moved = MOVED.get(ctx, &named(ctx, &other))?.unwrap_or_default();
+        let is_a_later_word = moved > passed.at;
+        let is_over = other != *motion && !is_a_later_word && is_covered(ctx, &other, &changed);
+        if is_over {
             let said = "another motion passed that changes all this one does";
             dropped(ctx, &other, WorkEnd::withdrawn(said))?;
         }
     }
-    Ok(())
+    crate::asked::took_the_place(ctx, motion, passed)
+}
+
+/// Whether a motion passed and the programs its ops went to have yet to answer.
+pub(crate) fn is_on_its_way(ctx: &QueryCtx, motion: &Motion) -> Result<bool, Error> {
+    let decision = decision(ctx, motion)?;
+    Ok(decision.is_some_and(|passed| passed.outcome.is_on_its_way()))
 }
 
 fn moved(ctx: &ExecCtx, work: &Vec<u8>) {
@@ -1088,12 +1083,14 @@ fn enact(ctx: &ExecCtx, motion: Motion, by: Option<AccountNumber>) -> Result<(),
     crate::passed::keep(ctx, &passed, by)?;
     put_in_force(ctx, motion)?;
     crate::asked::passed(ctx, &passed)?;
-    others_are_over(ctx, &passed)?;
     let decides_itself = matches!(passed, Motion::Role { .. } | Motion::Together(_));
     if decides_itself {
         return Ok(());
     }
     decide(ctx, &passed, Outcome::Applied);
+    if let Some(kept) = crate::passed::passed(ctx, &work)? {
+        others_are_over(ctx, &passed, &kept)?;
+    }
     crate::askers::hear(ctx, &work, &Came::Approved(by))?;
     Unhindered(ctx).end(&work, WorkEnd::done("the motion passed and was enacted"))
 }

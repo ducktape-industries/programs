@@ -454,13 +454,14 @@ its vote.
   identity tells valset nothing as a validator's key comes onto an account, so whoever took its votes on
   sends `TellAsked` with no `after`, and is asked for what is open too. Every other page is valset's own.
 - One version of a thing is asked for at a time: an `Ask` takes back each earlier one that changes nothing
-  it does not change too ("Several at once"), so nobody approves a version a newer one replaced, and a
-  motion that passes takes them back the same way. Every ask stands under each thing it changes
+  it does not change too ("Several at once"), so nobody approves a version a newer one replaced. A motion
+  that passed takes back those all of whose changes it made, once every program its ops went to has
+  answered: one for what it left out stays. Every ask stands under each thing it changes
   (`asked-under/`), so what is replaced is found by the motion's own things, however many asks for a part of
-  them came in between. Anyone may add to those, so the frame that asks or passes looks at one page, and
-  `ReplaceAsked`, valset's own, at each further one in a run of its own; it leaves alone what was asked for
-  or voted for since, which is the later word. What was asked for under an earlier build is put there as
-  this one lands (`upgrade`), a page in that block and each further one a block later.
+  them came in between. Anyone may add to those, so the frame that asks, or that hears the last answer, looks
+  at one page, and `ReplaceAsked`, valset's own, at each further one in a run of its own; it leaves alone
+  what was asked for or voted for since, which is the later word. What was asked for under an earlier build
+  is put there as this one lands (`upgrade`), a page in that block and each further one a block later.
 - A `CoreUpdate` is void once something else is decided. Where that was newer rules (`Upgrade` or `Begin`),
   each core people are asked for, alone or among other parts, goes on under the new number of decisions: the
   walk that follows the vote puts it there (`go_on`), and its people are asked anew at the block that
@@ -490,14 +491,15 @@ its vote.
   "asks for your vote to update 8 programs". That is what a network that follows another one's releases reads.
 - A motion asked for sends no notice of its own ("Who is told that a vote waits"): its request is the notice.
 
-`Asked` lists what is asked for, whom each waits on and who declined, each row `Open`, as `Waiting`'s are, so
-a reader built before a kind of motion reads past it. `RulesAsked` answers the one that is for newer rules,
-which whoever would ask for some reads first. `Ask` is refused where nothing fills the approvals role, for a
-motion `Vote` would refuse that waits for no block and no node as above, and where nobody is left to ask:
-where the votes are in and the motion waits for a new validator's word or for an epoch, or where whoever still
-has to vote is a validator whose node key sits on nobody's account, or on one whose manager nobody signs for,
-which votes with that key (`ducktape vote`). A motion that vouches for the voter's own node (`UpgradeVouched`)
-is a poor thing to ask for, since whoever answers has not looked at that node.
+`Asked` lists what is asked for, whom each waits on and who declined (whose vote moved on is neither, "Several
+at once"), each row `Open`, as `Waiting`'s are, so a reader built before a kind of motion reads past it.
+`RulesAsked` answers the one that is for newer rules, which whoever would ask for some reads first. `Ask` is
+refused where nothing fills the approvals role, for a motion `Vote` would refuse that waits for no block and
+no node as above, and where nobody is left to ask: where the votes are in and the motion waits for a new
+validator's word or for an epoch, or where whoever still has to vote is a validator whose node key sits on
+nobody's account, or on one whose manager nobody signs for, which votes with that key (`ducktape vote`). A
+motion that vouches for the voter's own node (`UpgradeVouched`) is a poor thing to ask for, since whoever
+answers has not looked at that node.
 
 ### What whoever asked hears
 
@@ -545,9 +547,9 @@ person with `vote` has that person's vote cast by asking for the motion or by vo
 - The rule stands in the one place that asks people (`ask_who_is_left`), judged by who asked for the motion. So a
   validator seated later, and a core that goes on under a new number of decisions, are met the same way.
 - A person's own word stands before what they entrusted. `stand/` keeps, for a motion and a validator, that its vote was
-  taken back, declined or moved to a motion that takes this one's place (`No`), or that whoever they entrusted cast it
-  (`VotedFor`); a vote with no row there is their own. No vote is cast over a `No`, nor where it would take back a vote
-  of their own for another motion. Their own vote clears the row, and it goes as the motion is over.
+  taken back or declined (`No`), or that whoever they entrusted cast it (`VotedFor`); a vote with no row there is
+  their own. No vote is cast over a `No`, nor where it would take back a vote of their own for another motion.
+  Their own vote clears the row, and it goes as the motion is over.
 - Whoever asks has the votes entrusted to them cast, so `Ask` is taken only in person (`in_person`): else somebody
   entrusted with one person's `Ask` would vote for everyone who entrusted that person.
 - Who agreed ahead to whatever the asker asks (identity's `AgreeAhead`) counts as having entrusted their votes, by the
@@ -582,9 +584,17 @@ still changes all the earlier one did. One motion takes the place of
 another where it changes all the other does:
 
 - a validator stands by its latest word, so its vote takes back its own votes for what the new motion
-  covers. Two votes of one person never pass two versions of a program, whichever comes last;
-- as a motion passes, every other open one it covers is over, whoever voted for it;
-- an `Ask` takes back the asks it covers, and so does a motion that passes.
+  covers. Two votes of one person never pass two versions of a program, whichever comes last. That is no
+  word on the older one, since the new one may leave out what it changes: `moved-on/` keeps whose vote went
+  so, apart from a no of their own (`stand/`). Nobody is asked for such a vote, nor casts it, while a motion
+  that covers the older one is open with it or is being carried out (`entrusted::moved_on`). Where that ends
+  without what the older one changes, its person is asked again;
+- an `Ask` takes back the asks it covers;
+- a motion that passed takes the place of others only once it was carried out, and by what it did change
+  (`changed`): the things of each part that applied, without the programs the programs role left out. Every
+  other open motion all of whose things are among them is over then, whoever voted for it or was asked for it
+  (`others_are_over`). One for what was left out goes on, since nothing else brings that any more. A word
+  given since the motion passed is a later one and stays.
 
 One that changes more is left alone: a vote for one program's fix does not withdraw the update that waits
 with nine others, and as that update passes, the program it no longer fits is the part left out.

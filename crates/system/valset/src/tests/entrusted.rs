@@ -399,7 +399,7 @@ fn a_person_is_asked_for_what_would_take_back_a_vote_of_their_own() {
 }
 
 #[test]
-fn a_vote_that_moves_says_no_for_nobody_who_had_none_there() {
+fn a_vote_that_moves_says_no_for_nobody() {
     let town = network();
     town.entrusts(ADAS, town.agent, Some(town.ada));
     let (first, second) = (core(&town.chain, 1), core(&town.chain, 2));
@@ -410,7 +410,7 @@ fn a_vote_that_moves_says_no_for_nobody_who_had_none_there() {
     let voices = vec![key(1), key(2), key(3)];
     crate::rules::put_in(&ctx, &second, &both, voices).unwrap();
     let [first] = asked(&town.chain).try_into().unwrap();
-    assert_eq!(first.declined, [town.ada]);
+    assert!(first.declined.is_empty());
     assert_eq!(first.waits_on, [town.bob]);
 }
 

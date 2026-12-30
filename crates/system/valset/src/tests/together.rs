@@ -299,6 +299,104 @@ fn a_motion_takes_the_place_of_each_that_changes_nothing_more_and_of_no_other() 
     assert!(open_votes(&chain).is_empty(), "the hotfix is over with it");
 }
 
+fn update(chain: &MockChain, names: &[&str], version: &str) -> Motion {
+    Motion::Together(vec![sets_to(chain, names, version)])
+}
+
+#[test]
+fn what_a_vote_left_out_is_still_asked_for() {
+    let chain = beside_programs();
+    let all = update(&chain, &[APP, MOVED], "1");
+    let done_with_it = update(&chain, &[APP], "2");
+    let over_what_runs_now = update(&chain, &[MOVED], "2");
+    for motion in [&all, &done_with_it, &over_what_runs_now] {
+        asks(&chain, motion);
+    }
+    for voter in [BY_ADA, BY_BOB] {
+        sends(&chain, voter, &Op::Vote(all.clone())).unwrap();
+    }
+    let [still] = super::asked::asked(&chain).try_into().unwrap();
+    assert_eq!(still.motion, Open::of(&over_what_runs_now));
+    assert_eq!(still.waits_on, [ADA, BOB]);
+}
+
+/// Ada and Bob are asked for `all`, and then for `MOVED` alone over what runs now, which `all` leaves out.
+fn both_asked(chain: &MockChain) -> (Motion, Motion) {
+    let all = update(chain, &[APP, MOVED], "1");
+    let alone = update(chain, &[MOVED], "2");
+    asks(chain, &all);
+    asks(chain, &alone);
+    (all, alone)
+}
+
+/// Who is still to vote for a motion, and who said no to it.
+fn waits_on(chain: &MockChain, motion: &Motion) -> [Vec<abi::AccountNumber>; 2] {
+    let asked = super::asked::asked(chain).into_iter();
+    let mut its = asked.filter(|asked| asked.motion == Open::of(motion));
+    let its = its.next().unwrap();
+    [its.waits_on, its.declined]
+}
+
+#[test]
+fn who_approved_both_is_asked_again_for_what_the_large_one_left_out() {
+    let chain = beside_programs();
+    let (all, alone) = both_asked(&chain);
+    let votes = |voter, motion: &Motion| sends(&chain, voter, &Op::Vote(motion.clone())).unwrap();
+    votes(BY_ADA, &alone);
+    votes(BY_ADA, &all);
+    assert_eq!(waits_on(&chain, &alone), [vec![BOB], vec![]]);
+    assert_eq!(open_votes(&chain), std::slice::from_ref(&all));
+    votes(BY_BOB, &all);
+    assert_eq!(waits_on(&chain, &alone), [vec![ADA, BOB], vec![]]);
+    both_approve(&chain);
+    assert!(outcome(&chain, &alone).is_some());
+}
+
+#[test]
+fn who_takes_back_the_vote_that_moved_is_asked_for_the_one_it_came_from() {
+    let chain = beside_programs();
+    let (all, alone) = both_asked(&chain);
+    for motion in [&alone, &all] {
+        sends(&chain, BY_ADA, &Op::Vote(motion.clone())).unwrap();
+    }
+    sends(&chain, BY_ADA, &Op::Unvote(all.clone())).unwrap();
+    assert_eq!(waits_on(&chain, &alone), [vec![ADA, BOB], vec![]]);
+    assert_eq!(waits_on(&chain, &all), [vec![BOB], vec![ADA]]);
+}
+
+#[test]
+fn a_no_of_ones_own_stays_whatever_the_large_one_left_out() {
+    let chain = beside_programs();
+    let (all, alone) = both_asked(&chain);
+    for op in [Op::Vote(alone.clone()), Op::Unvote(alone.clone())] {
+        sends(&chain, BY_ADA, &op).unwrap();
+    }
+    for voter in [BY_ADA, BY_BOB] {
+        sends(&chain, voter, &Op::Vote(all.clone())).unwrap();
+    }
+    assert_eq!(waits_on(&chain, &alone), [vec![BOB], vec![ADA]]);
+}
+
+#[test]
+fn a_part_that_was_refused_takes_the_place_of_nothing() {
+    let chain = beside_programs();
+    let first = Part::Web(web_update(&chain, None, 1));
+    let all = Motion::Together(vec![first, sets(&chain, &[APP])]);
+    asks(&chain, &all);
+    let other = web_update(&chain, None, 2);
+    let newest = Motion::WebUpdate(web_update(&chain, Some(other.archive), 3));
+    let votes = |motion: Motion| {
+        for voter in [BY_ADA, BY_BOB] {
+            sends(&chain, voter, &Op::Vote(motion.clone())).unwrap();
+        }
+    };
+    votes(Motion::WebUpdate(other));
+    asks(&chain, &newest);
+    votes(all);
+    let [still] = super::asked::asked(&chain).try_into().unwrap();
+    assert_eq!(still.motion, Open::of(&newest));
+}
+
 #[test]
 fn a_newer_ask_takes_back_the_ones_it_covers_and_holds_the_code_it_brings() {
     let chain = beside_programs();
@@ -340,12 +438,11 @@ fn what_one_part_has_asked_for_is_asked_of_nobody_once_another_part_did_it() {
 #[test]
 fn a_newer_ask_finds_each_it_covers_whatever_was_asked_for_since() {
     let chain = beside_programs();
-    let update = |names: &[&str], version| Motion::Together(vec![sets_to(&chain, names, version)]);
-    asks(&chain, &update(&[APP, MOVED], "1"));
-    asks(&chain, &update(&[APP], "2"));
-    asks(&chain, &update(&[MOVED], "2"));
+    asks(&chain, &update(&chain, &[APP, MOVED], "1"));
+    asks(&chain, &update(&chain, &[APP], "2"));
+    asks(&chain, &update(&chain, &[MOVED], "2"));
     assert_eq!(super::asked::asked(&chain).len(), 3);
-    let newest = update(&[APP, MOVED], "3");
+    let newest = update(&chain, &[APP, MOVED], "3");
     asks(&chain, &newest);
     let [now] = super::asked::asked(&chain).try_into().unwrap();
     assert_eq!(now.motion, Open::of(&newest));

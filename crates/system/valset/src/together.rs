@@ -8,7 +8,7 @@ use programs_contract::{Change, Op as Programs};
 
 use crate::rules::{self, SENT, named};
 use crate::stands::admissible;
-use crate::{Motion, Op, Outcome, Part, programs_changed, programs_op};
+use crate::{Motion, Op, Outcome, Part, Passed, programs_changed, programs_op};
 
 /// The code an op of the vote's brings to the programs role.
 pub(crate) fn code_brought(role: &str, op: &[u8]) -> Vec<BlobId> {
@@ -37,12 +37,16 @@ pub(crate) fn things(ctx: &QueryCtx, motion: &Motion) -> BTreeSet<String> {
                 true => itself(ctx, motion),
                 false => {
                     let programs = programs.iter();
-                    programs.map(|name| format!("program/{name}")).collect()
+                    programs.map(program).collect()
                 }
             }
         }
         _ => itself(ctx, motion),
     }
+}
+
+fn program(name: &ProgramId) -> String {
+    format!("program/{name}")
 }
 
 fn itself(ctx: &QueryCtx, motion: &Motion) -> BTreeSet<String> {
@@ -52,7 +56,25 @@ fn itself(ctx: &QueryCtx, motion: &Motion) -> BTreeSet<String> {
 /// Whether one motion changes all that another does, so that nobody needs the other beside it.
 pub(crate) fn takes_the_place_of(ctx: &QueryCtx, motion: &Motion, other: &Motion) -> bool {
     let is_another = motion != other;
-    is_another && things(ctx, other).is_subset(&things(ctx, motion))
+    is_another && is_covered(ctx, other, &things(ctx, motion))
+}
+
+pub(crate) fn is_covered(ctx: &QueryCtx, motion: &Motion, by: &BTreeSet<String>) -> bool {
+    things(ctx, motion).is_subset(by)
+}
+
+/// What a motion that passed did change: the things of each part that was carried out, but for the
+/// programs the programs role left out.
+pub(crate) fn changed(ctx: &QueryCtx, passed: &Passed) -> BTreeSet<String> {
+    let parts = passed.parts().into_iter();
+    let carried_out = parts.filter(|(_, outcome)| **outcome == Outcome::Applied);
+    let mut changed: BTreeSet<String> = carried_out
+        .flat_map(|(motion, _)| things(ctx, &motion))
+        .collect();
+    for name in &passed.left_out {
+        changed.remove(&program(name));
+    }
+    changed
 }
 
 pub(crate) fn fits(ctx: &QueryCtx, parts: &[Part]) -> Result<(), Error> {
