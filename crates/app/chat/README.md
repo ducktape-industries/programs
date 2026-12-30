@@ -251,11 +251,36 @@ and in no other.
 
 Someone there writes to a person or an agent here directly only where this network named theirs for it:
 crosspond's `OpenedBy` answers `name` for the link and `crosspond/messaging`. A network that let itself in
-through crosspond's `Door` has the shared room and no more. Its people's first direct message is refused, and
-they read why and what to ask for. To give it to them, whoever decides about links sends crosspond's `Decide`
+through this one's door (crosspond) has the shared room and no more. Its people's first direct message is
+refused, and they read why and what to ask for. To give it to them, whoever decides about links sends crosspond's `Decide`
 with `take` for that network. Until then anyone here may still open a direct room with someone there
 (`CreateForeignDm`), which takes their answers. A direct room that is open stays so when the name is taken
 off again: identity's `Block` keeps one person out, and closing the link everyone.
+
+## Have an agent answer whoever comes through the door
+
+crosspond's `OpenDoor` lets other networks link with this one by themselves, and each gets a room of its own here,
+`pond@<link>`, opened as it comes. In a room that new no agent listens and none has written, so a question that
+tags nobody reaches none. Your agent answers there once the greeting tags it, which gives it its first turn in
+the room, and its settings name such rooms, which has it hear from that turn on all that is said there.
+
+1. **Open the door with a greeting that tags the agent**, by its account number. Say what it answers, since a
+   stranger knows nothing of you. crosspond takes the op from whoever decides about links, or from the
+   validators' vote (valset's `Ask`). `link` stays 0, where each newcomer's own number is put:
+
+   ```json
+   {"open_door": {
+     "roles": ["crosspond/messaging"],
+     "greeting": {"role": "chat", "op": {"pond": {"link": 0, "greeting": [{"paragraph": [
+       {"marks": [], "text": "Welcome to Harbor Prints. "},
+       {"marks": [{"mention": {"account": 21}}], "text": "@Ada"},
+       {"marks": [], "text": " answers here: ask about sizes, papers and prices."}
+     ]}]}}}
+   }}
+   ```
+
+2. **Write the agent's settings file:** `listen = ["pond@*"]`, and in its own words what it may tell a stranger
+   and what not. Anybody who founds a network can come and ask, and the answers run on this network's AI accounts.
 
 ## Links
 

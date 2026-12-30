@@ -38,8 +38,9 @@ use crate::state::{
 };
 use crate::{
     AccountNumber, Anchor, BORSH_LENGTH, Beginning, CertificateKind, Changed, Crossing, Delivery,
-    Door, Founding, Genesis, Header, LinkId, MAX_PAGE, NetworkId, Opened, Packet, People, Picture,
-    READS_CHANGES, Relay, Settled, StateProof, Status, Taken, Welcome, cards_room, max_packet,
+    Door, Founding, Genesis, Greeting, Header, LinkId, MAX_PAGE, NetworkId, Opened, Packet, People,
+    Picture, READS_CHANGES, Relay, Settled, StateProof, Status, Taken, Welcome, cards_room,
+    max_packet,
 };
 
 pub(crate) fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
@@ -619,6 +620,28 @@ pub(crate) fn door(ctx: &ExecCtx, door: Option<Door>) -> Result<(), Error> {
     });
     DOOR.put(ctx, &door);
     Ok(())
+}
+
+pub(crate) fn open_door(
+    ctx: &ExecCtx,
+    roles: Vec<String>,
+    greeting: Option<Greeting>,
+) -> Result<(), Error> {
+    let welcome = greeting.map(start_of).transpose()?;
+    door(ctx, Some(Door { roles, welcome }))
+}
+
+fn start_of(Greeting { role, op }: Greeting) -> Result<Welcome, Error> {
+    let nobody_yet = abi::encode(&LinkId::default());
+    let start = op.strip_suffix(nobody_yet.as_slice()).ok_or_else(|| {
+        invalid(format!(
+            "greeting.op is an op of {role} that ends with the link it greets, given as 0: each newcomer's own is put there"
+        ))
+    })?;
+    Ok(Welcome {
+        role,
+        op: start.to_vec(),
+    })
 }
 
 pub(crate) fn repin(

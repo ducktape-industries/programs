@@ -71,6 +71,7 @@ const LIVE_OPS: &[(&str, i64)] = &[
     ("Seek", 67),
     ("CloseAll", 68),
     ("Decide", 69),
+    ("OpenDoor", 70),
     ("ByTrait", 255),
 ];
 

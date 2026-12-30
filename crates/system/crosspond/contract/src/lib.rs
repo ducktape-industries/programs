@@ -231,6 +231,14 @@ pub struct Welcome {
     pub op: Vec<u8>,
 }
 
+/// The op that greets each network the door lets in, whole: it goes to the program filling `role`, and
+/// ends with a link, 0 here, where the newcomer's is put. The door keeps it as its [`Welcome`].
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Greeting {
+    pub role: String,
+    pub op: Vec<u8>,
+}
+
 /// A halo running a network's crosspond placement, reached at `at`: under `Relays` the
 /// other network's for a link, under `Halos` this network's own.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -632,6 +640,10 @@ pub enum Op {
         network: NetworkId,
         decision: Decision,
     } = 69,
+    OpenDoor {
+        roles: Vec<String>,
+        greeting: Option<Greeting>,
+    } = 70,
 }
 
 /// What a network decides about another by its id, whether a link to it is open or not yet.

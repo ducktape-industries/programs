@@ -6,8 +6,8 @@ use ::program::tools::{Described, Tool, example};
 use awaits_contract::{CallBrought, CallCame, WorkEnd};
 
 use crate::{
-    Acked, Beginning, CertificateKind, Decision, Door, Header, Holder, LinkId, NetworkId, Op,
-    Query, READS_CARDS, Relay, StandingRow, StateProof, Tried, Way,
+    Acked, Beginning, CertificateKind, Decision, Header, Holder, LinkId, NetworkId, Op, Query,
+    READS_CARDS, Relay, StandingRow, StateProof, Tried, Way,
 };
 
 pub const ENDS: &str = "\
@@ -25,7 +25,7 @@ pub const ENDS: &str = "\
     Stuck at_once\nClosed at_once\nEnd at_once\nTold at_once\nLater at_once\n\
     Settle at_once\nWatch at_once\nBringCard at_once\nBringCards at_once\n\
     Run at_once\nEnded at_once\nJoinFounded at_once\n\
-    Wrote at_once\nReach later\nSeek at_once\nCloseAll at_once\nDecide at_once\n";
+    Wrote at_once\nReach later\nSeek at_once\nCloseAll at_once\nDecide at_once\nOpenDoor at_once\n";
 
 pub struct Ops;
 
@@ -289,14 +289,17 @@ impl Described for Ops {
                 },
             ),
             op(
-                "Door",
-                "Let other networks link with this one by themselves, with nobody here voting on each. roles is all a newcomer gets. crosspond/messaging from the door is the one room the two networks share: its people write to nobody here directly until this network names theirs for the role too (Decide). welcome, null for none, is the start of an op of the program that fills welcome.role, which crosspond sends with the new link's number added. {\"door\": null} shuts it. Only a network founded on protocol version 21 or later comes in so; an older one takes an Open here. One that came in keeps its roles whatever the door is later. valset's Door is another one: it lets computers into this network. Whoever decides about links (Holder), or the validators' vote.",
-                Op::Door {
-                    door: Some(Door {
-                        roles: vec!["crosspond/messaging".into()],
-                        welcome: None,
-                    }),
+                "OpenDoor",
+                "Let other networks link with this one by themselves, with nobody here voting on each. roles is all a newcomer gets. crosspond/messaging from the door is the one room the two networks share: its people write to nobody here directly until this network names theirs for the role too (Decide). greeting is the op that greets each newcomer, as JSON like any other op: op goes to the program that fills greeting.role and ends with a link, given as 0, where each newcomer's own is put. Give one that tags the agent who is to answer there (chat's Pond; chat's guide has the steps), since a question that tags nobody reaches no agent in a room that new. null greets nobody. Sent again it replaces the door there was, and Door with null shuts it. Only a network founded on protocol version 21 or later comes in so; an older one takes an Open here. One that came in keeps its roles whatever the door is later. valset's Door is another one: it lets computers into this network. Refused invalid_input where op does not end with link 0. Whoever decides about links (Holder), or the validators' vote.",
+                Op::OpenDoor {
+                    roles: vec!["crosspond/messaging".into()],
+                    greeting: None,
                 },
+            ),
+            op(
+                "Door",
+                "Shut the door with null, so that no other network links with this one by itself: each takes an Open here. Who came in stays, with the roles it has. OpenDoor opens it. A door given here opens it too, as builds from before OpenDoor do: its welcome's op is then written as bytes and without its last field, the link. Whoever decides about links (Holder), or the validators' vote.",
+                Op::Door { door: None },
             ),
             op(
                 "Confirm",

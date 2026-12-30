@@ -1,7 +1,7 @@
 use abi::Refusal;
 use crosspond_contract::{
-    Acked, Beginning, CertificateKind, Door, Header, Holder, LinkId, Op, Opened, Packet, Proven,
-    ProvenAck, ProvenLow, Query, Relay, Reply, Settled, StateProof, Status, commitment_key,
+    Acked, Beginning, CertificateKind, Door, Greeting, Header, Holder, LinkId, Op, Opened, Packet,
+    Proven, ProvenAck, ProvenLow, Query, Relay, Reply, Settled, StateProof, Status, commitment_key,
     halos_key, low_key, opened_key, relays_key, settled_key,
 };
 
@@ -344,6 +344,16 @@ fn the_crosspond_role_takes_its_ops_at_their_tags() {
                 opened: proof(),
                 halos: Vec::new(),
                 halos_proof: proof(),
+            },
+        ),
+        (
+            70,
+            Op::OpenDoor {
+                roles: vec!["chat".into()],
+                greeting: Some(Greeting {
+                    role: "chat".into(),
+                    op: vec![7, 0, 0, 0, 0, 0, 0, 0, 0],
+                }),
             },
         ),
     ];

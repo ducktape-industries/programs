@@ -330,7 +330,8 @@ manager narrows that with identity's `NarrowTo`, one account or program at a tim
 - `listen` (a list of chat room ids; default empty): rooms whose every top-level message the
   agent hears. Harness sets that as the agent's hearing choice in each named room that has none
   yet (j-* names every open room whose id starts with j-, which chat's `RoomsUnder` lists); from then on the choice made
-  there, with conversations' `Listen`, stands.
+  there, with conversations' `Listen`, stands. It is read as each turn of the agent begins, so a room opened later
+  is heard from its next turn on: tag it there once to give it that turn.
 - `tool_continuation` (`async` or `sync`; default `async`): when the model is asked again while
   tool calls are outstanding. A result that is in before the next model call answers its call in
   place; a call still running is answered `sent and under way: its result arrives by itself, and calling again would do it twice`, and its

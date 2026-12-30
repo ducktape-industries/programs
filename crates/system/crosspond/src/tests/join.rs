@@ -185,6 +185,42 @@ fn an_admitted_join_sends_the_doors_welcome_with_the_new_links_handle() {
     assert_eq!(texts(&chain), [format!("welcomed {LINK}")]);
 }
 
+fn greeting_with(op: Vec<u8>) -> Op {
+    Op::OpenDoor {
+        roles: vec![PORT.into()],
+        greeting: Some(Greeting {
+            role: PORT.into(),
+            op,
+        }),
+    }
+}
+
+#[test]
+fn a_door_opened_with_a_whole_op_greets_each_newcomer_with_its_own_link_in_it() {
+    let chain = chain();
+    let greets = greeting_with(abi::encode(&Note::Welcomed(0)));
+    assert_eq!(code_of(submit(&chain, USER, &greets)), code::UNAUTHORIZED);
+    vote(&chain, &greets).unwrap();
+    join(&chain, &built(Vec::new())).unwrap();
+    assert_eq!(texts(&chain), [format!("welcomed {LINK}")]);
+}
+
+#[test]
+fn a_greeting_that_does_not_end_with_link_0_is_refused_and_leaves_the_door_as_it_was() {
+    let chain = chain();
+    for op in [abi::encode(&Note::Welcomed(7)), vec![3]] {
+        assert_eq!(
+            code_of(vote(&chain, &greeting_with(op))),
+            code::INVALID_INPUT
+        );
+    }
+    let shut = ask(&chain, &Query::Door, |reply| match reply {
+        Reply::Door(door) => Some(door),
+        _ => None,
+    });
+    assert_eq!(shut, None);
+}
+
 #[test]
 fn a_welcome_its_program_refuses_leaves_the_join_standing() {
     let chain = chain();

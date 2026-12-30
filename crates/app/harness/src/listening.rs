@@ -144,6 +144,11 @@ pub(crate) fn of_a_file(
             None => heard.push(entry.clone()),
         }
     }
+    said.extend(heard.iter().filter(|entry| entry.ends_with('*')).map(|entry| {
+        format!(
+            "listen names {entry}, which is read as each turn of the agent begins: a room opened later is heard from its next turn on, and until then only what tags the agent there reaches it"
+        )
+    }));
     said.push(match writer {
         Some(agent) => what_it_hears(ctx, agent, heard),
         None => what_one_would_hear(&heard),

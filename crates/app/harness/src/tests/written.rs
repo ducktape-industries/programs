@@ -83,6 +83,24 @@ fn what_a_settings_file_names_to_no_effect_is_said_as_it_is_written() {
 }
 
 #[test]
+fn rooms_named_by_how_their_ids_start_are_said_to_be_heard_from_the_next_turn_on() {
+    let world = schemed();
+    let config = Config {
+        listen: vec!["pond@*".into()],
+        ..scout()
+    };
+    runs_from(&world, &config, pin_of(PROVIDER));
+    let thread = world.opened("m1", RULE, Some(WINDOW));
+    let note = adds_a_rule(&world, 3, thread);
+    for said in [
+        "listen names pond@*, which is read as each turn of the agent begins",
+        "what you listen to: pond@*.",
+    ] {
+        assert!(note.contains(said), "{said}: {note}");
+    }
+}
+
+#[test]
 fn settings_for_another_agent_say_what_their_own_listen_has_it_hear() {
     let world = schemed();
     let thread = world.opened("m1", "make me a helper", Some(WINDOW));

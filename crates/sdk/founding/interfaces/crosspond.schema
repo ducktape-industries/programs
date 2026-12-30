@@ -917,6 +917,25 @@
       }
     ],
     [
+      "Greeting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Header",
       {
         "struct": {
@@ -1846,6 +1865,11 @@
               "Op__Decide"
             ],
             [
+              70,
+              "OpenDoor",
+              "Op__OpenDoor"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -2646,6 +2670,25 @@
               [
                 "peer",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__OpenDoor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "roles",
+                "Vec<String>"
+              ],
+              [
+                "greeting",
+                "Option<Greeting>"
               ]
             ]
           }
@@ -3615,6 +3658,26 @@
               1,
               "Some",
               "Genesis"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Greeting>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Greeting"
             ]
           ]
         }

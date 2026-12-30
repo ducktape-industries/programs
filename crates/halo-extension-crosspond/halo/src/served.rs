@@ -351,6 +351,7 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::Join { .. }
         | Op::JoinFounded { .. }
         | Op::Door { .. }
+        | Op::OpenDoor { .. }
         | Op::Confirm { .. }
         | Op::Halos { .. }
         | Op::Genesis { .. }

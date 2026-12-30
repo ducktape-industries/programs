@@ -194,16 +194,17 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("validators", Value::count(header.validators.len() as u64)),
             ],
         ),
-        Op::Door { door } => match door {
-            Some(door) => {
-                let roles = door.roles.iter().cloned().map(Value::Text).collect();
-                (
-                    "Open the door to networks that join on proof".to_owned(),
-                    vec![field("roles", Value::List(roles))],
-                )
-            }
-            None => ("Shut the door to joins".to_owned(), Vec::new()),
-        },
+        Op::Door { door: None } => ("Shut the door to joins".to_owned(), Vec::new()),
+        Op::Door {
+            door: Some(Door { roles, .. }),
+        }
+        | Op::OpenDoor { roles, .. } => {
+            let roles = roles.iter().cloned().map(Value::Text).collect();
+            (
+                "Open the door to networks that join on proof".to_owned(),
+                vec![field("roles", Value::List(roles))],
+            )
+        }
         Op::Confirm { link: id, peer, .. } => (
             "Confirm a link on its other end's proof".to_owned(),
             vec![link(id), field("its link", Value::count(*peer))],

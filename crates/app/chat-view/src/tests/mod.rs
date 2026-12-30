@@ -25,6 +25,7 @@ mod deeplink;
 mod delivered;
 mod device;
 mod dms;
+mod door;
 mod faces;
 mod filters;
 mod folders;

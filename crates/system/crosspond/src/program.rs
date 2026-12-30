@@ -15,9 +15,9 @@ use crate::queries::{
 use crate::rules::carriage::Requesting;
 use crate::rules::ends::Ran;
 use crate::rules::{
-    Opening, Sending, confirm, deliver_pictures, door, halos, hold, init, join, open, open_offered,
-    period as set_period, port, relays as set_relays, repin, replied, send, send_for, take_genesis,
-    take_header,
+    Opening, Sending, confirm, deliver_pictures, door, halos, hold, init, join, open, open_door,
+    open_offered, period as set_period, port, relays as set_relays, repin, replied, send, send_for,
+    take_genesis, take_header,
 };
 use crate::{Op, PROGRAM, Query, Reply, halos_key, meeting_key};
 use abi::carrier;
@@ -340,6 +340,7 @@ impl Awaiting for Crosspond {
             Op::Relays { link, relays } => set_relays(&ctx, link, relays),
             op @ (Op::Join { .. } | Op::JoinFounded { .. }) => join(&ctx, Joining::of(op)?),
             Op::Door { door: shape } => door(&ctx, shape),
+            Op::OpenDoor { roles, greeting } => open_door(&ctx, roles, greeting),
             Op::Confirm {
                 link,
                 peer,

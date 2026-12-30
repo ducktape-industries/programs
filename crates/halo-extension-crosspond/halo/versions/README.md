@@ -48,3 +48,5 @@ only `011` loses nothing by it.
 ends both know only `012` loses nothing by it.
 `014` is `013` with `Op::Decide`, which a network runs only for itself: a link whose ends both know
 only `013` loses nothing by it.
+`015` is `014` with `Op::OpenDoor`, which a network runs only for itself: a link whose ends both know
+only `014` loses nothing by it.
