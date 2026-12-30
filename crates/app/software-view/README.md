@@ -386,7 +386,9 @@ are one version and one vote. On a computer that has a node the halo runs inside
 the two are never apart there; the halo's own file is for the computers that have no node, and voting them
 apart would leave the same code at two versions for good. The page still lists them as two rows, since a
 reader looks for either, and each row's pane lists its own computers: valset `Running` for the nodes, halo's
-`Running` for the halos whose key is no member of the network.
+`Running` for the halos whose key is no member of the network. The halo inside somebody's app tells neither
+the commit it was built from nor a voted core, so nobody can say from the page whether it is behind: it reads
+"Not said" and counts as behind only once it tells that it went back from a voted core.
 
 Which core is newest is the connected node's to say (`tells::Core`), and it offers none older than itself,
 since a core that cannot execute the network's protocol would stop it. The page sets that beside the core

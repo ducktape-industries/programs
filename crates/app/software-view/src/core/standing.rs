@@ -330,10 +330,13 @@ impl Network {
     }
 
     fn turn(&self, newest: &Newest, runs: &Runs, part: Part) -> Turn {
-        match (self.known(newest), self.is_on_it(newest, runs, part)) {
-            (None, _) => Turn::Untold,
-            (Some(_), true) => Turn::Updated,
-            (Some(_), false) => Turn::Behind,
+        let says_nothing_of_it =
+            runs.commit.is_none() & runs.core.is_none() & runs.went_back.0.is_none();
+        match (part, self.known(newest), self.is_on_it(newest, runs, part)) {
+            (_, None, _) => Turn::Untold,
+            (_, Some(_), true) => Turn::Updated,
+            (Part::Halo, Some(_), false) if says_nothing_of_it => Turn::Untold,
+            (_, Some(_), false) => Turn::Behind,
         }
     }
 

@@ -1,5 +1,6 @@
 //! What every computer runs: the newest version one press puts to the vote, the computers that restart
 //! into it one after another, the rules it brings, and the version another network sent.
+use abi::carrier::WentBack;
 use node_wire::CoreOffer;
 use valset::protocol::{Activation, Away, Failed, Input, Platform, Source, Turns, Upgrade};
 use valset::{Begin, CoreUpdate, Later, Runs};
@@ -258,6 +259,49 @@ fn a_halo_of_its_own_is_listed_apart_and_one_inside_a_node_is_not() {
         &cx,
         &["Every computer here keeps the network, so its halo is inside its node."],
     );
+}
+
+#[test]
+fn a_halo_that_says_nothing_of_its_version_is_not_counted_as_behind_and_one_that_went_back_is() {
+    let halo = |byte: u8, runs: Runs| halo::Running {
+        node: vec![byte; 32],
+        runs: Open::of(&runs),
+    };
+    let updated = || halo(6, runs(Some(OLD_CORE + 1), 1).unwrap());
+    let silent = || Runs {
+        commit: None,
+        ..runs(None, 1).unwrap()
+    };
+    let went_back = Runs {
+        went_back: Later(Some(WentBack {
+            core: blob(OLD_CORE + 1),
+            decision: Some(1),
+            why: "it did not start".into(),
+        })),
+        ..silent()
+    };
+    for (halos, state, runs) in [
+        (vec![updated(), halo(7, silent())], "Up to date", "Not said"),
+        (vec![halo(7, silent())], "Up to date", "Not said"),
+        (
+            vec![updated(), halo(7, went_back)],
+            "1 of 2 updated",
+            "Its own build",
+        ),
+    ] {
+        let mut cx = network(on(Computers {
+            halos,
+            ..Computers::default()
+        }));
+        press(&mut cx, "the-halo");
+        reads(&cx, &[state, "node-7 (Ana)", runs]);
+        assert_eq!(
+            says(&cx, " of 2 updated"),
+            state != "Up to date",
+            "{:?}",
+            cx.texts()
+        );
+    }
 }
 
 fn moving_to(turns: Turns, nodes: Vec<Option<Runs>>, validators: usize) -> Network {
