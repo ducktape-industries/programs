@@ -52,7 +52,7 @@
     "{names} 에이전트가 아직 만들어지지 않았습니다"
   ],
   "agents_work_on_your_account": [
-    "Sign in with an account you already use, and your agents work on it.",
+    "Sign in with an account you have, and your agents work on it.",
     "쓰던 계정으로 로그인하면 에이전트가 그 계정으로 일합니다."
   ],
   "ai_did_not_answer": [
@@ -416,7 +416,7 @@
     "{lead}의 인사가 오면 들어갑니다."
   ],
   "opens_without_agents": [
-    "The network opens with its rooms and no agents. Add an AI in Models, then set up your team in Agents, whenever you like.",
+    "The network opens with no agents until you add an AI in Models and a team in Agents.",
     "에이전트 없이 방과 문서만 열립니다. AI는 ‘모델’에서, 팀은 ‘에이전트’에서 언제든 더합니다."
   ],
   "pack_names_no_team": [
@@ -760,7 +760,7 @@
     "#founders 채널에 글이 올라갔습니다. 팀을 만들어 두었다면 chief가 거기서 답합니다."
   ],
   "they_run_commands_here": [
-    "They can run commands on the computer your network runs on, for anyone who can write to them, and restart the network there. The commands can use its internet connection but can't open your files. You can turn this off in Nodes.",
+    "They can run commands on the network's computer and restart the network, for anyone who can write to them. Commands can go online but can't open your files. You can turn this off in Nodes.",
     "네트워크가 도는 컴퓨터에서 명령을 실행하고 네트워크를 다시 시작할 수 있으며, 말을 걸 수 있는 사람이면 누가 부탁해도 합니다. 명령은 그 컴퓨터의 인터넷을 쓸 수 있지만 내 파일은 열지 못합니다. ‘노드’에서 끌 수 있습니다."
   ],
   "they_run_no_commands_here": [

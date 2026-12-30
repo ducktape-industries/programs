@@ -1578,7 +1578,7 @@ fn offered(input: &Input) -> Vec<(&str, &str, &str)> {
 }
 
 #[test]
-fn the_products_are_asked_first_and_one_pressed_shows_its_ways_and_their_terms() {
+fn the_products_are_asked_by_the_names_shown_and_one_pressed_shows_its_ways_and_their_terms() {
     let fake = Fake {
         unpooled: true,
         ..Fake::default()
@@ -1589,7 +1589,7 @@ fn the_products_are_asked_first_and_one_pressed_shows_its_ways_and_their_terms()
     let without = super::models::without();
     assert_eq!(
         offered(&asked[0])[1..],
-        [("anthropic", "Claude", both), ("openai", "ChatGPT", both)]
+        [("openai", "ChatGPT", both), ("anthropic", "Claude", both)]
     );
     assert_eq!(
         offered(&asked[1]),
@@ -1820,7 +1820,7 @@ fn an_account_held_that_does_not_answer_is_asked_about_beside_every_way_on() {
             .caption
             .contains(": the provider refused the key. ")
     );
-    assert_eq!(ids(&asked[0]), ["later", "again", "anthropic", "openai"]);
+    assert_eq!(ids(&asked[0]), ["later", "again", "openai", "anthropic"]);
     let listed = format!("{} ListModels", harness::PROGRAM);
     assert!(!ops(&fake, harness::PROGRAM).contains(&listed));
 }

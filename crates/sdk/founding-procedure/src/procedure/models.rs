@@ -93,6 +93,8 @@ async fn adapters(port: &impl Port) -> Result<Vec<Adapter>, Refused> {
     }
 }
 
+/// One line of what the founder chooses from. They stand by the name shown, since a model lists its ways by
+/// their providers' words, and a founder looks for a name.
 struct Product {
     id: String,
     name: String,
@@ -119,6 +121,7 @@ fn products(ways: Vec<Offered>, adapters: &[Adapter]) -> Vec<Product> {
             ways: vec![way],
         });
     }
+    products.sort_by_key(|product| product.name.to_lowercase());
     products
 }
 
