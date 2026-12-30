@@ -73,11 +73,12 @@ You are in a conversation about this one time, and its first message has all the
    met now. Then ask the program itself; metrics `lines` shows any other figure over the same hours.
 2. **Mend it.** Do unasked what your own account may do, what can be undone and what costs nothing more. Ask
    for the rest once, of whoever decides it, with the cause and what you recommend.
-3. **Stay with it until it is back.** You are told here once it is. More things that cross meanwhile are said
-   here too.
+3. **Stay with it until it is mended.** You are told here once the figure is back, and that alone mends nothing:
+   an op that is slow each time somebody sends it is back as soon as nobody does. What crosses until you have
+   written down what it was is said here too, and wakes nobody else.
 4. **Write down what it was**: `found`, as the last thing you do here, for the conversation closes once the
-   figure is back and this is written. Whoever is woken the next time reads those words. Say so too where
-   you couldn't find it, or where it was nothing. If you learn better later, write it again.
+   figure is back and this is written, and what crosses later wakes somebody in a new one. They read those words.
+   Say so too where you couldn't find it, or where it was nothing. If you learn better later, write it again.
 
 If you are suspended meanwhile, or narrowed so that you no longer hear whoever set the trigger, it goes to the
 next in `wake`.
@@ -95,7 +96,7 @@ coming back together most often have one cause that nobody mended yet.
 | address | kind | when |
 |---|---|---|
 | `<trigger>` | `set`, `ended` | it was set, or ended |
-| `<trigger>-<n>` | `crossed` | it was met for the n-th time |
+| `<trigger>-<n>` | `crossed` | it was met for the n-th time, or again before anybody wrote down what that was |
 | `<trigger>-<n>` | `back`, `ended` | everything is back, or the trigger was ended while it was met |
 
 A task can wait on either link: on a trigger until it is ended, on a time it was met until that is over.
@@ -152,21 +153,24 @@ least every quarter of an hour at one of metrics' figures breaks once it doesn't
 ## One time it was met
 
 It opens with the first thing that crosses and is over once the last is back, or the trigger ends. What crosses
-beside it meanwhile joins it. `found` is written whenever somebody knows, by anyone, and holds up nothing: met again
-after it was over, a trigger is met anew, whether anybody wrote down what it was or not.
+beside it meanwhile joins it. `found` is written whenever somebody knows, by anyone, before it is over or after. Met
+again after it was over, a trigger is met anew where that is written, and where it isn't, the same time opens again:
+that a figure is back doesn't say that its cause is gone, so one trouble has one conversation, however often its
+figure comes back and goes again. It keeps its number and when it first crossed, so `firings` lists it by that.
+Whoever has it is told all there is to know as at first, and a task can wait on its link again.
 
 `holder` is the first of `wake` whom the trigger can wake: one who acts, and where that is an agent narrowed to
 some, one that hears this program and whoever set the trigger. Identity is asked both, and `set` asks the same of all
-of `wake`, but takes one that is suspended. Where it can wake none, whoever set it has it. While it lasts, each
-judging asks it of the holder again, and hands it on where not.
+of `wake`, but takes one that is suspended. Where it can wake none, whoever set it has it. While it lasts each
+judging asks it of the holder again, as does the one that opens it again, and hands it on where not.
 
 ## Its conversation
 
 One time a trigger was met has a conversation at `firing/<trigger>-<n>`. Everyone reads and writes there and its
-holder hears it. The first post is a notice with work under way that tags the holder, by which harness opens a
-conversation of the agent's own; the later ones are plain notes. It closes once it is over and what it was is
-written down, so an agent that is still at it is not cut off by a figure that came back by itself. A trigger has
-no conversation of its own.
+holder hears it. What is posted as it opens, opens again or goes to somebody else is a notice with work under way that
+tags the holder, by which harness opens a conversation of the agent's own where it has none there; the others are
+plain notes. It closes once it is over and what it was is written down, so an agent that is still at it is not cut
+off by a figure that came back by itself. A trigger has no conversation of its own.
 
 What only helps to find the cause (how it went, what went live, what else is met) is left out of the first
 message where it can't be read. Words that people wrote are said again with the accounts they mention by name,

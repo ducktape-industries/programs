@@ -1,7 +1,7 @@
 //! One time a trigger was met: it opens with the first thing that crosses it and is over once the last is
-//! back or the trigger ends. Whoever is woken stays with it while the trigger can wake them, and it goes
-//! to the next once it cannot. What it was is written down whenever somebody knows, and holds up nothing: a trigger met
-//! again after it was over is met anew.
+//! back or the trigger ends. What crosses it again before anybody wrote down what it was opens the same
+//! time again: nobody has said that its cause is gone, and one agent looks for it and not two. Whoever is
+//! woken stays with it while the trigger can wake them, and it goes to the next once it cannot.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid};
 
 use crate::judging::Turned;
@@ -61,11 +61,38 @@ fn is_back(ctx: &ExecCtx, firing: &mut Firing, thing: String, time: u64) -> Resu
 }
 
 fn opens(ctx: &ExecCtx, trigger: &mut Trigger, crossed: Vec<Crossing>) -> Result<(), Error> {
-    let time = ctx.env().time;
-    let since = crossed.iter().map(|crossing| crossing.since).min();
-    let since = since.unwrap_or(time);
+    let mut firing = match unsettled(ctx, trigger)? {
+        Some(firing) => firing,
+        None => begins(ctx, trigger, &crossed)?,
+    };
+    let was_over = firing.over.take();
+    let holder = stays_with(ctx, trigger, &firing)?;
+    if holder != firing.holder {
+        firing.holder = holder;
+        talked::changed(ctx, &firing);
+    }
+    for crossing in &crossed {
+        crosses(ctx, &mut firing, crossing);
+    }
+    trigger.open = Some(firing.n);
+    telling::crossed(ctx, trigger, &firing);
+    hands(ctx, trigger, &mut firing, &crossed, was_over)?;
+    FIRINGS.put(ctx, &(trigger.id, firing.n), &firing);
+    Ok(())
+}
+
+/// The last time it was met, where nobody has written down yet what that was.
+fn unsettled(ctx: &QueryCtx, trigger: &Trigger) -> Result<Option<Firing>, Error> {
+    let last = FIRINGS.get(ctx, &(trigger.id, trigger.firings))?;
+    Ok(last.filter(|last| !last.is_settled()))
+}
+
+fn begins(ctx: &ExecCtx, trigger: &mut Trigger, crossed: &[Crossing]) -> Result<Firing, Error> {
+    let since = saying::first_of(crossed).unwrap_or(ctx.env().time);
     let n = trigger.firings + 1;
-    let mut firing = Firing {
+    trigger.firings = n;
+    BEGAN.insert(ctx, &(since, trigger.id, n));
+    Ok(Firing {
         trigger: trigger.id,
         n,
         since,
@@ -75,17 +102,7 @@ fn opens(ctx: &ExecCtx, trigger: &mut Trigger, crossed: Vec<Crossing>) -> Result
         over: None,
         found: None,
         said: 0,
-    };
-    for crossing in &crossed {
-        crosses(ctx, &mut firing, crossing);
-    }
-    trigger.firings = n;
-    trigger.open = Some(n);
-    BEGAN.insert(ctx, &(since, trigger.id, n));
-    telling::crossed(ctx, trigger, &firing);
-    hands(ctx, trigger, &mut firing, &crossed)?;
-    FIRINGS.put(ctx, &(trigger.id, n), &firing);
-    Ok(())
+    })
 }
 
 fn woken(ctx: &QueryCtx, trigger: &Trigger) -> Result<AccountNumber, Error> {
@@ -94,14 +111,23 @@ fn woken(ctx: &QueryCtx, trigger: &Trigger) -> Result<AccountNumber, Error> {
     Ok(first.unwrap_or(set_by))
 }
 
+/// Who has it from now on: whoever had it, while the trigger can wake them.
+fn stays_with(ctx: &QueryCtx, trigger: &Trigger, firing: &Firing) -> Result<AccountNumber, Error> {
+    match accounts::first_woken(ctx, &[firing.holder], trigger.set.by)? {
+        Some(holder) => Ok(holder),
+        None => woken(ctx, trigger),
+    }
+}
+
 /// Wakes whoever holds it, with all there is to know.
 fn hands(
     ctx: &ExecCtx,
     trigger: &Trigger,
     firing: &mut Firing,
     crossed: &[Crossing],
+    was_over: Option<Over>,
 ) -> Result<(), Error> {
-    let said = saying::asked(ctx, trigger, firing, crossed)?;
+    let said = saying::asked(ctx, trigger, firing, crossed, was_over)?;
     talked::asks(ctx, trigger, firing, said);
     talked::is_with(ctx, trigger, firing, Some(firing.holder));
     Ok(())
@@ -113,15 +139,12 @@ fn goes_on(
     firing: &mut Firing,
     crossed: Vec<Crossing>,
 ) -> Result<(), Error> {
-    let next = match accounts::first_woken(ctx, &[firing.holder], trigger.set.by)? {
-        Some(holder) => holder,
-        None => woken(ctx, trigger)?,
-    };
+    let next = stays_with(ctx, trigger, firing)?;
     if next != firing.holder {
         firing.holder = next;
         let still = still_crossed(ctx, firing)?;
         talked::changed(ctx, firing);
-        return hands(ctx, trigger, firing, &still);
+        return hands(ctx, trigger, firing, &still, None);
     }
     if !crossed.is_empty() {
         let said = saying::more(ctx, trigger, &crossed)?;

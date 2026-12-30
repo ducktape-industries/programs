@@ -182,13 +182,51 @@ fn met_again_it_is_a_new_time_and_says_what_it_was_the_last() {
     let last = "ago, and Mina wrote down what it was: The courier was ill, Mina called another.";
     assert!(text.contains(last), "nobody is called by it anew: {text}");
     assert!(!text.contains("set just before"), "it was within: {text}");
+}
+
+#[test]
+fn what_crosses_before_anybody_wrote_what_it_was_is_the_same_time_still() {
+    let world = piled_up();
     world.shop("Quay", 3, 100);
     world.readings(3);
+    assert!(matches!(world.ends_with("1-1"), Some(WaitEnd::Came { .. })));
+    world.shop("Mill", 30, 100);
+    world.readings(3);
+    let (at, status, text) = world.said().pop().unwrap();
+    assert_eq!((at.as_str(), status), ("1-1", Status::Running));
+    for told in [
+        "For 10 minutes now:\n- Orders waiting of `Mill`: 30, over 20\n",
+        "nobody had written down what it was, so this is the same time still",
+    ] {
+        assert!(text.contains(told), "{told} is not in: {text}");
+    }
+    let firing = world.firing(1, 1).unwrap();
+    assert_eq!(firing.over, None);
+    assert_eq!((firing.crossed, firing.still), (2, 1));
+    assert!(matches!(world.ends_with("1-1"), Some(WaitEnd::Comes)));
+    assert_eq!(world.firing(1, 2), None);
+    world.submit(MAKER, &found("The courier was ill.")).unwrap();
+    world.shop("Mill", 3, 100);
+    world.readings(3);
+    assert_eq!(posting(&world, "1-1"), Posting::Closed);
     world.shop("Quay", 30, 100);
     world.readings(3);
+    let (at, _, _) = world.said().pop().unwrap();
+    assert_eq!(at, "1-2", "what it was is known, so this is another");
+}
+
+#[test]
+fn it_opens_again_with_the_next_who_acts_where_who_had_it_does_not() {
+    let world = piled_up();
+    world.shop("Quay", 3, 100);
+    world.readings(3);
+    world.identity(&identity::Op::Suspend { account: world.ada });
+    world.shop("Quay", 30, 100);
+    world.readings(3);
+    assert_eq!(world.firing(1, 1).unwrap().holder, world.bo);
     let (at, _, text) = world.said().pop().unwrap();
-    assert_eq!(at, "1-3", "that nobody wrote what it was holds up nothing");
-    assert!(text.contains("nobody wrote down what it was"), "{text}");
+    assert_eq!(at, "1-1");
+    assert!(text.starts_with(&format!("<@{}> ", world.bo)), "{text}");
 }
 
 #[test]

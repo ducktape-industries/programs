@@ -322,10 +322,10 @@ fn a_while(terms: &Terms) -> u64 {
     }
 }
 
-fn beside_it(firing: &Firing, time: u64) -> String {
-    match firing.since.checked_sub(time) {
+fn beside_it(since: u64, time: u64) -> String {
+    match since.checked_sub(time) {
         Some(before) => format!("{} before it crossed", lasting(before)),
-        None => format!("{} after it crossed", lasting(time - firing.since)),
+        None => format!("{} after it crossed", lasting(time - since)),
     }
 }
 
@@ -334,9 +334,9 @@ fn read_otherwise(
     ctx: &QueryCtx,
     terms: &Terms,
     figures: &Figures,
-    firing: &Firing,
+    since: u64,
 ) -> Result<Option<String>, Error> {
-    let from = firing.since.saturating_sub(a_while(terms));
+    let from = since.saturating_sub(a_while(terms));
     let mut said = Vec::new();
     for figure in figures.values() {
         let changed = figure.changed.filter(|changed| changed.at >= from);
@@ -347,7 +347,7 @@ fn read_otherwise(
             Some(by) => accounts::called(ctx, by)?,
             None => "the program's own code".to_owned(),
         };
-        let when = beside_it(firing, changed.at);
+        let when = beside_it(since, changed.at);
         said.push(format!("{}, {when}, by {by}", figure.title));
     }
     Ok((!said.is_empty()).then(|| {
@@ -359,13 +359,13 @@ fn read_otherwise(
 }
 
 /// What went live from a while before it crossed until now: each program once in the line of its time.
-fn went_live(ctx: &QueryCtx, terms: &Terms, firing: &Firing) -> Result<Option<String>, Error> {
+fn went_live(ctx: &QueryCtx, terms: &Terms, since: u64) -> Result<Option<String>, Error> {
     let a_while = a_while(terms);
-    let from = firing.since.saturating_sub(a_while);
+    let from = since.saturating_sub(a_while);
     let (landed, is_all) = landed(ctx, from)?;
     let mut by_time: Vec<(String, Vec<String>)> = Vec::new();
     for one in landed {
-        let when = beside_it(firing, one.time);
+        let when = beside_it(since, one.time);
         let program = format!("`{}`", one.program);
         match by_time.last_mut().filter(|(at, _)| *at == when) {
             Some((_, programs)) if programs.contains(&program) => {}
@@ -435,6 +435,17 @@ fn time_before(ctx: &QueryCtx, trigger: &Trigger, n: u64) -> Result<Option<Firin
     }
 }
 
+/// It had been over, and crosses again before anybody wrote down what it was.
+fn again(was_over: Option<Over>, since: u64) -> Option<String> {
+    match was_over? {
+        Over::Back { time } => Some(format!(
+            "It was back for {}, and nobody had written down what it was, so this is the same time still.",
+            lasting(since.saturating_sub(time))
+        )),
+        Over::Ended { .. } => None,
+    }
+}
+
 fn last_time(ctx: &QueryCtx, trigger: &Trigger, n: u64) -> Result<Option<String>, Error> {
     let Some(before) = time_before(ctx, trigger, n)? else {
         return Ok(None);
@@ -451,8 +462,8 @@ fn last_time(ctx: &QueryCtx, trigger: &Trigger, n: u64) -> Result<Option<String>
 }
 
 /// Where it was so at the first reading after it was set, nothing says since when.
-fn from_the_start(trigger: &Trigger, firing: &Firing) -> Option<String> {
-    let is_the_first_reading = firing.since <= trigger.set.time + EVERY;
+fn from_the_start(trigger: &Trigger, since: u64) -> Option<String> {
+    let is_the_first_reading = since <= trigger.set.time + EVERY;
     is_the_first_reading.then(|| {
         "The trigger was set just before that, so it may have been so for longer, and what went live may have come after it began.".to_owned()
     })
@@ -485,7 +496,7 @@ fn what_now(ctx: &QueryCtx, firing: &Firing) -> Result<String, Error> {
         return Ok("See what causes it. You are told here once it is back, and whoever is told of it the next time is told what you write down on its page.".to_owned());
     }
     Ok(format!(
-        "Find what causes this and mend that. Do unasked what your own account may, what can be undone and what costs nothing more; ask once for the rest, of whoever decides it, with the cause and what you recommend. You are told here once it is back. When you know what it was, and as the last thing you do here, write it down for whoever is woken the next time: {}",
+        "Find what causes this and mend that. Do unasked what your own account may, what can be undone and what costs nothing more; ask once for the rest, of whoever decides it, with the cause and what you recommend. You are told here once it is back, and again if it crosses before what it was is written down. Write that down when nothing is left for you to do about it, as the last thing here, for whoever is woken the next time: {}",
         to_write_down(ctx, firing)
     ))
 }
@@ -495,30 +506,38 @@ fn if_it_reads(helps: Result<Option<String>, Error>) -> Option<String> {
     helps.unwrap_or_default()
 }
 
+/// The first reading that said so of any of them.
+pub(crate) fn first_of(crossed: &[Crossing]) -> Option<u64> {
+    crossed.iter().map(|crossing| crossing.since).min()
+}
+
 /// Everything there is to know as somebody is woken.
 pub(crate) fn asked(
     ctx: &QueryCtx,
     trigger: &Trigger,
     firing: &Firing,
     crossings: &[Crossing],
+    was_over: Option<Over>,
 ) -> Result<Words, Error> {
     let terms = &trigger.terms;
     let figures = figures(ctx, terms)?;
     let crossed = all_crossed(ctx, terms, &figures, crossings)?;
-    let since = lasting(ctx.env().time.saturating_sub(firing.since));
+    let since = first_of(crossings).unwrap_or(firing.since);
     let opening = format!(
-        "{}\n\nFor {since} now:\n{}",
+        "{}\n\nFor {} now:\n{}",
         quoted(ctx, &terms.words)?,
+        lasting(ctx.env().time.saturating_sub(since)),
         listed(crossed.iter().cloned())
     );
     let paragraphs = [
         Some(opening),
-        from_the_start(trigger, firing),
+        again(was_over, since),
+        from_the_start(trigger, since),
         Some(set_by(ctx, trigger, firing)?),
         if_it_reads(course(ctx, terms, &figures, crossings)),
         Some(by_id(&figures)),
-        if_it_reads(read_otherwise(ctx, terms, &figures, firing)),
-        if_it_reads(went_live(ctx, terms, firing)),
+        if_it_reads(read_otherwise(ctx, terms, &figures, since)),
+        if_it_reads(went_live(ctx, terms, since)),
         if_it_reads(also_met(ctx, firing)),
         last_time(ctx, trigger, firing.n)?,
         Some(what_now(ctx, firing)?),
@@ -552,7 +571,7 @@ pub(crate) fn over(ctx: &QueryCtx, firing: &Firing, how: Over) -> Words {
     let glance = match how {
         Over::Back { time } => {
             let lasted = lasting(time.saturating_sub(firing.since));
-            format!("Everything is back, after {lasted}")
+            format!("Everything is back, {lasted} after it first crossed")
         }
         Over::Ended { .. } => "The trigger was ended, so this is over".to_owned(),
     };

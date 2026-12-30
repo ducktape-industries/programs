@@ -119,7 +119,8 @@ pub struct Found {
     pub at: Stamp,
 }
 
-/// One time a trigger was met: from the first thing that crossed it until the last is back.
+/// One time a trigger was met: from the first thing that crossed it until the last is back. What crosses it
+/// after that belongs to it still, and it is over no more, until what it was is written down.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Firing {
     pub trigger: TriggerId,
@@ -198,7 +199,7 @@ pub enum Op {
     } = 0,
     #[tool_op(ends = at_once, description = "End a trigger: it is judged no more, and what had crossed it is over. Each time it was met stays to be read. Whoever set it, an account it wakes, or a member of the network's owners group. To move a limit, set it anew with in_place_of naming this one.", example = crate::examples::end)]
     End { trigger: TriggerId } = 1,
-    #[tool_op(ends = at_once, description = "Write down what one time a trigger was met came of, and what you did about it, for whoever is woken the next time: they are told these words. Send it once you know, whether the figure is back or not, and again where it turned out otherwise. Say it last, since once the figure is back too the conversation about it closes. Any account.", example = crate::examples::found)]
+    #[tool_op(ends = at_once, description = "Write down what one time a trigger was met came of, and what you did about it, for whoever is woken the next time: they are told these words. Send it last, when nothing is left for you to do about it, whether the figure is back or not: what crosses before that comes into the same conversation, once the figure is back too it closes, and the next time opens another. Send it again where it turned out otherwise. Any account.", example = crate::examples::found)]
     Found {
         trigger: TriggerId,
         firing: u64,
