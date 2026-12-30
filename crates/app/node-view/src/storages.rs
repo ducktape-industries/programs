@@ -3,10 +3,12 @@
 use abi::stowed::{Amount, Stowage};
 use blobs_contract::storage::{Label, Storage, Stowing};
 use blobs_contract::{Contract as Blobs, Op, Query as Asks, Reply};
+use hosting_view::Says;
 use storage_words::{Form, Place};
 use valset_contract::Motion;
 use view::methods::Query;
 use view::prelude::*;
+use vote_view::open::Vote;
 
 use crate::voting::Asked;
 use crate::{Nodes, tell, words};
@@ -14,7 +16,7 @@ use crate::{Nodes, tell, words};
 mod adding;
 mod picking;
 
-pub(crate) use adding::{Draft, Offered, field_id};
+pub(crate) use adding::{Draft, Offers, field_id};
 pub(crate) use picking::{Picked, Picking};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,6 +37,22 @@ pub(crate) struct Listed {
     pub(crate) stopped: Option<String>,
     pub(crate) form: Option<Form>,
     pub(crate) place: Option<Place>,
+}
+
+/// The storages the network has yet to list, and how many votes list one.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Asking {
+    pub(crate) needed: u64,
+    pub(crate) each: Vec<Wanted>,
+}
+
+/// A storage whose vote is open, or one the reader asked for and everybody declined, whose place still
+/// stands as they set it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Wanted {
+    pub(crate) storage: Storage,
+    pub(crate) vote: Vote,
+    pub(crate) was_declined: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,10 +77,13 @@ pub(crate) enum Page {
 #[derive(Default)]
 pub(crate) struct Storages {
     pub(crate) kept: Reread<Option<Kept>>,
+    pub(crate) asking: Reread<Asking>,
     pub(crate) reader: Option<u64>,
     pub(crate) page: Page,
-    pub(crate) offered: Reread<Vec<Offered>>,
+    pub(crate) offered: Reread<Offers>,
     pub(crate) draft: Draft,
+    /// What the reader answers a declined storage with, on its way.
+    pub(crate) answering: Option<Task<()>>,
     pub(crate) picking: Option<Picking>,
     pub(crate) search: TextField,
     pub(crate) choices: UniformListScrollHandle,
@@ -177,8 +198,7 @@ pub(crate) fn copies(copies: u32) -> Asked {
     }
 }
 
-/// A storage the validators still vote on, which waits in `motions`.
-pub(crate) fn gathering(motion: &Motion) -> Option<Storage> {
+fn lists(motion: &Motion) -> Option<Storage> {
     let Motion::Role { role, op } = motion else {
         return None;
     };
@@ -231,6 +251,41 @@ async fn read(host: Host) -> Result<Option<Kept>, Error> {
     }))
 }
 
+/// Whether `reader` asked for `wanted`: the place it names stands as they set it.
+/// An ask may name anything, so one whose program answers nothing is nobody's.
+async fn is_of(host: &Host, wanted: &Storage, reader: Option<u64>) -> bool {
+    let place = adding::place(host, &wanted.program, &wanted.node).await;
+    let place = place.ok().flatten();
+    place.is_some_and(|place| (Some(place.by), place.label) == (reader, Some(wanted.label)))
+}
+
+async fn asking(host: Host, reader: Option<u64>) -> Result<Asking, Error> {
+    let open = vote_view::open::read(&host, reader).await?;
+    let wanted = |vote: Vote, was_declined| {
+        let storages: Vec<Storage> = vote.motions().iter().filter_map(lists).collect();
+        let each = storages.into_iter().map(move |storage| Wanted {
+            storage,
+            vote: vote.clone(),
+            was_declined,
+        });
+        each.collect::<Vec<_>>()
+    };
+    let votes = open.votes.into_iter();
+    let mut each: Vec<Wanted> = votes.flat_map(|vote| wanted(vote, false)).collect();
+    let declined = open.declined.into_iter();
+    for declined in declined.flat_map(|vote| wanted(vote, true)) {
+        let label = declined.storage.label;
+        let is_asked_anew = each.iter().any(|open| open.storage.label == label);
+        if !is_asked_anew && is_of(&host, &declined.storage, reader).await {
+            each.push(declined);
+        }
+    }
+    Ok(Asking {
+        needed: open.needed,
+        each,
+    })
+}
+
 impl Nodes {
     pub(crate) fn read_storages(&mut self, cx: &mut Context<Self>) {
         cx.reread_then(
@@ -241,8 +296,66 @@ impl Nodes {
             |view, cx| {
                 let lists = view.kept().is_some_and(|kept| !kept.each.is_empty());
                 tell(&view.stowed, cx, |stowed, cx| stowed.listed(lists, cx));
+                if matches!(&*view.storages.asking, Loadable::Idle) {
+                    view.read_asking(cx);
+                }
             },
         );
+    }
+
+    /// Reads what the network is asked to list, where its `blobs` takes storages.
+    pub(crate) fn read_asking(&mut self, cx: &mut Context<Self>) {
+        if self.kept().is_none() {
+            return;
+        }
+        let reader = self.storages.reader;
+        cx.reread(
+            self,
+            |view| &mut view.storages.asking,
+            move |_, reading| asking(reading.host(), reader),
+            Self::read_asking,
+        );
+    }
+
+    /// The storages the network has yet to list. One it lists by now came there by another vote.
+    pub(crate) fn wanted(&self) -> impl Iterator<Item = &Wanted> {
+        let wanted = self.storages.asking.ready().into_iter();
+        let wanted = wanted.flat_map(|asking| &asking.each);
+        wanted.filter(|wanted| {
+            let listed = self.kept().map_or(&[][..], |kept| kept.each.as_slice());
+            let mut listed = listed.iter();
+            !listed.any(|listed| listed.storage.label == wanted.storage.label)
+        })
+    }
+
+    /// The storages whose vote is open.
+    pub(crate) fn asked(&self) -> impl Iterator<Item = &Storage> {
+        let open = self.wanted().filter(|wanted| !wanted.was_declined);
+        open.map(|wanted| &wanted.storage)
+    }
+
+    /// Whether a storage has `name`, or is to have it once its vote passes. The network keeps one of a
+    /// name, so listing a second would take the first off the list, with nobody told.
+    pub(crate) fn has_storage_named(&self, name: &str) -> bool {
+        let is_listed = self.kept().is_some_and(|kept| kept.named(name).is_some());
+        is_listed || self.asked().any(|storage| storage.name == name)
+    }
+
+    /// Why the reader cannot add a storage: whoever has a vote here votes for it, and whoever has a computer
+    /// to run it asks those who do.
+    pub(crate) fn cannot_add(&self) -> Option<Words> {
+        if self.voting.votes() {
+            return None;
+        }
+        if self.storages.reader.is_none() {
+            return Some(vote_view::ui::NEEDS_AN_ACCOUNT);
+        }
+        let computers = &self.owned()?.computers;
+        match (computers.mine.is_empty(), computers.says) {
+            (true, _) => Some(crate::sentences::storage_runs_on_your_computer),
+            (false, Says::Nobody) => Some(crate::sentences::storage_is_added_by_validators),
+            (false, Says::Votes | Says::Asks) => None,
+        }
     }
 
     pub(crate) fn kept(&self) -> Option<&Kept> {

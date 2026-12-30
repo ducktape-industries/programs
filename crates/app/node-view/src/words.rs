@@ -43,8 +43,26 @@ pub(crate) fn rule(copies: u32) -> String {
     }
 }
 
-pub(crate) fn votes(cast: usize, needed: u64) -> String {
-    say!(cast_of_needed_votes_no, cast, needed)
+/// What the people asked to add a storage read of it, a line each, the first over all they see of it.
+pub(crate) fn asks_to_add(name: &str, kind: &str, computer: &str, copies: u32) -> String {
+    let rule = match copies {
+        0 => say!(deleting_stays_as_none_now).to_owned(),
+        copies => say!(deleting_stays_as_copies_now, copies),
+    };
+    let lines = [
+        say!(adds_storage_name, name),
+        say!(kind_is_run_by_computer, kind, computer),
+        rule,
+        say!(storage_can_be_taken_out_again).to_owned(),
+    ];
+    lines.join("\n")
+}
+
+pub(crate) fn app_updated_first(program: &str) -> String {
+    say!(
+        network_has_yet_to_let_app,
+        app = design::program_name(program)
+    )
 }
 
 pub(crate) fn not_filled(title: &str) -> String {
@@ -52,7 +70,7 @@ pub(crate) fn not_filled(title: &str) -> String {
 }
 
 pub(crate) fn name_taken(name: &str) -> String {
-    say!(this_network_has_storage_called, name)
+    say!(name_is_taken_by_another, name)
 }
 
 pub(crate) fn short_names(programs: &[String]) -> String {

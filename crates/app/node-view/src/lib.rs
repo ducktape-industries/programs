@@ -363,10 +363,12 @@ impl Nodes {
     }
 
     /// Whether where files are kept is still being read. The row of a storage names the computer it
-    /// runs on, one of the reader's as their list does, so storages wait for that list.
+    /// runs on, one of the reader's as their list does, and only who owns one or has a vote adds another,
+    /// so storages wait for both.
     pub(crate) fn reads_the_storages(&self) -> bool {
-        let has_rows = self.kept().is_some_and(|kept| !kept.each.is_empty());
-        !is_answered(&self.storages.kept) | (has_rows & self.reads_the_readers())
+        let reads_the_votes = self.kept().is_some() & !is_answered(&self.storages.asking);
+        let reads_the_reader = self.reads_the_readers() | self.voting.is_unheard();
+        !is_answered(&self.storages.kept) | reads_the_votes | reads_the_reader
     }
 
     pub(crate) fn member(&self, key: &[u8]) -> Option<&Node> {

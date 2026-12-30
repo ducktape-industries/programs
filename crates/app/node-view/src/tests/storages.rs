@@ -22,7 +22,7 @@ use view::methods::{
 };
 
 use super::computers::agent;
-use super::voting::{connected_to, sheet_over, submitted};
+use super::voting::{Network, connected_to, sheet_over, submitted, valset_answers};
 use super::*;
 
 mod heard;
@@ -32,6 +32,8 @@ const LABEL: Label = [7; 32];
 const SEED: [u8; 32] = [9; 32];
 const SECOND: [u8; 32] = [10; 32];
 const GB: u64 = 1 << 30;
+const ADA: u64 = 10;
+const NOTE: &str = "A second copy of our files";
 const REFUSED: &str = "The bucket refused this key (403 InvalidAccessKeyId)";
 
 struct World {
@@ -421,6 +423,63 @@ fn shown(world: World) -> (TestAppContext, Shared) {
     shown_to(&THIS, world)
 }
 
+/// The network's pane over `world` to a reader with no vote, where ada votes for one of the validators
+/// and can be asked.
+fn shown_to_an_asker(world: World) -> (TestAppContext, Shared) {
+    let (mut cx, world) = shown_to(&RESIDENT, world);
+    cx.host().fills("approvals", Some("example/approvals"));
+    let ada = identity::Profile {
+        number: ADA,
+        name: "ada".into(),
+        kind: identity::Kind::User,
+    };
+    serve_identity(&cx, vec![(OTHER.to_vec(), ADA)], vec![ada]);
+    cx.host().stand::<halo::Contract>().moved();
+    cx.run_until_parked();
+    (cx, world)
+}
+
+fn lists(name: &str) -> Motion {
+    let storage = storage(name, LABEL);
+    Motion::Role {
+        role: abi::role::BLOBS.into(),
+        op: abi::encode(&BlobsOp::List { storage }),
+    }
+}
+
+/// `r2` works on the reader's node, and no vote has listed it.
+fn unlisted() -> World {
+    World {
+        places: BTreeMap::from([(node_key(), place(State::Works))]),
+        slots: BTreeSet::from([node_key()]),
+        ..empty()
+    }
+}
+
+/// The reader asked for `r2`, and ada has yet to answer or did decline.
+fn was_asked_for(cx: &mut TestAppContext, is_declined: bool) {
+    let (waits_on, declined) = match is_declined {
+        true => (Vec::new(), vec![ADA]),
+        false => (vec![ADA], Vec::new()),
+    };
+    let asked = valset::Asked {
+        motion: Open::of(&lists("r2")),
+        by: 1,
+        note: NOTE.into(),
+        waits_on,
+        declined,
+    };
+    let network = Network {
+        needed: 1,
+        asked: vec![Open::of(&asked)],
+        ..Network::default()
+    };
+    cx.host()
+        .handle::<Query<Valset>>(move |query| valset_answers(&network, query));
+    cx.host().stand::<Valset>().moved();
+    cx.run_until_parked();
+}
+
 fn by_blobs(op: &Op) -> BlobsOp {
     let Op::Vote(Motion::Role { role, op }) = op else {
         panic!("not a role's op: {op:?}");
@@ -464,18 +523,32 @@ fn add(cx: &mut TestAppContext) {
 }
 
 #[test]
-fn a_network_with_no_storage_says_what_one_is_and_a_voter_adds_it() {
-    let (cx, _) = shown(empty());
+fn a_network_with_no_storage_says_what_one_is_and_who_has_a_vote_or_a_computer_adds_it() {
+    for (cx, _) in [shown(empty()), shown_to_an_asker(empty())] {
+        assert!(
+            cx.has_text(say!(this_network_has_none_every))
+                && cx.has_text(say!(storage_keeps_contents_of_files))
+        );
+        assert!(cx.find("nodes-storage-add").is_some(), "{:?}", cx.texts());
+    }
+    let (cx, _) = shown_to_an_asker(World {
+        nodes: Vec::new(),
+        ..empty()
+    });
     assert!(
         cx.has_text(say!(this_network_has_none_every))
-            && cx.has_text(say!(storage_keeps_contents_of_files))
+            && cx.has_text(say!(storage_runs_on_your_computer))
     );
-    assert!(cx.find("nodes-storage-add").is_some());
-    let (cx, _) = shown_to(&RESIDENT, empty());
-    assert!(
-        cx.has_text(say!(this_network_has_none_every))
-            && cx.has_text(say!(storage_is_added_by_validators))
-    );
+    assert!(cx.find("nodes-storage-add").is_none());
+}
+
+#[test]
+fn where_nobody_can_be_asked_a_reader_with_no_vote_adds_no_storage() {
+    let (mut cx, _) = shown_to(&RESIDENT, empty());
+    cx.host().stand::<halo::Contract>().moved();
+    cx.run_until_parked();
+    let why = say!(storage_is_added_by_validators);
+    assert!(cx.has_text(why), "{:?}", cx.texts());
     assert!(cx.find("nodes-storage-add").is_none());
 }
 
@@ -580,14 +653,16 @@ fn what_its_reader_declines_leaves_the_form_as_it_stood() {
         cx.host()
             .refuse::<Submit<Valset>>(refusal::CONSENT_REFUSED, "no")
     };
-    for declines in [runs, votes] {
-        let (mut cx, _) = shown(empty());
-        fill(&mut cx);
-        declines(&cx);
-        click(&mut cx, "nodes-storage-send");
-        assert!(!shows(&cx, "Nothing was done"), "{:?}", cx.texts());
-        assert!(cx.find("nodes-storage-problem").is_none());
-        assert!(!is_disabled(&cx, "nodes-storage-send"));
+    for reader in [shown, shown_to_an_asker] {
+        for declines in [runs, votes] {
+            let (mut cx, _) = reader(empty());
+            fill(&mut cx);
+            declines(&cx);
+            click(&mut cx, "nodes-storage-send");
+            assert!(!shows(&cx, "Nothing was done"), "{:?}", cx.texts());
+            assert!(cx.find("nodes-storage-problem").is_none());
+            assert!(!is_disabled(&cx, "nodes-storage-send"));
+        }
     }
 }
 
@@ -707,6 +782,136 @@ fn a_list_no_answer_came_for_takes_nothing_back() {
     assert!(cx.find("nodes-outcome").is_some());
     assert!(matches!(said(&cx).as_slice(), [Said::Set { .. }]));
     assert!(world.borrow().slots.contains(&node_key()));
+}
+
+#[test]
+fn a_reader_with_no_vote_has_whoever_votes_asked_once_the_place_works() {
+    let (mut cx, world) = shown_to_an_asker(empty());
+    fill(&mut cx);
+    assert!(
+        shows(&cx, "ada gets a request in Approvals."),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(cx.find("nodes-storage-copies").is_none());
+    assert!(cx.has_text("Validators keep every file."));
+    click(&mut cx, "nodes-storage-send");
+    let sent = submitted(&cx);
+    let [Op::Ask { motion, note }] = sent.as_slice() else {
+        panic!("one question: {sent:?}");
+    };
+    assert_eq!(*motion, lists("r2"));
+    let headline = say!(adds_storage_name, name = "r2");
+    assert_eq!(note.lines().next(), Some(headline.as_str()));
+    assert!(note.contains(say!(deleting_stays_as_none_now)));
+    assert!(cx.find("nodes-storage-send").is_none(), "the form is over");
+    assert!(cx.has_text(say!(storage_is_asked_for)), "{:?}", cx.texts());
+    assert!(matches!(said(&cx).as_slice(), [Said::Set { .. }]));
+    let world = world.borrow();
+    assert!(world.slots.contains(&node_key()) && world.places.contains_key(&node_key()));
+}
+
+#[test]
+fn an_ask_that_is_refused_stays_in_the_form_and_leaving_takes_the_place_back() {
+    let (mut cx, world) = shown_to_an_asker(empty());
+    cx.host()
+        .handle::<Submit<Valset>>(|_| Ok(refused("nobody is left to ask")));
+    add(&mut cx);
+    let [problem] = &texts_of(&cx, "nodes-storage-problem")[..] else {
+        panic!("one problem");
+    };
+    assert!(problem.contains("nobody is left to ask"), "{problem}");
+    click(&mut cx, "nodes-storage-cancel");
+    assert!(world.borrow().slots.is_empty() && world.borrow().places.is_empty());
+}
+
+#[test]
+fn an_ask_no_answer_came_for_takes_nothing_back() {
+    let (mut cx, world) = shown_to_an_asker(empty());
+    cx.host().handle::<Submit<Valset>>(|_| {
+        Ok(Submitted::InDoubt {
+            frame: [0; 32],
+            until: 0,
+        })
+    });
+    add(&mut cx);
+    assert!(cx.find("nodes-storage-send").is_none(), "the form is over");
+    assert!(cx.find("nodes-outcome").is_some());
+    assert!(world.borrow().slots.contains(&node_key()));
+    assert!(world.borrow().places.contains_key(&node_key()));
+}
+
+#[test]
+fn a_storage_that_was_asked_for_says_whom_it_waits_for_and_keeps_its_computer() {
+    let (mut cx, _) = shown_to_an_asker(unlisted());
+    was_asked_for(&mut cx, false);
+    assert!(cx.has_text(say!(vote_gathering)), "{:?}", cx.texts());
+    assert!(shows(&cx, "Waiting for ada to approve."));
+    assert!(cx.find("nodes-storage-give-up-r2").is_none());
+    click(&mut cx, "nodes-storage-add");
+    assert!(cx.has_text(say!(none_of_your_nodes_can)));
+}
+
+#[test]
+fn a_storage_that_was_declined_is_asked_for_again_or_given_up() {
+    let mut world = unlisted();
+    world.network.copies = 1;
+    let (mut cx, _) = shown_to_an_asker(world);
+    was_asked_for(&mut cx, true);
+    let who = say!(who_declined_storage, who = "ada");
+    assert!(cx.has_text(&who), "{:?}", cx.texts());
+    click(&mut cx, "nodes-storage-ask-again-r2");
+    let sent = submitted(&cx);
+    let [Op::Ask { motion, note }] = sent.as_slice() else {
+        panic!("one question: {sent:?}");
+    };
+    assert_eq!(*motion, lists("r2"));
+    let rule = say!(deleting_stays_as_copies_now, copies = 1u32);
+    assert!(note.contains(&rule), "as things are by now: {note}");
+    assert!(cx.has_text(say!(storage_is_asked_for)));
+
+    let (mut cx, world) = shown_to_an_asker(unlisted());
+    was_asked_for(&mut cx, true);
+    click(&mut cx, "nodes-storage-give-up-r2");
+    assert!(matches!(said(&cx).as_slice(), [Said::Drop { .. }]));
+    assert!(world.borrow().slots.is_empty() && world.borrow().places.is_empty());
+    assert!(submitted(&cx).is_empty());
+}
+
+#[test]
+fn a_name_that_was_asked_for_is_taken_until_the_vote_ends() {
+    let (mut cx, _) = shown_to_an_asker(World {
+        nodes: vec![SEED, SECOND],
+        ..unlisted()
+    });
+    was_asked_for(&mut cx, false);
+    add(&mut cx);
+    let problem = words::name_taken("r2");
+    assert_eq!(texts_of(&cx, "nodes-storage-name-problem"), [problem]);
+    assert!(said(&cx).is_empty() && submitted(&cx).is_empty());
+}
+
+#[test]
+fn a_storage_that_was_declined_is_not_asked_for_under_a_name_another_has_by_now() {
+    let mut world = unlisted();
+    let another = storage("r2", [8; 32]);
+    world.network.storages = vec![(Open::of(&another), None)];
+    let (mut cx, _) = shown_to_an_asker(world);
+    was_asked_for(&mut cx, true);
+    let why = say!(declined_storage_lost_its_name, name = "r2");
+    assert!(cx.has_text(&why), "{:?}", cx.texts());
+    assert!(cx.find("nodes-storage-ask-again-r2").is_none());
+    assert!(cx.find("nodes-storage-give-up-r2").is_some());
+}
+
+#[test]
+fn a_storage_that_was_declined_is_shown_to_whoever_set_its_place_alone() {
+    let mut world = unlisted();
+    world.places.get_mut(&node_key()).unwrap().by = 2;
+    let (mut cx, _) = shown_to_an_asker(world);
+    was_asked_for(&mut cx, true);
+    assert!(!cx.has_text(say!(declined)), "{:?}", cx.texts());
+    assert!(cx.find("nodes-storage-give-up-r2").is_none());
 }
 
 #[test]
@@ -1019,21 +1224,16 @@ fn when_validators_delete_a_file_is_answered_by_a_time() {
 }
 
 #[test]
-fn a_reader_with_no_vote_reads_the_rule_and_changes_nothing() {
-    let (cx, _) = shown_to(&RESIDENT, listing(1, 10, 10));
+fn a_reader_with_no_vote_reads_the_rule_and_does_not_change_it() {
+    let (cx, _) = shown_to_an_asker(listing(1, 10, 10));
     assert!(cx.has_text("Validators delete a file once 1 storage has it."));
-    assert!(cx.find("nodes-storage-copies").is_none() && cx.find("nodes-storage-add").is_none());
+    assert!(cx.find("nodes-storage-copies").is_none() && cx.find("nodes-storage-add").is_some());
 }
 
 #[test]
 fn a_storage_whose_vote_waits_is_shown_gathering_it() {
-    let storage = storage("r2", LABEL);
-    let op = abi::encode(&BlobsOp::List { storage });
     let waiting = valset::Waiting {
-        motion: Open::of(&Motion::Role {
-            role: abi::role::BLOBS.into(),
-            op,
-        }),
+        motion: Open::of(&lists("r2")),
         voters: vec![OTHER.to_vec()],
         from: valset::Later(None),
     };
@@ -1043,7 +1243,12 @@ fn a_storage_whose_vote_waits_is_shown_gathering_it() {
     blobs(&cx, &world);
     kind(&cx, &world);
     let (cx, _) = sheet_over(cx, &THIS, 3, vec![Open::of(&waiting)]);
-    assert!(cx.has_text(say!(vote_gathering)) && cx.has_text(&words::votes(1, 3)));
+    assert!(cx.has_text(say!(vote_gathering)));
+    assert!(
+        cx.has_text(&vote_view::ui::agreed(1, 3)),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]

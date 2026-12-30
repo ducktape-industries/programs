@@ -1,6 +1,7 @@
 //! Adding a storage, or changing where a listed one keeps its files: what a person fills in, and
-//! the steps of the one press. The place is tried before the vote, so one that fails adds nothing,
-//! and leaving the form takes back what it had set, unless a vote may have listed it.
+//! the steps of the one press. The place is tried before the network is to list it, by the reader's vote
+//! or by asking those who have one, so a place that fails adds nothing, and leaving the form takes back
+//! what it had set, unless a vote may have listed it.
 use abi::role::halo::Sealed;
 use blobs_contract::storage::{Label, Storage};
 use blobs_contract::{Contract as Blobs, Op as BlobsOp, Query as Asked, Reply as Told};
@@ -8,16 +9,32 @@ use delivery::{KEY, Seeds};
 use futures::StreamExt;
 use hosting_view::{Mine, Press};
 use schedule_view::Reader;
-use storage_words::{Form, Op, Place, Query as Asks, Reply, Setting, State};
-use valset_contract::Contract as Valset;
-use view::methods::{Call, HostRandom, NamedChanges, NamedQuery, NamedSubmit, Query, Submit};
+use storage_words::{Form, Op, Place, Query, Reply, Setting, State};
+use valset_contract::{Contract as Valset, Op as ValsetOp};
+use view::Ended;
+use view::methods::{self, Call, HostRandom, NamedChanges, NamedQuery, NamedSubmit, Submit};
 use view::prelude::*;
+use vote_view::voters::Voters;
 use vote_view::{RoleVote, Undone, Waits};
 
 use super::{Page, copies, unexpected, voted};
 use crate::{Nodes, voting, words};
 
 const NAME: &str = "nodes-storage-name";
+
+/// What the form offers, and for a reader with no vote whom its press asks.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Offers {
+    pub(crate) kinds: Vec<Offered>,
+    pub(crate) asks: Option<Asks>,
+}
+
+/// Whom a press asks to vote, and how many votes pass what it asks for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Asks {
+    pub(crate) voters: Voters,
+    pub(crate) needed: u64,
+}
 
 /// A kind of storage the network can add, and the reader's nodes that can run it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -45,7 +62,7 @@ pub(crate) struct Draft {
     pub(crate) wrong: Option<String>,
     waits: bool,
     pub(crate) sending: Option<Task<()>>,
-    /// The place works and the vote is out, which nothing takes back.
+    /// The place works and what lists it is out, a vote or an ask, which nothing takes back.
     pub(crate) voting: bool,
     kind: Option<String>,
     node: Option<Vec<u8>>,
@@ -82,7 +99,15 @@ struct Making {
     runs: Option<(Mine, String)>,
     settings: Vec<Typed>,
     lists: Option<Lists>,
-    waits: Waits,
+    agrees: Agrees,
+}
+
+/// How the reader has the network agree to list a storage.
+enum Agrees {
+    /// With their own vote, and one for the rule where `copies` says another.
+    Votes { waits: Waits, copies: Option<u32> },
+    /// By asking those who vote here.
+    Asked,
 }
 
 struct Typed {
@@ -94,14 +119,13 @@ struct Typed {
 struct Lists {
     name: String,
     lane: String,
-    copies: Option<u32>,
 }
 
-/// What became of the vote on a place that works.
+/// What became of the vote, or the ask for votes, on a place that works.
 enum Listing {
     /// Nothing was listed, and nothing will be.
     Refused(Undone),
-    /// It is listed, or may be once the votes gather, with what the last vote did.
+    /// It is listed, or may be once the votes gather, with what the last vote or the ask did.
     Cast(Result<String, String>),
 }
 
@@ -109,7 +133,7 @@ fn said(error: Error) -> String {
     design::sentence(&error)
 }
 
-async fn asked(host: &Host, program: &str, query: Asks) -> Result<Reply, Error> {
+async fn asked(host: &Host, program: &str, query: Query) -> Result<Reply, Error> {
     let call = Call {
         target: program.to_owned(),
         body: abi::encode(&query),
@@ -124,7 +148,7 @@ fn not_a_storage(program: &str) -> Error {
 }
 
 pub(super) async fn form(host: &Host, program: &str) -> Result<Form, Error> {
-    let form = match asked(host, program, Asks::Form).await? {
+    let form = match asked(host, program, Query::Form).await? {
         Reply::Form(form) => form.read(),
         Reply::Place(_) => None,
     };
@@ -133,7 +157,7 @@ pub(super) async fn form(host: &Host, program: &str) -> Result<Form, Error> {
 
 pub(super) async fn place(host: &Host, program: &str, node: &[u8]) -> Result<Option<Place>, Error> {
     let node = node.to_vec();
-    let place = match asked(host, program, Asks::Place { node }).await? {
+    let place = match asked(host, program, Query::Place { node }).await? {
         Reply::Place(None) => return Ok(None),
         Reply::Place(Some(place)) => place.read(),
         Reply::Form(_) => None,
@@ -142,14 +166,28 @@ pub(super) async fn place(host: &Host, program: &str, node: &[u8]) -> Result<Opt
 }
 
 pub(super) async fn kinds(host: &Host) -> Result<Vec<(String, String)>, Error> {
-    let Told::Offers(offers) = host.ask::<Query<Blobs>>(Asked::Offers).await? else {
+    let Told::Offers(offers) = host.ask::<methods::Query<Blobs>>(Asked::Offers).await? else {
         return Err(unexpected());
     };
     let offers = offers.into_iter().filter_map(|offer| offer.read());
     Ok(offers.map(|offer| (offer.program, offer.title)).collect())
 }
 
-async fn offered(host: Host, reader: Reader) -> Result<Vec<Offered>, Error> {
+async fn asks(host: &Host, reader: Option<u64>) -> Result<Asks, Error> {
+    let voters = Voters::read(host, reader);
+    let counted = vote_view::open::counted(host);
+    let (voters, counted) = futures::try_join!(voters, counted)?;
+    Ok(Asks {
+        voters,
+        needed: counted.needed,
+    })
+}
+
+async fn offered(host: Host, reader: Reader, votes: bool) -> Result<Offers, Error> {
+    let asks = match votes {
+        true => None,
+        false => Some(asks(&host, reader.account).await?),
+    };
     let offers = self::kinds(&host).await?;
     let mut kinds = Vec::with_capacity(offers.len());
     for (program, _) in offers {
@@ -174,7 +212,7 @@ async fn offered(host: Host, reader: Reader) -> Result<Vec<Offered>, Error> {
             code,
         });
     }
-    Ok(kinds)
+    Ok(Offers { kinds, asks })
 }
 
 async fn submitted(host: &Host, program: &str, op: &Op) -> Result<(), Undone> {
@@ -213,13 +251,17 @@ async fn placed(host: &Host, making: &Making, node: &Mine, code: &str) -> Result
     }
 }
 
-/// The vote that lets the program ask for what its code states, where the network has yet to.
+/// The vote that lets the program ask for what its code states, where the network has yet to. A reader
+/// with no vote is told to have the app updated, which asks for that with the rest of the update.
 async fn lets_ask(host: &Host, making: &Making, code: &str) -> Result<(), Undone> {
     let unvoted = hosting_view::unvoted(host, &making.program, code).await;
     let Some(row) = unvoted.map_err(said)? else {
         return Ok(());
     };
-    let counted = hosting_view::allow(host, &row.lacks, &making.waits).await?;
+    let Agrees::Votes { waits, .. } = &making.agrees else {
+        return Err(words::app_updated_first(&making.program).into());
+    };
+    let counted = hosting_view::allow(host, &row.lacks, waits).await?;
     match counted.into_iter().last() {
         Some(counted) => Err(counted.into()),
         None => Ok(()),
@@ -282,7 +324,20 @@ async fn made(host: &Host, making: &Making) -> Result<Label, Undone> {
     Ok(found(host, making, before).await?)
 }
 
-async fn listed(host: &Host, storage: Storage, rule: Option<u32>, waits: &Waits) -> Listing {
+/// Has whoever votes here asked to list `storage`, who read `note` of it.
+async fn asked_for(host: &Host, storage: Storage, note: String) -> Listing {
+    let motion = voted(BlobsOp::List { storage });
+    let ask = ValsetOp::Ask { motion, note };
+    let sent = host.ask::<Submit<Valset>>(ask).await;
+    let ended = host.ended(valset_contract::PROGRAM, sent).await;
+    match (Undone::at_the_end(&ended), ended) {
+        (None, _) => Listing::Cast(Ok(say!(storage_is_asked_for).to_owned())),
+        (Some(undone), Ended::Unknown) => Listing::Cast(Err(undone.why)),
+        (Some(undone), _) => Listing::Refused(undone),
+    }
+}
+
+async fn voted_for(host: &Host, storage: Storage, rule: Option<u32>, waits: &Waits) -> Listing {
     let vote = waits.vote(voted(BlobsOp::List { storage }));
     let answer = host.ask::<Submit<Valset>>(vote.clone()).await;
     let vote = match vote_view::taken(host, vote, answer).await {
@@ -431,11 +486,11 @@ impl Nodes {
     }
 
     pub(crate) fn read_offered(&mut self, cx: &mut Context<Self>) {
-        let reader = self.reader();
+        let (reader, votes) = (self.reader(), self.voting.votes());
         cx.reread_then(
             self,
             |view| &mut view.storages.offered,
-            move |_, reading| offered(reading.host(), reader),
+            move |_, reading| offered(reading.host(), reader, votes),
             Self::read_offered,
             |view, _| {
                 if view.storages.draft.fields.is_empty() {
@@ -454,7 +509,13 @@ impl Nodes {
     }
 
     pub(crate) fn kinds(&self) -> &[Offered] {
-        self.storages.offered.ready().map_or(&[], Vec::as_slice)
+        let offers = self.storages.offered.ready();
+        offers.map_or(&[], |offers| offers.kinds.as_slice())
+    }
+
+    /// Whom the form's press asks, for a reader with no vote.
+    pub(crate) fn draft_asks(&self) -> Option<&Asks> {
+        self.storages.offered.ready()?.asks.as_ref()
     }
 
     pub(crate) fn draft_offered(&self) -> Option<&Offered> {
@@ -464,17 +525,19 @@ impl Nodes {
         kind.or(kinds.first())
     }
 
-    /// The reader's nodes that keep nothing for this kind yet: a node has one place of each.
+    /// The reader's nodes that keep nothing for this kind yet: a node has one place of each. One the network
+    /// is asked to list has its files there as that says, so it is taken too.
     pub(crate) fn free_nodes(&self) -> Vec<&Own> {
         let Some(kind) = self.draft_offered() else {
             return Vec::new();
         };
         let listed = self.kept().map_or(&[][..], |kept| kept.each.as_slice());
+        let listed = listed.iter().map(|listed| &listed.storage);
+        let taken: Vec<&Storage> = listed.chain(self.asked()).collect();
         let taken = |own: &&Own| {
-            listed.iter().any(|listed| {
-                let storage = &listed.storage;
-                (&storage.program, &storage.node) == (&kind.program, &own.node.key)
-            })
+            taken
+                .iter()
+                .any(|storage| (&storage.program, &storage.node) == (&kind.program, &own.node.key))
         };
         kind.mine.iter().filter(|own| !taken(own)).collect()
     }
@@ -555,6 +618,13 @@ impl Nodes {
             Some(_) => None,
             None => Some(self.listing(&target)?),
         };
+        let agrees = match self.voting.votes() {
+            true => Agrees::Votes {
+                waits: self.voting.shown(),
+                copies: self.other_copies(),
+            },
+            false => Agrees::Asked,
+        };
         Ok(Making {
             program: target.program.to_owned(),
             node: node.to_vec(),
@@ -563,8 +633,26 @@ impl Nodes {
                 .map(|(node, code)| (node.clone(), code.to_owned())),
             settings,
             lists,
-            waits: self.voting.shown(),
+            agrees,
         })
+    }
+
+    /// The rule the draft has where it is another than the network's.
+    fn other_copies(&self) -> Option<u32> {
+        let chosen = self.draft_copies();
+        let is_another = self.kept().is_none_or(|kept| kept.copies != chosen);
+        is_another.then_some(chosen)
+    }
+
+    /// What those who are asked read of a storage: its name and kind, who runs it and what it changes.
+    fn note(&self, storage: &Storage) -> String {
+        let (program, node) = (&storage.program, &storage.node);
+        let computer = self.owned().and_then(|read| read.told_by_name(node));
+        let computer = computer.unwrap_or_else(|| design::short_hex(&abi::hex(node)));
+        let kept = self.kept();
+        let kind = kept.map_or(program.as_str(), |kept| kept.kind(program));
+        let copies = kept.map_or(0, |kept| kept.copies);
+        words::asks_to_add(&storage.name, kind, &computer, copies)
     }
 
     fn listing(&self, target: &Target<'_>) -> Result<Lists, Wrong> {
@@ -572,16 +660,12 @@ impl Nodes {
         if name.is_empty() {
             return Err(Wrong::of(NAME, say!(give_it_name).to_owned()));
         }
-        let now = self.kept();
-        if now.is_some_and(|kept| kept.named(&name).is_some()) {
+        if self.has_storage_named(&name) {
             return Err(Wrong::of(NAME, words::name_taken(&name)));
         }
-        let chosen = self.draft_copies();
-        let changes = now.is_none_or(|kept| kept.copies != chosen);
         Ok(Lists {
             name,
             lane: target.form.lane.clone(),
-            copies: changes.then_some(chosen),
         })
     }
 
@@ -627,13 +711,14 @@ impl Nodes {
         cx.notify();
     }
 
-    /// What follows a place that works: the vote that lists it, or nothing where it is listed.
+    /// What follows a place that works: the vote that lists it or the ask for one, or nothing where it is
+    /// listed.
     fn list_draft(&mut self, making: Making, label: Label, cx: &mut Context<Self>) {
         let Making {
             program,
             node,
             lists,
-            waits,
+            agrees,
             ..
         } = making;
         let Some(lists) = lists else {
@@ -649,14 +734,18 @@ impl Nodes {
             node: node.clone(),
             lane: lists.lane,
         };
-        let host = cx.host();
-        let listing = async move { Ok(listed(&host, storage, lists.copies, &waits).await) };
+        let (host, note) = (cx.host(), self.note(&storage));
+        let listing = async move {
+            Ok(match agrees {
+                Agrees::Votes { waits, copies } => voted_for(&host, storage, copies, &waits).await,
+                Agrees::Asked => asked_for(&host, storage, note).await,
+            })
+        };
         let listing = cx.land(listing, move |view, answer, cx| {
             match answer.unwrap_or_else(|error| Listing::Refused(said(error).into())) {
                 Listing::Refused(undone) => view.storages.draft.fails(undone),
                 Listing::Cast(outcome) => {
-                    view.voting.pressed_on = view.open();
-                    view.voting.outcome = Some(outcome);
+                    view.says_what_came(outcome);
                     let undo = &mut view.storages.draft.undo;
                     undo.retain(|undo| !undo.is_of(&program, &node));
                     view.leave_draft(cx);
@@ -666,6 +755,46 @@ impl Nodes {
         });
         self.storages.draft.voting = true;
         self.storages.draft.sending = Some(listing);
+    }
+
+    fn says_what_came(&mut self, outcome: Result<String, String>) {
+        self.voting.pressed_on = self.open();
+        self.voting.outcome = Some(outcome);
+    }
+
+    /// Asks for a storage everybody declined once more, in words that say how things are by now.
+    pub(crate) fn ask_again(&mut self, declined: Storage, cx: &mut Context<Self>) {
+        let (host, note) = (cx.host(), self.note(&declined));
+        let asks = async move { Ok(asked_for(&host, declined, note).await) };
+        let asks = cx.land(asks, |view, answer, cx| {
+            view.storages.answering = None;
+            match answer.unwrap_or_else(|error| Listing::Refused(said(error).into())) {
+                Listing::Refused(undone) if undone.is_declined => {}
+                Listing::Refused(undone) => view.says_what_came(Err(undone.why)),
+                Listing::Cast(outcome) => view.says_what_came(outcome),
+            }
+            cx.notify();
+        });
+        self.storages.answering = Some(asks);
+        cx.notify();
+    }
+
+    /// Gives up a storage everybody declined: its place goes, and its program stops there.
+    pub(crate) fn give_up(&mut self, declined: &Storage, cx: &mut Context<Self>) {
+        let undo = Undo {
+            program: declined.program.clone(),
+            node: declined.node.clone(),
+            ran: true,
+        };
+        let gives_up = cx.land(undone(cx.host(), undo), |view, answer, cx| {
+            view.storages.answering = None;
+            if let Some(problem) = answer.map_err(said).unwrap_or_else(Some) {
+                view.says_what_came(Err(problem));
+            }
+            cx.notify();
+        });
+        self.storages.answering = Some(gives_up);
+        cx.notify();
     }
 
     pub(crate) fn drop_draft(&mut self, cx: &mut Context<Self>) {

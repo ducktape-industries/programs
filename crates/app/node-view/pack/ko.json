@@ -31,6 +31,10 @@
     "Address",
     "주소"
   ],
+  "adds_storage_name": [
+    "Add storage {name}, which gets a copy of every file here",
+    "스토리지 {name, particle, 을/를} 추가해 여기 있는 모든 파일의 사본을 하나 더 둡니다"
+  ],
   "agent_you_leave_out_asks": [
     "An agent you leave out asks you when it needs this computer.",
     "빼 둔 에이전트는 이 컴퓨터가 필요해지면 먼저 물어봅니다."
@@ -74,6 +78,10 @@
   "as_this_node_reaches_it": [
     "as this node reaches it",
     "이 노드가 닿는 방식"
+  ],
+  "ask_again": [
+    "Ask again",
+    "다시 요청하기"
   ],
   "ask_for_it": [
     "Ask for it",
@@ -187,10 +195,6 @@
     "Cancel",
     "취소"
   ],
-  "cast_of_needed_votes_no": [
-    "{cast} of {needed} votes. No file moves until the vote passes.",
-    "필요한 {needed}표 중 {cast}표. 투표가 통과할 때까지 파일은 옮겨지지 않습니다."
-  ],
   "change": [
     "Change",
     "바꾸기"
@@ -299,6 +303,22 @@
     "{dead_bytes} dead · {framed_bytes} large",
     "버려진 것 {dead_bytes} · 큰 블롭 {framed_bytes}"
   ],
+  "declined": [
+    "Declined",
+    "거절됨"
+  ],
+  "declined_storage_lost_its_name": [
+    "It was declined, and another storage here has the name {name} by now, so this one can't be asked for again. Add it anew under another name.",
+    "거절되었고, 그 사이 다른 스토리지가 {name, particle, 이라는/라는} 이름을 쓰게 되어 다시 요청할 수 없습니다. 다른 이름으로 새로 추가하세요."
+  ],
+  "deleting_stays_as_copies_now": [
+    "This doesn't change when validators delete a file. As of this request, that is once {copies, plural, one {# storage has} other {# storages have}} it.",
+    "이 요청으로 검증인이 파일을 지우는 때가 바뀌지는 않습니다. 요청한 시점의 규칙은 스토리지 {copies}곳이 가졌을 때 지우는 것입니다."
+  ],
+  "deleting_stays_as_none_now": [
+    "This doesn't change when validators delete a file. As of this request they keep every one, and letting them delete any takes a vote of its own.",
+    "이 요청으로 검증인이 파일을 지우는 때가 바뀌지는 않습니다. 요청한 시점에 검증인은 모든 파일을 보관하며, 지우게 하려면 따로 투표해야 합니다."
+  ],
   "demote": [
     "Demote",
     "강등"
@@ -330,6 +350,10 @@
   "doesnt_propose": [
     "Doesn't propose",
     "블록을 제안하지 않음"
+  ],
+  "dont_add_it": [
+    "Don't add it",
+    "추가하지 않기"
   ],
   "each_opens_in_software": [
     "Nothing to switch on here. Each opens in Software, which shows the computers it runs on and can run it on yours.",
@@ -639,6 +663,10 @@
     "Kind",
     "종류"
   ],
+  "kind_is_run_by_computer": [
+    "Its kind is {kind}, and it is run by {computer}. Whoever runs it can read those files, except encrypted ones.",
+    "종류는 {kind}이고 {computer, particle, 이/가} 돌립니다. 돌리는 사람은 암호화된 것을 뺀 모든 파일을 읽을 수 있습니다."
+  ],
   "kind_run_by_node": [
     "{kind}, run by {node}",
     "{kind}, {node, particle, 이/가} 돌림"
@@ -799,6 +827,10 @@
     "{name} can do this, but not all of it: {whys}.",
     "{name, particle, 은/는} 이 일을 할 수 있지만 전부는 아닙니다: {whys}."
   ],
+  "name_is_taken_by_another": [
+    "The name {name} is taken by another storage here.",
+    "{name, particle, 은/는} 여기서 다른 스토리지가 이미 쓰는 이름입니다."
+  ],
   "name_is_yours_and_what": [
     "{name} is yours, and what is on below works already.",
     "{name, particle, 은/는} 이제 내 것이고, 아래에 켜 둔 것은 이미 작동합니다."
@@ -846,6 +878,10 @@
   "network_has_validators": [
     "This network has {validators} validators.",
     "이 네트워크의 검증인은 {validators}개입니다."
+  ],
+  "network_has_yet_to_let_app": [
+    "This network has yet to let {app} do what it needs on a computer. Update it in Software first, then come back.",
+    "이 네트워크는 {app, particle, 이/가} 컴퓨터에서 필요한 일을 하도록 아직 허락하지 않았습니다. ‘소프트웨어’에서 먼저 업데이트한 뒤 돌아오세요."
   ],
   "network_keeps_running_and_new": [
     "The network keeps running and new files still upload. They stay on validators until this works again. {older}",
@@ -1195,6 +1231,10 @@
     "{blobs, plural, one {# piece} other {# pieces}}",
     "조각 {blobs}개"
   ],
+  "place_works_asking_for_approval": [
+    "The place works. Asking for approval.",
+    "쓸 수 있는 곳입니다. 승인을 요청하는 중입니다."
+  ],
   "place_works_voting_it_onto": [
     "The place works. Voting it onto the list.",
     "쓸 수 있는 곳입니다. 목록에 올리는 투표를 하는 중입니다."
@@ -1443,9 +1483,17 @@
     "Storage",
     "저장 공간"
   ],
+  "storage_can_be_taken_out_again": [
+    "It can be taken out again in Nodes, under Storage.",
+    "나중에 ‘노드’의 ‘저장 공간’에서 다시 뺄 수 있습니다."
+  ],
   "storage_is_added_by_validators": [
     "A storage is added by the validators' vote. You hold none here.",
     "스토리지는 검증인의 투표로 추가합니다. 여기에 내 표가 없습니다."
+  ],
+  "storage_is_asked_for": [
+    "The place works. The storage is added once the network approves it.",
+    "쓸 수 있는 곳입니다. 네트워크가 승인하면 스토리지가 추가됩니다."
   ],
   "storage_keeps_contents_of_files": [
     "A storage keeps the contents of files, so a validator needs only a small disk. It can be a bucket such as R2 or S3, a folder on another computer, or any other kind someone has made.",
@@ -1454,6 +1502,10 @@
   "storage_name": [
     "Storage {name}",
     "스토리지 {name}"
+  ],
+  "storage_runs_on_your_computer": [
+    "A storage runs on a computer of yours, and you have none here yet. Add a computer first, then come back.",
+    "스토리지는 내 컴퓨터에서 돌아가는데, 여기에는 아직 내 컴퓨터가 없습니다. 컴퓨터를 먼저 추가한 뒤 돌아오세요."
   ],
   "storage_unavailable_refusal": [
     "Storage unavailable: {refusal}",
@@ -1566,10 +1618,6 @@
   "this_network_has_none_every": [
     "This network has none: every validator keeps every file.",
     "이 네트워크에는 스토리지가 없습니다. 모든 검증인이 모든 파일을 보관합니다."
-  ],
-  "this_network_has_storage_called": [
-    "This network has a storage called {name} already.",
-    "이 네트워크에는 {name, particle, 이라는/라는} 스토리지가 이미 있습니다."
   ],
   "this_node": [
     "This node",
@@ -1810,6 +1858,10 @@
   "while_it_is_off_each_program": [
     "While it is off, each program answers only the ones you name.",
     "꺼져 있으면 프로그램마다 내가 정한 계정에만 답합니다."
+  ],
+  "who_declined_storage": [
+    "{who} declined it, so no file goes there.",
+    "{who, particle, 이/가} 거절해서, 그곳에는 파일이 가지 않습니다."
   ],
   "who_has_every_file_so": [
     "{who} has every file, so nothing is lost and every file still opens.",

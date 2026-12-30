@@ -10,8 +10,8 @@ this is where to begin. For a bucket somebody rents, such as R2 or S3, take stor
 ## Keep the network's files in a folder
 
 You send all of this yourself, and what somebody else has to sign goes to them as a request. Nobody types
-anything on a screen. A person who would rather do it finds **Add storage** on Nodes, and it does every step in
-one press for somebody who owns the computer and holds a validator's vote.
+anything on a screen. A person who would rather do it finds **Add storage** on Nodes: one press puts this program
+on their computer, tries the folder and votes for it, or has whoever votes here asked.
 
 1. **Choose the computer.** One that is always on, since a file that lies there alone can't be read while it
    sleeps. On a validator's own disk it frees none of that validator's room. halo's `nodes_of` lists a person's

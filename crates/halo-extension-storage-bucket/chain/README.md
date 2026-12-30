@@ -17,8 +17,9 @@ storage-folder on that computer.
 2. **Put this program on a computer** that is always on. halo's guide, `## Put a program to work on a computer`,
    says how: its owner sends one `place`, with `callers` `"everyone"`, since the whole network calls it. Any
    computer does, a small one too, because what it takes in goes on to the bucket.
-3. **The computer's owner fills the form in**: **Add storage** on Nodes, `duck://example-0a1b2c3d/halo`. For an
-   owner who also holds a validator's vote that one press does step 2 and everything after this too.
+3. **The computer's owner fills the form in**: **Add storage** on Nodes, `duck://example-0a1b2c3d/halo`. That one
+   press does step 2 and tries the bucket. It then has the validators asked to list it, or votes for that itself
+   where the owner holds a vote, so of step 5 only `copies` is left.
 
    | field | what goes in |
    |---|---|
@@ -27,11 +28,11 @@ storage-folder on that computer.
    | Key ID | the one the provider shows beside the secret key |
    | Secret key | sealed to that computer as they type it, and shown to nobody again |
 
-   Send them the link and what to put where, and never ask for the secret key: a message is read by everyone, for
-   good. One that was posted anyway is made anew at the provider. An owner without a vote doesn't get the form.
-   They seal the value on their own computer with `ducktape seal ducktape-industries/storage-bucket <the
-   computer's key>`, which reads it from its input, and `set` takes what it prints as `["secret_key", {"sealed":
-   "<that>"}]` beside the three plain ones, `["bucket", {"plain": "harbor-files"}]`.
+   Send them the link and what to put where, and never ask for the secret key: a message is read by everyone,
+   for good. One that was posted anyway is made anew at the provider. An owner with no app at hand seals the
+   value on their own computer with `ducktape seal ducktape-industries/storage-bucket <the computer's key>`,
+   which reads it from its input, and `set` takes what it prints as `["secret_key", {"sealed": "<that>"}]`
+   beside the three plain ones, `["bucket", {"plain": "harbor-files"}]`.
 4. **Read `place`.** `works` says that the computer wrote, read and deleted something there, and `label` is the
    bucket's own mark. `fails` gives the server's words and what they mean, such as the region the bucket is in or
    the right the key lacks.

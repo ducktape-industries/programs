@@ -230,10 +230,15 @@ pub(super) fn render(
         let problem = told(problem, theme.danger, ladder);
         design::alerted(problem.id("nodes-storage-problem"))
     });
-    let step = match draft.voting {
-        true => say!(place_works_voting_it_onto),
-        false => say!(node_is_trying_it_it),
+    let step = match (draft.voting, view.voting.votes()) {
+        (true, true) => say!(place_works_voting_it_onto),
+        (true, false) => say!(place_works_asking_for_approval),
+        (false, _) => say!(node_is_trying_it_it),
     };
+    let comes = view.draft_asks().filter(|_| adds).map(|asks| {
+        let comes = vote_view::ui::comes_of_it(&asks.voters, asks.needed, view.storages.reader);
+        design::quiet(comes, theme)
+    });
     let trying = draft
         .busy()
         .then(|| design::under_way("nodes-storage-trying", step, theme));
@@ -245,6 +250,7 @@ pub(super) fn render(
                 .gap(design::space::LG)
                 .children(parts),
         )
+        .children(comes)
         .children(problem)
         .children(trying)
         .child(foot(view, adds, ladder, theme, cx))
@@ -322,7 +328,12 @@ fn fields(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
     shown.collect()
 }
 
+/// The rule for when validators delete a file: a reader with no vote changes none and reads the one there is.
 fn rule(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Vec<AnyElement> {
+    if !view.voting.votes() {
+        let now = view.kept().map_or(0, |kept| kept.copies);
+        return vec![super::stated(now, theme).into_any_element()];
+    }
     let listed = view.kept().map_or(0, |kept| kept.each.len());
     let chosen = view.draft_copies();
     let mut parts = vec![copies(view, chosen, listed + 1, ladder, theme, cx).into_any_element()];

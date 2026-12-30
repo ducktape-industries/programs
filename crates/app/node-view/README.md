@@ -249,19 +249,28 @@ connected node's own word, so it is asked again at each new head while the netwo
 and never recorded as a read. Another node may have let go of more or less, so what one said goes as
 the app connects to the next.
 
-- With no storage it says what one is. A reader whose key votes gets Add storage; another reads that
-  the validators' vote adds one. While blocks of a program still read what a storage would take
-  (`Readers`), Add storage waits and the program to update first is named.
+- With no storage it says what one is. Add storage is for whoever can bring one about: a reader whose key
+  votes, who votes for it, and one with a computer of their own, who has those who vote asked (`cannot_add`).
+  One with neither reads that a computer comes first, and where nobody can be asked, since each validator
+  votes with its node's own key, that it takes a vote. While blocks of a program still read what a storage
+  would take (`Readers`), Add storage waits and the program to update first is named.
 - With storages: In storage (what this node let go of) and Not moved yet (what it still has), then a
   row for each: Taking files, Has every file, Stopped with its reason, or Giving files back after the
   rule went back to Never. A storage has every file once this node was told so of each one and the
   pass over the files from before the first storage ended (`Stowing::Done`). One storage alone says
-  that losing it loses the files. A `List` other validators still vote on shows as a gathering row,
-  read from valset `Waiting`.
+  that losing it loses the files.
+- A storage the network has yet to list stands under them for everybody, with how its vote does and whom it
+  waits for in vote-view's words (`Asking`, `ui::stands`). One that everybody declined is shown to whoever
+  set its place alone, for that still stands: Ask again asks for it once more, in words that say how things
+  are by then, and Don't add it drops the place and stops its program. A computer whose place is asked for
+  is not offered for another storage, and its name is taken (`has_storage_named`): `List` puts a storage in
+  the place of the one of its name, so where another got the name of a declined one, Ask again is gone and
+  it says why.
 - A storage's computer goes by the name the list of the reader's computers has for it, and by its key
   where it has none there or two go by one, so the rows wait for that list.
-- When validators delete a file is Never, or once a number of storages have it, up to those listed.
-  Never asks first, with what this node fetches and the room it has.
+- When validators delete a file is Never, or once a number of storages have it, up to those listed. It is
+  the voters' to change, and any other reader reads how it is. Never asks first, with what this node fetches
+  and the room it has.
 
 Each press of the block opens a page in its place or closes one, so what was pressed is drawn no more
 and the keys follow (`keys_follow`): to the Back of a storage's page, to the first field of the form,
@@ -269,19 +278,21 @@ to Cancel of a question, and back to what opened it. A question is said as its p
 move with every block, so what is drawn of them is never live. A field that keeps the form from being
 sent takes the keys, and why is said under it.
 
-Add storage asks any program that offers itself to `blobs` (`Offers`) for its form
-(`storage_words`), so a kind someone publishes later shows here with no change to this view. It opens on
-the first of the reader's nodes that can run it, and on the first of all where none can, with why. One
-press brings the reader's yes to what the program asks for on the picked node of theirs, which the form
-says over it, runs it there where it does not run yet, sets its
-place, waits until the node wrote, read and deleted a file there, and only then votes `List`, and
-`Copies` where the rule changes. A place that fails, or a `List` that is refused, says why in the
-form; leaving the form then drops every place it had set and stops what it had started. Once `List`
-is cast the form is over: the place stays while the votes gather or where no answer tells what became
-of it, places tried on another node or kind before it are taken back, and a `Copies` that fails shows
-as what the vote did. A place the chain keeps, as the network lists it, is never stopped. A secret
-field is sealed to that node's key and never read back: left empty, it stays as it was. A node has
-one place of each kind.
+Add storage asks any program that offers itself to `blobs` (`Offers`) for its form (`storage_words`), so a
+kind someone publishes later shows here with no change to this view. It opens on the first of the reader's
+nodes that can run it, and on the first of all where none can, with why. One press brings the reader's yes
+to what the program asks for on the picked node of theirs, which the form says over it, runs it there where
+it does not run yet, sets its place, waits until the node wrote, read and deleted a file there, and only
+then votes `List`, and `Copies` where the rule changes. For a reader with no vote it has the voters asked
+instead (valset's `Ask`): the form says whom before the press, the ask says what it brings and who runs it
+(`words::asks_to_add`), and `Copies` is not among it, so nothing leaves a validator by it. An app whose code
+asks for more than the network has let it is updated in Software first, since only a vote lets it. A place
+that fails, or a `List` or an ask that is refused, says why in the form; leaving the form then drops every
+place it had set and stops what it had started. Once `List` is cast or asked for the form is over: the place
+stays while the votes gather or where no answer tells what became of it, places tried on another node or
+kind before it are taken back, and a `Copies` that fails shows as what the vote did. A place the chain
+keeps, as the network lists it, is never stopped. A secret field is sealed to that node's key and never read
+back: left empty, it stays as it was. A node has one place of each kind.
 
 A row opens its storage: what it has and lacks, its settings, Change settings and Try again for the
 account that set it, and Take out for a voter. Taking one out says how much only it may have (what

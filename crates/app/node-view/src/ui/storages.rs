@@ -1,13 +1,16 @@
-//! The Storage block of the network's pane: where its files are, each storage with how it does, and
-//! the pages it opens: one storage, taking it out, and bringing every file back to validators.
+//! The Storage block of the network's pane: where its files are, each storage with how it does, those
+//! the network has yet to list, and the pages it opens: one storage, taking it out, and bringing every
+//! file back to validators.
 use abi::stowed::{Amount, Stowage};
 use blobs_contract::storage::Storage;
 use view::design::{Kind, Ladder, Tone};
 use view::prelude::*;
 use view::{Div, Memo, Stateful};
+use vote_view::open::Vote;
+use vote_view::ui::Shown;
 
 use super::parts::{self, Elsewhere};
-use crate::storages::{self, Doing, Kept, Listed, Page};
+use crate::storages::{self, Doing, Kept, Listed, Page, Wanted};
 use crate::stowed::Stowed;
 use crate::voting::Asked;
 use crate::words::{self, bytes};
@@ -210,9 +213,9 @@ fn none_yet(
     let section = section
         .child(design::quiet(say!(this_network_has_none_every), theme))
         .child(design::quiet(say!(storage_keeps_contents_of_files), theme))
-        .children(gathering(view, kept, ladder, theme));
-    if !view.voting.votes() {
-        return section.child(design::quiet(say!(storage_is_added_by_validators), theme));
+        .children(asking(view, kept, ladder, theme, cx));
+    if let Some(why) = view.cannot_add() {
+        return section.child(design::quiet(why, theme));
     }
     let safe = kept.readers.is_empty();
     let first = (!safe).then(|| words::update_first(&kept.readers));
@@ -261,30 +264,21 @@ fn listed(
     }
     let moving = doing.contains(&Doing::Taking) || doing.contains(&Doing::Giving);
     let section = section
-        .children(gathering(view, kept, ladder, theme))
+        .children(asking(view, kept, ladder, theme, cx))
         .children(moving.then(|| design::quiet(say!(everything_works_as_usual_meanwhile), theme)))
         .children(only_one(view, kept).map(|words| told(words, theme.warning, ladder)));
-    if !view.voting.votes() {
-        return section.child(design::quiet(
-            format!("{}.", words::rule(kept.copies)),
-            theme,
-        ));
-    }
-    section
-        .child(form::copies(
-            view,
-            kept.copies,
-            kept.each.len(),
-            ladder,
-            theme,
-            cx,
-        ))
-        .child(adds(
-            (say!(add_another), Kind::Outline, true),
-            ladder,
-            theme,
-            cx,
-        ))
+    let rule = match view.voting.votes() {
+        true => form::copies(view, kept.copies, kept.each.len(), ladder, theme, cx),
+        false => stated(kept.copies, theme),
+    };
+    let another = (say!(add_another), Kind::Outline, true);
+    let adds = (view.cannot_add().is_none()).then(|| adds(another, ladder, theme, cx));
+    section.child(rule).children(adds)
+}
+
+/// The rule for when validators delete a file, to a reader who does not vote on it.
+fn stated(copies: u32, theme: &Theme) -> Div {
+    design::quiet(format!("{}.", words::rule(copies)), theme)
 }
 
 fn only_one(view: &Nodes, kept: &Kept) -> Option<String> {
@@ -486,34 +480,109 @@ fn held(stowage: &Stowage, listed: &Listed) -> (Amount, Amount) {
     )
 }
 
-/// The storages whose vote other validators have still to give, for a reader who votes.
-fn gathering(view: &Nodes, kept: &Kept, ladder: &Ladder, theme: &Theme) -> Vec<Div> {
-    let Some(motions) = view.voting.motions.ready() else {
-        return Vec::new();
-    };
-    let waiting = motions.waiting.iter().filter_map(|waiting| {
-        let storage = storages::gathering(waiting.motion.as_ref()?)?;
-        let id = SharedString::from(format!("nodes-storage-vote-{}", storage.name));
-        let word = design::status(id, say!(vote_gathering), Tone::Warning, theme);
-        let line = design::section_bar(
-            design::row_title(storage.name.clone(), ladder, theme),
-            word.text_type(ladder.secondary),
+/// Each storage the network has yet to list, with how its vote stands or what the reader makes of its no.
+fn asking(
+    view: &Nodes,
+    kept: &Kept,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Vec<AnyElement> {
+    if let Some(refusal) = view.storages.asking.failed() {
+        let why = say!(
+            votes_cant_be_read_refusal,
+            refusal = design::sentence(refusal)
         );
-        let votes = words::votes(waiting.voters.len(), motions.needed);
-        let shown = whereabouts(kept, &storage, node_words(view, &storage.node));
-        let shown = design::row_caption(shown, ladder, theme);
-        let id = SharedString::from(format!("nodes-storage-vote-on-{}", storage.name));
-        let read = whereabouts(kept, &storage, node_heard(view, &storage.node));
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .child(line)
-                .child(design::read_as(shown.id(id), read))
-                .child(design::quiet(votes, theme)),
-        )
+        let retry = clicked(cx, |view, cx| view.read_asking(cx));
+        let why = design::refused("nodes-storages-asking", why, ladder, theme, retry);
+        return vec![why.into_any_element()];
+    }
+    let wanted: Vec<&Wanted> = view.wanted().collect();
+    let each = wanted.into_iter().map(|wanted| {
+        let stands = match wanted.was_declined {
+            true => declined(view, wanted, ladder, theme, cx),
+            false => gathering(view, &wanted.vote, ladder, theme),
+        };
+        let named = asked_for(view, kept, wanted, ladder, theme);
+        named.child(stands).into_any_element()
     });
-    waiting.collect()
+    each.collect()
+}
+
+fn asked_for(view: &Nodes, kept: &Kept, wanted: &Wanted, ladder: &Ladder, theme: &Theme) -> Div {
+    let storage = &wanted.storage;
+    let id = SharedString::from(format!("nodes-storage-vote-{}", storage.name));
+    let (word, tone) = match wanted.was_declined {
+        true => (say!(declined), Tone::Danger),
+        false => (say!(vote_gathering), Tone::Warning),
+    };
+    let word = design::status(id, word, tone, theme);
+    let line = design::section_bar(
+        design::row_title(storage.name.clone(), ladder, theme),
+        word.text_type(ladder.secondary),
+    );
+    let shown = whereabouts(kept, storage, node_words(view, &storage.node));
+    let shown = design::row_caption(shown, ladder, theme);
+    let id = SharedString::from(format!("nodes-storage-vote-on-{}", storage.name));
+    let read = whereabouts(kept, storage, node_heard(view, &storage.node));
+    div()
+        .flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .child(line)
+        .child(design::read_as(shown.id(id), read))
+}
+
+fn gathering(view: &Nodes, vote: &Vote, ladder: &Ladder, theme: &Theme) -> Div {
+    let shown = Shown {
+        chain: view.chain.as_deref().unwrap_or_default(),
+        reader: view.storages.reader,
+        ladder,
+        theme,
+    };
+    let page = ducklink::mint(shown.chain, valset_contract::PROGRAM, &["vote", &vote.id]);
+    let asking = view.storages.asking.ready();
+    let needed = asking.map_or(0, |asking| asking.needed);
+    vote_view::ui::stands(vote, needed, page, shown)
+}
+
+/// What the reader who asked for it makes of the no: its place stands until they give it up.
+fn declined(
+    view: &Nodes,
+    wanted: &Wanted,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Div {
+    let name = &wanted.storage.name;
+    let request = wanted.vote.request.as_ref();
+    let who = request.map_or(&[][..], |request| request.declined.as_slice());
+    let who = vote_view::voters::named(who, view.storages.reader);
+    let answers = view.storages.answering.is_none();
+    let (says, again) = match view.has_storage_named(name) {
+        true => (say!(declined_storage_lost_its_name, name), None),
+        false => {
+            let storage = wanted.storage.clone();
+            let press = clicked(cx, move |view, cx| view.ask_again(storage.clone(), cx));
+            let id = SharedString::from(format!("nodes-storage-ask-again-{name}"));
+            let again = button(id, say!(ask_again), Kind::Primary, press, ladder, theme);
+            (say!(who_declined_storage, who), Some(again))
+        }
+    };
+    let storage = wanted.storage.clone();
+    let press = clicked(cx, move |view, cx| view.give_up(&storage, cx));
+    let id = SharedString::from(format!("nodes-storage-give-up-{name}"));
+    let give_up = button(id, say!(dont_add_it), Kind::Outline, press, ladder, theme);
+    div()
+        .flex()
+        .flex_col()
+        .child(design::quiet(says, theme))
+        .child(verbs(
+            again
+                .into_iter()
+                .chain([give_up])
+                .map(|verb| verb.enabled(answers).into_any_element()),
+        ))
 }
 
 fn back(page: Page, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Option<AnyElement> {

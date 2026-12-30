@@ -105,6 +105,11 @@ impl Voting {
         !self.voices().is_empty()
     }
 
+    /// Whether it is still being read whom the reader's key votes for.
+    pub(crate) fn is_unheard(&self) -> bool {
+        self.signer.is_some() & self.voices.is_none()
+    }
+
     fn voices(&self) -> &[Vec<u8>] {
         self.voices.as_deref().unwrap_or_default()
     }
@@ -201,6 +206,9 @@ impl Nodes {
             self.voting.signer = signer;
             self.read_voices(cx);
         }
+        if is_another_reader {
+            self.read_asking(cx);
+        }
         if is_another_reader | signs_with_another {
             self.read_computers(cx);
             cx.notify();
@@ -248,9 +256,8 @@ impl Nodes {
     /// Whether the votes on a member, and whose they are, are still being read.
     pub(crate) fn reads_the_votes_on(&self, node: &Node) -> bool {
         let voting = &self.voting;
-        let is_unheard = voting.signer.is_some() & voting.voices.is_none();
         let is_weighed = voting.votes() & voting.is_still_weighed(node);
-        is_unheard | is_weighed | self.reads_whose_it_is(node)
+        voting.is_unheard() | is_weighed | self.reads_whose_it_is(node)
     }
 
     fn read_candidates(&mut self, cx: &mut Context<Self>) {

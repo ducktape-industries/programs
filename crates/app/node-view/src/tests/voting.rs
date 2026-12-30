@@ -29,12 +29,14 @@ pub(super) fn sheet_over(
     sheet_of(cx, signer, network)
 }
 
-/// What valset answers of its validators, the votes that are open, and the resident a vote would seat.
+/// What valset answers of its validators, the votes that are open or were asked for, and the resident a vote
+/// would seat.
 #[derive(Clone)]
 pub(super) struct Network {
     pub(super) validators: Vec<[u8; 2]>,
     pub(super) needed: u64,
     pub(super) waiting: Vec<Open<Waiting>>,
+    pub(super) asked: Vec<Open<valset::Asked>>,
     /// None where valset is from before it told.
     pub(super) seating: Option<Seating>,
     pub(super) candidates: Option<Candidates>,
@@ -50,6 +52,7 @@ impl Default for Network {
             validators: vec![THIS, OTHER, UNLISTED],
             needed: 3,
             waiting: Vec::new(),
+            asked: Vec::new(),
             seating: Some(Seating {
                 refused: None,
                 caught_up: Some(4100),
@@ -60,7 +63,10 @@ impl Default for Network {
     }
 }
 
-fn valset_answers(network: &Network, query: valset::Query) -> Result<valset::Reply, Error> {
+pub(super) fn valset_answers(
+    network: &Network,
+    query: valset::Query,
+) -> Result<valset::Reply, Error> {
     let listed = [
         (RESIDENT, "10.0.0.9:4000"),
         (OTHER, "10.0.0.2:4000"),
@@ -97,7 +103,7 @@ fn valset_answers(network: &Network, query: valset::Query) -> Result<valset::Rep
             needed: network.needed,
             page: page(network.waiting.clone()),
         },
-        valset::Query::Asked { .. } => valset::Reply::Asked(page(Vec::new())),
+        valset::Query::Asked { .. } => valset::Reply::Asked(page(network.asked.clone())),
         other => panic!("unexpected query: {other:?}"),
     })
 }
