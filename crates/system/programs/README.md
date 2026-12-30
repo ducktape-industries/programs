@@ -338,7 +338,7 @@ One that has: `before` answers the code that ran before it, and `schedule_over_i
 runs now and `params` as they are. The network kept it, so there is nothing to build. An agent's `network_call` takes
 `rollback: true` beside such an op, which it needs where forge here has the commits. What people wrote in the meantime stays. The
 older code may not read rows that the newer one wrote, though: the app's pane in Software (updates) judges that and offers the way back only
-where it can, and `schema-diff` with the two codes the other way round shows it to you.
+where nothing is lost by it, and `schema-diff --back OLDER NEWER` tells you whether the older code runs over them at all.
 
 An app that should go altogether is a `remove`, `expected` the code that runs. **Its rows go with it and nothing brings them
 back,** though its name stays its holder's. Ask the person for that very thing first, and offer to save what is in it.
@@ -2145,6 +2145,9 @@ that LIVE reads otherwise or answers otherwise, with the first difference it
 meets, so a caller that sends none of them meets nothing. Which replies answer
 a query it reads from LIVE's section `ducktape.answers`
 ([the SDK's README](../../sdk/program/README.md)).
+`schema-diff --back LIVE NEW` ends in one line for whoever has to put LIVE back in a hurry:
+`way back: yes`, `no` or `unknown`, and why. It reads each table as LIVE's code does, so what LIVE passes
+over in a row is no obstacle, and it says `unknown` where the two leave it open: a new walk, or a table NEW let go of.
 
 A program added to a running network goes through the programs role instead
 (`ducktape blob put --kind program --wait`, then `ScheduleOverIn` with `blocks`

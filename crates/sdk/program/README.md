@@ -154,7 +154,10 @@ passes over it. `schema::judge` lets code go live beside an absent callee it doe
 interface the one built against `grew` from) or is the newer of the two. Each finding is a `Reason`:
 `says`, what a person has to know, by the name the reader gives the callee, and `shows`, what the two
 interfaces differ in. Of two codes of one app `no_way_back` says why the older one could not run again
-over what the newer one wrote: another set of tables, or a walk it does not name.
+over what the newer one wrote: another set of tables, or a walk it does not name. `runs_again` asks only whether the
+older one would run over those rows at all, for whoever mends a program that broke: it reads each table both keep as
+the older code does (`diff::newer_rows`), so a kind or a field that code passes over (`abi::open`) stops nothing, and
+where a new walk, a table the newer one let go of or an interface that says neither leaves it open, it says so.
 `schema::diff` compares two interfaces. `differences`, `decoded` and `sent` say
 where a new interface reads old bytes otherwise (pack's `schema-diff` prints them), and
 `differences` also which op or query is gone, `met`

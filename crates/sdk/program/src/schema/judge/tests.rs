@@ -1,8 +1,8 @@
 use borsh::{BorshSchema, BorshSerialize};
 
 use super::{
-    BuiltAgainst, Call, NoWayBack, Read, Reason, Runs, Unmet, asks, breaks, callee, calls, needs,
-    no_way_back, since, stops,
+    BuiltAgainst, Call, NoWayBack, Read, Reason, Runs, RunsAgain, Unmet, asks, breaks, callee,
+    calls, needs, no_way_back, since, stops,
 };
 use crate::answers;
 use crate::requires::{self, Stated};
@@ -491,4 +491,146 @@ fn walks_nobody_can_name_leave_no_way_back_but_code_that_keeps_no_place_of_one_m
 
     let found = no_way_back(walks(), Err("gone".to_owned()));
     assert!(matches!(found, Some(NoWayBack::Unread(_))), "{found:?}");
+}
+
+fn runs_again(before: Read, newer: Read) -> RunsAgain {
+    let interface = |code| super::interface(code, "the code").unwrap();
+    super::runs_again(&interface(before), &interface(newer)).unwrap()
+}
+
+#[allow(dead_code)]
+mod take {
+    use abi::open::Later;
+    use borsh::BorshSchema;
+
+    #[derive(BorshSchema)]
+    pub struct Take {
+        kind: Kind,
+        why: Why,
+    }
+
+    #[derive(BorshSchema)]
+    pub enum Kind {
+        Plain,
+        Named(String),
+    }
+
+    abi::words! {
+        pub enum Why {
+            Left = 0,
+        }
+    }
+
+    #[derive(BorshSchema)]
+    pub struct Pinned {
+        title: String,
+        pinned: Later<bool>,
+    }
+
+    pub mod newer {
+        use borsh::BorshSchema;
+
+        #[derive(BorshSchema)]
+        pub struct Take {
+            kind: Kind,
+            why: Why,
+            note: String,
+        }
+
+        #[derive(BorshSchema)]
+        pub enum Kind {
+            Plain,
+            Named(String),
+            Drawn(Vec<u8>),
+        }
+
+        abi::words! {
+            pub enum Why {
+                Left = 0,
+                Cut = 1,
+            }
+        }
+    }
+}
+
+#[test]
+fn the_code_before_runs_again_where_it_passes_over_what_the_newer_one_added_to_a_row() {
+    use abi::open::Open;
+    let grown = [
+        (
+            table::<Open<take::Take>>("takes"),
+            table::<Open<take::newer::Take>>("takes"),
+        ),
+        (
+            table::<take::Why>("whys"),
+            table::<take::newer::Why>("whys"),
+        ),
+        (table::<take::Pinned>("rooms"), table::<Row>("rooms")),
+    ];
+    for (was, is) in grown {
+        let found = runs_again(keeping(&[was], &["whys"]), keeping(&[is], &["whys"]));
+        assert_eq!(found, RunsAgain::Yes { unseen: Vec::new() });
+    }
+    let found = runs_again(
+        keeping(&[table::<Row>("rooms")], &[]),
+        keeping(&[table::<Row>("rooms"), table::<u64>("drafts")], &[]),
+    );
+    assert_eq!(
+        found.to_string(),
+        "yes: the code before reads every row the newer one writes in the tables it keeps, and doesn't know drafts"
+    );
+}
+
+#[test]
+fn the_code_before_stops_at_a_row_with_a_field_or_a_kind_it_does_not_read() {
+    let grown = [
+        (
+            table::<Row>("rooms"),
+            table::<LongerRow>("rooms"),
+            "tables::rooms: field drafts added",
+        ),
+        (
+            table::<Row>("rooms"),
+            table::<take::Pinned>("rooms"),
+            "tables::rooms: field pinned added",
+        ),
+        (
+            table::<take::Kind>("kinds"),
+            table::<take::newer::Kind>("kinds"),
+            "tables::kinds: variant 2 Drawn can be written, and the reader doesn't read it",
+        ),
+    ];
+    for (was, is, unread) in grown {
+        let found = runs_again(keeping(&[was], &[]), keeping(&[is], &["rooms by name"]));
+        let unread = vec![unread.to_owned()];
+        assert_eq!(found, RunsAgain::No { unread });
+    }
+}
+
+#[test]
+fn a_new_walk_a_table_let_go_or_code_that_says_neither_leaves_it_unknown() {
+    let rows = || table::<Row>("rooms");
+    let places = || table::<u64>(crate::schema::WALKED);
+    let before = || keeping(&[rows(), places()], &["rooms by name"]);
+    let left_open = [
+        (
+            keeping(&[rows(), places()], &["rooms by name", "drafts"]),
+            "unknown: the newer code moves older rows (drafts)",
+        ),
+        (
+            from_before_walks_were_named(&[rows(), places()]),
+            "unknown: one of the two doesn't say which older rows it moves",
+        ),
+        (
+            keeping(&[places()], &["rooms by name"]),
+            "unknown: the newer code no longer keeps rooms, which the code before reads",
+        ),
+        (
+            keeping(&[], &["rooms by name"]),
+            "unknown: one of the two doesn't say which tables it keeps",
+        ),
+    ];
+    for (newer, says) in left_open {
+        assert_eq!(runs_again(before(), newer).to_string(), says);
+    }
 }

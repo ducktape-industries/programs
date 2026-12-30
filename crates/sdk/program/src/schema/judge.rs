@@ -1,6 +1,7 @@
 //! Whether new code may replace the code a program runs: its interface read against the live code's
 //! (`breaks`), each program it calls against the code that one runs when it lands (`meets`), and whether
-//! the code before may come back (`no_way_back`), over sections each caller reads its own way.
+//! the code before may come back (`no_way_back`) or would run at all (`runs_again`), over sections each
+//! caller reads its own way.
 use std::fmt;
 
 use borsh::schema::BorshSchemaContainer;
@@ -142,17 +143,9 @@ pub fn no_way_back(newer: Read, before: Read) -> Option<NoWayBack> {
 fn kept_alike(newer: Read, before: Read) -> Result<Option<NoWayBack>, String> {
     let is = interface(newer, "the newer code")?;
     let was = interface(before, "the code before")?;
-    let Some(walks) = super::walks(&is) else {
+    let Some(moves) = walks_since(&was, &is) else {
         return Ok(Some(NoWayBack::Unsaid));
     };
-    let walked = match super::walks(&was) {
-        Some(walked) => walked,
-        None if walks.is_empty() => Vec::new(),
-        None => return Ok(Some(NoWayBack::Unsaid)),
-    };
-    let moves: Vec<String> = (walks.into_iter())
-        .filter(|walk| !walked.contains(walk))
-        .collect();
     if !moves.is_empty() {
         return Ok(Some(NoWayBack::Moves(moves)));
     }
@@ -163,6 +156,94 @@ fn kept_alike(newer: Read, before: Read) -> Result<Option<NoWayBack>, String> {
         differences.extend(found.iter().map(ToString::to_string));
     }
     Ok((!differences.is_empty()).then_some(NoWayBack::Keeps(differences)))
+}
+
+// The walks over older rows that the newer code makes and the code before it did not; none where one of
+// the two was built before code named its walks.
+fn walks_since(before: &BorshSchemaContainer, newer: &BorshSchemaContainer) -> Option<Vec<String>> {
+    let walks = super::walks(newer)?;
+    let walked = match super::walks(before) {
+        Some(walked) => walked,
+        None if walks.is_empty() => Vec::new(),
+        None => return None,
+    };
+    let since = walks.into_iter().filter(|walk| !walked.contains(walk));
+    Some(since.collect())
+}
+
+/// Whether the code before could run again over the rows a newer one wrote, which whoever mends a program
+/// that broke has to know. It asks less than [`no_way_back`]: that one offers an undo only where nothing
+/// is lost by it and the update after it finds its rows as it left them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RunsAgain {
+    /// It reads every row of the tables it keeps, and knows nothing of these newer ones.
+    Yes { unseen: Vec<String> },
+    /// It stops at a row the newer one writes.
+    No { unread: Vec<String> },
+    /// The two do not tell, for these reasons.
+    Unsaid { why: Vec<String> },
+}
+
+impl fmt::Display for RunsAgain {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        const READS: &str = "yes: the code before reads every row the newer one writes";
+        match self {
+            Self::Yes { unseen } if unseen.is_empty() => f.write_str(READS),
+            Self::Yes { unseen } => {
+                write!(
+                    f,
+                    "{READS} in the tables it keeps, and doesn't know {}",
+                    unseen.join(", ")
+                )
+            }
+            Self::No { unread } => {
+                let unread = unread.join("; ");
+                write!(
+                    f,
+                    "no: the code before can't read a row the newer one writes ({unread})"
+                )
+            }
+            Self::Unsaid { why } => write!(f, "unknown: {}", why.join(", and ")),
+        }
+    }
+}
+
+pub fn runs_again(
+    before: &BorshSchemaContainer,
+    newer: &BorshSchemaContainer,
+) -> Result<RunsAgain, &'static str> {
+    let Some(rows) = diff::newer_rows(before, newer)? else {
+        let why = vec!["one of the two doesn't say which tables it keeps".to_owned()];
+        return Ok(RunsAgain::Unsaid { why });
+    };
+    if !rows.unread.is_empty() {
+        let unread = rows.unread.iter();
+        let unread = unread.map(|found| format!("{}: {}", found.at, found.what));
+        return Ok(RunsAgain::No {
+            unread: unread.collect(),
+        });
+    }
+    let mut why = Vec::new();
+    match walks_since(before, newer) {
+        Some(walks) if walks.is_empty() => {}
+        Some(walks) => why.push(format!(
+            "the newer code moves older rows ({})",
+            walks.join("; ")
+        )),
+        None => why.push("one of the two doesn't say which older rows it moves".to_owned()),
+    }
+    if !rows.let_go.is_empty() {
+        let let_go = rows.let_go.join(", ");
+        why.push(format!(
+            "the newer code no longer keeps {let_go}, which the code before reads"
+        ));
+    }
+    Ok(match why.is_empty() {
+        true => RunsAgain::Yes {
+            unseen: rows.unseen,
+        },
+        false => RunsAgain::Unsaid { why },
+    })
 }
 
 /// What the code a called program runs reads and answers, read once however many callers it is held

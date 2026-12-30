@@ -1,6 +1,7 @@
-//! `schema-diff [--decoded | --sent | --met] OLD NEW`: how NEW's interface differs from OLD's, whole, or as a caller built against
-//! OLD reads (--decoded) or sends (--sent) it; --met: each request of OLD that NEW reads or answers otherwise. `--delivered HANDS
-//! TAKES`: whether a protocol role's program reads what a crosspond hands it. Exits 1 when it reads otherwise, 2 on an error.
+//! `schema-diff [--decoded | --sent | --met | --back] OLD NEW`: how NEW's interface differs from OLD's, whole, or as a caller built
+//! against OLD reads (--decoded) or sends (--sent) it; --met: each request of OLD that NEW reads or answers otherwise; --back: whether
+//! OLD runs again over the rows NEW wrote. `--delivered HANDS TAKES`: whether a protocol role's program reads what a crosspond hands
+//! it. Exits 1 when it reads otherwise, 2 on an error.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -19,12 +20,13 @@ fn main() -> ExitCode {
         Some((flag, rest)) if flag.as_os_str() == "--decoded" => (decoded, rest),
         Some((flag, rest)) if flag.as_os_str() == "--sent" => (sent, rest),
         Some((flag, rest)) if flag.as_os_str() == "--met" => (met, rest),
+        Some((flag, rest)) if flag.as_os_str() == "--back" => (back, rest),
         Some((flag, rest)) if flag.as_os_str() == "--delivered" => (delivered, rest),
         _ => (whole, args.as_slice()),
     };
     let [old, new] = paths else {
         eprintln!(
-            "usage: schema-diff [--decoded | --sent | --met | --delivered] OLD NEW (each a program's .wasm or what schemas wrote of it)"
+            "usage: schema-diff [--decoded | --sent | --met | --back | --delivered] OLD NEW (each a program's .wasm or what schemas wrote of it)"
         );
         return ExitCode::from(2);
     };
@@ -82,6 +84,12 @@ fn met(old: &Path, new: &Path) -> pack::Result<bool> {
         println!("met {request}: {difference}");
     }
     println!("{} requests meet a difference", met.len());
+    Ok(false)
+}
+
+fn back(old: &Path, new: &Path) -> pack::Result<bool> {
+    let (was, is) = both(old, new)?;
+    println!("way back: {}", pack::runs_again(&was.schema, &is.schema)?);
     Ok(false)
 }
 

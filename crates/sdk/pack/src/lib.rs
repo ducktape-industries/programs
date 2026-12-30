@@ -28,6 +28,7 @@ pub use program::schema::diff::delivered as deliveries;
 pub use program::schema::diff::{
     Change, Difference, Request, Routes, decoded, differences, met, protocol, sent,
 };
+pub use program::schema::judge::{RunsAgain, runs_again};
 pub use program::source::Source;
 pub use view::{Interfaces, View};
 

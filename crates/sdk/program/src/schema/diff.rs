@@ -1,11 +1,12 @@
 //! How one program interface differs from another: where the new reads old bytes otherwise than the
 //! old did, what a sender writes that its receiver reads otherwise, what a caller built against one
-//! meets in the other, request by request (`met`), and whether variants agree.
+//! meets in the other, request by request (`met`), what an older one meets in the rows a newer one
+//! wrote (`newer_rows`), and whether variants agree.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::{fmt, mem};
 
-use super::{Roots, TRAITS, is_by_trait, returned, roots};
+use super::{Roots, TRAITS, is_by_trait, reads_for, returned, roots};
 use abi::open;
 use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields};
 
@@ -104,6 +105,71 @@ pub fn kept(
     };
     rows.tables(&was, &is);
     Ok(rows.found)
+}
+
+/// The rows a newer interface keeps, as the code before it reads them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NewerRows {
+    /// What stops it in a row of a table both keep.
+    pub unread: Vec<Difference>,
+    /// The tables it keeps and the newer one does not.
+    pub let_go: Vec<String>,
+    /// The tables the newer one keeps and it knows nothing of.
+    pub unseen: Vec<String>,
+}
+
+/// None where one of the two was built before code said which tables it keeps.
+pub fn newer_rows(
+    before: &BorshSchemaContainer,
+    newer: &BorshSchemaContainer,
+) -> Result<Option<NewerRows>, &'static str> {
+    let (was, is) = (named(before)?, named(newer)?);
+    let (Some(known), Some(kept)) = (tables_of(before, &was), tables_of(newer, &is)) else {
+        return Ok(None);
+    };
+    let mut walk = Walk {
+        within: Within::RowEnd,
+        ..Walk::reads(before, newer)
+    };
+    let mut rows = NewerRows::default();
+    let tables = At::Named("tables");
+    for (name, of) in &known {
+        let Some((_, now)) = kept.iter().find(|(table, _)| table == name) else {
+            rows.let_go.push((*name).to_owned());
+            continue;
+        };
+        let at = At::Variant(&tables, name);
+        let unread = walk.part(
+            |walk| walk.newer_row(&at, of, now),
+            |found| is_unread(found.change, false),
+        );
+        rows.unread.extend(unread);
+    }
+    let unseen = kept
+        .iter()
+        .filter(|(table, _)| !known.iter().any(|(name, _)| name == table));
+    rows.unseen = unseen.map(|(table, _)| (*table).to_owned()).collect();
+    Ok(Some(rows))
+}
+
+fn tables_of<'s>(
+    schema: &'s BorshSchemaContainer,
+    of: &Roots<'s>,
+) -> Option<Vec<(&'s str, &'s str)>> {
+    match of.tables {
+        Some(tables) => returned(schema, tables),
+        None => reads_for(schema).then(Vec::new),
+    }
+}
+
+// Whether a difference is one the receiver of these bytes cannot take. A sender that never sends what
+// the receiver has grown by meets nothing of it.
+fn is_unread(change: Change, sending: bool) -> bool {
+    match change {
+        Change::Unanswered | Change::Outgrown | Change::Breaking => true,
+        Change::Appended => !sending,
+        Change::Grown | Change::Retired => false,
+    }
 }
 
 /// Whether `new` grew from `old` in what `asked` says of them, one interface or a part of it: whatever
@@ -455,15 +521,9 @@ impl<'s> Walk<'s> {
         told
     }
 
-    // The first thing the receiver of these bytes cannot take: a request it has only grown past reads
-    // the same.
     fn first_unread(&mut self, walked: impl FnOnce(&mut Self)) -> Option<Difference> {
         let sending = self.sending;
-        let unread = self.part(walked, |found| match found.change {
-            Change::Unanswered | Change::Outgrown | Change::Breaking => true,
-            Change::Appended => !sending,
-            Change::Grown | Change::Retired => false,
-        });
+        let unread = self.part(walked, |found| is_unread(found.change, sending));
         unread.into_iter().next()
     }
 
@@ -624,15 +684,15 @@ impl<'s> Walk<'s> {
         for (index, (name, of)) in new.iter().enumerate().skip(old.len()) {
             let field = Label(index, *name);
             let (change, what) = match (self.within, open::later(of)) {
-                (Within::OpenEnd, Some(_)) => (
+                (Within::OpenEnd, later) if self.reading | later.is_some() => (
                     Change::Grown,
                     format!("field {field} added, which a reader built earlier passes over"),
                 ),
-                (Within::RowEnd, Some(_)) => (
+                (Within::RowEnd, Some(_)) if !self.reading => (
                     Change::Grown,
                     format!("field {field} added, its default in what was written before it"),
                 ),
-                (Within::OpenEnd, None) => (
+                (Within::OpenEnd, _) => (
                     Change::Breaking,
                     format!("field {field} added as no Later, so an earlier writer's value is cut"),
                 ),
@@ -641,7 +701,8 @@ impl<'s> Walk<'s> {
             self.note(at, change, what);
         }
         for (index, (name, of)) in old.iter().enumerate().skip(new.len()) {
-            let read_as_its_default = self.within == Within::OpenEnd && open::later(of).is_some();
+            let ends_here = matches!(self.within, Within::OpenEnd | Within::RowEnd);
+            let read_as_its_default = ends_here && open::later(of).is_some();
             if self.reading & read_as_its_default {
                 continue;
             }
@@ -887,6 +948,23 @@ impl<'s> Walk<'s> {
             self.note(at, Change::Retired, what);
         }
         a.truncate(b.len());
+        self.fields(at, a, b);
+    }
+
+    // A row's reader takes it whole, but for a table that reads a longer row.
+    fn newer_row(&mut self, at: &At<'_>, was: &'s str, is: &'s str) {
+        let (old, new) = (self.old, self.new);
+        let is = longer_row(new, is).unwrap_or(is);
+        let Some(head) = longer_row(old, was) else {
+            return self.types(at, was, is);
+        };
+        let (Some(Definition::Struct { fields: a }), Some(Definition::Struct { fields: b })) =
+            (old.get_definition(head), new.get_definition(is))
+        else {
+            return self.types(at, head, is);
+        };
+        let (a, mut b) = (listed(a), listed(b));
+        b.truncate(a.len());
         self.fields(at, a, b);
     }
 }
