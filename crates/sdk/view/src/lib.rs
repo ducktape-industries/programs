@@ -1,5 +1,7 @@
 //! The view half of the view wire: gpui-shaped contexts and elements lowered
 //! to `view_wire::Node`, and the host methods a wasm view asks through.
+// Some of it only `testing` calls, which is not in a wasm build: the native one tells what is dead.
+#![cfg_attr(target_arch = "wasm32", allow(dead_code, unused_imports))]
 
 #[macro_use(say)]
 extern crate design as _;
@@ -164,6 +166,7 @@ pub use shortcuts::Shortcut;
 pub mod stamped;
 pub mod store;
 pub mod talk;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod testing;
 pub mod undrawn;
 mod window;

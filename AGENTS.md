@@ -89,13 +89,13 @@ know of it decides the road it takes.
 
 - Forge's `main` is this repository's one branch of record, and `.forge/workflows` says what holds it
   (docs/development.md § Building). A change opened or given a new head runs `lint.toml` (rustfmt,
-  clippy, the lock files of `examples` and `fuzz`, the licenses and names every crate states), so its
+  clippy, one view compiled for wasm32, the lock files of `examples` and `fuzz`, the licenses and names every crate states), so its
   author sees a red before anyone reviews it. Forge's merge line runs `gates.toml` (every crate's tests) on
   the change's squash. What `lint.toml` said at the change's head stands for the squash, and a squash whose
   head still runs it waits for that, ahead of the lints of changes nobody merges yet. So ask to merge as soon as
   the head is approved. Both are required statuses. That squash is the commit `main` then holds, so a commit of
   `main` has passed the tests. What it has not passed yet is a lint that only the merge breaks and the wasm
-  build: a push to `main` runs `lint.toml`, `reproducible.toml` (every program and view built and packed as
+  build of everything but that one view: a push to `main` runs `lint.toml`, `reproducible.toml` (every program and view built and packed as
   the founding does, with the fast profile), `guide.toml`, `vendored.toml` and `known-holes.toml` (the libraries
   we lock, which a new entry in the advisory list starts too), one run of each at a time, which
   goes on to its end even when a newer push lands. Release bytes are built once where they ship, by a deploy's

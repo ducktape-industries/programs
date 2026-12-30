@@ -170,40 +170,6 @@ impl Styled for Embed {
 
 impl gpui::prelude::FluentBuilder for Embed {}
 
-impl crate::testing::TestAppContext {
-    pub fn simulate_frame_ask(&mut self, name: &str, ask: Option<u64>, kind: &str, body: Vec<u8>) {
-        let wire::Node::Embed {
-            on_ask: Some(handler),
-            ..
-        } = self.node(name)
-        else {
-            panic!("{name:?} is no embed with an ask route");
-        };
-        let handler = *handler;
-        self.simulate_event(wire::Event::FrameAsked {
-            handler,
-            ask,
-            kind: kind.to_owned(),
-            body,
-        });
-    }
-
-    pub fn simulate_frame_stopped(&mut self, name: &str, fault: &str) {
-        let wire::Node::Embed {
-            on_stopped: Some(handler),
-            ..
-        } = self.node(name)
-        else {
-            panic!("{name:?} is no embed with a stopped route");
-        };
-        let handler = *handler;
-        self.simulate_event(wire::Event::FrameStopped {
-            handler,
-            fault: fault.to_owned(),
-        });
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use crate::prelude::*;

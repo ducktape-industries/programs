@@ -690,6 +690,7 @@ mod focus;
 pub mod laid;
 mod motion;
 mod notifier;
+mod pieces;
 mod relay;
 #[cfg(feature = "scenario")]
 mod replay;

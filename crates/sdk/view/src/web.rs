@@ -235,40 +235,6 @@ impl Styled for Artifact {
 
 impl gpui::prelude::FluentBuilder for Artifact {}
 
-impl crate::testing::TestAppContext {
-    /// The page of the web piece `name` reports `state`, as the app tells
-    /// it when the page moves (a link followed, a load done, a title set).
-    pub fn simulate_web_state(&mut self, name: &str, state: WebState) {
-        let wire::Node::Web {
-            on_state: Some(handler),
-            ..
-        } = self.node(name)
-        else {
-            panic!("{name:?} is no web piece with a state route");
-        };
-        let handler = *handler;
-        self.simulate_event(wire::Event::Web { handler, state });
-    }
-
-    pub fn simulate_web_socket(&mut self, name: &str, socket: u32, event: SocketEvent) {
-        let wire::Node::Web {
-            on_socket: Some(handler),
-            ..
-        } = self.node(name)
-        else {
-            panic!("{name:?} is no web piece with a socket route");
-        };
-        let handler = *handler;
-        let at_micros = u64::try_from(self.input_clock().as_micros()).unwrap_or(u64::MAX);
-        self.simulate_event(wire::Event::WebSocket {
-            handler,
-            socket,
-            event,
-            at_micros,
-        });
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

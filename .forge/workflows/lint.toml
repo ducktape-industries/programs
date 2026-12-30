@@ -15,7 +15,9 @@
 # guide writes itself where people get Ducktape (tools/check-publisher.py), that no test names a hosted network's
 # node, since tests found their own local network, and the `Cargo.lock` of the two workspaces beside this one. clippy
 # checks this one's code, as its tests build it and as it ships, where a crate only tests may name is not there, and
-# the examples, which nothing else builds. No test is built here, view-wire's golden samples among them: the merge
+# the examples, which nothing else builds. One view is checked for wasm32 as well, with the crates every view stands
+# on: what stands in for a program or a host in tests is left out there, so code that ships and names it builds
+# natively and fails where a deploy builds it. No test is built here, view-wire's golden samples among them: the merge
 # line runs those on each squash (gates.toml), and a landing waits for this run as much as for that one.
 name = "lint"
 
@@ -48,6 +50,7 @@ exit $red
 scripts=$!
 red=0
 target-used cargo clippy --locked --workspace --lib --bins --tests --examples --features examples --keep-going -- -D warnings || red=1
+target-used cargo check --locked --target wasm32-unknown-unknown -p example-view || red=1
 wait $scripts || red=1
 cat "$said"
 target-used sweep

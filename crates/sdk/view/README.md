@@ -2915,6 +2915,7 @@ coming, each dropped to let go; the code `refusal::UNHEARD` says that the progra
 
 ## Testing
 
+`testing` is left out of a wasm build, as the stand-ins of roles and traits are (`mock`), so only a view's tests name it.
 `testing::TestAppContext` (`src/testing/context.rs`) opens a view over a
 `FakeHost` (`src/testing/fake_host.rs`) that answers by a request's shape.
 An ask waits for its answer, so a test says what comes back:
