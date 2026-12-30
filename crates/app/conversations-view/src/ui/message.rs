@@ -7,7 +7,7 @@ use view::accesskit::Action;
 use view::prelude::*;
 use view::{Div, FontStyle, FontWeight, HighlightStyle, Stateful, UnderlineStyle};
 
-use crate::message::{ChatMessage, SpanStyle, SystemLine};
+use crate::message::{ChatMessage, Newest, SpanStyle, SystemLine};
 use crate::threads_open::StripShows;
 use crate::ui::columns::Head;
 use crate::ui::reply_mark::{Replies, ThreadButton};
@@ -33,7 +33,7 @@ pub(crate) use cells::controls;
 pub(super) use controls::STRIP_HEIGHT;
 use controls::{Face, REPLIES_HEIGHT, action_button, reaction_button, replies_button};
 use fence_view::{Fence, Key, Source};
-use rich::{rich_line, said_line};
+use rich::{rich_line, written_line};
 use view::design::Ladder;
 
 const LIST_MARKER: Pixels = px(16.);
@@ -1062,7 +1062,8 @@ pub(crate) struct Whose<'a> {
     pub(crate) carded: Option<&'a conversations_contract::message::Attachment>,
     pub(crate) arrives: bool,
     in_thread: bool,
-    pub(crate) rising: Option<usize>,
+    /// The newest piece of its last block, while its agent writes it still.
+    pub(crate) newest: Option<Newest<'a>>,
     pub(crate) written: Option<u64>,
     pub(crate) is_own: bool,
     pub(crate) at_the_right: bool,
@@ -1085,7 +1086,7 @@ impl<'a> Whose<'a> {
             carded: chat.drawn_by_card(message),
             arrives: chat.arrives(pane, &message.id),
             in_thread: matches!(pane, Pane::Thread(_)),
-            rising: message.rising(),
+            newest: message.newest(),
             written: message.edited_at.or(message.time),
             is_own: full::is_own(chat, message),
             at_the_right: full::is_own(chat, message),
@@ -1102,7 +1103,7 @@ impl<'a> Whose<'a> {
             carded: None,
             arrives: false,
             in_thread: false,
-            rising: None,
+            newest: None,
             written: Some(time),
             is_own: false,
             at_the_right: false,
@@ -1120,7 +1121,7 @@ impl<'a> Whose<'a> {
     pub(crate) fn at(self, block: usize, blocks: &[Block]) -> Self {
         let last = block + 1 == blocks.len();
         Self {
-            rising: self.rising.filter(|_| last),
+            newest: self.newest.filter(|_| last),
             ..self
         }
     }
@@ -1141,7 +1142,7 @@ impl<'a> Whose<'a> {
             carded: None,
             arrives: false,
             in_thread: self.in_thread,
-            rising: None,
+            newest: None,
             written: row.edited_at.or(Some(row.time)),
             is_own: self.is_own,
             at_the_right: false,
@@ -1263,7 +1264,7 @@ fn piece_view(
         Piece::Fenced(lang, text) => {
             let (block, place) = whose.fence_at(&id);
             let (block, place) = (&*block, &*place);
-            if whose.rising.is_some() {
+            if whose.newest.is_some() {
                 return code_panel(chat, place, lang, text, cx, theme);
             }
             let fence = Fence {
@@ -1814,12 +1815,12 @@ fn block_view(
                         }),
                 )
                 .child(
-                    said_line(chat, id, &item, found, whose, cx, theme)
+                    written_line(chat, id, &item, found, whose.newest, cx, theme)
                         .flex_1()
                         .min_w(px(0.)),
                 )
                 .into_any_element(),
-            None => said_line(chat, id, spans, found, whose, cx, theme)
+            None => written_line(chat, id, spans, found, whose.newest, cx, theme)
                 .cursor_text()
                 .into_any_element(),
         },

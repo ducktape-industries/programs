@@ -87,15 +87,48 @@ pub struct ChatMessage {
     pub(crate) led: Option<std::rc::Rc<crate::story::Led>>,
 }
 
-/// An answer's message its room does not list yet: still written, the words of its last line that
-/// stood when it was last drawn and whether its agent may yet say others in its place, or posted.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// An answer's message its room does not list yet: still written, with what its last line said before
+/// the newest piece of it came and whether its agent may yet say others in its place, or posted.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unlisted {
     Written {
-        words_that_stood: usize,
+        stood: Vec<Span>,
         may_give_way: bool,
     },
     Posted,
+}
+
+/// The newest piece of a line that is still written: what the line said before it, and whether the line may
+/// give way.
+#[derive(Clone, Copy)]
+pub(crate) struct Newest<'a> {
+    stood: &'a [Span],
+    may_give_way: bool,
+}
+
+impl Newest<'_> {
+    fn ink(&self, theme: &Theme) -> Hsla {
+        match self.may_give_way {
+            true => theme.muted,
+            false => theme.foreground,
+        }
+    }
+
+    /// The end of what `text` said before. A word the piece only ends goes with it, since letters on
+    /// two sides of a change of colour are shaped apart and would come together as it goes.
+    fn begins(&self, text: &str, names: &Names) -> usize {
+        let stood: String = (said_spans(self.stood, names).into_iter())
+            .map(|span| span.text)
+            .collect();
+        let Some(more) = text.strip_prefix(&stood) else {
+            return text.len();
+        };
+        let ends_a_word = stood.is_empty() || stood.ends_with(char::is_whitespace);
+        let goes_with_it = (more.split_inclusive(char::is_whitespace))
+            .next()
+            .filter(|_| !ends_a_word);
+        stood.len() + goes_with_it.map_or(0, str::len)
+    }
 }
 
 /// The conversation an agent's post came from: a few words after its author's name, none until its
@@ -169,14 +202,23 @@ impl ChatMessage {
     }
 
     pub(crate) fn is_told_as_written(&self) -> bool {
-        self.led.is_some() && self.rising().is_some()
+        self.led.is_some() && self.is_written()
     }
 
-    pub(crate) fn rising(&self) -> Option<usize> {
-        match self.unlisted? {
+    /// Whether its agent writes it still.
+    pub(crate) fn is_written(&self) -> bool {
+        self.newest().is_some()
+    }
+
+    pub(crate) fn newest(&self) -> Option<Newest<'_>> {
+        match self.unlisted.as_ref()? {
             Unlisted::Written {
-                words_that_stood, ..
-            } => Some(words_that_stood),
+                stood,
+                may_give_way,
+            } => Some(Newest {
+                stood,
+                may_give_way: *may_give_way,
+            }),
             Unlisted::Posted => None,
         }
     }
@@ -398,8 +440,6 @@ pub(crate) fn notice_tone(
         Status::Failed => theme.danger,
     }
 }
-
-const THE_SPACE_A_LINE_ENDS_ON: view::Rems = design::rem(4.);
 
 /// A quiet longer than this opens a new run, as Slack's does.
 pub const GROUP_GAP_MS: u64 = 5 * 60 * 1000;
@@ -861,17 +901,19 @@ impl Run {
 
 /// A line of a message's text as a frame draws it: its runs in one text, with its pills and pictures
 /// over the words they stand for, or, in an app that draws none over a text, the words and pictures of
-/// a line that names a custom emoji flowing in a wrapping row.
+/// a line that names a custom emoji flowing in a wrapping row. A line that is still written stands in a
+/// box whose colour its newest words take.
 pub(crate) enum Line {
     Text(InteractiveText),
     Flow(view::Stateful<view::Div>),
+    Written(view::Stateful<view::Div>),
 }
 
 impl Styled for Line {
     fn style(&mut self) -> &mut view::StyleRefinement {
         match self {
             Line::Text(text) => text.style(),
-            Line::Flow(flow) => flow.style(),
+            Line::Flow(line) | Line::Written(line) => line.style(),
         }
     }
 }
@@ -882,7 +924,7 @@ impl IntoElement for Line {
     fn into_element(self) -> AnyElement {
         match self {
             Line::Text(text) => text.into_any_element(),
-            Line::Flow(flow) => flow.into_any_element(),
+            Line::Flow(line) | Line::Written(line) => line.into_any_element(),
         }
     }
 }
@@ -894,6 +936,7 @@ pub(crate) fn drawn_line(
     chat: &Conversation,
     found: &crate::find::Found,
     height: view::Rems,
+    newest: Option<(Newest<'_>, &Theme)>,
     cx: &mut Context<Conversation>,
     run: impl Fn(&ChatSpan) -> Run,
 ) -> Line {
@@ -905,50 +948,41 @@ pub(crate) fn drawn_line(
     let one_text_holds_it = !shows || chat.host_draws_ranges;
     if one_text_holds_it {
         let pictures = shows.then_some((custom, height));
-        return Line::Text(one_text(id, &styled, pictures, found, cx, run));
+        let Some((newest, theme)) = newest else {
+            let line = one_text(id, &styled, pictures, found, None, cx, run);
+            return Line::Text(line);
+        };
+        let text: String = styled.iter().map(|span| span.text.as_str()).collect();
+        let ink = newest.ink(theme);
+        let stands = Some((newest.begins(&text, chat.names()), ink));
+        let piece = format!("{id}-written-{}", text.len());
+        let line = one_text(id, &styled, pictures, found, stands, cx, run);
+        return Line::Written(comes_clear(piece, ink).child(line));
     }
-    let flow = flow(id, &styled, custom, found, height, None, cx, run);
+    let flow = flow(id, &styled, custom, found, height, cx, run);
     Line::Flow(flow.w_full())
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn rising_line(
-    id: ElementId,
-    spans: &[Span],
-    chat: &Conversation,
-    height: view::Rems,
-    stood: usize,
-    cx: &mut Context<Conversation>,
-    run: impl Fn(&ChatSpan) -> Run,
-) -> Line {
-    let styled = said_spans(spans, chat.names());
-    let found = crate::find::Found::default();
-    let flow = flow(
-        id,
-        &styled,
-        &chat.custom,
-        &found,
-        height,
-        Some(stood),
-        cx,
-        run,
-    );
-    Line::Flow(flow.mr(-THE_SPACE_A_LINE_ENDS_ON))
+/// The box of a line that is still written, one for each piece of it, whose colour comes from faint to
+/// clear once.
+fn comes_clear(piece: String, ink: Hsla) -> view::Stateful<view::Div> {
+    let faint = view::StyleRefinement::default().text_color(ink.opacity(0.));
+    (div().id(piece).w_full())
+        .text_color(ink)
+        .motion(design::clears_from(faint, design::ARRIVE))
 }
 
-#[allow(clippy::too_many_arguments)]
 fn flow(
     id: ElementId,
     styled: &[ChatSpan],
     custom: &crate::custom::Custom,
     found: &crate::find::Found,
     height: view::Rems,
-    stood: Option<usize>,
     cx: &mut Context<Conversation>,
     run: impl Fn(&ChatSpan) -> Run,
 ) -> view::Stateful<view::Div> {
     let mut flow = div().id(id.clone()).flex().flex_wrap().items_center();
-    let (mut at, mut words) = (0, 0);
+    let mut at = 0;
     for span in styled {
         let mut drawn = run(span);
         let stays_whole = span.style == SpanStyle::Code || drawn.tag.is_some();
@@ -965,24 +999,12 @@ fn flow(
                 }
                 crate::custom::Piece::Text(text) => {
                     let piece = ElementId::Name(format!("{id}-{at}").into());
-                    let drawn = word(piece, text, &mut drawn, found, cx);
-                    let turn = stood.and_then(|stood| usize::checked_sub(words, stood));
-                    words += 1;
-                    match turn {
-                        Some(turn) => flow.child(rises(&id, words, turn).child(drawn)),
-                        None => flow.child(drawn),
-                    }
+                    flow.child(word(piece, text, &mut drawn, found, cx))
                 }
             };
         }
     }
     flow
-}
-
-fn rises(id: &ElementId, word: usize, turn: usize) -> view::Stateful<view::Div> {
-    div()
-        .id(format!("{id}-word-{word}"))
-        .motion(design::appears_in_turn(Some(turn), Default::default()))
 }
 
 fn word(
@@ -1015,11 +1037,14 @@ fn word(
     word.on_click(vec![range], open)
 }
 
+/// `stands` is where the newest words of a line that is still written begin, and the ink of those before
+/// them, which without it would take the colour the newest come clear in.
 fn one_text(
     id: ElementId,
     styled: &[ChatSpan],
     pictures: Option<(&crate::custom::Custom, view::Rems)>,
     found: &crate::find::Found,
+    stands: Option<(usize, Hsla)>,
     cx: &mut Context<Conversation>,
     run: impl Fn(&ChatSpan) -> Run,
 ) -> InteractiveText {
@@ -1050,12 +1075,19 @@ fn one_text(
             targets.push(target);
         }
         start = range.end;
-        highlights.push((range, drawn.style));
+        let (stood, ink) = stands.unzip();
+        let newest = stood.unwrap_or(range.start).clamp(range.start, range.end);
+        let in_ink = HighlightStyle {
+            color: drawn.style.color.or(ink),
+            ..drawn.style
+        };
+        highlights.push((range.start..newest, in_ink));
+        highlights.push((newest..range.end, drawn.style));
     }
     let mut highlights = found.marks(&text, highlights);
     highlights.retain(|(range, style)| {
         let is_under_a_pill = pills.iter().any(|pill| pill.contains(&range.start));
-        *style != HighlightStyle::default() && !is_under_a_pill
+        !range.is_empty() && *style != HighlightStyle::default() && !is_under_a_pill
     });
     let styled = StyledText::new(text)
         .with_highlights(highlights)

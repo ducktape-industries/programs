@@ -478,6 +478,27 @@ fn the_steps_fold_over_the_answer_as_it_is_written_and_stay_once_it_is_posted() 
 }
 
 #[test]
+fn an_answer_listed_before_its_agent_is_said_to_be_done_leaves_no_second_row_of_its_work() {
+    for phone in [false, true] {
+        let agent = Agent::at_work(ActivityState::Tools, its_steps());
+        let mut seen = agent.seen(asked(), phone);
+        seen.goes_on(|works| {
+            works.state = Some(ActivityState::Answering);
+            works.draft = Some("Both are");
+        });
+        seen.lists(answered(2, ANSWER, 4, "Both are sent."));
+        seen.says("Both are sent.");
+        assert!(!seen.shows(&row_at_work(ActivityState::Answering)));
+        seen.goes_on(|works| {
+            works.frame(41, 4, posts(ANSWER));
+            (works.state, works.draft) = (Some(ActivityState::Preparing), None);
+        });
+        let goes_on = row_at_work(ActivityState::Preparing);
+        assert!(seen.shows(&goes_on), "its agent goes on");
+    }
+}
+
+#[test]
 fn words_that_may_give_way_stay_through_a_step_under_what_the_step_does() {
     for phone in [false, true] {
         let agent = Agent::at_work(ActivityState::Answering, its_steps());

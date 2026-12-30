@@ -377,6 +377,9 @@ pub struct Drawn {
     pub(crate) arriving: Option<Arriving>,
     pub(crate) listing: Option<crate::listing::Listing>,
     pub(crate) ends: crate::listing::Ends,
+    /// A line said here who is at work. Its room stays until the reader leaves, so that what they read
+    /// over it stands still as the work is over.
+    pub(crate) had_a_line_of_work: bool,
     // whether each agent was at work, and the message its newest face stood beside
     pub(crate) stirred: design::Moves<u64, (bool, String)>,
     pub(crate) telling: crate::heard::Telling,

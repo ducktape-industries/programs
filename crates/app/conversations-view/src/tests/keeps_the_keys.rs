@@ -2,7 +2,7 @@
 //! agent that begins to work and is done, another's message, new code of this view.
 use super::dropped::with_a_reply;
 use super::full_width::{IN_THE_ROOM, IN_THE_THREAD, at_work, drawn, framed, page_wide};
-use super::linked::Works;
+use super::linked::{Works, says};
 use super::staged_pictures::under;
 use super::*;
 use conversations::frame::Given;
@@ -64,7 +64,8 @@ impl Typing {
         self.works.turns.replace(at_work().turns.take());
         self.cx.host().stand::<agents_trait::Asked>().moved();
         self.cx.run_until_parked();
-        assert_eq!(self.cx.find(self.line).is_some(), works, "{}", self.line);
+        let says_who = !says(&self.cx, self.line).is_empty();
+        assert_eq!(says_who, works, "{}", self.line);
     }
 
     fn another_posts(&mut self) {

@@ -3,6 +3,7 @@
 use super::*;
 use abi::open::Open;
 use agents_trait::{ActivityState, TurnNow};
+use view::testing::drawn_px;
 
 fn work(conversation: u64, root: Option<u64>, state: ActivityState) -> agents_trait::Mark {
     agents_trait::Mark {
@@ -32,12 +33,19 @@ fn answering_with(
     works: Vec<agents_trait::Mark>,
     turns: Vec<TurnNow>,
 ) -> impl FnOnce(&mut TestAppContext) {
+    answering_as_it_goes(Rc::new(RefCell::new(works)), turns)
+}
+
+fn answering_as_it_goes(
+    works: Rc<RefCell<Vec<agents_trait::Mark>>>,
+    turns: Vec<TurnNow>,
+) -> impl FnOnce(&mut TestAppContext) {
     move |cx| {
         cx.host()
             .handle::<Ask<agents_trait::Asked>>(move |asked| match asked {
                 agents_trait::Query::Marks { .. } => {
                     Ok(agents_trait::Reply::Marks(agents_trait::PageRows {
-                        items: works.iter().map(Open::of).collect(),
+                        items: works.borrow().iter().map(Open::of).collect(),
                         next: None,
                     }))
                 }
@@ -147,6 +155,85 @@ fn no_work_draws_no_mark_and_no_end_row() {
     let (cx, _view, _) = opened();
     assert!(cx.find("chat-working-end-Timeline").is_none());
     assert!(!cx.has_text("thinking"));
+}
+
+const THE_END: &str = "chat-working-end-Timeline";
+
+/// A mark's one line and what it is set in by, since `laid` takes any line for as tall as a letter is wide.
+fn tall_as_the_app_draws_it(cx: &TestAppContext, mark: &str, touch: bool) -> f32 {
+    let ladder = match touch {
+        true => view::design::TOUCH,
+        false => view::design::POINTER,
+    };
+    let style = cx.style(mark);
+    assert_eq!(style.text.font_size, Some(ladder.caption.size.into()));
+    let line = drawn_px(Some(ladder.caption.line_h().into())).expect("a length");
+    let above = drawn_px(style.padding.top.map(Into::into)).expect("a length");
+    let below = drawn_px(style.padding.bottom.map(Into::into)).expect("a length");
+    above + line + below
+}
+
+#[test]
+fn the_row_of_marks_at_the_end_keeps_its_room_as_the_work_ends_until_the_reader_leaves() {
+    for touch in [false, true] {
+        let writing = work(42, None, ActivityState::Answering);
+        let works = Rc::new(RefCell::new(vec![writing.clone()]));
+        let (mut cx, _view, _) = opened_with(answering_as_it_goes(works.clone(), Vec::new()));
+        cx.simulate_touch(touch);
+        if touch {
+            cx.simulate_resize(390., 640.);
+        }
+        cx.host().stream::<HostVisible>().send(true);
+        cx.run_until_parked();
+        let tall = |cx: &TestAppContext, part: &str| {
+            let laid = view::testing::laid::laid(cx.node(THE_END), cx.styles(), 390.);
+            laid.place(part).expect("it is drawn").height()
+        };
+        let mark = at_end(&writing);
+        let round_the_mark = tall(&cx, THE_END) - tall(&cx, &mark);
+        let a_mark = tall_as_the_app_draws_it(&cx, &mark, touch);
+
+        works.borrow_mut().clear();
+        cx.host().stand::<agents_trait::Asked>().moved();
+        cx.run_until_parked();
+        assert!(cx.find(&mark).is_none(), "touch {touch}");
+        let kept = tall(&cx, THE_END) - round_the_mark;
+        assert!(
+            (kept - a_mark).abs() < 0.5,
+            "touch {touch}: {kept}, {a_mark}"
+        );
+
+        for visible in [false, true] {
+            cx.host().stream::<HostVisible>().send(visible);
+            cx.run_until_parked();
+        }
+        assert!(cx.find(THE_END).is_none(), "touch {touch}");
+    }
+}
+
+#[test]
+fn a_mark_at_the_end_begins_where_the_words_do_and_leaves_nothing_behind_as_it_goes() {
+    for touch in [false, true] {
+        let writing = work(42, None, ActivityState::Answering);
+        let (mut cx, view, _) = opened_with(answering(vec![writing.clone()]));
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        let ladder = match touch {
+            true => view::design::TOUCH,
+            false => view::design::POINTER,
+        };
+        let words = view.read(|chat| {
+            let columns = crate::ui::columns::Columns::of(chat, crate::Pane::Timeline, &ladder);
+            drawn_px(Some(columns.words().into()))
+        });
+        let words = words.expect("a length");
+        let laid = view::testing::laid::laid(cx.node(THE_END), cx.styles(), 900.);
+        let mark = laid.place(&at_end(&writing)).expect("it is drawn");
+        assert!((mark.left - words).abs() < 0.5, "touch {touch}: {mark:?}");
+        let motion = cx.interactivity(&at_end(&writing)).motion.clone();
+        let motion = motion.expect("it comes in");
+        assert!(motion.enter.is_some() && motion.exit.is_none());
+    }
 }
 
 #[test]

@@ -314,9 +314,9 @@ pub(crate) fn standing<'p, 'a>(
     (pieces.into_iter())
         .map(|(index, piece)| (index, piece, whose.at(index, blocks)))
         .filter(|(index, piece, whose)| {
-            let gives_way = match (whose.rising, piece) {
-                (Some(_), Piece::Embed(..)) => true,
-                (None, Piece::Conversation(_)) => said_twice.contains(index),
+            let gives_way = match (whose.newest.is_some(), piece) {
+                (true, Piece::Embed(..)) => true,
+                (false, Piece::Conversation(_)) => said_twice.contains(index),
                 _ => false,
             };
             !gives_way && !piece.drawn_by(whose.carded)

@@ -98,7 +98,7 @@ fn after(chat: &Conversation, pane: Pane, message: &ChatMessage) -> Vec<String> 
 }
 
 fn how_it_goes(chat: &Conversation, message: &ChatMessage) -> Option<String> {
-    if message.rising().is_some() {
+    if message.is_written() {
         return Some(words::WRITING.to_owned());
     }
     if let Some(lock) = crate::ui::proof::lock(chat, message) {

@@ -14,7 +14,7 @@ use crate::Conversation;
 use crate::Pane;
 use crate::fences::message_key;
 use crate::markup::{Drawn, Piece, Standing, folded_key, nested, opens, pieces, standing};
-use crate::message::{ChatMessage, ChatSpan, Line, Run, SpanStyle, drawn_line, rising_line};
+use crate::message::{ChatMessage, ChatSpan, Line, Newest, Run, SpanStyle, drawn_line};
 use crate::ui::full;
 use crate::ui::message::Whose;
 use crate::ui::pill::Posted;
@@ -140,7 +140,7 @@ fn piece_view(
         Piece::Fenced(lang, text) => {
             let (block, place) = whose.fence_at(&id);
             let (block, place) = (&*block, &*place);
-            if whose.rising.is_some() {
+            if whose.newest.is_some() {
                 return code_panel(chat, place, lang, text, cx, theme, ladder);
             }
             let fence = Fence {
@@ -302,16 +302,18 @@ fn block_view(
                             }
                         }),
                 )
-                .child(div().flex_1().min_w(px(0.)).child(said_runs(
+                .child(div().flex_1().min_w(px(0.)).child(written_runs(
                     chat,
                     id.into(),
                     &item,
-                    whose,
+                    whose.newest,
                     cx,
                     theme,
                 )))
                 .into_any_element(),
-            None => said_runs(chat, id.into(), spans, whose, cx, theme).into_any_element(),
+            None => {
+                written_runs(chat, id.into(), spans, whose.newest, cx, theme).into_any_element()
+            }
         },
     }
 }
@@ -375,28 +377,23 @@ fn runs(
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> Line {
-    let posted = Posted::of(chat, theme);
-    let found = crate::find::Found::default();
-    let height = crate::custom::height(design::TOUCH.body);
-    drawn_line(id, spans, chat, &found, height, cx, |span| {
-        run(span, posted.as_ref(), theme)
-    })
+    written_runs(chat, id, spans, None, cx, theme)
 }
 
-fn said_runs(
+/// A line of which `newest` came last, or one that is written to its end.
+fn written_runs(
     chat: &Conversation,
     id: ElementId,
     spans: &[Span],
-    whose: Whose<'_>,
+    newest: Option<Newest<'_>>,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> Line {
-    let Some(stood) = whose.rising else {
-        return runs(chat, id, spans, cx, theme);
-    };
     let posted = Posted::of(chat, theme);
+    let found = crate::find::Found::default();
     let height = crate::custom::height(design::TOUCH.body);
-    rising_line(id, spans, chat, height, stood, cx, |span| {
+    let newest = newest.map(|newest| (newest, theme));
+    drawn_line(id, spans, chat, &found, height, newest, cx, |span| {
         run(span, posted.as_ref(), theme)
     })
 }

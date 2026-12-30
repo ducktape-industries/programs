@@ -848,7 +848,8 @@ buttons, and so does an agent's in the largest letters.
 `Given::floats_on` is for an embedder that stands the conversation over whatever screen the reader is on
 (`ui/floating.rs`), on one ground that the embedder draws and gives its outline. So the conversation draws no
 ground of its own: an answer stands bare on it, the reader's own words in a soft box at the right, and an
-answer under way is a line that says what is done now and opens that work at a press. The field has a row of
+answer under way is a line that says what is done now and opens that work at a press, whose room stays once it is
+over (Agent marks, below). The field has a row of
 its own with no box, parted from the words by a line. No name, face, time, day or unread line is drawn beside
 them, nor the hover's actions: a press on a message, and its menu, reach those. Who hears the conversation is
 told all of it. Its colours are those `design::Afloat` gives a ground over another screen, which the embedder's
@@ -940,7 +941,8 @@ as they were:
   that row alone. One thing is one line, with what is being done after it, and a press opens it.
   More are the first with the rest counted, and a press unfolds them. Marks are read a page at a
   time for the whole conversation, so where more follow, the count says so (`3+`, or `more` past
-  one) and Show more ends the rows, or stands alone where none of those read is the pane's.
+  one) and Show more ends the rows, or stands alone where none of those read is the pane's. Once nothing
+  is under way its room stays, empty, until the reader leaves (Agent marks, below).
 - The field is one line on a soft ground, a plus at its left and the microphone or Send at its right
   (`ui/phone/field.rs`). It grows with its words. A thread's offers its share to the channel once it
   holds the keyboard or something to send.
@@ -998,13 +1000,23 @@ While an agent works in the conversation, a small mark under the text of the mes
 says `<name> · thinking…`, the tool it called last in words with how many tools its turn has
 called (`<name> · searching code · tool 9`), `<name> · writing…`, or `waiting…`, `retrying…` or
 `stopped`; `<name> · received, waiting its turn` stands beside each message an agent holds while
-its turn elsewhere runs; one answering no message, or one not loaded, stands at the end. A tool's
+its turn elsewhere runs; one answering no message, or one not loaded, stands at the end, where the
+words of the messages begin. It goes at once, for what takes its place stands there already. A tool's
 words follow a picture of its kind, which looks, writes or runs something as the `agents` trait says, and each
 new line pushes the one before it up and out. Pressing it opens the
 agent's conversation, by its number, in a pane beside it. The view reads the marks of the program that runs the agents for
 the whole conversation as one standing question (`working.rs`), and the turns of the
 conversations it holds (`Turns`) as another; where a mark stands, what it
 says and how it is drawn is `working-view`'s, shared with chat-view.
+
+What a reader reads over a line that says who is at work stands still as the work ends: the row of
+marks at the end, the line over the field and the one over another screen each keep their room, empty,
+until the view is out of sight, the thread closes or another room opens (`Drawn::had_a_line_of_work`), so the next
+one comes in without a move either. A story keeps none, since the answer takes its place.
+
+An answer's words are being written for as long as they stand here as no message yet: its mark says
+so until the room lists it, also once its reply was heard to the end (`tell_heard`). Words that may give way are
+none of those, and there the mark says what the agent does.
 
 While no AI account answers what is asked here, the mark says that it waits for one, and a line over the field says
 why and holds the one press that ends it (`standstill.rs`, `ui/standstill.rs`), from working-view's `standstill`.
@@ -1037,8 +1049,13 @@ stands. It is asked for the writers of the messages held, a question each (`stat
 
 An answer an agent writes to a public place stands in its place in the list as it is written
 (`forming.rs`): its words come in as it writes them, and the post that lands takes over the same row.
-They are heard, for every conversation at work here, where the program that runs the agents says each reply is said
-(`working_view::Heard`), and an answer that grows is added to its row and asks the chain nothing. A reply that
+A line of them is one text, as it is in the message, and no word is a box that moves by itself: a box is as wide as
+whole pixels and never breaks inside, so a line of boxes would break elsewhere than the message does and jump as it lands.
+The newest words of the last line come from faint to clear (`Newest`, `comes_clear`): the words before them hold the line's
+ink, and the newest take the colour of the box round the line, another box for each piece, which comes in once by the app's own
+motion. The change is a colour's alone and falls between two words, where the letters are shaped as they are in the message.
+An answer is heard, for every conversation at work here, where the program that runs the agents says each reply is said
+(`working_view::Heard`), and one that grows is added to its row and asks the chain nothing. A reply that
 is begun again, by another computer that answers it, takes the row of the first with it. What becomes of it is
 for whoever runs the agents alone to say (the `agents` trait's `Fates`, asked by `forming::tell`), in a question that
 stands from the moment the row is new: a row stands until the room lists its message, and leaves only once it is said
@@ -1052,7 +1069,9 @@ that is no message yet (`design::unconfirmed`). They stay through whatever the a
 takes their row as soon as it has a word to show, so the row is never empty between the two and nothing that looked
 like its message is taken back. What is heard may be ahead of the chain, so words that gave way to a post heard are not
 taken up again while the chain tells them still. They are ink once the turn has ended on them.
-In a frame given `story` the line over them says what the agent does meanwhile.
+In a frame given `story` the line over them says what the agent does meanwhile, and that agent stands nowhere else:
+not at the end either while the room lists the answer and the marks, which a node answers apart, still say that it writes
+(`told_by_its_answer`).
 
 The newest face of an agent in a list says whether the agent is at work there (`worn.rs`,
 `design::stirring`): asleep while the marks hold none of its own, up and swelling once where its row

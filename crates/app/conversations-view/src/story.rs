@@ -558,14 +558,18 @@ impl Conversation {
         })
     }
 
-    /// Whether this work is told by the answer it writes, until the room lists it: nothing stands for
-    /// it at the end meanwhile.
+    /// Whether this work is told by the answer it writes, until that is written to its end: nothing
+    /// stands for it at the pane's end meanwhile. The room may list the message before the marks say
+    /// that it is written, since a node answers each program's questions apart.
     pub(crate) fn told_by_its_answer(&self, pane: Pane, work: &Work) -> bool {
-        let written = || {
+        let is_written = || {
             let forming = self.forming(pane);
             forming.iter().any(|one| one.is_by(work.conversation))
         };
-        self.now(pane, work).is_some() && written()
+        let is_listed = || {
+            work.state == ActivityState::Answering && self.lists_its_answer(pane, work.conversation)
+        };
+        self.now(pane, work).is_some() && (is_written() || is_listed())
     }
 
     pub(crate) fn tries_again(&self, conversation: u64) -> bool {

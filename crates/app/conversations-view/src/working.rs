@@ -10,6 +10,7 @@ use harness_provider_trait::Standstill;
 use std::collections::BTreeMap;
 use view::design::Ladder;
 use view::prelude::*;
+use view::{Div, Rems, Stateful};
 use working_view::{Doing, Given, GivenHere, Shown, Spot, Turns};
 
 /// The first marks of the conversation, and whether more follow them.
@@ -215,6 +216,9 @@ impl Conversation {
         }
         self.follow_forming(cx);
         self.settle_story(cx);
+        for pane in self.panes() {
+            self.keep_the_line_of_work(pane);
+        }
         let is_laid = |pane: Pane| {
             let listing = self.listing(pane);
             listing.is_none_or(|listing| listing.activity == ends_the_rows(self, pane))
@@ -222,6 +226,19 @@ impl Conversation {
         let are_laid = self.panes().into_iter().all(is_laid);
         if !are_laid {
             cx.notify();
+        }
+    }
+
+    pub(crate) fn keep_the_line_of_work(&self, pane: Pane) {
+        let is_read = self.reads.visible && self.listing(pane).is_some();
+        if is_read && says_in_a_line(self, pane) {
+            self.drawn(pane).borrow_mut().had_a_line_of_work = true;
+        }
+    }
+
+    pub(crate) fn let_the_lines_of_work_go(&self) {
+        for pane in self.panes() {
+            self.drawn(pane).borrow_mut().had_a_line_of_work = false;
         }
     }
 
@@ -419,9 +436,26 @@ pub(crate) fn ends(chat: &Conversation, pane: Pane) -> bool {
     stand && !is_told_above(chat, pane)
 }
 
-/// Whether a row of marks ends the pane's list: over the field they are said there instead.
+/// Whether a row of marks ends the pane's list, or keeps the room of those that did: over the field
+/// they are said there instead.
 pub(crate) fn ends_the_rows(chat: &Conversation, pane: Pane) -> bool {
-    !crate::ui::strip::stands(chat) && ends(chat, pane)
+    !crate::ui::strip::stands(chat) && (ends(chat, pane) || keeps_their_line(chat, pane))
+}
+
+/// Whether the room of the line that said who is at work in the pane stays.
+pub(crate) fn keeps_their_line(chat: &Conversation, pane: Pane) -> bool {
+    chat.drawn(pane).borrow().had_a_line_of_work
+}
+
+/// Whether a line of its own says who is at work in the pane: over the field, or as marks at the
+/// pane's end. A story there is none, since the answer it tells of takes its place.
+fn says_in_a_line(chat: &Conversation, pane: Pane) -> bool {
+    if crate::ui::strip::stands(chat) {
+        return is_under_way_in(chat, pane);
+    }
+    let is_a_mark = |one: &AtWork| chat.now(pane, &one.mark).is_none();
+    let any = || more(chat) || at_the_end(chat, pane).iter().any(is_a_mark);
+    !is_told_above(chat, pane) && any()
 }
 
 /// Whether anything is under way in the pane, or may be past what was read.
@@ -457,7 +491,7 @@ pub(crate) fn pressable(
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
-) -> view::Stateful<view::Div> {
+) -> Stateful<Div> {
     let (agent, conversation) = (shown.agent, shown.conversation);
     let opens = cx.listener(move |chat, _: &ClickEvent, _, cx| {
         chat.open_work(agent, conversation, cx);
@@ -471,30 +505,31 @@ pub(crate) fn pressable(
         .consumes_click()
 }
 
-/// What stands at a pane's end: the marks that are beside no message in it.
+/// What stands at a pane's end: the marks that are beside no message in it, where its words begin,
+/// under the stories of those told as one. `edge` is how far in the pane's rows are set.
 pub(crate) fn draw_end(
     pane: Pane,
+    edge: Rems,
     theme: &Theme,
     ladder: &Ladder,
     cx: &mut Context<Conversation>,
-    frame: impl Fn(view::Stateful<view::Div>) -> view::Stateful<view::Div> + 'static,
 ) -> AnyElement {
     let (theme, ladder) = (*theme, *ladder);
     let id = format!("chat-working-end-{pane:?}");
     let end = cx.part(id.clone(), move |chat, _, cx| {
         let end = div().id(id.clone());
-        frame(end_of(chat, pane, end, cx, (&theme, &ladder)))
+        end_of(chat, (pane, edge), end, cx, (&theme, &ladder))
     });
     end.into_any_element()
 }
 
 fn end_of(
     chat: &Conversation,
-    pane: Pane,
-    end: view::Stateful<view::Div>,
+    (pane, edge): (Pane, Rems),
+    end: Stateful<Div>,
     cx: &mut Context<Conversation>,
     (theme, ladder): (&Theme, &Ladder),
-) -> view::Stateful<view::Div> {
+) -> Stateful<Div> {
     let (mut stories, mut marks) = (Vec::new(), Vec::new());
     for one in at_the_end(chat, pane) {
         let shown = shown(chat, &one, cx);
@@ -505,29 +540,39 @@ fn end_of(
         }
     }
     let more = more(chat);
+    let is_over = stories.is_empty() && marks.is_empty() && !more;
+    let keeps_its_room = is_over && keeps_their_line(chat, pane);
     let faces: Vec<_> = (marks.iter())
         .map(|shown| {
             let id = format!("chat-working-{}", shown.key);
             pressable(chat, id, shown, cx, theme, ladder)
         })
         .collect();
+    let words = crate::ui::columns::Columns::of(chat, pane, ladder).words();
+    let line = div()
+        .w_full()
+        .pl(words)
+        .pr(edge)
+        .flex()
+        .flex_wrap()
+        .gap(design::space::XS)
+        .when(keeps_its_room, |line| {
+            line.h(working_view::height_of_a_mark(ladder))
+        })
+        .children(faces);
     end.w_full()
         .flex()
         .flex_col()
-        .items_end()
         .gap(design::space::XXS)
-        .when(!marks.is_empty(), |end| end.py(design::space::SM))
-        .children(stories)
-        .child(
-            div()
-                .w_full()
-                .flex()
-                .flex_wrap()
-                .justify_end()
-                .gap(design::space::XS)
-                .children(faces),
-        )
-        .children(more.then(|| show_more(pane, cx, theme, ladder)))
+        .when(!marks.is_empty() || keeps_its_room, |end| {
+            end.py(design::space::SM)
+        })
+        .children((stories.into_iter()).map(|story| div().w_full().px(edge).child(story)))
+        .child(line)
+        .children(more.then(|| {
+            let more = show_more(pane, cx, theme, ladder);
+            div().w_full().flex().pl(words).pr(edge).child(more)
+        }))
 }
 
 pub(crate) fn show_more(

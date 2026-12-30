@@ -44,7 +44,7 @@ use agents_trait::{ActivityState, Mark, ToolKind, TurnNow};
 use harness_provider_trait::Standstill;
 use view::design::{Ladder, Moved, Moves};
 use view::prelude::*;
-use view::{Div, ElementId, Stateful};
+use view::{Div, ElementId, Rems, Stateful};
 
 /// What an agent is doing where its mark stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -185,8 +185,9 @@ impl Turns {
             .find(|turn| turn.conversation == conversation)
     }
 
-    /// The conversations whose reply is being said (`Heard::being_said`): an account answers those, and
-    /// the chain learns that and what their agents write only as a reply lands.
+    /// The conversations whose reply is being said (`Heard::being_said`), or was and stands as words that
+    /// are no message yet: an account answers those, and the chain learns that and what their agents write
+    /// only as a reply lands.
     pub fn hears(&mut self, heard: BTreeMap<u64, Doing>) {
         self.heard = heard;
     }
@@ -381,6 +382,14 @@ fn line_of(shown: &Shown, said: Stateful<Div>) -> Div {
     design::rolled_line(said, before, 0)
 }
 
+const OVER_A_MARKS_WORDS: Rems = design::space::HAIR;
+
+/// How tall a [`mark`] is, for a line that keeps its room once it is gone.
+pub fn height_of_a_mark(ladder: &Ladder) -> Rems {
+    OVER_A_MARKS_WORDS + ladder.caption.line_h() + OVER_A_MARKS_WORDS
+}
+
+/// It goes at once, since what takes its place stands there already.
 pub fn mark(
     id: impl Into<ElementId>,
     shown: &Shown,
@@ -397,13 +406,13 @@ pub fn mark(
     };
     div()
         .id(id)
-        .motion(design::appears())
+        .motion(design::arrives())
         .flex()
         .max_w_full()
         .items_center()
         .gap(design::space::XXS)
         .px(design::space::SM)
-        .py(design::space::HAIR)
+        .py(OVER_A_MARKS_WORDS)
         .rounded(design::space::MD)
         .bg(theme.highlight_soft)
         .text_color(theme.highlight)

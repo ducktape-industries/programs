@@ -75,8 +75,8 @@ fn drawn(
         let end = match is_told_elsewhere {
             true => None,
             false => {
-                let frame = |row: Stateful<Div>| row.px(design::space::LG);
-                Some(crate::working::draw_end(pane, theme, ladder, cx, frame))
+                let edge = design::space::LG;
+                Some(crate::working::draw_end(pane, edge, theme, ladder, cx))
             }
         };
         return content.pb(beneath).child(nothing).children(end);
@@ -515,9 +515,7 @@ fn rows(
                     super::answering::row(seen, draft, look, frame, head, held)
                 }
                 None if activity_at == Some(after - usize::from(bare)) => {
-                    crate::working::draw_end(pane, &theme, &ladder, cx, |row| {
-                        row.px(design::space::LG)
-                    })
+                    crate::working::draw_end(pane, design::space::LG, &theme, &ladder, cx)
                 }
                 None => match &busy {
                     Some(holder) => {

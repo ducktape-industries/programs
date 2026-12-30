@@ -18,7 +18,7 @@ const GROUNDLESS: [&str; 5] = [
     "chat-room-compose",
     FIELDS_ROW,
 ];
-const STANDS: Ground = Ground {
+pub(super) const STANDS: Ground = Ground {
     is_field_first: false,
     field: 55,
     left: 0,

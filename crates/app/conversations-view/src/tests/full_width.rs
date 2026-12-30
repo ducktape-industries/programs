@@ -494,6 +494,45 @@ fn with_nothing_under_way_no_line_stands_over_the_field() {
 }
 
 #[test]
+fn the_line_over_the_field_keeps_its_room_as_the_work_ends_until_the_reader_leaves() {
+    for touch in [true, false] {
+        for floats_on in [None, Some(super::floating::STANDS)] {
+            let works = at_work();
+            let (mut cx, _view) = match touch {
+                true => drawn(true, page_wide(), Talk::new(), |cx| works.serve(cx)),
+                false => at_a_desk(true, Talk::new(), |cx| works.serve(cx)),
+            };
+            cx.host().stream::<HostVisible>().send(true);
+            let given = Given {
+                full_width: true,
+                floats_on,
+                ..Given::default()
+            };
+            framed(&mut cx, &given);
+            let tall = |cx: &TestAppContext| {
+                let laid = view::testing::laid::laid(cx.node(IN_THE_ROOM), cx.styles(), 402.);
+                laid.place(IN_THE_ROOM).expect("it is drawn").height()
+            };
+            let on = format!("touch {touch}, floats {}", given.floats_on.is_some());
+            let at_work = tall(&cx);
+            assert!(at_work > 0., "{on}");
+
+            works.marks.borrow_mut().clear();
+            cx.host().stand::<agents_trait::Asked>().moved();
+            cx.run_until_parked();
+            assert!(says(&cx, IN_THE_ROOM).is_empty(), "{on}");
+            assert_eq!(tall(&cx), at_work, "{on}");
+
+            for visible in [false, true] {
+                cx.host().stream::<HostVisible>().send(visible);
+                cx.run_until_parked();
+            }
+            assert!(cx.find(IN_THE_ROOM).is_none(), "{on}");
+        }
+    }
+}
+
+#[test]
 fn an_agent_at_work_is_said_before_one_that_waits_its_turn() {
     let works = at_work();
     let held = work(41, ActivityState::Held);

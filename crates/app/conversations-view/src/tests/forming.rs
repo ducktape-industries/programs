@@ -16,6 +16,7 @@ use model_wire::{Block as Written, Event};
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use view::methods::{FollowLane, HostMethods, Hosted, LaneHeard};
+use view::wire::{Node, RichTextRuns};
 
 const ANSWER: &str = "harness-41-toolu_p";
 
@@ -276,14 +277,31 @@ fn says(cx: &TestAppContext, text: &str) -> bool {
     cx.texts().concat().contains(text)
 }
 
-fn rises(cx: &TestAppContext, word: usize) -> bool {
-    let line = crate::markup::block_key(&crate::fences::message_key(ANSWER), 0);
-    let word = format!("{line}-word-{word}");
-    cx.find(&word).is_some() && cx.interactivity(&word).motion.is_some()
+/// The one line of a message that is still written: its words that hold their ink, those that come clear
+/// with its box, and that ink.
+fn written(cx: &TestAppContext, message: &str) -> (String, String, view::Hsla) {
+    let line = crate::markup::block_key(&crate::fences::message_key(message), 0);
+    let Node::RichText {
+        text,
+        runs: RichTextRuns::Highlights(runs),
+        ..
+    } = cx.node(&line)
+    else {
+        panic!("{:?}", cx.node(&line));
+    };
+    let piece = format!("{line}-written-{}", text.len());
+    let motion = cx.interactivity(&piece).motion.as_deref();
+    let comes_in = motion.is_some_and(|motion| motion.enter.is_some());
+    assert!(comes_in, "its newest words come clear");
+    let ink = cx.style(&piece).text.color;
+    let held = runs.iter().filter(|(_, style)| style.color == ink);
+    let stood = held.map(|(range, _)| range.end).max().unwrap_or(0);
+    let (stood, newest) = text.split_at(stood);
+    (stood.into(), newest.into(), ink.expect("it has an ink"))
 }
 
 #[test]
-fn an_answer_stands_as_its_message_while_it_is_written_and_only_its_new_words_rise() {
+fn an_answer_stands_as_its_message_while_it_is_written() {
     for touch in [false, true] {
         let writer = Writer::at(None, "Two words ");
         let (mut cx, _view, _) = opened_with(writer.answers());
@@ -302,9 +320,75 @@ fn an_answer_stands_as_its_message_while_it_is_written_and_only_its_new_words_ri
             "it asks on from the text held"
         );
         assert!(says(&cx, "Two words then more"), "{:?}", cx.texts());
-        let rising: Vec<bool> = (1..=4).map(|word| rises(&cx, word)).collect();
-        assert_eq!(rising, [false, false, true, true]);
     }
+}
+
+#[test]
+fn the_words_of_an_answer_are_one_text_as_it_is_written_as_they_are_in_its_message() {
+    for touch in [false, true] {
+        let writer = Writer::heard(None);
+        let (mut cx, _view, talk) = opened_with(writer.answers());
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        let parted = |cx: &TestAppContext| {
+            let (stood, newest, _) = written(cx, ANSWER);
+            (stood, newest)
+        };
+        hears(&mut cx, writer.begins("Two words,"));
+        assert_eq!(parted(&cx), (String::new(), "Two words,".into()));
+        hears(&mut cx, vec![grows(" then 한국")]);
+        assert_eq!(parted(&cx), ("Two words, ".into(), "then 한국".into()));
+        hears(&mut cx, vec![grows("어로 쓴 말도 more")]);
+        let words = "Two words, then 한국어로 쓴 말도 more";
+        let ended_word = "Two words, then 한국어로 ".to_owned();
+        assert_eq!(parted(&cx), (ended_word, "쓴 말도 more".into()));
+        assert!(cx.has_text(words), "touch {touch}: {:?}", cx.texts());
+        hears(&mut cx, ends());
+        talk.rows.borrow_mut().push(MsgRow {
+            message_id: ANSWER.into(),
+            ..row(4, 8, words)
+        });
+        writer.ends(&mut cx, PostFate::Posted);
+        moved(&mut cx);
+        assert!(cx.has_text(words), "touch {touch}: {:?}", cx.texts());
+    }
+}
+
+#[test]
+fn an_answer_said_to_its_end_is_being_written_until_its_message_stands() {
+    let writer = Writer::heard(None);
+    let (mut cx, _view, talk) = opened_with(writer.answers());
+    let mark = at_end(&writer.mark());
+    hears(&mut cx, writer.begins("Two words"));
+    assert_eq!(named(&cx, &mark), "ada · writing");
+    hears(&mut cx, ends());
+    assert_eq!(named(&cx, &mark), "ada · writing", "said to its end");
+    writer.ends(&mut cx, PostFate::Posted);
+    assert_eq!(
+        named(&cx, &mark),
+        "ada · writing",
+        "its message not read yet"
+    );
+    talk.rows.borrow_mut().push(MsgRow {
+        message_id: ANSWER.into(),
+        ..row(4, 8, "Two words")
+    });
+    moved(&mut cx);
+    assert_eq!(named(&cx, &mark), "ada · thinking", "its agent goes on");
+}
+
+#[test]
+fn the_words_that_stood_of_a_line_that_may_give_way_are_as_grey_as_its_newest() {
+    let writer = on_its_way("I look ");
+    let (mut cx, _view, _) = opened_with(writer.answers());
+    writer.writes(&mut cx, "I look there");
+    let (stood, newest, grey) = written(&cx, NOTE);
+    assert_eq!((stood.as_str(), newest.as_str()), ("I look ", "there"));
+    writer.may_give_way.set(false);
+    block_of_the_agents(&mut cx);
+    let (stood, newest, ink) = written(&cx, NOTE);
+    assert_eq!((stood.as_str(), newest.as_str()), ("I look ", "there"));
+    assert_ne!(grey, ink, "its turn ended on it");
 }
 
 fn is_grey(view: &Entity<Conversation>, pane: Pane, id: &str) -> bool {
@@ -517,9 +601,6 @@ fn an_answer_heard_grows_word_by_word_and_the_chain_is_asked_nothing_as_it_does(
     hears(&mut cx, vec![grows("more")]);
     assert!(says(&cx, "Two words then more"), "{:?}", cx.texts());
     assert_eq!(questions(&cx), before);
-    let rising: Vec<bool> = (1..=4).map(|word| rises(&cx, word)).collect();
-    assert_eq!(rising[..2], [false, false]);
-    assert!(rising[3], "its newest word rises");
 }
 
 #[test]

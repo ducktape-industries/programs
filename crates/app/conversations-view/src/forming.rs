@@ -12,7 +12,7 @@ use conversations_contract::message::code_left_open;
 use conversations_contract::{Block, MsgRow, Principal, Span, parse_message};
 use view::prelude::*;
 use view::stamped::Stamped;
-use working_view::{Heard, Hears};
+use working_view::{Doing, Heard, Hears};
 
 use crate::message::Unlisted;
 use crate::room::room_of;
@@ -36,7 +36,8 @@ pub(crate) struct Answers {
 pub(crate) struct Forming {
     conversation: u64,
     pub(crate) row: MsgRow,
-    words_that_stood: usize,
+    /// What its last line said before the newest piece of it came.
+    stood: Vec<Span>,
     may_give_way: bool,
     heard: Option<LiveFeed>,
 }
@@ -54,7 +55,7 @@ impl Forming {
     fn begun(conversation: u64, message: String, root: Option<u64>, author: Principal) -> Forming {
         Forming {
             conversation,
-            words_that_stood: 0,
+            stood: Vec::new(),
             may_give_way: false,
             heard: None,
             row: MsgRow {
@@ -73,8 +74,10 @@ impl Forming {
         self.row.text.truncate(kept);
         self.row.text.push_str(more);
         let blocks = parse_message(settled(&self.row.text));
-        self.words_that_stood = standing_words(&self.row.blocks, &blocks);
-        self.row.blocks = blocks;
+        if self.row.blocks != blocks {
+            self.stood = what_stood(&self.row.blocks, &blocks);
+            self.row.blocks = blocks;
+        }
     }
 
     fn is_written(&self) -> bool {
@@ -121,7 +124,7 @@ impl Forming {
     pub(crate) fn unlisted(&self) -> Unlisted {
         match self.is_written() {
             true => Unlisted::Written {
-                words_that_stood: self.words_that_stood,
+                stood: self.stood.clone(),
                 may_give_way: self.may_give_way,
             },
             false => Unlisted::Posted,
@@ -261,6 +264,16 @@ impl Room {
             .map(|one| (one.conversation, one.row.message_id.as_str()))
     }
 
+    /// The conversations whose words here are no message yet and will be one, however far their reply
+    /// was heard.
+    fn writing_to_the_end(&self) -> impl Iterator<Item = u64> {
+        let will_be_one = |one: &&Forming| one.is_written() && !one.may_give_way;
+        let written = self.unlisted().filter(will_be_one);
+        written
+            .filter(|one| one.says_something())
+            .map(|one| one.conversation)
+    }
+
     /// Lets go of every answer the room lists, once it is heard no more.
     fn let_go_listed(&mut self, heard: &Heard) {
         let is_heard = |feed: Option<&LiveFeed>| {
@@ -376,7 +389,9 @@ impl Hears for Conversation {
 
 impl Conversation {
     fn tell_heard(&self, cx: &mut Context<Self>) {
-        let heard = self.heard.being_said();
+        let mut heard = self.heard.being_said();
+        let written = self.room.iter().flat_map(Room::writing_to_the_end);
+        heard.extend(written.map(|conversation| (conversation, Doing::Writing)));
         self.work().update(cx, |work, cx| work.hears(heard, cx));
     }
 
@@ -436,6 +451,7 @@ impl Conversation {
     fn took(&mut self, took: Took, cx: &mut Context<Self>) {
         if took.drew {
             self.hold_forming_open();
+            self.tell_heard(cx);
             cx.notify();
         }
         let is_felt = took.grew && self.feels_writing && self.reads.visible;
@@ -491,6 +507,18 @@ impl Conversation {
             .filter(|one| one.row.thread == pane.root())
             .filter(|one| one.says_something())
             .collect()
+    }
+
+    /// Whether the pane lists the answer this conversation was last heard to write.
+    pub(crate) fn lists_its_answer(&self, pane: Pane, conversation: u64) -> bool {
+        let heard = self.heard.feed(conversation);
+        self.room.as_ref().is_some_and(|room| {
+            let mut answers = room.answers.forming.iter();
+            answers.any(|one| {
+                let is_here = one.is_by(conversation) && one.row.thread == pane.root();
+                is_here && one.heard.as_ref() == heard && room.has_listed(one)
+            })
+        })
     }
 
     fn at_newest(&self, room: &Room, pane: Pane) -> bool {
@@ -557,21 +585,22 @@ async fn tell(host: Host, writers: BTreeMap<u64, u64>, held: Vec<Forming>) -> Re
     Ok(told)
 }
 
-fn standing_words(held: &[Block], now: &[Block]) -> usize {
-    let same_block = held.len() == now.len();
-    match held.last().filter(|_| same_block) {
-        Some(Block::Paragraph(spans)) => match conversations_contract::list_item(spans) {
-            Some((_, item)) => words(&item),
-            None => words(spans),
-        },
-        _ => 0,
+/// What the last line of `now` said in `held`: nothing where it is a line of its own by now.
+fn what_stood(held: &[Block], now: &[Block]) -> Vec<Span> {
+    let goes_on = held.len() == now.len();
+    match held.last().zip(now.last()).filter(|_| goes_on) {
+        Some((Block::Paragraph(held), Block::Paragraph(now))) => {
+            let item = |spans| conversations_contract::list_item(spans).map(|(_, item)| item);
+            match item(now) {
+                Some(_) => item(held).unwrap_or_default(),
+                None => held.clone(),
+            }
+        }
+        Some((Block::Details { blocks: held, .. }, Block::Details { blocks: now, .. })) => {
+            what_stood(held, now)
+        }
+        _ => Vec::new(),
     }
-}
-
-fn words(spans: &[Span]) -> usize {
-    (spans.iter())
-        .map(|span| span.text.split_inclusive(char::is_whitespace).count())
-        .sum()
 }
 
 fn settled(text: &str) -> &str {
@@ -641,21 +670,22 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_goes_on_from_the_text_held_and_only_its_new_words_rise() {
+    fn an_answer_goes_on_from_the_text_held() {
         let author = Principal::Account(8);
         let mut answer = Forming::begun(41, "harness-41-toolu_p".into(), None, author);
-        let standing = |words_that_stood| Unlisted::Written {
-            words_that_stood,
-            may_give_way: false,
-        };
         answer.says(0, "Two words ");
-        assert_eq!(answer.unlisted(), standing(0));
         answer.says(10, "then more");
         assert_eq!(answer.row.text, "Two words then more");
-        assert_eq!(answer.unlisted(), standing(2));
+        assert_eq!(answer.stood, [Span::plain("Two words")]);
         answer.says(19, "\n\nBelow");
         assert_eq!(answer.row.blocks.len(), 2);
-        assert_eq!(answer.unlisted(), standing(0));
+        assert!(answer.stood.is_empty(), "a line of its own");
+        answer.says(26, "\n\n- one\n- two th");
+        answer.says(42, "ree");
+        assert_eq!(answer.stood, [Span::plain("two th")], "an item");
+        answer.says(0, "<details>\nIn a fold");
+        answer.says(19, " it goes on");
+        assert_eq!(answer.stood, [Span::plain("In a fold")]);
         answer.says(0, "Anew");
         assert_eq!(answer.row.text, "Anew");
     }

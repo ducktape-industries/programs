@@ -293,9 +293,7 @@ fn rows(
                         crate::ui::answering::row(seen, draft, look, frame, head, held)
                     }
                     None if activity_at == Some(after - usize::from(bare)) => {
-                        crate::working::draw_end(pane, &theme, &ladder, cx, |row| {
-                            row.px(design::space::BLOCK)
-                        })
+                        crate::working::draw_end(pane, design::space::BLOCK, &theme, &ladder, cx)
                     }
                     None => match &busy {
                         Some(holder) => {

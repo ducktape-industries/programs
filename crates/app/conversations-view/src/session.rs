@@ -128,7 +128,10 @@ impl Conversation {
         self.reads.visible = visible;
         match visible {
             true => self.tell_refused_drafts_again(),
-            false => self.reads.reset(),
+            false => {
+                self.reads.reset();
+                self.let_the_lines_of_work_go();
+            }
         }
         self.leaves_once_unseen();
         self.settle_account_drafts(cx);
