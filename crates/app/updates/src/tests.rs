@@ -211,9 +211,31 @@ fn an_app_that_is_not_here_is_found_by_its_title_and_by_what_it_is_for() {
     let address = ducklink::path(PROGRAM, &["ducktape-industries", "email"]).unwrap();
     assert_eq!((email.address, email.name.as_str()), (address, "Email"));
     assert!(email.beside.ends_with("Not here yet: Software adds it"));
-    let mail = found(&[], "answers mail");
-    assert!(mail[0].name.starts_with("…answers mail"), "{mail:?}");
+    let mail = found(&[], "answer mail");
+    assert!(mail[0].name.starts_with("…answer mail"), "{mail:?}");
     assert!(mail[0].beside.starts_with("Email · "), "{mail:?}");
+}
+
+#[test]
+fn an_app_that_is_not_here_is_found_by_the_words_people_ask_for_it_with() {
+    let asked = [
+        ("inbox", "email"),
+        ("lounge", "town"),
+        ("hangout", "town"),
+        ("meeting recording", "transcripts"),
+        ("transcription", "transcripts"),
+        ("multiplayer game", "arena"),
+        ("voice call", "speech"),
+        ("whiteboard", "sketch"),
+    ];
+    for (words, app) in asked {
+        let address = ducklink::path(PROGRAM, &["ducktape-industries", app]).unwrap();
+        let links = found(&[], words);
+        assert!(
+            links.iter().any(|link| link.address == address),
+            "{words}: {links:?}"
+        );
+    }
 }
 
 #[test]
