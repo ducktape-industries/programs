@@ -1,0 +1,5654 @@
+{
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/tables>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(String, String)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
+      "(Vec<String>, Option<Open<Thing>>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>",
+            "Option<Open<Thing>>"
+          ]
+        }
+      }
+    ],
+    [
+      "(Vec<String>, Option<String>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>",
+            "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
+      "(u32, String)",
+      {
+        "tuple": {
+          "elements": [
+            "u32",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, Open<Row>)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Open<Row>"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, Option<Open<Row>>)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Option<Open<Row>>"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
+      "Before",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "how",
+                "How"
+              ],
+              [
+                "made",
+                "u64"
+              ],
+              [
+                "cells",
+                "Vec<Was>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Cell",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Empty",
+              "Cell__Empty"
+            ],
+            [
+              1,
+              "Text",
+              "Cell__Text"
+            ],
+            [
+              2,
+              "Number",
+              "Cell__Number"
+            ],
+            [
+              3,
+              "Day",
+              "Cell__Day"
+            ],
+            [
+              4,
+              "Time",
+              "Cell__Time"
+            ],
+            [
+              5,
+              "Yes",
+              "Cell__Yes"
+            ],
+            [
+              6,
+              "Choice",
+              "Cell__Choice"
+            ],
+            [
+              7,
+              "Person",
+              "Cell__Person"
+            ],
+            [
+              8,
+              "Link",
+              "Cell__Link"
+            ],
+            [
+              9,
+              "Missing",
+              "Cell__Missing"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Cell__Choice",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u32"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Cell__Day",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Day"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Cell__Empty",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Cell__Link",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Cell__Missing",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Cell__Number",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Number"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Cell__Person",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Cell__Text",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Cell__Time",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u32"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Cell__Yes",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Change",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "change",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ],
+              [
+                "what",
+                "What"
+              ],
+              [
+                "taken_back",
+                "Later<Option<u64>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Choice",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "choice",
+                "u32"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "was",
+                "Vec<String>"
+              ],
+              [
+                "removed",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Column",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "column",
+                "u32"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "kind",
+                "Kind"
+              ],
+              [
+                "choices",
+                "Vec<Open<Choice>>"
+              ],
+              [
+                "total",
+                "Total"
+              ],
+              [
+                "width",
+                "Option<u16>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ColumnEdit",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Name",
+              "ColumnEdit__Name"
+            ],
+            [
+              1,
+              "Kind",
+              "ColumnEdit__Kind"
+            ],
+            [
+              2,
+              "AddChoice",
+              "ColumnEdit__AddChoice"
+            ],
+            [
+              3,
+              "NameChoice",
+              "ColumnEdit__NameChoice"
+            ],
+            [
+              4,
+              "RemoveChoice",
+              "ColumnEdit__RemoveChoice"
+            ],
+            [
+              5,
+              "Total",
+              "ColumnEdit__Total"
+            ],
+            [
+              6,
+              "Width",
+              "ColumnEdit__Width"
+            ],
+            [
+              7,
+              "Before",
+              "ColumnEdit__Before"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "ColumnEdit__AddChoice",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ColumnEdit__Before",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ColumnEdit__Kind",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "Kind"
+              ],
+              [
+                "choices",
+                "Option<Vec<String>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ColumnEdit__Name",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ColumnEdit__NameChoice",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "choice",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ColumnEdit__RemoveChoice",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ColumnEdit__Total",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Total"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ColumnEdit__Width",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u16>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Day",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "day",
+                "i32"
+              ],
+              [
+                "at",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "DayOrder",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "DayFirst",
+              "DayOrder__DayFirst"
+            ],
+            [
+              1,
+              "MonthFirst",
+              "DayOrder__MonthFirst"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "DayOrder__DayFirst",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "DayOrder__MonthFirst",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Drawn",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Rows",
+              "Drawn__Rows"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Drawn__Rows",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Every",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Day",
+              "Every__Day"
+            ],
+            [
+              1,
+              "Week",
+              "Every__Week"
+            ],
+            [
+              2,
+              "Month",
+              "Every__Month"
+            ],
+            [
+              3,
+              "Quarter",
+              "Every__Quarter"
+            ],
+            [
+              4,
+              "Year",
+              "Every__Year"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Every__Day",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Every__Month",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Every__Quarter",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Every__Week",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Every__Year",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Filter",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "column",
+                "String"
+              ],
+              [
+                "test",
+                "Test"
+              ],
+              [
+                "values",
+                "Option<Vec<String>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Found",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "columns",
+                "Vec<String>"
+              ],
+              [
+                "rows",
+                "Vec<Open<RowText>>"
+              ],
+              [
+                "not_found",
+                "Vec<Spot>"
+              ],
+              [
+                "found",
+                "Option<u64>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "FoundBy",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Name",
+              "FoundBy__Name"
+            ],
+            [
+              1,
+              "Words",
+              "FoundBy__Words"
+            ],
+            [
+              2,
+              "NamePutAway",
+              "FoundBy__NamePutAway"
+            ],
+            [
+              255,
+              "Other",
+              "FoundBy__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "FoundBy__Name",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FoundBy__NamePutAway",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FoundBy__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FoundBy__Words",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FoundLink",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "beside",
+                "String"
+              ],
+              [
+                "by",
+                "FoundBy"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Group",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "column",
+                "String"
+              ],
+              [
+                "every",
+                "Option<Every>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Head",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "made",
+                "u64"
+              ],
+              [
+                "columns",
+                "Vec<Open<Column>>"
+              ],
+              [
+                "gone",
+                "Vec<Open<Column>>"
+              ],
+              [
+                "last_column",
+                "u32"
+              ],
+              [
+                "views",
+                "Vec<Open<View>>"
+              ],
+              [
+                "last_view",
+                "u64"
+              ],
+              [
+                "removed",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Held",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "links",
+                "Vec<Open<FoundLink>>"
+              ],
+              [
+                "more",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "How",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Added",
+              "How__Added"
+            ],
+            [
+              1,
+              "Wrote",
+              "How__Wrote"
+            ],
+            [
+              2,
+              "Deleted",
+              "How__Deleted"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "How__Added",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "How__Deleted",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "How__Wrote",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Inside",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "found",
+                "Vec<Held>"
+              ],
+              [
+                "unread",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kind",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Text",
+              "Kind__Text"
+            ],
+            [
+              1,
+              "Number",
+              "Kind__Number"
+            ],
+            [
+              2,
+              "Percent",
+              "Kind__Percent"
+            ],
+            [
+              3,
+              "Money",
+              "Kind__Money"
+            ],
+            [
+              4,
+              "Date",
+              "Kind__Date"
+            ],
+            [
+              5,
+              "Time",
+              "Kind__Time"
+            ],
+            [
+              6,
+              "YesNo",
+              "Kind__YesNo"
+            ],
+            [
+              7,
+              "Choice",
+              "Kind__Choice"
+            ],
+            [
+              8,
+              "Person",
+              "Kind__Person"
+            ],
+            [
+              9,
+              "File",
+              "Kind__File"
+            ],
+            [
+              10,
+              "Link",
+              "Kind__Link"
+            ],
+            [
+              11,
+              "Calculates",
+              "Kind__Calculates"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Kind__Calculates",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "formula",
+                "String"
+              ],
+              [
+                "shown",
+                "Option<Shown>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kind__Choice",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Kind__Date",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "order",
+                "Option<DayOrder>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kind__File",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Kind__Link",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Kind__Money",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "currency",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kind__Number",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "places",
+                "Option<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kind__Percent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "places",
+                "Option<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kind__Person",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Kind__Text",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Kind__Time",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Kind__YesNo",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Landed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "change",
+                "u64"
+              ],
+              [
+                "made",
+                "Option<u64>"
+              ],
+              [
+                "unread",
+                "u64"
+              ],
+              [
+                "unread_cells",
+                "Vec<Spot>"
+              ],
+              [
+                "kept",
+                "u64"
+              ],
+              [
+                "kept_cells",
+                "Vec<Spot>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Later<Option<u64>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<u64>"
+          ]
+        }
+      }
+    ],
+    [
+      "LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkThings",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinksFound",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinksInside",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "texts",
+                "Vec<String>"
+              ],
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinksListed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Listed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "rows",
+                "u64"
+              ],
+              [
+                "change",
+                "u64"
+              ],
+              [
+                "changed",
+                "u64"
+              ],
+              [
+                "changed_by",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NewColumn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "kind",
+                "Option<Kind>"
+              ],
+              [
+                "choices",
+                "Option<Vec<String>>"
+              ],
+              [
+                "total",
+                "Option<Total>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "News",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "rows",
+                "Vec<(u64, Option<Open<Row>>)>"
+              ],
+              [
+                "by",
+                "Vec<(u64, u64)>"
+              ],
+              [
+                "through",
+                "u64"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Note",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "link",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Number",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "digits",
+                "i64"
+              ],
+              [
+                "places",
+                "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Create",
+              "Op__Create"
+            ],
+            [
+              1,
+              "Rename",
+              "Op__Rename"
+            ],
+            [
+              2,
+              "Remove",
+              "Op__Remove"
+            ],
+            [
+              3,
+              "AddColumn",
+              "Op__AddColumn"
+            ],
+            [
+              4,
+              "EditColumn",
+              "Op__EditColumn"
+            ],
+            [
+              5,
+              "RemoveColumn",
+              "Op__RemoveColumn"
+            ],
+            [
+              6,
+              "Add",
+              "Op__Add"
+            ],
+            [
+              7,
+              "Write",
+              "Op__Write"
+            ],
+            [
+              8,
+              "Delete",
+              "Op__Delete"
+            ],
+            [
+              9,
+              "TakeBack",
+              "Op__TakeBack"
+            ],
+            [
+              10,
+              "SaveView",
+              "Op__SaveView"
+            ],
+            [
+              11,
+              "RemoveView",
+              "Op__RemoveView"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__Add",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "columns",
+                "Vec<String>"
+              ],
+              [
+                "rows",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "today",
+                "Option<String>"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AddColumn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "column",
+                "NewColumn"
+              ],
+              [
+                "before",
+                "Option<String>"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Create",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "columns",
+                "Vec<NewColumn>"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Delete",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "rows",
+                "Vec<u64>"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__EditColumn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "column",
+                "String"
+              ],
+              [
+                "edit",
+                "ColumnEdit"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Remove",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RemoveColumn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "column",
+                "String"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RemoveView",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "view",
+                "u64"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Rename",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SaveView",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "view",
+                "Option<u64>"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "pick",
+                "Option<Pick>"
+              ],
+              [
+                "group",
+                "Option<Group>"
+              ],
+              [
+                "columns",
+                "Option<Vec<String>>"
+              ],
+              [
+                "drawn",
+                "Option<Drawn>"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__TakeBack",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "changes",
+                "Vec<u64>"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Write",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "rows",
+                "Vec<PutRow>"
+              ],
+              [
+                "since",
+                "Option<u64>"
+              ],
+              [
+                "today",
+                "Option<String>"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Open<Change>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Choice>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Column>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Drawn>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Found>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<FoundLink>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Listed>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<News>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Note>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Read>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Row>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<RowChange>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<RowText>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<RowWhole>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Sums>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Table>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Tally>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Thing>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<View>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<DayOrder>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "DayOrder"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Drawn>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Drawn"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Every>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Every"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Group>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Group"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Kind>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Kind"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Note>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Note>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Read>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Read>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Row>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Row>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<RowWhole>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<RowWhole>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Table>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Table>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Thing>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Thing>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<View>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<View>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Pick>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Pick"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Shown>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Shown"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Total>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Total"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<Filter>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<Filter>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<Sort>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<Sort>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<String>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<String>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<bool>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "bool"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u16>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u16"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u32>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u32"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u8>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u8"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Packed<()>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[(); 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Packed<Before>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[Before; 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Packed<Change>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[Change; 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Packed<Note>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[Note; 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Packed<Row>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[Row; 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Packed<u64>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[u64; 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(Vec<String>, Option<String>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(Vec<String>, Option<String>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<FoundLink>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<FoundLink>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<(Vec<String>, Option<Open<Thing>>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<(Vec<String>, Option<Open<Thing>>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<(u64, Open<Row>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<(u64, Open<Row>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Open<Change>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<Change>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Open<Listed>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<Listed>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Open<RowChange>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<RowChange>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Open<Thing>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<Thing>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Pick",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "filters",
+                "Option<Vec<Filter>>"
+              ],
+              [
+                "formula",
+                "Option<String>"
+              ],
+              [
+                "search",
+                "Option<String>"
+              ],
+              [
+                "sorts",
+                "Option<Vec<Sort>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Piece",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Name",
+              "Piece__Name"
+            ],
+            [
+              1,
+              "Place",
+              "Piece__Place"
+            ],
+            [
+              2,
+              "Column",
+              "Piece__Column"
+            ],
+            [
+              3,
+              "View",
+              "Piece__View"
+            ],
+            [
+              4,
+              "Removed",
+              "Piece__Removed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Piece__Column",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "was",
+                "Open<Column>"
+              ],
+              [
+                "now",
+                "Open<Column>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Piece__Name",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "was",
+                "String"
+              ],
+              [
+                "now",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Piece__Place",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "column",
+                "u32"
+              ],
+              [
+                "was",
+                "Option<u32>"
+              ],
+              [
+                "now",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Piece__Removed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "was",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Piece__View",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "view",
+                "u64"
+              ],
+              [
+                "was",
+                "Option<Open<View>>"
+              ],
+              [
+                "now",
+                "Option<Open<View>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Put",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "column",
+                "String"
+              ],
+              [
+                "to",
+                "String"
+              ],
+              [
+                "note",
+                "Option<String>"
+              ],
+              [
+                "link",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PutRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "row",
+                "u64"
+              ],
+              [
+                "cells",
+                "Vec<Put>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Tables",
+              "Query__Tables"
+            ],
+            [
+              1,
+              "Table",
+              "Query__Table"
+            ],
+            [
+              2,
+              "Rows",
+              "Query__Rows"
+            ],
+            [
+              3,
+              "Sums",
+              "Query__Sums"
+            ],
+            [
+              4,
+              "Row",
+              "Query__Row"
+            ],
+            [
+              5,
+              "Cell",
+              "Query__Cell"
+            ],
+            [
+              6,
+              "Changes",
+              "Query__Changes"
+            ],
+            [
+              7,
+              "RowChanges",
+              "Query__RowChanges"
+            ],
+            [
+              8,
+              "Whole",
+              "Query__Whole"
+            ],
+            [
+              9,
+              "Since",
+              "Query__Since"
+            ],
+            [
+              10,
+              "LinkPreviews",
+              "Query__LinkPreviews"
+            ],
+            [
+              11,
+              "LinkThings",
+              "Query__LinkThings"
+            ],
+            [
+              12,
+              "LinksListed",
+              "Query__LinksListed"
+            ],
+            [
+              13,
+              "LinksFound",
+              "Query__LinksFound"
+            ],
+            [
+              14,
+              "LinksInside",
+              "Query__LinksInside"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Cell",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "row",
+                "u64"
+              ],
+              [
+                "column",
+                "String"
+              ],
+              [
+                "today",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Changes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "asked",
+                "Option<String>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkPreviews"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkThings",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkThings"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinksFound",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinksFound"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinksInside",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinksInside"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinksListed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinksListed"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Row",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "row",
+                "u64"
+              ],
+              [
+                "today",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__RowChanges",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "row",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Rows",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "view",
+                "Option<u64>"
+              ],
+              [
+                "pick",
+                "Option<Pick>"
+              ],
+              [
+                "columns",
+                "Option<Vec<String>>"
+              ],
+              [
+                "today",
+                "Option<String>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Since",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Sums",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "view",
+                "Option<u64>"
+              ],
+              [
+                "pick",
+                "Option<Pick>"
+              ],
+              [
+                "group",
+                "Option<Group>"
+              ],
+              [
+                "sums",
+                "Vec<Sum>"
+              ],
+              [
+                "today",
+                "Option<String>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Table",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Tables",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "removed",
+                "Option<bool>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Whole",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Read",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "change",
+                "u64"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ],
+              [
+                "note",
+                "Option<Open<Note>>"
+              ],
+              [
+                "was",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Tables",
+              "Reply__Tables"
+            ],
+            [
+              1,
+              "Table",
+              "Reply__Table"
+            ],
+            [
+              2,
+              "Rows",
+              "Reply__Rows"
+            ],
+            [
+              3,
+              "Sums",
+              "Reply__Sums"
+            ],
+            [
+              4,
+              "Row",
+              "Reply__Row"
+            ],
+            [
+              5,
+              "Cell",
+              "Reply__Cell"
+            ],
+            [
+              6,
+              "Changes",
+              "Reply__Changes"
+            ],
+            [
+              7,
+              "RowChanges",
+              "Reply__RowChanges"
+            ],
+            [
+              8,
+              "Whole",
+              "Reply__Whole"
+            ],
+            [
+              9,
+              "News",
+              "Reply__News"
+            ],
+            [
+              10,
+              "LinkPreviews",
+              "Reply__LinkPreviews"
+            ],
+            [
+              11,
+              "LinkThings",
+              "Reply__LinkThings"
+            ],
+            [
+              12,
+              "LinksListed",
+              "Reply__LinksListed"
+            ],
+            [
+              13,
+              "LinksFound",
+              "Reply__LinksFound"
+            ],
+            [
+              14,
+              "LinksInside",
+              "Reply__LinksInside"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Cell",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Read>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Changes",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<Change>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(Vec<String>, Option<String>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkThings",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<(Vec<String>, Option<Open<Thing>>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinksFound",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<FoundLink>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinksInside",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Inside"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinksListed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<Thing>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__News",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<News>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Row",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<RowWhole>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__RowChanges",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<RowChange>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Rows",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<Found>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Sums",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<Sums>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Table",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Table>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Tables",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<Listed>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Whole",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<(u64, Open<Row>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Returns<Op>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "Create",
+                "Landed"
+              ],
+              [
+                "Rename",
+                "Landed"
+              ],
+              [
+                "Remove",
+                "Landed"
+              ],
+              [
+                "AddColumn",
+                "Landed"
+              ],
+              [
+                "EditColumn",
+                "Landed"
+              ],
+              [
+                "RemoveColumn",
+                "Landed"
+              ],
+              [
+                "Add",
+                "Landed"
+              ],
+              [
+                "Write",
+                "Landed"
+              ],
+              [
+                "Delete",
+                "Landed"
+              ],
+              [
+                "TakeBack",
+                "Landed"
+              ],
+              [
+                "SaveView",
+                "Landed"
+              ],
+              [
+                "RemoveView",
+                "Landed"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Row",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "cells",
+                "Vec<Cell>"
+              ],
+              [
+                "made",
+                "u64"
+              ],
+              [
+                "changed",
+                "u64"
+              ],
+              [
+                "noted",
+                "Vec<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RowChange",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "change",
+                "Open<Change>"
+              ],
+              [
+                "was",
+                "Vec<(u32, String)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RowText",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "row",
+                "u64"
+              ],
+              [
+                "cells",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RowWhole",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "row",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "cells",
+                "Vec<(String, String)>"
+              ],
+              [
+                "not_found",
+                "Vec<(String, String)>"
+              ],
+              [
+                "made",
+                "u64"
+              ],
+              [
+                "made_by",
+                "u64"
+              ],
+              [
+                "changed",
+                "u64"
+              ],
+              [
+                "changed_by",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Shown",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Number",
+              "Shown__Number"
+            ],
+            [
+              1,
+              "Percent",
+              "Shown__Percent"
+            ],
+            [
+              2,
+              "Money",
+              "Shown__Money"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Shown__Money",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "currency",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Shown__Number",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "places",
+                "Option<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Shown__Percent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "places",
+                "Option<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Sort",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "column",
+                "String"
+              ],
+              [
+                "down",
+                "Option<bool>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Spot",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "row",
+                "u64"
+              ],
+              [
+                "column",
+                "String"
+              ],
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stand",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "change",
+                "u64"
+              ],
+              [
+                "rows",
+                "u64"
+              ],
+              [
+                "last_row",
+                "u64"
+              ],
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/tables>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<ducktape-industries/tables>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Sum",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "column",
+                "String"
+              ],
+              [
+                "total",
+                "Total"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Sums",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "groups",
+                "Vec<Open<Tally>>"
+              ],
+              [
+                "found",
+                "u64"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Table",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "made",
+                "u64"
+              ],
+              [
+                "columns",
+                "Vec<Open<Column>>"
+              ],
+              [
+                "gone",
+                "Vec<Open<Column>>"
+              ],
+              [
+                "views",
+                "Vec<Open<View>>"
+              ],
+              [
+                "rows",
+                "u64"
+              ],
+              [
+                "change",
+                "u64"
+              ],
+              [
+                "changed",
+                "u64"
+              ],
+              [
+                "changed_by",
+                "u64"
+              ],
+              [
+                "removed",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tables<ducktape-industries/tables>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "last",
+                "u64"
+              ],
+              [
+                "t/",
+                "Head"
+              ],
+              [
+                "s/",
+                "Stand"
+              ],
+              [
+                "w/",
+                "()"
+              ],
+              [
+                "on/",
+                "()"
+              ],
+              [
+                "off/",
+                "()"
+              ],
+              [
+                "r/",
+                "Row"
+              ],
+              [
+                "rs/",
+                "Packed<Row>"
+              ],
+              [
+                "n/",
+                "Note"
+              ],
+              [
+                "ns/",
+                "Packed<Note>"
+              ],
+              [
+                "l/",
+                "u64"
+              ],
+              [
+                "ls/",
+                "Packed<u64>"
+              ],
+              [
+                "c/",
+                "Change"
+              ],
+              [
+                "cs/",
+                "Packed<Change>"
+              ],
+              [
+                "b/",
+                "Before"
+              ],
+              [
+                "bs/",
+                "Packed<Before>"
+              ],
+              [
+                "o/",
+                "()"
+              ],
+              [
+                "os/",
+                "Packed<()>"
+              ],
+              [
+                "a/",
+                "()"
+              ],
+              [
+                "as/",
+                "Packed<()>"
+              ],
+              [
+                "p/",
+                "Vec<Piece>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tally",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "is",
+                "String"
+              ],
+              [
+                "rows",
+                "u64"
+              ],
+              [
+                "sums",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Test",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Is",
+              "Test__Is"
+            ],
+            [
+              1,
+              "IsNot",
+              "Test__IsNot"
+            ],
+            [
+              2,
+              "Has",
+              "Test__Has"
+            ],
+            [
+              3,
+              "HasNot",
+              "Test__HasNot"
+            ],
+            [
+              4,
+              "Below",
+              "Test__Below"
+            ],
+            [
+              5,
+              "AtMost",
+              "Test__AtMost"
+            ],
+            [
+              6,
+              "Above",
+              "Test__Above"
+            ],
+            [
+              7,
+              "AtLeast",
+              "Test__AtLeast"
+            ],
+            [
+              8,
+              "Empty",
+              "Test__Empty"
+            ],
+            [
+              9,
+              "Filled",
+              "Test__Filled"
+            ],
+            [
+              10,
+              "Unread",
+              "Test__Unread"
+            ],
+            [
+              11,
+              "NotFound",
+              "Test__NotFound"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Test__Above",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Test__AtLeast",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Test__AtMost",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Test__Below",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Test__Empty",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Test__Filled",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Test__Has",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Test__HasNot",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Test__Is",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Test__IsNot",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Test__NotFound",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Test__Unread",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Thing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "Vec<String>"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "leaves_lists",
+                "bool"
+              ],
+              [
+                "is_found",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Total",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "Total__None"
+            ],
+            [
+              1,
+              "Sum",
+              "Total__Sum"
+            ],
+            [
+              2,
+              "Average",
+              "Total__Average"
+            ],
+            [
+              3,
+              "Lowest",
+              "Total__Lowest"
+            ],
+            [
+              4,
+              "Highest",
+              "Total__Highest"
+            ],
+            [
+              5,
+              "Filled",
+              "Total__Filled"
+            ],
+            [
+              6,
+              "Different",
+              "Total__Different"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Total__Average",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Total__Different",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Total__Filled",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Total__Highest",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Total__Lowest",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Total__None",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Total__Sum",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              6537223359004507802,
+              "resource",
+              "()"
+            ],
+            [
+              7339217069916659180,
+              "resource/op/ChangedHands",
+              "()"
+            ],
+            [
+              4451077027020617466,
+              "resource/query/Access",
+              "()"
+            ],
+            [
+              3911375342441225352,
+              "resource/query/Admits",
+              "()"
+            ],
+            [
+              7264740627683410453,
+              "resource/query/Describe",
+              "()"
+            ],
+            [
+              418354829007678204,
+              "resource/query/Links",
+              "()"
+            ],
+            [
+              8138669943707879872,
+              "resource/query/TakenIn",
+              "()"
+            ],
+            [
+              2092683174897486331,
+              "resource/query/Removals",
+              "()"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Vec<(String, String)>",
+      {
+        "sequence": {
+          "elements": "(String, String)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(Vec<String>, Option<Open<Thing>>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<String>, Option<Open<Thing>>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(Vec<String>, Option<String>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<String>, Option<String>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u32, String)>",
+      {
+        "sequence": {
+          "elements": "(u32, String)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u64, Open<Row>)>",
+      {
+        "sequence": {
+          "elements": "(u64, Open<Row>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u64, Option<Open<Row>>)>",
+      {
+        "sequence": {
+          "elements": "(u64, Option<Open<Row>>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u64, u64)>",
+      {
+        "sequence": {
+          "elements": "(u64, u64)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Cell>",
+      {
+        "sequence": {
+          "elements": "Cell",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Filter>",
+      {
+        "sequence": {
+          "elements": "Filter",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Held>",
+      {
+        "sequence": {
+          "elements": "Held",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<NewColumn>",
+      {
+        "sequence": {
+          "elements": "NewColumn",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Change>>",
+      {
+        "sequence": {
+          "elements": "Open<Change>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Choice>>",
+      {
+        "sequence": {
+          "elements": "Open<Choice>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Column>>",
+      {
+        "sequence": {
+          "elements": "Open<Column>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<FoundLink>>",
+      {
+        "sequence": {
+          "elements": "Open<FoundLink>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Listed>>",
+      {
+        "sequence": {
+          "elements": "Open<Listed>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<RowChange>>",
+      {
+        "sequence": {
+          "elements": "Open<RowChange>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<RowText>>",
+      {
+        "sequence": {
+          "elements": "Open<RowText>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Tally>>",
+      {
+        "sequence": {
+          "elements": "Open<Tally>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Thing>>",
+      {
+        "sequence": {
+          "elements": "Open<Thing>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<View>>",
+      {
+        "sequence": {
+          "elements": "Open<View>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Piece>",
+      {
+        "sequence": {
+          "elements": "Piece",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Put>",
+      {
+        "sequence": {
+          "elements": "Put",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<PutRow>",
+      {
+        "sequence": {
+          "elements": "PutRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Sort>",
+      {
+        "sequence": {
+          "elements": "Sort",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Spot>",
+      {
+        "sequence": {
+          "elements": "Spot",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Sum>",
+      {
+        "sequence": {
+          "elements": "Sum",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<String>>",
+      {
+        "sequence": {
+          "elements": "Vec<String>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Was>",
+      {
+        "sequence": {
+          "elements": "Was",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u32>",
+      {
+        "sequence": {
+          "elements": "u32",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "View",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "view",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "pick",
+                "Pick"
+              ],
+              [
+                "group",
+                "Option<Group>"
+              ],
+              [
+                "columns",
+                "Vec<String>"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "drawn",
+                "Open<Drawn>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Was",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "column",
+                "u32"
+              ],
+              [
+                "cell",
+                "Cell"
+              ],
+              [
+                "note",
+                "Option<Open<Note>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Made",
+              "What__Made"
+            ],
+            [
+              1,
+              "Named",
+              "What__Named"
+            ],
+            [
+              2,
+              "Added",
+              "What__Added"
+            ],
+            [
+              3,
+              "Wrote",
+              "What__Wrote"
+            ],
+            [
+              4,
+              "Deleted",
+              "What__Deleted"
+            ],
+            [
+              5,
+              "ColumnMade",
+              "What__ColumnMade"
+            ],
+            [
+              6,
+              "ColumnChanged",
+              "What__ColumnChanged"
+            ],
+            [
+              7,
+              "ColumnRemoved",
+              "What__ColumnRemoved"
+            ],
+            [
+              8,
+              "ViewSaved",
+              "What__ViewSaved"
+            ],
+            [
+              9,
+              "ViewRemoved",
+              "What__ViewRemoved"
+            ],
+            [
+              10,
+              "TookBack",
+              "What__TookBack"
+            ],
+            [
+              11,
+              "Removed",
+              "What__Removed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "What__Added",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "first",
+                "u64"
+              ],
+              [
+                "rows",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__ColumnChanged",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "column",
+                "u32"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__ColumnMade",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "column",
+                "u32"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__ColumnRemoved",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "column",
+                "u32"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__Deleted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "rows",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__Made",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "What__Named",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "was",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__Removed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "What__TookBack",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "changes",
+                "Vec<u64>"
+              ],
+              [
+                "rows",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__ViewRemoved",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "view",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__ViewSaved",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "view",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__Wrote",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "rows",
+                "u64"
+              ],
+              [
+                "cells",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "[(); 0]",
+      {
+        "sequence": {
+          "elements": "()",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[Before; 0]",
+      {
+        "sequence": {
+          "elements": "Before",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[Change; 0]",
+      {
+        "sequence": {
+          "elements": "Change",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[Note; 0]",
+      {
+        "sequence": {
+          "elements": "Note",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[Row; 0]",
+      {
+        "sequence": {
+          "elements": "Row",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u64; 0]",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "i32",
+      {
+        "primitive": 4
+      }
+    ],
+    [
+      "i64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u16",
+      {
+        "primitive": 2
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

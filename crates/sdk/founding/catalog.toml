@@ -306,6 +306,11 @@ id = "ducktape-industries/sketch"
 title = "Sketch"
 summary = "a whiteboard for people and agents together: boxes, notes, pen strokes, and arrows that stay joined"
 
+[[programs]]
+id = "ducktape-industries/tables"
+title = "Tables"
+summary = "lists with columns that people and agents keep together: bring in a spreadsheet, filter, sort, group and sum it"
+
 # Each program built here that a founder is not offered, and why. The build refuses one that is
 # neither offered nor here. A network that runs without one adds it like any program: its code put
 # and scheduled through the programs role (its guide, "Build an app of your own").

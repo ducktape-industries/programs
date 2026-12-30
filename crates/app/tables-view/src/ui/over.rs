@@ -1,0 +1,529 @@
+//! What stands over the page: a menu where it was pressed for, a form, where a value is from, and on a
+//! phone everything that is asked of the rows.
+use tables_contract::Kind;
+use tables_contract::day::DayOrder;
+use view::design::{self, space};
+use view::prelude::*;
+use view::wire::TextChange;
+use view::{Pixels, Point};
+
+use super::{Look, bar, in_words};
+use crate::form::{self, ColumnForm, FIELD, FilterForm, Form, KINDS, KindIs, Naming};
+use crate::offers::{Menu, Over};
+use crate::{Tables, words};
+
+/// The page with a menu over it, and the sheet that stands over both.
+pub(super) fn over(
+    view: &Tables,
+    page: AnyElement,
+    look: Look,
+    cx: &Context<Tables>,
+) -> (AnyElement, Option<AnyElement>) {
+    let closes = cx.listener(|view: &mut Tables, _: &(), _, cx| view.closes_over(cx));
+    let menu = match &view.over {
+        Some(Over::Menu { menu, at, active }) => Some((*menu, *at, *active)),
+        _ => None,
+    };
+    let label = menu.map(|(menu, ..)| menu_name(view, menu));
+    let label = label.unwrap_or_default();
+    let menu = menu.map(|menu| menu_at(view, menu, label.clone(), look, cx));
+    let page = modal_overlay("tables-over", label, page, menu)
+        .on_dismiss(closes)
+        .into_any_element();
+    let sheet = match view.over.as_ref() {
+        None | Some(Over::Menu { .. }) => None,
+        Some(Over::Form { form, is_out }) => {
+            let label = form_name(view, form);
+            Some(form_sheet(view, form, *is_out, label, look, cx))
+        }
+        Some(Over::Source { row, column }) => Some(source(view, (*row, *column), look, cx)),
+        Some(Over::Asks) => Some(asks(view, look, cx)),
+    };
+    (page, sheet)
+}
+
+fn menu_name(view: &Tables, menu: Menu) -> String {
+    let column = |number: u32| {
+        let column = view.open.column(number);
+        column.map(|column| column.name.clone()).unwrap_or_default()
+    };
+    match menu {
+        Menu::Table => super::table::name(view),
+        Menu::Column(number) | Menu::Total(number) | Menu::Every(number) => column(number),
+        Menu::FilterBy => say!(add_filter).to_owned(),
+        Menu::SortBy => say!(sort).to_owned(),
+        Menu::GroupBy => say!(group).to_owned(),
+        Menu::ReadAs(_) => say!(read_as).to_owned(),
+        Menu::Sheets => say!(sheets).to_owned(),
+    }
+}
+
+fn menu_at(
+    view: &Tables,
+    (menu, at, active): (Menu, Point<Pixels>, usize),
+    label: String,
+    look: Look,
+    cx: &Context<Tables>,
+) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
+    let moved = cx.processor(|view: &mut Tables, to: usize, _, cx| {
+        if let Some(Over::Menu { active, .. }) = &mut view.over {
+            *active = to;
+            cx.notify();
+        }
+    });
+    let mut drawn = design::menu("tables-menu", label, at, theme)
+        .active(active)
+        .on_move(moved);
+    for (place, offer) in view.offers(menu).into_iter().enumerate() {
+        let does = offer.does;
+        let click = cx.listener(move |view: &mut Tables, _: &ClickEvent, window, cx| {
+            view.does(does.clone(), at, window, cx);
+        });
+        let id = SharedString::from(format!("tables-menu-{place}"));
+        let item = design::menu_item(id, offer.words, ladder, theme, click).icon(offer.icon);
+        let item = match offer.is_danger {
+            true => item.danger(),
+            false => item,
+        };
+        let item = match offer.is_picked {
+            true => item.picked(true),
+            false => item,
+        };
+        drawn = drawn.item(item);
+    }
+    drawn.into_any_element()
+}
+
+fn form_name(view: &Tables, form: &Form) -> String {
+    match form {
+        Form::Filter(form) => {
+            let column = view.open.column(form.column);
+            let name = column.map(|column| column.name.clone());
+            name.unwrap_or_default()
+        }
+        Form::Column(form) => match form.of {
+            Some(_) => say!(change_column).to_owned(),
+            None => say!(new_column).to_owned(),
+        },
+        Form::Name(Naming::Table, _) => say!(rename_table).to_owned(),
+        Form::Name(Naming::NewView, _) => say!(save_as_view).to_owned(),
+        Form::Name(Naming::View(_), _) => say!(rename_view).to_owned(),
+    }
+}
+
+fn form_sheet(
+    view: &Tables,
+    form: &Form,
+    is_out: bool,
+    label: String,
+    look: Look,
+    cx: &Context<Tables>,
+) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
+    let body = match form {
+        Form::Filter(form) => filter(view, form, look, cx),
+        Form::Column(form) => column(view, form, look, cx),
+        Form::Name(_, name) => vec![field(FIELD, name, say!(name), look, cx)],
+    };
+    let problem = view.problem(form).map(|problem| {
+        div()
+            .id("tables-form-problem")
+            .role(Role::Alert)
+            .aria_live(view::accesskit::Live::Polite)
+            .text_type(ladder.caption)
+            .text_color(theme.danger)
+            .child(problem)
+    });
+    let cancel = cx.listener(|view: &mut Tables, _: &ClickEvent, _, cx| view.closes_over(cx));
+    let sends = cx.listener(|view: &mut Tables, _: &ClickEvent, window, cx| {
+        view.sends_form(window, cx);
+    });
+    let verb = match form {
+        Form::Filter(_) => say!(show),
+        Form::Column(ColumnForm { of: None, .. }) => say!(add_column),
+        _ => say!(save),
+    };
+    let cancel = design::button("tables-form-cancel", say!(cancel), ladder, theme, cancel)
+        .kind(design::Kind::Quiet);
+    let sends = design::button("tables-form-send", verb, ladder, theme, sends)
+        .kind(design::Kind::Primary)
+        .busy(is_out)
+        .enabled(view.is_whole(form));
+    let closes = cx.listener(|view: &mut Tables, _: &(), _, cx| view.closes_over(cx));
+    let inside = div()
+        .id("tables-form-body")
+        .flex()
+        .flex_col()
+        .gap(space::SM)
+        .px(space::BLOCK)
+        .py(space::SM)
+        .children(body)
+        .children(problem);
+    design::changing_sheet("tables-form", label.clone(), ladder, theme)
+        .on_dismiss(closes)
+        .child(design::sheet_title(
+            "tables-form-head",
+            label,
+            ladder,
+            theme,
+        ))
+        .child(inside)
+        .child(
+            div()
+                .px(space::BLOCK)
+                .pb(space::MD)
+                .child(design::form_verbs(cancel, sends)),
+        )
+        .into_any_element()
+}
+
+fn field(
+    id: impl Into<ElementId>,
+    text: &TextField,
+    name: &str,
+    look: Look,
+    cx: &Context<Tables>,
+) -> AnyElement {
+    let changed = cx.listener(|view: &mut Tables, _: &TextChange, _, cx| {
+        if let Some(form) = view.column_form() {
+            form.has_a_line_left();
+        }
+        cx.notify();
+    });
+    let sends = cx.listener(|view: &mut Tables, _: &(), window, cx| {
+        view.sends_form(window, cx);
+    });
+    let input = Input::new(id, text, name)
+        .autocorrect(false)
+        .on_change(changed)
+        .on_submit(sends);
+    design::field(input, look.ladder, look.theme)
+        .label(name.to_owned())
+        .into_any_element()
+}
+
+fn filter(view: &Tables, form: &FilterForm, look: Look, cx: &Context<Tables>) -> Vec<AnyElement> {
+    let Look { ladder, theme, .. } = look;
+    let Some(column) = view.open.column(form.column) else {
+        return Vec::new();
+    };
+    let tests = form::tests(&column.kind).into_iter().map(|test| {
+        let picks = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
+            if let Some(form) = view.filter_form() {
+                form.test = test;
+            }
+            cx.notify();
+        });
+        let words = words::test(&column.kind, test);
+        let id = SharedString::from(format!("tables-test-{test:?}"));
+        design::button(id, words, ladder, theme, picks)
+            .selected(form.test == test)
+            .small()
+    });
+    let tests = div().flex().flex_wrap().gap(space::XS).children(tests);
+    let mut body = vec![tests.into_any_element()];
+    if !form::takes_a_value(form.test) {
+        return body;
+    }
+    if !form::picks_values(&column.kind) {
+        let hint = match column.kind {
+            Kind::Date { .. } => Some(say!(a_day_filter_can_move)),
+            _ => None,
+        };
+        body.push(field(FIELD, &form.value, say!(value), look, cx));
+        let others = form.others.iter().map(|value| {
+            let id = SharedString::from(format!("tables-other-{value}"));
+            let (value, named) = (value.clone(), value.clone());
+            let lets_go = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
+                if let Some(form) = view.filter_form() {
+                    form.others.retain(|other| *other != value);
+                }
+                cx.notify();
+            });
+            design::checkbox(id, named, true, true, ladder, theme, lets_go).into_any_element()
+        });
+        body.extend(others);
+        let another = cx.listener(|view: &mut Tables, _: &ClickEvent, _, cx| {
+            if let Some(form) = view.filter_form() {
+                form.takes_another();
+            }
+            cx.notify();
+        });
+        let id = "tables-another-value";
+        let another = design::button(id, say!(or_another_value), ladder, theme, another)
+            .kind(design::Kind::Quiet)
+            .small()
+            .flush()
+            .enabled(!form.value.is_blank());
+        body.push(div().flex().child(another).into_any_element());
+        body.extend(hint.map(|hint| design::quiet(hint, theme).into_any_element()));
+        return body;
+    }
+    let values = view.values_of(column);
+    if values.is_empty() {
+        body.push(design::quiet(say!(nothing_to_pick), theme).into_any_element());
+    }
+    let values = values.into_iter().map(|(value, named)| {
+        let is_picked = form.picked.contains(&value);
+        let id = SharedString::from(format!("tables-value-{value}"));
+        let toggles = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
+            if let Some(form) = view.filter_form() {
+                let was_there = form.picked.remove(&value);
+                if !was_there {
+                    form.picked.insert(value.clone());
+                }
+            }
+            cx.notify();
+        });
+        design::checkbox(id, named, is_picked, true, ladder, theme, toggles)
+    });
+    let values = div()
+        .id("tables-values")
+        .max_h(design::rem(280.))
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .gap(space::XXS)
+        .children(values);
+    body.push(values.into_any_element());
+    body
+}
+
+fn column(view: &Tables, form: &ColumnForm, look: Look, cx: &Context<Tables>) -> Vec<AnyElement> {
+    let Look { ladder, theme, .. } = look;
+    let mut body = vec![field(FIELD, &form.name, say!(name), look, cx)];
+    let kinds = KINDS.into_iter().map(|kind| {
+        let picks = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
+            if let Some(form) = view.column_form() {
+                form.kind = kind;
+            }
+            cx.notify();
+        });
+        let id = SharedString::from(format!("tables-kind-{kind:?}"));
+        let row = design::sheet_row(id, words::kind(kind), ladder, theme, picks);
+        row.icon(words::kind_icon(&kind)).picked(form.kind == kind)
+    });
+    let kinds = div()
+        .id("tables-kinds")
+        .role(Role::RadioGroup)
+        .aria_label(say!(kind))
+        .max_h(design::rem(300.))
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .children(kinds);
+    body.push(kinds.into_any_element());
+    match form.kind {
+        KindIs::Money => body.push(currency(form, look, cx)),
+        KindIs::Date => {
+            let orders = [DayOrder::DayFirst, DayOrder::MonthFirst];
+            let picked = orders.iter().position(|order| *order == form.order);
+            let choices = orders.map(|order| {
+                let id = SharedString::from(format!("tables-order-{order:?}"));
+                (id.into(), words::order(order).into())
+            });
+            let picks = cx.processor(move |view: &mut Tables, at: usize, _, cx| {
+                if let Some(form) = view.column_form() {
+                    form.order = orders[at];
+                }
+                cx.notify();
+            });
+            let label = say!(how_dates_are_typed);
+            let picker =
+                design::segmented("tables-order", label, ladder, theme, picked, choices, picks);
+            body.push(picker.into_any_element());
+        }
+        KindIs::Choice => body.push(choices(form, look, cx)),
+        KindIs::Calculates => {
+            body.push(field(
+                "tables-formula",
+                &form.formula,
+                say!(formula),
+                look,
+                cx,
+            ));
+            let columns = view.open.table().map(|table| {
+                let names = table.columns.iter().take(8);
+                let names: Vec<String> =
+                    names.map(|column| format!("{{{}}}", column.name)).collect();
+                names.join("  ")
+            });
+            let hint = say!(formula_hint, columns = columns.unwrap_or_default());
+            body.push(design::quiet(hint, theme).into_any_element());
+            let kinds = [KindIs::Number, KindIs::Percent, KindIs::Money];
+            let picked = kinds.iter().position(|kind| *kind == form.shown);
+            let choices = kinds.map(|kind| {
+                let id = SharedString::from(format!("tables-shown-{kind:?}"));
+                (id.into(), words::kind(kind).into())
+            });
+            let picks = cx.processor(move |view: &mut Tables, at: usize, _, cx| {
+                if let Some(form) = view.column_form() {
+                    form.shown = kinds[at];
+                }
+                cx.notify();
+            });
+            let label = say!(shown_as);
+            let picker =
+                design::segmented("tables-shown", label, ladder, theme, picked, choices, picks);
+            body.push(picker.into_any_element());
+            if form.shown == KindIs::Money {
+                body.push(currency(form, look, cx));
+            }
+        }
+        _ => {}
+    }
+    body
+}
+
+fn currency(form: &ColumnForm, look: Look, cx: &Context<Tables>) -> AnyElement {
+    field("tables-currency", &form.currency, say!(currency), look, cx)
+}
+
+fn choices(form: &ColumnForm, look: Look, cx: &Context<Tables>) -> AnyElement {
+    let lines = form.choices.iter().enumerate().map(|(at, (_, name))| {
+        let id = SharedString::from(format!("tables-choice-{at}"));
+        let changed = cx.listener(|view: &mut Tables, _: &TextChange, _, cx| {
+            if let Some(form) = view.column_form() {
+                form.has_a_line_left();
+            }
+            cx.notify();
+        });
+        let label = say!(choice_at, at = (at + 1) as u64);
+        let input = Input::new(id, name, label)
+            .placeholder(say!(add_a_choice))
+            .on_change(changed);
+        design::field(input, look.ladder, look.theme).small()
+    });
+    div()
+        .id("tables-choices")
+        .role(Role::Group)
+        .aria_label(say!(choices))
+        .flex()
+        .flex_col()
+        .gap(space::XS)
+        .children(lines)
+        .into_any_element()
+}
+
+/// Who wrote a cell, where the value is from, and the way to have it as it was.
+fn source(
+    view: &Tables,
+    (row, number): (u64, u32),
+    look: Look,
+    cx: &Context<Tables>,
+) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
+    let column = view.open.column(number);
+    let title = column.map(|column| column.name.clone()).unwrap_or_default();
+    let mut body: Vec<AnyElement> = Vec::new();
+    match (view.open.source.ready(), view.open.source.failed()) {
+        (Some(Some(read)), _) => {
+            let said = column.map(|column| in_words(view, column, &view.open.cell(row, number)));
+            let said = said.filter(|said| !said.is_empty());
+            let said = said.unwrap_or_else(|| say!(nothing_in_it).to_owned());
+            body.push(div().text_type(ladder.title).child(said).into_any_element());
+            if let Some(note) = read.note.as_ref().and_then(|note| note.read()) {
+                if !note.text.is_empty() {
+                    body.push(div().child(note.text.clone()).into_any_element());
+                }
+                if let Some(link) = note.link.clone() {
+                    let id = "tables-source-page";
+                    let open = design::open_button(id, say!(open_the_page), link, ladder, theme);
+                    body.push(div().flex().child(open).into_any_element());
+                }
+            }
+            let (by, at) = (view.named(read.by), read.at);
+            let when = cx
+                .timed(move |now| design::moment(at, now))
+                .unwrap_or_default();
+            let written = say!(written_by_when, by, when);
+            body.push(design::quiet(written, theme).into_any_element());
+            if let Some(link) = read.from.clone() {
+                let id = "tables-source-asked";
+                let open = design::open_button(id, say!(what_asked_for_it), link, ladder, theme);
+                let open = open.kind(design::Kind::Quiet).flush();
+                body.push(div().flex().child(open).into_any_element());
+            }
+            let (table, change) = (view.route.table(), read.change);
+            if let Some(table) = table.filter(|_| view.may_write()) {
+                let back = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
+                    view.closes_over(cx);
+                    view.take_back(table, vec![change], cx);
+                });
+                let id = "tables-source-back";
+                let back = design::button(id, say!(take_it_back), ladder, theme, back);
+                body.push(div().flex().child(back).into_any_element());
+            }
+        }
+        (Some(None), _) => {
+            body.push(design::quiet(say!(nobody_wrote_it), theme).into_any_element());
+        }
+        (None, Some(refused)) => {
+            let why = design::sentence(refused);
+            body.push(design::quiet(why, theme).into_any_element());
+        }
+        (None, None) => {
+            body.push(design::quiet(say!(reading), theme).into_any_element());
+        }
+    }
+    let closes = cx.listener(|view: &mut Tables, _: &(), _, cx| view.closes_over(cx));
+    design::sheet("tables-source", say!(where_it_is_from), ladder, theme)
+        .on_dismiss(closes)
+        .child(design::sheet_title(
+            "tables-source-head",
+            title,
+            ladder,
+            theme,
+        ))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(space::SM)
+                .px(space::BLOCK)
+                .py(space::MD)
+                .children(body),
+        )
+        .into_any_element()
+}
+
+/// Everything asked of the rows in one place, for a phone, whose list has no room for it.
+fn asks(view: &Tables, look: Look, cx: &Context<Tables>) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
+    let closes = cx.listener(|view: &mut Tables, _: &(), _, cx| view.closes_over(cx));
+    let done = cx.listener(|view: &mut Tables, _: &ClickEvent, _, cx| view.closes_over(cx));
+    let found = view.open.arranged.found as u64;
+    let done = design::button(
+        "tables-asks-done",
+        say!(show_rows, rows = found),
+        ladder,
+        theme,
+        done,
+    )
+    .kind(design::Kind::Primary);
+    let title = say!(show_rows_where);
+    design::changing_sheet("tables-asks", title, ladder, theme)
+        .on_dismiss(closes)
+        .child(design::sheet_title(
+            "tables-asks-head",
+            title,
+            ladder,
+            theme,
+        ))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap(space::SM)
+                .px(space::BLOCK)
+                .py(space::MD)
+                .children(bar::filters(view, look, cx))
+                .child(bar::adds_a_filter(look, cx))
+                .children(bar::orders(view, look, cx))
+                .children(bar::saves(view, look, cx))
+                .child(done),
+        )
+        .into_any_element()
+}

@@ -1,0 +1,213 @@
+//! A row, a saved view or a table in the card of its link, whose own line says what it is called: what the
+//! row's cells say and who changed them last, or the first rows.
+use tables_contract::{Found, PageRequest, RowWhole, ask};
+use view::design::{self, Ladder, space};
+use view::prelude::*;
+use view::{Given, Linked, fitted};
+
+use crate::arranged::answered;
+use crate::ui::in_words;
+use crate::{Route, Tables};
+
+/// How many rows of a table, and cells of a row, a card shows.
+const SHOWN: usize = 6;
+
+/// What a link's card shows, where one frames this.
+#[derive(Default)]
+pub(crate) struct InItsCard {
+    is_framed: bool,
+    is_heard: bool,
+    /// The route it was read for.
+    of: Option<Route>,
+    row: Reread<Option<RowWhole>>,
+    rows: Reread<Option<Found>>,
+    opens: view::CardOpens,
+}
+
+impl InItsCard {
+    /// Whether the host has said that nothing frames this.
+    pub(crate) fn is_a_page(&self) -> bool {
+        self.is_heard & !self.is_framed
+    }
+}
+
+impl Tables {
+    pub(crate) fn hears_what_frames_it(&mut self, cx: &mut Context<Self>) {
+        cx.follow_framing(|view, framing, cx| {
+            match framing {
+                Ok(framing) => view.card.is_framed = Given::of(&framing.given).inline,
+                Err(refused) => cx.log_refused("what frames this", &refused),
+            }
+            view.card.is_heard = true;
+            if view.card.is_a_page() {
+                view.reads_as_a_page(cx);
+            }
+            cx.notify();
+        })
+        .detach();
+    }
+
+    pub(crate) fn settle_card(&mut self, cx: &mut Context<Self>) {
+        let is_read = self.card.of == Some(self.route);
+        if self.card.is_framed & !is_read {
+            self.reads_the_card(cx);
+        }
+        if !self.card.is_framed {
+            return;
+        }
+        let head = &self.open.head;
+        let knows_the_columns = head.ready().is_some() | head.failed().is_some();
+        let linked = match self.route {
+            Route::List => return,
+            Route::Row(..) => match (self.card.row.ready(), self.card.row.failed()) {
+                (Some(Some(_)), _) => Linked::Read,
+                (Some(None), _) | (None, Some(_)) => Linked::Missing,
+                (None, None) => Linked::ToBeRead,
+            },
+            _ => match (self.card.rows.ready(), self.card.rows.failed()) {
+                (Some(Some(_)), _) => Linked::Read,
+                (Some(None), _) | (None, Some(_)) => Linked::Missing,
+                (None, None) => Linked::ToBeRead,
+            },
+        };
+        let linked = match linked {
+            Linked::Read if !knows_the_columns => Linked::ToBeRead,
+            linked => linked,
+        };
+        (self.card.opens).settle(linked, |view: &mut Self| Some(&mut view.card.opens), cx);
+    }
+
+    fn reads_the_card(&mut self, cx: &mut Context<Self>) {
+        self.card.of = Some(self.route);
+        let today = self.date_here();
+        let (table, view) = match self.route {
+            Route::List => return,
+            Route::Row(table, row) => {
+                return cx.stand(
+                    self,
+                    |view| &mut view.card.row,
+                    ask::Row { table, row, today },
+                    |row| row.and_then(|row| row.read()),
+                    |_, _| {},
+                );
+            }
+            Route::Table(table) => (table, None),
+            Route::View(table, view) => (table, Some(view)),
+        };
+        cx.stand(
+            self,
+            |view| &mut view.card.rows,
+            ask::Rows {
+                table,
+                view,
+                pick: None,
+                columns: None,
+                today,
+                page: PageRequest::resume(None, SHOWN as u64),
+            },
+            |rows| rows.read(),
+            |_, _| {},
+        );
+    }
+
+    /// What is drawn in a card, and nothing at all until the host has said whether one frames this.
+    pub(crate) fn in_its_card(&self, ladder: &Ladder, cx: &Context<Self>) -> Option<AnyElement> {
+        if !self.card.is_heard {
+            let unframed = div().id("tables-unframed").w_full();
+            return Some(unframed.into_any_element());
+        }
+        let is_a_card = self.card.is_framed & (self.route != Route::List);
+        if !is_a_card {
+            return None;
+        }
+        let theme = *cx.global::<Theme>();
+        let lines = match self.route {
+            Route::Row(..) => self.row_card(ladder, &theme, cx),
+            _ => self.rows_card(ladder, &theme),
+        };
+        let card = div()
+            .id("tables-card")
+            .w_full()
+            .overflow_hidden()
+            .flex()
+            .flex_col()
+            .gap(space::XS)
+            .bg(theme.background)
+            .text_color(theme.foreground)
+            .text_type(ladder.body)
+            .children(lines);
+        let card = fitted(card, |size, style| style.max_h(size.height));
+        Some(self.card.opens.shows("tables-card", card))
+    }
+
+    fn row_card(&self, ladder: &Ladder, theme: &Theme, cx: &Context<Self>) -> Vec<AnyElement> {
+        let Some(Some(row)) = self.card.row.ready() else {
+            return Vec::new();
+        };
+        let cells = row.cells.iter().filter(|(_, said)| **said != row.name);
+        let cells = cells.filter(|(_, said)| !said.is_empty()).take(SHOWN);
+        let mut lines: Vec<AnyElement> = cells
+            .map(|(column, said)| {
+                let said = self.as_shown(column, said);
+                pair(column.clone(), said, ladder, theme).into_any_element()
+            })
+            .collect();
+        let at = row.changed;
+        let who = self.named(row.changed_by);
+        let when = cx
+            .timed(move |now| design::moment(at, now))
+            .unwrap_or_default();
+        let changed = design::quiet(say!(who_changed_it, who, when), theme);
+        lines.push(changed.into_any_element());
+        lines
+    }
+
+    fn rows_card(&self, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
+        let Some(Some(found)) = self.card.rows.ready() else {
+            return Vec::new();
+        };
+        let lines = found.rows.iter().map(|row| {
+            let cells = found.columns.iter().zip(&row.cells);
+            let mut cells = cells.map(|(column, said)| self.as_shown(column, said));
+            let name = cells.next().unwrap_or_default();
+            let rest = cells.filter(|said| !said.is_empty()).take(3);
+            let rest = rest.collect::<Vec<_>>().join(" · ");
+            pair(name, rest, ladder, theme).into_any_element()
+        });
+        let mut lines: Vec<AnyElement> = lines.collect();
+        let left = found.found.unwrap_or_default() as usize;
+        if left > found.rows.len() {
+            let more = (left - found.rows.len()) as u64;
+            let more = design::quiet(say!(more_rows, rows = more), theme);
+            lines.push(more.into_any_element());
+        }
+        lines
+    }
+
+    /// What an answer says of a cell in the column of a name, as the table shows it.
+    fn as_shown(&self, column: &str, said: &str) -> String {
+        let columns = self.open.table().map(|table| table.columns.iter());
+        let mut columns = columns.into_iter().flatten();
+        match columns.find(|of| of.name == column) {
+            Some(column) => in_words(self, column, &answered(column, said)),
+            None => said.to_owned(),
+        }
+    }
+}
+
+fn pair(name: String, said: String, ladder: &Ladder, theme: &Theme) -> impl IntoElement + use<> {
+    let name = div()
+        .flex_none()
+        .w(design::rem(120.))
+        .truncate()
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .child(name);
+    let said = div().flex_1().min_w_0().truncate().child(said);
+    div()
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .child(name)
+        .child(said)
+}

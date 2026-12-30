@@ -1,0 +1,196 @@
+//! What a reader asks of a table's rows: which of them, in which order, under which heads and with which
+//! columns. It begins as the saved view that is open says, and is the reader's own until it is saved.
+use std::collections::BTreeSet;
+
+use borsh::{BorshDeserialize, BorshSerialize};
+use serde::{Deserialize, Serialize};
+use tables_contract::pick::Names;
+use tables_contract::{Column, Every, Filter, Group, Pick, Sort, Table};
+use view::TextField;
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Asks {
+    /// The saved view it began as.
+    pub(crate) view: Option<u64>,
+    /// Columns are named by `#` and their number, so that a new name changes nothing here.
+    #[serde(with = "view::borsh_bytes")]
+    pub(crate) now: Way,
+    pub(crate) search: TextField,
+    /// The heads that are closed, by what they say.
+    pub(crate) folded: BTreeSet<String>,
+    #[serde(with = "view::borsh_bytes")]
+    saved: Option<Way>,
+}
+
+/// What a saved view keeps.
+#[derive(Clone, Debug, Default, PartialEq, BorshSerialize, BorshDeserialize)]
+pub(crate) struct Way {
+    pub(crate) pick: Pick,
+    pub(crate) group: Option<Group>,
+    /// All of them where it names none.
+    pub(crate) columns: Vec<u32>,
+}
+
+pub(crate) fn hash(column: u32) -> String {
+    format!("#{column}")
+}
+
+pub(crate) fn number_of(column: &str) -> Option<u32> {
+    tables_contract::sheet::numbered(column)
+}
+
+impl Way {
+    fn saved(table: &Table, view: Option<u64>) -> Way {
+        let names = Names {
+            columns: &table.columns,
+            gone: &table.gone,
+        };
+        let view = view.and_then(|view| table.views.iter().find(|one| one.view == view));
+        let Some(view) = view else {
+            return Way::default();
+        };
+        let number = |named: &String| names.find(named).ok().map(|column| column.column);
+        let group = view.group.as_ref().and_then(|group| {
+            Some(Group {
+                column: hash(number(&group.column)?),
+                every: group.every,
+            })
+        });
+        let pick = names.pick_numbered(&view.pick).unwrap_or_default();
+        Way {
+            pick: tidy(pick),
+            group,
+            columns: view.columns.iter().filter_map(number).collect(),
+        }
+    }
+
+    pub(crate) fn filters(&self) -> &[Filter] {
+        self.pick.filters.as_deref().unwrap_or_default()
+    }
+
+    pub(crate) fn sorts(&self) -> &[Sort] {
+        self.pick.sorts.as_deref().unwrap_or_default()
+    }
+
+    /// Whether rows are sorted by a column, and then whether the largest is first.
+    pub(crate) fn sorted_by(&self, column: u32) -> Option<bool> {
+        let named = hash(column);
+        let sort = self.sorts().iter().find(|sort| sort.column == named)?;
+        Some(sort.down.unwrap_or_default())
+    }
+
+    pub(crate) fn grouped_by(&self) -> Option<(u32, Option<Every>)> {
+        let group = self.group.as_ref()?;
+        Some((number_of(&group.column)?, group.every))
+    }
+
+    pub(crate) fn sort_by(&mut self, sort: Option<(u32, bool)>) {
+        self.pick.sorts = sort.map(|(column, down)| {
+            vec![Sort {
+                column: hash(column),
+                down: Some(down),
+            }]
+        });
+    }
+
+    pub(crate) fn group_by(&mut self, group: Option<(u32, Option<Every>)>) {
+        self.group = group.map(|(column, every)| Group {
+            column: hash(column),
+            every,
+        });
+    }
+
+    /// Puts a filter in the place of one that stands, or after them all.
+    pub(crate) fn filter_by(&mut self, at: Option<usize>, filter: Filter) {
+        let filters = self.pick.filters.get_or_insert_default();
+        match at.and_then(|at| filters.get_mut(at)) {
+            Some(stands) => *stands = filter,
+            None => filters.push(filter),
+        }
+    }
+
+    pub(crate) fn drop_filter(&mut self, at: usize) {
+        let filters = self.pick.filters.take().unwrap_or_default();
+        let kept = filters.into_iter().enumerate();
+        let kept: Vec<Filter> = kept
+            .filter(|(place, _)| *place != at)
+            .map(|(_, filter)| filter)
+            .collect();
+        self.pick.filters = (!kept.is_empty()).then_some(kept);
+    }
+
+    /// The columns that are shown, of the ones the table has.
+    pub(crate) fn shown<'c>(&self, columns: &'c [Column]) -> Vec<&'c Column> {
+        if self.columns.is_empty() {
+            return columns.iter().collect();
+        }
+        let of = |number: &u32| columns.iter().find(|column| column.column == *number);
+        self.columns.iter().filter_map(of).collect()
+    }
+
+    pub(crate) fn hide(&mut self, column: u32, columns: &[Column]) {
+        let shown = self.shown(columns);
+        let left = shown.iter().map(|column| column.column);
+        self.columns = left.filter(|number| *number != column).collect();
+    }
+}
+
+fn tidy(pick: Pick) -> Pick {
+    let sorts = pick.sorts.map(|sorts| {
+        let said = |sort: Sort| Sort {
+            down: Some(sort.down.unwrap_or_default()),
+            ..sort
+        };
+        sorts.into_iter().map(said).collect::<Vec<_>>()
+    });
+    Pick {
+        filters: pick.filters.filter(|filters| !filters.is_empty()),
+        sorts: sorts.filter(|sorts| !sorts.is_empty()),
+        ..pick
+    }
+}
+
+impl Asks {
+    pub(crate) fn opens(&mut self, view: Option<u64>) {
+        if view == self.view {
+            return;
+        }
+        *self = Asks {
+            view,
+            search: self.search.clone(),
+            ..Asks::default()
+        };
+    }
+
+    /// Follows what is saved until the reader asks for something else.
+    pub(crate) fn settles(&mut self, table: &Table) {
+        let saved = Way::saved(table, self.view);
+        if !self.differs() {
+            self.now = saved.clone();
+        }
+        self.saved = Some(saved);
+    }
+
+    /// Whether it is no longer what the saved view says.
+    pub(crate) fn differs(&self) -> bool {
+        self.saved.as_ref().is_some_and(|saved| *saved != self.now)
+    }
+
+    pub(crate) fn puts_back(&mut self) {
+        self.now = self.saved.clone().unwrap_or_default();
+    }
+
+    /// Once it is saved, before the table says so.
+    pub(crate) fn is_saved_as(&mut self, view: u64) {
+        self.view = Some(view);
+        self.saved = Some(self.now.clone());
+    }
+
+    pub(crate) fn toggles(&mut self, head: &str) {
+        let was_closed = self.folded.remove(head);
+        if !was_closed {
+            self.folded.insert(head.to_owned());
+        }
+    }
+}

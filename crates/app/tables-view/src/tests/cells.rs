@@ -1,0 +1,340 @@
+//! Cells written in the list, one after another, and what the network and other people make of it.
+use super::*;
+
+#[test]
+fn a_cell_takes_words_at_once_and_enter_goes_on_to_the_row_under_it() {
+    let net = Net::started();
+    let mut cx = opened(&net, "1");
+    press(&mut cx, "cell-1-1");
+    assert_eq!(
+        cx.field_text("cell-1-1").as_deref(),
+        Some("Northside Dental")
+    );
+    types(&mut cx, "cell-1-1", "Northside Smiles");
+    enters(&mut cx, "cell-1-1");
+    says(&cx, "Northside Smiles");
+    assert_eq!(sent(&cx), [write(1, 1, "Northside Smiles")]);
+    assert_eq!(has_the_keyboard(&cx).as_deref(), Some("cell-2-1"));
+    settled(&mut cx);
+    says(&cx, "Northside Smiles");
+    assert_eq!(net.says(&["Name"])[0], "Northside Smiles");
+}
+
+#[test]
+fn what_is_typed_is_read_as_its_column_takes_it() {
+    let net = Net::started();
+    let mut cx = opened(&net, "1");
+    says(&cx, "$18,240.00");
+    press(&mut cx, "cell-3-3");
+    types(&mut cx, "cell-3-3", "1,234.5");
+    key(&mut cx, "cell-3-3", "tab");
+    says(&cx, "$1,234.50");
+    assert_eq!(has_the_keyboard(&cx).as_deref(), Some("cell-3-4"));
+    types(&mut cx, "cell-3-4", "about ten");
+    enters(&mut cx, "cell-3-4");
+    settled(&mut cx);
+    says(&cx, "about ten");
+    assert_eq!(net.says(&["Spent", "Orders"])[2], "1234.5 | about ten");
+}
+
+#[test]
+fn today_is_the_day_where_the_reader_is() {
+    let net = Net::started();
+    let mut cx = handled(&net);
+    cx.open::<Tables>();
+    cx.simulate_offset(-660);
+    seat(&mut cx, Some(ADA), "1");
+    press(&mut cx, "cell-3-5");
+    types(&mut cx, "cell-3-5", "today");
+    enters(&mut cx, "cell-3-5");
+    settled(&mut cx);
+    assert_eq!(net.says(&["Last order"])[2], "2026-12-29");
+}
+
+#[test]
+fn a_cell_left_as_it_was_sends_nothing_and_escape_lets_go_of_what_was_typed() {
+    let net = Net::started();
+    let mut cx = opened(&net, "1");
+    press(&mut cx, "cell-1-1");
+    key(&mut cx, "cell-1-1", "down");
+    types(&mut cx, "cell-2-1", "Nothing of it");
+    key(&mut cx, "cell-2-1", "escape");
+    assert_eq!(cx.field_text("cell-2-1").as_deref(), Some("Kaitaia Cafe"));
+    key(&mut cx, "cell-2-1", "escape");
+    assert_eq!(cx.field_text("cell-2-1"), None);
+    assert_eq!(sent(&cx), []);
+}
+
+#[test]
+fn a_cell_of_a_row_that_somebody_deleted_goes_back_and_says_why() {
+    let net = Net::started();
+    let mut cx = opened(&net, "1");
+    net.does(
+        BO,
+        Op::Delete {
+            table: 1,
+            rows: vec![3],
+            from: None,
+        },
+    );
+    press(&mut cx, "cell-3-1");
+    types(&mut cx, "cell-3-1", "Bay Bicycles");
+    enters(&mut cx, "cell-3-1");
+    assert!(cx.find("tables-said").is_some(), "{:?}", cx.texts());
+    says_no(&cx, "Bay Bicycles");
+    settled(&mut cx);
+    says_no(&cx, "Bay Bikes");
+}
+
+#[test]
+fn what_somebody_else_writes_shows_and_leaves_what_is_being_typed() {
+    let net = Net::started();
+    let mut cx = opened(&net, "1");
+    press(&mut cx, "cell-1-1");
+    types(&mut cx, "cell-1-1", "Northside S");
+    net.does(BO, write(2, 1, "Kaitaia Kitchen"));
+    net.does(BO, write(1, 1, "Northside Limited"));
+    settled(&mut cx);
+    says(&cx, "Kaitaia Kitchen");
+    assert_eq!(cx.field_text("cell-1-1").as_deref(), Some("Northside S"));
+    enters(&mut cx, "cell-1-1");
+    settled(&mut cx);
+    assert_eq!(net.says(&["Name"])[0], "Northside S");
+}
+
+#[test]
+fn a_row_is_begun_on_the_last_line_and_goes_on_from_there() {
+    let net = Net::started();
+    let mut cx = opened(&net, "1");
+    let first = format!("cell-{}-1", u64::MAX);
+    press(&mut cx, &first);
+    types(&mut cx, &first, "Tui Books");
+    key(&mut cx, &first, "tab");
+    let stage = format!("cell-{}-2", u64::MAX);
+    assert_eq!(has_the_keyboard(&cx).as_deref(), Some(&stage[..]));
+    let began = Op::Add {
+        table: 1,
+        columns: vec!["#1".into()],
+        rows: vec![vec!["Tui Books".into()]],
+        today: Some("2026-12-30".into()),
+        from: None,
+    };
+    assert_eq!(sent(&cx), [began]);
+    key(&mut cx, &stage, "tab");
+    let spent = format!("cell-{}-3", u64::MAX);
+    types(&mut cx, &spent, "40");
+    enters(&mut cx, &spent);
+    settled(&mut cx);
+    assert_eq!(sent(&cx)[1], write(5, 3, "40"));
+    assert_eq!(net.says(&["Name", "Spent"])[4], "Tui Books | 40");
+    let times = cx
+        .texts()
+        .iter()
+        .filter(|text| *text == "Tui Books")
+        .count();
+    assert_eq!(times, 1, "{:?}", cx.texts());
+}
+
+fn list_opens(cx: &mut TestAppContext) {
+    cx.simulate_bounds("table-list-anchor", (300., 200.), (144., 32.));
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_choice_is_picked_from_its_column_or_added_to_it() {
+    let net = Net::started();
+    let mut cx = opened(&net, "1");
+    press(&mut cx, "cell-3-2");
+    list_opens(&mut cx);
+    press(&mut cx, "cell-3-2-list-Regular");
+    assert_eq!(sent(&cx), [write(3, 2, "Regular")]);
+    key(&mut cx, "cell-3-2", "down");
+    key(&mut cx, "cell-4-2", "enter");
+    list_opens(&mut cx);
+    types(
+        &mut cx,
+        &view::design::picker_search("cell-4-2-list"),
+        "VIP",
+    );
+    press(&mut cx, &say!(add_choice, choice = "VIP".to_owned()));
+    settled(&mut cx);
+    let edit = ColumnEdit::AddChoice("VIP".into());
+    let added = Op::EditColumn {
+        table: 1,
+        column: "#2".into(),
+        edit,
+        from: None,
+    };
+    assert_eq!(sent(&cx)[1..], [added, write(4, 2, "VIP")]);
+    assert_eq!(net.says(&["Stage"]), ["Quiet", "Regular", "Regular", "VIP"]);
+}
+
+#[test]
+fn words_typed_into_a_cell_of_a_choice_look_for_it_at_once() {
+    let net = Net::started();
+    let mut cx = opened(&net, "1");
+    press(&mut cx, "cell-1-1");
+    key(&mut cx, "cell-1-1", "tab");
+    types(&mut cx, "cell-1-2", "le");
+    list_opens(&mut cx);
+    let search = view::design::picker_search("cell-1-2-list");
+    assert_eq!(has_the_keyboard(&cx).as_deref(), Some(search.as_ref()));
+    assert!(cx.find("cell-1-2-list-Lead").is_some());
+    assert!(cx.find("cell-1-2-list-Quiet").is_none());
+    assert_eq!(sent(&cx), []);
+    enters(&mut cx, &search);
+    assert_eq!(sent(&cx), [write(1, 2, "Lead")]);
+    key(&mut cx, "cell-1-2", "down");
+    types(&mut cx, "cell-2-2", "reg");
+    key(&mut cx, "cell-2-2", "tab");
+    assert_eq!(sent(&cx).len(), 1, "it was that one already");
+    types(&mut cx, "cell-2-3", "7");
+    enters(&mut cx, "cell-2-3");
+    settled(&mut cx);
+    assert_eq!(net.says(&["Stage"])[..2], ["Lead", "Regular"]);
+}
+
+#[test]
+fn a_choice_that_was_looked_for_and_given_up_stays_as_it_was_and_one_emptied_is_empty() {
+    let net = Net::started();
+    let mut cx = opened(&net, "1");
+    press(&mut cx, "cell-1-1");
+    key(&mut cx, "cell-1-1", "tab");
+    types(&mut cx, "cell-1-2", "le");
+    key(&mut cx, "cell-1-2", "escape");
+    key(&mut cx, "cell-1-2", "down");
+    assert_eq!(sent(&cx), []);
+    types(&mut cx, "cell-2-2", "");
+    key(&mut cx, "cell-2-2", "down");
+    settled(&mut cx);
+    assert_eq!(net.says(&["Stage"])[..2], ["Quiet", ""]);
+}
+
+#[test]
+fn a_person_is_looked_up_by_name_and_kept_by_number() {
+    let net = Net::started();
+    let mut cx = opened(&net, "1");
+    says(&cx, "Bo Rangi");
+    press(&mut cx, "cell-3-6");
+    list_opens(&mut cx);
+    types(&mut cx, &view::design::picker_search("cell-3-6-list"), "bo");
+    press(&mut cx, "cell-3-6-list-Bo Rangi");
+    assert_eq!(sent(&cx), [write(3, 6, "<@30>")]);
+}
+
+/// Nobody knows yet who is looked for, until what this gives back is run.
+fn identity_is_slow(cx: &TestAppContext) -> impl Fn(&mut TestAppContext) + use<> {
+    cx.host().never::<Asked<identity_role::Contract>>();
+    |cx| {
+        let host = cx.host();
+        host.handle::<Asked<identity_role::Contract>>(|asked| Ok(who(&asked)));
+        host.answer_held::<Asked<identity_role::Contract>>();
+        cx.run_until_parked();
+    }
+}
+
+#[test]
+fn a_person_entered_before_anybody_was_found_is_whom_the_words_find() {
+    let net = Net::started();
+    let mut cx = opened(&net, "1");
+    let answers = identity_is_slow(&cx);
+    press(&mut cx, "cell-3-6");
+    list_opens(&mut cx);
+    let search = view::design::picker_search("cell-3-6-list");
+    types(&mut cx, &search, "bo");
+    enters(&mut cx, &search);
+    assert_eq!(sent(&cx), [], "nobody is known yet");
+    answers(&mut cx);
+    assert_eq!(sent(&cx), [write(3, 6, "<@30>")]);
+}
+
+#[test]
+fn a_name_typed_into_the_cell_and_left_by_tab_goes_on_once_its_person_is_known() {
+    let net = Net::started();
+    let mut cx = opened(&net, "1");
+    press(&mut cx, "cell-3-5");
+    key(&mut cx, "cell-3-5", "tab");
+    let answers = identity_is_slow(&cx);
+    types(&mut cx, "cell-3-6", "ada");
+    key(&mut cx, "cell-3-6", "tab");
+    assert_eq!(sent(&cx), []);
+    answers(&mut cx);
+    assert_eq!(sent(&cx), [write(3, 6, "<@21>")]);
+    assert_eq!(has_the_keyboard(&cx).as_deref(), Some("cell-3-7"));
+}
+
+#[test]
+fn words_that_find_nobody_put_nobody_into_the_cell() {
+    let net = Net::started();
+    let mut cx = opened(&net, "1");
+    press(&mut cx, "cell-3-6");
+    list_opens(&mut cx);
+    let answers = identity_is_slow(&cx);
+    let search = view::design::picker_search("cell-3-6-list");
+    types(&mut cx, &search, "zoe");
+    enters(&mut cx, &search);
+    answers(&mut cx);
+    enters(&mut cx, &search);
+    assert_eq!(sent(&cx), []);
+}
+
+#[test]
+fn a_press_or_space_ticks_yes_and_again_no() {
+    let net = Net::started();
+    let mut cx = opened(&net, "1");
+    press(&mut cx, "cell-3-7");
+    key(&mut cx, "cell-3-7", "space");
+    settled(&mut cx);
+    assert_eq!(net.says(&["Paid"])[2], "yes");
+    press(&mut cx, "cell-3-7-press");
+    settled(&mut cx);
+    assert_eq!(net.says(&["Paid"])[2], "no");
+}
+
+#[test]
+fn a_row_begun_in_one_table_is_never_taken_for_one_begun_in_another() {
+    let net = Net::started();
+    let named = |name: &str| NewColumn {
+        name: name.into(),
+        ..NewColumn::default()
+    };
+    let stock = Op::Create {
+        name: "Stock".into(),
+        columns: vec![named("What"), named("Where")],
+        from: None,
+    };
+    net.does(ADA, stock);
+    let rows = (1..=6).map(|at| vec![format!("Nut {at}")]);
+    let nuts = Op::Add {
+        table: 2,
+        columns: vec!["What".into()],
+        rows: rows.collect(),
+        today: None,
+        from: None,
+    };
+    net.does(ADA, nuts);
+    let mut cx = opened(&net, "1");
+    cx.host().never::<Submit<Contract>>();
+    let first = format!("cell-{}-1", u64::MAX);
+    press(&mut cx, &first);
+    types(&mut cx, &first, "Tui Books");
+    enters(&mut cx, &first);
+    cx.host().stream::<HostRoute>().send("2".into());
+    cx.run_until_parked();
+    let second = format!("cell-{}-1", u64::MAX - 1);
+    press(&mut cx, &second);
+    types(&mut cx, &second, "Nails");
+    key(&mut cx, &second, "tab");
+    let of = net.clone();
+    cx.host()
+        .handle::<Submit<Contract>>(move |op| Ok(applied(of.send(ADA, op).expect("the op lands"))));
+    cx.host().answer_held::<Submit<Contract>>();
+    settled(&mut cx);
+    let place = format!("cell-{}-2", u64::MAX - 1);
+    types(&mut cx, &place, "Shelf 2");
+    enters(&mut cx, &place);
+    settled(&mut cx);
+    assert_eq!(net.says(&["Name"])[4], "Tui Books");
+    let nuts = net.says_of(2, &["What", "Where"]);
+    assert_eq!(nuts[4..], ["Nut 5 | ", "Nut 6 | ", "Nails | Shelf 2"]);
+}

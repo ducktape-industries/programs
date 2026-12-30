@@ -1,0 +1,11 @@
+[package]
+name = "table-files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# the letters a CSV file was saved in before Excel wrote UTF-8
+encoding_rs = "0.8"
+# what an Excel file holds is packed
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }

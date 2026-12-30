@@ -1,0 +1,914 @@
+{
+  "a_column_has_that_name": [
+    "There is a column {name} already. Give this one another name.",
+    "{name} 열이 이미 있습니다. 다른 이름을 지어 주세요."
+  ],
+  "a_day_filter_can_move": [
+    "A day, a month such as 2026-08, or one that moves with the calendar: today-30, week, month-1",
+    "날짜, 2026-08 같은 달, 또는 달력을 따라 움직이는 말: today-30, week, month-1"
+  ],
+  "a_to_z": [
+    "A to Z",
+    "가나다순"
+  ],
+  "account_number": [
+    "account {number}",
+    "계정 {number}"
+  ],
+  "add_a_choice": [
+    "Add a choice",
+    "선택지 추가"
+  ],
+  "add_choice": [
+    "Add “{choice}”",
+    "“{choice}” 추가"
+  ],
+  "add_column": [
+    "Add the column",
+    "열 추가"
+  ],
+  "add_filter": [
+    "Add a filter",
+    "필터 추가"
+  ],
+  "add_rows": [
+    "Add {rows, plural, one {# row} other {# rows}}",
+    "행 {rows, number}개 추가"
+  ],
+  "added_rows": [
+    "added {rows, plural, one {# row} other {# rows}}",
+    "행 {rows, number}개를 추가함"
+  ],
+  "all_are_here": [
+    "{count, plural, one {The one here is on this network} other {All # are here}}",
+    "{count, number}명 모두 여기 있음"
+  ],
+  "all_rows": [
+    "All rows",
+    "모든 행"
+  ],
+  "another_sheet": [
+    "Another sheet",
+    "다른 시트"
+  ],
+  "any_of": [
+    "{first} or {last}",
+    "{first} 또는 {last}"
+  ],
+  "bring_back": [
+    "Take it back: {name}",
+    "되돌리기: {name}"
+  ],
+  "by_day": [
+    "By day",
+    "일별"
+  ],
+  "by_month": [
+    "By month",
+    "월별"
+  ],
+  "by_quarter": [
+    "By quarter",
+    "분기별"
+  ],
+  "by_week": [
+    "By week",
+    "주별"
+  ],
+  "by_year": [
+    "By year",
+    "연도별"
+  ],
+  "cancel": [
+    "Cancel",
+    "취소"
+  ],
+  "cells_are_no_dates": [
+    "{count, plural, one {# cell} other {# cells}} of {column} can’t be read as a date, like “{like}”. What was typed stays, marked.",
+    "{column}의 셀 {count, number}개는 “{like}”처럼 날짜로 읽을 수 없습니다. 적힌 그대로 표시해 둡니다."
+  ],
+  "cells_are_no_links": [
+    "{count, plural, one {# cell} other {# cells}} of {column} can’t be read as a link, like “{like}”. What was typed stays, marked.",
+    "{column}의 셀 {count, number}개는 “{like}”처럼 링크로 읽을 수 없습니다. 적힌 그대로 표시해 둡니다."
+  ],
+  "cells_are_no_numbers": [
+    "{count, plural, one {# cell} other {# cells}} of {column} can’t be read as a number, like “{like}”. What was typed stays, marked.",
+    "{column}의 셀 {count, number}개는 “{like}”처럼 숫자로 읽을 수 없습니다. 적힌 그대로 표시해 둡니다."
+  ],
+  "cells_are_no_times": [
+    "{count, plural, one {# cell} other {# cells}} of {column} can’t be read as a time, like “{like}”. What was typed stays, marked.",
+    "{column}의 셀 {count, number}개는 “{like}”처럼 시각으로 읽을 수 없습니다. 적힌 그대로 표시해 둡니다."
+  ],
+  "cells_are_nobody": [
+    "{count, plural, one {# cell} other {# cells}} of {column} can’t be read as a person here, like “{like}”. What was typed stays, marked.",
+    "{column}의 셀 {count, number}개는 “{like}”처럼 여기 있는 사람으로 읽을 수 없습니다. 적힌 그대로 표시해 둡니다."
+  ],
+  "change_column": [
+    "Change the column",
+    "열 바꾸기"
+  ],
+  "change_column_here": [
+    "Change {column}",
+    "{column} 바꾸기"
+  ],
+  "changed_column": [
+    "changed the column {name}",
+    "{name} 열을 바꿈"
+  ],
+  "choice_at": [
+    "Choice {at, number}",
+    "선택지 {at, number}"
+  ],
+  "choices": [
+    "Choices",
+    "선택지"
+  ],
+  "close": [
+    "Close",
+    "닫기"
+  ],
+  "column_at": [
+    "Column {at, number}",
+    "열 {at, number}"
+  ],
+  "column_is_read_as": [
+    "{column} is read as {kind, lower}",
+    "{column} 열을 {kind, particle, 으로/로} 읽음"
+  ],
+  "column_was": [
+    "{column}, was {was}",
+    "{column}, 이전 값 {was}"
+  ],
+  "columns": [
+    "Columns",
+    "열"
+  ],
+  "comments": [
+    "Comments",
+    "댓글"
+  ],
+  "csv_these_rows": [
+    "CSV, these rows",
+    "CSV, 보이는 행만"
+  ],
+  "currency": [
+    "Currency, such as NZD",
+    "통화, 예: KRW"
+  ],
+  "day_first": [
+    "Day first, as 28/08",
+    "일 먼저, 28/08"
+  ],
+  "delete_row": [
+    "Delete the row",
+    "행 삭제"
+  ],
+  "deleted_rows": [
+    "deleted {rows, plural, one {# row} other {# rows}}",
+    "행 {rows, number}개를 삭제함"
+  ],
+  "different_ones": [
+    "{count, plural, one {Always the same} other {# different ones}}",
+    "{count, plural, one {모두 같음} other {서로 다른 값 #개}}"
+  ],
+  "excel_these_rows": [
+    "Excel, {rows, plural, one {this # row} other {these # rows}}",
+    "엑셀, 보이는 행 {rows, number}개"
+  ],
+  "excel_whole_table": [
+    "Excel, the whole table",
+    "엑셀, 표 전체"
+  ],
+  "fields": [
+    "Fields",
+    "항목"
+  ],
+  "file_does_not_read": [
+    "{file} doesn’t read as a spreadsheet. Excel files (.xlsx) and CSV files do.",
+    "{file, particle, 은/는} 스프레드시트로 읽히지 않습니다. 엑셀(.xlsx)과 CSV 파일을 열 수 있습니다."
+  ],
+  "file_is_empty": [
+    "{file} has no rows in it.",
+    "{file}에는 행이 없습니다."
+  ],
+  "filter_by_it": [
+    "Filter by it",
+    "이 열로 필터"
+  ],
+  "formula": [
+    "Formula",
+    "수식"
+  ],
+  "formula_hint": [
+    "Written as in Excel, with the name of a column in braces: {columns}",
+    "엑셀처럼 쓰되 열 이름은 중괄호 안에 적습니다: {columns}"
+  ],
+  "found_of": [
+    "{found} of {of}",
+    "{of}개 중 {found}개"
+  ],
+  "go_on": [
+    "Go on",
+    "계속"
+  ],
+  "group": [
+    "Group",
+    "묶기"
+  ],
+  "group_by_it": [
+    "Group by it",
+    "이 열로 묶기"
+  ],
+  "grouped_by": [
+    "Grouped by {name}",
+    "{name, particle, 으로/로} 묶음"
+  ],
+  "grouped_by_span": [
+    "Grouped by {name}, {span, lower}",
+    "{name, particle, 으로/로} 묶음, {span}"
+  ],
+  "hide_from_view": [
+    "Hide it here",
+    "여기서 숨기기"
+  ],
+  "high_to_low": [
+    "High to low",
+    "높은 것부터"
+  ],
+  "history": [
+    "History",
+    "기록"
+  ],
+  "how_dates_are_typed": [
+    "How its dates are typed",
+    "날짜를 적는 순서"
+  ],
+  "in_currency": [
+    "In {currency}",
+    "{currency}"
+  ],
+  "it_is_taken_back": [
+    "It’s taken back.",
+    "되돌렸습니다."
+  ],
+  "kind": [
+    "What it holds",
+    "담는 것"
+  ],
+  "kind_calculates": [
+    "Calculates",
+    "계산"
+  ],
+  "kind_choice": [
+    "Choice",
+    "선택"
+  ],
+  "kind_date": [
+    "Date",
+    "날짜"
+  ],
+  "kind_file": [
+    "File",
+    "파일"
+  ],
+  "kind_link": [
+    "Link",
+    "링크"
+  ],
+  "kind_money": [
+    "Money",
+    "금액"
+  ],
+  "kind_number": [
+    "Number",
+    "숫자"
+  ],
+  "kind_percent": [
+    "Percent",
+    "퍼센트"
+  ],
+  "kind_person": [
+    "Person",
+    "사람"
+  ],
+  "kind_text": [
+    "Text",
+    "글"
+  ],
+  "kind_time": [
+    "Time",
+    "시각"
+  ],
+  "kind_yes_no": [
+    "Yes or no",
+    "예/아니요"
+  ],
+  "leave_it_empty": [
+    "Leave it empty",
+    "비워 두기"
+  ],
+  "low_to_high": [
+    "Low to high",
+    "낮은 것부터"
+  ],
+  "made_column": [
+    "added the column {name}",
+    "{name} 열을 추가함"
+  ],
+  "made_the_table": [
+    "made the table",
+    "표를 만듦"
+  ],
+  "month_first": [
+    "Month first, as 08/28",
+    "월 먼저, 08/28"
+  ],
+  "more": [
+    "More",
+    "더 보기"
+  ],
+  "more_rows": [
+    "{rows, plural, one {and # more row} other {and # more rows}}",
+    "행 {rows, number}개 더"
+  ],
+  "move_left": [
+    "Move it left",
+    "왼쪽으로 옮기기"
+  ],
+  "move_right": [
+    "Move it right",
+    "오른쪽으로 옮기기"
+  ],
+  "name": [
+    "Name",
+    "이름"
+  ],
+  "name_and_kind": [
+    "Name and kind",
+    "이름과 종류"
+  ],
+  "name_is_off": [
+    "{name} is removed.",
+    "{name, particle, 을/를} 없앴습니다."
+  ],
+  "name_is_saved": [
+    "{name} is saved.",
+    "{name, particle, 을/를} 저장했습니다."
+  ],
+  "named_the_table": [
+    "named the table {name}",
+    "표 이름을 {name, particle, 으로/로} 바꿈"
+  ],
+  "names_in_row": [
+    "Row {row, number} names the columns",
+    "{row, number}행이 열 이름입니다"
+  ],
+  "new_column": [
+    "New column",
+    "새 열"
+  ],
+  "new_column_before": [
+    "New column before it",
+    "앞에 새 열"
+  ],
+  "new_row": [
+    "New row",
+    "새 행"
+  ],
+  "new_table": [
+    "New table",
+    "새 표"
+  ],
+  "newest_first": [
+    "Newest first",
+    "최근 것부터"
+  ],
+  "no": [
+    "No",
+    "아니요"
+  ],
+  "no_such_table": [
+    "There is no such table",
+    "그런 표가 없습니다"
+  ],
+  "no_such_table_about": [
+    "The link may be missing its end. Every table of this network is in the list.",
+    "링크 끝이 잘렸을 수 있습니다. 이 네트워크의 표는 모두 목록에 있습니다."
+  ],
+  "no_tables": [
+    "No tables yet",
+    "아직 표가 없습니다"
+  ],
+  "no_tables_about": [
+    "Open an Excel or CSV file, and its rows are here for everyone to filter, sort and fill in together. Or begin with an empty one.",
+    "엑셀이나 CSV 파일을 열면 그 행을 모두가 함께 거르고, 정렬하고, 채울 수 있습니다. 빈 표로 시작해도 됩니다."
+  ],
+  "no_two_the_same": [
+    "No two the same",
+    "모두 다름"
+  ],
+  "nobody_wrote_it": [
+    "Nobody has written here yet.",
+    "아직 아무도 적지 않았습니다."
+  ],
+  "not_found": [
+    "Not found",
+    "찾지 못함"
+  ],
+  "not_grouped": [
+    "Not grouped",
+    "묶지 않음"
+  ],
+  "not_sorted": [
+    "Not sorted",
+    "정렬하지 않음"
+  ],
+  "notes": [
+    "Notes",
+    "메모"
+  ],
+  "nothing_in_it": [
+    "Empty",
+    "비어 있음"
+  ],
+  "nothing_to_pick": [
+    "This column has nothing to pick from yet.",
+    "이 열에는 아직 고를 값이 없습니다."
+  ],
+  "old_or_locked_file": [
+    "{file} is of Excel’s older kind or has a password. Save it as .xlsx without a password and open that.",
+    "{file, particle, 은/는} 예전 엑셀 형식이거나 암호가 걸려 있습니다. 암호 없이 .xlsx로 저장한 뒤 다시 열어 주세요."
+  ],
+  "oldest_first": [
+    "Oldest first",
+    "오래된 것부터"
+  ],
+  "open_a_file": [
+    "Open a spreadsheet",
+    "스프레드시트 열기"
+  ],
+  "open_link": [
+    "Open the link",
+    "링크 열기"
+  ],
+  "open_row": [
+    "Open row {row}",
+    "{row}번 행 열기"
+  ],
+  "open_the_page": [
+    "Open the page",
+    "페이지 열기"
+  ],
+  "or_another_value": [
+    "Or another value",
+    "다른 값도 넣기"
+  ],
+  "passes_above": [
+    "{name} is over {values}",
+    "{name} {values} 초과"
+  ],
+  "passes_after": [
+    "{name} is after {values}",
+    "{name} {values} 이후"
+  ],
+  "passes_at_least": [
+    "{name} is at least {values}",
+    "{name} {values} 이상"
+  ],
+  "passes_at_most": [
+    "{name} is at most {values}",
+    "{name} {values} 이하"
+  ],
+  "passes_before": [
+    "{name} is before {values}",
+    "{name} {values} 이전"
+  ],
+  "passes_below": [
+    "{name} is under {values}",
+    "{name} {values} 미만"
+  ],
+  "passes_empty": [
+    "{name} is empty",
+    "{name} 비어 있음"
+  ],
+  "passes_filled": [
+    "{name} is filled in",
+    "{name} 채워짐"
+  ],
+  "passes_has": [
+    "{name} has {values}",
+    "{name}에 {values} 포함"
+  ],
+  "passes_has_not": [
+    "{name} doesn’t have {values}",
+    "{name}에 {values} 없음"
+  ],
+  "passes_is": [
+    "{name} is {values}",
+    "{name, particle, 이/가} {values}"
+  ],
+  "passes_is_not": [
+    "{name} is not {values}",
+    "{name, particle, 이/가} {values} 아님"
+  ],
+  "passes_not_found": [
+    "{name} was looked for and not found",
+    "{name} 찾지 못한 것"
+  ],
+  "passes_since": [
+    "{name} is since {values}",
+    "{name} {values}부터"
+  ],
+  "passes_unread": [
+    "{name} doesn’t fit its column",
+    "{name} 열에 맞지 않는 값"
+  ],
+  "passes_until": [
+    "{name} is up to {values}",
+    "{name} {values}까지"
+  ],
+  "put_away": [
+    "Put this away",
+    "치우기"
+  ],
+  "put_back": [
+    "Put it back",
+    "원래대로"
+  ],
+  "read_as": [
+    "Read it as",
+    "이렇게 읽기"
+  ],
+  "reading": [
+    "Reading…",
+    "읽는 중…"
+  ],
+  "reading_the_table": [
+    "Reading the table",
+    "표를 읽는 중"
+  ],
+  "reading_the_tables": [
+    "Reading the tables",
+    "표 목록을 읽는 중"
+  ],
+  "removed_tables": [
+    "Removed tables",
+    "없앤 표"
+  ],
+  "rename_table": [
+    "Rename the table",
+    "표 이름 바꾸기"
+  ],
+  "rename_view": [
+    "Rename the view",
+    "보기 이름 바꾸기"
+  ],
+  "row_is_deleted": [
+    "The row is deleted.",
+    "행을 삭제했습니다."
+  ],
+  "row_is_gone": [
+    "This row isn’t in the table any more.",
+    "이 행은 이제 표에 없습니다."
+  ],
+  "row_number": [
+    "Row {row}",
+    "{row}번 행"
+  ],
+  "rows_and_columns": [
+    "{rows, plural, one {# row} other {# rows}} and {columns, plural, one {# column} other {# columns}}.",
+    "행 {rows, number}개, 열 {columns, number}개."
+  ],
+  "rows_and_columns_on_sheet": [
+    "{rows, plural, one {# row} other {# rows}} and {columns, plural, one {# column} other {# columns}} on the sheet {sheet}.",
+    "{sheet} 시트에 행 {rows, number}개, 열 {columns, number}개."
+  ],
+  "rows_and_who_changed_it": [
+    "{rows, plural, one {# row} other {# rows}}, changed by {who} {when}",
+    "행 {rows, number}개, {who, particle, 이/가} {when}에 바꿈"
+  ],
+  "rows_and_who_removed_it": [
+    "{rows, plural, one {# row} other {# rows}}, removed by {who} {when}",
+    "행 {rows, number}개, {who, particle, 이/가} {when}에 없앰"
+  ],
+  "rows_are_in": [
+    "{landed} of {of} rows are in. They can be worked with as they come.",
+    "{of}개 행 중 {landed}개가 들어왔습니다. 들어오는 대로 쓸 수 있습니다."
+  ],
+  "rows_count": [
+    "{count, plural, one {# row} other {# rows}}",
+    "행 {count, number}개"
+  ],
+  "rows_in_doubt": [
+    "It can’t be told whether the last {rows, plural, one {# row} other {# rows}} went in. Look at the end of the table first: Go on adds them again.",
+    "마지막 행 {rows, number}개가 들어갔는지 알 수 없습니다. 계속을 누르면 그 행들을 다시 추가하니, 먼저 표의 끝을 봐 주세요."
+  ],
+  "rows_over_the_names": [
+    "{rows, plural, one {# row above it stays} other {# rows above it stay}} in the file.",
+    "그 위의 행 {rows, number}개는 파일에 남습니다."
+  ],
+  "rows_read": [
+    "{read} of {of} rows are read",
+    "{of}개 행 중 {read}개를 읽음"
+  ],
+  "save": [
+    "Save",
+    "저장"
+  ],
+  "save_as_view": [
+    "Save as a view",
+    "보기로 저장"
+  ],
+  "save_view": [
+    "Save the view",
+    "보기 저장"
+  ],
+  "saved_view": [
+    "saved the view {name}",
+    "{name} 보기를 저장함"
+  ],
+  "search_or_add": [
+    "Search or add",
+    "찾거나 추가"
+  ],
+  "search_people": [
+    "Search people",
+    "사람 찾기"
+  ],
+  "search_rows": [
+    "Search",
+    "검색"
+  ],
+  "sheets": [
+    "Sheets",
+    "시트"
+  ],
+  "show": [
+    "Show",
+    "보기"
+  ],
+  "show_every_column": [
+    "Show every column",
+    "모든 열 보이기"
+  ],
+  "show_older": [
+    "Show older ones",
+    "이전 것 보기"
+  ],
+  "show_rows": [
+    "Show {rows, plural, one {# row} other {# rows}}",
+    "행 {rows, number}개 보기"
+  ],
+  "show_rows_where": [
+    "Show rows where",
+    "보일 행 고르기"
+  ],
+  "shown_as": [
+    "Shown as",
+    "표시 방식"
+  ],
+  "sort": [
+    "Sort",
+    "정렬"
+  ],
+  "sorted_a_to_z": [
+    "{column}, A to Z",
+    "{column}, 가나다순"
+  ],
+  "sorted_high_to_low": [
+    "{column}, high to low",
+    "{column}, 높은 것부터"
+  ],
+  "sorted_low_to_high": [
+    "{column}, low to high",
+    "{column}, 낮은 것부터"
+  ],
+  "sorted_newest_first": [
+    "{column}, newest first",
+    "{column}, 최근 것부터"
+  ],
+  "sorted_oldest_first": [
+    "{column}, oldest first",
+    "{column}, 오래된 것부터"
+  ],
+  "sorted_z_to_a": [
+    "{column}, Z to A",
+    "{column}, 가나다 역순"
+  ],
+  "table": [
+    "Table",
+    "표"
+  ],
+  "table_is_off": [
+    "{name} is removed",
+    "{name, particle, 이/가} 없어졌습니다"
+  ],
+  "table_is_off_about": [
+    "Its rows are kept. Take it back to go on with it.",
+    "행은 그대로 남아 있습니다. 되돌리면 이어서 쓸 수 있습니다."
+  ],
+  "table_name": [
+    "Name of the table",
+    "표 이름"
+  ],
+  "tables": [
+    "Tables",
+    "표"
+  ],
+  "take_column_off": [
+    "Remove the column",
+    "열 없애기"
+  ],
+  "take_it_back": [
+    "Take it back",
+    "되돌리기"
+  ],
+  "take_off_this": [
+    "Take off: {what}",
+    "빼기: {what}"
+  ],
+  "take_table_off": [
+    "Remove the table",
+    "표 없애기"
+  ],
+  "take_view_off": [
+    "Remove the view",
+    "보기 없애기"
+  ],
+  "taken_back_but": [
+    "It’s taken back, but for {cells, plural, one {# cell} other {# cells}} somebody wrote in since.",
+    "그 뒤에 누가 적은 셀 {cells, number}개만 빼고 되돌렸습니다."
+  ],
+  "test_above": [
+    "over",
+    "초과"
+  ],
+  "test_after": [
+    "after",
+    "이후"
+  ],
+  "test_at_least": [
+    "at least",
+    "이상"
+  ],
+  "test_at_most": [
+    "at most",
+    "이하"
+  ],
+  "test_before": [
+    "before",
+    "이전"
+  ],
+  "test_below": [
+    "under",
+    "미만"
+  ],
+  "test_empty": [
+    "is empty",
+    "비어 있음"
+  ],
+  "test_filled": [
+    "is filled in",
+    "채워짐"
+  ],
+  "test_has": [
+    "has",
+    "포함"
+  ],
+  "test_has_not": [
+    "doesn’t have",
+    "포함하지 않음"
+  ],
+  "test_is": [
+    "is",
+    "같음"
+  ],
+  "test_is_not": [
+    "is not",
+    "같지 않음"
+  ],
+  "test_not_found": [
+    "was not found",
+    "찾지 못함"
+  ],
+  "test_since": [
+    "since",
+    "부터"
+  ],
+  "test_unread": [
+    "doesn’t fit the column",
+    "열에 맞지 않음"
+  ],
+  "test_until": [
+    "up to",
+    "까지"
+  ],
+  "took_column_off": [
+    "removed the column {name}",
+    "{name} 열을 없앰"
+  ],
+  "took_something_back": [
+    "took a change back",
+    "변경을 되돌림"
+  ],
+  "took_the_table_off": [
+    "removed the table",
+    "표를 없앰"
+  ],
+  "took_view_off": [
+    "removed the view {name}",
+    "{name} 보기를 없앰"
+  ],
+  "total_average": [
+    "Average",
+    "평균"
+  ],
+  "total_different": [
+    "Different ones",
+    "서로 다른 값"
+  ],
+  "total_filled": [
+    "Filled in",
+    "채워진 셀"
+  ],
+  "total_highest": [
+    "Highest",
+    "가장 높은 값"
+  ],
+  "total_lowest": [
+    "Lowest",
+    "가장 낮은 값"
+  ],
+  "total_none": [
+    "Nothing",
+    "없음"
+  ],
+  "total_sum": [
+    "Sum",
+    "합계"
+  ],
+  "total_under_it": [
+    "Total under it",
+    "아래에 합계"
+  ],
+  "value": [
+    "Value",
+    "값"
+  ],
+  "views": [
+    "Views",
+    "보기"
+  ],
+  "what_asked_for_it": [
+    "What asked for it",
+    "이 변경을 부탁한 글"
+  ],
+  "what_it_is": [
+    "Rows of many things with typed columns, such as customers, stock or bookings, kept together by people and agents: open a spreadsheet, filter, sort and group it, type in its cells, and see who changed what.",
+    "고객, 재고, 예약처럼 많은 것을 종류가 있는 열로 적어 사람과 에이전트가 함께 관리하는 표입니다. 스프레드시트를 열어 거르고, 정렬하고, 묶고, 셀에 바로 적고, 누가 무엇을 바꿨는지 봅니다."
+  ],
+  "what_of_the_row": [
+    "What to see of this row",
+    "이 행에서 볼 것"
+  ],
+  "when_and_taken_back": [
+    "{when}, taken back",
+    "{when}, 되돌림"
+  ],
+  "where_from": [
+    "Where {column} is from",
+    "{column}의 출처"
+  ],
+  "where_it_is_from": [
+    "Where it’s from",
+    "출처"
+  ],
+  "who_changed_it": [
+    "{who} changed it {when}",
+    "{who, particle, 이/가} {when}에 바꿈"
+  ],
+  "who_reads_it": [
+    "Everyone on this network can read what you add. Colours, charts and macros stay behind in the file.",
+    "추가한 내용은 이 네트워크의 모든 사람이 읽을 수 있습니다. 색, 차트, 매크로는 파일에 남고 넘어오지 않습니다."
+  ],
+  "width_of": [
+    "Width of {column}",
+    "{column} 열 너비"
+  ],
+  "written_by_when": [
+    "{by}, {when}",
+    "{by}, {when}"
+  ],
+  "wrote_cells": [
+    "wrote {cells, plural, one {# cell} other {# cells}} in {rows, plural, one {# row} other {# rows}}",
+    "행 {rows, number}개에서 셀 {cells, number}개를 적음"
+  ],
+  "yes": [
+    "Yes",
+    "예"
+  ],
+  "z_to_a": [
+    "Z to A",
+    "가나다 역순"
+  ]
+}

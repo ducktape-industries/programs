@@ -308,6 +308,8 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.sketch-view]
 opt-level = 3
+[profile.release.package.tables-view]
+opt-level = 3
 [profile.release.package.canvas-view]
 opt-level = 3
 [profile.release.package.notices-view]

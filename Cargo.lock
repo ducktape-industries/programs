@@ -5533,6 +5533,7 @@ dependencies = [
  "storage-bucket",
  "storage-folder",
  "subscriptions",
+ "tables",
  "task",
  "tempfile",
  "toml 0.9.12+spec-1.1.0",
@@ -11091,6 +11092,7 @@ dependencies = [
  "storage-bucket",
  "storage-folder",
  "subscriptions",
+ "tables",
  "task",
  "toml 0.9.12+spec-1.1.0",
  "town",
@@ -14325,6 +14327,77 @@ dependencies = [
  "objc2-io-kit",
  "objc2-open-directory",
  "windows",
+]
+
+[[package]]
+name = "table-files"
+version = "0.1.0"
+dependencies = [
+ "encoding_rs",
+ "flate2",
+]
+
+[[package]]
+name = "tables"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "describe",
+ "ducklink",
+ "hierarchy-trait",
+ "identity-role",
+ "program",
+ "resource-trait",
+ "store",
+ "tables-contract",
+ "words",
+]
+
+[[package]]
+name = "tables-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "describe",
+ "program",
+ "store",
+]
+
+[[package]]
+name = "tables-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "tables",
+]
+
+[[package]]
+name = "tables-program"
+version = "0.1.0"
+dependencies = [
+ "program",
+ "tables",
+]
+
+[[package]]
+name = "tables-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "conversation",
+ "ducklink",
+ "identity-role",
+ "messaging-trait",
+ "program",
+ "sentences",
+ "serde",
+ "table-files",
+ "tables",
+ "tables-contract",
+ "view",
 ]
 
 [[package]]

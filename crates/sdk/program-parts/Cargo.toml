@@ -73,6 +73,7 @@ speech = { path = "../../halo-extension-speech/chain", optional = true }
 storage-bucket = { path = "../../halo-extension-storage-bucket/chain", optional = true }
 storage-folder = { path = "../../halo-extension-storage-folder/chain", optional = true }
 subscriptions = { path = "../../app/subscriptions", optional = true }
+tables = { path = "../../app/tables", optional = true }
 task = { path = "../../app/task", optional = true }
 town = { path = "../../app/town", optional = true }
 transcripts = { path = "../../halo-extension-transcripts/chain", optional = true }
