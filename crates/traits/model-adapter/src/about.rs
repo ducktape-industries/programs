@@ -7,8 +7,9 @@ use model_wire::naming::Naming;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct About {
-    /// The word an agent's settings name the provider by, like `anthropic`: the last part of the
-    /// adapter's own name, `model-adapter-anthropic`.
+    /// The word its accounts, models and prices are kept by, like `anthropic`: the last part of the
+    /// adapter's own name, `model-adapter-anthropic`, by which an agent's settings name it. They may name
+    /// it by the word too.
     pub provider: String,
     /// What people call who runs it, like `Anthropic`, and what they know its models by, like `Claude`.
     pub name: String,

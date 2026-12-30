@@ -22,6 +22,7 @@ pub(super) fn without() -> &'static str {
 }
 
 pub struct Selected {
+    /// As settings name it.
     pub provider: String,
     pub id: String,
 }
@@ -511,6 +512,28 @@ async fn listed(
     }
 }
 
+/// How the settings of a new agent name a provider: by the program that adapts it, where harness knows it
+/// by that. The two may be of different ages, and an older harness, or an older model, knows the word alone.
+async fn in_settings(
+    port: &impl Port,
+    provider: &str,
+    adapters: &[Adapter],
+) -> Result<String, Refused> {
+    let mut adapts = adapters
+        .iter()
+        .filter(|adapter| adapter.provider == provider);
+    if let Some(adapter) = adapts.find_map(|adapter| adapter.program.clone()) {
+        let ask = harness_contract::ask::AccountsOf {
+            provider: adapter.clone(),
+        };
+        let word = call::asked_where_known(port, harness_contract::PROGRAM, ask).await?;
+        if word.flatten().as_deref() == Some(provider) {
+            return Ok(adapter);
+        }
+    }
+    Ok(provider.to_owned())
+}
+
 async fn newest(port: &impl Port, provider: &str) -> Result<Selected, Refused> {
     let listed = listed(port, provider).await?;
     let models: Vec<Model> = listed
@@ -521,14 +544,15 @@ async fn newest(port: &impl Port, provider: &str) -> Result<Selected, Refused> {
             name: &model.name,
         })
         .collect();
-    let namings = adapters(port).await?.into_iter();
-    let namings: Vec<_> = namings
-        .filter_map(|adapter| Some((adapter.provider, adapter.naming.0?)))
+    let adapters = adapters(port).await?;
+    let namings: Vec<_> = adapters
+        .iter()
+        .filter_map(|adapter| Some((adapter.provider.clone(), adapter.naming.0.clone()?)))
         .collect();
     let newest = naming::newest(&models, &namings);
     let newest = newest.ok_or_else(|| say!(no_model_listed_yet, provider))?;
     Ok(Selected {
-        provider: newest.provider.to_owned(),
+        provider: in_settings(port, provider, &adapters).await?,
         id: newest.id.to_owned(),
     })
 }

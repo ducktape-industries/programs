@@ -16,7 +16,8 @@ pub struct Chosen {
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Adapter {
-    /// The word an agent's settings name the provider by.
+    /// The word the provider's accounts, models and prices are kept by. An agent's settings name it by
+    /// `program`, or by this word as they did before.
     pub provider: String,
     /// What people call it, where a program that is on says so.
     pub name: Option<String>,

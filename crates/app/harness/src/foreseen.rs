@@ -9,7 +9,7 @@ use crate::Op;
 use crate::config::PromptConfig;
 use crate::tools::{Reads, Run};
 
-pub(crate) const NO_PROVIDER: &str = "names no provider, and an agent run from it answers nobody: above its closing +++ goes a line such as provider = \"anthropic\"";
+pub(crate) const NO_PROVIDER: &str = "names no provider, and an agent run from it answers nobody: above its closing +++ goes a line such as provider = \"ducktape-industries/model-adapter-anthropic\"";
 
 /// `sent` as it stands, or once the settings its op starts an agent on are found to read.
 pub(crate) fn checked(

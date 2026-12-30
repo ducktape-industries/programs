@@ -7,6 +7,7 @@ use super::model_change::kept;
 use super::*;
 use abi::open::Later;
 use abi::spread::bucket_of;
+use model_adapter_trait::Adapter as _;
 use model_wire::pace::Pace;
 use model_wire::{Block, Usage};
 
@@ -121,6 +122,11 @@ fn a_provider_named_by_the_program_that_adapts_it_is_kept_by_its_word() {
     assert_eq!(accounts_of(model_adapter_openai::PROGRAM), its_word);
     assert_eq!(accounts_of(openai::PROVIDER), its_word);
     assert_eq!(accounts_of(files::PROGRAM), None);
+    let name = model_adapter_openai::ModelAdapterOpenai::about().name;
+    for named in [model_adapter_openai::PROGRAM, openai::PROVIDER] {
+        assert_eq!(crate::model_program::called(&ctx, named), name);
+    }
+    assert_eq!(crate::model_program::called(&ctx, "nobody"), "nobody");
     let by_the_program = kept(chain, thread).expect("it keeps the model it opened with");
     assert_eq!(by_the_program.provider, model_adapter_openai::PROGRAM);
 }
@@ -136,13 +142,42 @@ fn naming_the_same_provider_the_other_way_asks_nothing_first() {
         provider: model_adapter_openai::PROGRAM.into(),
         ..expected.clone()
     };
+    changed(chain, thread, expected, destination.clone());
+    assert_eq!(kept(chain, thread), Some(destination));
+    assert!(turns_open(chain, thread).is_empty());
+    let told = format!("model unchanged ({}/{GPT})", openai::PROVIDER);
+    assert!(is_told(chain, thread, &told));
+}
+
+#[test]
+fn a_change_is_told_by_the_word_of_a_provider_that_settings_name_by_its_program() {
+    let world = world_on(model_adapter_openai::PROGRAM);
+    let chain = &world.chain;
+    let (thread, row) = asked(&world, "m1");
+    says(chain, &row, "hello back");
+    let expected = kept(chain, thread).expect("it keeps the model it opened with");
+    assert_eq!(expected.provider, model_adapter_openai::PROGRAM);
+    let destination = ModelKept {
+        model: "gpt-next".into(),
+        ..expected.clone()
+    };
+    changed(chain, thread, expected, destination);
+    let word = openai::PROVIDER;
+    let told = format!("model {word}/{GPT} → {word}/gpt-next");
+    assert!(is_told(chain, thread, &told));
+}
+
+fn changed(chain: &MockChain, thread: u64, expected: ModelKept, destination: ModelKept) {
     let change = Op::ChangeModel {
         thread,
         expected,
-        destination: destination.clone(),
+        destination,
         compact: false,
     };
     chain.submit(signed(ADA), PROGRAM, &change).unwrap();
-    assert_eq!(kept(chain, thread), Some(destination));
-    assert!(turns_open(chain, thread).is_empty());
+}
+
+fn is_told(chain: &MockChain, thread: u64, words: &str) -> bool {
+    let mut told = frames(chain, thread).into_iter().chain(held(chain, thread));
+    told.any(|body| body.text().contains(words))
 }

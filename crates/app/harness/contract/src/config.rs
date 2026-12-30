@@ -20,7 +20,8 @@ pub struct Config {
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Pin {
     /// Who does its turns: a program that answers by the `harness-provider` trait or says through which one it
-    /// works, as an adapter does, or a word that the program in that role knows, such as `anthropic`.
+    /// works, as an adapter does. A word that the program in that role knows, such as `anthropic`, is an
+    /// older name for such an adapter, and as good.
     pub provider: Option<String>,
     pub opens_with: Vec<String>,
     pub light: Option<Light>,

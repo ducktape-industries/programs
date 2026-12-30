@@ -17,7 +17,7 @@ use crate::ui::{
 use crate::waits::under_way_words;
 use crate::words::{
     asks_a_model, closes, context_words, conversation_label, first_line, held_rest, mentions,
-    opened_words, problem_of, quoted, serving_of, status, usage_words, waiting_words,
+    opened_words, problem_of, quoted, served, serving_of, status, usage_words, waiting_words,
 };
 use crate::{Agents, Arm, links};
 
@@ -274,16 +274,9 @@ fn warnings(view: &Agents, shown: &Transcript, look: &Look) -> Option<Div> {
     let theme = &look.theme;
     let setup = shown.setup.as_ref();
     let reached = shown.reach().filter(|_| setup.is_none_or(asks_a_model));
-    let served = reached.zip(serving_of(view, shown.thread.agent));
-    let no_node = served.and_then(|(reached, serving)| {
-        no_node(
-            "thread-no-node",
-            view,
-            (reached.provider, serving),
-            theme,
-            &look.ladder,
-        )
-    });
+    let served = reached.and_then(|_| served(view, shown.thread.agent));
+    let no_node =
+        served.and_then(|served| no_node("thread-no-node", view, &served, theme, &look.ladder));
     let problem = setup.and_then(problem_of);
     let file = setup.and_then(|setup| opens_the_file(view, setup, theme, &look.ladder));
     let problem = problem.map(|problem| {

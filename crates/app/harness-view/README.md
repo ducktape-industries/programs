@@ -559,7 +559,9 @@ in its own view, Models (`crates/app/model-view`). This view only reads them:
 `src/read.rs` counts each provider's accounts and how many are ready now and reads its name, and how the
 ids of its models tell which is the newest, by the `harness-provider` trait, and
 `src/ui/model_pick.rs` is the one picker of what an agent answers with, a provider, one of its
-models and how hard it thinks: a new agent, an agent's Setup and the first team all draw it.
+models and how hard it thinks: a new agent, an agent's Setup and the first team all draw it. What is
+picked is written as the trait says a new agent's settings name that provider, by the program that
+adapts it (`Provided::in_settings`). A file that names it by its word is read alike and keeps saying so.
 
 The picker draws the models harness keeps for its provider and sends `ListModels` once as it opens
 on one and at every pick of one, so the provider is asked as someone chooses; its question about

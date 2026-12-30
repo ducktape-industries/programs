@@ -29,6 +29,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful, UntilRead};
 
 use crate::lately::Listed;
+use crate::read::Served;
 use crate::usage::Tab;
 use crate::words::{
     file_link, models_link, no_node_words, runs_here, thinking_short, thinking_words,
@@ -657,12 +658,12 @@ pub(crate) fn thinking_picker(
 pub(crate) fn no_node(
     id: &'static str,
     view: &Agents,
-    (provider, serving): (&str, usize),
+    served: &Served,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<Stateful<Div>> {
-    (serving == 0).then(|| {
-        let words = no_node_words(provider);
+    (served.ready == 0).then(|| {
+        let words = no_node_words(&served.name);
         let models = opens_models(format!("{id}-models"), view, theme, ladder);
         panel(id, theme.danger_soft, theme)
             .child(div().font_weight(FontWeight::MEDIUM).child(words))

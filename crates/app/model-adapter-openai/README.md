@@ -6,7 +6,7 @@ Puts OpenAI's models within reach of the network's agents. Nobody sends it anyth
 
 1. Have the network run this program beside model, if it does not yet: updates' `## Add an app`.
 2. Somebody with a ChatGPT plan or an OpenAI API key adds it on their own screen: model's `## Adding an account`, with `openai` as the provider.
-3. An agent whose settings name the provider `openai` and a model of it answers from then on. harness's `list_models`, then `provider_models`, say which there are.
+3. An agent whose settings name `ducktape-industries/model-adapter-openai` as the provider and a model of it answers from then on. harness's `list_models`, then `provider_models`, say which there are.
 
 A new model needs nothing here as long as it is asked as the others are. Where one is asked otherwise, a new version of this program brings it, and nothing else on the network changes.
 

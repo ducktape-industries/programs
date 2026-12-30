@@ -23,7 +23,7 @@ use crate::words::{
     model_served, no_node_words, no_sessions, problem_of, prompt, prompt_words, reach, read_at,
     renames, thinking_words, tool_does, tools_words, window_words,
 };
-use crate::words::{configured_words, listen_words, runs_here, server_tools_words, serving_of};
+use crate::words::{configured_words, listen_words, runs_here, served, server_tools_words};
 use crate::{Agents, Arm, Part, Screen, Sheet, State, agent_state, standing_toggle};
 
 const PAGE: &str = "agent-page";
@@ -114,7 +114,8 @@ fn read_through(
         return agent_gone(agent, theme, ladder).into_any_element();
     };
     let reached = setup.configured.reached().filter(|_| asks_a_model(setup));
-    let stopped = reached.filter(|_| serving_of(view, agent) == Some(0));
+    let served_by = reached.and_then(|_| served(view, agent));
+    let stopped = served_by.filter(|served| served.ready == 0);
     div()
         .flex()
         .flex_col()
@@ -128,8 +129,8 @@ fn read_through(
                 ladder,
             )
         }))
-        .children(stopped.map(|reached| {
-            let words = no_node_words(reached.provider);
+        .children(stopped.map(|served| {
+            let words = no_node_words(&served.name);
             let models = opens_models("agent-no-node-models".to_owned(), view, theme, ladder);
             notice("agent-no-node", words, models, true, theme, ladder)
         }))
@@ -490,14 +491,14 @@ fn model_part(
         ladder,
     ));
     if let Some((_, config)) = setup.configured.config() {
-        let serving = serving_of(view, setup.agent);
+        let served = served(view, setup.agent);
         facts = facts
             .child(fact(
                 "part-model",
                 say!(model),
                 div()
                     .child(config.model.clone())
-                    .children(model_served(setup, serving).map(muted)),
+                    .children(model_served(setup, served).map(muted)),
                 theme,
                 ladder,
             ))

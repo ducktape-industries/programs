@@ -230,6 +230,23 @@ fn the_sheet_opens_on_the_provider_and_model_a_founding_takes() {
     assert!(cx.find("team-model-gpt-listed").is_none());
 }
 
+#[test]
+fn a_team_names_its_provider_by_the_word_where_nobody_says_its_adapter() {
+    let net = Net {
+        serving: vec![(UNADAPTED.into(), 1)],
+        models: vec![model_account(UNADAPTED)],
+        listed: vec![(UNADAPTED, "gemini-listed", "Gemini Listed")],
+        ..without_agents()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    takes(&cx);
+    for press in ["agents-empty-team", "team-set-up"] {
+        cx.simulate_click(press);
+        cx.run_until_parked();
+    }
+    each_member_is_told(&cx, &["provider = \"google\"\n"]);
+}
+
 fn picks_another_provider(cx: &mut TestAppContext) {
     cx.simulate_click("agents-empty-team");
     cx.run_until_parked();
@@ -246,18 +263,22 @@ fn picks_another_provider(cx: &mut TestAppContext) {
         cx.simulate_click(press);
         cx.run_until_parked();
     }
+    each_member_is_told(
+        cx,
+        &[
+            "model = \"gpt-listed-small\"\n",
+            "provider = \"ducktape-industries/model-adapter-openai\"\n",
+            "thinking = \"high\"\n",
+        ],
+    );
+}
+
+fn each_member_is_told(cx: &TestAppContext, lines: &[&str]) {
     let written = put(cx);
     let members = starting_team::ONBOARDING.members.len();
-    for line in [
-        "model = \"gpt-listed-small\"\n",
-        "provider = \"openai\"\n",
-        "thinking = \"high\"\n",
-    ] {
-        assert_eq!(
-            written.matches(line).count(),
-            members,
-            "{line} in {written}"
-        );
+    for line in lines {
+        let told = written.matches(line).count();
+        assert_eq!(told, members, "{line} in {written}");
     }
 }
 

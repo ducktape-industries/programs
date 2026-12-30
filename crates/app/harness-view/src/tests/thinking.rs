@@ -21,12 +21,7 @@ fn the_create_form_writes_the_thinking_level_it_picks() {
     };
     assert_eq!(
         commits(&cx),
-        [edit_of(
-            "/shared/agents/rover/agent.md",
-            &thinks,
-            Some(SNAPSHOT),
-            "Configure agent Rover".into()
-        )]
+        [new_of("/shared/agents/rover/agent.md", &thinks)]
     );
 }
 
@@ -53,15 +48,7 @@ fn a_phone_and_a_desktop_offer_xhigh_between_high_and_max() {
             thinking: Some(Thinking::Xhigh),
             ..rover()
         };
-        assert_eq!(
-            written,
-            [edit_of(
-                "/shared/agents/rover/agent.md",
-                &thinks,
-                Some(SNAPSHOT),
-                "Configure agent Rover".into()
-            )]
-        );
+        assert_eq!(written, [new_of("/shared/agents/rover/agent.md", &thinks)]);
     }
 }
 

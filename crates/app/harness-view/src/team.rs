@@ -146,11 +146,11 @@ impl Agents {
     pub(crate) fn team_provider(&self) -> Option<String> {
         let offers = self.offers();
         let held = offers.providers.ready()?;
-        let picked = self.team.provider.as_ref();
-        let kept = held.iter().find(|held| Some(&held.provider) == picked);
+        let picked = self.team.provider.as_deref();
+        let kept = picked.and_then(|picked| held.iter().find(|held| held.is_named_by(picked)));
         let answering = held.iter().find(|held| held.serving > 0);
         let provider = kept.or(answering).or(held.first())?;
-        Some(provider.provider.clone())
+        Some(provider.in_settings.clone())
     }
 
     pub(crate) fn team_model(&self) -> Option<String> {

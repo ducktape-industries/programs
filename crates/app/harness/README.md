@@ -25,7 +25,7 @@ edit.
 
    ```
    +++
-   provider = "anthropic"
+   provider = "ducktape-industries/model-adapter-anthropic"
    model = "claude-haiku-4-5-20251001"
    max_tokens = 32000
    +++
@@ -65,7 +65,7 @@ file:
 
 ```
 +++
-provider = "anthropic"
+provider = "ducktape-industries/model-adapter-anthropic"
 model = "claude-haiku-4-5-20251001"
 max_tokens = 4000
 light = { tools = ["files_read"] }
@@ -313,10 +313,11 @@ manager narrows that with identity's `NarrowTo`, one account or program at a tim
 - `model` (text, required): the model as its vendor names it now: `ListModels` asks, `ProviderModels`
   reads the names. With one written from memory that is gone, the agent answers nobody.
 - `max_tokens` (integer, required, at least 1): the most tokens one answer may take.
-- `provider` (text, such as `anthropic` or `openai`; default none): the provider whose route
-  harness asks the model through. With none, the agent takes no turn and `Agent` answers
-  `Configured::Unprovided`. The name of a program that takes turns, or of the adapter of one, such as
-  `ducktape-industries/model-adapter-anthropic`, has that program answer ("Providers and their models").
+- `provider` (text, such as `ducktape-industries/model-adapter-anthropic`; default none): the program
+  that the model is asked through, an adapter (model's `Adapters` lists those here) or one that takes
+  turns itself ("Providers and their models"). The provider's own word, such as `anthropic`, is as good
+  as its adapter's name, and many older files say it. With none, the agent takes no turn and `Agent`
+  answers `Configured::Unprovided`.
 - `thinking` (`off`, `low`, `medium`, `high`, `xhigh` or `max`; default none, the model's own): the
   reasoning effort. Its provider's adapter puts the word in the provider's own: Anthropic is
   sent `off` as thinking disabled and a level as adaptive thinking at that effort. An older or smaller model may take no level, as Claude Haiku 4.5 does
@@ -1086,7 +1087,8 @@ foreign hosted-tool/citation blocks become readable text.
 
 The kept settings change only after the actual destination model answers. The applied
 status names that turn's frame; its model and Answerers identify the real answer, not
-just requested configuration. A failure keeps the old pin and recorded history and exposes its reason, and the
+just requested configuration. The conversation is told of the change by each provider's word (`openai/gpt-5.2`), whichever
+way its settings name it. A failure keeps the old pin and recorded history and exposes its reason, and the
 conversation goes on asking on its kept settings at once, with a fresh retry allowance;
 a destination found unready at its
 turn (no ready account of its provider) fails there and that turn asks the
@@ -1147,7 +1149,9 @@ Where the turns go to model, any ready account of that provider in the network's
 What the settings say is kept and sent as they say it, so the program asked knows which of its adapters is meant. What is
 counted goes by the provider's *word* (`Provider`, asked of the program): the usage, the prices, the windows, the models
 a provider lists and the account a conversation prefers. So `anthropic` and its adapter's name are one provider there,
-and nothing begins anew where an agent's settings change from one to the other. `Query::AccountsOf { provider }` answers
+and nothing begins anew where an agent's settings change from one to the other. Whoever writes the settings of a new
+agent names the adapter: `Provider` says which it is (`adapter`), and Agents and the founding write that, or the word
+where nobody says one. `Query::AccountsOf { provider }` answers
 the word where accounts of model answer such an agent, and nothing where a program does its turns itself, so no reader
 guesses it from the name.
 

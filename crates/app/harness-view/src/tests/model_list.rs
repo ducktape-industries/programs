@@ -6,7 +6,7 @@ fn asked(cx: &TestAppContext) -> Vec<harness::Op> {
 
 fn list() -> harness::Op {
     harness::Op::ListModels {
-        provider: ANTHROPIC.into(),
+        provider: adapter_of(ANTHROPIC),
     }
 }
 

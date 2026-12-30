@@ -104,7 +104,7 @@ pub(crate) struct Card {
     pub asking: Vec<Spoken>,
     pub at_work: Vec<Working>,
     pub failing: Vec<Failing>,
-    pub serving: Option<usize>,
+    pub served: Option<Served>,
     pub under_way: UnderWayOf,
 }
 
@@ -335,13 +335,34 @@ pub(crate) async fn accounts_of(host: &Host, provider: String) -> Result<Option<
         .await
 }
 
-/// How many accounts may be given a request now for agents whose settings name `provider`. None where no
-/// account answers them.
-pub(crate) async fn served(host: Host, provider: String) -> Result<Option<usize>, Error> {
-    match accounts_of(&host, provider).await? {
-        Some(word) => ready(&host, word).await.map(Some),
-        None => Ok(None),
-    }
+/// Whose accounts answer an agent, by the name people call the provider, and how many of them may be given
+/// a request now.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Served {
+    pub name: String,
+    pub ready: usize,
+}
+
+/// What serves agents whose settings name `provider`. None where no account answers them.
+pub(crate) async fn served(host: Host, provider: String) -> Result<Option<Served>, Error> {
+    let Some(word) = accounts_of(&host, provider).await? else {
+        return Ok(None);
+    };
+    let called = known(&host, word.clone()).await?;
+    let called = called.and_then(|known| known.name.0);
+    Ok(Some(Served {
+        name: called.unwrap_or_else(|| word.clone()),
+        ready: ready(&host, word).await?,
+    }))
+}
+
+async fn known(
+    host: &Host,
+    provider: String,
+) -> Result<Option<harness_provider_trait::Provider>, Error> {
+    let asked = host.query_where_known(harness_provider_trait::ask::Provider { provider });
+    let known = none_without_model(asked.await)?.flatten();
+    Ok(known.and_then(|known| known.read()))
 }
 
 async fn ready(host: &Host, provider: String) -> Result<usize, Error> {
@@ -766,11 +787,21 @@ pub(crate) async fn models(host: Host, provider: String) -> Result<Offered, Erro
 // many of them are ready now
 #[derive(PartialEq)]
 pub(crate) struct Provided {
+    /// The word its accounts, models and prices are kept by.
     pub provider: String,
+    /// How the settings of a new agent name it. Others may name it by the word.
+    pub in_settings: String,
+    /// What people call it.
     pub name: String,
     pub naming: Option<Naming>,
     pub accounts: usize,
     pub serving: usize,
+}
+
+impl Provided {
+    pub fn is_named_by(&self, settings: &str) -> bool {
+        settings == self.provider || settings == self.in_settings
+    }
 }
 
 pub(crate) async fn providers(host: Host) -> Result<Vec<Provided>, Error> {
@@ -783,6 +814,7 @@ pub(crate) async fn providers(host: Host) -> Result<Vec<Provided>, Error> {
             Some(known) => known.accounts += 1,
             None => providers.push(Provided {
                 name: provider.clone(),
+                in_settings: provider.clone(),
                 naming: None,
                 provider,
                 accounts: 1,
@@ -791,12 +823,10 @@ pub(crate) async fn providers(host: Host) -> Result<Vec<Provided>, Error> {
         }
     }
     for provided in &mut providers {
-        let provider = provided.provider.clone();
-        let asked = host.query_where_known(harness_provider_trait::ask::Provider { provider });
-        let known = none_without_model(asked.await)?.flatten();
-        if let Some(known) = known.and_then(|known| known.read()) {
-            let called = known.name.0;
-            provided.name = called.unwrap_or_else(|| provided.provider.clone());
+        if let Some(known) = known(&host, provided.provider.clone()).await? {
+            let word = || provided.provider.clone();
+            provided.name = known.name.0.unwrap_or_else(word);
+            provided.in_settings = known.adapter.0.unwrap_or_else(word);
             provided.naming = known.naming.0;
         }
         provided.serving = ready(&host, provided.provider.clone()).await?;

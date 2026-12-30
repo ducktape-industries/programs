@@ -128,8 +128,13 @@ fn providers(
     let providers = offers.providers.ready().map_or(&[][..], Vec::as_slice);
     let row_id = |held: &Provided| SharedString::from(format!("{id}-{}", held.provider));
     let accounts = |held: &Provided| say!(count_of_accounts, count = held.accounts);
+    let named = |held: &Provided| {
+        let settings = asked.provider?;
+        held.is_named_by(settings).then_some(settings)
+    };
     let presses = providers.iter().map(|held| {
-        let (chose, set) = (held.provider.clone(), set.clone());
+        let chose = named(held).unwrap_or(held.in_settings.as_str()).to_owned();
+        let set = set.clone();
         let choose = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
             set(view, Picked::Provider(chose.clone()), cx);
         });
@@ -141,7 +146,7 @@ fn providers(
         let rows = providers.iter().enumerate().map(|(at, held)| {
             let (now, tone) = serving_words(held.serving, theme);
             let heard = design::heard([held.name.clone(), accounts(held), now.clone()]);
-            let picked = asked.provider == Some(held.provider.as_str());
+            let picked = named(held).is_some();
             let row = picked_row(row_id(held), picked, theme, ladder)
                 .child(name(&held.name, ladder))
                 .child(
@@ -165,7 +170,7 @@ fn providers(
     let unheld = asked
         .provider
         .filter(|_| !providers.is_empty())
-        .filter(|provider| !providers.iter().any(|held| held.provider == *provider))
+        .filter(|provider| !providers.iter().any(|held| held.is_named_by(provider)))
         .map(|provider| {
             div()
                 .id(SharedString::from(format!("{id}-unheld")))
@@ -210,7 +215,7 @@ fn mended_in_models(
 
 fn provided<'a>(offers: &'a Offers, provider: &str) -> Option<&'a Provided> {
     let mut held = offers.providers.ready()?.iter();
-    held.find(|held| held.provider == provider)
+    held.find(|held| held.is_named_by(provider))
 }
 
 pub(crate) fn off_the_list(provider: &str) -> String {
@@ -235,8 +240,8 @@ fn listed(offered: &Offered) -> Vec<naming::Model<'_>> {
 }
 
 fn namings(offers: &Offers, provider: &str) -> Vec<(String, Naming)> {
-    let naming = provided(offers, provider).and_then(|held| held.naming.clone());
-    let naming = naming.map(|naming| (provider.to_owned(), naming));
+    let held = provided(offers, provider);
+    let naming = held.and_then(|held| Some((held.provider.clone(), held.naming.clone()?)));
     naming.into_iter().collect()
 }
 

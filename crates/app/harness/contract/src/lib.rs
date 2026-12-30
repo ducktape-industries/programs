@@ -811,7 +811,7 @@ impl Configured {
                 "the agent's configuration {path} is malformed: {malformed}"
             )),
             Configured::Unprovided { .. } => Some(format!(
-                "the agent's configuration {path} names no provider: add a line like provider = \"anthropic\""
+                "the agent's configuration {path} names no provider: add a line like provider = \"ducktape-industries/model-adapter-anthropic\""
             )),
             Configured::Provided { .. } | Configured::External => None,
         }

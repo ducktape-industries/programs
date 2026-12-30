@@ -186,20 +186,40 @@ fn an_agent_whose_file_names_no_provider_opens_its_setup_to_pick_one() {
     cx.simulate_click("setup-provider-anthropic");
     cx.simulate_click("setup-save");
     cx.run_until_parked();
-    let written = "+++\nmodel = \"claude-sonnet-5-5\"\nmax_tokens = 4096\nprovider = \"anthropic\"\n+++\n\nYou are Scout.\n";
+    let written = "+++\nmodel = \"claude-sonnet-5-5\"\nmax_tokens = 4096\nprovider = \"ducktape-industries/model-adapter-anthropic\"\n+++\n\nYou are Scout.\n";
     assert_eq!(commits(&cx), [commit_of(&path_of(EDDY, "Scout"), written)]);
 }
 
 #[test]
-fn a_setup_picks_another_model_from_its_providers_list() {
-    let (mut cx, _) = seated(pinned(), EDDY);
-    files_take(&cx);
-    open_setup(&mut cx);
-    cx.simulate_click("setup-model-claude-listed");
-    cx.simulate_click("setup-save");
-    cx.run_until_parked();
-    let written = "+++\nmodel = \"claude-listed\"\nmax_tokens = 4096\nprovider = \"anthropic\"\n+++\n\nYou are Scout.\n\n  Kept as it is.\n";
-    assert_eq!(commits(&cx), [commit_of(&path_of(EDDY, "Scout"), written)]);
+fn a_setup_knows_its_provider_by_either_name_and_leaves_the_one_the_file_gives() {
+    for named in [ANTHROPIC.to_owned(), adapter_of(ANTHROPIC)] {
+        let mut net = pinned();
+        let Configured::Provided { provider, .. } = &mut net.setups[0].configured else {
+            unreachable!()
+        };
+        *provider = named.clone();
+        net.files[0].1 = PINNED.replace(ANTHROPIC, &named);
+        let (mut cx, _) = seated(net, EDDY);
+        files_take(&cx);
+        open_setup(&mut cx);
+        assert!(
+            cx.find("setup-provider-unheld").is_none(),
+            "{:?}",
+            cx.texts()
+        );
+        presses(
+            &mut cx,
+            &[
+                "setup-provider-anthropic",
+                "setup-model-claude-listed",
+                "setup-save",
+            ],
+        );
+        let written = format!(
+            "+++\nmodel = \"claude-listed\"\nmax_tokens = 4096\nprovider = \"{named}\"\n+++\n\nYou are Scout.\n\n  Kept as it is.\n"
+        );
+        assert_eq!(commits(&cx), [commit_of(&path_of(EDDY, "Scout"), &written)]);
+    }
 }
 
 #[test]

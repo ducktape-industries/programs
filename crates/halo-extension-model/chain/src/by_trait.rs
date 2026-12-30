@@ -132,11 +132,16 @@ impl HarnessProvider for Model {
             Some(about) => Some(about),
             None => adapters::about(ctx, &provider)?,
         };
-        Ok(about.map(|about| Provider {
+        let Some(about) = about else {
+            return Ok(None);
+        };
+        let adapter = adapters::of(ctx, &about.provider)?.ok();
+        Ok(Some(Provider {
             word: about.provider,
             remembers: about.remembers,
             name: Later(Some(about.name)),
             naming: Later(about.naming),
+            adapter: Later(adapter.map(|adapter| adapter.program)),
         }))
     }
 

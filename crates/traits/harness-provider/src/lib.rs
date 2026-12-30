@@ -1,8 +1,8 @@
 //! The `harness-provider` trait: what a program does that takes the turns of agents. An agent's settings
-//! name one, or a program that says through which one it works, as an adapter does, or a word that the
-//! program in the role knows, such as `anthropic`. Whoever asks for a turn learns here which program takes
-//! it and what one request of it is, and asks that one. The words between the two are theirs, carried here
-//! as an HTTP request.
+//! name one, or a program that says through which one it works, as an adapter does. A word that the program
+//! in the role knows, such as `anthropic`, is an older name for such an adapter, and as good. Whoever asks
+//! for a turn learns here which program takes it and what one request of it is, and asks that one. The
+//! words between the two are theirs, carried here as an HTTP request.
 use std::future::Future;
 
 use abi::BlobId;
@@ -125,6 +125,9 @@ pub struct Provider {
     /// How its models' ids tell which of a family is the newest. None: they are shown by the names it
     /// gives them.
     pub naming: Later<Option<Naming>>,
+    /// The program that adapts it, by whose name the settings of a new agent name it. None: they name it as
+    /// it was asked after.
+    pub adapter: Later<Option<ProgramId>>,
 }
 
 /// Where an answer is heard as it forms: a lane, the node that says it there, and what to ask of it.

@@ -527,7 +527,7 @@ pub enum Query {
     #[tool_query(description = "How many calls no computer has yet, however many that is. Queued answers them.", example = crate::asks::how_many_wait)]
     HowManyWait,
     #[ask(Reply::Adapters(PageResponse<Open<Adapter>>))]
-    #[tool_query(description = "Every AI provider a program of this network calls, or was chosen to call, a page at a time: the provider's word, the program its calls go by, or null and in off why none does and what ends that, what people know its models by (product), how the ids of its models tell which is the newest (naming), and the ways to have an account of it, each with its address (null where whoever adds one says it) and what the account holds: nothing, a key or a sign_in.", example = crate::asks::adapters)]
+    #[tool_query(description = "Every AI provider a program of this network calls, or was chosen to call, a page at a time: the provider's word, the program its calls go by, whose name an agent's settings give as the provider, or null and in off why none does and what ends that, what people know its models by (product), how the ids of its models tell which is the newest (naming), and the ways to have an account of it, each with its address (null where whoever adds one says it) and what the account holds: nothing, a key or a sign_in.", example = crate::asks::adapters)]
     Adapters { page: PageRequest },
     #[ask(Reply::AdapterOf(AdapterOf))]
     #[tool_query(description = "The program that calls a provider and the code it may do it as, or why none does. The node that holds an account runs that very code beside itself, and asks it to put each call in the provider's words and to read what comes back.", example = crate::asks::adapter_of)]

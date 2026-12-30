@@ -103,7 +103,7 @@ pub(crate) fn request(
         Answering::Now(_) | Answering::Later | Answering::Held(_) => {}
         Answering::Refused(why) => {
             let provider = &destination.provider;
-            return Err(wrong_state(model_program::nobody_now(provider, &why)));
+            return Err(wrong_state(model_program::nobody_now(ctx, provider, &why)));
         }
         Answering::Never => {
             return Err(wrong_state(format!(
@@ -113,8 +113,9 @@ pub(crate) fn request(
         }
     }
     let kept_elsewhere = keeps_its_talk(ctx, row.agent, &expected, &destination, compact)?;
-    let is_the_same = !compact && is_the_same(ctx, &expected, &destination)?;
-    let asks_nobody = kept_elsewhere || is_the_same;
+    let (from, to) = by_their_words(ctx, &expected, &destination)?;
+    let differs_in_spelling = !compact && from == to;
+    let asks_nobody = kept_elsewhere || differs_in_spelling;
     let state = match asks_nobody {
         true => ModelChangeState::Applied { frame: row.frames },
         false => ModelChangeState::Pending,
@@ -130,7 +131,7 @@ pub(crate) fn request(
     if asks_nobody {
         MODEL_KEPT.put(ctx, &id, &change.destination);
         CHANGES.put(ctx, &id, &change);
-        let changes = crate::wire::notice::model_changes(&change.expected, &change.destination);
+        let changes = crate::wire::notice::model_changes(&from, &to);
         return crate::calls::notice(ctx, id, format!("Model change applied: {changes}"));
     }
     CHANGES.put(ctx, &id, &change);
@@ -138,10 +139,7 @@ pub(crate) fn request(
     crate::state::RETRIES.remove(ctx, &id);
     crate::idle_compaction::ended(ctx, id);
     crate::routes::released(ctx, id);
-    let notice = HarnessNotice::ModelChange {
-        from: change.expected.clone(),
-        to: change.destination.clone(),
-    };
+    let notice = HarnessNotice::ModelChange { from, to };
     crate::turns::say(ctx, &mut row, Body::Harness { notice })?;
     THREADS.put(ctx, &id, &row);
     let next = Op::Resume { thread: id };
@@ -149,8 +147,12 @@ pub(crate) fn request(
     Ok(())
 }
 
-/// Whether only the spelling of the provider differs, as between `anthropic` and the program that adapts it.
-fn is_the_same(ctx: &QueryCtx, from: &ModelKept, to: &ModelKept) -> Result<bool, Error> {
+/// A change as it is told: by the word of each provider, which is one whichever way settings name it.
+fn by_their_words(
+    ctx: &QueryCtx,
+    from: &ModelKept,
+    to: &ModelKept,
+) -> Result<(ModelKept, ModelKept), Error> {
     let by_its_word = |kept: &ModelKept| {
         let provider = model_program::word(ctx, &kept.provider)?;
         Ok::<_, Error>(ModelKept {
@@ -158,7 +160,7 @@ fn is_the_same(ctx: &QueryCtx, from: &ModelKept, to: &ModelKept) -> Result<bool,
             ..kept.clone()
         })
     };
-    Ok(by_its_word(from)? == by_its_word(to)?)
+    Ok((by_its_word(from)?, by_its_word(to)?))
 }
 
 /// Whether the program that does the conversation's turns whole (whole_turns.rs) keeps what was said
@@ -176,12 +178,13 @@ fn keeps_its_talk(
         (false, false) => Ok(false),
         (true, true) if compact => Err(wrong_state(format!(
             "{} keeps this conversation itself, so harness has nothing of it to summarize",
-            from.provider
+            model_program::called(ctx, &from.provider)
         ))),
         (true, true) => Ok(true),
         (true, false) | (false, true) => Err(wrong_state(format!(
             "{} and {} keep a conversation in two different places, so this one cannot go on with the other: renew it, and the new one starts on the model its agent's settings name",
-            from.provider, to.provider
+            model_program::called(ctx, &from.provider),
+            model_program::called(ctx, &to.provider)
         ))),
     }
 }
@@ -280,6 +283,7 @@ pub(crate) fn answered(
         CHANGES.put(ctx, &row.id, &change);
         return Ok(());
     }
+    let (from, to) = by_their_words(ctx, &change.expected, &change.destination)?;
     MODEL_KEPT.put(ctx, &row.id, &change.destination);
     change.state = ModelChangeState::Applied { frame: row.frames };
     CHANGES.put(ctx, &row.id, &change);
@@ -291,7 +295,7 @@ pub(crate) fn answered(
         Body::Notice {
             text: format!(
                 "Model change applied: {}; destination answered at frame {}. Same conversation, original history and tool-result delivery retained.",
-                crate::wire::notice::model_changes(&change.expected, &change.destination),
+                crate::wire::notice::model_changes(&from, &to),
                 row.frames
             ),
         },

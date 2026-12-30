@@ -118,7 +118,7 @@ fn an_agent_page_says_what_it_does_and_opens_each_part_of_its_setup() {
     for text in [
         "Model",
         "claude-sonnet-5-5",
-        "anthropic · 1 account ready",
+        "Anthropic · 1 account ready",
         "4,096 tokens",
         "Thinking",
         "Model's default",
@@ -399,7 +399,7 @@ fn no_node_and_a_refused_read_say_so_on_a_phone() {
     tap(&mut cx, &["agent-12"]);
     assert!(cx.has_text("No node"), "{:?}", cx.texts());
     assert!(
-        cx.has_text(&words::no_node_words("anthropic")),
+        cx.has_text(&words::no_node_words("Anthropic")),
         "{:?}",
         cx.texts()
     );
@@ -503,8 +503,8 @@ fn a_revoked_agents_pages_ask_nobody_for_a_model_on_a_phone() {
     assert!(cx.find("agent-no-node").is_none(), "{:?}", cx.texts());
     tap(&mut cx, &["agent-tab-setup", "agent-part-model"]);
     assert!(cx.find("setup-edit").is_none(), "{:?}", cx.texts());
-    assert!(!cx.has_text("anthropic · 0 accounts ready"));
-    assert!(cx.has_text("anthropic"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Anthropic · 0 accounts ready"));
+    assert!(cx.has_text("Anthropic"), "{:?}", cx.texts());
 }
 
 #[test]

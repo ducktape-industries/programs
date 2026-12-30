@@ -170,7 +170,7 @@ pub(crate) fn refused(ctx: &QueryCtx, thread: &ThreadRow) -> Result<Option<Strin
     let provider = &kept.provider;
     Ok(
         match answering(ctx, provider, None, Some(asker), Some(talk)) {
-            Ok(Answering::Refused(why)) => Some(nobody_now(provider, &why)),
+            Ok(Answering::Refused(why)) => Some(nobody_now(ctx, provider, &why)),
             _ => None,
         },
     )

@@ -363,7 +363,10 @@ pub(crate) fn agent_state(card: &read::Card) -> State {
         identity_contract::Standing::Active => {}
     }
     let asks_a_model = crate::words::runs_here(&card.setup.configured);
-    match (asks_a_model, card.serving) {
+    match (
+        asks_a_model,
+        card.served.as_ref().map(|served| served.ready),
+    ) {
         (true, None) => return State::Unconfigured,
         (true, Some(0)) => return State::NoNode,
         _ => {}

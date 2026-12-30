@@ -14,7 +14,7 @@ use view::prelude::*;
 use working_view::{Doing, Waits};
 
 use crate::places::Opening;
-use crate::read::{Card, Changing, Detail, RoomNames, Transcript, Wait, Working};
+use crate::read::{Card, Changing, Detail, RoomNames, Served, Transcript, Wait, Working};
 use crate::waits::newest_words;
 use crate::{Agents, State, agent_state};
 
@@ -113,12 +113,12 @@ pub(crate) fn agent_sentence_topic(card: &Card, called: Called, waits: &Waits) -
 
 fn sentence(card: &Card, called: Called, waits: &Waits, with_topic: bool) -> String {
     let configured = &card.setup.configured;
-    let (doing, reason) = match (agent_state(card), configured.reached()) {
+    let (doing, reason) = match (agent_state(card), &card.served) {
         (State::Unconfigured, _) => {
             return configured.problem(&card.setup.path).unwrap_or_default();
         }
-        (State::NoNode, Some(model)) => {
-            return say!(no_node_holds_ready_provider, provider = model.provider);
+        (State::NoNode, Some(served)) => {
+            return say!(no_node_holds_ready_provider, provider = served.name);
         }
         (State::NoNode, None) => return say!(no_node_holds_ready_account).to_owned(),
         (State::Stuck, _) => match card.failing.iter().find(|failing| !failing.goes_on) {
@@ -220,7 +220,7 @@ fn drawn(card: &Card) -> impl PartialEq + '_ {
         asking,
         at_work,
         failing,
-        serving,
+        served,
         under_way,
     } = card;
     let spoken = (
@@ -228,7 +228,7 @@ fn drawn(card: &Card) -> impl PartialEq + '_ {
         asking.iter().map(drawn_of).collect::<Vec<_>>(),
         at_work.iter().map(drawn_at_work).collect::<Vec<_>>(),
     );
-    (name, setup, serving, last_time, spoken, failing, under_way)
+    (name, setup, served, last_time, spoken, failing, under_way)
 }
 
 /// Whether every screen draws an agent the same by either card.
@@ -426,13 +426,14 @@ pub(crate) fn read_at(configured: &Configured) -> String {
     }
 }
 
-pub(crate) fn model_served(setup: &AgentSetup, serving: Option<usize>) -> Option<String> {
+pub(crate) fn model_served(setup: &AgentSetup, served: Option<Served>) -> Option<String> {
     let provider = setup.configured.reached()?.provider;
-    Some(match serving.filter(|_| asks_a_model(setup)) {
-        None => provider.to_owned(),
-        Some(serving) => {
-            let ready = say!(count_of_accounts, count = serving);
-            say!(provider_ready_ready, provider, ready)
+    Some(match (served, asks_a_model(setup)) {
+        (None, _) => provider.to_owned(),
+        (Some(served), false) => served.name,
+        (Some(Served { name, ready }), true) => {
+            let ready = say!(count_of_accounts, count = ready);
+            say!(provider_ready_ready, provider = name, ready)
         }
     })
 }
@@ -617,10 +618,14 @@ fn conversation_state(shown: &Transcript, serving: Option<usize>, works: bool) -
     }
 }
 
-pub(crate) fn serving_of(view: &Agents, agent: u64) -> Option<usize> {
+pub(crate) fn served(view: &Agents, agent: u64) -> Option<Served> {
     let roll = view.roll();
     let card = roll.roster.ready()?.card(agent)?;
-    card.serving
+    card.served.clone()
+}
+
+pub(crate) fn serving_of(view: &Agents, agent: u64) -> Option<usize> {
+    served(view, agent).map(|served| served.ready)
 }
 
 fn at_work_words(row: &ThreadRow, does: &Doing) -> String {

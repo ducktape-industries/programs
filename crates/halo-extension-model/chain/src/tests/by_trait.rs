@@ -175,6 +175,9 @@ fn what_an_asker_has_to_know_of_a_provider_is_what_its_adapter_says() {
     assert_eq!(known.remembers, said.remembers);
     assert_eq!(known.name.0, Some(said.name));
     assert_eq!(known.naming.0, said.naming);
+    let adapter = model_adapter_anthropic::PROGRAM;
+    assert_eq!(known.adapter.0.as_deref(), Some(adapter));
+    assert_eq!(knows(adapter), Some(known));
     assert!(knows("nobody").is_none());
 
     let draws = |provider: &str, offered: &[&str]| {

@@ -138,7 +138,23 @@ fn known_of(provider: &str) -> Option<Open<harness_provider_trait::Provider>> {
         remembers: None,
         name: Later(Some(name.into())),
         naming: Later(naming),
+        adapter: Later((provider != UNADAPTED).then(|| adapter_of(provider))),
     }))
+}
+
+/// A provider whose adapter nobody says, as a model from before that says none.
+const UNADAPTED: &str = "google";
+const ADAPTERS: &str = "ducktape-industries/model-adapter-";
+
+fn adapter_of(word: &str) -> String {
+    format!("{ADAPTERS}{word}")
+}
+
+fn word_of(provider: String) -> String {
+    match provider.strip_prefix(ADAPTERS) {
+        Some(word) => word.to_owned(),
+        None => provider,
+    }
 }
 
 fn page<T>(items: Vec<T>) -> harness::PageResponse<T> {
@@ -245,6 +261,14 @@ const ANTHROPIC: &str = "anthropic";
 fn provided() -> harness::Pin {
     harness::Pin {
         provider: Some(ANTHROPIC.into()),
+        ..harness::Pin::default()
+    }
+}
+
+// what the file of an agent made now names: the program that adapts that provider
+fn adapted() -> harness::Pin {
+    harness::Pin {
+        provider: Some(adapter_of(ANTHROPIC)),
         ..harness::Pin::default()
     }
 }
@@ -1411,7 +1435,8 @@ fn seated_in(
             }
             harness::Query::WaitsOnProvider { .. } => harness::Reply::WaitsOnProvider(Vec::new()),
             harness::Query::AccountsOf { provider } => {
-                harness::Reply::AccountsOf((provider != TAKES_TURNS).then_some(provider))
+                let is_answered = provider != TAKES_TURNS;
+                harness::Reply::AccountsOf(is_answered.then(|| word_of(provider)))
             }
             harness::Query::TurnsNow { conversations } => {
                 let turns = net.turns.iter();
@@ -1450,6 +1475,7 @@ fn seated_in(
             }
             harness::Query::ToolKinds { .. } => harness::Reply::ToolKinds(Vec::new()),
             harness::Query::ProviderModels { provider, .. } => {
+                let provider = word_of(provider);
                 let listed = net.listed.iter().filter(|(of, ..)| *of == provider);
                 let listed = listed.map(|(_, id, name)| harness::ProviderModel {
                     provider: provider.clone(),
@@ -2031,6 +2057,15 @@ fn guarded_alone(path: String, is_guarded: bool) -> files_trait::Reply {
 }
 
 fn edit_of(path: &str, config: &Config, base: Option<BlobId>, message: String) -> files_trait::Op {
+    put_of(path, &config.write(&provided()), base, message)
+}
+
+fn new_of(path: &str, config: &Config) -> files_trait::Op {
+    let text = config.write(&adapted());
+    put_of(path, &text, Some(SNAPSHOT), "Configure agent Rover".into())
+}
+
+fn put_of(path: &str, text: &str, base: Option<BlobId>, message: String) -> files_trait::Op {
     files_trait::Op::Commit(files_trait::Commit {
         base: base.map(Snapshot::named),
         message,
@@ -2038,10 +2073,8 @@ fn edit_of(path: &str, config: &Config, base: Option<BlobId>, message: String) -
             path: path.into(),
             exec: false,
             meta: Default::default(),
-            size: config.write(&provided()).len() as u64,
-            blobs: vec![BlobId::Sha256(held_as(
-                config.write(&provided()).as_bytes(),
-            ))],
+            size: text.len() as u64,
+            blobs: vec![BlobId::Sha256(held_as(text.as_bytes()))],
         }],
     })
 }
@@ -2105,7 +2138,7 @@ fn a_configuration_already_written_whole_is_not_written_again() {
     let net = Net {
         files: vec![(
             "/shared/agents/rover/agent.md".into(),
-            rover().write(&provided()),
+            rover().write(&adapted()),
         )],
         ..Net::default()
     };
@@ -2143,12 +2176,7 @@ fn the_create_flow_sends_its_ops_in_order() {
     cx.run_until_parked();
     assert_eq!(
         commits(&cx),
-        [edit_of(
-            "/shared/agents/rover/agent.md",
-            &rover(),
-            Some(SNAPSHOT),
-            "Configure agent Rover".into()
-        )]
+        [new_of("/shared/agents/rover/agent.md", &rover())]
     );
     assert_eq!(
         cx.host().requests::<Submit<Identity>>(),
@@ -2194,7 +2222,7 @@ fn the_create_flow_sends_its_ops_in_order() {
     assert_eq!(
         cx.host().requests::<Submit<harness::Harness>>(),
         [harness::Op::ListModels {
-            provider: ANTHROPIC.into()
+            provider: adapter_of(ANTHROPIC)
         }]
     );
     let steps = cx.host().requests::<view::methods::HostNavigate>();
@@ -2242,15 +2270,7 @@ fn a_path_typed_in_the_form_is_the_one_committed_and_scripted() {
     fill(&mut cx);
     cx.simulate_click("create-next");
     cx.run_until_parked();
-    assert_eq!(
-        commits(&cx),
-        [edit_of(
-            "/home/Eddy/rover.md",
-            &rover(),
-            Some(SNAPSHOT),
-            "Configure agent Rover".into()
-        )]
-    );
+    assert_eq!(commits(&cx), [new_of("/home/Eddy/rover.md", &rover())]);
     assert_eq!(
         cx.host().requests::<Submit<Identity>>().last(),
         Some(&identity::Op::SetScript {
@@ -2775,7 +2795,7 @@ fn the_agent_shows_its_configuration_model_threads_and_usage() {
     for text in [
         "read at each model call · snapshot abababababab",
         "claude-sonnet-5-5",
-        "anthropic · 1 account ready",
+        "Anthropic · 1 account ready",
         "200,000 tokens",
         "4,096 tokens",
         "Its manager only",
@@ -3750,12 +3770,12 @@ fn no_node_shows_on_the_agent_and_over_the_conversation() {
     let (mut cx, _) = seated(net, EDDY);
     assert!(cx.has_text("No node"), "{:?}", cx.texts());
     assert!(
-        cx.has_text("No node holds a ready anthropic account"),
+        cx.has_text("No node holds a ready Anthropic account"),
         "{:?}",
         cx.texts()
     );
     presses(&mut cx, &["agent-12", "agent-tab-conversations"]);
-    let missing = "No node holds a ready anthropic account. The model is not asked, and the agent stays silent in chat.";
+    let missing = "No node holds a ready Anthropic account. The model is not asked, and the agent stays silent in chat.";
     assert!(cx.has_text(missing), "{:?}", cx.texts());
     cx.simulate_click("agent-no-node-models");
     presses(&mut cx, &["agent-tab-conversations", "thread-7"]);

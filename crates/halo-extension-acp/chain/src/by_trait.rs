@@ -109,6 +109,7 @@ impl HarnessProvider for Acp {
             remembers: None,
             name: Later(None),
             naming: Later(None),
+            adapter: Later(None),
         }))
     }
 

@@ -172,6 +172,12 @@ struct Fake {
     declines: Option<&'static str>,
     asked: RefCell<Vec<Input>>,
     keeps_one_list: bool,
+    /// From before an agent's settings could name an adapter.
+    has_an_older_harness: bool,
+}
+
+fn adapter_of(word: &str) -> String {
+    format!("ducktape-industries/model-adapter-{word}")
 }
 
 fn adapter(name: &str, product: &str) -> Open<model::Adapter> {
@@ -184,7 +190,7 @@ fn adapter(name: &str, product: &str) -> Open<model::Adapter> {
     Open::of(&model::Adapter {
         provider: name.to_lowercase(),
         name: Some(name.into()),
-        program: None,
+        program: Some(adapter_of(&name.to_lowercase())),
         off: None,
         ways: Vec::new(),
         product: Later(Some(product.into())),
@@ -545,6 +551,11 @@ impl Fake {
                         next: None,
                     };
                     abi::encode(&harness::Reply::ProviderModels(page))
+                }
+                harness::Query::AccountsOf { provider } => {
+                    let mut words = ["anthropic", "openai"].into_iter();
+                    let word = words.find(|word| adapter_of(word) == provider);
+                    abi::encode(&harness::Reply::AccountsOf(word.map(str::to_owned)))
                 }
                 asked => chain.welcome.harness(asked),
             },
@@ -1023,6 +1034,14 @@ impl Port for Fake {
                 let refusal = Refusal::new(abi::reason::NOT_FOUND, "no such row");
                 Answer::Queried(Err(refusal))
             }
+            Request::Query { program, query }
+                if self.has_an_older_harness
+                    && program == harness::PROGRAM
+                    && matches!(decoded(&query), harness::Query::AccountsOf { .. }) =>
+            {
+                let refusal = Refusal::new(abi::reason::INVALID_INPUT, "no such query");
+                Answer::Queried(Err(refusal))
+            }
             Request::Query { program, query } => Answer::Queried(Ok(self.query(&program, &query))),
             Request::Send { program, op } => Answer::Sent(Outcome::Applied {
                 output: self.frame(&program, &op),
@@ -1384,18 +1403,25 @@ fn a_team_starts_on_the_newest_model_of_a_provider_that_answers_and_nothing_is_a
             .count(),
         1
     );
-    let starts = super::models::team_model(
-        &fake,
-        &HALO,
-        FOUNDER_ACCOUNT,
-        Works::Here,
-        &Action::Continue,
-    );
-    let starts = futures::executor::block_on(starts).unwrap().unwrap();
-    assert_eq!(
-        (starts.provider.as_str(), starts.id.as_str()),
-        ("anthropic", "claude-opus-4-1")
-    );
+    let starts = starts_on(&fake);
+    assert_eq!(starts.provider, adapter_of("anthropic"));
+    assert_eq!(starts.id, "claude-opus-4-1");
+}
+
+fn starts_on(fake: &Fake) -> super::models::Selected {
+    let starts =
+        super::models::team_model(fake, &HALO, FOUNDER_ACCOUNT, Works::Here, &Action::Continue);
+    futures::executor::block_on(starts).unwrap().unwrap()
+}
+
+#[test]
+fn a_team_is_never_told_a_name_that_an_older_harness_does_not_know() {
+    let fake = Fake {
+        has_an_older_harness: true,
+        ..Fake::default()
+    };
+    run(&fake, new()).unwrap();
+    assert_eq!(starts_on(&fake).provider, "anthropic");
 }
 
 #[test]
@@ -1702,15 +1728,7 @@ fn a_listing_waits_for_its_own_answer_and_for_no_call_before_it() {
     let fake = Fake::default();
     let of_a_turn = owed_harness(LISTING - 1, HEIGHT);
     fake.chain.borrow_mut().owed.push(of_a_turn.clone());
-    let starts = super::models::team_model(
-        &fake,
-        &HALO,
-        FOUNDER_ACCOUNT,
-        Works::Here,
-        &Action::Continue,
-    );
-    let starts = futures::executor::block_on(starts).unwrap().unwrap();
-    assert_eq!(starts.id, "claude-opus-4-1");
+    assert_eq!(starts_on(&fake).id, "claude-opus-4-1");
     assert_eq!(fake.chain.borrow().owed, [of_a_turn]);
 }
 

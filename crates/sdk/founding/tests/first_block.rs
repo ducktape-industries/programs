@@ -679,8 +679,15 @@ fn a_network_founded_without_a_team_takes_it_later_as_one_bulk() {
     let founder = account(&chain);
     let by_founder = Origin::Signed(FOUNDER.to_vec());
     holds_the_code_of_rooms(&chain);
+    let page = model::PageRequest::default();
+    let adapters = asked(&chain, model::ask::Adapters { page }).items;
+    let mut adapters = adapters.iter().filter_map(abi::open::Open::read);
+    let claude = adapters.find_map(|adapter: model::Adapter| match adapter.provider.as_str() {
+        "anthropic" => adapter.program,
+        _ => None,
+    });
     let model = starting_team::Model {
-        provider: "anthropic".into(),
+        provider: claude.expect("a founding brings Claude's adapter"),
         id: "claude-opus-5-5".into(),
         thinking: None,
     };
@@ -704,12 +711,11 @@ fn a_network_founded_without_a_team_takes_it_later_as_one_bulk() {
     for (name, agent) in &made {
         let setup = asked(&chain, harness::ask::Agent { agent: *agent });
         let setup = setup.unwrap_or_else(|| panic!("harness runs {name}"));
-        let read = setup.configured.config();
-        assert!(
-            read.is_some(),
-            "{name}'s file reads: {:?}",
-            setup.configured
-        );
+        let harness::Configured::Provided { provider, .. } = setup.configured else {
+            panic!("{name}'s file reads: {:?}", setup.configured);
+        };
+        let answers = asked(&chain, harness::ask::AccountsOf { provider });
+        assert_eq!(answers.as_deref(), Some("anthropic"), "{name}'s provider");
     }
     let accounts = made.iter().map(|(_, agent)| *agent).collect();
     let faces = asked(&chain, identity::ask::Faces { accounts });

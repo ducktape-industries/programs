@@ -398,7 +398,7 @@ pub(crate) fn answerable(ctx: &QueryCtx, provider: &str, asker: Option<u64>) -> 
     match model_program::answering(ctx, provider, None, asker, None)? {
         Answering::Now(_) | Answering::Later => Ok(()),
         Answering::Held(why) | Answering::Refused(why) => {
-            Err(not_found(model_program::nobody_now(provider, &why)))
+            Err(not_found(model_program::nobody_now(ctx, provider, &why)))
         }
         Answering::Never => Err(not_found(model_program::unknown(provider))),
     }
@@ -1467,7 +1467,7 @@ fn plan(
             pick
         }
         Picked::Refused(why) => {
-            let text = model_program::nobody_now(&model.provider, &why);
+            let text = model_program::nobody_now(ctx, &model.provider, &why);
             give_up(ctx, thread, text)?;
             return Ok(None);
         }

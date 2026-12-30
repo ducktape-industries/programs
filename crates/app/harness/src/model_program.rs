@@ -155,9 +155,16 @@ fn answering_by(
     }
 }
 
+/// What people call a provider, whichever way settings name it.
+pub(crate) fn called(ctx: &QueryCtx, provider: &str) -> String {
+    let known = of(ctx, provider).and_then(|program| known(ctx, program, provider.to_owned()));
+    let name = known.ok().flatten().and_then(|known| known.name.0);
+    name.unwrap_or_else(|| provider.to_owned())
+}
+
 /// Said where a provider answers that nobody takes a request before somebody does what `why` says.
-pub(crate) fn nobody_now(provider: &str, why: &str) -> String {
-    format!("{provider} answers nobody now: {why}")
+pub(crate) fn nobody_now(ctx: &QueryCtx, provider: &str, why: &str) -> String {
+    format!("{} answers nobody now: {why}", called(ctx, provider))
 }
 
 /// Said where a provider is answered `Never`.

@@ -9,7 +9,7 @@ use view::prelude::*;
 use working_view::Doing;
 
 use crate::lately;
-use crate::read::{self, Card, Index, Rooms, Roster, Seated, Working};
+use crate::read::{self, Card, Index, Rooms, Roster, Seated, Served, Working};
 use crate::slot::Slot;
 
 /// Every agent, or the one a page is of once that is known.
@@ -51,9 +51,8 @@ pub(crate) struct Roll {
     turns: Slot<BTreeMap<u64, Doing>>,
     turns_of: Vec<u64>,
     settles: bool,
-    /// How many accounts of each provider an agent asks are ready.
     /// By the provider as agents' settings name it.
-    serving: BTreeMap<String, Slot<Option<usize>>>,
+    served: BTreeMap<String, Slot<Option<Served>>>,
     /// Whether any provider is ready, which only an empty list asks.
     model_ready: Slot<bool>,
     reader: Option<u64>,
@@ -75,7 +74,7 @@ impl Roll {
             turns: Slot::default(),
             turns_of: Vec::new(),
             settles: false,
-            serving: BTreeMap::new(),
+            served: BTreeMap::new(),
             model_ready: Slot::default(),
             reader,
             rooms,
@@ -270,22 +269,22 @@ impl Roll {
         let seated = self.seated().into_iter().flatten();
         let providers = seated.filter_map(Seated::asks).map(str::to_owned);
         let providers: BTreeSet<String> = providers.collect();
-        for (provider, serving) in &mut self.serving {
+        for (provider, served) in &mut self.served {
             if !providers.contains(provider) {
-                serving.rest();
+                served.rest();
             }
         }
         for provider in providers {
-            let serving = self.serving.entry(provider.clone()).or_default();
-            if serving.stands() {
+            let served = self.served.entry(provider.clone()).or_default();
+            if served.stands() {
                 continue;
             }
             let asked = provider.clone();
-            serving.follows = Some(cx.keep(
+            served.follows = Some(cx.keep(
                 move |_: &mut Self, reading| read::served(reading.host(), asked.clone()),
                 move |roll, read, cx| {
-                    if let Some(serving) = roll.serving.get_mut(&provider) {
-                        serving.land(read);
+                    if let Some(served) = roll.served.get_mut(&provider) {
+                        served.land(read);
                         roll.lay(cx);
                     }
                 },
@@ -338,8 +337,8 @@ impl Roll {
                 does: does.and_then(|does| does.get(&one.conversation)).cloned(),
             }
         });
-        let serving = match seated.asks() {
-            Some(provider) => *self.serving.get(provider)?.read.as_ref()?,
+        let served = match seated.asks() {
+            Some(provider) => self.served.get(provider)?.read.clone()?,
             None => None,
         };
         let failing = self.index.read.as_ref()?.failing.iter();
@@ -352,7 +351,7 @@ impl Roll {
             asking: now.asking.clone(),
             at_work: at_work.collect(),
             failing: failing.cloned().collect(),
-            serving,
+            served,
             under_way: now.under_way.clone(),
         }))
     }
@@ -411,13 +410,13 @@ impl Roll {
 
     fn refusal(&self) -> Option<Error> {
         let doing = self.doing.values().map(|doing| &doing.refused);
-        let serving = self.serving.values().map(|serving| &serving.refused);
+        let served = self.served.values().map(|served| &served.refused);
         let of_all = [
             &self.index.refused,
             &self.everyone_at_work.refused,
             &self.model_ready.refused,
         ];
-        let mut refused = of_all.into_iter().chain(doing).chain(serving).flatten();
+        let mut refused = of_all.into_iter().chain(doing).chain(served).flatten();
         refused.next().cloned()
     }
 
