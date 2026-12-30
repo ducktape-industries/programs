@@ -25,7 +25,7 @@ use programs_contract::Entry;
 
 use crate::drive::{Driven, Stop};
 use crate::port::{Port, Refused};
-use allows::Answered;
+use allows::LetIn;
 use first_day::Day;
 use folder::{WORKSPACE, Works};
 use pack::Recommended;
@@ -119,8 +119,8 @@ impl<'a, P: Port> Stages<'a, P> {
         self.port.show(self.steps.clone());
     }
 
-    fn says_whose_updates_come(&mut self, recommended: Option<Recommended>, reaches_out: bool) {
-        self.steps[0].about = updating(recommended, reaches_out);
+    fn says_whose_updates_come(&mut self, from: &str) {
+        self.steps[0].about = say!(updates_install_by_themselves, from);
     }
 
     /// Not so on a network an earlier pack founded, whose founding this one goes on with.
@@ -211,17 +211,6 @@ pub async fn found(port: Driven, opened: Opened) -> Result<(), Stop> {
     founding(&port, opened, pack::RECOMMENDED.filter(|_| takes_updates)).await
 }
 
-/// `reaches_out` is whether the founder let Egress use the internet, over which the two networks link.
-fn updating(recommended: Option<Recommended>, reaches_out: bool) -> String {
-    let Some(Recommended { name: from, .. }) = recommended else {
-        return String::new();
-    };
-    match reaches_out {
-        true => say!(updates_install_by_themselves, from),
-        false => say!(updates_wait_for_egress, from),
-    }
-}
-
 struct Runs {
     model: bool,
     crosspond: bool,
@@ -254,8 +243,8 @@ impl Runs {
         runs.map(|(_, program)| program).collect()
     }
 
-    fn let_in(self, answered: &Answered) -> Self {
-        let runs = |program: &str| !answered.keeps_off(program);
+    fn but_those_kept_off(self, let_in: &LetIn) -> Self {
+        let runs = |program: &str| !let_in.keeps_off(program);
         Self {
             model: self.model && runs(MODEL),
             crosspond: self.crosspond && runs(CROSSPOND),
@@ -328,7 +317,7 @@ pub(crate) async fn founding(
         say!(account_cannot_vote_yet),
     );
     let voter = stages.run(MADE, giving, voter).await?;
-    let answered_before = voter.is_none();
+    let started_before = voter.is_none();
     let checking = doing(
         say!(checking_what_the_network_runs),
         say!(what_the_network_runs_is_not_known),
@@ -348,15 +337,17 @@ pub(crate) async fn founding(
         }
         false => Works::Nowhere,
     };
-    let mut asks = runs.on_the_node();
+    let mut work_there = runs.on_the_node();
     if works == Works::Here {
-        asks.insert(asks.len().min(1), WORKSPACE);
+        work_there.push(WORKSPACE);
     }
+    let let_in = allows::let_in(port, &genesis.halo, &work_there, started_before);
+    let reading = doing(
+        say!(checking_what_your_computer_can_do),
+        say!(what_your_computer_can_do_is_not_known),
+    );
+    let let_in = stages.run(MADE, reading, let_in).await?;
     let recommended = recommended.filter(|_| runs.takes_updates());
-    let updates_from = recommended.map(|recommended| recommended.name);
-    let asked = allows::ask(port, &genesis.halo, &asks, answered_before, updates_from);
-    let asking = doing(say!(asking_what_apps_may_do), say!(no_app_may_run_yet));
-    let answered = stages.run(MADE, asking, asked).await?;
     let day = runs.first_day.then_some(Day {
         network: &named.network,
         founder: number,
@@ -369,14 +360,16 @@ pub(crate) async fn founding(
     if day.is_none() {
         stages.leaves_nothing_to_begin_with();
     }
-    let runs = runs.let_in(&answered);
+    let runs = runs.but_those_kept_off(&let_in);
     let works = match works {
-        Works::Here if answered.keeps_off(WORKSPACE) => Works::Later,
+        Works::Here if let_in.keeps_off(WORKSPACE) => Works::Later,
         works => works,
     };
-    stages.says_whose_updates_come(recommended, runs.egress.is_some());
-    let let_in = (&runs, &answered);
-    let started = network::start(port, &genesis.halo, number, voter, let_in, recommended);
+    if let Some(linked) = recommended.filter(|_| runs.egress.is_some()) {
+        stages.says_whose_updates_come(linked.name);
+    }
+    let runs_there = (&runs, &let_in);
+    let started = network::start(port, &genesis.halo, number, voter, runs_there, recommended);
     let starting = doing(
         say!(starting_what_the_network_runs_on),
         say!(network_not_running_yet),

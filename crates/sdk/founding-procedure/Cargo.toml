@@ -50,9 +50,11 @@ valset-contract = { path = "../../system/valset/contract" }
 [dev-dependencies]
 chat = { path = "../../app/chat" }
 conversations = { path = "../../app/conversations" }
+egress = { path = "../../app/egress" }
 files = { path = "../../app/files" }
 harness = { path = "../../app/harness" }
 json-render-spec = { path = "../json-render-spec" }
 model = { path = "../../halo-extension-model/chain" }
+workspace = { path = "../../halo-extension-workspace/chain" }
 borsh-json = { workspace = true }
 futures = { workspace = true }

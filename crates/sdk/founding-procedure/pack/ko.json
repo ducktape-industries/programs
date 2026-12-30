@@ -63,10 +63,6 @@
     "The AI didn't answer: {why}",
     "AI의 답을 받지 못했습니다: {why}"
   ],
-  "all_of_these": [
-    "All of these",
-    "모두 허용하기"
-  ],
   "another_number_of_blobs": [
     "The node put another number of blobs than the pack's one web app.",
     "팩의 웹 앱은 하나인데 노드가 다른 개수를 올렸습니다."
@@ -86,14 +82,6 @@
   "api_key": [
     "API key",
     "API 키"
-  ],
-  "app_would_do": [
-    "{app}: {does}",
-    "{app}: {does}"
-  ],
-  "app_you_pick_may_do": [
-    "Your network runs on this computer. Each app you pick may do what stands beside its name. You can change this later in Nodes.",
-    "네트워크가 이 컴퓨터에서 돕니다. 고른 앱은 이름 옆에 적힌 일을 할 수 있습니다. 나중에 ‘노드’에서 바꿀 수 있습니다."
   ],
   "approve_a_request": [
     "Approve a request",
@@ -119,10 +107,6 @@
     "Ask \"What can you do for me?\"",
     "\"무엇을 해 줄 수 있어?\" 물어보기"
   ],
-  "asking_what_apps_may_do": [
-    "Asking what apps may do on your computer",
-    "앱이 내 컴퓨터에서 해도 되는 일을 묻는 중"
-  ],
   "checking_the_model_account": [
     "Checking the team's model account",
     "팀이 쓸 AI 계정을 확인하는 중"
@@ -130,6 +114,10 @@
   "checking_what_the_network_runs": [
     "Checking what the network runs",
     "네트워크에서 돌 프로그램을 확인하는 중"
+  ],
+  "checking_what_your_computer_can_do": [
+    "Checking what your computer can do",
+    "내 컴퓨터가 할 수 있는 일을 확인하는 중"
   ],
   "choose_later": [
     "Choose later",
@@ -371,10 +359,6 @@
     "{program} gave no link to what was just made there.",
     "{program}에서 방금 만든 것의 링크를 받지 못했습니다."
   ],
-  "no_app_may_run_yet": [
-    "No app may run on your computer yet",
-    "아직 어느 앱도 내 컴퓨터에서 돌지 못합니다"
-  ],
   "no_link_names_the_network": [
     "No link can be made to a network called {network}.",
     "이름이 {network}인 네트워크로는 링크를 만들 수 없습니다."
@@ -410,10 +394,6 @@
   "nodes": [
     "Nodes",
     "노드"
-  ],
-  "none_of_these_yet": [
-    "None of these yet",
-    "아직 허용하지 않기"
   ],
   "not_one_of_the_ways": [
     "That is not one of the ways listed. Choose one of these.",
@@ -788,24 +768,20 @@
     "#founders 채널에 글이 올라갔습니다. 팀을 만들어 두었다면 tech가 거기서 답합니다."
   ],
   "they_can_restart_your_nodes": [
-    "They can also restart the node on any computer of yours. If that computer alone runs the network, the network stops for those few seconds.",
-    "내 컴퓨터에서 도는 노드를 다시 시작할 수도 있습니다. 네트워크를 돌리는 컴퓨터가 그 한 대뿐이면 몇 초 동안 네트워크도 멈춥니다."
+    "They can also restart the node on any computer of yours. While only one computer runs the network, the network stops for those few seconds.",
+    "내 컴퓨터에서 도는 노드를 다시 시작할 수도 있습니다. 네트워크를 돌리는 컴퓨터가 한 대뿐이면 그 몇 초 동안 네트워크도 멈춥니다."
   ],
-  "they_run_commands_for_anyone": [
-    "They run commands for anyone who can write to them, only inside an empty folder. Those can't see your own files, but can use the network of the computer they run on.",
-    "말을 걸 수 있는 사람이면 누가 부탁해도 명령을 실행합니다. 명령은 빈 폴더 안에서만 실행하고 내 파일은 보지 못하지만, 실행하는 컴퓨터의 네트워크는 쓸 수 있습니다."
+  "they_run_commands_here": [
+    "They can run commands on the computer your network runs on, each in an empty folder of its own, for anyone who can write to them. The commands can use its internet connection but can't open your files. You can turn this off in Nodes. On a computer you add later they can do the same, once you allow it there.",
+    "네트워크가 도는 컴퓨터에서 명령을 실행할 수 있고, 말을 걸 수 있는 사람이면 누가 부탁해도 실행합니다. 에이전트마다 빈 폴더를 따로 쓰며, 명령은 그 컴퓨터의 인터넷을 쓸 수 있지만 내 파일은 열지 못합니다. ‘노드’에서 끌 수 있습니다. 나중에 추가하는 컴퓨터에서도 거기서 허용하면 똑같이 할 수 있습니다."
   ],
-  "they_run_them_the_same_way": [
-    "On a computer you add later they run them the same way, once you allow it there.",
-    "나중에 추가하는 컴퓨터에서도 거기서 허용하면 똑같이 실행합니다."
+  "they_run_no_commands_here": [
+    "They run no commands on the computer your network runs on. On a computer you add later they can, once you allow it in Nodes.",
+    "네트워크가 도는 컴퓨터에서는 명령을 실행하지 않습니다. 나중에 추가하는 컴퓨터에서는 ‘노드’에서 허용하면 실행할 수 있습니다."
   ],
   "this_button_asks": [
     "Or start with a question that is ready. Press the button, check the message and press Send as you to post it in #founders under your name:",
     "준비된 질문으로 시작해도 됩니다. 버튼을 눌러 내용을 확인하고 ‘내 이름으로 보내기’를 누르면, #founders 채널에 내 이름으로 올라갑니다."
-  ],
-  "this_computer_runs_no_commands": [
-    "This network's computer doesn't run their commands. They run them on a computer you add later, once you allow it there.",
-    "이 네트워크의 컴퓨터에서는 명령을 실행하지 않습니다. 나중에 추가하는 컴퓨터에서 허용하면 거기서 실행합니다."
   ],
   "too_many_random_bytes": [
     "{len, number} random bytes are too many",
@@ -843,17 +819,9 @@
     "While {network} is connected to {linked}, new versions of these apps come from there and install by themselves, so {linked} decides how the apps change. To look at each update first, open Network settings, choose “Updates from” and turn off Automatic. You then get a request to change this setting. Once you approve it, each new version waits in Software until you approve it too.",
     "{network} 네트워크가 {linked} 네트워크와 연결되어 있는 동안에는 앱의 새 버전이 거기서 오고 저절로 설치됩니다. 그래서 앱이 앞으로 어떻게 바뀔지는 그쪽에서 정합니다. 업데이트를 하나씩 보고 고르려면 ‘네트워크 설정’에서 ‘업데이트를 받는 곳’을 누르고 ‘자동’을 끄세요. 그러면 이 설정을 바꾸겠다는 요청이 옵니다. 그 요청을 승인하면, 그다음부터는 ‘소프트웨어’에서 내가 승인한 새 버전만 설치됩니다."
   ],
-  "updates_come_through_egress": [
-    "Updates from {from} come through Egress and install by themselves.",
-    "{from}의 업데이트는 Egress를 통해 들어와 저절로 설치됩니다."
-  ],
   "updates_install_by_themselves": [
     "Updates come from {from} and install by themselves. You can turn that off in Network settings.",
     "업데이트는 {from}에서 저절로 받아 설치됩니다. 네트워크 설정에서 끌 수 있습니다."
-  ],
-  "updates_wait_for_egress": [
-    "Updates from {from} do not come yet, since you left Egress out. Network settings says how to start them.",
-    "Egress를 고르지 않아 {from}의 업데이트가 아직 오지 않습니다. 받는 방법은 네트워크 설정에 나와 있습니다."
   ],
   "vote_is_counted": [
     "Your vote for “{about}” is counted, {votes, number} of the {needed, number} it needs: it holds once the other validators vote for it.",
@@ -891,6 +859,10 @@
     "What the network runs isn't known yet",
     "네트워크에서 무엇이 도는지 아직 모릅니다"
   ],
+  "what_your_computer_can_do_is_not_known": [
+    "What your computer can do isn't known yet",
+    "내 컴퓨터가 무엇을 할 수 있는지 아직 모릅니다"
+  ],
   "where_it_runs": [
     "Keep the computer you chose when you made {network} awake. You can close Ducktape there, but if the computer sleeps or is turned off, {network} stops for everyone, agents included, until it is back.",
     "{network} 네트워크를 만들 때 고른 컴퓨터는 잠들지 않게 해 두세요. 거기서 Ducktape 앱은 닫아도 됩니다. 하지만 컴퓨터가 잠들거나 꺼지면, 다시 켜질 때까지 아무도 네트워크를 쓸 수 없고 에이전트도 일을 멈춥니다."
@@ -902,10 +874,6 @@
   "which_ai": [
     "Which AI will you work with?",
     "어떤 AI와 일할까요?"
-  ],
-  "which_apps_do_you_allow": [
-    "Which apps do you allow on your computer?",
-    "내 컴퓨터에서 어떤 앱을 허용할까요?"
   ],
   "with_the_account_it_has": [
     "With the account this network already has",

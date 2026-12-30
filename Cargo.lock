@@ -5191,6 +5191,7 @@ dependencies = [
  "crosspond-contract",
  "design",
  "ducklink",
+ "egress",
  "egress-contract",
  "files",
  "files-contract",
@@ -5220,6 +5221,7 @@ dependencies = [
  "task-contract",
  "toml 0.9.12+spec-1.1.0",
  "valset-contract",
+ "workspace",
 ]
 
 [[package]]

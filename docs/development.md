@@ -383,16 +383,17 @@ The node runs it off chain with no host imports, answering its requests (`abi::f
 core). The app and CLI collect only the network's name and the founder's name (`Named`) and give
 the node one `Name`; no provider or login is known before the network runs. Model accounts are
 the network's own.
-Once genesis is done and the founder has claimed this computer's node, before any app runs there, the
-procedure asks what each may do on it (`procedure/allows.rs`): one `Choose` of `many`, a row for each app
-that asks for a power over the computer (halo's `Does::asks`), with that power in its title. Nothing comes
-ticked, so each yes is the founder's own; the first row lets in every app listed with it. What they tick goes
-as halo's `AllowProgram`, app by app, ahead of the votes that place them.
-An app they leave out is not placed: without model there is no question of a provider, and the rooms open with no
-team; without egress no catalog is read, and the updates the votes below ask for do not come until a computer
-runs it; without workspace the team gets no folder on that computer. A last row leaves all of them out, since
-a client takes no answer with nothing ticked. A founding taken up again asks none of this twice: what halo kept
-no yes to then is what the founder left out.
+Once genesis is done and the founder has claimed this computer's node, the procedure says their yes for the
+apps that work there from the start (`procedure/allows.rs`): model, workspace and egress, each by name with the
+powers named beside it, as halo's `AllowProgram` ahead of the votes that place them. It asks the founder nothing:
+who makes a network wants it to work, and each app has a switch in Nodes. What the team may do on that computer
+stands on the question of a provider. A power stands in that list only once a person has said yes to that app and
+that power, both by name, as in `crates/sdk/founding/powers.toml`. Whatever else an app's code asks for waits for the
+computer's owner, and a test holds the list to what each of them needs and names.
+Earlier packs asked the founder, app by app. A founding one of them began keeps out, as it goes on, what the founder
+left out then, which is what halo kept no yes to: without model there is no question of a provider, and the rooms
+open with no team; without egress no catalog is read, and the updates the votes below ask for do not come until a
+computer runs it; without workspace the team gets no folder on that computer.
 Then the procedure reads the pool from
 `ducktape-industries/model` `Status` and waits until a provider of it answers. While none does it
 asks the founder which to work with through the founding's generic inputs (`procedure/models.rs`),
@@ -420,9 +421,8 @@ procedure reads at awaits which call harness opened, waits until that one is shu
 the list. That call is also the first use of an account a founder has just signed in to, so a key its
 provider refuses is refused there, and the founder is asked again with what the provider said. An id
 nobody offers, such as a mistyped `--choose`, is asked again too. A client holds no fact of any provider.
-The team is given a folder on the founder's node (`procedure/folder.rs`) where the founder let workspace
-run there, unless workspace is not founded, or needs a grant that computer lacks, which the procedure waits for
-the node to tell halo (one that already runs there is used as it is); the question of a provider says which, before anyone signs in. The procedure places
+The team is given a folder on the founder's node (`procedure/folder.rs`), unless workspace is not founded, was
+left out there, or needs a grant that computer lacks, which the procedure waits for the node to tell halo (one that already runs there is used as it is); the question of a provider says which, before anyone signs in. The procedure places
 workspace once the team has its accounts, rules its halo terms to those accounts and writes each
 member's tools over it in the home files names for it.
 It shows two stages, each with the things it makes listed before any is made and only ticked off after

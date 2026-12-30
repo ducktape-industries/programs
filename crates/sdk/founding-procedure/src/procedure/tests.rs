@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::future::Future;
 
 use abi::founding::{
-    Action, Answer, Consent, Created, Genesis, Input, InputKind, Key, LATER, LEVEL, Named, Opened,
+    Action, Answer, Consent, Created, Genesis, Input, InputKind, Key, LEVEL, Named, Opened,
     Progress, Reply, Request, Step,
 };
 use abi::open::{Later, Open};
@@ -23,7 +23,6 @@ use ownership_contract as ownership;
 use release_contract as release;
 use valset_contract as valset;
 
-use super::allows::ALL;
 use super::folder::{WORKSPACE, Works};
 use super::pack::Recommended;
 use crate::port::Port;
@@ -64,7 +63,7 @@ struct Chain {
     web: Option<valset::web::Web>,
     placed: Vec<String>,
     claimed: bool,
-    let_in: Vec<String>,
+    let_in: BTreeMap<String, Vec<halo::Capability>>,
     catalog: Option<egress_contract::RegisteredService>,
     endpoint: Option<egress_contract::Endpoint>,
     attached: bool,
@@ -108,7 +107,7 @@ fn owed_harness(ticket: awaits::Ticket, opened: u64) -> awaits::TicketRow {
 
 impl Chain {
     fn places(&mut self, program: String) {
-        let is_let = asks(&program).is_empty() || self.let_in.contains(&program);
+        let is_let = asks(&program).is_empty() || self.let_in.contains_key(&program);
         assert!(is_let, "{program} is placed before its owner let it");
         self.placed.push(program);
     }
@@ -172,11 +171,6 @@ struct Fake {
     alone_votes: bool,
     declines: Option<&'static str>,
     asked: RefCell<Vec<Input>>,
-    /// The questions of what apps may do there, and what the founder answers before ticking each app but
-    /// those they leave out.
-    allows: RefCell<Vec<Input>>,
-    allows_said: RefCell<VecDeque<Reply>>,
-    leaves_out: Vec<&'static str>,
     keeps_one_list: bool,
 }
 
@@ -255,7 +249,12 @@ fn asks(program: &str) -> Vec<halo::Capability> {
     match program {
         model::PROGRAM => vec![halo::Capability::Http, halo::Capability::Secrets],
         egress_contract::PROGRAM => vec![halo::Capability::Http],
-        WORKSPACE => vec![halo::Capability::Workdir, halo::Capability::Shell],
+        WORKSPACE => vec![
+            halo::Capability::Workdir,
+            halo::Capability::Shell,
+            halo::Capability::Screen,
+            halo::Capability::Input,
+        ],
         _ => Vec::new(),
     }
 }
@@ -401,7 +400,8 @@ impl Fake {
                     ];
                     let does = programs.map(|program| {
                         let mut unsaid = asks(program);
-                        unsaid.retain(|_| !chain.let_in.iter().any(|it| it == program));
+                        let said = chain.let_in.get(program);
+                        unsaid.retain(|power| !said.is_some_and(|said| said.contains(power)));
                         let asks = match self.keeps_one_list {
                             true => Vec::new(),
                             false => unsaid.clone(),
@@ -734,11 +734,9 @@ impl Fake {
                     abi::role::CROSSPOND => match decoded::<crosspond::Op>(&op) {
                         crosspond::Op::Halos { halos } => chain.halos = halos,
                         crosspond::Op::Reach { network, origin } => {
-                            let holds = |programs: &[String]| {
-                                let mut programs = programs.iter();
-                                programs.any(|program| program == egress_contract::PROGRAM)
-                            };
-                            let is_in_time = holds(&chain.placed) || !holds(&chain.let_in);
+                            let egress = egress_contract::PROGRAM;
+                            let runs = chain.placed.iter().any(|program| program == egress);
+                            let is_in_time = runs || !chain.let_in.contains_key(egress);
                             assert!(is_in_time, "crosspond tries once, through egress");
                             chain.reached.push((network, origin));
                         }
@@ -798,14 +796,14 @@ impl Fake {
                         chain.claimed = true;
                     }
                     halo::Op::AllowProgram { program, add, .. } if !self.keeps_one_list => {
-                        assert_eq!(add, asks(&program));
-                        chain.let_in.push(program);
+                        chain.let_in.entry(program).or_default().extend(add);
                     }
                     halo::Op::ChangeAllowed { add, .. } if self.keeps_one_list => {
                         let all = [model::PROGRAM, egress_contract::PROGRAM, WORKSPACE];
-                        let let_in = all.into_iter().filter(|program| asks(program) == add);
-                        let let_in: Vec<String> = let_in.map(str::to_owned).collect();
-                        chain.let_in.extend(let_in);
+                        for program in all {
+                            let let_in = chain.let_in.entry(program.to_owned()).or_default();
+                            let_in.extend(add.clone());
+                        }
                     }
                     halo::Op::Attach { attached, .. } => chain.attached = attached,
                     halo::Op::PlaceFor {
@@ -908,15 +906,6 @@ impl Fake {
 }
 
 impl Fake {
-    fn ticked(&self, input: &Input) -> Reply {
-        let InputKind::Choose { choices, .. } = &input.kind else {
-            panic!("{} is no choice", input.title);
-        };
-        let left_out = |id: &str| [ALL, LATER].contains(&id) || self.leaves_out.contains(&id);
-        let ticked = choices.iter().filter(|row| !left_out(&row.id));
-        Reply::Chosen(ticked.map(|row| row.id.clone()).collect())
-    }
-
     fn written(&self, program: &str, after: u64) -> u64 {
         let mut chain = self.chain.borrow_mut();
         match program {
@@ -963,12 +952,6 @@ impl Fake {
 impl Port for Fake {
     fn call(&self, request: Request) -> impl Future<Output = Answer> {
         let answer = match request {
-            Request::Ask(input) if matches!(input.kind, InputKind::Choose { many: true, .. }) => {
-                let reply = self.allows_said.borrow_mut().pop_front();
-                let reply = reply.unwrap_or_else(|| self.ticked(&input));
-                self.allows.borrow_mut().push(input);
-                Answer::Answered(reply)
-            }
             Request::Ask(input) => {
                 let said = self.said.borrow_mut().pop_front();
                 let reply = said.unwrap_or_else(|| match &input.kind {
@@ -1249,7 +1232,6 @@ const RECOMMENDED: Recommended = Recommended {
     origin: "https://node.example.org",
 };
 
-/// What the founder read of updates, in its order: nothing before they said what may use the internet.
 fn whose_updates(fake: &Fake) -> Vec<String> {
     let showings = fake.showings.borrow();
     let mut said: Vec<String> = showings

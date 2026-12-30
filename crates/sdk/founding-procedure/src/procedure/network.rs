@@ -1,6 +1,6 @@
 //! After genesis, on the network: the founder's account, the validator vote its node holds for it,
-//! the web app the network serves, and the halo programs placed on the node, which the founder claims,
-//! says what each may do on and lets the network place on.
+//! the web app the network serves, and the halo programs placed on the node, which the founder claims
+//! and lets the network place on.
 
 use abi::founding::Blob;
 use crosspond_contract as crosspond;
@@ -8,7 +8,7 @@ use halo_contract as halo;
 use identity_contract::{self as identity, PageRequest};
 use valset_contract::{self as valset, web};
 
-use super::allows::Answered;
+use super::allows::LetIn;
 use super::call::{self, Batch};
 use super::pack::Recommended;
 use super::{Runs, catalog, owners, updates};
@@ -120,14 +120,14 @@ pub async fn start(
     node: &[u8],
     founder: u64,
     voter: Option<identity::Op>,
-    (runs, answered): (&Runs, &Answered),
+    (runs, let_in): (&Runs, &LetIn),
     recommended: Option<Recommended>,
 ) -> Result<(), Refused> {
     let mut batch = Batch::default();
     if let Some(key) = voter {
         batch.add(IDENTITY, &key);
     }
-    answered.say(&mut batch);
+    let_in.say(&mut batch);
     let mut votes = place(port, node, &runs.on_the_node(), &mut batch).await?;
     votes.extend(serve(port, &mut batch).await?);
     if runs.crosspond {

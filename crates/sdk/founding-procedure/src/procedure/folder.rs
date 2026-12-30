@@ -17,27 +17,20 @@ pub const WORKSPACE: &str = halo_extension_workspace_contract::PROGRAM;
 pub enum Works {
     /// None: the pack brings no workspace.
     Nowhere,
-    /// Those the founder adds later and allows it on, since the node's cannot run any or its founder lets
-    /// none run.
+    /// Those the founder adds later and allows it on, since the node's cannot run any or its founder left
+    /// workspace out.
     Later,
-    /// The node's, and those the founder adds later and allows it on.
     Here,
 }
 
 pub fn told(works: Works) -> String {
     let restarts = say!(they_can_restart_your_nodes);
-    let limits = say!(they_run_commands_for_anyone);
-    match works {
-        Works::Nowhere => restarts.to_owned(),
-        Works::Later => {
-            let later = say!(this_computer_runs_no_commands);
-            format!("{later} {limits} {restarts}")
-        }
-        Works::Here => {
-            let later = say!(they_run_them_the_same_way);
-            format!("{limits} {later} {restarts}")
-        }
-    }
+    let commands = match works {
+        Works::Nowhere => return restarts.to_owned(),
+        Works::Later => say!(they_run_no_commands_here),
+        Works::Here => say!(they_run_commands_here),
+    };
+    format!("{commands} {restarts}")
 }
 
 pub async fn works(port: &impl Port, node: &[u8]) -> Result<Works, Refused> {

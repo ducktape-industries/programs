@@ -63,7 +63,7 @@ A notice that this network's team was just set up comes in #founders, the room f
 
 The line on updates stands only where release `follows` lists a channel with `auto` on and its state is `following`; the name is the one crosspond `offered` gives that network. What else you read decides what you say instead:
 - Only `wanted` lists the channel and crosspond `reaching` has no `why`, or `follows` says `asking`: the link is being made right now. Read again as the last thing before you post. If it still isn't `following`, leave the line out and tell the founder once it is.
-- `reaching` has a `why`, or `follows` says `refused` or `link_closed`: nothing comes. Say so in that line's place, in plain words, with what is in the way. Where `why` says that no node runs egress, the founder left Egress out as they founded: say that updates start once it may use the internet, and that you ask them for it in one request if they want them.
+- `reaching` has a `why`, or `follows` says `refused` or `link_closed`: nothing comes. Say so in that line's place, in plain words, with what is in the way. Where `why` says that no node runs egress, Egress is switched off, or the computer it ran on is gone: say that updates start once it runs again, and that you ask them for it in one request if they want them.
 - Neither lists a channel: leave the line out.
 
 Nothing tries a link again by itself. So as long as `wanted` lists the channel, book yourself a look for the next day (`network_schema {program: "ducktape-industries/harness", heading: "## Later, and when something happens"}`) and send crosspond `seek` then, which nobody signs. Once `wanted` no longer lists it, book no more, nor while no node runs egress: `seek` once one does.
