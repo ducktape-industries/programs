@@ -651,7 +651,9 @@ app that refuses the former name too is held old only where it is older than tha
   the handle's own listeners (the wheel) hear, as it sizes a `Div`. A finger
   takes a handle by that box alone, from where it lands; a pointer also takes a
   thin one from a little beside it. So one that a finger drags is as wide as
-  `Ladder::hit`, and a hairline between two panes is a pointer's.
+  `Ladder::hit`, and a hairline between two panes is a pointer's. Its
+  `on_mouse_down` hears where in the window a pointer or a finger took hold of it,
+  and `on_drag` each move from there, so a line may go to where it was pressed.
   It says to a reader what it is, and the frame's audit holds it to that:
   `Role::Splitter` between two panes, `Role::Slider` with its value where it sets
   one, `Role::Button` with a press where sliding it to the end is an act
@@ -1326,7 +1328,23 @@ while the piece is placed, and holds its picture still while `.paused(true)`.
 It needs `Capability::Sound`. Its `MediaState` is `Starting` until a picture
 is drawn, `Live` after, `Gone` once it has played to its end, and
 `Unsupported` on a host that plays no video (`Failed` says why one did not
-play).
+play). `at_ms` says where it is, as a sound's does, and `length_ms` how long the
+whole is, 0 until that is known and always 0 from an app that cannot take it
+elsewhere. `.track(&handle)` with a `PlayHandle` lets the view do that:
+`handle.go_to(at_ms)`, held or not, and after its end too.
+
+A picture that moves, as a GIF does, plays by itself and tells the view nothing,
+which is right wherever it is one among many. `img(..).plays(Plays::new())` has it
+tell the same `MediaState` and take the same `PlayHandle`, by which `hold()` and
+`go_on()` have it stand and go on. A picture is at one moment wherever it is
+drawn, so the app keeps whether it stands, the last word on it counts in every
+place that shows it, and a view keeps no choice of its own but draws what it is
+told: `Playback::Idle` for one that stands. Until somebody chose, it does as the
+device has pictures do. A picture that never moves tells nothing at all, so a view
+need not know which it has.
+
+A view draws none of this by hand: `design::Played` keeps where a video or a
+picture is and `design::play_line` draws it ("What moves, and when it rests").
 
 `sound(id, file)` plays a sound file the same way and draws nothing, so a view
 places it at its root and draws its own player: `.paused(true)` holds it where
@@ -2232,6 +2250,7 @@ what an agent reads in pages-view, and the band over a check that goes on in for
 | A chart has a time nothing is known of | `.gaps(..)` shades it, `design::gaps_in(&values, from, step)` for a line that holds one value a step, and `.joins(step)` breaks the line there, since a line across it would say what nobody measured. A value that was measured and is nothing is a point at 0, and no gap. |
 | Several things stand on one chart | `.lines(..)` on the `design::chart`, each a `design::Line { name, says, series }`: they are drawn in the kit's inks in their order, and what each is and what it says at the picked moment stands under the title beside its ink. `.joins(step)` draws no line between two points further apart than `step`, so a time in which nothing was read is a gap and not a slope. `.trail(..)` puts what opens the chart's menu at the end of its title's line |
 | A person reads a chart point by point | `.on_pick(..)` on the `design::chart`: a pointer picks the point under it, and the chart is one Tab stop whose arrows, Home and End pick the next, the first and the last; Escape lets go, and so does a pointer that leaves. A finger leaves with every tap, so its pick stands until it taps outside the plot. The point picked is its value to a screen reader, in the words of `.tip(..)` and `.reading(..)`. |
+| A video or a picture that moves plays | `design::play_line(id, piece, &played, does)`, with a `design::Played` the view keeps for it: `played.of_a_video(video, told)` or `played.of_a_picture(id, img, told)` places the piece, `played.told(state)` and `played.does(act)` answer whether to draw again. A piece the view draws twice has one `Played` and an `id` for each line, by which each knows where it lies. It answers no line until the app says how long the piece is, so an older app shows none and a still picture has none. In a place among others it is `.under(wide, ..)`, which hangs from the piece's lower edge and takes no room, so nothing moves as it comes; where the piece is what the person opened it is `.in_a_row(..)`, with Play and the times. The app moves the line, so a view hears one that plays only to say the time: `PlayTold::Second` is for a row that says it, `PlayTold::Look` for every place. Every place that plays one for a person to watch has it; a picture among others in a line, an emoji and a face have none. |
 | A picture goes up | `design::covered(sent, was, &theme)` over the picture, with `was` from a `design::Moves` of how much of it was up: one ring for the whole way, which fills to nine tenths as the bytes go, stands there and pulses while what is to keep them has yet to say so (`Sent::Gone`), and closes as it is kept, when the cover leaves and a check pops. One that goes up again begins its ring again. A picture that was up when it was first shown has nothing over it. |
 | A part has to know whether it stood on screen | `design::Stood`: `stood.until(cx)` says whether the last render drew it too. The first draw of a pane the host drew again says no. |
 

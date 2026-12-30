@@ -969,7 +969,7 @@ or a list, which moves in a container around it). `Motion` has eight fields, and
 | `press` | It is pressed. |
 | `repeat` | It shows: a round over and over. |
 | `moves` | It stands elsewhere than in the frame before. |
-| `follows` | A scroller or a voice moves, and the node with it. |
+| `follows` | A scroller, a voice or a film moves, and the node with it. |
 
 A pose is a style entry the node starts from or goes to, a scale, a turn, and an offset in pixels. A
 timing is a duration, a delay, and a curve, which is a cubic Bezier, a spring's damping ratio over the
@@ -1070,8 +1070,8 @@ takes by the `timing` the page that comes gives it, or the slowest of them where
 host has no time of its own for it. A page drawn off by a finger slides with everything it holds.
 
 `follows` is no animation: it takes no time, and the node stands as far between its own look and the
-pose as what it follows says, with no render. It follows one of two things. A host that knows neither
-draws the node in its own look.
+pose as what it follows says, with no render. It follows one of three things. A host that knows none of
+them draws the node in its own look.
 
 - `scroll` is a scroller's place. At its top the node has its own look, `distance` pixels further it
   has the pose, and between the two it stands where the finger holds it. `of` names the scroller by its
@@ -1088,6 +1088,12 @@ draws the node in its own look.
   piece of the frame carries. It is drawn as a `repeat` is, the node alone, so its pose changes
   only what a repeat's may. A node that follows a voice plays no `enter`, `change`, `press`, `repeat`
   or `moves`; `height` and `press.ripple` play beside it, and it leaves by its `exit`.
+- `plays` (level 135) is how far a video or a picture that moves has played: it names the piece by its id,
+  the nearest to the node of those that carry it. At the piece's beginning the node has its own look, at
+  its end the pose, so a bar fills and a grip goes along it with no turn of the view. While the piece goes
+  somewhere it was told to go, that place counts. It is drawn as a `repeat` is, with the bounds a `voice`
+  has, and rests while the piece is held. Under Reduce Motion it goes on once a second: how far a film is
+  says something, which a movement for its own sake does not.
 
 Under the system's Reduce Motion a host draws where each motion ends at once, a repeating node still
 and a light's words whole; the delay of an `exit` is still waited out, since it is how long what left
@@ -1254,6 +1260,10 @@ A real release, even at the original point, is still `MouseUp`. Without the list
 original release path is unchanged. A host before `PRESS_CANCEL_LEVEL` cannot distinguish
 these outcomes for a view: do not start a gesture that requires the distinction there.
 
+A `Node::ResizeHandle` is taken hold of by a pointer, or by a finger that lands in its box, and tells each
+move of the hand from there. From wire level 135 its `on_mouse_down` hears where that was, by either hand, so a
+line can go to where it was pressed and from there with the hand.
+
 A `Node::ResizeHandle` carries `hold` (wire level 55): the pane beside it that the
 host sizes while it is dragged, as `ResizeHold { side, axis, size, min, max }`. A host
 that reads it draws that pane at `ResizeHold::moved` of the drag so far and sends no
@@ -1347,6 +1357,21 @@ A `Node::Sound` plays a sound file (Ogg Opus with WAV, FLAC, Ogg Vorbis and MP3)
 placed, held where it is while `paused`, and says where it is in `MediaState.at_ms` as it begins,
 at each second of it, as it is held and at its end: a view moves its picture from one to the next
 and keeps no clock. A host that plays one lists the node (`Hosted::draws(NodeKind::Sound)`).
+
+From wire level 135 a person can see how far a film is and take it elsewhere. A view asks for no level: a
+host before it tells no `length_ms`, and a view draws no line for what has none. A `Node::Video` tells
+`at_ms` as a sound does, and with it `MediaState.length_ms`, how long the film is, once its file says so;
+`PlayCommand::GoTo` in its `commands` has it go on from there, or stand there while it is held, and one that
+has ended plays on from there. A picture that moves plays by itself, round after
+round, with no word to its view. `Node::Image`'s `plays` changes that: its `on_state` hears the same two
+numbers, and its `commands` take it elsewhere, have it stand (`Hold`) and have it go on (`GoOn`). A picture is
+at one moment wherever it is drawn (its rasters are held once for all), so the host keeps whether it stands,
+and the last word counts for every place and window that shows it, and for one that shows it later. A view
+keeps no choice of its own: it draws what it hears, `Playback::Idle` for one that stands and
+`Playback::Playing` for one that goes. Before anybody said a word it does as the device has pictures do, so it
+stands under Reduce Motion; `GoOn` has it move there too, since the person asked for that very one. A video
+plays in one place, stands by its `paused` alone and passes over `Hold` and `GoOn`. Of a picture
+that does not move, a GIF of one frame among them, nothing is told, and a view draws no bar for it.
 
 A `Node::Voices` (level 129) has the host hear a live room by itself: it follows the room's tracks and
 plays each one whose name starts with one of `hears` and is not in `except`, from when the track comes

@@ -8,8 +8,10 @@ use crate::{Conversation, words};
 use conversations_contract::SealedFile;
 use conversations_contract::message::Attachment;
 use gallery_view::{Action, Saving, Viewing};
-use view::design::Ladder;
+use view::design::{Ladder, PlayAct, play_line};
 use view::prelude::*;
+
+const WATCHED: &str = "chat-gallery/video";
 
 pub(super) fn played(ladder: &Ladder, theme: &Theme) -> impl IntoElement + use<> {
     div()
@@ -66,22 +68,21 @@ fn video(
                 (true, _) => chat.preview_gallery(vec![file.clone()], 0, cx),
                 (false, true) => chat
                     .files_held()
-                    .update(cx, |files, cx| files.pause_or_resume_video(cx)),
+                    .update(cx, |files, cx| files.play_video(PlayAct::PlayOrPause, cx)),
                 (false, false) => chat
                     .files_held()
                     .update(cx, |files, cx| files.watch_video(&file, Place::Gallery, cx)),
             }
         })
     };
-    let (piece, said) = match (watched.is_some(), watching.paused) {
+    let stands = watching.played.stands();
+    let (piece, said) = match (watched.is_some(), stands) {
         (false, _) => ("chat-gallery/poster", words::PLAY),
-        (true, true) => ("chat-gallery/video", words::PLAY),
-        (true, false) => ("chat-gallery/video", words::PAUSE),
+        (true, true) => (WATCHED, words::PLAY),
+        (true, false) => (WATCHED, words::PAUSE),
     };
-    let screen = view::video(ElementId::Name(piece.into()), watching.file.clone())
-        .paused(watching.paused)
-        .on_state(heard)
-        .size_full();
+    let video = view::video(ElementId::Name(piece.into()), watching.file.clone());
+    let screen = watching.played.of_a_video(video, heard).size_full();
     div()
         .id("chat-gallery/screen")
         .relative()
@@ -92,9 +93,7 @@ fn video(
         .focus_visible(|style| style.border_2().border_color(theme.accent))
         .on_click(press)
         .child(screen)
-        .when(watching.paused, |screen| {
-            screen.child(played(ladder, theme))
-        })
+        .when(stands, |screen| screen.child(played(ladder, theme)))
         .into_any_element()
 }
 
@@ -112,6 +111,13 @@ impl Viewing for Conversation {
     fn close(&mut self, cx: &mut Context<Self>) {
         self.enlarge(None);
         cx.notify();
+    }
+
+    fn gallery(&self) -> Option<Entity<Gallery>> {
+        match &self.enlarged {
+            Some(Enlarged::Gallery(gallery)) => Some(gallery.clone()),
+            Some(Enlarged::Face { .. }) | None => None,
+        }
     }
 
     fn save(&mut self, cx: &mut Context<Self>) {
@@ -148,6 +154,24 @@ impl Viewing for Conversation {
             true => video(self, file, cx, theme, ladder),
             false => card(self, file, cx, theme, ladder),
         })
+    }
+
+    fn line_instead(
+        &self,
+        gallery: &Gallery,
+        cx: &mut Context<Self>,
+        theme: &Theme,
+        ladder: &Ladder,
+    ) -> Option<AnyElement> {
+        let file = seen(gallery);
+        let key = (file.path.clone(), file.snapshot);
+        let does = cx.listener(|chat: &mut Self, act: &PlayAct, _, cx| {
+            (chat.files_held()).update(cx, |files, cx| files.play_video(act.clone(), cx))
+        });
+        let files = self.files();
+        let watching = files.watching_at(&key, Place::Gallery)?;
+        let line = play_line("chat-gallery/play", WATCHED, &watching.played, does)?;
+        Some(line.in_a_row(ladder, theme).into_any_element())
     }
 
     fn beside_download(

@@ -294,6 +294,7 @@ fn every_motion() -> view_wire::Motion {
                 room: "team".into(),
                 name: "mic/7".into(),
             }),
+            plays: Some(id("video")),
         }),
     }
 }
@@ -558,6 +559,8 @@ fn first_nodes() -> Vec<Node> {
             object_fit: ImageObjectFit::Contain,
             paused: true,
             on_state: Some(23),
+            revision: 3,
+            commands: vec![PlayCommand::GoTo { at_ms: 1500 }],
         },
         Node::Sound {
             id: id("sound"),
@@ -617,6 +620,7 @@ fn first_nodes() -> Vec<Node> {
             state_children: vec![text("while loading")],
             style: style(),
             interactivity: Default::default(),
+            plays: None,
         },
         Node::Svg {
             id: Some(id("svg")),
@@ -867,6 +871,7 @@ fn full_nodes() -> Vec<Node> {
                 focusable: true,
                 ..Default::default()
             })),
+            plays: None,
         },
         Node::Image {
             id: Some(ElementIdWire::Uuid([9; 16])),
@@ -882,6 +887,7 @@ fn full_nodes() -> Vec<Node> {
             state_children: vec![],
             style: style(),
             interactivity: Default::default(),
+            plays: None,
         },
         Node::Image {
             id: None,
@@ -897,6 +903,7 @@ fn full_nodes() -> Vec<Node> {
             state_children: vec![],
             style: style(),
             interactivity: Default::default(),
+            plays: None,
         },
         Node::Image {
             id: None,
@@ -912,6 +919,7 @@ fn full_nodes() -> Vec<Node> {
             state_children: vec![],
             style: style(),
             interactivity: Default::default(),
+            plays: None,
         },
         Node::Image {
             id: None,
@@ -930,6 +938,15 @@ fn full_nodes() -> Vec<Node> {
             state_children: vec![text("reading"), text("unread")],
             style: style(),
             interactivity: Default::default(),
+            plays: Some(Box::new(Plays {
+                revision: 4,
+                commands: vec![
+                    PlayCommand::Hold,
+                    PlayCommand::GoTo { at_ms: 250 },
+                    PlayCommand::GoOn,
+                ],
+                on_state: Some(31),
+            })),
         },
         Node::Svg {
             id: Some(ElementIdWire::Path(b"a/b".to_vec())),

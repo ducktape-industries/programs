@@ -30,7 +30,8 @@
 //! sets (`codec/write.rs`). A host that reads a frame from an untrusted
 //! module runs [`sanitize`] first.
 
-pub const WIRE_LEVEL: u32 = 134;
+pub const WIRE_LEVEL: u32 = 135;
+pub const PLAYS_LEVEL: u32 = 135;
 pub const DEVICE_LEVEL: u32 = 134;
 pub const KEEP_DEVICE_LEVEL: u32 = 133;
 pub const NETWORK_AWAY_LEVEL: u32 = 132;
@@ -144,7 +145,8 @@ pub use web::{Found, SocketEvent, WebCommand, WebCommandKind, WebState};
 pub mod media;
 pub mod track;
 pub use media::{
-    MediaState, MediaStatus, MicCommand, Playback, TAKES, Taken, TrackState, VideoFile,
+    MediaState, MediaStatus, MicCommand, PlayCommand, Playback, Plays, TAKES, Taken, TrackState,
+    VideoFile,
 };
 
 pub mod shortcuts;

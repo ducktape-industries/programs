@@ -95,7 +95,8 @@ struct FileSeen {
     downloading: bool,
     playing: bool,
     sound_refused: Option<String>,
-    watching_paused: Option<bool>,
+    watched: Option<u64>,
+    moved: u64,
     watch_refused: Option<String>,
     host_plays_videos: bool,
     up: bool,
@@ -155,9 +156,10 @@ impl Seen {
                         .is_some_and(|opening| opening.key == key);
                     let playing = files.listened(file).is_some();
                     let sound_refused = files.sound_refused(file).map(str::to_owned);
-                    let watching_paused = files
+                    let watched = files
                         .watching_at(&key, crate::attach::Place::Card)
-                        .map(|watching| watching.paused);
+                        .map(|watching| watching.played.turn());
+                    let moved = files.picture_played(&key).turn();
                     let watch_refused = files.watch_refused.get(&key).cloned();
                     FileSeen {
                         shown,
@@ -167,7 +169,8 @@ impl Seen {
                         downloading: chat.is_downloading(file),
                         playing,
                         sound_refused,
-                        watching_paused,
+                        watched,
+                        moved,
                         watch_refused,
                         host_plays_videos: files.host_plays_videos,
                         up: chat.picture_up().is_some_and(|up| up.shows(file)),

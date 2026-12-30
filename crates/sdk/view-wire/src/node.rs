@@ -242,7 +242,8 @@ pub enum Node {
         children: Vec<Node>,
     },
     Container(ContainerNode),
-    /// A grabbed divider: local movement deltas and native cursor; one child.
+    /// A grabbed divider: local movement deltas and native cursor; one child. Its `on_mouse_down` hears where a
+    /// pointer or a finger takes hold of it, before the first of them.
     ResizeHandle {
         id: ElementIdWire,
         style: StyleId,
@@ -284,6 +285,8 @@ pub enum Node {
         style: StyleId,
         #[serde(with = "crate::style::optional")]
         interactivity: Option<Box<Interactivity>>,
+        #[serde(default)]
+        plays: Option<Box<crate::Plays>>,
     },
     /// A vector picture. Its bytes cross ONCE: the frame that first shows a
     /// picture carries them under `hash`, and every frame after — a changed
@@ -559,7 +562,7 @@ pub enum Node {
         #[serde(default)]
         audio: Option<crate::methods::LiveTrack>,
     },
-    /// A video file the host fetches and plays in the node's box, with its sound, while placed; held still while `paused`.
+    /// A video file the host fetches and plays in the node's box, with its sound, while placed; held still while `paused`. `commands` take it elsewhere ([`crate::PlayCommand`]), and once it is over a `GoTo` plays it on from there. `on_state` hears it as [`Event::Media`], with how far it is and how long ([`crate::MediaState`]).
     Video {
         id: ElementIdWire,
         style: StyleId,
@@ -567,6 +570,10 @@ pub enum Node {
         object_fit: ImageObjectFit,
         paused: bool,
         on_state: Option<u32>,
+        #[serde(default)]
+        revision: u64,
+        #[serde(default)]
+        commands: Vec<crate::PlayCommand>,
     },
     /// The view that opens `link`, run in a seat of its own in the node's box, handed `given`, heard through `on_ask`, told it stopped through `on_stopped`, flowing in its embedder's page at its content's height when `flows`, and standing at its content's height up to its box when `fits` alone ([`crate::methods::FrameLayout`]). With `shares_layer` what floats in the frame (its deferred draws, an overlay's modal, a sheet, a tooltip) draws in its embedder's layer, over the embedder's pane, not inside its box: an embedder says so of a frame that is part of its own screen, never of content it places in a document. With `body` the frame is its embedder's own screen, not a preview of a link placed in content: a host opens it where its limit on nested previews would refuse a preview, unless its program already composes that screen. Where the frame and every frame around it has `body`, a host draws that its view is on its way: rows down a frame that takes its box, one line in a frame at its content's height. In content the frame takes no height until its view draws or stops. A host says in every frame why its view stopped, and lets the reader ask again. `body` says nothing of the layer, which `shares_layer` alone decides.
     Embed {

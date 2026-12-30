@@ -56,6 +56,7 @@ pub struct Follows {
     pub pose: Pose,
     pub scroll: Option<Scroll>,
     pub voice: Option<LiveTrack>,
+    pub plays: Option<ElementId>,
 }
 
 #[derive(Clone, Default)]
@@ -106,6 +107,7 @@ impl Motion {
                 pose: follows.pose.into_wire(lowering),
                 scroll: follows.scroll.map(Scroll::into_wire),
                 voice: follows.voice,
+                plays: follows.plays.map(crate::element::wire_id),
             }),
         }
     }

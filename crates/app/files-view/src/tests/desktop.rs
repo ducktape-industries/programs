@@ -2752,8 +2752,58 @@ fn a_video_shows_its_first_picture_and_a_press_plays_and_pauses_it_until_it_ends
     cx.run_until_parked();
     assert!(
         cx.find(POSTER).is_some() && cx.find(VIDEO).is_none(),
-        "played to its end, it shows its first picture again"
+        "played to its end by an app that tells no length, it shows its first picture again"
     );
+}
+
+#[test]
+fn a_video_says_how_far_it_is_and_at_its_end_stands_there_to_be_taken_back() {
+    let at = |status, at_ms| view::MediaState {
+        at_ms,
+        length_ms: 8_000,
+        ..told(status)
+    };
+    let mut cx = video_page();
+    cx.simulate_click("files-video-screen");
+    cx.run_until_parked();
+    assert!(cx.find("files-video-line/line").is_none());
+    cx.simulate_media_state("files-video", at(view::MediaStatus::Live, 3_000));
+    assert!(
+        cx.has_text("0:03") && cx.has_text("0:08"),
+        "{:?}",
+        cx.texts()
+    );
+    cx.simulate_media_state("files-video", at(view::MediaStatus::Gone, 8_000));
+    cx.simulate_focus("files-video-line/line");
+    cx.simulate_key_down("files-video-line/line", "home");
+    let Some(wire::Node::Video {
+        paused, commands, ..
+    }) = cx.find("files-video")
+    else {
+        panic!("it stands at its end: {:?}", cx.texts());
+    };
+    let start = wire::PlayCommand::GoTo { at_ms: 0 };
+    assert_eq!((*paused, commands.as_slice()), (false, [start].as_slice()));
+}
+
+#[test]
+fn a_picture_that_moves_says_how_far_it_is_and_one_that_stands_says_nothing() {
+    let (mut cx, _, _) = picture_page(PNG.len() + 8);
+    assert!(cx.find("files-picture-line/line").is_none());
+    let state = view::MediaState {
+        playback: view::Playback::Playing,
+        at_ms: 1_000,
+        length_ms: 3_000,
+        ..told(view::MediaStatus::Live)
+    };
+    cx.simulate_media_state("files-picture", state);
+    assert!(cx.find("files-picture-line/line").is_some());
+    cx.simulate_click("Pause");
+    let Some(wire::Node::Image { plays, .. }) = cx.find("files-picture") else {
+        panic!("no picture: {:?}", cx.texts());
+    };
+    let asked = &plays.as_ref().unwrap().commands;
+    assert_eq!(asked.as_slice(), [wire::PlayCommand::Hold]);
 }
 
 #[test]

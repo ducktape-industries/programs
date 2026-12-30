@@ -110,6 +110,14 @@ a line over it that says so to everyone here. A link that ends in the sheet's na
 file with the sheet over it, where no file of that name stands (`queries::linked`). A folder, a symlink, a file a sealed folder holds and one out
 of a zip name none. The passwords of the reader's own links are the one shared setting files-view keeps.
 
+## What plays says how far it is
+
+A video, once it is played, and a picture that moves say how far they are on a line that is dragged to take them
+elsewhere (`design::play_line`): on the file's page in a row under them, with Play and the times, and in a card on a
+line that hangs from them and takes no room (`ui/file.rs`, `how_far`). `Video` keeps that by the file's content, so
+a file that is written again begins anew. A video at its end stays there, held, to be taken back; an app that tells
+no length shows no line, and there the video goes back to its first picture.
+
 ## The page left stays until the folder gone to is read
 
 Opening a folder takes nothing off the screen before there is something to put there: its path, its

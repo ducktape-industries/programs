@@ -478,13 +478,8 @@ pub(crate) const WRITING_DOWN: Words = crate::sentences::writing_down_words;
 pub(crate) const NO_WORDS: Words = crate::sentences::no_words_in_it;
 pub(crate) const NOT_WRITTEN_DOWN: Words = crate::sentences::words_could_not_be_written;
 
-pub(crate) fn lasted(ms: u64) -> String {
-    let seconds = ms / 1000;
-    format!("{}:{:02}", seconds / 60, seconds % 60)
-}
-
 pub(crate) fn lasts(ms: u64) -> String {
-    lasted(ms.next_multiple_of(1000))
+    design::lasted(ms.next_multiple_of(1000))
 }
 pub(crate) const VIDEO_UNSUPPORTED: Words = crate::sentences::this_device_doesnt_play_videos;
 pub(crate) const VIDEO_FAILED: Words = crate::sentences::video_didnt_play;

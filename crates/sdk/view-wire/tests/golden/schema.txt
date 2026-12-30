@@ -1292,6 +1292,7 @@ Follows struct
   pose: TypeName("Pose")
   scroll: Option(TypeName("Scroll"))
   voice: Option(TypeName("LiveTrack"))
+  plays: Option(TypeName("WireRepr"))
 FontFallbacks NewTypeStruct(Seq(Str))
 FontStyle enum
   0 Normal: Unit
@@ -1550,6 +1551,7 @@ MediaState struct
   taken: Option(TypeName("Taken"))
   at_ms: U64
   picture: Option(TupleArray { content: U32, size: 2 })
+  length_ms: U64
 MediaStatus enum
   0 Starting: Unit
   1 Live: Unit
@@ -1780,6 +1782,7 @@ Node enum
     state_children: Seq(TypeName("Node"))
     style: U32
     interactivity: TypeName("Interactivity")
+    plays: Option(TypeName("Plays"))
   10 Svg struct
     id: Option(TypeName("WireRepr"))
     source: TypeName("SvgSource")
@@ -1882,6 +1885,8 @@ Node enum
     object_fit: TypeName("ImageObjectFit")
     paused: Bool
     on_state: Option(U32)
+    revision: U64
+    commands: Seq(TypeName("PlayCommand"))
   23 Embed struct
     id: TypeName("WireRepr")
     link: Str
@@ -1945,10 +1950,19 @@ Pinch struct
   modifiers: TypeName("Modifiers")
   phase: TypeName("TouchPhase")
 Pixels NewTypeStruct(F32)
+PlayCommand enum
+  0 GoTo struct
+    at_ms: U64
+  1 Hold: Unit
+  2 GoOn: Unit
 Playback enum
   0 Idle: Unit
   1 Recording: Unit
   2 Playing: Unit
+Plays struct
+  revision: U64
+  commands: Seq(TypeName("PlayCommand"))
+  on_state: Option(U32)
 Point struct
   x: TypeName("Pixels")
   y: TypeName("Pixels")

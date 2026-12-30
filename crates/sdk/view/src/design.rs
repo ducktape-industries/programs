@@ -77,6 +77,7 @@ mod picker;
 #[cfg(test)]
 mod picker_tests;
 pub mod placeholder;
+mod play_line;
 mod progress;
 #[cfg(test)]
 mod progress_tests;
@@ -139,7 +140,8 @@ pub use faces::{NAME_TAG_H, face, initialed, name_tag};
 pub(crate) use format::set_utc_offset;
 pub use format::{
     ago, ago_in_words, chosen, clock, date, day, day_and_month, day_of, days_since_1970,
-    first_day_of_its_year, gigabytes, grouped, hour, initial, local, measured, moment, plural,
+    first_day_of_its_year, gigabytes, grouped, hour, initial, lasted, local, measured, moment,
+    plural,
 };
 use frame_to_come::CardsFrame;
 pub use further::{FURTHER, Further, show_earlier, show_more};
@@ -179,6 +181,7 @@ pub use picker::{
     picker_with,
 };
 pub use placeholder::{Coming, Lead, coming};
+pub use play_line::{PlayAct, PlayLine, PlayTold, Played, play_line};
 pub use program::preview::byte_size;
 pub use progress::{
     DONE, DOT_STEP_MS, FAILED, LOADING_CIRCLE, dots, dots_after, dots_toned, gleams, reading,

@@ -1959,6 +1959,32 @@ fn picture_place(view: &Pages, block: u64, stopped: Option<&str>, cx: Cx, k: &Ki
         .into_any_element()
 }
 
+/// `picture`, and where it moves how far it has played, on a line that hangs from it.
+fn as_it_plays(
+    view: &Pages,
+    row: &Row,
+    (url, size): (&str, (u32, u32)),
+    picture: view::Img,
+    cx: Cx,
+    k: &Kit,
+) -> (Stateful<view::Img>, Option<AnyElement>) {
+    let id = ElementId::Name(format!("pages-image-{}", row.id).into());
+    let read = view.open_page.pictures.get(url);
+    let played = read.map(|read| read.played.clone()).unwrap_or_default();
+    let (hears, acts) = (url.to_owned(), url.to_owned());
+    let told = cx.listener(move |view: &mut Pages, state: &MediaState, _, cx| {
+        view.picture_told(&hears, state, cx)
+    });
+    let does = cx.listener(move |view: &mut Pages, act: &design::PlayAct, _, cx| {
+        view.play_picture(&acts, act.clone(), cx)
+    });
+    let line = format!("pages-image-{}-play", row.id);
+    let line = design::play_line(line, id.clone(), &played, does);
+    let (width, _) = view::picture::fit(size, (column_w(view), f32::INFINITY));
+    let line = line.and_then(|line| line.under(width, &k.ladder, &k.theme, cx));
+    (played.of_a_picture(id, picture, told), line)
+}
+
 /// As wide as the picture is, at most the page's column and what the page has for it, in the picture's
 /// own shape.
 fn in_its_shape<E: Styled>(drawn: E, view: &Pages, size: (u32, u32)) -> E {
@@ -2027,8 +2053,9 @@ pub(crate) fn picture_in_files(
         };
     };
     let fallback = words.clone();
-    in_its_shape(blob_img(picture.blobs), view, picture.size)
-        .id(ElementId::Name(format!("pages-image-{}", row.id).into()))
+    let drawn = in_its_shape(blob_img(picture.blobs), view, picture.size);
+    let (drawn, line) = as_it_plays(view, row, (url, picture.size), drawn, cx, k);
+    let drawn = drawn
         .role(Role::Link)
         .aria_label(said)
         .focusable()
@@ -2041,7 +2068,10 @@ pub(crate) fn picture_in_files(
             words
                 .child(design::quiet(words::NOT_SHOWN, &theme))
                 .into_any_element()
-        })
+        });
+    in_its_shape(div().relative(), view, picture.size)
+        .child(drawn)
+        .children(line)
         .into_any_element()
 }
 

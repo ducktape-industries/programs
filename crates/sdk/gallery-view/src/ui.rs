@@ -1,7 +1,8 @@
 //! What a gallery draws: its pages on a ground of their own colours, following a finger from one to the
-//! next, what is seen and Close over them, and Download and what zooms where a pointer presses it.
+//! next, what is seen and Close over them, and under them how far what moves has played, Download and what
+//! zooms where a pointer presses it.
 use view::accesskit::{Action as Asked, ActionData, Live};
-use view::design::{Answered, Ladder};
+use view::design::{Answered, Ladder, PlayAct, play_line};
 use view::motion::{Curve, Enter, Motion, Pose, Timing};
 use view::prelude::*;
 use view::wire::FullBleed;
@@ -35,6 +36,7 @@ pub trait Viewing: Sized + 'static {
 
     fn act(&mut self, action: Action, cx: &mut Context<Self>);
     fn close(&mut self, cx: &mut Context<Self>);
+    fn gallery(&self) -> Option<Entity<Gallery<Self::Pages>>>;
     fn save(&mut self, cx: &mut Context<Self>);
     fn saving(&self, gallery: &Gallery<Self::Pages>, cx: &App) -> Saving;
 
@@ -42,6 +44,19 @@ pub trait Viewing: Sized + 'static {
         &self,
         _gallery: &Gallery<Self::Pages>,
         _at: usize,
+        _cx: &mut Context<Self>,
+        _theme: &Theme,
+        _ladder: &Ladder,
+    ) -> Option<AnyElement> {
+        None
+    }
+
+    /// How far what `instead` drew on the page seen has played, as [`PlayLine::in_a_row`] draws it.
+    ///
+    /// [`PlayLine::in_a_row`]: view::design::PlayLine::in_a_row
+    fn line_instead(
+        &self,
+        _gallery: &Gallery<Self::Pages>,
         _cx: &mut Context<Self>,
         _theme: &Theme,
         _ladder: &Ladder,
@@ -148,9 +163,51 @@ fn under(ground: Hsla) -> impl IntoElement + use<> {
         .motion(design::fades_in())
 }
 
+fn piece(at: usize) -> String {
+    format!("gallery/picture/{at}")
+}
+
+/// The picture of a page as it plays, with what the host says of it going to the gallery.
+fn playing<V: Viewing>(
+    view: &V,
+    gallery: &Gallery<V::Pages>,
+    at: usize,
+    picture: Img,
+) -> Stateful<Img> {
+    let held = view.gallery();
+    let told = move |state: &MediaState, _: &mut Window, app: &mut App| {
+        if let Some(gallery) = &held {
+            gallery.update(app, |gallery, cx| gallery.told(at, state, cx));
+        }
+    };
+    gallery.played(at).of_a_picture(piece(at), picture, told)
+}
+
+fn line<V: Viewing>(
+    view: &V,
+    gallery: &Gallery<V::Pages>,
+    cx: &mut Context<V>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    if gallery.size().is_none() {
+        return view.line_instead(gallery, cx, theme, ladder);
+    }
+    let held = view.gallery();
+    let does = move |act: &PlayAct, _: &mut Window, app: &mut App| {
+        if let Some(gallery) = &held {
+            gallery.update(app, |gallery, cx| gallery.play(act.clone(), cx));
+        }
+    };
+    let at = gallery.selected();
+    let played = gallery.played(at);
+    let line = play_line("gallery/play", piece(at), &played, does)?;
+    Some(line.in_a_row(ladder, theme).into_any_element())
+}
+
 fn image(
     draw: &Draw,
-    picture: Img,
+    picture: Stateful<Img>,
     name: String,
     front: Option<String>,
     theme: Theme,
@@ -291,6 +348,7 @@ fn shown<V: Viewing>(
     };
     let place = front.then(|| gallery.place().name());
     let name = gallery.pages.name(at).to_owned();
+    let picture = playing(view, gallery, at, picture);
     Some(image(&draw?, picture, name, place, *theme))
 }
 
@@ -572,6 +630,7 @@ fn foot<V: Viewing>(
     view: &V,
     gallery: &Gallery<V::Pages>,
     saving: &Saving,
+    line: Option<AnyElement>,
     cx: &mut Context<V>,
     theme: &Theme,
     ladder: &Ladder,
@@ -587,7 +646,12 @@ fn foot<V: Viewing>(
     bar()
         .flex_wrap()
         .children(zoom)
-        .child(div().flex_1().children(unsaved(saving, theme, ladder)))
+        .child(
+            div()
+                .when(line.is_none(), |rest| rest.flex_1())
+                .children(unsaved(saving, theme, ladder)),
+        )
+        .children(line)
         .child(
             save.enabled(saving.is_held)
                 .busy(saving.is_under_way)
@@ -646,7 +710,9 @@ pub fn whole<V: Viewing>(
                     false => whole.opacity(0.),
                 })
         })
-        .child(gallery.told(cx));
+        .child(gallery.says(cx));
+    let line = line(view, gallery, cx, theme, ladder);
+    let dots = dots(gallery, theme).filter(|_| line.is_none());
     match touch {
         true => whole
             .child(touch_head(gallery, saving, cx, theme, ladder))
@@ -665,12 +731,20 @@ pub fn whole<V: Viewing>(
                     .flex()
                     .flex_col()
                     .child(stage)
-                    .child(div().flex_none().h(ladder.header))
-                    .children(dots(gallery, theme)),
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .h(ladder.header)
+                            .px(design::space::SM)
+                            .children(line),
+                    )
+                    .children(dots),
             ),
         false => whole
             .child(head(gallery, cx, theme))
             .child(stage)
-            .child(foot(view, gallery, saving, cx, theme, ladder)),
+            .child(foot(view, gallery, saving, line, cx, theme, ladder)),
     }
 }

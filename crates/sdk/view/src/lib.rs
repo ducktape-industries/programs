@@ -71,9 +71,9 @@ pub use each::Each;
 mod keyed;
 pub use keyed::keyed;
 pub use media::{
-    Camera, Level, MediaState, MediaStatus, MicHandle, Microphone, Playback, RemoteAudio,
-    RemoteVideo, RoomVoices, Screen, Sound, Taken, TrackState, Video, VideoFile, camera,
-    microphone, remote_audio, remote_video, room_voices, screen, sound, video,
+    Camera, Level, MediaState, MediaStatus, MicHandle, Microphone, PlayHandle, Playback, Plays,
+    RemoteAudio, RemoteVideo, RoomVoices, Screen, Sound, Taken, TrackState, Video, VideoFile,
+    camera, microphone, remote_audio, remote_video, room_voices, screen, sound, video,
 };
 pub use primitives::{
     Anchored, Canvas, Deferred, ImageSource, ImageStyle, Img, StyledImage, Svg, Transformation,

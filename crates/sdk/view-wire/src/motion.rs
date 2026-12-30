@@ -107,6 +107,10 @@ pub struct Follows {
     pub scroll: Option<Scroll>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub voice: Option<LiveTrack>,
+    /// The video or the picture that plays under this id, the nearest one: at its beginning the node has its own
+    /// look, at its end the pose.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plays: Option<ElementIdWire>,
 }
 
 /// How far the scroller `of` names, or the one the node stands in, is from its top: whole after

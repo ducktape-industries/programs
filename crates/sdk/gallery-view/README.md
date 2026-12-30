@@ -26,7 +26,8 @@ A view whose pictures are files in the network's store and nothing more takes `P
 
 A view that shows more than pictures, as Chat its videos and files, keeps a `Gallery<P>` of its own and
 implements `Pages` for what the pages show and `Viewing` for what a press does and what stands on a page
-with no picture (`instead`). It draws `whole` in `over`.
+with no picture (`instead`), and what plays there says how far it is by its own line (`line_instead`). It draws
+`whole` in `over`.
 
 ## What a person can do in it
 
@@ -41,6 +42,11 @@ under it. A finger carries the picture and the one beside it, and lets go to tur
 back before it lets go stays, and past the first or the last nothing follows. Fingers that part enlarge
 it. The whole screen is the modal's, the clock's strip and the home bar's too
 (`Interactivity.full_bleed`). A phone's Back, Escape and Close close it.
+
+A picture that moves says how far it is at the foot, between the zoom and Download, and on a phone where the dots
+are: a line to drag, Play or Pause, and the times. It comes there as its length is told and nothing else moves
+for it, since a row of its own would take room from the picture while it still grows out of its place. While the
+line holds the keyboard the arrows take the picture back and on; anywhere else they turn to the one beside.
 
 ## Out of its place and back
 

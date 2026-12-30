@@ -528,12 +528,84 @@ impl Styled for Screen {
 
 impl gpui::prelude::FluentBuilder for Screen {}
 
+/// Where a view takes a film: a [`video`], or a picture that moves ([`Plays`]). It is kept until the frame that
+/// carries the piece it is given to, and reaches the host once.
+#[derive(Clone, Default)]
+pub struct PlayHandle(std::rc::Rc<std::cell::RefCell<Revised<wire::PlayCommand>>>);
+
+impl PlayHandle {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Goes on from there, or stands there while it is held.
+    pub fn go_to(&self, at_ms: u64) {
+        (self.0.borrow_mut()).push(wire::PlayCommand::GoTo { at_ms });
+    }
+
+    /// Has a picture stand, in every place that shows it. A video stands by [`Video::paused`].
+    pub fn hold(&self) {
+        (self.0.borrow_mut()).push(wire::PlayCommand::Hold);
+    }
+
+    /// Has a picture go on, in every place that shows it, though the device has pictures stand still.
+    pub fn go_on(&self) {
+        (self.0.borrow_mut()).push(wire::PlayCommand::GoOn);
+    }
+
+    fn told(this: Option<&Self>, lowering: &mut Lowering<'_>) -> (u64, Vec<wire::PlayCommand>) {
+        Revised::told(this.map(|handle| &*handle.0), lowering)
+    }
+}
+
+/// What a view does with a picture that moves, which by itself plays round after round
+/// ([`Img::plays`](crate::Img::plays)): its handle holds it and takes it elsewhere, and `on_state` hears how
+/// far it is, how long, and whether it stands. Nothing is told of one that does not move.
+#[derive(Default)]
+pub struct Plays {
+    handle: Option<PlayHandle>,
+    on_state: Option<EventListener<MediaState>>,
+}
+
+impl Plays {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn track(mut self, handle: &PlayHandle) -> Self {
+        self.handle = Some(handle.clone());
+        self
+    }
+
+    pub fn on_state(
+        mut self,
+        listener: impl Fn(&MediaState, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_state = Some(Box::new(listener));
+        self
+    }
+
+    pub(crate) fn into_wire(self, lowering: &mut Lowering<'_>) -> Box<wire::Plays> {
+        let (revision, commands) = PlayHandle::told(self.handle.as_ref(), lowering);
+        Box::new(wire::Plays {
+            revision,
+            commands,
+            on_state: self
+                .on_state
+                .map(|listener| lowering.route(crate::slots::Kind::MediaState, listener)),
+        })
+    }
+}
+
 /// A video file, fetched and played by the host in the element's box with its sound, held still while paused.
+/// [`track`](Self::track) takes it elsewhere, and `on_state` hears how far it is and how long. An app before
+/// wire level 135 does neither, and tells no length.
 pub struct Video {
     id: ElementId,
     file: wire::VideoFile,
     object_fit: ObjectFit,
     paused: bool,
+    handle: Option<PlayHandle>,
     on_state: Option<EventListener<MediaState>>,
     style: Box<StyleRefinement>,
 }
@@ -544,12 +616,18 @@ pub fn video(id: impl Into<ElementId>, file: wire::VideoFile) -> Video {
         file,
         object_fit: ObjectFit::Contain,
         paused: false,
+        handle: None,
         on_state: None,
         style: Box::default(),
     }
 }
 
 impl Video {
+    pub fn track(mut self, handle: &PlayHandle) -> Self {
+        self.handle = Some(handle.clone());
+        self
+    }
+
     pub fn object_fit(mut self, object_fit: ObjectFit) -> Self {
         self.object_fit = object_fit;
         self
@@ -575,6 +653,7 @@ impl Element for Video {
     }
 
     fn lower(self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
+        let (revision, commands) = PlayHandle::told(self.handle.as_ref(), lowering);
         wire::Node::Video {
             id: wire_id(self.id),
             style: lowering.style(&self.style),
@@ -584,6 +663,8 @@ impl Element for Video {
             on_state: self
                 .on_state
                 .map(|listener| lowering.route(crate::slots::Kind::MediaState, listener)),
+            revision,
+            commands,
         }
     }
 }
@@ -850,10 +931,10 @@ impl crate::testing::TestAppContext {
                     } | wire::Node::Sound {
                         on_state: Some(_),
                         ..
-                    }
+                    } | wire::Node::Image { plays: Some(_), .. }
                 )
             ),
-            "{id:?} is no camera, microphone, screen, video, sound or remote piece with a state route"
+            "{id:?} is no camera, microphone, screen, video, sound, picture that plays or remote piece with a state route"
         );
         let path = crate::testing::authored_path(&chain);
         self.host().media(&path, |held| {

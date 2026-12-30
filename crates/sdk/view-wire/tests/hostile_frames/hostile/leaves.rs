@@ -210,6 +210,19 @@ pub(super) fn gen_svg(rng: &mut Rng) -> Node {
             state_children: Vec::new(),
             style: gen_style(rng),
             interactivity: Default::default(),
+            plays: rng.next_bool().then(|| {
+                Box::new(view_wire::Plays {
+                    revision: rng.next_u64(),
+                    commands: vec![
+                        view_wire::PlayCommand::GoOn,
+                        view_wire::PlayCommand::GoTo {
+                            at_ms: rng.next_u64(),
+                        },
+                        view_wire::PlayCommand::Hold,
+                    ],
+                    on_state: rng.next_bool().then(|| rng.next_u64() as u32),
+                })
+            }),
         };
     }
     Node::Svg {

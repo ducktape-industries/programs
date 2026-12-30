@@ -216,7 +216,7 @@ type Spot = Option<String>;
 pub(crate) struct Watching {
     pub(crate) key: FileKey,
     pub(crate) file: VideoFile,
-    pub(crate) paused: bool,
+    pub(crate) played: design::Played,
     pub(crate) at: Place,
 }
 

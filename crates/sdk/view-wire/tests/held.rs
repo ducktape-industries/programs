@@ -302,6 +302,7 @@ fn the_picture_a_patch_brings_is_judged_as_its_frame_arrives() {
         state_children: Vec::new(),
         style: PLAIN,
         interactivity: None,
+        plays: None,
     };
     let mut frame = Frame {
         patches: vec![Patch::Replace {

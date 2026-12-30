@@ -412,6 +412,7 @@ pub fn every_event() -> Vec<Event> {
                 }),
                 at_ms: 2_000,
                 picture: Some([2560, 1440]),
+                length_ms: 8_000,
             },
         },
         Event::Media {

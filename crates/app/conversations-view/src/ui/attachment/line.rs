@@ -156,8 +156,9 @@ fn pictured(
         files: &line.id,
         which: at as u64,
     };
+    let place = place.holds(chat.picture_up().map(|up| up.place()));
     let key = format!("{}/picture", line.tile(at));
-    super::standing(chat, key, place, drawn, size, theme).into_any_element()
+    super::standing(key, place, drawn, size, theme).into_any_element()
 }
 
 fn shown(

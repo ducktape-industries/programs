@@ -121,6 +121,10 @@ impl Viewing for Pictures {
         cx.emit(Closed);
     }
 
+    fn gallery(&self) -> Option<Entity<Gallery<Self::Pages>>> {
+        Some(self.gallery.clone())
+    }
+
     fn save(&mut self, cx: &mut Context<Self>) {
         let (at, file) = {
             let gallery = self.gallery.get();

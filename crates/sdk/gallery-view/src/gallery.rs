@@ -1,5 +1,9 @@
-//! Which page is seen, how close, where a finger holds it, and the colours read for its ground.
+//! Which page is seen, how close, where a finger holds it, how far what moves on it has played, and the
+//! colours read for its ground.
+use std::collections::BTreeMap;
+
 use view::closer::{Closer, InRoom};
+use view::design::{PlayAct, PlayTold, Played};
 use view::methods::{FileShrink, ShrinkPicture};
 use view::prelude::*;
 use view::wire::interactivity::TouchPhase;
@@ -25,6 +29,7 @@ pub struct Gallery<P> {
     room: Option<Bounds<Pixels>>,
     closer: Option<Closer>,
     motion: Motion,
+    played: BTreeMap<usize, Played>,
     reads_colours: bool,
     grounds: Vec<Ground>,
     reading: Option<Task<()>>,
@@ -153,6 +158,7 @@ impl<P: Pages> Gallery<P> {
             room: None,
             closer: None,
             motion: Motion::Idle,
+            played: BTreeMap::new(),
             reads_colours,
             grounds: vec![Ground::Unread; which.len()],
             which,
@@ -228,6 +234,25 @@ impl<P: Pages> Gallery<P> {
         stepped
     }
 
+    /// What the host says of the picture on a page, as it plays.
+    pub(crate) fn told(&mut self, at: usize, state: &MediaState, cx: &mut Context<Self>) {
+        let told = self.played.entry(at).or_default().told(state);
+        let is_said = told != PlayTold::Nothing && at == self.selected;
+        if is_said {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn play(&mut self, act: PlayAct, cx: &mut Context<Self>) {
+        if self.played.entry(self.selected).or_default().does(act) {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn played(&self, at: usize) -> Played {
+        self.played.get(&at).cloned().unwrap_or_default()
+    }
+
     pub fn selected(&self) -> usize {
         self.selected
     }
@@ -248,7 +273,7 @@ impl<P: Pages> Gallery<P> {
         self.reads_colours
     }
 
-    pub(crate) fn told(&self, cx: &App) -> Stateful<Div> {
+    pub(crate) fn says(&self, cx: &App) -> Stateful<Div> {
         self.telling.told_in("gallery/told", cx)
     }
 

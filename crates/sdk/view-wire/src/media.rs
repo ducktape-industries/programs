@@ -31,6 +31,29 @@ pub enum MicCommand {
     Keep,
 }
 
+/// What the view asks of a piece that plays along a line of time, applied once by the host when the
+/// node's `revision` moves: [`crate::Node::Video`], or a picture with [`Plays`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PlayCommand {
+    /// Goes on from there, or stands there while it is held; past its end, at its end.
+    GoTo { at_ms: u64 },
+    /// Has a picture stand where it is. A video stands by its `paused` alone.
+    Hold,
+    /// Has a picture go on, though the device has pictures stand still.
+    GoOn,
+}
+
+/// What a view does with a picture that moves, which plays by itself unless the device has pictures stand
+/// still. A picture is at one moment wherever it is drawn, so what one place asks of it holds for every
+/// place, and for one that shows it later. Whether it stands is the host's to say: each place hears it at
+/// `on_state` as [`MediaState`], and nothing of one that does not move.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Plays {
+    pub revision: u64,
+    pub commands: Vec<PlayCommand>,
+    pub on_state: Option<u32>,
+}
+
 /// Where a camera or microphone piece's device is, or a remote piece's
 /// playing, as the host holds it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,15 +95,19 @@ pub enum Playback {
 
 /// A piece's device as the host holds it, sent as
 /// [`crate::Event::Media`] whenever any of it changes. `at_ms` is how far
-/// a [`crate::Node::Sound`] has played, told as it begins, at each second
-/// of it, as it is held still and once it is over.
+/// a [`crate::Node::Sound`], a [`crate::Node::Video`] or a picture with
+/// [`Plays`] has played, told as it begins, whenever its second is another,
+/// as it is held still and once it is over. What draws how far it is follows
+/// the piece itself ([`crate::Follows::plays`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MediaState {
     pub status: MediaStatus,
     /// The name of the device the piece opened (the default one's own name
     /// when the piece names none), or empty while none is.
     pub device: String,
-    /// A microphone piece's recording; a camera's is always `Idle`.
+    /// A microphone piece's recording; a camera's is always `Idle`. A video's and a picture's with
+    /// [`Plays`]: `Playing` while it moves, `Idle` while it is held or the device has pictures stand
+    /// still.
     pub playback: Playback,
     /// The host's words for a [`MediaStatus::Failed`], and for a
     /// [`MediaStatus::Denied`] how to allow the device on this platform;
@@ -123,6 +150,9 @@ pub struct MediaState {
     pub at_ms: u64,
     #[serde(default)]
     pub picture: Option<[u32; 2]>,
+    /// How long the file a piece plays is, once that is known: 0 before.
+    #[serde(default)]
+    pub length_ms: u64,
 }
 
 /// A sound a microphone piece kept: an Ogg Opus file the view holds as it holds one the person

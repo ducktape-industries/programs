@@ -3,6 +3,7 @@
 use super::*;
 use files_trait::BlobId;
 use view::methods::{BlobGet, FileShrink, ShrinkPicture};
+use view::wire;
 
 const SNAPSHOT: [u8; 32] = [5; 32];
 const OBJECT: [u8; 32] = [6; 32];
@@ -748,9 +749,7 @@ fn clip() -> conversations::message::Attachment {
     }
 }
 
-fn opened_carrying(
-    files: Vec<conversations::message::Attachment>,
-) -> (TestAppContext, Entity<Conversation>, Talk) {
+fn carrying(files: Vec<conversations::message::Attachment>) -> Talk {
     let talk = Talk::new();
     let mut held = rows();
     held.push(MsgRow {
@@ -761,13 +760,24 @@ fn opened_carrying(
         ..row(4, 8, "")
     });
     *talk.rows.borrow_mut() = held;
-    open_on(talk, files_host)
+    talk
+}
+
+fn opened_carrying(
+    files: Vec<conversations::message::Attachment>,
+) -> (TestAppContext, Entity<Conversation>, Talk) {
+    open_on(carrying(files), files_host)
 }
 
 fn watched(view: &Entity<Conversation>) -> Option<(String, crate::attach::Place, bool)> {
     view.read(|chat| {
-        (chat.files().watching.as_ref())
-            .map(|watching| (watching.key.0.clone(), watching.at, watching.paused))
+        (chat.files().watching.as_ref()).map(|watching| {
+            (
+                watching.key.0.clone(),
+                watching.at,
+                watching.played.stands(),
+            )
+        })
     })
 }
 
@@ -830,6 +840,124 @@ fn a_lone_videos_screen_opens_it_whole_while_its_card_stays_still_and_play_keeps
 }
 
 const CARD: &str = "chat-message-m4-block-0";
+
+fn at_a_second(second: u64) -> view::MediaState {
+    view::MediaState {
+        status: view::MediaStatus::Live,
+        playback: view::Playback::Playing,
+        at_ms: second * 1_000,
+        length_ms: 8_000,
+        ..Default::default()
+    }
+}
+
+fn asked_of(cx: &TestAppContext, piece: &str) -> (Option<bool>, Vec<wire::PlayCommand>) {
+    match cx.node(piece) {
+        wire::Node::Image {
+            plays: Some(plays), ..
+        } => (None, plays.commands.clone()),
+        wire::Node::Video {
+            paused, commands, ..
+        } => (Some(*paused), commands.clone()),
+        other => panic!("{piece} does not play: {other:?}"),
+    }
+}
+
+#[test]
+fn a_picture_that_moves_says_how_far_it_is_in_its_message_and_whole_and_one_that_stands_nowhere() {
+    let (mut cx, _, _) = open_on(carrying(vec![tape()]), |cx| {
+        files_host(cx);
+        cx.host().handle::<BlobGet>(|_| Ok(Some(png(480, 320))));
+    });
+    let (film, line) = (format!("{CARD}/film"), format!("{CARD}/play/line"));
+    assert!(cx.find(&line).is_none());
+    cx.simulate_media_state(film.clone(), at_a_second(0));
+    assert!(cx.find(&line).is_some());
+    let renders = cx.renders();
+    cx.simulate_media_state(film.clone(), at_a_second(1));
+    assert_eq!(
+        cx.renders(),
+        renders,
+        "a second of it draws no message again"
+    );
+    cx.simulate_focus(&line);
+    cx.simulate_key_down(&line, "end");
+    let end = wire::PlayCommand::GoTo { at_ms: 8_000 };
+    assert_eq!(asked_of(&cx, &film), (None, vec![end]));
+    cx.simulate_key_down(&line, "space");
+    assert_eq!(asked_of(&cx, &film), (None, vec![wire::PlayCommand::Hold]));
+    cx.simulate_click(CARD);
+    cx.run_until_parked();
+    cx.simulate_bounds("gallery/room", (0., 50.), (600., 400.));
+    cx.run_until_parked();
+    assert!(cx.find("gallery/play/line").is_none());
+    cx.simulate_media_state("gallery/picture/0", at_a_second(3));
+    assert!(cx.find("gallery/play/line").is_some());
+    cx.simulate_media_state("gallery/picture/0", at_a_second(4));
+    assert!(
+        cx.has_text("0:04") && cx.has_text("0:08"),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+#[test]
+fn a_picture_too_narrow_for_a_hand_to_go_along_has_no_line_in_its_message() {
+    let (mut cx, _, _) = opened_carrying(vec![tape()]);
+    cx.simulate_media_state(format!("{CARD}/film"), at_a_second(0));
+    assert!(cx.find(&format!("{CARD}/play/line")).is_none());
+}
+
+#[test]
+fn a_picture_held_in_its_message_stands_opened_whole_and_goes_on_there() {
+    let (mut cx, _, _) = opened_carrying(vec![tape()]);
+    let (film, large) = (format!("{CARD}/film"), "gallery/picture/0");
+    let held = view::MediaState {
+        playback: view::Playback::Idle,
+        ..at_a_second(3)
+    };
+    cx.simulate_media_state(film.clone(), held.clone());
+    cx.simulate_click(CARD);
+    cx.run_until_parked();
+    cx.simulate_bounds("gallery/room", (0., 50.), (600., 400.));
+    cx.run_until_parked();
+    assert_eq!(asked_of(&cx, large), (None, vec![]), "opening asks nothing");
+    cx.simulate_media_state(large, held);
+    assert_eq!(asked_of(&cx, large), (None, vec![]));
+    cx.simulate_click("Play");
+    assert_eq!(asked_of(&cx, large), (None, vec![wire::PlayCommand::GoOn]));
+    cx.simulate_click("gallery/close");
+    cx.run_until_parked();
+    assert_eq!(asked_of(&cx, &film), (None, vec![]), "nor does closing");
+}
+
+#[test]
+fn a_video_that_told_its_length_stands_at_its_end_and_goes_on_from_where_it_is_taken() {
+    use crate::attach::Place::Card;
+    let (mut cx, view, _) = opened_carrying(vec![clip()]);
+    cx.simulate_click(&format!("{CARD}/play"));
+    cx.run_until_parked();
+    let (video, line) = (format!("{CARD}/video"), format!("{CARD}/watched/line"));
+    assert!(cx.find(&line).is_none());
+    cx.simulate_media_state(video.clone(), at_a_second(0));
+    let over = view::MediaState {
+        status: view::MediaStatus::Gone,
+        ..at_a_second(8)
+    };
+    cx.simulate_media_state(video.clone(), over);
+    assert_eq!(watched(&view), Some((CLIP.into(), Card, true)));
+    cx.simulate_focus(&line);
+    cx.simulate_key_down(&line, "left");
+    let back = wire::PlayCommand::GoTo { at_ms: 7_600 };
+    assert_eq!(asked_of(&cx, &video), (Some(false), vec![back]));
+    let over = view::MediaState {
+        status: view::MediaStatus::Gone,
+        length_ms: 0,
+        ..at_a_second(8)
+    };
+    cx.simulate_media_state(video, over);
+    assert_eq!(watched(&view), None, "an app that tells no length ends it");
+}
 
 fn notes() -> conversations::message::Attachment {
     conversations::message::Attachment {

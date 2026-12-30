@@ -134,6 +134,7 @@ fn image(interactivity: Interactivity, label: Option<&str>) -> Node {
         state_children: Vec::new(),
         style: StyleId(0),
         interactivity: Some(Box::new(interactivity)),
+        plays: None,
     }
 }
 

@@ -3,6 +3,7 @@
 use crate::interactivity::{
     InteractiveElement, Interactivity, Stateful, StatefulInteractiveElement,
 };
+use crate::media::Plays;
 use crate::{AnyElement, Element, IntoElement, Lowering, wire};
 use gpui::{
     ImageSource as GpuiImageSource, ObjectFit, RenderImage, Resource, StyleRefinement, Styled,
@@ -58,6 +59,7 @@ pub struct Img {
     pub(crate) interactivity: Box<Interactivity>,
     source: Source,
     image_style: ImageStyle,
+    plays: Option<Box<Plays>>,
 }
 
 #[track_caller]
@@ -66,6 +68,7 @@ pub fn img(source: impl Into<ImageSource>) -> Img {
         interactivity: Box::default(),
         source: Source::Held(source.into()),
         image_style: ImageStyle::default(),
+        plays: None,
     }
 }
 
@@ -75,10 +78,18 @@ pub fn blob_img(ids: Vec<String>) -> Img {
         interactivity: Box::default(),
         source: Source::Blobs(ids),
         image_style: ImageStyle::default(),
+        plays: None,
     }
 }
 
 impl Img {
+    /// Has a picture that moves held, taken elsewhere and told of. What draws how far it is names it by its
+    /// id. An app before wire level 135 plays it as it does any other and tells nothing of it.
+    pub fn plays(mut self, plays: Plays) -> Self {
+        self.plays = Some(Box::new(plays));
+        self
+    }
+
     pub fn extensions() -> &'static [&'static str] {
         &[
             "avif", "jpg", "jpeg", "png", "gif", "webp", "tif", "tiff", "tga", "dds", "bmp", "ico",
@@ -124,6 +135,7 @@ impl Element for Img {
             interactivity,
             source,
             image_style,
+            plays,
         } = *self;
         let style = lowering.style(&interactivity.base_style);
         let label = interactivity
@@ -133,6 +145,7 @@ impl Element for Img {
             .map(ToString::to_string);
         let id = interactivity.id.as_ref().map(|_| lowering.own_id());
         let interactivity = interactivity.into_wire(lowering);
+        let plays = plays.map(|plays| plays.into_wire(lowering));
         let (hash, data) = match source {
             Source::Held(source) => image_data(source, lowering),
             Source::Blobs(ids) => blobs_data(ids, lowering),
@@ -160,6 +173,7 @@ impl Element for Img {
             state_children,
             style,
             interactivity,
+            plays,
         }
     }
 }

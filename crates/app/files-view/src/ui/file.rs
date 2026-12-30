@@ -319,23 +319,29 @@ pub(super) fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyE
             .child(div().flex().child(play.small()))
             .into_any_element();
     }
-    let (piece, paused) = match view.video.paused(content) {
-        Some(paused) => ("files-video", paused),
-        None => ("files-video-poster", true),
+    let (piece, played) = match view.video.watched(content) {
+        Some(played) => ("files-video", played.clone()),
+        None => ("files-video-poster", design::Played::standing()),
     };
+    let stands = played.stands();
     let heard = cx.listener(move |view: &mut Files, state: &MediaState, _, cx| {
         view.video_state(content, state, cx)
     });
     let press =
         cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.press_video(content, cx));
-    let said = words::plays(name_of(&file.path), paused);
+    let said = words::plays(name_of(&file.path), stands);
     let film = VideoFile {
         name: name_of(&file.path).to_owned(),
         lengths: files_contract::chunk_lengths(file.size(), blobs.len()),
         blobs,
     };
+    let does = cx.listener(move |view: &mut Files, act: &design::PlayAct, _, cx| {
+        view.play_video(content, act.clone(), cx)
+    });
+    let line = design::play_line("files-video-line", piece, &played, does);
+    let line = line.and_then(|line| how_far(view, line, f32::INFINITY, cx, k));
     let screen = design::pressed_row(div().id("files-video-screen"), &k.ladder);
-    screen
+    let screen = screen
         .relative()
         .w_full()
         .h(VIDEO_H)
@@ -344,16 +350,33 @@ pub(super) fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyE
         .aria_label(said)
         .focusable()
         .on_click(press)
-        .child(
-            video(piece, film)
-                .paused(paused)
-                .on_state(heard)
-                .size_full(),
-        )
-        .when(paused, |screen| {
+        .child(played.of_a_video(video(piece, film), heard).size_full())
+        .when(stands, |screen| {
             let plays = design::icon("circle-play", k.ladder.icon).text_color(theme.foreground);
             let middle = div().absolute().inset_0().flex();
             screen.child(middle.items_center().justify_center().child(plays))
-        })
+        });
+    div()
+        .relative()
+        .w_full()
+        .child(screen)
+        .children(line)
         .into_any_element()
+}
+
+/// How far what a file's page shows has played: a row of its own on the page, and in a card a line that
+/// hangs from it and takes no room.
+pub(super) fn how_far(
+    view: &Files,
+    line: design::PlayLine<'_>,
+    wide: f32,
+    cx: Cx,
+    k: &Kit,
+) -> Option<AnyElement> {
+    if view.in_a_card {
+        return line.under(wide, &k.ladder, &k.theme, cx);
+    }
+    let row = line.in_a_row(&k.ladder, &k.theme);
+    let row = div().flex().w_full().pt(design::space::XS).child(row);
+    Some(row.into_any_element())
 }

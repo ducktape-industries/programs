@@ -1,5 +1,6 @@
 //! A picture file drawn, the same on a computer and a phone: two buttons or a pinch zoom it, and what
 //! its page has no room for is scrolled to, in a window by the pane and on a phone by the picture's room.
+//! Under one that moves stands how far it has played.
 use super::*;
 use crate::state::{Opened, name_of};
 
@@ -30,7 +31,33 @@ pub(super) fn picture(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElemen
             .into_any_element()
     };
     let wide = view.picture.drawn(own).map(px);
-    let drawn = img(picture.clone()).id("files-picture");
+    let content = file.content();
+    let played = content.map(|content| view.video.picture(content));
+    let played = played.unwrap_or_default();
+    let told = cx.listener(move |view: &mut Files, state: &MediaState, _, cx| {
+        if let Some(content) = content {
+            view.picture_told(content, state, cx);
+        }
+    });
+    let does = cx.listener(|view: &mut Files, act: &design::PlayAct, _, cx| {
+        view.play_picture(act.clone(), cx)
+    });
+    let line = design::play_line("files-picture-line", "files-picture", &played, does);
+    let across = view.picture.drawn(own).or(own);
+    let line = line
+        .and_then(|line| super::file::how_far(view, line, across.unwrap_or(f32::INFINITY), cx, k));
+    let line = line.map(|line| match view.in_a_card {
+        true => div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .h_full()
+            .w_full()
+            .when_some(across, |under, across| under.w(px(across)).max_w_full())
+            .child(line),
+        false => div().child(line),
+    });
+    let drawn = played.of_a_picture("files-picture", img(picture.clone()), told);
     let drawn = match (wide, own) {
         (Some(wide), _) => drawn.w(wide),
         (None, Some(own)) => drawn.w(px(own)).max_w_full(),
@@ -60,7 +87,14 @@ pub(super) fn picture(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElemen
     div()
         .w_full()
         .children((!view.in_a_card).then(|| zoom(view, own, cx, k)))
-        .child(div().relative().w_full().child(room).child(width))
+        .child(
+            div()
+                .relative()
+                .w_full()
+                .child(room)
+                .child(width)
+                .children(line),
+        )
         .into_any_element()
 }
 

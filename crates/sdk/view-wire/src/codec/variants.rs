@@ -101,7 +101,7 @@ by_variant! {
         Sensor { id, style, on_bounds, child },
         Image {
             id, hash, data, label, image_style, loading, fallback, state_children, style,
-            interactivity: Optional,
+            interactivity: Optional, plays,
         },
         Svg { id, source, transformation, label, style, interactivity: Optional },
         Field {
@@ -121,7 +121,7 @@ by_variant! {
         Remote { id, style, track, media, on_state },
         Artifact { id, link, style, open },
         Screen { id, style, object_fit, on_state, publish, audio },
-        Video { id, style, file, object_fit, paused, on_state },
+        Video { id, style, file, object_fit, paused, on_state, revision, commands },
         Embed { id, link, style, given: Bytes, on_ask, on_stopped, flows, retired_lend, fits, shares_layer, body },
         Sound { id, file, paused, on_state },
         SpotlightRow { id, row },

@@ -193,9 +193,9 @@ pub fn assert_repeats_paint(tree: &Node, styles: &Styles) {
         );
     }
     let follows = motion.and_then(|motion| motion.follows.as_ref());
-    let voiced = follows.filter(|follows| follows.voice.is_some());
+    let heard = follows.filter(|follows| follows.voice.is_some() | follows.plays.is_some());
     let poses = (repeats.map(|repeats| &repeats.pose).into_iter())
-        .chain(voiced.map(|follows| &follows.pose));
+        .chain(heard.map(|follows| &follows.pose));
     for pose in poses {
         if let Err(why) = paints(tree.style(), pose, styles) {
             panic!("the host rests the repeating motion of \"{key}\": {why}");

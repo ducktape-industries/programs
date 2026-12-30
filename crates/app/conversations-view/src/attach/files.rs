@@ -1,6 +1,7 @@
 //! The files the messages and drafts of a conversation carry, each read once and kept until another
-//! account reads, and the one sound, video or voice that plays. One entity: a file that is read, or
-//! a second of a voice that plays, moves what draws files and nothing else.
+//! account reads, how far each picture that moves has played, and the one sound, video or voice that
+//! plays. One entity: a file that is read, or a second of a voice that plays, moves what draws files and
+//! nothing else.
 use std::cell::Ref;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -10,6 +11,7 @@ use conversations_contract::message::Attachment;
 use files_trait::BlobId;
 use seal::segments;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use view::design::{PlayAct, PlayTold, Played};
 use view::file_preview::{Preview, Shows, of_type};
 use view::prelude::*;
 use view::{Entity, EntityMut};
@@ -48,6 +50,7 @@ pub(crate) struct Files {
     follows: BTreeMap<FileKey, Task<()>>,
     reads: BTreeMap<FileKey, Task<()>>,
     pub(crate) watching: Option<Watching>,
+    moving: BTreeMap<FileKey, Played>,
     pub(crate) listening: Option<Listening>,
     pub(crate) sound_refused: Option<(FileKey, String)>,
     pub(crate) watch_refused: BTreeMap<FileKey, String>,
@@ -268,6 +271,7 @@ impl Files {
         self.reads.remove(key);
         self.unread.remove(key);
         self.shown.remove(key);
+        self.moving.remove(key);
     }
 
     pub(crate) fn forget(&mut self) {
@@ -275,6 +279,7 @@ impl Files {
         self.reads.clear();
         self.unread.clear();
         self.shown.clear();
+        self.moving.clear();
         self.photos_landed.clear();
     }
 
@@ -400,7 +405,7 @@ impl Files {
         Some(Watching {
             key: key_of(file),
             file: self.streamed(file)?,
-            paused: true,
+            played: Played::standing(),
             at,
         })
     }
@@ -427,15 +432,38 @@ impl Files {
         self.silence();
         self.watch_refused.remove(&unwatched.key);
         self.watching = Some(Watching {
-            paused: false,
+            played: Played::asked_for(),
             ..unwatched
         });
         cx.notify();
     }
 
-    pub(crate) fn pause_or_resume_video(&mut self, cx: &mut Context<Self>) {
-        if let Some(watching) = self.watching.as_mut() {
-            watching.paused = !watching.paused;
+    pub(crate) fn play_video(&mut self, act: PlayAct, cx: &mut Context<Self>) {
+        let watching = self.watching.as_mut();
+        if watching.is_some_and(|watching| watching.played.does(act)) {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn picture_played(&self, key: &FileKey) -> Played {
+        self.moving.get(key).cloned().unwrap_or_default()
+    }
+
+    pub(crate) fn play_picture(&mut self, key: &FileKey, act: PlayAct, cx: &mut Context<Self>) {
+        let played = self.moving.get_mut(key);
+        if played.is_some_and(|played| played.does(act)) {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn picture_told(
+        &mut self,
+        key: &FileKey,
+        state: &MediaState,
+        cx: &mut Context<Self>,
+    ) {
+        let played = self.moving.entry(key.clone()).or_default();
+        if played.told(state) == PlayTold::Look {
             cx.notify();
         }
     }
@@ -456,9 +484,29 @@ impl Files {
         state: &MediaState,
         cx: &mut Context<Self>,
     ) {
-        let watched_here = self.watching_at(key, at).is_some();
+        let watching = self.watching.as_mut();
+        let mut here = watching.filter(|watching| watching.key == *key && watching.at == at);
+        let told = (here.as_mut()).map(|watching| watching.played.told(state));
+        let goes_on = here
+            .as_ref()
+            .is_some_and(|watching| watching.played.moves());
+        let watched_here = here.is_some();
+        let is_drawn = match told {
+            Some(PlayTold::Look) => true,
+            Some(PlayTold::Second) => at == Place::Gallery,
+            Some(PlayTold::Nothing) | None => false,
+        };
         let refused = match &state.status {
-            MediaStatus::Starting | MediaStatus::Live => return,
+            MediaStatus::Gone if goes_on => {
+                self.watch_refused.remove(key);
+                return cx.notify();
+            }
+            MediaStatus::Starting | MediaStatus::Live => {
+                if is_drawn {
+                    cx.notify();
+                }
+                return;
+            }
             MediaStatus::Gone => None,
             MediaStatus::Unsupported => Some(words::VIDEO_UNSUPPORTED.to_owned()),
             MediaStatus::Failed

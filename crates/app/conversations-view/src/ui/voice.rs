@@ -602,7 +602,7 @@ fn said(
     )
     .enabled(goes);
     let since = levels.last().map_or(0, |bar| bar.until_ms);
-    let since = time(words::lasted(since), theme, ladder).text_color(theme.foreground);
+    let since = time(design::lasted(since), theme, ladder).text_color(theme.foreground);
     let newest = newest(levels, tall, cx, theme);
     let newest = match narrow {
         true => div().flex_1().min_w_0().h(px(tall)).flex().child(newest),

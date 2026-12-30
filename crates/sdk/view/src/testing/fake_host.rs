@@ -74,6 +74,7 @@ enum Opens {
     Screen,
     Video(crate::wire::VideoFile),
     Sound(crate::wire::VideoFile),
+    Picture(u64),
 }
 
 /// A typed host, by the shape of each request:
@@ -557,6 +558,11 @@ impl FakeHost {
                         Node::Sound { file, on_state, .. } => {
                             (Opens::Sound(file.clone()), *on_state)
                         }
+                        Node::Image {
+                            hash,
+                            plays: Some(plays),
+                            ..
+                        } => (Opens::Picture(*hash), plays.on_state),
                         _ => unreachable!("a piece"),
                     };
                     let state = held

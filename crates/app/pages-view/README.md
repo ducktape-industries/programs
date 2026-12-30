@@ -398,6 +398,11 @@ the page was left. The address is no act of the writer's, so it is no step of th
 that knew the place empty is told what stands in it (`Past::filled`), and taking back and making again
 never bring back an empty one.
 
+A picture that moves has a line hanging from its lower edge that says how far it is and is dragged to take it
+elsewhere (`design::play_line`). How far it is is kept with the picture as read (`open_page::Picture`), once for
+every block that shows it, and whether it stands is the app's to say. A line of the page is drawn again as that look
+changes and never for each second.
+
 **A page only some may open takes no picture yet**, and says so. files hands a file to whoever asks for
 it and has no way yet to keep one to a page's readers, so a picture of a Personal Workspace's page
 would be everyone's. The view goes by the page's own `Discussable`, which it reads again as it moves

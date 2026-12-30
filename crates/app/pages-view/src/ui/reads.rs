@@ -165,7 +165,7 @@ pub(super) struct Reads {
     renames: Option<Rc<Renames>>,
     files: Option<String>,
     labels: u64,
-    pictures: BTreeMap<String, (bool, Option<Picture>)>,
+    pictures: BTreeMap<String, (bool, Option<Picture>, u64)>,
     uploads: BTreeMap<BlockId, (Option<Sent>, Option<String>)>,
     side_w: Option<f32>,
     placed: BTreeMap<Line, Placing>,
@@ -232,7 +232,14 @@ impl Reads {
             files: view.files.program().map(str::to_owned),
             labels: view.labels.moved(),
             pictures: pictures
-                .map(|(path, picture)| (path.clone(), (picture.is_read, picture.shown.clone())))
+                .map(|(path, picture)| {
+                    let shown = (
+                        picture.is_read,
+                        picture.shown.clone(),
+                        picture.played.turn(),
+                    );
+                    (path.clone(), shown)
+                })
                 .collect(),
             uploads: (view.uploads.of(doc.key()))
                 .map(|(block, upload)| {

@@ -246,7 +246,7 @@ impl Crossing {
         let voiced = self.voice.take().map(|voiced| Follows {
             pose: voiced.pose,
             voice: voiced.track,
-            scroll: None,
+            ..Follows::default()
         });
         let scrolled = self.scrolled.take().map(|scrolled| Follows {
             pose: scrolled.pose,
@@ -255,7 +255,7 @@ impl Crossing {
                 distance: scrolled.over,
                 from_pose: scrolled.leaves,
             }),
-            voice: None,
+            ..Follows::default()
         });
         self.follows.take().or(voiced).or(scrolled)
     }

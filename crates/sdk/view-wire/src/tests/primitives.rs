@@ -16,6 +16,7 @@ fn primitive_geometry_and_state_children_are_bounded_in_the_main_walk() {
         state_children: vec![text("loading"), text("fallback"), text("extra")],
         style: StyleId(0),
         interactivity: Default::default(),
+        plays: None,
     };
     let svg = Node::Svg {
         id: Some(ElementIdWire::Integer(2)),

@@ -14,6 +14,16 @@ pub fn grouped(number: u64) -> String {
     out
 }
 
+/// How long a sound, a film or a part of one lasts: `65_000` → `1:05`, `3_665_000` → `1:01:05`.
+pub fn lasted(ms: u64) -> String {
+    let seconds = ms / 1_000;
+    let (hours, minutes, seconds) = (seconds / 3_600, seconds / 60 % 60, seconds % 60);
+    match hours {
+        0 => format!("{minutes}:{seconds:02}"),
+        _ => format!("{hours}:{minutes:02}:{seconds:02}"),
+    }
+}
+
 /// A measured number, given in hundredths, to one place and whole from a hundred on: `1180` → `11.8`,
 /// `6400` → `64.0`, `14820` → `148`.
 pub fn measured(hundredths: u64) -> String {

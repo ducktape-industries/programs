@@ -45,8 +45,8 @@ fn an_element_a_builder_method_moves_is_small() {
     let grown = grown![
         Div: 32,
         crate::Stateful<Div>: 32,
-        crate::Img: 80,
-        crate::Stateful<crate::Img>: 80,
+        crate::Img: 88,
+        crate::Stateful<crate::Img>: 88,
         crate::Svg: 64,
         crate::Stateful<crate::Svg>: 64,
         UniformList: 56,

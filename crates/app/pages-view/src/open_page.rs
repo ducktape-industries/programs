@@ -7,6 +7,7 @@ use std::rc::Rc;
 use pages_contract::BlockId;
 use resource_trait::Readers;
 use resource_trait::before::Access;
+use view::design::{PlayAct, PlayTold, Played};
 use view::prelude::*;
 
 use crate::edit::Landing;
@@ -127,10 +128,11 @@ pub(crate) enum Unopened {
 
 /// A picture of the page, by the address written for it, shown once its file is read and is one: it
 /// stands on the file, so one replaced is read again, and one that could not be read is asked for
-/// again as the file moves.
+/// again as the file moves. One that moves is at one moment wherever the page shows it.
 pub(crate) struct Picture {
     pub(crate) shown: Option<store::Picture>,
     pub(crate) is_read: bool,
+    pub(crate) played: Played,
     _kept: Task<()>,
 }
 
@@ -144,7 +146,11 @@ impl Picture {
                 };
                 picture.is_read = true;
                 match read {
-                    Ok(shown) => picture.shown = shown,
+                    Ok(shown) if shown == picture.shown => {}
+                    Ok(shown) => {
+                        picture.shown = shown;
+                        picture.played = Played::default();
+                    }
                     Err(refusal) => cx.log_refused("a picture of the page", &refusal),
                 }
                 cx.notify();
@@ -153,7 +159,25 @@ impl Picture {
         Self {
             shown: None,
             is_read: false,
+            played: Played::default(),
             _kept: kept,
+        }
+    }
+}
+
+impl Pages {
+    pub(crate) fn picture_told(&mut self, url: &str, state: &MediaState, cx: &mut Context<Self>) {
+        let picture = self.open_page.pictures.get_mut(url);
+        let told = picture.map(|picture| picture.played.told(state));
+        if told == Some(PlayTold::Look) {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn play_picture(&mut self, url: &str, act: PlayAct, cx: &mut Context<Self>) {
+        let picture = self.open_page.pictures.get_mut(url);
+        if picture.is_some_and(|picture| picture.played.does(act)) {
+            cx.notify();
         }
     }
 }

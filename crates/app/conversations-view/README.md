@@ -783,6 +783,16 @@ over it and at its end for each × and its press, since a row that scrolls cuts 
 
 A video the host plays is treated as a picture is: it joins its message's gallery beside the pictures, drawn as its paused first picture, and a press on that tile or on a lone video's screen opens it in the same modal, where it plays and a press pauses or resumes it. Only pictures zoom. Stepping off the video or closing the modal stops it, and one video plays at a time, so the card under the modal stays still. A lone video's Play button still plays it in its card. A phone hands a video to its device viewer, from its tile, its card or its page of the modal, where it stands as its first picture. Which file plays as a video is `attach::plays_video`, the one rule the gallery's grouping (`markup`), its tiles and the card all read; where a video plays (`Place`) is part of the one `watching` state.
 
+How far a video or a GIF is stands on a line that is dragged to take it elsewhere (`design::play_line`): under a
+video that plays in its card, under a GIF that is alone in its message, and at the foot of the modal with Play and
+the times. Pictures that share a line of a message have none, since the line is as wide as a thumb there; pressed,
+each has it in the modal. Whether a GIF stands is the app's to keep, so one that is held in its message is held as it
+opens whole, and the other way round: `Files` and the gallery each keep in a `Played` only what they were told of it.
+Of the one video that plays, `Files` keeps it all. A video that has played to its end stays, full and held, to be
+taken back; an app that tells no length has no line, and there it goes back to its first picture. The button of a
+card's video is Stop while it plays, which puts it away, and Play while it stands, which has it go on.
+A row is drawn again as the line's look changes (`Played::turn`) and never for each second.
+
 ## A voice
 
 A voice is an ordinary attachment, an Ogg Opus file, whose own meta in files says how long it is

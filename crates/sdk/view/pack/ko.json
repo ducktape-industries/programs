@@ -191,6 +191,10 @@
     "{count, plural, one {# hour} other {# hours}} ago",
     "{count}시간 전"
   ],
+  "how_far_it_has_played": [
+    "How far it has played",
+    "재생한 위치"
+  ],
   "inside_over": [
     "Inside {over}",
     "{over} 안으로"
@@ -331,6 +335,14 @@
     "Open it separately",
     "따로 열기"
   ],
+  "pause": [
+    "Pause",
+    "일시정지"
+  ],
+  "play": [
+    "Play",
+    "재생"
+  ],
   "pm": [
     "PM",
     "오후"
@@ -462,6 +474,10 @@
   "this_node_doesnt_hold_program": [
     "This node doesn’t hold {program}’s code.",
     "이 노드에는 {program} 코드가 없습니다."
+  ],
+  "time_of_its_length": [
+    "{at} of {length}",
+    "{length} 중 {at}"
   ],
   "total_matches_more": [
     "{total} matches{more}",

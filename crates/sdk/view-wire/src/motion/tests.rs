@@ -74,6 +74,7 @@ fn every_field() -> Motion {
                 room: "team".into(),
                 name: "mic/7".into(),
             }),
+            plays: Some(ElementIdWire::Name("film".into())),
         }),
     }
 }
@@ -203,7 +204,7 @@ fn a_motion_a_view_built_before_sent_reads_as_what_took_each_of_its_fields() {
                 distance: Some(56.),
                 from_pose: true,
             }),
-            voice: None,
+            ..Follows::default()
         }),
     };
     assert_eq!(read, now);
@@ -274,8 +275,8 @@ fn a_node_that_followed_a_voice_still_does() {
     });
     let follows = Follows {
         pose: faint(),
-        scroll: None,
         voice: Some(track),
+        ..Follows::default()
     };
     assert_eq!(read.follows, Some(follows));
 }

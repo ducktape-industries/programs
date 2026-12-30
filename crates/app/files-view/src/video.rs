@@ -1,7 +1,8 @@
-//! A video file's screen: its first picture until a press plays it, a press again pauses or
-//! resumes it, and its end or the host's refusal to play it closes it; a press on a refused video
-//! plays it again.
+//! What plays on a file's page. A video's screen is its first picture until a press plays it, a press
+//! again pauses or resumes it, and the host's refusal to play it closes it; a press on a refused video
+//! plays it again. A picture that moves plays by itself. Of both, how far they are is kept here.
 use files_contract::BlobId;
+use view::design::{PlayAct, PlayTold, Played};
 use view::file_preview::Shows;
 use view::prelude::*;
 use view::wire::NodeKind;
@@ -10,7 +11,7 @@ use crate::Files;
 
 struct Watching {
     content: BlobId,
-    paused: bool,
+    played: Played,
 }
 
 /// The video of a file's page, each by its content: the one playing and the one the host refused.
@@ -19,12 +20,24 @@ pub(crate) struct Video {
     pub(crate) is_drawn_here: bool,
     watching: Option<Watching>,
     refused: Option<(BlobId, String)>,
+    moving: Option<(BlobId, Played)>,
 }
 
 impl Video {
-    pub(crate) fn paused(&self, content: BlobId) -> Option<bool> {
+    pub(crate) fn watched(&self, content: BlobId) -> Option<&Played> {
         let watching = self.watching.as_ref()?;
-        (watching.content == content).then_some(watching.paused)
+        (watching.content == content).then_some(&watching.played)
+    }
+
+    fn here(&mut self, content: BlobId) -> Option<&mut Played> {
+        let watching = self.watching.as_mut()?;
+        (watching.content == content).then_some(&mut watching.played)
+    }
+
+    pub(crate) fn picture(&self, content: BlobId) -> Played {
+        let moving = self.moving.as_ref();
+        let here = moving.filter(|(picture, _)| *picture == content);
+        here.map(|(_, played)| played.clone()).unwrap_or_default()
     }
 
     pub(crate) fn refusal(&self, content: BlobId) -> Option<String> {
@@ -33,9 +46,15 @@ impl Video {
     }
 
     fn press(&mut self, content: BlobId) {
-        let paused = self.paused(content).is_some_and(|paused| !paused);
         let _ = (self.refused).take_if(|(refused, _)| *refused == content);
-        self.watching = Some(Watching { content, paused });
+        if let Some(played) = self.here(content) {
+            played.does(PlayAct::PlayOrPause);
+            return;
+        }
+        self.watching = Some(Watching {
+            content,
+            played: Played::asked_for(),
+        });
     }
 
     fn end(&mut self, content: BlobId, refused: Option<String>) {
@@ -71,14 +90,49 @@ impl Files {
         cx.notify();
     }
 
+    pub(crate) fn play_video(&mut self, content: BlobId, act: PlayAct, cx: &mut Context<Self>) {
+        let here = self.video.here(content);
+        if here.is_some_and(|played| played.does(act)) {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn play_picture(&mut self, act: PlayAct, cx: &mut Context<Self>) {
+        let moving = self.video.moving.as_mut();
+        if moving.is_some_and(|(_, played)| played.does(act)) {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn picture_told(
+        &mut self,
+        content: BlobId,
+        state: &MediaState,
+        cx: &mut Context<Self>,
+    ) {
+        let mut played = self.video.picture(content);
+        let told = played.told(state);
+        self.video.moving = Some((content, played));
+        if told != PlayTold::Nothing {
+            cx.notify();
+        }
+    }
+
     pub(crate) fn video_state(
         &mut self,
         content: BlobId,
         state: &MediaState,
         cx: &mut Context<Self>,
     ) {
+        let here = self.video.here(content);
+        let told = here.map(|played| (played.told(state), played.moves()));
+        if told.is_some_and(|(told, _)| told != PlayTold::Nothing) {
+            cx.notify();
+        }
+        let stands_at_its_end = told.is_some_and(|(_, moves)| moves);
         let refused = match &state.status {
             MediaStatus::Starting | MediaStatus::Live => return,
+            MediaStatus::Gone if stands_at_its_end => return,
             MediaStatus::Gone => None,
             MediaStatus::Unsupported => Some(say!(this_device_doesnt_play_videos).to_owned()),
             MediaStatus::Failed
