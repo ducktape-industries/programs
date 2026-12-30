@@ -589,9 +589,10 @@ on they take their turns. It is the op of one vote for several updates: votes ta
 it names no height, and in the meantime another vote may have changed one of the programs. Only the
 validators' vote sends it.
 An account sends `ScheduleAfter` for each change and hears at once of one it may not make, where this op
-would list it as left out. So a change is left out whose program no longer runs `expected`, or that could
-land neither alone nor beside the others, and with it each that names a change left out in `after`; the
-others are scheduled. One that asks a role by a trait which another of them brings, or that takes off what
+would list it as left out. A change somebody made meanwhile, so that its program stands just as it would
+have left it, is done: nothing is scheduled for it, and what names it in `after` goes. Any other whose
+program no longer runs `expected` is left out, as is one that could land neither alone nor beside the
+others, and with it each that names a change left out in `after`; the others are scheduled. One that asks a role by a trait which another of them brings, or that takes off what
 another replaces, stands beside that one alone: it goes with it, and is left out with it. `Unlanded` lists
 one left out in the block that carries the op, with its reason. No end is announced for it, since it was
 never scheduled: a change of the same program that waits for the same block still comes. The op returns the

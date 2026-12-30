@@ -535,6 +535,20 @@ impl Found {
             .map(|height| code_under(&self.roster_at(height, overruled), name))
     }
 
+    /// Whether somebody else brought a program from what `step` expects to just what it makes of it.
+    fn is_made(&self, step: &Step, height: u64) -> bool {
+        let change = &step.change;
+        let runs = code_under(&self.live, change.program());
+        let moved_there = runs.is_some() && runs != step.expected && runs == change.code();
+        moved_there
+            && [height, u64::MAX].into_iter().all(|height| {
+                let stands = self.roster_at(height, &[]);
+                let at = (height, change.program().to_owned());
+                let made = Schedule::from([(at, change.clone())]);
+                with(stands.clone(), &made) == stands
+            })
+    }
+
     /// The same with a change made that was admitted over it.
     fn and(mut self, scheduled: &Scheduled, admitted: &Admitted) -> Found {
         self.waiting = self.waiting_but(&admitted.overrules);
@@ -1125,6 +1139,10 @@ pub(crate) fn schedule_together(
     }
     let codes = Codes::of(ctx);
     let found = Found::now(ctx)?;
+    let changes: Vec<Step> = changes
+        .into_iter()
+        .filter(|step| !found.is_made(step, height))
+        .collect();
     let left_out = left_out_of(ctx, &codes, &found, height, &changes)?;
     let mut together = found.clone();
     let mut made = Vec::new();
@@ -2582,7 +2600,7 @@ pub(crate) fn hooks_at(ctx: &QueryCtx, height: u64) -> Result<Vec<ProgramId>, Er
     Listed::at(ctx, height)?.hooks(ctx)
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 pub(crate) struct Roster {
     pub(crate) programs: BTreeMap<ProgramId, Entry>,
     pub(crate) views: BTreeMap<ProgramId, View>,

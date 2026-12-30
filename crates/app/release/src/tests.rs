@@ -104,6 +104,7 @@ thread_local! {
     /// Rules the validators decided on that begin later.
     static RULES_DECIDED: Cell<Option<u64>> = const { Cell::new(None) };
     static RULES_ASKED: RefCell<Option<valset_contract::Asked>> = const { RefCell::new(None) };
+    static SERVES: Cell<BlobId> = const { Cell::new(SERVED) };
     static PROGRAMS_IS_OLDER: Cell<bool> = const { Cell::new(false) };
     static DECIDED: Cell<u64> = const { Cell::new(DECISIONS) };
     static IS_NAMED: Cell<bool> = const { Cell::new(true) };
@@ -342,7 +343,7 @@ fn validators_answer(query: &valset_contract::Query) -> Result<valset_contract::
     use valset_contract::{Query, Reply};
     Ok(match query {
         Query::Web => Reply::Web(Some(Web {
-            archive: SERVED,
+            archive: SERVES.get(),
             before: None,
         })),
         Query::ProtocolAt { height: u64::MAX } => Reply::ProtocolAt(Some(Activation {

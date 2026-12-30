@@ -1387,6 +1387,28 @@ fn a_change_whose_program_moved_is_left_out_with_what_needs_it_and_the_rest_goes
 }
 
 #[test]
+fn a_change_somebody_made_meanwhile_is_done_and_what_needs_it_goes() {
+    let (store, code) = founded_told();
+    let boot = step(&store, "boot", code, &[]);
+    let reader = step(&store, READER, code, &["boot"]);
+    schedule(&store, 10, boot.change.clone()).unwrap();
+    tell(&store, 10, all_landed());
+    let set = |boot: Step| {
+        let changes = vec![boot, reader.clone()];
+        let set = Op::ScheduleTogether { blocks: 9, changes };
+        Programs::execute(&store.exec(authority(11)), set).unwrap();
+        abi::decode::<Vec<String>>(&store.borrow().output).unwrap()
+    };
+    let with_other_params = Step {
+        change: set_with("boot", code, 1),
+        ..boot.clone()
+    };
+    assert_eq!(set(with_other_params), [READER, "boot"]);
+    assert_eq!(set(boot), Vec::<String>::new());
+    assert_eq!(to_come(&store, 11), [(20, READER.to_owned())]);
+}
+
+#[test]
 fn one_left_out_is_no_end_of_the_change_that_waits_for_the_same_block() {
     let (store, code) = founded_told();
     schedule(&store, 10, Change::Set(entry("boot", code))).unwrap();

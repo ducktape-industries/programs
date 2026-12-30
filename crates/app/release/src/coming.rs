@@ -3,7 +3,7 @@
 //! only a person can choose is held for review (README, "One vote for all that came").
 use std::collections::{BTreeMap, BTreeSet};
 
-use ::program::{Error, ExecCtx, Outcome, QueryCtx, Reply as Wanted, unauthorized};
+use ::program::{BlobId, Error, ExecCtx, Outcome, QueryCtx, Reply as Wanted, unauthorized};
 use crosspond_trait::LinkId;
 use protocol::Peer;
 use release_protocol::{Bundled, What};
@@ -15,11 +15,11 @@ use crate::composing::{Asks, Composed, composed};
 use crate::newer_rules::ask_to_begin;
 use crate::rules::{
     PAGE, arrival, ask_what_it_replaces, blob_ids, came_from, code_under, is_the_votes,
-    judge_those_that_lack, move_to, origin_of, puts_code_alone, standing_of, takes_on,
-    where_a_set_lands,
+    judge_those_that_lack, move_to, origin_of, puts_code_alone, standing_of, stands_there,
+    takes_on, where_a_set_lands,
 };
 use crate::state::{
-    ARRIVALS, AUTO, COMES_WITH, COMING, FOLLOWS, HELD_FOR, PENDING, Pending, SAID_OF,
+    ARRIVALS, ASKED_OVER, AUTO, COMES_WITH, COMING, FOLLOWS, HELD_FOR, PENDING, Pending, SAID_OF,
 };
 use crate::{Arrival, Coming, Op, State, along};
 
@@ -105,6 +105,7 @@ pub(crate) fn moved(ctx: &ExecCtx, arrived: &Arrival) -> Result<(), Error> {
     count(&mut coming.waiting, arrived.n, is_waiting);
     if matches!(arrived.state, State::Landed | State::Superseded) {
         SAID_OF.remove(ctx, &arrived.n);
+        ASKED_OVER.remove(ctx, &arrived.n);
         COMES_WITH.remove(ctx, &arrived.n);
     }
     if matches!(arrived.state, State::Superseded | State::Withdrawn) {
@@ -140,6 +141,47 @@ pub(crate) fn is_unheard_of(ctx: &QueryCtx, waits: &Arrival) -> Result<bool, Err
     let coming = kept(ctx, &came_from(waits))?;
     let is_asked_for = coming.asked.contains(&waits.n);
     Ok(coming.refused.is_some() && coming.waiting.contains(&waits.n) && !is_asked_for)
+}
+
+/// The code whose place `arrived` was to take is gone, and `runs` is there instead: a vote asked for
+/// before leaves it out, with all that needs it, so its channel's validators are asked anew.
+pub(crate) fn goes_over_another(
+    ctx: &ExecCtx,
+    arrived: &Arrival,
+    runs: Option<BlobId>,
+) -> Result<(), Error> {
+    let key = came_from(arrived);
+    let coming = kept(ctx, &key)?;
+    let waits = coming.waiting.contains(&arrived.n) && coming.asked.contains(&arrived.n);
+    match waits && !is_asked_for(ctx, &coming, (&arrived.n, &runs))? {
+        true => ask_once_whole(ctx, key),
+        false => Ok(()),
+    }
+}
+
+/// Another core was chosen while `arrived` waits. A vote for a core names the choice before it and no
+/// code, so one asked for before that is void.
+pub(crate) fn comes_after_another(ctx: &ExecCtx, arrived: &Arrival) {
+    ASKED_OVER.remove(ctx, &arrived.n);
+}
+
+/// Whether the last votes asked for hold an arrival over this very code. No row says so of one an
+/// earlier build asked for, nor of a core whose vote is void.
+fn is_asked_for(
+    ctx: &QueryCtx,
+    coming: &Coming,
+    (n, over): (&u64, &Option<BlobId>),
+) -> Result<bool, Error> {
+    Ok(coming.asked.contains(n) && ASKED_OVER.get(ctx, n)?.as_ref() == Some(over))
+}
+
+fn holds_more(ctx: &QueryCtx, coming: &Coming, asks: &Asks) -> Result<bool, Error> {
+    for held in &asks.holds {
+        if !is_asked_for(ctx, coming, held)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Where all a channel brings is here and judged, has the validators asked for what waits, and what is
@@ -240,12 +282,9 @@ pub(crate) fn ask_for_votes(ctx: &ExecCtx, link: LinkId, channel: String) -> Res
     let Some(says) = whole else {
         return Ok(());
     };
-    let waiting = coming.waiting.iter().map(|n| arrival(ctx, *n));
-    let waiting = waiting.collect::<Result<Vec<_>, _>>()?;
-    let waits_to_hear = ask_what_each_replaces(ctx, &waiting)?;
-    if waits_to_hear {
+    let Some(waiting) = what_goes_in(ctx, &coming)? else {
         return Ok(());
-    }
+    };
     let judged = codes::judged(ctx, |codes| {
         let split_off = waiting.iter().map(|each| along::split_off(codes, each));
         let split_off = split_off.collect::<Result<Vec<_>, _>>()?;
@@ -274,19 +313,27 @@ pub(crate) fn ask_for_votes(ctx: &ExecCtx, link: LinkId, channel: String) -> Res
     }
     hold_back(ctx, &waiting, &held_back)?;
     let coming = kept(ctx, &key)?;
-    let holds = &known_newer.holds | &maybe_older.holds;
-    let mut asks = vec![known_newer, maybe_older];
-    asks.retain(|asks| !asks.holds.is_subset(&coming.asked));
-    if asks.is_empty() {
+    let mut asked = BTreeSet::new();
+    let mut goes_out = Vec::new();
+    for asks in [known_newer, maybe_older] {
+        asked.extend(asks.holds.keys().copied());
+        if holds_more(ctx, &coming, &asks)? {
+            goes_out.push(asks);
+        }
+    }
+    if goes_out.is_empty() {
         return Ok(());
     }
+    for (n, over) in goes_out.iter().flat_map(|asks| &asks.holds) {
+        ASKED_OVER.put(ctx, n, over);
+    }
     let coming = Coming {
-        asked: holds,
+        asked,
         refused: None,
         ..coming
     };
     COMING.put(ctx, &key, &coming);
-    for asks in asks {
+    for asks in goes_out {
         ask(ctx, &key, &waiting, &says, asks)?;
     }
     Ok(())
@@ -328,10 +375,11 @@ fn ask(
     newest: &str,
     asks: Asks,
 ) -> Result<(), Error> {
-    let says = each_word_said_of(ctx, &asks.holds, newest)?;
+    let holds: BTreeSet<u64> = asks.holds.keys().copied().collect();
+    let says = each_word_said_of(ctx, &holds, newest)?;
     let of_the_core = waiting
         .iter()
-        .filter(|arrived| asks.holds.contains(&arrived.n))
+        .filter(|arrived| holds.contains(&arrived.n))
         .find(|arrived| matches!(arrived.released.what, What::Core { .. }))
         .map(|arrived| arrived.released.note.as_str());
     let says = match says.is_empty() {
@@ -352,7 +400,7 @@ fn ask(
     let pending = Pending::AskFor {
         link,
         channel,
-        holds: asks.holds,
+        holds,
     };
     PENDING.put(ctx, &id.seq, &pending);
     Ok(())
@@ -375,28 +423,35 @@ fn how_to_be_asked_no_more(
     )))
 }
 
-/// Asks what the code each release replaces is, where nothing said it yet, and answers whether one
-/// has to wait for that: it is on its way again until then.
-fn ask_what_each_replaces(ctx: &ExecCtx, waiting: &[Arrival]) -> Result<bool, Error> {
+/// The releases that wait and have yet to go in: one whose change waits already stands there from now
+/// on, whether or not that was heard. None while one has to wait for what the code it replaces is, which
+/// is asked where nothing said it yet: it is on its way again until then.
+fn what_goes_in(ctx: &ExecCtx, coming: &Coming) -> Result<Option<Vec<Arrival>>, Error> {
+    let mut goes_in = Vec::new();
     let mut waits_to_hear = false;
-    for arrived in waiting {
-        let what = &arrived.released.what;
-        if is_the_votes(what) {
+    for n in &coming.waiting {
+        let mut arrived = arrival(ctx, *n)?;
+        let what = arrived.released.what.clone();
+        if is_the_votes(&what) {
+            goes_in.push(arrived);
             continue;
         }
-        let standing = standing_of(ctx, what, where_a_set_lands(ctx))?;
-        let Some(over) = code_under(ctx, what, standing.as_ref())? else {
+        let standing = standing_of(ctx, &what, where_a_set_lands(ctx))?;
+        if stands_there(ctx, &mut arrived, standing.as_ref())? {
             continue;
-        };
-        if origin_of(ctx, arrived.link, over)?.is_none() {
-            ask_what_it_replaces(ctx, arrived, over)?;
         }
-        if origin_of(ctx, arrived.link, over)?.is_none() {
-            move_to(ctx, &mut arrived.clone(), State::Requesting)?;
-            waits_to_hear = true;
+        if let Some(over) = code_under(ctx, &what, standing.as_ref())? {
+            if origin_of(ctx, arrived.link, over)?.is_none() {
+                ask_what_it_replaces(ctx, &arrived, over)?;
+            }
+            if origin_of(ctx, arrived.link, over)?.is_none() {
+                move_to(ctx, &mut arrived, State::Requesting)?;
+                waits_to_hear = true;
+            }
         }
+        goes_in.push(arrived);
     }
-    Ok(waits_to_hear)
+    Ok((!waits_to_hear).then_some(goes_in))
 }
 
 /// valset answered an ask for `holds`, or for all that was asked for where that is not known: what it

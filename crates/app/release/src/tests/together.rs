@@ -1037,6 +1037,123 @@ fn a_release_after_the_word_waits_for_the_next_word_and_the_same_vote_is_not_ask
     assert_eq!(programs_asked_for(&second).len(), 2);
 }
 
+fn both_wait_for_the_vote() -> MockHost {
+    let host = follows();
+    arrives(&host, 1, chat(NEW, Params::Kept), NEW);
+    arrives(&host, 2, board(NEW), NEW);
+    host
+}
+
+fn both_over(chats: BlobId) -> [programs::Step; 2] {
+    [step(BOARD, NEW, LIVE, &[]), step(CHAT, NEW, chats, &[])]
+}
+
+#[test]
+fn as_other_code_lands_under_an_open_vote_its_update_is_asked_for_over_that_code() {
+    let host = both_wait_for_the_vote();
+    hears_they_go_together(&host, "");
+    let (motion, _) = the_one_ask(&host);
+    assert_eq!(programs_asked_for(&motion), both_over(LIVE_OLDER));
+    let at = chat_is_scheduled(&host, LIVE, HOLDER);
+    assert_eq!(asked_of_the_validators(&host), []);
+    chat_ends(&host, (at, LIVE), None);
+    let (motion, _) = the_one_ask(&host);
+    assert_eq!(programs_asked_for(&motion), both_over(LIVE));
+    chat_ends(&host, (at, LIVE), None);
+    assert_eq!(asked_of_the_validators(&host), []);
+}
+
+#[test]
+fn a_vote_over_code_that_was_still_to_land_is_not_asked_for_again_as_it_does() {
+    let host = both_wait_for_the_vote();
+    let at = chat_is_scheduled(&host, LIVE, HOLDER);
+    hears_they_go_together(&host, "");
+    let (motion, _) = the_one_ask(&host);
+    assert_eq!(programs_asked_for(&motion), both_over(LIVE));
+    chat_ends(&host, (at, LIVE), None);
+    assert_eq!(asked_of_the_validators(&host), []);
+}
+
+#[test]
+fn a_release_that_lands_under_an_open_vote_leaves_that_vote_to_bring_the_rest() {
+    let host = both_wait_for_the_vote();
+    hears_they_go_together(&host, "");
+    the_one_ask(&host);
+    let at = chat_is_scheduled(&host, NEW, HOLDER);
+    chat_ends(&host, (at, NEW), None);
+    assert_eq!(asked_of_the_validators(&host), []);
+    assert_eq!(stands(&host, 1), State::Landed);
+    assert_eq!(stands(&host, 2), State::ReadyToSet);
+}
+
+#[test]
+fn a_release_whose_change_waits_is_asked_of_nobody_before_that_was_heard_either() {
+    let host = both_wait_for_the_vote();
+    let at = base().height + programs::NOTICE;
+    WAITING.set(Some((at, NEW, HOLDER)));
+    hears_they_go_together(&host, "");
+    let (motion, _) = the_one_ask(&host);
+    assert_eq!(programs_asked_for(&motion), [step(BOARD, NEW, LIVE, &[])]);
+    assert_eq!(stands(&host, 1), State::Scheduled { at });
+}
+
+#[test]
+fn a_web_app_is_asked_for_anew_over_the_one_put_in_its_place_meanwhile() {
+    let host = follows();
+    arrives(&host, 1, web(WEB_APP), WEB_APP);
+    hears_they_go_together(&host, "");
+    let over = |served: BlobId| {
+        let previous = Some(served);
+        Motion::WebUpdate(WebUpdate {
+            previous,
+            archive: WEB_APP,
+        })
+    };
+    assert_eq!(the_one_ask(&host).0, over(SERVED));
+    SERVES.set(PUBLISHED);
+    let served = Adopted::Web(Web {
+        archive: PUBLISHED,
+        before: None,
+    });
+    hears_adopted(&host, &served);
+    assert_eq!(the_one_ask(&host).0, over(PUBLISHED));
+    hears_adopted(&host, &served);
+    assert_eq!(asked_of_the_validators(&host), []);
+}
+
+#[test]
+fn a_core_is_asked_for_anew_after_another_one_chosen_meanwhile() {
+    let host = follows();
+    a_core_comes(&host, IN_FORCE + 1);
+    hears_they_go_together(&host, "");
+    let after = |previous: u64| {
+        Motion::CoreUpdate(Open::of(&CoreUpdate {
+            previous,
+            platforms: voted(NEW, LIVE).platforms,
+            source: Later(None),
+        }))
+    };
+    assert_eq!(the_one_ask(&host).0, after(DECISIONS));
+    DECIDED.set(DECISIONS + 1);
+    hears_adopted(&host, &Adopted::Core(voted(NEW, OTHER)));
+    assert_eq!(the_one_ask(&host).0, after(DECISIONS + 1));
+}
+
+#[test]
+fn what_an_earlier_build_asked_for_is_asked_once_more_as_new_code_of_release_lands() {
+    let host = both_wait_for_the_vote();
+    hears_they_go_together(&host, "");
+    the_one_ask(&host);
+    for n in [1, 2] {
+        crate::state::ASKED_OVER.remove(&host.exec(base()), &n);
+    }
+    new_code_of_release_lands(&host);
+    let (motion, _) = the_one_ask(&host);
+    assert_eq!(programs_asked_for(&motion), both_over(LIVE_OLDER));
+    new_code_of_release_lands(&host);
+    assert_eq!(asked_of_the_validators(&host), []);
+}
+
 #[test]
 fn a_vote_says_every_word_of_what_it_holds_and_none_of_what_landed() {
     let host = follows();

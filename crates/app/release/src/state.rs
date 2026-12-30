@@ -96,6 +96,9 @@ pub const TURNED_DOWN: Map<(LinkId, String, String), Sent> = Map::new("turned_do
 pub const COMES_WITH: Map<u64, ProgramId> = Map::new("comes_with/");
 pub const COMING: Map<(LinkId, String), Coming> = Map::new("coming/");
 pub const SAID_OF: Map<u64, String> = Map::new("said_of/");
+/// The code whose place each arrival was to take in the vote it was last asked for in, none where it
+/// took nobody's.
+pub const ASKED_OVER: Map<u64, Option<BlobId>> = Map::new("asked_over/");
 /// Each arrival that waits for a program to move, or for one to fill the role named in its place.
 pub const HELD_FOR: Set<(ProgramId, u64)> = Set::new("held_for/");
 /// The last arrival that needed the newer rules release had valset ask for last.

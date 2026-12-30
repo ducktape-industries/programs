@@ -550,6 +550,7 @@ stateDiagram-v2
     Gathering --> Asked: the publisher's word is here and nothing is on its way
     Asked --> Gathering: a newer release arrives
     Asked --> Asked: a program one was left out for moves, newer rules begin or new code of release lands, and it fits now
+    Asked --> Asked: the code one was to replace is gone, and another runs in its place, or another core was chosen
     Asked --> Gathering: valset refuses to ask
     Asked --> Held: only a person can choose one of them, and the ring account is told
     Held --> Asked: what held it back is gone
@@ -612,10 +613,19 @@ stateDiagram-v2
   asked for. The request says each word said of what the update holds, the newest first. `SAID_OF` keeps
   what was said of an arrival after it came and before anything newer did, until that arrival landed or
   gave way to a newer one: a Set that was taken back leaves it waiting with its own word.
-- Each release is asked for once: `asked` keeps the arrivals the last asks held, and another ask goes out
-  only where its update holds one they did not, since it reaches whoever declined the last one too. So an
+- Each release is asked for once over the code it replaces: `asked` keeps the arrivals the last asks held
+  and `ASKED_OVER` that code for each. Another ask goes out only where its update holds one they did not, or
+  holds it over other code, since it reaches whoever declined the last one too. So an
   update of the same releases stays as it was asked when newer rules begin: valset puts its core on them by
-  itself and remembers who declined. A newer update takes the place of the one asked for before where it
+  itself and remembers who declined. Where a program or the web app was brought to something else while a
+  vote on it is open, that vote would leave it out with all that needs it, and what was left out would wait
+  with nobody asked: so as the other code lands, the update is judged and asked for over that one. A core
+  has no such code, since its vote names how many choices valset made before it: so as another core is
+  chosen, its row goes, and it is asked for after that one. Newer rules count as a choice too, and valset
+  brings the open vote over them by itself, so those ask nothing here. Where
+  somebody brought it to the very release, it is done, and the open vote still puts in the rest (programs
+  README, `ScheduleTogether`). An ask of a build that kept no `ASKED_OVER` goes out once more as it is
+  judged next. A newer update takes the place of the one asked for before where it
   changes all that one does (valset README, "Several at once").
 - A release left out for a program it calls is judged again as that program moves (`HELD_FOR`), and one
   that needed newer rules as those begin, which valset announces. New code of release may take what the

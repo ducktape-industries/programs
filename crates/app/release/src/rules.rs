@@ -1203,7 +1203,7 @@ fn set_taken(ctx: &ExecCtx, n: u64, outcome: &Outcome) -> Result<(), Error> {
     set_stands(ctx, &mut arrived, State::NotLanded { why })
 }
 
-fn stands_there(
+pub(crate) fn stands_there(
     ctx: &ExecCtx,
     arrived: &mut Arrival,
     standing: Option<&Standing>,
@@ -1369,15 +1369,28 @@ fn change_ended(ctx: &ExecCtx, ended: &ChangeEnded) -> Result<(), Error> {
     {
         codes::forget(ctx, code)?;
     }
-    let Some(brought) = LANDS.get(ctx, &key)? else {
-        return lands_unasked(ctx, &ended.program);
-    };
-    LANDS.remove(ctx, &key);
-    let mut arrived = arrival(ctx, brought.arrival)?;
-    match &ended.unlanded {
-        None => landed(ctx, &mut arrived),
-        Some(why) => did_not_land(ctx, &mut arrived, &brought, ended, why),
+    match LANDS.get(ctx, &key)? {
+        Some(brought) => {
+            LANDS.remove(ctx, &key);
+            let mut arrived = arrival(ctx, brought.arrival)?;
+            match &ended.unlanded {
+                None => landed(ctx, &mut arrived)?,
+                Some(why) => did_not_land(ctx, &mut arrived, &brought, ended, why)?,
+            }
+        }
+        None => lands_unasked(ctx, &ended.program)?,
     }
+    for newest in newest_under(ctx, &ended.program)? {
+        goes_over_what_runs(ctx, &newest)?;
+    }
+    Ok(())
+}
+
+fn goes_over_what_runs(ctx: &ExecCtx, arrived: &Arrival) -> Result<(), Error> {
+    let what = &arrived.released.what;
+    let standing = standing_of(ctx, what, ctx.env().height)?;
+    let runs = code_under(ctx, what, standing.as_ref())?;
+    coming::goes_over_another(ctx, arrived, runs)
 }
 
 /// The code whose place a change took as it landed, as programs keeps it, newest first.
@@ -1598,10 +1611,13 @@ fn vote_adopted(ctx: &ExecCtx, adopted: &Adopted) -> Result<(), Error> {
         Adopted::Core(core) => brings(core, &arrived.released.what),
         Adopted::Rules(_) => false,
     };
-    match is_it {
-        true => landed(ctx, &mut arrived),
-        false => Ok(()),
+    if is_it {
+        return landed(ctx, &mut arrived);
     }
+    if let Adopted::Core(_) = adopted {
+        coming::comes_after_another(ctx, &arrived);
+    }
+    goes_over_what_runs(ctx, &arrived)
 }
 
 pub(crate) fn set_ended(ctx: &ExecCtx, n: u64, ended: ChangeEnded) -> Result<(), Error> {

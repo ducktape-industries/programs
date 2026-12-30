@@ -9,8 +9,8 @@ use release_protocol::{Arrival, Bundled, Released};
 use crate::checksum;
 use crate::rules::{self, Publishing, Subscribing};
 use crate::state::{
-    ANSWERS, ARRIVALS, ASKED_TO_BEGIN_FOR, ASKING, AUTO, BREAKS, BUNDLED_TO, BUNDLES, CARRIES,
-    CAUGHT_UP_TO, CHECKSUMS, COMES_WITH, COMING, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR,
+    ANSWERS, ARRIVALS, ASKED_OVER, ASKED_TO_BEGIN_FOR, ASKING, AUTO, BREAKS, BUNDLED_TO, BUNDLES,
+    CARRIES, CAUGHT_UP_TO, CHECKSUMS, COMES_WITH, COMING, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR,
     IDLE_FOLLOWERS, ISSUED, ISSUED_CHECKSUMS, LANDS, LATEST, MEETS, NEWEST, NEXT_ARRIVAL, NEXT_IN,
     NOTES, ORIGINS, PENDING, PUBLISHED, SAID_OF, SAYS, SENT_TO, SOURCES, SUBSCRIBERS, Sent,
     TOLD_GO, TOLD_TO, TURNED_DOWN, WANTED, WANTED_AUTO,
@@ -127,6 +127,7 @@ impl Program for Release {
         MEETS.table(),
         COMING.table(),
         SAID_OF.table(),
+        ASKED_OVER.table(),
         BUNDLES.table(),
         BUNDLED_TO.table(),
         HELD_FOR.table(),

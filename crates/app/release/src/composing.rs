@@ -97,12 +97,12 @@ impl Met {
 /// What the note of a vote opens with where something in it may be older than what runs.
 const MAY_BE_OLDER: &str = "This may be older than what runs here, so it is asked for apart from the rest. Older code may not read what newer code has kept, and what this network changed for itself would be gone.";
 
-/// An update to have the validators asked for, the arrivals it holds, and which of its programs may be
-/// older than what runs, by why.
+/// An update to have the validators asked for, the arrivals it holds, each with the code whose place it
+/// takes, and which of its programs may be older than what runs, by why.
 #[derive(Default)]
 pub(crate) struct Asks {
     pub(crate) update: Update,
-    pub(crate) holds: BTreeSet<u64>,
+    pub(crate) holds: BTreeMap<u64, Option<BlobId>>,
     may_be_older: BTreeMap<String, Vec<ProgramId>>,
 }
 
@@ -156,13 +156,16 @@ pub(crate) fn composed(codes: &Codes<'_>, waiting: &[Arrival]) -> Result<Compose
                 platforms,
             } => {
                 let core = core(ctx, *protocol, platforms)?;
-                known_newer.holds.extend(core.as_ref().map(|_| arrived.n));
+                known_newer
+                    .holds
+                    .extend(core.as_ref().map(|_| (arrived.n, None)));
                 known_newer.update.core = core;
             }
             What::Web { code } => {
-                known_newer.holds.insert(arrived.n);
+                let previous = served_web(ctx)?;
+                known_newer.holds.insert(arrived.n, previous);
                 known_newer.update.web = Some(WebUpdate {
-                    previous: served_web(ctx)?,
+                    previous,
                     archive: code.blob,
                 });
             }
@@ -221,8 +224,10 @@ pub(crate) fn composed(codes: &Codes<'_>, waiting: &[Arrival]) -> Result<Compose
             let split_off = along::held_as(ctx, &name, with.clone())?;
             asks.update.split_off.insert(name.clone(), split_off);
         }
-        asks.holds.insert(proposed.arrival);
-        asks.update.programs.insert(name, step(codes, proposed)?);
+        let arrival = proposed.arrival;
+        let step = step(codes, proposed)?;
+        asks.holds.insert(arrival, step.expected);
+        asks.update.programs.insert(name, step);
     }
     if !unfit.is_empty() {
         let comes_later = what_waits_here_brings(codes)?;

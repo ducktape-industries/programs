@@ -2330,6 +2330,26 @@
       }
     ],
     [
+      "Option<BlobId>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "BlobId"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Checksum>",
       {
         "enum": {
@@ -4438,6 +4458,10 @@
               [
                 "said_of/",
                 "String"
+              ],
+              [
+                "asked_over/",
+                "Option<BlobId>"
               ],
               [
                 "bundles/",
