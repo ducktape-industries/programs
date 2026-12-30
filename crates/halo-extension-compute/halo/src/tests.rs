@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use abi::open::Open;
 use abi::role::halo::{self, Content, KeptAs, LineUse, Phase, ProcessAsk, RunOutcome};
+use compute::workload::{OUTPUT, Workload};
 use compute::{Call, Job, Offer, Op, Outcome};
 use program::awaiting::{Step, resume, start};
 use program::{BlobId, Called, Error, MockHost, code};
@@ -13,7 +14,7 @@ use serde_json::json;
 use store::{Map, Set};
 
 use crate::ran::{Left, STOPS_FOLLOWED, kept_of, left, line, put_here, stops, stops_followed};
-use crate::steps::{self, GIT_LINE, LENT, OUTPUT, Workload, output_at};
+use crate::steps::{self, GIT_LINE, LENT, output_at};
 use crate::{ComputeHalo, RESTARTED};
 
 mod placed;
@@ -329,7 +330,9 @@ fn no_text_of_a_body_reaches_git_as_an_option() {
     };
     assert!(input(json!({"repo": "core", "commit": "0123"})).is_err());
     assert!(input(json!({"repo": "core", "commit": COMMIT.to_uppercase()})).is_err());
-    assert!(input(json!({"repo": "a b", "commit": COMMIT})).is_err());
+    let spaced = input(json!({"repo": "a b", "commit": COMMIT})).unwrap();
+    let refused = steps::steps("1-1".into(), &spaced, 7, &offer()).unwrap_err();
+    assert!(refused.contains("no repository name"), "{refused}");
     assert!(input(json!({"repo": "core", "commit": COMMIT, "depth": 0})).is_err());
     let branch = |name: &str| json!({"repo": "core", "commit": COMMIT, "target": {"branch": name, "commit": BASE}});
     assert!(input(branch("-x")).is_err());

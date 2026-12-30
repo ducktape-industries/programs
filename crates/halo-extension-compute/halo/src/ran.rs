@@ -6,6 +6,7 @@ use abi::role::halo::{
     self, FollowAsk, HALO_COUNTED, HaloCounted, Phase, ProcessAsk, RunOutcome, Started, Stopped,
     Waited,
 };
+use compute::workload::Workload;
 use compute::{
     Call, End, Event, Job, KeptFile, KeptFiles, Note, Offer, Op, Outcome, Output, Refused, Run,
     Told, stream,
@@ -209,10 +210,7 @@ async fn run(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<(), Error> {
             return said.refused(ctx, why).await;
         }
     };
-    let read = match Job::read(&run.body) {
-        Ok(body) => steps::Workload::read(body),
-        Err(why) => Err(why),
-    };
+    let read = Job::read(&run.body).and_then(Workload::read);
     let asked = read.and_then(|read| steps::steps(named(&row), &read, run.account, &offer));
     let asked = match asked {
         Ok(asked) => asked,

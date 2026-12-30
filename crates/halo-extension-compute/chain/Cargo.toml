@@ -10,6 +10,8 @@ license.workspace = true
 [dependencies]
 identity-contract = { path = "../../system/identity/contract" }
 abi = { workspace = true }
+# what a kind of blob is, by which a run's outputs are kept (`workload`)
+blob = { workspace = true }
 borsh = { workspace = true }
 contract = { package = "halo-extension-compute-contract", path = "../contract" }
 describe = { path = "../../sdk/describe" }
@@ -37,7 +39,6 @@ subscriptions-trait = { path = "../../traits/subscriptions" }
 [dev-dependencies]
 files = { path = "../../app/files" }
 ownership = { path = "../../system/ownership" }
-blob = { workspace = true }
 programs = { path = "../../system/programs" }
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }

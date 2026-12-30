@@ -100,18 +100,40 @@ fn a_run_naming_what_files_does_not_hold_is_refused_as_it_is_asked() {
             "/shared/folder/link in files is a link",
         ),
     ] {
-        let op = Op::Run {
-            body: naming(path).into_bytes(),
-            want: Want::default(),
-            every: 0,
-            keep: "/shared/x".into(),
-            deliver: heard_tag(),
-            wait: None,
-            unclaimed: None,
-        };
-        ask(&chain, agent, op);
-        let refused = caller(&chain).0.pop().unwrap().unwrap_err();
-        assert!(refused.message.contains(why), "{refused:?}");
+        let refused = refused(&chain, agent, naming(path));
+        assert!(refused.contains(why), "{refused}");
     }
     assert_eq!(state(&chain, 1), None, "a refused run is never queued");
+}
+
+fn refused(chain: &MockChain, agent: u64, body: String) -> String {
+    let op = Op::Run {
+        body: body.into_bytes(),
+        want: Want::default(),
+        every: 0,
+        keep: "/shared/x".into(),
+        deliver: heard_tag(),
+        wait: None,
+        unclaimed: None,
+    };
+    ask(chain, agent, op);
+    caller(chain).0.pop().unwrap().unwrap_err().message
+}
+
+#[test]
+fn a_run_no_computer_could_start_is_refused_as_it_is_asked() {
+    let World { chain, agent } = with_files();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    let branch = json!({ "repo": "tools", "commit": "refs/heads/main" });
+    let inputs = json!([{ "path": "tools", "forge": branch }]);
+    let named_by_branch = json!({ "command": ["true"], "inputs": inputs });
+    let elsewhere = json!({ "command": ["true"], "workdir": "../elsewhere" });
+    for (body, why) in [
+        (named_by_branch, "\"refs/heads/main\" is no full object id"),
+        (elsewhere, "../elsewhere reaches outside"),
+    ] {
+        let refused = refused(&chain, agent, body.to_string());
+        assert!(refused.contains(why), "{refused}");
+    }
+    assert_eq!(state(&chain, 1), None, "no computer is handed it");
 }

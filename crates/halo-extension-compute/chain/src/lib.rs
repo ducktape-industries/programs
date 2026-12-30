@@ -9,6 +9,7 @@ mod outputs;
 #[cfg(test)]
 mod tests;
 mod upgrade;
+pub mod workload;
 
 use ::program::kernel::error_from;
 use ::program::requires::{Halo, OnAComputer, Requires};
@@ -29,6 +30,7 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use store::{Indexed, Item, Map, Set, ends};
 use subscriptions_trait::{Announced, Went};
+use workload::Workload;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct OwnersOffer {
@@ -305,6 +307,7 @@ async fn asked(
         )));
     }
     let read = inputs::read(ctx, Job::read(&run.body).map_err(invalid)?)?;
+    Workload::read(read.clone()).map_err(invalid)?;
     run.body = read.written();
     let inputs = read.blobs();
     let unheld = match read.toolchain {
