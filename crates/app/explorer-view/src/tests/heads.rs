@@ -38,6 +38,27 @@ fn a_head_neither_reads_nor_draws_a_page_that_tells_nothing_of_the_chain() {
 }
 
 #[test]
+fn the_chain_is_read_only_while_something_draws_the_page() {
+    let (mut cx, tip) = ready();
+    let read = |cx: &TestAppContext| {
+        let facts = cx.host().requests::<ChainFacts>().len();
+        (cx.host().requests::<ChainStatus>().len(), facts)
+    };
+    let before = read(&cx);
+    cx.simulate_drawn(false);
+    *tip.borrow_mut() = 13;
+    draws(&mut cx, 13, T0 + 13_000);
+    assert_eq!(read(&cx), before);
+    *tip.borrow_mut() = 15;
+    cx.simulate_drawn(true);
+    cx.run_until_parked();
+    assert!(cx.has_text("15"), "{:?}", cx.texts());
+    *tip.borrow_mut() = 16;
+    draws(&mut cx, 16, T0 + 16_000);
+    assert!(cx.has_text("16"), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_transactions_page_is_drawn_again_only_as_its_age_reads_otherwise() {
     const HOUR: u64 = 3_600_000;
     let (mut cx, _) = ready();

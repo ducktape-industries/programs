@@ -14,8 +14,10 @@ and what is new for them is in Software (crates/app/software-view).
 
 What the connected node tells of itself and its network is asked by the names of `node_wire::tells`,
 over the app's `chain.ask` (view-wire's README, "The network"), so a thing a node learns to tell needs
-only this view. A node or an app too old for one refuses it `unknown_request`, and only what it would
-have told is said to be unavailable.
+only this view. A node or an app too old for one refuses it `unknown_request`, and a node that does not
+tell this reader, as at an address that shows a visitor less, `unauthorized`. Either stands
+(`host::stands`): the page says in one line that the node does not report what it would have told, with no
+Try again, which would be answered the same.
 
 ## The list
 
@@ -204,6 +206,11 @@ Finalized-head events refresh node status, validator observations, every member'
 latest history window, while this node's pane is open its traffic, and while the network lists a
 storage what this node let go of. A window that follows the tip asks for the blocks it does not hold,
 since those it holds are final. Historical windows stay put.
+All of it is read for the page alone: hidden, it follows no head and asks its node nothing, and drawn
+again it reads everything anew (`Nodes::drawn`). What each head reads is asked on `Host::at_heads`, so a
+refusal that stands is asked once a visit, and again once heads come after a silence, since the node may be
+a newer one by then. Any other refusal is asked again at the next head. An older window comes of a press,
+which asks the node whatever it refused before.
 A live facts read finishes before a newer head is fetched, keeping the last completed range visible
 while updating. Leaving an older window cancels its read rather than waiting for it. What each head
 reads again has no Refresh of its own: a press would change nothing.
@@ -222,8 +229,8 @@ asks for a pick. Block age at delivery and
 preceding commands are outside processing; proposer/history durations are already within recording
 and are not stacked again. Inconsistent phase sums are not drawn as valid stacks. Only slow blocks
 are remembered, locally and since the node started; missing records are neither zero processing
-nor proof a block was fast, and no overall processing percentiles are inferred. An older host or a
-refused range leaves facts-derived history available and shows processing as unavailable.
+nor proof a block was fast, and no overall processing percentiles are inferred. A node that does not
+report them, or a refused range, leaves facts-derived history available and is said in the chart's place.
 
 A row of the list is named by its key or the network's name and describes itself by its state, so a
 person who doesn't see the dots hears which node is behind. A row of a table is read with the name of
@@ -307,7 +314,7 @@ Disk, Blob store, Program state and Growth, then the votes on it, Storage and Ne
 bytes (physical), the blob store's live, dead and large-blob bytes, and program state's logical keys
 and bytes per namespace, paged. The node has to count two of these, the namespaces and, file by
 file, the workspace's bytes, so the view asks for both only as this pane opens, on Count again and on
-paging, and again at the next head where a count was refused or its node changed. It says when and
+paging, and again at the next head where a count was refused for now or its node changed. It says when and
 at which block they were counted. Until a count has landed the disk's bar is left out, and a refused
 one says why there, with a press that asks again. Every other head, and the meter in the list, asks
 for the disk's and the blob store's figures alone. Growth is the change between this session's first

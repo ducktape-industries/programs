@@ -77,6 +77,15 @@ pub fn unanswered(failed: &Error) -> bool {
     later || unheard(failed)
 }
 
+pub fn stands(refused: &Error) -> bool {
+    matches!(
+        refused.code.as_str(),
+        methods::refusal::UNKNOWN_REQUEST
+            | ::error::code::UNAUTHORIZED
+            | ::error::code::UNSUPPORTED
+    )
+}
+
 /// What a program answered, `None` where the one that runs is from before the question.
 pub fn known<T>(answer: Result<T, Error>) -> Result<Option<T>, Error> {
     let answers_none = [::error::code::INVALID_INPUT, ::error::code::UNSUPPORTED];
@@ -204,6 +213,7 @@ struct Registry {
     /// What was asked for in words a kind took on after it came, each with the level it did at.
     grown: std::collections::BTreeMap<&'static str, u32>,
     stands_no_question: bool,
+    refused_at_heads: HashMap<Refused, Error>,
     declares: &'static [methods::Capability],
     felt: u64,
     press: Option<Press>,
@@ -297,6 +307,19 @@ pub struct Host {
     unfelt: bool,
     past: Option<fn(&Error) -> bool>,
     tells_its_write: Option<TellsItsWrite>,
+    at_heads: bool,
+}
+
+/// What a refusal that stands is of: a program's question whole, and of what the node tells of itself
+/// the name alone, since the range asked for moves with the heads.
+type Refused = (&'static str, Vec<u8>);
+
+fn refused_as<D: Method>(payload: &[u8]) -> Refused {
+    let asked = match D::KIND == QUERY.name {
+        true => payload,
+        false => D::TARGET.unwrap_or_default().as_bytes(),
+    };
+    (D::KIND, asked.to_vec())
 }
 
 /// Who waits to know which request the first write asked on a host is ([`Host::under_way`]).
@@ -360,6 +383,15 @@ impl Host {
             past: Some(past),
             ..self.clone()
         }
+    }
+    pub fn at_heads(&self) -> Host {
+        Host {
+            at_heads: true,
+            ..self.clone()
+        }
+    }
+    pub fn ask_refused_anew(&self) {
+        self.registry.borrow_mut().refused_at_heads.clear();
     }
     /// The same host for an op a view says in words is being done ("Suspending Scout"), and whether it
     /// is: `true` once the first op asked on that host has nothing left to ask the person, `false` where
@@ -515,8 +547,11 @@ impl Host {
         let goes_with_the_state = LASTS_AND_IS_SMALL.contains(&D::KIND);
         let kept_as = goes_with_the_state.then(|| of_the_host(D::KIND, payload.clone()));
         let known = kept_as.as_ref().and_then(|asked| self.known(asked));
-        let answer = match (known, standing) {
-            (Some(said), _) => Either::Left(Either::Left(std::future::ready(Ok(said)))),
+        let at_heads = self.at_heads.then(|| refused_as::<D>(&payload));
+        let refused = (at_heads.as_ref())
+            .and_then(|asked| self.registry.borrow().refused_at_heads.get(asked).cloned());
+        let answer = match (refused.map(Err).or(known.map(Ok)), standing) {
+            (Some(said), _) => Either::Left(Either::Left(std::future::ready(said))),
             (None, Some(asks)) => Either::Left(Either::Right(asks.answer(self, payload, alike))),
             (None, None) => {
                 let response = self.request(MethodKind::of::<D>(), &payload);
@@ -540,6 +575,11 @@ impl Host {
             }
             if let Some((asked, said)) = kept.filter(|_| lasts) {
                 host.learns(asked, said);
+            }
+            let stands = answer.as_ref().err().filter(|refusal| stands(refusal));
+            if let Some((asked, refusal)) = at_heads.zip(stands.cloned()) {
+                let mut registry = host.registry.borrow_mut();
+                registry.refused_at_heads.insert(asked, refusal);
             }
             if let Some(refusal) = D::refused(&answer) {
                 host.refused(press, refusal);
@@ -1108,6 +1148,8 @@ mod former_tests;
 mod reads;
 #[cfg(test)]
 mod reads_tests;
+#[cfg(test)]
+mod refused_tests;
 #[cfg(test)]
 mod under_way_tests;
 

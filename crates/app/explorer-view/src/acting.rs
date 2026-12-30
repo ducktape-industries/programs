@@ -388,6 +388,7 @@ impl Explorer {
                 signer,
                 ..Reader::default()
             };
+            cx.host().ask_refused_anew();
             self.read_voices(cx);
             self.tell_who_reads(cx);
             cx.notify();

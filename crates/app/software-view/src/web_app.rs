@@ -4,7 +4,7 @@ use node_wire::{CatalogAsk, tells};
 use schedule_view::{Offered, code_id};
 use serde::{Deserialize, Serialize};
 pub use valset_contract::web::KIND;
-use view::methods::refusal;
+use view::host;
 use view::prelude::*;
 
 use crate::pack::Runs;
@@ -30,7 +30,7 @@ pub async fn offered(host: &Host) -> Result<Option<Offered>, Error> {
         };
         let page = match host.ask::<Tells<tells::Pack>>(asked).await {
             Ok(page) => page,
-            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => return Ok(None),
+            Err(refused) if host::stands(&refused) => return Ok(None),
             Err(refused) => return Err(refused),
         };
         let mut packed = page.packed.iter().filter_map(|held| held.read());

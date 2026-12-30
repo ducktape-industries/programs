@@ -12,6 +12,7 @@ use program::schema::judge::Reason;
 use schedule_view::Reader;
 use serde::{Deserialize, Serialize};
 use view::Task;
+use view::host;
 use view::methods::{ChainHeads, HaloAt, Head, HostRoute, HostSession, HostVisible, Session};
 use view::prelude::*;
 
@@ -355,6 +356,7 @@ impl Software {
             return None;
         }
         let offering = match (self.catalog.failed(), parts.catalog.apps.is_empty()) {
+            (Some(refusal), _) if host::stands(refusal) => Offering::Untold,
             (Some(refusal), _) => Offering::Unread(refusal.clone()),
             (None, true) => Offering::Nothing,
             (None, false) => Offering::Apps,

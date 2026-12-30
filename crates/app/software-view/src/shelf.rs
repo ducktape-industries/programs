@@ -49,6 +49,8 @@ pub struct Plan {
 pub enum Offering {
     Apps,
     Nothing,
+    /// The node does not tell this reader, so asking again answers the same.
+    Untold,
     Unread(Error),
 }
 
@@ -292,7 +294,7 @@ impl Shelf {
     /// Whether an app without a row is one nobody runs or offers here: nothing the rows are made of
     /// was refused.
     pub fn lists_all(&self) -> bool {
-        let is_offering_read = !matches!(self.offering, Offering::Unread(_));
+        let is_offering_read = matches!(self.offering, Offering::Apps | Offering::Nothing);
         is_offering_read && self.sent_unread.is_none() && self.pack.unread.is_none()
     }
 

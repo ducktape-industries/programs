@@ -1,5 +1,5 @@
 //! What is read of the connected node: made when the view attaches, made anew when the app connects to
-//! another network, and read again at every head.
+//! another network, and read again at every head while the page is drawn.
 use crate::health::{Blocks, History};
 use crate::peers::Peers;
 use crate::storage::Storage;
@@ -11,6 +11,7 @@ use view::prelude::*;
 
 impl Nodes {
     pub(crate) fn connect(&mut self, cx: &mut Context<Self>) {
+        cx.host().ask_refused_anew();
         if self.pick == Pick::Adding {
             (self.pick, self.opened) = (Pick::Network, false);
         }
@@ -58,6 +59,7 @@ impl Nodes {
             opened: kept.opened,
             visits: kept.visits,
             led: kept.led,
+            is_hidden: kept.is_hidden,
             chain: kept.chain,
             accounts: kept.accounts,
             ..Nodes::default()
@@ -68,7 +70,16 @@ impl Nodes {
         cx.notify();
     }
 
+    pub(crate) fn drawn(&mut self, is_drawn: bool, cx: &mut Context<Self>) {
+        self.is_hidden = !is_drawn;
+        self.watch_heads(cx);
+        if is_drawn {
+            self.read_the_node(cx);
+        }
+    }
+
     pub(crate) fn retry(&mut self, cx: &mut Context<Self>) {
+        cx.host().ask_refused_anew();
         self.watch_heads(cx);
         tell(&self.tip, cx, Tip::retry);
         tell(&self.history, cx, History::retry);
@@ -78,24 +89,32 @@ impl Nodes {
     }
 
     fn watch_heads(&mut self, cx: &mut Context<Self>) {
-        self.heads = Some(cx.follow_then::<ChainHeads>(
-            (),
-            |view, head, cx| match head {
-                Ok(_) => view.head(cx),
-                Err(refusal) => view.silent(refusal, cx),
-            },
-            |view, refused, cx| {
-                let ended = || Error::new("unavailable", say!(live_block_stream_ended));
-                view.silent(refused.unwrap_or_else(ended), cx);
-            },
-        ));
+        self.heads = (!self.is_hidden).then(|| {
+            cx.follow_then::<ChainHeads>(
+                (),
+                |view, head, cx| match head {
+                    Ok(_) => view.head(cx),
+                    Err(refusal) => view.silent(refusal, cx),
+                },
+                |view, refused, cx| {
+                    let ended = || Error::new("unavailable", say!(live_block_stream_ended));
+                    view.silent(refused.unwrap_or_else(ended), cx);
+                },
+            )
+        });
     }
 
     fn head(&mut self, cx: &mut Context<Self>) {
-        tell(&self.tip, cx, |tip, cx| {
-            tip.hears(None, cx);
-            tip.read(cx);
-        });
+        let is_back = self.tip().silent.is_some();
+        if is_back {
+            cx.host().ask_refused_anew();
+        }
+        tell(&self.tip, cx, |tip, cx| tip.hears(None, cx));
+        self.read_the_node(cx);
+    }
+
+    fn read_the_node(&mut self, cx: &mut Context<Self>) {
+        tell(&self.tip, cx, Tip::read);
         tell(&self.traffic, cx, Traffic::at_head);
         self.read_the_members_and_the_disk(cx);
     }

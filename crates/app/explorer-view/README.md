@@ -16,6 +16,9 @@ programs role runs and who reads. Whatever page is open needs those. Each page h
 - the form that sends an op (`sending.rs`), held by its program's page, and the form that changes
   the network (`acting.rs`)
 
+The chain's heads are followed while something draws the page (`watch.rs`). Drawn again, it reads the status
+anew and pulls the blocks it missed.
+
 `opened.rs` opens a page as the reader arrives and lets its standing questions go once they leave.
 The last page of each kind stays, so going back draws it at once and asks again behind it. What
 belongs to one visit alone, such as a note, an open sheet or a hash being looked up, is `Here`

@@ -1088,7 +1088,9 @@ fn the_room_there_is_to_bring_files_back_to_is_what_the_newest_block_found() {
     let heads = cx.host().stream::<ChainHeads>();
     let short = words::not_enough(5 * GB);
     has_free(&cx, 20 * GB);
-    heads.send(head());
+    cx.simulate_drawn(false);
+    cx.run_until_parked();
+    cx.simulate_drawn(true);
     cx.run_until_parked();
     pick(&mut cx, "nodes-storage-copies", 0);
     assert!(cx.has_text(say!(keep_every_file_on_validators)) && !cx.has_text(&short));

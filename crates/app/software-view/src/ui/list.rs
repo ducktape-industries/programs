@@ -62,10 +62,14 @@ fn head(on: On, cx: &mut Context<Software>) -> Div {
             .child(says)
             .children(verb)
     });
-    let offers_nothing = shelf.offering == Offering::Nothing;
+    let offers = match shelf.offering {
+        Offering::Nothing => Some(say!(node_this_app_is_connected)),
+        Offering::Untold => Some(say!(this_node_does_not_say_what_it_offers)),
+        Offering::Apps | Offering::Unread(_) => None,
+    };
     let are_the_nodes = shelf.channels.is_none() && shelf.updates() > 0;
     let notes = [
-        offers_nothing.then_some(say!(node_this_app_is_connected)),
+        offers,
         shelf
             .follows_nothing()
             .then_some(say!(this_network_takes_new_versions)),

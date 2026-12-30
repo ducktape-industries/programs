@@ -1612,6 +1612,13 @@ An answer whose bytes differ only by the block it was read at says what it said 
   of a node that is back. `due` answers `false` once the host tells nothing more. Keep one `AskAgain`
   until something is answered, then let it go: it wakes the view at every block, and it needs
   `Capability::Chain`.
+- What a view reads of the network at each of the chain's heads it asks on `cx.host().at_heads()`. A
+  network that does not know the question, or does not tell this reader, says so a second later too
+  (`host::stands`), so such a refusal is given back with no request until the view is drawn again after
+  nothing drew it. `Host::ask_refused_anew` says that it may be answered now: a person tries again, another
+  reader or another network came, or the heads are back after a silence. Any other refusal is asked again at
+  the next head. A read a press makes goes on the plain host, or the press would do nothing. A refusal that
+  stands is one quiet line with no Try again.
 - A question refused because no node is connected is asked again as the app says it is connected, by
   the slot itself, in a view that declares `Capability::Host`; in another, by its next read.
 - A read whose connection gave way to another (`stale_connection`) reached no node, and no view hears

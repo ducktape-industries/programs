@@ -20,7 +20,7 @@ impl Stowed {
         if !self.lists {
             return;
         }
-        let host = cx.host();
+        let host = cx.host().at_heads();
         cx.reread_showing(
             self,
             |stowed| &mut stowed.stowage,

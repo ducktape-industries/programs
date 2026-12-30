@@ -16,6 +16,7 @@ mod phone;
 mod places;
 mod processing;
 mod pulse;
+mod refused;
 mod rows;
 mod screens;
 mod seat;

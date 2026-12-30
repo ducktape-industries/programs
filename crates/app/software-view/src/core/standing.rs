@@ -8,6 +8,7 @@ use futures::future::try_join_all;
 use node_wire::tells;
 use schedule_view::{Rules, code_id};
 use valset_contract::protocol::{Activation, Binary, Platform, Turns};
+use view::host;
 use view::methods::refusal;
 use view::prelude::*;
 use vote_view::who::{self, Who};
@@ -41,6 +42,8 @@ impl Newest {
 pub enum Unread {
     /// The app or its node is from before it could tell, so asking again answers the same.
     TooOld,
+    /// The node does not tell this reader.
+    Untold,
     Refused(String),
 }
 
@@ -138,6 +141,7 @@ pub async fn newest(host: &Host) -> Newest {
             unread: None,
         },
         Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => unread(Unread::TooOld),
+        Err(refused) if host::stands(&refused) => unread(Unread::Untold),
         Err(refused) => unread(Unread::Refused(design::sentence(&refused))),
     }
 }

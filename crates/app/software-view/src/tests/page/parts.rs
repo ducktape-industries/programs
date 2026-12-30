@@ -102,6 +102,28 @@ fn what_the_node_offers_is_read_by_itself_once_the_node_is_up() {
 }
 
 #[test]
+fn what_the_node_does_not_tell_this_reader_is_said_with_nothing_to_try_again() {
+    let (cx, _) = on_chain(Network {
+        otherwise: |cx| {
+            let (host, code) = (cx.host(), "unauthorized");
+            host.refuse::<Tells<tells::Catalog>>(code, "not from this address");
+            host.refuse::<Tells<tells::Pack>>(code, "not from this address");
+            host.refuse::<Tells<tells::Core>>(code, "not from this address");
+        },
+        ..Network::default()
+    });
+    has_none(&cx, &["apps-offered-refused", "apps-core-refused"]);
+    reads(
+        &cx,
+        &[
+            "This node does not say what apps it offers.",
+            "This node does not say whether this is the newest version.",
+        ],
+    );
+    assert!(cx.find("app-identity").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
 fn what_came_goes_to_the_vote_from_a_node_that_offers_no_app() {
     let mut cx = network(Network {
         otherwise: |cx| {

@@ -1,8 +1,9 @@
 //! What the connected node says of itself and of every member's newest vote, read again at each head.
+//! Votes the node does not tell this reader are no refusal but `None`.
 //! `silent` is why no head comes; what a head moves here is heard by whoever reads it.
 use node_wire::{Network, tells};
 use serde::{Deserialize, Serialize};
-use view::methods::refusal::UNKNOWN_REQUEST;
+use view::host;
 use view::prelude::*;
 
 use crate::queries::Node;
@@ -48,7 +49,7 @@ impl Tip {
     }
 
     fn read_status(&mut self, cx: &mut Context<Self>) {
-        let host = cx.host();
+        let host = cx.host().at_heads();
         cx.reread_showing(
             self,
             |tip| &mut tip.status,
@@ -59,7 +60,7 @@ impl Tip {
     }
 
     fn read_votes(&mut self, cx: &mut Context<Self>) {
-        let host = cx.host();
+        let host = cx.host().at_heads();
         cx.reread_showing(
             self,
             |tip| &mut tip.votes,
@@ -127,7 +128,7 @@ async fn votes(host: Host, is_known_unserved: bool) -> Result<Served<Votes>, Err
         Ok(network) => return Ok(Some(Votes(network))),
         Err(refusal) => refusal,
     };
-    let is_unserved = refusal.code == UNKNOWN_REQUEST;
+    let is_unserved = host::stands(&refusal);
     if !(is_unserved && is_known_unserved) {
         log_refused(&host, "the validators' votes", &refusal);
     }

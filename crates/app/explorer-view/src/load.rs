@@ -18,6 +18,7 @@ fn rows_fit(cx: &App) -> usize {
 
 impl Explorer {
     pub(crate) fn read_all(&mut self, cx: &mut Context<Self>) {
+        cx.host().ask_refused_anew();
         if let Some(txs) = &self.txs {
             txs.update(cx, |txs, _| txs.rest());
         }
@@ -84,7 +85,7 @@ impl Explorer {
     }
 
     pub(crate) fn read_head(&mut self, cx: &mut Context<Self>) {
-        let ask = cx.host().ask::<ChainStatus>(());
+        let ask = cx.host().at_heads().ask::<ChainStatus>(());
         if self.status.ready().is_some() {
             self.rereading_status = Some(cx.land(ask, |view, status, cx| match status {
                 Ok(status) => {
@@ -185,7 +186,7 @@ impl Explorer {
             _ => return,
         };
         let limit = lacking as u32;
-        let (host, top) = (cx.host(), self.chain.top());
+        let (host, top) = (cx.host().at_heads(), self.chain.top());
         let read = async move {
             let mut page = host.ask::<ChainFacts>(FactsAsk { before, limit }).await?;
             let Some(top) = top.filter(|_| before.is_none()) else {

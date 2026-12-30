@@ -1019,6 +1019,14 @@
     "This network takes new versions of its apps from networks it follows, and it follows none yet.",
     "이 네트워크는 따라가는 네트워크에서 앱의 새 버전을 받는데, 아직 따라가는 곳이 없습니다."
   ],
+  "this_node_does_not_say_what_it_offers": [
+    "This node does not say what apps it offers.",
+    "이 노드는 어떤 앱을 제공하는지 알리지 않습니다."
+  ],
+  "this_node_does_not_say_whether_newest": [
+    "This node does not say whether this is the newest version.",
+    "이 노드는 이것이 최신 버전인지 알리지 않습니다."
+  ],
   "this_node_holds_no_code": [
     "this node holds no code {code}",
     "이 노드에 코드 {code, particle, 이/가} 없습니다"

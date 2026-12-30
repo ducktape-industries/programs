@@ -58,7 +58,7 @@ impl Traffic {
     }
 
     pub(crate) fn read(&mut self, cx: &mut Context<Self>) {
-        let host = cx.host();
+        let host = cx.host().at_heads();
         cx.reread_showing(
             self,
             |traffic| &mut traffic.seen,

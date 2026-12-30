@@ -3,7 +3,7 @@
 //! lanes. Each block is a part.
 use node_wire::traffic::{HaloCounts, Page};
 use view::design::Ladder;
-use view::methods::refusal::UNKNOWN_REQUEST;
+use view::host;
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -126,7 +126,7 @@ fn unreported(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Stateful<Div> {
-    if refusal.code == UNKNOWN_REQUEST {
+    if host::stands(refusal) {
         let words = say!(this_node_does_not_report_its).to_owned();
         return parts::unread("nodes-storage-unread", words, theme);
     }
@@ -501,7 +501,7 @@ fn network(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>
         ));
     match page {
         Some(Ok(page)) => tables(view, page, block, ladder, theme, cx),
-        Some(Err(refusal)) if refusal.code == UNKNOWN_REQUEST => {
+        Some(Err(refusal)) if host::stands(refusal) => {
             block.child(design::quiet(say!(this_node_does_not_report), theme))
         }
         Some(Err(refusal)) => {

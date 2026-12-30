@@ -2,7 +2,7 @@
 //! block's timing, slowest transaction and slowest commit step beneath the charts.
 use node_wire::tells::SlowBlock;
 use view::design::{Ladder, Series, Span, Stacks};
-use view::methods::refusal::UNKNOWN_REQUEST;
+use view::host;
 use view::prelude::*;
 
 use super::network::{self, ceiling, grid, millis, picking, scale};
@@ -96,11 +96,12 @@ pub(super) fn details(
     let page = match &window.processing {
         Ok(page) => page,
         Err(refusal) => {
+            if host::stands(refusal) {
+                let words = say!(this_node_does_not_report_slow_blocks);
+                return design::quiet(words, theme).into_any_element();
+            }
             let why = design::sentence(refusal);
             let why = say!(slow_block_processing_unavailable_why, why);
-            if refusal.code == UNKNOWN_REQUEST {
-                return design::quiet(why, theme).into_any_element();
-            }
             let trying = health.drawn().get().is_tried();
             let unread = network::unread("nodes-processing", why, trying, ladder, theme, cx);
             return unread.into_any_element();

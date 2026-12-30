@@ -132,7 +132,7 @@ fn a_node_without_the_network_says_so_and_logs_once() {
         heads.send(head());
         cx.run_until_parked();
     }
-    assert_eq!(cx.host().requests::<Tells<tells::Network>>().len(), 3);
+    assert_eq!(cx.host().requests::<Tells<tells::Network>>().len(), 1);
     assert!(
         cx.has_text(say!(this_node_doesnt_report_its)),
         "{:?}",

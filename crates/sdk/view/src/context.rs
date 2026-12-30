@@ -388,6 +388,9 @@ impl App {
         self.inner.events.raise(About::Notified(entity), press);
     }
     pub(crate) fn pane_is_drawn(&mut self, is_drawn: bool) {
+        if is_drawn {
+            self.inner.host.ask_refused_anew();
+        }
         self.update(|app| app.inner.events.emit(About::Drawn, is_drawn, None));
     }
     pub(crate) fn renders(&self) -> u64 {

@@ -40,7 +40,7 @@ pub fn parts(on: On, cx: &mut Context<Software>) -> Vec<Stateful<Div>> {
     let On { shelf, view, .. } = on;
     let offers = match &shelf.offering {
         Offering::Unread(refusal) => Some(refusal),
-        Offering::Apps | Offering::Nothing => None,
+        Offering::Apps | Offering::Nothing | Offering::Untold => None,
     };
     let offered = offers.map(|refusal| Part {
         name: "apps-offered",

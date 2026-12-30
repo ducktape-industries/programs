@@ -35,6 +35,7 @@ fn stands_words(on: On, core: &Core) -> Option<String> {
         }
         Stands::Unrecorded => say!(this_network_has_not_recorded),
         Stands::Unread(Unread::TooOld) => say!(whether_this_is_newest_version),
+        Stands::Unread(Unread::Untold) => say!(this_node_does_not_say_whether_newest),
         Stands::Unread(Unread::Refused(_)) | Stands::Waits => return None,
     };
     Some(words.to_owned())

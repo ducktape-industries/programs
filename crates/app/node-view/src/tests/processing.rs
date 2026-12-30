@@ -88,7 +88,7 @@ fn slow_block_phases_and_transaction_follow_the_shared_selection_on_phone() {
 #[test]
 fn older_hosts_do_not_turn_unavailable_processing_into_zero() {
     let (cx, _) = ready();
-    assert!(shows(&cx, "Slow-block processing unavailable:"));
+    assert!(cx.has_text(say!(this_node_does_not_report_slow_blocks)));
     assert!(cx.find("history-processing").is_none());
     assert!(!shows(&cx, "processing 0 ms"));
     assert!(

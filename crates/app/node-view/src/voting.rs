@@ -188,6 +188,7 @@ impl Nodes {
         }
         if self.storages.reader != session.account {
             self.storages.reader = session.account;
+            cx.host().ask_refused_anew();
             self.taking = None;
             self.owned = Owned::default();
             self.read_computers(cx);

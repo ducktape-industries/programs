@@ -47,8 +47,13 @@ fn an_older_window_rests_while_blocks_land() {
 
 #[test]
 fn a_block_that_moves_only_the_traffic_draws_only_the_traffic() {
-    let (mut cx, heads) = ready();
+    let mut cx = TestAppContext::new();
+    node(&mut cx);
     cx.host().handle::<Tells<tells::Traffic>>(traffic_page);
+    let heads = cx.host().stream::<ChainHeads>();
+    respond(&mut cx);
+    cx.open::<Nodes>();
+    cx.run_until_parked();
     click(&mut cx, "nodes-row-0");
     heads.send(head());
     cx.run_until_parked();

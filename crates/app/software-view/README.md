@@ -514,6 +514,10 @@ between two reads, and one that waits to be allowed is not first shown among tho
 A question that a program does not know yet costs nothing here: what it would have told is left out
 (`Host::query_where_known`), since an update of that program is what the page is there to bring.
 
+What the node does not tell this reader (`host::stands`), as at an address that shows a visitor less, is one
+line with no Try again, which would be answered the same: over the list for the apps it offers, and in the
+core's pane for whether the version that runs is the newest.
+
 What was read stays as it was where a later read of it is refused. One that was never read costs its own part
 of the page, which a line over the list, or the pane it belongs to, says with a Try again of its own. The line
 stands as it is while the press on it reads, with a circle where it was pressed, and goes once the page is laid

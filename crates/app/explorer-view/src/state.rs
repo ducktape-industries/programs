@@ -344,6 +344,8 @@ pub struct Explorer {
     pub(crate) sight: Wanted<Sight>,
     #[serde(skip)]
     pub(crate) pulling: Option<Task<()>>,
+    #[serde(skip)]
+    pub(crate) heads: Option<Task<()>>,
     /// the newest head `chain.heads` announced; the status moves to it
     /// when the page that reaches it lands (`pull`), not before
     #[serde(skip)]

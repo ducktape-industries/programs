@@ -46,7 +46,10 @@ impl Blocks {
         if self.asked == Some(range) {
             return;
         }
-        let host = cx.host();
+        let host = match self.follows_the_tip() {
+            true => cx.host().at_heads(),
+            false => cx.host(),
+        };
         cx.reread(
             self,
             |blocks| &mut blocks.read,
@@ -65,6 +68,7 @@ impl Blocks {
     }
 
     pub(crate) fn try_again(&mut self, cx: &mut Context<Self>) {
+        cx.host().ask_refused_anew();
         self.asked = None;
         self.read.try_anew();
         self.ask(cx);

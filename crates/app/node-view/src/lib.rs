@@ -70,6 +70,8 @@ pub struct Nodes {
     #[serde(skip)]
     heads: Option<Task<()>>,
     #[serde(skip)]
+    is_hidden: bool,
+    #[serde(skip)]
     following: Option<Subscription>,
     #[serde(skip)]
     pub(crate) accounts: Accounts,
@@ -259,6 +261,7 @@ impl View for Nodes {
             |view, route: String, cx| view.go_to(&route, cx),
         );
         self.connect(cx);
+        cx.observe_drawn(Self::drawn).detach();
         self.visits = view::Visits::follow(
             cx,
             self.where_it_stands(),
