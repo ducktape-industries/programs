@@ -1,8 +1,9 @@
 //! The top of the Approvals page, as both designs draw it: the switch that has each approval ask for the
 //! reader, the way back it wants first, the keys that approve as them, and what a device that is none of
 //! those offers.
-use view::design::{Kind, Ladder};
+use view::design::{Kind, Ladder, space};
 use view::prelude::*;
+use view::{Div, Rems, Stateful};
 
 use super::lines::{head, refused, row, said};
 use crate::Members;
@@ -11,6 +12,9 @@ use crate::guarding::Stage;
 use crate::words;
 
 const ID: &str = "approvals/guard";
+
+/// The least the words of a row keep beside its button; with less, as on a phone, the button stands under them.
+const WORDS: Rems = design::rem(220.);
 
 pub(super) fn section(
     view: &Members,
@@ -102,12 +106,20 @@ fn words_row(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let title = design::row_title(say!(recovery_words), ladder, theme);
-    let about = said(about.into(), ladder, theme);
-    row(format!("{ID}/words"), ladder, theme)
-        .child(design::row_words(title).child(about))
+    let title = say!(recovery_words).to_owned();
+    offer("words", title, about.into(), ladder, theme)
         .child(button)
         .into_any_element()
+}
+
+/// A row that offers one press, to which its button is added.
+fn offer(id: &str, title: String, about: String, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    let title = design::row_title(title, ladder, theme);
+    let words = design::row_words(title).child(said(about, ladder, theme));
+    row(format!("{ID}/{id}"), ladder, theme)
+        .flex_wrap()
+        .gap_y(space::SM)
+        .child(design::room(words, WORDS))
 }
 
 fn beside(
@@ -134,9 +146,8 @@ fn beside(
         .kind(Kind::Outline)
         .enabled(!view.acting.is_busy(Press::Guards))
     });
-    let title = design::row_title(words::approve_with(check), ladder, theme);
-    row(format!("{ID}/row"), ladder, theme)
-        .child(design::row_words(title).child(said(about.into(), ladder, theme)))
+    let title = words::approve_with(check);
+    offer("row", title, about.into(), ladder, theme)
         .children(ask)
         .into_any_element()
 }
@@ -161,7 +172,11 @@ fn guards(view: &Members, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
                 theme.accent_soft,
             )
         });
-        let title = guard.label.clone().unwrap_or_else(|| words::device(index));
+        let title = guard.label.clone();
+        let title = title.unwrap_or_else(|| match view.guarding.is_words(guard) {
+            true => say!(recovery_words).into(),
+            false => words::device(index),
+        });
         let title = design::row_title(title, ladder, theme);
         row(id, ladder, theme)
             .child(design::row_words(title))

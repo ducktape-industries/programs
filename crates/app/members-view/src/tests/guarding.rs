@@ -5,6 +5,7 @@ use super::*;
 use approvals_trait::{Op as Asks, Target};
 use identity::{Op, RECOVERY_KEY_LABEL};
 use view::methods::{GuardHere, HostShow, NewGuard, PersonCheck, Place, WatchGuard, refusal};
+use view::testing::laid::laid;
 
 const GUARD: &str = "approvals/guard";
 const APPROVALS: &str = "ducktape-industries/approvals";
@@ -279,6 +280,56 @@ fn with_no_other_device_at_hand_the_words_that_approve_are_typed_on_the_apps_own
             "words made later approve nothing"
         );
     }
+}
+
+#[test]
+fn on_a_phone_a_button_stands_under_the_words_it_leaves_no_room() {
+    let face_here = Some(checks_by(PersonCheck::Face, None));
+    let keys = [everyday(), face(), words()];
+    let beside = checked(face_here.clone(), &keys, &[face(), words()], true);
+    let off = checked(face_here, &[everyday()], &[], true);
+    let offers = [
+        (&beside, "row", "here"),
+        (&beside, "words", "words/type"),
+        (&off, "words", "words/make"),
+    ];
+    for (cx, row, button) in offers {
+        let row = cx.find(&format!("{GUARD}/{row}")).expect("the offer");
+        let laid = laid(row, cx.styles(), 390.);
+        let button = laid
+            .place(&format!("{GUARD}/{button}"))
+            .expect("its button");
+        let said = laid.said();
+        let words: Vec<_> = said
+            .iter()
+            .filter(|said| said.drawn.top < button.top)
+            .collect();
+        assert_eq!(
+            words.len(),
+            2,
+            "a title and what it is about: {said:?}, {button:?}"
+        );
+        for words in words {
+            assert!(
+                words.drawn.bottom <= button.top,
+                "{words:?} beside {button:?}"
+            );
+            assert!(words.drawn.right <= words.within.right, "{words:?} is cut");
+        }
+    }
+}
+
+#[test]
+fn words_with_no_name_of_their_own_are_called_recovery_words() {
+    let of_a_founder = identity::Key {
+        label: None,
+        ..words()
+    };
+    let keys = [everyday(), face(), of_a_founder.clone()];
+    let here = Some(checks_by(PersonCheck::Face, Some(FACE)));
+    let cx = checked(here, &keys, &[face(), of_a_founder], false);
+    assert!(cx.has_text("Recovery words"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Device 2"), "{:?}", cx.texts());
 }
 
 #[test]

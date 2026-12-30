@@ -61,6 +61,12 @@ impl Guarding {
         self.here.signs_with(&guard.key, is_a_passkey)
     }
 
+    /// Whether words on paper hold `key`.
+    pub(crate) fn is_words(&self, key: &Key) -> bool {
+        let words = self.words.ready();
+        words.is_some_and(|words| words.contains(&key.key))
+    }
+
     /// `None` where the network's identity has no guards, and where nothing asks for the reader and nothing
     /// here could.
     pub(crate) fn stage(&self) -> Option<Stage> {
@@ -228,9 +234,8 @@ impl Members {
 
     /// Whether words on paper are one of the keys that ask for the reader, so that they can let a device in.
     pub(crate) fn words_approve(&self) -> bool {
-        let words = self.guarding.words.ready();
         let guards = self.guarding.guards();
-        words.is_some_and(|words| guards.iter().any(|guard| words.contains(&guard.key)))
+        guards.iter().any(|guard| self.guarding.is_words(guard))
     }
 
     /// Opens the app's own page for the words, which no view may see.
