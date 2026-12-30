@@ -22,6 +22,16 @@ fn read_by_char(input: &str) -> Vec<PostInput> {
 }
 
 #[test]
+fn a_message_id_names_the_conversation_and_the_call_it_was_made_of() {
+    for call in ["toolu_01Ab", "answer-7-2"] {
+        assert_eq!(call_of(&message_id(41, call)), Some((41, call)));
+    }
+    for id in ["m1", "harness-41", "harness-x-toolu_01Ab"] {
+        assert_eq!(call_of(id), None, "{id}");
+    }
+}
+
+#[test]
 fn an_input_read_a_character_at_a_time_reads_as_the_same_input_read_at_once() {
     let inputs = [
         format!(

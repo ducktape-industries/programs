@@ -25,6 +25,7 @@ harness-contract = { path = "../harness/contract" }
 working-view = { path = "../../sdk/working-view" }
 identity-contract = { path = "../../system/identity/contract" }
 programs-contract = { path = "../../system/programs/contract" }
+abi.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
@@ -41,7 +42,6 @@ harness = { path = "../harness" }
 identity = { path = "../../system/identity" }
 programs = { path = "../../system/programs" }
 rig = { path = "../../sdk/rig" }
-abi.workspace = true
 borsh.workspace = true
 
 [package.metadata.ducktape]

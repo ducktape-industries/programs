@@ -1,5 +1,4 @@
 // The agent's answer spoken as it is heard being written, beside a chain that has not come to have it.
-use abi::open::Open;
 use model_wire::forming::line;
 use model_wire::{Block as Written, Event};
 use view::methods::{FollowLane, LaneHeard};
@@ -7,15 +6,15 @@ use view::methods::{FollowLane, LaneHeard};
 use super::*;
 
 const REPLY: u64 = 4;
+const FIRST: &str = "harness-1-toolu_post";
 
-/// What the chain has of the agent's work: the reply it forms, whether its harness is from before it told
-/// which, which attempt at it is heard, and its post's call.
+/// What the chain has of the agent's work: the reply it forms, which attempt at it is heard, and what
+/// became of its first post.
 #[derive(Clone, Default)]
 struct Chain {
     forms: Rc<Cell<Option<u64>>>,
-    is_from_before: Rc<Cell<bool>>,
     attempt: Rc<Cell<u8>>,
-    posting: Rc<RefCell<Option<harness::CallState>>>,
+    first: Rc<Cell<Option<harness::PostFate>>>,
 }
 
 fn answers_the(cx: &mut TestAppContext, chain: &Chain) {
@@ -23,14 +22,10 @@ fn answers_the(cx: &mut TestAppContext, chain: &Chain) {
     let chain = chain.clone();
     cx.host().handle::<Asked<harness::Harness>>(move |query| {
         Ok(match query {
-            harness::Query::Call { .. } => match chain.posting.borrow().clone() {
-                Some(state) => posting(state),
-                None => harness::Reply::Call(None),
-            },
-            harness::Query::ReplyForming { .. } if chain.is_from_before.get() => {
-                return Err(Error::new(abi::reason::INVALID_INPUT, "no query"));
-            }
-            harness::Query::ReplyForming { .. } => harness::Reply::ReplyForming(chain.forms.get()),
+            harness::Query::PostFates { posts } => became(&posts, |post| {
+                let first = chain.first.get().filter(|_| post.message == FIRST);
+                first.unwrap_or(harness::PostFate::Forms)
+            }),
             harness::Query::LiveFeeds { conversations } => {
                 let feeds = conversations.iter().filter_map(|conversation| {
                     let reply = chain.forms.get()?;
@@ -122,17 +117,14 @@ fn each_sentence_is_spoken_as_it_is_heard_and_the_post_adds_only_the_rest() {
     writes(&mut cx, vec![grows(0, "ge 821")]);
     assert_eq!(words(&cx), ["It shipped."]);
     writes(&mut cx, ends(0));
-    *chain.posting.borrow_mut() = Some(harness::CallState::Done {
-        height: 9,
-        failed: false,
-    });
+    chain.first.set(Some(harness::PostFate::Posted));
     chain.forms.set(None);
     cx.host()
         .handle::<Asked<conversations::Conversations>>(|query| {
             Ok(match query {
                 conversations::Query::RepliesBetween { .. } => {
                     let posted = MsgRow {
-                        message_id: "harness-1-toolu_post".into(),
+                        message_id: FIRST.into(),
                         ..row(9, AGENT, &["It shipped. Change 821"])
                     };
                     conversations::Reply::Thread {
@@ -155,7 +147,10 @@ fn each_sentence_is_spoken_as_it_is_heard_and_the_post_adds_only_the_rest() {
 
 #[test]
 fn a_post_that_broke_off_says_so_and_the_next_one_heard_is_spoken() {
-    let next_reply = |chain: &Chain| chain.forms.set(Some(REPLY + 1));
+    let next_reply = |chain: &Chain| {
+        chain.first.set(Some(harness::PostFate::BrokeOff));
+        chain.forms.set(Some(REPLY + 1));
+    };
     let another_attempt = |chain: &Chain| chain.attempt.set(1);
     let ways: [fn(&Chain); 2] = [next_reply, another_attempt];
     for begins_again in ways {
@@ -176,16 +171,17 @@ fn a_post_that_broke_off_says_so_and_the_next_one_heard_is_spoken() {
 }
 
 #[test]
-fn a_post_still_written_did_not_break_off_where_harness_does_not_know_which_reply_forms() {
+fn a_post_whose_reply_is_over_did_not_break_off_while_its_message_is_yet_to_be_read() {
     let (mut cx, voice) = rigged_view();
     let chain = Chain::default();
-    chain.is_from_before.set(true);
     answers_the(&mut cx, &chain);
     writes(&mut cx, begins(0, "toolu_post", "It shipped. Ch"));
+    writes(&mut cx, vec![grows(0, "ange 821. An")]);
+    chain.first.set(Some(harness::PostFate::Posted));
+    chain.forms.set(None);
     cx.host().stand::<harness::Harness>().moved();
     cx.run_until_parked();
-    assert!(problems(&mut cx, &voice).is_empty(), "it is written still");
-    writes(&mut cx, vec![grows(0, "ange 821. An")]);
+    assert!(problems(&mut cx, &voice).is_empty(), "it is posted");
     assert_eq!(words(&cx), ["It shipped.", "Change 821."]);
 }
 

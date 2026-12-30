@@ -83,6 +83,12 @@ impl Heard {
         Some(&hearing.reply)
     }
 
+    /// Where the `reply` of `conversation` is heard, or was.
+    pub fn feed(&self, conversation: u64) -> Option<&LiveFeed> {
+        let hearing = self.hearings.get(&conversation)?;
+        Some(&hearing.feed)
+    }
+
     /// The conversations whose reply is being said, some of it heard, and what their agents do by it.
     pub fn being_said(&self) -> BTreeMap<u64, Doing> {
         let hearings = self.hearings.iter();
@@ -98,16 +104,6 @@ pub async fn reply_forming(host: &Host, conversation: u64) -> Result<Option<u64>
         thread: conversation,
     };
     host.query(asked).await
-}
-
-/// Whether the chain is past the `reply` of `conversation` that is heard, so that what it landed is all it
-/// lands. A harness from before it told which reply forms never says so.
-pub async fn is_settled(host: &Host, conversation: u64, reply: u64) -> Result<bool, Error> {
-    let asked = harness_contract::ask::ReplyForming {
-        thread: conversation,
-    };
-    let forming = host.query_where_known(asked).await?;
-    Ok(forming.is_some_and(|forming| forming.is_none_or(|now| now > reply)))
 }
 
 /// Hears the replies of `conversations`, and lets go of every other.

@@ -8192,6 +8192,19 @@
       }
     ],
     [
+      "Open<PostFate>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<ProviderWait>",
       {
         "sequence": {
@@ -8787,6 +8800,26 @@
               1,
               "Some",
               "Light"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<LiveFeed>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "LiveFeed"
             ]
           ]
         }
@@ -12056,6 +12089,100 @@
       }
     ],
     [
+      "PostFate",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Forms",
+              "PostFate__Forms"
+            ],
+            [
+              1,
+              "Posted",
+              "PostFate__Posted"
+            ],
+            [
+              2,
+              "Failed",
+              "PostFate__Failed"
+            ],
+            [
+              3,
+              "Withdrawn",
+              "PostFate__Withdrawn"
+            ],
+            [
+              4,
+              "BrokeOff",
+              "PostFate__BrokeOff"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PostFate__BrokeOff",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PostFate__Failed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PostFate__Forms",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PostFate__Posted",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PostFate__Withdrawn",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PostHeard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message",
+                "String"
+              ],
+              [
+                "feed",
+                "Option<LiveFeed>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PostTurn",
       {
         "struct": {
@@ -12974,6 +13101,11 @@
               139,
               "Searched",
               "Query__Searched"
+            ],
+            [
+              140,
+              "PostFates",
+              "Query__PostFates"
             ]
           ]
         }
@@ -14070,6 +14202,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__PostFates",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "posts",
+                "Vec<PostHeard>"
               ]
             ]
           }
@@ -15845,6 +15992,11 @@
               119,
               "UsageTotals",
               "Reply__UsageTotals"
+            ],
+            [
+              120,
+              "PostFates",
+              "Reply__PostFates"
             ]
           ]
         }
@@ -16493,6 +16645,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<PostDetails>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__PostFates",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<PostFate>>"
             ]
           }
         }
@@ -23153,6 +23317,19 @@
       }
     ],
     [
+      "Vec<Open<PostFate>>",
+      {
+        "sequence": {
+          "elements": "Open<PostFate>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Open<ProviderWait>>",
       {
         "sequence": {
@@ -23339,6 +23516,19 @@
       {
         "sequence": {
           "elements": "PostDetails",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<PostHeard>",
+      {
+        "sequence": {
+          "elements": "PostHeard",
           "length_range": {
             "end": 4294967295,
             "start": 0

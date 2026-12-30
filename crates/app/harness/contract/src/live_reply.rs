@@ -30,7 +30,6 @@ struct Written {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LivePost<'a> {
     pub message: String,
-    pub call: &'a str,
     pub place: Place,
     pub text: &'a str,
     pub is_over: bool,
@@ -72,7 +71,6 @@ impl LiveReply {
         self.posts.iter().filter_map(move |written| {
             Some(LivePost {
                 message: message_id(self.conversation, &written.call),
-                call: &written.call,
                 place: written.input.place()?,
                 text: written.input.text(),
                 is_over: forming != Some(written.block),

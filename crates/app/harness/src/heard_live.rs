@@ -34,24 +34,29 @@ pub(crate) fn feeds(
             continue;
         }
         if let Some(feed) = said_at(ctx, conversation)? {
-            feeds.push(Open::of(&LiveFeed {
-                conversation,
-                reply: crate::replies::number(ctx, conversation)?,
-                lane: feed.lane,
-                node: feed.node,
-                ask: feed.ask,
-            }));
+            feeds.push(Open::of(&feed));
         }
     }
     Ok(feeds)
 }
 
-fn said_at(ctx: &QueryCtx, conversation: u64) -> Result<Option<Feed>, Error> {
+/// Where the reply of a conversation that writes one is said.
+pub(crate) fn said_at(ctx: &QueryCtx, conversation: u64) -> Result<Option<LiveFeed>, Error> {
     let delivered = crate::turns::delivered(conversation);
-    match crate::model_program::feed(ctx, conversation, delivered) {
-        Err(refused) if refused.code == code::UNSUPPORTED => Ok(None),
-        said => said,
-    }
+    let feed = match crate::model_program::feed(ctx, conversation, delivered) {
+        Err(refused) if refused.code == code::UNSUPPORTED => None,
+        said => said?,
+    };
+    let Some(Feed { lane, node, ask }) = feed else {
+        return Ok(None);
+    };
+    Ok(Some(LiveFeed {
+        conversation,
+        reply: crate::replies::number(ctx, conversation)?,
+        lane,
+        node,
+        ask,
+    }))
 }
 
 fn hears(ctx: &QueryCtx, conversation: u64) -> Result<Hears, Error> {

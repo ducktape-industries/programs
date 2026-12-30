@@ -451,10 +451,7 @@ pub(crate) fn names(
     agent: AccountNumber,
     message_id: &str,
 ) -> Result<Option<Vec<u64>>, Error> {
-    let its_call = message_id
-        .strip_prefix("harness-")
-        .and_then(|rest| rest.split_once('-'))
-        .and_then(|(thread, call)| Some((thread.parse::<u64>().ok()?, call)));
+    let its_call = crate::post_input::call_of(message_id);
     let Some((thread, call)) = its_call.filter(|(_, call)| is_answer(call)) else {
         return Ok(None);
     };

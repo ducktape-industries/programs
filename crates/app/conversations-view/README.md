@@ -1028,10 +1028,11 @@ An answer an agent writes to a public place stands in its place in the list as i
 (`forming.rs`): its words come in as it writes them, and the post that lands takes over the same row.
 They are heard, for every conversation at work here, where harness says each reply is said
 (`working_view::Heard`), and an answer that grows is added to its row and asks the chain nothing. A reply that
-is begun again, by another computer that answers it, takes the row of the first with it. What becomes of it is the chain's to
-say (`forming::tell`), asked as a row is new, as its writing is over and as what was answered moves: a
-row stands while the chain is still at the reply it was heard in, then its message takes it, and one
-that posted nothing leaves. Where the host follows no lane, or the chain has more than was heard, harness's `Drafts` tells the text after what is held, for the conversations whose mark says
+is begun again, by another computer that answers it, takes the row of the first with it. What becomes of it is
+harness's alone to say (`PostFates`, asked by `forming::tell`), in a question that stands from the moment the row is new: a
+row stands until the room lists its message, and leaves only once harness says that it becomes none. That
+conversations has no such message says neither, since a node answers each program's questions apart, so one
+harness calls posted keeps its words until its message is read. Where the host follows no lane, or the chain has more than was heard, harness's `Drafts` tells the text after what is held, for the conversations whose mark says
 they write and for no other, so a mark's own question stays free of text.
 
 The newest face of an agent in a list says whether the agent is at work there (`worn.rs`,

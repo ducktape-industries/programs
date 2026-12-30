@@ -4,9 +4,11 @@
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
+use abi::open::Open;
 use chat_contract::{PageRequest, Principal};
 use conversations_contract::{Address, MsgRow};
 use harness_contract::post_input::message_id;
+use harness_contract::{LiveFeed, PostFate, PostHeard};
 use huddle_contract::Lent;
 use huddle_contract::words::Fragment;
 use serde::{Deserialize, Serialize};
@@ -90,36 +92,29 @@ struct Follows {
     fate: Option<(Draft, Task<()>)>,
 }
 
-/// A post of the agent's as far as it is written. `reply` is the number of the reply it was heard in,
-/// and one that landed has none.
+/// A post of the agent's as far as it is written, and where it was heard. One that landed was heard
+/// nowhere.
 #[derive(Clone)]
 struct Draft {
     message: String,
     conversation: u64,
-    call: String,
     text: String,
-    reply: Option<u64>,
+    feed: Option<LiveFeed>,
 }
 
 /// Why the post will never be a message, once that is settled.
 async fn fate(host: Host, draft: Draft) -> Result<Option<&'static str>, Error> {
-    let forms = match draft.reply {
-        Some(heard) => !working_view::is_settled(&host, draft.conversation, heard).await?,
-        None => false,
+    let post = PostHeard {
+        message: draft.message,
+        feed: draft.feed,
     };
-    let call = harness_contract::ask::Call {
-        thread: draft.conversation,
-        call: draft.call,
-    };
-    let call = host.query(call).await?;
-    Ok(match call.map(|call| call.state) {
-        Some(harness_contract::CallState::Done { failed: true, .. }) => {
-            Some(say!(agents_answer_failed_to_post))
-        }
-        Some(harness_contract::CallState::Voided { .. }) => Some(say!(agents_answer_was_withdrawn)),
-        Some(_) => None,
-        None if forms => None,
-        None => Some(say!(agents_answer_broke_off_before)),
+    let asked = harness_contract::ask::PostFates { posts: vec![post] };
+    let fates = host.query(asked).await?;
+    Ok(match fates.first().and_then(Open::read) {
+        Some(PostFate::Failed) => Some(say!(agents_answer_failed_to_post)),
+        Some(PostFate::Withdrawn) => Some(say!(agents_answer_was_withdrawn)),
+        Some(PostFate::BrokeOff) => Some(say!(agents_answer_broke_off_before)),
+        Some(PostFate::Forms | PostFate::Posted) | None => None,
     })
 }
 
@@ -836,9 +831,8 @@ impl Call {
         let landed = posted.posting.clone().map(|call| Draft {
             message: message_id(conversation, &call),
             conversation,
-            call,
             text: posted.activity.text.clone(),
-            reply: None,
+            feed: None,
         });
         let landed = landed.filter(|draft| self.talk.awaits(&draft.message));
         let Some(heard) = self.heard_draft(&posted.activity) else {
@@ -850,15 +844,15 @@ impl Call {
     }
 
     fn heard_draft(&self, at: &harness_contract::Activity) -> Option<Draft> {
-        let reply = self.follows.answers.reply(at.conversation)?;
+        let answers = &self.follows.answers;
+        let reply = answers.reply(at.conversation)?;
         let mut here = reply.posts().filter(|post| post.place == at.place);
         let post = here.find(|post| self.talk.awaits(&post.message))?;
         Some(Draft {
             message: post.message,
             conversation: at.conversation,
-            call: post.call.to_owned(),
             text: post.text.to_owned(),
-            reply: Some(reply.number),
+            feed: answers.feed(at.conversation).cloned(),
         })
     }
 
@@ -880,8 +874,9 @@ impl Call {
         let Some((draft, _)) = &self.follows.fate else {
             return;
         };
+        let heard = draft.feed.as_ref().map(|feed| feed.reply);
         let reply = self.follows.answers.reply(draft.conversation);
-        let reply = reply.filter(|reply| draft.reply == Some(reply.number));
+        let reply = reply.filter(|reply| heard == Some(reply.number));
         let is_unsaid =
             reply.is_some_and(|reply| reply.posts().all(|post| post.message != draft.message));
         if is_unsaid {

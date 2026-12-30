@@ -17,6 +17,7 @@ pub mod notice;
 mod owed;
 mod own_runs;
 mod post_facts;
+mod post_fate;
 pub mod post_input;
 mod price;
 mod public_activity;
@@ -57,6 +58,7 @@ pub use owed::Owed;
 pub use own_runs::OwnRun;
 pub use pending_trait::Event;
 pub use post_facts::{PostDetails, PostFacts, PostTurn};
+pub use post_fate::{PostFate, PostHeard};
 pub use price::{Cost, ModelPrice, Price};
 pub use public_activity::{
     Activity, ActivityState, ActivityTool, Draft, DraftHeld, KeptAtWork, Mark, PostedWork,
@@ -2078,6 +2080,9 @@ pub enum Query {
         program: String,
         part: SearchPart,
     },
+    #[ask(Reply::PostFates(Vec<Open<PostFate>>))]
+    #[tool_query(description = "What became of posts heard as their agent wrote them, in the order asked, all told of one block: whoever shows such words asks this, and only this, whether to go on showing them. Name each by its message and by the feed it was heard at, as LiveFeeds answered it, or null where Drafts or PostedWork told of it. Forms: it may still become its message. Posted: it is that message, which conversations' MessageById answers; where that still answers null, the message is on its way to you, so keep the words until it is there. Failed: its call was refused. Withdrawn: it was taken back, as where the reply was begun anew. BrokeOff: the reply that said it ended without it. The last three become no message for good. Anyone may.", example = examples::post_fates)]
+    PostFates { posts: Vec<PostHeard> },
 }
 
 /// What one read of a search asks one program: every text by links_found, the one at this place
@@ -2189,6 +2194,7 @@ pub enum Reply {
     LiveFeeds(Vec<Open<LiveFeed>>),
     ReplyForming(Option<u64>),
     UsageTotals(PageRows<Open<UsageTotal>>),
+    PostFates(Vec<Open<PostFate>>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2503,6 +2509,7 @@ fn query_variants_only_append() {
             "ReplyForming",
             "UsageTotals",
             "Searched",
+            "PostFates",
         ]
     );
 }

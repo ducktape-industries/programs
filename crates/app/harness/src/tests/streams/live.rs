@@ -1507,6 +1507,7 @@ fn a_whole_reply_two_wakes_find_cut_off_is_one_turn_whose_call_runs_once() {
     assert_eq!(thread_row(chain, thread).open_calls, 0);
 }
 
+mod fates;
 mod frame;
 
 fn since(chain: &MockChain, thread: u64, held: &Option<(u64, Partial)>) -> crate::PartialDelta {

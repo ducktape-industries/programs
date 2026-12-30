@@ -2602,7 +2602,8 @@ does now `WORKS_PRIVATELY`. A frame is told that way in its own shape (`Seen::fr
 A topic is left out, a booked run's payload is empty, and `Partial`, `PartialSince`, `Drafts` and
 `LiveFeeds` answer as if nothing formed. So does a public reply for as long as it says a post with no place
 yet. `ReplyForming` tells anyone the number of the reply being written and no word of it, so whoever is told
-no more of one knows whether it is over. A reader with no account is told what everyone may read.
+no more of one knows whether it is over, and `PostFates` what became of a post its asker can name. A reader
+with no account is told what everyone may read.
 
 This keeps words off a screen and makes none of them secret. The chain holds them unsealed: a frame, a call
 and a post are in the blocks and in a node's store for whoever reads those, and five queries answer bytes for
@@ -2726,6 +2727,16 @@ holds, and is answered the text after them, from byte `from`, 0 when the post is
 is held. Each draft carries the place it answers, which is the place `Marks` shows it at, and the id
 its message has once posted (`harness-<thread>-<call>`), so a reader that keys its row by that id keeps
 the row when the message lands. Only a `post` has a draft: no thought, model text or tool input is in it.
+
+`PostFates { posts }` answers what became of posts somebody read as they were written, by the rows of one block
+(`src/post_fates.rs`): each still forms, is posted, failed, was withdrawn, or broke off with its reply, and
+the last three become no message for good. A post is named by its message and by the `LiveFeed` it was heard at,
+or by none where `Drafts` or `PostedWork` told of it. Whoever shows such words asks this and nothing else whether
+to go on showing them: two questions of two blocks, and above all one of harness and one of conversations, can
+together say that a post is gone while it lands, since a node answers each program's standing questions apart. So
+a post harness calls posted is shown until its message is read, however late conversations answers it. While the
+reply the post was heard in is still written, or is one this node has yet to come to, the post forms. A reply the
+chain begins anew has another number at the same feed, so a post heard there forms too.
 
 ## Interval usage evidence
 

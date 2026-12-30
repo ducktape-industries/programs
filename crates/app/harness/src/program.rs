@@ -394,6 +394,9 @@ impl Harness {
             Query::ReplyForming { thread } => {
                 Ok(Reply::ReplyForming(crate::replies::forming(ctx, thread)?))
             }
+            Query::PostFates { posts } => {
+                Ok(Reply::PostFates(crate::post_fates::fates(ctx, posts)?))
+            }
             Query::UsageTotals { page } => Ok(Reply::UsageTotals(crate::usage::totals::totals(
                 ctx, &page,
             )?)),

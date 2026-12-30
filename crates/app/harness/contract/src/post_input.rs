@@ -24,6 +24,12 @@ pub fn message_id(conversation: u64, call: &str) -> String {
     format!("harness-{conversation}-{call}")
 }
 
+/// The conversation and the call whose post becomes this message.
+pub fn call_of(message_id: &str) -> Option<(u64, &str)> {
+    let (conversation, call) = message_id.strip_prefix("harness-")?.split_once('-')?;
+    Some((conversation.parse().ok()?, call))
+}
+
 pub fn posting(tool: &str, input: &str) -> Option<(Place, String)> {
     let post = PostInput::of(posts(tool).then_some(input)?);
     let place = post.place()?;

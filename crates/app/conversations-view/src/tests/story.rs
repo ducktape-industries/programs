@@ -5,7 +5,7 @@ use super::*;
 use crate::Pane;
 use abi::open::Open;
 use harness::{
-    ActivityState, Asked, Draft, Gist, GistPart, GistTold, Place, PostDetails, PostFacts,
+    ActivityState, Asked, Draft, Gist, GistPart, GistTold, Place, PostDetails, PostFacts, PostFate,
     Principal as By, Query, Reply, Since, Stretch, ToolKind, TurnNow, WaitFor,
 };
 use std::collections::BTreeMap;
@@ -213,6 +213,13 @@ impl Works {
                     })
                 });
                 Reply::Drafts(draft.into_iter().collect())
+            }
+            Query::PostFates { posts } => {
+                let fates = posts.iter().map(|post| match self.author(&post.message) {
+                    Some(_) => PostFate::Posted,
+                    None => PostFate::Forms,
+                });
+                Reply::PostFates(fates.map(|fate| Open::of(&fate)).collect())
             }
             Query::PostDetails { messages, .. } => {
                 let details = messages.into_iter().filter_map(|id| self.details(id));

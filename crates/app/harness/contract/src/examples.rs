@@ -612,6 +612,15 @@ pub(crate) fn partial_since() -> Query {
     }
 }
 
+pub(crate) fn post_fates() -> Query {
+    Query::PostFates {
+        posts: vec![crate::PostHeard {
+            message: "harness-144-toolu_01Ab".into(),
+            feed: None,
+        }],
+    }
+}
+
 pub(crate) fn reply_forming() -> Query {
     Query::ReplyForming { thread: 144 }
 }

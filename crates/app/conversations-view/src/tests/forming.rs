@@ -8,11 +8,13 @@ use super::working::at_end;
 use super::*;
 use crate::Pane;
 use abi::open::Open;
-use harness::{ActivityState, Draft, DraftHeld, LiveFeed, Place};
+use conversations::frame::ThreadOpened;
+use harness::{ActivityState, Draft, DraftHeld, LiveFeed, Place, PostFate, PostHeard};
 use model_contract::{LimitReached, Standstill};
 use model_wire::forming::line;
 use model_wire::{Block as Written, Event};
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use view::methods::{FollowLane, HostMethods, Hosted, LaneHeard};
 
 const ANSWER: &str = "harness-41-toolu_p";
@@ -28,8 +30,10 @@ pub(super) struct Writer {
     /// The reply the chain forms, and which attempt at it is heard.
     reply: Rc<Cell<Option<u64>>>,
     attempt: Rc<Cell<u8>>,
-    /// Whether harness is from before it told which reply forms.
-    is_from_before: Rc<Cell<bool>>,
+    /// What harness says became of its posts, by their messages: one not named here forms still.
+    fates: Rc<RefCell<BTreeMap<String, PostFate>>>,
+    /// The posts harness was asked of last.
+    asked: Rc<RefCell<Vec<PostHeard>>>,
     /// Why no AI account answers it, by what the chain knows.
     still: Rc<RefCell<Option<Standstill>>>,
 }
@@ -43,7 +47,8 @@ impl Writer {
             held: Rc::default(),
             reply: Rc::default(),
             attempt: Rc::default(),
-            is_from_before: Rc::default(),
+            fates: Rc::default(),
+            asked: Rc::default(),
             still: Rc::default(),
         }
     }
@@ -59,10 +64,11 @@ impl Writer {
 
     /// Its first words, of a post here or in a thread.
     pub(super) fn begins(&self, text: &str) -> Vec<Event> {
-        self.begins_as("toolu_p", text)
+        self.begins_as(0, "toolu_p", text)
     }
 
-    fn begins_as(&self, call: &str, text: &str) -> Vec<Event> {
+    /// The first words of the post its reply makes as its block `index`.
+    fn begins_as(&self, index: u64, call: &str, text: &str) -> Vec<Event> {
         let at = serde_json::to_string(&at()).unwrap();
         let to = self.root.map(|root| format!(r#","reply_to":{root}"#));
         let to = to.unwrap_or_default();
@@ -72,7 +78,7 @@ impl Writer {
             input: String::new(),
         };
         let input = format!(r#"{{"at":{at}{to},"text":"{text}"#);
-        vec![Event::Block { index: 0, block }, grows(&input)]
+        vec![Event::Block { index, block }, grows_in(index, &input)]
     }
 
     fn place(&self) -> Place {
@@ -142,14 +148,15 @@ impl Writer {
                         writer.held.borrow_mut().extend(held);
                         harness::Reply::Drafts(drafts)
                     }
-                    harness::Query::ReplyForming { .. } if writer.is_from_before.get() => {
-                        return Err(view::host::Error::new(
-                            program::code::INVALID_INPUT,
-                            "no query",
-                        ));
-                    }
-                    harness::Query::ReplyForming { .. } => {
-                        harness::Reply::ReplyForming(writer.reply.get())
+                    harness::Query::PostFates { posts } => {
+                        let fates = writer.fates.borrow();
+                        let fate = |post: &PostHeard| fates.get(&post.message).copied();
+                        let told = posts
+                            .iter()
+                            .map(|post| fate(post).unwrap_or(PostFate::Forms));
+                        let told = told.map(|fate| Open::of(&fate)).collect();
+                        writer.asked.replace(posts);
+                        harness::Reply::PostFates(told)
                     }
                     harness::Query::LiveFeeds { .. } => {
                         harness::Reply::LiveFeeds(writer.feed().iter().map(Open::of).collect())
@@ -164,27 +171,47 @@ impl Writer {
                         harness::Reply::WaitsOnProvider(wait.iter().map(Open::of).collect())
                     }
                     harness::Query::PostDetails { .. } => harness::Reply::PostDetails(empty()),
-                    _ => panic!("unexpected harness question"),
+                    harness::Query::StandingAt { .. } => harness::Reply::StandingAt(empty()),
+                    asked => panic!("unexpected harness question: {asked:?}"),
                 })
             });
         }
     }
 
-    fn writes(&self, cx: &mut TestAppContext, text: Option<&str>) {
-        *self.text.borrow_mut() = text.map(str::to_owned);
-        if text.is_none() {
-            *self.state.borrow_mut() = ActivityState::Preparing;
-        }
-        cx.host().stand::<harness::Harness>().moved();
-        cx.run_until_parked();
+    fn writes(&self, cx: &mut TestAppContext, text: &str) {
+        *self.text.borrow_mut() = Some(text.to_owned());
+        block_of_harness(cx);
+    }
+
+    /// Harness says what became of the post, and that its reply is over. No other program has said a
+    /// word of that block yet, as a node tells each of them apart.
+    fn ends(&self, cx: &mut TestAppContext, fate: PostFate) {
+        *self.text.borrow_mut() = None;
+        *self.state.borrow_mut() = ActivityState::Preparing;
+        self.reply.set(None);
+        self.becomes(cx, ANSWER, fate);
+    }
+
+    fn becomes(&self, cx: &mut TestAppContext, message: &str, fate: PostFate) {
+        self.fates.borrow_mut().insert(message.to_owned(), fate);
+        block_of_harness(cx);
     }
 }
 
+fn block_of_harness(cx: &mut TestAppContext) {
+    cx.host().stand::<harness::Harness>().moved();
+    cx.run_until_parked();
+}
+
+const NEVER_POSTED: [PostFate; 3] = [PostFate::Failed, PostFate::Withdrawn, PostFate::BrokeOff];
+
 pub(super) fn grows(text: &str) -> Event {
-    Event::Delta {
-        index: 0,
-        text: text.into(),
-    }
+    grows_in(0, text)
+}
+
+fn grows_in(index: u64, text: &str) -> Event {
+    let text = text.into();
+    Event::Delta { index, text }
 }
 
 fn ends() -> Vec<Event> {
@@ -220,6 +247,24 @@ fn answer_row() -> String {
     format!("chat-message-{ANSWER}-row")
 }
 
+fn times_listed(view: &Entity<Conversation>, pane: Pane, id: &str) -> usize {
+    view.read(|chat| {
+        let messages = chat.messages(pane);
+        messages.iter().filter(|message| message.id == id).count()
+    })
+}
+
+/// Puts the thread under the second message on the screen, alone.
+fn reads_the_thread(cx: &mut TestAppContext) {
+    let _ = super::frame::told(cx);
+    let _ = super::frame::thread_opened_by(cx, ThreadOpened::Opened);
+    super::frame::framed(cx, None, true);
+    let thread = crate::place::in_thread(&place(), Some(2));
+    let route = conversations::link::path(&thread, None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+}
+
 fn says(cx: &TestAppContext, text: &str) -> bool {
     cx.texts().concat().contains(text)
 }
@@ -239,7 +284,7 @@ fn an_answer_stands_as_its_message_while_it_is_written_and_only_its_new_words_ri
         cx.run_until_parked();
         assert!(cx.find(&answer_row()).is_some());
         assert!(says(&cx, "Two words"), "{:?}", cx.texts());
-        writer.writes(&mut cx, Some("Two words then more"));
+        writer.writes(&mut cx, "Two words then more");
         let asked = DraftHeld {
             conversation: 41,
             message: Some(ANSWER.into()),
@@ -263,7 +308,7 @@ fn the_posted_message_takes_the_answers_row_and_the_room_lists_it_once() {
         message_id: ANSWER.into(),
         ..row(4, 8, "Two words and the end")
     });
-    writer.writes(&mut cx, None);
+    writer.ends(&mut cx, PostFate::Posted);
     assert!(cx.find(&answer_row()).is_some());
     assert!(cx.has_text("Two words and the end"), "{:?}", cx.texts());
     moved(&mut cx);
@@ -296,7 +341,7 @@ fn an_answer_read_as_it_was_written_folds_with_what_agents_say_only_once_its_rea
             ..row(3, 8, "Two words")
         };
         talk.rows.borrow_mut().push(posted);
-        writer.writes(&mut cx, None);
+        writer.ends(&mut cx, PostFate::Posted);
         moved(&mut cx);
         assert_eq!(stands(&view), [1, 3], "it stands as it was read");
         assert!(says(&cx, "Two words"), "{:?}", cx.texts());
@@ -328,11 +373,13 @@ fn an_answer_read_as_it_was_written_folds_with_what_agents_say_only_once_its_rea
 
 #[test]
 fn an_answer_that_posts_nothing_leaves() {
-    let writer = Writer::at(None, "Two words");
-    let (mut cx, _view, _) = opened_with(writer.answers());
-    assert!(cx.find(&answer_row()).is_some());
-    writer.writes(&mut cx, None);
-    assert!(cx.find(&answer_row()).is_none());
+    for fate in NEVER_POSTED {
+        let writer = Writer::at(None, "Two words");
+        let (mut cx, _view, _) = opened_with(writer.answers());
+        assert!(cx.find(&answer_row()).is_some());
+        writer.ends(&mut cx, fate);
+        assert!(cx.find(&answer_row()).is_none(), "{fate:?}");
+    }
 }
 
 #[test]
@@ -365,60 +412,118 @@ fn an_answer_heard_grows_word_by_word_and_the_chain_is_asked_nothing_as_it_does(
 }
 
 #[test]
-fn an_answer_heard_to_its_end_keeps_its_row_until_its_message_takes_it() {
+fn an_answer_heard_to_its_end_stands_until_its_message_is_read_however_late_that_is() {
+    for (root, touch) in [
+        (None, false),
+        (None, true),
+        (Some(2), false),
+        (Some(2), true),
+    ] {
+        let writer = Writer::heard(root);
+        let (mut cx, view, talk) = opened_with(writer.answers());
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        if root.is_some() {
+            reads_the_thread(&mut cx);
+        }
+        let pane = root.map_or(Pane::Timeline, Pane::Thread);
+        let stands = |cx: &TestAppContext, when: &str| {
+            let listed = times_listed(&view, pane, ANSWER);
+            assert_eq!(listed, 1, "{when}, under {root:?}, touch {touch}");
+            assert!(says(cx, "Two words"), "{when}: {:?}", cx.texts());
+        };
+        hears(&mut cx, writer.begins("Two words"));
+        hears(&mut cx, ends());
+        stands(&cx, "said to its end");
+        writer.ends(&mut cx, PostFate::Posted);
+        stands(&cx, "posted, and its message not read yet");
+        block_of_harness(&mut cx);
+        stands(&cx, "another block of harness later");
+        let posted = MsgRow {
+            message_id: ANSWER.into(),
+            thread: root,
+            ..row(4, 8, "Two words")
+        };
+        match root {
+            Some(_) => talk.replies.borrow_mut().push(posted),
+            None => talk.rows.borrow_mut().push(posted),
+        }
+        moved(&mut cx);
+        stands(&cx, "its message read");
+    }
+}
+
+#[test]
+fn each_of_two_answers_of_one_reply_stands_until_its_own_message_is_read() {
     let writer = Writer::heard(None);
     let (mut cx, view, talk) = opened_with(writer.answers());
+    let second = "harness-41-toolu_q";
     hears(&mut cx, writer.begins("Two words"));
     hears(&mut cx, ends());
-    assert!(cx.find(&answer_row()).is_some(), "the chain forms it still");
+    writer.becomes(&mut cx, ANSWER, PostFate::Posted);
+    hears(&mut cx, writer.begins_as(1, "toolu_q", "And more"));
+    let listed = |id: &str| times_listed(&view, Pane::Timeline, id);
+    assert_eq!([listed(ANSWER), listed(second)], [1, 1]);
     talk.rows.borrow_mut().push(MsgRow {
         message_id: ANSWER.into(),
         ..row(4, 8, "Two words")
     });
-    writer.reply.set(None);
-    cx.host().stand::<harness::Harness>().moved();
     moved(&mut cx);
-    let ids = |chat: &Conversation| -> Vec<String> {
-        let messages = chat.messages(Pane::Timeline);
-        messages.iter().map(|message| message.id.clone()).collect()
-    };
-    view.read(|chat| assert_eq!(ids(chat), ["m1", "m2", "m3", ANSWER]));
+    assert_eq!([listed(ANSWER), listed(second)], [1, 1]);
+    writer
+        .fates
+        .borrow_mut()
+        .insert(second.into(), PostFate::Posted);
+    writer.ends(&mut cx, PostFate::Posted);
+    assert_eq!([listed(ANSWER), listed(second)], [1, 1]);
+    talk.rows.borrow_mut().push(MsgRow {
+        message_id: second.into(),
+        ..row(5, 8, "And more")
+    });
+    moved(&mut cx);
+    assert_eq!([listed(ANSWER), listed(second)], [1, 1]);
 }
 
 #[test]
-fn an_answer_heard_that_breaks_off_leaves_once_the_chain_is_past_its_reply() {
+fn an_answer_whose_feed_is_lost_halfway_stands_until_harness_says_what_became_of_it() {
     let writer = Writer::heard(None);
     let (mut cx, _view, _) = opened_with(writer.answers());
     hears(&mut cx, writer.begins("Two words"));
-    cx.host().stand::<harness::Harness>().moved();
+    cx.host().stream::<FollowLane>().send(LaneHeard::Finished);
     cx.run_until_parked();
-    assert!(cx.find(&answer_row()).is_some(), "it may land still");
     writer.reply.set(None);
-    cx.host().stand::<harness::Harness>().moved();
-    cx.run_until_parked();
+    block_of_harness(&mut cx);
+    assert!(says(&cx, "Two words"), "{:?}", cx.texts());
+    let asked = writer.asked.borrow().clone();
+    let [post] = &asked[..] else {
+        panic!("one answer is asked of: {asked:?}");
+    };
+    assert_eq!(post.message, ANSWER);
+    let heard = post.feed.as_ref().map(|feed| feed.reply);
+    assert_eq!(heard, Some(REPLY), "it says where it was heard");
+    writer.ends(&mut cx, PostFate::BrokeOff);
     assert!(cx.find(&answer_row()).is_none(), "{:?}", cx.texts());
-    let before = looked_up(&cx);
-    writer.reply.set(Some(REPLY + 1));
-    cx.host().stand::<harness::Harness>().moved();
-    cx.run_until_parked();
-    *writer.state.borrow_mut() = ActivityState::Retrying;
-    cx.host().stand::<harness::Harness>().moved();
-    cx.run_until_parked();
-    assert!(cx.find(&answer_row()).is_none(), "it stays gone");
-    assert_eq!(looked_up(&cx), before, "it was never taken up again");
 }
 
 #[test]
-fn an_answer_heard_stays_where_harness_does_not_know_which_reply_forms() {
-    let writer = Writer::heard(None);
-    writer.is_from_before.set(true);
-    let (mut cx, _view, _) = opened_with(writer.answers());
-    hears(&mut cx, writer.begins("Two words"));
-    let before = looked_up(&cx);
-    cx.host().stand::<harness::Harness>().moved();
-    cx.run_until_parked();
-    assert!(says(&cx, "Two words"), "{:?}", cx.texts());
-    assert_eq!(looked_up(&cx), before, "it is written still");
+fn an_answer_that_became_no_message_stays_gone_whatever_is_still_heard_of_its_reply() {
+    for fate in NEVER_POSTED {
+        let writer = Writer::heard(None);
+        let (mut cx, _view, _) = opened_with(writer.answers());
+        hears(&mut cx, writer.begins("It broke"));
+        block_of_harness(&mut cx);
+        assert!(cx.find(&answer_row()).is_some(), "it may land still");
+        let before = looked_up(&cx);
+        hears(&mut cx, ends());
+        writer.becomes(&mut cx, ANSWER, fate);
+        assert!(cx.find(&answer_row()).is_none(), "{:?}", cx.texts());
+        hears(&mut cx, writer.begins_as(1, "toolu_q", "Two "));
+        hears(&mut cx, vec![grows_in(1, "words")]);
+        block_of_harness(&mut cx);
+        assert!(says(&cx, "Two words"), "{:?}", cx.texts());
+        assert!(cx.find(&answer_row()).is_none(), "it stays gone");
+        assert_eq!(looked_up(&cx), before, "nobody looks for its message");
+    }
 }
 
 #[test]
@@ -436,8 +541,7 @@ fn an_answer_heard_waits_for_no_account_until_it_breaks_off() {
     assert!(says(&cx, "Two words"), "{:?}", cx.texts());
     assert_eq!(stands(&cx), ("ada · writing".to_owned(), false));
     writer.reply.set(None);
-    cx.host().stand::<harness::Harness>().moved();
-    cx.run_until_parked();
+    writer.becomes(&mut cx, ANSWER, PostFate::BrokeOff);
     assert_eq!(stands(&cx), waits());
 }
 
@@ -448,10 +552,9 @@ fn an_answer_begun_again_elsewhere_takes_the_place_of_the_one_that_broke_off() {
     hears(&mut cx, writer.begins("It broke"));
     assert!(says(&cx, "It broke"), "{:?}", cx.texts());
     writer.attempt.set(1);
-    cx.host().stand::<harness::Harness>().moved();
-    cx.run_until_parked();
+    block_of_harness(&mut cx);
     assert!(cx.find(&answer_row()).is_none(), "{:?}", cx.texts());
-    hears(&mut cx, writer.begins_as("toolu_again", "Two words"));
+    hears(&mut cx, writer.begins_as(0, "toolu_again", "Two words"));
     assert!(says(&cx, "Two words"), "{:?}", cx.texts());
 }
 
@@ -465,7 +568,7 @@ fn an_answer_its_node_says_nothing_of_grows_with_what_the_chain_holds() {
     followed.send(LaneHeard::Finished);
     cx.run_until_parked();
     assert!(says(&cx, "Two"), "{:?}", cx.texts());
-    writer.writes(&mut cx, Some("Two words"));
+    writer.writes(&mut cx, "Two words");
     assert!(says(&cx, "Two words"), "{:?}", cx.texts());
 }
 

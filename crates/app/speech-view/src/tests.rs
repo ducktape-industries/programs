@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use abi::open::Open;
 use chat::{PageResponse, Principal};
 use conversations::{Block, MsgRow, Span};
 use huddle_contract::words::Fragment;
@@ -191,15 +192,12 @@ fn answering(draft: &str) -> harness::Reply {
     })
 }
 
-fn posting(state: harness::CallState) -> harness::Reply {
-    harness::Reply::Call(Some(harness::CallRow {
-        thread: 1,
-        id: "toolu_post".into(),
-        tool: "post".into(),
-        input: String::new(),
-        made: 9,
-        state,
-    }))
+fn became(
+    posts: &[harness::PostHeard],
+    fate: impl Fn(&harness::PostHeard) -> harness::PostFate,
+) -> harness::Reply {
+    let fates = posts.iter().map(|post| Open::of(&fate(post)));
+    harness::Reply::PostFates(fates.collect())
 }
 
 fn named(query: identity::Query) -> identity::Reply {
@@ -218,7 +216,9 @@ fn named(query: identity::Query) -> identity::Reply {
 fn harnessed(query: harness::Query, agents: &[u64], work: harness::Reply) -> harness::Reply {
     let asked = match query {
         harness::Query::AskableOf { agents, .. } => agents,
-        harness::Query::Call { .. } => return posting(harness::CallState::Writing),
+        harness::Query::PostFates { posts } => {
+            return became(&posts, |_| harness::PostFate::Forms);
+        }
         harness::Query::LiveFeeds { .. } => return harness::Reply::LiveFeeds(Vec::new()),
         _ => return work,
     };
@@ -1946,10 +1946,13 @@ fn a_post_that_lands_between_two_reads_is_no_problem_and_one_that_failed_is() {
         let (mut cx, voice) = rigged_view();
         let draft = Rc::new(RefCell::new(None));
         let drafting = draft.clone();
-        let posted = harness::CallState::Done { height: 9, failed };
+        let fate = match failed {
+            true => harness::PostFate::Failed,
+            false => harness::PostFate::Posted,
+        };
         cx.host()
             .handle::<Asked<harness::Harness>>(move |query| match query {
-                harness::Query::Call { .. } => Ok(posting(posted.clone())),
+                harness::Query::PostFates { posts } => Ok(became(&posts, |_| fate)),
                 harness::Query::LiveFeeds { .. } => Ok(harness::Reply::LiveFeeds(Vec::new())),
                 _ => Ok(match *drafting.borrow() {
                     Some(text) => answering(text),

@@ -66,6 +66,7 @@ mod payloads;
 mod pictures;
 mod place_names;
 mod post_facts;
+mod post_fates;
 mod posted;
 mod prepared;
 mod prices;

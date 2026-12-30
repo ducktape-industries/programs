@@ -25,7 +25,8 @@ What an agent is doing in a conversation, and beside which message: what every c
   implements `Hears` and names the conversations it follows; each one's reply is a `LiveReply`, begun anew
   at each new feed and grown by what that one says; `went_on` says that it did, and `went_silent` that harness
   names a place no more. The words come from the computer that asks the model, past the chain (`lane.follow`),
-  and settle nothing: what a reply came to is the chain's to say, once `reply_forming` is past its number. So a
+  and settle nothing: what a post heard became is harness's to say (`PostFates`, by the `Heard::feed` it was heard
+  at), and a reply is over once `reply_forming` is past its number. So a
   feed harness names no more is left, and one that finishes or breaks is over, while what was heard stands, since
   the reply may land still. A feed says the same bytes from the first to whoever opens it, so where the app opens
   one again, only what is new is added. A host without `lane.follow` hears none, so a view shows what the chain

@@ -74,9 +74,9 @@ what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
   or come with `PostedWork` where the host hears none. Each sentence of the first
   paragraph is spoken once it is finished. One post is spoken at a time, known by
   the message it becomes, until it is over (`Talk::awaits`): its message landed,
-  which adds only what was not spoken, or it never will. That is the chain's to
-  say and never the feed's (`call::fate`): its `post` call failed or was
-  voided, or the chain is past the reply it was heard in and has no such call.
+  which adds only what was not spoken, or it never will. That is harness's to
+  say and never the feed's (`call::fate`, harness `PostFates`): its `post` call
+  failed, it was taken back, or the reply that said it ended without it.
   Then what was spoken of it is a Problem row, and the next post starts from
   nothing.
 - **Transcript:** the call keeps its words as fragments (speech `words`), each
