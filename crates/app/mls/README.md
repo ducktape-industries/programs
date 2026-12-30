@@ -51,9 +51,12 @@ That page can also say one of these:
 
 What the lost device opened before stays open to whoever has it, and nothing takes that back.
 
-If that was their only device, a new one gets everything back by their recovery words. Without them it makes a new key. What
-others may read too can come back from those others. What this person alone could open stays shut for good, and nobody can
-mend that, so ask about the words before somebody takes their last device off.
+If that was their only device, a new one gets this key back by their recovery words, and with it what is sealed to the key,
+such as their secrets. The older messages of a conversation open as soon as they send one there. What a program seals to the
+devices alone stays shut: their personal folder in Files, and what the app carries between their devices, such as their Desk.
+Without the words the new device makes a new key. What others may read too can come back from those others. What this
+person alone could open stays shut for good, and nobody can mend that, so ask about the words before somebody takes their
+last device off.
 
 ## Without the app
 

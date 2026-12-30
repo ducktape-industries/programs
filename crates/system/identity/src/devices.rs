@@ -168,6 +168,7 @@ pub(crate) fn forget(ctx: &ExecCtx, account: AccountNumber, key: &[u8]) -> Resul
     if !suspended(ctx, account)? {
         stopped(ctx, account, &key)?;
     }
+    crate::let_in::forget(ctx, account, &key)?;
     let sealed_to_it = crate::recovery::forget(ctx, account, &key)?;
     if let Some(device) = DEVICES.get(ctx, &key)? {
         DEVICES.remove(ctx, &key);

@@ -843,7 +843,7 @@ pub enum Op {
         label: Option<String>,
         consent: Consent,
     },
-    #[tool_op(ends = at_once, description = "Take a key off an account, as when the device that holds it is lost: Get lists the keys, each under the label its device was added with. On a person's account one of its own keys sends it: it removes itself or a key added after it at once, while a key added before it goes once two of the account's other keys asked, or one where the account has two keys in all (RemovalAgreements says who asked). A program account's manager removes any of its keys. Also takes away a reader key. Never the last key. A key that went before changes nothing.", example = examples::remove_key)]
+    #[tool_op(ends = at_once, description = "Take a key off an account, as when the device that holds it is lost: Get lists the keys, each under the label its device was added with. On a person's account one of its own keys sends it: it removes itself or a key added after it at once, while a key added before it goes once two of the account's other keys asked, or one where the account has two keys in all (RemovalAgreements says who asked). Recovery words and a passkey (a key of scheme Secp256r1) have no device that could ask, so each counts as one of the two beside a device it let in, while it is on the account: somebody who came back by one takes the lost device off alone. A program account's manager removes any of its keys. Also takes away a reader key. Never the last key. A key that went before changes nothing.", example = examples::remove_key)]
     RemoveKey {
         account: AccountNumber,
         key: Vec<u8>,
@@ -1195,7 +1195,7 @@ pub enum Query {
     #[tool_query(description = "An account's status line and who set it, or null.", example = examples::status)]
     Status { account: AccountNumber },
     #[ask(Reply::RemovalAgreements(Vec<RemovalAgreement>))]
-    #[tool_query(description = "The removals of a senior key an account's keys have agreed to and that have not happened yet: each the key to remove and the key that agreed.", example = examples::removal_agreements)]
+    #[tool_query(description = "The removals of a senior key an account's keys have agreed to and that have not happened yet: each the key to remove and the key that agreed. Signed by a device that the account's recovery words or a passkey let in, it also names that key for each key older than the device, since it agrees with whatever the device removes.", example = examples::removal_agreements)]
     RemovalAgreements { account: AccountNumber },
     #[ask(Reply::Number(Option<AccountNumber>))]
     #[tool_query(description = "The account a query signed by this key reads as: the account a key acts as (as OfKey, refused while that account does not act), or a reader key's account while it acts; null for any other key.", example = examples::reads_as)]

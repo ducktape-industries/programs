@@ -2,6 +2,8 @@ use super::*;
 
 const THIRD: &[u8] = b"alice-third-key";
 const FOURTH: &[u8] = b"alice-fourth-key";
+const PAPER: &[u8] = b"alice-paper-key";
+const PASSKEY: &[u8] = b"alice-passkey";
 
 fn remove(key: &[u8]) -> Op {
     Op::RemoveKey {
@@ -33,6 +35,152 @@ fn agreements(store: &MockHost) -> Vec<crate::RemovalAgreement> {
         panic!("removal agreements reply")
     };
     agreements
+}
+
+fn agreements_read_by(store: &MockHost, key: &[u8]) -> Vec<crate::RemovalAgreement> {
+    let asked = Query::RemovalAgreements { account: 1 };
+    match Identity::query(&store.query(signed(store, key)), asked).unwrap() {
+        Reply::RemovalAgreements(agreements) => agreements,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn a_press_does(store: &MockHost, signer: &[u8], removed: &[u8]) -> crate::view::Removal {
+    let account = get(store, 1);
+    let keys = account.keys();
+    let removed = keys.iter().find(|held| held.key == removed).unwrap();
+    crate::view::removal(keys, &agreements_read_by(store, signer), signer, removed)
+}
+
+fn lets_in(store: &MockHost, consenting: &[u8], key: &[u8], generation: u64, time: u64) {
+    let joins = consented_by(consenting, 1, key, generation);
+    run(store, &at(store, key, time), joins).unwrap();
+}
+
+fn puts_its_words_on(store: &MockHost, generation: u64, time: u64) {
+    lets_in(store, ALICE, PAPER, generation, time);
+    let publish = Op::PublishRecoveryKey {
+        scheme: "scheme".into(),
+        sealing_key: b"public".to_vec(),
+    };
+    run(store, &at(store, PAPER, time), publish).unwrap();
+}
+
+fn puts_a_passkey_on(store: &MockHost, time: u64) {
+    let scheme = Scheme::Secp256r1;
+    let admission = Admission {
+        network: b"net".to_vec(),
+        scheme,
+        key: PASSKEY.to_vec(),
+        generation: 0,
+        account: 1,
+        expires_at: 200,
+    };
+    let joins = Op::AddKey {
+        scheme,
+        label: Some("Passkey".into()),
+        consent: Consent {
+            key: ALICE.to_vec(),
+            account: 1,
+            expires_at: 200,
+            proof: proof(CONSENT_NAMESPACE, &admission.preimage()),
+        },
+    };
+    run(store, &at(store, PASSKEY, time), joins).unwrap();
+}
+
+fn alice_with_words() -> MockHost {
+    let store = memory();
+    create(&store, ALICE, "Alice");
+    puts_its_words_on(&store, 0, 150);
+    store
+}
+
+#[test]
+fn a_device_the_recovery_words_let_in_takes_the_lost_one_off_with_one_press() {
+    use crate::view::Removal;
+    let store = alice_with_words();
+    lets_in(&store, PAPER, SECOND, 0, 160);
+    assert_eq!(a_press_does(&store, SECOND, ALICE), Removal::Now);
+    assert!(agreements(&store).is_empty(), "nobody pressed yet");
+    run(&store, &at(&store, SECOND, 170), remove(ALICE)).unwrap();
+    assert_eq!(keys_of(&get(&store, 1)), [PAPER.to_vec(), SECOND.to_vec()]);
+    assert!(agreements(&store).is_empty(), "both went with the key");
+}
+
+#[test]
+fn a_device_a_passkey_let_in_takes_the_lost_one_off_with_one_press() {
+    use crate::view::Removal;
+    let store = memory();
+    create(&store, ALICE, "Alice");
+    puts_a_passkey_on(&store, 150);
+    lets_in(&store, PASSKEY, SECOND, 0, 160);
+    assert_eq!(a_press_does(&store, SECOND, ALICE), Removal::Now);
+    run(&store, &at(&store, SECOND, 170), remove(ALICE)).unwrap();
+    assert_eq!(
+        keys_of(&get(&store, 1)),
+        [PASSKEY.to_vec(), SECOND.to_vec()]
+    );
+}
+
+#[test]
+fn the_words_agree_with_no_device_that_another_key_let_in() {
+    use crate::view::Removal;
+    let store = alice_with_words();
+    lets_in(&store, PAPER, SECOND, 0, 160);
+    lets_in(&store, SECOND, THIRD, 0, 161);
+    let first_of_two = Removal::Agrees {
+        agreed: 1,
+        needed: 2,
+    };
+    assert_eq!(a_press_does(&store, THIRD, ALICE), first_of_two);
+    run(&store, &at(&store, THIRD, 170), remove(ALICE)).unwrap();
+    assert!(get(&store, 1).holds(ALICE));
+}
+
+#[test]
+fn a_device_takes_off_the_words_that_let_it_in_as_it_does_any_older_key() {
+    let store = alice_with_words();
+    lets_in(&store, PAPER, SECOND, 0, 160);
+    run(&store, &at(&store, SECOND, 170), remove(PAPER)).unwrap();
+    assert_eq!(keys_of(&get(&store, 1)), [ALICE.to_vec(), SECOND.to_vec()]);
+}
+
+#[test]
+fn words_that_left_the_account_agree_no_more_also_once_they_are_back() {
+    use crate::view::Removal;
+    let store = alice_with_words();
+    lets_in(&store, PAPER, SECOND, 0, 160);
+    lets_in(&store, ALICE, THIRD, 0, 161);
+    run(&store, &at(&store, ALICE, 162), remove(PAPER)).unwrap();
+    let first_of_two = Removal::Agrees {
+        agreed: 1,
+        needed: 2,
+    };
+    assert_eq!(a_press_does(&store, SECOND, ALICE), first_of_two);
+    puts_its_words_on(&store, 1, 163);
+    assert_eq!(a_press_does(&store, SECOND, ALICE), first_of_two);
+    run(&store, &at(&store, SECOND, 170), remove(ALICE)).unwrap();
+    assert!(get(&store, 1).holds(ALICE));
+    assert_eq!(
+        a_press_does(&store, SECOND, ALICE),
+        Removal::Agreed {
+            agreed: 1,
+            needed: 2
+        }
+    );
+    run(&store, &at(&store, THIRD, 171), remove(ALICE)).unwrap();
+    assert!(!get(&store, 1).holds(ALICE));
+}
+
+#[test]
+fn a_device_let_in_anew_by_another_key_has_the_words_with_it_no_more() {
+    let store = alice_with_words();
+    lets_in(&store, PAPER, SECOND, 0, 160);
+    run(&store, &at(&store, SECOND, 161), remove(SECOND)).unwrap();
+    lets_in(&store, ALICE, SECOND, 1, 162);
+    run(&store, &at(&store, SECOND, 170), remove(ALICE)).unwrap();
+    assert!(get(&store, 1).holds(ALICE));
 }
 
 #[test]

@@ -1305,7 +1305,7 @@ pub(crate) fn add_key(
     let sealed_to_the_consenting = crate::recovery::sealed_to(ctx, &consent.key)?;
     let consented = ctx.verify(
         consenting_scheme,
-        consent.key,
+        consent.key.clone(),
         CONSENT_NAMESPACE,
         admission.preimage(),
         consent.proof,
@@ -1317,6 +1317,9 @@ pub(crate) fn add_key(
     }
     admit_key(ctx, &key, consent.account)?;
     crate::groups::let_in_by_words(ctx, &key, sealed_to_the_consenting);
+    if let Some(consenting) = keys.iter().find(|held| held.key == consent.key) {
+        crate::let_in::note(ctx, consent.account, &key, consenting);
+    }
     keys.push(Key {
         scheme,
         key,
@@ -1375,7 +1378,10 @@ fn remove_own(
     if !removes_a_senior_key {
         return Ok(Removal::Now);
     }
-    REMOVAL_AGREEMENTS.insert(ctx, &(number, key.to_vec(), signer));
+    let let_in_by = crate::let_in::agrees_with(ctx, number, &signer)?;
+    for agreeing in let_in_by.into_iter().chain([signer]) {
+        REMOVAL_AGREEMENTS.insert(ctx, &(number, key.to_vec(), agreeing));
+    }
     let agreeing =
         REMOVAL_AGREEMENTS.scan(ctx, REMOVAL_AGREEMENTS.prefix_of(&(number, key.to_vec())))?;
     let agreements_needed = crate::agreements_needed_to_remove_a_senior_key(keys.len());
@@ -1389,10 +1395,38 @@ pub(crate) fn removal_agreements(
     ctx: &QueryCtx,
     number: AccountNumber,
 ) -> Result<Vec<RemovalAgreement>, Error> {
-    let agreements = REMOVAL_AGREEMENTS.scan(ctx, REMOVAL_AGREEMENTS.prefix_of(&number))?;
-    Ok(agreements
+    let recorded = REMOVAL_AGREEMENTS.scan(ctx, REMOVAL_AGREEMENTS.prefix_of(&number))?;
+    let mut agreements: Vec<RemovalAgreement> = recorded
         .into_iter()
         .map(|(_, removed, agreeing)| RemovalAgreement { removed, agreeing })
+        .collect();
+    for agreement in agreed_by_what_let_the_asker_in(ctx, number)? {
+        if !agreements.contains(&agreement) {
+            agreements.push(agreement);
+        }
+    }
+    Ok(agreements)
+}
+
+fn agreed_by_what_let_the_asker_in(
+    ctx: &QueryCtx,
+    number: AccountNumber,
+) -> Result<Vec<RemovalAgreement>, Error> {
+    let asker = ctx.env().signer().unwrap_or_default();
+    let Some(let_in_by) = crate::let_in::agrees_with(ctx, number, &asker)? else {
+        return Ok(Vec::new());
+    };
+    let account = account(ctx, number)?;
+    let keys = account.keys();
+    let Some(asking) = keys.iter().find(|held| held.key == asker) else {
+        return Ok(Vec::new());
+    };
+    let older = keys.iter().filter(|held| held.added_at < asking.added_at);
+    Ok(older
+        .map(|held| RemovalAgreement {
+            removed: held.key.clone(),
+            agreeing: let_in_by.clone(),
+        })
         .collect())
 }
 

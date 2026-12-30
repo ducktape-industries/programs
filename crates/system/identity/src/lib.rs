@@ -23,6 +23,7 @@ mod finding;
 mod groups;
 mod invites;
 mod kept;
+mod let_in;
 mod line;
 mod operators;
 mod program;

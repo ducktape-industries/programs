@@ -932,8 +932,8 @@
     "🔒 이 기기에서 내 봉인된 대화에 참여하지 못했습니다. 메시지를 보내면 참여를 다시 시도합니다. {why}"
   ],
   "this_device_hasnt_joined_this": [
-    "🔒 This device hasn't joined this conversation yet. Send a message to join. Older messages open once a device of yours that has them is back.",
-    "🔒 이 기기는 아직 이 대화에 참여하지 않았습니다. 참여하려면 메시지를 보내세요. 이전 메시지는 해당 메시지가 저장된 내 기기가 다시 연결되면 열립니다."
+    "🔒 This device hasn't joined this conversation yet. Send a message to join. Older messages open then, or once a device of yours that has them is back.",
+    "🔒 이 기기는 아직 이 대화에 참여하지 않았습니다. 참여하려면 메시지를 보내세요. 이전 메시지는 그때 함께 열리거나, 그 메시지가 저장된 내 기기가 다시 연결되면 열립니다."
   ],
   "this_devices_key_isnt_on": [
     "This device's key isn't on the network yet. Your message waits here and goes sealed once it is.",

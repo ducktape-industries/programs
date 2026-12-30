@@ -8547,6 +8547,10 @@
                 "RecoverySeal"
               ],
               [
+                "let-in-by/",
+                "Vec<u8>"
+              ],
+              [
                 "reader/",
                 "ReaderKey"
               ],

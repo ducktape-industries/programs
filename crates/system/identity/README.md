@@ -209,8 +209,13 @@ one off. Which device may do it follows the order they were added in. A key take
 it, at once. An older one goes when two of the other keys ask for it, or the one other where there are only two. The
 last key stays. The person signs it, on `duck://example-0a1b2c3d/programs/account`.
 
-Somebody whose devices are all gone comes back only with a key they kept on paper. Without one the account cannot be
-opened by anybody, and they are invited as a new one.
+Somebody whose devices are all gone comes back only with a key that needs none of them: the recovery words they kept on
+paper, or a passkey. They use it on a new device and then take each lost one off from there, with one press. Words and a
+passkey have no device to ask from, so the one that let the new device in counts as the second key, as long as it is
+still on the account. So the lost devices go first. Words that somebody else may know go last, once new ones are written
+down. Where the new device shows `Agree to remove`, as one does that came on before the network had this rule, they sign
+it out and let it in once more by the words or the passkey. Without either the account cannot be opened by anybody, and
+they are invited as a new one.
 
 ## Block or suspend somebody
 
