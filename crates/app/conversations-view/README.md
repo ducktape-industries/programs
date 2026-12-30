@@ -852,6 +852,11 @@ embedder draws beside it, clear by `left` or `right`, stands level with it. It i
 stands. There is one button in it beside the paperclip: the microphone, and Send in its place once there is
 something to send. The debug line over a post's words is drawn on no such ground.
 
+The words fade out in the ground over the frame's top `FADES` (`floating::fades_out`), so they come and go there
+without an edge, and what the embedder draws right over the frame needs no strip and no line under it. The oldest
+message rests clear of that, by a row over it that is there only once nothing older is left to read
+(`OverTheFirst::Clear`): the older ones would come in under it and push away what is being read.
+
 The view draws nothing at all, and takes no keyboard, before the first messages are read
 (`Conversation::is_yet_to_float`), and from then on its field, or a notice in its place with the messages over it.
 So the embedder keeps what it shows in their place until the frame is as tall as the field, and does not go by any

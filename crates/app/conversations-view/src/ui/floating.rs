@@ -1,8 +1,10 @@
 //! Words over a screen that is not their own, on a ground their embedder draws (`Given::floats_on`):
 //! the reader's own in a soft box at the right, anyone else's bare, and the field in a row of its own
-//! at the foot. No name, time or day is drawn beside them: who hears the row is told each.
+//! at the foot. No name, time or day is drawn beside them: who hears the row is told each. The words fade
+//! out in the ground at the top, so what the embedder draws over them needs no line under it.
 use view::design::{Afloat, Ladder, space};
 use view::prelude::*;
+use view::wire::gpui::{linear_color_stop, linear_gradient};
 use view::{Div, Rems, Stateful, relative};
 
 use super::full;
@@ -31,6 +33,33 @@ pub(super) fn clear_beside_the_bar(ladder: &Ladder) -> Rems {
         true => CLEAR,
         false => Rems(0.),
     }
+}
+
+/// How far down from the top the words are not whole yet.
+const FADES: Rems = space::BLOCK;
+
+/// Where the rows fade out in the ground over them. The list's bar is left as it is.
+pub(super) fn fades_out(theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+    let ground = theme.background;
+    let (whole, none) = (ground, ground.opacity(0.));
+    div()
+        .id("chat-timeline-fades")
+        .absolute()
+        .top_0()
+        .left_0()
+        .right(design::bar_room(ladder.touch))
+        .h(FADES)
+        .bg(linear_gradient(
+            180.,
+            linear_color_stop(whole, 0.),
+            linear_color_stop(none, 1.),
+        ))
+}
+
+/// The room over the oldest of the words, by which it rests, with what every row keeps over it, below where
+/// they fade out.
+pub(super) fn over_the_oldest() -> Stateful<Div> {
+    div().id("chat-timeline-clear").h(FADES - BETWEEN)
 }
 
 /// The row a field stands in, whose controls are this tall and keep as much clear at the sides as over

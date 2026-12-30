@@ -15,8 +15,6 @@ use view::motion::{Pose, Timing};
 use view::prelude::*;
 use view::{Anchor, CursorStyle, Div, Rems, Stateful, StyleRefinement, relative};
 
-use crate::asking::Opener;
-
 pub(crate) const FACE: f32 = 42.;
 /// The square the picture stands in the middle of, with the line of the ground round it.
 pub(crate) const ZONE: f32 = 56.;
@@ -45,7 +43,7 @@ const LEAST_TALL: f32 = 200.;
 const NARROW: f32 = 600.;
 const DOCKS: f32 = CLEAR + HALF;
 const OFF_WHAT_IS_PRESSED: f32 = 6.;
-/// How tall the row at the head is where the picture stands at the foot.
+/// How tall the row is that the name stands in the middle of where the picture stands at the foot.
 const HEAD: f32 = 44.;
 const FIRST_BESIDE: f32 = 54.;
 const NEXT_BESIDE: f32 = 46.;
@@ -73,6 +71,8 @@ pub(crate) struct Screen {
     pub(crate) height: f32,
     pub(crate) touch: bool,
     a_few_words_wide: bool,
+    /// How tall what is pressed there is.
+    control: f32,
 }
 
 impl Screen {
@@ -82,6 +82,7 @@ impl Screen {
             height: in_design(size.height, rem),
             touch: ladder.touch,
             a_few_words_wide: ladder.narrow,
+            control: ladder.control.0 * design::ROOT as f32,
         }
     }
 
@@ -174,6 +175,7 @@ impl Place {
             wide: extent.wide.unwrap_or(WIDE).min(room.0),
             tall: extent.tall.unwrap_or(TALLEST).min(room.1),
             is_as_tall: extent.tall.is_some(),
+            control: screen.control,
             room,
         }
     }
@@ -195,6 +197,8 @@ pub(crate) struct Stands {
     /// The most that what is open is tall, or just how tall where a person made it so.
     tall: f32,
     pub(crate) is_as_tall: bool,
+    /// How tall the name and the marks beside it are.
+    control: f32,
     /// The most a hand makes of it here, across and down.
     room: (f32, f32),
 }
@@ -307,15 +311,11 @@ impl Stands {
         shape.h(px_of(SMALL_ZONE)).max_w(px_of(self.line_at_most()))
     }
 
-    /// The corner of what opens the list of agents that it goes out from: of the picture, or of the name,
-    /// which it stands along from its left end.
-    pub(crate) fn list_corner(&self, opener: Opener) -> Anchor {
-        let is_along_the_left = self.at_left | (opener == Opener::Name);
-        match (self.at_top, is_along_the_left) {
-            (true, true) => Anchor::BottomLeft,
-            (true, false) => Anchor::BottomRight,
-            (false, true) => Anchor::TopLeft,
-            (false, false) => Anchor::TopRight,
+    /// The corner of the name that the list of agents goes out from, along it from its left end.
+    pub(crate) fn list_corner(&self) -> Anchor {
+        match self.at_top {
+            true => Anchor::BottomLeft,
+            false => Anchor::TopLeft,
         }
     }
 
@@ -339,7 +339,8 @@ impl Stands {
 
     /// The row over all else that is open.
     pub(crate) fn at_the_head<E: Styled>(&self, row: E, ends: (Rems, Rems)) -> E {
-        self.clear(row, self.at_top, ends).h(px_of(self.head()))
+        let row = self.clear(row, self.at_top, ends);
+        row.pt(px_of(self.over_the_name()))
     }
 
     /// The row the field stands in, under all else that is open.
@@ -417,11 +418,19 @@ impl Stands {
         }
     }
 
-    fn head(&self) -> f32 {
-        match self.at_top {
+    /// What is clear over the name at the head, which stands beside the middle of the picture where that
+    /// is there.
+    pub(crate) fn over_the_name(&self) -> f32 {
+        let row = match self.at_top {
             true => ROW,
             false => HEAD,
-        }
+        };
+        (row - self.control) / 2.
+    }
+
+    /// How far down the name and the marks beside it reach, right under which a talk begins.
+    fn head(&self) -> f32 {
+        self.over_the_name() + self.control
     }
 
     /// The most a talk's conversation may take of the shape it stands in.
@@ -513,12 +522,14 @@ mod tests {
         height: 900.,
         touch: false,
         a_few_words_wide: false,
+        control: 28.,
     };
     const PHONE: Screen = Screen {
         width: 390.,
         height: 780.,
         touch: true,
         a_few_words_wide: false,
+        control: 44.,
     };
 
     const AS_IT_COMES: Extent = Extent {
@@ -629,9 +640,26 @@ mod tests {
         let lowered = Place::at_rest(&low).stands_in(AS_IT_COMES, &low);
         assert_eq!(lowered.tall, 400. - 108. + 28. - 16.);
         let (frame, words) = (stands.frame_at_most(), stands.words_at_most());
-        assert_eq!((frame, words), (520. - 2. - 44., 520. - 2. - 44. - 55.));
+        assert_eq!((frame, words), (520. - 2. - 36., 520. - 2. - 36. - 55.));
         let hangs = Place::dropped((330., 120.), &DESK).stands_in(AS_IT_COMES, &DESK);
-        assert_eq!(hangs.frame_at_most(), 520. - 2. - 54.);
+        assert_eq!(hangs.frame_at_most(), 520. - 2. - 41.);
+    }
+
+    #[test]
+    fn a_talk_begins_right_under_the_name_and_clear_of_the_round_corner_wherever_that_is() {
+        for (at_left, at_top) in [(false, false), (false, true), (true, false), (true, true)] {
+            let head = |screen: &Screen| {
+                let place = at(300., 300., (at_left, at_top));
+                place.stands_in(AS_IT_COMES, screen).head()
+            };
+            let heads = [&DESK, &PHONE].map(head);
+            let feet = match at_top {
+                true => [13. + 28., 5. + 44.],
+                false => [8. + 28., 44.],
+            };
+            assert_eq!(heads, feet, "{at_left} {at_top}");
+            assert!(heads.iter().all(|head| LINE + head > HALF));
+        }
     }
 
     #[test]
@@ -695,7 +723,7 @@ mod tests {
             let mut pulled = stands.taken(160.);
             pulled.goes((30. * across, 40. * down));
             pulled.goes((20. * across, 60. * down));
-            let was = 2. + if at_top { 54. } else { 44. } + 160.;
+            let was = 2. + if at_top { 41. } else { 36. } + 160.;
             let is = |edge| stands.pulled(edge, &pulled, AS_IT_COMES);
             let (wide, tall) = (Some(450.), Some(was + 100.));
             assert_eq!(is(Edge::Corner), Extent { wide, tall });
@@ -707,7 +735,7 @@ mod tests {
     #[test]
     fn a_hand_makes_it_no_larger_than_there_is_room_and_no_smaller_than_can_be_used() {
         let stands = Place::at_rest(&DESK).stands_in(AS_IT_COMES, &DESK);
-        let mut pulled = stands.taken(400.);
+        let mut pulled = stands.taken(408.);
         pulled.goes((-3000., -3000.));
         let most = sized(1440. - 52. + 28. - 16., 900. - 108. + 28. - 16.);
         assert_eq!(stands.pulled(Edge::Corner, &pulled, AS_IT_COMES), most);
@@ -725,7 +753,7 @@ mod tests {
         let extent = sized(700., 640.);
         let stands = place.stands_in(extent, &DESK);
         assert_eq!((stands.wide, stands.drawn_tall(20.)), (700., 640.));
-        assert_eq!(stands.frame_at_most(), 640. - 2. - 44.);
+        assert_eq!(stands.frame_at_most(), 640. - 2. - 36.);
         let small = Screen {
             width: 640.,
             height: 480.,

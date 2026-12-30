@@ -15,7 +15,6 @@ use view::prelude::*;
 pub(crate) use place::{Extent, Place};
 use place::{Held, Pulled, Screen, Stands, in_design};
 
-use crate::asking::Opener;
 use crate::talk::{Reader, Talk};
 use crate::{Quickchats, asking, words};
 
@@ -122,16 +121,6 @@ impl Circle {
 
     pub(crate) fn keeps_the_keys_from_the_talk(&mut self) {
         self.to_write = None;
-    }
-
-    fn turns_to(&mut self, front: Option<QuickchatId>) {
-        if self.front != front {
-            self.front = front;
-            self.shown = None;
-            self.asked = None;
-            self.stood = None;
-            self.pulled = None;
-        }
     }
 }
 
@@ -244,8 +233,8 @@ impl Quickchats {
             self.hold(Talk::of(id, agent, seen), cx);
         }
         if self.circle.front.is_none() {
-            self.circle
-                .turns_to(front.filter(|front| self.circle.talk(*front).is_some()));
+            let front = front.filter(|front| self.circle.talk(*front).is_some());
+            self.turns_to(front, cx);
         }
         self.look_at_the_talks(cx);
     }
@@ -284,7 +273,7 @@ impl Quickchats {
     fn look_at_the_talks(&mut self, cx: &mut Context<Self>) {
         let front = self.circle.front_talk().cloned();
         if front.as_ref().is_some_and(|front| front.get().is_gone()) {
-            self.circle.turns_to(None);
+            self.turns_to(None, cx);
         }
         if let Some(front) = front.filter(|_| self.circle.is_open) {
             front.update(cx, |talk, cx| talk.see(cx));
@@ -345,7 +334,7 @@ impl Quickchats {
 
     /// Opens on this talk, or on a question yet to be asked.
     pub(crate) fn bring_forward(&mut self, quickchat: Option<QuickchatId>, cx: &mut Context<Self>) {
-        self.circle.turns_to(quickchat);
+        self.turns_to(quickchat, cx);
         self.unfold(cx);
     }
 
@@ -368,19 +357,28 @@ impl Quickchats {
         self.look_at_the_talks(cx);
     }
 
-    /// A press on the closed circle opens it, and one on the picture in the open one lists the agents to
-    /// ask in place of that one, and what can be done with a talk. Where there is neither it folds.
-    fn press_the_circle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// What stands in it from here on, which no hand holds an edge of yet.
+    fn turns_to(&mut self, front: Option<QuickchatId>, cx: &mut Context<Self>) {
+        if self.circle.front != front {
+            self.let_the_edge_go(cx);
+            self.circle.front = front;
+            self.circle.shown = None;
+            self.circle.asked = None;
+            self.circle.stood = None;
+        }
+    }
+
+    fn press_the_circle(&mut self, cx: &mut Context<Self>) {
         match self.circle.is_open {
             false => self.unfold(cx),
-            true if self.lists_the_agents() => self.toggle_the_agents(Opener::Picture, window, cx),
             true => self.fold(cx),
         }
     }
 
-    /// Whether a press on the picture or on the name in the open circle opens the list.
+    /// Whether a press on the name in the open circle lists the agents to ask in place of that one, and
+    /// what can be done with a talk.
     fn lists_the_agents(&self) -> bool {
-        self.circle.is_open & (self.circle.front.is_some() | self.lets_another_be_asked())
+        self.circle.front.is_some() | self.lets_another_be_asked()
     }
 
     /// While a question has no conversation yet, whom it went to is settled.
@@ -402,7 +400,7 @@ impl Quickchats {
     /// Lets the talk in it go: it is found in the history from here on.
     fn let_go(&mut self, cx: &mut Context<Self>) {
         let front = self.circle.front;
-        self.circle.turns_to(None);
+        self.turns_to(None, cx);
         self.circle
             .talks
             .retain(|talk| Some(talk.get().id) != front);
@@ -426,7 +424,7 @@ impl Quickchats {
     ) {
         self.hold(Talk::asked(quickchat, agent), cx);
         if self.circle.front.is_none() {
-            self.circle.turns_to(Some(quickchat));
+            self.turns_to(Some(quickchat), cx);
             self.circle.asked = Some(question.to_owned());
             self.circle.hands_the_keys_to_the_talk();
         }
@@ -473,12 +471,16 @@ impl Quickchats {
 
     /// How large a person made what is open here. A question to ask is one field, which has no other height.
     fn extent(&self) -> Extent {
-        let is_a_talk = self.circle.front.is_some() | self.asking().sending();
         let extent = self.circle.extent;
         Extent {
-            tall: extent.tall.filter(|_| is_a_talk),
+            tall: extent.tall.filter(|_| self.holds_a_talk()),
             ..extent
         }
+    }
+
+    /// Whether words stand in what is open here, and no question yet to be sent.
+    fn holds_a_talk(&self) -> bool {
+        self.circle.front.is_some() | self.asking().sending()
     }
 
     fn stands(&self, screen: &Screen) -> Stands {
@@ -513,7 +515,7 @@ impl Quickchats {
     fn release(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let held = self.circle.held.take();
         let Some(held) = held.filter(|held| held.is_lifted) else {
-            return self.press_the_circle(window, cx);
+            return self.press_the_circle(cx);
         };
         let screen = screen(window);
         match held.is_near_the_drop(&screen) {

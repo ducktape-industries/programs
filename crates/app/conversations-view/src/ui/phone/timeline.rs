@@ -6,7 +6,7 @@ use view::prelude::*;
 
 use super::parts::{self, HAIRLINE, quiet};
 use super::{lifted, message};
-use crate::listing::{Listing, Stands, day_opened};
+use crate::listing::{Listing, OverTheFirst, Stands, day_opened};
 use crate::message::ChatMessage;
 use crate::ui::columns::Head;
 use crate::ui::dropped::keeps_the_pointer;
@@ -82,6 +82,9 @@ fn drawn(
             },
         )
         .children(listing.map(|listing| rows(chat, pane, listing, cx, theme, ladder)))
+        .when(timeline && chat.floats, |frame| {
+            frame.child(floating::fades_out(theme, ladder))
+        })
         .when(timeline && chat.older_loading(), |frame| {
             let label = design::reading("chat-load-older", words::LOADING_OLDER, theme)
                 .p(design::space::SM)
@@ -218,7 +221,7 @@ fn rows(
         groups,
         among_agents,
         shape,
-        intro,
+        over_the_first,
         bare,
         state,
         unread,
@@ -233,9 +236,14 @@ fn rows(
         shape.id(),
         state,
         cx.processor(move |chat, index: usize, _window, cx| {
-            if let Some(intro) = intro.as_ref().filter(|_| index == 0) {
-                return quiet("chat-timeline-intro", intro.clone(), &theme, &ladder)
-                    .into_any_element();
+            if let Some(first) = over_the_first.as_ref().filter(|_| index == 0) {
+                return match first {
+                    OverTheFirst::Intro(intro) => {
+                        let id = "chat-timeline-intro";
+                        quiet(id, intro.clone(), &theme, &ladder).into_any_element()
+                    }
+                    OverTheFirst::Clear => floating::over_the_oldest().into_any_element(),
+                };
             }
             let row = index - lead;
             let look = (&theme, &ladder);
@@ -359,7 +367,7 @@ fn rows(
         }),
     )
     .map(|list| match pane {
-        Pane::Timeline if chat.floats => list.pt(design::space::SM).pb(floating::UNDER),
+        Pane::Timeline if chat.floats => list.pb(floating::UNDER),
         Pane::Timeline => list.py(design::space::SM),
         Pane::Thread(_) => list.pb(design::space::LG),
     })

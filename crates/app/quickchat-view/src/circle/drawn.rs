@@ -1,8 +1,9 @@
 //! The circle and what it opens, over whatever screen the reader is on. All that is open is one shape on
 //! one ground: the agent's picture stands in its corner and its outline goes round that, and it takes the
-//! presses on it from what is under it. From its top down it holds the name of whom it is with and the
-//! cross that puts it away, what was said, and the field. The picture is drawn last and apart from the
-//! shape, so a hand that drags it keeps hold of it while the shape turns to another side of it.
+//! presses on it from what is under it. From its top down it holds the name of whom it is with and what
+//! opens it whole or puts it away, what was said, and the field. The name stands on no strip: the words
+//! fade out right under it. The picture is drawn last and apart from the shape, so a hand that drags it
+//! keeps hold of it while the shape turns to another side of it.
 use conversations_contract::frame::{Given, ToWrite, encode};
 use conversations_contract::{Block, document};
 use quickchat_contract::QuickchatId;
@@ -18,7 +19,6 @@ use super::place::{
     DROP, DROP_FOOT, FACE, FIELD, LINE, Place, ROW, SMALL_FACE, SMALL_ZONE, Screen, Stands, ZONE,
     in_design, px_of,
 };
-use crate::asking::Opener;
 use crate::talk::{self, Talk};
 use crate::{Quickchats, words};
 
@@ -124,7 +124,6 @@ impl Quickchats {
             Some(_) => (self.circle.front_talk()).and_then(|talk| talk.tells(Talk::rim)),
             None => self.unposted().map(|asked| asked.rim),
         };
-        let lists = self.lists_the_agents();
         let zone = div()
             .size(px_of(ZONE))
             .flex()
@@ -146,20 +145,15 @@ impl Quickchats {
                 view.key_on_the_circle(&event.keystroke.key, window, cx);
             }
         });
-        let pressed = cx.listener(|view: &mut Quickchats, press: &ClickEvent, window, cx| {
+        let pressed = cx.listener(|view: &mut Quickchats, press: &ClickEvent, _, cx| {
             if matches!(press, ClickEvent::Keyboard(_)) {
-                view.press_the_circle(window, cx);
+                view.press_the_circle(cx);
             }
         });
         let name = match (self.circle.is_open, agent) {
-            (true, Some(agent)) if lists => words::chooses(&self.agent_named(agent)),
             (true, _) => say!(fold_quickchat).to_owned(),
             (false, Some(agent)) => words::opens_on(&self.agent_named(agent)),
             (false, None) => say!(open_quickchat).to_owned(),
-        };
-        let is_expanded = match lists {
-            true => self.picking.is_some(),
-            false => self.circle.is_open,
         };
         let handle = view::resize_handle(CIRCLE, zone)
             .cursor(CursorStyle::OpenHand)
@@ -167,34 +161,20 @@ impl Quickchats {
             .on_release(released)
             .role(Role::Button)
             .aria_label(name)
-            .aria_expanded(is_expanded)
+            .aria_expanded(self.circle.is_open)
             .focusable()
             .tab_stop(true)
             .on_click(pressed)
             .consumes_keys(["delete", "backspace"])
             .on_key_down(keyed);
         let handle = design::focus_shown(handle.rounded_full(), look.theme, |style| style);
-        let agents = self.listed_at(Opener::Picture, look, cx);
         let hides = !self.circle.is_open & self.circle.held.is_none() & !look.ladder.touch;
         let picture = div()
             .occlude()
             .rounded_full()
-            .children(self.anchor(Opener::Picture, cx))
-            .child(design::picker_with(handle, agents))
+            .child(handle)
             .children(hides.then(|| hides_it(look, cx)));
         look.stands.picture(picture).into_any_element()
-    }
-
-    /// The agents while they are listed at this `opener`, clear of it.
-    fn listed_at(
-        &self,
-        opener: Opener,
-        look: &Look,
-        cx: &mut Context<Self>,
-    ) -> Option<design::PickerList> {
-        let (agent, theme) = (self.agent_in_front(), &look.afloat.theme);
-        let agents = self.agents(opener, agent, look.ladder, theme, cx)?;
-        Some(agents.out_from(look.stands.list_corner(opener), px_of(LIST_WIDE)))
     }
 
     fn face(&self, agent: Option<u64>, rim: Option<Rim>, side: f32, look: &Look) -> AnyElement {
@@ -309,9 +289,14 @@ impl Quickchats {
     /// All that is open, in the shape the picture stands in the corner of. Its ground grows out of the
     /// closed circle, and what stands on it fades in as one: `HOLDS` stays while a question becomes its
     /// talk, so nothing comes in twice. In a shape a person made taller than that, the words stand by the
-    /// field.
+    /// field. What is clear over the name is clear under it too, but over a talk, whose words fade out
+    /// there.
     fn opened(&self, look: &Look, cx: &mut Context<Self>) -> AnyElement {
-        let head = self.head(look, cx);
+        let under_the_name = match self.holds_a_talk() {
+            true => 0.,
+            false => look.stands.over_the_name(),
+        };
+        let head = self.head(look, cx).pb(px_of(under_the_name));
         let holds = match (self.circle.front, self.asking().sending()) {
             (Some(front), _) => self.talks(front, look, cx),
             (None, true) => self.coming(Some(self.words_asked()), look).into(),
@@ -323,7 +308,7 @@ impl Quickchats {
             }
         });
         let ground = look.afloat.slab(div().id(GROUND));
-        let tall = self.circle.stood.unwrap_or(FIELD);
+        let tall = under_the_name + self.circle.stood.unwrap_or(FIELD);
         let is_as_tall = look.stands.is_as_tall;
         let holds = div()
             .id(HOLDS)
@@ -376,10 +361,12 @@ impl Quickchats {
             true => self.lists_at_a_press(whom, &name, ladder, theme, cx),
             false => whom.role(Role::Label).aria_label(name),
         };
-        let agents = self.listed_at(Opener::Name, look, cx);
+        let agents = self.agents(agent, ladder, theme, cx);
+        let corner = look.stands.list_corner();
+        let agents = agents.map(|agents| agents.out_from(corner, px_of(LIST_WIDE)));
         let whom = design::picker_with(whom, agents)
             .min_w_0()
-            .children(self.anchor(Opener::Name, cx));
+            .children(self.anchor(cx));
         let unposted = self.circle.front.and_then(|_| self.unposted());
         let stopped = unposted.filter(Unposted::is_stopped).map(|asked| {
             let back = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| {

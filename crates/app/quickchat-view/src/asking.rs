@@ -1,7 +1,6 @@
 //! The question a new quickchat opens with: the words, the agent they go to and what is in their way. The
 //! circle draws it under that agent's name, and the page of a host that keeps no place for a circle beside
-//! a chip that says it. A press on either lists the other agents, and so does one on the picture in the open
-//! circle.
+//! a chip that says it. A press on either lists the other agents.
 use quickchat_ask::Asking;
 use view::design::{Face, Ladder, PickerList, space};
 use view::prelude::*;
@@ -25,13 +24,6 @@ const CHIPS_CHEVRON: f64 = 12.;
 const FACE_LISTED: f32 = 20.;
 const FACE_LISTED_UNDER_A_FINGER: f32 = 28.;
 
-/// What a press lists the agents by, which the list then stands at.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Opener {
-    Name,
-    Picture,
-}
-
 /// What a press in the list of agents does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Choice {
@@ -41,25 +33,18 @@ enum Choice {
 
 /// The agents to pick from, open from when what they open by says where it stands.
 pub(crate) struct Picking {
-    opener: Opener,
     over: Option<Bounds<Pixels>>,
     active: usize,
     scroll: UniformListScrollHandle,
 }
 
 impl Quickchats {
-    pub(crate) fn toggle_the_agents(
-        &mut self,
-        opener: Opener,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn toggle_the_agents(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.picking.is_some() {
             return self.go_back_to_the_words(window, cx);
         }
         self.offered.finder.reset("");
         self.picking = Some(Picking {
-            opener,
             over: None,
             active: 0,
             scroll: UniformListScrollHandle::default(),
@@ -153,16 +138,15 @@ impl Quickchats {
         }
     }
 
-    /// The agents the reader may ask, `picked` checked among them, while they are listed at this `opener`.
+    /// The agents the reader may ask, `picked` checked among them, while they are listed.
     pub(crate) fn agents(
         &self,
-        opener: Opener,
         picked: Option<u64>,
         ladder: &Ladder,
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> Option<PickerList> {
-        let open = self.picking.as_ref().filter(|open| open.opener == opener)?;
+        let open = self.picking.as_ref()?;
         let over = open.over?;
         let walked = cx.processor(|view: &mut Quickchats, index: usize, _, cx| {
             view.walk_the_agents(index, cx);
@@ -259,7 +243,7 @@ impl Quickchats {
             return Some(chip.into_any_element());
         }
         let chip = self.lists_at_a_press(chip, &name, ladder, theme, cx);
-        let agents = self.agents(Opener::Name, Some(agent), ladder, theme, cx);
+        let agents = self.agents(Some(agent), ladder, theme, cx);
         let chip = design::picker_with(chip, agents).min_w_0();
         Some(chip.into_any_element())
     }
@@ -274,12 +258,12 @@ impl Quickchats {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let toggled = cx.listener(|view: &mut Quickchats, _: &ClickEvent, window, cx| {
-            view.toggle_the_agents(Opener::Name, window, cx)
+            view.toggle_the_agents(window, cx)
         });
         let keyed = cx.listener(|view: &mut Quickchats, event: &KeyDownEvent, window, cx| {
             let is_plain = !event.keystroke.modifiers.modified();
             if is_plain & (event.keystroke.key == "down") {
-                view.toggle_the_agents(Opener::Name, window, cx);
+                view.toggle_the_agents(window, cx);
             }
         });
         let chevron = design::icon("chevron-down", design::rem(CHIPS_CHEVRON));
@@ -294,14 +278,13 @@ impl Quickchats {
         design::focus_shown(named, theme, |style| style)
     }
 
-    /// What is told where the agents open, as long as they are open at this `opener`: under a finger the
-    /// keyboard that comes for their search moves it.
-    pub(crate) fn anchor(&self, opener: Opener, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// What is told where the agents open, as long as they are open: under a finger the keyboard that
+    /// comes for their search moves it.
+    pub(crate) fn anchor(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let placed = cx.listener(|view: &mut Quickchats, over: &Bounds<Pixels>, window, cx| {
             view.place_the_agents(*over, window, cx)
         });
-        let is_open_at_it = (self.picking.as_ref()).is_some_and(|open| open.opener == opener);
-        is_open_at_it.then(|| {
+        self.picking.is_some().then(|| {
             sensor("quickchat-agent-anchor", div().size_full())
                 .absolute()
                 .inset_0()
@@ -406,7 +389,7 @@ impl Quickchats {
                 true => design::rem(5.),
                 false => space::XS,
             })
-            .children(self.anchor(Opener::Name, cx))
+            .children(self.anchor(cx))
             .children(self.chip(ladder, theme, cx))
             .child(words.pl(space::XS))
             .child(send)

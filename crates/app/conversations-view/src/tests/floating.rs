@@ -1,6 +1,6 @@
 //! A conversation over a screen that is not its own, on a ground its embedder draws
-//! (`Given::floats_on`): it draws none itself, and its field stands level with what the embedder draws
-//! beside it.
+//! (`Given::floats_on`): it draws none itself, its words fade out in that at the top, and its field stands
+//! level with what the embedder draws beside it.
 use super::full_width::{IN_THE_ROOM, at_a_desk, at_work, drawn, framed, page_wide};
 use super::linked::{Works, says};
 use super::titles::hints;
@@ -42,11 +42,15 @@ fn over_a_screen(ground: Ground) -> Given {
     }
 }
 
+fn on_its_own(touch: bool, talk: Talk, works: &Works) -> (TestAppContext, Entity<Conversation>) {
+    match touch {
+        true => drawn(false, page_wide(), talk, |cx| works.serve(cx)),
+        false => at_a_desk(false, talk, |cx| works.serve(cx)),
+    }
+}
+
 fn floating(touch: bool, ground: Ground, works: &Works) -> TestAppContext {
-    let (mut cx, _view) = match touch {
-        true => drawn(false, page_wide(), Talk::new(), |cx| works.serve(cx)),
-        false => at_a_desk(false, Talk::new(), |cx| works.serve(cx)),
-    };
+    let (mut cx, _view) = on_its_own(touch, Talk::new(), works);
     framed(&mut cx, &over_a_screen(ground));
     cx
 }
@@ -122,6 +126,37 @@ fn the_words_stand_over_the_field_on_any_ground() {
             let cx = floating(touch, stands, &at_work());
             let [row, words] = places(&cx, touch, [FIELDS_ROW, IN_THE_ROOM]);
             assert!(words.bottom <= row.top, "{touch}");
+        }
+    }
+}
+
+const FADE: &str = "chat-timeline-fades";
+
+#[test]
+fn the_words_fade_out_at_its_top_and_the_oldest_rests_clear_of_that() {
+    for touch in [true, false] {
+        let works = Works::default();
+        let (whole, _view) = on_its_own(touch, Talk::new(), &works);
+        assert!(whole.find(FADE).is_none(), "{touch}");
+        let cx = floating(touch, STANDS, &works);
+        let [fade, oldest] = places(&cx, touch, [FADE, "chat-message-m1-own"]);
+        assert_eq!((fade.top, fade.bottom), (0., 16.), "{touch}");
+        assert_eq!(oldest.top, fade.bottom, "{touch}");
+    }
+}
+
+#[test]
+fn the_oldest_gets_its_room_once_nothing_older_can_come_in_over_it() {
+    for touch in [true, false] {
+        for (roots, rows_over_it) in [(3, 1), (400, 0)] {
+            let talk = super::older::talk_of(roots, 0);
+            let (mut cx, view) = on_its_own(touch, talk, &Works::default());
+            framed(&mut cx, &over_a_screen(STANDS));
+            let lead = view.read(|chat| {
+                let listing = chat.listing(Pane::Timeline);
+                listing.map(|listing| listing.lead())
+            });
+            assert_eq!(lead, Some(rows_over_it), "{touch}, {roots}");
         }
     }
 }

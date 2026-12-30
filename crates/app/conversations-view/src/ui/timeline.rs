@@ -7,14 +7,14 @@ use view::list as gpui_list;
 use view::prelude::*;
 
 use crate::heard;
-use crate::listing::{Listing, Stands, day_opened, row_of};
+use crate::listing::{Listing, OverTheFirst, Stands, day_opened, row_of};
 use crate::message::ChatMessage;
 use crate::shortcuts::{COPIES, DELETE, EDIT, TAKES_MORE, takes_to};
 use crate::state::{Cursor, Spot};
 use crate::tagged::Filter;
 use crate::ui::dropped::keeps_the_pointer;
 use crate::ui::room::selection_bar;
-use crate::ui::{full, message, quiet};
+use crate::ui::{floating, full, message, quiet};
 use crate::words;
 use crate::{Conversation, Mode, Pane};
 use view::design::Ladder;
@@ -100,6 +100,9 @@ fn drawn(
                     .when(!fits, |el| el.flex_1())
                     .min_h(px(0.))
                     .child(rows(chat, pane, listing, inset, cx, theme, ladder))
+                    .when(timeline && chat.floats, |el| {
+                        el.child(floating::fades_out(theme, ladder))
+                    })
                     .when_some(
                         jump_to_latest(chat, pane, inset, cx, theme, ladder),
                         |el, jump| el.child(jump),
@@ -424,7 +427,7 @@ fn rows(
         groups,
         among_agents,
         shape,
-        intro,
+        over_the_first,
         bare,
         state,
         unread,
@@ -448,8 +451,11 @@ fn rows(
                      index: usize,
                      cx: &mut Context<Conversation>|
           -> AnyElement {
-        if let Some(text) = intro.as_ref().filter(|_| index == 0) {
-            return intro_row(text, &theme).into_any_element();
+        if let Some(first) = over_the_first.as_ref().filter(|_| index == 0) {
+            return match first {
+                OverTheFirst::Intro(text) => intro_row(text, &theme).into_any_element(),
+                OverTheFirst::Clear => floating::over_the_oldest().into_any_element(),
+            };
         }
         let row = index - lead;
         let look = (&theme, &ladder);

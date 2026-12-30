@@ -1637,7 +1637,8 @@ lays it out and tells it nothing, and the conversation stays live there; `Given 
 `Given { floats_on }` (`Ground { field, left, right, .. }`) says the frame stands over a screen that is
 not the conversation's, on a ground the embedder draws: the messages, what is under way and the field draw none of their own.
 The field's row is `field` pixels tall with one line in it, at the foot, and leaves `left` and `right` clear beside it for
-what the embedder draws there. The frame
+what the embedder draws there. The words fade out in that ground at the frame's top, so what the embedder draws over it needs
+no strip or line under it. The frame
 is as tall as the field in it once the first messages are read, which is how its embedder knows that they are there:
 the view draws nothing before that, but an app draws a line of its own in a frame whose view loads, so any height will not do;
 `Given { story }` says the conversation is one agent's own work told to one reader, so the view draws
