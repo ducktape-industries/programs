@@ -131,6 +131,18 @@
     "Renaming to “{name}”: {why}",
     "이름을 “{name}”으로 바꾸지 못했습니다: {why}"
   ],
+  "resize_height": [
+    "Resize the quickchat’s height",
+    "퀵챗 높이 조절"
+  ],
+  "resize_quickchat": [
+    "Resize the quickchat",
+    "퀵챗 크기 조절"
+  ],
+  "resize_width": [
+    "Resize the quickchat’s width",
+    "퀵챗 너비 조절"
+  ],
   "save": [
     "Save",
     "저장"

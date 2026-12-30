@@ -7,7 +7,7 @@ use view::wire::ElementIdWire;
 use view::wire::gpui::{DefiniteLength, Length, StyleRefinement};
 
 use super::*;
-use crate::circle::{HIDDEN, Place as Stood};
+use crate::circle::{Extent, HIDDEN, Place as Stood};
 
 const CIRCLE: &str = "quickchat-circle";
 const SEVEN: &str = "duck://example-0a1b2c3d/@ducktape-industries/quickchat/7";
@@ -16,6 +16,9 @@ const OPEN: &str = "quickchat-circle-open";
 const GROUND: &str = "quickchat-circle-ground";
 const NEW: &str = "quickchat-circle-new";
 const WHOLE: &str = "quickchat-circle-whole";
+const ACROSS: &str = "quickchat-circle-edge-across";
+const DOWN: &str = "quickchat-circle-edge-down";
+const CORNER: &str = "quickchat-circle-edge-corner";
 const CLOSE: &str = "quickchat-circle-close";
 const WHOM: &str = "quickchat-circle-whom";
 const STOPPED: &str = "quickchat-circle-stopped";
@@ -370,12 +373,12 @@ fn where_one_agent_alone_answers_a_second_press_folds_it() {
 }
 
 #[test]
-fn where_one_agent_alone_answers_the_list_over_a_talk_holds_what_else_can_be_done() {
+fn where_one_agent_alone_answers_the_list_over_a_talk_holds_another_question() {
     let talks = Talks::with(vec![(TECH, "tech")]);
     let mut cx = stands(&talks, TestAppContext::new(), "7");
     opens_the_list(&mut cx);
-    let listed = [NEW, WHOLE, "quickchat-agent-21"].map(|choice| cx.find(choice).is_some());
-    assert_eq!(listed, [true, true, false]);
+    let listed = [NEW, "quickchat-agent-21"].map(|choice| cx.find(choice).is_some());
+    assert_eq!(listed, [true, false]);
     cx.simulate_click(NEW);
     cx.run_until_parked();
     assert!(asks_here(&cx));
@@ -713,7 +716,12 @@ fn a_talk_whose_agent_is_at_work_stays_beside_the_one_in_front() {
 #[test]
 fn a_talk_opened_whole_or_closed_leaves_it_and_no_later_build_brings_it_back() {
     let talks = Talks::two();
-    let opens_it_whole: fn(&mut TestAppContext) = |cx| picks(cx, WHOLE);
+    let opens_it_whole: fn(&mut TestAppContext) = |cx| {
+        cx.simulate_click(WHOLE);
+        cx.run_until_parked();
+        assert!(cx.find(OPEN).is_none(), "it stands open in one place");
+        assert!(cx.find(CIRCLE).is_some());
+    };
     for (leaves, visited) in [(opens_it_whole, vec![SEVEN]), (closes, Vec::new())] {
         let mut cx = stands(&talks, TestAppContext::new(), "7");
         leaves(&mut cx);
@@ -917,6 +925,137 @@ fn what_is_open_goes_with_the_hand_and_turns_as_the_picture_passes_the_middle() 
         talks_with(&cx, 7).is_some(),
         "and stays open where it is let go"
     );
+}
+
+/// The conversation in it is drawn this tall.
+fn stands_tall(cx: &mut TestAppContext, tall: f32) {
+    cx.simulate_bounds("quickchat-circle-room", (900., 500.), (398., tall));
+    cx.run_until_parked();
+}
+
+fn pulls(cx: &mut TestAppContext, edge: &str, by: (f64, f64)) {
+    cx.simulate_drag(edge, by.0, by.1);
+    cx.run_until_parked();
+}
+
+fn lets_go(cx: &mut TestAppContext, edge: &str) {
+    cx.simulate_release(edge);
+    cx.run_until_parked();
+}
+
+/// How wide what is open is, and how tall where it is so whatever it holds.
+fn measures(cx: &TestAppContext) -> [Option<f32>; 2] {
+    let size = &cx.style(OPEN).size;
+    [size.width, size.height].map(drawn_px)
+}
+
+#[test]
+fn a_hand_makes_the_open_talk_as_large_as_it_likes_and_it_is_that_large_again() {
+    let talks = Talks::two();
+    let mut cx = TestAppContext::new();
+    cx.simulate_resize(1440., 900.);
+    let mut cx = stands(&talks, cx, "7");
+    assert_eq!(measures(&cx), [Some(400.), None]);
+    stands_tall(&mut cx, 254.);
+    let picture = |cx: &TestAppContext| {
+        let inset = &cx.style(OPEN).inset;
+        [inset.right, inset.bottom].map(drawn_px)
+    };
+    let stood = picture(&cx);
+    pulls(&mut cx, CORNER, (-60., -80.));
+    pulls(&mut cx, CORNER, (-40., -120.));
+    assert_eq!(measures(&cx), [Some(500.), Some(500.)]);
+    let kept = |cx: &TestAppContext| cx.host().kept::<Extent>("circle/extent");
+    assert_eq!(kept(&cx), None, "it is still in the hand");
+    lets_go(&mut cx, CORNER);
+    pulls(&mut cx, ACROSS, (-50., 9.));
+    lets_go(&mut cx, ACROSS);
+    pulls(&mut cx, DOWN, (9., 20.));
+    lets_go(&mut cx, DOWN);
+    let made = [Some(550.), Some(480.)];
+    assert_eq!(measures(&cx), made);
+    assert_eq!(picture(&cx), stood, "the picture stands still");
+    let [wide, tall] = made;
+    assert_eq!(kept(&cx), Some(Extent { wide, tall }));
+    folds(&mut cx);
+    presses(&mut cx);
+    assert_eq!(measures(&cx), made);
+    let mut next = TestAppContext::new();
+    next.host().share_store(&cx.host());
+    next.simulate_resize(1440., 900.);
+    let mut cx = stands(&talks, next, "");
+    presses(&mut cx);
+    assert!(talks_with(&cx, 7).is_some());
+    assert_eq!(measures(&cx), made, "in the next window too");
+}
+
+#[test]
+fn a_question_to_ask_takes_the_width_alone_and_its_talk_the_height_from_when_it_is_sent() {
+    let mut cx = TestAppContext::new();
+    cx.simulate_resize(1440., 900.);
+    let (wide, tall) = (Some(520.), Some(600.));
+    cx.host().keep("circle/extent", &Extent { wide, tall });
+    let mut cx = stands(&Talks::two(), cx, "");
+    presses(&mut cx);
+    assert_eq!(measures(&cx), [wide, None], "it is one field");
+    let edges = |cx: &TestAppContext| [ACROSS, DOWN, CORNER].map(|edge| cx.find(edge).is_some());
+    assert_eq!(edges(&cx), [true, false, false]);
+    assert!(cx.find(WHOLE).is_none(), "there is no talk to open");
+    asks_and_waits(&mut cx);
+    assert_eq!(measures(&cx), [wide, tall]);
+    assert_eq!(edges(&cx), [true; 3]);
+}
+
+#[test]
+fn the_arrows_pull_an_edge_that_has_the_keys_and_a_finger_has_none() {
+    let mut cx = TestAppContext::new();
+    cx.simulate_resize(1440., 900.);
+    let mut cx = stands(&Talks::two(), cx, "7");
+    let edges = |cx: &TestAppContext| [ACROSS, DOWN, CORNER].map(|edge| cx.find(edge).is_some());
+    assert_eq!(
+        edges(&cx),
+        [true, false, false],
+        "its height is not known yet"
+    );
+    stands_tall(&mut cx, 254.);
+    for (edge, keys) in [(ACROSS, ["left", "up"]), (DOWN, ["up", "left"])] {
+        cx.simulate_focus(edge);
+        for key in keys {
+            cx.simulate_key_down(edge, key);
+        }
+        cx.run_until_parked();
+    }
+    let made = [Some(416.), Some(316.)];
+    assert_eq!(measures(&cx), made);
+    let [wide, tall] = made;
+    let kept = cx.host().kept::<Extent>("circle/extent");
+    assert_eq!(kept, Some(Extent { wide, tall }));
+    cx.simulate_key_down(DOWN, "escape");
+    cx.run_until_parked();
+    assert!(cx.find(OPEN).is_none(), "Escape folds it from there too");
+    let mut cx = TestAppContext::new();
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 780.);
+    let mut cx = stands(&Talks::two(), cx, "7");
+    stands_tall(&mut cx, 254.);
+    assert_eq!(edges(&cx), [false; 3]);
+    assert!(cx.find(WHOLE).is_some());
+}
+
+#[test]
+fn an_edge_that_left_the_hand_with_its_talk_is_taken_anew_from_where_it_stands() {
+    let mut cx = TestAppContext::new();
+    cx.simulate_resize(1440., 900.);
+    let mut cx = stands(&Talks::two(), cx, "7");
+    pulls(&mut cx, ACROSS, (-3000., 0.));
+    assert_eq!(measures(&cx), [Some(1400.), None], "all the room there is");
+    folds(&mut cx);
+    presses(&mut cx);
+    pulls(&mut cx, ACROSS, (100., 0.));
+    assert_eq!(measures(&cx), [Some(1300.), None]);
+    lets_go(&mut cx, ACROSS);
+    let kept = cx.host().kept::<Extent>("circle/extent");
+    assert_eq!(kept.and_then(|made| made.wide), Some(1300.));
 }
 
 #[test]

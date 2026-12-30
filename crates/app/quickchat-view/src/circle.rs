@@ -1,7 +1,9 @@
 //! The circle that stands over every screen where the host keeps a place for one (`host.over_all`):
-//! an agent's face, the talk it opens, and the talks it still holds. What it holds, where it was left
-//! and whether it is hidden are this device's; that a talk is open lasts as long as the window does.
+//! an agent's face, the talk it opens, and the talks it still holds. What it holds, where it was left,
+//! how large a person made what it opens and whether it is hidden are this device's; that a talk is open
+//! lasts as long as the window does.
 mod drawn;
+mod edges;
 mod place;
 
 use quickchat_ask::Asking;
@@ -10,8 +12,8 @@ use view::design::Rim;
 use view::methods::{Haptic, Method as _, OverAll, StoreChanges, WatchOverAll, refusal};
 use view::prelude::*;
 
-pub(crate) use place::Place;
-use place::{Held, Screen, in_design};
+pub(crate) use place::{Extent, Place};
+use place::{Held, Pulled, Screen, Stands, in_design};
 
 use crate::asking::Opener;
 use crate::talk::{Reader, Talk};
@@ -19,6 +21,7 @@ use crate::{Quickchats, asking, words};
 
 const HELD: &str = "circle/held";
 const PLACE: &str = "circle/place";
+const EXTENT: &str = "circle/extent";
 pub(crate) const HIDDEN: &str = "circle/hidden";
 
 const A_KEY_MOVES_IT: f32 = 16.;
@@ -46,6 +49,10 @@ pub(crate) struct Circle {
     place: Option<Place>,
     #[serde(skip)]
     held: Option<Held>,
+    #[serde(skip)]
+    extent: Extent,
+    #[serde(skip)]
+    pulled: Option<Pulled>,
     #[serde(skip)]
     pub(crate) front: Option<QuickchatId>,
     #[serde(skip)]
@@ -123,6 +130,7 @@ impl Circle {
             self.shown = None;
             self.asked = None;
             self.stood = None;
+            self.pulled = None;
         }
     }
 }
@@ -204,11 +212,13 @@ impl Quickchats {
         let store = cx.store();
         let kept = store.get::<Kept>(HELD);
         let place = store.get::<Place>(PLACE);
+        let extent = store.get::<Extent>(EXTENT);
         let hidden = store.get::<bool>(HIDDEN);
-        let read = async move { (kept.await, place.await, hidden.await) };
-        self.circle.reading = Some(cx.hear(read, |view, (kept, place, hidden), cx| {
+        let read = async move { (kept.await, place.await, extent.await, hidden.await) };
+        self.circle.reading = Some(cx.hear(read, |view, (kept, place, extent, hidden), cx| {
             let kept = known(kept, cx).unwrap_or_default();
             view.circle.place = known(place, cx);
+            view.circle.extent = known(extent, cx).unwrap_or_default();
             view.circle.is_hidden = known(hidden, cx).unwrap_or_default();
             if view.circle.is_hidden & view.circle.is_open {
                 view.show_the_circle(cx);
@@ -353,6 +363,7 @@ impl Quickchats {
     pub(crate) fn fold(&mut self, cx: &mut Context<Self>) {
         self.circle.is_open = false;
         self.circle.shown = None;
+        self.let_the_edge_go(cx);
         self.picking = None;
         self.look_at_the_talks(cx);
     }
@@ -398,7 +409,8 @@ impl Quickchats {
         self.fold(cx);
     }
 
-    pub(crate) fn open_whole(&mut self, cx: &mut Context<Self>) {
+    /// Opens the talk in it as a quickchat of its own, in a pane, where it is from then on.
+    fn open_whole(&mut self, cx: &mut Context<Self>) {
         let link = self.circle.front.and_then(|front| self.link_to(front));
         if let Some(link) = link {
             cx.host().open_link_beside(&link);
@@ -464,6 +476,21 @@ impl Quickchats {
         place.unwrap_or_else(|| Place::at_rest(touch))
     }
 
+    /// How large a person made what is open here. A question to ask is one field, which has no other height.
+    fn extent(&self) -> Extent {
+        let is_a_talk = self.circle.front.is_some() | self.asking().sending();
+        let extent = self.circle.extent;
+        Extent {
+            tall: extent.tall.filter(|_| is_a_talk),
+            ..extent
+        }
+    }
+
+    fn stands(&self, screen: &Screen) -> Stands {
+        let place = self.place(screen.touch);
+        place.stands_in(self.extent(), screen)
+    }
+
     fn put(&mut self, at: (f32, f32), screen: &Screen, cx: &mut Context<Self>) {
         let place = Place::dropped(at, screen);
         self.circle.place = Some(place);
@@ -473,9 +500,8 @@ impl Quickchats {
 
     fn drag(&mut self, by: (Pixels, Pixels), window: &Window, cx: &mut Context<Self>) {
         let screen = screen(window);
-        let stands = self.place(screen.touch).stands_in(&screen);
         let held = self.circle.held;
-        let mut held = held.unwrap_or_else(|| Held::from(stands.centre(&screen)));
+        let mut held = held.unwrap_or_else(|| Held::from(self.stands(&screen).centre(&screen)));
         let was_near = held.is_near_the_drop(&screen);
         let rem = window.rem_size();
         held.goes((in_design(by.0, rem), in_design(by.1, rem)));
@@ -512,8 +538,7 @@ impl Quickchats {
             _ => return,
         };
         let screen = screen(window);
-        let stands = self.place(screen.touch).stands_in(&screen);
-        let (x, y) = stands.centre(&screen);
+        let (x, y) = self.stands(&screen).centre(&screen);
         self.put((x + step.0, y + step.1), &screen, cx);
     }
 

@@ -80,13 +80,16 @@ impl Quickchats {
             return root.into_any_element();
         }
         let (rem, touch) = (cx.rem_size(), ladder.touch);
-        let place = self.place(touch);
+        let (place, extent) = (self.place(touch), self.extent());
         let held = self.circle.held.filter(|held| held.is_lifted);
         let (stands, is_near) = cx.measure(move |size| {
             let screen = Screen::of(size, rem, touch);
             match held {
-                Some(held) => (held.stands_in(&screen), held.is_near_the_drop(&screen)),
-                None => (place.stands_in(&screen), false),
+                Some(held) => (
+                    held.stands_in(extent, &screen),
+                    held.is_near_the_drop(&screen),
+                ),
+                None => (place.stands_in(extent, &screen), false),
             }
         });
         let look = Look {
@@ -305,7 +308,8 @@ impl Quickchats {
 
     /// All that is open, in the shape the picture stands in the corner of. Its ground grows out of the
     /// closed circle, and what stands on it fades in as one: `HOLDS` stays while a question becomes its
-    /// talk, so nothing comes in twice.
+    /// talk, so nothing comes in twice. In a shape a person made taller than that, the words stand by the
+    /// field.
     fn opened(&self, look: &Look, cx: &mut Context<Self>) -> AnyElement {
         let head = self.head(look, cx);
         let holds = match (self.circle.front, self.asking().sending()) {
@@ -320,15 +324,19 @@ impl Quickchats {
         });
         let ground = look.afloat.slab(div().id(GROUND));
         let tall = self.circle.stood.unwrap_or(FIELD);
+        let is_as_tall = look.stands.is_as_tall;
         let holds = div()
             .id(HOLDS)
             .relative()
             .min_h_0()
+            .when(is_as_tall, |holds| holds.flex_1())
             .flex()
             .flex_col()
             .motion(design::fades_from(0., COMES_AFTER))
             .child(head)
+            .children(is_as_tall.then(|| div().flex_1()))
             .children(holds);
+        let edges = self.edges(&look.stands, look.ladder.touch, &look.afloat.theme, cx);
         let shape = div()
             .id(OPEN)
             .occlude()
@@ -341,11 +349,12 @@ impl Quickchats {
             .consumes_keys(["escape"])
             .on_key_down(folds)
             .child(look.stands.grown(ground, tall, GROWS))
-            .child(holds);
+            .child(holds)
+            .children(edges);
         look.stands.opened(shape).into_any_element()
     }
 
-    /// Whom it is with, whose press opens the list, and what puts it away.
+    /// Whom it is with, whose press opens the list, what opens the talk in a pane, and what puts it away.
     fn head(&self, look: &Look, cx: &mut Context<Self>) -> Stateful<Div> {
         let Look { ladder, afloat, .. } = look;
         let theme = &afloat.theme;
@@ -381,6 +390,13 @@ impl Quickchats {
             let stopped = design::icon_button(id, mark, asked.says, ladder, theme, back);
             stopped.told_on_hover().size(side).flex_none()
         });
+        let whole = self.circle.front.map(|_| {
+            let whole =
+                cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.open_whole(cx));
+            let (id, mark) = ("quickchat-circle-whole", glyph("maximize-2"));
+            let whole = design::icon_button(id, mark, say!(open_full_size), ladder, theme, whole);
+            whole.told_on_hover().size(side).flex_none()
+        });
         let close = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.close(cx));
         let id = "quickchat-circle-close";
         let close = design::icon_button(id, glyph("x"), say!(close_it), ladder, theme, close);
@@ -394,6 +410,7 @@ impl Quickchats {
             .child(whom)
             .child(div().flex_1())
             .children(stopped)
+            .children(whole)
             .child(close.told_on_hover().size(side).flex_none());
         look.stands.at_the_head(head, ends)
     }

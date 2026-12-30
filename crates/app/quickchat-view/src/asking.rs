@@ -36,16 +36,7 @@ pub(crate) enum Opener {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Choice {
     AskAnew,
-    OpenWhole,
     Agent(u64),
-}
-
-/// What the list says of a choice that is no agent, and the glyph it says it by.
-struct Act {
-    choice: Choice,
-    id: &'static str,
-    glyph: &'static str,
-    label: &'static str,
 }
 
 /// The agents to pick from, open from when what they open by says where it stands.
@@ -122,10 +113,8 @@ impl Quickchats {
 
     fn choose(&mut self, choice: Choice, window: &mut Window, cx: &mut Context<Self>) {
         self.put_the_agents_away(cx);
-        match choice {
-            Choice::OpenWhole => return self.open_whole(cx),
-            Choice::AskAnew => {}
-            Choice::Agent(agent) => self.pick(agent, cx),
+        if let Choice::Agent(agent) = choice {
+            self.pick(agent, cx);
         }
         if self.circle.front.is_some() {
             self.bring_forward(None, cx);
@@ -135,25 +124,10 @@ impl Quickchats {
         }
     }
 
-    /// What else can be done over an open talk, which the list begins with. While what is typed is sought
-    /// on the network the list holds what was found alone.
-    fn acts(&self) -> Vec<Act> {
-        if self.circle.front.is_none() | self.offered.is_sought() {
-            return Vec::new();
-        }
-        let anew = Act {
-            choice: Choice::AskAnew,
-            id: "quickchat-circle-new",
-            glyph: "square-pen",
-            label: say!(new_question),
-        };
-        let whole = Act {
-            choice: Choice::OpenWhole,
-            id: "quickchat-circle-whole",
-            glyph: "maximize-2",
-            label: say!(open_full_size),
-        };
-        vec![anew, whole]
+    /// Whether the list begins with another question to the same agent, as it does over an open talk. While
+    /// what is typed is sought on the network the list holds what was found alone.
+    fn asks_anew(&self) -> bool {
+        self.circle.front.is_some() & !self.offered.is_sought()
     }
 
     /// None over a talk while whom another question goes to is settled, or is not the reader's to choose.
@@ -171,7 +145,8 @@ impl Quickchats {
             Listed::Reading | Listed::Refused(_) => Vec::new(),
         };
         let agents = agents.iter().map(|agent| Choice::Agent(agent.agent));
-        let mut choices = self.acts().into_iter().map(|act| act.choice).chain(agents);
+        let anew = self.asks_anew().then_some(Choice::AskAnew);
+        let mut choices = anew.into_iter().chain(agents);
         let choice = choices.nth(active).filter(|_| self.offered.is_answered());
         if let Some(choice) = choice {
             self.choose(choice, window, cx);
@@ -223,17 +198,20 @@ impl Quickchats {
             false => FACE_LISTED,
         };
         let theme = *theme;
-        let list = self.acts().into_iter().fold(list, |list, act| {
-            let (seat, glyph) = (design::rem(side.into()), (act.glyph, ladder.icon_row));
-            let drawn = move || {
-                let glyph = design::icon(glyph.0, glyph.1).text_color(theme.muted);
-                let seat = div().size(seat).flex_none().flex();
-                let seat = seat.items_center().justify_center().child(glyph);
-                seat.into_any_element()
-            };
-            let pressed = chosen(act.choice, cx);
-            list.choice(design::picker_choice(act.id, act.label, pressed).face(drawn))
-        });
+        let list = match self.asks_anew() {
+            true => {
+                let (seat, glyph) = (design::rem(side.into()), ladder.icon_row);
+                let drawn = move || {
+                    let glyph = design::icon("square-pen", glyph).text_color(theme.muted);
+                    let seat = div().size(seat).flex_none().flex();
+                    let seat = seat.items_center().justify_center().child(glyph);
+                    seat.into_any_element()
+                };
+                let (id, pressed) = ("quickchat-circle-new", chosen(Choice::AskAnew, cx));
+                list.choice(design::picker_choice(id, say!(new_question), pressed).face(drawn))
+            }
+            false => list,
+        };
         let agents = match self.others_to_ask() {
             Listed::Reading => return Some(list),
             Listed::Refused(refused) => return Some(list.refused(Some(refused), again)),
