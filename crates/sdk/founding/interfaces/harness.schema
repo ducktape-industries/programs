@@ -3313,6 +3313,10 @@
               [
                 "text",
                 "String"
+              ],
+              [
+                "may_give_way",
+                "Later<bool>"
               ]
             ]
           }
@@ -18734,6 +18738,62 @@
       }
     ],
     [
+      "Stands",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Last",
+              "Stands__Last"
+            ],
+            [
+              1,
+              "Passed",
+              "Stands__Passed"
+            ],
+            [
+              2,
+              "Replaced",
+              "Stands__Replaced"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Stands__Last",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stands__Passed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "said",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stands__Replaced",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/harness>>",
       {
         "struct": {
@@ -19858,8 +19918,8 @@
                 "Vec<u64>"
               ],
               [
-                "read-from/",
-                "u64"
+                "unsettled-words/",
+                "Unsettled"
               ],
               [
                 "whole-turns-told/",
@@ -21858,6 +21918,41 @@
               [
                 "thread",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unsettled",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reply",
+                "u64"
+              ],
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "call",
+                "String"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "place",
+                "Option<Place>"
+              ],
+              [
+                "stands",
+                "Stands"
               ]
             ]
           }
@@ -25120,6 +25215,10 @@
               ],
               [
                 "searches by program let go",
+                "()"
+              ],
+              [
+                "blocks answers were read from let go",
                 "()"
               ]
             ]

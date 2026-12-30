@@ -2066,20 +2066,21 @@ editing a file.
 - **A turn that has begun is not asked for again.** Its first event says so. Whatever breaks after, what was
   said stands in the transcript, and the message is asked once more only if nothing answered it.
 - **A turn that broke off through nothing its agent did** (the wire's `pause`), as where its computer takes a new
-  core, is asked on once (`whole-turns-asked-on/`): the text it ended on is not posted, and the agent
-  hears that it was broken off and goes on from there. The two are one piece of work with one answer, so where a post of
+  core, is asked on once (`whole-turns-asked-on/`): the text it ended on is not posted, the words
+  before it stand on, and the agent hears that it was broken off and goes on from there. The two are one piece of work with one answer, so where a post of
   the first had answered already, the text of the second goes nowhere. Where the agent had not done a thing yet, it
   hears its message again too, which may never have reached it. One that breaks off again is over, and its last words
   say so.
 - **A person's message** ends the turn once no step of its runs and at least one was taken, or a call's result was; the
   next turn starts with the message, and with word that nothing written in the one before was posted. A step is not cut
-  in two: to stop at once, close the conversation. Nor are words somebody may be reading (`read-from/`): an answer that
+  in two: to stop at once, close the conversation. Nor are words somebody may be reading (`unsettled-words/`): an answer that
   stands in its place as it is written goes on to its end and is posted, and the message is answered after it.
 - **The text its turn ends on is its answer**, posted as a light agent's is ("A light agent's text"). Where a person
   wrote behind it before its first words came, the turn ends with those words, which nobody has seen, and the next one
   answers all of it. The text is what the turn wrote since it began its last step or call. A step may end behind those
   words, such as a command the agent left running, and takes nothing away from them. Words a step follows were a note
-  on the work and no answer: their draft goes as the step begins.
+  on the work and no answer: they are not posted, and stay drafted until others take their place ("A light agent's
+  text").
 - **The text of a turn that answers no message** goes where its conversation is held (`src/light.rs`). Such a turn runs
   because something is over that the agent waited for: a call still under way as its last turn ended, a run it booked.
   Whoever asked for that reads there. The text is dropped only where a post of the turn itself was said there, or at
@@ -2315,7 +2316,8 @@ message is gone, or no longer the agent's to read, is let go the same way.
 ### A light agent's text
 
 An agent whose settings say `light` answers with the text its turn ends on. harness posts it by a `post`
-call of its own, `answer-<frame>` for the newest frame the model was asked with, so a restart, a refusal
+call of its own, `answer-<frame>-<height>` for the newest frame the model was asked with and the height the
+words came at (`answer-<frame>` for a reply that was not heard as it was written), so a restart, a refusal
 and the facts kept of a post are as for any other. The transcript keeps the text as the model wrote it.
 Text beside a tool call is no answer, nor what comes before a tool its provider ran.
 
@@ -2326,7 +2328,7 @@ Text beside a tool call is no answer, nor what comes before a tool its provider 
   buried. What a person says at the top level of their direct room is answered there at the top level,
   as people talk.
 - **A text a person wrote behind is held back**, unless somebody may have read some of it by then
-  (`read-from/`, the block its first words came in): that one is finished and posted. Where a person wrote
+  (`unsettled-words/` keeps the block its first words came in): that one is finished and posted. Where a person wrote
   to the agent at the place it goes and nobody could read a word of it, it is not posted. The agent is told
   that nobody has read it, and its next text answers all of it, so whoever writes twice reads one answer. A
   message has that once, so somebody who keeps writing is not left without a word. Another agent's message
@@ -2342,7 +2344,20 @@ Text beside a tool call is no answer, nor what comes before a tool its provider 
   have. Each has that second chance once; then it ends as for any agent.
 
 The text is drafted in its place while it is written (`Drafts`), from what the stream brings to the
-chain, and the draft goes once a tool call begins or the post stands.
+chain. Until the turn is over nobody can tell it from a note on the work, since a step, a call or a post may
+come behind any words, and only those the turn ends on are posted. So harness never says of such words that
+the agent has said them (`src/unsettled.rs`, `unsettled-words/`):
+
+- Each draft of them says `may_give_way`, and a reader shows it as words that are no message yet.
+- Each stretch of words, up to the next step or call, is a message of its own
+  (`harness-<conversation>-answer-<frame it was asked at>-<height its first words came at>`), so what a reader
+  holds of one is never taken for the beginning of the next.
+- Words that a step or a call came behind stand on: `Drafts` answers them and `PostFates` says that they form,
+  until the next words, the answer or a post of the agent's own at that place stands there, or the agent is
+  done. A person's message that ends the turn takes them away no more than a step does. So their place is
+  never empty while the agent works, and nothing that looked like its answer is taken back.
+- The words the turn ends on are posted under the id they were drafted with. Their draft may give way no more
+  from the block they are posted by.
 
 ### Announced
 
@@ -2750,7 +2765,9 @@ names, for each conversation, the message and how many bytes of its text it
 holds, and is answered the text after them, from byte `from`, 0 when the post is another one or nothing
 is held. Each draft carries the place it answers, which is the place `Marks` shows it at, and the id
 its message has once posted (`harness-<thread>-<call>`), so a reader that keys its row by that id keeps
-the row when the message lands. Only a `post` has a draft: no thought, model text or tool input is in it.
+the row when the message lands. Only a `post` has a draft, and the text of an agent whose text is its answer, which
+says `may_give_way` while other words may still take its place ("A light agent's text"): no thought, no model text of
+another agent and no tool input is in it.
 
 `PostFates { posts }` answers what became of posts somebody read as they were written, by the rows of one block
 (`src/post_fates.rs`): each still forms, is posted, failed, was withdrawn, or broke off with its reply, and
@@ -2759,7 +2776,8 @@ or by none where `Drafts` or `PostedWork` told of it. Whoever shows such words a
 to go on showing them: two questions of two blocks, and above all one of harness and one of conversations, can
 together say that a post is gone while it lands, since a node answers each program's standing questions apart. So
 a post harness calls posted is shown until its message is read, however late conversations answers it. While the
-reply the post was heard in is still written, or is one this node has yet to come to, the post forms. A reply the
+reply the post was heard in is still written, or is one this node has yet to come to, the post forms. Words that may
+give way form until others stand in their place. A reply the
 chain begins anew has another number at the same feed, so a post heard there forms too.
 
 ## Interval usage evidence

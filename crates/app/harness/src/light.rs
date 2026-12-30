@@ -17,6 +17,7 @@ use crate::owed::{RECORDS, Record, held_by, owed_in, waited_for};
 use crate::post_input::posting;
 use crate::state::{CALLS, FRAMES};
 use crate::threads::lasting;
+use crate::unsettled::{Between, Stretch};
 use crate::{Body, CallState, HeardInput, Place, Said, Stop, ThreadRow, Via, wire};
 
 /// What a light agent's conversation was last asked with: its newest frame then, the tools the agent
@@ -38,10 +39,6 @@ pub(crate) const NAMED: Map<u64, Vec<String>> = Map::new("named-tools/");
 /// goes where they were said, whatever was heard since.
 pub(crate) const WRITES_AGAIN: Map<u64, Vec<u64>> = Map::new("writes-again/");
 
-/// The block the answer that is written now can be read from, by conversation: its first words came
-/// in it.
-pub(crate) const READ_FROM: Map<u64, u64> = Map::new("read-from/");
-
 const ANSWER: &str = "answer-";
 
 const WRITTEN_BEHIND: &str = "a person wrote there again before you were done, so nobody has read it. Answer all they wrote in one text";
@@ -52,9 +49,16 @@ const SAME_PLACE: &str =
     "The text you end on next goes to the same place, whatever you hear from elsewhere before it.";
 
 impl LightAsk {
+    /// The call that posts words of this ask that came first at `height`.
+    pub(crate) fn call_from(&self, height: u64) -> String {
+        format!("{ANSWER}{}-{height}", self.upto)
+    }
+
     /// The call the text of this ask is posted by.
-    pub(crate) fn call(&self) -> String {
-        format!("{ANSWER}{}", self.upto)
+    fn call(&self, ctx: &QueryCtx, thread: u64) -> Result<String, Error> {
+        let written = crate::unsettled::written_now(ctx, thread)?;
+        let whole = || format!("{ANSWER}{}", self.upto);
+        Ok(written.map_or_else(whole, |words| words.call))
     }
 
     fn still_waiting(&self, ctx: &QueryCtx) -> Result<Vec<(u64, Record)>, Error> {
@@ -90,7 +94,6 @@ pub(crate) struct Asks {
 pub(crate) fn asked(ctx: &ExecCtx, thread: &ThreadRow, asks: Asks) -> Result<(), Error> {
     ASKED.remove(ctx, &thread.id);
     NAMED.remove(ctx, &thread.id);
-    READ_FROM.remove(ctx, &thread.id);
     let Asks {
         tools,
         text_answers,
@@ -112,22 +115,7 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: u64) {
     ASKED.remove(ctx, &thread);
     NAMED.remove(ctx, &thread);
     WRITES_AGAIN.remove(ctx, &thread);
-    READ_FROM.remove(ctx, &thread);
-}
-
-/// The answer a conversation writes has words by now, or lost them to a step or a call.
-pub(crate) fn has_words(ctx: &ExecCtx, thread: u64, has_words: bool) {
-    match (has_words, READ_FROM.has(ctx, &thread)) {
-        (true, false) => READ_FROM.put(ctx, &thread, &ctx.env().height),
-        (false, true) => READ_FROM.remove(ctx, &thread),
-        (true, true) | (false, false) => {}
-    }
-}
-
-/// Whether somebody may have read words of the answer that is written now.
-pub(crate) fn is_read(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> {
-    let from = READ_FROM.get(ctx, &thread)?;
-    Ok(from.is_some_and(|from| from < ctx.env().height))
+    crate::unsettled::let_go(ctx, thread);
 }
 
 pub(crate) fn answering(ctx: &QueryCtx, thread: u64) -> Result<Option<Vec<u64>>, Error> {
@@ -177,7 +165,8 @@ fn is_written_behind(
 /// Whether an answer has its first words behind a person's message where it goes, so that one text is
 /// to answer both.
 pub(crate) fn begins_behind(ctx: &QueryCtx, id: u64, said: &[Said]) -> Result<bool, Error> {
-    let Some(ask) = ASKED.get(ctx, &id)?.filter(|_| READ_FROM.has(ctx, &id)) else {
+    let writes = crate::unsettled::written_now(ctx, id)?.is_some();
+    let Some(ask) = ASKED.get(ctx, &id)?.filter(|_| writes) else {
         return Ok(false);
     };
     let thread = crate::agents::thread(ctx, id)?;
@@ -366,27 +355,34 @@ pub(crate) fn answers_at(
     Ok(Some(Place::of(at, reply_to)))
 }
 
-/// The text that answers as a conversation's reply stands so far.
-pub(crate) fn last_words(ctx: &QueryCtx, thread: u64, said: &[Said]) -> Option<String> {
+/// What something a conversation's reply said does to the words before it.
+pub(crate) fn between(ctx: &QueryCtx, thread: u64) -> fn(&Said) -> Between {
     match crate::whole_turns::asks(ctx, thread) {
-        true => crate::whole_turns::last_words(said),
-        false => words_after_its_tools(said),
+        true => crate::whole_turns::between_words,
+        false => between_words,
     }
 }
 
-/// The text a reply ends on, after the last tool its provider ran; none where it calls a tool.
-fn words_after_its_tools(said: &[Said]) -> Option<String> {
-    let mut words = String::new();
-    for said in said {
-        match said {
-            Said::Text(text) | Said::Cited { text, .. } => words.push_str(text),
-            Said::ServerToolUse { .. } | Said::ServerToolResult(_) => words.clear(),
-            Said::ToolUse { .. } => return None,
-            Said::Thinking { .. } | Said::RedactedThinking(_) => {}
+/// The words a conversation's reply wrote last.
+pub(crate) fn last_stretch(ctx: &QueryCtx, thread: u64, said: &[Said]) -> Option<Stretch> {
+    crate::unsettled::last_stretch(said, between(ctx, thread))
+}
+
+/// The text that answers as a conversation's reply stands so far.
+pub(crate) fn last_words(ctx: &QueryCtx, thread: u64, said: &[Said]) -> Option<String> {
+    let last = last_stretch(ctx, thread, said).filter(|last| last.is_last);
+    last.map(|last| last.text)
+}
+
+/// What answers is the text behind the last tool the reply's provider ran, and none where it calls a tool.
+fn between_words(said: &Said) -> Between {
+    match said {
+        Said::ServerToolUse { .. } | Said::ServerToolResult(_) => Between::Passes,
+        Said::ToolUse { .. } => Between::EndsWords,
+        Said::Text(_) | Said::Cited { .. } | Said::Thinking { .. } | Said::RedactedThinking(_) => {
+            Between::Nothing
         }
     }
-    let words = words.trim();
-    (!words.is_empty()).then(|| words.to_owned())
 }
 
 /// What becomes of a light agent's text.
@@ -429,14 +425,15 @@ pub(crate) fn answer(
         return Ok(None);
     };
     let owed: Vec<u64> = waiting.iter().map(|(id, _)| *id).collect();
-    let is_posted_as_it_is = were_put_again(&waiting) || is_read(ctx, thread.id)?;
+    let is_posted_as_it_is =
+        were_put_again(&waiting) || crate::unsettled::are_read(ctx, thread.id)?;
     let may_wait = !thread.closed && (was_cut || !is_posted_as_it_is);
     let gives_way = may_wait && is_written_behind(ctx, thread.id, &ask, &there)?;
     if gives_way {
         return Ok(Some(Answer::HeldBack {
-            call: ask.call(),
+            call: ask.call(ctx, thread.id)?,
             answers: owed,
-            had_words: READ_FROM.has(ctx, &thread.id),
+            had_words: crate::unsettled::written_now(ctx, thread.id)?.is_some(),
         }));
     }
     let Some(words) = words else {
@@ -449,14 +446,14 @@ pub(crate) fn answer(
     };
     let input = json!({ "at": at, "reply_to": reply_to, "text": text, "owed": owed });
     Ok(Some(Answer::Posted {
-        call: ask.call(),
+        call: ask.call(ctx, thread.id)?,
         input: input.to_string(),
     }))
 }
 
 /// What becomes of the text of a turn that broke off and is asked on.
 pub(crate) fn asked_on(
-    ctx: &QueryCtx,
+    ctx: &ExecCtx,
     thread: &ThreadRow,
     said: &[Said],
 ) -> Result<Option<Answer>, Error> {
@@ -465,8 +462,10 @@ pub(crate) fn asked_on(
     };
     let there = Destination::of_the_text(ctx, thread, &ask, said)?;
     let waiting = ask.still_waiting(ctx)?.into_iter();
+    let call = ask.call(ctx, thread.id)?;
+    crate::unsettled::broke_off(ctx, thread.id, &ask, said)?;
     Ok(Some(Answer::GoesOn {
-        call: ask.call(),
+        call,
         answers: waiting.map(|(id, _)| id).collect(),
         had_answered: there.is_none(),
     }))
@@ -521,8 +520,9 @@ fn writes_again(ctx: &ExecCtx, thread: u64, call: &str, answers: &[u64], why: &s
 }
 
 /// The text that was to be written again is written, and what comes next goes where it was heard.
-pub(crate) fn is_written(ctx: &ExecCtx, thread: u64) {
+pub(crate) fn is_written(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
     WRITES_AGAIN.remove(ctx, &thread);
+    crate::unsettled::answered(ctx, thread)
 }
 
 fn not_posted_since(why: &str) -> String {
@@ -534,7 +534,7 @@ pub(crate) fn is_posting(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> {
     let Some(ask) = ASKED.get(ctx, &thread)? else {
         return Ok(false);
     };
-    let post = CALLS.get(ctx, &(thread, ask.call()))?;
+    let post = CALLS.get(ctx, &(thread, ask.call(ctx, thread)?))?;
     Ok(post.is_some_and(|post| {
         !matches!(
             post.state,

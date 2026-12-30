@@ -11,6 +11,7 @@ use model_wire::{Block, Class, Event as Says, Failure, Filled, Over, Stop as Sto
 use super::buried::{link_to_the_thread, linked, starts};
 use super::*;
 use crate::buried::NEWER_POSTS;
+use crate::{Draft, DraftHeld, PostFate, PostHeard};
 
 const COMMAND: &str = "coder";
 const ROOM: &str = "general";
@@ -911,6 +912,149 @@ fn a_step_that_ends_behind_the_last_words_of_a_turn_takes_nothing_away_from_them
     next_block(chain);
     assert!(turns_open(chain).is_empty(), "it is not asked again");
     assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+/// What stands where an answer will, as whoever comes now reads it.
+fn written(chain: &MockChain, thread: u64) -> Option<Draft> {
+    let held = DraftHeld {
+        conversation: thread,
+        message: None,
+        bytes: 0,
+    };
+    let asked = Query::Drafts { held: vec![held] };
+    let Reply::Drafts(drafts) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("Drafts answers Drafts")
+    };
+    Some(drafts.first()?.read().expect("a draft reads"))
+}
+
+/// What becomes of words somebody read as they were written.
+fn fate(chain: &MockChain, words: &Draft) -> PostFate {
+    let heard = PostHeard {
+        message: words.message.clone(),
+        feed: None,
+    };
+    let asked = Query::PostFates { posts: vec![heard] };
+    let Reply::PostFates(fates) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("PostFates answers PostFates")
+    };
+    fates[0].read().expect("a fate reads")
+}
+
+/// Ada asked for the garden to be tidied, and read what the agent wrote before its first step.
+fn says_it_looks(world: &World) -> (Turn, Draft) {
+    let chain = &world.chain;
+    mentions(world, "m1", "tidy the garden");
+    let turn = turn(chain);
+    begins(chain, &turn);
+    says(chain, &turn, 1, text("I look at the beds."));
+    let note = written(chain, the_thread(world)).expect("it is written");
+    assert_eq!(note.text, "I look at the beds.");
+    assert!(note.may_give_way.0, "what comes behind it is not known yet");
+    next_block(chain);
+    (turn, note)
+}
+
+fn stands(world: &World, note: &Draft) {
+    let chain = &world.chain;
+    assert_eq!(written(chain, the_thread(world)).as_ref(), Some(note));
+    assert_eq!(fate(chain, note), PostFate::Forms);
+}
+
+#[test]
+fn what_it_writes_before_a_step_stands_until_its_next_words_do() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    let (only, note) = says_it_looks(&world);
+    says(chain, &only, 2, a_step("s1"));
+    stands(&world, &note);
+    next_block(chain);
+    says(chain, &only, 3, a_step_is_over("s1"));
+    stands(&world, &note);
+    next_block(chain);
+    says(chain, &only, 4, text("The beds are done."));
+    let thread = the_thread(&world);
+    let last = written(chain, thread).expect("its next words are written");
+    assert_eq!(last.text, "The beds are done.");
+    assert_eq!(last.place, note.place);
+    assert!(last.may_give_way.0);
+    assert_ne!(last.message, note.message);
+    assert_eq!(fate(chain, &note), PostFate::BrokeOff);
+    ends(chain, &only);
+    let is_said = written(chain, thread).expect("it is on its way to be posted");
+    assert_eq!(is_said.message, last.message);
+    assert!(!is_said.may_give_way.0, "its turn ended on it");
+    let answer = posted(chain, thread);
+    assert_eq!(answer.message_id, last.message);
+    assert_eq!(fate(chain, &last), PostFate::Posted);
+    assert_eq!(written(chain, thread), None);
+}
+
+#[test]
+fn a_post_of_its_own_takes_the_place_of_the_words_before_it_where_it_goes_there() {
+    let elsewhere = json!({ "at": room_at(ROOM), "text": "Scout does." });
+    for (own, becomes) in [
+        (in_its_thread(), PostFate::BrokeOff),
+        (elsewhere, PostFate::Forms),
+    ] {
+        let world = brought(&["post"]);
+        let chain = &world.chain;
+        let (first, note) = says_it_looks(&world);
+        says(chain, &first, 2, a_call("c1", "post", own));
+        assert_eq!(fate(chain, &note), becomes);
+    }
+}
+
+#[test]
+fn a_persons_message_that_ends_the_turn_leaves_its_words_until_the_next_ones() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    let (first, note) = says_it_looks(&world);
+    says(chain, &first, 2, a_step("s1"));
+    in_thread(&world, "m2", 1, "leave the roses");
+    says(chain, &first, 3, a_step_is_over("s1"));
+    let second = turn(chain);
+    assert_ne!(second.id, first.id);
+    stands(&world, &note);
+    begins(chain, &second);
+    stands(&world, &note);
+    says(chain, &second, 1, text("The roses stand."));
+    assert_eq!(fate(chain, &note), PostFate::BrokeOff);
+}
+
+#[test]
+fn a_turn_that_is_asked_on_leaves_its_words_and_never_shows_that_it_broke_off() {
+    for in_a_step in [false, true] {
+        let world = brought(&[]);
+        let chain = &world.chain;
+        let (first, note) = says_it_looks(&world);
+        if in_a_step {
+            says(chain, &first, 2, a_step("s1"));
+        }
+        breaks_off(chain, &first, 2 + u64::from(in_a_step));
+        let thread = the_thread(&world);
+        let left = written(chain, thread).expect("its words stand");
+        assert_eq!((&left.text, &left.place), (&note.text, &note.place));
+        assert!(left.may_give_way.0);
+        let second = turn(chain);
+        begins(chain, &second);
+        stands(&world, &left);
+        says(chain, &second, 1, text("The beds are done."));
+        let last = written(chain, thread).expect("its next words are written");
+        assert_eq!(last.text, "The beds are done.");
+        assert_eq!(fate(chain, &left), PostFate::BrokeOff);
+    }
+}
+
+#[test]
+fn words_a_step_followed_go_once_the_turn_ends_on_no_others() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    let (only, note) = says_it_looks(&world);
+    says(chain, &only, 2, a_step("s1"));
+    says(chain, &only, 3, a_step_is_over("s1"));
+    ends(chain, &only);
+    assert_eq!(fate(chain, &note), PostFate::BrokeOff);
 }
 
 #[test]

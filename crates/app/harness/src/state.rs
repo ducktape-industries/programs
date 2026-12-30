@@ -483,7 +483,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::light::ASKED.table(),
     crate::light::NAMED.table(),
     crate::light::WRITES_AGAIN.table(),
-    crate::light::READ_FROM.table(),
+    crate::unsettled::UNSETTLED.table(),
     crate::whole_turns::TOLD.table(),
     crate::whole_turns::HAD.table(),
     crate::whole_turns::ASKED_ON.table(),

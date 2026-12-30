@@ -56,3 +56,6 @@ pub(crate) const OF_THE_NOTICE_QUEUE: &[&str] = &[
     "unanswered-held/",
     "unanswered-unheard/",
 ];
+
+/// The block each answer could be read from, before its words stood in a row of their own.
+pub(crate) const OF_ANSWERS_READ_FROM: &[&str] = &["read-from/"];

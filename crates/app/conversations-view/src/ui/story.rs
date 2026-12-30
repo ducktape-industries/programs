@@ -87,12 +87,43 @@ pub(crate) fn over_the_words(
     };
     let id = message_id(message);
     let (theme, ladder) = look;
-    let writing = message.is_told_as_written();
-    let writing = writing.then(|| stands(&id, words::WRITING.into(), theme.highlight, ladder));
-    (writing.map(IntoElement::into_any_element).into_iter())
+    let writing = message.is_told_as_written().then(|| {
+        let (said, ink) = writes(chat, message, led, theme);
+        stands(&id, said, ink, ladder).into_any_element()
+    });
+    (writing.into_iter())
         .chain(folded(chat, &id, led, press, cx, look))
         .chain(cards(chat, message, press, cx, look))
         .collect()
+}
+
+/// How the agent that writes a message stands. Words that may give way stay while it does something
+/// else, which is said then.
+fn writes(chat: &Conversation, message: &ChatMessage, led: &Led, theme: &Theme) -> (String, Hsla) {
+    let writing = || (words::WRITING.to_owned(), theme.highlight);
+    if !message.may_give_way() {
+        return writing();
+    }
+    match crate::working::doing(chat, led.conversation) {
+        None | Some(Doing::Writing) => writing(),
+        Some(doing) => held_up(chat, led.conversation, &doing, theme)
+            .unwrap_or_else(|| (design::capital(&doing.act()), theme.highlight)),
+    }
+}
+
+/// How an agent stands that can't go on by itself.
+fn held_up(
+    chat: &Conversation,
+    conversation: u64,
+    doing: &Doing,
+    theme: &Theme,
+) -> Option<(String, Hsla)> {
+    match doing {
+        Doing::Unanswered | Doing::Reaching => Some((design::capital(&doing.words()), theme.muted)),
+        Doing::Waiting => Some((waiting(chat, conversation), theme.muted)),
+        Doing::Stopped => Some((words::STOPPED.to_owned(), theme.danger)),
+        _ => None,
+    }
 }
 
 fn stands(id: &str, said: String, ink: Hsla, ladder: &Ladder) -> Stateful<Div> {
@@ -223,12 +254,8 @@ pub(crate) fn at_work(
         let id = format!("{id}-badge");
         design::badge(id, label, ladder, theme.highlight, theme.highlight_soft)
     });
-    let (said, ink) = match shown.doing {
-        Doing::Unanswered | Doing::Reaching => (design::capital(&shown.doing.words()), theme.muted),
-        Doing::Waiting => (waiting(chat, shown.conversation), theme.muted),
-        Doing::Stopped => (words::STOPPED.to_owned(), theme.danger),
-        _ => (words::working_since(now.since), theme.highlight),
-    };
+    let (said, ink) = held_up(chat, shown.conversation, &shown.doing, theme)
+        .unwrap_or_else(|| (words::working_since(now.since), theme.highlight));
     let press: Press = &mut |_, control, drawn, cx| pressed(chat, control, drawn, cx);
     let steps = match under_way {
         true => Some(steps_under_way(&id, shown, &now, press, cx, look)),

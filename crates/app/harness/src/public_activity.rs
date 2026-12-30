@@ -9,6 +9,7 @@ pub(crate) use harness_contract::{
 
 use crate::sight::Sight;
 use crate::threads::{Turn, clear_turn, set_turn, turn};
+use crate::unsettled::Stands;
 use crate::{
     Asking, CallState, Forming, PageRequest, PageResponse, Partial, Place, Said, ThreadRow,
 };
@@ -152,7 +153,7 @@ pub(crate) fn clear_tools(ctx: &ExecCtx, conversation: u64) -> Result<(), Error>
     for (_, call) in ACTIVITY_CALLS.scan(ctx, ACTIVITY_CALLS.prefix_of(&conversation))? {
         ACTIVITY_CALLS.remove(ctx, &(conversation, call));
     }
-    forget_posts(ctx, conversation, true)?;
+    forget_posts(ctx, conversation, |_| true)?;
     clear_turn(ctx, conversation)
 }
 
@@ -227,6 +228,7 @@ pub(crate) fn wrote(
     partial: &Partial,
     blocks: &[u64],
 ) -> Result<(), Error> {
+    wrote_an_answer(ctx, conversation, &partial.said)?;
     let forming = matches!(partial.forming, Forming::Kept { .. })
         .then(|| partial.said.len().checked_sub(1))
         .flatten();
@@ -250,49 +252,47 @@ pub(crate) fn wrote(
             Destination::At(place) => {
                 POST_PLACES.put(ctx, &key, &Some(place.clone()));
                 filed(ctx, conversation, &place)?;
+                crate::unsettled::posts_behind(ctx, conversation, block, &place)?;
             }
         }
     }
-    wrote_an_answer(ctx, conversation, &partial.said)
+    Ok(())
 }
 
-// text that answers is a post from its first word, until its agent calls a tool
+// the words of an answer are a post being written for as long as the turn may end on them
 fn wrote_an_answer(ctx: &ExecCtx, conversation: u64, said: &[Said]) -> Result<(), Error> {
     let Some(ask) = crate::light::ASKED.get(ctx, &conversation)? else {
         return Ok(());
     };
-    let key = (conversation, ask.call());
-    let words = crate::light::last_words(ctx, conversation, said);
-    crate::light::has_words(ctx, conversation, words.is_some());
-    let called_a_tool = (said.iter()).any(|said| matches!(said, Said::ToolUse { .. }));
-    let calls_a_tool = called_a_tool && words.is_none();
-    if calls_a_tool {
-        POST_PLACES.remove(ctx, &key);
+    let Some(words) = crate::unsettled::wrote(ctx, conversation, &ask, said)? else {
         return Ok(());
-    }
-    let begins = !POST_PLACES.has(ctx, &key) && words.is_some();
-    let place = match begins {
-        true => {
-            let thread = crate::agents::thread(ctx, conversation)?;
-            crate::light::answers_at(ctx, &thread, &ask, said)?
-        }
-        false => None,
     };
+    forget_posts(ctx, conversation, |call| {
+        let is_posted = CALLS.has(ctx, &(conversation, call.to_owned()));
+        crate::light::is_answer(call) && !is_posted
+    })?;
+    let place = words.place.filter(|_| words.stands == Stands::Last);
     if let Some(place) = place {
         filed(ctx, conversation, &place)?;
-        POST_PLACES.put(ctx, &key, &Some(place));
+        POST_PLACES.put(ctx, &(conversation, words.call), &Some(place));
     }
     Ok(())
 }
 
 pub(crate) fn unformed(ctx: &ExecCtx, conversation: u64) -> Result<(), Error> {
-    forget_posts(ctx, conversation, false)
+    crate::unsettled::begins_anew(ctx, conversation)?;
+    forget_posts(ctx, conversation, |call| {
+        !CALLS.has(ctx, &(conversation, call.to_owned()))
+    })
 }
 
-fn forget_posts(ctx: &ExecCtx, conversation: u64, all: bool) -> Result<(), Error> {
+fn forget_posts(
+    ctx: &ExecCtx,
+    conversation: u64,
+    is_forgotten: impl Fn(&str) -> bool,
+) -> Result<(), Error> {
     for ((_, call), _) in POST_PLACES.scan(ctx, POST_PLACES.prefix_of(&conversation))? {
-        let ran = CALLS.has(ctx, &(conversation, call.clone()));
-        if all || !ran {
+        if is_forgotten(&call) {
             POST_PLACES.remove(ctx, &(conversation, call));
         }
     }
@@ -458,6 +458,7 @@ pub(crate) fn settled(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
     }
     if idle {
         clear_tools(ctx, row.id)?;
+        crate::unsettled::let_go(ctx, row.id);
     }
     let waiting = waiting(ctx, row.id)?;
     let failed = FINAL_ERRORS.has(ctx, &(row.agent, row.id));
@@ -477,7 +478,7 @@ pub(crate) fn settled(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
         for (_, call) in ACTIVITY_CALLS.scan(ctx, ACTIVITY_CALLS.prefix_of(&row.id))? {
             ACTIVITY_CALLS.remove(ctx, &(row.id, call));
         }
-        forget_posts(ctx, row.id, true)?;
+        forget_posts(ctx, row.id, |_| true)?;
         clear_turn(ctx, row.id)?;
     }
     Ok(())
@@ -851,7 +852,11 @@ pub(crate) fn drafts(
         .collect();
     let mut drafts = Vec::new();
     for (conversation, held) in asked {
-        let Some((place, call, whole)) = forming(ctx, conversation)? else {
+        let written = match forming(ctx, conversation)? {
+            Some(written) => Some(written),
+            None => crate::unsettled::passed(ctx, conversation)?,
+        };
+        let Some((place, call, whole)) = written else {
             continue;
         };
         let seen = sight.of_conversation(conversation);
@@ -859,7 +864,11 @@ pub(crate) fn drafts(
             continue;
         }
         let message = message_id(conversation, &call);
-        let draft = Draft::past(&held, place, message, &whole);
+        let is_called = CALLS.has(ctx, &(conversation, call.clone()));
+        let draft = Draft {
+            may_give_way: Later(crate::light::is_answer(&call) && !is_called),
+            ..Draft::past(&held, place, message, &whole)
+        };
         drafts.push(Open::of(&draft));
     }
     Ok(drafts)

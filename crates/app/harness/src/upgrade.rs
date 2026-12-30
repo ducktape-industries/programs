@@ -274,6 +274,11 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, tables, after, 64))
     })
     .out_of(crate::retired::OF_SEARCHES_BY_PROGRAM),
+    Move::new("blocks answers were read from let go", |ctx, after| {
+        let tables = crate::retired::OF_ANSWERS_READ_FROM;
+        Ok(moves::clear(ctx, tables, after, 64))
+    })
+    .out_of(crate::retired::OF_ANSWERS_READ_FROM),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

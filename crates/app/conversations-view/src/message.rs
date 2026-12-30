@@ -85,10 +85,13 @@ pub struct ChatMessage {
 }
 
 /// An answer's message its room does not list yet: still written, the words of its last line that
-/// stood when it was last drawn, or posted.
+/// stood when it was last drawn and whether its agent may yet say others in its place, or posted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unlisted {
-    Written { words_that_stood: usize },
+    Written {
+        words_that_stood: usize,
+        may_give_way: bool,
+    },
     Posted,
 }
 
@@ -143,8 +146,23 @@ pub fn system_line(program: &str, namespace: &str, code: &str, channel: &str) ->
 }
 
 impl ChatMessage {
+    /// Whether its words are grey, being no message yet: a post of the reader's own that the network
+    /// does not hold, or what an agent writes that may give way.
     pub(crate) fn unconfirmed(&self) -> bool {
-        self.pending && !self.is_sent && self.unlisted.is_none()
+        match self.unlisted {
+            Some(_) => self.may_give_way(),
+            None => self.pending && !self.is_sent,
+        }
+    }
+
+    pub(crate) fn may_give_way(&self) -> bool {
+        matches!(
+            self.unlisted,
+            Some(Unlisted::Written {
+                may_give_way: true,
+                ..
+            })
+        )
     }
 
     pub(crate) fn is_told_as_written(&self) -> bool {
@@ -153,7 +171,9 @@ impl ChatMessage {
 
     pub(crate) fn rising(&self) -> Option<usize> {
         match self.unlisted? {
-            Unlisted::Written { words_that_stood } => Some(words_that_stood),
+            Unlisted::Written {
+                words_that_stood, ..
+            } => Some(words_that_stood),
             Unlisted::Posted => None,
         }
     }

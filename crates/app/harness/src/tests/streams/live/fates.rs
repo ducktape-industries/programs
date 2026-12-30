@@ -157,38 +157,97 @@ fn a_post_of_a_reply_that_lands_anew_forms_still_and_one_of_the_attempt_before_b
     );
 }
 
+/// The first words of a light agent that was asked for lunch, and the model call that writes them.
+fn writes_lightly(world: &World) -> (u64, Called, PostHeard) {
+    super::super::super::light::starts_light(world, &["network_accounts"]);
+    super::super::super::public_activity::bind(world);
+    let chain = &world.chain;
+    let thread = world.opened_owing("m1", "when is lunch?", Some(WINDOW));
+    chain.at(3, 0);
+    let (request, _) = open_request(chain);
+    through(chain, &request, &says_noon(), 3);
+    let [told] = drafted(chain).try_into().unwrap();
+    assert!(told.may_give_way.0, "what comes behind it is not known yet");
+    let post = PostHeard {
+        message: told.message,
+        feed: None,
+    };
+    assert_eq!(fate(chain, &post), PostFate::Forms);
+    (thread, request, post)
+}
+
+fn says_noon() -> Vec<Vec<u8>> {
+    vec![began(), writes(0, "At noon."), stops(0)]
+}
+
 #[test]
-fn a_light_agents_text_forms_until_it_is_posted_and_broke_off_where_a_call_follows_it() {
-    for calls_a_tool in [false, true] {
-        let world = world();
-        super::super::super::light::starts_light(&world, &["chat_channels"]);
-        super::super::super::public_activity::bind(&world);
-        let chain = &world.chain;
-        let thread = world.opened_owing("m1", "when is lunch?", Some(WINDOW));
-        chain.at(3, 0);
-        let (request, _) = open_request(chain);
-        let mut events = vec![began(), writes(0, "At noon."), stops(0)];
-        events.extend(match calls_a_tool {
-            true => vec![calls(1, "toolu_c", "chat_channels")],
-            false => ended("end_turn").to_vec(),
-        });
-        through(chain, &request, &events, 3);
-        let [told] = drafted(chain).try_into().unwrap();
-        let post = PostHeard {
-            message: told.message,
-            feed: None,
-        };
-        assert_eq!(fate(chain, &post), PostFate::Forms);
-        from(chain, &request, &events, 3);
-        let becomes = match calls_a_tool {
-            true => PostFate::BrokeOff,
-            false => {
-                end(chain, &request, events.len() as u64);
-                assert_eq!(fate(chain, &post), PostFate::Forms);
-                super::super::super::light::posted(chain, thread, 4);
-                PostFate::Posted
-            }
-        };
-        assert_eq!(fate(chain, &post), becomes);
-    }
+fn a_light_agents_text_forms_until_it_is_posted() {
+    let world = world();
+    let chain = &world.chain;
+    let (thread, request, post) = writes_lightly(&world);
+    let events = [says_noon(), ended("end_turn").to_vec()].concat();
+    from(chain, &request, &events, 3);
+    end(chain, &request, events.len() as u64);
+    assert_eq!(fate(chain, &post), PostFate::Forms);
+    let answer = super::super::super::light::posted(chain, thread, 4);
+    assert_eq!(answer.message_id, post.message);
+    assert_eq!(fate(chain, &post), PostFate::Posted);
+}
+
+#[test]
+fn a_light_agents_text_stands_through_the_call_behind_it_until_its_next_words() {
+    let world = world();
+    let chain = &world.chain;
+    let (_, request, post) = writes_lightly(&world);
+    let call = vec![
+        calls(1, "toolu_c", "network_accounts"),
+        input(1, "{}"),
+        stops(1),
+    ];
+    let events = [says_noon(), call, ended("tool_use").to_vec()].concat();
+    from(chain, &request, &events, 3);
+    assert_eq!(fate(chain, &post), PostFate::Forms);
+    end(chain, &request, events.len() as u64);
+    ran(chain, "toolu_c");
+    assert_eq!(fate(chain, &post), PostFate::Forms, "it is asked again");
+    chain.at(5, 0);
+    let (next, _) = open_request(chain);
+    through(chain, &next, &says_noon(), 3);
+    assert_eq!(fate(chain, &post), PostFate::BrokeOff);
+}
+
+#[test]
+fn a_light_agents_text_stands_while_its_reply_is_begun_anew() {
+    let world = world();
+    let chain = &world.chain;
+    let (_, request, post) = writes_lightly(&world);
+    chain.at(4, 0);
+    through(chain, &request, &says_noon(), 1);
+    assert_eq!(fate(chain, &post), PostFate::Forms);
+    from(chain, &request, &says_noon(), 1);
+    assert_eq!(fate(chain, &post), PostFate::BrokeOff);
+}
+
+#[test]
+fn a_light_agents_text_stands_while_its_broken_reply_is_asked_for_again() {
+    let world = world();
+    let chain = &world.chain;
+    let (thread, request, post) = writes_lightly(&world);
+    let broke = NodeSaid::End {
+        id: request.id,
+        events: 3,
+        end: model::End::Cut("connection error: timed out".into()),
+    };
+    node(chain, broke).unwrap();
+    assert_eq!(fate(chain, &post), PostFate::Forms, "it is asked again");
+    let left = draft_of(chain, thread).expect("its words stand");
+    assert_eq!(
+        (left.message, left.text),
+        (post.message.clone(), "At noon.".into())
+    );
+    chain.at(5, 0);
+    let (next, _) = open_request(chain);
+    assert_eq!(fate(chain, &post), PostFate::Forms);
+    through(chain, &next, &says_noon(), 3);
+    assert_eq!(fate(chain, &post), PostFate::BrokeOff);
 }

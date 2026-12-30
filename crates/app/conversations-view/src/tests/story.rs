@@ -3,7 +3,7 @@
 //! harness that does not tell it.
 use super::*;
 use crate::Pane;
-use abi::open::Open;
+use abi::open::{Later, Open};
 use harness::{
     ActivityState, Asked, Draft, Gist, GistPart, GistTold, Place, PostDetails, PostFacts, PostFate,
     Principal as By, Query, Reply, Since, Stretch, ToolKind, TurnNow, WaitFor,
@@ -39,6 +39,7 @@ struct Works {
     doing: Option<(&'static str, ToolKind)>,
     frames: BTreeMap<u64, Vec<Gist>>,
     draft: Option<&'static str>,
+    may_give_way: bool,
     waits: Option<WaitFor>,
     tells_nothing: bool,
     stretches: Vec<Stretch>,
@@ -210,6 +211,7 @@ impl Works {
                         message: ANSWER.into(),
                         from: from as u64,
                         text: text[from..].to_owned(),
+                        may_give_way: Later(self.may_give_way),
                     })
                 });
                 Reply::Drafts(draft.into_iter().collect())
@@ -483,6 +485,29 @@ fn the_steps_fold_over_the_answer_as_it_is_written_and_stay_once_it_is_posted() 
         assert!(opened[0].ends_with("41"), "{opened:?}");
         seen.presses(&of_answer(ANSWER, "steps"));
         seen.never_says("Reading code");
+    }
+}
+
+#[test]
+fn words_that_may_give_way_stay_through_a_step_under_what_the_step_does() {
+    for phone in [false, true] {
+        let agent = Agent::at_work(ActivityState::Answering, its_steps());
+        {
+            let mut works = agent.0.borrow_mut();
+            works.draft = Some("I look there");
+            works.may_give_way = true;
+            works.doing = Some(("running a build", ToolKind::Runs));
+        }
+        let mut seen = agent.seen(asked(), phone);
+        for text in ["Writing", "2 steps in 2 minutes", "I look there"] {
+            seen.says(text);
+        }
+        seen.goes_on(|works| works.state = Some(ActivityState::Tools));
+        for text in ["Running a build", "2 steps in 2 minutes", "I look there"] {
+            seen.says(text);
+        }
+        seen.never_says("Writing");
+        assert!(!seen.shows(&row_at_work(ActivityState::Tools)));
     }
 }
 

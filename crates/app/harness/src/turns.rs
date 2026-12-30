@@ -1898,8 +1898,10 @@ pub(crate) async fn conclude(
     let called = answered.iter().flat_map(Answered::tools);
     let written = crate::tools::written_in(ctx, thread(ctx, id)?.agent, called)?;
     copies::ready(ctx, written).await?;
+    let last_words = crate::unsettled::text_of_the_last(ctx, id, partial.as_ref());
     crate::replies::clear(ctx, id)?;
     let Turned { calls, again, told } = turned(ctx, id, upto, config, answered, partial)?;
+    crate::unsettled::reply_is_over(ctx, id, last_words)?;
     let mut thread = thread(ctx, id)?;
     settle(ctx, &mut thread)?;
     THREADS.put(ctx, &id, &thread);
@@ -2382,7 +2384,7 @@ fn record(
     }
     match answer {
         Some(crate::light::Answer::Posted { call, input }) => {
-            crate::light::is_written(ctx, thread.id);
+            crate::light::is_written(ctx, thread.id)?;
             let position = (turn_frame, answers_from);
             match crate::calls::place_answer(ctx, thread, &call, &input, position)? {
                 Placed::Refused { problem } => {

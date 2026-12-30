@@ -157,8 +157,8 @@ pub(crate) fn clear(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
 }
 
 pub(crate) fn fresh(ctx: &ExecCtx, thread: u64, partial: &Partial) -> Result<(), Error> {
-    clear(ctx, thread)?;
     crate::public_activity::unformed(ctx, thread)?;
+    clear(ctx, thread)?;
     begun(ctx, thread)?;
     let empty = Partial {
         said: Vec::new(),

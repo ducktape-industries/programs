@@ -909,6 +909,19 @@ fn drafted(chain: &MockChain) -> Vec<Draft> {
     (drafts.iter().map(|draft| draft.read().expect("a draft"))).collect()
 }
 
+/// What stands where a conversation's answer will, whatever its mark says that it does.
+fn draft_of(chain: &MockChain, conversation: u64) -> Option<Draft> {
+    let held = vec![DraftHeld {
+        conversation,
+        message: None,
+        bytes: 0,
+    }];
+    let Reply::Drafts(drafts) = chain.query(PROGRAM, &Query::Drafts { held }).unwrap() else {
+        panic!("Drafts answers Drafts")
+    };
+    Some(drafts.first()?.read().expect("a draft"))
+}
+
 fn drafts(chain: &MockChain) -> Vec<(String, String)> {
     drafted(chain)
         .into_iter()
@@ -1053,12 +1066,12 @@ fn a_light_agents_text_is_drafted_as_it_is_written_until_its_post_lands() {
 }
 
 #[test]
-fn what_a_light_agent_says_beside_a_call_is_drafted_no_more() {
+fn what_a_light_agent_says_beside_a_call_stands_though_its_mark_says_the_call() {
     let world = world();
     super::super::light::starts_light(&world, &["network_accounts"]);
     super::super::public_activity::bind(&world);
     let chain = &world.chain;
-    world.opened_owing("m1", "when is lunch?", Some(WINDOW));
+    let thread = world.opened_owing("m1", "when is lunch?", Some(WINDOW));
     chain.at(3, 0);
     let (request, _) = open_request(chain);
     let events = [
@@ -1070,7 +1083,34 @@ fn what_a_light_agent_says_beside_a_call_is_drafted_no_more() {
     through(chain, &request, &events, 3);
     assert_eq!(placed(chain), [(Some(1), "Let me look.".into())]);
     from(chain, &request, &events, 3);
-    assert!(placed(chain).is_empty());
+    assert!(placed(chain).is_empty(), "it writes no more");
+    let note = draft_of(chain, thread).expect("its words stand");
+    assert_eq!(note.text, "Let me look.");
+    assert!(note.may_give_way.0);
+}
+
+#[test]
+fn an_answer_that_comes_in_two_blocks_is_one_message_from_its_first_words() {
+    let world = world();
+    super::super::light::starts_light(&world, &[]);
+    super::super::public_activity::bind(&world);
+    let chain = &world.chain;
+    let thread = world.opened_owing("m1", "when is lunch?", Some(WINDOW));
+    chain.at(3, 0);
+    let (request, _) = open_request(chain);
+    let events = [
+        began(),
+        writes(0, "At noon"),
+        stops(0),
+        writes(1, ", at the lake."),
+    ];
+    through(chain, &request, &events, 3);
+    let begun = draft_of(chain, thread).expect("its first words are written");
+    chain.at(4, 0);
+    from(chain, &request, &events, 3);
+    let both = draft_of(chain, thread).expect("it is written on");
+    assert_eq!(both.text, "At noon, at the lake.");
+    assert_eq!(both.message, begun.message);
 }
 
 #[test]

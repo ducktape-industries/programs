@@ -7,7 +7,7 @@ use super::standstill::{LINE, still};
 use super::working::at_end;
 use super::*;
 use crate::Pane;
-use abi::open::Open;
+use abi::open::{Later, Open};
 use conversations::frame::ThreadOpened;
 use harness::{ActivityState, Draft, DraftHeld, LiveFeed, Place, PostFate, PostHeard};
 use model_contract::{LimitReached, Standstill};
@@ -26,6 +26,9 @@ pub(super) struct Writer {
     root: Option<u64>,
     state: Rc<RefCell<ActivityState>>,
     text: Rc<RefCell<Option<String>>>,
+    /// The message its words become, and whether others may yet take their place.
+    message: Rc<RefCell<String>>,
+    may_give_way: Rc<Cell<bool>>,
     held: Rc<RefCell<Vec<DraftHeld>>>,
     /// The reply the chain forms, and which attempt at it is heard.
     reply: Rc<Cell<Option<u64>>>,
@@ -44,6 +47,8 @@ impl Writer {
             root,
             state: Rc::new(RefCell::new(ActivityState::Answering)),
             text: Rc::new(RefCell::new(Some(text.to_owned()))),
+            message: Rc::new(RefCell::new(ANSWER.to_owned())),
+            may_give_way: Rc::default(),
             held: Rc::default(),
             reply: Rc::default(),
             attempt: Rc::default(),
@@ -112,16 +117,18 @@ impl Writer {
     fn draft(&self, held: &[DraftHeld]) -> Option<Draft> {
         let text = self.text.borrow().clone()?;
         let asked = held.iter().find(|held| held.conversation == 41)?;
-        let from = match asked.message.as_deref() == Some(ANSWER) {
+        let message = self.message.borrow().clone();
+        let from = match asked.message.as_ref() == Some(&message) {
             true => asked.bytes as usize,
             false => 0,
         };
         Some(Draft {
             conversation: 41,
             place: self.place(),
-            message: ANSWER.into(),
+            message,
             from: from as u64,
             text: text[from..].to_owned(),
+            may_give_way: Later(self.may_give_way.get()),
         })
     }
 
@@ -297,6 +304,55 @@ fn an_answer_stands_as_its_message_while_it_is_written_and_only_its_new_words_ri
         assert!(says(&cx, "Two words then more"), "{:?}", cx.texts());
         let rising: Vec<bool> = (1..=4).map(|word| rises(&cx, word)).collect();
         assert_eq!(rising, [false, false, true, true]);
+    }
+}
+
+fn is_grey(view: &Entity<Conversation>, pane: Pane, id: &str) -> bool {
+    view.read(|chat| {
+        let messages = chat.messages(pane);
+        let message = messages.iter().find(|message| message.id == id);
+        message.expect("it is listed").unconfirmed()
+    })
+}
+
+#[test]
+fn words_that_may_give_way_are_grey_and_stand_until_what_comes_next_takes_their_row() {
+    const NOTE: &str = "harness-41-answer-5-9";
+    const NEXT: &str = "harness-41-answer-5-12";
+    for (root, touch) in [
+        (None, false),
+        (None, true),
+        (Some(2), false),
+        (Some(2), true),
+    ] {
+        let writer = Writer::at(root, "I look there");
+        writer.message.replace(NOTE.into());
+        writer.may_give_way.set(true);
+        let (mut cx, view, _) = opened_with(writer.answers());
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        if root.is_some() {
+            reads_the_thread(&mut cx);
+        }
+        let pane = root.map_or(Pane::Timeline, Pane::Thread);
+        assert!(is_grey(&view, pane, NOTE));
+        writer.state.replace(ActivityState::Tools);
+        block_of_harness(&mut cx);
+        assert!(says(&cx, "I look there"), "{:?}", cx.texts());
+        assert!(is_grey(&view, pane, NOTE), "a step is no message either");
+
+        writer.state.replace(ActivityState::Answering);
+        writer.message.replace(NEXT.into());
+        writer.writes(&mut cx, "It is done");
+        assert!(says(&cx, "It is done"), "{:?}", cx.texts());
+        assert!(!says(&cx, "I look there"), "{:?}", cx.texts());
+        assert_eq!(times_listed(&view, pane, NOTE), 0);
+        assert!(is_grey(&view, pane, NEXT));
+
+        writer.may_give_way.set(false);
+        block_of_harness(&mut cx);
+        assert!(!is_grey(&view, pane, NEXT), "its turn ended on it");
+        assert_eq!(times_listed(&view, pane, NEXT), 1);
     }
 }
 

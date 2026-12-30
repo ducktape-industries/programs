@@ -257,6 +257,15 @@ fn name(chat: &Conversation, mark: &Mark) -> String {
     crate::ui::answering::name(chat, &agent)
 }
 
+/// What a conversation at work here does.
+pub(crate) fn doing(chat: &Conversation, conversation: u64) -> Option<Doing> {
+    chat.work().tells(move |work| {
+        let mut marks = work.marks().iter();
+        let mark = marks.find(|mark| mark.conversation == conversation)?;
+        Some(work.doing(mark))
+    })
+}
+
 fn stands_beside(mark: &Mark, seq: u64) -> bool {
     working_view::spot(mark, None, |root| root == seq) == Some(Spot::Beside(seq))
 }

@@ -119,6 +119,8 @@ pub struct DraftHeld {
 }
 
 /// The post a conversation is writing: its text from byte `from` on, and the message it will be.
+/// `may_give_way`: the text is what its agent's turn would end on, and the turn goes on, so others may yet
+/// take its place under a message of their own. It is said by its agent only once it may not.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Draft {
     pub conversation: u64,
@@ -126,6 +128,7 @@ pub struct Draft {
     pub message: String,
     pub from: u64,
     pub text: String,
+    pub may_give_way: Later<bool>,
 }
 
 impl Draft {
@@ -141,6 +144,7 @@ impl Draft {
             message,
             from: from as u64,
             text: whole[from..].to_owned(),
+            may_give_way: Later(false),
         }
     }
 }

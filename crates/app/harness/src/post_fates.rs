@@ -25,6 +25,12 @@ fn fate(ctx: &QueryCtx, post: &PostHeard) -> Result<PostFate, Error> {
         _ if POST_ORIGINS.has(ctx, &post.message) => PostFate::Posted,
         Some(CallState::Done { failed: false, .. }) => PostFate::Posted,
         Some(CallState::Done { failed: true, .. }) => PostFate::Failed,
+        None if crate::light::is_answer(call) => {
+            match crate::unsettled::stand(ctx, conversation, call)? {
+                true => PostFate::Forms,
+                false => PostFate::BrokeOff,
+            }
+        }
         None if may_be_called(ctx, &key, post.feed.as_ref())? => PostFate::Forms,
         None => PostFate::BrokeOff,
     })

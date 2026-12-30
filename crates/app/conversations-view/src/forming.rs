@@ -1,7 +1,8 @@
 //! The answers agents are writing in the open room, each drawn as the message it becomes. Its words
 //! are heard as they are written (`working_view::Heard`), or told by harness's Drafts where nothing is
 //! heard. What becomes of it harness alone tells (`PostFates`): its row stands until its message takes
-//! it, however late that is read, and leaves only once harness says that it becomes none.
+//! it, however late that is read, and leaves only once harness says that it becomes none. Words their
+//! agent may yet replace (`Draft::may_give_way`) are grey, and what it says next takes their row.
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
@@ -36,6 +37,7 @@ pub(crate) struct Forming {
     conversation: u64,
     pub(crate) row: MsgRow,
     words_that_stood: usize,
+    may_give_way: bool,
     heard: Option<LiveFeed>,
 }
 
@@ -53,6 +55,7 @@ impl Forming {
         Forming {
             conversation,
             words_that_stood: 0,
+            may_give_way: false,
             heard: None,
             row: MsgRow {
                 message_id: message,
@@ -109,12 +112,34 @@ impl Forming {
         !self.is_written() || !settled(&self.row.text).trim().is_empty()
     }
 
+    /// Whether its row is taken by `next`, which the same agent says in the same place.
+    fn gives_way_to(&self, next: &Forming) -> bool {
+        let is_there = next.is_by(self.conversation) && next.row.thread == self.row.thread;
+        self.may_give_way && self.is_written() && is_there
+    }
+
     pub(crate) fn unlisted(&self) -> Unlisted {
         match self.is_written() {
             true => Unlisted::Written {
                 words_that_stood: self.words_that_stood,
+                may_give_way: self.may_give_way,
             },
             false => Unlisted::Posted,
+        }
+    }
+}
+
+/// Adds an answer that is begun, in the row of words that give way to it, and says where it stands.
+fn begin(forming: &mut Vec<Forming>, one: Forming) -> usize {
+    let taken = forming.iter().position(|held| held.gives_way_to(&one));
+    match taken {
+        Some(at) => {
+            forming[at] = one;
+            at
+        }
+        None => {
+            forming.push(one);
+            forming.len() - 1
         }
     }
 }
@@ -154,8 +179,7 @@ impl Answers {
             let author = Principal::Account(agent);
             let root = post.place.root();
             let one = Forming::begun(feed.conversation, post.message, root, author);
-            self.forming.push(one);
-            self.forming.len() - 1
+            begin(&mut self.forming, one)
         });
         let one = &self.forming[at];
         let more = post.text.get(one.row.text.len()..).unwrap_or_default();
@@ -271,10 +295,13 @@ impl Room {
                     let message = draft.message.clone();
                     let root = draft.place.root();
                     let one = Forming::begun(draft.conversation, message, root, author);
-                    forming.push(one);
-                    forming.len() - 1
+                    begin(forming, one)
                 }
             };
+            if forming[at].may_give_way != draft.may_give_way.0 {
+                forming[at].may_give_way = draft.may_give_way.0;
+                took.drew = true;
+            }
             if !forming[at].lacks(draft) {
                 continue;
             }
@@ -592,7 +619,10 @@ mod tests {
     fn an_answer_goes_on_from_the_text_held_and_only_its_new_words_rise() {
         let author = Principal::Account(8);
         let mut answer = Forming::begun(41, "harness-41-toolu_p".into(), None, author);
-        let standing = |words_that_stood| Unlisted::Written { words_that_stood };
+        let standing = |words_that_stood| Unlisted::Written {
+            words_that_stood,
+            may_give_way: false,
+        };
         answer.says(0, "Two words ");
         assert_eq!(answer.unlisted(), standing(0));
         answer.says(10, "then more");

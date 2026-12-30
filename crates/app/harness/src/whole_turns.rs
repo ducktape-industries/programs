@@ -13,6 +13,7 @@ use crate::agents::{Agent, name_of, running, thread};
 use crate::config::Pin;
 use crate::model_program;
 use crate::state::{FRAMES, LIVE, MODEL_ASKS, MODEL_KEPT, PASSES, THREADS};
+use crate::unsettled::Between;
 use crate::{Body, Event, Frame, Op, Place, Said, Stop, ThreadRow, wire};
 
 /// The newest frame a conversation's talk was told, while its agent's turns are whole.
@@ -484,26 +485,16 @@ pub(crate) fn told(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     crate::pictures::let_go_through(ctx, thread.id, thread.frames)
 }
 
-/// What a turn wrote since it began its last step or call. A step may end behind those words, as a command
-/// does that its agent left running: it takes nothing away from them.
-pub(crate) fn last_words(said: &[Said]) -> Option<String> {
-    let mut words = String::new();
-    let mut a_step_ended = false;
-    for said in said {
-        match said {
-            Said::Text(text) | Said::Cited { text, .. } => {
-                if std::mem::take(&mut a_step_ended) {
-                    words.clear();
-                }
-                words.push_str(text);
-            }
-            Said::ServerToolResult(_) => a_step_ended = true,
-            Said::ServerToolUse { .. } | Said::ToolUse { .. } => words.clear(),
-            Said::Thinking { .. } | Said::RedactedThinking(_) => {}
+/// What answers is what a turn wrote since it began its last step or call. A step may end behind those
+/// words, as a command does that its agent left running: it takes nothing away from them.
+pub(crate) fn between_words(said: &Said) -> Between {
+    match said {
+        Said::ServerToolResult(_) => Between::Parts,
+        Said::ServerToolUse { .. } | Said::ToolUse { .. } => Between::Passes,
+        Said::Text(_) | Said::Cited { .. } | Said::Thinking { .. } | Said::RedactedThinking(_) => {
+            Between::Nothing
         }
     }
-    let words = words.trim();
-    (!words.is_empty()).then(|| words.to_owned())
 }
 
 /// Whether the turn that goes on may end for a message that waits: no step of its own runs, nobody
@@ -514,7 +505,7 @@ pub(crate) fn may_end(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
         return Ok(false);
     };
     let runs_a_step = !crate::pairing::unanswered_in(&partial.said).is_empty();
-    if runs_a_step || crate::light::is_read(ctx, id)? {
+    if runs_a_step || crate::unsettled::are_read(ctx, id)? {
         return Ok(false);
     }
     let is_done = |said: &Said| matches!(said, Said::ServerToolResult(_));
