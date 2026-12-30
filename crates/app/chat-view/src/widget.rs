@@ -1,6 +1,7 @@
 //! Widgets: a TOML file in files that a channel's meta names (`widget.header`, `widget.pinned`,
-//! `widget.side`), drawn from one read-only query of any program (`docs/widgets.md`). This is the
-//! file read, its templates and its filters; `widget/live.rs` is the data path.
+//! `widget.side`), drawn from one read-only query of any program. This is the file read, its
+//! templates and its filters, and what a file may say stands in chat's guide ("Keep something in
+//! sight beside a room"); `widget/live.rs` is the data path. How it is drawn: `docs/widgets.md`.
 mod live;
 mod schema;
 

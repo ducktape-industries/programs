@@ -502,6 +502,26 @@ fn columns_follow_their_order_and_count_their_cards() {
 }
 
 #[test]
+fn every_file_chats_guide_shows_is_one_the_app_reads() {
+    let guide = include_str!("../../../chat/README.md");
+    let (_, told) = guide
+        .split_once("\n## Keep something in sight beside a room\n")
+        .unwrap();
+    let (told, _) = told.split_once("\n## ").unwrap();
+    let files: Vec<_> = told.split("```toml\n").skip(1).collect();
+    assert!(!files.is_empty());
+    for file in files {
+        let (file, _) = file.split_once("```").unwrap();
+        let read = widget::parse(file).unwrap_or_else(|why| panic!("{why}: {file}"));
+        let has_rows = !read.source.rows.is_empty();
+        assert!(
+            has_rows || read.view.kind == widget::Kind::Stat,
+            "no row: {file}"
+        );
+    }
+}
+
+#[test]
 fn what_does_not_read_is_said_in_the_widgets_place() {
     let broken = LISTED.replace("kind = \"list\"", "kind = \"pie\"");
     let ours = format!("program = \"{}\"", chat::PROGRAM);

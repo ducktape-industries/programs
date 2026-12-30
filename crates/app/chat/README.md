@@ -89,7 +89,7 @@ without losing what somebody else wrote meanwhile, and a direct room has none. T
 | `description` | what the room is for | stands in the room's details |
 | `rules` | how to talk there: style, language, what belongs, as text or as the path of a file | everyone sees that the room has them, and harness hands them to an agent ahead of the first message it hears there, and again when they change. Nothing enforces them |
 | `filters` | tags with commas between, `node,app,mobile` | a button a tag over the messages, each showing the posts that carry it |
-| `widget.header`, `widget.pinned`, `widget.side` | the path of a widget's file | draws it over, in or beside the room |
+| `widget.header`, `widget.pinned`, `widget.side` | the path of a widget's file, which is TOML: `## Keep something in sight beside a room` | draws it under the room's title, over its messages or beside them |
 | `listed` | `involved` | the room is listed only for whoever sits in it, and each poster and each account a message names is seated. For a program that makes a room for every one of its things |
 
 Write a few rules, each as what it is for: harness's guide shows how, under
@@ -97,6 +97,131 @@ Write a few rules, each as what it is for: harness's guide shows how, under
 `Channel`.
 
 The room each new person starts in is one for the whole network, `SetNewcomersRoom`.
+
+## Keep something in sight beside a room
+
+What the people of a room should always see (the tasks still open, the orders that wait, one figure, a page of
+house rules) can stand there by itself. It is a widget: a TOML file in files that names one read-only query of
+any program and how its answer is drawn. The app asks the query as whoever is looking and draws it anew when
+the answer moves, so nobody keeps it up to date and nothing is built for it.
+
+1. **Find the query.** `network_schema` shows a program's queries. Ask yours once with `network_query`, since
+   the file names the fields of the answer as they come. Take one that answers only what belongs in the room.
+2. **Write the file**, such as `/shared/widgets/open-work.toml`. The app reads TOML alone, and a key it doesn't
+   know leaves the whole file undrawn:
+
+   ```toml
+   title = "Open work"
+
+   [source]
+   program = "ducktape-industries/task"
+   query = { newest_in_status = { status = "active", page = { limit = 50 } } }
+   rows = "tasks.items"
+
+   [view]
+   kind = "list"
+   item = "{title} · {owner|name}"
+   on_press = { open = "duck://example-0a1b2c3d/@ducktape-industries/task/{id}" }
+   empty = "Nobody is at anything."
+   ```
+
+   `query` is the one you asked, as TOML, where a field that was null is left out. `rows` is the path in its
+   answer of the list to draw, `{title}` is that field of a row, and `{owner|name}` the name of the account
+   whose number the field `owner` holds.
+3. **Name the file in the room**, under the key for where it shows:
+
+   ```json
+   {"set_channel_meta": {"channel_id": "workshop", "key": "widget.side", "value": "/shared/widgets/open-work.toml"}}
+   ```
+
+   `widget.side` is a pane beside the messages, opened by a button with the title. `widget.header` is a line
+   under the room's title, and `widget.pinned` a card over the messages. On a phone the side one stands in the
+   room's details. The room's owner sets these keys, so for a room of somebody else's ask them to sign
+   (approvals' `AskFrom`).
+
+What is wrong with a file is said in the widget's own place, which people see and you don't. So hold every
+name in it to the answer you got in step 1, and to the list below.
+
+### What a widget's file can say
+
+`[source]` holds `program`, `query` and `rows`. `rows` may also name a single object, which is one row. Every
+kind but `stat` needs it: without it there is no row, and nothing is drawn.
+`cursor = "newest_in_status.page.after"` reads every page: each answer's `next`, beside the rows, goes into
+the query at that path.
+
+`[view]` holds `kind`, what that kind needs, and more that it may have:
+
+| `kind` | draws | needs |
+|---|---|---|
+| `list` | a line a row | `item` |
+| `columns` | a column for each value of a field, with a card a row | `group_by = "status"` and `item`; `order = ["waiting", "active"]` puts these first |
+| `table` | a line a row, under headings | `columns = [{ title = "Task", value = "{title}" }, { title = "Stands", value = "{status}" }]` |
+| `stat` | one figure | `value`, and `label` for what it says; both read the whole answer, not a row: `{tasks.height}`, or `{count}` for the number of rows left after `where` and `except` |
+| `checklist` | a line a row with a box, which shows and sends nothing | `item`, and `checked = { status = "done" }` for the ones ticked |
+| `text` | a Markdown file of files, drawn as a message is | the file, under `[source.text]` |
+
+- `where = { status = ["todo", "waiting"] }` keeps the rows whose field holds one of these, and `except` drops
+  them. Every field named has to match.
+- `on_press = { open = "…" }` is what a press on a row opens: a `duck://` or `https://` link, or a room's id.
+- `empty` is what stands there with no rows.
+
+Between braces stands a path into the row (for `stat` into the whole answer), `{updated.time}` or
+`{owners.0}`. `|name` writes an account's number as its name, `|ago` a time in milliseconds as how long ago it
+was. `{me}` is the number of whoever is looking and `{room}` the room's id, in the query too: with
+`query = { channel = { channel_id = "{room}" } }` one file serves many rooms, and shows each its own.
+
+`text` asks its query first, whose first row can fill the path of the file:
+
+```toml
+title = "House rules"
+
+[source]
+program = "ducktape-industries/chat"
+query = { channel = { channel_id = "{room}" } }
+rows = "channel"
+
+[source.text]
+path = "/shared/rooms/{room}/house-rules.md"
+
+[view]
+kind = "text"
+```
+
+A long `list` reads better in parts, with a section for each value of a field:
+
+```toml
+title = "Everything open"
+
+[source]
+program = "ducktape-industries/task"
+query = { river = { page = { limit = 100 } } }
+rows = "tasks.items"
+cursor = "river.page.after"
+
+[view]
+kind = "list"
+except = { status = ["done", "cancelled"] }
+group_by = "status"
+order = ["waiting", "active"]
+fold = ["todo"]
+lead = "{id}"
+item = "{title}"
+chip = "{owner|name}"
+trail = "{updated.time|ago}"
+badge = "{status}"
+badges = [{ when = "waiting", mark = "●", tone = "warning", label = "waits for someone" }]
+
+[view.icons]
+waiting = "⏳"
+
+[view.tones]
+waiting = "warning"
+```
+
+`fold` names the sections that start closed. In a row, `lead` stands before the title, `chip` is an account
+with its face, `trail` stands at the end, and `badge` picks the one of `badges` whose `when` it writes. `icons`
+go before a section's name and `tones` colour the edge of its rows. A tone is one of `accent`, `success`, `warning`,
+`danger`, `agent`, `foreground`, `muted`, `faint` and `link`.
 
 ## Have a room hear what a program does
 
