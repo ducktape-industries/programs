@@ -352,7 +352,7 @@ pub(super) fn program_sheet(view: &Explorer, name: &str, cx: Cx, k: &Look) -> Op
         .map(|offer| edit_row(offer, cx, k))
         .collect();
     Some(
-        design::sheet(
+        design::changing_sheet(
             "explorer-program-sheet",
             name.to_owned(),
             &k.ladder,

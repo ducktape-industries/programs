@@ -69,6 +69,23 @@ fn both(shows: impl Fn(&mut TestAppContext, &Sent), accounts: Vec<AccountStatus>
 }
 
 #[test]
+fn the_people_sheet_keeps_its_height_but_sort_fits_its_fixed_choices() {
+    let (mut cx, _) = seated(three());
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    tap(&mut cx, "accounts-sort");
+    let view::wire::Node::Sheet { detents, .. } = cx.node("account-sheet") else {
+        panic!("the Sort sheet");
+    };
+    assert!(detents.is_empty());
+    cx.simulate_dismiss("account-sheet");
+    cx.run_until_parked();
+    tap(&mut cx, "accounts-adder");
+    cx.assert_steady_sheet("account-sheet");
+}
+
+#[test]
 fn a_tab_for_each_standing_shows_the_accounts_that_stand_so() {
     let shows = |cx: &mut TestAppContext, _: &Sent| {
         let tabs = ["all", "ready", "limited", "signed_out"];

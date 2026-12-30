@@ -21,7 +21,7 @@ use super::parts::{
 use crate::Settings;
 use crate::queries::{Agent, Seat};
 use crate::state::{Answering, Choice, Sheet};
-use crate::ui::shared::{CHOICES_REST_AT, WORDS, ownership_choices};
+use crate::ui::shared::{WORDS, ownership_choices};
 use crate::words;
 
 const CREATE_NAME: &str = "settings/agents/create/name";
@@ -193,12 +193,8 @@ pub(super) fn sheet(
             add_key(view, cx, ladder, theme),
         ),
     };
-    let sheet = design::sheet(id, label, ladder, theme).on_dismiss(close);
-    let sheet = match open {
-        Sheet::Answers(_) => sheet.detents(CHOICES_REST_AT),
-        Sheet::Actions(_) | Sheet::Rename(_) | Sheet::CreateAgent | Sheet::AddKey => sheet,
-    };
-    Some(sheet.child(body).into_any_element())
+    let sheet = design::changing_sheet(id, label, ladder, theme);
+    Some(sheet.on_dismiss(close).child(body).into_any_element())
 }
 
 fn agent_sheet(
@@ -233,17 +229,12 @@ fn agent_sheet(
         ladder,
         theme,
     ));
-    let content = div().flex().flex_col().child(head).children(body);
-    match open {
-        Sheet::Answers(_) => div()
-            .id(format!("settings/agents/{number}/scroll"))
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .child(content)
-            .into_any_element(),
-        _ => content.into_any_element(),
-    }
+    div()
+        .flex()
+        .flex_col()
+        .child(head)
+        .children(body)
+        .into_any_element()
 }
 
 fn actions(

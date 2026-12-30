@@ -774,7 +774,7 @@ impl Voice {
         let save = design::button("voice-budget-save", say!(save), ladder, theme, save)
             .kind(Kind::Primary);
         let verbs = design::form_verbs(cancel, save);
-        design::sheet("voice-budget-sheet", say!(budget), ladder, theme)
+        design::changing_sheet("voice-budget-sheet", say!(budget), ladder, theme)
             .on_dismiss(close)
             .child(design::sheet_title(
                 "voice-budget-head",

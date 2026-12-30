@@ -44,15 +44,13 @@ pub(super) fn render(
     ));
     let body = div()
         .id(id("forge-finish-body"))
-        .size_full()
-        .overflow_y_scroll()
         .flex()
         .flex_col()
         .child(head)
         .child(overall(review, ladder, theme))
         .child(verdicts(review, cx, ladder, theme))
         .child(actions(forge, review, cx, ladder, theme));
-    design::sheet(
+    design::changing_sheet(
         id("forge-finish-sheet"),
         say!(finish_your_review),
         ladder,

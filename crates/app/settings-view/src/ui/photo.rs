@@ -125,7 +125,7 @@ pub(crate) fn sheet(
         ))
         .child(div().w_full().child(verbs));
     let dismissed = cx.listener(|v: &mut Settings, _: &(), _, cx| v.cancel_photo(cx));
-    let sheet = design::sheet(SHEET, say!(change_photo), ladder, theme)
+    let sheet = design::changing_sheet(SHEET, say!(change_photo), ladder, theme)
         .on_dismiss(dismissed)
         .child(design::sheet_title(
             "settings/photo/head",

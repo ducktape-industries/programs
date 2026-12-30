@@ -189,8 +189,6 @@ pub(super) fn about_sheet(
     let close = cx.listener(|forge, _: &(), _, cx| forge.close_sheet(cx));
     let body = div()
         .id(id("forge-about-sheet-body"))
-        .size_full()
-        .overflow_y_scroll()
         .flex()
         .flex_col()
         .pb(design::space::BLOCK)
@@ -201,7 +199,7 @@ pub(super) fn about_sheet(
             theme,
         ))
         .child(about(forge, cx, ladder, theme));
-    design::sheet(id("forge-about-sheet"), say!(about), ladder, theme)
+    design::changing_sheet(id("forge-about-sheet"), say!(about), ladder, theme)
         .on_dismiss(close)
         .child(body)
         .into_any_element()

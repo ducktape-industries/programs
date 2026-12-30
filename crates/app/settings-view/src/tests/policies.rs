@@ -152,25 +152,17 @@ fn the_pane_says_each_policy_in_words_and_what_new_items_use() {
     }
 }
 
-fn sheet_rests_at(cx: &TestAppContext) -> Vec<f32> {
-    let wire::Node::Sheet { detents, .. } = cx.node("settings/policies/sheet") else {
-        panic!("the policy's sheet")
-    };
-    detents.clone()
-}
-
 /// Docked, a sheet as tall as what it holds would take the choices down with the list that goes.
 #[test]
 fn on_a_phone_who_may_write_is_chosen_in_a_sheet_that_keeps_its_height() {
     let mut cx = policies();
     phone::on_phone(&mut cx);
     click(&mut cx, "settings/policies/2");
-    assert!(sheet_rests_at(&cx).is_empty(), "as tall as its actions");
+    cx.assert_steady_sheet("settings/policies/sheet");
     click(&mut cx, "settings/policies/2/edit");
     for choice in ["anyone", "specific", "manager"] {
         click(&mut cx, &format!("settings/policies/edit/write/{choice}"));
-        assert_eq!(sheet_rests_at(&cx), [0.85], "{choice}");
-        assert!(cx.find("settings/policies/scroll").is_some());
+        cx.assert_steady_sheet("settings/policies/sheet");
     }
 }
 
@@ -345,6 +337,7 @@ fn remove_says_how_many_items_keep_the_policy_and_retires_it() {
     let mut cx = policies();
     click(&mut cx, "settings/policies/2");
     click(&mut cx, "settings/policies/2/remove");
+    cx.assert_steady_sheet("settings/policies/sheet");
     assert!(cx.has_text("On it now: 3 items."), "{:?}", cx.texts());
     click(&mut cx, "settings/policies/remove/submit");
     assert_eq!(sent(&cx), [ownership::Op::Retire { policy: 2 }]);
@@ -354,8 +347,11 @@ fn remove_says_how_many_items_keep_the_policy_and_retires_it() {
 #[test]
 fn move_switches_everything_to_the_policy_picked() {
     let mut cx = policies();
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
     click(&mut cx, "settings/policies/2");
     click(&mut cx, "settings/policies/2/move");
+    cx.assert_steady_sheet("settings/policies/sheet");
     assert!(cx.has_text("On it now: 3 items."), "{:?}", cx.texts());
     assert!(cx.find("settings/policies/move/2").is_none());
     click(&mut cx, "settings/policies/move/1");
@@ -366,6 +362,7 @@ fn move_switches_everything_to_the_policy_picked() {
 fn a_default_is_picked_and_put_back_to_inherit() {
     let mut cx = policies();
     click(&mut cx, "settings/policies/default/kind-chat.channel");
+    cx.assert_steady_sheet("settings/policies/sheet");
     click(&mut cx, "settings/policies/default/pick/2");
     click(&mut cx, "settings/policies/default/kind-chat.message");
     assert!(
@@ -403,9 +400,13 @@ fn a_refusal_stays_on_its_sheet() {
 fn a_policy_written_elsewhere_shows_as_it_now_stands() {
     let mut cx = policies();
     assert!(cx.has_text("Team"), "{:?}", cx.texts());
+    phone::on_phone(&mut cx);
+    click(&mut cx, "settings/policies/2");
+    cx.assert_steady_sheet("settings/policies/sheet");
     team_is(&cx, "Crew", Writers::Owner);
     cx.host().stand::<Ownership>().moved();
     cx.run_until_parked();
+    cx.assert_steady_sheet("settings/policies/sheet");
     assert!(cx.has_text("Crew"), "{:?}", cx.texts());
     assert!(!cx.has_text("Team"), "{:?}", cx.texts());
 }

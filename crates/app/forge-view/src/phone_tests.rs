@@ -172,7 +172,7 @@ fn a_refused_repository_list_says_why_and_retries() {
 fn new_repository_opens_a_sheet_that_refuses_a_bad_name_then_creates() {
     let mut cx = phone("default");
     press(&mut cx, "forge-new-repo");
-    assert!(cx.find("forge-new-repo-sheet").is_some());
+    cx.assert_steady_sheet("forge-new-repo-sheet");
     assert!(
         cx.find("forge-new-repo-head").is_some(),
         "the sheet's head is drawn over its form"
@@ -180,6 +180,7 @@ fn new_repository_opens_a_sheet_that_refuses_a_bad_name_then_creates() {
     assert!(cx.back_handler().is_some(), "Back closes the sheet");
     press(&mut cx, "forge-new-repo-create");
     assert!(cx.has_text("Give the repository a name."));
+    cx.assert_steady_sheet("forge-new-repo-sheet");
     cx.simulate_input("forge-new-repo-name", "garden.git");
     cx.run_until_parked();
     assert!(
@@ -239,7 +240,7 @@ fn a_readme_and_a_change_draw_their_fences_as_their_pictures() {
 fn about_opens_as_a_sheet_and_back_closes_it_first() {
     let mut cx = repository("default");
     press(&mut cx, "forge-dock-about");
-    assert!(cx.find("forge-about-sheet").is_some());
+    cx.assert_steady_sheet("forge-about-sheet");
     assert!(cx.has_text("Default head"));
     cx.simulate_back();
     cx.run_until_parked();
@@ -455,8 +456,10 @@ fn actions_offer_edit_close_and_copy_link_and_close_asks_again() {
     );
     assert!(cx.find("forge-change-edit").is_some());
     assert!(cx.find("forge-change-copy-link").is_some());
+    cx.assert_steady_sheet("forge-change-actions-sheet");
     press(&mut cx, "forge-change-close");
     assert!(cx.has_text("Closing is final: a closed change cannot be reopened."));
+    cx.assert_steady_sheet("forge-change-actions-sheet");
     assert!(submitted(&cx).is_empty(), "the first press only asks");
     let steps = [(Started, 0.), (Moved, 120.), (Ended, 0.)];
     let glides = [(Moved, 300.), (Ended, 0.)];
@@ -547,7 +550,7 @@ fn finish_review_opens_the_sheet_and_submit_sends_one_review() {
     press(&mut cx, "forge-start-review");
     press(&mut cx, "forge-change-tab-conversation");
     press(&mut cx, "forge-finish-review");
-    assert!(cx.find("forge-finish-sheet").is_some());
+    cx.assert_steady_sheet("forge-finish-sheet");
     assert!(cx.has_text("Finish your review"));
     assert!(
         cx.texts()

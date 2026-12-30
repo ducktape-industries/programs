@@ -305,8 +305,6 @@ pub(super) fn new_repository(
         ));
     let form = div()
         .id(id("forge-new-repo-form"))
-        .size_full()
-        .overflow_y_scroll()
         .flex()
         .flex_col()
         .child(design::sheet_title(
@@ -316,7 +314,7 @@ pub(super) fn new_repository(
             theme,
         ))
         .child(body);
-    design::sheet(
+    design::changing_sheet(
         id("forge-new-repo-sheet"),
         say!(new_repository),
         ladder,

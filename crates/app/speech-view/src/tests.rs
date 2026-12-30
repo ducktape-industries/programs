@@ -2108,6 +2108,24 @@ fn who_may_answer_in_one_huddle_is_not_said_of_the_next() {
 }
 
 #[test]
+fn the_budget_sheet_keeps_its_height_when_a_problem_appears() {
+    for touch in [false, true] {
+        let mut cx = rigged();
+        cx.simulate_touch(touch);
+        cx.simulate_resize(390., 844.);
+        cx.run_until_parked();
+        cx.simulate_click("voice-budget");
+        cx.run_until_parked();
+        cx.assert_steady_sheet("voice-budget-sheet");
+        cx.simulate_input("voice-budget-amount", "ten");
+        cx.simulate_click("voice-budget-save");
+        cx.run_until_parked();
+        assert!(cx.has_text(&budget_cents("ten").unwrap_err()));
+        cx.assert_steady_sheet("voice-budget-sheet");
+    }
+}
+
+#[test]
 fn a_budget_nobody_typed_in_is_not_put_back_over_another_owners() {
     let mut cx = rigged();
     let budgets = |cx: &TestAppContext| {

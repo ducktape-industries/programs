@@ -85,7 +85,7 @@ pub(super) fn sheet(view: &Explorer, sending: &Sending, cx: Cx, k: &Look) -> Any
         .children(problem)
         .children(copy)
         .child(verbs);
-    design::sheet("explorer-send-sheet", title.clone(), &k.ladder, &k.theme)
+    design::changing_sheet("explorer-send-sheet", title.clone(), &k.ladder, &k.theme)
         .on_dismiss(dismiss)
         .child(
             div()

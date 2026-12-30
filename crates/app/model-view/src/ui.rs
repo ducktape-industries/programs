@@ -551,7 +551,7 @@ fn sheet(
         Asks::Remove(account) => removing(view, &form, account, cx, theme, ladder),
     };
     let dismiss = cx.listener(|view: &mut Models, _: &(), _, cx| view.dismiss(cx));
-    let sheet = design::sheet("account-form", say!(model_account), ladder, theme);
+    let sheet = design::changing_sheet("account-form", say!(model_account), ladder, theme);
     Some(sheet.on_dismiss(dismiss).child(body).into_any_element())
 }
 

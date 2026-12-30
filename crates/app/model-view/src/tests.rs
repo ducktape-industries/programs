@@ -496,6 +496,7 @@ fn an_account_is_removed_only_once_its_removal_is_confirmed() {
     cx.simulate_touch(true);
     cx.run_until_parked();
     tap(&mut cx, &format!("account-more-{ROW}"));
+    cx.assert_steady_sheet("account-sheet");
     tap(&mut cx, "account-sheet-remove");
     assert!(sent.borrow().is_empty());
     assert!(cx.has_text("Remove claude-18-1?"), "{:?}", cx.texts());
@@ -979,9 +980,11 @@ fn shows(cx: &TestAppContext, words: &str) -> bool {
 
 fn every_provider_is_picked_from_its_picker(cx: &mut TestAppContext) {
     tap(cx, "accounts-add");
+    cx.assert_steady_sheet("account-form");
     for offered in providers() {
         open_picker(cx, "account-provider");
         tap(cx, &format!("account-provider-{}", offered.provider));
+        cx.assert_steady_sheet("account-form");
         assert!(cx.find("account-provider-search").is_none());
         assert!(shows(cx, &offered.provider_name), "{:?}", cx.texts());
         let mut ways = offered_ways();
@@ -1011,6 +1014,8 @@ fn under_a_finger_every_provider_is_reached_from_the_picker_too() {
 #[test]
 fn words_typed_narrow_the_providers_and_enter_picks_the_one_left() {
     let (mut cx, _) = seated(Vec::new());
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
     tap(&mut cx, "accounts-add");
     open_picker(&mut cx, "account-provider");
     cx.simulate_input("account-provider-search", "chatgpt");
@@ -1018,10 +1023,12 @@ fn words_typed_narrow_the_providers_and_enter_picks_the_one_left() {
     assert!(cx.find("account-provider-openai").is_some());
     assert!(cx.find("account-provider-anthropic").is_none());
     assert!(cx.find("account-provider-google").is_none());
+    cx.assert_steady_sheet("account-form");
     for typed in ["the harb", "the harbo", "the harbor"] {
         cx.simulate_input("account-provider-search", typed);
         cx.run_until_parked();
         assert!(shows(&cx, "Nothing matches"), "{:?}", cx.texts());
+        cx.assert_steady_sheet("account-form");
     }
     cx.simulate_input("account-provider-search", "chatgpt");
     cx.run_until_parked();

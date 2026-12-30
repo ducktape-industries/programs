@@ -10,7 +10,6 @@ use view::{Div, ElementId, Stateful, Svg};
 use crate::Settings;
 use crate::policies::{OpenSheet, problem_text};
 use crate::state::{Choice, Form, PolicySheet};
-use crate::ui::shared::CHOICES_REST_AT;
 use crate::words;
 
 const SHEET: &str = "settings/policies/sheet";
@@ -279,23 +278,8 @@ pub(crate) fn sheet(
         }
     };
     let close = cx.listener(|v: &mut Settings, _: &(), _, cx| v.close_policy_sheet(cx));
-    let sheet = design::sheet(SHEET, label, ladder, theme).on_dismiss(close);
-    let sheet = match open.sheet {
-        PolicySheet::Edit(_) => {
-            let scrolls = div()
-                .id("settings/policies/scroll")
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .child(body);
-            sheet.detents(CHOICES_REST_AT).child(scrolls)
-        }
-        PolicySheet::Actions(_)
-        | PolicySheet::Remove(_)
-        | PolicySheet::Move(_)
-        | PolicySheet::Default(_) => sheet.child(body),
-    };
-    Some(sheet.into_any_element())
+    let sheet = design::changing_sheet(SHEET, label, ladder, theme);
+    Some(sheet.on_dismiss(close).child(body).into_any_element())
 }
 
 fn actions(

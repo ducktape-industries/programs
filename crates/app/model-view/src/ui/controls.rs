@@ -222,7 +222,12 @@ pub(super) fn menu_sheet(
         rows = rows.child(row);
     }
     let dismiss = cx.listener(|view: &mut Models, _: &(), _, cx| view.dismiss(cx));
-    let sheet = design::sheet("account-sheet", menu.of.label(), ladder, theme);
+    let id = "account-sheet";
+    let label = menu.of.label();
+    let sheet = match &menu.of {
+        MenuOf::Sort => design::sheet(id, label, ladder, theme),
+        MenuOf::Row(_) | MenuOf::Adder => design::changing_sheet(id, label, ladder, theme),
+    };
     let body = div().flex().flex_col().pb(space::BLOCK);
     let body = body.child(head).child(rows);
     Some(sheet.on_dismiss(dismiss).child(body).into_any_element())

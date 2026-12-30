@@ -650,6 +650,15 @@ pub fn sheet(
     }
 }
 
+pub fn changing_sheet(
+    id: impl Into<ElementId>,
+    label: impl Into<String>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> crate::Sheet {
+    sheet(id, label, ladder, theme).detents([0.85])
+}
+
 const SHEET_ROW_GAP: Rems = rem(14.);
 
 /// What a sheet is about, at its top (the Expo kit's `SheetHead`,

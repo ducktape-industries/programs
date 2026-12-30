@@ -123,6 +123,7 @@ fn a_keys_sheet_tells_its_fingerprint_and_copies_it_whole() {
         cx.host().handle::<ClipboardWrite>(|_| Ok(()));
         cx.simulate_click("settings/key/01/more");
         cx.run_until_parked();
+        cx.assert_steady_sheet("settings/key-sheet");
         assert!(cx.find("settings/key-sheet/fingerprint").is_some());
         cx.simulate_click("settings/key-sheet/copy");
         cx.run_until_parked();

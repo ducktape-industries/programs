@@ -104,6 +104,9 @@ fn copied_send_link(touch: bool) {
     cx.simulate_click("explorer-send-open");
     cx.run_until_parked();
     assert!(cx.find("explorer-send-link").is_none(), "no op, no link");
+    if touch {
+        cx.assert_steady_sheet("explorer-send-sheet");
+    }
     use base64::Engine as _;
     let bytes = abi::encode(&set_manager());
     let spellings = [
@@ -113,6 +116,9 @@ fn copied_send_link(touch: bool) {
     for (times, spelling) in (1..).zip(&spellings) {
         cx.simulate_input("explorer-send-op", spelling);
         cx.run_until_parked();
+        if touch {
+            cx.assert_steady_sheet("explorer-send-sheet");
+        }
         cx.simulate_click("explorer-send-link");
         cx.run_until_parked();
         assert_eq!(cx.answers(), [(times, "Link copied")]);

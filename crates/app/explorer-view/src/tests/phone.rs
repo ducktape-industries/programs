@@ -789,7 +789,7 @@ fn a_running_program_opens_its_sheet_and_the_sheet_its_page() {
     let mut cx = on_phone();
     click(&mut cx, "explorer-tab-programs");
     click(&mut cx, "explorer-program-chat");
-    assert!(cx.find("explorer-program-sheet").is_some());
+    cx.assert_steady_sheet("explorer-program-sheet");
     shows(&cx, "capabilities, code, scheduled");
     shows(&cx, "to chat");
     click(&mut cx, "explorer-program-about");
@@ -875,11 +875,11 @@ fn add_offers_a_program_to_any_account() {
     let mut cx = reader(Some(6), STRANGER, false, waiting());
     phone(&mut cx);
     click(&mut cx, "explorer-add-menu");
-    assert!(
-        matches!(cx.node("explorer-add-menu-sheet"),
-            view::wire::Node::Sheet { label: Some(label), .. } if label == "Add"),
-        "the sheet is named as its control"
-    );
+    let view::wire::Node::Sheet { label, detents, .. } = cx.node("explorer-add-menu-sheet") else {
+        panic!("the Add sheet");
+    };
+    assert_eq!(label.as_deref(), Some("Add"));
+    assert!(detents.is_empty(), "only as tall as its one action");
     shows(&cx, "Add a program");
     shows(&cx, "by your account");
 }
@@ -1139,7 +1139,9 @@ fn the_add_form_asks_what_it_adds_and_lands_its_schedule() {
         cx.find("explorer-form-params").is_some(),
         "a program's params"
     );
+    cx.assert_steady_sheet("explorer-form-sheet");
     click(&mut cx, "explorer-form-view");
+    cx.assert_steady_sheet("explorer-form-sheet");
     shows(&cx, "A view has none.");
     assert!(
         matches!(
@@ -1150,6 +1152,7 @@ fn the_add_form_asks_what_it_adds_and_lands_its_schedule() {
     );
     click(&mut cx, "explorer-form-program");
     click(&mut cx, "explorer-form-submit");
+    cx.assert_steady_sheet("explorer-form-sheet");
     assert_eq!(
         wrong(&cx, &["explorer-form-name"]),
         [("explorer-form-name", "Name the program.".to_owned())]

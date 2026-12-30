@@ -821,6 +821,12 @@ impl TestAppContext {
         self.find(key)
             .unwrap_or_else(|| panic!("no node {key:?} in {:?}", self.keys()))
     }
+    pub fn assert_steady_sheet(&self, key: &str) {
+        let Node::Sheet { detents, .. } = self.node(key) else {
+            panic!("{key:?} is not a sheet");
+        };
+        assert_eq!(detents.as_slice(), [0.85], "{key}");
+    }
     /// The role, aria, focus and routes of the node `key` names, which
     /// must be one of the kinds that carry them.
     pub fn interactivity(&self, key: &str) -> &Interactivity {

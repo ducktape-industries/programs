@@ -46,7 +46,9 @@ fn an_edit_of_a_branch_someone_deleted_keeps_its_words_and_goes_to_a_new_branch(
     press(&mut cx, "forge-editor-edit");
     cx.simulate_input("forge-edit-text", "// mine");
     press(&mut cx, "forge-edit-commit");
+    cx.assert_steady_sheet("forge-commit");
     press(&mut cx, "forge-commit-to-head");
+    cx.assert_steady_sheet("forge-commit");
     cx.simulate_input("forge-commit-message", "Say it plainly");
     let words =
         |view: &Entity<Forge>| view.read(|forge| forge.open_edit().map(|edit| edit.text.text()));

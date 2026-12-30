@@ -196,10 +196,11 @@ fn the_settings_say_who_can_edit_the_repository_and_its_owner_relinks_it() {
     assert!(cx.has_text("Only you"), "{:?}", cx.texts());
     cx.simulate_click("forge-repo-policy");
     cx.run_until_parked();
-    assert!(cx.find("forge-repo-policy/sheet").is_some());
+    cx.assert_steady_sheet("forge-repo-policy/sheet");
     cx.simulate_click("forge-repo-policy/relink");
     cx.run_until_parked();
     assert!(cx.has_text("In use · Only you"), "{:?}", cx.texts());
+    cx.assert_steady_sheet("forge-repo-policy/sheet");
     assert!(cx.has_text("You and Rae"), "{:?}", cx.texts());
     cx.simulate_click("forge-repo-policy/relink/5");
     cx.run_until_parked();
@@ -488,12 +489,13 @@ fn a_repository_handed_over_while_its_owners_sheet_is_open_says_whose_it_is() {
             cx.run_until_parked();
         }
         assert!(cx.find(&format!("{opens}/head")).is_some());
+        cx.assert_steady_sheet("forge-repo-policy/sheet");
         let tals = a_policy(6, 4, "Tal's own", Writers::Owner);
         owned(&cx, vec![(custody(), 4, tals.clone())], vec![tals]);
         cx.host().stand::<ownership::Ownership>().moved();
         cx.run_until_parked();
         assert!(cx.find(&format!("{opens}/head")).is_none(), "{opens}");
-        assert!(cx.find("forge-repo-policy/sheet").is_some());
+        cx.assert_steady_sheet("forge-repo-policy/sheet");
         assert!(cx.has_text("Only Tal"), "{:?}", cx.texts());
         assert!(
             cx.find("forge-repo-policy/relink").is_none(),
@@ -527,7 +529,7 @@ fn on_a_phone_the_settings_and_the_details_carry_the_rows_and_back_closes_the_sh
     press(&mut cx, "forge-tab-settings");
     assert!(cx.has_text("Only you"), "{:?}", cx.texts());
     press(&mut cx, "forge-repo-policy");
-    assert!(cx.find("forge-repo-policy/sheet").is_some());
+    cx.assert_steady_sheet("forge-repo-policy/sheet");
     cx.simulate_back();
     cx.run_until_parked();
     assert!(cx.find("forge-repo-policy/sheet").is_none());
@@ -540,7 +542,7 @@ fn on_a_phone_the_settings_and_the_details_carry_the_rows_and_back_closes_the_sh
     press(&mut cx, "forge-change-tab-details");
     assert!(cx.find("forge-change-policy").is_some());
     press(&mut cx, "forge-change-policy");
-    assert!(cx.find("forge-change-policy/sheet").is_some());
+    cx.assert_steady_sheet("forge-change-policy/sheet");
 }
 
 fn access_closed_to_its_owner(cx: &TestAppContext) {

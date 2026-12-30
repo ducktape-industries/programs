@@ -316,7 +316,7 @@ impl Held {
             }
         };
         let close = editing.clone();
-        let sheet = design::sheet(format!("{id}/sheet"), title, ladder, theme)
+        let sheet = design::changing_sheet(format!("{id}/sheet"), title, ladder, theme)
             .on_dismiss(move |_: &(), _, cx| close.update(cx, Editing::close))
             .child(body);
         Some(sheet.into_any_element())

@@ -219,7 +219,7 @@ pub(crate) fn sheet(
             theme,
             cancel,
         ));
-    let sheet = design::sheet(SHEET, label, ladder, theme)
+    let sheet = design::changing_sheet(SHEET, label, ladder, theme)
         .on_dismiss(dismissed)
         .child(body);
     Some(sheet.into_any_element())
