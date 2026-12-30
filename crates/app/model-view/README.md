@@ -84,8 +84,9 @@ again** or **Enter a new key** stands under the standing that asks for it and ta
   step back to grey, so a coloured bar is one that agents are using up. Where model holds no reading the row
   says "Usage unknown" and why; it never draws 0%. Where the last read failed, **Read again** sends
   `AskUsage`, and the row says "Reading it now" as model asks. An item is labelled from its own name as its
-  provider gave it: a part that names a length is said as one (5 hours, 7 days), every other part
-  as the provider wrote it (`unified · 7d_oi`). The view names no provider and no item, so an item a
+  provider gave it: a part that names a length is said as one (5 hours, 7 days), with what it holds for
+  where the name goes on (`seven_day_fable`: 7 days, Fable), every other part
+  as the provider wrote it (`unified · 1d`). The view names no provider and no item, so an item a
   provider starts reporting shows with no change here.
 - **Times** are absolute, in the app's time zone, and say their year only where the day alone could be another
   year's. Nothing on the page counts down.

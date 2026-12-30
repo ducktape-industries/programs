@@ -32,7 +32,7 @@ fn owned(mut account: AccountStatus, owner: u64) -> AccountStatus {
 fn every_kind() -> Vec<AccountStatus> {
     let half = read(
         ready("claude-15-1", "work", 20_000),
-        "unified/7d_oi",
+        "seven_day_fable",
         1_000_000,
         NOON - DAY,
     );
@@ -55,7 +55,7 @@ fn every_kind() -> Vec<AccountStatus> {
         owned(full("claude-15-2", "spare", NOON + DAY), 15),
         read(signed_out, "seven_day", 1_000_000, NOON + DAY),
         owned(held("claude-15-4", None, revoked), 15),
-        read(openai, "codex/secondary", 0, 0),
+        read(openai, "codex-spark/primary", 0, 0),
     ]
 }
 

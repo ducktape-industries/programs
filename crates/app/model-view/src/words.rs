@@ -341,10 +341,22 @@ fn part(name: &str) -> String {
     match name {
         "five_hour" => say!(n5_hours).to_owned(),
         "seven_day" => say!(n7_days).to_owned(),
-        "seven_day_opus" => say!(n7_days_opus).to_owned(),
-        "seven_day_sonnet" => say!(n7_days_sonnet).to_owned(),
-        other => model_contract::usage::minutes_of(other).map_or_else(|| other.to_owned(), lasting),
+        other => model_contract::usage::minutes_of(other)
+            .map(lasting)
+            .or_else(|| of_a_part(other))
+            .unwrap_or_else(|| other.to_owned()),
     }
+}
+
+fn of_a_part(name: &str) -> Option<String> {
+    let mut lengths = ["five_hour", "seven_day"].into_iter();
+    let (length, scope) = lengths.find_map(|length| {
+        let scope = name.strip_prefix(length)?.strip_prefix('_')?;
+        Some((part(length), scope))
+    })?;
+    let mut scope = scope.replace('_', " ");
+    scope.get_mut(..1)?.make_ascii_uppercase();
+    Some(say!(length_of_scope, length, scope))
 }
 
 fn lasting(minutes: u64) -> String {

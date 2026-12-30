@@ -70,4 +70,5 @@ A 401 refuses the account itself. A 429 names in `Failure.limit` the full window
 window's own, else `retry-after`. `invalid_prompt`, `moderation_blocked`, any error of type
 `image_generation_user_error`, and a 400 whose `param` is in `input` turn the words down (`refused`). Every
 window its headers tell of is kept, by its length, and one of another family under that family's name
-(`codex-spark/primary`).
+(`codex-spark/primary`). A place a plan leaves empty comes as one with nothing used, no length and no reset,
+and is no limit, as in OpenAI's own client.

@@ -1,6 +1,6 @@
-//! One check in flight per registration. A reading begun after another was recorded replaces it;
-//! two that ran side by side are ordered by the provider's own reset and share, never a clock.
-//! Identified periods persist independently, extra provider fields travel as one snapshot.
+//! One check in flight per registration. Readings side by side are ordered by the provider's own reset
+//! and share, never a clock. Identified periods persist independently, extra fields travel as one
+//! snapshot, and what was reset since, or never said when, stands only while its provider names it.
 use super::*;
 
 pub(super) mod rows;
@@ -125,13 +125,16 @@ fn accept(
         record.periods.retain(|period| !ours(period));
     }
     let is_direct_reading = matches!(source, OriginOfReading::Direct);
-    if is_direct_reading {
-        let names: Vec<String> = windows.iter().map(|window| window.name.clone()).collect();
-        record.periods.retain(|period| {
-            let of_a_family = period.window.name.contains('/');
-            of_a_family || names.contains(&period.window.name) || concurrent(period.revision)
-        });
-    }
+    let names: Vec<String> = windows.iter().map(|window| window.name.clone()).collect();
+    let is_over = |period: &Observation| {
+        let is_an_extra_with_no_end = ours(period) && period.window.reset == 0;
+        !names.is_empty() && (is_an_extra_with_no_end || usage::has_reset(&period.window, at))
+    };
+    record.periods.retain(|period| {
+        let of_a_family = period.window.name.contains('/');
+        let left_out = is_over(period) || (is_direct_reading && !of_a_family);
+        !left_out || names.contains(&period.window.name) || concurrent(period.revision)
+    });
     for window in windows {
         let passed_over = newer_set && !usage::identified(&window);
         if passed_over {

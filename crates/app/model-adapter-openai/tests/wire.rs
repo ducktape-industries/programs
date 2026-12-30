@@ -441,6 +441,34 @@ fn a_refusal_reads_as_the_class_harness_acts_on() {
 }
 
 #[test]
+fn a_place_a_plan_leaves_empty_is_no_limit() {
+    let empty = [
+        ("x-codex-primary-used-percent", "11"),
+        ("x-codex-primary-window-minutes", "10080"),
+        ("x-codex-secondary-used-percent", "0"),
+    ];
+    let zeros = [
+        ("x-codex-secondary-window-minutes", "0"),
+        ("x-codex-secondary-reset-at", "0"),
+    ];
+    let names = |told: &[(&str, &str)]| -> Vec<String> {
+        let headers: Vec<(String, String)> = told
+            .iter()
+            .map(|(name, value)| (name.to_string(), value.to_string()))
+            .collect();
+        let windows = codex::limits(&headers).into_iter();
+        windows.map(|window| window.name).collect()
+    };
+    assert_eq!(names(&empty), ["seven_day"]);
+    assert_eq!(names(&[&empty[..], &zeros[..]].concat()), ["seven_day"]);
+    let unused = [("x-codex-secondary-window-minutes", "300")];
+    assert_eq!(
+        names(&[&empty[..], &unused[..]].concat()),
+        ["seven_day", "five_hour"]
+    );
+}
+
+#[test]
 fn a_codex_answer_keeps_every_window_and_its_429_names_the_full_one() {
     let headers: Vec<(String, String)> = [
         ("x-codex-primary-used-percent", "100"),

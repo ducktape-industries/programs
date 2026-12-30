@@ -1033,6 +1033,59 @@ fn a_direct_reading_is_the_providers_whole_set_of_its_own_windows() {
 }
 
 #[test]
+fn a_window_that_is_over_goes_once_its_provider_names_others_and_a_running_one_stays() {
+    let week = || window("seven_day", 30, 900);
+    let names = |chain: &MockChain| {
+        let periods = status_row(chain).observations.periods.into_iter();
+        let mut names: Vec<String> = periods.map(|period| period.window.name).collect();
+        names.sort();
+        names
+    };
+    let chain = chain();
+    login(&chain);
+    report(&chain, NODE, "login", vec![week()]);
+    let answered = |id, time, windows| {
+        ask(&chain, HARNESS, None);
+        chain.at(id + 1, time);
+        turn(&chain, id, Use::Completed, windows);
+    };
+    let first = vec![
+        window("codex-spark/five_hour", 1_000_000, 900),
+        window("codex-spark/primary", 250_000, 50),
+        window("codex/secondary", 0, 0),
+        week(),
+    ];
+    let all: Vec<String> = first.iter().map(|window| window.name.clone()).collect();
+    answered(1, 10, first);
+    assert_eq!(names(&chain), all);
+    answered(2, 60, vec![]);
+    assert_eq!(names(&chain), all, "an answer that names none says nothing");
+    answered(3, 60, vec![week()]);
+    assert_eq!(names(&chain), ["codex-spark/five_hour", "seven_day"]);
+}
+
+#[test]
+fn a_direct_reading_takes_away_a_window_only_answers_named_once_it_is_over() {
+    let week = |used| window("seven_day", used, 900);
+    let names = |chain: &MockChain| -> Vec<String> {
+        let periods = status_row(chain).observations.periods.into_iter();
+        periods.map(|period| period.window.name).collect()
+    };
+    let chain = chain();
+    login(&chain);
+    report(&chain, NODE, "login", vec![week(1)]);
+    ask(&chain, HARNESS, None);
+    chain.at(2, 10);
+    let of_an_answer = vec![window("unified/7d_oi", 250_000, 50), week(2)];
+    turn(&chain, 1, Use::Completed, of_an_answer);
+    report(&chain, NODE, "login", vec![week(3)]);
+    assert_eq!(names(&chain), ["seven_day", "unified/7d_oi"]);
+    chain.at(3, 50);
+    report(&chain, NODE, "login", vec![week(4)]);
+    assert_eq!(names(&chain), ["seven_day"]);
+}
+
+#[test]
 fn an_item_nothing_here_knows_reaches_the_stored_record_under_its_own_name() {
     let chain = chain();
     chain.at(2, 10);

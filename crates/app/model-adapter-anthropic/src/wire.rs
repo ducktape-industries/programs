@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use serde_json::{Map, Value, json};
 
 use model_adapter_trait::events;
-use model_adapter_trait::usage::share;
+use model_adapter_trait::usage::{share, windows_in};
 use model_adapter_trait::{Naming, Window, header, naming, tools};
 use model_wire::{
     Block, Class, Event, Failure, Lane, Message, Model, Offered, PDF, Pictures, Reply, Request,
@@ -30,6 +30,8 @@ const OVERFLOWED: &str = "model_context_window_exceeded";
 const CLAIM: &str = "anthropic-ratelimit-unified-representative-claim";
 const RETRY_AFTER: &str = "retry-after";
 const UNIFIED: &str = "anthropic-ratelimit-unified-";
+const OVERAGE_INCLUDED: &str = "seven_day_overage_included";
+const OF_FABLE: &str = "seven_day_fable";
 const IMAGE_BASE64: u64 = 5 * 1024 * 1024;
 const IMAGE_SIDE: u32 = 8000;
 
@@ -584,11 +586,54 @@ pub fn limits(headers: &[(String, String)]) -> Vec<Window> {
 }
 
 fn period_of(name: &str) -> String {
-    match name {
-        "5h" => "five_hour".to_owned(),
-        "7d" => "seven_day".to_owned(),
-        other => format!("unified/{other}"),
+    let (length, part) = match name.split_once('_') {
+        Some((length, part)) => (length, Some(part)),
+        None => (name, None),
+    };
+    let length = match length {
+        "5h" => "five_hour",
+        "7d" => "seven_day",
+        _ => return format!("unified/{name}"),
+    };
+    match part {
+        None => length.to_owned(),
+        Some(_) if name == "7d_oi" => OF_FABLE.to_owned(),
+        Some(part) => format!("{length}_{part}"),
     }
+}
+
+pub fn used(answered: &Value) -> Vec<Window> {
+    let rows = answered["limits"].as_array().into_iter().flatten();
+    let rows: Map<String, Value> = rows
+        .filter_map(|row| {
+            let told = json!({ "utilization": row["percent"], "resets_at": row["resets_at"] });
+            Some((row_name(row)?, told))
+        })
+        .collect();
+    let mut windows = windows_in(answered, "");
+    for window in windows_in(&Value::Object(rows), "") {
+        if !windows.iter().any(|held| held.name == window.name) {
+            windows.push(window);
+        }
+    }
+    windows
+}
+
+fn row_name(row: &Value) -> Option<String> {
+    let kind = row["kind"].as_str()?;
+    let mut scopes = row["scope"].as_object().into_iter().flat_map(Map::values);
+    let part = scopes.find_map(|scope| scope["display_name"].as_str());
+    let part = part.map(|part| {
+        let part = part.to_lowercase();
+        part.replace(|c: char| !c.is_alphanumeric(), "_")
+    });
+    Some(match (kind, part) {
+        ("session", None) => "five_hour".to_owned(),
+        ("weekly_all", None) => "seven_day".to_owned(),
+        ("weekly_scoped", Some(part)) => format!("seven_day_{part}"),
+        (kind, None) => kind.to_owned(),
+        (kind, Some(part)) => format!("{kind}_{part}"),
+    })
 }
 
 fn rejected(headers: &[(String, String)]) -> Option<(String, Option<u64>)> {
@@ -616,7 +661,10 @@ fn limit_hit(headers: &[(String, String)]) -> (Option<String>, Option<u64>) {
     if let Some((name, reset)) = rejected(headers) {
         return (Some(name), reset);
     }
-    let claim = header(headers, CLAIM).map(str::to_owned);
+    let claim = header(headers, CLAIM).map(|claim| match claim {
+        OVERAGE_INCLUDED => OF_FABLE.to_owned(),
+        claim => claim.to_owned(),
+    });
     let reset = header(headers, &format!("{UNIFIED}reset")).and_then(|raw| raw.parse().ok());
     (claim, reset)
 }

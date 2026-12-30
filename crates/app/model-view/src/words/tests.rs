@@ -93,8 +93,9 @@ fn every_item_its_provider_reported_is_a_bar_named_as_the_provider_named_it() {
     let mut held = status(State::Ready);
     held.observations.periods = vec![
         seen("five_hour", 370_000, 3),
-        seen("seven_day_opus", 120_000, 3),
-        seen("unified/7d_oi", 250_000, 3),
+        seen("seven_day_fable", 120_000, 3),
+        seen("seven_day_oauth_apps", 120_000, 3),
+        seen("unified/1d", 250_000, 3),
         seen("code_review_rate_limit.seven_day", 10_000, 3),
         seen("extra_usage", 1_200_000, 3),
     ];
@@ -104,8 +105,9 @@ fn every_item_its_provider_reported_is_a_bar_named_as_the_provider_named_it() {
         labels,
         [
             "5 hours",
-            "7 days, Opus",
-            "unified · 7d_oi",
+            "7 days, Fable",
+            "7 days, Oauth apps",
+            "unified · 1d",
             "code_review_rate_limit · 7 days",
             "extra_usage"
         ]
@@ -113,7 +115,7 @@ fn every_item_its_provider_reported_is_a_bar_named_as_the_provider_named_it() {
     assert_eq!(drawn[0].reading, "37% used");
     assert!(drawn[0].note.starts_with("Resets "), "{}", drawn[0].note);
     assert_eq!(
-        (drawn[4].reading.as_str(), drawn[4].share),
+        (drawn[5].reading.as_str(), drawn[5].share),
         ("120% used", 1.0)
     );
     assert_eq!(window("10080_minutes"), "7 days");
@@ -152,7 +154,7 @@ fn what_is_left_is_told_by_the_item_an_account_runs_out_of_first() {
     held.observations.periods = vec![
         seen("five_hour", 370_000, 3),
         seen("seven_day", 120_000, 3),
-        seen("unified/7d_oi", FULL, 3),
+        seen("seven_day_fable", FULL, 3),
     ];
     let left = Left::of(&held);
     let whole_minute = |at: u64| at - at % MINUTE;

@@ -732,13 +732,21 @@ fn periods(headers: &[(String, String)]) -> Vec<Period> {
             let Some(used) = named("used-percent").and_then(percent) else {
                 continue;
             };
-            periods.push(Period {
-                family: family.clone(),
-                place,
-                used,
-                reset: named("reset-at").and_then(|value| value.parse().ok()),
-                minutes: named("window-minutes").and_then(|value| value.parse().ok()),
-            });
+            let told = |part: &str| {
+                let told: Option<u64> = named(part).and_then(|value| value.parse().ok());
+                told.filter(|told| *told != 0)
+            };
+            let (reset, minutes) = (told("reset-at"), told("window-minutes"));
+            let is_a_limit = used != 0 || reset.is_some() || minutes.is_some();
+            if is_a_limit {
+                periods.push(Period {
+                    family: family.clone(),
+                    place,
+                    used,
+                    reset,
+                    minutes,
+                });
+            }
         }
     }
     periods

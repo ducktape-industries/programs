@@ -1,6 +1,5 @@
 //! What each question of the `model-adapter` trait is to Anthropic: which call asks it, and how its
 //! answer reads.
-use model_adapter_trait::usage::windows_in;
 use model_adapter_trait::{
     About, Account, Adapter, Answer, Ask, Call, Heard, Method, Path, Piece, Plain, Said, Told,
     Window, events, failed, json,
@@ -73,7 +72,7 @@ fn read(answer: &Answer) -> Result<Told, Failure> {
             let offered = offered.ok_or_else(|| unread("no list of models that reads"))?;
             Ok(Told::Models(offered.iter().map(json).collect()))
         }
-        Ask::Usage => match windows_in(&read_json(answer)?, "") {
+        Ask::Usage => match wire::used(&read_json(answer)?) {
             windows if windows.is_empty() => Err(unread("no limit of this login")),
             windows => Ok(Told::Usage(windows)),
         },

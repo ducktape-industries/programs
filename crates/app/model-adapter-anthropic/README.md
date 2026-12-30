@@ -64,5 +64,10 @@ A 401, or a 403 that says the organization allows no OAuth login, refuses the ac
 `Failure.limit` the window whose unified status is `rejected`, else its representative claim, and its
 `reset` is that window's own, else `retry-after`. An `invalid_request_error` that opens with the path of a
 message (`messages.3.content`), or names the content filtering policy, turns the words down (`refused`).
-Every window its headers tell of is kept: `five_hour`, `seven_day`, and any other under Anthropic's own name
-(`unified/7d_oi`).
+Every window its headers and its usage tell of is kept, and one limit has one name wherever it is told, so
+that what is read last of it replaces what was read before: `five_hour`, `seven_day`, the week of one model
+(`seven_day_opus`), and any other under Anthropic's own name (`unified/1d`). The usage says one model's week
+only in a row of its `limits`, by the model's display name, and a row is taken for what its `kind` says. The
+headers say the week of the models whose overage is included as `7d_oi` (`seven_day_overage_included` as a
+claim), without a model and only on such a model's answers; the usage's row and Anthropic's own client call
+it Fable's, so here it is `seven_day_fable`.

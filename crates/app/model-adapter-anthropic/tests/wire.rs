@@ -908,6 +908,9 @@ fn the_unified_windows_read_with_their_share_and_reset() {
         ("anthropic-ratelimit-unified-7d-utilization", "0.27"),
         ("anthropic-ratelimit-unified-7d-reset", "1793048400"),
         ("anthropic-ratelimit-unified-1d-utilization", "0.1"),
+        ("anthropic-ratelimit-unified-7d_oi-utilization", "0.3"),
+        ("anthropic-ratelimit-unified-7d_oi-reset", "1793048400"),
+        ("anthropic-ratelimit-unified-7d_sonnet-utilization", "0.2"),
         ("anthropic-ratelimit-unified-status", "allowed_warning"),
         ("anthropic-organization-id", "org-a"),
     ]
@@ -923,6 +926,8 @@ fn the_unified_windows_read_with_their_share_and_reset() {
         window("five_hour", 530_000, 1_792_362_000_000),
         window("seven_day", 270_000, 1_793_048_400_000),
         window("unified/1d", 100_000, 0),
+        window("seven_day_fable", 300_000, 1_793_048_400_000),
+        window("seven_day_sonnet", 200_000, 0),
     ];
     assert_eq!(anthropic::limits(&headers), expected);
 }
@@ -1164,6 +1169,14 @@ fn every_plans_429_keeps_each_window_and_names_the_one_that_was_hit() {
         ("anthropic-ratelimit-unified-reset", "1792180800"),
         ("retry-after", "60"),
     ]);
+    let claimed_for_fable = recorded(&[
+        ("anthropic-ratelimit-unified-status", "rejected"),
+        (
+            "anthropic-ratelimit-unified-representative-claim",
+            "seven_day_overage_included",
+        ),
+        ("anthropic-ratelimit-unified-reset", "1792180800"),
+    ]);
     let cases = [
         (
             &pro_or_max,
@@ -1173,7 +1186,7 @@ fn every_plans_429_keeps_each_window_and_names_the_one_that_was_hit() {
         ),
         (
             &ultra_verified,
-            vec!["seven_day", "unified/7d_oi"],
+            vec!["seven_day", "seven_day_fable"],
             "seven_day",
             1797847200,
         ),
@@ -1184,6 +1197,7 @@ fn every_plans_429_keeps_each_window_and_names_the_one_that_was_hit() {
             1792180800,
         ),
         (&claimed_only, vec![], "seven_day_opus", 1792180800),
+        (&claimed_for_fable, vec![], "seven_day_fable", 1792180800),
     ];
     for (headers, windows, hit, reset) in cases {
         assert_eq!(names(&anthropic::limits(headers)), windows);
@@ -1317,6 +1331,49 @@ fn a_login_says_its_models_its_limits_and_whose_it_is() {
     assert_eq!(read(Asked::Login, 200, profile), login);
     let unnamed = read(Asked::Login, 200, b"{}");
     assert!(matches!(unnamed, Told::Failed(_)), "{unnamed:?}");
+}
+
+#[test]
+fn a_limit_only_the_rows_of_its_usage_tell_is_read_by_the_name_its_headers_give_it() {
+    let usage = json!({
+        "five_hour": { "utilization": 9, "resets_at": "2026-12-28T05:00:00Z" },
+        "seven_day": null,
+        "seven_day_opus": null,
+        "limits": [
+            { "kind": "session", "percent": 9, "resets_at": "2026-12-28T05:00:00Z" },
+            { "kind": "weekly_all", "percent": 68, "resets_at": "2026-12-28T05:00:00Z" },
+            {
+                "kind": "weekly_scoped",
+                "percent": 100,
+                "resets_at": "2026-12-28T05:00:00Z",
+                "scope": { "model": { "id": null, "display_name": "Fable" }, "surface": null },
+            },
+            { "kind": "monthly_all", "percent": 4, "resets_at": null, "scope": null },
+            {
+                "kind": "monthly_scoped",
+                "percent": 5,
+                "scope": { "surface": { "display_name": "Claude Design" } },
+            },
+            { "kind": "weekly_scoped", "percent": null },
+        ],
+    });
+    let Told::Usage(windows) = read(Asked::Usage, 200, usage.to_string().as_bytes()) else {
+        panic!("the login's limits");
+    };
+    let mut windows: Vec<(&str, u64, u64)> = windows
+        .iter()
+        .map(|window| (window.name.as_str(), window.used, window.reset))
+        .collect();
+    windows.sort_unstable();
+    let morning = 1_798_434_000_000;
+    let told = [
+        ("five_hour", 90_000, morning),
+        ("monthly_all", 40_000, 0),
+        ("monthly_scoped_claude_design", 50_000, 0),
+        ("seven_day", 680_000, morning),
+        ("seven_day_fable", 1_000_000, morning),
+    ];
+    assert_eq!(windows, told);
 }
 
 #[test]

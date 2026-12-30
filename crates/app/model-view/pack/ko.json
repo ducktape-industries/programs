@@ -195,6 +195,10 @@
     "Key refused",
     "키 거부됨"
   ],
+  "length_of_scope": [
+    "{length}, {scope}",
+    "{length}, {scope}"
+  ],
   "limited": [
     "Limited",
     "한도 도달"
@@ -254,14 +258,6 @@
   "n7_days": [
     "7 days",
     "7일"
-  ],
-  "n7_days_opus": [
-    "7 days, Opus",
-    "7일, Opus"
-  ],
-  "n7_days_sonnet": [
-    "7 days, Sonnet",
-    "7일, Sonnet"
   ],
   "name": [
     "Name",
