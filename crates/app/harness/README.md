@@ -327,8 +327,8 @@ manager narrows that with identity's `NarrowTo`, one account or program at a tim
   a refused change leaves that one as it was; set it in the file once that held.
 - `compact_at` (tokens, at least 1; default none): once a conversation's measured context
   reaches it, harness summarizes the conversation before its next turn, or, where a person waits
-  for an answer that still fits the window, once they have it. With none, a
-  conversation summarizes only when the next answer would not fit.
+  for an answer that still fits the window, once they have it or the turn that read their message
+  has ended. With none, a conversation summarizes only when the next answer would not fit.
 - `server_tools` (a list of `web_search` and `web_fetch`; default empty): the tools the provider
   runs itself that the model is offered. A name given twice counts once.
 - `listen` (a list of chat room ids; default empty): rooms whose every top-level message the
@@ -2227,9 +2227,13 @@ whose stream failed or can't be read, unless a turn can go on without it: where 
 summary is asked again before the turn after it. One the provider turned down for good, with no such turn, leaves
 the conversation idle with a final error, and the next input compacts again; it is not treated
 as a context overflow. Nor does a person wait behind a summary the next answer does
-not need: while a person waits for an answer the conversation can still give where they asked
-(`owed::a_person_waits_who_can_be_answered`), one due by `compact_at` alone is passed over, and it is
-made at the first step where none does, or as the conversation rests, below. Nobody waits so on a
+not need: while a person's answer is on its way and can still be given where they asked
+(`owed::a_persons_answer_is_on_its_way`), one due by `compact_at` alone is passed over, and it is
+made at the first step where none is, or as the conversation rests, below. An answer is on its way from
+when the conversation hears the message, or is asked for it once more, until a turn that read it ends.
+What such a turn left is owed an answer still, but holds no summary back: an agent may well judge that
+no words are wanted, and one whose work never lets it rest would carry that record, and its whole
+context, for good. Nor is an answer on its way to a
 message that is gone or that the agent reads no more, nor at a place that takes no posts by now (a
 page removed, a task finished, a room archived) or whose program does not answer. The text of either names what the provider said of a refusal
 (its `stop_details`, as for a refused turn) and the provider's request id
@@ -2411,7 +2415,7 @@ harness alone), so the posts the turn made, and the turn each one handed on, are
 record whose message is gone, or was said where the agent no longer reads (a page since filed in a
 Personal Workspace), is let go, and an agent that handed it that turn waits on it no more. One whose
 place takes no posts by now is asked for once more like any other, since the agent may say it
-somewhere else, and until then it holds no summary back (`## The context window`).
+somewhere else, and holds no summary back (`## The context window`).
 When the conversation closes first, harness
 hands what is still owed to the agent's live conversation for each place (a closed bound one's
 place goes to the canonical one, a fresh one if none is open), as one heard input holding each

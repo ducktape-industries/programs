@@ -78,6 +78,7 @@ pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Resul
         thread.last_input = seq;
     }
     crate::given::heard(ctx, thread.id, &body);
+    crate::owed::heard(ctx, thread.id, &body);
     if let Some(asked) = asked_in(&body) {
         crate::state::ASKED_IN.put(ctx, &thread.id, &asked);
     }
@@ -1548,7 +1549,7 @@ fn plan(
     let passed_over = crate::optional_compaction::passed_over(ctx, thread.id)?;
     let may_wait_a_turn = reached_compact_at && !must_fit && !passed_over;
     let a_person_waits =
-        may_wait_a_turn && crate::owed::a_person_waits_who_can_be_answered(ctx, thread.id)?;
+        may_wait_a_turn && crate::owed::a_persons_answer_is_on_its_way(ctx, thread.id)?;
     let by_size = must_fit || (may_wait_a_turn && !a_person_waits);
     let refused_twice = crate::refusals::compacts(ctx, thread.id)?;
     let must_compact = compact_source || compacting_idle || refused_twice;
@@ -2388,7 +2389,8 @@ fn record(
     let goes_on = whole_turns::goes_on(ctx, thread, &mut reply);
     let may_not_have_heard = goes_on & whole_turns::may_not_have_heard(&reply.said);
     thread.seen = upto;
-    thread.last_stop = Some(reply.stop);
+    let stop = reply.stop;
+    thread.last_stop = Some(stop);
     crate::failures::cleared(ctx, thread)?;
     crate::threads::model_call_ended(ctx, thread.id, "")?;
     let usage = reply.usage;
@@ -2448,7 +2450,7 @@ fn record(
         model: reply.model,
         config,
         said: reply.said,
-        stop: reply.stop,
+        stop,
         usage,
     };
     append(ctx, thread, turn)?;
@@ -2470,10 +2472,8 @@ fn record(
     let answers_carry_on =
         asks_again_for_its_calls && crate::tools::asks_at_once(ended, answers.iter().copied());
     let turn_frame = thread.frames;
-    let mut recorded = match thread.last_input > upto {
-        true => Recorded::Due,
-        false => Recorded::Settled,
-    };
+    let more_came = thread.last_input > upto;
+    let mut recorded = Recorded::Settled;
     let made = asked.into_iter().zip(answers);
     let made = made.map(|((index, call, tool, input), answer)| Made {
         at: (turn_frame, index),
@@ -2534,7 +2534,11 @@ fn record(
         }
         None => {}
     }
-    if recorded == Recorded::Settled {
+    let is_over = ended || !matches!(stop, Stop::ToolUse | Stop::Pause);
+    if is_over && recorded == Recorded::Settled {
+        crate::owed::turn_ended(ctx, thread.id)?;
+    }
+    if recorded == Recorded::Settled && !more_came {
         thread.seen = thread.seen.max(thread.last_input);
     }
     Ok(calls)

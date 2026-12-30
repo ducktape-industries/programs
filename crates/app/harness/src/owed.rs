@@ -90,6 +90,8 @@ pub const RECORD_COUNT: Item<u64> = Item::new("record-count");
 pub const RECORDS_AT: Set<(AccountNumber, String, u64, u64)> = Set::new("records-at/");
 pub const RECORDS_BY: Set<(u64, u64)> = Set::new("records-by/");
 pub const RECORDS_UNHEARD: Set<(AccountNumber, u64)> = Set::new("records-unheard/");
+/// The answers on their way: what a conversation was told to answer and has ended no turn on since.
+pub(crate) const ON_THEIR_WAY: Set<(u64, u64)> = Set::new("records-on-their-way/");
 pub(crate) const UNANNOUNCED: Map<u64, Unannounced> = Map::new("records-over/");
 
 /// An answer that is over, which nobody was told of yet.
@@ -243,15 +245,50 @@ pub(crate) fn to_people(
         .collect())
 }
 
-pub(crate) fn a_person_waits_who_can_be_answered(
-    ctx: &QueryCtx,
-    thread: u64,
-) -> Result<bool, Error> {
-    let mut newest_first = to_people(ctx, thread)?.into_iter().rev();
-    Ok(newest_first.any(|(_, asked)| {
+/// Notes the answers an input asks the model for, as it goes into the conversation.
+pub(crate) fn heard(ctx: &ExecCtx, thread: u64, body: &Body) {
+    let asked: Vec<u64> = match body {
+        Body::Heard { items } => {
+            let owed = items.iter().filter_map(|item| match item.via {
+                Via::Owed { owed, .. } => Some(owed),
+                Via::Heard | Via::Wait { .. } | Via::Queue { .. } => None,
+            });
+            owed.collect()
+        }
+        Body::Harness {
+            notice: HarnessNotice::Unanswered { calls },
+        } => calls.iter().map(|call| call.owed).collect(),
+        _ => Vec::new(),
+    };
+    for owed in asked {
+        ON_THEIR_WAY.insert(ctx, &(thread, owed));
+    }
+}
+
+/// What a turn read and left as it ended is owed an answer still, but none is on its way.
+pub(crate) fn turn_ended(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
+    for left in ON_THEIR_WAY.scan(ctx, ON_THEIR_WAY.prefix_of(&thread))? {
+        ON_THEIR_WAY.remove(ctx, &left);
+    }
+    Ok(())
+}
+
+/// Whether an answer to a person is on its way that can still be given where they asked.
+pub(crate) fn a_persons_answer_is_on_its_way(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> {
+    let newest_first = ON_THEIR_WAY.prefix_of(&thread).reverse();
+    for (_, id) in ON_THEIR_WAY.scan(ctx, newest_first)? {
+        let Some(asked) = RECORDS.get(ctx, &id)? else {
+            continue;
+        };
+        if !from_a_person(ctx, &asked)? {
+            continue;
+        }
         let said = read_by(ctx, asked.agent, &asked.message_id);
-        said.is_ok_and(|said| said.as_ref().is_some_and(takes_answers))
-    }))
+        if said.is_ok_and(|said| said.as_ref().is_some_and(takes_answers)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Ends answers that never come. Whoever waits is told after it, since what is said there hands a
@@ -442,6 +479,7 @@ fn let_go(ctx: &ExecCtx, id: u64, record: &Record) {
     RECORDS_UNHEARD.remove(ctx, &(record.agent, id));
     if let Some(by) = record.held_by {
         RECORDS_BY.remove(ctx, &(by, id));
+        ON_THEIR_WAY.remove(ctx, &(by, id));
     }
 }
 
@@ -863,6 +901,7 @@ pub(crate) fn hand(
             let_go(ctx, id, &record);
             record.held_by = Some(to);
             keep(ctx, id, &record);
+            ON_THEIR_WAY.insert(ctx, &(to, id));
         }
     }
     Ok(())

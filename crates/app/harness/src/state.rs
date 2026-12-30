@@ -608,6 +608,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::owed::RECORDS_AT.table(),
     crate::owed::RECORDS_BY.table(),
     crate::owed::RECORDS_UNHEARD.table(),
+    crate::owed::ON_THEIR_WAY.table(),
     crate::owed::UNANNOUNCED.table(),
     crate::own_runs::BEGUN.table(),
     ASKED_BY.table(),

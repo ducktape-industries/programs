@@ -56,6 +56,18 @@ fn asked_as_an_agent_writes_on(world: &World) -> String {
     path(&head).to_owned()
 }
 
+fn asked_as_its_turn_goes_on(world: &World) -> String {
+    let chain = &world.chain;
+    chain.at(3, 0);
+    let topic = tool_use("t", "thread_topic", json!({ "topic": "the plan" }));
+    model_says_after(chain, json!([topic]), "tool_use", 1000);
+    chain.at(4, 0);
+    let_call_run(chain, "t");
+    chain.at(6, 0);
+    let (_, head) = open_request(chain);
+    path(&head).to_owned()
+}
+
 fn asked_in_a_room_of_its_own() -> World {
     let world = world();
     configured(&world.chain, Some(1000));
@@ -65,6 +77,41 @@ fn asked_in_a_room_of_its_own() -> World {
     world.chain.at(2, 0);
     learn(&world.chain, Some(WINDOW));
     world
+}
+
+#[test]
+fn a_message_the_turn_that_read_it_left_holds_no_summary_back_and_is_owed_an_answer_still() {
+    let goes_on = asked_in_a_room_of_its_own();
+    assert_eq!(asked_as_its_turn_goes_on(&goes_on), model_wire::TURN);
+    let never_rests = asked_in_a_room_of_its_own();
+    let owed = owed_lines(&never_rests.chain, never_rests.agent);
+    let asked = asked_as_an_agent_writes_on(&never_rests);
+    assert_eq!(asked, model_wire::SUMMARY);
+    let still_owed = owed_lines(&never_rests.chain, never_rests.agent);
+    assert!(owed.iter().all(|line| still_owed.contains(line)));
+}
+
+#[test]
+fn a_person_who_wrote_behind_a_turn_is_answered_before_the_summary() {
+    let world = asked_in_a_room_of_its_own();
+    let chain = &world.chain;
+    let boat = world.asks("who brings the boat?");
+    world.post_owing(ADA, "general", "m2", &boat);
+    chain.at(3, 0);
+    let said = json!([{ "type": "text", "text": "Noted." }]);
+    model_says_after(chain, said, "end_turn", 1000);
+    let (_, asked) = next_turn(chain);
+    assert!(asked.contains("who brings the boat?"), "{asked}");
+}
+
+#[test]
+fn an_answer_asked_for_once_more_comes_before_the_summary() {
+    let world = asked_in_a_room_of_its_own();
+    let chain = &world.chain;
+    chain.at(3, 0);
+    let said = json!([{ "type": "text", "text": "Noted." }]);
+    model_says_after(chain, said, "end_turn", 1000);
+    next_turn(chain);
 }
 
 #[test]
@@ -82,7 +129,7 @@ fn a_person_waits_for_an_answer_only_while_the_place_they_asked_at_takes_one() {
             };
             world.chain.submit(signed(ADA), chat::PROGRAM, &op).unwrap();
         }
-        assert_eq!(asked_as_an_agent_writes_on(&world), asked);
+        assert_eq!(asked_as_its_turn_goes_on(&world), asked);
         let still_owed = owed_lines(&world.chain, world.agent);
         assert!(owed.iter().all(|line| still_owed.contains(line)));
     }
@@ -103,7 +150,7 @@ fn a_person_whose_message_is_gone_or_unread_waits_for_no_answer() {
     configured(&unread.chain, Some(1000));
     super::owed::owing_in_a_room_it_does_not_read(&unread);
     for world in [deleted, unread] {
-        assert_eq!(asked_as_an_agent_writes_on(&world), model_wire::SUMMARY);
+        assert_eq!(asked_as_its_turn_goes_on(&world), model_wire::SUMMARY);
     }
 }
 
