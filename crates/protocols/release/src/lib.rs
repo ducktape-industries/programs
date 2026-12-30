@@ -32,7 +32,7 @@ pub enum Op {
     Unfollow { channel: String } = 1,
     /// A release published in a channel the receiving network follows, with no checksum.
     Released(Released) = 2,
-    /// Which release of the receiving network's own each of these codes is.
+    /// Which release of the receiving network's own each of these codes is, a core's by its commit.
     Origins { codes: Vec<BlobId> } = 3,
     /// What the channel carries now goes together, and nothing more of it is on its way. Sent after
     /// the releases it is about.
@@ -79,6 +79,32 @@ pub struct Released {
     pub note: String,
     pub source: Option<String>,
     pub tag: Option<String>,
+}
+
+/// The commit a `source` ends in, `duck://<network>/<repository>/commit/<its full id>`.
+pub fn commit_in(source: &str) -> Option<BlobId> {
+    let (_, commit) = source.rsplit_once("/commit/")?;
+    let commit = abi::unhex(commit)?;
+    let sha1 = <[u8; 20]>::try_from(commit.as_slice()).map(BlobId::Sha1);
+    let sha256 = <[u8; 32]>::try_from(commit.as_slice()).map(BlobId::Sha256);
+    sha1.or(sha256).ok()
+}
+
+impl Released {
+    pub fn built_from(&self) -> Option<BlobId> {
+        self.source.as_deref().and_then(commit_in)
+    }
+
+    /// The codes this release is known by: each blob it names, and a core's commit, by which a computer
+    /// says what it runs (`abi::carrier::Runs`) whichever platform's binary that is.
+    pub fn known_by(&self) -> Vec<BlobId> {
+        let blobs = self.what.blobs().into_iter().map(|code| code.blob);
+        let commit = match self.what {
+            What::Core { .. } => self.built_from(),
+            What::Program { .. } | What::View { .. } | What::Web { .. } => None,
+        };
+        blobs.chain(commit).collect()
+    }
 }
 
 /// All that a channel carries as the word is sent, as one update, with what it brings in words.

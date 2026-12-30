@@ -77,13 +77,14 @@ Read in this order, and stop at the first that explains it:
 | `requesting`, `held` | its code is on its way or being judged | wait; it moves by itself |
 | `scheduled`, `landed` | it goes in, or runs | nothing, or look at what else is wrong (programs, `## See what runs, and what changed`) |
 | `ready_to_set` | it waits for the validators' people, or for newer rules or another app's new version | see `coming`. What its `asked` holds waits for whoever valset `asked` names, so remind them. The rest is asked for by itself once what it waits for is here |
-| `review` | it was held back, and `why` says for what | tell the person what `why` means for them. Needing newer rules, or an app that has not come yet, goes away by itself. For the rest a `go` puts it in as it is. Where only a vote may, as with `auto` off, the `go` is refused and hands you that vote, ready to be asked for |
+| `review` | it was held back, and `why` says for what | a version of the nodes' core: nothing, it may be older than the one that runs. Else tell the person what `why` means for them. Needing newer rules, or an app that has not come yet, goes away by itself. For the rest a `go` puts it in as it is. Where only a vote may, as with `auto` off, the `go` is refused and hands you that vote, ready to be asked for |
 | `failed`, `withdrawn` | its code never got here | `go` fetches it again, once the other network answers |
 | `set_refused`, `not_landed` | programs or the kernel refused it, and `why` says what for | mend that, then `go` |
 | `superseded` | a newer one took its place | look at that one |
 
 `go` is for the account the channel rings, or release's holder or the vote. Where that is a person, say in plain words what the
-version brings and what could go wrong, and ask them for the `go` in one request of approvals. **Never say `go` to one in
+version brings and what could go wrong, and ask them for the `go` in one request of approvals. No `go` puts in a version of
+the nodes' core that is in review: Software offers the newest one your network's own node knows of. **Never say `go` to one in
 review to be done with it:** it was held because the app here may not be able to read its own rows afterwards, and the code before it cannot
 bring those back.
 
@@ -111,7 +112,8 @@ as long as that one's code names it (`SPLIT_OFF`, programs `### The next version
 3. **Publish**, with a note a stranger understands. "You can take back an order you entered by mistake" tells them whether they want it,
    and "refactored take()" tells them nothing. Say in it what people or agents there can no longer do, and whether the version before
    could still read what this one writes, since that decides if they can take it back. The note stands as you send it: the same code with
-   other words is refused. Name the commit in `source`: it is what they check when something is wrong. An app that calls
+   other words is refused. Name the commit in `source`: it is what they check when something is wrong, and a core without it is
+   refused, since they tell by it whether they run that one or a newer one. An app that calls
    another's new op goes out after that other one.
 4. **Say `bundle`** when all of it is out, one app too. It names what the whole brings, and until it is said the networks that vote on
    updates ask nobody.
@@ -327,7 +329,7 @@ stateDiagram-v2
     Failed --> Requesting: Go
     Withdrawn --> Requesting: Go
     Held --> ReadyToSet: auto off, a name release may not Set itself, an app new here, params changed, a role to take on, or core or web
-    ReadyToSet --> Requesting: auto off, and nothing says yet what the code it now replaces is
+    ReadyToSet --> Requesting: it is judged for the vote, and nothing says yet what the code it now replaces is
     Held --> Requesting: auto on, and nothing says yet what the code it now replaces is
     Held --> Review: release would Set it itself, and it breaks the live code's interface, may be older, was undone here, meets a callee's interface otherwise or needs newer rules
     ReadyToSet --> Review: it is judged for the vote, and only a person can choose it
@@ -338,7 +340,7 @@ stateDiagram-v2
     ReadyToSet --> Scheduled: the vote passed, or a person Set it
     Requesting --> Held: Go, while only what it replaces is still to be heard
     ReadyToSet --> Held: Go, where release may Set the name itself, or auto is on and it may from now on
-    Review --> Scheduled: Go, unless it needs newer rules
+    Review --> Scheduled: Go, unless it needs newer rules or is a core
     Review --> Held: auto on or a go said, and its callee moved or newer rules began
     Review --> ReadyToSet: it is judged for the vote, and nothing holds it back
     Scheduled --> Landed: its code runs
@@ -361,7 +363,7 @@ stateDiagram-v2
   same app: whichever name a release came by, it is Set under the name that runs, replaces the
   arrival that came by another, and shares its source. So `Latest` holds one arrival of each app.
 - Code that already runs, the web app the network serves already (valset's `Web`), the core it voted
-  already (`Core` of the version in force), or a release
+  already (`Core` of the version in force) or that every validator runs ("A newer core"), or a release
   whose code is already being fetched or applied from a channel still followed over an open link, is
   answered `AlreadyHave`. So is one older than the last heard of that app from its source, by their
   numbers on the channel, whether or not the newer was kept: a link that asks again is told from the
@@ -382,8 +384,8 @@ stateDiagram-v2
   never waits for the answer, and one said while only the answer is missing puts the release in. What
   only the vote may Set, as with `auto` off, is asked about as it is to be put in the vote: one that may be
   older is asked for in a vote of its own, and one that was taken back waits as `Review` ("One vote for all
-  that came"). A core and a web app say themselves what they replace, and are not asked
-  about. The network asked answers from
+  that came"). What a core replaces is what the validators run ("A newer core"). A web app says itself what it
+  replaces, and is not asked about. The network asked answers from
   the codes it published by channel (`ISSUED`), and refuses while its walk over what earlier builds
   published is under way, since no answer yet is not the same as never.
 - Every program release release is to Set or to ask the vote for is judged first, with the program SDK's
@@ -521,8 +523,8 @@ stateDiagram-v2
   asks for something else: `Failed`, `SetRefused`, `NotLanded`, `Review`, and the `ReadyToSet` of a
   program whose publisher changed its params, which no request holds, alert; `Scheduled` and `Landed` are
   present where the channel is `auto`, since otherwise whoever voted knows. None rings: nobody is
-  waiting on the other end. A `Review` tells nobody where each of its reasons ends with an update: newer
-  rules, a program it calls that runs an older version, or a newer version of its own
+  waiting on the other end. A core's `Review` tells nobody ("A newer core"). Any other tells nobody where each
+  of its reasons ends with an update: newer rules, a program it calls that runs an older version, or a newer version of its own
   (`judge::Unmet::ends_with_an_update`). A release may wait for more than that: a program that runs
   nowhere here, a role nobody fills, or a program whose version here is not of the line it was made for.
   On an `auto` channel nobody is told of it while the channel may bring more, nor while another release
@@ -578,8 +580,9 @@ stateDiagram-v2
   that will run where the vote's changes land, and against each program it calls twice: as that program
   runs, and as this update would leave it. What does not fit is left out, then what needs it, until all
   that stays fits together. Left out too is one that needs newer rules, until those begin ("Newer rules"),
-  one whose publisher changed params, of which the ring account heard as it came, and a core that is older
-  than the rules in force, which no vote takes.
+  one whose publisher changed params, of which the ring account heard as it came, a core that is older
+  than the rules in force, which no vote takes, and one that may be older than what the validators run
+  ("A newer core").
 - A release that may be older than what runs is asked for all the same, in a vote of its own beside the one
   for what is known to be newer, with whatever fits only beside it. That is the first release of every app
   whose code came with the founding or by hand, and every release of one this network changed for itself, so
@@ -673,6 +676,27 @@ model hears a request from the agent it is for, where older code of harness aske
 names one its older code did not waits while a release of it is here and not in yet, and goes in after it, or
 beside it in one vote. One that only a person can choose counts too, since the new version beside the old
 program is what would fail. Where none is here, it goes in alone.
+
+### A newer core
+
+The core is what the validators' computers run, and no row of programs says what that is: a network runs the
+one it was founded with, or the one somebody put on a computer, without a vote that chose it. So release asks
+valset what each validator's computer says of itself (`Running`), and a core is known by the commit it was
+built from (`core_here`), which is one for all platforms. `Publish` refuses a core whose `source` names none.
+
+- One that every validator says it runs is here already, and is neither fetched nor asked for: a network founded
+  yesterday would otherwise fetch hundreds of megabytes and ask its founder for what runs there.
+- Otherwise it takes the place of each other build a validator runs. One that executes less than the released
+  core does is older, and so counts that of a computer that never told what it runs. Of any other only the
+  publisher knows, so release asks it which release of the channel that commit is, as it asks for the code of
+  an app, and waits for the answer. Where one executes as much and names no commit, as a build made by hand
+  may, there is nothing to ask about, and nobody knows.
+- One that nobody knows to be newer is `Review` and is asked for in no vote, not even in one of its own: a
+  network can stop on an older core, and a person who reads the request can't tell. Nobody is told of it
+  either, since nobody has anything to do: a `Go` doesn't put it in, one said before its files came ends there
+  with that reason, and the Software page offers what the network's own node knows to be the newest.
+- So a publisher sends every core it puts out, in the order they were built, or a network on one it left out
+  is not asked for the next.
 
 ### Newer rules
 

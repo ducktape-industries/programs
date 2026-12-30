@@ -16,7 +16,7 @@ use crate::newer_rules::ask_to_begin;
 use crate::rules::{
     PAGE, arrival, ask_what_it_replaces, blob_ids, came_from, code_under, is_the_votes,
     judge_those_that_lack, move_to, origin_of, puts_code_alone, standing_of, stands_there,
-    takes_on, where_a_set_lands,
+    takes_on, takes_the_place_of, where_a_set_lands,
 };
 use crate::state::{
     ARRIVALS, ASKED_OVER, AUTO, COMES_WITH, COMING, FOLLOWS, HELD_FOR, PENDING, Pending, SAID_OF,
@@ -374,7 +374,7 @@ fn hold_back(
     Ok(())
 }
 
-fn why_held(state: &State) -> Option<&str> {
+pub(crate) fn why_held(state: &State) -> Option<&str> {
     match state {
         State::Review { why, .. } => Some(why),
         _ => None,
@@ -445,21 +445,19 @@ fn what_goes_in(ctx: &ExecCtx, coming: &Coming) -> Result<Option<Vec<Arrival>>, 
     for n in &coming.waiting {
         let mut arrived = arrival(ctx, *n)?;
         let what = arrived.released.what.clone();
-        if is_the_votes(&what) {
-            goes_in.push(arrived);
-            continue;
-        }
         let standing = standing_of(ctx, &what, where_a_set_lands(ctx))?;
         if stands_there(ctx, &mut arrived, standing.as_ref())? {
             continue;
         }
-        if let Some(over) = code_under(ctx, &what, standing.as_ref())? {
+        let runs = code_under(ctx, &what, standing.as_ref())?;
+        for over in takes_the_place_of(ctx, &arrived.released, runs)? {
             if origin_of(ctx, arrived.link, over)?.is_none() {
                 ask_what_it_replaces(ctx, &arrived, over)?;
             }
             if origin_of(ctx, arrived.link, over)?.is_none() {
                 move_to(ctx, &mut arrived, State::Requesting)?;
                 waits_to_hear = true;
+                break;
             }
         }
         goes_in.push(arrived);

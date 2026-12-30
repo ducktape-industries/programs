@@ -235,7 +235,7 @@ fn programs_asked_for(motion: &Motion) -> Vec<programs::Step> {
 }
 
 /// Whom release tells of what came, where it asks the validators for nothing.
-fn told_and_not_asked(host: &MockHost) -> Vec<(AccountNumber, Option<Strength>)> {
+pub(super) fn told_and_not_asked(host: &MockHost) -> Vec<(AccountNumber, Option<Strength>)> {
     let emitted = host.take_emitted();
     assert_eq!(sent_to(&emitted, "valset"), []);
     told(&sent_to(&emitted, ATTRIBUTION))

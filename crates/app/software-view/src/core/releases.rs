@@ -71,6 +71,7 @@ pub struct Cores {
 }
 
 struct SentCore {
+    commit: Option<abi::BlobId>,
     protocol: u64,
     platforms: Vec<Platform>,
     /// None once a vote took it up.
@@ -85,16 +86,16 @@ impl Cores {
             least.is_some_and(|least| sent.protocol < least)
         };
         match sent.filter(|sent| !would_stop_as_they_begin(sent)) {
-            Some(sent) => (in_place_of(here, sent.platforms), sent.arrival),
+            Some(sent) => (in_place_of(here, sent.commit, sent.platforms), sent.arrival),
             None => (here, None),
         }
     }
 }
 
-fn in_place_of(here: Newest, platforms: Vec<Platform>) -> Newest {
+fn in_place_of(here: Newest, commit: Option<abi::BlobId>, platforms: Vec<Platform>) -> Newest {
     let is_the_nodes_own = here.platforms == platforms;
     Newest {
-        commit: None,
+        commit,
         platforms,
         source: here.source.filter(|_| is_the_nodes_own),
         unread: None,
@@ -116,7 +117,9 @@ pub async fn read(host: &Host, account: Option<u64>) -> Result<Cores, Error> {
         let mut follows = follows.iter();
         follows.any(|follow| (follow.link, &follow.channel) == from)
     };
-    let sent = latest.into_iter().filter(is_followed);
+    let may_be_older = |sent: &Sent| matches!(sent.arrival.state, State::Review { .. });
+    let sent = latest.into_iter();
+    let sent = sent.filter(|sent| is_followed(sent) && !may_be_older(sent));
     let mut cores = sent.filter_map(|sent| {
         let What::Core {
             protocol,
@@ -126,6 +129,7 @@ pub async fn read(host: &Host, account: Option<u64>) -> Result<Cores, Error> {
             return None;
         };
         let core = SentCore {
+            commit: sent.arrival.released.built_from(),
             protocol: *protocol,
             platforms: platforms(brought),
             arrival: None,

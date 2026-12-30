@@ -8,6 +8,7 @@ mod checksum;
 mod codes;
 mod coming;
 mod composing;
+mod core_here;
 mod newer_rules;
 mod program;
 mod rules;

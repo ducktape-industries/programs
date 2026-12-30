@@ -26,7 +26,7 @@ use release_protocol::{Answer, Arrival as Taken, Issued};
 use subscriber_trait::Announcement;
 use valset_contract::protocol::{Activation, Binary, Core, Platform};
 use valset_contract::{
-    ADOPTED_KIND, Adopted, CoreUpdate, Later, Motion, VoteCame, VoteEnd, web::Web,
+    ADOPTED_KIND, Adopted, CoreUpdate, Later, Motion, Running, Runs, VoteCame, VoteEnd, web::Web,
 };
 
 use ::program::asks::Asked;
@@ -100,6 +100,8 @@ thread_local! {
     static HELD_BY_THE_VOTE: Cell<bool> = const { Cell::new(false) };
     static CLOSED_LINKS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
     static VOTED_CORE: RefCell<Option<Core>> = const { RefCell::new(None) };
+    /// What each validator's computer said it runs.
+    static RUNNING: RefCell<Vec<Running>> = const { RefCell::new(Vec::new()) };
     static RULES: Cell<u64> = const { Cell::new(IN_FORCE) };
     /// Rules the validators decided on that begin later.
     static RULES_DECIDED: Cell<Option<u64>> = const { Cell::new(None) };
@@ -119,6 +121,7 @@ thread_local! {
 const LEN: u64 = 5;
 const IN_FORCE: u64 = 4;
 const DECISIONS: u64 = 3;
+const VALIDATORS: [[u8; 32]; 2] = [[0xbb; 32], [0xaa; 32]];
 const CROSSPOND: &str = "crosspond";
 const APPROVALS: &str = "ducktape-industries/approvals";
 const ATTRIBUTION: &str = "ducktape-industries/attribution";
@@ -366,7 +369,12 @@ fn validators_answer(query: &valset_contract::Query) -> Result<valset_contract::
             }),
             next: None,
         },
-        Query::Validators => Reply::Validators(vec![vec![0xbb; 32], vec![0xaa; 32]]),
+        Query::Validators => Reply::Validators(VALIDATORS.map(Vec::from).into()),
+        Query::Running { .. } => Reply::Running(store::PageResponse {
+            height: base().height,
+            items: RUNNING.with_borrow(Clone::clone),
+            next: None,
+        }),
         other => return Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
     })
 }
@@ -1904,9 +1912,15 @@ fn what_came_of_a_vote_on_a_programs_op_is_none_of_releases_and_is_heard_out() {
 fn a_core_comes(host: &MockHost, protocol: u64) {
     let sent = released(STABLE, core(protocol, NEW, LIVE));
     arrive(host, &peer(THEIRS), sent).unwrap();
-    let requests = sent_to(&host.take_emitted(), CROSSPOND);
-    let requests = requests.into_iter().zip([(77, NEW), (78, LIVE)]);
-    for ((seq, _), (request, blob)) in requests {
+    its_files_come(host);
+    assert_eq!(stands(host, 1), State::ReadyToSet);
+}
+
+fn its_files_come(host: &MockHost) {
+    let requests = sent_to(&host.take_emitted(), CROSSPOND).into_iter();
+    let requests =
+        requests.filter(|(_, op)| matches!(mock::told(op).unwrap(), Crosses::Request(_)));
+    for ((seq, _), (request, blob)) in requests.zip([(77, NEW), (78, LIVE)]) {
         let output = abi::encode(&request);
         replied(host, seq, Outcome::Applied { output });
         assert_eq!(stands(host, 1), State::Requesting);
@@ -1919,7 +1933,6 @@ fn a_core_comes(host: &MockHost, protocol: u64) {
         let arrival = 1;
         run(host, from_crosspond(), Op::Carried { arrival, carried }).unwrap();
     }
-    assert_eq!(stands(host, 1), State::ReadyToSet);
 }
 
 fn asked_for_after_its_files_came(protocol: u64) -> Vec<valset_contract::Op> {
@@ -1946,6 +1959,195 @@ fn a_core_whose_files_are_here_has_the_validators_asked_for_their_votes() {
 #[test]
 fn nobody_is_asked_to_go_back_to_a_core_of_older_rules() {
     assert_eq!(asked_for_after_its_files_came(IN_FORCE - 1), []);
+}
+
+fn commit(byte: u8) -> BlobId {
+    BlobId::Sha1([byte; 20])
+}
+
+fn built_from(byte: u8, release: Released) -> Released {
+    let commit = abi::hex(commit(byte).digest());
+    let source =
+        format!("duck://duckpond-725bcad1/@ducktape-industries/forge/core/commit/{commit}");
+    Released {
+        source: Some(source),
+        ..release
+    }
+}
+
+/// The validators' computers say in turn which commit their core was built from, or that it names none, and
+/// that it executes up to `protocol`. One past `commits` says nothing.
+fn validators_run(commits: &[Option<u8>], protocol: u64) {
+    let told = VALIDATORS.iter().zip(commits).map(|(key, byte)| Running {
+        key: key.to_vec(),
+        runs: Open::of(&Runs {
+            commit: byte.map(commit),
+            core: None,
+            protocol,
+            leaves: Later(None),
+            went_back: Later(None),
+            starts_again: Later(false),
+            caught_up: Later(None),
+        }),
+    });
+    RUNNING.set(told.collect());
+}
+
+#[test]
+fn a_core_every_validator_runs_already_is_not_brought_though_no_vote_chose_it() {
+    let [this, another] = [Some(5), Some(6)];
+    for (commits, taken) in [
+        (&[this, this][..], Taken::AlreadyHave),
+        (&[this, another], Taken::Announced),
+        (&[this, None], Taken::Announced),
+        (&[this], Taken::Announced),
+    ] {
+        let host = host();
+        follow(&host, STABLE, true);
+        validators_run(commits, IN_FORCE);
+        let sent = built_from(5, released(STABLE, core(IN_FORCE, NEW, LIVE)));
+        assert_eq!(arrive(&host, &peer(THEIRS), sent), Ok(taken));
+    }
+}
+
+/// A core built from commit 5 arrives where one validator runs it already and the other one another build,
+/// of the commit and up to the rules that `runs` says.
+fn a_core_comes_beside(host: &MockHost, runs: (Option<u8>, u64)) {
+    let (commit, protocol) = runs;
+    validators_run(&[Some(5), commit], protocol);
+    let sent = built_from(5, released(STABLE, core(IN_FORCE + 1, NEW, LIVE)));
+    arrive(host, &peer(THEIRS), Released { n: 3, ..sent }).unwrap();
+}
+
+/// Where its network is asked which release commit 6 is, it says that.
+fn its_files_and_the_answer_come(host: &MockHost, was: Option<Vec<Issued>>) {
+    its_files_come(host);
+    if let Some(issued) = was {
+        assert_eq!(stands(host, 1), State::Requesting);
+        hears_of(host, commit(6), all_issued(issued));
+    }
+    assert_eq!(stands(host, 1), State::ReadyToSet);
+    together::hears_they_go_together(host, "");
+}
+
+#[test]
+fn a_core_is_asked_for_over_one_that_is_known_to_be_older() {
+    let came_before = Some(vec![release_of(STABLE, 2)]);
+    for (runs, was) in [
+        ((Some(6), IN_FORCE), None),
+        ((None, IN_FORCE), None),
+        ((Some(6), IN_FORCE + 1), came_before),
+    ] {
+        let host = host();
+        follow(&host, STABLE, true);
+        a_core_comes_beside(&host, runs);
+        its_files_and_the_answer_come(&host, was);
+        let asked = together::asked_of_the_validators(&host);
+        let asks_for_a_core = |op: &valset_contract::Op| {
+            let valset_contract::Op::Ask { motion, .. } = op else {
+                return false;
+            };
+            matches!(motion, Motion::CoreUpdate(_))
+        };
+        assert_eq!(asked.iter().filter(|op| asks_for_a_core(op)).count(), 1);
+    }
+}
+
+#[test]
+fn a_core_that_may_be_older_is_asked_for_by_nobody_and_tells_nobody() {
+    let as_new = IN_FORCE + 1;
+    for (runs, was, why_says) in [
+        (
+            (Some(6), as_new),
+            Some(vec![release_of(STABLE, 4)]),
+            "release 4 of its channel stable",
+        ),
+        (
+            (Some(6), as_new),
+            Some(Vec::new()),
+            "never released what runs here",
+        ),
+        ((None, as_new), None, "doesn't say which commit"),
+    ] {
+        let host = host();
+        follow(&host, STABLE, true);
+        a_core_comes_beside(&host, runs);
+        its_files_and_the_answer_come(&host, was);
+        assert_eq!(together::told_and_not_asked(&host), []);
+        let State::Review { why, .. } = stands(&host, 1) else {
+            panic!("{:?}", stands(&host, 1));
+        };
+        assert!(why.contains(why_says), "{why}");
+        let refused = run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap_err();
+        assert!(refused.message.contains(&why), "{}", refused.message);
+        assert_eq!(together::told_and_not_asked(&host), []);
+    }
+}
+
+#[test]
+fn a_core_the_validators_came_to_run_while_it_waited_is_asked_for_by_nobody() {
+    let host = host();
+    follow(&host, STABLE, true);
+    a_core_comes_beside(&host, (Some(6), IN_FORCE));
+    its_files_come(&host);
+    assert_eq!(stands(&host, 1), State::ReadyToSet);
+    validators_run(&[Some(5), Some(5)], IN_FORCE + 1);
+    together::hears_they_go_together(&host, "");
+    assert_eq!(together::asked_of_the_validators(&host), []);
+    assert_eq!(stands(&host, 1), State::Landed);
+}
+
+#[test]
+fn a_go_said_before_a_core_was_here_ends_as_it_turns_out_that_it_may_be_older() {
+    let host = host();
+    follow(&host, STABLE, true);
+    a_core_comes_beside(&host, (None, IN_FORCE + 1));
+    run(&host, signed(RING), Op::Withdraw { arrival: 1 }).unwrap();
+    assert_eq!(stands(&host, 1), State::Withdrawn);
+    host.take_emitted();
+    let go = Env {
+        cause: ::program::Cause::Call { ticket: 7 },
+        ..signed(RING)
+    };
+    run(&host, go, Op::Go { arrival: 1 }).unwrap();
+    its_files_and_the_answer_come(&host, None);
+    let State::Review { why, .. } = stands(&host, 1) else {
+        panic!("{:?}", stands(&host, 1));
+    };
+    let ends = sent_to(&host.take_emitted(), "awaits").into_iter();
+    let ends = ends.filter_map(|(_, op)| match decoded(&op).unwrap() {
+        awaits_contract::Op::End { outcome, .. } => Some(outcome),
+        _ => None,
+    });
+    let [ended] = ends.collect::<Vec<_>>().try_into().unwrap();
+    assert_eq!(ended.went, awaits_contract::WorkWent::Failed);
+    assert!(ended.said.contains(&why), "{}", ended.said);
+}
+
+#[test]
+fn a_core_is_published_with_its_commit_and_its_publisher_tells_which_release_a_commit_is() {
+    let host = host();
+    let publishes = |source| Op::Publish {
+        channel: STABLE.into(),
+        what: core(IN_FORCE, PUBLISHED, LIVE),
+        note: "Computers start faster.".into(),
+        source,
+        tag: None,
+    };
+    let nameless = Some("duck://duckpond-725bcad1/@ducktape-industries/forge/core".to_owned());
+    for source in [None, nameless] {
+        let refused = run(&host, signed(HOLDER), publishes(source)).unwrap_err();
+        assert_eq!(refused.code, code::INVALID_INPUT);
+        assert!(refused.message.contains("/commit/"), "{}", refused.message);
+    }
+    let source = built_from(5, released(STABLE, core(IN_FORCE, PUBLISHED, LIVE))).source;
+    run(&host, signed(HOLDER), publishes(source)).unwrap();
+    let asked = host.attempt(|| {
+        let ctx = &host.exec(delivered());
+        let codes = vec![commit(5), commit(6)];
+        <Release as release_protocol::Release>::origins(ctx, &peer(THEIRS), codes)
+    });
+    assert_eq!(asked, Ok(vec![vec![release_of(STABLE, 1)], Vec::new()]));
 }
 
 #[test]
@@ -2777,6 +2979,10 @@ fn arrives_over_code_of_no_known_release(host: &MockHost, auto: bool) {
 }
 
 fn hears_of_the_live_code(host: &MockHost, result: Result<Vec<u8>, abi::Refusal>) {
+    hears_of(host, LIVE, result);
+}
+
+fn hears_of(host: &MockHost, code: BlobId, result: Result<Vec<u8>, abi::Refusal>) {
     let delivery = Delivery {
         to: LINK,
         seq: 1,
@@ -2784,7 +2990,7 @@ fn hears_of_the_live_code(host: &MockHost, result: Result<Vec<u8>, abi::Refusal>
     };
     let told = Op::OriginTold {
         arrival: 1,
-        code: LIVE,
+        code,
         delivery,
     };
     host.take_emitted();

@@ -43,7 +43,7 @@ use crate::state::{
 use crate::upgrade::{CODES_BY_CHANNEL, has_walked};
 use crate::{
     Answered, Arrival, Fetch, Follow, Following, Newest, Note, OBJECT, Op, Origin, Published, Ring,
-    STABLE, Source, State, UPDATES, along, coming, composing, telling, wanted,
+    STABLE, Source, State, UPDATES, along, coming, composing, core_here, telling, wanted,
 };
 
 pub(crate) const PAGE: u64 = crosspond_trait::MAX_PAGE as u64;
@@ -202,7 +202,10 @@ pub(crate) fn publish(ctx: &ExecCtx, publishing: Publishing) -> Result<(), Error
             programs_contract::by_the_vote_or_the_holder_of(ctx, name, &publishes)?;
             programs_contract::held_code(ctx, code.blob)?;
         }
-        What::Core { .. } => release_holder(ctx, &publishes)?,
+        What::Core { .. } => {
+            release_holder(ctx, &publishes)?;
+            names_its_commit(source.as_deref())?;
+        }
         What::Web { code } => {
             release_holder(ctx, &publishes)?;
             web::held_archive(ctx, code.blob)?;
@@ -273,6 +276,16 @@ pub(crate) fn publish(ctx: &ExecCtx, publishing: Publishing) -> Result<(), Error
     Ok(())
 }
 
+/// A follower tells by it whether its computers run a core already, and whether that is an older one.
+fn names_its_commit(source: Option<&str>) -> Result<(), Error> {
+    match source.and_then(release_protocol::commit_in) {
+        Some(_) => Ok(()),
+        None => Err(invalid(
+            "a core is published with the commit it was built from: give source as its duck:// address, which ends in /commit/<its full id>",
+        )),
+    }
+}
+
 fn carried_already(standing: &Published) -> Error {
     let Published {
         released,
@@ -305,8 +318,8 @@ fn supersede_published(ctx: &ExecCtx, channel: &str, n: u64) -> Result<(), Error
 }
 
 fn index_codes(ctx: &ExecCtx, released: &Released) -> Result<(), Error> {
-    for blob in blob_ids(&released.what) {
-        let key = (abi::encode(&blob), released.channel.clone());
+    for code in released.known_by() {
+        let key = (abi::encode(&code), released.channel.clone());
         let last = ISSUED.get(ctx, &key)?.unwrap_or_default();
         ISSUED.put(ctx, &key, &last.max(released.n));
     }
@@ -760,6 +773,20 @@ pub(crate) fn code_under(
     })
 }
 
+/// Each code whose place a release takes and whose age its publisher alone can tell, where `runs` is the
+/// code that stands under its name. A web app is asked for whatever it replaces.
+pub(crate) fn takes_the_place_of(
+    ctx: &QueryCtx,
+    released: &Released,
+    runs: Option<crate::BlobId>,
+) -> Result<BTreeSet<crate::BlobId>, Error> {
+    match &released.what {
+        What::Core { protocol, .. } => Ok(core_here::as_new_as(ctx, released, *protocol)?.commits),
+        What::Web { .. } => Ok(BTreeSet::new()),
+        What::Program { .. } | What::View { .. } => Ok(runs.into_iter().collect()),
+    }
+}
+
 pub(crate) fn served_web(ctx: &QueryCtx) -> Result<Option<crate::BlobId>, Error> {
     let served = of_valset(ctx, valset_contract::ask::Web)?;
     Ok(served.map(|web| web.archive))
@@ -784,15 +811,21 @@ pub(crate) fn in_force(ctx: &QueryCtx) -> Result<Option<Activation>, Error> {
     of_valset(ctx, valset_contract::ask::ProtocolAt { height })
 }
 
-fn runs_already(ctx: &QueryCtx, what: &What, code: Option<crate::BlobId>) -> Result<bool, Error> {
+fn runs_already(
+    ctx: &QueryCtx,
+    released: &Released,
+    code: Option<crate::BlobId>,
+) -> Result<bool, Error> {
+    let what = &released.what;
     if !matches!(what, What::Core { .. }) {
         return Ok(code.is_some_and(|code| blob_ids(what) == [code]));
     }
-    let Some(Activation { version, .. }) = in_force(ctx)? else {
-        return Ok(false);
+    let chosen = match in_force(ctx)? {
+        Some(Activation { version, .. }) => of_valset(ctx, valset_contract::ask::Core { version })?,
+        None => None,
     };
-    let core = of_valset(ctx, valset_contract::ask::Core { version })?;
-    Ok(core.is_some_and(|core| brings(&core, what)))
+    let was_chosen = chosen.is_some_and(|core| brings(&core, what));
+    Ok(was_chosen || core_here::runs_everywhere(ctx, released)?)
 }
 
 fn brings(core: &Core, what: &What) -> bool {
@@ -914,7 +947,7 @@ pub(crate) fn take(
         supersede_arrival(ctx, &mut kept)?;
         LATEST.remove(ctx, known_as);
     }
-    if runs_already(ctx, &released.what, runs)? {
+    if runs_already(ctx, &released, runs)? {
         return Ok(Taken::AlreadyHave);
     }
     let n = NEXT_ARRIVAL.get(ctx)?.unwrap_or(1);
@@ -942,8 +975,7 @@ pub(crate) fn take(
     if let Some(program) = &comes_with {
         COMES_WITH.put(ctx, &n, program);
     }
-    let by_vote = is_the_votes(&arrived.released.what);
-    if let Some(replaces) = runs.filter(|_| !by_vote) {
+    for replaces in takes_the_place_of(ctx, &arrived.released, runs)? {
         let origin = origin_of(ctx, link, replaces)?;
         if !is_said(origin.as_ref(), &arrived) {
             ask_what_it_replaces(ctx, &arrived, replaces)?;
@@ -954,8 +986,8 @@ pub(crate) fn take(
 }
 
 fn keep_origins(ctx: &ExecCtx, link: LinkId, released: &Released) -> Result<(), Error> {
-    for blob in blob_ids(&released.what) {
-        let mut issued = match origin_of(ctx, link, blob)? {
+    for code in released.known_by() {
+        let mut issued = match origin_of(ctx, link, code)? {
             Some(Origin::Released(issued)) => issued,
             _ => Vec::new(),
         };
@@ -964,7 +996,7 @@ fn keep_origins(ctx: &ExecCtx, link: LinkId, released: &Released) -> Result<(), 
             channel: released.channel.clone(),
             n: released.n,
         });
-        keep_origin(ctx, link, blob, Origin::Released(issued));
+        keep_origin(ctx, link, code, Origin::Released(issued));
     }
     Ok(())
 }
@@ -1256,7 +1288,7 @@ pub(crate) fn stands_there(
         return Ok(true);
     }
     let runs = code_under(ctx, &arrived.released.what, standing)?;
-    let runs_it = runs_already(ctx, &arrived.released.what, runs)?;
+    let runs_it = runs_already(ctx, &arrived.released, runs)?;
     if runs_it {
         runs_now(ctx, arrived)?;
     }
@@ -2539,7 +2571,14 @@ fn someone_elses_set(ctx: &QueryCtx, arrived: &Arrival) -> Result<Option<String>
         ),
         What::Program { name, code, .. } => (name, "Set", code),
         What::View { name, code } => (name, "SetView", code),
-        What::Core { .. } | What::Web { .. } => return Ok(None),
+        What::Core { .. } => {
+            let why = coming::why_held(&arrived.state);
+            return Ok(why.map(|why| {
+                let stands = asked_for_by_nobody(why);
+                format!("no go puts in arrived release {}. {stands}", arrived.n)
+            }));
+        }
+        What::Web { .. } => return Ok(None),
     };
     let codes = &Codes::of(ctx);
     let is_ready = matches!(arrived.state, State::ReadyToSet | State::Review { .. });
@@ -2684,6 +2723,7 @@ fn over(ctx: &ExecCtx, arrived: &Arrival) -> Result<(), Error> {
         State::SetRefused { .. } | State::NotLanded { .. } | State::Failed { .. } => {
             WorkWent::Failed
         }
+        State::Review { .. } if is_a_held_core(arrived) => WorkWent::Failed,
         State::Withdrawn | State::Superseded => WorkWent::Withdrawn,
         State::Announced
         | State::Requesting
@@ -2757,6 +2797,7 @@ pub(crate) fn puts_code_alone(what: &What) -> bool {
 fn own_strength(arrived: &Arrival, is_automatic: bool) -> Option<Strength> {
     match &arrived.state {
         State::ReadyToSet if coming::waits_for_the_vote(arrived) => None,
+        State::Review { .. } if is_a_held_core(arrived) => None,
         State::Announced
         | State::Failed { .. }
         | State::ReadyToSet
@@ -2936,11 +2977,24 @@ fn of_what(what: &What) -> String {
     }
 }
 
+/// How a core that may be older than what runs stands: nobody has anything to do about it.
+fn asked_for_by_nobody(why: &str) -> String {
+    format!(
+        "No vote is asked for it, since it may be older than the core that runs here. {why} The Software page offers the newest one that this network's own computer knows of"
+    )
+}
+
+fn is_a_held_core(arrived: &Arrival) -> bool {
+    let is_core = matches!(arrived.released.what, What::Core { .. });
+    is_core && coming::why_held(&arrived.state).is_some()
+}
+
 fn reads(arrived: &Arrival) -> Option<(String, String)> {
     let what = of_what(&arrived.released.what);
     let by_vote = is_the_votes(&arrived.released.what);
     let stands = match &arrived.state {
         State::Announced => "It waits for your go, and is fetched once you give it".to_owned(),
+        State::Review { why, .. } if is_a_held_core(arrived) => asked_for_by_nobody(why),
         State::Review { why, .. } => format!("It waits for your review. {why}"),
         State::Scheduled { .. } => "It goes in by itself soon".to_owned(),
         State::Landed if by_vote => "The network approved it and took it up".to_owned(),

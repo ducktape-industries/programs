@@ -667,6 +667,14 @@ fn a_network_sent_no_version_it_can_take_is_offered_the_one_its_node_offers() {
         arrivals: vec![sent_core(release::State::ReadyToSet, RUNNING - 1, OLD_CORE)],
         ..Releases::default()
     };
+    let may_be_older = release::State::Review {
+        why: "What runs here is release 43 of its channel stable, so this one may be older.".into(),
+        over: blob(NEW_CORE),
+    };
+    let sent_one_that_may_be_older = Releases {
+        arrivals: vec![sent_core(may_be_older, RUNNING, OLD_CORE)],
+        ..Releases::default()
+    };
     let ahead_of_its_rules = Computers {
         voted: None,
         nodes: vec![executes_the_next(None, 1)],
@@ -676,6 +684,7 @@ fn a_network_sent_no_version_it_can_take_is_offered_the_one_its_node_offers() {
         (follows_none(), offers_the_newest()),
         (Releases::default(), offers_the_newest()),
         (sent_an_older_protocol, offers_the_newest()),
+        (sent_one_that_may_be_older, offers_the_newest()),
         (follows_none(), ahead_of_its_rules),
     ] {
         let mut cx = network(Network {

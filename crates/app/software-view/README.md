@@ -393,7 +393,8 @@ the commit it was built from nor a voted core, so nobody can say from the page w
 Which core is newest is the connected node's to say (`tells::Core`), and it offers none older than itself,
 since a core that cannot execute the network's protocol would stop it. The page sets that beside the core
 the validators voted (valset `Core`). A core a followed network sent stands in place of the node's offer; one
-for an older protocol than the network runs is no update. Where the vote took it up already it still
+for an older protocol than the network runs is no update, nor is one release holds in `Review` because it may
+be older than what runs (release README, "A newer core"). Where the vote took it up already it still
 stands there, or the node would offer its own older build back. The pane names the node's offer by the commit it was built from,
 as it names what runs, and says only that the node offers it where the node cannot tell the commit.
 

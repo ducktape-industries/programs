@@ -20,7 +20,7 @@ use crate::rules::{
     served_web, standing_of, takes_on, takes_seats_alone, was_undone, where_a_set_lands,
 };
 use crate::state::{COMES_WITH, LATEST};
-use crate::{Arrival, State, along, coming};
+use crate::{Arrival, State, along, coming, core_here};
 
 /// A program or view whose release fits by itself, and how it meets each program it calls. One new here
 /// stands over its own code.
@@ -155,6 +155,10 @@ pub(crate) fn composed(codes: &Codes<'_>, waiting: &[Arrival]) -> Result<Compose
                 protocol,
                 platforms,
             } => {
+                if let Some(review) = may_be_an_older_core(ctx, arrived, *protocol)? {
+                    held_back.insert(arrived.n, review);
+                    continue;
+                }
                 let core = core(ctx, *protocol, platforms)?;
                 known_newer
                     .holds
@@ -431,6 +435,30 @@ fn asks_what_comes_later(codes: &Codes<'_>, step: &Step, left: &[&(Arrival, Step
             !asks.versions.iter().any(|version| speaks.contains(version))
         })
     })
+}
+
+/// How a released core stands that nobody knows to be newer than each one the validators run. It is asked
+/// for in no vote: to move to an older one can stop a network.
+fn may_be_an_older_core(
+    ctx: &QueryCtx,
+    arrived: &Arrival,
+    protocol: u64,
+) -> Result<Option<State>, Error> {
+    let runs = core_here::as_new_as(ctx, &arrived.released, protocol)?;
+    let mut doubts = Vec::new();
+    for commit in &runs.commits {
+        let origin = origin_of(ctx, arrived.link, *commit)?;
+        doubts.extend(origin.and_then(|origin| may_be_older(arrived, origin)));
+    }
+    if runs.has_unnamed {
+        doubts.push(judge::Reason::says(
+            "What runs here doesn't say which commit it was built from, so nobody knows which of the two is newer.",
+        ));
+    }
+    let its_own = arrived.released.known_by();
+    let over = runs.commits.into_iter().chain(its_own).next();
+    let over = over.filter(|_| !doubts.is_empty());
+    Ok(over.map(|over| review(doubts.into_iter(), over)))
 }
 
 fn core(
