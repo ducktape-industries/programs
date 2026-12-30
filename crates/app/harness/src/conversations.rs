@@ -423,6 +423,7 @@ fn bound_anew(ctx: &ExecCtx, agent: &Agent, place: Place) -> Result<ThreadRow, E
 
 pub(crate) fn open_thread(ctx: &ExecCtx, number: AccountNumber, place: Place) -> Result<(), Error> {
     let agent = agent_named(ctx, number)?;
+    crate::asked::bound(ctx, number, &place, &ctx.sender()?)?;
     let one = crate::agents::keeps_one(ctx, &agent.path);
     let open_here = BOUND.get(ctx, &(number, place.key()))?;
     let row = match open_here {
@@ -455,11 +456,12 @@ pub(crate) fn given(
         root: None,
     };
     let key = place.key();
+    let by = Principal::Account(by);
+    crate::asked::bound(ctx, agent.number, &place, &by)?;
     if let Some((row, _, _)) = carrying_at(ctx, agent.number, &key)? {
         crate::given::given(ctx, row.id, &key);
         return Ok(None);
     }
-    let by = Principal::Account(by);
     let Some((mut row, heard_at_key, _)) = given_at(ctx, &agent, place, &by)? else {
         return Ok(None);
     };
@@ -536,6 +538,7 @@ pub(crate) fn given_at(
     if !its_own_act && !crate::agents::answers(ctx, agent.number, by)? {
         return Ok(None);
     }
+    crate::asked::bound(ctx, agent.number, &place, by)?;
     let row = bound_anew(ctx, agent, place)?;
     THREADS.put(ctx, &row.id, &row);
     Ok(Some((row, key, false)))
@@ -566,11 +569,12 @@ pub(crate) fn open_work(
     }
     let agent = agent_named(ctx, by)?;
     let at = place.clone();
+    let author = Principal::Account(by);
+    crate::asked::bound(ctx, by, &at, &author)?;
     let mut row = bound_anew(ctx, &agent, place)?;
     WORK.put(ctx, &row.id, &from);
     crate::private_work::HANDOFF_FROM.put(ctx, &row.id, &from);
     crate::owed::to_work(ctx, from, row.id, &at)?;
-    let author = Principal::Account(by);
     crate::turns::say(
         ctx,
         &mut row,
@@ -713,6 +717,7 @@ pub(crate) fn bind(ctx: &ExecCtx, id: u64, place: Place) -> Result<(), Error> {
     if !crate::gate::sent_by_agent(ctx, row.agent) {
         crate::gate::stewarded(ctx, row.agent, Some(row.manager), Act::Run)?;
     }
+    crate::asked::bound(ctx, row.agent, &place, &ctx.sender()?)?;
     attach(ctx, id, &row, place)
 }
 
@@ -732,6 +737,7 @@ pub(crate) fn bind_for(
     }
     let row = unclosed(ctx, id, &place)?;
     crate::gate::admits(ctx, account, &row)?;
+    crate::asked::bound(ctx, row.agent, &place, &Principal::Account(account))?;
     let key = place.key();
     attach(ctx, id, &row, place)?;
     let unbound = current(ctx, row.agent)?.is_some_and(|current| current.id == id);

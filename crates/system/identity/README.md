@@ -66,7 +66,9 @@ A party is `{"account": 7}` or `{"program": "ducktape-industries/chat"}`. `Hears
 would answer somebody now, and is the first thing to ask when an agent is silent to one person and not to others. An
 agent silent to everybody is harness's guide, `## An agent that does not answer`.
 
-This says whom it answers, and nothing of who reads what it writes or what it may change.
+This says whom it answers, and nothing of who reads what it writes or what it may change. An agent harness runs still
+hears what comes back to what it did itself: whoever it wrote to, in the thread where it did, and what a program tells
+it of its own work, such as a review of a change it opened.
 
 ## Pause, hand on or end an agent
 

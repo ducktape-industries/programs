@@ -1223,7 +1223,7 @@ pub(crate) fn posted(
                 let first_at = &taker.heard_first_at;
                 heard.push(take(ctx, &agent, &told, actor, why, first_at)?);
             }
-            None => take_outside(ctx, taker.account, said, actor, why)?,
+            None => take_outside(ctx, taker, said, actor, why)?,
         }
     }
     Ok(heard)
@@ -1232,15 +1232,19 @@ pub(crate) fn posted(
 // harness asks nobody for an agent it doesn't run: the agent reads the answer it owes itself
 fn take_outside(
     ctx: &ExecCtx,
-    agent: AccountNumber,
+    taker: &Taker,
     said: &Message,
     actor: &Principal,
     why: Heard,
 ) -> Result<(), Error> {
+    let agent = taker.account;
     let Some(keeps) = crate::external::open_one(ctx, agent)? else {
         return Ok(());
     };
-    let is_told = answers(ctx, agent, actor)? && crate::owed::owed_for(ctx, agent, said)?;
+    let first_at = &taker.heard_first_at;
+    let is_its_to_hear =
+        crate::asked::is_its_to_hear(ctx, agent, Some(said), actor, why, first_at)?;
+    let is_told = is_its_to_hear && crate::owed::owed_for(ctx, agent, said)?;
     if !is_told {
         return crate::owed::untold_outside(ctx, agent, said);
     }
@@ -1359,7 +1363,10 @@ fn take(
     why: Heard,
     heard_first_at: &[String],
 ) -> Result<Hearing, Error> {
-    if !answers(ctx, agent.number, actor)? {
+    let said = told.said();
+    let is_its_to_hear =
+        crate::asked::is_its_to_hear(ctx, agent.number, said, actor, why, heard_first_at)?;
+    if !is_its_to_hear {
         let (reported, undelivered) = dropped(ctx, agent, actor, why, told)?;
         return Ok(Hearing {
             reported,
@@ -1367,7 +1374,6 @@ fn take(
             ..Hearing::default()
         });
     }
-    let said = told.said();
     let at_its_place = heard_there(ctx, agent, said, heard_first_at)?;
     let Designation {
         place,

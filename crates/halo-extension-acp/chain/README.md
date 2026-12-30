@@ -52,7 +52,8 @@ what that is before you ask.
    the file (`files_set_list`), or the agent could give itself more.
 6. **Say whom it answers**, with identity's `set_ownership` or `narrow_to`. acp starts no agent that answers anyone,
    since whoever writes to it uses its owner's plan and computer. Most plans are for one person, so before you name
-   others, have the owner see whether its maker's terms allow it.
+   others, have the owner see whether its maker's terms allow it. It needs nobody else on that list to have a change
+   reviewed or a colleague asked: whoever it wrote to itself is heard where it did.
 7. **Ask for one approval of three ops**, in this order (approvals' guide, `## Ask somebody to sign`):
 
    ```json

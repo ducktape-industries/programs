@@ -252,8 +252,7 @@ fn posted_there(chain: &MockChain, author: AccountNumber, id: &str, text: &str) 
         .unwrap();
 }
 
-#[test]
-fn a_post_from_a_network_named_like_this_one_wakes_only_whom_it_tags_and_names_its_author_apart() {
+fn linked() -> World {
     let roles = MockHost::roles_with(abi::role::CROSSPOND, "crosspond");
     let mut world = world_founded(PROGRAM, roles);
     world.chain.seat::<Heard>("crosspond");
@@ -264,6 +263,26 @@ fn a_post_from_a_network_named_like_this_one_wakes_only_whom_it_tags_and_names_i
         .chain
         .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
+    world
+}
+
+#[test]
+fn whom_an_agent_writes_to_alone_is_an_account_here_on_a_linked_network_too() {
+    let world = linked();
+    let chain = &world.chain;
+    let mina = issue(chain, 18, "mina");
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let peers = |room: &str| crate::asked::peers(&ctx, room).unwrap();
+    let there = chat::foreign_dm_channel_id(world.agent, 18, LINK);
+    assert_eq!(peers(&there), [world.agent, mina]);
+    let here = chat::dm_channel_id(world.bo, world.agent);
+    assert!(peers(&here).contains(&world.bo));
+    assert!(peers("general").is_empty());
+}
+
+#[test]
+fn a_post_from_a_network_named_like_this_one_wakes_only_whom_it_tags_and_names_its_author_apart() {
+    let world = linked();
     let chain = &world.chain;
     let thread = listening(&world);
     block(chain, 4);

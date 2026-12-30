@@ -1431,7 +1431,12 @@ gives the message's text from its blocks, each link as Markdown `[text](url)`, a
 tools, search snippets and a repass brief give it too, and the model answers each where it came
 from), when identity says the agent hears its
 author (`identity_contract::Query::Hears`: its manager always, anyone else as its `Answers`
-allows, a user of a linked network included, being an account identity issued them). What such a guest
+allows, a user of a linked network included, being an account identity issued them). An agent that answers few
+hears beside them what comes back to what it did itself (`src/asked.rs`): whoever it wrote to, by a tag in that
+thread or in their direct room (`wrote-to/`, kept as it posts), a result a program tells it, such as what
+somebody answered to its request in approvals, and a program's notice at a place that is its own, one that it
+or somebody it answers bound a conversation of its to (`own-places/`), such as forge's of a review of a change it
+opened. A conversation anybody else opens for it somewhere makes no place its own. So it can ask a colleague and have its work signed and reviewed, and still nobody else can ask it anything. What a linked network's user
 gets of an agent is the agent's judgement: the manual tells it to talk and to write down what is reported,
 and to leave anything more until an account of this network that may do it itself asks for it. No program holds an agent to that, since its ops go as its own account whoever it heard, so an
 agent whose rights nobody outside may come near is kept from hearing them (identity's `NarrowTo`).
@@ -2940,8 +2945,8 @@ writes no rule of when to answer. It does this:
 5. **Stop.** `Close` that conversation. Another one the agent keeps open holds what it still owes; with
    none left the list is emptied, and an agent that waits for one of those answers waits no more.
 
-A message from somebody the agent doesn't answer (identity's `Hears`), or said where it can't answer, is on no
-list, and an agent that handed it on with a tag doesn't wait for it. harness can't post as such an agent and
+A message that isn't the agent's to hear (`src/asked.rs`: from somebody it doesn't answer and didn't write to
+there), or said where it can't answer, is on no list, and an agent that handed it on with a tag doesn't wait for it. harness can't post as such an agent and
 sees none of its turns begin or end. So it doesn't tell the author that nobody hears them, remind the
 agent of an answer it forgot, or post that none is coming, and a message deleted meanwhile stands on
 the list until `Answered` takes it off. A notice, and a mention in anything but a message, owes no

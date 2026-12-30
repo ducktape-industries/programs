@@ -7,6 +7,7 @@ mod apart;
 #[cfg(test)]
 mod as_sent;
 mod askable;
+mod asked;
 mod asked_with;
 mod at_work;
 mod attached;

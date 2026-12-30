@@ -491,12 +491,9 @@ fn a_red_check_told_at_a_landed_change_opens_a_turn_once_its_conversation_closed
 }
 
 #[test]
-fn a_change_is_heard_in_the_conversation_that_opened_it() {
+fn a_change_is_heard_in_the_conversation_that_opened_it_whomever_the_agent_answers() {
     let world = tooled();
-    answering(
-        &world,
-        Ownership::Listed(vec![Party::Program(forge::PROGRAM.into())]),
-    );
+    manager_only(&world);
     let job = job_room(&world, "j-9");
     let (n, dev) = opened_by_tool(&world, job);
     approved(&world, n, &dev, "Reads right.");
@@ -507,6 +504,28 @@ fn a_change_is_heard_in_the_conversation_that_opened_it() {
         [1, 1, 0],
         "{in_job:#?}\n{elsewhere:#?}"
     );
+}
+
+#[test]
+fn a_change_where_a_stranger_opened_its_conversation_asks_an_agent_that_answers_few_nothing() {
+    let world = forged(10_000);
+    let main = founded(&world);
+    manager_only(&world);
+    let (head, pack) = step(Some(main), "strange");
+    push(&world, pack, Hash::Sha1.zero(), head, "strange");
+    let n = opened(&world, "strange");
+    let place = Place::Resource {
+        resource: forge::change_conversation(forge::PROGRAM, REPO, n),
+        root: None,
+    };
+    let agent = world.agent;
+    world
+        .chain
+        .submit(signed(BO), PROGRAM, &Op::OpenThread { agent, place })
+        .unwrap();
+    let (tip, pack) = step(Some(head), "stranger");
+    push(&world, pack, head, tip, "strange");
+    assert!(posts(&world).is_empty(), "{:?}", posts(&world));
 }
 
 #[test]

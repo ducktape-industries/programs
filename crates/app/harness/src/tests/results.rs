@@ -41,6 +41,28 @@ impl ::program::Program for Reporter {
 }
 
 #[test]
+fn an_agent_that_answers_its_manager_alone_hears_a_result_and_no_mention_by_another() {
+    let mut world = world();
+    world.chain.seat::<Reporter>("reporter");
+    manager_only(&world);
+    let chain = &world.chain;
+    let told = |reason, object: &str| {
+        let relation = attribution::Relation {
+            recipient: world.agent,
+            reason,
+            detail: object.as_bytes().to_vec(),
+        };
+        chain.submit(signed(BO), "reporter", &relation).unwrap();
+        let threads = world.threads().into_iter();
+        let bodies =
+            threads.flat_map(|row| frames(chain, row.id).into_iter().chain(held(chain, row.id)));
+        bodies.filter(Body::heard_input).count()
+    };
+    assert_eq!(told(attribution::Reason::Mention, "1"), 0);
+    assert_eq!(told(attribution::Reason::Result, "2"), 1);
+}
+
+#[test]
 fn a_result_another_account_tells_the_agent_wakes_it() {
     let mut world = world();
     world.chain.seat::<Reporter>("reporter");

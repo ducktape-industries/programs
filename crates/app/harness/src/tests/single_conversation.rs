@@ -115,6 +115,60 @@ fn an_agent_that_keeps_one_conversation_answers_an_open_with_it_takes_no_other_a
 }
 
 #[test]
+fn its_one_conversation_hears_a_programs_notice_where_it_was_bound_whomever_the_agent_answers() {
+    let world = world();
+    let chain = &world.chain;
+    commit(chain, ADA, CONFIG, &single(&scout()));
+    let main = answered(&world);
+    manager_only(&world);
+    let agent = world.agent;
+    let notified = |channel: &str| {
+        let notice = ::conversations::Op::Notify {
+            at: ::conversations::Address::of(chat::room(channel)),
+            message_id: format!("told-{channel}"),
+            notice: ::conversations::Notice {
+                kind: "review".into(),
+                group: format!("review {channel}"),
+                subject: format!("the review of {channel}"),
+                link: None,
+                status: ::conversations::message::Status::Passed,
+                detail: "approved".into(),
+                concerns: vec![agent],
+            },
+            by: None,
+            text: Some(format!("<@{agent}>")),
+        };
+        let by_egress = Origin::Program(egress::PROGRAM.into());
+        chain
+            .submit(by_egress, ::conversations::PROGRAM, &notice)
+            .unwrap();
+        let about = format!("the review of {channel}");
+        posts(chain, main).iter().any(|text| text.contains(&about))
+    };
+    let in_room = |channel: &str| Place::Channel {
+        channel: channel.into(),
+    };
+    room(&world, "j-a");
+    room(&world, "j-b");
+    let bind = Op::Bind {
+        thread: main,
+        place: in_room("j-a"),
+    };
+    chain
+        .submit(signed(&key_of(agent)), PROGRAM, &bind)
+        .unwrap();
+    let place = in_room("j-b");
+    chain
+        .submit(signed(BO), PROGRAM, &Op::OpenThread { agent, place })
+        .unwrap();
+    assert!(notified("j-a"));
+    assert!(
+        !notified("j-b"),
+        "an account it doesn't answer makes no room its own"
+    );
+}
+
+#[test]
 fn an_open_for_an_agent_with_no_conversation_yet_starts_its_one_conversation() {
     let world = world();
     let chain = &world.chain;

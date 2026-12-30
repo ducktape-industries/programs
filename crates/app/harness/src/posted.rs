@@ -188,6 +188,9 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
             tags.push(account);
         }
     }
+    if let Some(agent) = by_agent {
+        crate::asked::wrote(ctx, agent, &row, &tags)?;
+    }
     let handers: Vec<AccountNumber> = answers.iter().map(|(hander, _)| *hander).collect();
     let said = Said {
         author: account,
@@ -352,6 +355,15 @@ fn spoke_last(
         hold(ctx, &(row.root_key(), None), row.seq, agent)?;
     }
     Ok(())
+}
+
+/// Where what is said beside `row` belongs: its thread, or the whole place where none are kept.
+pub(crate) fn discussed_at(row: &Message) -> String {
+    let discussion = discussion(row, row.takes_threads());
+    place_key(&crate::rooms::thread_at(
+        crate::rooms::address(row),
+        discussion,
+    ))
 }
 
 fn discussion(row: &Message, threads: bool) -> Option<u64> {
@@ -526,6 +538,10 @@ pub(crate) fn takes_turns(ctx: &QueryCtx, account: AccountNumber) -> Result<bool
 
 pub(crate) fn is_person(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
     Ok(nature(ctx, account)? == Some(Nature::Person))
+}
+
+pub(crate) fn is_a_program(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
+    Ok(nature(ctx, account)? == Some(Nature::Program))
 }
 
 fn nature(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Nature>, Error> {

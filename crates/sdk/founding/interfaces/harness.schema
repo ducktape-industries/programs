@@ -19045,6 +19045,14 @@
                 "u64"
               ],
               [
+                "wrote-to/",
+                "()"
+              ],
+              [
+                "own-places/",
+                "()"
+              ],
+              [
                 "post-turn/",
                 "PostTurn"
               ],

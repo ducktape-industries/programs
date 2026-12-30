@@ -76,6 +76,24 @@ fn a_persons_untagged_word_is_its_turn_where_it_spoke_last_and_nowhere_else() {
 }
 
 #[test]
+fn one_that_answers_its_manager_alone_is_owed_the_answer_of_whom_it_asked() {
+    let world = world();
+    let (agent, _) = outside(&world);
+    let alone = identity::Op::SetOwnership {
+        account: agent,
+        ownership: ::program::Ownership::Owner,
+    };
+    identity_op(&world.chain, ADA, alone).unwrap();
+    world.post_owing(ADA, "general", "m1", "who builds it?");
+    said_in_thread(&world, BO, 1, "b1", &format!("<@{agent}> do you?"));
+    assert!(owes(&world, agent).is_empty());
+    let asks = format!("<@{}> which wood?", world.bo);
+    said_in_thread(&world, &key_of(agent), 1, "a1", &asks);
+    said_in_thread(&world, BO, 1, "b2", "oak");
+    assert_eq!(owes(&world, agent), ["b2"]);
+}
+
+#[test]
 fn it_marks_one_that_needs_no_words_answered() {
     let world = world();
     let (agent, _) = outside(&world);

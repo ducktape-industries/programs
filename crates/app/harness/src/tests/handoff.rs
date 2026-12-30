@@ -151,6 +151,56 @@ fn an_agent_that_tags_two_others_hears_from_each_as_it_answers() {
 }
 
 #[test]
+fn an_agent_that_answers_its_manager_alone_hears_whom_it_wrote_to_itself_where_it_did() {
+    let world = world();
+    let chain = &world.chain;
+    let scout = world.opened("m1", "ask Bo and the ranger", Some(WINDOW));
+    let ranger = agent_on(&world, "Ranger", MODEL, PROVIDER);
+    manager_only(&world);
+    let asks_it = format!("<@{}> which do you want?", world.agent);
+    said_in_thread(&world, BO, 1, "b1", &asks_it);
+    assert!(!last_heard(chain, scout).ends_with("which do you want?"));
+
+    let asks = format!("<@{}> <@{ranger}> which wood?", world.bo);
+    said_in_thread(&world, &key_of(world.agent), 1, "a1", &asks);
+    said_in_thread(&world, BO, 1, "b2", "oak");
+    assert!(last_heard(chain, scout).ends_with("oak"));
+    said_in_thread(&world, &key_of(ranger), 1, "r1", "larch");
+    assert!(last_heard(chain, scout).ends_with("larch"));
+
+    world.post(BO, "general", "b3", &asks_it);
+    assert!(
+        last_heard(chain, scout).ends_with("larch"),
+        "elsewhere Bo asks it nothing yet"
+    );
+}
+
+#[test]
+fn an_agent_that_answers_its_manager_alone_hears_whom_it_wrote_to_directly() {
+    let world = world();
+    let chain = &world.chain;
+    world.opened("m1", "ask Bo", Some(WINDOW));
+    manager_only(&world);
+    let open = chat::Op::CreateDmChannel {
+        counterpart: world.agent,
+        name: "scout".into(),
+    };
+    chain.submit(signed(BO), chat::PROGRAM, &open).unwrap();
+    let room = chat::dm_channel_id(world.bo, world.agent);
+    let is_heard = |words: &str| {
+        let threads = world.threads().into_iter();
+        threads
+            .flat_map(|row| posts(chain, row.id))
+            .any(|text| text.ends_with(words))
+    };
+    world.post(BO, &room, "b1", "are you there?");
+    assert!(!is_heard("are you there?"));
+    world.post(&key_of(world.agent), &room, "a1", "which wood?");
+    world.post(BO, &room, "b2", "oak");
+    assert!(is_heard("oak"));
+}
+
+#[test]
 fn an_agent_two_others_tagged_before_it_answered_answers_both_with_one_post() {
     let world = world();
     let chain = &world.chain;
