@@ -1,7 +1,8 @@
 //! The scheduler role: a program books a run of an op for a later height, a time or this block's end, or
 //! one of its own in turn, only it cancels the entry and only before the run, only the kernel says it
 //! ran, whoever asked to hear of a refusal is told, and the kernel's `Due` pages every entry due by a
-//! height that has not run, oldest first. [`run`] checks every rule below.
+//! height that has not run, oldest first, or brings each once in an order of the role's own where the
+//! kernel asks for one at a time. [`run`] checks every rule below.
 
 use abi::Receipt;
 use program::{Env, Error, MockHost, Origin, Principal, Program, code};
@@ -25,6 +26,7 @@ pub fn run(fixture: &impl Fixture) {
     a_refusal_is_told_to_whoever_asked_to_hear_and_to_nobody_else(fixture);
     the_kernel_is_owed_every_entry_due_by_a_height_oldest_first(fixture);
     the_kernels_page_is_cut_and_goes_on_after_what_ran(fixture);
+    asked_for_one_at_a_time_every_entry_due_comes_once(fixture);
 }
 
 const SCHEDULER: &str = "caller";
@@ -106,6 +108,16 @@ fn owed<F: Fixture>(
     after: Option<EntryId>,
     limit: Option<u32>,
 ) -> (Vec<EntryId>, Option<EntryId>) {
+    owed_in::<F>(host, HEIGHT, height, after, limit)
+}
+
+fn owed_in<F: Fixture>(
+    host: &MockHost,
+    block: u64,
+    height: u64,
+    after: Option<EntryId>,
+    limit: Option<u32>,
+) -> (Vec<EntryId>, Option<EntryId>) {
     use abi::kernel::scheduler::{Read, Reply};
     let read = Read::Due {
         height,
@@ -113,7 +125,7 @@ fn owed<F: Fixture>(
         limit,
     };
     let asked = abi::kernel::Read::Scheduler(read.clone());
-    let ctx = host.query(crate::root(&program(), HEIGHT));
+    let ctx = host.query(crate::root(&program(), block));
     let reply = F::Program::kernel_read(&ctx, asked)
         .unwrap_or_else(|e| panic!("scheduler: the kernel reads {read:?}: {e:?}"));
     match abi::decode(&reply) {
@@ -132,11 +144,15 @@ fn refused_as(result: Result<(), Error>, code: &str, what: &str) {
 }
 
 fn kernel_ran<F: Fixture>(host: &MockHost, entry: EntryId) -> Result<(), Error> {
+    kernel_ran_in::<F>(host, HEIGHT, entry)
+}
+
+fn kernel_ran_in<F: Fixture>(host: &MockHost, block: u64, entry: EntryId) -> Result<(), Error> {
     let ran = abi::kernel::scheduler::Ask::Ran {
         entry,
         receipt: receipt(),
     };
-    let env = crate::root(&program(), HEIGHT);
+    let env = crate::root(&program(), block);
     host.attempt(move || kernel::<F::Program>(host, env, abi::kernel::Ask::Scheduler(ran)))
 }
 
@@ -381,5 +397,35 @@ pub fn the_kernels_page_is_cut_and_goes_on_after_what_ran<F: Fixture>(fixture: &
     assert_eq!(
         listed, made,
         "scheduler: the pages the kernel runs one after another are every entry due, once"
+    );
+}
+
+pub fn asked_for_one_at_a_time_every_entry_due_comes_once<F: Fixture>(fixture: &F) {
+    let host = fixture.host();
+    let block = HEIGHT + 2;
+    let mut made: Vec<EntryId> = [HEIGHT + 2, HEIGHT + 1, HEIGHT + 2]
+        .map(|height| schedule::<F>(&host, SCHEDULER, height))
+        .into();
+    let later = schedule::<F>(&host, SCHEDULER, HEIGHT + 3);
+    let mut came = Vec::new();
+    let mut after = None;
+    while came.len() <= made.len() {
+        let (due, _) = owed_in::<F>(&host, block, block, after, Some(1));
+        assert!(
+            due.len() <= 1,
+            "scheduler: the kernel's Due is no longer than its limit"
+        );
+        let Some(id) = due.first() else {
+            break;
+        };
+        kernel_ran_in::<F>(&host, block, *id).unwrap();
+        came.push(*id);
+        after = Some(*id);
+    }
+    came.sort_unstable();
+    made.sort_unstable();
+    assert_eq!(
+        came, made,
+        "scheduler: asked for one entry at a time, the kernel's Due brings each one due once, and not {later}, which is due later"
     );
 }

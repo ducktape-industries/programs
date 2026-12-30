@@ -64,7 +64,7 @@ impl Described for Ops {
             ),
             told(
                 "ScheduleTold",
-                "Only a program sends it, as itself: schedule a run as schedule does for when's height, as schedule_at does for its time, or with this_block for the end of this very block, in a run and with fuel of its own after what was booked before it (the next block, where this one has no room left), and hear of it when it is refused, whatever the reason. The scheduler then sends that program told, the start of an op of its own, followed by RunRefused { entry, refusal }; a refusal of that message is dropped. A run that went through sends nothing. One that pauses on another program's answer has gone through, and what follows the pause is not told. Returns the entry's id, and ends as schedule does.",
+                "Only a program sends it, as itself: schedule a run as schedule does for when's height, as schedule_at does for its time, or with this_block for the end of this very block, in a run and with fuel of its own after what it booked before (the next block, where this one has no room left), and hear of it when it is refused, whatever the reason. The scheduler then sends that program told, the start of an op of its own, followed by RunRefused { entry, refusal }; a refusal of that message is dropped. A run that went through sends nothing. One that pauses on another program's answer has gone through, and what follows the pause is not told. Returns the entry's id, and ends as schedule does.",
                 Op::ScheduleTold {
                     when: When::Height(300_000),
                     target: "ducktape-industries/chat".into(),

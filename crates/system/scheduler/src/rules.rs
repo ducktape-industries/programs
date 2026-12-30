@@ -5,11 +5,14 @@ use abi::kernel::scheduler as kernel;
 use abi::{Outcome, Receipt, Refusal, reason};
 use awaits_role::{self as awaits, Ending, Ends as _, Unhindered};
 use program::{
-    Error, ExecCtx, ProgramId, QueryCtx, Range, invalid, not_found, unauthorized, wrong_state,
+    AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, Range, invalid, not_found, unauthorized,
+    wrong_state,
 };
 
-use crate::state::{CALLED, DUE, ENTRIES, LAST_RUN, NAMES, NEXT, START, Start, TIMED, TIMES, TOLD};
-use crate::{Entry, EntryId, Reply, RunRefused, When, in_turn};
+use crate::state::{
+    BY_HEIGHT, CALLED, DUE, ENTRIES, LAST_RUN, NAMES, NEXT, START, Start, TIMED, TIMES, TOLD,
+};
+use crate::{Entry, EntryId, Reply, RunRefused, When, in_turn, queues};
 
 const SWEPT_AT_ONCE: u64 = 4;
 
@@ -124,8 +127,18 @@ fn due_at(
     payload: Vec<u8>,
 ) -> Result<EntryId, Error> {
     let id = kept_new(ctx, height, target, payload)?;
-    DUE.insert(ctx, &(height, id));
+    due_by(ctx, height, id, queues::of_sender(ctx))?;
     Ok(id)
+}
+
+pub(crate) fn due_by(
+    ctx: &ExecCtx,
+    height: u64,
+    id: EntryId,
+    account: Option<AccountNumber>,
+) -> Result<(), Error> {
+    DUE.insert(ctx, &(height, id));
+    queues::join(ctx, id, account, (BY_HEIGHT, height))
 }
 
 pub(crate) fn schedule_at(
@@ -138,6 +151,7 @@ pub(crate) fn schedule_at(
     let id = kept_new(ctx, next, target, payload)?;
     TIMES.put(ctx, &id, &time);
     TIMED.insert(ctx, &(time, id));
+    queues::join(ctx, id, queues::of_sender(ctx), queues::by_time(ctx, time))?;
     Ok(id)
 }
 
@@ -248,6 +262,7 @@ fn undue(ctx: &ExecCtx, entry: &Entry) -> Result<(), Error> {
         }
         None => DUE.remove(ctx, &(entry.height, entry.id)),
     }
+    queues::leave(ctx, entry.id)?;
     in_turn::is_over(ctx, entry.id)
 }
 
@@ -273,20 +288,28 @@ pub(crate) fn ran(ctx: &ExecCtx, id: EntryId, receipt: Receipt) -> Result<(), Er
     ctx.env().kernel()?;
     let entry = kept(ctx, id)?;
     unran(&entry)?;
-    LAST_RUN.put(ctx, &(when(ctx, &entry)?, id));
-    ended(ctx, entry, receipt)
+    let place = (when(ctx, &entry)?, id);
+    LAST_RUN.put(ctx, &place);
+    queues::had_its_turn(ctx, place)?;
+    ended(ctx, entry, receipt)?;
+    queues::has_ended(ctx)
 }
 
 /// Has `program` hear it in a run of its own as this block ends. One that spends all its fuel on what it
 /// hears takes nothing back here: an entry whose end was refused would be due again, block after block.
-fn tells_apart(ctx: &ExecCtx, program: ProgramId, heard: Vec<u8>) -> Result<(), Error> {
+fn tells_apart(
+    ctx: &ExecCtx,
+    program: ProgramId,
+    heard: Vec<u8>,
+    booked_by: Option<AccountNumber>,
+) -> Result<(), Error> {
     let env = ctx.env();
     let id = numbered(ctx, env.program.clone(), env.height, program, heard)?;
-    DUE.insert(ctx, &(env.height, id));
-    Ok(())
+    due_by(ctx, env.height, id, booked_by)
 }
 
 fn ended(ctx: &ExecCtx, mut entry: Entry, receipt: Receipt) -> Result<(), Error> {
+    let booked_by = queues::of_entry(ctx, entry.id)?;
     undue(ctx, &entry)?;
     let told = TOLD.get(ctx, &entry.id)?;
     TOLD.remove(ctx, &entry.id);
@@ -296,7 +319,7 @@ fn ended(ctx: &ExecCtx, mut entry: Entry, receipt: Receipt) -> Result<(), Error>
             refusal: refusal.clone(),
         };
         let heard = [told, abi::encode(&refused)].concat();
-        tells_apart(ctx, entry.scheduler.clone(), heard)?;
+        tells_apart(ctx, entry.scheduler.clone(), heard, booked_by)?;
     }
     let of = format!("the run of {} booked as entry {}", entry.target, entry.id);
     let came = match &receipt.outcome {
@@ -347,16 +370,74 @@ pub(crate) fn due(
     Ok(Reply::Due { entries, next })
 }
 
-// What the kernel has to run as a block ends: the entries due by its height, the ones an earlier
-// block could not run first, and then the ones whose time came.
+// What the kernel has to run as a block ends. It asks for one entry at a time where the block may have
+// no room for all of them, and is answered whose turn it is. A page runs whole in its block.
 pub(crate) fn owed(
     ctx: &QueryCtx,
     height: u64,
     after: Option<EntryId>,
     limit: Option<u32>,
 ) -> Result<kernel::Reply, Error> {
+    let one_at_a_time = limit == Some(1);
     let limit = limit.map_or(store::LISTED, u64::from);
-    let past = after.map(|after| past(ctx, after)).transpose()?.flatten();
+    let entries = match one_at_a_time && queues::are_whole(ctx)? {
+        true => whose_turn(ctx, height, after)?.into_iter().collect(),
+        false => {
+            let past = after.map(|after| past(ctx, after)).transpose()?.flatten();
+            oldest_first(ctx, height, past, limit)?
+        }
+    };
+    let next = match entries.len() as u64 == limit {
+        true => entries.last().map(|entry| entry.id),
+        false => None,
+    };
+    Ok(kernel::Reply::Due { entries, next })
+}
+
+// The oldest of an account's runs stands for all of them. Where only runs are left whose end could not
+// be kept, they and what stands behind them come last, the oldest first. All that came is answered at
+// the block's own height: a kernel that goes on where an earlier block ended walks up to it from there,
+// and would run what waits still at each height between.
+fn whose_turn(ctx: &QueryCtx, height: u64, after: Option<EntryId>) -> Result<Option<Entry>, Error> {
+    let walks_up = after.is_none() && height < ctx.env().height;
+    if walks_up {
+        return Ok(None);
+    }
+    let mut came_last = match after {
+        Some(id) if queues::comes_last(ctx, id)? => past(ctx, id)?,
+        _ => None,
+    };
+    if came_last.is_none() {
+        if let Some(id) = queues::next(ctx, after)? {
+            return kept(ctx, id).map(Some);
+        }
+        if !queues::a_head_waits(ctx)? {
+            return Ok(None);
+        }
+        came_last = queues::came_last(ctx)?;
+    }
+    loop {
+        let page = oldest_first(ctx, height, came_last, store::LISTED)?;
+        let Some(last) = page.last() else {
+            return Ok(None);
+        };
+        came_last = Some((when(ctx, last)?, last.id));
+        for entry in page {
+            if queues::comes_last(ctx, entry.id)? {
+                return Ok(Some(entry));
+            }
+        }
+    }
+}
+
+// The entries due by a height, the ones an earlier block could not run first, and then the ones whose
+// time came.
+fn oldest_first(
+    ctx: &QueryCtx,
+    height: u64,
+    past: Option<(When, EntryId)>,
+    limit: u64,
+) -> Result<Vec<Entry>, Error> {
     let mut entries = Vec::new();
     let mut past_time = None;
     if let Some((When::Time(time), id)) = past {
@@ -380,11 +461,7 @@ pub(crate) fn owed(
         let room = limit - entries.len() as u64;
         entries.extend(whose_time_came(ctx, past_time, room)?);
     }
-    let next = match entries.len() as u64 == limit {
-        true => entries.last().map(|entry| entry.id),
-        false => None,
-    };
-    Ok(kernel::Reply::Due { entries, next })
+    Ok(entries)
 }
 
 // Goes on after an entry only while that one is still booked: a page after one that ran or was

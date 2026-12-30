@@ -127,7 +127,7 @@ pub(crate) async fn book(
         Due::At(height) => (scheduler::When::Height(height), height),
         Due::For(time) => (scheduler::When::Time(time), ctx.env().height),
     };
-    let entry = own_runs::book(ctx, when, OwnRun::Booked).await?;
+    let entry = own_runs::book_for(ctx, agent, when, OwnRun::Booked).await?;
     if let Due::For(time) = due {
         BOOKED_FOR.put(ctx, &entry, &time);
     }

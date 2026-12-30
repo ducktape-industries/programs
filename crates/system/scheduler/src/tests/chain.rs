@@ -83,7 +83,7 @@ fn a_run_booked_for_this_block_runs_as_it_ends_after_what_was_due_a_runs_own_inc
 }
 
 #[test]
-fn a_run_whose_time_came_books_for_this_block_and_it_runs_as_the_next_ends() {
+fn a_run_whose_time_came_books_for_this_block_and_it_runs_as_it_ends() {
     let chain = chain(true);
     chain.at(1, 1_000);
     let timed = Mark::HereAt {
@@ -92,9 +92,8 @@ fn a_run_whose_time_came_books_for_this_block_and_it_runs_as_the_next_ends() {
     };
     marked(&chain, &timed);
     chain.at(2, 5_000);
-    chain.at(3, 5_000);
     assert_eq!(kept::<u64>(&chain, "ran"), None);
-    chain.at(4, 5_000);
+    chain.at(3, 5_000);
     assert_eq!(kept::<u64>(&chain, "ran"), Some(0));
 }
 

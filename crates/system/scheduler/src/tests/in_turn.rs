@@ -5,7 +5,7 @@ use scheduler_contract::again_in_turn;
 use super::rules::waiting;
 use super::*;
 use crate::Op;
-use crate::state::{DUE, ENTRIES};
+use crate::state::{DUE, ENTRIES, NOTED};
 
 #[derive(Clone, Debug, BorshSerialize, BorshDeserialize)]
 enum Step {
@@ -174,6 +174,7 @@ fn a_turn_an_older_scheduler_ended_and_did_not_pass_on_holds_up_nobody() {
     let older = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     ENTRIES.remove(&older, &listed[0]);
     DUE.remove(&older, &(START + 1, listed[0]));
+    NOTED.remove(&older);
     drop(older);
     assert!(line(&chain).is_empty());
     does(&chain, "second", Step::Page(2));

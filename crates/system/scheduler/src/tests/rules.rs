@@ -264,7 +264,7 @@ fn a_program_hears_of_a_run_it_scheduled_that_was_refused_in_a_run_whose_end_mov
 
 #[test]
 fn a_network_that_kept_every_run_lets_go_of_the_applied_ones_and_ends_the_missed_ones() {
-    use crate::state::{DUE, ENTRIES, NEXT, START, TIMED, TIMES};
+    use crate::state::{DUE, ENTRIES, NEXT, NOTED, START, TIMED, TIMES};
     let chain = chain(true);
     let host = chain.host(PROGRAM);
     let kept_before = 9;
@@ -273,6 +273,7 @@ fn a_network_that_kept_every_run_lets_go_of_the_applied_ones_and_ends_the_missed
     {
         let ctx = host.exec(chain.env(PROGRAM));
         START.remove(&ctx);
+        NOTED.remove(&ctx);
         NEXT.put(&ctx, &kept_before);
         for id in 0..kept_before {
             let receipt = match id % 3 {

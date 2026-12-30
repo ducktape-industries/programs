@@ -4,6 +4,7 @@
 mod in_turn;
 mod kept;
 mod program;
+mod queues;
 mod rules;
 mod state;
 #[cfg(test)]

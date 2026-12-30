@@ -4,8 +4,8 @@
 use program::{Error, ExecCtx, ProgramId, QueryCtx, invalid};
 
 use crate::EntryId;
-use crate::rules::{entry, numbered, sweep};
-use crate::state::{DUE, InTurn, LINE, TURN};
+use crate::rules::{due_by, entry, numbered, sweep};
+use crate::state::{InTurn, LINE, TURN};
 
 /// The line keeps a program and an op of its own, and says nothing of how a run went.
 pub(crate) fn of_its_own(ctx: &ExecCtx, target: &str, hears: bool) -> Result<(), Error> {
@@ -65,9 +65,8 @@ fn give_the_next_turn(ctx: &ExecCtx) -> Result<(), Error> {
     LINE.put(ctx, &line);
     let next = ctx.env().height + 1;
     let id = numbered(ctx, program.clone(), next, program, payload)?;
-    DUE.insert(ctx, &(next, id));
     TURN.put(ctx, &id);
-    Ok(())
+    due_by(ctx, next, id, None)
 }
 
 /// Entry `id` ran or was cancelled: where it was the one whose turn it was, the next has its turn.

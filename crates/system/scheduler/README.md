@@ -41,6 +41,10 @@ The op then comes from the validators' vote, and holds what only the vote may do
 - `in_turn` is for much small work nobody waits for: one run of about a hundred rows, which asks for the next.
 - What your op tells others should not decide what it did: book that for `this_block`, where it has a run and fuel of
   its own.
+- On a network that sets limits, a block may end before everything due has run. The accounts then take turns, each with
+  the oldest run it booked, so yours waits for one run of each other account and not for all that somebody booked. A
+  program books as its own account. One that books for the people or agents it serves books as them (`call_as`), as
+  harness does for a run an agent books, or one of them makes all the others wait.
 
 Nothing repeats by itself: a run that should come again books the next one.
 
@@ -56,10 +60,37 @@ blocks it takes is each network's own. The kernel asks what is due (`Due`) at th
 block, runs each entry as the program that scheduled it (`Cause::Scheduled`) and hands back
 the run's receipt (`Ran`).
 
-The kernel's `Due { height }` is answered with every entry due by that height that has not run,
+The kernel asks (`Due { height }`) in one of two ways. On a network without limits it asks for a page
+and runs all of it in the block: it is answered with every entry due by that height that has not run,
 oldest first, then with those whose time the block has reached, a page of `store::LISTED` at a time
 when it gives no limit. So an entry whose block the kernel could not serve, or that was scheduled
-while no program filled the role, runs at the end of the next block that can. Anyone else's
+while no program filled the role, runs at the end of the next block that can.
+
+On a network with limits it asks for one entry (`limit: 1`), runs it, and asks again while the block has
+room, so what is answered first decides who waits. There the accounts take turns (`src/queues.rs`). An
+entry stands in the queue of the account it was booked as, one queue for what comes by height and one
+for what comes by time, since the two clocks cannot be compared, and a queue runs its oldest first. The
+first run of a queue gets a turn once it has come, behind every turn given before. Once that run ended or
+was cancelled, the next of its queue gets one the same way, behind each other queue whose run has come.
+So whoever booked a crowd has one run in a round like everybody else. A run waits for one of each account
+that has some due, or two where an account has some by both clocks, and never for the number any of them
+booked. An account that puts up many programs has a queue for each: nothing on chain says reliably who
+stands behind a program. What tells a program that its run was refused (`ScheduleTold`, below) stands in
+the queue of the account that booked the run.
+
+The kernel can be done with a run whose end could not be kept, by too large a receipt, and such an entry
+still waits. The turns go on past it. The first run that ends in a later block moves it behind in its queue,
+as one booked for the block after that. Until then it and what its account booked behind it come last in
+their block, once nobody's turn is left, each past the one before it. So it holds up neither the others nor
+the rest of its own queue, and how often it runs in a block does not grow with what else runs there.
+
+The queues are kept as each run is booked, since finding who else waits once a crowd stands there would
+mean walking past it. They keep where each table was read to for the same reason: rows leave them at the
+front, and a scan from there would walk past every row taken out before (`crates/sdk/moves/README.md`,
+rule 3). What was booked before there were queues is noted by a walk (`src/upgrade.rs`) in one
+queue of its own, and until that walk ends the kernel is answered oldest first.
+
+Anyone else's
 `Due { height }` lists the entries of that one height, with those whose time came when it is the
 asking block's, so asking height by height names each entry once. `Waiting` lists every entry that has
 not run, the soonest height first and then the soonest time, so whether a program still has something
@@ -88,11 +119,10 @@ was refused: `told`, the start of an op of its own, followed by `RunRefused { en
 from the scheduler in an entry of its own as that block ends, on fuel of its own. What ran out over a run
 often runs out over its end too, and an entry whose end the scheduler could not keep stays due, so the kernel
 would run it again block after block: whatever comes of the telling, the refused run is over.
-`when` is a height, a time, or `ThisBlock`: the run comes as the block ends, after what was booked
-before it, in a run and with fuel of its own, so a program that hands its work on this way waits no block
-for it. The kernel runs what is due one entry at a time while the block has room, so what a run books for
-`ThisBlock` comes in the same block too, and what no longer fits comes at the end of the next; one
-booked by a run whose time came, which the kernel runs last, comes at the end of the next as well.
+`when` is a height, a time, or `ThisBlock`: the run comes as the block ends, after what the same account
+booked before it, in a run and with fuel of its own, so a program that hands its work on this way waits no
+block for it. What a scheduled run books for `ThisBlock` comes in the same block where the kernel asks for
+one entry at a time and the block has room, and else at the end of the next.
 What is refused is the run up to its first wait: a run that pauses on another program's answer
 counts as applied, and what follows the pause is not told. A program that keeps a state until its
 own run ends books that run this way, or the state has no exit when the run is refused whole.
@@ -111,5 +141,5 @@ Every message of an op spends that op's own fuel, so `Reply::Wanted` takes a ref
 program that spends all there is: then the op is refused with it. What a program tells others must
 not decide what it did, so a program that has to stand whoever listens tells them with
 `scheduler_role::run_apart`: the message runs in the next block, in a run and with fuel of its
-own, and neither its refusal nor the scheduler's reaches the op. Runs booked in one block for the
-same height run in the order they were booked.
+own, and neither its refusal nor the scheduler's reaches the op. Runs an account booked for the same
+height run in the order it booked them. Those of two accounts may come in either order.

@@ -204,6 +204,7 @@ release: what each followed channel carries, heard again
 release: what waits, judged by the code that runs
 scheduler: index of programs named let go
 scheduler: walk of that index let go
+scheduler: runs by who booked them
 secrets: offers that let no one read let go
 secrets: values of computers that left let go
 secrets: asks taken away

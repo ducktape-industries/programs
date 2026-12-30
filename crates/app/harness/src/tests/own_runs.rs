@@ -1,5 +1,8 @@
 //! Harness's own runs, refused whole as the kernel refuses one that ran out of fuel: whatever waited
 //! on the run ends, and says why.
+use std::cell::RefCell;
+use std::marker::PhantomData;
+
 use super::final_errors::final_errors;
 use ::program::{ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use scheduler_role::When;
@@ -42,19 +45,20 @@ pub(super) fn runs_are_refused(chain: &MockChain) {
     chain.at(next + 1, time);
 }
 
+/// The scheduler, behind something of a test's own that meets each op first.
+struct Behind<M>(PhantomData<M>);
+
+trait Meets {
+    fn meets(ctx: &ExecCtx, op: scheduler::Op) -> scheduler::Op;
+}
+
 /// The scheduler of a network whose block has no room left: what is booked for its end runs as the next
 /// one's.
 struct NoRoomLeft;
 
-impl Program for NoRoomLeft {
-    const NAME: &'static str = scheduler::PROGRAM;
-    type Op = scheduler::Op;
-    type Query = scheduler::Query;
-    type Reply = scheduler::Reply;
-    const TABLES: &'static [::program::schema::Table] = scheduler::Scheduler::TABLES;
-
-    fn execute(ctx: &ExecCtx, op: scheduler::Op) -> Result<(), Error> {
-        let op = match op {
+impl Meets for NoRoomLeft {
+    fn meets(ctx: &ExecCtx, op: scheduler::Op) -> scheduler::Op {
+        match op {
             scheduler::Op::Book {
                 when: When::ThisBlock,
                 target,
@@ -67,8 +71,40 @@ impl Program for NoRoomLeft {
                 told,
             },
             op => op,
-        };
-        scheduler::Scheduler::execute(ctx, op)
+        }
+    }
+}
+
+thread_local! {
+    static BOOKED: RefCell<Vec<(When, Option<AccountNumber>)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Notes when each run harness books is due, and the account it is booked as.
+struct NotesWhoBooks;
+
+impl Meets for NotesWhoBooks {
+    fn meets(ctx: &ExecCtx, op: scheduler::Op) -> scheduler::Op {
+        let env = ctx.env();
+        let by_harness = env.origin == Origin::Program(harness());
+        if let scheduler::Op::Book { when, .. } = &op
+            && by_harness
+        {
+            let account = env.sender.as_ref().and_then(Principal::account);
+            BOOKED.with_borrow_mut(|booked| booked.push((*when, account)));
+        }
+        op
+    }
+}
+
+impl<M: Meets> Program for Behind<M> {
+    const NAME: &'static str = scheduler::PROGRAM;
+    type Op = scheduler::Op;
+    type Query = scheduler::Query;
+    type Reply = scheduler::Reply;
+    const TABLES: &'static [::program::schema::Table] = scheduler::Scheduler::TABLES;
+
+    fn execute(ctx: &ExecCtx, op: scheduler::Op) -> Result<(), Error> {
+        scheduler::Scheduler::execute(ctx, M::meets(ctx, op))
     }
 
     fn reply(ctx: &ExecCtx, id: &MessageId, told: &Outcome) -> Result<(), Error> {
@@ -88,10 +124,30 @@ impl Program for NoRoomLeft {
     }
 }
 
-pub(super) fn runs_come_a_block_later(world: &mut World) {
+fn meets_first<M: Meets>(world: &mut World) {
     let booked = world.chain.host(scheduler::PROGRAM).borrow().state.clone();
-    let full = world.chain.seat::<NoRoomLeft>(scheduler::PROGRAM);
-    full.borrow_mut().state = booked;
+    let behind = world.chain.seat::<Behind<M>>(scheduler::PROGRAM);
+    behind.borrow_mut().state = booked;
+}
+
+pub(super) fn runs_come_a_block_later(world: &mut World) {
+    meets_first::<NoRoomLeft>(world);
+}
+
+#[test]
+fn a_run_an_agent_books_is_booked_as_the_agent_and_harness_books_its_own_as_itself() {
+    let mut world = super::schedule::schemed();
+    meets_first::<NotesWhoBooks>(&mut world);
+    world.opened("m1", "wake yourself at block 10", Some(WINDOW));
+    let wake = super::schedule::book(10, "general", "wake");
+    super::schedule::turn(&world, 3, &[("b1", "schedule_run", wake)]);
+    let agent = Some(world.agent);
+    let (of_the_agent, of_harness): (Vec<_>, Vec<_>) = BOOKED
+        .take()
+        .into_iter()
+        .partition(|(_, account)| *account == agent);
+    assert_eq!(of_the_agent, [(When::Height(10), agent)]);
+    assert!(!of_harness.is_empty(), "harness goes on in runs of its own");
 }
 
 fn posts(chain: &MockChain) {

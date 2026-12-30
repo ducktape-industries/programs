@@ -9,6 +9,7 @@ use crate::{Entry, PROGRAM, Query, Reply, RunRefused, Scheduler, When};
 
 mod chain;
 mod in_turn;
+mod queues;
 mod rules;
 
 const KEY: &[u8] = b"ada-key";
@@ -220,8 +221,22 @@ fn note(height: u64, key: &str) -> Plan {
 #[test]
 fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
     let chain = chain(true);
+    crate::state::NOTED.remove(&chain.host(PROGRAM).exec(chain.env(PROGRAM)));
+    plan(
+        &chain,
+        "planner",
+        vec![note(5, "due"), note(6, "due later")],
+    );
+    let timed = Mark::At {
+        time: 9_000,
+        key: "timed".into(),
+    };
+    let signed = Origin::Signed(KEY.to_vec());
+    chain.submit(signed, "mark", &timed).unwrap();
     moves::walked(
         || chain.host(PROGRAM).exec(chain.env(PROGRAM)),
         crate::upgrade::MOVES,
     );
+    let walked = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    assert!(crate::queues::are_whole(&walked).unwrap());
 }

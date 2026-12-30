@@ -1,7 +1,9 @@
 //! Harness's own runs, each of which hears how it ended. One is booked with the scheduler, and what it
 //! runs is a message harness sends itself (`begin`), so that a refusal after a wait is told
 //! (`Op::Broke`) as one before it is (`Op::Unran`): what waited on the run ends with why.
-use ::program::{Cause, Ctx, EntryId, Error, ExecCtx, MessageId, Outcome, Reply, invalid};
+use ::program::{
+    AccountNumber, Cause, Ctx, EntryId, Error, ExecCtx, MessageId, Outcome, Reply, invalid,
+};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub(crate) use harness_contract::OwnRun;
 use scheduler_role::{RunRefused, Schedule as _, When};
@@ -23,6 +25,26 @@ pub(crate) async fn book(ctx: &Ctx, when: When, run: OwnRun) -> Result<EntryId, 
     let own = ctx.env().program.clone();
     let op = run.op();
     ctx.schedule_told(when, own, &op, told(run)).await
+}
+
+/// Booked as `account`, whose turn the run then takes where a block has no room for all that is due: so
+/// what one agent booked makes neither another's runs nor harness's own wait.
+pub(crate) async fn book_for(
+    ctx: &Ctx,
+    account: AccountNumber,
+    when: When,
+    run: OwnRun,
+) -> Result<EntryId, Error> {
+    let env = ctx.env();
+    let scheduler = env.role(abi::role::SCHEDULER)?.clone();
+    let booked = scheduler_role::Op::Book {
+        when,
+        target: env.program.clone(),
+        payload: abi::encode(&run.op()),
+        told: Some(told(run)),
+    };
+    let entry: Option<EntryId> = ctx.call_as(account, scheduler, &booked).await?;
+    entry.ok_or_else(|| invalid("a run in turn has no entry to answer"))
 }
 
 fn told(run: OwnRun) -> Vec<u8> {

@@ -19,6 +19,28 @@
       }
     ],
     [
+      "(u64, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
+      "(u8, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "u8",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
       "Entry",
       {
         "struct": {
@@ -47,6 +69,45 @@
               [
                 "receipt",
                 "Option<Receipt>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Given",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "last",
+                "u64"
+              ],
+              [
+                "by_then",
+                "u64"
+              ],
+              [
+                "had",
+                "u64"
+              ],
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "came_last",
+                "Option<(When, u64)>"
+              ],
+              [
+                "settled",
+                "u64"
+              ],
+              [
+                "came",
+                "[(u64, u64); 2]"
               ]
             ]
           }
@@ -153,6 +214,42 @@
               "String"
             ]
           }
+        }
+      }
+    ],
+    [
+      "Noted",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "SinceTheWalkBegan",
+              "Noted__SinceTheWalkBegan"
+            ],
+            [
+              1,
+              "All",
+              "Noted__All"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Noted__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Noted__SinceTheWalkBegan",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -336,6 +433,26 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Option<(When, u64)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(When, u64)"
+            ]
+          ]
         }
       }
     ],
@@ -575,6 +692,29 @@
               [
                 "limit",
                 "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Queued",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "Option<u64>"
+              ],
+              [
+                "comes",
+                "(u8, u64)"
+              ],
+              [
+                "turn",
+                "Option<u64>"
               ]
             ]
           }
@@ -852,6 +992,34 @@
                 "u64"
               ],
               [
+                "queued/",
+                "Queued"
+              ],
+              [
+                "queues/",
+                "()"
+              ],
+              [
+                "heads/",
+                "(u64, u64)"
+              ],
+              [
+                "ahead/",
+                "()"
+              ],
+              [
+                "turns/",
+                "u64"
+              ],
+              [
+                "given",
+                "Given"
+              ],
+              [
+                "noted",
+                "Noted"
+              ],
+              [
                 "moves/",
                 "MoveReached"
               ],
@@ -967,6 +1135,10 @@
               [
                 "walk of that index let go",
                 "()"
+              ],
+              [
+                "runs by who booked them",
+                "()"
               ]
             ]
           }
@@ -1040,6 +1212,19 @@
               "u64"
             ]
           }
+        }
+      }
+    ],
+    [
+      "[(u64, u64); 2]",
+      {
+        "sequence": {
+          "elements": "(u64, u64)",
+          "length_range": {
+            "end": 2,
+            "start": 2
+          },
+          "length_width": 0
         }
       }
     ],
