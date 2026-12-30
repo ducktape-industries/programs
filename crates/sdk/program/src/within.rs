@@ -12,10 +12,13 @@ use std::collections::BTreeMap;
 
 /// A trait, by its wire op: its name, its question and the answer, and each version the three were
 /// written in, oldest first, by the sha256 of its record. One whose `IS_ROLE` holds is asked of the
-/// program that fills the role of its name; any other of the program an address names.
+/// program that fills the role of its name; any other of the program an address names. The queries of
+/// one whose `FOR_ANYONE` holds reach its crate from a key on no account too, also on a network that
+/// answers its own alone, so that crate itself judges whom each of them is answered.
 pub trait Within: BorshSerialize + BorshDeserialize + BorshSchema {
     const NAME: &'static str;
     const IS_ROLE: bool = true;
+    const FOR_ANYONE: bool = false;
     const VERSIONS: &'static [Version];
     type Query: BorshSerialize + BorshDeserialize + BorshSchema;
     type Reply: BorshSerialize + BorshDeserialize + BorshSchema;
@@ -46,16 +49,20 @@ pub const fn asks_from<W: Within>(from: usize) -> (&'static str, &'static [Versi
 
 /// Makes `Op` the trait `$name`, with the `Query`, the `Reply` and the recorded versions of the crate
 /// it stands in: `within!("transcripts")`, or `within!("resource", of_an_address)` for one that is
-/// asked of the program an address names.
+/// asked of the program an address names, and `within!("shareable", of_an_address, for_anyone)` for
+/// one that whoever has no account asks too.
 #[macro_export]
 macro_rules! within {
     ($name:literal) => {
-        $crate::within!($name, true);
+        $crate::within!($name, true, false);
     };
     ($name:literal, of_an_address) => {
-        $crate::within!($name, false);
+        $crate::within!($name, false, false);
     };
-    ($name:literal, $is_role:literal) => {
+    ($name:literal, of_an_address, for_anyone) => {
+        $crate::within!($name, false, true);
+    };
+    ($name:literal, $is_role:literal, $for_anyone:literal) => {
         mod written {
             include!(concat!(env!("OUT_DIR"), "/versions.rs"));
         }
@@ -65,6 +72,7 @@ macro_rules! within {
         impl $crate::within::Within for Op {
             const NAME: &'static str = NAME;
             const IS_ROLE: bool = $is_role;
+            const FOR_ANYONE: bool = $for_anyone;
             const VERSIONS: &'static [$crate::crosspond::Version] = written::VERSIONS;
             type Query = Query;
             type Reply = Reply;
@@ -115,6 +123,18 @@ macro_rules! implements {
                         .collect()
                 }
                 roles
+            },
+            for_anyone: {
+                fn for_anyone() -> ::std::vec::Vec<&'static str> {
+                    let traits = [$((
+                        <$within::Op as $crate::within::Within>::NAME,
+                        <$within::Op as $crate::within::Within>::FOR_ANYONE,
+                    )),+];
+                    (traits.into_iter())
+                        .filter_map(|(name, for_anyone)| for_anyone.then_some(name))
+                        .collect()
+                }
+                for_anyone
             },
             records: {
                 fn records() -> $crate::crosspond::Records {

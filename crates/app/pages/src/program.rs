@@ -26,8 +26,9 @@ pub struct Pages;
 
 impl Program for Pages {
     const NAME: &'static str = PROGRAM;
-    const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Pages: notifier_trait, personal_trait, resource_trait));
+    const IMPLEMENTS: Option<::program::implements::Implements> = Some(
+        ::program::implements!(Pages: notifier_trait, personal_trait, resource_trait, shareable_trait),
+    );
     const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;

@@ -105,6 +105,7 @@ fn page_head(view: &Files, file: &Opened, node: &NodeRow, cx: Cx, k: &Kit) -> St
         .child(crumbs(view, path, cx, k))
         .children(read_again(view, cx, k))
         .child(design::section(&k.theme).child(design::section_bar(named, controls)))
+        .children(crate::outside::line(view, cx, k))
         .children(crate::policies::row(view, path, cx, &k.ladder, &k.theme))
 }
 
@@ -148,6 +149,7 @@ fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     page.child(title("files-file-title", name_of(path), Some(under), k))
         .children(read_again(view, cx, k))
         .children(actions(view, path, cx, k))
+        .children(crate::outside::line(view, cx, k))
         .children(crate::policies::row(view, path, cx, &k.ladder, &k.theme))
         .children(shown_as.map(|shown| shown.px(design::space::BLOCK).pt(design::space::MD)))
         .child(body(view, file, &entry.node, cx, k))

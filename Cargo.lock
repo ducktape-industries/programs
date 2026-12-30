@@ -4241,6 +4241,7 @@ dependencies = [
  "programs-contract",
  "scheduler-contract",
  "serde_json",
+ "shareable-trait",
  "store",
  "subscriptions-trait",
  "text-reads",
@@ -4352,6 +4353,7 @@ dependencies = [
  "ownership",
  "ownership-contract",
  "policy-view",
+ "profile-contract",
  "programs-contract",
  "rig",
  "scene-view",
@@ -4361,6 +4363,7 @@ dependencies = [
  "sentences",
  "serde",
  "serde_json",
+ "shareable-view",
  "view",
  "words",
 ]
@@ -6574,6 +6577,7 @@ dependencies = [
  "program",
  "programs-contract",
  "scheduler-contract",
+ "shareable-trait",
  "store",
  "subscriptions-trait",
  "valset-contract",
@@ -9095,13 +9099,17 @@ name = "pages"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "access-contract",
  "attribution",
  "borsh",
  "conformance",
  "conversations",
  "conversations-contract",
+ "crosspond-trait",
  "describe",
  "ducklink",
+ "file-type",
+ "files-trait",
  "hierarchy",
  "hierarchy-trait",
  "identity-contract",
@@ -9117,6 +9125,7 @@ dependencies = [
  "resource-trait",
  "scheduler",
  "scheduler-contract",
+ "shareable-trait",
  "store",
  "words",
 ]
@@ -9159,16 +9168,19 @@ name = "pages-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "base64 0.22.1",
  "borsh",
  "canvas-files",
  "chat",
  "conversations",
  "conversations-contract",
  "ducklink",
+ "ed25519-dalek",
  "fence-view",
  "file-reads",
  "files",
  "files-contract",
+ "files-sealed",
  "harness",
  "harness-contract",
  "hierarchy",
@@ -9180,11 +9192,14 @@ dependencies = [
  "mention-view",
  "pages",
  "pages-contract",
+ "profile-contract",
  "program",
  "programs-contract",
  "sentences",
  "serde",
+ "shareable-view",
  "store",
+ "valset-contract",
  "view",
  "words",
  "working-view",
@@ -11929,6 +11944,38 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f40ca3c46823713e0d4209592e8d6e826aa57e928f09752619fc696c499637f6"
 dependencies = [
  "lazy_static",
+]
+
+[[package]]
+name = "shareable-trait"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "access-contract",
+ "borsh",
+ "identity-contract",
+ "pack",
+ "program",
+ "records",
+]
+
+[[package]]
+name = "shareable-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "base64 0.22.1",
+ "ducklink",
+ "ed25519-dalek",
+ "files-sealed",
+ "futures",
+ "identity-contract",
+ "mls-view",
+ "profile-contract",
+ "sentences",
+ "valset-contract",
+ "view",
+ "vote-view",
 ]
 
 [[package]]

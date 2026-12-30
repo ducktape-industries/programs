@@ -30,6 +30,7 @@ mod lists;
 mod more;
 mod offer;
 mod open_page;
+mod outside;
 mod page;
 mod page_lines;
 mod pictures;
@@ -181,6 +182,8 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) open_page: open_page::OpenPage,
     #[serde(skip)]
+    pub(crate) outside: outside::Outside,
+    #[serde(skip)]
     pub(crate) opening: Option<open_page::Opening>,
     #[serde(skip)]
     pub(crate) making: Option<Task<()>>,
@@ -282,6 +285,7 @@ impl Default for Pages {
             uploads: Default::default(),
             unmade: BTreeSet::new(),
             open_page: Default::default(),
+            outside: Default::default(),
             opening: None,
             making: None,
             was_opened_to_make_a_page: false,
@@ -402,6 +406,7 @@ impl Pages {
         self.settle_side(cx);
         self.settle_menu(cx);
         self.settle_access(cx);
+        self.settle_outside(cx);
         self.settle_offer(cx);
         self.settle_fields(window);
         self.settle_here(cx);

@@ -638,6 +638,7 @@ pub struct Files {
     pub(crate) video: crate::video::Video,
     pub(crate) labels: view::labels::Labels,
     pub(crate) shared: files_sealed::settings::Shared,
+    pub(crate) links: shareable_view::OpenLinks,
     pub(crate) folder_held: bool,
     pub(crate) fences: fence_view::Fences,
     pub(crate) schema_folds: schema_view::Folds,
@@ -691,6 +692,7 @@ impl Default for Files {
             video: Default::default(),
             labels: Default::default(),
             shared: Default::default(),
+            links: Default::default(),
             folder_held: false,
             fences: Default::default(),
             schema_folds: Default::default(),
@@ -903,7 +905,8 @@ impl Files {
     }
 
     pub(crate) fn offers_nothing(&self, path: &str) -> bool {
-        self.offered(path).is_empty() && self.file_to_save(path).is_none()
+        let offers_a_write = !self.offered(path).is_empty();
+        !offers_a_write && self.file_to_save(path).is_none() && !self.opens_outside(path)
     }
 
     pub(crate) fn form(&self) -> Option<&Entity<Form>> {

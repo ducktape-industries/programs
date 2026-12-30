@@ -118,6 +118,25 @@ Only whoever made a shared page removes it, and a home page only its account. Th
 
 Nothing is erased. When somebody deleted a page by mistake, `{"removed": {"account": 3}}` lists the ones account 3 may bring back, and `bring_back` returns it whole, with its comments and links, to where it stood. It has to come from that same account, so for a person write it as a request they approve (approvals), or tell them it lies under Deleted pages, at the foot of their list of pages. `{"removed_by": {"page": 190412077315}}` answers which account that is, and null while the page stands.
 
+## Show a page to somebody with no account
+
+A link shows one page to whoever holds it, until a day its maker chooses: identity's guide,
+`## Show one thing to somebody with no account`, has the steps and what to tell the person first. Any page that everybody
+here reads can be shown so, by anyone who has an account here, and on a network that answers its own alone by the
+validators' vote. `kind` is `page` and `id` the page's number. A page in somebody's Personal Workspace can't: let it be
+moved out first.
+
+The reader sees the page as it is at that moment, edits made after the link too, so nothing goes on the page that is not
+meant for them:
+
+- the title, who made the page, its words and its pictures;
+- everybody mentioned by name, as they are called here;
+- a toggle standing open, with all that is in it;
+- a link to something here as its words alone, and an address of this network left out.
+
+They don't see comments, versions, who wrote which block, what an embed draws, or the pages filed under it. Removing the
+page shows them nothing, and bringing it back shows it again while the link lasts.
+
 ## Links
 
 - `duck://example-0a1b2c3d/@ducktape-industries/pages`: the list of pages, shared and the reader's own.

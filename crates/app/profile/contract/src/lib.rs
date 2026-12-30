@@ -14,6 +14,10 @@ pub const PROGRAM: &str = "ducktape-industries/profile";
 /// The item whose policy in ownership says who puts the network's words (`Say`).
 pub const SAY_KEY: &str = "say";
 
+/// The entry that names the web page which opens this network's links for whoever has no account here:
+/// all of a link stands after that address and a `#`.
+pub const LINKS: &str = "links";
+
 /// The most bytes a logo holds, set here or told by a linked network, whose picture each network
 /// keeps for every one that links with it.
 pub const LARGEST_LOGO: u64 = 1024 * 1024;
@@ -139,14 +143,14 @@ pub struct Worded {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "How this network presents itself: its logo, its bio, where problems with it are reported, and the words its screens say. Reach for it when somebody wants another logo or a line about the network, wants a sentence of a screen worded another way or the screens in a language they lack, or has a fault to report: Entries with reports answers the conversation to post in, and where it is null that is the open room called qa. A person's or an agent's own name, picture and bio are identity's; what a network is called was fixed as it was founded. The owners of the network write all of it, and let others in on the words alone. A logo set here reaches the linked networks by itself."
+    "How this network presents itself: its logo, its bio, where problems with it are reported, which web page opens its links for people with no account, and the words its screens say. Reach for it when somebody wants another logo or a line about the network, wants a sentence of a screen worded another way or the screens in a language they lack, or has a fault to report: Entries with reports answers the conversation to post in, and where it is null that is the open room called qa. A person's or an agent's own name, picture and bio are identity's; what a network is called was fixed as it was founded. The owners of the network write all of it, and let others in on the words alone. A logo set here reaches the linked networks by itself."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Set one entry: logo, a picture as {blob: {id, media}}; bio, a text; or reports, the duck:// link of a conversation, as a text. Kinds lists what this network takes. It replaces what stood there; Clear takes an entry away, never Set with an empty value. A logo is an image of at most 1 MiB that the network holds already, by its sha256 id: harness's blob_put uploads a file and blobs' Put keeps it. Each linked network keeps a copy. One of the network's owners alone (Owners says which group they are). Refused for a name the profile does not take, a value of another kind, a sha1 id, a larger picture and one the network does not hold yet.", example = crate::examples::set)]
+    #[tool_op(ends = at_once, description = "Set one entry: logo, a picture as {blob: {id, media}}; bio, a text; reports, the duck:// link of a conversation, as a text; or links, the https:// address of the web page that opens this network's links for people with no account, as a text. Kinds lists what this network takes. It replaces what stood there; Clear takes an entry away, never Set with an empty value. A logo is an image of at most 1 MiB that the network holds already, by its sha256 id: harness's blob_put uploads a file and blobs' Put keeps it. Each linked network keeps a copy. One of the network's owners alone (Owners says which group they are). Refused for a name the profile does not take, a value of another kind, a links that is no https:// address or holds a # or a ?, a sha1 id, a larger picture and one the network does not hold yet.", example = crate::examples::set)]
     Set { name: String, value: Value } = 1,
-    #[tool_op(ends = at_once, description = "Take one entry away: the logo gives way to what each app draws for a network without one, and reports go to the room called qa again. One of the network's owners alone. A name the profile does not take is refused; an entry with no value changes nothing.", example = crate::examples::clear)]
+    #[tool_op(ends = at_once, description = "Take one entry away: the logo gives way to what each app draws for a network without one, reports go to the room called qa again, and without links nobody here makes a link for people with no account. One of the network's owners alone. A name the profile does not take is refused; an entry with no value changes nothing.", example = crate::examples::clear)]
     Clear { name: String },
     #[tool_op(ends = at_once, description = "Try again at once what did not go through with the linked networks: tell each that lacks it the logo shown here, and ask again for a picture that did not come. Nobody has to send it, since logos are exchanged as a link opens and as either changes. Any account may. Works a page of links after after and books the next page itself. Returns the page's links whose other end has not confirmed them yet, over which nothing goes.", returns = Vec<LinkId>, example = crate::examples::exchange)]
     Exchange { after: Option<LinkId> },

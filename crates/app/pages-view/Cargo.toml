@@ -43,6 +43,10 @@ fence-view = { path = "../../sdk/fence-view" }
 json-render-spec = { path = "../../sdk/json-render-spec" }
 # a frozen version drawn as the document it is
 markdown = { path = "../../sdk/markdown" }
+# the links that open a page to somebody with no account, and the settings of the reader's own devices
+# that keep their passwords
+shareable-view = { path = "../../sdk/shareable-view" }
+files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }
@@ -55,8 +59,15 @@ files = { path = "../files" }
 identity = { path = "../../system/identity" }
 harness = { path = "../harness" }
 hierarchy = { path = "../hierarchy" }
+# the secret in a link, the web page the network names to open it, and the votes that open one on a closed
+# network
+base64.workspace = true
+ed25519-dalek.workspace = true
+profile-contract = { path = "../profile/contract" }
+valset-contract = { path = "../../system/valset/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 
 [package.metadata.ducktape]
 ships = true
 rides = "pages"
+host_random = true

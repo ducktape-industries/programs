@@ -1,0 +1,180 @@
+//! Making a link and ending one: the password is drawn here and stays on its maker's devices, and
+//! identity gets the key it signs with, from the reader's account or by the validators' vote.
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use ed25519_dalek::{Signer, SigningKey};
+use files_sealed::settings::{self, Shared, Write};
+use identity_contract::{Contract, EphemeralUse, Op, ResourceAddress, Rights};
+use valset_contract::{Contract as Valset, Motion, Op as Vote};
+use view::host::Ended;
+use view::methods::{HostRandom, Submit};
+use view::prelude::*;
+
+use crate::{Act, Acting, DAY_MS, DAYS, Shares, Thing, password_at};
+
+const DUCK: &str = "duck://";
+const SECRET_BYTES: u32 = 32;
+
+/// What `password` opens at `page`: all of it stands after the `#`, which no browser sends to the page's
+/// own server. It names the program and the last part of the thing's id, never a folder.
+pub(crate) fn link(
+    page: &str,
+    chain: &str,
+    place: &ResourceAddress,
+    password: &str,
+) -> Option<String> {
+    let last = |path: &str| path.rsplit('/').next().unwrap_or_default().to_owned();
+    let (program, name) = (last(&place.program), last(&place.id));
+    let named = ducklink::mint(chain, &program, &[&name]);
+    let at = named.or_else(|| ducklink::mint(chain, &program, &[]))?;
+    let at = at.strip_prefix(DUCK)?;
+    let page = page.trim_end_matches('/');
+    Some(format!("{page}/#{at}?access={password}"))
+}
+
+fn begins<V: Shares>(view: &mut V, act: Act, sending: Task<()>, cx: &mut Context<V>) {
+    let links = view.links();
+    links.refused = None;
+    links.acting = Some(Acting {
+        act,
+        _sending: sending,
+    });
+    cx.notify();
+}
+
+fn comes_to<V: Shares>(view: &mut V, refused: Option<String>, cx: &mut Context<V>) {
+    let links = view.links();
+    links.acting = None;
+    links.ends = None;
+    links.refused = refused;
+    cx.notify();
+}
+
+pub(crate) fn make<V: Shares>(view: &mut V, cx: &mut Context<V>) {
+    if view.links().acting.is_some() {
+        return;
+    }
+    let drawn = cx.host().ask::<HostRandom>(SECRET_BYTES);
+    let drawing = cx.land(drawn, |view: &mut V, drawn, cx| {
+        let secret = drawn.map(<[u8; SECRET_BYTES as usize]>::try_from);
+        match secret {
+            Ok(Ok(secret)) => sends(view, secret, cx),
+            Ok(Err(_)) => comes_to(view, Some(say!(no_password_was_made).to_owned()), cx),
+            Err(refused) => comes_to(view, Some(design::sentence(&refused)), cx),
+        }
+    });
+    begins(view, Act::Makes, drawing, cx);
+}
+
+/// Keeps the password before the op leaves, so that a link that opens is never one nobody can give.
+fn sends<V: Shares>(view: &mut V, secret: [u8; SECRET_BYTES as usize], cx: &mut Context<V>) {
+    let (chain, reader) = (view.chain().to_owned(), view.reader());
+    let links = view.links();
+    let Some((thing, ways)) = links.thing.clone().zip(links.ways.ready()) else {
+        return comes_to(view, None, cx);
+    };
+    let until = ways.now + DAYS[links.days()] * DAY_MS;
+    let by_the_vote = ways.is_closed;
+    let secret = SigningKey::from_bytes(&secret);
+    let key = secret.verifying_key().to_bytes().to_vec();
+    let bound = EphemeralUse {
+        network: mls_view::network(&chain).into_bytes(),
+        place: thing.place.clone(),
+        rights: Rights::Read,
+        until,
+        by: reader.filter(|_| !by_the_vote),
+    };
+    let op = Op::AddEphemeralKey {
+        key: key.clone(),
+        place: thing.place.clone(),
+        rights: bound.rights,
+        until,
+        proof: secret.sign(&bound.signed()).to_bytes().to_vec(),
+    };
+    let password = URL_SAFE_NO_PAD.encode(secret.to_bytes());
+    if let Err(refused) = keeps(view, &key, Some(password), cx) {
+        return comes_to(view, Some(design::sentence(&refused)), cx);
+    }
+    let note = by_the_vote.then(|| opening_note(&thing, until));
+    let sent = send(cx.host(), op, note);
+    let sending = cx.hear(sent, move |view: &mut V, ended, cx| {
+        let has_no_link = matches!(ended, Ended::Refused(_) | Ended::Unsent(_) | Ended::Lost);
+        if has_no_link {
+            forgets(view, &key, cx);
+        }
+        let refused = design::ended(&ended).filter(|_| !ended.is_declined());
+        comes_to(view, refused, cx);
+    });
+    begins(view, Act::Makes, sending, cx);
+}
+
+pub(crate) fn end<V: Shares>(view: &mut V, key: Vec<u8>, cx: &mut Context<V>) {
+    let reader = view.reader();
+    let links = view.links();
+    let link = links.links().iter().find(|link| link.key.key == key);
+    let thing = links.thing.clone().filter(|_| links.acting.is_none());
+    let Some(((link, ways), thing)) = link.zip(links.ways.ready()).zip(thing) else {
+        return;
+    };
+    let ends_it_herself = ways.ends(&link.key, reader);
+    let note = (!ends_it_herself).then(|| ending_note(&thing));
+    let sent = send(cx.host(), Op::RemoveEphemeralKey { key: key.clone() }, note);
+    let ended = key.clone();
+    let sending = cx.hear(sent, move |view: &mut V, answer, cx| {
+        if ends_it_herself & matches!(answer, Ended::Applied(_)) {
+            forgets(view, &ended, cx);
+        }
+        let refused = design::ended(&answer).filter(|_| !answer.is_declined());
+        comes_to(view, refused, cx);
+    });
+    begins(view, Act::Ends(key), sending, cx);
+}
+
+/// From the reader's own account, or to the validators' people with `note` for them.
+async fn send(host: Host, op: Op, note: Option<String>) -> Ended {
+    let Some(note) = note else {
+        let sent = host.ask::<Submit<Contract>>(op).await;
+        return host.ended(identity_contract::PROGRAM, sent).await;
+    };
+    let motion = Motion::Role {
+        role: abi::role::IDENTITY.to_owned(),
+        op: abi::encode(&op),
+    };
+    let sent = host.ask::<Submit<Valset>>(Vote::Ask { motion, note }).await;
+    host.ended(valset_contract::PROGRAM, sent).await
+}
+
+pub(crate) fn opening_note(thing: &Thing, until: u64) -> String {
+    let name = thing.name.as_str();
+    let day = design::day(until);
+    let lines = [
+        say!(note_opens, name),
+        say!(open_until, day),
+        say!(note_shows).to_owned(),
+        say!(note_declined).to_owned(),
+    ];
+    lines.join("\n")
+}
+
+pub(crate) fn ending_note(thing: &Thing) -> String {
+    let name = thing.name.as_str();
+    let ends = say!(note_ends, name);
+    let stays = say!(what_was_read_stays);
+    format!("{ends}\n{stays}")
+}
+
+fn keeps<V: Shares>(
+    view: &mut V,
+    key: &[u8],
+    password: Option<String>,
+    cx: &mut Context<V>,
+) -> Result<(), Error> {
+    let value = password.map(|password| settings::encode(&password));
+    Shared::edit(view, Write::Edit, vec![(password_at(key), value)], cx)
+}
+
+fn forgets<V: Shares>(view: &mut V, key: &[u8], cx: &mut Context<V>) {
+    if let Err(refused) = keeps(view, key, None, cx) {
+        cx.log_refused("forgetting a link's password", &refused);
+    }
+}

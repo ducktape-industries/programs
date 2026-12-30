@@ -28,6 +28,7 @@ pub(super) fn actions(view: &Files, cx: Cx, k: &Kit) -> Option<AnyElement> {
         });
         design::sheet_row("files/save", say!(download), &k.ladder, &k.theme, save).icon("download")
     });
+    let outside = crate::outside::row(view, &path, cx, k);
     let rows = view.offered(&path).into_iter().map(|write| {
         let id = format!("files/begin/{}", write.slug());
         let danger = matches!(write, Write::Remove { .. });
@@ -49,6 +50,7 @@ pub(super) fn actions(view: &Files, cx: Cx, k: &Kit) -> Option<AnyElement> {
                     .flex_col()
                     .pb(space::BLOCK)
                     .children(save)
+                    .children(outside)
                     .children(rows),
             )
             .into_any_element(),

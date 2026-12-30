@@ -24,7 +24,8 @@ pub fn write(nodes: &[Node]) -> String {
     out
 }
 
-fn is_list(kind: &Kind) -> bool {
+/// Whether a block is an item of a list, which is written as one with the items around it.
+pub fn is_list(kind: &Kind) -> bool {
     matches!(
         kind,
         Kind::Bullet { .. } | Kind::Numbered { .. } | Kind::Todo { .. }

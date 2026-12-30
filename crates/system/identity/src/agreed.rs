@@ -284,7 +284,9 @@ fn is_signed_alone(person: AccountNumber, op: &Op) -> bool {
         | Op::Block { .. }
         | Op::TakeBack { .. }
         | Op::GiveBack { .. }
-        | Op::AskMeAgain => false,
+        | Op::AskMeAgain
+        | Op::AddEphemeralKey { .. }
+        | Op::RemoveEphemeralKey { .. } => false,
         // from a key on no account, or from a program: refused as they run, whoever is named the sender
         Op::Create { .. }
         | Op::CreateInvited { .. }

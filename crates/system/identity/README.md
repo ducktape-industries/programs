@@ -123,6 +123,57 @@ found by it (valset's guide, `## Opening the network to the public`).
 
 Mina's second device is not an invite of a stranger: `## Add a device, or take a lost one off`.
 
+An invite lets a person in to everything everybody here reads. To show them one page or file and nothing more, give them a link to it:
+`## Show one thing to somebody with no account`.
+
+## Show one thing to somebody with no account
+
+Dana wants to show the club's picnic plan to a baker who has no account here. A link lets whoever holds it read that one
+page as it is now, and nothing else, until a day Dana chooses. In it is the secret of a key made for that alone, an
+ephemeral key: it is on no account and becomes nobody's. Any program may let its things be shown so, and each says in its
+own guide which and what of them is seen: pages and files do (`## Show a page to somebody with no account`,
+`## Show a file to somebody with no account`).
+
+Tell Dana these three before you open anything:
+
+- The baker can pass the link on, and nobody here sees who read the page.
+- Its last day or an earlier end stops the reading. What was read or copied stays with whoever did.
+- Where anyone may join (valset's `QueryPolicy` says `signed` or `open`), whoever has the link can make an account too and read the rest. Should the network close later, the link opens nothing from then on, until the network opens again: on a closed one, only what the vote opened is shown.
+
+The baker reads it in a browser, on the web page this network names for its links: profile's
+`{"entries": {"names": ["links"]}}` answers its address, and null where there is none yet (profile's guide,
+`## Say which web page opens this network's links`). That page asks this network at its web address, so it takes one of
+those too (valset's guide, `### Give it a web address`).
+
+1. A person makes the link on the page or the file itself, in the app: their device makes the secret, keeps it for them
+   and hands them the link to copy. Send them there with a link to the page. Nobody else needs to see the secret, and
+   you never ask for it.
+2. Without the app, make the secret on the computer of whoever hands the link out, never in a message or an op here,
+   which everybody reads:
+
+   ```sh
+   openssl genpkey -algorithm ed25519 -out picnic-link.pem
+   openssl pkey -in picnic-link.pem -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n'
+   ```
+
+   The second line prints the `key`, which everybody may see. The same computer signs `proof` with the secret, as
+   `add_ephemeral_key` describes it, naming who sends the op, so that nobody adds a key that is somebody else's or opens
+   again what was closed. The link is then
+   `<that page's address>/#<this network's id>/pages/1200?access=<the 32 bytes of the secret, base64url with no padding>`.
+3. Open the page by that key, until the day it is for, in milliseconds since 1970:
+
+   ```json
+   {"add_ephemeral_key": {"key": "<64 hex digits>", "place": {"program": "ducktape-industries/pages", "kind": "page", "id": "1200"}, "rights": "read", "until": 1801393200000, "proof": "<128 hex digits>"}}
+   ```
+
+   On a network that answers its own accounts and computers alone, the validators' vote sends it. Ask them with valset's
+   `{"ask": {"motion": {"role": {"role": "identity", "op": <the op above>}}, "note": "Whoever has the link reads the picnic plan until 1 February, and nothing else here, without an account."}}`.
+   Each vote opens one thing.
+4. `{"ephemeral_key": {"key": "<the same>"}}` answers what it opens now, and null where that is nothing.
+5. To end it before its day, `{"remove_ephemeral_key": {"key": "<the same>"}}`, sent by whoever opened it, by an operator
+   of the network or by the vote. `{"ephemeral_keys": {"place": null, "page": {"after": null, "limit": 50}}}` lists all
+   there are, thing by thing, those whose day has passed too, so look through it now and then.
+
 ## Add a computer
 
 A computer joins to run things for the network or for its owner; a person who only wants to use the app needs
@@ -190,9 +241,11 @@ for each yes. The account goes last, on the day that person says.
 What they sign goes to them as one request in approvals. A password they read in a room or know from elsewhere is
 changed at the service it opens, since nothing done here makes them forget it.
 
-Then `Suspend`, as above, stops them at once on every device, with the agents still under them and the invites they
-made. What they wrote and what they still own stays in their name, and `Resume` opens the account again if something
-was forgotten. Ending it for good takes the validators' vote: it shuts out nothing more and can't be undone.
+Then `Suspend`, as above, stops them at once on every device, with the agents still under them, the invites they
+made and the links they opened, so whoever stays opens anew what people outside should go on reading
+(`## Show one thing to somebody with no account`). What they wrote and what they still own stays in their name, and
+`Resume` opens the account again if something was forgotten. Ending it for good takes the validators' vote: it shuts out
+nothing more and can't be undone.
 
 ## When an op on an account is refused
 
@@ -335,6 +388,39 @@ Whoever holds the secret of a person's own line can use it once, before its make
 maker's under a name it chose, and where the network starts programs for owners (halo's `ForOwners`) the maker's agents
 may run commands there. So the line goes from the page to the terminal and nowhere else, one that went elsewhere is
 withdrawn, and a computer the maker does not know is taken off the list (`Unlist`).
+
+## Ephemeral keys
+
+An ephemeral key is an Ed25519 public key with the one thing it is for, what may be done with it (`Rights`: to read it,
+so far), the moment it ends and who opened it (`src/ephemeral.rs`). It is a row beside the accounts and never on one. A
+node lets a key that `OfKey` or `ReadsAs` answers an account for ask every program anything, so those two know none of
+these.
+
+**A key stands for one thing.** `rules.rs` says so once and every place that takes a key asks it: `stands_for_nothing`
+for a reader key, an invite and an ephemeral key, `may_come_on_an_account` for a key that comes on an account or asks to.
+Everybody who was handed a link holds its secret, so were its key let on an account, they would all be that account; it
+is refused, after its day too, until `RemoveEphemeralKey`. Whoever adds one signs with its secret (`EphemeralUse`), since
+otherwise anybody could keep another's key from an account by naming it here. What is signed names the account that sends
+the op, or none for the vote: everybody reads a proof once it was sent, and without that name another account could open
+a closed link again with it, or open a new one first and be the only one who may close it. Each new link takes a new
+secret.
+
+**The program that keeps the thing decides.** `AddEphemeralKey` calls it by the trait `shareable`
+(`crates/traits/shareable`) with who opens it, and that program's refusal undoes the key. It is an op and no query, since
+the program asks identity in turn, and the host refuses a query that comes back to a program that is asking. Afterwards
+it answers what the key signs: `ctx.reading()`, which says whom a query is read for, asks `EphemeralKey` here each
+time and says `Reading::Ephemeral` with the key's row. A program that looks for an account finds none in it, so a
+visitor passes for nobody by a check left out.
+
+**Nothing is done when a key ends.** `stands` judges it as it is used: the moment has passed, or an account opened it and
+does not act now, or the network answers its own alone now. So closing a network shuts what accounts opened with no step
+of its own. An ended row stays, and is listed, until somebody takes it away. A thing's keys stand by when they end, the
+last first (`EPHEMERAL_OF`), so `ShownOutside`, by which a screen tells everyone here that strangers read what it shows,
+stops at the first that ended, however many there are.
+
+**What a stranger is told.** `Opens` alone is answered to somebody with no account on a network that answers its own
+alone. It names the program to ask and never the thing, since a file's id names its folders. What a client of a link
+asks after that is `crates/traits/shareable/README.md`.
 
 ## Acting as a person
 

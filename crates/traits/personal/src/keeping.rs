@@ -43,11 +43,11 @@ impl Keeper {
         }
     }
 
-    fn shown_to(self, reading: Reading) -> bool {
+    fn shown_to(self, reading: &Reading) -> bool {
         match self {
             Keeper::Shared => true,
             Keeper::Of(owner) => reading.sees(Some(owner)),
-            Keeper::Unknown => reading == Reading::Chain,
+            Keeper::Unknown => *reading == Reading::Chain,
         }
     }
 }
@@ -129,7 +129,7 @@ impl Keepers {
         let reading = ctx.reading()?;
         Ok(keepers
             .into_iter()
-            .map(|keeper| keeper.shown_to(reading))
+            .map(|keeper| keeper.shown_to(&reading))
             .collect())
     }
 

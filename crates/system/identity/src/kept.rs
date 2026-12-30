@@ -4,6 +4,7 @@ use crate::agreed::AGREED;
 use crate::asking::{ASKING, ASKING_ANSWERS, ASKING_AT, NEXT_REQUEST};
 use crate::devices::{DEVICES_OF, STOPPED};
 use crate::entrusted::{ACTS, CARRIED, DONE, DONE_AT, ENTRUSTED, ENTRUSTED_TO};
+use crate::ephemeral::{EPHEMERAL, EPHEMERAL_OF};
 use crate::finding::{AMONG, BY_NAME, LISTED, NAMED, RUN_BY};
 use crate::groups::{COULD_OPEN, LEFT, SHARES};
 use crate::invites::{INVITES_OF, NODE_INVITES};
@@ -46,6 +47,8 @@ const OWN: &[Table] = &[
     COULD_OPEN.table(),
     LEFT.table(),
     INVITES_OF.table(),
+    EPHEMERAL.table(),
+    EPHEMERAL_OF.table(),
     ASKING.table(),
     ASKING_AT.table(),
     ASKING_ANSWERS.table(),

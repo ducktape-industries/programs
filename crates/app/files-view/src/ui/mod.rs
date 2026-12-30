@@ -77,7 +77,9 @@ pub(crate) fn render(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
     let form = form::sheet(view, cx, k);
     let policy = crate::policies::sheet(view, &k.ladder, &k.theme);
     let seal = crate::sealing::sheet(view, cx, &k.ladder, &k.theme);
+    let links = crate::outside::sheet(view, cx, k);
     let files = files.children(form).children(policy).children(seal);
+    let files = files.children(links);
     let files = files.children(view.aloud(cx));
     menu::over(view, files, cx, k)
 }
@@ -511,7 +513,10 @@ fn action_buttons(view: &Files, path: &str, cx: Cx, k: &Kit) -> Vec<AnyElement> 
             .named(named)
             .into_any_element()
     });
-    save.into_iter().chain(writes).collect()
+    let writes: Vec<AnyElement> = writes.collect();
+    let outside = crate::outside::button(view, path, cx, k);
+    let all = save.into_iter().chain(writes).chain(outside);
+    all.collect()
 }
 
 pub(crate) fn download(

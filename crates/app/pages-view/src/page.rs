@@ -60,6 +60,7 @@ impl Pages {
 
     fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
         let somebody_else = self.whose.changes(&session);
+        self.seat_changed(&session, cx);
         let left = std::mem::replace(&mut self.chain, session.chain_id);
         let is_another = left != self.chain;
         if is_another {
@@ -566,6 +567,7 @@ mod tests {
     mod message_links;
     mod offer;
     mod opening;
+    mod outside;
     mod pictures;
     mod removed;
     mod sub_page;

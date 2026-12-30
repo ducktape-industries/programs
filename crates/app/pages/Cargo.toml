@@ -8,6 +8,8 @@ license.workspace = true
 notifier-trait = { path = "../../traits/notifier" }
 notifications-trait = { path = "../../traits/notifications" }
 pages-contract = { path = "contract" }
+# `shareable` asks it whether a read list keeps strangers from pages
+access-contract = { path = "../../system/access/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 # each account a note or a version mentions is told through the notifications role
@@ -16,6 +18,11 @@ messaging-trait = { path = "../../traits/messaging" }
 resource-trait = { path = "../../traits/resource" }
 ownership-contract = { path = "../../system/ownership/contract" }
 describe = { path = "../../sdk/describe" }
+# whether a picture's link is of this network
+crosspond-trait = { path = "../../traits/crosspond" }
+# the pictures of a page, for whoever reads it with no account
+file-type = { path = "../../lib/file-type" }
+files-trait = { path = "../../traits/files" }
 hierarchy-trait = { path = "../../traits/hierarchy" }
 personal-trait = { path = "../../traits/personal" }
 # the link an edit entry gives the run it opens (`pages/<page>/run/<n>`)
@@ -29,6 +36,8 @@ moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
 # moves asks it for each page of an upgrade's walk
 scheduler-contract = { path = "../../system/scheduler/contract" }
+# a page shown by a link to somebody with no account
+shareable-trait = { path = "../../traits/shareable" }
 store = { path = "../../sdk/store" }
 # how a page's text and a search's terms are cut into words, as chat's search cuts them
 words = { path = "../../lib/words" }

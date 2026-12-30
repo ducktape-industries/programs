@@ -7,6 +7,7 @@ use ::program::Sibling;
 use identity_contract::mock::{Roster, identity_role};
 use mls_groups::testing::{Handset, MlsKeyPackage, Shared, bytes};
 use ownership::{Party as Owner, Writers};
+use shareable_trait::Shareable;
 
 use super::*;
 use crate::sight::{Asked, Sight};
@@ -989,4 +990,30 @@ fn a_sealed_folder_and_what_lies_below_one_are_called_by_their_last_step_whoever
     let seen_by_a_stranger = said(None);
     assert_eq!(seen_by_a_stranger[0], Some(named(paths[0])));
     assert_eq!(seen_by_a_stranger[1..], below);
+}
+
+#[test]
+fn a_file_of_a_sealed_folder_is_shown_outside_to_nobody_whoever_opens_it() {
+    let (mut folder, ada, bo, _) = joined();
+    let epoch = folder.state().group.epoch;
+    let sealed = folder.sealed_put(epoch, ID, Some("00"));
+    folder
+        .run(1, &ada.key.clone(), write(epoch, vec![sealed]))
+        .unwrap();
+    let path = format!("{FOLDER}/{ID}");
+    let stat = Query::Stat {
+        path: path.clone(),
+        at: None,
+    };
+    let Reply::Stat { entry, .. } = folder.ask_as(Some(&bo.key), stat) else {
+        panic!("Stat answers what stands at a path");
+    };
+    assert!(entry.is_some(), "its reader sees it");
+    let by_its_reader = folder.host.query(env_of(Some(&bo.key)));
+    for who in [None, Some(1), Some(2)] {
+        let may = <Files as Shareable>::may_open(&by_its_reader, "file", &path, who);
+        assert!(!may.unwrap());
+    }
+    let shown = <Files as Shareable>::shown(&by_its_reader, "file", &path, None);
+    assert_eq!(shown.unwrap(), None);
 }

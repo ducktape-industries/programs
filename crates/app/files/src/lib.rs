@@ -25,6 +25,7 @@ mod previews;
 mod program;
 mod queries;
 pub mod sealed;
+mod shareable;
 mod sight;
 mod state;
 #[cfg(test)]

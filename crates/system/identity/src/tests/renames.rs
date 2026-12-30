@@ -10,7 +10,7 @@ pub(super) fn register(store: &MockHost, program: &str) {
     kernel(store, ask).unwrap();
 }
 
-fn rename(from: &str, to: &str) -> abi::kernel::identity::Ask {
+pub(super) fn rename(from: &str, to: &str) -> abi::kernel::identity::Ask {
     abi::kernel::identity::Ask::RenameProgram {
         from: from.into(),
         to: to.into(),

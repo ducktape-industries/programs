@@ -37,7 +37,7 @@ impl Reader {
     }
 
     pub(crate) fn holds(&self, ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
-        match (&self.program, self.reading) {
+        match (&self.program, &self.reading) {
             (_, Reading::Chain) => Ok(true),
             (Some(asking), _) => ctx.same_program(asking, program),
             (None, _) => Ok(false),

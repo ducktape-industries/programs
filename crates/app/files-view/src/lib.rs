@@ -18,6 +18,7 @@ mod lists;
 mod load;
 mod menu;
 mod out;
+mod outside;
 mod picture;
 mod policies;
 mod queries;
@@ -94,6 +95,7 @@ impl Files {
         self.settle_field();
         self.settle_keys(window);
         self.settle_policy(cx);
+        self.settle_outside(cx);
         self.settle_showing(cx);
         self.settle_labels(cx);
         self.settle_card(cx);

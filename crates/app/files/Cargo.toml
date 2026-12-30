@@ -7,6 +7,8 @@ license.workspace = true
 [dependencies]
 files-contract = { path = "contract" }
 files-trait = { path = "../../traits/files" }
+# a file shown by a link to somebody with no account
+shareable-trait = { path = "../../traits/shareable" }
 programs-contract = { path = "../../system/programs/contract" }
 halo-contract = { path = "../../system/halo/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
@@ -27,7 +29,8 @@ ownership-contract = { path = "../../system/ownership/contract" }
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
-# which files hold text, by their names, for what looks through them all
+# which files hold text, by their names, for what looks through them all, and the media type a reader
+# with no account opens one as
 file-type = { path = "../../lib/file-type" }
 # a name cut into words, as every search of the network cuts its texts
 words = { path = "../../lib/words" }

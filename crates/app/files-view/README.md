@@ -102,6 +102,13 @@ land together or not at all. A network that runs no bulk yet (`view::bulk`) make
 form says so. Who can edit it is typed by name or number, with commas between. Each is found before
 the commit leaves (`Form::find_writers`), and a name nobody or several go by stops it in the form.
 
+## A file shown outside
+
+A file is shown to somebody with no account by a link that opens it alone (the files program's guide).
+`outside.rs` names it to `shareable-view`, which draws the sheet of its links and, while one opens the file,
+a line over it that says so to everyone here. A folder, a symlink, a file a sealed folder holds and one out
+of a zip name none. The passwords of the reader's own links are the one shared setting files-view keeps.
+
 ## The page left stays until the folder gone to is read
 
 Opening a folder takes nothing off the screen before there is something to put there: its path, its

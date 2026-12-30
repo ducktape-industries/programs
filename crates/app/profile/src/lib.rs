@@ -17,7 +17,7 @@ pub const ROLE: &str = "profile";
 pub const OWNED: [&str; 1] = [<state::Say as store::Kind>::KIND];
 pub(crate) const LOGO: &str = "logo";
 
-pub fn kinds() -> [(&'static str, Kind); 3] {
+pub fn kinds() -> [(&'static str, Kind); 4] {
     [
         (
             LOGO,
@@ -27,6 +27,7 @@ pub fn kinds() -> [(&'static str, Kind); 3] {
         ),
         ("bio", Kind::Text),
         ("reports", Kind::Text),
+        (LINKS, Kind::Text),
     ]
 }
 
@@ -101,6 +102,7 @@ fn names_are_only_added_never_renamed_retyped_or_removed() {
             ),
             ("bio", Kind::Text),
             ("reports", Kind::Text),
+            ("links", Kind::Text),
         ]
     );
 }

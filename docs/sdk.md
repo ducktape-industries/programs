@@ -43,6 +43,9 @@ than writing it twice.
 - `view-wire`: every method a view may ask of the host (`view_wire::methods`). Its
   [README](../crates/sdk/view-wire/README.md) says what each does and what may be added.
 - `policy-view`: "Who can edit" on an item, one policy's page, and a policy, a party and a scope in words.
+- `shareable-view`: "Show outside" on a thing its program shows to somebody with no account (the trait `shareable`): the
+  line that says a link opens it, and the sheet where one is made, copied and ended. Its
+  [README](../crates/sdk/shareable-view/README.md) says what the view around it gives.
 - `writing-view`: the field words are written in with their formatting, Chat's composer's and a letter's: its marks
   while they are written, the presses that format, and what Enter and a paste make of it. Its
   [README](../crates/sdk/writing-view/README.md) says what the view around it does.

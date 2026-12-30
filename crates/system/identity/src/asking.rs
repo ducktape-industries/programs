@@ -4,7 +4,7 @@ use ::program::{Error, ExecCtx, QueryCtx, Scheme, invalid, not_found, wrong_stat
 use abi::open::Open;
 use store::{Item, Map};
 
-use crate::rules::{OF_KEY, already_belongs};
+use crate::rules::may_come_on_an_account;
 use crate::{
     ANSWERS_A_REQUEST_TAKES, ASKING_PLACES, Asked, Asking, AskingAnswer, HELLO_BYTES,
     LONGEST_SEALED_CONSENT,
@@ -18,9 +18,7 @@ pub(crate) const NEXT_REQUEST: Item<u64> = Item::new("next-request");
 pub(crate) fn ask(ctx: &ExecCtx, scheme: Scheme, hello: Vec<u8>) -> Result<(), Error> {
     let key = ctx.env().signer()?;
     refuse_longer("hello", &hello, HELLO_BYTES)?;
-    if OF_KEY.has(ctx, &key) {
-        return Err(already_belongs());
-    }
+    may_come_on_an_account(ctx, &key)?;
     forget(ctx, &key)?;
     let request = NEXT_REQUEST.get(ctx)?.unwrap_or(0);
     NEXT_REQUEST.put(ctx, &(request + 1));

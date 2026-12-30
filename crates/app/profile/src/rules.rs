@@ -5,8 +5,11 @@ use ownership_contract::{Query as OwnershipQuery, Reply as OwnershipReply, netwo
 
 use crate::state::{ENTRIES, OWNERS};
 use crate::{
-    AccountNumber, Entry, GroupId, Kind, LOGO, PageRequest, PageResponse, Value, kind_of, kinds,
+    AccountNumber, Entry, GroupId, Kind, LINKS, LOGO, PageRequest, PageResponse, Value, kind_of,
+    kinds,
 };
+
+const HTTPS: &str = "https://";
 
 pub(crate) fn blob_line(name: &str) -> Vec<u8> {
     [name.as_bytes(), &[0]].concat()
@@ -18,6 +21,9 @@ pub(crate) fn set(ctx: &ExecCtx, name: String, value: Value) -> Result<(), Error
     let is_of_its_kind = kind.admits(&value);
     if !is_of_its_kind {
         return Err(invalid(format!("{name} takes {kind:?}, not {value:?}")));
+    }
+    if name == LINKS {
+        opens_links(&value)?;
     }
     let already_stands = ENTRIES
         .get(ctx, &name)?
@@ -39,6 +45,23 @@ pub(crate) fn set(ctx: &ExecCtx, name: String, value: Value) -> Result<(), Error
     };
     ENTRIES.put(ctx, &name, &entry);
     changed(ctx, &name)
+}
+
+/// A link's password stands after the `#` of this address, so the page is one that nobody on the way
+/// may put another in the place of, and has no `#` or `?` of its own.
+fn opens_links(page: &Value) -> Result<(), Error> {
+    let Value::Text(page) = page else {
+        return Ok(());
+    };
+    let at = page.strip_prefix(HTTPS).unwrap_or_default();
+    let is_a_page =
+        !at.is_empty() && !at.contains(|c: char| c == '#' || c == '?' || c.is_whitespace());
+    match is_a_page {
+        true => Ok(()),
+        false => Err(invalid(format!(
+            "{LINKS} takes the https:// address of the web page that opens links, with no # or ? in it, not {page:?}"
+        ))),
+    }
 }
 
 pub(crate) fn clear(ctx: &ExecCtx, name: String) -> Result<(), Error> {

@@ -2,6 +2,7 @@
 //! and crosspond send it and the queries it answers.
 mod acting;
 mod entrusted;
+mod ephemeral;
 pub mod examples;
 mod invites;
 #[cfg(not(target_arch = "wasm32"))]
@@ -23,6 +24,9 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use entrusted::{
     AgreedAhead, AgreedWith, DoneFor, Entrusted, Holder, NamedOp, SentAt, WholeOp, agreed_to,
     entrusted_by, had_it_sent, in_person, in_person_or_agreed,
+};
+pub use ephemeral::{
+    EPHEMERAL_NAMESPACE, EphemeralKey, EphemeralUse, ListedKey, Opens, Rights, ephemeral_proven,
 };
 pub use invites::invite_proven;
 use program::{BlobId, Scheme};
@@ -814,7 +818,7 @@ pub struct AskingAnswer {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Who is who here, and who acts as each account: people, agents, programs, computers. Reach for it to make somebody an agent, invite a person or add their computer, turn a name into an account's number, see who manages an agent, choose whom an agent answers, pause, hand on or end one, set a name, picture, bio or status, block somebody, take a lost device off an account, or see to everything when somebody leaves. What is a person's own (their name, keys, blocks, invites) they sign themselves. What an agent is told, its model and why it is silent are harness's; who may change a thing, and teams, are ownership's; getting somebody's signature is approvals'; letting people in from outside, or anyone at all, is valset's guide, ## Opening the network to the public. Most uses begin with Named, which finds an account by its name. The guide goes step by step: ## Make an agent, ## Pause, hand on or end an agent, ## Invites, ## Add a computer, ## When somebody leaves, ## When an op on an account is refused."
+    "Who is who here, and who acts as each account: people, agents, programs, computers. Reach for it to make somebody an agent, invite a person or add their computer, turn a name into an account's number, see who manages an agent, choose whom an agent answers, pause, hand on or end one, set a name, picture, bio or status, block somebody, take a lost device off an account, show one thing here, such as a page, to somebody with no account, or see to everything when somebody leaves. What is a person's own (their name, keys, blocks, invites) they sign themselves. What an agent is told, its model and why it is silent are harness's; who may change a thing, and teams, are ownership's; getting somebody's signature is approvals'; letting people in from outside, or anyone at all, is valset's guide, ## Opening the network to the public. Most uses begin with Named, which finds an account by its name. The guide goes step by step: ## Make an agent, ## Pause, hand on or end an agent, ## Invites, ## Show one thing to somebody with no account, ## Add a computer, ## When somebody leaves, ## When an op on an account is refused."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -1089,6 +1093,16 @@ pub enum Op {
         by: AccountNumber,
         ops: Vec<WholeOp>,
     },
+    #[tool_op(ends = at_once, description = "Let whoever holds an ephemeral key, with no account, at one thing here until a day; the guide's ## Show one thing to somebody with no account has the steps. place is a thing another program keeps, such as one page, by the kind and id that program knows it by, and that program refuses here what it doesn't show outside or what you may not open: its own guide says which things those are and what of one is shown. key is the 32-byte Ed25519 public key of a secret made for this alone: one that is an account's or an invite's is refused, and from then on it can come on no account. Whoever holds the secret signs queries with it and is answered that thing and nothing else, and nobody here sees who read. rights is read, all there is so far. until is when it ends, in milliseconds since 1970, later than now. proof is that secret's Ed25519 signature, under EPHEMERAL_NAMESPACE (ducktape:identity:ephemeral), over EphemeralUse { network, place, rights, until, by }, by being the account that sends this, or none where the validators' vote does, so that nobody adds a key that is somebody else's nor opens again what was closed. On a network that answers its own accounts and computers alone (valset's QueryPolicy says closed) the validators' vote sends it, one thing at a time; on any other, any account that acts. RemoveEphemeralKey ends it before its day. One an account opened opens nothing while that account is suspended or revoked, nor while the network answers its own alone: closing the network shuts it, and opening the network again opens it again.", example = examples::add_ephemeral_key)]
+    AddEphemeralKey {
+        key: Vec<u8>,
+        place: ResourceAddress,
+        rights: Rights,
+        until: u64,
+        proof: Vec<u8>,
+    },
+    #[tool_op(ends = at_once, description = "End an ephemeral key before its day: from then on it opens nothing, and what somebody read or copied stays with them. The account that opened it, an operator of the network (Operators) or the validators' vote. It takes away the row of one that ended by itself too. Refused where there is none under the key: EphemeralKeys lists those of a thing.", example = examples::remove_ephemeral_key)]
+    RemoveEphemeralKey { key: Vec<u8> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1446,6 +1460,21 @@ pub enum Query {
     #[ask(Reply::MayActFor(Vec<AccountNumber>))]
     #[tool_query(description = "The agents under those accounts that act for them now, through however many managers; one that was handed over unasked is not among them. AgreeAhead covers only whom it names, so ask this where a person means all their agents, or all of somebody else's, and name what it answers.", example = examples::to_name)]
     ToName { under: Vec<AccountNumber> },
+    #[ask(Reply::EphemeralKey(Option<Open<EphemeralKey>>))]
+    #[tool_query(description = "What an ephemeral key opens now to whoever holds it, by the key, with who opened it (null for the validators' vote), when, and until when. What a program that shows a thing outside asks about the key a query is signed by. Null for a key that opens nothing now: one that ended or was removed, one that never was, one whose opener is suspended or revoked, and, on a network that answers its own alone, any the validators' vote did not open.", example = examples::ephemeral_key)]
+    EphemeralKey { key: Vec<u8> },
+    #[ask(Reply::EphemeralKeys(PageRows<Open<ListedKey>>))]
+    #[tool_query(description = "The ephemeral keys of one thing, the one that ends last first, so that those that ended come after all that may open it, or with place null of everything here, thing by thing, a page at a time, each with whether it opens the thing now: false for one that ended by itself (until says when), for one whose opener is suspended or revoked, and, on a network that answers its own alone, for any the validators' vote did not open.", example = examples::ephemeral_keys)]
+    EphemeralKeys {
+        place: Option<ResourceAddress>,
+        page: PageRequest,
+    },
+    #[ask(Reply::Opens(Option<Open<Opens>>))]
+    #[tool_query(description = "Which program to ask with a key somebody was handed, and until when it opens something there: for whoever holds one and has no account, and for the client they use, so a network that answers its own alone answers it too. It doesn't say which thing: that program does, by what it shows. Null for a key that opens nothing now, whatever the reason.", example = examples::opens)]
+    Opens { key: Vec<u8> },
+    #[ask(Reply::ShownOutside(bool))]
+    #[tool_query(description = "Whether an ephemeral key opens this thing now, so that somebody with no account reads it: what a screen that shows the thing says to everyone here. EphemeralKeys lists the keys, those that open nothing now too.", example = examples::shown_outside)]
+    ShownOutside { place: ResourceAddress },
 }
 
 /// What somebody pastes on a computer to add it, before the text that says to which network.
@@ -1545,6 +1574,10 @@ pub enum Reply {
     Sent(Vec<Open<DoneFor>>),
     // 55 and 56 were their answers.
     AgreedAhead(Option<Open<AgreedAhead>>) = 57,
+    EphemeralKey(Option<Open<EphemeralKey>>),
+    EphemeralKeys(PageRows<Open<ListedKey>>),
+    Opens(Option<Open<Opens>>),
+    ShownOutside(bool),
 }
 
 /// What the identity role says about an account a program is asked to name.
@@ -1738,26 +1771,26 @@ fn blocks_held(
 /// Whom a query is read for: the chain itself, or the account its signing key acts or reads as,
 /// or its asking program's own account, or the account the asking program runs and names in its
 /// query (`program::reads_for`); `None` for no account, and for one that program does not run.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reading {
     /// The chain itself, which reads everything.
     Chain,
     /// An account, or none.
     Account(Option<AccountNumber>),
+    /// Somebody with no account who holds the secret of an ephemeral key: they read the one thing of
+    /// the asked program that it is for, and else what anybody does.
+    Ephemeral(EphemeralKey),
 }
 
 impl Reading {
-    pub fn sees(self, owner: Option<AccountNumber>) -> bool {
-        match (self, owner) {
-            (_, None) | (Reading::Chain, _) => true,
-            (Reading::Account(reader), Some(owner)) => reader == Some(owner),
-        }
+    pub fn sees(&self, owner: Option<AccountNumber>) -> bool {
+        owner.is_none() || *self == Reading::Chain || self.account() == owner
     }
 
-    pub fn account(self) -> Option<AccountNumber> {
+    pub fn account(&self) -> Option<AccountNumber> {
         match self {
-            Reading::Chain => None,
-            Reading::Account(account) => account,
+            Reading::Chain | Reading::Ephemeral(_) => None,
+            Reading::Account(account) => *account,
         }
     }
 }
@@ -1772,7 +1805,10 @@ impl ReadingAccount for program::QueryCtx {
     fn reading(&self) -> Result<Reading, program::Error> {
         let account = match (&self.env().origin, self.reads_for()) {
             (program::Origin::Root, _) => return Ok(Reading::Chain),
-            (program::Origin::Signed(key), _) => self.key_reads_as(key)?,
+            (program::Origin::Signed(key), _) => match self.key_reads_as(key)? {
+                None => return ephemeral::read_by(self, key),
+                account => account,
+            },
             (program::Origin::Program(asking), Some(account)) => {
                 let program = asking.clone();
                 account_asked(self, Query::Runs { program, account })?
@@ -1913,6 +1949,29 @@ fn an_invites_word_reads_as_a_node_of_any_age_signs_it() {
 }
 
 #[test]
+fn an_ephemeral_keys_secret_signs_the_network_the_thing_the_rights_the_end_and_who_sends_it() {
+    let bound = EphemeralUse {
+        network: b"home".to_vec(),
+        place: ResourceAddress {
+            program: "o/pages".into(),
+            kind: "page".into(),
+            id: "7".into(),
+        },
+        rights: Rights::Read,
+        until: 2,
+        by: Some(3),
+    };
+    let text = |text: &[u8]| [&(text.len() as u32).to_le_bytes(), text].concat();
+    let place = [text(b"o/pages"), text(b"page"), text(b"7")].concat();
+    let ends = [&[0][..], &2u64.to_le_bytes(), &[1], &3u64.to_le_bytes()].concat();
+    let signed = [text(b"home"), place, ends].concat();
+    assert_eq!(bound.preimage(), signed);
+    assert_eq!(EPHEMERAL_NAMESPACE, b"ducktape:identity:ephemeral");
+    let framed = [&[27][..], EPHEMERAL_NAMESPACE, &signed].concat();
+    assert_eq!(bound.signed(), framed);
+}
+
+#[test]
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
@@ -1978,6 +2037,8 @@ fn op_variants_only_append() {
             "AgreeAhead",
             "AskMeAgain",
             "DoAgreed",
+            "AddEphemeralKey",
+            "RemoveEphemeralKey",
         ]
     );
 }
@@ -2064,6 +2125,10 @@ fn query_and_reply_variants_only_append() {
             "AgreedAhead",
             "AgreedTo",
             "ToName",
+            "EphemeralKey",
+            "EphemeralKeys",
+            "Opens",
+            "ShownOutside",
         ]
     );
     assert_eq!(
@@ -2127,6 +2192,10 @@ fn query_and_reply_variants_only_append() {
             "-",
             "-",
             "AgreedAhead",
+            "EphemeralKey",
+            "EphemeralKeys",
+            "Opens",
+            "ShownOutside",
         ]
     );
 }

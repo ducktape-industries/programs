@@ -1,5 +1,5 @@
 use describe::{Description, Field, Value};
-use identity_contract::{AccountNumber, Holder, NamedOp, Op, Script};
+use identity_contract::{AccountNumber, Holder, NamedOp, Op, ResourceAddress, Rights, Script};
 
 use super::{PACK, warning};
 
@@ -77,6 +77,35 @@ fn what_takes_a_key_or_an_agent_away_warns_in_each_language_and_the_rest_does_no
     ] {
         assert_eq!(warning(&op), Description::default(), "{op:?}");
     }
+}
+
+#[test]
+fn a_key_for_whoever_has_a_link_warns_in_each_language_that_nobody_sees_who_reads() {
+    let place = ResourceAddress {
+        program: "ducktape-industries/pages".into(),
+        kind: "page".into(),
+        id: "1200".into(),
+    };
+    let opens = |rights| Op::AddEphemeralKey {
+        key: vec![1; 32],
+        place: place.clone(),
+        rights,
+        until: 1_801_393_200_000,
+        proof: vec![1; 64],
+    };
+    let warned = warning(&opens(Rights::Read));
+    assert_eq!(warned.fields.len(), PACK.in_each(|| ()).len());
+    for (language, said) in warned.fields.iter().map(lines) {
+        assert!(said.iter().all(|line| !line.is_empty()), "{language}");
+    }
+    let [reads, passed_on] = lines(&warned.fields[0]).1;
+    assert_eq!(reads, "Whoever gets the link reads this, with no account");
+    let [does_more, _] = lines(&warning(&opens(Rights::Other(1))).fields[0]).1;
+    assert!(does_more.contains("may do more with it"), "{does_more}");
+    assert!(
+        passed_on.contains("nobody here sees who reads it"),
+        "{passed_on}"
+    );
 }
 
 #[test]

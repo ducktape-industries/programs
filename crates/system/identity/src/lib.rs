@@ -18,6 +18,7 @@ mod card;
 mod computers;
 mod devices;
 mod entrusted;
+mod ephemeral;
 mod finding;
 mod groups;
 mod invites;
@@ -460,6 +461,34 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("key", Value::Key(key.clone())),
                 field("invite", Value::Key(invite.clone())),
             ],
+        ),
+        Op::AddEphemeralKey {
+            key,
+            place,
+            rights,
+            until,
+            proof: _,
+        } => (
+            match rights {
+                Rights::Read => "Let whoever has a link read this".into(),
+                Rights::Other(_) => "Let whoever has a link do more with this than read it".into(),
+            },
+            vec![
+                field(
+                    &place.kind,
+                    Value::Item {
+                        program: place.program.clone(),
+                        path: place.id.split('/').map(str::to_owned).collect(),
+                        said: place.id.clone(),
+                    },
+                ),
+                field("until", Value::Time(*until)),
+                field("link", Value::Key(key.clone())),
+            ],
+        ),
+        Op::RemoveEphemeralKey { key } => (
+            "Close a link".into(),
+            vec![field("link", Value::Key(key.clone()))],
         ),
         Op::ResourceAccount { kind, id, name } => (
             "Account of a resource".into(),

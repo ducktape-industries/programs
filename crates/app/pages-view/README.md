@@ -153,6 +153,15 @@ page ask the same of `only_reads`. A version of the page and a card draw through
 which has sizes of its own and shortens an address to its label; here a find's places count in the
 words as they were written.
 
+## Shown outside
+
+A page that everyone here reads can be shown to somebody with no account by a link (the pages program's
+guide says how it reads there). `src/outside.rs` names the page to `shareable-view`, which draws the globe's
+sheet and, while a link opens the page, a line under its title that says so to everyone who has it open. A
+page conversations' `Access` keeps to some readers, a version, a card and a page that was removed name
+none, so they offer no link. A page with nothing sealed on it has no shared settings, so the view opens
+them, for the passwords of the reader's own links, when the sheet first opens.
+
 ## In a link's card
 
 The card's own line says the page's title and a press on it opens the page, so in one (`view::Given::inline`)

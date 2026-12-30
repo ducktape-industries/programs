@@ -2,6 +2,7 @@
 //! toolbar over the keyboard while a block is being written in, and in sheets the page's discussions,
 //! its history and the menu its title opens.
 use pages_contract::BlockId;
+use shareable_view::ui;
 use view::design::{self, Nav, space};
 use view::faces::Wearer;
 use view::prelude::*;
@@ -68,6 +69,7 @@ pub(crate) fn render(view: &Pages, ladder: design::Ladder, cx: Cx) -> AnyElement
         .child(screen)
         .children(sheet)
         .children(page_menu(view, cx, k))
+        .children(view.outside_sheet(cx, k))
         .children(view.aloud(cx))
         .when_some(back, |root, back| root.on_back(back))
         .into_any_element()
@@ -97,6 +99,13 @@ fn page_menu(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
         let (label, glyph) = super::my_place(shown);
         row(more::PLACE_ITEM, label, glyph, turn).busy(view.is_turning_my_place())
     });
+    let outside = view.opens_outside().then(|| {
+        let shows: Press = Box::new(cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
+            view.put_page_menu_away(cx);
+            view.show_its_links(cx);
+        }));
+        row(more::OUTSIDE, ui::CALLED, ui::GLYPH, shows)
+    });
     let remove = view.may_remove().then(|| {
         let asks: Press = Box::new(cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
             view.put_page_menu_away(cx);
@@ -120,6 +129,7 @@ fn page_menu(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
         ))
         .child(row(more::COPY_ITEM, words::COPY_MARKDOWN, "copy", copy).done(words::COPIED, copied))
         .children(place)
+        .children(outside)
         .children(remove);
     let sheet = design::sheet(more::SHEET, words::PAGE_ACTIONS, &k.ladder, &k.theme)
         .detents(DETENTS)
@@ -249,6 +259,7 @@ fn page(view: &Pages, doc: &Doc, cx: Cx, k: &Kit) -> AnyElement {
         discussion,
     ))
     .children(super::removing(view, cx, k))
+    .children(view.outside_line(cx, k))
     .children(super::nobody(view, cx, k))
     .children(super::find::bar(view, cx, k))
     .children(super::note(view, cx, k))

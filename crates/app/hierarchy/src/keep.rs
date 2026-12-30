@@ -105,12 +105,12 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn reading(&self) -> Result<Reading, Error> {
+    fn reading(&self) -> Result<&Reading, Error> {
         if let Some(reading) = self.reading.get() {
-            return Ok(*reading);
+            return Ok(reading);
         }
         let reading = self.ctx.reading()?;
-        Ok(*self.reading.get_or_init(|| reading))
+        Ok(self.reading.get_or_init(|| reading))
     }
 
     pub(crate) fn sees(&self, keeper: Option<AccountNumber>) -> Result<bool, Error> {

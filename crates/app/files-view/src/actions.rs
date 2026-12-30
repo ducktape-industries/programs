@@ -269,6 +269,9 @@ impl Files {
         if self.policy_sheet_open() {
             return self.close_policy_sheet(cx);
         }
+        if self.links.is_shown() {
+            return shareable_view::close(self, cx);
+        }
         if self.sheet_shown().is_some() {
             self.show_sheet(None, cx);
             cx.notify();

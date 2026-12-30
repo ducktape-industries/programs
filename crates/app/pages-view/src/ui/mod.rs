@@ -126,6 +126,7 @@ pub(crate) fn render(view: &Pages, ladder: design::Ladder, cx: Cx) -> AnyElement
         .flex_col()
         .child(header(view, cx, k))
         .children(removing(view, cx, k))
+        .children(view.outside_line(cx, k))
         .children(nobody(view, cx, k))
         .children(find::bar(view, cx, k))
         .children(note(view, cx, k))
@@ -159,6 +160,7 @@ pub(crate) fn render(view: &Pages, ladder: design::Ladder, cx: Cx) -> AnyElement
             true => nav(view, cx, k).into_any_element(),
             false => main.into_any_element(),
         })
+        .children(view.outside_sheet(cx, k))
         .children(view.aloud(cx))
         .into_any_element()
 }
@@ -300,6 +302,17 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             k,
         )
     });
+    let outside = view.opens_outside().then(|| {
+        let shows = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_its_links(cx));
+        action(
+            more::OUTSIDE,
+            shareable_view::ui::GLYPH,
+            shareable_view::ui::CALLED,
+            view.shows_its_links(),
+            shows,
+            k,
+        )
+    });
     design::page_header("pages-head", title, &k.ladder, &theme)
         .state(match doc.saving {
             Saving::Sending => design::under_way("pages-saving", state, &theme).into_any_element(),
@@ -329,6 +342,7 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             discussion,
             k,
         ))
+        .when_some(outside, |head, outside| head.action(outside))
         .when_some(removable, |head, removable| head.action(removable))
         .action(more_button(view, cx, k))
         .into_any_element()

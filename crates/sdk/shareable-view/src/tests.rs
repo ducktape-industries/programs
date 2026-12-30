@@ -1,0 +1,152 @@
+use super::*;
+use crate::acts::{ending_note, link, opening_note};
+use crate::ui::{opened_by, stands, would};
+use identity_contract::Rights;
+
+const NOW: u64 = 1_800_000_000_000;
+const PAGE: &str = "https://link.example.org";
+
+fn place(program: &str, id: &str) -> ResourceAddress {
+    ResourceAddress {
+        program: program.to_owned(),
+        kind: "page".to_owned(),
+        id: id.to_owned(),
+    }
+}
+
+fn listed(key: u8, by: Option<u64>) -> ListedKey {
+    let key = EphemeralKey {
+        key: vec![key; 32],
+        place: place("o/pages", "7"),
+        rights: Rights::Read,
+        until: NOW + DAY_MS,
+        by,
+        at: NOW,
+    };
+    ListedKey { key, opens: true }
+}
+
+fn holding(links: Vec<ListedKey>) -> OpenLinks {
+    let listed = Listed {
+        links,
+        is_cut: false,
+    };
+    OpenLinks {
+        thing: Some(Thing {
+            place: place("o/pages", "7"),
+            name: "Picnic".to_owned(),
+        }),
+        listed: Loadable::Ready(listed).into(),
+        ..OpenLinks::default()
+    }
+}
+
+fn ways() -> Ways {
+    Ways {
+        is_closed: false,
+        page: Some(PAGE.to_owned()),
+        operates: false,
+        votes: votes::Open::default(),
+        names: BTreeMap::from([(9, "Ada".to_owned())]),
+        now: NOW,
+    }
+}
+
+fn motion(role: &str, op: &Identity) -> Motion {
+    Motion::Role {
+        role: role.to_owned(),
+        op: abi::encode(op),
+    }
+}
+
+#[test]
+fn a_link_names_the_network_the_program_and_the_thing_and_no_folder() {
+    let chain = "tidepool#0a1b2c3d";
+    let seventh = place("ducktape-industries/pages", "7");
+    let page = link(PAGE, chain, &seventh, "word");
+    let file = place("ducktape-industries/files", "/home/ada/plans/May trip.md");
+    let file = link(PAGE, chain, &file, "word");
+    let at = "https://link.example.org/#tidepool-0a1b2c3d";
+    assert_eq!(page, Some(format!("{at}/pages/7?access=word")));
+    let theirs = link("https://acme.example/open/", chain, &seventh, "word");
+    let at_theirs = "https://acme.example/open/#tidepool-0a1b2c3d/pages/7?access=word";
+    assert_eq!(theirs.as_deref(), Some(at_theirs));
+    assert_eq!(file, Some(format!("{at}/files/May%20trip.md?access=word")));
+}
+
+#[test]
+fn a_vote_counts_where_it_opens_this_thing_or_ends_one_of_its_links() {
+    let links = holding(vec![listed(1, None)]);
+    let here = place("o/pages", "7");
+    let opens = |place: ResourceAddress| Identity::AddEphemeralKey {
+        key: vec![2; 32],
+        place,
+        rights: Rights::Read,
+        until: NOW,
+        proof: vec![0; 64],
+    };
+    let ends = |key: u8| Identity::RemoveEphemeralKey { key: vec![key; 32] };
+    let asks = |role: &str, op: Identity| links.asks(&here, &motion(role, &op));
+    let identity = abi::role::IDENTITY;
+    let opened = asks(identity, opens(here.clone()));
+    assert_eq!(opened, Some(Asks::Opens { until: NOW }));
+    assert_eq!(asks(identity, ends(1)), Some(Asks::Ends(&[1; 32])));
+    assert_eq!(asks(identity, ends(3)), None);
+    assert_eq!(asks(identity, opens(place("o/pages", "8"))), None);
+    assert_eq!(asks(abi::role::HALO, opens(here.clone())), None);
+}
+
+#[test]
+fn who_opened_a_link_ends_it_and_an_operator_ends_any() {
+    let (hers, his, voted) = (listed(1, Some(7)), listed(2, Some(9)), listed(3, None));
+    let ends = |ways: &Ways, reader| {
+        [&hers, &his, &voted].map(|link| {
+            let link = &link.key;
+            (ways.ends(link, reader), ways.gets_ended(link, reader))
+        })
+    };
+    let nobody = [(false, false); 3];
+    let her = [(true, true), (false, false), (false, true)];
+    assert_eq!(ends(&ways(), Some(7)), her);
+    assert_eq!(ends(&ways(), None), nobody);
+    let operator = Ways {
+        operates: true,
+        ..ways()
+    };
+    assert_eq!(ends(&operator, Some(7)), [(true, true); 3]);
+}
+
+#[test]
+fn a_link_says_until_when_it_opens_and_who_opened_it() {
+    let open = listed(1, Some(9));
+    let ended = ListedKey {
+        opens: false,
+        ..listed(1, Some(9))
+    };
+    let later = Ways {
+        now: NOW + 2 * DAY_MS,
+        ..ways()
+    };
+    let day = design::day(NOW + DAY_MS);
+    assert_eq!(stands(&open, Some(&ways())), format!("Open until {day}"));
+    assert_eq!(stands(&ended, Some(&later)), format!("Ended {day}"));
+    assert_eq!(stands(&ended, Some(&ways())), "Opens nothing now");
+    let by = |by, reader| opened_by(&listed(1, by).key, &ways(), reader);
+    assert_eq!(by(Some(9), Some(9)), "Opened by you");
+    assert_eq!(by(Some(9), Some(7)), "Opened by Ada");
+    assert_eq!(by(Some(12), None), "Opened by account 12");
+    assert_eq!(by(None, None), "Opened by the validators");
+}
+
+#[test]
+fn a_validator_reads_what_opens_to_whom_and_until_when() {
+    let thing = holding(Vec::new()).thing.unwrap();
+    let day = design::day(NOW);
+    let note = opening_note(&thing, NOW);
+    let opens = "Anyone who has the link can read Picnic, with no account.";
+    let begins = format!("{opens}\nOpen until {day}\n");
+    assert!(note.starts_with(&begins), "{note}");
+    assert_eq!(note.lines().count(), 4);
+    assert!(ending_note(&thing).starts_with("The link that shows Picnic to people outside"));
+    assert_eq!(would(&Asks::Ends(&[1])), "End a link");
+}

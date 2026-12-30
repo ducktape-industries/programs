@@ -1,12 +1,12 @@
 //! Invites: the public key of a secret one device made, kept under the account that made it, which
 //! a node's halo reads to take the invited device, and which CreateInvited, AddKeyInvited or, one
 //! made for a computer, NodeInvited uses up only with that secret's signature over the key it binds.
-use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Scheme, already_exists, invalid};
-use ::program::{not_found, unauthorized, wrong_state};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Scheme, invalid, not_found};
+use ::program::{unauthorized, wrong_state};
 use store::{Map, Set};
 
 use crate::refusals::sent_by;
-use crate::rules::{account, add_key, create, may_act, person_of};
+use crate::rules::{account, add_key, create, may_act, person_of, stands_for_nothing};
 use crate::{Consent, Control, NodeInvite, invite_proven, line};
 use crate::{PageRequest, PageResponse};
 use identity_contract::tables::INVITES;
@@ -22,9 +22,7 @@ pub(crate) fn invite(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
             "an invite is the 32-byte Ed25519 public key of its secret",
         ));
     }
-    if INVITES.has(ctx, &key) {
-        return Err(already_exists("this invite stands already"));
-    }
+    stands_for_nothing(ctx, &key)?;
     INVITES.put(ctx, &key, &maker);
     INVITES_OF.insert(ctx, &(maker, key));
     Ok(())

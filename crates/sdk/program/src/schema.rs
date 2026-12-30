@@ -9,7 +9,7 @@ use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields};
 
 pub use abi::section::schema::*;
 
-use crate::implements::BY_TRAIT;
+use crate::implements::{BY_TRAIT, FOR_ANYONE, answers_anyone};
 use crate::tools::{Tool, Tools};
 use crate::within::Within;
 use crate::{AccountNumber, Program};
@@ -253,7 +253,8 @@ pub fn tools<P: Program>() -> Tools {
 }
 
 /// What a program lets anyone ask, also on a network that answers its own accounts and computers
-/// alone: its queries by name, and the rows a node proves by their whole key.
+/// alone: its queries by name, and the rows a node proves by their whole key. A trait it implements
+/// that is `for_anyone` is asked so too, with no line here.
 #[derive(Clone, Debug, Default)]
 pub struct Anyone {
     pub queries: &'static [&'static str],
@@ -272,9 +273,11 @@ where
     P::Query: BorshSchema,
 {
     let Anyone { queries, rows } = P::anyone();
+    let by_trait = answers_anyone::<P>().then_some(FOR_ANYONE[0]);
     let declared = abi::section::anyone::Anyone {
         queries: tags_named::<P, P::Query>("Query", queries)
             .into_iter()
+            .chain(by_trait)
             .collect(),
         rows: rows.into_iter().collect(),
     };
@@ -646,6 +649,7 @@ mod tests {
         crate::implements::Implements {
             traits,
             roles: || vec!["bells"],
+            for_anyone: Vec::new,
             records: Vec::new,
             take: |_, called| Box::pin(std::future::ready(Err(called.unasked()))),
             answer: |_, called| Err(called.unasked()),

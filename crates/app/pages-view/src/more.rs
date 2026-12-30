@@ -15,6 +15,7 @@ pub(crate) const COPY_ITEM: &str = "pages-more-menu/copy-markdown";
 pub(crate) const PLACE_ITEM: &str = "pages-more-menu/my-place";
 pub(crate) const HISTORY_ITEM: &str = "pages-more-menu/history";
 pub(crate) const REMOVE_ITEM: &str = "pages-more-menu/remove";
+pub(crate) const OUTSIDE: &str = "pages-outside";
 pub(crate) const SHEET: &str = "pages-more-sheet";
 
 /// The ⋯ menu while open: where it hangs once its button said, and the item the keys are on.

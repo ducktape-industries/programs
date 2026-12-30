@@ -13,6 +13,7 @@ mod reword;
 mod rules;
 mod search;
 mod seen;
+mod shareable;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -38,6 +39,8 @@ mod tests_removed;
 mod tests_reword;
 #[cfg(test)]
 mod tests_search;
+#[cfg(test)]
+mod tests_shareable;
 #[cfg(test)]
 mod tests_workspace;
 pub mod text;

@@ -951,7 +951,9 @@ README) hears such a frame at once and of its block only what differs.
 computers alone (valset's `QueryPolicy::Closed`): the part `<program>.anyone`, the `ducktape.anyone`
 section, left out when there are none. Name what a stranger needs before it has an account there and
 nothing that says who or what is here. Whoever may ask a program something may also read its code, since
-the interface in it says how to ask.
+the interface in it says how to ask. A trait it implements that whoever has no account asks too
+(`within!(.., for_anyone)`, such as `shareable`) is asked by a first byte of its own, which stands in that part with
+nothing to write here; no other trait of the program is answered to a stranger, nor is any op taken so.
 
 `const CROSSPOND: Option<program::crosspond::Entry>` in `impl Program` is the
 one door a program opens to other networks: the protocols it implements, by

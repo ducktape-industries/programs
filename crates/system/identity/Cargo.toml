@@ -16,6 +16,8 @@ crosspond-contract = { path = "../crosspond/contract" }
 crosspond-trait = { path = "../../traits/crosspond" }
 # an account a person made is announced (`src/announced.rs`), in a run of its own
 scheduler-contract = { path = "../scheduler/contract" }
+# the program that keeps a thing says whether an ephemeral key may open it (`src/ephemeral.rs`)
+shareable-trait = { path = "../../traits/shareable" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
 ducklink = { workspace = true }
 # the public key of the secret in a line the network makes (`src/line.rs`)

@@ -50,6 +50,8 @@ scene-view = { path = "../../sdk/scene-view" }
 mls-view = { path = "../../sdk/mls-view", features = ["view"] }
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 seal = { path = "../../lib/seal" }
+# the links that open a file to somebody with no account
+shareable-view = { path = "../../sdk/shareable-view" }
 borsh.workspace = true
 futures.workspace = true
 
@@ -62,6 +64,8 @@ files = { path = "../files" }
 ownership = { path = "../../system/ownership" }
 identity = { path = "../../system/identity" }
 scheduler = { path = "../../system/scheduler" }
+# the web page the network names to open its links
+profile-contract = { path = "../profile/contract" }
 # `examples/files-live.rs` and the tests: the real `files` program on the fake node
 rig = { path = "../../sdk/rig" }
 # a screen's frame written for the app's node-less renderer

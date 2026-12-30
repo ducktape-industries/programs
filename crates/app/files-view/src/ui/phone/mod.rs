@@ -45,8 +45,10 @@ pub(crate) fn render(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         Some(Sheet::Menu(_)) | None => None,
     };
     let seal = crate::sealing::sheet(view, cx, &k.ladder, &k.theme);
+    let links = crate::outside::sheet(view, cx, k);
     let pops = view.visits.pops(view.on_screen().depth());
-    let back = (sheet.is_some() || seal.is_some() || view.policy_sheet_open() || pops)
+    let covers = sheet.is_some() || seal.is_some() || links.is_some() || view.policy_sheet_open();
+    let back = (covers || pops)
         .then(|| cx.listener(|view: &mut Files, _: &BackEvent, _, cx| view.back(cx)));
     div()
         .id("files")
@@ -62,6 +64,7 @@ pub(crate) fn render(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         .children(sheet)
         .children(crate::policies::sheet(view, &k.ladder, &k.theme))
         .children(seal)
+        .children(links)
         .children(view.aloud(cx))
         .when_some(back, |root, back| root.on_back(back))
         .into_any_element()

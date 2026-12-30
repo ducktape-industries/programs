@@ -25,8 +25,9 @@ impl Program for Bell {
     type Query = u64;
     type Reply = u64;
     const IMPLEMENTS: Option<Implements> = Some(Implements {
-        traits: &[("bells", &[[1; 32]])],
+        traits: &[("bells", &[[1; 32]]), ("doors", &[[2; 32]])],
         roles: || vec!["bells"],
+        for_anyone: || vec!["doors"],
         records: Vec::new,
         take: rung,
         answer: told,
@@ -90,6 +91,38 @@ fn a_query_by_a_trait_is_answered_by_the_entry() {
     let host = MockHost::default();
     query::<Bell>(&host.query(env("bell")), &Called::sealed("bells", &7u64)).unwrap();
     assert_eq!(host.take_response(), abi::encode(&7u64));
+}
+
+#[test]
+fn whoever_has_no_account_is_answered_by_the_traits_for_anyone_and_by_no_other() {
+    let host = MockHost::default();
+    let by_a_stranger = || host.query(MockHost::env("bell").signed(vec![1], None));
+    let doors = Called::by_anyone("doors", &7u64);
+    query::<Bell>(&by_a_stranger(), &doors).unwrap();
+    assert_eq!(host.take_response(), abi::encode(&7u64));
+    let let_through = |asked: &[u8]| {
+        abi::decode::<abi::section::anyone::Anyone>(&crate::schema::anyone::<Bell>())
+            .unwrap()
+            .queries
+            .contains(&asked[0])
+    };
+    assert!(let_through(&doors));
+    assert!(!let_through(&Called::sealed("doors", &7u64)));
+    assert!(crate::schema::anyone::<Mute>().is_empty());
+    let bells = query::<Bell>(&by_a_stranger(), &Called::by_anyone("bells", &7u64));
+    assert_eq!(bells.unwrap_err().code, code::UNSUPPORTED);
+    let of_none = host.query(MockHost::env("mute").signed(vec![1], None));
+    let mute = query::<Mute>(&of_none, &doors);
+    assert_eq!(mute.unwrap_err().code, code::UNSUPPORTED);
+}
+
+#[test]
+fn no_op_is_sent_the_way_anyone_asks() {
+    let host = MockHost::default();
+    let doors = Called::by_anyone("doors", &7u64);
+    assert_eq!(Called::read(&doors), None);
+    let by_an_account = MockHost::env("bell").signed(vec![1], Some(7));
+    assert!(execute::<Bell>(&host.exec(by_an_account), &doors).is_err());
 }
 
 #[test]

@@ -231,6 +231,19 @@ so you can't see how yours came out: keep to the kinds of node above, leave text
 need, and ask whoever it is for whether it reads as meant. For a quick sketch or a diagram people move around
 together, sketch is the better place, an app to add just the same.
 
+## Show a file to somebody with no account
+
+A link shows one file to whoever holds it, until a day its maker chooses: identity's guide,
+`## Show one thing to somebody with no account`, has the steps and what to tell the person first. Any file here can be
+shown so, by anyone who has an account here, and on a network that answers its own alone by the validators' vote. `kind`
+is `file` and `id` its path from the root, such as `/shared/launch/plan.pdf`. The link names the file and none of the
+folders above it (`…/files/plan.pdf?access=…`).
+
+The reader gets the file's name and what is in it at that moment, so somebody who writes over the file changes what the
+link shows; for one that stays as it is, keep a copy and open that. Moved, renamed or removed, the file is shown to nobody
+until one stands at that path again. A folder, a symlink and anything in a sealed folder can't be shown so: zip a folder,
+and let somebody who opens the sealed one put the file elsewhere.
+
 ## Links
 
 - `duck://example-0a1b2c3d/@ducktape-industries/files`: the places files starts from, with the reader's

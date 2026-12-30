@@ -9,7 +9,7 @@ mod tests;
 use std::collections::BTreeSet;
 
 use describe::{DRAWN, Description, Value, around};
-use identity_contract::{AccountNumber, Holder, NamedOp, Op};
+use identity_contract::{AccountNumber, Holder, NamedOp, Op, Rights};
 
 use crate::sentences::PACK;
 
@@ -53,6 +53,16 @@ pub fn warning(op: &Op) -> Description {
                     &[Value::Account(*account)],
                 ),
                 vec![Value::text(say!(no_program_acts_for_it))],
+            ]
+        }),
+        Op::AddEphemeralKey { rights, .. } => said(|| {
+            let does = match rights {
+                Rights::Read => say!(link_lets_anyone_read),
+                Rights::Other(_) => say!(link_lets_anyone_do_more),
+            };
+            [
+                vec![Value::text(does)],
+                vec![Value::text(say!(nobody_here_sees_who_read))],
             ]
         }),
         Op::Entrust {
@@ -99,6 +109,7 @@ pub fn warning(op: &Op) -> Description {
         | Op::Invite { .. }
         | Op::InviteNode { .. }
         | Op::WithdrawInvite { .. }
+        | Op::RemoveEphemeralKey { .. }
         | Op::CreateInvited { .. }
         | Op::AddKeyInvited { .. }
         | Op::AskToJoin { .. }

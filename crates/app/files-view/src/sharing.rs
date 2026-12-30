@@ -1,6 +1,7 @@
-//! Files holds its program's personal folder key as every view that shares settings does, with no
-//! setting of its own: holding the key is what opens the user files on this device, and the view
-//! reads the open page again once it holds it, and once a new folder a person started stands.
+//! Files holds its program's personal folder key as every view that shares settings does. Its one
+//! setting is the passwords of the links its reader made (shareable-view): holding the key is what opens
+//! the user files on this device, and the view reads the open page again once it holds it, and once a new
+//! folder a person started stands.
 use files_sealed::settings::{FILES, Seat, Shared, Sharing};
 use view::prelude::*;
 
@@ -51,7 +52,7 @@ impl Files {
 
     pub(crate) fn share(&mut self, seat: Option<Seat>, cx: &mut Context<Self>) {
         self.folder_held = false;
-        if let Err(refusal) = Shared::open(self, FILES, Vec::new(), seat, cx) {
+        if let Err(refusal) = Shared::open(self, FILES, vec![shareable_view::kept()], seat, cx) {
             cx.log_refused("holding the personal folder key", &refusal);
         }
     }

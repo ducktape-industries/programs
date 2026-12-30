@@ -1,0 +1,158 @@
+{
+  "anyone_with_link_sees_this": [
+    "Anyone with the link sees this, with no account.",
+    "링크가 있으면 계정 없이도 누구나 볼 수 있습니다."
+  ],
+  "ask_validators": [
+    "Ask the validators",
+    "검증인에게 요청"
+  ],
+  "asking": [
+    "Asking",
+    "요청하는 중"
+  ],
+  "cancel": [
+    "Cancel",
+    "취소"
+  ],
+  "clear_link": [
+    "Clear",
+    "지우기"
+  ],
+  "copied": [
+    "Copied",
+    "복사했습니다"
+  ],
+  "copy_link": [
+    "Copy link",
+    "링크 복사"
+  ],
+  "end_link": [
+    "End",
+    "끝내기"
+  ],
+  "end_this_link": [
+    "End this link? It opens nothing from then on.",
+    "이 링크를 끝낼까요? 그 뒤로는 아무것도 열리지 않습니다."
+  ],
+  "ended_on": [
+    "Ended {day}",
+    "{day}에 끝남"
+  ],
+  "ending": [
+    "Ending",
+    "끝내는 중"
+  ],
+  "ends_link": [
+    "End a link",
+    "링크 끝내기"
+  ],
+  "for_days": [
+    "{days, plural, one {# day} other {# days}}",
+    "{days}일"
+  ],
+  "make_link": [
+    "Make a link",
+    "링크 만들기"
+  ],
+  "needs_account": [
+    "Only an account of {network} makes a link.",
+    "링크는 {network} 계정이 있어야 만들 수 있습니다."
+  ],
+  "no_page_opens_links": [
+    "No web page opens the links of {network} yet. One of its owners names one in its profile.",
+    "{network}의 링크를 여는 웹 페이지가 아직 없습니다. 네트워크 소유자가 프로필에 정할 수 있습니다."
+  ],
+  "no_password_was_made": [
+    "This device made no password for the link. Try again.",
+    "이 기기에서 링크의 비밀번호를 만들지 못했습니다. 다시 해 보세요."
+  ],
+  "note_declined": [
+    "If you decline, nothing opens. An operator of the network can end the link before its day.",
+    "거절하면 아무것도 열리지 않습니다. 연 뒤에도 네트워크 운영자가 그 전에 끝낼 수 있습니다."
+  ],
+  "note_ends": [
+    "The link that shows {name} to people outside opens nothing from now on.",
+    "외부에 {name, particle, 을/를} 보여 주던 링크가 이제 아무것도 열지 않습니다."
+  ],
+  "note_opens": [
+    "Anyone who has the link can read {name}, with no account.",
+    "링크가 있는 사람은 계정 없이도 {name, particle, 을/를} 읽을 수 있습니다."
+  ],
+  "note_shows": [
+    "They see it as it stands then, with what is changed later, and nothing else here.",
+    "그 뒤에 고친 내용까지 그대로 보이고, 이 네트워크의 다른 것은 보이지 않습니다."
+  ],
+  "only_its_maker_copies_it": [
+    "Only whoever made a link can copy it again.",
+    "링크는 만든 사람만 다시 복사할 수 있습니다."
+  ],
+  "open_for": [
+    "Open for",
+    "여는 기간"
+  ],
+  "open_until": [
+    "Open until {day}",
+    "{day}까지 열려 있음"
+  ],
+  "opened_by": [
+    "Opened by {name}",
+    "연 사람: {name}"
+  ],
+  "opened_by_account": [
+    "Opened by account {account}",
+    "연 사람: 계정 {account}"
+  ],
+  "opened_by_validators": [
+    "Opened by the validators",
+    "검증인이 투표로 연 링크"
+  ],
+  "opened_by_you": [
+    "Opened by you",
+    "내가 연 링크"
+  ],
+  "opens_link_until": [
+    "Open a link until {day}",
+    "{day}까지 링크 열기"
+  ],
+  "opens_nothing_now": [
+    "Opens nothing now",
+    "지금은 열리지 않음"
+  ],
+  "reading_what_link_takes": [
+    "Reading what a link takes here",
+    "링크를 만들 수 있는지 읽는 중"
+  ],
+  "see_links": [
+    "See links",
+    "링크 보기"
+  ],
+  "show_more": [
+    "Show more",
+    "더 보기"
+  ],
+  "show_outside": [
+    "Show outside",
+    "외부에 공개"
+  ],
+  "slide_to_ask_validators": [
+    "Slide to ask the validators",
+    "밀어서 검증인에게 요청"
+  ],
+  "slide_to_end": [
+    "Slide to end",
+    "밀어서 끝내기"
+  ],
+  "validators_decide": [
+    "On {network} the validators decide what people outside see. Nothing opens until they agree.",
+    "{network}에서는 외부에 무엇을 보일지 검증인이 정합니다. 검증인이 동의하기 전에는 열리지 않습니다."
+  ],
+  "what_was_read_stays": [
+    "What somebody read or copied stays with them.",
+    "이미 읽거나 복사한 내용은 그 사람에게 남습니다."
+  ],
+  "who_has_link_sees": [
+    "Anyone with a link sees this as it stands, with no app and no account. They see nothing else on {network}.",
+    "링크가 있으면 앱과 계정 없이도 누구나 지금 모습 그대로 봅니다. {network}의 다른 것은 보이지 않습니다."
+  ]
+}

@@ -4,7 +4,7 @@ use ::program::Scheme;
 
 use crate::{
     Being, Consent, Crossing, DeviceKind, Holder, HomeCard, NamedOp, Op, Ownership, PageRequest,
-    Party, Query, Reference, Script, SentAt, Sort, WholeOp,
+    Party, Query, Reference, ResourceAddress, Rights, Script, SentAt, Sort, WholeOp,
 };
 
 fn key() -> Vec<u8> {
@@ -943,4 +943,45 @@ pub(crate) fn agreed_to() -> Query {
         by: 21,
         accounts: vec![15],
     }
+}
+
+fn a_page() -> ResourceAddress {
+    ResourceAddress {
+        program: "ducktape-industries/pages".into(),
+        kind: "page".into(),
+        id: "1200".into(),
+    }
+}
+
+pub(crate) fn add_ephemeral_key() -> Op {
+    Op::AddEphemeralKey {
+        key: key(),
+        place: a_page(),
+        rights: Rights::Read,
+        until: 1_801_393_200_000,
+        proof: vec![0; 64],
+    }
+}
+
+pub(crate) fn remove_ephemeral_key() -> Op {
+    Op::RemoveEphemeralKey { key: key() }
+}
+
+pub(crate) fn ephemeral_key() -> Query {
+    Query::EphemeralKey { key: key() }
+}
+
+pub(crate) fn ephemeral_keys() -> Query {
+    Query::EphemeralKeys {
+        place: Some(a_page()),
+        page: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn opens() -> Query {
+    Query::Opens { key: key() }
+}
+
+pub(crate) fn shown_outside() -> Query {
+    Query::ShownOutside { place: a_page() }
 }

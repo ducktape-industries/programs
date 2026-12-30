@@ -45,6 +45,7 @@ impl Program for Identity {
                 "NodeInvite",
                 "Asking",
                 "AskingAnswers",
+                "Opens",
             ],
             rows: Vec::new(),
         }
@@ -218,6 +219,14 @@ impl Program for Identity {
             Op::Invite { key } => crate::invites::invite(ctx, key),
             Op::InviteNode { key, owner } => crate::invites::invite_node(ctx, key, owner),
             Op::WithdrawInvite { key } => crate::invites::withdraw(ctx, key),
+            Op::AddEphemeralKey {
+                key,
+                place,
+                rights,
+                until,
+                proof,
+            } => crate::ephemeral::add(ctx, key, place, rights, until, proof),
+            Op::RemoveEphemeralKey { key } => crate::ephemeral::remove(ctx, key),
             Op::CreateInvited {
                 name,
                 scheme,
@@ -554,6 +563,14 @@ impl Program for Identity {
             Query::ToName { under } => {
                 let agents = crate::rules::agents_under(ctx, &under)?;
                 Reply::MayActFor(agents.into_iter().collect())
+            }
+            Query::EphemeralKey { key } => Reply::EphemeralKey(crate::ephemeral::key(ctx, key)?),
+            Query::Opens { key } => Reply::Opens(crate::ephemeral::opens(ctx, key)?),
+            Query::EphemeralKeys { place, page } => {
+                Reply::EphemeralKeys(crate::ephemeral::keys(ctx, place, &page)?.into())
+            }
+            Query::ShownOutside { place } => {
+                Reply::ShownOutside(crate::ephemeral::shown_outside(ctx, place)?)
             }
         })
     }

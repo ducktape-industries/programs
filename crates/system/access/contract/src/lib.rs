@@ -7,6 +7,7 @@ pub use abi::carrier::access::{Readable, Reader};
 pub use abi::kernel::access::{Action, Need, Ownership, Party, Resource};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use judge::{judge, judge_own, list_on};
+use program::{Error, QueryCtx, unexpected_reply};
 pub use store::{PageRequest, PageResponse};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -53,6 +54,26 @@ pub fn ancestors(key: &str) -> impl Iterator<Item = &str> {
     std::iter::once(key)
         .chain(cuts.into_iter().rev().map(|at| &key[..at]))
         .filter(|at| !at.is_empty() && !at.ends_with('/'))
+}
+
+/// Whether a read list keeps `reader` from what `program` answers, asked of the access role: nobody is
+/// kept from anything where none fills it. A node judges this itself for whoever has an account, and on
+/// a network that answers its own alone lets everybody else ask what a program answers anyone, lists or
+/// not, so whatever answers those asks here.
+pub fn kept_from(ctx: &QueryCtx, reader: Reader, program: &str) -> Result<bool, Error> {
+    let Some(access) = ctx.env().roles.get(abi::role::ACCESS).cloned() else {
+        return Ok(false);
+    };
+    let unread = match ctx.query::<Query, Reply>(&access, &Query::Readable { reader })? {
+        Reply::Readable(readable) => readable.unread,
+        other => return Err(unexpected_reply(&access, "Readable", &other)),
+    };
+    for name in &unread {
+        if ctx.same_program(name, program)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 pub type PolicyId = u64;

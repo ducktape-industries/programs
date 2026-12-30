@@ -199,6 +199,25 @@ fn an_entry_set_to_what_already_stands_writes_nothing() {
 }
 
 #[test]
+fn the_page_that_opens_links_is_an_https_address_a_link_can_go_on_from() {
+    let host = host_of(Some(OWNERS_GROUP));
+    for page in [
+        "http://a.example",
+        "https://",
+        "https://a.example/#",
+        "https://a.example/?at=1",
+        "https://a. example",
+        "a.example",
+        "",
+    ] {
+        let refused = set(&host, EDDY, LINKS, text(page)).unwrap_err();
+        assert_eq!(refused.code, code::INVALID_INPUT, "{page}");
+    }
+    set(&host, EDDY, LINKS, text("https://a.example/open")).unwrap();
+    set(&host, EDDY, LINKS, text("https://link.example")).unwrap();
+}
+
+#[test]
 fn a_name_the_profile_does_not_take_and_a_value_of_another_kind_are_refused() {
     let host = host_of(Some(OWNERS_GROUP));
     for name in ["Logo", "logo ", "banner", ""] {
@@ -319,6 +338,7 @@ fn kinds_answer_the_name_table() {
         ),
         ("bio".to_owned(), Kind::Text),
         ("reports".to_owned(), Kind::Text),
+        ("links".to_owned(), Kind::Text),
     ];
     assert_eq!(ask(&host, Query::Kinds), Reply::Kinds(table));
 }

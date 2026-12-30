@@ -337,6 +337,8 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.schedule-view]
 opt-level = 3
+[profile.release.package.shareable-view]
+opt-level = 3
 [profile.release.package.vote-view]
 opt-level = 3
 [profile.release.package.working-view]

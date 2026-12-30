@@ -8,9 +8,11 @@ use ::program::{
 };
 use abi::BlobId;
 use abi::open::{Later, Open};
+use identity_contract::tables::INVITES;
 use store::{Item, Map, Renamed, Set};
 
 use crate::devices::STOPPED;
+use crate::ephemeral::EPHEMERAL;
 use crate::finding::keep;
 use crate::refusals::{called, no_account, not_its_steward, sent_by, voted};
 use crate::{
@@ -356,18 +358,43 @@ fn next_number(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
     Ok(number)
 }
 
-fn belongs(ctx: &QueryCtx, key: &Vec<u8>) -> bool {
-    OF_KEY.has(ctx, key) || READER_KEYS.has(ctx, key)
+/// Refuses a key that can come on no account: one that is on an account, and an ephemeral one, whose
+/// secret whoever was handed its link holds. That key was added with its own secret's proof, so nobody
+/// keeps another's key from an account by this. An invite, and a key that reads, are taken on
+/// somebody's word alone, so neither stops the key here.
+pub(crate) fn may_come_on_an_account(ctx: &QueryCtx, key: &Vec<u8>) -> Result<(), Error> {
+    if OF_KEY.has(ctx, key) {
+        return Err(already_belongs());
+    }
+    if EPHEMERAL.has(ctx, key) {
+        return Err(already_exists(
+            "this key is an ephemeral one, which everybody who was handed its link holds: make a key of its own for this",
+        ));
+    }
+    Ok(())
 }
 
-pub(crate) fn already_belongs() -> Error {
+/// Refuses a key that stands for something here already, so that whoever is handed the secret of one
+/// thing holds nothing else by it.
+pub(crate) fn stands_for_nothing(ctx: &QueryCtx, key: &Vec<u8>) -> Result<(), Error> {
+    may_come_on_an_account(ctx, key)?;
+    if READER_KEYS.has(ctx, key) {
+        return Err(already_belongs());
+    }
+    if INVITES.has(ctx, key) {
+        return Err(already_exists(
+            "this key is an invite's already: make another secret for this",
+        ));
+    }
+    Ok(())
+}
+
+fn already_belongs() -> Error {
     already_exists("this key already belongs to an account")
 }
 
 fn admit_key(ctx: &ExecCtx, key: &Vec<u8>, number: AccountNumber) -> Result<(), Error> {
-    if OF_KEY.has(ctx, key) {
-        return Err(already_belongs());
-    }
+    may_come_on_an_account(ctx, key)?;
     if let Some(reader) = READER_KEYS.get(ctx, key)? {
         forget_reader_key(ctx, reader);
     }
@@ -602,9 +629,7 @@ pub(crate) fn create(ctx: &ExecCtx, name: String, scheme: Scheme) -> Result<(), 
     let env = ctx.env();
     let signer = env.signer()?;
     let card = fresh_named_card(ctx, name)?;
-    if OF_KEY.has(ctx, &signer) {
-        return Err(already_belongs());
-    }
+    may_come_on_an_account(ctx, &signer)?;
     let number = next_number(ctx)?;
     admit_key(ctx, &signer, number)?;
     let key = Key {
@@ -1413,9 +1438,7 @@ pub(crate) fn add_reader_key(
             "a reader key is not empty: an unsigned query is signed by the empty key",
         ));
     }
-    if belongs(ctx, &key) {
-        return Err(already_belongs());
-    }
+    stands_for_nothing(ctx, &key)?;
     let added_by = ctx.env().signer().unwrap_or_default();
     let reader = ReaderKey {
         account: number,
@@ -1611,6 +1634,8 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::SetAccountMlsKey { .. }
         | Op::ShareSecret { .. }
         | Op::NodeInvited { .. }
+        | Op::AddEphemeralKey { .. }
+        | Op::RemoveEphemeralKey { .. }
         | Op::Invite { .. }
         | Op::InviteNode { .. }
         | Op::WithdrawInvite { .. }

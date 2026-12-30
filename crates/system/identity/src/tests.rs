@@ -11,6 +11,7 @@ mod closed;
 mod computers;
 mod devices;
 mod entrusted;
+mod ephemeral;
 mod finding;
 mod foreign;
 mod founder;

@@ -159,7 +159,7 @@ fn a_page_in_a_zip_opens_by_its_link_and_its_path_leads_to_the_zip() {
             panic!("the page: {:?}", cx.texts());
         };
         assert!(link.ends_with(index), "{link}");
-        for whole_file in ["files/save", "files-policy"] {
+        for whole_file in ["files/save", "files-policy", "files/outside"] {
             assert!(cx.find(whole_file).is_none(), "{whole_file}");
         }
         press(&mut cx, "files-code");

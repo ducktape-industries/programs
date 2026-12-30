@@ -56,9 +56,9 @@ impl<'a> Sight<'a> {
         }
     }
 
-    fn reads(&self) -> Reading {
+    fn reads(&self) -> &Reading {
         let asked = || self.ctx.reading().unwrap_or(Reading::Account(None));
-        *self.reads.get_or_init(asked)
+        self.reads.get_or_init(asked)
     }
 
     /// Whether a model reads it, which would refuse its own agent over what another one refused.
@@ -66,21 +66,21 @@ impl<'a> Sight<'a> {
         if let Some(known) = self.is_an_agent.get() {
             return Ok(*known);
         }
-        let is_one = match self.reads() {
-            Reading::Account(Some(reader)) => crate::posted::takes_turns(self.ctx, reader)?,
-            Reading::Account(None) | Reading::Chain => false,
+        let is_one = match self.reads().account() {
+            Some(reader) => crate::posted::takes_turns(self.ctx, reader)?,
+            None => false,
         };
         Ok(*self.is_an_agent.get_or_init(|| is_one))
     }
 
     fn may_read(&self, at: &Resource) -> bool {
-        let Reading::Account(reader) = self.reads() else {
+        if *self.reads() == Reading::Chain {
             return true;
-        };
+        }
         if let Some(known) = self.places.borrow().get(at) {
             return *known;
         }
-        let admits = |readers: Readers| match reader {
+        let admits = |readers: Readers| match self.reads().account() {
             Some(account) => readers.admit(account),
             None => readers == Readers::Anyone,
         };
@@ -110,10 +110,7 @@ impl<'a> Sight<'a> {
     fn sees_booking(&self, booking: &Booking) -> Result<bool, Error> {
         match booking.thread {
             Some(thread) => self.of_conversation(thread).sees_block(booking.booked),
-            None => Ok(match self.reads() {
-                Reading::Chain => true,
-                Reading::Account(reader) => reader == Some(booking.agent),
-            }),
+            None => Ok(self.reads().sees(Some(booking.agent))),
         }
     }
 
@@ -143,13 +140,13 @@ pub(crate) struct Seen<'a> {
 
 impl Seen<'_> {
     fn sees_all(&self) -> bool {
-        *self.sees_all.get_or_init(|| match self.sight.reads() {
-            Reading::Chain => true,
-            Reading::Account(None) => false,
-            Reading::Account(Some(reader)) => {
-                let one = lasting(self.sight.ctx, self.thread);
-                one.is_ok_and(|one| one.is_some_and(|one| one.agent == reader))
-            }
+        *self.sees_all.get_or_init(|| {
+            let reads = self.sight.reads();
+            let Some(reader) = reads.account() else {
+                return *reads == Reading::Chain;
+            };
+            let one = lasting(self.sight.ctx, self.thread);
+            one.is_ok_and(|one| one.is_some_and(|one| one.agent == reader))
         })
     }
 

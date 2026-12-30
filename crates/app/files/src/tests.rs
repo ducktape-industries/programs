@@ -25,6 +25,7 @@ mod names;
 mod personal;
 mod previews;
 mod sealed;
+mod shareable;
 mod tags;
 mod tools;
 mod two_writers;

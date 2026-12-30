@@ -12,6 +12,11 @@ pub type Traits = &'static [(&'static str, &'static [Version])];
 
 pub(crate) const BY_TRAIT: &[u8] = b"\xffby trait";
 
+/// What opens a query made through a trait whose crate says `for_anyone`, by a key that need be on no
+/// account. It begins with a byte of its own, since a node that answers its own alone lets a stranger's
+/// query through by that byte (`Program::anyone`): `BY_TRAIT` let through would let every trait be asked.
+pub(crate) const FOR_ANYONE: &[u8] = b"\xfefor anyone";
+
 /// A trait a program was built to ask others by, and each version of it that it knows, oldest
 /// first. A program that speaks one of them can be asked: what it was built before, it answers
 /// `UNSUPPORTED`.
@@ -30,11 +35,20 @@ pub struct Called {
 
 impl Called {
     pub fn sealed(of: &str, asked: &impl BorshSerialize) -> Vec<u8> {
+        Called::opening(BY_TRAIT, of, asked)
+    }
+
+    /// The query that whoever has no account here makes through the trait `of`, as `FOR_ANYONE` says.
+    pub fn by_anyone(of: &str, asked: &impl BorshSerialize) -> Vec<u8> {
+        Called::opening(FOR_ANYONE, of, asked)
+    }
+
+    fn opening(first: &[u8], of: &str, asked: &impl BorshSerialize) -> Vec<u8> {
         let called = Called {
             of: of.to_owned(),
             asked: abi::encode(asked),
         };
-        let mut bytes = BY_TRAIT.to_vec();
+        let mut bytes = first.to_vec();
         bytes.extend(abi::encode(&called));
         bytes
     }
@@ -58,12 +72,13 @@ impl Called {
 }
 
 /// The traits a program implements, oldest version first, with their records, the roles among them
-/// (a trait asked of the program an address names is none), and the functions an op and a query made
-/// through one run by.
+/// (a trait asked of the program an address names is none), those that anyone may ask with no account
+/// (`within!`'s `for_anyone`), and the functions an op and a query made through one run by.
 #[derive(Clone, Copy)]
 pub struct Implements {
     pub traits: Traits,
     pub roles: fn() -> Vec<&'static str>,
+    pub for_anyone: fn() -> Vec<&'static str>,
     pub records: fn() -> Records,
     pub take: fn(&Ctx, &Called) -> Root,
     pub answer: fn(&QueryCtx, &Called) -> Result<Vec<u8>, Error>,
@@ -102,11 +117,26 @@ pub(crate) fn answered<P: Program>(
     ctx: &QueryCtx,
     request: &[u8],
 ) -> Option<Result<Vec<u8>, Error>> {
-    let called = Called::read(request)?;
-    Some(match P::IMPLEMENTS {
+    let by_anyone = request
+        .strip_prefix(FOR_ANYONE)
+        .and_then(|called| abi::decode::<Called>(called).ok());
+    let (called, implements) = match by_anyone {
+        Some(called) => {
+            let answers = P::IMPLEMENTS
+                .filter(|implements| (implements.for_anyone)().contains(&called.of.as_str()));
+            (called, answers)
+        }
+        None => (Called::read(request)?, P::IMPLEMENTS),
+    };
+    Some(match implements {
         Some(implements) => (implements.answer)(ctx, &called),
         None => Err(called.unasked()),
     })
+}
+
+/// Whether a program answers a trait to whoever has no account, which its `anyone` part says to a node.
+pub(crate) fn answers_anyone<P: Program>() -> bool {
+    P::IMPLEMENTS.is_some_and(|implements| !(implements.for_anyone)().is_empty())
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]

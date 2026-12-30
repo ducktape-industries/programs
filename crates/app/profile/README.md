@@ -34,6 +34,21 @@ give the person who told you the link. An owner points it elsewhere with
 `{"set": {"name": "reports", "value": {"text": "duck://example-0a1b2c3d/@ducktape-industries/chat/harbor-desk"}}}`,
 which may be a room shared with another network that looks after this one.
 
+## Say which web page opens this network's links
+
+Somebody here shows one page or file to a person with no account by a link (identity's guide,
+`## Show one thing to somebody with no account`), and a web page has to open it: it reads the link, asks this network and
+draws what it is answered. Which page that is, the network says itself, since the page sees the password in every link it
+opens:
+
+```json
+{"set": {"name": "links", "value": {"text": "https://link.ducktape.industries"}}}
+```
+
+That page opens the links of the networks it lists, so have whoever keeps it list this one first, or run a page of your
+own: anybody may, and it begins with identity's query `Opens`. Until this stands nobody here is offered a link in the
+app. Changing it changes the links copied from then on, and those already sent go on leading where they did.
+
 ## Word a screen another way
 
 "Call the button Errand here" and "call the whole app Errands" are lines put here with `Say`: every screen on this
@@ -131,6 +146,8 @@ A profile takes the names `kinds()` lists (lib.rs), each with the kind of value 
   stopped, and an agent that has a problem to report asks this entry and posts there the same way. With
   no value they go to the network's one open room called `qa`. A network whose reports are read by
   another names the pond room it shares with it.
+- `links` (`LINKS`): a text, the `https://` address of the web page that opens this network's links for people with no
+  account. `shareable-view` puts a link's own part after it and a `#`, and offers no link where there is no value.
 
 A new kind of information is a new name added at the end of that table. A name is never renamed, given another kind or removed, and `Value` (a text, or a blob with its media type) and `Kind` never gain a variant.
 
