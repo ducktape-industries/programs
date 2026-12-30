@@ -14,11 +14,13 @@ doctest = false
 abi.workspace = true
 conversations-contract = { path = "../../app/conversations/contract" }
 email-contract = { path = "../../app/email/contract" }
+encryption-contract = { path = "../../app/encryption/contract" }
 mail = { path = "../../lib/mail", default-features = false }
 mls-check = { path = "../../lib/mls-check" }
 mls-keys = { path = "../mls-keys" }
 mls-member = { path = "../../lib/mls-member" }
 notifier-trait = { path = "../../traits/notifier" }
+thing-keys = { path = "../../lib/thing-keys" }
 
 [dev-dependencies]
 borsh.workspace = true

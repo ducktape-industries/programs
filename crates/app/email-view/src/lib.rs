@@ -1,11 +1,12 @@
-//! Email: mail at the network's own addresses, read and answered by the people of each. What comes
-//! and what goes is opened and sealed on this device alone (email-sealed), with the key it keeps of
-//! each address (`keys.rs`), which reaches it through the address's sealed conversation (`member.rs`).
+//! Email: mail at the network's own addresses, read and answered by the people of each. What comes and what goes
+//! is opened and sealed on this device alone (email-sealed), by the code of the program at the role `encryption`,
+//! and older mail with the keys its address had of its own (`keys.rs`).
 
 #[macro_use(say)]
 extern crate view as _;
 
 mod address;
+mod answers;
 mod body;
 mod codes;
 mod draft;
@@ -28,16 +29,15 @@ mod talk;
 #[cfg(test)]
 mod tests;
 mod ui;
+mod waits;
 mod words;
 mod writing;
 
 use std::collections::BTreeMap;
 
-use conversations_sealed::{Entering, Press};
 use email_contract::{ID, Letter, MailId, Mailbox, MailboxId, Op, Person, Thread, ThreadId};
-use email_sealed::{Ended, Opens, Secrets};
+use email_sealed::{Opens, Secrets};
 use files_sealed::settings::Shared;
-use mls_view::ready;
 use serde::{Deserialize, Serialize};
 use view::accounts::{Accounts, Found, Principal};
 use view::methods::{
@@ -51,8 +51,8 @@ use address::{Asking, Deciding};
 use draft::{Draft, Sent};
 use inbox::{Inbox, Looks};
 use inboxes::{Menu, Pane};
-use keys::Keeper;
-use member::{InApp, Mailboxes, Slot};
+use keys::Keys;
+use member::Slot;
 use people::Picking;
 use proof::Proof;
 use route::{Listed, Route};
@@ -64,6 +64,16 @@ struct Reader {
     chain: String,
     signer: Vec<u8>,
     account: Option<u64>,
+}
+
+impl Reader {
+    fn of(session: &Session) -> Reader {
+        Reader {
+            chain: session.chain_id.clone(),
+            signer: design::unhex(&session.signer).unwrap_or_default(),
+            account: session.account,
+        }
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -116,18 +126,7 @@ pub struct Email {
     #[serde(skip)]
     slot: Slot,
     #[serde(skip)]
-    entering: Entering,
-    #[serde(skip)]
-    press: Press,
-    /// Whether a pass its reader pressed for is on its way.
-    #[serde(skip)]
-    is_opening: bool,
-    #[serde(skip)]
-    keeping: Option<Task<()>>,
-    #[serde(skip)]
-    keepers: BTreeMap<MailboxId, Entity<Keeper>>,
-    #[serde(skip)]
-    lending: Option<Task<()>>,
+    keys: BTreeMap<MailboxId, Entity<Keys>>,
     #[serde(skip)]
     inbox: Option<Entity<Inbox>>,
     #[serde(skip)]
@@ -180,9 +179,9 @@ impl View for Email {
         Capability::Clipboard,
         // files put with a letter, and those that came with a mail saved
         Capability::File,
-        // this device's member of each address's sealed conversation
         Capability::Key,
         Capability::Store,
+        Capability::Device,
         // what was refused goes by itself once it was read
         Capability::Clock,
     ];
@@ -241,16 +240,13 @@ impl View for Email {
 }
 
 export_view!(Email);
-view::export_notifier!(notifier::EmailDevices);
+view::export_notifier!(notifier::OlderKeys);
+view::export_answers!(encryption_contract::Answering<answers::ContentKeys>);
 
 impl Email {
     fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
         let somebody_else = self.whose.changes(&session);
-        let reader = Reader {
-            chain: session.chain_id.clone(),
-            signer: design::unhex(&session.signer).unwrap_or_default(),
-            account: session.account,
-        };
+        let reader = Reader::of(&session);
         let is_here = self.reader.as_ref() == Some(&reader);
         let shares = self.shared.loaded() || self.shared.loading();
         if is_here && shares {
@@ -291,10 +287,7 @@ impl Email {
 
     /// Reads everything from the start, for whoever is seated now.
     fn read(&mut self, cx: &mut Context<Self>) {
-        self.keepers.clear();
-        self.keeping = None;
-        self.entering = Entering::Unread;
-        self.press = Press::given();
+        self.keys.clear();
         (self.inbox, self.talk) = (None, None);
         self.addresses = Reread::default();
         self.every = Reread::default();
@@ -346,7 +339,7 @@ impl Email {
     }
 
     fn addresses_read(&mut self, cx: &mut Context<Self>) {
-        self.keep_keys(self.mine().cloned().collect(), cx);
+        self.keep_keys(self.mine().map(|mailbox| mailbox.id).collect(), cx);
         self.read_named(cx);
         self.read_pinned(cx);
         self.open_places(cx);
@@ -459,153 +452,37 @@ impl Email {
         }
     }
 
-    fn keep_keys(&mut self, read: Vec<Mailbox>, cx: &mut Context<Self>) {
+    fn keep_keys(&mut self, read: Vec<MailboxId>, cx: &mut Context<Self>) {
         let Some(me) = self.account() else {
             return;
         };
-        self.keepers
-            .retain(|id, _| read.iter().any(|mailbox| mailbox.id == *id));
-        for mailbox in read {
-            let id = mailbox.id;
-            if self.keepers.contains_key(&id) {
+        self.keys.retain(|id, _| read.contains(id));
+        for id in read {
+            if self.keys.contains_key(&id) {
                 continue;
             }
             let slot = self.slot.clone();
-            let keeper = cx.new(|cx| Keeper::of(mailbox, me, slot, cx));
-            cx.observe(&keeper, move |view, _, cx| view.key_moved(id, cx))
+            let keys = cx.new(|cx| Keys::of(id, me, slot, cx));
+            cx.observe(&keys, move |view, _, cx| view.key_moved(id, cx))
                 .detach();
-            self.keepers.insert(id, keeper);
+            self.keys.insert(id, keys);
         }
-        let enters = !self.keepers.is_empty() && self.keeping.is_none();
-        if enters {
-            self.follow_account(cx);
-        }
-        self.lend_keys(cx);
     }
 
-    /// Lends this device the key each address its person reads takes mail under, once all of them were read.
-    /// What it was lent before of any other address is taken back with that.
-    fn lend_keys(&mut self, cx: &mut Context<Self>) {
-        let Some(me) = self.account() else {
-            return;
-        };
-        let mut standing = Vec::new();
-        for (mailbox, keeper) in &self.keepers {
-            let keeper = keeper.get();
-            let read = keeper.stands.as_ref();
-            let Some(stands) = read.filter(|_| !self.key_is_coming(*mailbox)) else {
-                return;
-            };
-            standing.extend(stands.key().map(|key| (*mailbox, key)));
-        }
-        let (host, slot) = (cx.host(), self.slot.clone());
-        let lending = async move { email_sealed::lend(&host, &slot, me, standing).await };
-        self.lending = Some(cx.land(lending, |_, lent, cx| {
-            if let Err(refusal) = lent {
-                cx.host()
-                    .log(format!("the addresses' keys were not lent: {refusal}"));
-            }
-        }));
-    }
-
-    /// Keeps this device in its account's group, through which the address's key reaches it.
-    fn follow_account(&mut self, cx: &mut Context<Self>) {
-        let Some(me) = self.account() else {
-            return;
-        };
-        let slot = self.slot.clone();
-        self.keeping = Some(cx.keep(
-            move |_, reading| {
-                let (host, slot) = (reading.host(), slot.clone());
-                async move {
-                    let held = ready(&host, &slot, me).await?;
-                    conversations_sealed::kept_by::<Mailboxes>(&host, &held).await
-                }
-            },
-            move |view, by, cx| match by {
-                Ok(_) => view.enter(false, cx),
-                Err(refusal) => view.entered(me, Err(refusal), cx),
-            },
-        ));
-    }
-
-    fn enter(&mut self, by_hand: bool, cx: &mut Context<Self>) {
-        let Some(Reader {
-            signer,
-            account: Some(me),
-            ..
-        }) = self.reader.clone()
-        else {
-            return;
-        };
-        let (host, slot) = (cx.host(), self.slot.clone());
-        let entering =
-            async move { email_sealed::enter::<InApp>(&host, &slot, me, &signer, by_hand).await };
-        if by_hand {
-            self.is_opening = true;
-            cx.notify();
-        }
-        cx.land(entering, move |view, kept, cx| {
-            view.is_opening &= !by_hand;
-            cx.notify();
-            view.entered(me, kept, cx);
-        })
-        .detach();
-    }
-
-    /// Its reader's press, which opens their mail on this device where an app on the same key has it.
-    fn open_here(&mut self, cx: &mut Context<Self>) {
-        for keeper in self.keepers.values().cloned().collect::<Vec<_>>() {
-            keeper.update(cx, Keeper::press);
-        }
-        self.enter(true, cx);
-    }
-
-    /// Opening Email takes this device's own place back once. It starts nothing over another live
-    /// device, which lets this one in with Email closed there.
-    fn entered(&mut self, me: u64, kept: Result<Ended, Error>, cx: &mut Context<Self>) {
-        if self.account() != Some(me) {
-            return;
-        }
-        if let Err(refusal) = &kept {
-            cx.log_refused("this device's place in its account", refusal);
-        }
-        let entering = Entering::of(&kept);
-        let takes_its_place = entering != Entering::Waiting && self.press.is_used_by(&entering);
-        if takes_its_place {
-            return self.enter(true, cx);
-        }
-        if self.entering == entering {
-            return;
-        }
-        self.entering = entering;
-        let keepers: Vec<Entity<Keeper>> = self.keepers.values().cloned().collect();
-        for keeper in keepers {
-            keeper.update(cx, |keeper, cx| keeper.follow(cx));
-        }
-        cx.notify();
-    }
-
-    /// Whether this device's key of an address is still read, and nothing says yet what opens here.
     fn key_is_coming(&self, mailbox: MailboxId) -> bool {
-        let Some(keeper) = self.keepers.get(&self.home_of(mailbox)) else {
-            return false;
-        };
-        let keeper = keeper.get();
-        match &keeper.stands {
-            None => keeper.unread.is_none(),
-            Some(stands) => !stands.opens && self.entering == Entering::Unread,
-        }
+        let keys = self.keys.get(&self.home_of(mailbox));
+        keys.is_some_and(|keys| keys.get().is_coming())
     }
 
     fn secrets(&self, home: MailboxId) -> Option<Secrets> {
-        self.keepers.get(&home)?.get().secrets().cloned()
+        let keys = self.keys.get(&home)?.get();
+        keys.stands.as_ref().map(|stands| stands.secrets.clone())
     }
 
     fn opens(&self, mailbox: MailboxId) -> Option<Opens> {
         let chain = &self.reader.as_ref()?.chain;
         let mailbox = self.mailbox(mailbox)?;
-        let secrets = self.secrets(mailbox.home())?;
+        let secrets = self.secrets(mailbox.home()).unwrap_or_default();
         Some(Opens::of(chain, &mailbox.address, secrets))
     }
 
@@ -625,7 +502,6 @@ impl Email {
                 talk.update(cx, |talk, cx| talk.opens_with(opens, cx));
             }
         }
-        self.lend_keys(cx);
         cx.notify();
     }
 
@@ -713,7 +589,7 @@ impl Email {
         };
         let holds = |inbox: &Entity<Inbox>| {
             let inbox = inbox.get();
-            inbox.threads.rows().iter().any(|row| row.id == thread)
+            inbox.held().any(|held| held.id == thread)
         };
         (is_of_it && !archived) || self.inbox.as_ref().is_some_and(holds)
     }
@@ -753,7 +629,7 @@ impl Email {
     fn open_row(&mut self, id: ThreadId, cx: &mut Context<Self>) {
         let row = self.inbox.as_ref().and_then(|inbox| {
             let inbox = inbox.get();
-            let row = inbox.threads.rows().iter().find(|row| row.id == id);
+            let row = inbox.held().find(|held| held.id == id);
             row.cloned()
         });
         if let Some(thread) = row {
@@ -1122,7 +998,7 @@ impl Email {
         let held = talk.thread();
         let mut mails = held.iter().flat_map(|held| &held.mails);
         let mail = mails.find(|kept| kept.id == mail).cloned();
-        let (Some(mail), Some(opens)) = (mail, self.opens(talk.mailbox)) else {
+        let (Some(mail), Some(opens)) = (mail, talk.opens()) else {
             return;
         };
         drop(talk);

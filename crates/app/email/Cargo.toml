@@ -8,17 +8,17 @@ publish = false
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
-# a mailbox's conversation: who reads it, its group, and the message that holds the mailbox's key
+# a mailbox's conversation: who reads it, and follows it
 conversations-contract = { path = "../conversations/contract" }
 describe = { path = "../../sdk/describe" }
 # where a carrier is told that a letter waits
 egress-trait = { path = "../../traits/egress" }
 email-contract = { path = "contract" }
+# whose keys an address's mail is encrypted under
+encryption-contract = { path = "../encryption/contract" }
 halo-contract = { path = "../../system/halo/contract" }
-# how many devices of a key's holders have gone
+# how many devices have gone of those who held a key a mailbox had of its own
 identity-contract = { path = "../../system/identity/contract" }
-# which group and epoch a sealed message was posted to
-mls-check = { path = "../../lib/mls-check" }
 moves = { path = "../../sdk/moves" }
 notifications-trait = { path = "../../traits/notifications" }
 notifier-trait = { path = "../../traits/notifier" }

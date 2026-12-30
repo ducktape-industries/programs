@@ -36,6 +36,8 @@
 #                   of two people's edits, for the program that keeps it),
 #                   mail (a mail sealed, and one that came read, for
 #                   email's readers' devices and its carrier),
+#                   thing-keys (the keys of a thing that several accounts
+#                   open, and what is encrypted under them),
 #                   file-type (the media type a file goes out with),
 #                   storage-words (what a program speaks to be a kind of storage)
 #                   and storage-kind (such a program less what is its own)
@@ -314,6 +316,8 @@ opt-level = 3
 [profile.release.package.secrets-view]
 opt-level = 3
 [profile.release.package.mls-devices-view]
+opt-level = 3
+[profile.release.package.encryption-view]
 opt-level = 3
 [profile.release.package.feeds-view]
 opt-level = 3

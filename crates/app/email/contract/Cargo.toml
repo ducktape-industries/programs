@@ -9,6 +9,8 @@ abi = { workspace = true }
 borsh = { workspace = true }
 # a mailbox's conversation, whose sealed group its key travels in
 conversations-contract = { path = "../../conversations/contract" }
+# a mail's content key as it is encrypted for its mailbox
+encryption-contract = { path = "../../encryption/contract" }
 # the words of a new mail's notice
 notifier-trait = { path = "../../../traits/notifier" }
 program = { path = "../../../sdk/program" }

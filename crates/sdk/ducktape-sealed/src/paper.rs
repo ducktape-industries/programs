@@ -219,17 +219,26 @@ impl<N: Net> Person<N> {
             chat_sealed::enter(hand, &self.rooms, me, &hand.key, false).await?;
         }
         let held = ready(mail, &self.mailboxes, me).await?;
-        let is_in_the_mail = enrolled(mail, &held, &mail.key).await?;
-        if is_in_the_mail {
-            email_sealed::enter(mail, &self.mailboxes, me, &mail.key, false).await?;
+        let is_in_its_older_mail = enrolled(mail, &held, &mail.key).await?;
+        if is_in_its_older_mail {
+            self.enters_its_older_mail(false).await?;
         }
         self.goes_on_in_secrets().await?;
         let keeps_keys = self.leaves_the_key().await?;
+        self.leaves_its_mail_to_the_key().await?;
         let left = self.left_to(paper).await?;
-        let opens_mail = !left.mail.is_empty() || !self.reads_mail().await?;
+        let opens_mail =
+            !left.mail.is_empty() || !self.reads_mail().await? || self.has_encryption().await?;
         let opens_secrets = !left.secrets.is_empty() || !self.keeps_secrets().await?;
         let opens_by_key = !left.key.is_empty() | !keeps_keys;
         Ok(!left.rooms.is_empty() && opens_mail && opens_secrets && opens_by_key)
+    }
+
+    async fn leaves_its_mail_to_the_key(&self) -> Result<(), Stop> {
+        if self.reads_mail().await? {
+            self.keeps_all_keys().await?;
+        }
+        Ok(())
     }
 
     /// Leaves new words what opens the account's secrets, where this computer is in them already.
@@ -313,13 +322,14 @@ impl<N: Net> Person<N> {
             chat_sealed::send_archives(&self.hand, &self.rooms, self.account).await?;
         }
         if !mail.is_empty() {
-            self.enters_its_mail(true).await?;
+            self.enters_its_older_mail(true).await?;
         }
         if !secrets.is_empty() {
             self.enters_its_secrets(true).await?;
         }
         if !key.is_empty() {
             self.enters_for_its_key().await?;
+            self.leaves_its_mail_to_the_key().await?;
         }
         let of_older = rooms.is_empty() && mail.is_empty() && secrets.is_empty();
         match of_older && key.is_empty() {

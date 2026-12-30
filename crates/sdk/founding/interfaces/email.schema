@@ -161,6 +161,16 @@
       }
     ],
     [
+      "Later<Option<Under>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Under>"
+          ]
+        }
+      }
+    ],
+    [
       "Later<Option<u64>>",
       {
         "tuple": {
@@ -248,6 +258,10 @@
               [
                 "within",
                 "Later<Option<u64>>"
+              ],
+              [
+                "under",
+                "Later<Option<Under>>"
               ]
             ]
           }
@@ -1826,6 +1840,26 @@
               1,
               "Some",
               "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Under>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Under"
             ]
           ]
         }
@@ -3438,6 +3472,33 @@
       }
     ],
     [
+      "Under",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "bound_to",
+                "String"
+              ],
+              [
+                "version",
+                "u32"
+              ],
+              [
+                "scheme",
+                "String"
+              ],
+              [
+                "public",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Vec<(u64, u64)>",
       {
         "sequence": {
@@ -3583,6 +3644,10 @@
               ],
               [
                 "threads listed and noted before that let go",
+                "()"
+              ],
+              [
+                "addresses told to the role encryption",
                 "()"
               ]
             ]

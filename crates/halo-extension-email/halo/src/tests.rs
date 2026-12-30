@@ -6,7 +6,7 @@ use abi::role::halo::{
 };
 use abi::{Blob, HashKind};
 use blob::contract::{Op as Blobs, Released};
-use email::{MailboxKey, Op, Place, Stamp, Standing};
+use email::{MailboxKey, Op, Place, Stamp, Standing, Under};
 use program::{Called, MockHost, ProgramId, blob_id, stale};
 
 use super::*;
@@ -37,6 +37,20 @@ fn mailbox(taking: Taking) -> Mailbox {
         taking,
         opened: NOW,
         within: Later::default(),
+        under: Later::default(),
+    }
+}
+
+fn keyed() -> Mailbox {
+    Mailbox {
+        within: Later(Some(3)),
+        under: Later(Some(Under {
+            bound_to: PROGRAM.into(),
+            version: 5,
+            scheme: "a scheme".into(),
+            public: vec![8; 1216],
+        })),
+        ..mailbox(Taking::Mail)
     }
 }
 
@@ -215,7 +229,29 @@ fn a_door_that_starts_opens_its_lane_and_lets_go_of_every_body_its_node_left_beh
 }
 
 #[test]
-fn an_address_answers_the_key_its_mail_is_sealed_to() {
+fn an_address_answers_what_its_mail_is_sealed_to() {
+    let answered = |mailbox: Mailbox| {
+        let mut network = network(Vec::new());
+        network.mailbox = Some(mailbox);
+        let (status, body) = network.asked("GET", "/sealing/support%40example.org");
+        assert_eq!(status, 200);
+        abi::decode::<Option<Sealing>>(&body).unwrap().unwrap()
+    };
+    let to_its_own = answered(mailbox(Taking::Mail));
+    let key = To::Key {
+        key: 2,
+        public: vec![7; 1216],
+    };
+    assert_eq!((to_its_own.mailbox, to_its_own.to), (4, key));
+    let to_a_key = answered(keyed());
+    assert_eq!(to_a_key.mailbox, 3, "the ending's, whose readers read it");
+    assert_eq!(to_a_key.to, To::Under(keyed().under.0.unwrap()));
+    assert_eq!(to_a_key.network, b"net");
+    assert_eq!(to_a_key.program, PROGRAM);
+}
+
+#[test]
+fn an_older_carrier_is_answered_a_mailboxs_own_key_and_never_one_it_cant_seal_to() {
     let (status, body) = network(Vec::new()).asked("GET", "/mailbox/support%40example.org");
     assert_eq!(status, 200);
     let open: Option<OpenMailbox> = abi::decode(&body).unwrap();
@@ -223,18 +259,28 @@ fn an_address_answers_the_key_its_mail_is_sealed_to() {
     assert_eq!((open.mailbox, open.key), (4, 2));
     assert_eq!(open.network, b"net");
     assert_eq!(open.program, PROGRAM);
+    let mut newer = network(Vec::new());
+    newer.mailbox = Some(keyed());
+    let (status, body) = newer.asked("GET", "/mailbox/support@example.org");
+    assert_eq!(status, 503);
+    let why = String::from_utf8(body).unwrap();
+    assert!(why.contains("put it up again"), "{why}");
 }
 
 #[test]
 fn an_address_nobody_opened_is_told_apart_from_one_that_waits_for_its_key() {
-    let mut nobody = network(Vec::new());
-    nobody.mailbox = None;
-    let (status, body) = nobody.asked("GET", "/mailbox/support@example.org");
-    let nobody: Option<OpenMailbox> = abi::decode(&body).unwrap();
-    assert_eq!((status, nobody), (200, None));
-    let mut waits = network(Vec::new());
-    waits.mailbox = Some(mailbox(Taking::NewKeyOwed));
-    assert_eq!(waits.asked("GET", "/mailbox/support@example.org").0, 503);
+    for path in [
+        "/sealing/support@example.org",
+        "/mailbox/support@example.org",
+    ] {
+        let mut nobody = network(Vec::new());
+        nobody.mailbox = None;
+        let (status, body) = nobody.asked("GET", path);
+        assert_eq!((status, body), (200, vec![0]), "{path}");
+        let mut waits = network(Vec::new());
+        waits.mailbox = Some(mailbox(Taking::NewKeyOwed));
+        assert_eq!(waits.asked("GET", path).0, 503, "{path}");
+    }
     assert_eq!(network(Vec::new()).asked("GET", "/").0, 404);
 }
 

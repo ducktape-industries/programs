@@ -50,8 +50,9 @@ pub struct Carrier {
     pub opens: Vec<u8>,
 }
 
-/// The key a mailbox's mail is sealed to: its number there, its X-Wing public half, and the message
-/// of the mailbox's conversation whose seal holds the secret half and every earlier one.
+/// The newest key a mailbox had of its own, before its keys were at the role `encryption`: its number, its
+/// X-Wing public half, and the message of the mailbox's conversation whose seal holds the secret half and
+/// every earlier one. Mail sealed to it opens with it still.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct MailboxKey {
     pub n: u32,
@@ -73,8 +74,20 @@ pub enum Taking {
     NewKeyOwed,
 }
 
-/// One address: who reads it, its key, and whether it takes mail. One that appeared under an ending
-/// is `within` that one's mailbox, and its readers and its key are that one's.
+/// What mail to a mailbox is encrypted under now: the version of its key that the program at the role
+/// `encryption` calls current, whose guide has how anybody does it for the thing `MAILBOX` of `bound_to`.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Under {
+    pub bound_to: String,
+    pub version: u32,
+    pub scheme: String,
+    pub public: Vec<u8>,
+}
+
+/// One address: who reads it, and whether it takes mail. One that appeared under an ending is `within`
+/// that one's mailbox, and its readers and its key are that one's. `under` is what its mail is encrypted
+/// under while it takes any, and none while no device of its readers has made it a key at the role
+/// `encryption`: until then `key` is, where it had one before.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Mailbox {
     pub id: MailboxId,
@@ -84,10 +97,10 @@ pub struct Mailbox {
     pub taking: Taking,
     pub opened: Stamp,
     pub within: Later<Option<MailboxId>>,
+    pub under: Later<Option<Under>>,
 }
 
 impl Mailbox {
-    /// The mailbox whose readers, key and conversation it goes by: its own, or the one it is within.
     pub fn home(&self) -> MailboxId {
         self.within.0.unwrap_or(self.id)
     }
@@ -184,17 +197,17 @@ impl Thread {
 pub enum Op {
     #[tool_op(ends = at_once, description = "Say which carrier brings a domain's mail in and takes its letters out: `service` is the egress service that reaches it, registered first, `signs` and `opens` the two public keys the carrier shows once it is up. From a member of the network's owners group. Again changes the carrier in place, and letters still waiting come back as not sent, for their writer to send again. The guide's ## Connect a domain has the steps before and after.", example = examples::connect)]
     Connect { carrier: Carrier },
-    #[tool_op(ends = at_once, description = "Open an address on a connected domain and name who reads it and answers from it: people alone, since an address no agent can read is the point. From a member of the network's owners group. Answers its number. It takes mail once a device of one of its readers has made its key, which the app does as they open Email and `ducktape-sealed mail keys` at a terminal, so tell them to. An address that is an ending, such as +orders@example.org, takes mail to every address that ends in it, and each of those gets an inbox of its own with its first mail: open one instead of many (## Take mail to many addresses at once). Refused where the domain has no carrier (Connect) or the address is open already (AtAddress).", returns = u64, example = examples::open)]
+    #[tool_op(ends = at_once, description = "Open an address on a connected domain and name who reads it and answers from it: people alone, since an address no agent can read is the point. From a member of the network's owners group. Answers its number. It takes mail once a device of one of its readers has made its key, which their app does by itself, and `ducktape-sealed mail keys` at a terminal. An address that is an ending, such as +orders@example.org, takes mail to every address that ends in it, and each of those gets an inbox of its own with its first mail: open one instead of many (## Take mail to many addresses at once). Refused where the domain has no carrier (Connect) or the address is open already (AtAddress).", returns = u64, example = examples::open)]
     Open {
         address: String,
         readers: Vec<AccountNumber>,
     },
-    #[tool_op(ends = at_once, description = "Say who reads an address from now on, the whole list, so name those who stay too. Whoever joins reads all that came before. Whoever leaves opens nothing new, and mail waits outside until a device of one who stays has made the next key, the same way as the first. An address that appeared under an ending goes by the readers of that one, so name its `within`. From whoever decides about the address: a member of the network's owners group, until one of them handed it on (## Say who decides about an address).", example = examples::set_readers)]
+    #[tool_op(ends = at_once, description = "Say who reads an address from now on, the whole list, so name those who stay too. Whoever joins reads all that came before. Whoever leaves opens nothing new, and mail waits outside until a device of one who stays has made the next key, which their app does by itself. An address that appeared under an ending goes by the readers of that one, so name its `within`. From whoever decides about the address: a member of the network's owners group, until one of them handed it on (## Say who decides about an address).", example = examples::set_readers)]
     SetReaders {
         mailbox: MailboxId,
         readers: Vec<AccountNumber>,
     },
-    #[tool_op(ends = at_once, description = "From a reader's app, by itself: the key mail to this address is sealed to, and the message of the address's conversation that carries its secret half to the readers' devices. Refused with what the app has to do first.", example = examples::set_key)]
+    #[tool_op(ends = at_once, description = "Taken from nobody any more, and refused with why: an address's key is one of the program at the role `encryption`, whose guide says how a reader's device makes it. An app from before that has to be updated.", example = examples::set_key)]
     SetKey {
         mailbox: MailboxId,
         public: Vec<u8>,
@@ -250,7 +263,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Mailbox(Option<Open<Mailbox>>))]
-    #[tool_query(description = "One address by number: who reads it, and `taking`: `mail` where it takes mail, `not_yet` before any reader opened Email, `new_key_owed` after somebody left and until a reader who stays opens it. `within` names the mailbox of the ending it appeared under, whose readers and key it has. Null for none.", example = examples::mailbox)]
+    #[tool_query(description = "One address by number: who reads it, and `taking`: `mail` where it takes mail, `not_yet` before a device of any reader made its key, `new_key_owed` after somebody left and until a device of a reader who stays makes the next. `within` names the mailbox of the ending it appeared under, whose readers and key it has. Null for none.", example = examples::mailbox)]
     Mailbox { mailbox: MailboxId },
     #[ask(Reply::Mailbox(Option<Open<Mailbox>>))]
     #[tool_query(description = "The mailbox of an address, in any case; null where it has none. One that has the ending of an opened address gets its own with its first mail: Takes answers whether it would.", example = examples::at_address)]

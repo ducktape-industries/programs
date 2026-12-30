@@ -1,4 +1,4 @@
-//! Mail opened on this device with a mailbox's secrets: an envelope for a list, a body for its
+//! Mail opened on this device with what it has of a mailbox: an envelope for a list, a body for its
 //! thread, and why a letter was refused.
 use email_contract::{Envelope, File, Goes, Letter, Mail, PROGRAM, Sealed, Way, What};
 use error::Error;
@@ -7,7 +7,7 @@ use mail::page;
 use mail::reading::{Picture, Read, drawn_as_read, is_a_picture};
 use mail::sealing::{KEY, Kept};
 
-use crate::{Mailer, Secrets};
+use crate::{Contents, Mailer, Secrets, Unopened};
 
 /// What this device opens an address's mail with.
 #[derive(Clone, PartialEq)]
@@ -15,12 +15,13 @@ pub struct Opens {
     pub network: Vec<u8>,
     pub address: String,
     pub secrets: Secrets,
+    pub contents: Contents,
 }
 
 /// Why a mail's body is not read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unread {
-    /// No secret this device holds opens it.
+    /// Nothing this device holds opens it.
     Shut,
     /// It opened, and what came is not written as a mail.
     NoMail,
@@ -66,7 +67,12 @@ impl Opens {
             network: mls_view::network(chain).into_bytes(),
             address: address.to_owned(),
             secrets,
+            contents: Contents::new(),
         }
+    }
+
+    pub fn with(self, contents: Contents) -> Opens {
+        Opens { contents, ..self }
     }
 
     /// What opens the mail of an address that shares this one's key.
@@ -87,9 +93,16 @@ impl Opens {
     }
 
     pub(crate) fn content(&self, sealed: &Sealed) -> Option<[u8; KEY]> {
+        if !sealed.is_earlier() {
+            return self.contents.get(&sealed.id)?.as_ref().ok().copied();
+        }
         let kept = self.kept(sealed.id);
         let mut of_its_key = self.secrets.iter().filter(|(n, _)| *n == sealed.key);
         of_its_key.find_map(|(_, secret)| kept.content(*secret, sealed).ok())
+    }
+
+    pub fn shut(&self, sealed: &Sealed) -> Option<&Unopened> {
+        self.contents.get(&sealed.id)?.as_ref().err()
     }
 
     pub fn envelope(&self, sealed: &Sealed) -> Option<Envelope> {

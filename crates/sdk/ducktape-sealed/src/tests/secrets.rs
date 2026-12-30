@@ -22,11 +22,6 @@ fn given(value: &str, readers: &[u64]) -> Given {
     }
 }
 
-fn moves_on(chain: &MockChain) {
-    let now = chain.env(::secrets::PROGRAM);
-    chain.at(now.height + 1, now.time + 1000);
-}
-
 /// The copies of the value that `owner` keeps under a name, one a reader who has one.
 fn copies(chain: &MockChain, owner: u64, name: &str, readers: &[u64]) -> Vec<BlobId> {
     let copy = |reader: &u64| {

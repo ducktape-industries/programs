@@ -20,3 +20,5 @@ mail-parser = { version = "0.11.3", features = ["full_encoding"], optional = tru
 # the document a page is read into and a letter is written from
 prose = { path = "../prose", optional = true }
 seal = { path = "../seal" }
+# a content key encrypted for a mailbox by anybody
+thing-keys = { path = "../thing-keys" }

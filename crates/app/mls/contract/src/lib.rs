@@ -365,6 +365,8 @@ impl ::program::Interface for Contract {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ROLE: Option<&'static str> = Some(ROLE);
+    const IS_ASKED_BY_ROLE: bool = true;
     const RETURNS: &'static [::program::schema::Return] =
         <Op as ::program::tools::Described>::RETURNS;
 }

@@ -3848,6 +3848,9 @@ dependencies = [
  "email",
  "email-contract",
  "email-sealed",
+ "encryption",
+ "encryption-client",
+ "encryption-contract",
  "error",
  "file-type",
  "files",
@@ -3882,6 +3885,8 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "store",
+ "subscriptions",
+ "subscriptions-trait",
  "tempfile",
  "tokio",
  "valset",
@@ -4106,9 +4111,9 @@ dependencies = [
  "ducklink",
  "egress-trait",
  "email-contract",
+ "encryption-contract",
  "halo-contract",
  "identity-contract",
- "mls-check",
  "moves",
  "notifications-trait",
  "notifier-trait",
@@ -4135,6 +4140,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "thing-keys",
 ]
 
 [[package]]
@@ -4145,6 +4151,7 @@ dependencies = [
  "borsh",
  "conversations-contract",
  "describe",
+ "encryption-contract",
  "notifier-trait",
  "program",
  "store",
@@ -4174,12 +4181,12 @@ dependencies = [
  "abi",
  "conversations-contract",
  "conversations-sealed",
+ "devices-sealed",
  "email-contract",
+ "encryption-contract",
  "error",
  "futures",
  "mail",
- "mls-check",
- "mls-keys",
  "mls-view",
  "program",
  "prose",
@@ -4201,6 +4208,9 @@ dependencies = [
  "email",
  "email-contract",
  "email-sealed",
+ "encryption",
+ "encryption-client",
+ "encryption-contract",
  "file-reads",
  "files-sealed",
  "futures",
@@ -4208,10 +4218,12 @@ dependencies = [
  "identity-contract",
  "mail",
  "markdown",
+ "mls-contract",
  "mls-view",
  "ownership",
  "ownership-contract",
  "policy-view",
+ "program",
  "proof-view",
  "prose",
  "rig",
@@ -4220,6 +4232,8 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "store",
+ "subscriptions",
  "valset-contract",
  "view",
  "writing-view",
@@ -4265,6 +4279,106 @@ dependencies = [
  "rustversion",
  "scopeguard",
  "simdutf8",
+]
+
+[[package]]
+name = "encryption"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "describe",
+ "ducklink",
+ "encryption-contract",
+ "identity-contract",
+ "mls-contract",
+ "moves",
+ "notifier-trait",
+ "program",
+ "resource-trait",
+ "scheduler",
+ "scheduler-contract",
+ "store",
+ "subscriber-trait",
+ "subscriptions-trait",
+]
+
+[[package]]
+name = "encryption-client"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "ducklink",
+ "encryption",
+ "encryption-client",
+ "encryption-contract",
+ "error",
+ "futures",
+ "mls-contract",
+ "mls-keys",
+ "program",
+ "rig",
+ "scheduler",
+ "seal",
+ "store",
+ "subscriptions",
+ "subscriptions-trait",
+ "thing-keys",
+ "view",
+]
+
+[[package]]
+name = "encryption-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "describe",
+ "encryption-contract",
+ "error",
+ "futures",
+ "notifier-trait",
+ "program",
+ "resource-trait",
+ "serde",
+ "store",
+ "view",
+]
+
+[[package]]
+name = "encryption-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "encryption",
+]
+
+[[package]]
+name = "encryption-program"
+version = "0.1.0"
+dependencies = [
+ "encryption",
+ "program",
+]
+
+[[package]]
+name = "encryption-view"
+version = "0.1.0"
+dependencies = [
+ "conversations-contract",
+ "encryption",
+ "encryption-client",
+ "encryption-contract",
+ "futures",
+ "mls-contract",
+ "program",
+ "rig",
+ "scheduler",
+ "sentences",
+ "serde",
+ "subscriptions",
+ "thing-keys",
+ "view",
 ]
 
 [[package]]
@@ -5117,6 +5231,7 @@ dependencies = [
  "describe",
  "egress",
  "email",
+ "encryption",
  "feeds",
  "files",
  "forge",
@@ -5748,6 +5863,7 @@ dependencies = [
  "blob",
  "borsh",
  "email",
+ "encryption-contract",
  "halo-contract",
  "halo-http",
  "program",
@@ -7906,6 +8022,7 @@ dependencies = [
  "mail-parser",
  "prose",
  "seal",
+ "thing-keys",
 ]
 
 [[package]]
@@ -10345,6 +10462,7 @@ dependencies = [
  "crosspond",
  "egress",
  "email",
+ "encryption",
  "feeds",
  "files",
  "forge",
@@ -11926,11 +12044,13 @@ dependencies = [
  "borsh",
  "conversations-contract",
  "email-contract",
+ "encryption-contract",
  "mail",
  "mls-check",
  "mls-keys",
  "mls-member",
  "notifier-trait",
+ "thing-keys",
 ]
 
 [[package]]
@@ -13673,6 +13793,16 @@ dependencies = [
  "serde_json",
  "store",
  "symbols",
+]
+
+[[package]]
+name = "thing-keys"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "hkdf 0.12.4",
+ "seal",
+ "sha2 0.10.9",
 ]
 
 [[package]]

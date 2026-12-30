@@ -1,11 +1,9 @@
-//! A mailbox's conversation, through which its key reaches its readers' devices: what conversations
-//! asks of it (kept to its readers, sealed to its own group), and whom email tells it follows it.
-use ::program::{AccountNumber, Error, ExecCtx, Principal, ProgramId, QueryCtx};
-use ::program::{invalid, stale, unexpected_reply, wrong_state};
+//! A mailbox's conversation, through which its readers' devices had the keys it had of its own: who reads
+//! it, by the queries conversations asks, and whom email tells it follows it.
+use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 use borsh::BorshSerialize;
 use conversations_contract::{
-    Access, Address, Group, Hooks, Label, Op as Conversations, Posting, Query as Asked, Readers,
-    Reply as Told, Switch, Tags,
+    Access, Address, Hooks, Label, Op as Conversations, Posting, Readers, Switch, Tags,
 };
 
 use crate::state::{MAILBOXES, MailboxRow};
@@ -79,81 +77,7 @@ pub(crate) fn follow(ctx: &ExecCtx, mailbox: MailboxId, account: AccountNumber, 
     send(ctx, &follow);
 }
 
-/// The group and epoch the key's message was sealed to, and the accounts whose devices open it.
-pub(crate) struct Carried {
-    pub(crate) generation: u64,
-    pub(crate) epoch: u64,
-    pub(crate) holders: Vec<AccountNumber>,
-}
-
-fn asked(ctx: &QueryCtx, query: &Asked) -> Result<Told, Error> {
-    ctx.query(ProgramId::from(CONVERSATIONS), query)
-}
-
-fn group(ctx: &QueryCtx, mailbox: MailboxId) -> Result<Group, Error> {
-    let resource = resource(&ctx.env().program, mailbox);
-    let group = match asked(ctx, &Asked::Group { resource })? {
-        Told::Group(group) => group,
-        other => return Err(unexpected_reply(CONVERSATIONS, "Group", &other)),
-    };
-    let group = group.ok_or_else(|| {
-        wrong_state(format!(
-            "mailbox {mailbox}'s conversation is not sealed yet: seal it, then post the key there"
-        ))
-    })?;
-    match group.behind {
-        true => Err(wrong_state(format!(
-            "mailbox {mailbox}'s group owes a commit: commit, then post the key there again"
-        ))),
-        false => Ok(group),
-    }
-}
-
-pub(crate) fn carried(
-    ctx: &QueryCtx,
-    mailbox: MailboxId,
-    by: AccountNumber,
-    post: u64,
-) -> Result<Carried, Error> {
-    let group = group(ctx, mailbox)?;
-    let ask = Asked::MlsSealed {
-        resource: resource(&ctx.env().program, mailbox),
-        after: post.saturating_sub(1),
-        limit: 1,
-    };
-    let rows = match asked(ctx, &ask)? {
-        Told::MlsSealed(rows) => rows,
-        other => return Err(unexpected_reply(CONVERSATIONS, "MlsSealed", &other)),
-    };
-    let its_own = |row: &&conversations_contract::MlsRow| {
-        row.seq == post && row.author == Principal::Account(by)
-    };
-    let row = rows.iter().find(its_own).ok_or_else(|| {
-        invalid(format!(
-            "message {post} of mailbox {mailbox}'s conversation is no sealed one of account {by}"
-        ))
-    })?;
-    let sealed_to = mls_check::application(&row.message)
-        .map_err(|refused| invalid(format!("message {post} is no MLS message: {refused:?}")))?;
-    let is_current = sealed_to.group_id == group.group_id && sealed_to.epoch == group.epoch;
-    if !is_current {
-        return Err(stale(format!(
-            "message {post} was sealed before the group's newest commit: post the key there again"
-        )));
-    }
-    let mut holders: Vec<_> = (group.leaves.iter().flatten())
-        .map(|leaf| leaf.account)
-        .collect();
-    holders.sort();
-    holders.dedup();
-    Ok(Carried {
-        generation: conversations_contract::generation_of(&group.group_id),
-        epoch: group.epoch,
-        holders,
-    })
-}
-
-fn mailbox_of(
+pub(crate) fn mailbox_of(
     ctx: &QueryCtx,
     kind: &str,
     id: &str,

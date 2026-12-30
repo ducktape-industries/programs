@@ -5,9 +5,9 @@ use std::cell::Cell;
 
 use email_cloudflare::{Answer, answer};
 use email_contract::{
-    Envelope, File, Handed, LARGEST, Letter, OpenMailbox, Person, Sender, What, framed,
+    Envelope, File, Handed, LARGEST, Letter, Person, Sealing, Sender, Under, What, framed,
 };
-use mail::sealing::{KEY, Kept, Mailbox, RANDOM, WRAP, public_of};
+use mail::sealing::{KEY, Kept, RANDOM, To, WRAP, public_of};
 use serde_json::{Value, json};
 
 struct Counting;
@@ -91,12 +91,17 @@ fn largest(head: &str, line: &str, end: &str) -> String {
 
 #[test]
 fn the_largest_mail_stands_twice_as_it_came_and_as_it_goes() {
-    let open = abi::encode(&Some(OpenMailbox {
+    let key = thing_keys::ThingKey::new(SECRET);
+    let open = abi::encode(&Some(Sealing {
         network: NETWORK.into(),
         program: PROGRAM.into(),
         mailbox: 4,
-        key: 2,
-        public: public_of(SECRET),
+        to: email_contract::To::Under(Under {
+            bound_to: PROGRAM.into(),
+            version: 2,
+            scheme: thing_keys::SCHEME.into(),
+            public: key.public(),
+        }),
     }));
     let words = format!("{HEAD}Content-Type: text/plain; charset=utf-8\r\n\r\n");
     let page = format!("{HEAD}Content-Type: text/html; charset=utf-8\r\n\r\n");
@@ -148,7 +153,7 @@ fn the_largest_letter_stands_twice_and_once_more_while_it_is_read() {
         mail: [5; 32],
     };
     let public = public_of(SECRET);
-    let to = Mailbox {
+    let to = To::Mailbox {
         key: 2,
         public: &public,
     };

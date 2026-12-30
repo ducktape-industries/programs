@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use toml::{Table, Value};
 
-use crate::calls::SYSTEM;
+use crate::calls::may_be_asked_by_all;
 
 pub fn folders_in(folder: &Path) -> Vec<PathBuf> {
     let entries = fs::read_dir(folder).unwrap();
@@ -49,7 +49,7 @@ fn every_view_is_built_for_speed() {
 /// "Traits"), so that the program behind it can be replaced: a pair is added here only where the
 /// screen is no use without that very program. The program a view ships in needs none, asked by the view
 /// or by a crate it is built from, nor do the kernel's.
-const PAIRS: [(&str, &str, &str); 29] = [
+const PAIRS: [(&str, &str, &str); 30] = [
     (
         "chat-view",
         "conversations",
@@ -63,7 +63,12 @@ const PAIRS: [(&str, &str, &str); 29] = [
     (
         "email-view",
         "conversations",
-        "a mailbox's sealed room, through which its key reaches its readers' devices",
+        "a mailbox's sealed room, through which its readers' devices had the keys it had of its own",
+    ),
+    (
+        "encryption-view",
+        "conversations",
+        "what a thing of any program is called, asked at its place",
     ),
     (
         "explorer-view",
@@ -237,7 +242,7 @@ fn named_by(view: PathBuf) -> BTreeSet<(String, String)> {
                 continue;
             };
             let is_own = rides.as_deref() == Some(program);
-            if !is_own && !SYSTEM.contains(&program) {
+            if !(is_own | may_be_asked_by_all(program)) {
                 named.insert((from.name.clone(), program.to_owned()));
             }
         }

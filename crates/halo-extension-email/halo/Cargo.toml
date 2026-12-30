@@ -20,4 +20,6 @@ email = { path = "../../app/email" }
 halo-contract = { path = "../../system/halo/contract" }
 # the request's body and the answer on the door's stream
 halo-http = { path = "../../lib/halo-http" }
+# how email refuses a mail under no key, or under one that moved on
+encryption-contract = { path = "../../app/encryption/contract" }
 program = { path = "../../sdk/program" }

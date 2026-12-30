@@ -1,5 +1,6 @@
 //! The network as one key of an account reaches it: what it asks, what it sends and waits for, and the
 //! blobs it puts and gets. `Node` is one over a node's HTTP API, each question and frame signed by its key.
+use std::cell::RefCell;
 use std::sync::Arc;
 
 use abi::bulk::{self, Bulk, Step};
@@ -95,6 +96,7 @@ pub trait Net: 'static {
 pub struct Node {
     client: Client,
     key: Arc<dyn Signer>,
+    put: RefCell<Vec<u64>>,
 }
 
 fn failed(error: node_client::Error) -> Error {
@@ -109,7 +111,21 @@ impl Node {
         Self {
             client: Client::new(address).asking_as(key.clone()),
             key,
+            put: RefCell::default(),
         }
+    }
+
+    async fn holds_what_it_put(&self) -> Result<(), Error> {
+        let put = self.put.take();
+        if put.is_empty() {
+            return Ok(());
+        }
+        let (_, keeps) = self.blobs().await?;
+        for bundle in put {
+            let held = self.client.held(&keeps, bundle, &*self.key);
+            held.await.map_err(failed)?;
+        }
+        Ok(())
     }
 
     /// The network's name and the salt its first block gives it, as a link spells the two.
@@ -190,6 +206,9 @@ impl Net for Node {
     }
 
     async fn send_as(&self, signer: &dyn Signer, program: &str, op: Vec<u8>) -> Landed {
+        if let Err(error) = self.holds_what_it_put().await {
+            return Landed::Refused(error);
+        }
         let signed = match self.client.status().await.map_err(failed) {
             Ok(status) => Self::signed(signer, &status, program, op),
             Err(error) => Err(error),
@@ -215,7 +234,9 @@ impl Net for Node {
         let op = abi::encode(&Op::Put { blobs });
         let frame = Self::signed(&*self.key, &status, &keeps, op)?;
         let landed = self.client.land_framed(&frame, framed).await;
-        ended(landed).applied().map(|_| ids)
+        let bundle = abi::decode(&ended(landed).applied()?).map_err(program::kernel::error_from)?;
+        self.put.borrow_mut().push(bundle);
+        Ok(ids)
     }
 
     async fn get(&self, id: BlobId) -> Result<Vec<u8>, Error> {

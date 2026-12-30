@@ -1,18 +1,21 @@
-//! Email over the fake node, the real programs and a member the app holds: an address is added, this
-//! device makes its key as Email is open, and a mail that comes to it is read and answered. The test
-//! is the carrier: it seals what comes, opens what goes, and says what became of it.
+//! Email over the fake node, the real programs and a device's app: an address is added, encryption's code beside
+//! Email makes its key, and a mail that comes to it is read and answered. The test is the carrier: it seals what
+//! comes, opens what goes, and says what became of it.
 mod devices;
+mod older;
 
 use crate::Email;
+use crate::notifier::OlderKeys;
 use crate::route::Route;
 use crate::words;
 use email_contract::{
-    BODY, Carrier, Contract, File, Goes, Keyring, LARGEST, Letter, Mail, MailId, Mailbox, Op,
-    Outcome, PROGRAM, Place, Query, Reply, Said, Sender, Signed, Standing, Statement, Taking,
-    Thread, Way, What, file_fits, letter_weighs,
+    BODY, Carrier, Contract, File, Goes, LARGEST, Letter, Mail, MailId, Mailbox, Op, Outcome,
+    PROGRAM, Place, Query, Reply, Said, Sender, Signed, Standing, Statement, Taking, Thread, Way,
+    What, file_fits, letter_weighs,
 };
+use encryption_client::testing::{Device, Own, a_moved_key_is_heard_of, founds, owns};
 use mail::page::Piece;
-use mail::sealing::{KEY, Kept, RANDOM, public_of};
+use mail::sealing::{KEY, Kept, RANDOM, To, public_of};
 use rig::{KeptMember, Network};
 use sha2::Digest;
 use view::design;
@@ -20,12 +23,13 @@ use view::methods::{
     ChainHeads, ClipboardFiles, ClipboardWrite, FilePick, FileRead, FileRelease, FileSaveBytes,
     Head, HostBefore, HostNavigate, HostRandom, HostRoute, HostSession, HostVisible, HostWidget,
     Interface, KeyState, LinkVisit, Navigation, Pasted, Picked, Session, StoreChanges, StoreSet,
-    Submit, Submitted, WatchKey,
+    Submit, Submitted, WaitDevice, WatchKey,
 };
 use view::prelude::Error;
 use view::prelude::Query as Asks;
-use view::testing::{StreamSender, TestAppContext, sweep};
+use view::testing::{FakeHost, StreamSender, TestAppContext, TestNotifier, sweep};
 use view::wire::WidgetCommand;
+use view::{Notifier, prelude};
 
 const ADDRESS: &str = "support@example.org";
 /// An ending, and two addresses that have it.
@@ -61,7 +65,8 @@ pub(crate) fn pdf() -> File {
 
 fn network() -> Network {
     let net = Network::new();
-    net.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+    founds::<scheduler::Scheduler, subscriptions::Subscriptions, encryption::Encryption>(&net);
+    owns(&net, Own::Makes(net.me()));
     net.seat::<ownership::Ownership>(ownership::PROGRAM);
     net.seat::<halo::Halo>(halo::PROGRAM);
     net.seat_awaiting::<egress::Egress>(egress::PROGRAM);
@@ -100,9 +105,58 @@ fn owned_by_me(net: &Network) {
     net.submit(me, valset_contract::PROGRAM, &named).unwrap();
 }
 
+fn session_of(net: &Network) -> Session {
+    Session {
+        chain_id: net.chain_id(),
+        ..net.session()
+    }
+}
+
+/// What the app runs on the device that keeps `member`, whatever is open: encryption's code, and Email's
+/// notifier.
+struct Unseen {
+    keys: Device,
+    older: TestNotifier<OlderKeys>,
+}
+
+impl Unseen {
+    fn on(net: &Network, member: &KeptMember, kept: Option<&FakeHost>) -> Unseen {
+        let mut unseen = Unseen {
+            keys: Device::of(net, net.me()),
+            older: TestNotifier::new(),
+        };
+        unseen.keys.answers(&unseen.older.host(), PROGRAM);
+        starts(&mut unseen.older, net, member, kept);
+        unseen
+    }
+
+    fn run_until_parked(&mut self) {
+        self.keys.pays();
+        self.older.host().answer_held::<WaitDevice>();
+        self.older.run_until_parked();
+    }
+}
+
+fn starts<N: Notifier>(
+    notifier: &mut TestNotifier<N>,
+    net: &Network,
+    member: &KeptMember,
+    kept: Option<&FakeHost>,
+) {
+    let host = notifier.host();
+    net.back(&host);
+    member.answers(&host);
+    if let Some(kept) = kept {
+        host.share_store(kept);
+    }
+    notifier.start();
+    host.stream::<HostSession>().send(session_of(net));
+    notifier.run_until_parked();
+}
+
 struct Desk {
     net: Network,
-    member: KeptMember,
+    unseen: Unseen,
     cx: TestAppContext,
     route: StreamSender<HostRoute>,
 }
@@ -123,14 +177,17 @@ impl Desk {
 
     /// The app of the device that keeps `member`, for whoever the network's app signs as.
     fn on(net: Network, member: KeptMember) -> Desk {
-        let mut desk = Desk::unopened(net, member);
+        let mut desk = Desk::unopened(net, member, None);
         desk.opens_email();
         desk
     }
 
-    fn unopened(net: Network, member: KeptMember) -> Desk {
+    fn unopened(net: Network, member: KeptMember, kept: Option<&FakeHost>) -> Desk {
         let cx = TestAppContext::new();
         let host = cx.host();
+        if let Some(kept) = kept {
+            host.share_store(kept);
+        }
         net.back(&host);
         member.answers(&host);
         let mut drawn = 0u64;
@@ -140,15 +197,29 @@ impl Desk {
             Ok(bytes.take(length as usize).collect())
         });
         let route = host.stream::<HostRoute>();
+        let unseen = Unseen::on(&net, &member, kept);
+        unseen.keys.answers(&host, PROGRAM);
         Desk {
+            unseen,
             net,
-            member,
             cx,
             route,
         }
     }
 
-    /// The network answers nothing it is asked of this program until [`answers`](Self::answers).
+    fn settles(&mut self) {
+        for _ in 0..20 {
+            let height = self.net.height();
+            self.unseen.run_until_parked();
+            self.cx.host().answer_held::<WaitDevice>();
+            self.cx.run_until_parked();
+            if self.net.height() == height {
+                return;
+            }
+        }
+        panic!("this device goes on sending ops for good");
+    }
+
     fn waits_for<P: Interface + 'static>(&self) {
         let host = self.cx.host();
         host.handle_or_hold::<Asks<P>>(|_| None);
@@ -183,13 +254,10 @@ impl Desk {
         let session = host.stream::<HostSession>();
         let visible = host.stream::<HostVisible>();
         opens(&mut self.cx);
-        self.cx.run_until_parked();
-        session.send(Session {
-            chain_id: self.net.chain_id(),
-            ..self.net.session()
-        });
+        self.settles();
+        session.send(session_of(&self.net));
         visible.send(true);
-        self.cx.run_until_parked();
+        self.settles();
     }
 
     /// One whose address was added and has its key.
@@ -228,7 +296,7 @@ impl Desk {
         let (address, readers) = (address.to_owned(), vec![self.net.me()]);
         let op = Op::Open { address, readers };
         self.net.submit(self.net.me(), PROGRAM, &op).unwrap();
-        self.cx.run_until_parked();
+        self.settles();
     }
 
     /// One a mail came to, its thread open.
@@ -242,7 +310,7 @@ impl Desk {
 
     fn clicks(&mut self, on: &str) {
         self.cx.simulate_click(on);
-        self.cx.run_until_parked();
+        self.settles();
     }
 
     fn goes_back(&mut self) {
@@ -252,7 +320,7 @@ impl Desk {
 
     fn goes(&mut self, route: &str) {
         self.route.send(route.to_owned());
-        self.cx.run_until_parked();
+        self.settles();
     }
 
     /// The same person on another network, with the page they were on still up.
@@ -341,10 +409,7 @@ impl Desk {
     }
 
     fn found(&self, mailbox: Query) -> Mailbox {
-        match self.ask(mailbox) {
-            Reply::Mailbox(Some(mailbox)) => mailbox.read().unwrap(),
-            other => panic!("{other:?}"),
-        }
+        found(&self.net, mailbox)
     }
 
     fn mail(&self, mail: MailId) -> Mail {
@@ -363,19 +428,8 @@ impl Desk {
     }
 
     fn says(&mut self, said: Said) {
-        let statement = abi::encode(&Statement {
-            network: self.net.chain_id().into_bytes(),
-            program: PROGRAM.to_owned(),
-            said,
-        });
-        let signed = Signed {
-            statement,
-            signature: vec![1; 64],
-        };
-        let outside = self.net.person("Outside");
-        let said = Op::Said { signed };
-        self.net.submit(outside, PROGRAM, &said).unwrap();
-        self.cx.run_until_parked();
+        says(&self.net, said);
+        self.settles();
     }
 
     fn comes(&mut self, id: u8, raw: &str) {
@@ -383,36 +437,8 @@ impl Desk {
     }
 
     fn comes_to(&mut self, address: &str, id: u8, raw: &str) {
-        let address = address.to_owned();
-        let taker = Query::Takes {
-            address: address.clone(),
-        };
-        let (network, taker) = (self.net.chain_id(), self.found(taker));
-        let key = taker.key.expect("this device made the address's key");
-        let kept = Kept {
-            network: network.as_bytes(),
-            program: PROGRAM,
-            address: &address,
-            mail: [id; 32],
-        };
-        let to = mail::sealing::Mailbox {
-            key: key.n,
-            public: &key.public,
-        };
-        let read = mail::reading::read(raw.as_bytes()).unwrap();
-        let envelope = mail::reading::envelope(&read, Sender::Confirmed);
-        let random = [id; RANDOM];
-        let made = kept
-            .mail(to, &envelope, raw.as_bytes().to_vec(), &random)
-            .unwrap();
-        for part in made.parts {
-            self.net.put_blob(BODY, part).unwrap();
-        }
-        self.says(Said::CameTo {
-            address,
-            sealed: made.sealed,
-            place: Place::default(),
-        });
+        comes_to(&self.net, address, id, raw);
+        self.settles();
     }
 
     /// Files a person's hand holds, each read by its place among them.
@@ -466,6 +492,65 @@ impl Desk {
     }
 }
 
+fn found(net: &Network, mailbox: Query) -> Mailbox {
+    match net.query(PROGRAM, &mailbox).unwrap() {
+        Reply::Mailbox(Some(mailbox)) => mailbox.read().unwrap(),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn says(net: &Network, said: Said) {
+    let statement = abi::encode(&Statement {
+        network: net.chain_id().into_bytes(),
+        program: PROGRAM.to_owned(),
+        said,
+    });
+    let signed = Signed {
+        statement,
+        signature: vec![1; 64],
+    };
+    let outside = net.person("Outside");
+    net.submit(outside, PROGRAM, &Op::Said { signed }).unwrap();
+}
+
+fn comes_to(net: &Network, address: &str, id: u8, raw: &str) {
+    let address = address.to_owned();
+    let taker = Query::Takes {
+        address: address.clone(),
+    };
+    let (network, taker) = (net.chain_id(), found(net, taker));
+    let to = match (&taker.under.0, &taker.key) {
+        (Some(under), _) => To::Under {
+            mailbox: taker.home(),
+            under,
+        },
+        (None, Some(key)) => To::Mailbox {
+            key: key.n,
+            public: &key.public,
+        },
+        (None, None) => panic!("a device made the address's key"),
+    };
+    let kept = Kept {
+        network: network.as_bytes(),
+        program: PROGRAM,
+        address: &address,
+        mail: [id; 32],
+    };
+    let read = mail::reading::read(raw.as_bytes()).unwrap();
+    let envelope = mail::reading::envelope(&read, Sender::Confirmed);
+    let made = kept.mail(to, &envelope, raw.as_bytes().to_vec(), &[id; RANDOM]);
+    let made = made.unwrap();
+    for part in made.parts {
+        net.put_blob(BODY, part).unwrap();
+    }
+    let came = Said::CameTo {
+        address,
+        sealed: made.sealed,
+        place: Place::default(),
+    };
+    says(net, came);
+}
+
 #[test]
 fn an_address_added_here_takes_mail_once_this_device_made_its_key() {
     let desk = Desk::with_an_address();
@@ -473,7 +558,7 @@ fn an_address_added_here_takes_mail_once_this_device_made_its_key() {
     assert_eq!(mailbox.address, ADDRESS);
     assert_eq!(mailbox.readers, [desk.net.me()]);
     assert_eq!(mailbox.taking, Taking::Mail);
-    assert_eq!(mailbox.key.unwrap().n, 1);
+    assert_eq!(mailbox.under.0.unwrap().version, 1);
     desk.sees(ADDRESS);
 }
 
@@ -947,29 +1032,6 @@ fn a_mail_that_came_is_listed_opened_and_seen() {
 }
 
 #[test]
-fn this_device_is_lent_the_key_of_each_address_its_person_reads_and_no_other() {
-    let mut desk = Desk::with_an_address();
-    let key = desk.mailbox().key.unwrap();
-    let lent = |desk: &Desk| -> Vec<Keyring> {
-        let keys = desk.net.lent_keys();
-        keys.map_or_else(Vec::new, |keys| abi::decode(&keys).unwrap())
-    };
-    let [its_own] = lent(&desk).try_into().unwrap();
-    let [(n, secret)] = its_own.secrets.into_iter().collect::<Vec<_>>()[..] else {
-        panic!("the key that stands and no other")
-    };
-    assert_eq!((its_own.mailbox, n), (1, key.n));
-    assert_eq!(public_of(secret), key.public);
-
-    let readers = vec![desk.net.person("Ida")];
-    let mailbox = 1;
-    let op = Op::SetReaders { mailbox, readers };
-    desk.net.submit(desk.net.me(), PROGRAM, &op).unwrap();
-    desk.cx.run_until_parked();
-    assert_eq!(lent(&desk), [], "somebody taken off keeps none");
-}
-
-#[test]
 fn an_address_under_an_ending_appears_with_its_first_mail_and_has_an_inbox_of_its_own() {
     let mut desk = Desk::with_an_ending();
     desk.goes("");
@@ -1060,7 +1122,7 @@ fn a_link_leads_to_an_address_under_an_ending_and_the_people_who_read_it_are_the
 }
 
 #[test]
-fn a_device_that_kept_the_key_shows_the_mail_before_the_network_says_anything_of_keys_or_owners() {
+fn the_mail_is_shown_before_the_network_says_anything_of_older_keys_or_owners() {
     let mut desk = Desk::with_an_address();
     desk.comes(1, MAIL);
     desk.waits_for::<conversations::Conversations>();
@@ -1077,7 +1139,7 @@ fn a_device_that_kept_the_key_shows_the_mail_before_the_network_says_anything_of
 }
 
 #[test]
-fn a_device_that_opens_the_mail_is_not_told_that_it_cant_while_the_networks_key_does_not_read() {
+fn a_device_that_opens_the_mail_is_not_told_that_it_cant_while_the_older_keys_do_not_read() {
     let mut desk = Desk::with_an_address();
     desk.comes(1, MAIL);
     let host = desk.cx.host();
@@ -1087,8 +1149,6 @@ fn a_device_that_opens_the_mail_is_not_told_that_it_cant_while_the_networks_key_
     desk.goes("1");
     desk.sees("Invoice for December");
     let texts = desk.cx.texts();
-    let is_of_the_lock = |text: &String| text.contains("lock did not");
-    assert!(!texts.iter().any(is_of_the_lock), "{texts:?}");
     assert!(!desk.says_it_cant_open(), "{texts:?}");
 }
 
@@ -1100,7 +1160,7 @@ fn an_owner_who_reads_no_address_is_told_nothing_of_the_others_before_the_networ
     let op = Op::Open { address, readers };
     net.submit(net.me(), PROGRAM, &op).unwrap();
     let member = net.a_member();
-    let mut desk = Desk::unopened(net, member);
+    let mut desk = Desk::unopened(net, member, None);
     desk.waits_for::<ownership::Ownership>();
     desk.opens_email();
     for route in ["", "manage", "manage/1"] {
@@ -1135,18 +1195,18 @@ fn a_mail_stands_under_its_day_by_its_clock_and_no_block_within_that_day_draws_a
 }
 
 #[test]
-fn an_address_goes_on_under_the_key_it_has_once_somebody_without_a_device_reads_it_too() {
+fn an_address_takes_mail_once_somebody_without_a_device_reads_it_too() {
     let mut desk = Desk::with_a_mail_open();
     let readers = vec![desk.net.me(), desk.net.person("Ida")];
     let mailbox = 1;
     let op = Op::SetReaders { mailbox, readers };
     desk.net.submit(desk.net.me(), PROGRAM, &op).unwrap();
-    desk.cx.run_until_parked();
-    let mailbox = desk.mailbox();
-    assert_eq!((mailbox.taking, mailbox.key.unwrap().n), (Taking::Mail, 1));
-    let texts = desk.cx.texts();
-    let is_refused = texts.iter().any(|text| text.contains("lock could not"));
-    assert!(!is_refused, "{texts:?}");
+    desk.settles();
+    assert_eq!(desk.mailbox().taking, Taking::Mail);
+    desk.comes(2, &MAIL.replace("Invoice", "Refund"));
+    desk.goes("1");
+    desk.sees("Refund for December");
+    assert!(!desk.says_it_cant_open(), "{:?}", desk.cx.texts());
 }
 
 #[test]
@@ -1178,6 +1238,30 @@ fn an_answer_goes_out_to_who_wrote_and_its_page_says_when_it_went() {
     desk.says(Said::Went { mail, attempt, how });
     desk.sees("Sent");
     assert_eq!(desk.thread().mails, 2);
+}
+
+#[test]
+fn an_answer_a_reader_left_under_goes_by_itself_once_the_address_has_its_next_key() {
+    let mut desk = Desk::with_a_mail_open();
+    let (me, ida) = (desk.net.me(), desk.net.person("Ida"));
+    owns(&desk.net, Own::Makes(ida));
+    let reads = |readers: Vec<u64>| {
+        let mailbox = 1;
+        let op = Op::SetReaders { mailbox, readers };
+        desk.net.submit(me, PROGRAM, &op).unwrap();
+    };
+    reads(vec![me, ida]);
+    desk.unseen.keys.pays();
+    reads(vec![me]);
+    assert_eq!(desk.mailbox().taking, Taking::NewKeyOwed);
+    desk.cx.simulate_input("email-text", "It is attached.");
+    desk.cx.simulate_click("email-send");
+    desk.cx.run_until_parked();
+    assert_eq!(desk.thread().mails, 1, "its key is not made yet");
+    desk.settles();
+    assert_eq!(desk.standing(2), (1, Standing::Waiting));
+    assert_eq!(desk.handed(2).text, "It is attached.");
+    assert_eq!(desk.cx.field_text("email-text").as_deref(), Some(""));
 }
 
 #[test]
@@ -1640,27 +1724,17 @@ fn sha256(bytes: &[u8]) -> String {
 }
 
 #[test]
-fn a_mails_encryption_details_show_what_the_network_holds_and_the_message_that_brought_its_key() {
+fn a_mails_encryption_details_show_what_the_network_holds_and_the_keys_its_readers_open_it_with() {
     for touch in [false, true] {
         let mut desk = Desk::with_a_mail_open();
         desk.cx.simulate_touch(touch);
         desk.cx.run_until_parked();
         desk.clicks("proof-1");
-        let key = desk.mailbox().key.unwrap();
-        let sealed = conversations::Query::MlsSealed {
-            resource: email_contract::resource(PROGRAM, 1),
-            after: key.post - 1,
-            limit: 1,
-        };
-        let sealed = desk.net.query(conversations::PROGRAM, &sealed).unwrap();
-        let conversations::Reply::MlsSealed(sealed) = sealed else {
-            panic!("{sealed:?}");
-        };
         let mail = desk.mail(1);
         desk.sees("Mina Park wrote");
         desk.sees(&sha256(&mail.sealed.envelope));
-        desk.sees(&sha256(&sealed[0].message));
-        desk.sees("The key that opens it, sent to its readers with MLS");
+        desk.sees(&sha256(&mail.sealed.content));
+        desk.sees(say!(key_that_opens_it_sealed));
         assert!(desk.cx.find("email-proof-key-key-0").is_some(), "my key");
         desk.goes_back();
         assert!(!desk.cx.has_text("Mina Park wrote"));

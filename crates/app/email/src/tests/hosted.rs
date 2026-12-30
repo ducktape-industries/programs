@@ -1,6 +1,6 @@
 //! The chain email runs on here: attribution, scheduler, awaits and ownership as they are;
-//! conversations, halo and egress as far as email asks them; and who each account is and how many of
-//! its devices went.
+//! conversations, halo, egress and encryption as far as email asks them; and who each account is and how many
+//! of its devices went.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -13,12 +13,13 @@ use abi::kernel::identity::{Read as Asked, Reply as Answered};
 use awaits_contract::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations_contract as conversations;
-use conversations_contract::{Group, Leaf};
+use encryption_contract as encryption;
 use identity_contract::Being;
 use notifier_trait::{Change, Words};
 use ownership::Party;
-use store::Item;
+use store::{Item, Map};
 
+use crate::state::MAILBOXES;
 use crate::*;
 
 pub(super) const ORTHORY: u64 = 15;
@@ -29,8 +30,6 @@ pub(super) const SUPPORT: &str = "support@example.org";
 pub(super) const ENDING: &str = "+orders@example.org";
 pub(super) const CARRIER: [u8; 32] = [9; 32];
 
-pub(super) const GROUP: Item<Group> = Item::new("group");
-pub(super) const ROWS: Item<Vec<conversations::MlsRow>> = Item::new("rows");
 pub(super) const FOLLOWS: Item<Vec<(String, AccountNumber, bool)>> = Item::new("follows");
 
 struct Conversations;
@@ -60,18 +59,87 @@ impl Program for Conversations {
         }
     }
 
-    fn query(ctx: &QueryCtx, query: conversations::Query) -> Result<conversations::Reply, Error> {
-        match query {
-            conversations::Query::Group { .. } => Ok(conversations::Reply::Group(GROUP.get(ctx)?)),
-            conversations::Query::MlsSealed { after, limit, .. } => {
-                let rows = ROWS.get(ctx)?.unwrap_or_default();
-                let page = rows.into_iter().filter(|row| row.seq > after);
-                Ok(conversations::Reply::MlsSealed(
-                    page.take(limit as usize).collect(),
-                ))
+    fn query(_: &QueryCtx, query: conversations::Query) -> Result<conversations::Reply, Error> {
+        Err(invalid(format!("email asks no {query:?}")))
+    }
+}
+
+/// The program at the role `encryption`. It notes what it is told of who opens each mailbox, and a test
+/// says when a reader's device made the next key (`World::makes_a_key`).
+struct Encryption;
+
+const VERSIONS: Map<String, (u32, bool)> = Map::new("versions/");
+const OPENERS: Map<String, Vec<AccountNumber>> = Map::new("openers/");
+const TOLD: Item<Vec<encryption::Op>> = Item::new("told");
+
+fn keep_told(ctx: &ExecCtx, op: encryption::Op) -> Result<(), Error> {
+    let mut told = TOLD.get(ctx)?.unwrap_or_default();
+    told.push(op);
+    TOLD.put(ctx, &told);
+    Ok(())
+}
+
+impl Program for Encryption {
+    const NAME: &'static str = encryption::PROGRAM;
+    type Op = encryption::Op;
+    type Query = encryption::Query;
+    type Reply = encryption::Reply;
+
+    fn execute(ctx: &ExecCtx, op: encryption::Op) -> Result<(), Error> {
+        keep_told(ctx, op.clone())?;
+        match op {
+            encryption::Op::Create { id, openers, .. } => OPENERS.put(ctx, &id, &openers),
+            encryption::Op::Openers {
+                id, joined, left, ..
+            } => {
+                let mut open = OPENERS.get(ctx, &id)?.unwrap_or_default();
+                open.retain(|opener| !left.contains(opener));
+                open.extend(joined);
+                OPENERS.put(ctx, &id, &open);
+                if let Some((version, stood)) = VERSIONS.get(ctx, &id)? {
+                    VERSIONS.put(ctx, &id, &(version, stood & left.is_empty()));
+                }
             }
-            other => Err(invalid(format!("email asks no {other:?}"))),
+            other => return Err(invalid(format!("email sends no {other:?}"))),
         }
+        Ok(())
+    }
+
+    fn query(ctx: &QueryCtx, query: encryption::Query) -> Result<encryption::Reply, Error> {
+        Ok(match query {
+            encryption::Query::Key { thing } => {
+                let is_there = OPENERS.has(ctx, &thing.id);
+                let made = VERSIONS.get(ctx, &thing.id)?;
+                encryption::Reply::Key(is_there.then(|| key_of(made)))
+            }
+            encryption::Query::Openers { thing, .. } => {
+                let open = OPENERS.get(ctx, &thing.id)?;
+                encryption::Reply::Openers(open.map(|open| {
+                    let opener = |account| encryption::Opener {
+                        account,
+                        state: encryption::CopyState::NoKey,
+                    };
+                    encryption::PageRows {
+                        items: open.into_iter().map(opener).collect(),
+                        next: None,
+                    }
+                }))
+            }
+            other => return Err(invalid(format!("email asks no {other:?}"))),
+        })
+    }
+}
+
+fn key_of(made: Option<(u32, bool)>) -> encryption::Key {
+    let (version, is_current) = made.unwrap_or_default();
+    encryption::Key {
+        version,
+        is_current,
+        bound_to: PROGRAM.into(),
+        public: made.map(|_| encryption::Public {
+            scheme: encryption::SCHEME.into(),
+            key: vec![version as u8; encryption::PUBLIC],
+        }),
     }
 }
 
@@ -208,27 +276,10 @@ fn key(account: u64) -> Vec<u8> {
     format!("key-{account}").into_bytes()
 }
 
-/// An MLS PrivateMessage as far as its group and epoch are read.
-fn message(group: &Group) -> Vec<u8> {
-    let vector = |bytes: &[u8]| {
-        assert!(bytes.len() < 64, "one byte says its length");
-        [&[bytes.len() as u8], bytes].concat()
-    };
-    [
-        vec![0, 1, 0, 2],
-        vector(&group.group_id),
-        group.epoch.to_be_bytes().to_vec(),
-        vec![1],
-        vector(b""),
-        vector(b"sender"),
-        vector(b"ciphertext"),
-    ]
-    .concat()
-}
-
 impl World {
     pub(super) fn founded() -> World {
         let roles = MockHost::roles_with(notifications_trait::NAME, attribution::PROGRAM);
+        let roles = MockHost::roles_and(roles, encryption::ROLE, encryption::PROGRAM);
         let mut chain = MockChain::founded(roles);
         chain.seat::<awaits::Awaits>(awaits::PROGRAM);
         chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
@@ -237,6 +288,7 @@ impl World {
         chain.seat::<ownership::Ownership>(ownership::PROGRAM);
         chain.seat::<Halo>(Halo::NAME);
         chain.seat::<Egress>(Egress::NAME);
+        chain.seat::<Encryption>(Encryption::NAME);
         let email = chain.seat_awaiting::<Email>(PROGRAM);
         email.borrow_mut().verifier = Some(Box::new(|scheme, key, namespace, message, signed| {
             let by = [key, namespace, message].concat();
@@ -249,6 +301,7 @@ impl World {
             Conversations::NAME,
             Halo::NAME,
             Egress::NAME,
+            Encryption::NAME,
             PROGRAM,
         ]
         .into_iter()
@@ -309,8 +362,7 @@ impl World {
     /// One whose mailbox has its first key.
     pub(super) fn keyed() -> World {
         let world = World::opened();
-        world.seals(&[ORTHORY, EDDY], 1);
-        world.keys(EDDY, 1).unwrap();
+        world.makes_a_key(1);
         world
     }
 
@@ -319,8 +371,7 @@ impl World {
         let world = World::founded();
         world.send(EDDY, connected()).unwrap();
         world.send(EDDY, open(ENDING, &[ORTHORY, EDDY])).unwrap();
-        world.seals(&[ORTHORY, EDDY], 1);
-        world.keys(EDDY, 1).unwrap();
+        world.makes_a_key(1);
         world
     }
 
@@ -354,69 +405,46 @@ impl World {
         host.exec(MockHost::env(Conversations::NAME))
     }
 
-    /// The mailbox's group at an epoch, one device of each of these accounts in it.
-    pub(super) fn seals(&self, accounts: &[u64], epoch: u64) {
-        let leaf = |account: &u64| Leaf {
-            device: key(*account),
-            account: *account,
-            mls_signature_key: [*account as u8; 32],
-            added: 0,
-            rejoining: false,
-        };
-        let group = Group {
-            group_id: conversations::group_id(b"net", "mail"),
-            epoch,
-            leaves: accounts.iter().map(|account| Some(leaf(account))).collect(),
-            behind: false,
-            seated: Vec::new(),
-        };
-        GROUP.put(&self.conversations(), &group);
+    fn encryption(&self) -> ExecCtx {
+        let host = self.chain.host(Encryption::NAME);
+        host.exec(MockHost::env(Encryption::NAME))
     }
 
-    pub(super) fn owes_a_commit(&self) {
-        let ctx = self.conversations();
-        let group = GROUP.get(&ctx).unwrap().unwrap();
-        let behind = Group {
-            behind: true,
-            ..group
-        };
-        GROUP.put(&ctx, &behind);
+    pub(super) fn makes_a_key(&self, mailbox: MailboxId) {
+        let (ctx, id) = (self.encryption(), mailbox.to_string());
+        let (newest, _) = VERSIONS.get(&ctx, &id).unwrap().unwrap_or_default();
+        VERSIONS.put(&ctx, &id, &(newest + 1, true));
     }
 
-    /// `account` posts to the mailbox's group as it stands: the message's seq.
-    pub(super) fn posts(&self, account: u64) -> u64 {
-        let ctx = self.conversations();
-        let group = GROUP.get(&ctx).unwrap().unwrap();
-        let mut rows = ROWS.get(&ctx).unwrap().unwrap_or_default();
-        let seq = rows.len() as u64 + 1;
-        rows.push(conversations::MlsRow {
-            seq,
-            message_id: format!("key-{seq}"),
-            author: Principal::Account(account),
-            epoch: group.epoch,
-            message: message(&group),
+    pub(super) fn knows_no_mailbox(&self) {
+        let ctx = self.encryption();
+        for (id, _) in OPENERS.all(&ctx).unwrap() {
+            OPENERS.remove(&ctx, &id);
+        }
+    }
+
+    pub(super) fn told_of_keys(&self) -> Vec<encryption::Op> {
+        let ctx = self.encryption();
+        let told = TOLD.get(&ctx).unwrap().unwrap_or_default();
+        TOLD.put(&ctx, &Vec::new());
+        told
+    }
+
+    pub(super) fn had_its_own(&self, n: u32, holders: &[u64]) {
+        let ctx = self.rows();
+        let mut row = MAILBOXES.get(&ctx, &1).unwrap().unwrap();
+        let departed = self.people.departed.borrow();
+        let gone = |holder: &u64| departed.get(holder).copied().unwrap_or_default();
+        row.holders = holders.iter().map(|one| (*one, gone(one))).collect();
+        row.key = Some(MailboxKey {
+            n,
+            public: vec![n as u8; 1216],
+            post: 1,
+            generation: 0,
+            epoch: 1,
+            by: EDDY,
         });
-        ROWS.put(&ctx, &rows);
-        seq
-    }
-
-    pub(super) fn keys(&self, account: u64, public: u8) -> Result<Vec<u8>, Error> {
-        self.keys_of(1, account, public)
-    }
-
-    pub(super) fn keys_of(
-        &self,
-        mailbox: MailboxId,
-        account: u64,
-        public: u8,
-    ) -> Result<Vec<u8>, Error> {
-        let post = self.posts(account);
-        let key = Op::SetKey {
-            mailbox,
-            public: vec![public; 1216],
-            post,
-        };
-        self.send(account, key)
+        MAILBOXES.put(&ctx, &1, &row);
     }
 
     pub(super) fn a_device_goes(&self, account: u64) {
@@ -485,11 +513,22 @@ impl World {
         Sealed {
             id: [id; 32],
             key,
-            content: vec![id; 1168],
+            content: vec![id; 73],
             envelope: vec![id; 40],
             body,
             size,
         }
+    }
+
+    pub(super) fn comes_to_its_own(&self, id: u8, key: u32) -> Result<Vec<u8>, Error> {
+        self.says(Said::Came {
+            mailbox: 1,
+            sealed: Sealed {
+                content: vec![id; WRAPPED],
+                ..self.sealed(id, key)
+            },
+            place: Place::default(),
+        })
     }
 
     pub(super) fn says(&self, said: Said) -> Result<Vec<u8>, Error> {
@@ -607,9 +646,11 @@ impl World {
         let said = said.read().unwrap();
         assert_eq!(said.by, None, "somebody no account is");
         let sealed = said.sealed.0.expect("its mail");
-        assert_eq!(sealed.form, Noted::FORM);
+        assert_eq!(sealed.form, NotedBy::FORM);
         let words = told.words.unwrap().read().unwrap();
-        (words, abi::decode(&sealed.message).unwrap())
+        let noted: NotedBy = abi::decode(&sealed.message).unwrap();
+        assert_eq!(noted.by, Encryption::NAME);
+        (words, noted.mail)
     }
 }
 
@@ -628,14 +669,6 @@ pub(super) fn open(address: &str, readers: &[u64]) -> Op {
     Op::Open {
         address: address.into(),
         readers: readers.to_vec(),
-    }
-}
-
-pub(super) fn set_key(public: u8, post: u64) -> Op {
-    Op::SetKey {
-        mailbox: 1,
-        public: vec![public; 1216],
-        post,
     }
 }
 

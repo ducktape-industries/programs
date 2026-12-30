@@ -2,12 +2,15 @@
 //! account's devices, which each program keeps one device in for each key. An agent on a key of its
 //! own opens the secrets it was let read the same way, and has its account's key, and nothing else that
 //! is encrypted.
+use std::rc::Rc;
+
+use encryption_client::Opener;
 use error::Error;
 use files_sealed::Reader;
 use identity_contract::{Being, Face, Kind, ask};
 use mls_view::{Entry, Held, Program, entry};
 
-use crate::hand::{ByHand, Hand, InKey, InMail, InRooms, InSecrets, asked};
+use crate::hand::{ByHand, Hand, InKey, InMail, InRooms, InSecrets, OpensByKey, asked};
 use crate::net::Net;
 use crate::shelf::Shelf;
 use crate::stop::Stop;
@@ -23,6 +26,7 @@ pub struct Person<N: Net> {
     pub mailboxes: email_sealed::Slot<ByHand<N, InMail>>,
     pub secrets: secrets_sealed::Slot<InSecrets<N>>,
     pub key: mls_client::Slot<InKey<N>>,
+    pub encryption: Opener<OpensByKey<N>>,
     pub folders: Reader<Hand<N>>,
     /// Whether the person wants this device in the place another of the same key holds.
     pub takes_over: Box<dyn Fn() -> bool>,
@@ -64,7 +68,14 @@ impl<N: Net> Person<N> {
             me: account,
             signer: key,
         };
+        let slot = mls_client::Slot::default();
+        let opens = OpensByKey {
+            hand: hand.for_key(),
+            key: Rc::clone(&slot),
+            me: account,
+        };
         Ok(Self {
+            encryption: Opener::new(opens, hand.shelf.chain()),
             mail: hand.for_mail(),
             for_secrets: hand.for_secrets(),
             for_key: hand.for_key(),
@@ -74,7 +85,7 @@ impl<N: Net> Person<N> {
             rooms: Default::default(),
             mailboxes: Default::default(),
             secrets: Default::default(),
-            key: Default::default(),
+            key: slot,
             folders,
             takes_over,
         })

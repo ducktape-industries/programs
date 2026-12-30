@@ -2,16 +2,21 @@
 //! read, and a letter sealed on this computer before anything of it leaves.
 use std::collections::BTreeSet;
 
+use conversations_sealed::{Ended, keep_account};
 use email_contract::{
     Envelope, File, Letter, Mail, MailId, Mailbox, MailboxId, Name, Op, PROGRAM, PageRequest,
-    Standing, Thread, ThreadId, Way, ask, ending,
+    Sealed, Standing, Thread, ThreadId, Way, ask, ending,
 };
 use email_sealed::{
-    Answered, Ended, Held, Mailer as _, Opens, Unread, people, says_nothing, settled,
+    Answered, Asks, Held, Keys, Mailboxes, Opens, Unread, people, says_nothing, thing,
 };
+use encryption_client::Usable;
+use encryption_contract::Ask;
+use error::Error;
 use mail::reading::Read;
-use mls_view::{Device as _, Store as _, ready};
+use mls_view::{Device as _, Entry, Store as _, entry, ready};
 
+use crate::cli::key::advice;
 use crate::hand::{ByHand, InMail};
 use crate::net::{Landed, Net};
 use crate::person::Person;
@@ -54,31 +59,115 @@ pub struct New {
     pub files: Vec<File>,
 }
 
-/// An address as it stands once what its key was owed is paid.
+/// How a command comes to the mail of its account. One that acts is its person's press on a network where
+/// email keeps the keys itself.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Comes {
+    Looking,
+    Acting,
+}
+
+/// An address as it stands once this computer did what it owes those who read it.
 pub struct Address {
     pub mailbox: Mailbox,
-    pub is_open: bool,
+    pub key: Usable,
     opens: Opens,
 }
 
+impl<N: Net> Asks for &Person<N> {
+    async fn ask(&self, ask: Ask) -> Result<Vec<u8>, Error> {
+        if matches!(ask, Ask::Wait { .. }) {
+            self.looks_after_its_keys().await?;
+        }
+        self.encryption.answer(PROGRAM, ask).await
+    }
+}
+
 impl<N: Net> Person<N> {
-    pub async fn enters_its_mail(&self, presses: bool) -> Result<(), Stop> {
-        let (hand, me) = (&self.mail, self.account);
-        let held = ready(hand, &self.mailboxes, me).await?;
+    fn keys(&self) -> Keys<&Self> {
+        Keys(self)
+    }
+
+    pub(crate) async fn has_encryption(&self) -> Result<bool, Stop> {
+        let encryption = self.mail.filling(encryption_contract::ROLE).await?;
+        Ok(encryption.is_some())
+    }
+
+    async fn does_what_it_owes(&self) -> Result<(), Error> {
+        for why in self.encryption.pay(self.account).await? {
+            self.hand.log(&format!("a key is still owed: {why}"));
+        }
+        Ok(())
+    }
+
+    async fn looks_after_its_keys(&self) -> Result<(), Error> {
+        for why in self.encryption.newest().await?.unsaid {
+            self.hand.log(&format!("a key does not open here: {why}"));
+        }
+        self.does_what_it_owes().await
+    }
+
+    async fn enters_its_mail(&self, comes: Comes) -> Result<(), Stop> {
+        if !self.has_encryption().await? {
+            let ended = self.enters_its_older_mail(comes == Comes::Acting).await?;
+            self.says_who_lets_it_in(ended);
+            return Ok(());
+        }
+        let stands = self.enters_for_its_key().await?;
+        if let Some(advice) = advice(stands) {
+            self.hand.log(advice);
+        }
+        Ok(self.does_what_it_owes().await?)
+    }
+
+    pub(crate) async fn enters_its_older_mail(&self, presses: bool) -> Result<Ended, Stop> {
+        let hand = &self.mail;
+        let held = ready(hand, &self.mailboxes, self.account).await?;
         self.takes_its_place(hand, &held).await?;
-        match email_sealed::enter(hand, &self.mailboxes, me, &hand.key, presses).await? {
+        Ok(keep_account::<Mailboxes<ByHand<N, InMail>>>(hand, &held, &hand.key, presses).await?)
+    }
+
+    fn says_who_lets_it_in(&self, ended: Ended) {
+        match ended {
             Ended::Within => {}
-            Ended::Waits => hand.log(
+            Ended::Waits => self.mail.log(
                 "this computer is not among your devices in email yet. Open Email in the app on \
                  another device of yours, or run `ducktape-sealed mail keys` there, and your mail \
                  opens here. Where none is left, run `ducktape-sealed mail keys` here: what comes \
                  from then on opens",
             ),
-            Ended::Taken => hand.log(
+            Ended::Taken => self.mail.log(
                 "your mail was last opened by another app on this computer's key, as where this \
                  computer was copied or restored from a backup, so it opens there alone. Run \
                  `ducktape-sealed mail keys` here, and it opens here instead",
             ),
+        }
+    }
+
+    async fn leaves_its_older_mail_to_an_app(&self) -> Result<bool, Stop> {
+        let hand = &self.mail;
+        let held = ready(hand, &self.mailboxes, self.account).await?;
+        Ok(entry(hand, &held, &hand.key).await? == Entry::AnotherApps)
+    }
+
+    async fn brings_older_keys(&self) -> Result<(), Stop> {
+        let (hand, slot, keys, me) = (&self.mail, &self.mailboxes, self.keys(), self.account);
+        let older = email_sealed::lacking(hand, slot, &keys, me).await?;
+        let Some(older) = older else {
+            return Ok(());
+        };
+        if self.leaves_its_older_mail_to_an_app().await? {
+            return Ok(());
+        }
+        self.enters_its_older_mail(false).await?;
+        let signed = (me, hand.key.as_slice());
+        Ok(email_sealed::bring_older(hand, slot, &keys, signed, &older).await?)
+    }
+
+    pub(crate) async fn keeps_all_keys(&self) -> Result<(), Stop> {
+        if self.has_encryption().await? {
+            self.looks_after_its_keys().await?;
+            self.brings_older_keys().await?;
         }
         Ok(())
     }
@@ -117,14 +206,34 @@ impl<N: Net> Person<N> {
         self.as_mine(mailbox.ok_or(Stop::Newer)?)
     }
 
-    async fn opened_at(&self, mailbox: MailboxId, presses: bool) -> Result<Address, Stop> {
-        let home = self.numbered(mailbox).await?.home();
-        let stands = settled(&self.mail, &self.mailboxes, self.account, home, presses).await?;
+    async fn usable(&self, mailbox: &Mailbox, opens: &Opens) -> Result<Usable, Stop> {
+        if mailbox.under.0.is_some() {
+            return Ok(self.encryption.usable(&thing(mailbox.home())).await?);
+        }
+        let last = mailbox.key.as_ref().map(|last| last.n);
+        let last = last.filter(|last| opens.secrets.iter().any(|(n, _)| n == last));
+        Ok(last.map_or(Usable::Later, Usable::Now))
+    }
+
+    async fn opened_at(&self, mailbox: MailboxId) -> Result<Address, Stop> {
         let mailbox = self.numbered(mailbox).await?;
-        let opens = Opens::of(self.mail.shelf.chain(), &mailbox.address, stands.secrets);
+        let (hand, slot, home) = (&self.mail, &self.mailboxes, mailbox.home());
+        let has_encryption = self.has_encryption().await?;
+        let read = async || match has_encryption {
+            true => email_sealed::read(hand, slot, &self.keys(), self.account, home).await,
+            false => email_sealed::read_its_own(hand, slot, self.account, home).await,
+        };
+        let mut stands = read().await?;
+        let asks_for_more = has_encryption & stands.lacks_older;
+        let leaves_it = !asks_for_more || self.leaves_its_older_mail_to_an_app().await?;
+        if !leaves_it {
+            self.enters_its_older_mail(false).await?;
+            stands = read().await?;
+        }
+        let opens = Opens::of(hand.shelf.chain(), &mailbox.address, stands.secrets);
         Ok(Address {
+            key: self.usable(&mailbox, &opens).await?,
             mailbox,
-            is_open: stands.opens,
             opens,
         })
     }
@@ -134,18 +243,28 @@ impl<N: Net> Person<N> {
         if mailboxes.is_empty() {
             return Ok(Vec::new());
         }
-        self.enters_its_mail(true).await?;
-        let mut kept = Vec::new();
+        self.enters_its_mail(Comes::Acting).await?;
+        self.keeps_all_keys().await?;
+        self.opens_each(mailboxes).await
+    }
+
+    pub(crate) async fn opens_each(&self, mailboxes: Vec<Mailbox>) -> Result<Vec<Address>, Stop> {
+        let mut opened = Vec::new();
         for mailbox in mailboxes {
-            kept.push(self.opened_at(mailbox.id, true).await?);
+            opened.push(self.opened_at(mailbox.id).await?);
         }
-        Ok(kept)
+        Ok(opened)
+    }
+
+    async fn opens_of(&self, at: &Address, mails: impl IntoIterator<Item = &Sealed>) -> Opens {
+        let contents = email_sealed::contents(&self.keys(), at.mailbox.home(), mails).await;
+        at.opens.clone().with(contents)
     }
 
     pub async fn threads(&self, address: &str, asked: &Asked) -> Result<Vec<Listed>, Stop> {
         let mailbox = self.at(address).await?.id;
-        self.enters_its_mail(false).await?;
-        let at = self.opened_at(mailbox, false).await?;
+        self.enters_its_mail(Comes::Looking).await?;
+        let at = self.opened_at(mailbox).await?;
         let mut threads = Vec::new();
         let mut after = None;
         loop {
@@ -159,8 +278,10 @@ impl<N: Net> Person<N> {
                 break;
             }
         }
+        let newest = threads.iter().map(|thread| &thread.newest.sealed);
+        let opens = self.opens_of(&at, newest).await;
         let listed = threads.into_iter().map(|thread| {
-            let opens = at.opens.at(&thread.address.0);
+            let opens = opens.at(&thread.address.0);
             Listed {
                 envelope: opens.envelope(&thread.newest.sealed),
                 thread,
@@ -186,20 +307,26 @@ impl<N: Net> Person<N> {
         Ok((threads.collect(), page.next))
     }
 
-    async fn in_mailbox(&self, mailbox: MailboxId, presses: bool) -> Result<Address, Stop> {
+    async fn in_mailbox(&self, mailbox: MailboxId, comes: Comes) -> Result<Address, Stop> {
         self.numbered(mailbox).await?;
-        self.enters_its_mail(presses).await?;
-        self.opened_at(mailbox, presses).await
+        self.enters_its_mail(comes).await?;
+        self.opened_at(mailbox).await
     }
 
-    async fn body(&self, at: &Address, mail: &Mail) -> Result<Read, Unread> {
-        at.opens.body::<ByHand<N, InMail>>(&self.mail, mail).await
+    async fn body(&self, opens: &Opens, mail: &Mail) -> Result<Read, Unread> {
+        opens.body::<ByHand<N, InMail>>(&self.mail, mail).await
     }
 
     pub async fn talk(&self, thread: ThreadId) -> Result<Talk, Stop> {
-        let held = email_sealed::thread(&self.mail, thread, self.account).await?;
-        let Held { thread, mails } = held.ok_or(Stop::NoSuchThread(thread))?;
-        let at = self.in_mailbox(thread.mailbox, false).await?;
+        self.enters_its_mail(Comes::Looking).await?;
+        let held = email_sealed::thread(&self.mail, &self.keys(), thread, self.account).await?;
+        let Held {
+            thread,
+            mails,
+            contents,
+        } = held.ok_or(Stop::NoSuchThread(thread))?;
+        let at = self.opened_at(thread.mailbox).await?;
+        let opens = at.opens.clone().with(contents);
         let writers = mails.iter().filter_map(|mail| match mail.way {
             Way::Out { by, .. } => Some(by),
             Way::In => None,
@@ -216,15 +343,15 @@ impl<N: Net> Person<N> {
                     ..
                 } => {
                     let why = match standing {
-                        Standing::Refused { why } => at.opens.why(&mail.sealed, *attempt, why),
+                        Standing::Refused { why } => opens.why(&mail.sealed, *attempt, why),
                         _ => None,
                     };
                     (Some(named_by(&names, *by)), why)
                 }
             };
             opened.push(Opened {
-                envelope: at.opens.envelope(&mail.sealed),
-                read: self.body(&at, &mail).await,
+                envelope: opens.envelope(&mail.sealed),
+                read: self.body(&opens, &mail).await,
                 by,
                 why,
                 mail,
@@ -247,8 +374,9 @@ impl<N: Net> Person<N> {
             return;
         };
         let thread = talk.thread.id;
-        let told = ByHand::<N, InMail>::tell(&self.mail, Op::Seen { thread, mail }).await;
-        if let Err(refusal) = told {
+        let seen = abi::encode(&Op::Seen { thread, mail });
+        let told = self.mail.net.send(PROGRAM, seen).await;
+        if let Err(refusal) = told.applied() {
             let why = refusal.message;
             self.mail
                 .log(&format!("that you read this was not told: {why}"));
@@ -263,8 +391,9 @@ impl<N: Net> Person<N> {
 
     pub async fn file(&self, mail: MailId, number: usize) -> Result<Vec<u8>, Stop> {
         let mail = self.one(mail).await?;
-        let at = self.in_mailbox(mail.mailbox, false).await?;
-        let read = self.body(&at, &mail).await.map_err(Stop::Unread)?;
+        let at = self.in_mailbox(mail.mailbox, Comes::Looking).await?;
+        let opens = self.opens_of(&at, [&mail.sealed]).await;
+        let read = self.body(&opens, &mail).await.map_err(Stop::Unread)?;
         let file = number.checked_sub(1).and_then(|at| read.carried().nth(at));
         file.map(|file| file.bytes.clone()).ok_or(Stop::NoSuchFile {
             mail: mail.id,
@@ -283,8 +412,9 @@ impl<N: Net> Person<N> {
             return Err(Stop::NothingToSay);
         }
         let mail = self.one(mail).await?;
-        let at = self.in_mailbox(mail.mailbox, true).await?;
-        let read = self.body(&at, &mail).await.map_err(Stop::Unread)?;
+        let at = self.in_mailbox(mail.mailbox, Comes::Acting).await?;
+        let opens = self.opens_of(&at, [&mail.sealed]).await;
+        let read = self.body(&opens, &mail).await.map_err(Stop::Unread)?;
         let ours = &at.mailbox.address;
         let letter = Answered::of(&mail, &read, ours).letter(ours, to_others, text, files);
         self.sends(&at, Some(mail.thread), &letter).await?;
@@ -306,8 +436,8 @@ impl<N: Net> Person<N> {
             return Err(Stop::NoOneToWriteTo);
         }
         let mailbox = self.at(address).await?.id;
-        self.enters_its_mail(true).await?;
-        let at = self.opened_at(mailbox, true).await?;
+        self.enters_its_mail(Comes::Acting).await?;
+        let at = self.opened_at(mailbox).await?;
         let letter = Letter {
             from: email_contract::Person {
                 name: String::new(),
@@ -330,12 +460,25 @@ impl<N: Net> Person<N> {
         thread: Option<ThreadId>,
         letter: &Letter,
     ) -> Result<MailId, Stop> {
-        let place = (&at.mailbox, thread);
         let id = email_sealed::letter_id(&self.mail).await?;
-        let op =
-            email_sealed::letter::<ByHand<N, InMail>>(&self.mail, &at.opens, place, id, letter);
-        let op = op.await.map_err(Stop::Unsealed)?;
-        let kept = match (self.mail.net).send(PROGRAM, abi::encode(&op)).await {
+        let (hand, keys) = (&self.mail, self.keys());
+        let mut mailbox = at.mailbox.clone();
+        let sent = loop {
+            let place = (&mailbox, thread);
+            let op = email_sealed::letter::<ByHand<N, InMail>, _>(
+                hand, &keys, &at.opens, place, id, letter,
+            );
+            let op = op.await.map_err(Stop::Unsealed)?;
+            let sent = (self.mail.net).send(PROGRAM, abi::encode(&op)).await;
+            let is_behind =
+                matches!(&sent, Landed::Refused(why) if why.code == email_sealed::KEY_BEHIND);
+            if !is_behind {
+                break sent;
+            }
+            let rekeyed = email_sealed::once_rekeyed(hand, &keys, &op, &mailbox).await;
+            mailbox = rekeyed.map_err(Stop::Unsealed)?;
+        };
+        let kept = match sent {
             Landed::Applied(sent) => abi::decode(&sent).map_err(program::kernel::error_from)?,
             Landed::Refused(refusal) => return Err(Stop::Failed(refusal)),
             Landed::Unknown(_) => {
@@ -350,10 +493,12 @@ impl<N: Net> Person<N> {
 
     pub async fn sends_again(&self, mail: MailId) -> Result<ThreadId, Stop> {
         let mail = self.one(mail).await?;
-        let at = self.in_mailbox(mail.mailbox, true).await?;
-        let op = email_sealed::once_more::<ByHand<N, InMail>>(&self.mail, &at.opens, &mail).await;
+        let at = self.in_mailbox(mail.mailbox, Comes::Acting).await?;
+        let opens = self.opens_of(&at, [&mail.sealed]).await;
+        let op = email_sealed::once_more::<ByHand<N, InMail>>(&self.mail, &opens, &mail).await;
         let op = op.map_err(Stop::Unsealed)?;
-        ByHand::<N, InMail>::tell(&self.mail, op).await?;
+        let sent = self.mail.net.send(PROGRAM, abi::encode(&op)).await;
+        sent.applied()?;
         Ok(mail.thread)
     }
 }

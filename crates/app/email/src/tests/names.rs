@@ -64,8 +64,8 @@ fn an_address_that_has_the_ending_gets_a_mailbox_of_its_own_with_its_first_mail(
     assert_eq!(found(&world, at_mina()), Some(mina.clone()));
     assert_eq!((mina.address.as_str(), mina.home()), (MINA, 1));
     assert_eq!(
-        (mina.readers, mina.key, mina.taking),
-        (ending.readers, ending.key, Taking::Mail)
+        (mina.readers, mina.under, mina.taking),
+        (ending.readers, ending.under, Taking::Mail)
     );
     let mails = |mailbox| {
         let threads = threads(&world, mailbox, EDDY);
@@ -146,7 +146,11 @@ fn an_address_somebody_opened_keeps_its_own_readers_whatever_it_ends_in() {
     world.send(EDDY, open(MINA, &[KEVIN])).unwrap();
     assert_eq!(takes(&world, MINA), Some(2));
     let refused = world.comes_to(MINA, 1).unwrap_err();
-    assert_eq!(refused.code, code::WRONG_STATE, "it has no key yet");
+    assert_eq!(
+        refused.code,
+        encryption_contract::NO_KEY,
+        "it has no key yet"
+    );
     assert_eq!(mailbox(&world, 2).within.0, None);
     assert_eq!(named(&world), []);
 }
@@ -169,13 +173,6 @@ fn a_change_of_the_endings_readers_is_one_of_every_address_under_it() {
     let refused = world.send(EDDY, read_by(2, &[EDDY])).unwrap_err();
     assert_eq!(refused.code, code::WRONG_STATE);
     assert!(refused.message.contains("mailbox 1"), "{refused:?}");
-    let own_key = Op::SetKey {
-        mailbox: 2,
-        public: vec![2; 1216],
-        post: 1,
-    };
-    let refused = world.send(EDDY, own_key).unwrap_err();
-    assert_eq!(refused.code, code::WRONG_STATE);
     world.send(EDDY, read_by(1, &[EDDY, KEVIN])).unwrap();
     assert_eq!(noticed(ORTHORY), [""; 0]);
     assert_eq!(noticed(EDDY), ["1", "2"]);
@@ -190,19 +187,14 @@ fn a_change_of_the_endings_readers_is_one_of_every_address_under_it() {
         );
     }
     let refused = world.comes_to(MINA, 3).unwrap_err();
-    assert_eq!(refused.code, code::WRONG_STATE);
+    assert_eq!(refused.code, encryption_contract::KEY_BEHIND);
 }
 
 #[test]
 fn every_address_a_reader_reads_is_one_list_a_page_at_a_time() {
     let world = World::ending();
     world.send(EDDY, open(SUPPORT, &[ORTHORY, EDDY])).unwrap();
-    let key = Op::SetKey {
-        mailbox: 2,
-        public: vec![2; 1216],
-        post: world.posts(EDDY),
-    };
-    world.send(EDDY, key).unwrap();
+    world.makes_a_key(2);
     for (address, id) in [
         (SUPPORT, 1),
         (MINA, 2),

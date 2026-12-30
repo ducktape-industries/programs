@@ -123,7 +123,7 @@ fn waits_for_one_that_takes(caller: &str, callee: &str, op: &str) {
 }
 
 /// The programs whose contracts the kernel's own roles are asked by.
-pub const SYSTEM: [&str; 10] = [
+const SYSTEM: [&str; 10] = [
     "access",
     "awaits",
     "blobs",
@@ -135,6 +135,12 @@ pub const SYSTEM: [&str; 10] = [
     "scheduler",
     "valset",
 ];
+
+const ENCRYPTED_BY: [&str; 2] = ["encryption", "mls"];
+
+pub fn may_be_asked_by_all(program: &str) -> bool {
+    SYSTEM.contains(&program) | ENCRYPTED_BY.contains(&program)
+}
 
 /// The programs that may know another by name, each with what the two share that no trait holds.
 /// Everything else a program asks of another goes by a trait (docs/roles.md, "Traits"), so that
@@ -153,7 +159,7 @@ const PAIRS: [(&str, &str, &str); 13] = [
     (
         "email",
         "conversations",
-        "a mailbox's sealed room, through which its key reaches its readers' devices",
+        "a mailbox's sealed room, through which its readers' devices had the keys it had of its own",
     ),
     (
         "pages",
@@ -202,7 +208,8 @@ fn a_program_knows_another_by_name_only_where_the_two_need_each_other() {
         for (callee, _) in by_contract {
             let seat = seats.iter().find(|(seat, _)| *seat == callee);
             let called = seat.map_or_else(|| format!("{callee:?}"), |(_, name)| (*name).to_owned());
-            if called != program && !SYSTEM.contains(&called.as_str()) {
+            let is_own = called == program;
+            if !(is_own | may_be_asked_by_all(&called)) {
                 named.insert((program.to_owned(), called));
             }
         }

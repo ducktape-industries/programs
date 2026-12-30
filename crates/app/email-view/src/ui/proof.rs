@@ -1,5 +1,5 @@
-//! The card "Encryption details" opens: a mail's words over what the network holds of them, the message
-//! that brought its key to its readers, and the keys of who reads its address now.
+//! The card "Encryption details" opens: a mail's words over what the network holds of them and of the key
+//! that opens them, and the keys of who reads its address now.
 use email_contract::{Envelope, Mail, Way};
 use proof_view::{Card, ENCRYPTED};
 use view::design;
@@ -62,13 +62,14 @@ fn facts(
         .child(of_mail.about(words::the_rest_is_sealed(&size)));
     let key = match &proof.key {
         Loadable::Ready(key) | Loadable::Reloading(key, _) => {
-            let what = say!(key_that_opens_it_sent);
-            let bytes = match (&key.held.bytes, key.height) {
-                (Some(bytes), Some(height)) => of_key.sealed(what, bytes, height, cx),
-                _ => proof_view::section().child(of_key.remark(say!(key_message_isnt_there))),
+            let bytes = match &key.sealed {
+                Some((bytes, height)) => {
+                    of_key.sealed(say!(key_that_opens_it_sealed), bytes, *height, cx)
+                }
+                None => proof_view::section().child(of_key.remark(say!(key_message_isnt_there))),
             };
             let whose = |account| view.named(account);
-            let keys = of_key.keys(say!(public_keys_of_who_reads), &key.held.keys, whose, cx);
+            let keys = of_key.keys(say!(public_keys_of_who_reads), &key.readers, whose, cx);
             vec![bytes.into_any_element(), keys.into_any_element()]
         }
         Loadable::Failed(refusal) => {
@@ -76,7 +77,7 @@ fn facts(
             vec![why.into_any_element()]
         }
         Loadable::Idle | Loadable::Loading(_) => {
-            let what = say!(key_that_opens_it_sent);
+            let what = say!(key_that_opens_it_sealed);
             vec![of_key.reading(what, say!(reading)).into_any_element()]
         }
     };

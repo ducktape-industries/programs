@@ -21,12 +21,13 @@ Hana wants `support@example.org` read by her and Minjun.
    {"open": {"address": "support@example.org", "readers": [12, 15]}}
    ```
 
-3. Ask one of the readers to open Email, by its link below, or to run `ducktape-sealed mail keys` on a computer of
-   theirs. Their device makes the key mail is sealed to; until it has, mail waits outside. `Mailbox` then answers `taking` as `mail`.
+3. The app of one of the readers makes the key mail is sealed to, by itself and with Email closed too, or their next
+   `ducktape-sealed mail` command does. Until then mail waits outside. `Mailbox` answers `taking` as `mail` once it is
+   made. Where that takes more than a minute, no app of theirs is running: ask one of them to open it.
 4. Have somebody write to the address from outside, and a reader answer it.
 
 When people change, `set_readers` names everyone who reads it from now on. Whoever joins reads all that came before.
-After somebody leaves, no mail comes in until one of those who stay has done the same once more, so say so right then.
+After somebody leaves, no mail comes in until the app of one of those who stay has run and made the next key.
 
 ## Say who decides about an address
 
@@ -122,8 +123,10 @@ it got.
 ## When mail does not come, or a letter does not go
 
 A mail that is missing: ask `Mailbox` first. `not_yet` and `new_key_owed` both mean that mail waits at its sender,
-which keeps trying for days as a rule, until a reader's device makes the key (step 3 above). Where it answers `mail`, the way in is at fault: the
-rule at the mail service that hands the address to the carrier, or the carrier itself.
+which keeps trying for days as a rule, until a reader's device makes the key (step 3 above). Where a reader can't open
+what others can, the guide of the program in the role `encryption` says why and what ends it (## Somebody can't open
+something). Where it answers `mail`, the way in is at fault: the rule at the mail service that hands the address to the
+carrier, or the carrier itself.
 
 A letter says it on `Mail`:
 
@@ -169,7 +172,7 @@ once the plan has changed: it keeps the limit it was put up with.
 3. **The way to it.** The account that is to own the name sends egress `Register`, `Endpoint` with the Worker's address
    as `base`, and `Servers`.
 4. **Connect**, signed by an owner: the domain, that service's name, and the two keys as the Worker showed them.
-5. **An address**, as above, with one reader having opened Email.
+5. **An address**, as above, once its `taking` is `mail`.
 6. **At Cloudflare**, whoever holds the account there turns Email Sending on for the domain. It adds records of its own
    at `cf-bounce`. Where the domain has no DMARC record it adds one of `p=reject` too, and then mail another service
    sends as the domain is refused everywhere: if one may, put `v=DMARC1; p=none;` at `_dmarc` first. Turn the domain's
@@ -182,7 +185,8 @@ A new version of email does not change the Worker: that is its owner's to put up
 what `## Build a carrier` says, build the Worker from the same commit and put it up again by the first three lines of
 step 2, close to when that version goes in. Nothing is lost between the two: mail that a newer Worker hands to an older
 email waits at its sender, and a letter that a newer email hands to an older Worker goes out with what is new in it as
-attached files.
+attached files. A Worker built before addresses had their key in the role `encryption` seals no mail to one that has it
+there: all of its mail waits at its sender until the Worker is put up again.
 
 ## Who sees what
 
@@ -192,20 +196,24 @@ People ask this before they give an address to customers, so answer it as it is.
   Worker keeps nothing.
 - The devices of the readers open it, and nobody else's. A reader who joins opens everything that came before; one who
   leaves keeps what their devices opened and opens nothing that comes after.
-- "Encryption details" on a mail in the app shows a reader what is behind that: the bytes the network holds of it, the
-  MLS message that brought the address's key, and the public keys of the people who read the address now. Someone who
-  read it before still opens the mail of their time and is not among them.
+- The key of an address is kept by the program in the role `encryption`, and each reader's devices open it by the
+  account's own key, which the program in the role `mls` brings them. What runs under those two names on a device can open
+  the mail of every address its person reads, so only the validators' vote changes it, and no owner by themselves.
+- Another program on a reader's device gets what is in a mail only once that reader pressed Open for that one ask.
+- "Encryption details" on a mail in the app shows a reader what is behind that: the bytes the network holds of it and of
+  the key that opens it, and the public keys of the people who read the address now. Someone who read it before still
+  opens the mail of their time and is not among them.
 - Everyone on the network sees which addresses there are and who reads each, when a mail came or a letter went and how
   large it was, who wrote a letter, how far it got, and who archived, deleted or saw what. An address that appeared
   under an ending is one of those from its first mail on.
 - The computer with the door opens no mail. One that was changed to cheat could give the carrier a key of its own and
   read what comes from then on, which is why step 1 says whom to trust.
-- A new mail's notice says who wrote and what about on a device that opened Email since the address got its key, and
+- A new mail's notice says who wrote and what about on a device whose app ran since the address got its key, and
   only the address on any other. The device opens those words itself: the network and whoever carries a notice to a
   phone pass them sealed. For this it keeps the address's present key where it is read while the phone is locked, so
   whoever breaks into a locked phone opens with it the mail that came under that key, bodies too, and none that came
   under an earlier one. It keeps the keys of the addresses its person reads and no other: one they were taken off, or
-  that got another key, goes the next time Email is open there. A push holds a mail to a few people. The device reads
+  that got another key, goes the next time the app runs there. A push holds a mail to a few people. The device reads
   a longer one, one to a dozen, from the network, and says the address where that does not answer in time.
 - A letter that is not sent yet lies on the device it is written on, sealed, and is there when Email opens again. Its
   files are kept by name alone, so after that the letter says which to put in again, and goes out once each is in it
@@ -221,7 +229,7 @@ deal of mail fills the network's disks with it.
 ## Links
 
 - `duck://example-0a1b2c3d/@ducktape-industries/email` opens the mail of every address its reader reads, as one list. It
-  is what a new reader presses once so that mail can come. `…/email/1` is the inbox of address 1 alone.
+  is what a new reader presses to see it. `…/email/1` is the inbox of address 1 alone.
 - `…/email/add` is the form an owner opens an address with. `…/email/1/people` is the details of address 1: who
   decides about it and who reads it, and for whoever decides the way to change that, hand it over or close it.
 - `…/email/1/3` is thread 3 of address 1, for a reader who should answer it; `…/email/1/new` a new letter from it;
@@ -235,7 +243,7 @@ A press by somebody who is no reader of that address shows no mail.
 What only somebody who changes this program, or writes another carrier for it, needs. Its screens are
 `crates/app/email-view`, the command `ducktape-sealed mail` (`crates/sdk/ducktape-sealed`) does with mail all they do, and
 `## A client of a mailbox` is what a third client needs. The carrier kept beside it is `cloudflare/`, and email names none: whatever speaks what
-`## Build a carrier` says is one. A reader is a person because conversations seals no conversation an agent reads. The
+`## Build a carrier` says is one. A reader is a person, since what an agent reads a computer of the network would open. The
 marks that turn the direction of writing are left out where a link's address is shown, so what opens is what is read.
 A mail of more than `LARGEST` bytes goes neither way, and a letter is counted as the mail it becomes
 (`Letter::weight`), where a file takes a third more than it does here.
@@ -249,40 +257,34 @@ what a screen draws, each link with the place it leads to.
 
 ## A mailbox's key
 
-A mailbox has an X-Wing key pair. `SetKey` puts the public half on the mailbox's row, and the secret half
-travels in a message of the mailbox's own conversation (`mailbox/<n>` in conversations), sealed to its
-readers like any sealed room's, with every earlier one beside it (`contract/src/sealed.rs`, `Keyring`). So
-each device a reader has, one added years later too, opens every mail through what conversations keeps for
-sealed rooms, and email has no group of its own.
+A mailbox's key is made and kept at the role `encryption`, whose guide says all that is behind it (## Inside encryption).
+email is one program that keeps things there (`impl Encryption for Email`, `src/keys.rs`): the thing is of kind `mailbox`,
+its id is the mailbox's number, and its openers are the mailbox's readers.
 
-- A device of a reader makes the key, posts the message, and once a block carries it sends `SetKey` naming
-  it. `SetKey` is refused unless that message stands there, from the same account, at the group's current
-  epoch, with no departure the group has yet to commit: so mail is never taken under a key nobody holds.
-- `Taking` says whether a mailbox takes mail. Once an account or a device that was given the key has gone,
-  it is `NewKeyOwed`: mail is refused until another key stands, and its sender's server keeps it and tries
-  again, for days as a rule.
-- Where devices or readers were only added, the same key is posted again for them and named again, and mail
-  is taken all the while.
-- A secret that was posted and never named is no key of the mailbox. Somebody who left between the two may hold
-  it, so the next key is always drawn anew.
+- `Open` creates the key with its readers, `SetReaders` says who joined and who left, and `Close` that nobody opens it.
+  Each goes in the same op as the change here, and is refused or kept with it.
+- `Mailbox.under` is what mail is encrypted under: the version that is current, with its public half. `Taking` says whether
+  there is one. After somebody left, or a device did, there is none until a reader's device made the next version, and
+  `Taking` is `NewKeyOwed`: mail is refused, and its sender's server keeps it and tries again, for days as a rule.
+- `Said` and `Send` are refused where the mail's content key is under another version (`key_behind`) or there is none yet
+  (`no_key`). encryption judges that in the same block (`encryption_contract::chain::check`).
 
-Nothing but a device of a reader can make a key, so the next one waits until one of them looks: the app
-does while Email is open in it, and every `ducktape-sealed mail` command that opens an address does first.
-What such a device looks for is under `### What a mailbox is owed`.
+An address that appeared under an ending has the ending's key, whose number `Mailbox.within` names. Its mails are bound to
+its own address all the same.
 
-A reader's new device is let in by another device of theirs, whose app does it while it runs, with Email open or closed
-(identity's guide, Device groups). Until then the new one waits and says so, and opening Email on it starts no group of
-the account's devices anew: that would open no mail that came before, and would put the older device out until it is let
-in again. Only where the place in the group is the new one's own does opening Email start it anew, once: a computer that
-was copied, or restored from a backup, finds a leaf under its own key that it cannot use, and no device lets it in. Of two
-such copies the one that opened Email last opens the mail, and the other says so beside a press that opens it there. Where
-the older device is gone for good, its person takes it off their account, and the app of a device that is left puts it out
-of the group, with Email open or closed too. The next opening of Email then makes a new key, and mail that comes from then
-on opens.
+On a device, Email's code encrypts and decrypts a mail's content key for whoever asks (`crates/app/email-view/src/answers.rs`),
+and has encryption's do it. No other part of email holds the key.
+
+Before there was that role a mailbox had an X-Wing key of its own, whose secret half its readers' devices posted in the
+mailbox's sealed conversation (`contract/src/sealed.rs`, `Keyring`). `Mailbox.key` is the last of those. Mail is taken
+under it until the first version at the role is made, while everybody and every device that held it is still there, and
+mail that came under one stays sealed to it for good. The first device of a reader that has such keys brings them to the
+mailbox at the role (encryption's `Bring`), so whoever joins later opens that mail too. `SetKey` is taken from nobody any
+more.
 
 ## A mail that comes
 
-1. The carrier asks the door which key takes mail to the address (`GET /mailbox/<address>`), seals the mail to it,
+1. The door answers the carrier what mail to the address is encrypted under (`GET /sealing/<address>`). It seals the mail,
    signs a statement that it came to that address, and posts both (`POST /said`).
 2. The door asks email whether that statement would write anything (`Wanted`), puts the sealed body on the
    network and lands `Said`.
@@ -340,71 +342,44 @@ again of each letter that waits and marks each taken one `Unknown`.
 
 What a reader's device does to read an address and answer from it, with frames and queries alone. The two clients
 here do it over one library, `crates/sdk/email-sealed`. One written without it keeps these steps and the forms
-under `## Seal a mail`.
+under `## Seal a mail`, and has the keys of what its account opens as the guide of the program in the role `encryption`
+says (## A client of your own there): a mailbox is the thing of the program `ducktape-industries/email`, of kind `mailbox`,
+whose id is the mailbox's number. For a mailbox that is `within` another it is that one's number.
 
-A client signs with a signing key of the reader's account. A mailbox's conversation is a sealed room, so the key is
-also one of the account's devices there, and what conversations' guide says of a room holds (A sealed room's
-protocol: What a client does, Every form), with these of the mailbox's own:
+`Mailboxes` answers the addresses an account reads, each with its `under` and its `taking`, and `Names` those that appeared
+under one that is an ending. A device owes a mailbox nothing but what encryption's `Owed` names, and the older keys below.
 
-- The resource is the program `ducktape-industries/email`, the kind `mailbox` and the mailbox's number as its id, so
-  the place of the first is `ducktape-industries/email mailbox 1`. Devices publish their entry and KeyPackages for
-  `ducktape-industries/email`.
-- Who reads it is the mailbox's `readers`.
-- A mailbox that is `within` another goes by the conversation, the key and the `SetKey` of that one, and has none of its
-  own. Its mails are bound to its own address all the same.
-- Each post carries one `Keyring` and nothing else: `u64 mailbox`, then a list of `u32 number, 32 bytes secret` in
-  ascending order. It is one paragraph whose text is those bytes in hex. Any message id that no other post has will
-  do. The clients here write `key-` and 16 random bytes in hex.
+### The content key of a mail
 
-### The keys a device has
+How long `sealed.content` is tells what it is sealed to:
 
-`Mailboxes` answers the addresses an account reads, each with its `key` and its `taking`, and `Names` those that appeared
-under one that is an ending. For one of the first, ask
-conversations for every post (`MlsSealed`), open each, and pass over one that does not open or is no `Keyring` of this
-mailbox. Of all the secrets in the others, keep
+- 1,168 bytes: the content key wrapped to key number `sealed.key` of the mailbox's own, from before.
+- any other length: a text of the mailbox by the name `mail/<sealed.id in hex>`, under version `sealed.key` of its key.
+  encryption's guide opens it (## The bytes, A text). It is 73 bytes where a reader wrote it and 1,169 where the carrier did.
 
-- each of a number below `key.n`, and
-- of the number `key.n` the one whose public half is `key.public`.
+Those older keys are where readers brought them, among encryption's `Brought` of the mailbox, each by the name
+`key/<number>/<the SHA-256 of its public half in hex>`. Pass over one whose public half gives another name. Keep each whose
+number is below `key.n`, and of the number `key.n` the one whose public half is `key.public`. There may be two of one
+number, since two devices may have made one at once: try both.
 
-There may be two secrets of one earlier number, since two devices may have posted at once: try both. What is left
-was posted and not named. Once the group has moved on from that post's epoch it is never named or handed on, since
-somebody who left may hold it.
+Where the last one, `key`, is not among them, nobody brought them yet, and a device that was a reader's before finds
+them in the mailbox's conversation. It is a sealed room of the program `ducktape-industries/email`, the kind `mailbox`
+and the mailbox's number, so the place of the first is `ducktape-industries/email mailbox 1`, and what conversations'
+guide says of a room holds (A sealed room's protocol). Each post there (`MlsSealed`) carries one `Keyring` and nothing
+else: `u64 mailbox`, then a list of `u32 number, 32 bytes secret` in ascending order, as one paragraph whose text is
+those bytes in hex. Pass over one that does not open. Such a device brings what it found there and nobody brought
+(encryption's `Bring`), once it opens a version of the mailbox's key, the lowest number first: so where the last one stands,
+all do. The app does so whether or not Email is open, by Email's notifier (`crates/app/email-view/src/notifier.rs`), which
+keeps its device in email's own device group for as long as a key is not brought, and `ducktape-sealed mail keys` does.
 
-### What a mailbox is owed
-
-A mailbox takes mail only while its key stands. So a client looks for what is owed before it reads or writes there,
-does the first of these that holds, and looks again until none does:
-
-1. `Group` answers none: seal the conversation (`SealGroup`).
-2. The device can't read the group, and nobody is left who could let it in: start the group again (`RestartGroup`).
-   So it is where no leaf's key stands any more, and where the leaf of the device's own account stands and that
-   account has no other device here, since no reader adds an account that has its leaf.
-3. The group is `Behind`, or a leaf is missing or stands for someone who is gone: `Commit`.
-4. `taking` is `Mail`, the device has the secret of `key`, and another device still lacks something: a leaf's `added`
-   is `key.epoch` or above (the commit that brings a leaf in is made at that epoch, and its device reads from the next
-   one on), the group's generation is not `key.generation`, or the post `key.post` lacks a number this device has. Post
-   all the secrets it has, and send `SetKey` with the same `public` and the new post.
-5. `taking` is `NotYet` or `NewKeyOwed`: draw 32 random bytes, post them beside all the secrets it has as the number
-   `key.n + 1`, or 1 for the first, and send `SetKey` with their public half and that post.
-
-`SetKey` names a post by its seq, which only a block fixes, and is refused once the group has moved on from the epoch
-the post was sealed at. Where this account has already posted what 4 or 5 asks for at the group's current generation and
-epoch, name that post and make no other: so a client that was cut off between the two goes on where it was.
-
-Every device of every reader goes by this one list, so the first to come does it for all of them. One that was as
-quick is refused, looks again and finds nothing owed. A device that is not in its account's device group yet does none
-of it. One that is not in the mailbox's group yet does none from 3 on: it waits for a device that is, and until 4 is done
-for it, mail sealed to a key it lacks stays shut.
-
-A device that shows notices while no client runs keeps the secret of `key` for them, of each mailbox its account reads
-and of no other, and opens the envelope a notice carries with that of its `mailbox`, as under `### Read`
-(`email_sealed::lend`, `crates/sdk/sealed-notice`).
+A device that shows notices while no client runs opens the envelope a notice carries with what encryption's own notifier
+lent it of its `mailbox` (`crates/sdk/sealed-notice`).
 
 ### Read
 
 1. `Threads` lists an inbox or an archive, each thread with its newest mail, and `Mails` answers a thread's, oldest first.
-2. Unwrap a mail's content key from `sealed.content` with the secret of number `sealed.key`. It opens
-   `sealed.envelope`, which is all that a list shows, so a list fetches no body.
+2. Open the content key of each mail. It opens `sealed.envelope`, which is all that a list shows, so a list fetches no
+   body.
 3. For the body, read each blob of `sealed.body` from a node, open them in that order and join them. In a mail whose
    `way` is `In` that is the mail as it arrived, and in one that went `Out` a `Letter`. The same key opens why a
    letter was `Refused`. What it says was written by a stranger: fetch nothing it names, show of the pictures it names
@@ -420,9 +395,15 @@ and of no other, and opens the envelope a notice carries with that of its `mailb
    and its `answers` is none. The mail it answers is the one its writer read: another that came to the thread meanwhile
    changes nobody it goes to. A letter that is laid out carries its words twice, as `text` and as a page among its files
    (`## Seal a mail`). Tell its writer while they write how much room is left, by what it weighs as a mail.
-2. Seal it to the mailbox's `key` as it stands, and its content key to `opens` of the address's domain too (`Carriers`).
+2. Seal it under a content key drawn for it. Encrypt that key for the mailbox by the name `mail/<id>` under the version of
+   `under`, and wrap it to `opens` of the address's domain too (`Carriers`). A device that has no key of the mailbox yet
+   does it by the public half, as anybody can. Where the mailbox has no `under` and still takes mail, wrap it to `key`.
+   Where `taking` is `new_key_owed`, somebody who read the address left: wait for its next version first (encryption's
+   guide, ## A client of your own), and read the mailbox again.
 3. Put each part of the body on the network as a blob of kind `mail` (the blobs program's `Put`), then send `Send` with
-   the thread it belongs to, or none for a new one. It answers the letter's number.
+   the thread it belongs to, or none for a new one. It answers the letter's number. Refused as `key_behind`, somebody who
+   read the address left meanwhile: wait for its next version the same way, read the mailbox, and seal the letter again
+   under the same id.
 4. Where no answer came, the letter may have been kept: ask `KeptAs` with its `sealed.id` before you tell anyone that it
    did not go. Hold that id from before you send, on disk too, so that you can ask once your client was closed and opened
    again. The same letter goes again under the same id, and is kept once; one with other words takes an id of its own.
@@ -443,7 +424,7 @@ its chain id before the salt: `pond` of `pond-1a2b3c4d`.
 
   | What | Its bytes |
   |---|---|
-  | `ToMailbox { key }`, the content key wrapped to the mailbox | the byte 0, `u32 key` |
+  | `ToMailbox { key }`, the content key wrapped to a key the mailbox had of its own | the byte 0, `u32 key` |
   | `ToCarrier`, the content key wrapped to the carrier | the byte 1 |
   | `Envelope` | the byte 2 |
   | `Body { part }`, a part of the body, counted from 0 | the byte 3, `u32 part` |
@@ -451,6 +432,8 @@ its chain id before the salt: `pond` of `pond-1a2b3c4d`.
 
 - *Bound* is what each seal is bound to: `text "ducktape-email/1", bytes net, text "ducktape-industries/email", text
   address, 32 bytes id`, and the bytes of *what*. The address is in lower case.
+- The content key for the mailbox's readers is a text of the mailbox (`### The content key of a mail`), encrypted as
+  encryption's guide says: `sealed.key` is the version, and `sealed.content` the bytes, at most 4,096.
 - *Wrapped to a key* is HPKE (RFC 9180) in base mode over X-Wing (X25519 and ML-KEM-768 together, IETF's
   draft-connolly-cfrg-xwing-kem), HKDF-SHA256 and ChaCha20-Poly1305: KEM 0x647a, KDF 0x0001, AEAD 0x0003. Its `info` is the
   *bound*, and it has no associated data. What comes out is X-Wing's ciphertext of 1,120 bytes, then the 48 of the content
@@ -477,17 +460,19 @@ its chain id before the salt: `pond` of `pond-1a2b3c4d`.
 
 ### A worked example
 
-A client can check itself against these bytes, all in hex. On the network `pond`, mailbox 1 is `support@example.org`. The
-secret half of its key 1 is 32 bytes of `02`.
+A client can check itself against these bytes, all in hex, and against those of encryption's guide for the content key under
+a version. On the network `pond`, mailbox 1 is `support@example.org`. The secret half of key 1 it had of its own is 32 bytes of `02`.
 
-- Its conversation's group id: `04000000706f6e64230000006475636b746170652d696e64757374726965732f656d61696c206d61696c626f782031`
+- The name that key is brought by: `key/1/01eba7f63ebe3bde984385c499280859aac9a8c403804fe47ebbf31982d74353`
+- The group id of the conversation it was posted in: `04000000706f6e64230000006475636b746170652d696e64757374726965732f656d61696c206d61696c626f782031`
 - The text of the post that carries the key: `010000000000000001000000010000000202020202020202020202020202020202020202020202020202020202020202`
 - The SHA-256 of the key's public half: `01eba7f63ebe3bde984385c499280859aac9a8c403804fe47ebbf31982d74353`
 
 A letter from there to Mina Park at `mina@example.com` says "It is in your account." under the subject "Re: Invoice", and
 answers the mail `a1@example.com`. Its id is 32 bytes of `01` and its content key 32 bytes of `03`.
 
-- The *bound* of its content key as it is wrapped to the mailbox: `100000006475636b746170652d656d61696c2f3104000000706f6e64190000006475636b746170652d696e64757374726965732f656d61696c13000000737570706f7274406578616d706c652e6f726701010101010101010101010101010101010101010101010101010101010101010001000000`
+- Its content key is encrypted by its name in the mailbox: `mail/0101010101010101010101010101010101010101010101010101010101010101`
+- The *bound* of its content key as it is wrapped to key 1: `100000006475636b746170652d656d61696c2f3104000000706f6e64190000006475636b746170652d696e64757374726965732f656d61696c13000000737570706f7274406578616d706c652e6f726701010101010101010101010101010101010101010101010101010101010101010001000000`
 - The SHA-256 of the wrapped key, with 64 bytes of `04` as what X-Wing's encapsulation draws:
   `ec0b505ef8268a34dcc43a949d2f8e71d3cc9b585ebddb891dcdf5bec832576c`
 - `sealed.envelope`: `416649ec8eab425db0ce5e95d137921b50fa2f3b89198c597117463bab4f40bb6e7af000004c23ae06f469af1fa96f413ecba78b03fa0afc0511edf601dcde6c6405431d1763f90c977fbbdd3184b8edaf53cf092c37ac356a206373f7e8a0299a618852be7444c4133ec37b29ba3638f707b2b3afd7dc0faf7f62f868ce`
@@ -502,8 +487,15 @@ and two duties. `cloudflare/src/carrier.rs` does all of it but the mail system's
 
 At the door, under `<node>/v1/lane/ducktape-industries/email/mail/http`:
 
-- `GET /mailbox/<address>` answers a borsh `Option<OpenMailbox>`: null where nobody takes mail to the address, which is
-  the one answer that may refuse a mail for good, and an error while the mailbox that does takes none.
+- `GET /sealing/<address>` answers a borsh `Option<Sealing>`: null where nobody takes mail to the address, which is
+  the one answer that may refuse a mail for good, and an error while the mailbox that does takes none. Its `to` says how
+  the content key is sealed for the readers. `Under` is `text bound_to, u32 version, text scheme, bytes public`: as anybody
+  encrypts the text `mail/<id>` of the thing `mailbox` with the number `mailbox` under that version, in the bytes
+  encryption's guide gives (## The bytes, A text). A scheme the carrier does not know is an error, never another way to
+  seal. `Key` is one the mailbox had of its own: wrapped to it.
+- `GET /mailbox/<address>` is what a carrier from before asks: an `Option<OpenMailbox>`, and an error for a mailbox that has
+  its key at the role `encryption`. A door from before answers 404 to `/sealing/`, so a carrier that may be put up first
+  asks this one then.
 - `POST /said` takes a `Signed` and the sealed parts of its mail, if any, in one body as `framed` lays them out.
   It answers a `Took` with `Handed` and the letter's sealed parts, laid out the same. An error says why in
   text: 400 for what no other try mends, 403 for another signer, 404 for a letter deleted since, 409 for a

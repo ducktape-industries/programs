@@ -1,12 +1,14 @@
 //! The words of a notice said sealed (`notifier_trait::Sealed`), opened with what the program's
-//! view lent this device for it: a reader of the group it was said in (mls-keys' `Lend`), or the
-//! program's own keys (`LendKeys`).
+//! view lent this device for it: a reader of the group it was said in (mls-keys' `Lend`), or keys
+//! (`LendKeys`), which for whatever is kept by the trait `encryption` are those of the program at that role.
 mod mailed;
+mod noted;
 #[cfg(test)]
 mod tests;
 
 use conversations_contract::{SealedPost, credential, text_without_its_code};
-use email_contract::Noted;
+use email_contract::{Noted as EarlierMail, NotedBy as OfMail, PROGRAM as EMAIL};
+use encryption_contract::Noted as OfItem;
 use mls_member::{Heard, Past};
 use notifier_trait::Sealed;
 
@@ -28,7 +30,9 @@ pub struct Opened {
 /// What opens it, by the name it was lent under.
 pub fn lent_as(sealed: &Sealed) -> Option<Vec<u8>> {
     match sealed.form.as_str() {
-        Noted::FORM => Some(mailed::lent_as()),
+        EarlierMail::FORM => Some(mls_keys::keys_of(EMAIL)),
+        OfMail::FORM => mailed::lent_as(sealed),
+        OfItem::FORM => noted::lent_as(sealed),
         _ => Some(mls_check::application(&sealed.message).ok()?.group_id),
     }
 }
@@ -38,7 +42,9 @@ pub fn lent_as(sealed: &Sealed) -> Option<Vec<u8>> {
 pub fn opened(lent: &[u8], sealed: &Sealed, said: &Said) -> Option<Opened> {
     let opened = match sealed.form.as_str() {
         SealedPost::FORM => posted(lent, sealed, said),
-        Noted::FORM => mailed::opened(lent, sealed, said.network),
+        EarlierMail::FORM => mailed::opened_by_its_own(lent, sealed, said.network),
+        OfMail::FORM => mailed::opened(lent, sealed, said.network),
+        OfItem::FORM => noted::opened(lent, sealed, said),
         _ => None,
     };
     opened.filter(|opened| !opened.text.is_empty())

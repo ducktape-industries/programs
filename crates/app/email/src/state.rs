@@ -10,8 +10,8 @@ use crate::{
     ThreadId,
 };
 
-/// A mailbox, and with its key the accounts whose devices were given it, each with how many devices
-/// had gone from it by then.
+/// A mailbox, and with the last key it had of its own the accounts whose devices were given that, each
+/// with how many devices had gone from it by then.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct MailboxRow {
     pub address: String,

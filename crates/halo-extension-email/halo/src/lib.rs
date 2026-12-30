@@ -1,5 +1,5 @@
 //! email's door: a node that places email answers a carrier's plain HTTP requests on lane
-//! ducktape-industries/email/mail: which key an address's mail is sealed to, and what the carrier
+//! ducktape-industries/email/mail: what an address's mail is sealed to, and what the carrier
 //! says under its signature, with a mail's body or a letter's beside it.
 mod hosted;
 #[cfg(test)]
@@ -11,8 +11,10 @@ use abi::BlobId;
 use abi::role::halo::{Arrived, Event, Heads, HttpAsked};
 use email::{
     Handed, LANE, MAILBOX_PATH, Mail, Mailbox, OpenMailbox, PROGRAM, Query, Reply, SAID_PATH,
-    SEALED_PART, Said, Sealed, Signed, Statement, Taking, Way, framed, unframed,
+    SEALED_PART, SEALING_PATH, Said, Sealed, Sealing, Signed, Statement, Taking, To, Way, framed,
+    unframed,
 };
+use encryption_contract::{KEY_BEHIND, NO_KEY};
 use halo_http::{Answer, percent_decoded};
 use program::{
     Awaiting, Ctx, Error, Placed, Program, QueryCtx, code, unexpected_reply, wrong_state,
@@ -81,7 +83,7 @@ fn refusal(refused: &Error) -> Answer {
         code::INVALID_INPUT => 400,
         code::UNAUTHORIZED => 403,
         code::NOT_FOUND => 404,
-        code::STALE | code::WRONG_STATE => 409,
+        code::STALE | code::WRONG_STATE | KEY_BEHIND | NO_KEY => 409,
         _ => 503,
     };
     plain(status, &refused.message)
@@ -89,10 +91,14 @@ fn refusal(refused: &Error) -> Answer {
 
 async fn served(ctx: &Ctx, asked: &HttpAsked, body: &[u8]) -> Result<Answer, Error> {
     let method = asked.method.to_ascii_uppercase();
-    let address = asked.path.strip_prefix(MAILBOX_PATH);
-    match (method.as_str(), address, asked.path.as_str()) {
-        ("GET", Some(address), _) => mailbox(ctx, &percent_decoded(address)).await,
-        ("POST", _, SAID_PATH) => said(ctx, body).await,
+    let after = |path: &str| asked.path.strip_prefix(path).map(percent_decoded);
+    match (method.as_str(), asked.path.as_str()) {
+        ("GET", _) => match (after(SEALING_PATH), after(MAILBOX_PATH)) {
+            (Some(address), _) => sealing(ctx, &address).await,
+            (None, Some(address)) => mailbox(ctx, &address).await,
+            (None, None) => Ok(Answer::empty(404)),
+        },
+        ("POST", SAID_PATH) => said(ctx, body).await,
         _ => Ok(Answer::empty(404)),
     }
 }
@@ -101,7 +107,7 @@ fn newer() -> Error {
     wrong_state("the row is of a newer email than this door")
 }
 
-async fn mailbox(ctx: &Ctx, address: &str) -> Result<Answer, Error> {
+async fn takes(ctx: &Ctx, address: &str) -> Result<Option<Mailbox>, Error> {
     let asked = Query::Takes {
         address: address.to_owned(),
     };
@@ -110,14 +116,50 @@ async fn mailbox(ctx: &Ctx, address: &str) -> Result<Answer, Error> {
         other => return Err(unexpected_reply(PROGRAM, "Takes", &other)),
     };
     let Some(found) = found else {
-        return Ok(bytes(abi::encode(&None::<OpenMailbox>)));
+        return Ok(None);
     };
     let mailbox: Mailbox = found.read().ok_or_else(newer)?;
-    let key = mailbox.key.filter(|_| mailbox.taking == Taking::Mail);
+    match mailbox.taking {
+        Taking::Mail => Ok(Some(mailbox)),
+        Taking::NotYet | Taking::NewKeyOwed => Err(Error::new(
+            code::NOT_YET,
+            "the mailbox waits for a reader's device to make its key",
+        )),
+    }
+}
+
+async fn sealing(ctx: &Ctx, address: &str) -> Result<Answer, Error> {
+    let Some(mailbox) = takes(ctx, address).await? else {
+        return Ok(bytes(abi::encode(&None::<Sealing>)));
+    };
+    let env = ctx.env();
+    let home = mailbox.home();
+    let to = match (mailbox.under.0, mailbox.key) {
+        (Some(under), _) => To::Under(under),
+        (None, Some(key)) => To::Key {
+            key: key.n,
+            public: key.public,
+        },
+        (None, None) => return Err(newer()),
+    };
+    let sealing = Sealing {
+        network: env.chain_id.clone(),
+        program: env.program.to_string(),
+        mailbox: home,
+        to,
+    };
+    Ok(bytes(abi::encode(&Some(sealing))))
+}
+
+async fn mailbox(ctx: &Ctx, address: &str) -> Result<Answer, Error> {
+    let Some(mailbox) = takes(ctx, address).await? else {
+        return Ok(bytes(abi::encode(&None::<OpenMailbox>)));
+    };
+    let key = mailbox.key.filter(|_| mailbox.under.0.is_none());
     let Some(key) = key else {
         return Ok(plain(
             503,
-            "the mailbox waits for a reader's device to make its key",
+            "this carrier is from before the keys that mail is sealed to now: put it up again",
         ));
     };
     let env = ctx.env();

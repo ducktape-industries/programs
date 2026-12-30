@@ -3,7 +3,8 @@ use std::fmt;
 
 use chat_sealed::{Awaits, Unsent};
 use email_contract::{MailId, ThreadId};
-use email_sealed::{Unread, Unsealed};
+use email_sealed::{Unopened, Unread, Unsealed};
+use encryption_client::Usable;
 use error::Error;
 use files_sealed::Stands;
 use secrets_contract::SecretRef;
@@ -407,11 +408,44 @@ fn shut(folder: &str, stands: &Stands, f: &mut fmt::Formatter<'_>) -> fmt::Resul
     }
 }
 
+pub fn shut_by(key: &Usable) -> Option<&'static str> {
+    match key {
+        Usable::Now(_) => None,
+        Usable::With(_) => Some(
+            "another device of yours has your encryption key: open the app there, or run \
+             `ducktape-sealed key list` there",
+        ),
+        Usable::Later => Some(
+            "nobody who opens it has handed you its key yet: the next app of theirs that runs does",
+        ),
+    }
+}
+
+fn not_encrypted(why: &Unopened, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    f.write_str(match why {
+        Unopened::NoKey => {
+            "this computer has not the address's key yet. Open the app on another device of yours, \
+             or run `ducktape-sealed mail keys` there, and then send it again"
+        }
+        Unopened::KeyBehind => {
+            "someone or some device that held the address's key left, and the next one is not made \
+             yet. Run `ducktape-sealed mail keys`, here or on a device that opens the address, and \
+             then send it again"
+        }
+        Unopened::NotAllowed => "you do not read the address any more",
+        Unopened::Damaged => "the address's key does not fit it",
+        Unopened::AppTooOld => {
+            "this program is too old for the address's key; update it with `ducktape get FOLDER`"
+        }
+        Unopened::Failed(refusal) => &refusal.message,
+    })
+}
+
 fn unopened(unread: &Unread, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     match unread {
         Unread::Shut => f.write_str(
-            "that mail does not open on this computer yet: open Email in the app on another device \
-             of yours, or run `ducktape-sealed mail keys` there, and then try again",
+            "that mail does not open on this computer yet: open the app on another device of \
+             yours, or run `ducktape-sealed mail keys` there, and then try again",
         ),
         Unread::NoMail => f.write_str("what came there is not written as a mail"),
         Unread::Failed(error) => f.write_str(&error.message),
@@ -422,8 +456,8 @@ fn unsealed(unsealed: &Unsealed, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     f.write_str("nothing was sent: ")?;
     match unsealed {
         Unsealed::NoKey => f.write_str(
-            "the address has no key yet, and this computer could not make it; a device that already \
-             opens the address can",
+            "the address has no key yet. Run `ducktape-sealed mail keys`, here or on a device that \
+             opens the address, and then send it again",
         ),
         Unsealed::NoCarrier(domain) => write!(
             f,
@@ -433,10 +467,11 @@ fn unsealed(unsealed: &Unsealed, f: &mut fmt::Formatter<'_>) -> fmt::Result {
             "it would be a mail of more than 25 MB, which no mail server takes: a file grows by a \
              third on its way",
         ),
+        Unsealed::NotEncrypted(why) => not_encrypted(why, f),
         Unsealed::Shut => f.write_str("this computer does not open that letter"),
-        Unsealed::OnItsWay => f.write_str(
-            "that letter is on its way or went out already, and would arrive twice",
-        ),
+        Unsealed::OnItsWay => {
+            f.write_str("that letter is on its way or went out already, and would arrive twice")
+        }
         Unsealed::NotSealed => f.write_str("it could not be sealed"),
         Unsealed::Failed(error) => f.write_str(&error.message),
     }

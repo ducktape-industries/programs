@@ -46,7 +46,8 @@ that fills it send a message as a user of a linked network, and
 The template fills more roles than these, and a program added later may bring one of its own. The
 kernel calls none of them: each is an interface other programs, views and nodes ask by its name
 (`notifications`, `subscriptions`, `approvals`, `sessions`, `transcripts`), or finds code by (`sidebar`,
-`languages`), or that says which key a person is sealed to (`mls`), or the port a linked network's
+`languages`), or that says which key a person is sealed to (`mls`) and keeps the keys of what programs encrypt
+(`encryption`), or the port a linked network's
 packets arrive at (`crosspond/messaging`, `crosspond/profile`), and the contract crate of the program
 that fills it states it.
 
@@ -99,6 +100,8 @@ names, as `resource` is of the program that keeps the page or the room.
   (`host.query(files_trait::ask::Stat { .. })`, `crates/sdk/view/README.md`), and the view SDK asks
   `programs` which program fills the role, again whenever that changes. What a view asks by a trait it
   never asks beside a look of its own at who answers: a role nobody fills is an answer to draw.
+  A contract crate that another program may answer too, as `mls-contract` and `encryption-contract` are,
+  says `IS_ASKED_BY_ROLE` in its `Interface`, and a view's questions of it go the same way.
 - **A trait only grows**, at its end, as a protocol does. What a program was built before it answers
   with `UNSUPPORTED`, and so does one that has no such thing to offer: whoever asks handles that.
 - **Who hears what a role's program announces** subscribes at the role
@@ -120,7 +123,8 @@ names, as `resource` is of the program that keeps the page or the room.
   without stands in its `REQUIRES` too, or a network where nothing fills it installs the asker.
 
 A `<program>-contract` is therefore what a program's own view and the app speak. A program or a view
-links another's only where the two are one thing in two parts, as forge and forge-ci are, or for as long
+links another's only where the two are one thing in two parts, as forge and forge-ci are, where the other
+is at the role `encryption` or `mls`, which whoever keeps something encrypted goes by, or for as long
 as it still ends work that an earlier code of its own began by the other's name, as compute does with
 forge-ci's checks. The pairs that do, each with its reason, stand in
 `crates/sdk/founding/tests/calls.rs` for programs and in `views.rs` beside it for views and the

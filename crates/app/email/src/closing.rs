@@ -11,7 +11,7 @@ use crate::state::{
     CLOSED, FIRST, LEFT, LISTED, MAILBOXES, NAMED, NAMES, READING, TAGGED, THREADS,
 };
 use crate::upgrade::MOVES;
-use crate::{ADDRESSES, MailboxId, PageResponse};
+use crate::{ADDRESSES, MailboxId, PageResponse, keys};
 
 /// Whether a mailbox is closed, itself or with the ending it appeared under, and waits to be cleared.
 pub(crate) fn is_closed(ctx: &QueryCtx, mailbox: MailboxId) -> Result<bool, Error> {
@@ -59,6 +59,7 @@ pub(crate) fn close(ctx: &ExecCtx, mailbox: MailboxId) -> Result<(), Error> {
             stays_known(ctx, &closed.address, mailbox)?;
             given_up(ctx, closed.address)?;
             MAILBOXES.remove(ctx, &mailbox);
+            keys::closed(ctx, mailbox)?;
             for reader in closed.readers {
                 READING.remove(ctx, &(reader, mailbox));
                 follow(ctx, mailbox, reader, false);

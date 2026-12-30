@@ -167,11 +167,6 @@ title = "Outside agents"
 summary = "Claude, ChatGPT and other products read and write here as agents you approve; cloud ones need an https address"
 
 [[programs]]
-id = "ducktape-industries/email"
-title = "Email"
-summary = "an inbox at your own domain that several people read and answer mail in together, sealed to them alone"
-
-[[programs]]
 id = "ducktape-industries/forge-sync"
 title = "Repository mirrors"
 summary = "copies of a linked network's git repositories, brought up to date when somebody asks"
@@ -185,6 +180,16 @@ summary = "lets one app hear what happens in another"
 id = "ducktape-industries/mls"
 title = "Encryption key"
 summary = "one key for each person, which only their own devices have, for whatever is encrypted for them"
+
+[[programs]]
+id = "ducktape-industries/encryption"
+title = "Encryption"
+summary = "gets the keys of what is encrypted to the devices of whoever may open it"
+
+[[programs]]
+id = "ducktape-industries/email"
+title = "Email"
+summary = "an inbox at your own domain that several people read and answer mail in together, sealed to them alone"
 
 [[programs]]
 id = "ducktape-industries/metrics"

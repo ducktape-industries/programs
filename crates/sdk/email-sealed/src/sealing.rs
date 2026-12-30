@@ -1,13 +1,15 @@
 //! A letter sealed on this device to its mailbox and to the carrier before anything of it leaves, and
 //! one kept already sealed to its carrier once more.
 use email_contract::{
-    Carrier, Envelope, FIRST_WORDS, ID, LARGEST, Letter, Mail, Mailbox, Op, Sender, Standing,
-    ThreadId, Way, What,
+    Carrier, Envelope, FIRST_WORDS, ID, LARGEST, Letter, Mail, Mailbox, MailboxId, Op, Sender,
+    Standing, Taking, ThreadId, Way, What, ask, item,
 };
+use encryption_contract::in_thing;
 use error::Error;
+use mail::sealing::{Kept, Made, To};
 use mls_view::Device;
 
-use crate::{Mailer, Opens, carriers};
+use crate::{Asks, Keys, Mailer, Opens, Unopened, carriers, thing};
 
 /// Why a letter was not sealed. Nothing of it left this device.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -18,7 +20,9 @@ pub enum Unsealed {
     NoCarrier(String),
     /// It would be a mail of more than [`LARGEST`] bytes.
     TooLarge,
-    /// No secret this device holds opens the letter that is to go once more.
+    /// It was not encrypted for those who read the address.
+    NotEncrypted(Unopened),
+    /// Nothing this device holds opens the letter that is to go once more.
     Shut,
     /// The letter that is to go once more is on its way, or went out.
     OnItsWay,
@@ -67,26 +71,79 @@ pub async fn letter_id<H: Device>(host: &H) -> Result<[u8; ID], Error> {
     drawn(host).await
 }
 
-pub async fn letter<S: Mailer>(
+async fn encrypted<A: Asks>(
+    keys: &Keys<A>,
+    home: MailboxId,
+    id: &[u8; ID],
+    content: &[u8],
+) -> Result<encryption_contract::Sealed, Unopened> {
+    let thing = thing(home);
+    let named = in_thing(&thing, &item(id));
+    loop {
+        match keys.encrypt(&named, content.to_vec()).await {
+            Err(Unopened::KeyBehind) => {
+                keys.wait_for_next(&thing, None).await?;
+            }
+            ended => return ended,
+        }
+    }
+}
+
+async fn made<H: Device, A: Asks>(
+    host: &H,
+    keys: &Keys<A>,
+    kept: Kept<'_>,
+    mailbox: &Mailbox,
+    letter: &Letter,
+) -> Result<Made, Unsealed> {
+    let (envelope, body) = (envelope(letter), abi::encode(letter));
+    let own = (mailbox.key.as_ref()).filter(|_| mailbox.taking == Taking::Mail);
+    let made = match (&mailbox.under.0, own) {
+        (Some(_), _) => {
+            let content = drawn(host).await?;
+            let key = encrypted(keys, mailbox.home(), &kept.mail, &content).await;
+            let key = key.map_err(Unsealed::NotEncrypted)?;
+            kept.under(content, (key.version, key.bytes), &envelope, body)
+        }
+        (None, Some(key)) => {
+            let to = To::Mailbox {
+                key: key.n,
+                public: &key.public,
+            };
+            kept.mail(to, &envelope, body, &drawn(host).await?)
+        }
+        (None, None) => return Err(Unsealed::NoKey),
+    };
+    made.map_err(|_| Unsealed::NotSealed)
+}
+
+async fn keyed<H: Device, A: Asks>(
+    host: &H,
+    keys: &Keys<A>,
+    mailbox: &Mailbox,
+) -> Result<Mailbox, Unsealed> {
+    match mailbox.taking {
+        Taking::NewKeyOwed => past(host, keys, None, mailbox).await,
+        Taking::Mail | Taking::NotYet => Ok(mailbox.clone()),
+    }
+}
+
+pub async fn letter<S: Mailer, A: Asks>(
     host: &S::Host,
+    keys: &Keys<A>,
     opens: &Opens,
     (mailbox, thread): (&Mailbox, Option<ThreadId>),
     id: [u8; ID],
     letter: &Letter,
 ) -> Result<Op, Unsealed> {
-    let key = mailbox.key.as_ref().ok_or(Unsealed::NoKey)?;
     if letter.weight() > LARGEST {
         return Err(Unsealed::TooLarge);
     }
     let carrier = carrier(host, &opens.address).await?;
+    let mailbox = keyed(host, keys, mailbox).await?;
     let kept = opens.kept(id);
-    let to = mail::sealing::Mailbox {
-        key: key.n,
-        public: &key.public,
-    };
-    let (random, wrap) = (drawn(host).await?, drawn(host).await?);
-    let made = kept.mail(to, &envelope(letter), abi::encode(letter), &random);
-    let made = made.map_err(|_| Unsealed::NotSealed)?;
+    let made = made(host, keys, kept, &mailbox, letter).await?;
+    let wrap = drawn(host).await?;
     let to_carrier = kept.wrap(&carrier.opens, What::ToCarrier, &made.content, wrap);
     let to_carrier = to_carrier.map_err(|_| Unsealed::NotSealed)?;
     S::put(host, made.parts).await?;
@@ -96,6 +153,34 @@ pub async fn letter<S: Mailer>(
         sealed: made.sealed,
         to_carrier,
     })
+}
+
+pub async fn once_rekeyed<H: Device, A: Asks>(
+    host: &H,
+    keys: &Keys<A>,
+    refused: &Op,
+    mailbox: &Mailbox,
+) -> Result<Mailbox, Unsealed> {
+    let behind = match refused {
+        Op::Send { sealed, .. } => sealed.under_a_key().map(|key| key.version),
+        _ => None,
+    };
+    past(host, keys, behind, mailbox).await
+}
+
+async fn past<H: Device, A: Asks>(
+    host: &H,
+    keys: &Keys<A>,
+    behind: Option<u32>,
+    mailbox: &Mailbox,
+) -> Result<Mailbox, Unsealed> {
+    let next = keys.wait_for_next(&thing(mailbox.home()), behind).await;
+    next.map_err(Unsealed::NotEncrypted)?;
+    let asked = ask::Mailbox {
+        mailbox: mailbox.id,
+    };
+    let row = host.query(asked).await.map_err(Unsealed::Failed)?;
+    row.and_then(|row| row.read()).ok_or(Unsealed::NoKey)
 }
 
 pub async fn once_more<S: Mailer>(

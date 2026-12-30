@@ -63,10 +63,6 @@
     "Also sent to {addresses}",
     "함께 받은 주소: {addresses}"
   ],
-  "another_device_has_the_same_key": [
-    "Another device may have the same key as this one, as after copying a computer or restoring a backup. Your mail opens only on the one that opened Email last.",
-    "컴퓨터를 복사했거나 백업에서 복원했다면 이 기기와 같은 키를 가진 기기가 또 있을 수 있습니다. 메일은 그중 이메일을 마지막으로 연 기기에서만 열립니다."
-  ],
   "answer_addresses_too": [
     "Answer {addresses} too",
     "{addresses}에도 답장"
@@ -106,10 +102,6 @@
   "change": [
     "Change",
     "바꾸기"
-  ],
-  "changing_lock": [
-    "Changing the lock",
-    "잠금을 바꾸는 중"
   ],
   "close_address": [
     "Close address…",
@@ -279,9 +271,9 @@
     "The message with its key wasn't found.",
     "키가 담긴 메시지를 찾지 못했습니다."
   ],
-  "key_that_opens_it_sent": [
-    "The key that opens it, sent to its readers with MLS",
-    "이 메일을 여는 키 (MLS로 읽는 사람에게만 보냄)"
+  "key_that_opens_it_sealed": [
+    "The key that opens it, encrypted for the people who read this address",
+    "이 메일을 여는 키 (이 주소를 읽는 사람만 열 수 있게 암호화됨)"
   ],
   "leave_file_out": [
     "Leave {file} out",
@@ -298,6 +290,10 @@
   "mail_comes_in_once_that": [
     "Mail comes in once that is done.",
     "다 되면 메일이 들어옵니다."
+  ],
+  "mail_in_address": [
+    "a mail in {address}",
+    "{address}의 메일"
   ],
   "mail_server_outside_could_not": [
     "The mail server outside could not be reached or could not open it. Nothing went out.",
@@ -411,17 +407,13 @@
     "Older mail did not read",
     "지난 메일을 읽을 수 없습니다"
   ],
-  "open_email_where_it_is_read": [
-    "Open Email on the device you have been reading this mail on, or have another reader open it on theirs, and it opens here by itself.",
-    "지금까지 이 메일을 읽던 내 기기에서 이메일을 한 번 열면 여기서도 저절로 열립니다. 이 주소를 함께 읽는 사람이 자기 기기에서 열어도 됩니다."
+  "open_app_where_it_is_read": [
+    "Open the app on the device you have been reading this mail on, or have another reader open it on theirs, and it opens here by itself.",
+    "지금까지 이 메일을 읽던 내 기기에서 앱을 한 번 열면 여기서도 저절로 열립니다. 이 주소를 함께 읽는 사람이 자기 기기에서 앱을 열어도 됩니다."
   ],
-  "open_email_where_you_read": [
-    "Open Email on the device you have been reading your mail on, and it opens here by itself. If that device is gone, remove it from your account. Mail that comes from then on opens here.",
-    "지금까지 메일을 읽던 내 기기에서 이메일을 한 번 열면 여기서도 저절로 열립니다. 그 기기가 이제 없다면 계정에서 빼 주세요. 그 뒤에 오는 메일은 여기서 열립니다."
-  ],
-  "open_it_here": [
-    "Open it here",
-    "여기서 열기"
+  "open_app_where_you_read": [
+    "Open the app on the device you have been reading your mail on, and it opens here by itself. If that device is gone, remove it from your account. Mail that comes from then on opens here.",
+    "지금까지 메일을 읽던 내 기기에서 앱을 한 번 열면 여기서도 저절로 열립니다. 그 기기가 이제 없다면 계정에서 빼 주세요. 그 뒤에 오는 메일은 여기서 열립니다."
   ],
   "others": [
     "Others",
@@ -595,10 +587,6 @@
     "This address may not be the one that wrote this. Don't act on it alone.",
     "이 주소에서 쓴 메일이 아닐 수 있습니다. 이 메일만 믿고 움직이지 마세요."
   ],
-  "this_addresss_lock_could_not": [
-    "This address's lock could not be changed",
-    "이 주소의 잠금을 바꾸지 못했습니다"
-  ],
   "this_addresss_lock_did_not": [
     "This address's lock did not read",
     "이 주소의 잠금을 읽을 수 없습니다"
@@ -610,6 +598,10 @@
   "this_app_cant_save_sealed": [
     "This app can't save a sealed file. Update it to save this.",
     "이 앱에서는 봉인된 파일을 저장할 수 없습니다. 저장하려면 앱을 업데이트하세요."
+  ],
+  "this_device_cant_open_older": [
+    "This device can't open older mail yet",
+    "이 기기에서는 이전 메일을 아직 열 수 없습니다"
   ],
   "this_device_cant_open_this": [
     "This device can't open this mail yet",

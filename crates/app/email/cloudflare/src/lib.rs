@@ -8,7 +8,7 @@ mod exports;
 mod tests;
 
 use carrier::{Arrival, Carrier};
-use email_contract::{Handed, OpenMailbox, Outcome, Said, framed, told_letter, unframed};
+use email_contract::{Handed, OpenMailbox, Outcome, Said, Sealing, framed, told_letter, unframed};
 use mail::sealing::RANDOM;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -28,8 +28,14 @@ enum Ask {
     /// The two public keys.
     Keys,
     /// A mail that came to `address`; beside it `RANDOM` random bytes, the `open` bytes the door
-    /// answered of the address, and the mail. Answers what to say at the door, or `nobody`.
-    Came { address: String, open: usize },
+    /// answered of the address, and the mail. `older` where that door knows no `/sealing/` and answered
+    /// `/mailbox/`. Answers what to say at the door, or `nobody`.
+    Came {
+        address: String,
+        open: usize,
+        #[serde(default)]
+        older: bool,
+    },
     /// The network told of a letter at `path`. Answers it, or null, and what to say at the door.
     Took { path: String },
     /// What the door handed over. Answers the message to send, or null, with its files beside it,
@@ -81,7 +87,11 @@ fn answered(asked: &[u8], bytes: Vec<u8>) -> Result<Answer, String> {
             "signs": abi::hex(&carrier.signs()),
             "opens": abi::hex(&carrier.opens()),
         }))),
-        Ask::Came { address, open } => came(&carrier, &address, open, bytes),
+        Ask::Came {
+            address,
+            open,
+            older,
+        } => came(&carrier, &address, (open, older), bytes),
         Ask::Took { path } => Ok(took(&carrier, &path)),
         Ask::Letter => Ok(letter(&carrier, bytes)),
         Ask::Went { letter, how } => went(&carrier, letter, how, &bytes),
@@ -98,13 +108,17 @@ fn said(carrier: &Carrier, words: Value, said: Said) -> Answer {
 fn came(
     carrier: &Carrier,
     address: &str,
-    open: usize,
+    (open, older): (usize, bool),
     mut bytes: Vec<u8>,
 ) -> Result<Answer, String> {
     let (random, rest) = (bytes.split_first_chunk::<RANDOM>()).ok_or("no random bytes")?;
     let (open, raw) = rest.split_at_checked(open).ok_or("no answer of the door")?;
     let (random, before) = (*random, bytes.len() - raw.len());
-    let open: Option<OpenMailbox> = abi::decode(open).map_err(|fault| fault.sentence)?;
+    let read = match older {
+        true => abi::decode::<Option<OpenMailbox>>(open).map(|open| open.map(Sealing::from)),
+        false => abi::decode(open),
+    };
+    let open: Option<Sealing> = read.map_err(|fault| fault.sentence)?;
     let Some(open) = open else {
         return Ok(Answer::of(json!({ "nobody": true })));
     };

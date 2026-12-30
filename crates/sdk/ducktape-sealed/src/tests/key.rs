@@ -31,6 +31,10 @@ impl Computer {
     pub(super) fn looks_at_its_key(&self) -> String {
         self.keys(false).unwrap()
     }
+
+    pub(super) fn starts_its_key_again(&self) -> String {
+        self.keys(true).unwrap()
+    }
 }
 
 /// The lines for devices by name, each as it stands, where the marked one is this computer.
@@ -73,7 +77,7 @@ fn a_new_key_is_made_where_nobody_lets_this_computer_in_and_nowhere_else() {
     assert!(matches!(had, Err(Stop::HasItsKey)));
 
     let made = lines([(JOINED, HAS, true), (LAPTOPS, HAS, false)]);
-    assert_eq!(tablet.keys(true).unwrap(), made);
+    assert_eq!(tablet.starts_its_key_again(), made);
     let follows = lines([(JOINED, HAS, false), (LAPTOPS, HAS, true)]);
     assert_eq!(laptop.looks_at_its_key(), follows);
 }

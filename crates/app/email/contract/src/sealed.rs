@@ -1,4 +1,4 @@
-//! A mail as it is sealed and what stands inside: its content key, wrapped to its mailbox, its
+//! A mail as it is sealed and what stands inside: its content key, sealed for its mailbox's readers, its
 //! envelope and its body. `README.md` § Seal a mail says how the bytes are made.
 use std::collections::BTreeSet;
 
@@ -16,11 +16,13 @@ pub const LARGEST: u64 = 25 << 20;
 pub const ID: usize = 32;
 /// The most a mail's sealed envelope may take of its row.
 pub const ENVELOPE: usize = 16 << 10;
+pub const CONTENT: usize = 4 << 10;
 /// The most characters of a mail's text its envelope carries.
 pub const FIRST_WORDS: usize = 200;
+pub const WRAPPED: usize = 1168;
 
-/// A mail sealed: the id it is kept once under, the number of the mailbox key its content key is
-/// wrapped to, that wrapped key, its envelope, and the blobs of its body with the bytes they open to.
+/// A mail sealed: the id it is kept once under, its content key ([`Sealed::content_key`] reads `key` and
+/// `content`), its envelope, and the blobs of its body with the bytes they open to.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Sealed {
     pub id: [u8; ID],
@@ -31,8 +33,57 @@ pub struct Sealed {
     pub size: u64,
 }
 
-/// A mail as its notice carries it, its body left out: a device opens the envelope with the `Keyring`
-/// it was lent of `mailbox`, the one whose conversation carries its keys (`Mailbox::home`).
+/// A content key from before its mailbox had a key at the role `encryption`: wrapped to the one of this
+/// number that the mailbox had of its own, and bound to the address the mail came to.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Earlier {
+    pub key: u32,
+    pub address: String,
+    pub wrapped: Vec<u8>,
+}
+
+impl Sealed {
+    pub fn is_earlier(&self) -> bool {
+        self.content.len() == WRAPPED
+    }
+
+    pub fn under_a_key(&self) -> Option<encryption_contract::Sealed> {
+        let sealed = encryption_contract::Sealed {
+            version: self.key,
+            bytes: self.content.clone(),
+        };
+        (!self.is_earlier()).then_some(sealed)
+    }
+
+    pub fn content_key(&self, address: &str) -> encryption_contract::Sealed {
+        self.under_a_key().unwrap_or_else(|| {
+            let earlier = Earlier {
+                key: self.key,
+                address: address.to_owned(),
+                wrapped: self.content.clone(),
+            };
+            encryption_contract::Sealed {
+                version: 0,
+                bytes: abi::encode(&earlier),
+            }
+        })
+    }
+
+    pub fn item(&self) -> String {
+        item(&self.id)
+    }
+}
+
+pub fn item(id: &[u8; ID]) -> String {
+    format!("mail/{}", abi::hex(id))
+}
+
+pub fn item_id(name: &str) -> Option<[u8; ID]> {
+    abi::unhex(name.strip_prefix("mail/")?)?.try_into().ok()
+}
+
+/// A mail as the notice of one from before its mailbox had a key at the role `encryption` carries it, its
+/// body left out: a device opens it with the `Keyring` it was lent of `mailbox` (`Mailbox::home`).
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Noted {
     pub mailbox: MailboxId,
@@ -43,6 +94,18 @@ pub struct Noted {
 impl Noted {
     /// The form's name in a notice said sealed.
     pub const FORM: &str = "ducktape-email/1/noted";
+}
+
+/// The same of any later mail, with the program that a device was lent its mailbox's key by: the one at
+/// the role `encryption` as the notice was read.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct NotedBy {
+    pub by: String,
+    pub mail: Noted,
+}
+
+impl NotedBy {
+    pub const FORM: &str = "ducktape-email/2/noted";
 }
 
 /// What each seal of a mail is bound to: its borsh bytes are the HPKE info of a wrapped content key
@@ -60,7 +123,7 @@ pub struct Bound {
 /// Which piece of a mail a seal holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum What {
-    /// The content key, wrapped to the mailbox's key of this number.
+    /// The content key, wrapped to the mailbox's own key of this number.
     ToMailbox { key: u32 },
     /// The content key, wrapped to the carrier.
     ToCarrier,
@@ -103,9 +166,10 @@ pub struct Envelope {
     pub files: u32,
 }
 
-/// What a mailbox's conversation carries, sealed to its group: every secret half its writer knows of
-/// the mailbox, by number, so a device that reads the newest opens every mail. Two devices that made
-/// a key at once leave two secrets of one number, and a mail opens with one of them.
+/// What a mailbox's conversation carried, sealed to its group, before its keys were at the role
+/// `encryption`: every secret half its writer knew of the mailbox, by number, so a device that reads the
+/// newest opens every mail of then. Two devices that made a key at once left two secrets of one number,
+/// and a mail opens with one of them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Keyring {
     pub mailbox: MailboxId,
@@ -261,6 +325,38 @@ fn each_piece_of_a_mail_has_a_nonce_of_its_own() {
     nonces.sort();
     nonces.dedup();
     assert_eq!(nonces.len(), pieces);
+}
+
+#[test]
+fn a_content_key_is_an_earlier_one_by_its_length_alone() {
+    let sealed = |content: usize| Sealed {
+        id: [10; ID],
+        key: 4,
+        content: vec![1; content],
+        envelope: Vec::new(),
+        body: Vec::new(),
+        size: 0,
+    };
+    let of = sealed(WRAPPED).content_key("support@example.org");
+    let earlier = Earlier {
+        key: 4,
+        address: "support@example.org".into(),
+        wrapped: vec![1; WRAPPED],
+    };
+    assert_eq!((of.version, abi::decode(&of.bytes).unwrap()), (0, earlier));
+    for length in [WRAPPED - 1, WRAPPED + 1] {
+        let of = sealed(length).content_key("support@example.org");
+        assert_eq!((of.version, of.bytes), (4, vec![1; length]));
+    }
+}
+
+#[test]
+fn a_mails_name_gives_back_its_id() {
+    assert_eq!(item(&[10; ID]), format!("mail/{}", "0a".repeat(ID)));
+    assert_eq!(item_id(&item(&[10; ID])), Some([10; ID]));
+    for other in ["", "mail/0a", "key/2/ab"] {
+        assert_eq!(item_id(other), None, "{other}");
+    }
 }
 
 #[test]

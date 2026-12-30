@@ -63,6 +63,7 @@ conversations = { path = "../../app/conversations" }
 crosspond = { path = "../../system/crosspond" }
 egress = { path = "../../app/egress" }
 email = { path = "../../app/email" }
+encryption = { path = "../../app/encryption" }
 feeds = { path = "../../app/feeds" }
 files = { path = "../../app/files" }
 forge = { path = "../../app/forge" }

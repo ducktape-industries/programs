@@ -1,5 +1,5 @@
-//! This device's member of the sealed conversation each mailbox has, as email-sealed's `Mailer`: the
-//! app host keeps it, and the view signs, sends and sees its ops land.
+//! How email-sealed reaches the network from this view (`Mailer`), and this device's member of the sealed
+//! conversations that older keys were posted in, which the app keeps.
 use conversations_contract::Op;
 use conversations_sealed::{Holder, Sent, Words};
 use email_contract::{BODY, BlobId, PROGRAM};
@@ -9,11 +9,8 @@ use view::methods::{BlobBody, NewBlob, PutBlobs};
 use view::pictures::read_blob;
 use view::prelude::{Error, Host};
 
-use crate::send;
-
 pub(crate) struct InApp;
 
-pub(crate) type Mailboxes = email_sealed::Mailboxes<InApp>;
 pub(crate) type Slot = email_sealed::Slot<InApp>;
 
 impl Holder for InApp {
@@ -58,10 +55,6 @@ impl Holder for InApp {
 }
 
 impl Mailer for InApp {
-    async fn tell(host: &Host, op: email_contract::Op) -> Result<(), Error> {
-        send::unasked(host, op).await
-    }
-
     async fn put(host: &Host, parts: Vec<Vec<u8>>) -> Result<(), Error> {
         let blobs = parts.into_iter().map(|part| NewBlob {
             kind: BODY.to_owned(),

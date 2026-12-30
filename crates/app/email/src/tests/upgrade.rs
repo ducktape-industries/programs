@@ -1,5 +1,5 @@
 //! What an upgrade makes of the rows earlier builds kept.
-use ::program::ExecCtx;
+use ::program::{BlobId, ExecCtx, Program, Upgrade};
 use store::Set;
 
 use super::hosted::*;
@@ -99,4 +99,25 @@ fn whoever_leaves_before_a_thread_is_counted_anew_is_told_of_it_no_longer() {
     (0..12).for_each(|_| world.blocks(1));
     assert_eq!(world.noticed(ORTHORY), [""; 0]);
     assert_eq!(world.noticed(EDDY).len(), 40);
+}
+
+#[test]
+fn email_landing_in_the_block_that_fills_encryption_tells_it_of_its_addresses_from_the_block_after()
+{
+    let mut world = World::opened();
+    world.knows_no_mailbox();
+    world.told_of_keys();
+    let landing = world.rows();
+    let role = encryption_contract::ROLE;
+    assert!(landing.env().roles.get(role).is_none());
+    Email::upgraded(Upgrade::new(landing, BlobId::Sha256([0; 32]))).unwrap();
+    assert_eq!(world.told_of_keys(), []);
+    world.send(EDDY, Op::CarryOn).unwrap();
+    (0..4).for_each(|_| world.blocks(1));
+    let opened = encryption_contract::Op::Create {
+        kind: MAILBOX.to_owned(),
+        id: "1".to_owned(),
+        openers: vec![ORTHORY, EDDY],
+    };
+    assert_eq!(world.told_of_keys(), [opened]);
 }

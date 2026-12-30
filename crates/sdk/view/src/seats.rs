@@ -1,6 +1,6 @@
-//! Whichever program a role's trait reaches: `programs` says who fills the role, and what a view asks or
-//! sends by the trait goes there. The answer stands in a read that asks by one, so the read runs again
-//! when the role changes hands; `cx.follow_seat` keeps the program at hand for a link a view draws.
+//! Whichever program a role reaches: `programs` says who fills it, and what a view asks or sends by the
+//! role's trait, or asks of a contract that is asked by its role, goes there. The answer stands in a read,
+//! which runs again when the role changes hands; `cx.follow_seat` keeps the program for a link.
 use std::future::Future;
 
 use programs_contract::ask;
@@ -14,8 +14,7 @@ use crate::wire;
 use crate::{Context, Reread};
 use program::{Act, Ask, Interface};
 
-/// A question as a view holds it: its call, which names a program, or the role whose program is asked by
-/// the role's trait.
+/// A question as a view holds it: its call, which names a program, or the role whose program is asked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Addressed {
     call: Vec<u8>,
@@ -33,9 +32,9 @@ impl Addressed {
 }
 
 const fn seat_of<P: Interface>() -> Option<&'static str> {
-    match P::TRAIT {
-        Some(_) => P::ROLE,
-        None => None,
+    match P::IS_ASKED_BY_ROLE {
+        true => P::ROLE,
+        false => None,
     }
 }
 

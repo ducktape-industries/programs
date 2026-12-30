@@ -1,27 +1,26 @@
-//! The domains the network's owners connect and the addresses they open: who reads each, and the
-//! key its mail is sealed to, which ends when somebody or some device that held it leaves.
+//! The domains the network's owners connect and the addresses they open: who reads each, and who decides
+//! about it.
 use std::collections::BTreeSet;
 
-use ::program::{Error, ExecCtx, QueryCtx, already_exists, invalid, not_found, stale};
-use ::program::{unauthorized, unexpected_reply, wrong_state};
+use ::program::{Error, ExecCtx, QueryCtx, already_exists, invalid, not_found};
+use ::program::{unauthorized, wrong_state};
 use abi::open::{Later, Open};
-use identity_contract::{Query as Identity, Reply as Known};
 use ownership_contract::{
     Adopted, GroupId, Party, Rule, acts_for, adopt, network_owners, recorded_owner,
 };
 use store::Kind as _;
 
 use crate::closing::{is_closed, known_by, stays_known};
-use crate::discussed::{carried, follow};
+use crate::discussed::follow;
 use crate::later::{self, PAGE};
 use crate::state::{
     CARRIERS, CLOSED, MAILBOXES, MailboxRow, NAMES, NEXT_MAIL, NEXT_MAILBOX, READING,
 };
 use crate::{
-    ADDRESSES, AccountNumber, Address, Carrier, Mailbox, MailboxId, MailboxKey, PageRequest,
-    PageResponse, Stamp, Taking, address, address_key, domain,
+    ADDRESSES, AccountNumber, Address, Carrier, Mailbox, MailboxId, PageRequest, PageResponse,
+    Stamp, address, address_key, domain,
 };
-use crate::{names, notices};
+use crate::{keys, names, notices};
 
 pub(crate) const X_WING_KEY: usize = 1216;
 
@@ -83,6 +82,21 @@ pub(crate) fn tell_ownership_page(
     let opened = page.items.iter();
     let opened = opened.map(|(_, row)| theirs(&row.address, owners));
     adopt(ctx, opened.collect())?;
+    Ok(page.next)
+}
+
+pub(crate) fn tell_readers_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+) -> Result<Option<Vec<u8>>, Error> {
+    let page = PageRequest {
+        after,
+        limit: Some(PAGE),
+    };
+    let page = MAILBOXES.range(ctx, &page)?;
+    for (mailbox, row) in page.items {
+        keys::read_by(ctx, mailbox, row.readers)?;
+    }
     Ok(page.next)
 }
 
@@ -251,9 +265,10 @@ pub(crate) fn open(ctx: &ExecCtx, written: &str, readers: Vec<AccountNumber>) ->
         opened: now(ctx),
     };
     MAILBOXES.put(ctx, &mailbox, &row);
-    for reader in row.readers {
-        begins_to_read(ctx, mailbox, reader)?;
+    for reader in &row.readers {
+        begins_to_read(ctx, mailbox, *reader)?;
     }
+    keys::opened(ctx, mailbox, row.readers)?;
     ctx.set_return_data(abi::encode(&mailbox));
     Ok(())
 }
@@ -279,106 +294,16 @@ pub(crate) fn set_readers(
     }
     row.readers = readers;
     MAILBOXES.put(ctx, &mailbox, &row);
-    if left.is_empty() {
-        return Ok(());
-    }
+    keys::read_by(ctx, mailbox, row.readers)?;
     for reader in left {
         notices::tell_over(ctx, (reader, mailbox), (0, 0))?;
     }
     later::go_on(ctx)
 }
 
-fn departed(ctx: &QueryCtx, accounts: Vec<AccountNumber>) -> Result<Vec<u64>, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    match ctx.query(&identity, &Identity::Departures { accounts })? {
-        Known::Departures(counts) => Ok(counts),
-        other => Err(unexpected_reply(&identity, "Departures", &other)),
-    }
-}
-
-pub(crate) fn taking(ctx: &QueryCtx, row: &MailboxRow) -> Result<Taking, Error> {
-    if row.key.is_none() {
-        return Ok(Taking::NotYet);
-    }
-    let (accounts, then): (Vec<_>, Vec<_>) = row.holders.iter().copied().unzip();
-    let all_read_it = accounts.iter().all(|holder| row.readers.contains(holder));
-    let nobody_went = all_read_it && departed(ctx, accounts)? == then;
-    Ok(match nobody_went {
-        true => Taking::Mail,
-        false => Taking::NewKeyOwed,
-    })
-}
-
-pub(crate) fn takes_mail_under(ctx: &QueryCtx, row: &MailboxRow, key: u32) -> Result<(), Error> {
-    let taking = taking(ctx, row)?;
-    if taking != Taking::Mail {
-        return Err(wrong_state(format!(
-            "{} takes no mail yet: one of its readers opens Email once, and their app makes its key",
-            row.address
-        )));
-    }
-    let newest = row.key.as_ref().map(|key| key.n);
-    match newest == Some(key) {
-        true => Ok(()),
-        false => Err(stale(format!(
-            "{} has key {newest:?} now, not {key}: seal it again",
-            row.address
-        ))),
-    }
-}
-
-pub(crate) fn set_key(
-    ctx: &ExecCtx,
-    mailbox: MailboxId,
-    public: Vec<u8>,
-    post: u64,
-) -> Result<(), Error> {
-    names::has_its_own_readers(ctx, mailbox)?;
-    let (by, mut row) = read_by_the_sender(ctx, mailbox)?;
-    if public.len() != X_WING_KEY {
-        return Err(invalid(format!("an X-Wing key is {X_WING_KEY} bytes")));
-    }
-    let carried = carried(ctx, mailbox, by, post)?;
-    let stands = taking(ctx, &row)? == Taking::Mail;
-    let same = (row.key.as_ref()).is_some_and(|key| key.public == public);
-    let mut holders: BTreeSet<_> = carried.holders.into_iter().collect();
-    let n = match (&row.key, stands, same) {
-        (None, _, _) => 1,
-        (Some(key), true, true) => {
-            holders.extend(row.holders.iter().map(|(holder, _)| *holder));
-            key.n
-        }
-        (Some(key), false, false) => key.n + 1,
-        (Some(key), true, false) => {
-            return Err(stale(format!(
-                "{}'s key {} stands: read it from message {}",
-                row.address, key.n, key.post
-            )));
-        }
-        (Some(_), false, true) => {
-            return Err(wrong_state(format!(
-                "a device that held this key left {}: make another",
-                row.address
-            )));
-        }
-    };
-    let holders: Vec<_> = holders.into_iter().collect();
-    let counts = departed(ctx, holders.clone())?;
-    row.holders = holders.into_iter().zip(counts).collect();
-    row.key = Some(MailboxKey {
-        n,
-        public,
-        post,
-        generation: carried.generation,
-        epoch: carried.epoch,
-        by,
-    });
-    MAILBOXES.put(ctx, &mailbox, &row);
-    Ok(())
-}
-
 fn view(ctx: &QueryCtx, id: MailboxId, row: MailboxRow) -> Result<Open<Mailbox>, Error> {
-    let taking = taking(ctx, &row)?;
+    let within = names::within(ctx, id)?;
+    let (taking, under) = keys::taking(ctx, within.unwrap_or(id), &row)?;
     Ok(Open::from(Mailbox {
         id,
         address: row.address,
@@ -386,7 +311,8 @@ fn view(ctx: &QueryCtx, id: MailboxId, row: MailboxRow) -> Result<Open<Mailbox>,
         key: row.key,
         taking,
         opened: row.opened,
-        within: Later(names::within(ctx, id)?),
+        within: Later(within),
+        under: Later(under),
     }))
 }
 

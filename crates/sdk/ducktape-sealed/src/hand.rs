@@ -1,19 +1,21 @@
 //! This command line as the libraries' device: its secrets and its members lie on the shelf, its
 //! randomness is the computer's, and its ops go out signed by the wallet key.
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::fs::File;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::marker::PhantomData;
 use std::rc::Rc;
 
+use abi::Roles;
 use borsh::{BorshDeserialize, BorshSerialize};
 use chat_sealed::Rooms;
 use conversations_sealed::{Client, Holder, Sealed, Sent, Words};
 use email_sealed::{Mailboxes, Mailer};
+use encryption_contract::ROLE as KEEPS_KEYS;
 use error::Error;
 use files_contract::{BlobId, SealedState};
 use files_sealed::{FilesHost, Plain, SecretHost, WriteHost};
-use mls_contract::{BY_WORDS, ByWords};
+use mls_contract::{AccountNumber, Answer, BY_WORDS, ByWords};
 use mls_keys::{Kept, KeptAt, Names, Store};
 use mls_view::recovery::{self, Opened};
 use mls_view::{Device, Program};
@@ -30,18 +32,33 @@ pub struct Hand<N> {
     pub net: Rc<N>,
     pub shelf: Rc<Shelf>,
     pub key: Vec<u8>,
+    roles: Rc<OnceCell<Roles>>,
     keeps_under: &'static str,
     /// The blobs put since an op that names them landed.
     pub put: RefCell<Vec<BlobId>>,
 }
 
 pub async fn asked<A: Ask>(net: &impl Net, ask: A) -> Result<A::Reply, Error> {
+    asked_of(net, <A::Program as Interface>::NAME, ask).await
+}
+
+async fn asked_of<A: Ask>(net: &impl Net, program: &str, ask: A) -> Result<A::Reply, Error> {
     let query: <A::Program as Interface>::Query = ask.into();
-    let program = <A::Program as Interface>::NAME;
     let answer = net.ask(program, abi::encode(&query)).await?;
     let reply = abi::decode(&answer).map_err(program::kernel::error_from)?;
     let other = || program::wrong_state(format!("{program} answered another question"));
     A::answer(reply).ok_or_else(other)
+}
+
+async fn who_fills_each(net: &impl Net) -> Result<Roles, Error> {
+    let from_before = [error::code::INVALID_INPUT, error::code::UNSUPPORTED];
+    match asked(net, programs_contract::ask::Filled).await {
+        Ok(filled) => Ok(programs_contract::every_role(filled)),
+        Err(refused) if from_before.contains(&refused.code.as_str()) => {
+            asked(net, programs_contract::ask::Roles).await
+        }
+        Err(refused) => Err(refused),
+    }
 }
 
 impl<N: Net> Hand<N> {
@@ -50,6 +67,7 @@ impl<N: Net> Hand<N> {
             net: Rc::new(net),
             shelf: Rc::new(shelf),
             key,
+            roles: Rc::default(),
             keeps_under: "",
             put: Default::default(),
         }
@@ -60,6 +78,7 @@ impl<N: Net> Hand<N> {
             net: self.net.clone(),
             shelf: self.shelf.clone(),
             key: self.key.clone(),
+            roles: self.roles.clone(),
             keeps_under,
             put: Default::default(),
         }
@@ -75,6 +94,23 @@ impl<N: Net> Hand<N> {
 
     pub fn for_key(&self) -> Self {
         self.that_keeps_under("key ")
+    }
+
+    pub async fn filling(&self, role: &str) -> Result<Option<String>, Error> {
+        if self.roles.get().is_none() {
+            let roles = who_fills_each(&*self.net).await?;
+            self.roles.get_or_init(|| roles);
+        }
+        let program = self.roles.get().and_then(|roles| roles.get(role));
+        Ok(program.map(ToString::to_string))
+    }
+
+    async fn answering<P: Interface>(&self) -> Result<String, Error> {
+        let program = match P::ROLE {
+            Some(role) => self.filling(role).await?,
+            None => None,
+        };
+        Ok(program.unwrap_or_else(|| P::NAME.to_owned()))
     }
 
     fn name(&self, kind: &str, name: &str) -> String {
@@ -190,7 +226,8 @@ impl<N: Net> Device for Hand<N> {
     }
 
     async fn query<A: Ask + 'static>(&self, ask: A) -> Result<A::Reply, Error> {
-        asked(&*self.net, ask).await
+        let program = self.answering::<A::Program>().await?;
+        asked_of(&*self.net, &program, ask).await
     }
 
     async fn recovered(&self) -> Result<Vec<Opened>, Error> {
@@ -363,11 +400,6 @@ impl<N: Net, P: Converses> Holder for ByHand<N, P> {
 }
 
 impl<N: Net> Mailer for ByHand<N, InMail> {
-    async fn tell(host: &Hand<N>, op: email_contract::Op) -> Result<(), Error> {
-        let sent = (host.net).send(email_contract::PROGRAM, abi::encode(&op));
-        sent.await.applied().map(drop)
-    }
-
     async fn put(host: &Hand<N>, parts: Vec<Vec<u8>>) -> Result<(), Error> {
         for part in parts {
             let id = host.net.put(email_contract::BODY, part).await?;
@@ -453,11 +485,53 @@ impl<N: Net> mls_client::Holder for InKey<N> {
 
 impl<N: Net> mls_client::Client for Hand<N> {
     async fn send(&self, op: mls_contract::Op) -> Result<(), Error> {
-        let sent = self.net.send(mls_contract::PROGRAM, abi::encode(&op));
+        let mls = self.answering::<mls_contract::Contract>().await?;
+        let sent = self.net.send(&mls, abi::encode(&op));
         sent.await.applied().map(drop)
     }
 
     async fn by_words(&self) -> Result<Vec<ByWords>, Error> {
         self.opened(BY_WORDS)
+    }
+}
+
+/// This device as encryption's code runs on it: what is sealed to its account opens by the account's key
+/// that it keeps itself.
+pub struct OpensByKey<N: Net> {
+    pub hand: Hand<N>,
+    pub key: mls_client::Slot<InKey<N>>,
+    pub me: AccountNumber,
+}
+
+impl<N: Net> encryption_client::Client for OpensByKey<N> {
+    async fn query<A: Ask + 'static>(&self, ask: A) -> Result<A::Reply, Error> {
+        Device::query(&self.hand, ask).await
+    }
+
+    async fn send(&self, op: encryption_contract::Op) -> Result<(), Error> {
+        let encryption = self
+            .hand
+            .answering::<encryption_contract::Contract>()
+            .await?;
+        let sent = self.hand.net.send(&encryption, abi::encode(&op));
+        sent.await.applied().map(drop)
+    }
+
+    async fn open(&self, version: u32, label: Vec<u8>, sealed: Vec<u8>) -> Result<Answer, Error> {
+        let asker = self.hand.filling(KEEPS_KEYS).await?.unwrap_or_default();
+        let ask = mls_contract::Ask::Open {
+            version,
+            label,
+            sealed,
+        };
+        mls_client::answer(&self.hand, &self.key, self.me, &asker, &ask).await
+    }
+
+    async fn random32(&self) -> Result<[u8; 32], Error> {
+        Store::random32(&self.hand).await
+    }
+
+    fn log(&self, line: &str) {
+        Store::log(&self.hand, line);
     }
 }

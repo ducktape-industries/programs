@@ -1,15 +1,25 @@
 //! What the view asks the network: the addresses the reader reads and, for an owner of the network,
 //! every one, the domains they may add one at, the addresses that appeared under an ending, a page of
-//! a list's threads, and how many of them are new.
-use std::collections::BTreeMap;
+//! a list's threads with what opens their newest mails, and how many of them are new.
+use std::collections::{BTreeMap, BTreeSet};
 
 use email_contract::{ASKED, Mailbox, MailboxId, Name, PageRequest, Thread, ask};
+use email_sealed::{Contents, Keys};
+use futures::future::join_all;
 use view::host::Page;
 use view::prelude::*;
 
 use crate::route::Listed;
 
 const PAGE: u64 = 30;
+
+/// A thread, and the content key of its newest mail where that is under its address's key at the role
+/// `encryption`.
+#[derive(Clone, PartialEq)]
+pub(crate) struct Row {
+    pub(crate) thread: Thread,
+    pub(crate) contents: Contents,
+}
 
 pub(crate) async fn addresses(host: Host, me: u64) -> Result<Vec<Mailbox>, Error> {
     email_sealed::mailboxes(&host, Some(me)).await
@@ -79,7 +89,7 @@ pub(crate) async fn threads(
     host: Host,
     (listed, reader): (Listed, u64),
     after: Option<Vec<u8>>,
-) -> Result<Page<Thread>, Error> {
+) -> Result<Page<Row>, Error> {
     let page = PageRequest::resume(after, PAGE);
     let Listed { of, archived } = listed;
     let threads = match of {
@@ -101,6 +111,26 @@ pub(crate) async fn threads(
             host.query(of_all).await?
         }
     };
-    let rows = threads.items.into_iter().filter_map(|row| row.read());
-    Ok((rows.collect(), threads.next))
+    let next = threads.next;
+    let threads = threads.items.into_iter().filter_map(|row| row.read());
+    Ok((opened(&host, threads.collect()).await, next))
+}
+
+async fn opened(host: &Host, threads: Vec<Thread>) -> Vec<Row> {
+    let homes: BTreeSet<MailboxId> = threads.iter().map(Thread::home).collect();
+    let keys = Keys(host.clone());
+    let of_each = homes.into_iter().map(|home| {
+        let of_it = threads.iter().filter(move |thread| thread.home() == home);
+        let newest = of_it.map(|thread| &thread.newest.sealed);
+        let keys = &keys;
+        async move { (home, email_sealed::contents(keys, home, newest).await) }
+    });
+    let of_each: BTreeMap<MailboxId, Contents> = join_all(of_each).await.into_iter().collect();
+    let row = |thread: Thread| {
+        let id = thread.newest.sealed.id;
+        let key = of_each.get(&thread.home()).and_then(|keys| keys.get(&id));
+        let contents = key.map(|key| (id, key.clone())).into_iter().collect();
+        Row { thread, contents }
+    };
+    threads.into_iter().map(row).collect()
 }

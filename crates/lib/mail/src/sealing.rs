@@ -1,12 +1,14 @@
-//! A mail sealed as email's contract says: its content key wrapped to the mailbox (and a letter's to
-//! the carrier), its envelope and each part of its body under that key, every piece bound to the
-//! network, the program, the address, the mail and its place in it.
+//! A mail sealed as email's contract says: its content key for the mailbox's readers (and a letter's
+//! wrapped to the carrier too), its envelope and each part of its body under that key, every piece bound
+//! to the network, the program, the address, the mail and its place in it.
 use abi::{BlobId, HashKind};
-use email_contract::{BODY, Bound, ENVELOPE, Envelope, ID, PART, Sealed, What};
+use email_contract::{
+    BODY, Bound, ENVELOPE, Envelope, ID, MAILBOX, MailboxId, PART, Sealed, Under, What, item,
+};
 use seal::{Refused, hybrid, open_bytes, seal_bytes};
+use thing_keys::{At, SCHEME, seal_to};
 
 pub const KEY: usize = seal::KEY;
-/// The random bytes a mail takes: its content key, and what wraps it to the mailbox.
 pub const RANDOM: usize = KEY + WRAP;
 /// The random bytes a wrap takes.
 pub const WRAP: usize = hybrid::RANDOM;
@@ -21,11 +23,16 @@ pub struct Kept<'a> {
     pub mail: [u8; ID],
 }
 
-/// A mailbox's key by its number.
+/// What anybody seals a mail's content key to.
 #[derive(Clone, Copy, Debug)]
-pub struct Mailbox<'a> {
-    pub key: u32,
-    pub public: &'a [u8],
+pub enum To<'a> {
+    /// The current version of the key of this mailbox, one whose readers and key are its own.
+    Under {
+        mailbox: MailboxId,
+        under: &'a Under,
+    },
+    /// A mailbox's own key by its number, from before it had one at the role `encryption`.
+    Mailbox { key: u32, public: &'a [u8] },
 }
 
 pub struct Made {
@@ -66,17 +73,47 @@ impl Kept<'_> {
         hybrid::Opening::of(secret).open(wrapped, &self.bound(what))
     }
 
-    /// Seals `body` from its end and lets go of each part as it goes, so a large one stands once.
     pub fn mail(
         &self,
-        to: Mailbox,
+        to: To,
         envelope: &Envelope,
-        mut body: Vec<u8>,
+        body: Vec<u8>,
         random: &[u8; RANDOM],
     ) -> Result<Made, Refused> {
         let (content, wrap) = random.split_at(KEY);
         let content = <[u8; KEY]>::try_from(content).expect("RANDOM begins with KEY bytes");
         let wrap = <[u8; WRAP]>::try_from(wrap).expect("RANDOM ends with WRAP bytes");
+        let key = match to {
+            To::Under { mailbox, under } => {
+                if under.scheme != SCHEME {
+                    return Err(Refused::NoSealingKey);
+                }
+                let at = At {
+                    network: self.network,
+                    bound_to: &under.bound_to,
+                    kind: MAILBOX,
+                    id: &mailbox.to_string(),
+                    version: under.version,
+                };
+                let name = item(&self.mail);
+                let sealed = seal_to(&under.public, &at, &name, &content, wrap)?;
+                (under.version, sealed)
+            }
+            To::Mailbox { key, public } => {
+                let what = What::ToMailbox { key };
+                (key, self.wrap(public, what, &content, wrap)?)
+            }
+        };
+        self.under(content, key, envelope, body)
+    }
+
+    pub fn under(
+        &self,
+        content: [u8; KEY],
+        key: (u32, Vec<u8>),
+        envelope: &Envelope,
+        mut body: Vec<u8>,
+    ) -> Result<Made, Refused> {
         let size = body.len() as u64;
         let mut parts = Vec::with_capacity(body.len().div_ceil(PART));
         while !body.is_empty() {
@@ -88,11 +125,10 @@ impl Kept<'_> {
             body.shrink_to_fit();
         }
         parts.reverse();
-        let to_mailbox = What::ToMailbox { key: to.key };
         let sealed = Sealed {
             id: self.mail,
-            key: to.key,
-            content: self.wrap(to.public, to_mailbox, &content, wrap)?,
+            key: key.0,
+            content: key.1,
             envelope: self.seal(&content, What::Envelope, &fitted(envelope))?,
             body: parts.iter().map(|part| blob_of(part)).collect(),
             size,

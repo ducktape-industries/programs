@@ -1,10 +1,23 @@
 //! What Email says.
+use email_sealed::Unopened;
 use view::design;
 
 pub(crate) const TO_HINT: &str = "name@example.com";
 
 pub(crate) fn unread(what: &str, why: &str) -> String {
     format!("{what}: {why}")
+}
+
+pub(crate) fn shut(why: &Unopened) -> String {
+    let said = match why {
+        Unopened::AppTooOld => say!(this_app_cant_open_sealed),
+        Unopened::NoKey => say!(open_app_where_you_read),
+        Unopened::KeyBehind => say!(someone_left_this_address_so),
+        Unopened::NotAllowed => say!(you_cant_open_this_address),
+        Unopened::Damaged => say!(this_device_cant_open_this_mail),
+        Unopened::Failed(refusal) => return design::sentence(refusal),
+    };
+    said.to_owned()
 }
 
 pub(crate) fn account(number: u64, name: Option<&str>) -> String {

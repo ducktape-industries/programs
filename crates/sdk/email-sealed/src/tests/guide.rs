@@ -3,9 +3,10 @@
 use abi::{encode, hex};
 use conversations_contract::group_id;
 use email_contract::{
-    Bound, ENVELOPE, File, ID, Keyring, PART, PROGRAM, Person, SCHEME, file_weighs, words_weigh,
+    Bound, ENVELOPE, File, ID, Keyring, PART, PROGRAM, Person, SCHEME, file_weighs, item,
+    words_weigh,
 };
-use mail::sealing::{KEY, Kept, RANDOM, WRAP, public_of};
+use mail::sealing::{KEY, Kept, RANDOM, To, WRAP, public_of};
 use sha2::{Digest as _, Sha256};
 
 use super::*;
@@ -83,7 +84,7 @@ fn the_guide_says_what_every_piece_is_and_how_large() {
 fn the_guides_example_comes_out_here() {
     let place = crate::place(1);
     says(&format!("`{place}`"));
-    says(&format!("group id: `{}`", hex(&group_id(b"pond", &place))));
+    says(&format!("posted in: `{}`", hex(&group_id(b"pond", &place))));
     let secret = [2; KEY];
     let ring = Keyring {
         mailbox: 1,
@@ -93,6 +94,10 @@ fn the_guides_example_comes_out_here() {
     says(&format!("carries the key: `{}`", hex(&encode(&ring))));
     let public = public_of(secret);
     says(&format!("public half: `{}`", sha256(&public)));
+    says(&format!(
+        "brought by: `{}`",
+        crate::keys::earlier_key(1, secret)
+    ));
 
     let mina = Person {
         name: "Mina Park".into(),
@@ -113,16 +118,17 @@ fn the_guides_example_comes_out_here() {
         files: Vec::new(),
     };
     let id = [1; ID];
+    says(&format!("its name in the mailbox: `{}`", item(&id)));
     let to_mailbox = What::ToMailbox { key: 1 };
     let bound = Bound::of(b"pond", PROGRAM, ADDRESS, id, to_mailbox).bytes();
-    says(&format!("wrapped to the mailbox: `{}`", hex(&bound)));
+    says(&format!("wrapped to key 1: `{}`", hex(&bound)));
     let kept = Kept {
         network: b"pond",
         program: PROGRAM,
         address: ADDRESS,
         mail: id,
     };
-    let to = mail::sealing::Mailbox {
+    let to = To::Mailbox {
         key: 1,
         public: &public,
     };

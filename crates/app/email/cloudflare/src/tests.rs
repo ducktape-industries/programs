@@ -2,9 +2,9 @@
 //! opens to the mailbox alone, and what Cloudflare is given is what was written.
 use email_contract::{
     Carrier as Connected, Envelope, File, Letter as Written, OpenMailbox, PART, Person, Place,
-    Sealed, Sender, Signed, Statement, What,
+    Sealed, Sealing, Sender, Signed, Statement, Under, What,
 };
-use mail::sealing::{KEY, Kept, Mailbox, WRAP, public_of};
+use mail::sealing::{KEY, Kept, To, WRAP, public_of};
 
 use super::*;
 
@@ -36,17 +36,19 @@ fn connected() -> Connected {
     }
 }
 
-fn open() -> OpenMailbox {
-    OpenMailbox {
+fn open() -> Sealing {
+    Sealing {
         network: NETWORK.into(),
         program: PROGRAM.into(),
         mailbox: 4,
-        key: 2,
-        public: public_of(SECRET),
+        to: email_contract::To::Key {
+            key: 2,
+            public: public_of(SECRET),
+        },
     }
 }
 
-fn comes(open: Option<OpenMailbox>, mail: &str) -> Answer {
+fn comes(open: Option<Sealing>, mail: &str) -> Answer {
     let open = abi::encode(&open);
     let asked = json!({ "does": "came", "address": "Support@Example.org", "open": open.len() });
     let random: Vec<u8> = (0..RANDOM).map(|at| at as u8).collect();
@@ -66,7 +68,17 @@ fn statement(answer: &Answer) -> (Said, Vec<u8>) {
 }
 
 fn came(mail: &str) -> (Sealed, Place, Envelope, Vec<u8>) {
-    let answer = comes(Some(open()), mail);
+    let (address, sealed, place, parts) = said_of(comes(Some(open()), mail));
+    assert_eq!(address, ADDRESS);
+    let kept = here(sealed.id);
+    let content = kept.content(SECRET, &sealed).unwrap();
+    let envelope = kept.envelope(&content, &sealed).unwrap();
+    let parts: Vec<_> = parts.chunks(PART + 16).collect();
+    let body = kept.body(&content, &parts).unwrap();
+    (sealed, place, envelope, body)
+}
+
+fn said_of(answer: Answer) -> (String, Sealed, Place, Vec<u8>) {
     assert_eq!(answer.words, json!({}));
     let (said, parts) = statement(&answer);
     let Said::CameTo {
@@ -77,13 +89,7 @@ fn came(mail: &str) -> (Sealed, Place, Envelope, Vec<u8>) {
     else {
         panic!("{said:?}");
     };
-    assert_eq!(address, ADDRESS);
-    let kept = here(sealed.id);
-    let content = kept.content(SECRET, &sealed).unwrap();
-    let envelope = kept.envelope(&content, &sealed).unwrap();
-    let parts: Vec<_> = parts.chunks(PART + 16).collect();
-    let body = kept.body(&content, &parts).unwrap();
-    (sealed, place, envelope, body)
+    (address, sealed, place, parts)
 }
 
 fn here<'a>(mail: [u8; 32]) -> Kept<'a> {
@@ -122,7 +128,7 @@ fn written() -> Written {
 fn handed(letter: &Written, carrier: &[u8]) -> Vec<u8> {
     let kept = here([5; 32]);
     let public = public_of(SECRET);
-    let to = Mailbox {
+    let to = To::Mailbox {
         key: 2,
         public: &public,
     };
@@ -216,13 +222,56 @@ fn a_sender_is_confirmed_only_by_the_domain_of_the_address_shown() {
 #[test]
 fn an_address_nobody_has_and_a_door_of_another_network_take_no_mail() {
     assert_eq!(comes(None, MAIL).words, json!({ "nobody": true }));
-    let elsewhere = OpenMailbox {
+    let elsewhere = Sealing {
         network: b"other".to_vec(),
         ..open()
     };
     let why = "the door is ducktape-industries/email on other, \
         and this carrier is set up for ducktape-industries/email on pond";
     assert_eq!(comes(Some(elsewhere), MAIL).words, json!({ "error": why }));
+}
+
+#[test]
+fn a_mail_goes_under_the_key_the_door_names_and_to_the_one_an_older_door_does() {
+    let key = thing_keys::ThingKey::new(SECRET);
+    let sealing = Sealing {
+        network: NETWORK.into(),
+        program: PROGRAM.into(),
+        mailbox: 4,
+        to: email_contract::To::Under(Under {
+            bound_to: "email".into(),
+            version: 6,
+            scheme: thing_keys::SCHEME.into(),
+            public: key.public(),
+        }),
+    };
+    let (_, sealed, _, _) = said_of(comes(Some(sealing), MAIL));
+    let content_key = sealed.under_a_key().expect("it is under a key");
+    let at = thing_keys::At {
+        network: NETWORK.as_bytes(),
+        bound_to: "email",
+        kind: "mailbox",
+        id: "4",
+        version: content_key.version,
+    };
+    let content = key.decrypt(&at, &sealed.item(), &content_key.bytes);
+    let content = content.unwrap().try_into().unwrap();
+    let envelope = here(sealed.id).envelope(&content, &sealed).unwrap();
+    assert_eq!(envelope.subject, "The build");
+
+    let older = abi::encode(&Some(OpenMailbox {
+        network: NETWORK.into(),
+        program: PROGRAM.into(),
+        mailbox: 4,
+        key: 2,
+        public: public_of(SECRET),
+    }));
+    let asked = json!({
+        "does": "came", "address": ADDRESS, "open": older.len(), "older": true,
+    });
+    let answer = asks(asked, [&[1; RANDOM][..], &older, MAIL.as_bytes()].concat());
+    let (_, sealed, _, _) = said_of(answer);
+    assert!(here(sealed.id).content(SECRET, &sealed).is_ok());
 }
 
 #[test]

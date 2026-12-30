@@ -38,7 +38,8 @@ fn the_door_learns_whether_a_mail_is_wanted_before_it_carries_its_body() {
             .query::<Query, Reply>(PROGRAM, &Query::Wanted { signed })
     };
     assert_eq!(wanted(signed(came(1))), Ok(Reply::Wanted(true)));
-    assert_eq!(wanted(signed(came(2))).unwrap_err().code, code::STALE);
+    let behind = wanted(signed(came(2))).unwrap_err();
+    assert_eq!(behind.code, encryption_contract::KEY_BEHIND);
     let forged = Signed {
         signature: vec![1],
         ..signed(came(1))
@@ -151,7 +152,7 @@ fn a_body_that_is_not_whole_is_refused() {
             ..whole.clone()
         },
         Sealed {
-            content: vec![0; 32],
+            content: vec![0; CONTENT + 1],
             ..whole
         },
     ];

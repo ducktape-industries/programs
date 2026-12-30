@@ -3,13 +3,14 @@
 use borsh::BorshSerialize;
 use ed25519_dalek::{Signer, SigningKey};
 use email_contract::{
-    Handed, ID, Letter, OpenMailbox, Outcome, Place, REFERS, SAID, SEALED_PART, Said, Sender,
-    Signed, Statement, Tag, ThreadId, What, address, domain, referred_thread, thread_reference,
+    Handed, ID, Letter, Outcome, Place, REFERS, SAID, SEALED_PART, Said, Sealing, Sender, Signed,
+    Statement, Tag, ThreadId, To as SealedTo, What, address, domain, referred_thread,
+    thread_reference,
 };
 use hkdf::Hkdf;
 use hmac::{Hmac, Mac};
 use mail::reading::{Read, envelope, glance, top_header};
-use mail::sealing::{KEY, Kept, Mailbox, RANDOM, public_of};
+use mail::sealing::{KEY, Kept, RANDOM, To, public_of};
 use sha2::{Digest, Sha256};
 
 pub const SEED: usize = 32;
@@ -91,7 +92,7 @@ impl Carrier {
         network == self.network && program == self.program
     }
 
-    fn another_door(&self, open: &OpenMailbox) -> String {
+    fn another_door(&self, open: &Sealing) -> String {
         let [theirs, ours] =
             [&open.network, &self.network].map(|name| String::from_utf8_lossy(name));
         format!(
@@ -162,7 +163,7 @@ impl Carrier {
     /// kept all the same, as it is.
     pub fn came(
         &self,
-        open: &OpenMailbox,
+        open: &Sealing,
         arrival: Arrival,
         random: &[u8; RANDOM],
     ) -> Result<(Signed, Vec<Vec<u8>>), String> {
@@ -182,12 +183,16 @@ impl Carrier {
             address: &address,
             mail: self.arrival(&address, &arrival.raw),
         };
-        let to = Mailbox {
-            key: open.key,
-            public: &open.public,
+        let to = match &open.to {
+            SealedTo::Under(under) => To::Under {
+                mailbox: open.mailbox,
+                under,
+            },
+            SealedTo::Key { key, public } => To::Mailbox { key: *key, public },
         };
-        let made = (kept.mail(to, &shown, arrival.raw, random))
-            .map_err(|_| "the mailbox's key is no X-Wing key".to_owned())?;
+        let made = (kept.mail(to, &shown, arrival.raw, random)).map_err(|_| {
+            "the mailbox's key is none this carrier seals to: put a newer one up".to_owned()
+        })?;
         let said = Said::CameTo {
             address,
             sealed: made.sealed,

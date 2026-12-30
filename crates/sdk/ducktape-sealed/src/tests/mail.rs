@@ -1,11 +1,14 @@
 //! A person's mail by commands alone. The test is the mail server outside: it seals what comes and
 //! opens what goes.
-use ::mail::sealing::{KEY, Kept, RANDOM, public_of};
+use std::collections::BTreeSet;
+
+use ::mail::sealing::{KEY, Kept, RANDOM, To, public_of};
 use email::{
     BODY, Carrier, File, Letter, Mail, MailId, Mailbox, Op, Outcome, PROGRAM, Place, Query, Reply,
     Said, Sender, Signed, Standing, Statement, Taking, ThreadId, Way, What,
 };
 use email_sealed::{Unread, Unsealed};
+use encryption_client::Usable;
 
 use super::paper::{makes_words, recovers};
 use super::rooms::{talking_on, words};
@@ -17,7 +20,7 @@ const ADDRESS: &str = "support@example.org";
 const ENDING: &str = "+orders@example.org";
 const MINAS: &str = "mina+orders@example.org";
 const CARRIER: [u8; KEY] = [9; KEY];
-const MAIL: &str = "From: Mina Park <mina@example.com>\r\n\
+pub(super) const MAIL: &str = "From: Mina Park <mina@example.com>\r\n\
     To: support@example.org\r\n\
     Subject: Invoice for December\r\n\
     Message-ID: <a1@example.com>\r\n\
@@ -25,10 +28,13 @@ const MAIL: &str = "From: Mina Park <mina@example.com>\r\n\
     \r\n\
     Hello,\r\n\
     Where do I find my invoice?\r\n";
-const SAYS: &str = "Hello,\nWhere do I find my invoice?";
+pub(super) const SAYS: &str = "Hello,\nWhere do I find my invoice?";
 
-fn network_with_mail(readers: Vec<u64>) -> Rc<MockChain> {
-    let chain = network();
+pub(super) fn network_with_mail(readers: Vec<u64>) -> Rc<MockChain> {
+    with_mail(network(), readers)
+}
+
+pub(super) fn with_mail(chain: Rc<MockChain>, readers: Vec<u64>) -> Rc<MockChain> {
     let vote = || Origin::Program("valset".into());
     let owners = ownership::Op::CreateGroup {
         name: "Owners".into(),
@@ -52,8 +58,20 @@ fn network_with_mail(readers: Vec<u64>) -> Rc<MockChain> {
     chain
 }
 
-fn mailbox(chain: &MockChain) -> Mailbox {
+fn reads(chain: &MockChain, by: &[u8], readers: Vec<u64>) {
+    let op = Op::SetReaders {
+        mailbox: 1,
+        readers,
+    };
+    chain.submit(signed(by), PROGRAM, &op).unwrap();
+}
+
+pub(super) fn mailbox(chain: &MockChain) -> Mailbox {
     found(chain, Query::Mailbox { mailbox: 1 })
+}
+
+fn version(chain: &MockChain) -> u32 {
+    mailbox(chain).under.0.unwrap().version
 }
 
 fn found(chain: &MockChain, mailbox: Query) -> Mailbox {
@@ -89,7 +107,7 @@ fn says(chain: &MockChain, said: Said) {
     chain.submit(signed(DESK), PROGRAM, &said).unwrap();
 }
 
-fn comes(chain: &MockChain, id: u8, raw: &str, place: Place) {
+pub(super) fn comes(chain: &MockChain, id: u8, raw: &str, place: Place) {
     comes_to(chain, ADDRESS, (id, raw), place);
 }
 
@@ -98,10 +116,17 @@ fn comes_to(chain: &MockChain, address: &str, (id, raw): (u8, &str), place: Plac
     let taker = Query::Takes {
         address: address.clone(),
     };
-    let key = found(chain, taker).key.expect("the address has a key");
-    let to = ::mail::sealing::Mailbox {
-        key: key.n,
-        public: &key.public,
+    let taker = found(chain, taker);
+    let to = match (&taker.under.0, &taker.key) {
+        (Some(under), _) => To::Under {
+            mailbox: taker.home(),
+            under,
+        },
+        (None, Some(key)) => To::Mailbox {
+            key: key.n,
+            public: &key.public,
+        },
+        (None, None) => panic!("the address has a key"),
     };
     let read = ::mail::reading::read(raw.as_bytes()).unwrap();
     let envelope = ::mail::reading::envelope(&read, Sender::NotConfirmed);
@@ -142,8 +167,15 @@ fn handed(chain: &MockChain, letter: MailId) -> Letter {
 }
 
 impl Computer {
-    fn keeps_keys(&self) -> Result<Vec<Address>, Stop> {
-        block_on(self.person()?.keeps_keys())
+    pub(super) fn keeps_keys(&self) -> Result<Vec<Address>, Stop> {
+        let kept = block_on(self.person()?.keeps_keys());
+        a_moved_key_is_heard_of(&self.chain);
+        kept
+    }
+
+    fn addresses(&self) -> Vec<Address> {
+        let person = self.person().unwrap();
+        block_on(async { person.opens_each(person.addresses().await?).await }).unwrap()
     }
 
     fn threads(&self) -> Result<Vec<Listed>, Stop> {
@@ -158,7 +190,7 @@ impl Computer {
         block_on(self.person()?.threads(address, &asked))
     }
 
-    fn talk(&self, thread: ThreadId) -> Result<Talk, Stop> {
+    pub(super) fn talk(&self, thread: ThreadId) -> Result<Talk, Stop> {
         block_on(self.person()?.talk(thread))
     }
 
@@ -181,7 +213,7 @@ impl Computer {
     }
 }
 
-fn said(talk: &Talk) -> Vec<Option<&str>> {
+pub(super) fn said(talk: &Talk) -> Vec<Option<&str>> {
     let words = talk.mails.iter().map(|opened| opened.read.as_ref().ok());
     words
         .map(|read| read.map(|read| read.text.trim_end()))
@@ -196,7 +228,7 @@ fn an_address_takes_mail_that_is_read_and_answered_by_commands_alone() {
     let taking: Vec<Taking> = listed.iter().map(|mailbox| mailbox.taking).collect();
     assert_eq!(taking, [Taking::NotYet]);
     let kept = ada.keeps_keys().unwrap();
-    assert_eq!((kept.len(), kept[0].is_open), (1, true));
+    assert_eq!((kept.len(), &kept[0].key), (1, &Usable::Now(1)));
     assert_eq!(kept[0].mailbox.taking, Taking::Mail);
 
     comes(&chain, 1, MAIL, Place::default());
@@ -318,16 +350,97 @@ fn the_key_owed_after_a_reader_left_is_made_by_a_command_and_the_mail_before_sti
     comes(&chain, 1, MAIL, Place::default());
     assert_eq!(said(&bo.talk(1).unwrap()), [Some(SAYS)]);
 
-    let left = Op::SetReaders {
-        mailbox: 1,
-        readers: vec![ADA],
-    };
-    chain.submit(signed(LAPTOP), PROGRAM, &left).unwrap();
+    reads(&chain, LAPTOP, vec![ADA]);
     assert_eq!(mailbox(&chain).taking, Taking::NewKeyOwed);
     assert!(matches!(bo.talk(1), Err(Stop::NotYourAddress(_))));
     let kept = ada.keeps_keys().unwrap();
     assert_eq!(kept[0].mailbox.taking, Taking::Mail);
-    assert_eq!(mailbox(&chain).key.unwrap().n, 2);
+    assert_eq!(version(&chain), 2);
+    comes(&chain, 2, MAIL, Place::default());
+    for thread in [1, 2] {
+        assert_eq!(said(&ada.talk(thread).unwrap()), [Some(SAYS)]);
+    }
+}
+
+#[test]
+fn mail_opens_by_whichever_program_has_the_role() {
+    let chain = with_mail(
+        network_founded(Founded::WithEncryptionOfAnotherName),
+        vec![ADA, BO],
+    );
+    let (ada, bo) = (Computer::new(&chain, LAPTOP), Computer::new(&chain, DESK));
+    for computer in [&ada, &bo, &ada] {
+        computer.keeps_keys().unwrap();
+    }
+    comes(&chain, 1, MAIL, Place::default());
+    for reader in [&ada, &bo] {
+        assert_eq!(said(&reader.talk(1).unwrap()), [Some(SAYS)]);
+    }
+}
+
+#[test]
+fn a_new_key_where_no_device_of_hers_is_left_opens_what_comes_and_nothing_before() {
+    let chain = network_with_mail(vec![ADA]);
+    Computer::new(&chain, LAPTOP).keeps_keys().unwrap();
+    comes(&chain, 1, MAIL, Place::default());
+    joins(&chain, (ADA, LAPTOP), PHONE);
+    let phone = Computer::new(&chain, PHONE);
+    let waits = phone.keeps_keys().unwrap();
+    assert_eq!(waits[0].key, Usable::With(BTreeSet::from([1])));
+    assert_eq!(
+        version(&chain),
+        1,
+        "the key of the address stands meanwhile"
+    );
+
+    phone.starts_its_key_again();
+    a_moved_key_is_heard_of(&chain);
+    phone.keeps_keys().unwrap();
+    comes(&chain, 2, MAIL, Place::default());
+    assert_eq!(said(&phone.talk(2).unwrap()), [Some(SAYS)]);
+    assert_eq!(said(&phone.talk(1).unwrap()), [None]);
+
+    reads(&chain, PHONE, vec![ADA, BO]);
+    let bo = Computer::new(&chain, DESK);
+    for computer in [&bo, &phone] {
+        computer.keeps_keys().unwrap();
+    }
+    assert_eq!(said(&bo.talk(2).unwrap()), [Some(SAYS)]);
+    assert_eq!(said(&bo.talk(1).unwrap()), [None]);
+}
+
+fn a_broken_client_makes_the_next_key(chain: &MockChain) {
+    let next = encryption::Op::NewKey {
+        thing: encryption::Resource::new(PROGRAM, email::MAILBOX, "1"),
+        over: Some(1),
+        public: encryption::Public {
+            scheme: encryption::SCHEME.into(),
+            key: vec![3; encryption::PUBLIC],
+        },
+        copies: vec![encryption::KeyCopy {
+            account: ADA,
+            under: 1,
+            sealed: vec![3; encryption::COPY],
+        }],
+        back: None,
+    };
+    let sent = chain.submit(signed(LAPTOP), encryption::PROGRAM, &next);
+    sent.unwrap();
+}
+
+#[test]
+fn a_key_its_only_reader_cannot_open_is_followed_by_one_her_computer_makes() {
+    let chain = network_with_mail(vec![ADA, BO]);
+    let (ada, bo) = (Computer::new(&chain, LAPTOP), Computer::new(&chain, DESK));
+    for computer in [&ada, &bo, &ada] {
+        computer.keeps_keys().unwrap();
+    }
+    comes(&chain, 1, MAIL, Place::default());
+    reads(&chain, LAPTOP, vec![ADA]);
+    a_broken_client_makes_the_next_key(&chain);
+    assert_eq!(version(&chain), 2);
+    ada.keeps_keys().unwrap();
+    assert_eq!(version(&chain), 3);
     comes(&chain, 2, MAIL, Place::default());
     for thread in [1, 2] {
         assert_eq!(said(&ada.talk(thread).unwrap()), [Some(SAYS)]);
@@ -344,6 +457,9 @@ fn a_computer_added_later_opens_the_mail_before_it_once_another_lets_it_in() {
     let phone = Computer::new(&chain, PHONE);
     let shut = phone.talk(1).unwrap();
     assert!(matches!(shut.mails[0].read, Err(Unread::Shut)));
+    let why = crate::stop::shut_by(&phone.addresses()[0].key).unwrap();
+    let waits = "another device of yours has your encryption key";
+    assert!(why.starts_with(waits), "{why}");
     block_on(phone.person().unwrap().saw(&shut));
     ada.keeps_keys().unwrap();
     let listed = phone.threads().unwrap();
@@ -352,6 +468,66 @@ fn a_computer_added_later_opens_the_mail_before_it_once_another_lets_it_in() {
     phone.answer(1, "From my phone.").unwrap();
     let both = [Some(SAYS), Some("From my phone.")];
     assert_eq!(said(&ada.talk(1).unwrap()), both);
+}
+
+fn starts(chain: &MockChain) -> Option<u64> {
+    let asked = mls::Query::Group { account: ADA };
+    match chain.query(mls::PROGRAM, &asked).unwrap() {
+        mls::Reply::Group(group) => group.seats.map(|seats| seats.generation),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_computer_that_asks_for_the_keys_before_it_is_let_in_puts_no_other_out() {
+    let chain = network_with_mail(vec![ADA]);
+    let ada = Computer::new(&chain, LAPTOP);
+    ada.keeps_keys().unwrap();
+    comes(&chain, 1, MAIL, Place::default());
+    let founded = starts(&chain);
+    assert!(founded.is_some());
+    joins(&chain, (ADA, LAPTOP), PHONE);
+    let phone = Computer::new(&chain, PHONE);
+    phone.keeps_keys().unwrap();
+    assert_eq!(said(&phone.talk(1).unwrap()), [None]);
+    let letter = phone.write("From my phone.", Vec::new()).unwrap();
+    assert_eq!(handed(&chain, letter).text, "From my phone.");
+    assert_eq!(said(&phone.talk(letter).unwrap()), [None]);
+    ada.keeps_keys().unwrap();
+    for computer in [&phone, &ada] {
+        assert_eq!(said(&computer.talk(1).unwrap()), [Some(SAYS)]);
+        let read = computer.talk(letter).unwrap();
+        assert_eq!(said(&read), [Some("From my phone.")]);
+    }
+    assert_eq!(starts(&chain), founded, "nobody started it anew");
+}
+
+#[test]
+fn a_letter_a_reader_left_under_goes_by_itself_under_the_key_they_never_get() {
+    let chain = network_with_mail(vec![ADA, BO]);
+    let (mut ada, bo) = (Computer::new(&chain, LAPTOP), Computer::new(&chain, DESK));
+    for computer in [&ada, &bo, &ada] {
+        computer.keeps_keys().unwrap();
+    }
+    ada.loses = Loses::BoBefore(Sends::Letter);
+    let thread = ada.write("Here it is.", Vec::new()).unwrap();
+    assert_eq!(handed(&chain, thread).text, "Here it is.");
+    assert_eq!(mail(&chain, thread).sealed.key, 2);
+}
+
+#[test]
+fn a_letter_written_once_a_reader_left_goes_under_the_next_key() {
+    let chain = network_with_mail(vec![ADA, BO]);
+    let (ada, bo) = (Computer::new(&chain, LAPTOP), Computer::new(&chain, DESK));
+    for computer in [&ada, &bo, &ada] {
+        computer.keeps_keys().unwrap();
+    }
+    reads(&chain, LAPTOP, vec![ADA]);
+    moves_on(&chain);
+    moves_on(&chain);
+    let thread = ada.write("Here it is.", Vec::new()).unwrap();
+    assert_eq!(handed(&chain, thread).text, "Here it is.");
+    assert_eq!(mail(&chain, thread).sealed.key, 2);
 }
 
 #[test]
@@ -443,12 +619,9 @@ fn one_computer_keeps_its_rooms_and_its_mail_apart() {
 #[test]
 fn recovery_words_open_the_mail_before_them_where_no_device_is_left() {
     let (chain, ada, _bo) = talking_on(network_with_mail(vec![ADA]));
-    let (_, opens) = makes_words(&ada).unwrap();
-    assert!(!opens, "this computer is not in her mail yet");
-    ada.keeps_keys().unwrap();
-    comes(&chain, 1, MAIL, Place::default());
     let (paper, opens) = makes_words(&ada).unwrap();
-    assert!(opens, "her messages and her mail");
+    assert!(opens, "her messages and the key her mail opens by");
+    comes(&chain, 1, MAIL, Place::default());
     drop(ada);
 
     let phone = Computer::new(&chain, PHONE);

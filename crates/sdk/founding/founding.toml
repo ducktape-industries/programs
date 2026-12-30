@@ -138,6 +138,10 @@ id = "ducktape-industries/mls"
 code = "mls.wasm"
 
 [[programs]]
+id = "ducktape-industries/encryption"
+code = "encryption.wasm"
+
+[[programs]]
 id = "ducktape-industries/metrics"
 code = "metrics.wasm"
 

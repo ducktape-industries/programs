@@ -1,0 +1,1574 @@
+{
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/encryption>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "Brought",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "sealed",
+                "Sealed"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CopyRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "under",
+                "u32"
+              ],
+              [
+                "is_failed",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CopyState",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Opens",
+              "CopyState__Opens"
+            ],
+            [
+              1,
+              "UnderEarlierKey",
+              "CopyState__UnderEarlierKey"
+            ],
+            [
+              2,
+              "NoKey",
+              "CopyState__NoKey"
+            ],
+            [
+              3,
+              "NoCopy",
+              "CopyState__NoCopy"
+            ],
+            [
+              4,
+              "Failed",
+              "CopyState__Failed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "CopyState__Failed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CopyState__NoCopy",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CopyState__NoKey",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CopyState__Opens",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CopyState__UnderEarlierKey",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Held",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thing",
+                "Resource"
+              ],
+              [
+                "bound_to",
+                "String"
+              ],
+              [
+                "version",
+                "u32"
+              ],
+              [
+                "public",
+                "Public"
+              ],
+              [
+                "state",
+                "CopyState"
+              ],
+              [
+                "copy",
+                "Option<KeyCopy>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Key",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "version",
+                "u32"
+              ],
+              [
+                "is_current",
+                "bool"
+              ],
+              [
+                "bound_to",
+                "String"
+              ],
+              [
+                "public",
+                "Option<Public>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "KeyCopy",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "under",
+                "u32"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Looked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MoveReached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Cursor",
+              "MoveReached__Cursor"
+            ],
+            [
+              1,
+              "End",
+              "MoveReached__End"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "MoveReached__Cursor",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MoveReached__End",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Name",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "StoredAs",
+              "Name__StoredAs"
+            ],
+            [
+              1,
+              "Now",
+              "Name__Now"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Name__Now",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Name__StoredAs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Create",
+              "Op__Create"
+            ],
+            [
+              1,
+              "Openers",
+              "Op__Openers"
+            ],
+            [
+              2,
+              "NewKey",
+              "Op__NewKey"
+            ],
+            [
+              3,
+              "Copies",
+              "Op__Copies"
+            ],
+            [
+              4,
+              "CopyFailed",
+              "Op__CopyFailed"
+            ],
+            [
+              5,
+              "Bring",
+              "Op__Bring"
+            ],
+            [
+              6,
+              "CarryOn",
+              "Op__CarryOn"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__Bring",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thing",
+                "Resource"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "sealed",
+                "Sealed"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__CarryOn",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__Copies",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thing",
+                "Resource"
+              ],
+              [
+                "version",
+                "u32"
+              ],
+              [
+                "copies",
+                "Vec<KeyCopy>"
+              ],
+              [
+                "back",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__CopyFailed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thing",
+                "Resource"
+              ],
+              [
+                "version",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Create",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ],
+              [
+                "openers",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__NewKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thing",
+                "Resource"
+              ],
+              [
+                "over",
+                "Option<u32>"
+              ],
+              [
+                "public",
+                "Public"
+              ],
+              [
+                "copies",
+                "Vec<KeyCopy>"
+              ],
+              [
+                "back",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Openers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ],
+              [
+                "joined",
+                "Vec<u64>"
+              ],
+              [
+                "left",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Opener",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "state",
+                "CopyState"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<Key>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Key"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<KeyCopy>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "KeyCopy"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<PageRows<Opener>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "PageRows<Opener>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Public>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Public"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u32>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u32"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Owed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thing",
+                "Resource"
+              ],
+              [
+                "bound_to",
+                "String"
+              ],
+              [
+                "newest",
+                "Option<u32>"
+              ],
+              [
+                "work",
+                "Work"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Brought>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Brought>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Held>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Held>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Opener>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Opener>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Owed>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Owed>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Version>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Version>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Public",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "scheme",
+                "String"
+              ],
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Key",
+              "Query__Key"
+            ],
+            [
+              1,
+              "Openers",
+              "Query__Openers"
+            ],
+            [
+              2,
+              "Versions",
+              "Query__Versions"
+            ],
+            [
+              3,
+              "Brought",
+              "Query__Brought"
+            ],
+            [
+              4,
+              "Owed",
+              "Query__Owed"
+            ],
+            [
+              5,
+              "Things",
+              "Query__Things"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Brought",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thing",
+                "Resource"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Key",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thing",
+                "Resource"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Openers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thing",
+                "Resource"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Owed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Things",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Versions",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thing",
+                "Resource"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Key",
+              "Reply__Key"
+            ],
+            [
+              1,
+              "Openers",
+              "Reply__Openers"
+            ],
+            [
+              2,
+              "Versions",
+              "Reply__Versions"
+            ],
+            [
+              3,
+              "Brought",
+              "Reply__Brought"
+            ],
+            [
+              4,
+              "Owed",
+              "Reply__Owed"
+            ],
+            [
+              5,
+              "Things",
+              "Reply__Things"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Brought",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Brought>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Key",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Key>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Openers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<PageRows<Opener>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Owed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Owed>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Things",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Held>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Versions",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Version>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Resource",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Returns<Op>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": []
+          }
+        }
+      }
+    ],
+    [
+      "Sealed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "version",
+                "u32"
+              ],
+              [
+                "bytes",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/encryption>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<ducktape-industries/encryption>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<ducktape-industries/encryption>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thing/",
+                "ThingRow"
+              ],
+              [
+                "opener/",
+                "()"
+              ],
+              [
+                "opens/",
+                "()"
+              ],
+              [
+                "version/",
+                "VersionRow"
+              ],
+              [
+                "copy/",
+                "CopyRow"
+              ],
+              [
+                "sealed/",
+                "Vec<u8>"
+              ],
+              [
+                "back/",
+                "Vec<u8>"
+              ],
+              [
+                "gap/",
+                "()"
+              ],
+              [
+                "brought/",
+                "Sealed"
+              ],
+              [
+                "owed/",
+                "Work"
+              ],
+              [
+                "looked/",
+                "Looked"
+              ],
+              [
+                "program-name/",
+                "Name"
+              ],
+              [
+                "moves/",
+                "MoveReached"
+              ],
+              [
+                "moves_booked",
+                "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_cleared/",
+                "Vec<u8>"
+              ],
+              [
+                "moves_considered",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ThingRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "newest",
+                "Option<u32>"
+              ],
+              [
+                "over",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              7728696416041888801,
+              "subscriber",
+              "()"
+            ],
+            [
+              4493109722917200356,
+              "subscriber/op/Heard",
+              "()"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Vec<Brought>",
+      {
+        "sequence": {
+          "elements": "Brought",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Held>",
+      {
+        "sequence": {
+          "elements": "Held",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<KeyCopy>",
+      {
+        "sequence": {
+          "elements": "KeyCopy",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Opener>",
+      {
+        "sequence": {
+          "elements": "Opener",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Owed>",
+      {
+        "sequence": {
+          "elements": "Owed",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<u8>>",
+      {
+        "sequence": {
+          "elements": "Vec<u8>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Version>",
+      {
+        "sequence": {
+          "elements": "Version",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u32>",
+      {
+        "sequence": {
+          "elements": "u32",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Version",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "version",
+                "u32"
+              ],
+              [
+                "public",
+                "Public"
+              ],
+              [
+                "copy",
+                "Option<KeyCopy>"
+              ],
+              [
+                "backs",
+                "Vec<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "VersionRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "public",
+                "Public"
+              ],
+              [
+                "by",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Work",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "NewKey",
+              "Work__NewKey"
+            ],
+            [
+              1,
+              "Copies",
+              "Work__Copies"
+            ],
+            [
+              2,
+              "Backs",
+              "Work__Backs"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Work__Backs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "versions",
+                "Vec<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Work__Copies",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Work__NewKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "takes_back",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

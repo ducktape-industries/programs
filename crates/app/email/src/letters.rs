@@ -6,11 +6,14 @@ use abi::role::halo::http;
 use egress_trait::Request;
 use pending_trait::Delivery;
 
-use crate::mailboxes::{carrier_of, now, read_by_the_sender, row, takes_mail_under};
-use crate::mails::{is_wrapped, keep, kept, kept_as, mail, tag, thread};
-use crate::notices;
+use crate::mailboxes::{carrier_of, now, read_by_the_sender, row};
+use crate::mails::{keep, kept, kept_as, mail, tag, thread};
+use crate::names::home;
 use crate::state::{MAILS, ON_THEIR_WAY};
-use crate::{Mail, MailId, MailboxId, Op, Outcome, Sealed, Standing, ThreadId, Way, letter_path};
+use crate::{
+    Mail, MailId, MailboxId, Op, Outcome, Sealed, Standing, ThreadId, WRAPPED, Way, letter_path,
+};
+use crate::{keys, notices};
 
 struct Out {
     attempt: u32,
@@ -53,7 +56,7 @@ fn now_stands(ctx: &ExecCtx, mut mail: Mail, stands: Standing) {
 }
 
 fn wrapped_for_the_carrier(to_carrier: &[u8]) -> Result<(), Error> {
-    match is_wrapped(to_carrier) {
+    match to_carrier.len() == WRAPPED {
         true => Ok(()),
         false => Err(invalid(
             "to_carrier is the content key wrapped to the carrier's X-Wing key",
@@ -79,7 +82,7 @@ pub(crate) fn send(
         return Ok(());
     }
     wrapped_for_the_carrier(&to_carrier)?;
-    takes_mail_under(ctx, &mailbox_row, sealed.key)?;
+    keys::takes(ctx, home(ctx, mailbox)?, &mailbox_row, &sealed)?;
     if let Some(answered) = answered {
         let is_of_the_mailbox = thread(ctx, answered)?.mailbox == mailbox;
         if !is_of_the_mailbox {

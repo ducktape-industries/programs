@@ -68,6 +68,15 @@ async function send(env, message) {
   }
 }
 
+// What the door answers of the address a mail came to. One built before `/sealing/` knows no such path,
+// and is asked the older one.
+async function sealing(env, address) {
+  const at = (path) => fetch(`${env.DOOR}/${path}/${encodeURIComponent(address)}`);
+  const said = await at("sealing");
+  const older = said.status === 404;
+  return { older, open: await answered(older ? await at("mailbox") : said) };
+}
+
 async function carry(env, took) {
   const { message, handed } = await letter(env, took);
   const how = message ? await send(env, message) : "not_opened";
@@ -80,11 +89,11 @@ export default {
   // and tries again.
   async email(message, env) {
     const address = message.to;
-    const open = await answered(await fetch(`${env.DOOR}/mailbox/${encodeURIComponent(address)}`));
+    const { open, older } = await sealing(env, address);
     const random = crypto.getRandomValues(new Uint8Array(RANDOM));
     const size = random.length + open.length + Number(message.rawSize);
     const chunks = together([random, open], message.raw);
-    const came = await ask(env, "came", { address, open: open.length }, size, chunks);
+    const came = await ask(env, "came", { address, open: open.length, older }, size, chunks);
     if (came.nobody) return message.setReject("No such address");
     await say(env, came.bytes);
   },

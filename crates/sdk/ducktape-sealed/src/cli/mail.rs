@@ -10,7 +10,7 @@ use super::{here, print, print_or_write, shown, text_or_stdin, time};
 use crate::mail::{Address, Asked, Listed, New, Opened, Talk};
 use crate::net::Net;
 use crate::person::Person;
-use crate::stop::Stop;
+use crate::stop::{Stop, shut_by};
 
 #[derive(Subcommand)]
 pub enum Verb {
@@ -182,14 +182,15 @@ pub fn named(name: &Name) -> String {
 }
 
 pub fn kept(address: &Address) -> String {
-    let stands = match (address.mailbox.taking, address.is_open) {
-        (Taking::Mail, true) => "takes mail, and this computer opens it",
-        (Taking::Mail, false) => {
-            "takes mail, and this computer does not open it yet: a device that does hands it the key"
+    let stands = match (address.mailbox.taking, shut_by(&address.key)) {
+        (Taking::Mail, None) => "takes mail, and this computer opens it".to_owned(),
+        (Taking::Mail, Some(why)) => {
+            format!("takes mail, and this computer does not open it yet: {why}")
         }
         (Taking::NotYet | Taking::NewKeyOwed, _) => {
-            "takes no mail: this computer could not make its key, and a device that already opens \
-             the address can"
+            "takes no mail yet: its next key is not made. Run `ducktape-sealed mail keys` once more, \
+             here or on a device that already opens the address"
+                .to_owned()
         }
     };
     format!("{}\t{stands}\n", address.mailbox.address)

@@ -8,9 +8,9 @@ use abi::open::Open;
 use abi::role::halo::Capability;
 use halo_contract::Class;
 
-use crate::upgrade::MOVES;
+use crate::upgrade::{ASKS, MOVES};
 use crate::{BODY, LANE, Op, PROGRAM, Query, Reply};
-use crate::{closing, discussed, later, letters, mailboxes, mails, names, notices};
+use crate::{closing, discussed, keys, later, letters, mailboxes, mails, names, notices};
 
 pub struct Email;
 
@@ -33,6 +33,7 @@ impl Program for Email {
         roles: &[
             egress_trait::NAME,
             ::program::abi::role::SCHEDULER,
+            encryption_contract::ROLE,
             notifications_trait::NAME,
         ],
         halo: Some(Halo {
@@ -69,7 +70,7 @@ impl Program for Email {
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.may_wait();
         moves::upgraded(ctx, MOVES, upgrade.from)?;
-        moves::land(ctx, &[], &Op::CarryOn, |ctx| {
+        moves::land(ctx, ASKS, &Op::CarryOn, |ctx| {
             moves::carry_on(ctx, MOVES, &Op::CarryOn)
         })?;
         ctx.blob_unread(BODY);
@@ -137,11 +138,7 @@ impl Awaiting for Email {
             Op::Connect { carrier } => mailboxes::connect(&ctx, carrier),
             Op::Open { address, readers } => mailboxes::open(&ctx, &address, readers),
             Op::SetReaders { mailbox, readers } => mailboxes::set_readers(&ctx, mailbox, readers),
-            Op::SetKey {
-                mailbox,
-                public,
-                post,
-            } => mailboxes::set_key(&ctx, mailbox, public, post),
+            Op::SetKey { .. } => Err(keys::set_key()),
             Op::Said { signed } => mails::said(&ctx, &signed),
             Op::Send {
                 mailbox,
@@ -155,10 +152,10 @@ impl Awaiting for Email {
             Op::Seen { thread, mail } => mails::seen(&ctx, thread, mail),
             Op::Wake { mail, attempt } => letters::wake(ctx, mail, attempt).await,
             Op::OpenLanes => open_lanes(&ctx),
-            Op::CarryOn => {
-                moves::carry_on(&ctx, MOVES, &Op::CarryOn)?;
-                later::carry_on(&ctx)
-            }
+            Op::CarryOn => moves::after_landing(&ctx, ASKS, &Op::CarryOn, |ctx| {
+                moves::carry_on(ctx, MOVES, &Op::CarryOn)?;
+                later::carry_on(ctx)
+            }),
             Op::Close { mailbox } => closing::close(&ctx, mailbox),
         }
     }

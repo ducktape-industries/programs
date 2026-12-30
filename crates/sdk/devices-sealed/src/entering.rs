@@ -83,6 +83,10 @@ pub struct KeptBy {
 }
 
 impl KeptBy {
+    pub fn is_founded(&self) -> bool {
+        self.group.is_some() | self.before_identity.is_some()
+    }
+
     /// Whether the account's devices share keys for the program already, and there is another of them
     /// than this one, or one that left the account and is in their group still.
     pub fn is_shared(&self) -> bool {

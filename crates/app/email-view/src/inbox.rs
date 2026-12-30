@@ -1,26 +1,27 @@
 //! A list as it is open: its threads a page at a time, the envelopes this device opened of their newest
 //! mails, and what is looked for among them, which no computer but this one can read.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use email_contract::{Envelope, MailId, MailboxId, Thread};
-use email_sealed::{Opens, Secrets};
+use email_sealed::{Opens, Secrets, Unopened};
 use view::Paged;
 use view::prelude::*;
 
-use crate::read;
+use crate::read::{self, Row};
 use crate::route::Listed;
+use crate::waits::{Waits, lacked};
 
 /// How many threads are read for what is looked for before its reader is asked whether to go on.
 const FAR: usize = 300;
 
 pub(crate) struct Inbox {
     pub(crate) listed: Listed,
-    pub(crate) threads: Paged<Thread, Inbox>,
+    pub(crate) threads: Paged<Row, Inbox>,
     chain: String,
-    /// The secrets of each address whose own mail, or mail under it, may stand here.
     secrets: BTreeMap<MailboxId, Secrets>,
     envelopes: BTreeMap<MailId, Envelope>,
     looking: Option<Looking>,
+    waits: Waits,
 }
 
 /// The field over a list whose words are looked for in it.
@@ -65,6 +66,7 @@ impl Inbox {
             secrets,
             envelopes: BTreeMap::new(),
             looking: None,
+            waits: Waits::default(),
         }
     }
 
@@ -87,27 +89,51 @@ impl Inbox {
 
     fn moved(&mut self, cx: &mut Context<Self>) {
         self.open();
+        self.wait(cx);
         self.looks_on(cx);
         cx.notify();
     }
 
-    fn opened(&self, thread: &Thread) -> Option<Envelope> {
-        let secrets = self.secrets.get(&thread.home())?.clone();
-        let opens = Opens::of(&self.chain, &thread.address.0, secrets);
+    fn rows_of(&self, home: MailboxId) -> impl Iterator<Item = &Row> {
+        let rows = self.threads.rows().iter();
+        rows.filter(move |row| row.thread.home() == home)
+    }
+
+    fn wait(&mut self, cx: &mut Context<Self>) {
+        let homes: BTreeSet<MailboxId> = self.held().map(Thread::home).collect();
+        for home in homes {
+            let mails = self.rows_of(home);
+            let lacked = lacked(mails.map(|row| (&row.thread.newest.sealed, &row.contents)));
+            let again = |inbox: &mut Self, cx: &mut Context<Self>| inbox.threads.reread(cx);
+            self.waits
+                .wait(home, &lacked, |inbox| &mut inbox.waits, again, cx);
+        }
+    }
+
+    pub(crate) fn shut(&self, home: MailboxId) -> Option<Unopened> {
+        let mut contents = self.rows_of(home).flat_map(|row| row.contents.values());
+        contents.find_map(|content| content.as_ref().err().cloned())
+    }
+
+    fn opened(&self, Row { thread, contents }: &Row) -> Option<Envelope> {
+        let secrets = self.secrets.get(&thread.home()).cloned();
+        let opens = Opens::of(&self.chain, &thread.address.0, secrets.unwrap_or_default());
+        let opens = opens.with(contents.clone());
         opens.envelope(&thread.newest.sealed)
     }
 
     fn open(&mut self) {
-        let newest = self
-            .threads
-            .rows()
-            .iter()
-            .map(|thread| (thread, thread.newest.id));
-        let unopened = newest.filter(|(_, newest)| !self.envelopes.contains_key(newest));
+        let rows = self.threads.rows().iter();
+        let rows = rows.map(|row| (row, row.thread.newest.id));
+        let unopened = rows.filter(|(_, newest)| !self.envelopes.contains_key(newest));
         let opened: Vec<(MailId, Envelope)> = unopened
-            .filter_map(|(thread, newest)| Some((newest, self.opened(thread)?)))
+            .filter_map(|(row, newest)| Some((newest, self.opened(row)?)))
             .collect();
         self.envelopes.extend(opened);
+    }
+
+    pub(crate) fn held(&self) -> impl Iterator<Item = &Thread> {
+        self.threads.rows().iter().map(|row| &row.thread)
     }
 
     pub(crate) fn envelope(&self, thread: &Thread) -> Option<&Envelope> {
@@ -142,7 +168,7 @@ impl Inbox {
                 envelope.is_some_and(|it| says(it, &thread.address.0, &looking.words))
             }
         };
-        self.threads.rows().iter().filter(is_shown)
+        self.held().filter(is_shown)
     }
 
     pub(crate) fn is_looking(&self) -> bool {

@@ -12,6 +12,7 @@ use view::{Div, Stateful, explorer};
 
 const BYTES_SHOWN: usize = 64;
 const WORDS_SHOWN: usize = 3;
+const HEARD: usize = 32;
 
 pub const ENCRYPTED: Words = crate::sentences::encrypted;
 pub const ENCRYPTION_DETAILS: Words = crate::sentences::encryption_details;
@@ -179,12 +180,13 @@ impl<V: 'static> Card<'_, V> {
         let rows = keys.iter().enumerate().map(|(at, (account, key))| {
             let is_first = at == 0 || keys[at - 1].0 != *account;
             let whose = whose(*account);
-            let (head, tail) = (grouped(&key[..6], 2), grouped(&key[30..], 2));
+            let ends = key.len().saturating_sub(2);
+            let (head, tail) = (grouped(&key[..6], 2), grouped(&key[ends..], 2));
             let named = say!(public_key_of_who, who = &whose);
             let key = self
                 .value(self.named(&format!("key-{at}")), named, key)
                 .shown(format!("{head} … {tail}"))
-                .heard(grouped(key, 2))
+                .heard(grouped(&key[..key.len().min(HEARD)], 2))
                 .copies(self.given, self.answers, cx)
                 .text_type(self.ladder.caption)
                 .flex_none();

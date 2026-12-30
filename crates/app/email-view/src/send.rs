@@ -1,7 +1,7 @@
 //! What the view sends: an op and the words of its refusal, and a letter sealed on this device
 //! (email-sealed) and the words of why it was not.
 use email_contract::{Contract, ID, Letter, Mail, MailId, Mailbox, Op, ThreadId};
-use email_sealed::{Opens, Unsealed};
+use email_sealed::{Keys, Opens, Unopened, Unsealed};
 use view::Ended;
 use view::methods::{Interface, Submit, refusal};
 use view::prelude::*;
@@ -62,6 +62,8 @@ pub(crate) struct Leaving {
 fn unsealed(why: &Unsealed) -> String {
     match why {
         Unsealed::NoKey => say!(this_address_has_no_lock).to_owned(),
+        Unsealed::NotEncrypted(Unopened::NoKey) => say!(this_address_has_no_lock).to_owned(),
+        Unsealed::NotEncrypted(why) => words::shut(why),
         Unsealed::NoCarrier(domain) => words::no_carrier(domain),
         Unsealed::TooLarge => say!(this_letter_is_too_large).to_owned(),
         Unsealed::Shut => say!(this_device_cant_open_this_mail).to_owned(),
@@ -71,15 +73,28 @@ fn unsealed(why: &Unsealed) -> String {
     }
 }
 
-/// Sends a letter under `id`, by which the network keeps it once however often it is sent.
-pub(crate) async fn letter(host: Host, leaving: Leaving, id: [u8; ID]) -> Went {
-    let place = (&leaving.mailbox, leaving.thread);
-    let sealed = email_sealed::letter::<InApp>(&host, &leaving.opens, place, id, &leaving.letter);
-    let op = match sealed.await {
-        Ok(op) => op,
-        Err(why) => return Went::Refused(unsealed(&why)),
+pub(crate) async fn letter(host: Host, mut leaving: Leaving, id: [u8; ID]) -> Went {
+    let keys = Keys(host.clone());
+    let ended = loop {
+        let place = (&leaving.mailbox, leaving.thread);
+        let (opens, letter) = (&leaving.opens, &leaving.letter);
+        let sealed = email_sealed::letter::<InApp, _>(&host, &keys, opens, place, id, letter);
+        let op = match sealed.await {
+            Ok(op) => op,
+            Err(why) => return Went::Refused(unsealed(&why)),
+        };
+        let ended = ended::<Contract>(&host, op.clone()).await;
+        let is_behind =
+            matches!(&ended, Ended::Refused(why) if why.code == email_sealed::KEY_BEHIND);
+        if !is_behind {
+            break ended;
+        }
+        let rekeyed = email_sealed::once_rekeyed(&host, &keys, &op, &leaving.mailbox).await;
+        leaving.mailbox = match rekeyed {
+            Ok(mailbox) => mailbox,
+            Err(why) => return Went::Refused(unsealed(&why)),
+        };
     };
-    let ended = ended::<Contract>(&host, op).await;
     let said = design::ended(&ended).unwrap_or_default();
     match ended {
         Ended::Applied(output) => match abi::decode::<MailId>(&output) {

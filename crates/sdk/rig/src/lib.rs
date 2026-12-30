@@ -284,6 +284,10 @@ impl Network {
         host
     }
 
+    pub fn give_role(&self, role: &str, program: &str) {
+        self.0.borrow_mut().chain.give_role(role, program);
+    }
+
     pub fn params(&self, program: &str, params: Vec<u8>) {
         self.0
             .borrow_mut()
@@ -620,6 +624,16 @@ impl Network {
         self.0.borrow().chain.query_as(origin, program, request)
     }
 
+    pub fn query_by<Q: BorshSerialize, R: BorshDeserialize>(
+        &self,
+        who: AccountNumber,
+        program: &str,
+        request: &Q,
+    ) -> Result<R, Error> {
+        let origin = Origin::Signed(self.key_of(who));
+        self.0.borrow().chain.query_as(origin, program, request)
+    }
+
     /// The host `program` is seated over.
     pub fn host(&self, program: &str) -> MockHost {
         self.0
@@ -685,6 +699,15 @@ impl Network {
     /// `host` for one program still wins. A role is filled by the seated
     /// program the chain binds it to.
     pub fn back(&self, host: &FakeHost) {
+        self.back_by(host, |net| net.key_of(net.me()));
+    }
+
+    pub fn back_with(&self, host: &FakeHost, key: &[u8]) {
+        let key = key.to_vec();
+        self.back_by(host, move |_| key.clone());
+    }
+
+    fn back_by(&self, host: &FakeHost, signer: impl Fn(&Network) -> Vec<u8> + Clone + 'static) {
         self.found_roster();
         self.take_changes();
         let seated = self.seats();
@@ -712,14 +735,15 @@ impl Network {
             "file.read",
             "op.put",
         ] {
-            let net = self.clone();
+            let (net, signer) = (self.clone(), signer.clone());
             host.answer_with(kind, None, move |payload| {
-                net.answer(kind, target_of(kind, payload).as_deref(), payload)
+                let target = target_of(kind, payload);
+                net.answer_as(signer(&net), kind, target.as_deref(), payload)
             });
         }
         let net = self.clone();
         host.answer_with(TELLS, Some(Members::NAME), move |payload| {
-            net.answer(TELLS, Some(Members::NAME), payload)
+            net.answer_as(signer(&net), TELLS, Some(Members::NAME), payload)
         });
         self.0.borrow_mut().backed.push(host.downgrade());
         let net = self.clone();
@@ -1267,12 +1291,12 @@ impl Network {
             .pinned
             .take()
             .unwrap_or_else(|| now_ms().max(last + 1));
-        state.chain.at(height, time);
         let before: Vec<Rows> = state
             .seats
             .iter()
             .map(|(_, host)| host.borrow().state.clone())
             .collect();
+        state.chain.at(height, time);
         let account = match &origin {
             Origin::Signed(key) => acting(&state.chain, key),
             Origin::Program(_) | Origin::Root => None,

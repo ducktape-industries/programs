@@ -168,13 +168,13 @@ fn a_mail_does_not_come_back_to_an_address_that_was_closed_and_opened_again() {
     world.send(EDDY, Op::Close { mailbox: 1 }).unwrap();
     (0..4).for_each(|_| world.blocks(1));
     world.send(EDDY, open(SUPPORT, &[ORTHORY, EDDY])).unwrap();
-    world.keys_of(2, EDDY, 1).unwrap();
+    world.makes_a_key(2);
     assert!(!comes_back(&world, SUPPORT));
     world.comes_to(SUPPORT, 2).unwrap();
     assert_eq!(world.mail(2).unwrap().mailbox, 2);
     world.send(EDDY, Op::Close { mailbox: 2 }).unwrap();
     world.send(EDDY, open(SUPPORT, &[EDDY])).unwrap();
-    world.keys_of(3, EDDY, 1).unwrap();
+    world.makes_a_key(3);
     for id in [1, 2] {
         world.comes_to(SUPPORT, id).unwrap();
     }
@@ -187,7 +187,7 @@ fn a_mail_does_not_come_back_to_an_address_that_an_ending_takes_since() {
         let mut world = World::ending();
         if its_own {
             world.send(EDDY, open(MINA, &[ORTHORY, EDDY])).unwrap();
-            world.keys_of(2, EDDY, 1).unwrap();
+            world.makes_a_key(2);
         }
         world.comes_to(MINA, 1).unwrap();
         world.send(EDDY, Op::Close { mailbox: 2 }).unwrap();
@@ -214,7 +214,7 @@ fn a_mail_does_not_come_back_to_an_ending_opened_again_before_its_addresses_are_
     }
     world.send(EDDY, Op::Close { mailbox: 1 }).unwrap();
     world.send(EDDY, open(ENDING, &[ORTHORY, EDDY])).unwrap();
-    world.keys_of(62, EDDY, 1).unwrap();
+    world.makes_a_key(62);
     let newest = |world: &World, came: &[(&str, u8)]| {
         for (name, id) in came {
             world.comes_to(name, *id).unwrap();

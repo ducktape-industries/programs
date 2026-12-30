@@ -3,9 +3,7 @@
 //! the day of their newest mail.
 use std::rc::Rc;
 
-use conversations_sealed::Entering;
 use email_contract::{Mailbox, Taking, Thread, ThreadId, Way};
-use email_sealed::Stands;
 use view::design::{self, Presses, Stand, placeholder};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -14,7 +12,6 @@ use super::{Cx, Look, framed, icon_button, quiet, refused, verb};
 use crate::codes::code_in;
 use crate::inbox::Inbox;
 use crate::inboxes::{OPENS, counted, is_an_ending};
-use crate::keys::Keeper;
 use crate::route::{Listed, Route};
 use crate::{Email, words};
 
@@ -89,7 +86,7 @@ pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
                 .flex()
                 .flex_col()
                 .overflow_y_scroll()
-                .children(locks(view, look, cx))
+                .children(locks(view, look))
                 .children(threads),
         )
         .into_any_element()
@@ -288,91 +285,41 @@ pub(super) fn not_yours_pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
 struct Lock {
     about: &'static str,
     said: String,
-    is_at_it: bool,
-    /// Whether a press opens the mail here.
-    opens_here: bool,
 }
 
 fn lock(view: &Email, at: &Mailbox) -> Option<Lock> {
-    let keeper = view.keepers.get(&at.home())?.get();
-    if at.taking == Taking::Mail && keeper.opens() {
-        return None;
-    }
-    let says = |about: &'static str, said: &str| {
-        Some(Lock {
-            about,
-            said: said.to_owned(),
-            is_at_it: false,
-            opens_here: false,
-        })
-    };
-    match &view.entering {
-        Entering::Unsupported => {
-            return says(
-                say!(this_device_cant_open_this),
-                say!(this_app_cant_open_sealed),
-            );
-        }
-        Entering::Refused(why) => return says(say!(this_device_cant_open_this), why),
-        Entering::Unread | Entering::Within | Entering::Waiting | Entering::Taken => {}
-    }
-    if keeper.stands.is_none() || view.key_is_coming(at.id) {
-        return None;
-    }
-    let is_taken = keeper.stands.as_ref().is_some_and(Stands::is_taken);
-    if is_taken || view.entering == Entering::Taken {
-        return says(
-            say!(this_device_cant_open_this),
-            say!(another_device_has_the_same_key),
-        )
-        .map(|lock| Lock {
-            is_at_it: view.is_opening || keeper.is_at_it(),
-            opens_here: true,
-            ..lock
-        });
-    }
-    let under_way = |lock: Lock| Lock {
-        is_at_it: keeper.is_at_it(),
-        ..lock
-    };
-    let waits = view.entering == Entering::Waiting;
-    match at.taking {
-        _ if waits => says(
-            say!(this_device_cant_open_this),
-            say!(open_email_where_you_read),
+    let keys = view.keys.get(&at.home())?.get();
+    let stands = keys.stands.as_ref()?;
+    let shut = (view.inbox.as_ref()).and_then(|inbox| inbox.get().shut(at.home()));
+    let (about, said) = match (&shut, at.taking) {
+        (Some(why), _) => (say!(this_device_cant_open_this), words::shut(why)),
+        (None, Taking::Mail) if stands.lacks_older => (
+            say!(this_device_cant_open_older),
+            say!(open_app_where_it_is_read).to_owned(),
         ),
-        Taking::Mail => says(
-            say!(this_device_cant_open_this),
-            say!(open_email_where_it_is_read),
-        ),
-        Taking::NotYet => says(
+        (None, Taking::Mail) => return None,
+        (None, Taking::NotYet) => (
             say!(making_this_addresss_lock),
-            say!(mail_comes_in_once_that),
-        )
-        .map(under_way),
-        Taking::NewKeyOwed => says(
+            say!(mail_comes_in_once_that).to_owned(),
+        ),
+        (None, Taking::NewKeyOwed) => (
             say!(new_mail_is_waiting_outside),
-            say!(someone_left_this_address_so),
-        )
-        .map(under_way),
-    }
+            say!(someone_left_this_address_so).to_owned(),
+        ),
+    };
+    Some(Lock { about, said })
 }
 
-/// What the network refused of an address's lock, with the press that tries again.
-fn lock_refused(view: &Email, at: &Mailbox, look: &Look) -> Option<Stateful<Div>> {
-    let keeper = view.keepers.get(&at.home())?;
-    let held = keeper.get();
-    let unread = held.unread.as_ref().filter(|_| !held.opens());
-    let (what, refusal) = match (&held.refused, unread) {
-        (Some(refusal), _) => (say!(this_addresss_lock_could_not), refusal),
-        (None, Some(refusal)) => (say!(this_addresss_lock_did_not), refusal),
-        (None, None) => return None,
-    };
-    let again = keeper.clone();
+fn lock_unread(view: &Email, at: &Mailbox, look: &Look) -> Option<Stateful<Div>> {
+    let keys = view.keys.get(&at.home())?;
+    let held = keys.get();
+    let refusal = held.unread.as_ref()?;
+    let again = keys.clone();
     let again = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-        again.update(cx, Keeper::press);
+        again.update(cx, |keys, cx| keys.follow(cx));
     };
     let id = format!("email-lock-refused-{}", at.home());
+    let what = say!(this_addresss_lock_did_not);
     Some(refused(&id, what, refusal, look, again).px_0())
 }
 
@@ -388,14 +335,14 @@ fn some_of(addresses: &[&str]) -> String {
 
 /// What the addresses of the list wait for, said once for those that wait for the same: which they are
 /// goes with it where not all of them do.
-fn locks(view: &Email, look: &Look, cx: Cx) -> Vec<Div> {
+fn locks(view: &Email, look: &Look) -> Vec<Div> {
     let homes = view.homes_listed().into_iter();
     let homes: Vec<&Mailbox> = homes.filter_map(|home| view.mailbox(home)).collect();
     let mut said: Vec<(Lock, Vec<&str>)> = Vec::new();
     let mut cards = Vec::new();
     for home in &homes {
-        if let Some(refused) = lock_refused(view, home, look) {
-            cards.push(refused);
+        if let Some(unread) = lock_unread(view, home, look) {
+            cards.push(unread);
             continue;
         }
         let Some(lock) = lock(view, home) else {
@@ -413,20 +360,9 @@ fn locks(view: &Email, look: &Look, cx: Cx) -> Vec<Div> {
         };
         let is_of_all = addresses.len() == homes.len();
         let of = (!is_of_all).then(|| quiet(some_of(&addresses), look));
-        let at_it = (lock.is_at_it && !lock.opens_here)
-            .then(|| design::under_way(format!("{id}-at-it"), say!(changing_lock), &look.theme));
-        let opens = lock.opens_here.then(|| {
-            let opens = cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| view.open_here(cx));
-            let id = format!("{id}-open");
-            let opens = design::button(id, say!(open_it_here), &look.ladder, &look.theme, opens);
-            let opens = opens.kind(design::Kind::Outline).busy(lock.is_at_it);
-            verb(look).child(opens)
-        });
         framed(SharedString::from(id), lock.about, look)
             .children(of)
             .child(quiet(lock.said, look))
-            .children(at_it)
-            .children(opens)
     });
     cards.extend(said);
     let cards = cards.into_iter();
@@ -742,7 +678,7 @@ fn over_a_day(thread: &Thread, look: &Look) -> Stateful<Div> {
 
 /// What stands where the list holds nothing to show.
 fn none(view: &Email, held: &Inbox, look: &Look) -> AnyElement {
-    let mut unopened = (held.threads.rows().iter()).filter(|row| held.envelope(row).is_none());
+    let mut unopened = held.held().filter(|thread| held.envelope(thread).is_none());
     if unopened.any(|thread| view.key_is_coming(thread.home())) {
         return to_come("email-threads-reading", look);
     }

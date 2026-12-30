@@ -223,6 +223,9 @@ pub trait Interface {
     // The trait this speaks, for whichever program implements it ([`within::ByTrait`]); `None` for a
     // program's own ops and queries.
     const TRAIT: Option<&'static str> = None;
+    // Whether what a view asks goes to whichever program fills `ROLE` in place of the one named `NAME`: as
+    // it does for each trait, and for a contract several programs may answer.
+    const IS_ASKED_BY_ROLE: bool = Self::TRAIT.is_some();
     // What its ops return, as the program's own `Tools::returns`.
     const RETURNS: &'static [crate::schema::Return] = &[];
 }

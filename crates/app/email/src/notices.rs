@@ -4,14 +4,14 @@
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid};
 use abi::open::{Later, Open};
 use notifications_trait::{Report, Strength};
-use notifier_trait::{Actor, Change, Drawn, Notifier, Object, Reason, Said, Sealed, Words};
+use notifier_trait::{Actor, Change, Drawn, Object, Reason, Said, Sealed, Words};
 
 use crate::later::PAGE;
 use crate::mailboxes::{readers_of, row};
 use crate::mails::{seen_by, standing};
 use crate::names::{home, within};
 use crate::state::{LEFT, ThreadRow, UNSEEN};
-use crate::{ASKED, COUNTED, Email, Mail, MailboxId, Noted, THREAD, ThreadId};
+use crate::{ASKED, COUNTED, Mail, MailboxId, Noted, NotedBy, THREAD, ThreadId};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Moved {
@@ -120,12 +120,6 @@ pub(crate) fn tell_over(
     Ok(())
 }
 
-impl Notifier for Email {
-    fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Drawn>, Error> {
-        drawn(ctx, change)
-    }
-}
-
 /// How many threads of each mailbox a reader has still to see, counted up to `COUNTED`.
 pub(crate) fn unread(
     ctx: &QueryCtx,
@@ -196,9 +190,16 @@ fn noted(ctx: &QueryCtx, mail: Mail) -> Result<Sealed, Error> {
             ..mail.sealed
         },
     };
+    let (form, message) = match noted.sealed.is_earlier() {
+        true => (Noted::FORM, abi::encode(&noted)),
+        false => {
+            let by = ctx.env().role(encryption_contract::ROLE)?.to_string();
+            (NotedBy::FORM, abi::encode(&NotedBy { by, mail: noted }))
+        }
+    };
     Ok(Sealed {
-        form: Noted::FORM.to_owned(),
-        message: abi::encode(&noted),
+        form: form.to_owned(),
+        message,
     })
 }
 

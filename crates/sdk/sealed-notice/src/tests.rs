@@ -1,7 +1,8 @@
-use ::mail::sealing::{KEY, Kept, Mailbox, RANDOM, public_of};
+use ::mail::sealing::{KEY, Kept, RANDOM, To, public_of};
 use conversations_contract::{Block, group_id};
-use email_contract::{Envelope, Keyring, PROGRAM, Person, Sender};
+use email_contract::{Envelope, Keyring, MAILBOX, PROGRAM, Person, Sender, Under};
 use mls_member::Member;
+use thing_keys::{At, Lent, NONCE, SCHEME, ThingKey, Words, notice_of};
 
 use super::*;
 
@@ -134,8 +135,18 @@ fn envelope(sender: Sender, name: &str) -> Envelope {
     }
 }
 
-/// A mail as the notice of it carries it, sealed to key 3 of its mailbox.
 fn mailed(envelope: &Envelope) -> Sealed {
+    let to = To::Mailbox {
+        key: 3,
+        public: &public_of(SECRET),
+    };
+    Sealed {
+        form: EarlierMail::FORM.into(),
+        message: borsh::to_vec(&noted(to, envelope)).unwrap(),
+    }
+}
+
+fn noted(to: To, envelope: &Envelope) -> EarlierMail {
     let address = "support@example.org";
     let kept = Kept {
         network: NETWORK,
@@ -143,22 +154,14 @@ fn mailed(envelope: &Envelope) -> Sealed {
         address,
         mail: [7; 32],
     };
-    let to = Mailbox {
-        key: 3,
-        public: &public_of(SECRET),
-    };
     let made = kept.mail(to, envelope, b"the mail".to_vec(), &[1; RANDOM]);
-    let noted = Noted {
+    EarlierMail {
         mailbox: 1,
         address: address.into(),
         sealed: email_contract::Sealed {
             body: Vec::new(),
             ..made.unwrap().sealed
         },
-    };
-    Sealed {
-        form: Noted::FORM.into(),
-        message: borsh::to_vec(&noted).unwrap(),
     }
 }
 
@@ -212,4 +215,128 @@ fn a_writer_nobody_vouches_for_is_told_by_their_address() {
         let said = opened(&keys(1, &[(3, SECRET)]), &mail, &outside()).unwrap();
         assert_eq!(said.by.as_deref(), Some("mina@example.com"));
     }
+}
+
+const LENDER: &str = "acme/encryption";
+const ANOTHER: [u8; KEY] = [4; KEY];
+const LEDGER: &str = "acme/ledger";
+
+fn lent(version: u32) -> Lent {
+    Lent {
+        bound_to: LEDGER.into(),
+        kind: "book".into(),
+        id: "7".into(),
+        version,
+        key: ANOTHER,
+    }
+}
+
+fn of_a_mailbox(id: &str, versions: &[(u32, [u8; KEY])]) -> Vec<u8> {
+    let namesake = Lent {
+        kind: MAILBOX.into(),
+        id: "1".into(),
+        ..lent(2)
+    };
+    let of_it = versions.iter().map(|(version, key)| Lent {
+        bound_to: "acme/email".into(),
+        kind: MAILBOX.into(),
+        id: id.into(),
+        version: *version,
+        key: *key,
+    });
+    let lent: Vec<Lent> = [namesake].into_iter().chain(of_it).collect();
+    borsh::to_vec(&lent).unwrap()
+}
+
+#[test]
+fn a_mail_under_a_version_of_its_mailboxs_key_opens_with_what_was_lent_of_that_one() {
+    let under = Under {
+        bound_to: "acme/email".into(),
+        version: 2,
+        scheme: SCHEME.into(),
+        public: ThingKey::new(SECRET).public(),
+    };
+    let to = To::Under {
+        mailbox: 1,
+        under: &under,
+    };
+    let noted = OfMail {
+        by: LENDER.into(),
+        mail: noted(to, &envelope(Sender::Confirmed, "Mina Park")),
+    };
+    let mail = Sealed {
+        form: OfMail::FORM.into(),
+        message: borsh::to_vec(&noted).unwrap(),
+    };
+    assert_eq!(lent_as(&mail), Some(mls_keys::keys_of(LENDER)));
+    let lent = of_a_mailbox("1", &[(1, ANOTHER), (2, SECRET)]);
+    let said = opened(&lent, &mail, &outside()).unwrap();
+    assert_eq!(said.by.as_deref(), Some("Mina Park"));
+    for other in [
+        of_a_mailbox("1", &[(1, SECRET)]),
+        of_a_mailbox("1", &[(2, ANOTHER)]),
+        of_a_mailbox("2", &[(2, SECRET)]),
+        keys(1, &[(2, SECRET)]),
+    ] {
+        assert_eq!(opened(&other, &mail, &outside()), None);
+    }
+}
+
+fn entered(by: Option<&str>) -> Sealed {
+    let words = Words {
+        by: by.map(str::to_owned),
+        text: "Paid the printer".into(),
+    };
+    let at = At {
+        network: NETWORK,
+        bound_to: LEDGER,
+        kind: "book",
+        id: "7",
+        version: 2,
+    };
+    let (key, name) = (ThingKey::new(ANOTHER), notice_of("3"));
+    let bytes = key.encrypt(&at, &name, &words.to_plain(), [1; NONCE]);
+    let noted = OfItem {
+        by: LENDER.into(),
+        kind: "book".into(),
+        id: "7".into(),
+        item: "3".into(),
+        sealed: encryption_contract::Sealed {
+            version: 2,
+            bytes: bytes.unwrap(),
+        },
+    };
+    Sealed {
+        form: OfItem::FORM.into(),
+        message: borsh::to_vec(&noted).unwrap(),
+    }
+}
+
+#[test]
+fn any_programs_notice_opens_with_the_version_lent_of_its_thing() {
+    let notice = entered(None);
+    assert_eq!(lent_as(&notice), Some(mls_keys::keys_of(LENDER)));
+    let keys = borsh::to_vec(&vec![lent(1), lent(2)]).unwrap();
+    let said = Opened {
+        by: None,
+        text: "Paid the printer".into(),
+    };
+    assert_eq!(opened(&keys, &notice, &from(1, "3")), Some(said));
+    let of_another = Lent {
+        id: "8".into(),
+        ..lent(2)
+    };
+    for other in [lent(1), of_another] {
+        let other = borsh::to_vec(&vec![other]).unwrap();
+        assert_eq!(opened(&other, &notice, &from(1, "3")), None);
+    }
+}
+
+#[test]
+fn a_notice_names_its_author_only_where_the_network_knows_none() {
+    let keys = borsh::to_vec(&vec![lent(2)]).unwrap();
+    let notice = entered(Some("Mina Park"));
+    let by = |said: &Said| opened(&keys, &notice, said).unwrap().by;
+    assert_eq!(by(&outside()).as_deref(), Some("Mina Park"));
+    assert_eq!(by(&from(1, "3")), None, "account 1 passes for nobody else");
 }

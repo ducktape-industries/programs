@@ -8,7 +8,10 @@ use mls_view::Device;
 use program::Ask;
 use store::{Page, PageRequest, all_pages};
 
-async fn every<H: Device, A: Ask<Reply: Page> + 'static>(
+use crate::keys::{Contents, contents};
+use crate::{Asks, Keys};
+
+pub(crate) async fn every<H: Device, A: Ask<Reply: Page> + 'static>(
     host: &H,
     mut ask: impl FnMut(PageRequest) -> A,
 ) -> Result<Vec<<A::Reply as Page>::Row>, Error> {
@@ -44,11 +47,12 @@ pub async fn kept_as<H: Device>(
     host.query(ask::KeptAs { mailbox, id }).await
 }
 
-/// A thread and its mails, oldest first.
+/// A thread and its mails, oldest first, with the content keys of those under its mailbox's key.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Held {
     pub thread: Thread,
     pub mails: Vec<Mail>,
+    pub contents: Contents,
 }
 
 impl Held {
@@ -59,8 +63,9 @@ impl Held {
     }
 }
 
-pub async fn thread<H: Device>(
+pub async fn thread<H: Device, A: Asks>(
     host: &H,
+    keys: &Keys<A>,
     thread: ThreadId,
     reader: u64,
 ) -> Result<Option<Held>, Error> {
@@ -69,8 +74,12 @@ pub async fn thread<H: Device>(
         return Ok(None);
     };
     let mails = every(host, |page| ask::Mails { thread, page }).await?;
+    let mails: Vec<Mail> = mails.into_iter().filter_map(|mail| mail.read()).collect();
+    let sealed = mails.iter().map(|mail| &mail.sealed);
+    let contents = contents(keys, row.home(), sealed).await;
     Ok(Some(Held {
         thread: row,
-        mails: mails.into_iter().filter_map(|mail| mail.read()).collect(),
+        mails,
+        contents,
     }))
 }

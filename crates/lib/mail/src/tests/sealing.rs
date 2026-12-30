@@ -33,7 +33,7 @@ fn random() -> [u8; RANDOM] {
 
 fn made(envelope: &Envelope, body: &[u8]) -> Made {
     let public = public_of(SECRET);
-    let to = Mailbox {
+    let to = To::Mailbox {
         key: 2,
         public: &public,
     };
@@ -51,6 +51,44 @@ fn a_mail_opens_to_its_mailbox_part_by_part() {
     assert_eq!(content, made.content);
     assert_eq!(HERE.envelope(&content, &made.sealed), Ok(envelope()));
     assert_eq!(HERE.body(&content, &made.parts), Ok(body));
+}
+
+#[test]
+fn a_mail_under_a_mailboxs_key_opens_by_the_name_it_has_there() {
+    let key = thing_keys::ThingKey::new([7; KEY]);
+    let under = Under {
+        bound_to: "acme/mail".into(),
+        version: 3,
+        scheme: SCHEME.into(),
+        public: key.public(),
+    };
+    let sealed_to = |under: &Under| {
+        let to = To::Under { mailbox: 4, under };
+        HERE.mail(to, &envelope(), b"body".to_vec(), &random())
+    };
+    let made = sealed_to(&under).unwrap();
+    let content_key = made.sealed.under_a_key().expect("it is under a key");
+    assert_eq!(content_key.version, 3);
+    let at = |id| At {
+        network: HERE.network,
+        bound_to: "acme/mail",
+        kind: MAILBOX,
+        id,
+        version: 3,
+    };
+    let name = made.sealed.item();
+    let opened = |id| key.decrypt(&at(id), &name, &content_key.bytes);
+    assert_eq!(opened("4").as_deref(), Ok(made.content.as_slice()));
+    assert!(opened("5").is_err(), "another mailbox's");
+    let read = HERE.envelope(&made.content, &made.sealed);
+    assert_eq!(read, Ok(envelope()));
+
+    let of_a_later_scheme = Under {
+        scheme: "another".into(),
+        ..under
+    };
+    let refused = sealed_to(&of_a_later_scheme).err();
+    assert_eq!(refused, Some(Refused::NoSealingKey));
 }
 
 #[test]

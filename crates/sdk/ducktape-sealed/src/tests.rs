@@ -1,11 +1,12 @@
-//! People at computers with no app, over the real identity, conversations, chat, files, email, secrets,
-//! mls and ownership on one chain founded as a network is. Every command opens its shelf anew, as the program does.
+//! People at computers with no app, over the real identity, conversations, chat, files, email, encryption, mls,
+//! secrets and ownership on one chain founded as a network is. Every command opens its shelf anew, as the program does.
 //! No test starts a process: until it runs its program it holds a copy of every file open here, and
 //! with it the lock of a shelf that another test let go of.
 mod folders;
 mod key;
 mod mail;
 mod message_files;
+mod older_mail;
 mod paper;
 mod rooms;
 mod secrets;
@@ -68,12 +69,14 @@ enum Sends {
     Value,
 }
 
-/// What the line to the node loses.
+/// What the line to the node loses, or what comes before an op on it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Loses {
     Nothing,
     TheAnswerTo(Sends),
     TheOp(Sends),
+    /// Nothing, but Bo stops reading the mailbox a block before this op.
+    BoBefore(Sends),
 }
 
 struct Near {
@@ -134,6 +137,13 @@ impl Net for Near {
         let lost = Error::new("node_failed", "the line went down");
         if loses_op {
             return Landed::Unknown(lost);
+        }
+        if sent.is_some_and(|sent| self.loses == Loses::BoBefore(sent)) {
+            let left = email::Op::SetReaders {
+                mailbox: 1,
+                readers: vec![ADA],
+            };
+            (self.chain.submit(signed(LAPTOP), email::PROGRAM, &left)).unwrap();
         }
         match (self.chain).submit_raw(signed_by(signer), program, op) {
             Ok(_) if loses_answer => Landed::Unknown(lost),
@@ -287,10 +297,13 @@ impl Computer {
     }
 }
 
-/// The network's roster: which folders the chain alone writes, and whether Email runs here.
-struct Roster<const RUNS_EMAIL: bool>;
+/// The network's roster: which folders the chain alone writes, which program fills each role, and whether
+/// Email runs here. One from before `encryption` was a role answers `Roles` and no `Filled`.
+struct Roster<const RUNS_EMAIL: bool, const NAMES_ENCRYPTION: bool>;
 
-impl<const RUNS_EMAIL: bool> Program for Roster<RUNS_EMAIL> {
+impl<const RUNS_EMAIL: bool, const NAMES_ENCRYPTION: bool> Program
+    for Roster<RUNS_EMAIL, NAMES_ENCRYPTION>
+{
     const NAME: &'static str = programs::PROGRAM;
     type Op = programs::Op;
     type Query = programs::Query;
@@ -301,8 +314,28 @@ impl<const RUNS_EMAIL: bool> Program for Roster<RUNS_EMAIL> {
     }
 
     fn query(ctx: &QueryCtx, query: programs::Query) -> Result<programs::Reply, Error> {
-        let programs::Query::Program(asked) = query else {
-            return Err(program::invalid("the roster stand-in answers Program"));
+        let env = ctx.env();
+        let asked = match query {
+            programs::Query::Program(asked) => asked,
+            programs::Query::Filled if NAMES_ENCRYPTION => {
+                let filled = env.roles.iter().map(|(role, program)| programs::Filled {
+                    role: role.to_owned(),
+                    program: program.clone(),
+                    office: false,
+                });
+                return Ok(programs::Reply::Filled(filled.collect()));
+            }
+            programs::Query::Roles => {
+                let before = |role: &str| role != encryption::ROLE;
+                let roles = env.roles.iter().filter(|(role, _)| before(role));
+                let roles = roles.map(|(role, program)| (role.to_owned(), program.clone()));
+                return Ok(programs::Reply::Roles(roles.collect()));
+            }
+            _ => {
+                return Err(program::invalid(
+                    "the roster stand-in answers Program, Filled and Roles",
+                ));
+            }
         };
         let program = match asked == CHAT_BEFORE {
             true => chat::PROGRAM.into(),
@@ -319,7 +352,7 @@ impl<const RUNS_EMAIL: bool> Program for Roster<RUNS_EMAIL> {
             params,
         };
         Ok(programs::Reply::Program {
-            height: ctx.env().height,
+            height: env.height,
             entry: runs.then_some(entry),
         })
     }
@@ -345,19 +378,54 @@ enum Founded {
     Whole,
     WithChatRenamedSince,
     WithRoomsAndFoldersAlone,
+    /// Email goes by a program that has the role `encryption`, and no client is told of it.
+    BeforeEncryption,
+    /// Another program than the one the client is written for has the role `encryption`.
+    WithEncryptionOfAnotherName,
+}
+
+impl Founded {
+    fn encryption(self) -> &'static str {
+        match self {
+            Founded::WithEncryptionOfAnotherName => "acme/encryption",
+            _ => encryption::PROGRAM,
+        }
+    }
 }
 
 fn network() -> Rc<MockChain> {
     network_founded(Founded::Whole)
 }
 
+fn moves_on(chain: &MockChain) {
+    let now = chain.env(identity::PROGRAM);
+    chain.at(now.height + 1, now.time + 1000);
+}
+
+fn a_moved_key_is_heard_of(chain: &MockChain) {
+    for _ in 0..3 {
+        moves_on(chain);
+    }
+}
+
 fn network_founded(how: Founded) -> Rc<MockChain> {
     let runs_all = how != Founded::WithRoomsAndFoldersAlone;
-    let roles = MockHost::roles_with(chat::ROLE, chat::PROGRAM);
+    let names_encryption = how != Founded::BeforeEncryption;
+    let mut roles = MockHost::roles_with(chat::ROLE, chat::PROGRAM);
+    if runs_all {
+        for (role, program) in [
+            (subscriptions_trait::NAME, subscriptions::PROGRAM),
+            (mls::ROLE, mls::PROGRAM),
+            (encryption::ROLE, how.encryption()),
+        ] {
+            roles = MockHost::roles_and(roles, role, program);
+        }
+    }
     let mut chain = MockChain::founded(roles);
-    match runs_all {
-        true => chain.seat::<Roster<true>>(programs::PROGRAM),
-        false => chain.seat::<Roster<false>>(programs::PROGRAM),
+    match (runs_all, names_encryption) {
+        (true, true) => chain.seat::<Roster<true, true>>(programs::PROGRAM),
+        (true, false) => chain.seat::<Roster<true, false>>(programs::PROGRAM),
+        (false, _) => chain.seat::<Roster<false, true>>(programs::PROGRAM),
     };
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<valset::Valset>(valset::PROGRAM);
@@ -380,10 +448,18 @@ fn network_founded(how: Founded) -> Rc<MockChain> {
     ];
     let mut sealing = vec![conversations::PROGRAM, files::PROGRAM];
     if runs_all {
+        chain.seat::<subscriptions::Subscriptions>(subscriptions::PROGRAM);
+        chain.seat::<mls::Mls>(mls::PROGRAM);
+        chain.seat::<encryption::Encryption>(how.encryption());
         chain.seat_awaiting::<email::Email>(email::PROGRAM);
         chain.seat::<Secrets>(::secrets::PROGRAM);
-        chain.seat::<mls::Mls>(mls::PROGRAM);
-        founded.extend([email::PROGRAM, ::secrets::PROGRAM, mls::PROGRAM]);
+        founded.extend([
+            subscriptions::PROGRAM,
+            mls::PROGRAM,
+            how.encryption(),
+            email::PROGRAM,
+            ::secrets::PROGRAM,
+        ]);
         sealing.push(email::PROGRAM);
     }
     for program in sealing {

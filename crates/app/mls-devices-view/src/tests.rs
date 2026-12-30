@@ -20,6 +20,7 @@ fn network() -> Network {
     let net = Network::new();
     net.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     net.seat::<mls::Mls>(PROGRAM);
+    net.give_role(mls::ROLE, PROGRAM);
     net
 }
 

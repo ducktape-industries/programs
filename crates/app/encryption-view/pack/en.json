@@ -1,0 +1,26 @@
+{
+  "a_network_may_word": {
+    "could_not_open_key_sent": "Could not open the key sent to them",
+    "gets_key_after_opening_app": "Gets the key after opening the app once",
+    "nothing_encrypted_yet": "Nothing encrypted yet",
+    "reading": "Reading",
+    "waits_for_its_key_from": "Waits for its key from somebody else's device",
+    "what_you_can_open_and": "What you can open, and who else can, shows here.",
+    "what_you_can_open_did": "What you can open did not read",
+    "who_can_open_it_did": "Who can open it did not read",
+    "your_devices_could_not_open": "Your devices could not open the key sent to them",
+    "your_devices_have_no_key": "Your devices have no key yet",
+    "your_devices_wait_for_its": "Your devices wait for its key from somebody else's device"
+  },
+  "no_network_may_word": {
+    "can_open_it": "Can open it",
+    "people_who_can_open_it": "people who can open it",
+    "things_you_can_open": "things you can open",
+    "what_you_can_open_here": "what you can open here",
+    "your_devices_can_open_it": "Your devices can open it"
+  },
+  "the_manifest_says": {
+    "encryption": "Encryption",
+    "what_it_is": "Who can open what is kept encrypted here, and who still waits for its key."
+  }
+}

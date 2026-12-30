@@ -1,5 +1,5 @@
-//! What a view asks and sends by a trait goes to whichever program fills the trait's role, and a read
-//! made of it runs again once the role changes hands.
+//! What a view asks and sends by a trait, or asks of a contract that is asked by its role, goes to whichever
+//! program fills the role, and a read made of it runs again once the role changes hands.
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -49,6 +49,32 @@ impl Within for Send {
 
     fn records() -> &'static [&'static [u8]] {
         &[]
+    }
+}
+
+mod depot {
+    use super::*;
+
+    pub const ROLE: &str = "depot";
+
+    #[derive(Debug, PartialEq, BorshSerialize, BorshDeserialize, BorshSchema, program::Ask)]
+    #[ask(Contract)]
+    #[borsh(use_discriminant = true)]
+    #[repr(u8)]
+    pub enum Question {
+        #[ask(Told::Letters(u64))]
+        Parcels { of: u64 } = 0,
+    }
+
+    pub struct Contract;
+
+    impl program::Interface for Contract {
+        const NAME: &'static str = "duck/depot";
+        type Op = ();
+        type Query = Question;
+        type Reply = Told;
+        const ROLE: Option<&'static str> = Some(ROLE);
+        const IS_ASKED_BY_ROLE: bool = true;
     }
 }
 
@@ -126,6 +152,29 @@ fn a_question_by_a_trait_goes_to_whichever_program_fills_the_role() {
         cx.run_until_parked();
         assert!(cx.has_text(reads), "{:?}", cx.texts());
     }
+}
+
+#[test]
+fn a_question_of_a_contract_asked_by_its_role_goes_to_whichever_program_fills_it() {
+    let mut cx = TestAppContext::new();
+    cx.host().handle::<NamedQuery>(|call| {
+        assert_eq!(call.target, "acme/depot");
+        assert_eq!(call.body, encode(&depot::Question::Parcels { of: 7 }));
+        Ok(encode(&Told::Letters(2)))
+    });
+    cx.host().fills(depot::ROLE, Some("acme/depot"));
+    let desk = cx.open::<Desk>();
+    let told: Rc<RefCell<Option<u64>>> = Rc::default();
+    let tells = told.clone();
+    cx.update(&desk, |_, _, cx| {
+        let parcels = cx.host().query(depot::ask::Parcels { of: 7 });
+        cx.spawn(async move |_, _| {
+            *tells.borrow_mut() = parcels.await.ok();
+        })
+        .detach();
+    });
+    cx.run_until_parked();
+    assert_eq!(*told.borrow(), Some(2));
 }
 
 #[test]

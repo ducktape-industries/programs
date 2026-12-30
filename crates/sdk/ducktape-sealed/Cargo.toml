@@ -7,8 +7,8 @@ publish = false
 
 # A person's encrypted rooms, folders, mail and secrets from a terminal, with no app: one more device
 # of their account, on the workspace's wallet key, which reads and writes by the libraries the views
-# use (chat-sealed, files-sealed, email-sealed, secrets-sealed, mls-client). core's release ships it beside
-# `ducktape`.
+# use (chat-sealed, files-sealed, email-sealed, encryption-client, secrets-sealed, mls-client). core's release
+# ships it beside `ducktape`.
 [dependencies]
 abi.workspace = true
 blob.workspace = true
@@ -26,6 +26,8 @@ ducklink.workspace = true
 ducktape-home.workspace = true
 email-contract = { path = "../../app/email/contract" }
 email-sealed = { path = "../email-sealed" }
+encryption-client = { path = "../encryption-client" }
+encryption-contract = { path = "../../app/encryption/contract" }
 error = { path = "../error" }
 file-type = { path = "../../lib/file-type" }
 files-contract = { path = "../../app/files/contract" }
@@ -64,6 +66,7 @@ chat = { path = "../../app/chat" }
 conversations = { path = "../../app/conversations" }
 egress = { path = "../../app/egress" }
 email = { path = "../../app/email" }
+encryption = { path = "../../app/encryption" }
 files = { path = "../../app/files" }
 halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
@@ -71,4 +74,6 @@ mls = { path = "../../app/mls" }
 ownership = { path = "../../system/ownership" }
 scheduler = { path = "../../system/scheduler" }
 secrets = { path = "../../app/secrets" }
+subscriptions = { path = "../../app/subscriptions" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
 valset = { path = "../../system/valset" }

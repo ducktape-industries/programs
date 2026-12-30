@@ -1,0 +1,13 @@
+[package]
+name = "encryption-program"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+
+[dependencies]
+encryption = { path = ".." }
+program = { path = "../../../sdk/program" }

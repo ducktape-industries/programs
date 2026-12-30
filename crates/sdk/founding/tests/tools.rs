@@ -84,9 +84,10 @@ fn every_example_network_schema_shows_encodes_and_reads_back_as_itself() {
     assert!(broken.is_empty(), "{broken:#?}");
 }
 
-const NAMED_AS_WHAT_IT_HEARS: [(&str, &str); 5] = [
+const NAMED_AS_WHAT_IT_HEARS: [(&str, &str); 6] = [
     ("chat", "Peer"),
     ("conversations", "Linked"),
+    ("encryption", "Openers"),
     ("forge", "Status"),
     ("forge-sync", "Unpackable"),
     ("programs", "Landed"),

@@ -60,6 +60,7 @@ egress: services by their endpoint's code let go
 email: addresses told to ownership
 email: threads listed under their ending, and counted for whoever has them to see
 email: threads listed and noted before that let go
+email: addresses told to the role encryption
 feeds: feeds read on a computer of the network let go
 files: files by extension
 files: the head on its lines

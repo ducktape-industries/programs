@@ -1,13 +1,11 @@
 //! What a carrier and this program say to each other: its signed statements, and the requests at the
 //! program's halo door and at the carrier's own address. `README.md` § Build a carrier walks them.
-use crate::{MailId, MailboxId, Sealed, ThreadId};
+use crate::{MailId, MailboxId, Sealed, ThreadId, Under};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 /// The namespace a carrier's Ed25519 signature is made under.
 pub const SAID: &[u8] = b"ducktape-email/said/1";
-/// The door's paths: `GET /mailbox/<address>` answers an `Option<OpenMailbox>`, null where nobody takes
-/// mail to the address and no answer at all while the mailbox that does takes none. `POST /said` takes a `Signed` framed
-/// by `framed` with its mail's sealed parts, and answers `Handed` for a letter the carrier takes.
+pub const SEALING_PATH: &str = "/sealing/";
 pub const MAILBOX_PATH: &str = "/mailbox/";
 pub const SAID_PATH: &str = "/said";
 /// The most earlier mails an arrival names, the nearest ones.
@@ -74,7 +72,25 @@ pub enum Outcome {
     NotOpened,
 }
 
-/// What takes mail to an address: whom to say it to, and the key to seal to.
+/// What takes mail to an address: whom to say it to, the mailbox whose readers read it, and what the
+/// mail's content key is sealed to.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Sealing {
+    pub network: Vec<u8>,
+    pub program: String,
+    pub mailbox: MailboxId,
+    pub to: To,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum To {
+    /// As anybody encrypts for the mailbox by the name `item(id)`, under this version of its key.
+    Under(Under),
+    /// Wrapped to the mailbox's own key of this number, while it has no other.
+    Key { key: u32, public: Vec<u8> },
+}
+
+/// The same as a carrier built before [`Sealing`] reads it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct OpenMailbox {
     pub network: Vec<u8>,
@@ -82,6 +98,24 @@ pub struct OpenMailbox {
     pub mailbox: MailboxId,
     pub key: u32,
     pub public: Vec<u8>,
+}
+
+impl From<OpenMailbox> for Sealing {
+    fn from(open: OpenMailbox) -> Sealing {
+        let OpenMailbox {
+            network,
+            program,
+            mailbox,
+            key,
+            public,
+        } = open;
+        Sealing {
+            network,
+            program,
+            mailbox,
+            to: To::Key { key, public },
+        }
+    }
 }
 
 /// A letter handed to the carrier that took it; its body's sealed parts follow it.

@@ -4,7 +4,7 @@ use moves::Move;
 use store::Set;
 
 use crate::later::PAGE;
-use crate::mailboxes::tell_ownership_page;
+use crate::mailboxes::{tell_ownership_page, tell_readers_page};
 use crate::mails::{list, standing};
 use crate::names::home;
 use crate::notices::{Moved, count, told};
@@ -18,6 +18,7 @@ const NOTED_BEFORE: &str = "n/";
 /// The mailboxes somebody had left whose notices were still being told over.
 const LEFT_BEFORE: &str = "f/";
 
+pub(crate) const ASKS: &[&str] = &[encryption_contract::ROLE, notifications_trait::NAME];
 pub(crate) const MOVES: &[Move] = &[
     Move::new("addresses told to ownership", tell_ownership_page),
     Move::new(
@@ -33,6 +34,7 @@ pub(crate) const MOVES: &[Move] = &[
         },
     )
     .out_of(&[LISTED_BEFORE, NOTED_BEFORE, LEFT_BEFORE]),
+    Move::new("addresses told to the role encryption", tell_readers_page),
 ];
 
 /// A thread whose notice stood is told of anew: somebody who left before this walk came to it is on no

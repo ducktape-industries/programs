@@ -4,12 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use email_contract::{Envelope, Letter, Mail, MailId, MailboxId, Op, Person, ThreadId, Way};
-use email_sealed::{Answered, Held, Opens, Says};
+use email_sealed::{Answered, Held, Keys, Opens, Says};
 use view::prelude::*;
 
 use crate::draft::Draft;
 use crate::opens::{self, Opened};
 use crate::send;
+use crate::waits::{Waits, lacked};
 
 pub(crate) enum Body {
     /// Its parts are on their way.
@@ -35,6 +36,7 @@ pub(crate) struct Talk {
     told_seen: Option<MailId>,
     pub(crate) asks_to_delete: bool,
     pub(crate) scroll: ScrollHandle,
+    waits: Waits,
     /// The letter this reader just wrote: the box it was written in stands under the mails, so it
     /// comes in at their end, out of sight, and they are brought there once it is read.
     follows: Option<MailId>,
@@ -78,6 +80,7 @@ impl Talk {
             told_seen: None,
             asks_to_delete: false,
             scroll: ScrollHandle::new(),
+            waits: Waits::default(),
             follows: None,
         };
         talk.read(cx);
@@ -90,7 +93,8 @@ impl Talk {
             |talk| &mut talk.held,
             |talk, reading| {
                 let (host, thread, me) = (reading.host(), talk.thread, talk.me);
-                async move { email_sealed::thread(&host, thread, me).await }
+                let keys = Keys(host.clone());
+                async move { email_sealed::thread(&host, &keys, thread, me).await }
             },
             Self::read,
             Self::landed,
@@ -106,6 +110,10 @@ impl Talk {
         let Some(held) = self.held.ready().and_then(Option::as_ref) else {
             return;
         };
+        let mails = held.mails.iter().map(|mail| (&mail.sealed, &held.contents));
+        let (home, lacked) = (held.thread.home(), lacked(mails));
+        self.waits
+            .wait(home, &lacked, |talk| &mut talk.waits, Self::read, cx);
         let seen_to = self.decided.or(held.thread.seen);
         let mails = held.mails.iter();
         let fresh = mails.map(|mail| mail.id).filter(|id| Some(*id) > seen_to);
@@ -178,14 +186,19 @@ impl Talk {
     }
 
     pub(crate) fn why(&self, mail: &Mail, attempt: u32, why: &[u8]) -> Option<String> {
-        self.opens.as_ref()?.why(&mail.sealed, attempt, why)
+        self.opens()?.why(&mail.sealed, attempt, why)
+    }
+
+    pub(crate) fn opens(&self) -> Option<Opens> {
+        let contents = self.thread()?.contents.clone();
+        Some(self.opens.clone()?.with(contents))
     }
 
     /// Opens every envelope, and each body that stands unfolded or that an answer answers.
     fn open(&mut self, cx: &mut Context<Self>) {
         cx.notify();
         let held = self.held.ready().and_then(Option::as_ref);
-        let (Some(opens), Some(held)) = (&self.opens, held) else {
+        let (Some(opens), Some(held)) = (self.opens(), held) else {
             return;
         };
         let unopened = held.mails.iter();
@@ -201,7 +214,6 @@ impl Talk {
             is_drawn && is_openable && !self.bodies.contains_key(&mail.id)
         };
         let owed: Vec<Mail> = held.mails.iter().filter(is_owed).cloned().collect();
-        let opens = opens.clone();
         for mail in owed {
             self.read_body(mail, opens.clone(), cx);
         }

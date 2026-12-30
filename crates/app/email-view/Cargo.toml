@@ -18,13 +18,15 @@ doctest = false
 abi.workspace = true
 # what a letter hashes to
 borsh.workspace = true
-# a mailbox's sealed conversation, which carries its key to its readers' devices
+# the sealed conversation that older keys of a mailbox were posted in
 conversations-contract = { path = "../conversations/contract", features = ["document"] }
 conversations-sealed = { path = "../../sdk/conversations-sealed", features = ["view"] }
 ducklink = { workspace = true }
 email-contract = { path = "../email/contract" }
 # a mailbox's key, its mails opened and its letters sealed
 email-sealed = { path = "../../sdk/email-sealed" }
+# what encrypts and decrypts under a mailbox's key on this device, and what other programs' code asks of Email's
+encryption-contract = { path = "../encryption/contract", features = ["view"] }
 # how a reader has their inboxes stand, on every device of their account
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 # what a paste holds: words, or files its words only name
@@ -35,6 +37,8 @@ identity-contract = { path = "../../system/identity/contract" }
 mail = { path = "../../lib/mail" }
 # a mail's words, drawn with the web addresses in them as links
 markdown = { path = "../../sdk/markdown" }
+# the keys of the accounts that read a mailbox, for "Encryption details"
+mls-contract = { path = "../mls/contract" }
 mls-view = { path = "../../sdk/mls-view", features = ["view"] }
 # whether the reader is one of the network's owners, who open mailboxes, and who decides about one
 ownership-contract = { path = "../../system/ownership/contract" }
@@ -61,8 +65,14 @@ sentences = { path = "../../sdk/sentences" }
 conversations = { path = "../conversations" }
 egress = { path = "../egress" }
 email = { path = "../email" }
+# the program at the role `encryption`, and what its code answers on each device
+encryption = { path = "../encryption" }
+encryption-client = { path = "../../sdk/encryption-client", features = ["testing"] }
 halo = { path = "../../system/halo" }
 ownership = { path = "../../system/ownership" }
+program = { path = "../../sdk/program" }
 rig = { path = "../../sdk/rig" }
 scheduler = { path = "../../system/scheduler" }
+store = { path = "../../sdk/store" }
+subscriptions = { path = "../subscriptions" }
 valset-contract = { path = "../../system/valset/contract" }

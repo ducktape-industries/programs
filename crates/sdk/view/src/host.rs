@@ -621,14 +621,14 @@ impl Host {
         let answer = self.query_unmarked(ask);
         async move { known(answer.await) }
     }
-    /// What is asked by a trait waits for two answers in turn, so it is boxed: a question by name takes no
+    /// What is asked by a role waits for two answers in turn, so it is boxed: a question by name takes no
     /// more room in what asks it than its own.
     fn query_unmarked<A: program::Ask + 'static>(
         &self,
         ask: A,
     ) -> impl Future<Output = Result<A::Reply, Error>> + 'static + use<A> {
         let alike = Alike::Typed(says_the_same::<A>);
-        if <A::Program as program::Interface>::TRAIT.is_some() {
+        if <A::Program as program::Interface>::IS_ASKED_BY_ROLE {
             let answer = self.answer_to(Addressed::of(ask), alike);
             return Either::Left(Box::pin(async move { answered::<A>(&answer.await?) }));
         }

@@ -1,0 +1,16 @@
+[package]
+name = "thing-keys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The bytes of what the program in the role `encryption` hands out and of what is encrypted by it: a
+# version's key as each account has it, the key before it, and a text. Used by whoever seals or opens one:
+# the code of that program on a device, a client with no app, and whoever writes something for the openers
+# of a thing it can't open itself, such as the carrier that a mail comes in by.
+
+[dependencies]
+borsh = { workspace = true }
+hkdf = { workspace = true }
+seal = { path = "../seal" }
+sha2 = { workspace = true }

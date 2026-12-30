@@ -8,7 +8,7 @@ use abi::open::{Later, Open};
 
 use crate::closing::{is_closed, known_by, nothing};
 use crate::later::{self, PAGE};
-use crate::mailboxes::{carrier_of, found, now, read_by_the_sender, row, takes_mail_under};
+use crate::mailboxes::{carrier_of, found, now, read_by_the_sender, row};
 use crate::state::{
     DELETED, KEPT, LISTED, MAILS, NEXT_MAIL, ON_THEIR_WAY, READING, SEEN, TAGGED, THREAD_OF,
     THREADS, ThreadRow,
@@ -17,11 +17,9 @@ use crate::{
     AccountNumber, BODY, ENVELOPE, ID, LARGEST, Mail, MailId, MailboxId, PART, PageRequest,
     PageResponse, Place, REFERS, SAID, Said, Sealed, Signed, Statement, Tag, Thread, ThreadId, Way,
 };
-use crate::{address, ending, letters, mailboxes, names, notices};
+use crate::{address, ending, keys, letters, mailboxes, names, notices};
 
 const SEAL: u64 = 16;
-/// A content key wrapped with HPKE over X-Wing: the encapsulated key, 32 bytes and their tag.
-pub(crate) const WRAPPED: usize = 1120 + 32 + 16;
 
 fn shelf(archived: bool) -> u8 {
     u8::from(archived)
@@ -115,9 +113,6 @@ fn part_length(ctx: &QueryCtx, part: BlobId) -> Result<u64, Error> {
 }
 
 fn well_sealed(ctx: &QueryCtx, sealed: &Sealed) -> Result<(), Error> {
-    if sealed.content.len() != WRAPPED {
-        return Err(invalid(format!("a wrapped content key is {WRAPPED} bytes")));
-    }
     if sealed.envelope.len() > ENVELOPE {
         return Err(invalid(format!(
             "a sealed envelope takes at most {ENVELOPE} bytes: name fewer of those it went to"
@@ -264,12 +259,11 @@ pub(crate) fn kept_under(
     }
 }
 
-/// Whether a mail that came was not kept yet, and is sealed to the key of the mailbox that takes it.
 fn is_new(ctx: &QueryCtx, address: &str, taker: MailboxId, sealed: &Sealed) -> Result<bool, Error> {
     if kept_as(ctx, address, taker, sealed.id)?.is_some() {
         return Ok(false);
     }
-    takes_mail_under(ctx, &row(ctx, taker)?, sealed.key)?;
+    keys::takes(ctx, names::home(ctx, taker)?, &row(ctx, taker)?, sealed)?;
     Ok(true)
 }
 
@@ -569,8 +563,4 @@ pub(crate) fn of_thread(
     self::thread(ctx, thread)?;
     let mails = MAILS.range_of(ctx, &thread, page)?;
     Ok(mails.map(|(_, mail)| Open::from(mail)))
-}
-
-pub(crate) const fn is_wrapped(content_key: &[u8]) -> bool {
-    content_key.len() == WRAPPED
 }

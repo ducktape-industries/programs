@@ -1,15 +1,15 @@
-//! email's mailboxes on any device: the sealed conversation each has (`Mailboxes`), its key and what
-//! its readers' devices owe it (`keys`), its mails opened (`Opens`), and its letters made of what
-//! their writers typed (`formatted`) and sealed (`sealing`). What holds the device's member and
-//! reaches the network is the client's (`Mailer`).
+//! email's mailboxes on any device: what opens the mail of each (`keys`), its mails opened (`Opens`), and
+//! its letters made of what their writers typed (`formatted`) and sealed (`sealing`). What asks encryption's
+//! code (`Asks`) and reaches the network is the client's (`Mailer`). `Mailboxes` is the sealed conversation
+//! each had before its key was at the role `encryption`, read for older mail.
 use std::marker::PhantomData;
 
 use abi::BlobId;
-use conversations_contract::Resource;
 use conversations_sealed::{Client, Crossing, Holder, Readers, Sealed, Words};
 use email_contract::{MAILBOX, MailboxId, PROGRAM};
+use encryption_contract::Resource;
 use error::Error;
-use mls_view::{Device, ready};
+use mls_view::Device;
 
 mod answers;
 mod formatted;
@@ -18,40 +18,34 @@ mod listing;
 mod opening;
 mod sealing;
 
-pub use conversations_sealed::Ended;
-
 pub use answers::{Answered, also_sent_to, people, says_nothing, written};
+pub use encryption_contract::KEY_BEHIND;
+pub use encryption_contract::device::{Asks, Error as Unopened, Keys};
 pub use formatted::{Part, Says, formatted, parts};
-pub use keys::{Act, Secrets, Stands, kept, lend, pay, read, settled};
+pub use keys::{
+    Contents, Older, Secrets, Stands, bring_older, contents, decrypted, lacking, read, read_its_own,
+};
 pub use listing::{Held, carriers, kept_as, mailboxes, names, thread};
 pub use opening::{Opens, Unread};
-pub use sealing::{Unsealed, letter, letter_id, once_more};
+pub use sealing::{Unsealed, letter, letter_id, once_more, once_rekeyed};
 
-/// How a client tells email something and reaches the sealed parts of its mails.
+/// How a client reaches the sealed parts of email's mails.
 pub trait Mailer: Holder {
-    fn tell(host: &Self::Host, op: email_contract::Op) -> impl Future<Output = Result<(), Error>>;
     fn put(host: &Self::Host, parts: Vec<Vec<u8>>) -> impl Future<Output = Result<(), Error>>;
     fn part(host: &Self::Host, part: &BlobId) -> impl Future<Output = Result<Vec<u8>, Error>>;
 }
 
-/// email's mailboxes as conversations-sealed's client reads them.
+/// email's mailboxes as conversations-sealed's client reads what their conversations held.
 pub struct Mailboxes<S>(PhantomData<S>);
 
 pub type Slot<S> = mls_view::Slot<Sealed<Mailboxes<S>>>;
 
-pub fn place(mailbox: MailboxId) -> String {
-    email_contract::resource(PROGRAM, mailbox).key()
+pub fn thing(mailbox: MailboxId) -> Resource {
+    email_contract::resource(PROGRAM, mailbox)
 }
 
-pub async fn enter<S: Holder>(
-    host: &S::Host,
-    slot: &Slot<S>,
-    me: u64,
-    signer: &[u8],
-    pressed: bool,
-) -> Result<Ended, Error> {
-    let held = ready(host, slot, me).await?;
-    conversations_sealed::keep_account::<Mailboxes<S>>(host, &held, signer, pressed).await
+pub fn place(mailbox: MailboxId) -> String {
+    thing(mailbox).key()
 }
 
 impl<S: Holder> Client for Mailboxes<S> {

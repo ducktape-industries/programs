@@ -1,0 +1,34 @@
+[package]
+name = "encryption"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+describe = { path = "../../sdk/describe" }
+encryption-contract = { path = "contract" }
+# whether a person signed an op themselves, and whom a query is read for
+identity-contract = { path = "../../system/identity/contract" }
+# which version of an account's key is its now, and what became of one
+mls-contract = { path = "../mls/contract" }
+# hears mls once the subscriptions role is there
+moves = { path = "../../sdk/moves" }
+# what a program says of its own encrypted things, read by nobody here
+notifier-trait = { path = "../../traits/notifier" }
+program = { path = "../../sdk/program" }
+# the things of other programs that keys are for
+resource-trait = { path = "../../traits/resource" }
+# books the next things of an account
+scheduler-contract = { path = "../../system/scheduler/contract" }
+store = { path = "../../sdk/store" }
+# hears from mls that an account's key moved
+subscriber-trait = { path = "../../traits/subscriber" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
+
+[dev-dependencies]
+# the address mls announces at
+ducklink = { workspace = true }
+# books and runs the pages the tests follow
+scheduler = { path = "../../system/scheduler" }
