@@ -759,20 +759,60 @@ pub(crate) fn moved(ctx: &ExecCtx, from: u64, to: u64) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn to_work(ctx: &ExecCtx, from: u64, to: u64, place: &Place) -> Result<(), Error> {
-    let (root_key, root) = (place.address().root_key(), place.root());
-    for (_, id) in RECORDS_BY.scan(ctx, RECORDS_BY.prefix_of(&from))? {
-        let Some(mut record) = RECORDS.get(ctx, &id)? else {
-            continue;
-        };
-        let in_its_thread = root.is_none_or(|root| record.discussion == Some(root));
-        if record.root_key == root_key && in_its_thread {
-            let_go(ctx, id, &record);
-            record.held_by = Some(to);
-            keep(ctx, id, &record);
-        }
+pub(crate) fn to_work(
+    ctx: &ExecCtx,
+    from: u64,
+    to: &ThreadRow,
+    place: &Place,
+) -> Result<(), Error> {
+    for (id, mut record) in owed_there(ctx, from, to, place)? {
+        let_go(ctx, id, &record);
+        record.held_by = Some(to.id);
+        keep(ctx, id, &record);
     }
     Ok(())
+}
+
+/// What one conversation owes at a place that another has now is owed by whoever hears it there, who
+/// hears the messages themselves.
+pub(crate) fn passed_on(
+    ctx: &ExecCtx,
+    from: u64,
+    to: &ThreadRow,
+    place: &Place,
+) -> Result<(), Error> {
+    for (id, mut record) in owed_there(ctx, from, to, place)? {
+        let_go(ctx, id, &record);
+        record.held_by = None;
+        record.asked = false;
+        keep(ctx, id, &record);
+    }
+    deliver(ctx, to.agent)
+}
+
+/// What `from` owes at a place that went to `to` and is answered where `to` hears now: a thread there
+/// may be another's still.
+fn owed_there(
+    ctx: &QueryCtx,
+    from: u64,
+    to: &ThreadRow,
+    place: &Place,
+) -> Result<Vec<(u64, Record)>, Error> {
+    let (root_key, root) = (place.address().root_key(), place.root());
+    let mut there = Vec::new();
+    for (id, record) in held_by(ctx, from)? {
+        let in_its_thread = root.is_none_or(|root| record.discussion == Some(root));
+        let was_said_there = record.root_key == root_key && in_its_thread;
+        if !was_said_there {
+            continue;
+        }
+        let places = places_of(&record.channel, record.discussion)?;
+        let hears = crate::conversations::hearer(ctx, to.agent, &places)?;
+        if hears.is_some_and(|row| row.id == to.id) {
+            there.push((id, record));
+        }
+    }
+    Ok(there)
 }
 
 fn handed_in(ctx: &QueryCtx, writes: &[Write]) -> Option<u64> {
@@ -848,7 +888,7 @@ pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> 
             gone.push((id, record));
             continue;
         }
-        let places = places_of(&record.channel, record.root)?;
+        let places = places_of(&record.channel, record.discussion)?;
         let place = Place::at(&record.channel, None)?.key();
         let (row, at, _) = route(ctx, &runs, &places, place)?;
         THREADS.put(ctx, &row.id, &row);

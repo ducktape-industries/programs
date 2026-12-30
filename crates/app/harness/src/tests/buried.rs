@@ -26,7 +26,7 @@ fn said(world: &World, key: &[u8], at: ::conversations::Address, id: &str, text:
         .unwrap();
 }
 
-fn in_thread_of(world: &World, root: u64, key: &[u8], id: &str, text: &str) {
+pub(super) fn in_thread_of(world: &World, root: u64, key: &[u8], id: &str, text: &str) {
     let at = ::conversations::Address::in_thread(chat::room("general"), Some(root));
     said(world, key, at, id, text);
 }
@@ -428,7 +428,7 @@ fn sheet() -> ::conversations::Resource {
     ::conversations::Resource::new(SHEETS, "sheet", "1")
 }
 
-fn block(id: &str) -> ::conversations::Address {
+pub(super) fn block(id: &str) -> ::conversations::Address {
     let part = ::conversations::Part::new("block", id);
     ::conversations::Address::at(sheet(), vec![part])
 }
@@ -460,7 +460,7 @@ fn with_a_sheet() -> World {
     world
 }
 
-fn asked_on_a_block() -> (World, u64) {
+pub(super) fn asked_on_a_block() -> (World, u64) {
     let world = with_a_sheet();
     let chain = &world.chain;
     on_block(

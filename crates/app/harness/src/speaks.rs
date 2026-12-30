@@ -1,9 +1,9 @@
 //! Which conversation of an agent a thread belongs to, so that whoever writes there keeps talking
 //! with the same one: the one bound to the thread, else the first open one that wrote there. It hears
-//! what is said there, and no other of the agent's writes there or takes the thread from it. What
-//! another has to say goes to the top level with the thread's link, which counts as its answer in the
-//! thread, and harness leaves a line there that opens it. A part of a resource that keeps no threads,
-//! such as a page's block, goes by the same rule.
+//! what is said there, and no other of the agent's writes there or takes the thread from it: it, or the
+//! agent's manager, passes the thread on. What another has to say goes to the top level with the
+//! thread's link, which counts as its answer in the thread, and harness leaves a line there that opens
+//! it. A part of a resource that keeps no threads, such as a page's block, goes by the same rule.
 use ::program::{AccountNumber, Ctx, Error, ExecCtx, QueryCtx, wrong_state};
 use messaging_trait::message::Status;
 use messaging_trait::{Address, Block, Message, Notice};
@@ -85,10 +85,33 @@ pub(crate) fn having(
     if !is_a_thread(thread) {
         return Ok(None);
     }
-    let key = key_of(thread);
-    match bound_at(ctx, agent, std::slice::from_ref(&key))? {
-        Some((bound, _)) => Ok(keeps_many(ctx, agent)?.then_some(bound)),
-        None => at(ctx, agent, &key),
+    let Some(has) = holding(ctx, agent, thread)? else {
+        return Ok(None);
+    };
+    Ok(keeps_many(ctx, agent)?.then_some(has))
+}
+
+/// The open conversation a place belongs to: the one bound there, else, in a thread, the first that
+/// wrote there.
+pub(crate) fn holding(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    at: &Address,
+) -> Result<Option<ThreadRow>, Error> {
+    let key = key_of(at);
+    if let Some((bound, _)) = bound_at(ctx, agent, std::slice::from_ref(&key))? {
+        return Ok(Some(bound));
+    }
+    match is_a_thread(at) {
+        true => first_open(ctx, &(agent, key)),
+        false => Ok(None),
+    }
+}
+
+/// A thread passed on to a conversation is that one's as if it had written there first.
+pub(crate) fn passed_on(ctx: &ExecCtx, to: &ThreadRow, at: &Address) {
+    if is_a_thread(at) {
+        SPEAKS.put(ctx, &(to.agent, key_of(at)), &to.id);
     }
 }
 
@@ -99,7 +122,16 @@ pub(crate) fn another_has(
     writer: u64,
     thread: &Address,
 ) -> Result<Option<ThreadRow>, Error> {
-    let Some(has) = having(ctx, agent, thread)? else {
+    let has = having(ctx, agent, thread)?;
+    not_the_writers(ctx, writer, has)
+}
+
+fn not_the_writers(
+    ctx: &QueryCtx,
+    writer: u64,
+    has: Option<ThreadRow>,
+) -> Result<Option<ThreadRow>, Error> {
+    let Some(has) = has else {
         return Ok(None);
     };
     let is_the_writers = has.id == writer || heir(ctx, writer)?.is_some_and(|to| to.id == has.id);
@@ -107,7 +139,7 @@ pub(crate) fn another_has(
 }
 
 /// Refuses an op that says something in a thread that belongs to another conversation of the agent, or
-/// takes such a thread from it, sent now or booked for later.
+/// takes such a thread or another place from it, sent now or booked for later.
 pub(crate) fn refused(
     ctx: &QueryCtx,
     agent: AccountNumber,
@@ -134,6 +166,7 @@ pub(crate) fn refused(
     if let Some((target, payload)) = op.books() {
         return refused(ctx, agent, writer, target, payload);
     }
+    let takes_from_whoever_is_bound = matches!(op, Op::Bind { .. } | Op::OpenWork { .. });
     let (of, to, place) = match op {
         Op::Bind { thread, place } => match lasting(ctx, thread)? {
             Some(one) => (one.agent, Some(thread), place),
@@ -143,14 +176,19 @@ pub(crate) fn refused(
         Op::OpenWork { place, .. } => (agent, None, place),
         _ => return Ok(()),
     };
-    if of != agent {
+    let is_among_its_own = of == agent && keeps_many(ctx, agent)?;
+    if !is_among_its_own {
         return Ok(());
     }
-    let thread = crate::place_names::address(ctx, place.thread_address(place.root()))?;
-    match another_has(ctx, agent, writer, &thread)? {
+    let at = crate::place_names::address(ctx, place.thread_address(place.root()))?;
+    let has = match takes_from_whoever_is_bound {
+        true => holding(ctx, agent, &at)?,
+        false => having(ctx, agent, &at)?,
+    };
+    match not_the_writers(ctx, writer, has)? {
         Some(has) if to != Some(has.id) => Err(wrong_state(format!(
             "nothing was sent: {} belongs to your {}, and whoever writes there is talking with that \
-             one, so it alone passes the thread on, by the same op. {}",
+             one, so it alone passes that place on, by the same op. {}",
             place.words(),
             has.title,
             crate::conversations::handing(writer, has.id)

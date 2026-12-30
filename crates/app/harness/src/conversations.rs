@@ -135,6 +135,18 @@ pub(crate) fn heard_at(
     Ok(None)
 }
 
+/// The conversation a word at a place reaches now, `places` running as for `heard_at`.
+pub(crate) fn hearer(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    places: &[String],
+) -> Result<Option<ThreadRow>, Error> {
+    match heard_at(ctx, agent, places)? {
+        Some((row, _, _)) => Ok(Some(row)),
+        None => current(ctx, agent),
+    }
+}
+
 pub(crate) fn carrying_at(
     ctx: &QueryCtx,
     agent: AccountNumber,
@@ -438,16 +450,20 @@ fn bound_anew(ctx: &ExecCtx, agent: &Agent, place: Place) -> Result<ThreadRow, E
     located(ctx, agent, &place)?;
     let key = place.key();
     if let Some(bound) = BOUND.get(ctx, &(agent.number, key.clone()))? {
-        return Err(already_exists(format!(
-            "agent {} already has conversation {} open in {}; close it first",
-            agent.number,
-            bound.thread,
-            place.words()
-        )));
+        return Err(taken(agent.number, &bound));
     }
     let row = open(ctx, agent, key.clone(), &Opening::Bound(place))?;
+    THREADS.put(ctx, &row.id, &row);
     PLACES.put(ctx, &(agent.number, key), &row.id);
     Ok(row)
+}
+
+fn taken(agent: AccountNumber, bound: &Binding) -> Error {
+    already_exists(format!(
+        "agent {agent} already has conversation {} open in {}: it, or the agent's manager, passes that place on to another with harness Bind",
+        bound.thread,
+        bound.place.words()
+    ))
 }
 
 pub(crate) fn open_thread(ctx: &ExecCtx, number: AccountNumber, place: Place) -> Result<(), Error> {
@@ -458,7 +474,9 @@ pub(crate) fn open_thread(ctx: &ExecCtx, number: AccountNumber, place: Place) ->
     let row = match open_here {
         _ if one => {
             located(ctx, &agent, &place)?;
-            conversation(ctx, &agent, "")?
+            let row = conversation(ctx, &agent, "")?;
+            THREADS.put(ctx, &row.id, &row);
+            row
         }
         Some(bound) => {
             ctx.set_return_data(abi::encode(&bound.thread));
@@ -466,7 +484,6 @@ pub(crate) fn open_thread(ctx: &ExecCtx, number: AccountNumber, place: Place) ->
         }
         None => bound_anew(ctx, &agent, place)?,
     };
-    THREADS.put(ctx, &row.id, &row);
     ctx.set_return_data(abi::encode(&row.id));
     Ok(())
 }
@@ -575,7 +592,6 @@ pub(crate) fn given_at(
     }
     crate::asked::bound(ctx, agent.number, &place, by)?;
     let row = bound_anew(ctx, agent, place)?;
-    THREADS.put(ctx, &row.id, &row);
     Ok(Some((row, key, false)))
 }
 
@@ -606,10 +622,17 @@ pub(crate) fn open_work(
     let at = place.clone();
     let author = Principal::Account(by);
     crate::asked::bound(ctx, by, &at, &author)?;
+    let had_it = having(ctx, &agent, &at)?;
+    if let Some(has) = &had_it {
+        leaves(ctx, has, &at)?;
+    }
     let mut row = bound_anew(ctx, &agent, place)?;
+    if let Some(has) = &had_it {
+        crate::given::passed_on(ctx, has.id, &row, &at.key());
+    }
     WORK.put(ctx, &row.id, &from);
     crate::private_work::HANDOFF_FROM.put(ctx, &row.id, &from);
-    crate::owed::to_work(ctx, from, row.id, &at)?;
+    crate::owed::to_work(ctx, from, &row, &at)?;
     crate::turns::say(
         ctx,
         &mut row,
@@ -754,9 +777,68 @@ pub(crate) fn bind(ctx: &ExecCtx, id: u64, place: Place) -> Result<(), Error> {
     }
     crate::asked::bound(ctx, row.agent, &place, &ctx.sender()?)?;
     let key = place.key();
-    attach(ctx, id, &row, place)?;
+    let agent = agent_named(ctx, row.agent)?;
+    let another_has = having(ctx, &agent, &place)?.filter(|has| has.id != id);
+    match another_has {
+        Some(has) => passed_on(ctx, &has, &row, place)?,
+        None => attach(ctx, id, &row, place)?,
+    }
     if is_canonical(ctx, &row)? {
         crate::given::canonical_was_bound(ctx, &row, key);
+    }
+    Ok(())
+}
+
+/// The one of its agent's several conversations that a place belongs to.
+fn having(ctx: &QueryCtx, agent: &Agent, place: &Place) -> Result<Option<ThreadRow>, Error> {
+    match crate::agents::keeps_one(ctx, &agent.path) {
+        true => Ok(None),
+        false => crate::speaks::holding(ctx, agent.number, &place.thread_address(place.root())),
+    }
+}
+
+/// Gives a place that one conversation has to another, with the work it was given there and the answers
+/// it owes there, whose messages the other hears now. What the first waits on stays with it.
+fn passed_on(ctx: &ExecCtx, from: &ThreadRow, to: &ThreadRow, place: Place) -> Result<(), Error> {
+    if crate::external::is_external(ctx, to.id) {
+        return Err(wrong_state(format!(
+            "conversation {} is kept outside harness, which gives it no input",
+            to.id
+        )));
+    }
+    leaves(ctx, from, &place)?;
+    attach(ctx, to.id, to, place.clone())?;
+    let hears_unbound = binding(ctx, to)?.is_none();
+    if hears_unbound {
+        crate::answering::say(ctx, to.agent, &place, false)?;
+    }
+    crate::speaks::passed_on(ctx, to, &place.thread_address(place.root()));
+    crate::given::passed_on(ctx, from.id, to, &place.key());
+    crate::owed::passed_on(ctx, from.id, to, &place)
+}
+
+/// Takes a place from a conversation, which goes on at its others.
+fn leaves(ctx: &ExecCtx, row: &ThreadRow, place: &Place) -> Result<(), Error> {
+    let opened_for = binding(ctx, row)?;
+    if opened_for.is_some_and(|opened| opened.key() == place.key()) {
+        return Err(wrong_state(format!(
+            "conversation {id} was opened for {}, which says what it is called, who reads it and when it ends, so it keeps that place. Close it (harness {}), and the conversation bound there next takes over what it waits on",
+            place.words(),
+            serde_json::json!({ "close": { "thread": row.id } }),
+            id = row.id,
+        )));
+    }
+    unbound(ctx, row, place)
+}
+
+fn unbound(ctx: &ExecCtx, row: &ThreadRow, place: &Place) -> Result<(), Error> {
+    let key = place.key();
+    ALSO.remove(ctx, &(row.id, key.clone()));
+    BOUND.remove(ctx, &(row.agent, key));
+    let kept = binding(ctx, row)?.into_iter().chain(also(ctx, row.id)?);
+    let is_in_its_room_still = kept.into_iter().any(|kept| kept.room() == place.room());
+    if !is_in_its_room_still {
+        crate::channels::left(ctx, place, row.id);
     }
     Ok(())
 }
@@ -808,15 +890,10 @@ fn attach(ctx: &ExecCtx, id: u64, row: &ThreadRow, place: Place) -> Result<(), E
     }
     let key = (row.agent, place.key());
     if let Some(bound) = BOUND.get(ctx, &key)? {
-        if bound.thread == id {
-            return Ok(());
-        }
-        return Err(already_exists(format!(
-            "agent {} already has conversation {} open in {}; close it first",
-            row.agent,
-            bound.thread,
-            place.words()
-        )));
+        return match bound.thread == id {
+            true => Ok(()),
+            false => Err(taken(row.agent, &bound)),
+        };
     }
     let hears_already = binding(ctx, row)?.is_none();
     if hears_already {
@@ -890,14 +967,12 @@ pub(crate) fn let_go_of(ctx: &ExecCtx, id: u64, over: &Resource) -> Result<(), E
     if was_opened_for_it {
         return Ok(());
     }
-    for ((_, at), place) in ALSO.scan(ctx, ALSO.prefix_of(&id))? {
+    for place in also(ctx, id)? {
         if place.resource() != *over {
             continue;
         }
-        ALSO.remove(ctx, &(id, at.clone()));
-        BOUND.remove(ctx, &(row.agent, at));
+        unbound(ctx, &row, &place)?;
         crate::answering::say(ctx, row.agent, &place, false)?;
-        crate::channels::left(ctx, &place, id);
     }
     Ok(())
 }

@@ -41,6 +41,14 @@ pub(crate) fn given(ctx: &ExecCtx, row: &ThreadRow, place: &str) {
     carry(ctx, row.id, place);
 }
 
+/// Work given to a conversation at a place goes with the place to the one it is passed on to.
+pub(crate) fn passed_on(ctx: &ExecCtx, from: u64, to: &ThreadRow, place: &str) {
+    if carries(ctx, from, place) {
+        let_go(ctx, from, place.to_owned());
+        given(ctx, to, place);
+    }
+}
+
 fn carry(ctx: &ExecCtx, conversation: u64, place: &str) {
     GIVEN.insert(ctx, &(conversation, place.to_owned()));
     GIVEN_AT.insert(ctx, &(place.to_owned(), conversation));

@@ -197,6 +197,7 @@ each is about.
 |---|---|
 | give a room, a thread or a task a head of its own | `OpenThread`; an agent does it for itself, with a brief, by its tool `open_work` |
 | let one head hear another room too | `Bind` |
+| have another head go on with a room or a thread this one has | `Hand` it what was said, then `Bind` it there from the one that has the place, or as the agent's manager; the one that gave it keeps everything else |
 | go on in the head you are in with a task that is yours to do | `Bind` it to the task, then task's `Assign` (task's guide, `## Take on a piece of work`) |
 | tell another head of your own something | `Hand` |
 | start over with nothing remembered | `NewThread`, or `Renew` for one bound to a place |
@@ -1608,10 +1609,11 @@ A thread belongs to one conversation of the agent, so that whoever writes there 
 one that knows the talk (`src/speaks.rs`): the one bound to it, else the first that wrote there
 (`spoke-last/`, named for the one that wrote last, which it kept before), while that one or its heir is
 open. A part whose program keeps no threads, as a page's block, goes by the same rule. Where it closes
-with no heir, the next to write there has the thread. The conversation that has a thread is the one that
-passes it on, by binding another to it (`Bind`, `OpenWork`): sent from any other conversation of the
-agent, those and `OpenThread` are refused for that thread, while the agent's manager and whoever else
-may send them open and bind as before. Another of the agent's conversations is refused a `Post`, `PostText` or `Notify` there, sent as a call,
+with no heir, the next to write there has the thread. The conversation that has a thread, or any other
+place, is the one that passes it on, by binding another there (`Bind`, `OpenWork`): sent from any other
+conversation of the agent, those are refused, and for a thread `OpenThread` too, while the agent's
+manager and whoever else may send them open and bind as before ("Binding, renewing and closing").
+Another of the agent's conversations is refused a `Post`, `PostText` or `Notify` there, sent as a call,
 booked (as it is booked and as it runs) or by a command on a computer, whether or not it owes an answer
 in it: it says what it has to say at the top level of the same resource with the thread's link. That
 answers in the thread what this conversation owed there, and nothing another owes: which conversation
@@ -1683,8 +1685,19 @@ as the configuration's `single_conversation`.
 channel or thread beside those it has (the agent, its manager, or whom its claimed conversations row's
 policy lists, as for `Close`): what reaches the agent there goes to it, its manual names
 every place it is bound to, and it answers each input where
-it came from. It is refused while the agent has another conversation open there, the canonical one
-included, and, sent by the agent, for a thread that belongs to another of its conversations. A conversation that hears the place already is left as it is: one bound there, one bound to
+it came from. A place that belongs to another open conversation of the agent (`speaks::holding`: the one
+bound there, else, in a thread, the first that wrote there) goes from that one to the one named
+(`conversations::passed_on`), which has the thread from then on as if it had written there first. The
+giver stays bound to its other places, and in the lists of a room while one of them is in it. Work given
+to it at the place goes along, and so do the answers it owes there: harness says those messages to the
+one that hears them now. A thread of a room passed on that belongs to the giver stays the giver's with
+what it owes there. What it waits on stays with it, since a wait is a conversation's and no place's, and
+a post it booked for the place is refused as it runs. `OpenWork` from the one that has a place takes
+it the same way, but that the brief tells the new one of what is owed, and the thread comes back to the
+one that wrote there first as the work closes. The place a conversation was opened for is not passed on: its title, who reads it
+(`private_work.rs`), the talk a coding agent's own program keeps for it (`whole_turns::talk`) and its end
+all go by that place. Closed, it leaves the place to the next one bound there. A conversation that hears
+the place already is left as it is: one bound there, one bound to
 no place (the canonical one hears every place no other conversation is bound to), or the one
 conversation of a single_conversation agent. The canonical one is noted (`canonical-bound/`,
 `given.rs`): work its agent gives itself at that place next goes on in it, as it does in a conversation
@@ -1694,7 +1707,8 @@ canonical one. The note ends as work there goes to any conversation of the agent
 `Bind` takes over the work under way of the closed
 conversation last bound there, as an `OpenThread` there would. `BindFor { account, thread, place }`
 is `Bind` sent by the program the place belongs to, as itself (an older task, for its `Hand`), for
-the account that sent it that op: harness judges `account`
+the account that sent it that op, and is refused where another conversation is bound: harness can't tell
+there which conversation asks. harness judges `account`
 as `Bind` judges its sender. The agent itself passes, and so does a member of the owners group
 on a program agent's conversation, as for `Bind`; anyone else needs the write of
 `harness::thread_key(thread)`, which harness judges for `account` by the access role's rule where a
@@ -1713,7 +1727,7 @@ however it is written: a chat channel or thread given as its room's resource add
 and what is heard there meet. Each place a conversation is bound to is a place its
 agent answers, kept by harness (`answers/`) as `OpenThread`, `OpenWork`, `Bind` or `BindFor` binds
 it, for an agent whose standing is active, and let go as `Close` lets it go whatever the agent's
-standing (`Renew` keeps it), so a suspended or revoked agent never answers past its binding. The
+standing (`Renew` keeps it, and so does a place passed on), so a suspended or revoked agent never answers past its binding. The
 turn reads it for a person's untagged post. An agent a forge change names as its reviewer answers
 nowhere at that change: the review request is where it hears the change, and the change's
 questions stay its author's. A place in a part of a resource (a page's block) is not one an agent
@@ -2374,7 +2388,8 @@ policy) says, while a person who wrote here waits for an answer, that it set the
 (`sent_by`): blocking someone for them would block them for the agent alone. One that has an account listen says which
 agent is given a message there that tags nobody (`heard_by`), since that is one of them and not each. `Owed { agent, page }`
 pages an agent's open records, those of an agent harness doesn't run included. `OpenWork` bound to a place moves the opener's records there to
-the work conversation, and a `Hand` sent with records named in `owed` moves them to the
+the work conversation, `Bind` to a place another conversation has moves that one's there and says the
+messages again (`owed::passed_on`), and a `Hand` sent with records named in `owed` moves them to the
 conversation it hands to; each answers them from then on. When a conversation's turn ends (nothing asking, no call open,
 nothing due, no failure unresolved, not closed or external) with a record it holds still open and
 nothing to move it again (no wake; a run booked for later is none for a person's message, since a

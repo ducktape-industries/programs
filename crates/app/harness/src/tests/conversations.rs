@@ -2101,7 +2101,7 @@ fn an_agent_opens_its_own_work_from_a_handoff_and_hears_when_it_closes() {
         tool_use(
             "toolu_blank",
             "open_work",
-            json!({ "channel": "j-w", "handoff": "  " })
+            json!({ "channel": "general", "handoff": "  " })
         ),
     ]);
     model_says(chain, uses, "tool_use");

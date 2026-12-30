@@ -1,6 +1,7 @@
 //! What an agent owes an answer: who holds the record, what closes it (a post where the message was
 //! said, or a mark, refused where it closes nothing), and how a turn that ends without one is asked
 //! once more and then ended unanswered.
+use super::buried::{asked_on_a_block, block};
 use super::*;
 
 fn ends(chain: &MockChain, text: &str) {
@@ -397,27 +398,23 @@ fn work_opened_at_its_place_takes_what_its_opener_owes_there() {
 
 #[test]
 fn work_opened_at_a_part_takes_what_its_opener_owes_at_that_part() {
-    let world = world();
+    let (world, first) = asked_on_a_block();
     let chain = &world.chain;
-    let first = world.opened_owing("m1", "fix the build", Some(WINDOW));
-    let [line] = owed_lines(chain, world.agent)[..] else {
-        panic!("one record")
+    let lines = owed_lines(chain, world.agent);
+    assert_eq!(held_by(chain, &lines), [Some(first)]);
+    let open = Op::OpenWork {
+        thread: first,
+        place: Place::Part {
+            at: block("5"),
+            root: None,
+        },
+        handoff: "say whether it is right".into(),
     };
-    let page = ::conversations::Resource::new("ducktape-industries/pages", "page", "7");
-    let block = vec![::conversations::Part::new("block", "5")];
-    let at = ::conversations::Address::at(page, block);
-    let id = harness();
-    {
-        let ctx = chain.host(&id).exec(chain.env(&id));
-        let mut record = crate::owed::RECORDS.get(&ctx, &line).unwrap().unwrap();
-        record.root_key = at.root_key();
-        record.discussion = None;
-        record.in_room = false;
-        crate::owed::RECORDS.put(&ctx, &line, &record);
-        let place = Place::Part { at, root: None };
-        crate::owed::to_work(&ctx, first, 99, &place).unwrap();
-    }
-    assert_eq!(held_by(chain, &[line]), vec![Some(99)]);
+    let opened = chain
+        .submit(signed(&key_of(world.agent)), harness(), &open)
+        .unwrap();
+    let work: u64 = abi::decode(&opened).unwrap();
+    assert_eq!(held_by(chain, &lines), [Some(work)]);
 }
 
 fn said_in_a_room_of_ada_and_another(world: &World) -> (AccountNumber, ::conversations::MsgRow) {
