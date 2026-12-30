@@ -95,6 +95,11 @@
               "()"
             ],
             [
+              7900828746660381891,
+              "acp-adapter/query/Left",
+              "()"
+            ],
+            [
               4808163178600425399,
               "harness-provider",
               "()"
@@ -172,6 +177,11 @@
             [
               2978348164303897013,
               "harness-provider/query/OpenRequests",
+              "()"
+            ],
+            [
+              6251213978343454842,
+              "harness-provider/query/Of",
               "()"
             ]
           ]

@@ -21,6 +21,8 @@ nobody else does. By the `harness-provider` trait it says that acp takes the tur
   command, so each question is about a step of its own.
 - `--no-ask-user` has it ask a person in its replies, not by a form.
 - It unpacks itself into its home as it first starts, so that first start takes longer.
+- It doesn't say how much of a plan is used, as of 1.0.129: neither by the protocol's `quota` nor by words it answers
+  without its model.
 - Nobody has seen it answer on a network yet. How it shows a step was seen with a model that stood in for its own.
 
 The versions it fetches stand in `src/adapter.rs`, each with its checksum for every system. A newer one is a newer

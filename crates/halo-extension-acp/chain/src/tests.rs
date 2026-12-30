@@ -1,5 +1,6 @@
 //! acp on a MockChain: whom an agent runs by and where its turns go, a turn from its request to its end,
-//! what its command asks of a person, and what is left once a turn is taken back or its computer is gone.
+//! what its command asks of a person, what its computer tells of their plan, and what is left once a turn
+//! is taken back or its computer is gone.
 use ::program::within::Sealed;
 use ::program::{
     Awaiting, Blob, Ctx, Env, Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx,
@@ -20,6 +21,7 @@ use crate::*;
 mod adapters;
 mod asking;
 mod commands;
+mod plans;
 mod programs;
 mod turns;
 mod upgrade;

@@ -1,8 +1,9 @@
 //! A turn on this computer. Its command starts, is told what `talk` says and heard until the turn is
-//! over, and is stopped before the end is said, so a session is never open in two at once. What it says
-//! goes to the chain as it comes, one op at a time. A question to a person ends the run and leaves the
-//! command standing; the answer goes on with it in a run of its own. Nothing here fails: whatever breaks
-//! ends the turn in words its reader sees.
+//! over, and is stopped before the end is said, so a session is never open in two at once. What is used of
+//! its person's plan is told after that (`plan`), so no answer waits for it. What it says goes to the chain
+//! as it comes, one op at a time. A question to a person ends the run and leaves the command standing; the
+//! answer goes on with it in a run of its own. Nothing here fails: whatever breaks ends the turn in words
+//! its reader sees.
 use std::future::{Future, poll_fn};
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -19,9 +20,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::adapting::{self, Knows};
+use crate::lines::Lines;
 use crate::said::Answer;
 use crate::talk::{Asked, Asks, Over, Step, Talk, Told};
-use crate::{hosted, mcp};
+use crate::{hosted, mcp, plan};
 
 /// An MCP client gives a request up after a minute, so a call that takes longer is answered before that
 /// as going on.
@@ -79,15 +81,16 @@ struct Turn {
     id: u64,
     /// The talk's name, as whoever asked for the turn calls it.
     name: String,
+    /// The computer, and the approved command by its name.
+    node: Vec<u8>,
+    approved: String,
     /// The command, as this computer numbers it.
     command: u64,
     /// The program that knows the agent. None: it runs as one nobody here knows.
     adapter: Option<Knows>,
     tools: Vec<Tool>,
     talk: Talk,
-    /// How much of the command's output was read, up to the end of a line, and what came after that.
-    read: u64,
-    line: Vec<u8>,
+    lines: Lines,
     calls: Vec<Waited>,
     is_told_of_returns: bool,
     /// The place of the next event.
@@ -276,7 +279,7 @@ impl Turn {
             questions_allowed: handed.questions_allowed,
             sign_ins: adapting::sign_ins(&adapters),
         });
-        let mut turn = Turn::new(ctx, call.id, name, command, tools, talk);
+        let mut turn = Turn::new(ctx, call, handed.command, name, command, tools, talk);
         turn.adapter = adapter;
         Ok(turn)
     }
@@ -300,24 +303,34 @@ impl Turn {
         let next = halo_queue::placed_stream_at(ctx, call.id)
             .map_err(cut_off)?
             .next;
-        let mut turn = Turn::new(ctx, call.id, name, command.id, request.tools, kept.talk);
+        let (command, tools) = (command.id, request.tools);
+        let mut turn = Turn::new(ctx, call, handed.command, name, command, tools, kept.talk);
         turn.adapter = adapter;
-        turn.read = kept.read;
+        turn.lines = Lines::past(kept.read);
         turn.seq = next;
         Ok(turn)
     }
 
-    fn new(ctx: &Ctx, id: u64, name: String, command: u64, tools: Vec<Tool>, talk: Talk) -> Turn {
+    fn new(
+        ctx: &Ctx,
+        call: &Call,
+        approved: String,
+        name: String,
+        command: u64,
+        tools: Vec<Tool>,
+        talk: Talk,
+    ) -> Turn {
         Turn {
             ctx: ctx.clone(),
-            id,
+            id: call.id,
             name,
+            node: call.node.clone(),
+            approved,
             command,
             adapter: None,
             tools,
             talk,
-            read: 0,
-            line: Vec::new(),
+            lines: Lines::default(),
             calls: Vec::new(),
             is_told_of_returns: false,
             seq: 0,
@@ -399,15 +412,10 @@ impl Turn {
 
     fn waits_for_words(&mut self) {
         let (ctx, command) = (self.ctx.clone(), self.command);
-        let past = self.heard();
+        let past = self.lines.heard();
         self.waits.push(Box::pin(async move {
             Heard::Said(past, hosted::read(&ctx, command, past).await)
         }));
-    }
-
-    /// How many bytes of what the command said were heard.
-    fn heard(&self) -> u64 {
-        self.read + self.line.len() as u64
     }
 
     fn waits_for_an_ask(&mut self) {
@@ -501,16 +509,8 @@ impl Turn {
             }) => return Some(Left::Broken(ended(exit_code, signal))),
             Err(error) => return Some(Left::Broken(error.message)),
         };
-        let heard_before = (self.heard() - past) as usize;
-        self.line.extend(bytes.into_iter().skip(heard_before));
-        while let Some(end) = self.line.iter().position(|byte| *byte == b'\n') {
-            let rest = self.line.split_off(end + 1);
-            let line = std::mem::replace(&mut self.line, rest);
-            self.read += line.len() as u64;
-            // some agents write their log there, which says nothing in the protocol
-            let Ok(said) = serde_json::from_str::<Value>(&String::from_utf8_lossy(&line)) else {
-                continue;
-            };
+        self.lines.hears(past, bytes);
+        while let Some(said) = self.lines.next() {
             let told = match self.told(&said).await {
                 Ok(told) => told,
                 Err(why) => {
@@ -541,7 +541,7 @@ impl Turn {
     /// Hears what the command said before it asked, which may be on its way here still. Read from the last
     /// byte that was heard, it is answered at once.
     async fn hears_what_it_said_first(&mut self) -> Option<Left> {
-        let past = self.heard().saturating_sub(1);
+        let past = self.lines.heard().saturating_sub(1);
         let said = hosted::read(&self.ctx, self.command, past).await;
         self.said(past, said).await
     }
@@ -735,7 +735,7 @@ impl Turn {
         let question = self.talk.question();
         let kept = Kept {
             talk: self.talk,
-            read: self.read,
+            read: self.lines.read(),
         };
         let kept = serde_json::to_vec(&kept).expect("a talk is JSON");
         let asked = match (landed, question) {
@@ -755,7 +755,12 @@ impl Turn {
     async fn ends(mut self, over: Over) {
         let _ = hosted::stop(&self.ctx, self.command).await;
         let (failure, forgets) = match over {
-            Over::Said => return self.says_the_end().await,
+            Over::Said => {
+                self.says_the_end().await;
+                let adapter = self.adapter.as_ref();
+                return plan::tells(&self.ctx, &self.node, &self.approved, &self.talk, adapter)
+                    .await;
+            }
             Over::Failed(failure) => (failure, None),
             Over::Gone => {
                 let why = "the agent no longer has the session of this talk";

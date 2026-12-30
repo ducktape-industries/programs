@@ -1,6 +1,8 @@
 //! A working value of each op and query, as `#[tool_op]` and `#[tool_query]` name them: what an
 //! agent edits rather than build one from the schema.
-use crate::{Choice, Event, Op, PageRequest, Query, Question, Talk};
+use harness_provider_trait::Lasts;
+
+use crate::{Choice, Event, Limit, Op, PageRequest, Query, Question, Talk, Told};
 
 const ADAPTER: &str = "harbor/acp-adapter-gardener";
 
@@ -110,6 +112,21 @@ pub(crate) fn carry_on() -> Op {
     Op::CarryOn
 }
 
+pub(crate) fn left() -> Op {
+    let five_hours = Limit {
+        name: Some("Five Hour Limit".into()),
+        part: Some("Fern models".into()),
+        lasts: Some(Lasts::Minutes(300)),
+        used: 340_000,
+        resets: Some(1_798_639_800_000),
+    };
+    Op::Left {
+        command: "fern".into(),
+        session: Some("5f0c7a52".into()),
+        left: Told::Read(vec![five_hours.into()]),
+    }
+}
+
 pub(crate) fn adapters() -> Query {
     Query::Adapters {
         page: PageRequest::first(20),
@@ -132,6 +149,13 @@ pub(crate) fn takes() -> Query {
 
 pub(crate) fn enough() -> Query {
     Query::Enough { id: 9 }
+}
+
+pub(crate) fn plans() -> Query {
+    Query::Plans {
+        agent: 42,
+        provider: ADAPTER.into(),
+    }
 }
 
 pub(crate) fn returned() -> Query {

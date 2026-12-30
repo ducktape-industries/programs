@@ -85,10 +85,12 @@ fn asks(chain: &MockChain, provider: &str) {
 }
 
 pub(super) fn word_of(chain: &MockChain, provider: &str) -> Option<String> {
-    let provider = provider.to_owned();
-    let asked = provider::Query::Provider { provider };
+    let asked = provider::Query::Of {
+        provider: provider.to_owned(),
+        asker: None,
+    };
     let provider::Reply::Provider(known) = asked_by_trait(chain, &asked) else {
-        panic!("Provider says what an asker has to know")
+        panic!("Of says what an asker has to know")
     };
     known.map(|known| known.read().unwrap().word)
 }

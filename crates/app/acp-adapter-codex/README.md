@@ -24,6 +24,8 @@ nobody else does. By the `harness-provider` trait it says that acp takes the tur
   Codex refuses it by itself, and asks in words.
 - An approved command has no variables, so `bin/start/codex-acp` sets them.
 - A call of a server's tool has `server`, `tool` and `arguments` as its whole input.
+- It tells how much of a plan is used by the protocol's `quota`, which acp reads itself. Seen of 2.18.0, signed out alone:
+  nobody has seen its figures here yet.
 - Nobody has seen it answer on a network yet. How it shows a step was seen with a model that stood in for OpenAI's.
 
 The versions it fetches stand in `src/adapter.rs`, each with its checksum for every system. A newer one is a newer

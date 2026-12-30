@@ -12,6 +12,7 @@ use harness_provider_trait::Request;
 use model_wire::{Block, sse};
 
 use crate::commands::{Place, Stands, stands};
+use crate::plans;
 use crate::{
     Event, FIRST_WORDS, Handed, Op, PROGRAM, RETURNED, SESSIONS, STOPPING, Session, Stage, TOLD,
     TURNS, Talk, Turn, UNDER_WAY, Wanted, questions,
@@ -102,7 +103,7 @@ pub(crate) async fn asked(ctx: &Ctx, request: Request) -> Result<(), Error> {
             let never_expires = |_| ();
             halo_queue::queue_to(ctx, queue, Some(place.node), never_expires).await?
         }
-        Stands::AnyOf(_) | Stands::Awaits(_) => {
+        Stands::AnyOf { .. } | Stands::Awaits(_) => {
             halo_queue::queue_untimed(ctx, abi::encode(&wanted), delivery).await?
         }
     };
@@ -129,7 +130,7 @@ fn waits(ctx: &QueryCtx, id: u64, node: &[u8]) -> Result<Waits, Error> {
     let wanted: Wanted = decoded(PROGRAM, "Wanted", &waiting.ask)?;
     let places = match stands(ctx, wanted.agent, &wanted.provider, Some(&wanted.talk))? {
         Stands::At(place) => vec![*place],
-        Stands::AnyOf(places) => places,
+        Stands::AnyOf { places, .. } => places,
         Stands::Awaits(_) => Vec::new(),
         Stands::Refused(why) => return Ok(Waits::InVain(why)),
     };
@@ -295,6 +296,9 @@ fn over(ctx: &ExecCtx, call: &Call) -> Result<(), Error> {
     let id = call.id;
     if let Some(turn) = TURNS.get(ctx, &id)? {
         questions::over(ctx, id, &turn.stage);
+        if turn.stage != Stage::Handed {
+            plans::used(ctx, call)?;
+        }
         if let Some(name) = FIRST_WORDS.get(ctx, &id)? {
             SESSIONS.remove(ctx, &(turn.agent, name));
         }

@@ -4,24 +4,19 @@
 //! Beside the words stand the few plain values the page is sorted by, and when the clock alone makes
 //! one of the words another.
 
-use model_contract::usage::{self, has_reset};
+use limits_view::{Limit as Used, Said, Since, moment};
+use model_contract::usage;
 use model_contract::{
     Account, AccountStatus, Kind, Limit, Reading, SinceReading, State, Unreached,
 };
 use serde::{Deserialize, Serialize};
 use view::accounts::{Names, Principal};
 use view::design::Tone;
-use view::prelude::*;
 
 #[cfg(test)]
 mod tests;
 
-const FULL: u64 = 1_000_000;
-
 const MINUTE: u64 = 60_000;
-
-/// Beyond it a day and its month alone could be another year's.
-const NAMES_ITS_DAY_ALONE: u64 = 300 * 24 * 60 * MINUTE;
 
 /// One account as its row says it, and nothing its Status tells beside.
 #[derive(Clone, Debug, PartialEq)]
@@ -30,10 +25,7 @@ pub(crate) struct Told {
     pub registration: Option<u64>,
     pub label: Option<String>,
     pub standing: Standing,
-    pub bars: Vec<Bar>,
-    /// Each item that was reset since it was read, a line of its own: what is left of it nobody knows.
-    pub past: Vec<String>,
-    pub read_at: Option<String>,
+    pub usage: Said,
     pub unread: String,
     pub is_read_again_by_asking: bool,
     pub left: Left,
@@ -47,10 +39,8 @@ impl Told {
     ) -> Told {
         Told {
             standing: standing(&status, limit, unreached),
-            bars: bars(&status),
-            past: past(&status),
+            usage: usage_of(&status),
             left: Left::of(&status),
-            read_at: read_at(&status),
             unread: unread(&status),
             is_read_again_by_asking: has_failed_to_read(&status),
             account: status.account,
@@ -191,24 +181,6 @@ pub(crate) fn turns_at(status: &AccountStatus) -> Option<u64> {
         .map(|at| at.div_ceil(MINUTE).saturating_mul(MINUTE))
 }
 
-/// `at` as the reader's day and clock time, its year only where the day alone could be another's.
-fn moment(at: u64, now: u64) -> String {
-    let is_today = design::day(at) == design::day(now);
-    match is_today || at.abs_diff(now) > NAMES_ITS_DAY_ALONE {
-        true => design::moment(at, now),
-        false => format!("{} {}", design::day_and_month(at), design::clock(at)),
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Bar {
-    pub window: String,
-    pub label: String,
-    pub reading: String,
-    pub share: f32,
-    pub note: String,
-}
-
 pub(crate) fn title(told: &Told) -> String {
     match told.label.as_deref() {
         Some(label) if !label.is_empty() => label.to_owned(),
@@ -338,14 +310,10 @@ pub(crate) fn window(name: &str) -> String {
 }
 
 fn part(name: &str) -> String {
-    match name {
-        "five_hour" => say!(n5_hours).to_owned(),
-        "seven_day" => say!(n7_days).to_owned(),
-        other => model_contract::usage::minutes_of(other)
-            .map(lasting)
-            .or_else(|| of_a_part(other))
-            .unwrap_or_else(|| other.to_owned()),
-    }
+    usage::minutes_of(name)
+        .map(limits_view::lasting)
+        .or_else(|| of_a_part(name))
+        .unwrap_or_else(|| name.to_owned())
 }
 
 fn of_a_part(name: &str) -> Option<String> {
@@ -356,71 +324,29 @@ fn of_a_part(name: &str) -> Option<String> {
     })?;
     let mut scope = scope.replace('_', " ");
     scope.get_mut(..1)?.make_ascii_uppercase();
-    Some(say!(length_of_scope, length, scope))
+    Some(limits_view::of_a_part(length, scope))
 }
 
-fn lasting(minutes: u64) -> String {
-    let (count, one, many) = match minutes {
-        minutes if minutes.is_multiple_of(24 * 60) => (minutes / (24 * 60), "day", "days"),
-        minutes if minutes.is_multiple_of(60) => (minutes / 60, "hour", "hours"),
-        minutes => (minutes, "minute", "minutes"),
-    };
-    match count {
-        1 => format!("1 {one}"),
-        count => format!("{count} {many}"),
-    }
-}
-
-fn percent(used: u64) -> String {
-    say!(used_used, used = used / (FULL / 100))
-}
-
-fn resets(reset: u64, now: u64) -> String {
-    match reset {
-        0 => say!(reset_time_not_told).to_owned(),
-        at => say!(resets_now, now = moment(at, now)),
-    }
-}
-
-fn past(status: &AccountStatus) -> Vec<String> {
-    let now = status.as_of;
-    let windows = status.observations.periods.iter().map(|seen| &seen.window);
-    windows
-        .filter(|window| has_reset(window, now))
-        .map(|past| {
-            say!(
-                item_was_used_and_reset,
-                item = window(&past.name),
-                used = percent(past.used),
-                at = moment(past.reset, now)
-            )
-        })
-        .collect()
-}
-
-fn bars(status: &AccountStatus) -> Vec<Bar> {
-    let periods = status.observations.periods.iter();
-    periods
-        .filter(|seen| !has_reset(&seen.window, status.as_of))
-        .map(|seen| Bar {
-            window: seen.window.name.clone(),
-            label: window(&seen.window.name),
-            reading: percent(seen.window.used),
-            share: seen.window.used.min(FULL) as f32 / FULL as f32,
-            note: resets(seen.window.reset, status.as_of),
-        })
-        .collect()
-}
-
-fn read_at(status: &AccountStatus) -> Option<String> {
-    let periods = status.observations.periods.iter();
-    let seen = periods.max_by_key(|seen| seen.at)?;
-    let at = moment(seen.at, status.as_of);
-    Some(match status.observations.since(seen.revision) {
-        SinceReading::NoChange => say!(as_of_at, at),
-        SinceReading::Used | SinceReading::UsedAndUncertain => say!(as_of_at_used_since, at),
-        SinceReading::Uncertain => say!(as_of_at_may_have, at),
-    })
+/// Every item model holds of an account's usage, with when the newest of them was read.
+fn usage_of(status: &AccountStatus) -> Said {
+    let periods = &status.observations.periods;
+    let limits = periods.iter().map(|seen| Used {
+        id: seen.window.name.clone(),
+        called: window(&seen.window.name),
+        used: seen.window.used,
+        resets: (seen.window.reset != 0).then_some(seen.window.reset),
+    });
+    let limits: Vec<Used> = limits.collect();
+    let newest = periods.iter().max_by_key(|seen| seen.at);
+    let read = newest.map(|seen| {
+        let since = match status.observations.since(seen.revision) {
+            SinceReading::NoChange => Since::Nothing,
+            SinceReading::Used | SinceReading::UsedAndUncertain => Since::Used,
+            SinceReading::Uncertain => Since::PerhapsUsed,
+        };
+        (seen.at, since)
+    });
+    Said::of(&limits, read, status.as_of)
 }
 
 /// Who can make an account that is out of use answer again, told to everyone else.

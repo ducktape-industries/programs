@@ -11,14 +11,16 @@ use harness_contract::{
     ProviderModel, Serving, ServingOf, SessionRow, SessionStatus, SessionsOf, Spoken, Tally,
     ThreadRow, ToolOf, TurnNow, UnderWay, UnderWayOf, WithheldFrame, WorkNow,
 };
+use harness_provider_trait::Plan;
 use identity_contract::{Ownership, PageRequest};
 use model_wire::naming::Naming;
 use ownership_contract::{Party, Writers};
 use resource_trait::Address;
 use view::accounts::Names;
 use view::design::wanted::Wanted;
-use view::host::Page;
+use view::host::{self, Page};
 use view::prelude::*;
+use view::renamed;
 use working_view::Doing;
 
 use crate::places::Opening;
@@ -388,7 +390,11 @@ async fn known(
     host: &Host,
     provider: String,
 ) -> Result<Option<harness_provider_trait::Provider>, Error> {
-    let asked = host.query_where_known(harness_provider_trait::ask::Provider { provider });
+    let asked = harness_provider_trait::ask::Of {
+        provider,
+        asker: None,
+    };
+    let asked = host.query_where_known(asked);
     let known = none_without_model(asked.await)?.flatten();
     Ok(known.and_then(|known| known.read()))
 }
@@ -459,6 +465,8 @@ pub(crate) struct Detail {
     pub more: bool,
     /// where its current conversation's place opens
     pub opening: Option<Opening>,
+    /// The plans of a person's own that its answers use up.
+    pub plans: Vec<Plan>,
 }
 
 /// Which of an agent's conversations its list shows: its open or its closed ones, and how many
@@ -494,6 +502,40 @@ impl Detail {
             self.threads.push(session.row);
         }
     }
+}
+
+/// The plans that the agent's answers use up, where a program tells of any. One that fails at it leaves the
+/// rest of the agent to be read.
+async fn plans(host: &Host, agent: u64, setup: Option<&AgentSetup>) -> Result<Vec<Plan>, Error> {
+    let reached = setup.and_then(|setup| setup.configured.reached());
+    let Some(provider) = reached.map(|reached| reached.provider.to_owned()) else {
+        return Ok(Vec::new());
+    };
+    match plans_of(host, provider, agent).await {
+        Err(refusal) if !host::unanswered(&refusal) => {
+            crate::log_refused(host, "the plans of an agent", &refusal);
+            Ok(Vec::new())
+        }
+        plans => plans,
+    }
+}
+
+/// Asked of the program that takes the turns: the one the settings name, or the one that says it works
+/// through. A provider named by a word, which no program runs under, is one the network has accounts of.
+async fn plans_of(host: &Host, provider: String, asker: u64) -> Result<Vec<Plan>, Error> {
+    let Some(named) = renamed::Names::default().now(host, &provider).await? else {
+        return Ok(Vec::new());
+    };
+    let through = host.query_of(&named, harness_provider_trait::ask::Through);
+    let program = host::known(through.await)?.flatten().unwrap_or(named);
+    let asked = harness_provider_trait::ask::Of {
+        provider,
+        asker: Some(asker),
+    };
+    let known = host::known(host.query_of(&program, asked).await)?.flatten();
+    let plans = known.and_then(|known| known.read());
+    let plans = plans.map(|known| known.plans.0).unwrap_or_default();
+    Ok(plans.iter().filter_map(Open::read).collect())
 }
 
 async fn sessions(host: &Host, shown: Shown) -> Result<(Vec<SessionRow>, bool), Error> {
@@ -558,8 +600,9 @@ pub(crate) async fn detail(host: Host, rooms: Rooms, shown: Shown) -> Result<Det
         channel: id.clone(),
     });
     let names = name_rooms(&host, &rooms, places.chain(listened));
-    let (config_writers, may_start, opening, _) =
-        futures::try_join!(config_writers, may_start, opening, names)?;
+    let plans = plans(&host, agent, setup.as_ref());
+    let (config_writers, may_start, opening, _, plans) =
+        futures::try_join!(config_writers, may_start, opening, names, plans)?;
     let mut detail = Detail {
         setup,
         ownership,
@@ -573,6 +616,7 @@ pub(crate) async fn detail(host: Host, rooms: Rooms, shown: Shown) -> Result<Det
         closed: shown.closed,
         more,
         opening,
+        plans,
     };
     detail.lists(rows);
     Ok(detail)

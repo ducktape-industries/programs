@@ -23,8 +23,8 @@ pub(crate) struct Place {
 pub(crate) enum Stands {
     /// By the command the talk began by.
     At(Box<Place>),
-    /// By any of these, since the talk begins with it.
-    AnyOf(Vec<Place>),
+    /// By any of these, since the talk begins with it. All of them start the same product.
+    AnyOf { product: String, places: Vec<Place> },
     /// By none yet. It waits until somebody does what the sentence says.
     Awaits(String),
     /// By none, and none is waited for.
@@ -363,9 +363,9 @@ pub(crate) fn stands(
             known.join(", ")
         )));
     }
-    match places.is_empty() {
-        true => none_approved(ctx, by, provider, &adapters),
-        false => Ok(Stands::AnyOf(places)),
+    match known.pop_first() {
+        None => none_approved(ctx, by, provider, &adapters),
+        Some(product) => Ok(Stands::AnyOf { product, places }),
     }
 }
 

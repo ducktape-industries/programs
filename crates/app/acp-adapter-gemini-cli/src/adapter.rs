@@ -77,6 +77,7 @@ impl Adapter for AcpAdapterGeminiCli {
             asks_first: Some("default".into()),
             meta: None,
             takes_prompts_meanwhile: Later(false),
+            asks_left: Later(None),
         })
     }
 

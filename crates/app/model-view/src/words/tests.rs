@@ -1,4 +1,5 @@
 use model::{Observation, Observations, OriginOfReading, UsageWindow};
+use view::design;
 
 use super::*;
 
@@ -70,8 +71,7 @@ fn an_account_is_called_what_its_registrant_named_it_and_says_who_added_it_by_na
 #[test]
 fn usage_nobody_read_is_said_as_unread_and_draws_no_bar() {
     let mut held = status(State::Ready);
-    assert!(bars(&held).is_empty());
-    assert_eq!(read_at(&held), None);
+    assert_eq!(usage_of(&held), Said::default());
     assert_eq!(unread(&held), "Not read yet.");
     held.checking = true;
     assert_eq!(unread(&held), "Reading it now.");
@@ -99,7 +99,7 @@ fn every_item_its_provider_reported_is_a_bar_named_as_the_provider_named_it() {
         seen("code_review_rate_limit.seven_day", 10_000, 3),
         seen("extra_usage", 1_200_000, 3),
     ];
-    let drawn = bars(&held);
+    let drawn = usage_of(&held).bars;
     let labels: Vec<&str> = drawn.iter().map(|bar| bar.label.as_str()).collect();
     assert_eq!(
         labels,
@@ -113,38 +113,25 @@ fn every_item_its_provider_reported_is_a_bar_named_as_the_provider_named_it() {
         ]
     );
     assert_eq!(drawn[0].reading, "37% used");
-    assert!(drawn[0].note.starts_with("Resets "), "{}", drawn[0].note);
-    assert_eq!(
-        (drawn[5].reading.as_str(), drawn[5].share),
-        ("120% used", 1.0)
-    );
+    let resets = Some(format!("Resets {}", moment(NOON + HOUR, NOON)));
+    assert_eq!(drawn[0].note, resets);
     assert_eq!(window("10080_minutes"), "7 days");
     assert_eq!(window("1440_minutes"), "1 day");
     assert_eq!(window("90_minutes"), "90 minutes");
 }
 
 #[test]
-fn an_item_reset_since_it_was_read_is_a_line_and_no_bar() {
+fn an_item_stands_as_of_the_time_its_account_was_told_and_one_model_has_no_reset_of_says_so() {
     let mut held = status(State::Ready);
     held.observations.periods = vec![seen("five_hour", 370_000, 3), seen("seven_day", 10_000, 3)];
-    held.observations.periods[1].window.reset = NOON + 9 * HOUR;
-    assert!(past(&held).is_empty());
+    held.observations.periods[1].window.reset = 0;
+    assert!(usage_of(&held).past.is_empty());
     held.as_of = NOON + 2 * HOUR;
-    let left: Vec<String> = bars(&held).into_iter().map(|bar| bar.label).collect();
-    assert_eq!(left, ["7 days"]);
-    let at = design::moment(NOON + HOUR, held.as_of);
-    let said = format!("5 hours: 37% used, reset {at}, not read since");
-    assert_eq!(past(&held), [said]);
-}
-
-#[test]
-fn a_time_names_its_year_only_where_its_day_alone_could_be_another_years() {
-    const DAY: u64 = 24 * HOUR;
-    let soon = moment(NOON + 3 * DAY, NOON);
-    let day = design::day_and_month(NOON + 3 * DAY);
-    assert!(soon.starts_with(&day) && !soon.contains("2026"), "{soon}");
-    let late = moment(NOON + 330 * DAY, NOON);
-    assert_eq!(late, design::moment(NOON + 330 * DAY, NOON));
+    let said = usage_of(&held);
+    let notes = said.bars.into_iter().map(|bar| (bar.label, bar.note));
+    let untold = Some("Reset time not told".to_owned());
+    assert!(notes.eq([("7 days".to_owned(), untold)]));
+    assert_eq!(said.past.len(), 1, "{:?}", said.past);
 }
 
 #[test]
@@ -154,7 +141,7 @@ fn what_is_left_is_told_by_the_item_an_account_runs_out_of_first() {
     held.observations.periods = vec![
         seen("five_hour", 370_000, 3),
         seen("seven_day", 120_000, 3),
-        seen("seven_day_fable", FULL, 3),
+        seen("seven_day_fable", limits_view::FULL, 3),
     ];
     let left = Left::of(&held);
     let whole_minute = |at: u64| at - at % MINUTE;
@@ -192,9 +179,12 @@ fn a_reading_says_when_it_was_read_and_whether_the_account_was_used_since() {
     let mut held = status(State::Ready);
     held.observations.periods = vec![seen("primary_window", 0, 3), seen("secondary_window", 0, 3)];
     let at = design::moment(NOON - HOUR, NOON);
-    assert_eq!(read_at(&held), Some(format!("As of {at}")));
+    assert_eq!(usage_of(&held).read_at, Some(format!("As of {at}")));
     held.observations.last_use = Some(5);
-    assert_eq!(read_at(&held), Some(format!("As of {at} · used since")));
+    assert_eq!(
+        usage_of(&held).read_at,
+        Some(format!("As of {at} · used since"))
+    );
 }
 
 #[test]
@@ -237,7 +227,7 @@ fn a_standing_is_one_short_word_and_a_limits_end_is_said_once() {
     };
     let named = standing(&held, Some(&hit), None).note;
     assert_eq!(named, Some(format!("7 days limit reached · {until}")));
-    held.observations.periods = vec![seen("seven_day", FULL, 3)];
+    held.observations.periods = vec![seen("seven_day", limits_view::FULL, 3)];
     assert_eq!(standing(&held, None, None).note, None);
     let on_its_bar = standing(&held, Some(&hit), None).note;
     assert_eq!(on_its_bar.as_deref(), Some("7 days limit reached"));

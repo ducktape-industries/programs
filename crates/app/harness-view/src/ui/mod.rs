@@ -13,6 +13,7 @@ mod pages;
 pub(crate) mod payload;
 pub(crate) mod phone;
 mod placeholders;
+mod plans;
 pub(crate) mod said;
 mod setup;
 pub(crate) mod stats;

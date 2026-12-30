@@ -1,11 +1,13 @@
 //! The acp extension's placed code. It follows on the chain the turns handed to this computer, each a run
-//! of its own beside the others (`run`), those whose person answered or that were taken back, and those
-//! that wait for a computer with a command for them, which it takes where one is approved here and ends
-//! where none is waited for any more. What a turn's stage says decides what is done with it here, however
-//! it comes.
+//! of its own beside the others (`run`), which says once it is over how much of its person's plan is used
+//! (`plan`), those whose person answered or that were taken back, and those that wait for a computer with a
+//! command for them, which it takes where one is approved here and ends where none is waited for any more.
+//! What a turn's stage says decides what is done with it here, however it comes.
 mod adapting;
 mod hosted;
+mod lines;
 mod mcp;
+mod plan;
 mod run;
 mod said;
 mod talk;

@@ -28,14 +28,19 @@ async fn process<T: BorshDeserialize>(ctx: &Ctx, ask: &ProcessAsk) -> Result<T, 
     abi::decode(&answer).map_err(program::kernel::error_from)
 }
 
-/// The command a turn runs by, while it stands on this computer.
-pub(crate) async fn held(ctx: &Ctx, id: u64) -> Result<Option<Started>, Error> {
-    let name = id.to_string();
+/// The command that was started under a name, which a turn's own is its number, while it stands on this
+/// computer.
+pub(crate) async fn held(ctx: &Ctx, name: impl ToString) -> Result<Option<Started>, Error> {
+    let name = name.to_string();
     process(ctx, &ProcessAsk::Held { name }).await
 }
 
-pub(crate) async fn start(ctx: &Ctx, id: u64, command: String) -> Result<ApprovedStart, Error> {
-    let name = id.to_string();
+pub(crate) async fn start(
+    ctx: &Ctx,
+    name: impl ToString,
+    command: String,
+) -> Result<ApprovedStart, Error> {
+    let name = name.to_string();
     process(ctx, &ProcessAsk::StartApproved { name, command }).await
 }
 

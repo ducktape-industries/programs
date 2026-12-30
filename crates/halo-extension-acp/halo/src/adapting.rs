@@ -4,7 +4,7 @@
 use abi::BlobId;
 use abi::open::Open;
 use abi::role::halo::{MAX_PAGE, QueryHere};
-use acp::{Adapter, Fits, Handed, PageRequest, fits};
+use acp::{Adapter, Fits, Handed, Limit, PageRequest, fits};
 use acp_adapter_trait::{Hello, Query, Reply, Step, asked};
 use program::{Ctx, Error, ProgramId, code, invalid, unexpected_reply};
 
@@ -123,6 +123,14 @@ impl Knows {
         match self.answers(ctx, &Query::Calls(step)).await {
             Ok(Reply::Calls(Some(called))) => Told::Calls(called),
             Ok(_) | Err(_) => Told::Own,
+        }
+    }
+
+    /// The limits of its person's plan, out of what its agent answered to `Opening::asks_left`.
+    pub(crate) async fn left(&self, ctx: &Ctx, answer: String) -> Option<Vec<Limit>> {
+        match self.answers(ctx, &Query::Left(answer)).await {
+            Ok(Reply::Left(limits)) => limits?.iter().map(Open::read).collect(),
+            Ok(_) | Err(_) => None,
         }
     }
 

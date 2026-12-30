@@ -487,6 +487,200 @@
       }
     ],
     [
+      "LastRead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "file",
+                "String"
+              ],
+              [
+                "folder",
+                "String"
+              ],
+              [
+                "session",
+                "Option<String>"
+              ],
+              [
+                "used_since",
+                "bool"
+              ],
+              [
+                "said",
+                "Said"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Lasts",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Minutes",
+              "Lasts__Minutes"
+            ],
+            [
+              1,
+              "Months",
+              "Lasts__Months"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Lasts__Minutes",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Lasts__Months",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u32"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Left",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Unsaid",
+              "Left__Unsaid"
+            ],
+            [
+              1,
+              "NotYet",
+              "Left__NotYet"
+            ],
+            [
+              2,
+              "Unread",
+              "Left__Unread"
+            ],
+            [
+              3,
+              "Read",
+              "Left__Read"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Left__NotYet",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Left__Read",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "used_since",
+                "bool"
+              ],
+              [
+                "limits",
+                "Vec<Open<Limit>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Left__Unread",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Left__Unsaid",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Limit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "Option<String>"
+              ],
+              [
+                "part",
+                "Option<String>"
+              ],
+              [
+                "lasts",
+                "Option<Lasts>"
+              ],
+              [
+                "used",
+                "u32"
+              ],
+              [
+                "resets",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "MoveReached",
       {
         "enum": {
@@ -650,6 +844,11 @@
               16,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              17,
+              "Left",
+              "Op__Left"
             ],
             [
               255,
@@ -861,6 +1060,29 @@
       }
     ],
     [
+      "Op__Left",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "command",
+                "String"
+              ],
+              [
+                "session",
+                "Option<String>"
+              ],
+              [
+                "left",
+                "Told"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Lost",
       {
         "struct": {
@@ -942,6 +1164,32 @@
       }
     ],
     [
+      "Open<Limit>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Plan>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<SetUp>",
       {
         "sequence": {
@@ -989,6 +1237,26 @@
               1,
               "Some",
               "BlobId"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Lasts>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Lasts"
             ]
           ]
         }
@@ -1157,6 +1425,29 @@
       }
     ],
     [
+      "Plan",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "left",
+                "Left"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -1186,6 +1477,11 @@
               6,
               "Enough",
               "Query__Enough"
+            ],
+            [
+              7,
+              "Plans",
+              "Query__Plans"
             ]
           ]
         }
@@ -1215,6 +1511,25 @@
               [
                 "id",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Plans",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "provider",
+                "String"
               ]
             ]
           }
@@ -1377,6 +1692,11 @@
               6,
               "Enough",
               "Reply__Enough"
+            ],
+            [
+              7,
+              "Plans",
+              "Reply__Plans"
             ]
           ]
         }
@@ -1401,6 +1721,18 @@
           "fields": {
             "unnamed_fields": [
               "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Plans",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<Plan>>"
             ]
           }
         }
@@ -1493,6 +1825,73 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Said",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Unsaid",
+              "Said__Unsaid"
+            ],
+            [
+              1,
+              "Unread",
+              "Said__Unread"
+            ],
+            [
+              2,
+              "Read",
+              "Said__Read"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Said__Read",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "limits",
+                "Vec<Open<Limit>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Said__Unread",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Said__Unsaid",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1767,6 +2166,10 @@
                 "AskedFor"
               ],
               [
+                "plans/",
+                "LastRead"
+              ],
+              [
                 "ties/",
                 "Tie"
               ],
@@ -1894,6 +2297,59 @@
       }
     ],
     [
+      "Told",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Unsaid",
+              "Told__Unsaid"
+            ],
+            [
+              1,
+              "Unread",
+              "Told__Unread"
+            ],
+            [
+              2,
+              "Read",
+              "Told__Read"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Told__Read",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<Limit>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Told__Unread",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Told__Unsaid",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "TraitsByName",
       {
         "enum": {
@@ -1977,6 +2433,11 @@
             [
               2978348164303897013,
               "harness-provider/query/OpenRequests",
+              "()"
+            ],
+            [
+              6251213978343454842,
+              "harness-provider/query/Of",
               "()"
             ],
             [
@@ -2082,6 +2543,32 @@
       {
         "sequence": {
           "elements": "Open<Adapter>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Limit>>",
+      {
+        "sequence": {
+          "elements": "Open<Limit>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Plan>>",
+      {
+        "sequence": {
+          "elements": "Open<Plan>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -2237,6 +2724,12 @@
       "u16",
       {
         "primitive": 2
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
       }
     ],
     [

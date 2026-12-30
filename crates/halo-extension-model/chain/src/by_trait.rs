@@ -132,7 +132,13 @@ impl HarnessProvider for Model {
         Ok(Turns::Replies)
     }
 
-    fn provider(ctx: &QueryCtx, provider: String) -> Result<Option<Provider>, Error> {
+    /// No plan of the asker's own: its turns go by the accounts of the pool, which `Status` and `Usage` tell
+    /// of.
+    fn of(
+        ctx: &QueryCtx,
+        provider: String,
+        _: Option<AccountNumber>,
+    ) -> Result<Option<Provider>, Error> {
         let about = match adapters::named(ctx, &provider)? {
             Some(about) => Some(about),
             None => adapters::about(ctx, &provider)?,
@@ -147,6 +153,7 @@ impl HarnessProvider for Model {
             name: Later(Some(about.name)),
             naming: Later(about.naming),
             adapter: Later(adapter.map(|adapter| adapter.program)),
+            plans: Later(Vec::new()),
         }))
     }
 

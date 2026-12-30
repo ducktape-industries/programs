@@ -1,6 +1,8 @@
 //! Turns on a computer that is played: what an approved command writes and asks comes from a script, and
 //! what lands on the chain is written down.
+use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
+use std::rc::Rc;
 
 use abi::open::Open;
 use abi::role::halo::http::Response;
@@ -11,8 +13,8 @@ use abi::role::halo::{
 };
 use abi::{Blob, BlobId};
 use acp::{
-    Adapter, Handed, Op, PROGRAM, PageResponse, Query, Reply, SESSIONS, STOPPING, Session, Stage,
-    TOLD, TURNS, Turn, UNDER_WAY, Wanted,
+    Adapter, Handed, LastRead, Op, PLANS, PROGRAM, PageResponse, Query, Reply, SESSIONS, STOPPING,
+    Said, Session, Stage, TOLD, TURNS, Told, Turn, UNDER_WAY, Wanted,
 };
 use halo_contract::tables::APPROVED;
 use halo_queue::{Call, Come, Queued};
@@ -26,7 +28,7 @@ use program::{
 use serde_json::{Value, json};
 use store::Map;
 
-use super::{A_SIGN_IN, GARDENER, Gardener, HEARS_PROMPTS, told};
+use super::{A_SIGN_IN, GARDENER, Gardener, HEARS_PROMPTS, TELLS_WHEN_ASKED, a_week, told};
 use crate::{APPROVED_HERE, AcpHalo, TOLD_OR_TAKEN_BACK, WAITING, WHO_WAITS, run};
 
 const NODE: [u8; 32] = [7; 32];
@@ -40,6 +42,8 @@ const A_BLOCK: u64 = 1_000;
 const IT_ASKS_AT: u64 = 1;
 const THEIR_CODE: BlobId = BlobId::Sha256([4; 32]);
 const CODER: &str = "coder";
+/// The name under which that command is started to ask about its plan.
+const A_LOOK: &str = "left-636f646572";
 /// An adapter that breaks at every question.
 const BROKEN: &str = "harbor/acp-adapter-shed";
 
@@ -59,6 +63,13 @@ struct Desk {
     asks: VecDeque<(String, Vec<u8>)>,
     ended: Option<Option<i32>>,
     landed: Vec<Op>,
+    /// What the computer said of the plan, each time after the turn's end.
+    of_the_plan: Vec<Op>,
+    /// What stands of it on the chain before the turn.
+    last_read: Option<LastRead>,
+    /// How many commands were started for the plan alone, and one that still runs from another turn.
+    looks: usize,
+    an_older_look: Option<u64>,
     has_started: bool,
     landed_before_it_stopped: Option<usize>,
     /// The block a call's result is on the chain from.
@@ -120,6 +131,10 @@ impl Desk {
             asks: VecDeque::new(),
             ended: None,
             landed: Vec::new(),
+            of_the_plan: Vec::new(),
+            last_read: None,
+            looks: 0,
+            an_older_look: None,
             has_started: false,
             landed_before_it_stopped: None,
             returns_at: None,
@@ -165,10 +180,22 @@ impl Desk {
             log: None,
         };
         Some(match ask {
+            ProcessAsk::StartApproved { name, command: _ } if name == A_LOOK => {
+                assert_eq!(self.an_older_look, None, "one look runs at a time");
+                assert!(self.ended.is_some(), "the turn's own command runs on");
+                self.looks += 1;
+                self.output.clear();
+                self.ended = None;
+                abi::encode(&ApprovedStart::Started(command))
+            }
             ProcessAsk::StartApproved { name, command: _ } => {
                 assert_eq!(name, TURN.to_string());
                 self.has_started = true;
                 abi::encode(&ApprovedStart::Started(command))
+            }
+            ProcessAsk::Held { name } if name == A_LOOK => {
+                let older = self.an_older_look.map(|id| Started { id, ..command });
+                abi::encode(&older)
             }
             ProcessAsk::Held { .. } => abi::encode(&self.ended.is_none().then_some(command)),
             ProcessAsk::WriteApproved { bytes, .. } => {
@@ -202,6 +229,10 @@ impl Desk {
                 self.hears(&serde_json::from_slice(&answer).unwrap());
                 abi::encode(&())
             }
+            ProcessAsk::Stop { id } if self.an_older_look == Some(id) => {
+                self.an_older_look = None;
+                abi::encode(&None::<Stopped>)
+            }
             ProcessAsk::Stop { .. } => {
                 self.ended = self.ended.or(Some(None));
                 let before = self.landed_before_it_stopped.unwrap_or(self.landed.len());
@@ -217,7 +248,14 @@ impl Desk {
             PROCESS => self.process(abi::decode(&call.payload).unwrap())?,
             LAND => {
                 let (_, op): (String, Vec<u8>) = abi::decode(&call.payload).unwrap();
-                self.landed.push(abi::decode(&op).unwrap());
+                match abi::decode(&op).unwrap() {
+                    left @ Op::Left { .. } => {
+                        let is_over = matches!(self.landed.last(), Some(Op::End { .. }));
+                        assert!(is_over, "the answer waits for the plan");
+                        self.of_the_plan.push(left);
+                    }
+                    op => self.landed.push(op),
+                }
                 Vec::new()
             }
             FOLLOW => {
@@ -311,6 +349,7 @@ impl Desk {
             self.events().len() as u64,
             None,
             self.goes_on_without,
+            self.last_read.as_ref(),
         );
         let named = self.named.to_owned();
         let (ran, _) =
@@ -328,7 +367,8 @@ impl Desk {
     fn hears_of(&mut self, row: Vec<u8>, stage: Option<Stage>) {
         let host = MockHost::placed();
         let said = self.events().len() as u64;
-        rows(&host, self.call(), None, said, stage, self.goes_on_without);
+        let (goes_on_without, last) = (self.goes_on_without, self.last_read.as_ref());
+        rows(&host, self.call(), None, said, stage, goes_on_without, last);
         self.follows(&host, TOLD_OR_TAKEN_BACK, row);
     }
 
@@ -516,6 +556,7 @@ fn rows(
     on_the_chain: u64,
     stage: Option<Stage>,
     goes_on_without: bool,
+    last_read: Option<&LastRead>,
 ) {
     let approved = Approved {
         file: "/home/ada/.local/bin/coder".into(),
@@ -544,7 +585,10 @@ fn rows(
     });
     let its_call = UNDER_WAY.key(&(TURN, format!("{TURN}-01")));
     let under_way = goes_on_without.then(|| (its_call, abi::encode(&())));
+    let of_the_command = PLANS.key(&(NODE.to_vec(), CODER.to_owned()));
+    let last_read = last_read.map(|last| (of_the_command, abi::encode(last)));
     let of_acp = sessions.into_iter().chain(turn).chain(under_way);
+    let of_acp = of_acp.chain(last_read);
     let of_acp = of_acp.chain([stream, held]).collect();
     for (program, rows) in [("halo", of_halo), (PROGRAM, of_acp)] {
         reads(host, program, rows);
@@ -587,11 +631,12 @@ fn named(name: &'static str, works: impl FnMut(&Value) -> Vec<Does> + 'static) -
     says_of_itself(json!({ "agentInfo": { "name": name } }), works)
 }
 
-/// An agent that says this of itself beside what each does.
+/// An agent that says this of itself beside what each does, with the `quota` it can or none.
 fn says_of_itself(its: Value, mut works: impl FnMut(&Value) -> Vec<Does> + 'static) -> Desk {
     Desk::with(move |line| match line["method"].as_str() {
         Some("initialize") => {
-            let can = json!({ "sessionCapabilities": { "resume": {} }, "loadSession": true });
+            let mut can = json!({ "sessionCapabilities": { "resume": {} }, "loadSession": true });
+            can["quota"] = its["quota"].clone();
             let mut agent = its.clone();
             agent["protocolVersion"] = json!(1);
             agent["agentCapabilities"] = can;
@@ -1172,7 +1217,7 @@ fn a_turn_the_program_was_started_again_in_stops_its_command_and_may_be_asked_on
     desk.landed.push(Op::Began { id: TURN, talk });
     let host = MockHost::placed();
     let begun = Some(Stage::Begun);
-    rows(&host, call(PROGRAM), Some("s-1"), 1, begun, false);
+    rows(&host, call(PROGRAM), Some("s-1"), 1, begun, false, None);
     let answers = |call: &Called, env: &mut Env| desk.answers(call, env);
     let (ran, _) = host.run_placed_as_answers_come::<Restarts>(&(), answers);
     ran.unwrap();
@@ -1231,4 +1276,192 @@ fn a_command_that_asks_the_network_itself_is_refused() {
     desk.plays(None);
     assert_eq!(hears.try_iter().count(), 1);
     assert_eq!(desk.end().0.status, 200);
+}
+
+/// What the last turn told of a plan, which is one thing.
+fn told_of_the_plan(desk: &Desk) -> (Option<&str>, &Told) {
+    let [
+        Op::Left {
+            command,
+            session,
+            left,
+        },
+    ] = desk.of_the_plan.as_slice()
+    else {
+        panic!("one thing is told of the plan: {:?}", desk.of_the_plan);
+    };
+    assert_eq!(command, CODER);
+    (session.as_deref(), left)
+}
+
+fn last_read(folder: &str, said: Said) -> LastRead {
+    LastRead {
+        by: 4,
+        file: "/home/ada/.local/bin/coder".into(),
+        folder: folder.into(),
+        session: Some("s-0".into()),
+        used_since: false,
+        said,
+    }
+}
+
+#[test]
+fn a_plan_nobody_tells_of_is_said_to_be_that_once() {
+    let mut desk = gardener(|line| vec![over(line)]);
+    desk.plays(None);
+    assert_eq!(told_of_the_plan(&desk), (None, &Told::Unsaid));
+    let mut desk = gardener(|line| vec![over(line)]);
+    desk.last_read = Some(last_read("/home/ada/garden", Said::Unsaid));
+    desk.plays(None);
+    assert_eq!(desk.of_the_plan, []);
+    let mut desk = gardener(|line| vec![over(line)]);
+    desk.last_read = Some(last_read("/home/ada/shed", Said::Unsaid));
+    desk.plays(None);
+    assert_eq!(told_of_the_plan(&desk), (None, &Told::Unsaid));
+    assert_eq!(desk.looks, 0);
+}
+
+/// An agent that answers `/left` with these words, and what it was asked to open for that.
+fn answers_when_asked(says: &'static str, mut opened: impl FnMut(&Value) + 'static) -> Desk {
+    let its = json!({ "agentInfo": { "name": "Gardener", "version": TELLS_WHEN_ASKED } });
+    let mut desk = says_of_itself(its, move |line| {
+        let is_the_look = line["params"]["prompt"][0]["text"] == "/left";
+        match is_the_look {
+            true => vec![words(says), over(line)],
+            false => vec![words("Bed 3 is dry."), over(line)],
+        }
+    });
+    let mut script = desk.script;
+    desk.script = Box::new(move |line| {
+        opened(line);
+        script(line)
+    });
+    desk
+}
+
+#[test]
+fn an_agent_is_asked_about_its_plan_once_the_answer_is_over_and_in_the_session_of_the_last_look() {
+    let resumed = Rc::new(RefCell::new(Vec::new()));
+    let hears = resumed.clone();
+    let mut desk = answers_when_asked("41% of the week is used", move |line| {
+        if line["method"] == "session/resume" {
+            hears.borrow_mut().push(line["params"].clone());
+        }
+    });
+    desk.last_read = Some(last_read("/home/ada/garden", Said::Unread { at: 1 }));
+    desk.an_older_look = Some(3);
+    desk.plays(None);
+    assert_eq!(desk.end().0.status, 200);
+    assert_eq!(
+        desk.said(),
+        ["begins", "words: Bed 3 is dry.", "over: EndTurn"]
+    );
+    let folder = "/home/ada/garden";
+    let look = json!({ "cwd": folder, "mcpServers": [], "sessionId": "s-0" });
+    assert_eq!(*resumed.borrow(), [look]);
+    let read = Told::Read(vec![a_week(410_000).into()]);
+    assert_eq!(told_of_the_plan(&desk), (Some("s-0"), &read));
+    assert_eq!((desk.looks, desk.an_older_look), (1, None));
+}
+
+#[test]
+fn an_answer_about_a_plan_that_cannot_be_read_is_told_as_that() {
+    let mut desk = answers_when_asked("no idea", |_| {});
+    desk.plays(None);
+    assert_eq!(told_of_the_plan(&desk), (Some("s-1"), &Told::Unread));
+    let mut turns = 0;
+    let its = json!({ "agentInfo": { "name": "Gardener", "version": TELLS_WHEN_ASKED } });
+    let mut desk = says_of_itself(its, move |line| {
+        turns += 1;
+        match turns {
+            1 => vec![over(line)],
+            _ => vec![Does::Ends(3)],
+        }
+    });
+    desk.plays(None);
+    assert_eq!(desk.end().0.status, 200);
+    assert_eq!(told_of_the_plan(&desk), (Some("s-1"), &Told::Unread));
+}
+
+/// An agent with the protocol's `quota`, which says it so before each answer.
+fn says_its_quota(pools: Value, asks_first: bool) -> Desk {
+    let mut prompt = Value::Null;
+    let its = json!({ "agentInfo": { "name": "Gardener" }, "quota": {} });
+    says_of_itself(its, move |line| {
+        let params = json!({ "pools": pools });
+        let method = "quota/status_update";
+        let quota = json!({ "jsonrpc": "2.0", "method": method, "params": params });
+        if line["method"] == "quota/status" {
+            return vec![answer(line, json!({ "pools": [] }))];
+        }
+        if line["method"] == "session/prompt" {
+            prompt = line.clone();
+            if asks_first {
+                return vec![Does::Says(quota), asks("q-1", "rm beds.md")];
+            }
+        }
+        vec![Does::Says(quota), over(&prompt)]
+    })
+}
+
+fn a_pool() -> Value {
+    let meter = json!({ "meterId": "week", "label": "Weekly", "usedPercent": 41, "window": "P7D" });
+    json!([{ "poolId": "plan", "meters": [meter] }])
+}
+
+#[test]
+fn an_agent_with_the_protocols_quota_tells_of_its_plan_in_the_turn_and_is_asked_nothing_after() {
+    let mut desk = says_its_quota(a_pool(), false);
+    desk.plays(None);
+    let read = Told::Read(vec![a_week(410_000).into()]);
+    assert_eq!(told_of_the_plan(&desk), (None, &read));
+    assert_eq!(desk.looks, 0);
+    let mut no_plan = says_its_quota(json!([]), false);
+    no_plan.plays(None);
+    assert_eq!(told_of_the_plan(&no_plan), (None, &Told::Unsaid));
+}
+
+#[test]
+fn a_name_that_says_who_somebody_is_or_signs_in_stands_nowhere() {
+    let label = |label: &str| json!({ "label": label, "usedPercent": 1 });
+    let long = "a".repeat(200);
+    let key = format!("Key {A_SIGN_IN}1a2b3c4d5e6f7a8b9c0d");
+    let meters = [label("ada@harbor.example"), label(&key), label(&long)];
+    let mut desk = says_its_quota(json!([{ "label": "Plan", "meters": meters }]), false);
+    desk.plays(None);
+    let (_, Told::Read(limits)) = told_of_the_plan(&desk) else {
+        panic!("it told its limits");
+    };
+    let names = limits.iter().map(|limit| limit.read().unwrap().name);
+    let long = "a".repeat(acp::LONGEST_NAME);
+    let shown = [
+        None,
+        Some("Key (a sign-in, taken out)".to_owned()),
+        Some(long),
+    ];
+    assert_eq!(names.collect::<Vec<_>>(), shown);
+}
+
+#[test]
+fn a_question_on_the_chain_holds_nothing_of_the_plan_which_is_told_with_the_end() {
+    let mut desk = says_its_quota(a_pool(), true);
+    desk.plays(None);
+    let Some(Op::Asks { kept, .. }) = desk.landed.last().cloned() else {
+        panic!("it asks a person: {:?}", desk.landed);
+    };
+    let shown = String::from_utf8(kept.clone()).unwrap();
+    assert!(!shown.contains("Weekly"), "{shown}");
+    assert_eq!(desk.of_the_plan, []);
+    desk.is_told(true, kept);
+    let read = Told::Read(vec![a_week(410_000).into()]);
+    assert_eq!(told_of_the_plan(&desk), (None, &read));
+}
+
+#[test]
+fn a_turn_that_never_began_used_nothing_and_tells_of_no_plan() {
+    let mut desk = named("Stranger", |line| vec![over(line)]);
+    desk.named = GARDENER;
+    desk.plays(None);
+    assert_eq!(desk.failure().class, Class::Provider);
+    assert_eq!(desk.of_the_plan, []);
 }

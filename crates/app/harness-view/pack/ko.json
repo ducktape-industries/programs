@@ -1811,6 +1811,10 @@
     "over the model’s window",
     "모델의 컨텍스트 크기를 넘음"
   ],
+  "owners_plan": [
+    "{owner}'s {product} plan",
+    "{owner}의 {product} 요금제"
+  ],
   "p50_response_time_p95_stat": [
     "p50 {response_time} · p95 {stat}",
     "p50 {response_time} · p95 {stat}"
@@ -1838,6 +1842,22 @@
   "pick_provider_whose_accounts_answer": [
     "Pick the provider whose accounts answer it.",
     "어느 공급자의 계정이 답할지 고르세요."
+  ],
+  "plan_limit": [
+    "Limit",
+    "한도"
+  ],
+  "plan_not_read_yet": [
+    "Not read yet. {agent}'s next answer reads it.",
+    "아직 읽지 않았습니다. {agent}의 다음 답변 뒤에 읽습니다."
+  ],
+  "plan_unread": [
+    "Could not be read with {agent}'s last answer.",
+    "{agent}의 마지막 답변 뒤에 읽지 못했습니다."
+  ],
+  "plan_unsaid": [
+    "{product} doesn't say how much of its plan is left.",
+    "{product}에서는 요금제가 얼마나 남았는지 알려 주지 않습니다."
   ],
   "posting_message": [
     "posting a message",

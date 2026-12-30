@@ -128,6 +128,60 @@ pub struct Provider {
     /// The program that adapts it, by whose name the settings of a new agent name it. None: they name it as
     /// it was asked after.
     pub adapter: Later<Option<ProgramId>>,
+    /// The plans of a person's own that the asker's answers use up, one for each computer that may answer.
+    pub plans: Later<Vec<Open<Plan>>>,
+}
+
+/// A plan that a person has with a product, whose own command answers for them.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Plan {
+    pub owner: AccountNumber,
+    /// What people call the product.
+    pub name: String,
+    pub left: Left,
+}
+
+/// How much of a plan is used, as far as anybody here knows. Times are in ms.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Left {
+    /// The product doesn't say.
+    Unsaid = 0,
+    /// No answer has ended yet that it could have been read after.
+    NotYet = 1,
+    /// It could not be read then, nor before.
+    Unread { at: u64 } = 2,
+    /// As it was read then. `used_since`: more was answered after that, and nothing was read since.
+    Read {
+        at: u64,
+        used_since: bool,
+        limits: Vec<Open<Limit>>,
+    } = 3,
+}
+
+/// One limit of a plan.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Limit {
+    /// What the product calls it.
+    pub name: Option<String>,
+    /// The part of the plan it holds for, as the product calls that. None: all of it.
+    pub part: Option<String>,
+    /// How long it runs. None: the product named no length.
+    pub lasts: Option<Lasts>,
+    /// How much of it is used, in millionths, and more than all of it where the product says so.
+    pub used: u32,
+    /// When it is full again, in ms. None: the product named no time.
+    pub resets: Option<u64>,
+}
+
+/// A month of the calendar has no fixed number of minutes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Lasts {
+    Minutes(u64) = 0,
+    Months(u32) = 1,
 }
 
 /// Where an answer is heard as it forms: a lane, the node that says it there, and what to ask of it.
@@ -243,6 +297,7 @@ pub enum Query {
     /// Where the asking program's request, delivered so, is heard as its answer forms.
     #[ask(Reply::Feed(Option<crate::Feed>))]
     Feed { delivery: Delivery } = 4,
+    /// `Of` with no asker, by its older name.
     #[ask(Reply::Provider(Option<Open<crate::Provider>>))]
     Provider { provider: String } = 5,
     /// The provider to ask for what is needed, where nobody named one. `asker` is the account the
@@ -277,6 +332,13 @@ pub enum Query {
         delivery: Delivery,
         page: PageRequest,
     } = 11,
+    /// What is to be known of a provider. `asker` is the agent whose plans it names, and with none it names
+    /// no plan.
+    #[ask(Reply::Provider(Option<Open<crate::Provider>>))]
+    Of {
+        provider: String,
+        asker: Option<AccountNumber>,
+    } = 12,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -373,7 +435,11 @@ pub trait HarnessProvider {
         Err(takes_no_turns())
     }
 
-    fn provider(_ctx: &QueryCtx, _provider: String) -> Result<Option<Provider>, Error> {
+    fn of(
+        _ctx: &QueryCtx,
+        _provider: String,
+        _asker: Option<AccountNumber>,
+    ) -> Result<Option<Provider>, Error> {
         Err(takes_no_turns())
     }
 
@@ -448,10 +514,8 @@ pub fn answer<T: HarnessProvider>(ctx: &QueryCtx, query: Query) -> Result<Reply,
             let asker = ctx.env().sending_program()?;
             T::feed(ctx, asker, delivery).map(Reply::Feed)
         }
-        Query::Provider { provider } => {
-            let provider = T::provider(ctx, provider)?;
-            Ok(Reply::Provider(provider.as_ref().map(Open::of)))
-        }
+        Query::Provider { provider } => known::<T>(ctx, provider, None),
+        Query::Of { provider, asker } => known::<T>(ctx, provider, asker),
         Query::Choice { needs, asker } => T::choice(ctx, needs, asker).map(Reply::Choice),
         Query::Draws {
             provider,
@@ -470,6 +534,15 @@ pub fn answer<T: HarnessProvider>(ctx: &QueryCtx, query: Query) -> Result<Reply,
             page,
         } => T::open_requests(ctx, asker, delivery, page).map(Reply::OpenRequests),
     }
+}
+
+fn known<T: HarnessProvider>(
+    ctx: &QueryCtx,
+    provider: String,
+    asker: Option<AccountNumber>,
+) -> Result<Reply, Error> {
+    let provider = T::of(ctx, provider, asker)?;
+    Ok(Reply::Provider(provider.as_ref().map(Open::of)))
 }
 
 /// The program that takes the turns of agents whose settings name `program`.

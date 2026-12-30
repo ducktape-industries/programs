@@ -360,6 +360,7 @@ dependencies = [
  "abi",
  "borsh",
  "harness-provider-trait",
+ "model-wire",
  "pack",
  "program",
  "records",
@@ -5622,6 +5623,7 @@ dependencies = [
  "abi",
  "borsh",
  "halo-contract",
+ "harness-provider-trait",
  "pending-trait",
  "program",
  "store",
@@ -6228,6 +6230,7 @@ dependencies = [
  "harness-provider-trait",
  "identity",
  "identity-contract",
+ "limits-view",
  "markdown",
  "messaging-trait",
  "model-wire",
@@ -7808,6 +7811,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "limits-view"
+version = "0.1.0"
+dependencies = [
+ "sentences",
+ "view",
+]
+
+[[package]]
 name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8700,6 +8711,7 @@ dependencies = [
  "halo-extension-model-contract",
  "hosting-view",
  "identity",
+ "limits-view",
  "model",
  "ownership-contract",
  "program",

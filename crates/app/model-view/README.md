@@ -44,7 +44,8 @@ all of them, whichever are shown.
 ## What a row shows
 
 One row an account, grouped under its provider. Every word comes from
-`words.rs`, so both layouts say the same, and the desktop's columns are as wide in one row as in the
+`words.rs`, and those of its limits from `crates/sdk/limits-view`, which says and draws them on an agent's page too, so
+both layouts say the same, and the desktop's columns are as wide in one row as in the
 next, whatever stands in them, so they line up. The words are made as `Status` is read and are all the view keeps of an account
 (`words::Told`): Status also counts each call and says when it was asked, so it moves with every
 call an account answers, and the page draws again only when one of a row's words changed. Every word
@@ -80,7 +81,8 @@ again** or **Enter a new key** stands under the standing that asks for it and ta
   provider's raw answer) are not shown; the row says the provider no longer takes the sign-in.
 - **Usage.** Every usage item model holds is a meter with its reset, whatever its provider, with
   when it was read and whether the account was used since. An item that was reset since it was read is a line of
-  words in place of a meter: how much of it is used now nobody knows. The meters of an account that takes no calls
+  words in place of a meter: how much of it is used now nobody knows. Where the provider names no reset the row says
+  so, unless nothing of the item is used, which then has nothing to reset. The meters of an account that takes no calls
   step back to grey, so a coloured bar is one that agents are using up. Where model holds no reading the row
   says "Usage unknown" and why; it never draws 0%. Where the last read failed, **Read again** sends
   `AskUsage`, and the row says "Reading it now" as model asks. An item is labelled from its own name as its
@@ -201,7 +203,7 @@ that moves none of them draws nothing, and a call that begins or ends draws one 
 - `form.rs`: the one form open (add, rename or remove), each write sent and where its end is said.
 - `login.rs`: the ask for a login's name.
 - `linked.rs`: what a link to Models names, and the form it opens.
-- `words.rs`: every word a row says, from one `AccountStatus`, and the values it is sorted by.
+- `words.rs`: every word a row says but those of its limits, from one `AccountStatus`, and the values it is sorted by.
 - `unseen.rs`: what is told to a person who does not see the page.
 - `ui.rs`: the page and the forms, in both layouts; `ui/controls.rs` the tabs, the choices and every menu,
   `ui/rows.rs` the accounts.

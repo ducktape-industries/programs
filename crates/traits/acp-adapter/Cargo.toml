@@ -10,6 +10,8 @@ license.workspace = true
 abi = { workspace = true }
 borsh = { workspace = true }
 harness-provider-trait = { path = "../harness-provider" }
+# a time as products write it
+model-wire = { path = "../../lib/model-wire" }
 program = { path = "../../sdk/program" }
 serde_json = { workspace = true }
 

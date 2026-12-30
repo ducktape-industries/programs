@@ -189,7 +189,11 @@ pub(crate) fn unknown(provider: &str) -> String {
 }
 
 fn known(ctx: &QueryCtx, program: ProgramId, provider: String) -> Result<Option<Provider>, Error> {
-    match ask_of::<Op>(ctx, program.clone(), &Query::Provider { provider })? {
+    let asked = Query::Of {
+        provider,
+        asker: None,
+    };
+    match ask_of::<Op>(ctx, program.clone(), &asked)? {
         Reply::Provider(known) => Ok(known.as_ref().and_then(Open::read)),
         other => Err(unexpected_reply(&program, "Provider", &other)),
     }

@@ -22,6 +22,8 @@ It differs in four ways from an agent that harness runs on a model's key, so say
   it asks a person shows more of the step, such as the whole command or the text it is about to write. acp itself sends
   neither what a file holds nor what a command printed, but the agent may repeat both in what it says, thinks or asks.
   acp takes out what looks like a sign-in of a product there is an adapter for, and nothing else.
+  How much of its owner's plan is used stands on the agent's page for everybody too, where the product says it
+  (`## See how much of a plan is used`).
 
 For somebody who only wants their product to act here, with nobody writing to it, connect is less work.
 
@@ -111,6 +113,23 @@ acp then takes nothing for granted. It leaves the agent in the mode it opens in,
 and every question it does ask goes to the person, also those about this network's tools. A key or sign-in of its own
 that it prints isn't taken out. Whoever wants more of it writes its adapter (`## Write an adapter`).
 
+## See how much of a plan is used
+
+An agent's page in Agents says how much of its person's own plan is used and when each limit is full again. An agent
+reads the same with
+
+```json
+{"plans": {"agent": 41, "provider": "ducktape-industries/acp-adapter-gardener"}}
+```
+
+`provider` is the one the agent's settings name. It is read after each answer of an agent that runs by the command, so
+the figures are as of then: what the person uses of the plan elsewhere shows with the next answer. Two agents of one
+person that run by one command use up one plan and say the same.
+
+A product that doesn't tell says so there (`unsaid`), and shows no figure. `unread` is one that would tell and whose
+answer couldn't be read; where it was read before, those figures stay, as of their time. Whether a product tells shows
+with the agent's first answer.
+
 ## See where an agent runs, and end it
 
 An agent runs on whichever computer has a command for its product that the person who manages it approved, and that runs
@@ -190,6 +209,10 @@ and what it answers to `set_up` people paste into a terminal. So the network's o
    hears what came of a slow call before its turn is over. Try it: send a second prompt while a step runs, and see that
    the step goes on, that the agent answers both prompts and that it speaks of the second. Say no where the second cancels
    the first or is refused, and where the agent says of itself that it can be steered, which acp uses unasked.
+   Last, `asks_left` is what the agent is asked with how much of its person's plan is left, such as a command it answers
+   by itself, never one that uses its model. `left` reads that answer into limits, or answers none where any of it is
+   written in a way you haven't seen: a person takes a wrong figure for a true one. Leave both out where the agent has
+   the protocol's `quota` (it says so as it answers `initialize`), which acp reads itself, or tells nothing.
 6. `calls` reads a step as the call of a tool of the network's server, and answers none wherever the step holds anything
    beside that call. A step answered so is never asked about, and harness decides what the call may do. A title proves
    nothing where the agent's model writes it. Where the step names the tool and shows no input, say so (`arguments`
@@ -221,8 +244,8 @@ acp has no screen of its own. Where somebody has to look or sign, send one of th
 
 ## Who owns what
 
-acp keeps which session each talk is and the command that keeps it, how far each open turn is, and whose steps are
-allowed ahead. The rest is its owner's:
+acp keeps which session each talk is and the command that keeps it, how far each open turn is, whose steps are
+allowed ahead, and how much of a plan each command said last is used. The rest is its owner's:
 
 - The agent's settings file, which harness reads, says which product it is, by the adapter's name.
 - halo holds the command: its file, words, folder, ports and checksum, and which person said yes. acp names it by a
@@ -238,9 +261,9 @@ allowed ahead. The rest is its owner's:
   (`Through`, of the `harness-provider` trait), or because they name acp. That it does turns whole, acp says by the same
   trait (`Turns`), and harness's part of it is in its README, "An agent whose turns are whole".
 - An adapter holds what is true of one product alone: how it is set up, how one tells that it is that product, the mode
-  in which it asks, how it shows a call of a server's tool, and how its sign-ins begin. acp names no product and keeps
-  no list of them. Whether one is on follows the rule model's go by (`crates/lib/adapter-rule`), and acp asks by the
-  `acp-adapter` trait (`crates/traits/acp-adapter`).
+  in which it asks, how it shows a call of a server's tool, how its sign-ins begin, and how it is asked what is left of
+  a plan where it has no `quota`. acp names no product and keeps no list of them. Whether one is on follows the rule
+  model's go by (`crates/lib/adapter-rule`), and acp asks by the `acp-adapter` trait (`crates/traits/acp-adapter`).
 - The agent holds what it remembers, its sign-in and its own settings, in its folder.
 
 ## A turn
@@ -282,6 +305,27 @@ adapter is asked whether it knows it (`Opens`): what is not its product ends the
 runs as an agent nobody knows where they name acp. From then on it is asked of each step that begins, and of each
 question that shows an input (`Calls`). What a turn waiting for a person keeps names that adapter, so one turned off
 meanwhile has its agent go on as one nobody knows.
+
+## What is used of a plan
+
+Once the `End` of an answer landed, the same run on the computer finds out how much of the plan is used
+(`halo/src/plan.rs`), so no answer waits for it. An agent with the protocol's `quota` was asked in the turn itself
+(`quota/status`), and tells every change after that (`quota/status_update`): the last of them counts. One whose adapter
+names words to ask with (`Opening::asks_left`) is asked by a start of the command for that alone, under a name no turn
+has. It has none of this network's tools, asks in a session of its own, which the next look goes on in, and is stopped
+as it has answered. So nothing of it stands in a talk, and a person's own product gains one session by it, not one an
+answer. A look that hangs is waited for by nobody: the next one stops it and takes its place.
+
+The computer then sends `Left`, after every answer, so that its time is that of the last look. It is taken of a command
+that is approved on that computer now. Only of a product that tells nothing is it sent once for each approval. The names
+a product gives its limits pass the filter for sign-ins, and one with an address in it is left out. Limits with no whole
+beside them, such as credits, have no share to tell and are left out too.
+
+A turn that began uses of the plan however it ends, so its end marks what was read before as `used_since`. The look after
+one that broke off is what shows a plan that is used up. A turn that was taken back, or that this program was started
+again in, is followed by none, and the mark stays until the next answer. Who asks after an agent (`Plans`, and `Of` of
+the `harness-provider` trait) is told the plan of each command that may give its next answer, by the same rule a turn
+begins by (`commands::stands`), as long as the approval it was read under stands.
 
 ## Talks and sessions
 
@@ -413,6 +457,8 @@ no program that does approvals' work nobody can be asked, so the turn's failure 
   turn to stop.
 - `asked-for/` (computer, command) → the checksum somebody was last asked to approve, and the block of the approval that
   stood then.
+- `plans/` (computer, command) → what the command said last of its person's plan, who had approved it then with its file
+  and folder, and the session it was asked in.
 - `ties/`, `talks/`: what each agent ran by before the settings named an adapter. An upgrade (`upgrade.rs`) moves them
   into the two tables above: the talks as it lands, and the steps allowed ahead a page a run after that, since it asks
   halo which file stands approved.

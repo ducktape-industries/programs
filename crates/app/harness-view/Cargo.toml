@@ -14,6 +14,8 @@ futures.workspace = true
 view = { path = "../../sdk/view" }
 # what an agent at work is doing in words, and what a wait holds a thing until
 working-view = { path = "../../sdk/working-view" }
+# how much of each limit is used, in words and meters
+limits-view = { path = "../../sdk/limits-view" }
 # how a program says its own things stand
 store = { path = "../../sdk/store" }
 harness-contract = { path = "../harness/contract" }

@@ -13,10 +13,12 @@ An adapter is asked and does nothing else. It keeps nothing, sends nothing and s
 - `SetUp`: the one line that installs it on a person's computer, the line that signs them in, and the command they
   approve.
 - `Opens`: whether an agent that answered `initialize` so is this one, in which mode it asks before a step, where it
-  takes the network's words, and whether it takes a further prompt while it works.
+  takes the network's words, whether it takes a further prompt while it works, and the words it is asked with how much of
+  its person's plan is left.
 - `Calls`: whether a step is a call of one of the network's tools and nothing beside it.
+- `Left`: the limits of the plan, out of what the agent answered to those words.
 
-`About` and `SetUp` are asked on chain. `Opens` and `Calls` hold what an agent said, so acp runs the adapter's code
+`About` and `SetUp` are asked on chain. `Opens`, `Calls` and `Left` hold what an agent said, so acp runs the adapter's code
 beside itself on the computer the agent is on (`QUERY_HERE`), and no other computer reads them. Run so, an adapter has
 nothing of the network to read. It does have a say in which steps pass without a question, and people paste its line into
 a terminal, so the network's owners turn one on.

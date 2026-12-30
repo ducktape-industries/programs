@@ -30,6 +30,7 @@ mod parts;
 mod payload;
 mod phone;
 mod places;
+mod plans;
 mod policies;
 mod read_results;
 mod reads;
@@ -140,6 +141,7 @@ fn known_of(provider: &str) -> Option<Open<harness_provider_trait::Provider>> {
         name: Later(Some(name.into())),
         naming: Later(naming),
         adapter: Later((provider != UNADAPTED).then(|| adapter_of(provider))),
+        plans: Later::default(),
     }))
 }
 
@@ -644,10 +646,14 @@ struct Net {
     looks: Vec<(u64, identity::Shown)>,
     /// Whether no policy says who may write a configuration file.
     files_are_open: bool,
+    /// The plans of a person's own that an agent of `TAKES_TURNS` uses up.
+    plans: Vec<harness_provider_trait::Plan>,
+    fails_at_plans: bool,
 }
 
 const FORGE_CODE: [u8; 32] = [7; 32];
 const TASK_CODE: [u8; 32] = [6; 32];
+const ADAPTER_CODE: [u8; 32] = [5; 32];
 
 // The one node model's accounts are held on.
 const NODE_KEY: [u8; 4] = [0xab; 4];
@@ -828,6 +834,8 @@ impl Default for Net {
             starters: Vec::new(),
             looks: Vec::new(),
             files_are_open: false,
+            plans: Vec::new(),
+            fails_at_plans: false,
             runs_no_model: false,
             harness_runs_as: harness::PROGRAM,
         }
@@ -1644,6 +1652,7 @@ fn seated_in(
                 entry: match name.as_str() {
                     forge::PROGRAM => Some(FORGE_CODE),
                     task::PROGRAM if net.runs_task => Some(TASK_CODE),
+                    TAKES_TURNS => Some(ADAPTER_CODE),
                     _ => None,
                 }
                 .map(|code| programs::Entry {
@@ -1666,8 +1675,18 @@ fn seated_in(
                 harness_provider_trait::Query::Accounts { .. } => {
                     harness_provider_trait::Reply::Accounts(open_rows(net.models.iter()))
                 }
-                harness_provider_trait::Query::Provider { provider } => {
-                    harness_provider_trait::Reply::Provider(known_of(&provider))
+                harness_provider_trait::Query::Through => {
+                    harness_provider_trait::Reply::Through(Some(WORKS_THROUGH.into()))
+                }
+                harness_provider_trait::Query::Of { asker: Some(_), .. } if net.fails_at_plans => {
+                    return Err(Error::new("trap", "acp stopped"));
+                }
+                harness_provider_trait::Query::Of { provider, asker } => {
+                    let known = match provider == TAKES_TURNS {
+                        true => Some(takes_turns(&net, asker)),
+                        false => known_of(&provider),
+                    };
+                    harness_provider_trait::Reply::Provider(known)
                 }
                 harness_provider_trait::Query::Ready { provider } => {
                     let count = net
@@ -3808,8 +3827,21 @@ fn a_head_redraws_the_usage_screen_when_a_last_use_reads_otherwise() {
 }
 
 const MODELS: &str = "duck://garage-0a1b2c3d/@acme/models";
-/// A program that takes turns itself.
+/// A program whose agents' turns are taken on a person's own computer, and the one that takes them there.
 const TAKES_TURNS: &str = "ducktape-industries/acp-adapter-antigravity";
+const WORKS_THROUGH: &str = "ducktape-industries/acp";
+
+fn takes_turns(net: &Net, asker: Option<u64>) -> Open<harness_provider_trait::Provider> {
+    let plans = net.plans.iter().filter(|_| asker.is_some());
+    Open::of(&harness_provider_trait::Provider {
+        word: TAKES_TURNS.into(),
+        remembers: None,
+        name: Later(None),
+        naming: Later(None),
+        adapter: Later(None),
+        plans: Later(plans.map(Open::of).collect()),
+    })
+}
 
 #[test]
 fn a_provider_with_no_account_shows_on_the_agent_and_over_the_conversation() {

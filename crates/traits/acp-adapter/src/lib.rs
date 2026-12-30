@@ -16,6 +16,8 @@ pub use about::{About, Tried};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 /// Written into each adapter by [`program!`], so that whoever writes one links this crate alone.
 pub use harness_provider_trait;
+pub use harness_provider_trait::{Lasts, Limit};
+pub use model_wire::time::unix_ms;
 pub use named::Named;
 use program::within::{Nothing, Sealed, ask_of};
 use program::{Error, ProgramId, QueryCtx, unexpected_reply};
@@ -56,6 +58,10 @@ pub struct Opening {
     /// It takes a further `session/prompt` while it works as more to hear in the turn that goes on, and the
     /// turn ends as the last of them is answered. One that offers `_session/steering` is told by that.
     pub takes_prompts_meanwhile: Later<bool>,
+    /// The words it is asked with how much of its person's plan is left, which it answers by itself, without
+    /// its model. What it answers is read by `Left`. None: it can't be asked, or has the protocol's `quota`,
+    /// which goes before this.
+    pub asks_left: Later<Option<String>>,
 }
 
 /// A step an agent tells of, or asks a person about.
@@ -91,6 +97,8 @@ pub enum Query {
     Opens(Hello) = 2,
     /// Which of the network's tools a step calls.
     Calls(Step) = 3,
+    /// What the agent's answer to `Opening::asks_left` says, given word for word.
+    Left(String) = 4,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -103,6 +111,8 @@ pub enum Reply {
     Opens(Option<Open<Opening>>) = 2,
     /// None: a step of the agent's own.
     Calls(Option<Called>) = 3,
+    /// None: the adapter can't read it.
+    Left(Option<Vec<Open<Limit>>>) = 4,
 }
 
 /// One coding agent's ways. A program that implements it answers the trait through [`answer`].
@@ -120,6 +130,12 @@ pub trait Adapter {
     /// the adapter can't read: it is the agent's own then, and the person is asked about it. A title counts
     /// only where the agent writes it and not its model.
     fn calls(step: &Value, server: &str) -> Option<Called>;
+
+    /// The limits of its person's plan, out of what the agent answered to `Opening::asks_left`. None wherever
+    /// they can't be read: nobody is shown a guess.
+    fn left(_answer: &str) -> Option<Vec<Limit>> {
+        None
+    }
 }
 
 pub fn take<T: Adapter>(_ctx: &program::Ctx, op: Op) -> Result<(), Error> {
@@ -136,6 +152,10 @@ pub fn answer<T: Adapter>(_ctx: &QueryCtx, query: Query) -> Result<Reply, Error>
             T::opens(&read(&hello.initialized)?, &hello.system).map(|opening| Open::of(&opening)),
         ),
         Query::Calls(step) => Reply::Calls(T::calls(&read(&step.step)?, &step.server)),
+        Query::Left(answer) => {
+            let limits = T::left(&answer);
+            Reply::Left(limits.map(|limits| limits.iter().map(Open::of).collect()))
+        }
     })
 }
 

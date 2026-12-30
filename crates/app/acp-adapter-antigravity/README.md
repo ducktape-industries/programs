@@ -29,6 +29,10 @@ nobody else does. By the `harness-provider` trait it says that acp takes the tur
   (https://antigravity.google/docs/permissions), so a rule of one word reads a command's first word alone, and eight
   rules read the first eight. That stops a command that comes upon the sign-in, not one written to get at it: a path
   spelled another way, or named after the eighth word, gets past. What is said of it is blanked by how it begins.
+- It has no `quota` of the protocol's. It answers the words `/usage` by itself, with none of its models, in a third of a
+  second after a session is open. Under `### Quota` that names each limit by its length and the models it holds for, how
+  much of it is left, which this program turns into how much is used, and when it is full again (`left`). It says no
+  time where nothing is used. Seen so on Linux with 1.6.4.
 - It updates itself nowhere: `bin` is not its to write. Seen answering: 1.6.4 on Linux.
 
 The versions it fetches stand in `src/adapter.rs`, each with its checksum for every system. A newer one is a newer

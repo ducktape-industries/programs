@@ -8,6 +8,7 @@ use abi::BlobId;
 use abi::open::Open;
 pub use adapters::{Adapter, Choice, SetUp, Tried};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use harness_provider_trait::{Limit, Plan};
 pub use pending_trait::Event;
 pub use program::{AccountNumber, ProgramId};
 pub use store::{PageRequest, PageResponse};
@@ -19,6 +20,10 @@ pub const ITS_OWN_CHOICE: &str = "default";
 
 /// The name every agent is given this network's tools under, as an MCP server.
 pub const SERVER: &str = "ducktape";
+
+/// How many limits of one plan are kept, and how many letters of a name.
+pub const MOST_LIMITS: usize = 50;
+pub const LONGEST_NAME: usize = 100;
 
 /// A talk by the name its asker's requests carry, and the session the command keeps it in.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -32,6 +37,18 @@ pub struct Talk {
 pub struct Question {
     pub title: String,
     pub shows: String,
+}
+
+/// What a command told of its person's plan once an answer was over.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Told {
+    /// Its product doesn't say, or there is no plan to tell of.
+    Unsaid = 0,
+    /// It could have told, and what came could not be read.
+    Unread = 1,
+    Read(Vec<Open<Limit>>) = 2,
 }
 
 #[derive(
@@ -88,6 +105,12 @@ pub enum Op {
     Take { id: u64 } = 15,
     #[tool_op(ends = at_once, description = "Go on with what this program's older rows still need of an upgrade. Anyone may send it, and it does nothing where none is left.", example = crate::examples::carry_on)]
     CarryOn = 16,
+    #[tool_op(ends = at_once, description = "From a computer, once an answer of an agent there is over: how much of their plan is used, as the command its owner approved under that name told it, and the session it was asked in, which the next look goes on in. Everybody here can read it.", example = crate::examples::left)]
+    Left {
+        command: String,
+        session: Option<String>,
+        left: Told,
+    } = 17,
 }
 
 #[derive(
@@ -120,6 +143,12 @@ pub enum Query {
     #[tool_query(description = "Whether an open turn is to end though calls of its still run, since whoever asked for it heard something else meanwhile or no longer waits for them. For the computer the turn is on, once the agent has nothing left to say.", example = crate::examples::enough)]
     #[ask(Reply::Enough(bool))]
     Enough { id: u64 } = 6,
+    #[tool_query(description = "How much is used of the plan that a person has with their own coding agent, as an agent of theirs here uses it up by its answers, and when each limit is full again. One plan for each computer that may give its next answer, with whose it is and what the product told that computer after the last answer there: used in millionths (340000 is 34%), times in ms, used_since where more was answered after that, unsaid where the product doesn't tell, and not_yet until an answer was given. provider is the one the agent's settings name, which harness's AgentCard says. None where no computer may answer.", example = crate::examples::plans)]
+    #[ask(Reply::Plans(Vec<Open<Plan>>))]
+    Plans {
+        agent: AccountNumber,
+        provider: String,
+    } = 7,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -131,6 +160,7 @@ pub enum Reply {
     SetUp(Open<SetUp>) = 4,
     Takes(Vec<u64>) = 5,
     Enough(bool) = 6,
+    Plans(Vec<Open<Plan>>) = 7,
 }
 
 pub struct Contract;

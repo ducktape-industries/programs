@@ -90,6 +90,7 @@ impl Adapter for AcpAdapterCopilot {
             asks_first: Some(ASKS_FIRST.into()),
             meta: None,
             takes_prompts_meanwhile: Later(false),
+            asks_left: Later(None),
         })
     }
 

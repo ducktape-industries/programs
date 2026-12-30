@@ -188,6 +188,11 @@
               2978348164303897013,
               "harness-provider/query/OpenRequests",
               "()"
+            ],
+            [
+              6251213978343454842,
+              "harness-provider/query/Of",
+              "()"
             ]
           ]
         }

@@ -13,7 +13,7 @@ use super::setup::editor;
 use super::ways::{self, Way};
 use super::{
     agent_gone, agent_to_come, asks, back, caption, docked, face_by_now, fact, fold, folded_head,
-    holds_nothing, is_said_by_its_day, nobody_answers, opened, opens_the_file, panel,
+    holds_nothing, is_said_by_its_day, nobody_answers, opened, opens_the_file, panel, plans,
     sessions_more, sessions_toggle, state_badge, takes_an_act, unnamed,
 };
 use crate::detail::Session;
@@ -108,6 +108,7 @@ fn detail(
         .children(renaming(view, &name, agent, cx, theme, ladder))
         .children(problem(view, setup, theme, ladder))
         .children(stopped)
+        .children(plans::of_agent(view, agent, cx, theme, ladder))
         .child(crate::usage::tabs(
             view,
             detail.threads.len(),

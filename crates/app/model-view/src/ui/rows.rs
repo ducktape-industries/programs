@@ -208,7 +208,7 @@ fn usage(
             .kind(design::Kind::Quiet)
             .flush()
     });
-    let is_unread = told.bars.is_empty() && told.past.is_empty();
+    let is_unread = told.usage.is_empty();
     let is_small_beside_the_name = !ladder.touch && !is_unread;
     let unknown = is_unread.then(|| {
         div()
@@ -219,44 +219,14 @@ fn usage(
             .child(caption(told.unread.clone(), theme, ladder))
             .child(div().flex().children(again))
     });
-    let takes_calls = told.standing.stand.takes_calls();
-    let last = told.bars.len().checked_sub(1);
-    let says_when = last.filter(|last| !ladder.touch | (*last == 0));
-    let meters = told.bars.iter().enumerate().map(|(at, bar)| {
-        let id = SharedString::from(format!("account-usage-{slug}-{}", bar.window));
-        let (label, reading) = (bar.label.clone(), bar.reading.clone());
-        let meter = design::meter(id, label, reading, bar.share, ladder, theme)
-            .note(bar.note.clone())
-            .rests(!takes_calls);
-        let meter = match told.read_at.clone().filter(|_| says_when == Some(at)) {
-            Some(read_at) => meter.beside_the_note(read_at),
-            None => meter,
-        };
-        match ladder.touch {
-            true => div()
-                .flex_1()
-                .flex_basis(design::rem(width::LABEL))
-                .min_w_0()
-                .child(meter)
-                .into_any_element(),
-            false => meter.in_a_line().into_any_element(),
-        }
-    });
-    let meters = match ladder.touch {
-        true => div().flex().flex_wrap().gap(space::LG).children(meters),
-        false => div().flex().flex_col().gap(space::XXS).children(meters),
+    let drawn = limits_view::Drawn {
+        rests: !told.standing.stand.takes_calls(),
+        a_line_each: false,
     };
-    let read_at = told.read_at.iter().filter(|_| says_when.is_none());
-    let lines = told.past.iter().chain(read_at);
-    div()
-        .flex()
-        .flex_col()
-        .gap(space::XS)
-        .min_w_0()
+    let under = format!("account-usage-{slug}");
+    limits_view::meters(&told.usage, &under, drawn, ladder, theme)
         .when(is_small_beside_the_name, |cell| cell.pt(space::HAIR))
         .children(unknown)
-        .children((!told.bars.is_empty()).then_some(meters))
-        .children(lines.map(|line| caption(line.clone(), theme, ladder)))
 }
 
 fn sign_in_again(

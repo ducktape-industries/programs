@@ -22,6 +22,8 @@ nobody else does. By the `harness-provider` trait it says that acp takes the tur
 - It asks a multiple-choice question by a method of its own (`cursor/ask_question`), and where that is unknown as a
   question about a step with a yes for each choice. acp says no to such a one, so it asks in words.
 - What it may do unasked stands in `.cursor/cli-config.json` in its home, where it can change it.
+- It doesn't say how much of a plan is used, as of 2026.12.23: neither by the protocol's `quota` nor by words it answers
+  without its model.
 - Nobody has seen it answer on a network yet: how it shows a step is read from its code.
 
 The versions it fetches stand in `src/adapter.rs`, each with its checksum for every system. A newer one is a newer

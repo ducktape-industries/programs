@@ -13,7 +13,7 @@ use crate::setup::Press;
 use crate::ui::setup::editor;
 use crate::ui::ways::{self, Way};
 use crate::ui::{
-    agent_gone, agent_to_come, face_by_now, is_said_by_its_day, mends, opens_the_file,
+    agent_gone, agent_to_come, face_by_now, is_said_by_its_day, mends, opens_the_file, plans,
     sessions_more, sessions_toggle, state_badge, takes_an_act, unnamed,
 };
 use crate::usage::Tab;
@@ -135,6 +135,7 @@ fn read_through(
             let models = mends(&why, id, view, theme, ladder);
             notice("agent-unserved", words, models, true, theme, ladder)
         }))
+        .children(plans::of_agent(view, agent, cx, theme, ladder))
         .child(crate::usage::tabs(
             view,
             detail.threads.len(),

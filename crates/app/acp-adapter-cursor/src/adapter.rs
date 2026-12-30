@@ -93,6 +93,7 @@ impl Adapter for AcpAdapterCursor {
             asks_first: Some("agent".into()),
             meta: None,
             takes_prompts_meanwhile: Later(false),
+            asks_left: Later(None),
         })
     }
 

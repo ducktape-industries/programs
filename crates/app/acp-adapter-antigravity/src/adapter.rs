@@ -1,7 +1,7 @@
 //! Google's Antigravity, which speaks the protocol itself (`acp`).
 use acp_adapter_trait::{
-    About, Adapter, Called, Fetch, Later, Line, Named, Opening, SetUp, System, Tried, Value, alone,
-    at_home, json,
+    About, Adapter, Called, Fetch, Lasts, Later, Limit, Line, Named, Opening, SetUp, System, Tried,
+    Value, alone, at_home, json, unix_ms,
 };
 
 const NAME: &str = "Antigravity ACP Server";
@@ -66,6 +66,40 @@ fn settings(home: &str) -> String {
     json!({ "permissions": { "deny": deny } }).to_string()
 }
 
+/// The length of a limit, which only its name tells. One of another name is shown by that.
+fn lasts(name: &str) -> Option<Lasts> {
+    match name {
+        "Five Hour Limit" => Some(Lasts::Minutes(5 * 60)),
+        "Weekly Limit" => Some(Lasts::Minutes(7 * 24 * 60)),
+        _ => None,
+    }
+}
+
+/// Such as `Weekly Limit Remaining: 88% (resets 2026-12-31 10:05 UTC)`. It names no reset where nothing is
+/// used yet.
+fn limit(line: &str, part: Option<String>) -> Option<Limit> {
+    let (name, says) = line.split_once(" Remaining: ")?;
+    let (left, then) = says.split_once('%')?;
+    let left: f64 = left.parse().ok()?;
+    if !(0. ..=100.).contains(&left) {
+        return None;
+    }
+    let resets = match then {
+        "" => None,
+        then => {
+            let at = then.strip_prefix(" (resets ")?.strip_suffix(" UTC)")?;
+            Some(unix_ms(&format!("{at}:00Z"))?)
+        }
+    };
+    Some(Limit {
+        name: Some(name.to_owned()),
+        part,
+        lasts: lasts(name),
+        used: ((100. - left) * 10_000.).round() as u32,
+        resets,
+    })
+}
+
 pub struct AcpAdapterAntigravity;
 
 acp_adapter_trait::program!(
@@ -119,7 +153,29 @@ impl Adapter for AcpAdapterAntigravity {
             asks_first: Some("default".into()),
             meta: takes_the_words.then(|| words.to_string().into_bytes()),
             takes_prompts_meanwhile: Later(true),
+            asks_left: Later(Some("/usage".into())),
         })
+    }
+
+    /// It lists the limits under `### Quota`, by the models they hold for, and says what is left of each. A
+    /// share it writes in a way not known here has the whole of it unread.
+    fn left(answer: &str) -> Option<Vec<Limit>> {
+        let (_, quota) = answer.split_once("### Quota\n")?;
+        let quota = quota.split("### ").next()?;
+        let mut part = None;
+        let mut limits = Vec::new();
+        for line in quota.lines() {
+            let line = line.trim().trim_start_matches("- ");
+            let models = line
+                .strip_prefix("**")
+                .and_then(|line| line.strip_suffix("**"));
+            if models.is_some() {
+                part = models.map(str::to_owned);
+            } else if line.contains('%') {
+                limits.push(limit(line, part.clone())?);
+            }
+        }
+        (!limits.is_empty()).then_some(limits)
     }
 
     fn calls(step: &Value, server: &str) -> Option<Called> {

@@ -6,6 +6,7 @@ pub mod named;
 pub mod naming;
 pub mod pace;
 pub mod picture;
+pub mod time;
 pub mod unseal;
 
 use serde::de::IgnoredAny;

@@ -109,6 +109,7 @@ impl Adapter for AcpAdapterOpencode {
             asks_first: None,
             meta: None,
             takes_prompts_meanwhile: Later(false),
+            asks_left: Later(None),
         })
     }
 

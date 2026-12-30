@@ -2,11 +2,13 @@
 //! was approved on (`commands`). A turn goes to the computer its talk began on, waiting while that is off,
 //! and one that begins a talk to the first that takes it (`turns`). The command keeps each talk itself; here
 //! stands which session is whose. What the command asks before a step goes to that same person through
-//! approvals (`questions`), unless they allowed all of it at once. What is true of one coding agent alone, a
-//! program of its own says (`adapters`), which the agent's settings name.
+//! approvals (`questions`), unless they allowed all of it at once. How much of that person's plan is used
+//! their computer says once an answer is over (`plans`). What is true of one coding agent alone, a program
+//! of its own says (`adapters`), which the agent's settings name.
 mod adapters;
 mod by_trait;
 mod commands;
+mod plans;
 mod questions;
 #[cfg(test)]
 mod tests;
@@ -19,11 +21,13 @@ use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::BlobId;
+use abi::open::Open;
 use abi::role::halo::Capability;
 pub use adapters::{FAMILY, chosen_rows, running_rows};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use commands::{Fits, fits};
 pub use contract::*;
+pub use plans::{LastRead, PLANS, Said};
 use store::{Map, Set};
 pub use turns::{begins, event};
 
@@ -114,6 +118,7 @@ const OWN: &[Table] = &[
     TOLD.table(),
     STOPPING.table(),
     ASKED_FOR.table(),
+    PLANS.table(),
     upgrade::TIES.table(),
     upgrade::TALKS.table(),
 ];
@@ -196,6 +201,10 @@ impl Program for Acp {
             }
             Query::Takes { node, ids } => turns::takes(ctx, &node, ids).map(Reply::Takes),
             Query::Enough { id } => turns::is_enough(ctx, id).map(Reply::Enough),
+            Query::Plans { agent, provider } => {
+                let plans = plans::of(ctx, agent, &provider)?;
+                Ok(Reply::Plans(plans.iter().map(Open::of).collect()))
+            }
         }
     }
 }
@@ -230,6 +239,11 @@ impl Awaiting for Acp {
             } => questions::allow(&ctx, agent, node, command, allowed),
             Op::Take { id } => turns::take(&ctx, id).await,
             Op::CarryOn => moves::after_landing(&ctx, &[], &Op::CarryOn, upgrade::carry_on),
+            Op::Left {
+                command,
+                session,
+                left,
+            } => plans::read(&ctx, command, session, left),
         }
     }
 }
@@ -308,6 +322,10 @@ pub fn describe(op: &Op) -> describe::Description {
         }
         Op::Take { id } => ("A computer takes an agent's turn", turn(id)),
         Op::CarryOn => ("Go on with the work of an upgrade", Vec::new()),
+        Op::Left { command, .. } => (
+            "A computer says how much of a coding agent's plan is used",
+            vec![field("command", Value::text(command))],
+        ),
     };
     describe::Description {
         title: title.to_owned(),

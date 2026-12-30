@@ -1,0 +1,50 @@
+{
+  "as_of": [
+    "As of {at}",
+    "{at} 기준"
+  ],
+  "as_of_perhaps_used_since": [
+    "As of {at} · may have been used since",
+    "{at} 기준 · 그 뒤에 썼을 수 있음"
+  ],
+  "as_of_used_since": [
+    "As of {at} · used since",
+    "{at} 기준 · 그 뒤에 썼음"
+  ],
+  "days": [
+    "{days, plural, one {# day} other {# days}}",
+    "{days}일"
+  ],
+  "hours": [
+    "{hours, plural, one {# hour} other {# hours}}",
+    "{hours}시간"
+  ],
+  "limit_of_part": [
+    "{limit}, {part}",
+    "{limit}, {part}"
+  ],
+  "limit_was_used_and_reset": [
+    "{limit}: {used}, reset {at}, not read since",
+    "{limit}: {used}, {at}에 초기화됨, 그 뒤로 읽지 않음"
+  ],
+  "minutes": [
+    "{minutes, plural, one {# minute} other {# minutes}}",
+    "{minutes}분"
+  ],
+  "months": [
+    "{months, plural, one {# month} other {# months}}",
+    "{months}개월"
+  ],
+  "percent_used": [
+    "{percent}% used",
+    "{percent}% 사용"
+  ],
+  "reset_time_not_told": [
+    "Reset time not told",
+    "초기화되는 때를 알 수 없음"
+  ],
+  "resets_at": [
+    "Resets {at}",
+    "{at}에 초기화"
+  ]
+}

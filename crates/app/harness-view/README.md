@@ -180,7 +180,8 @@ ran in it, and a press on the kept hour lets go. The hour under the hand and the
 shelves again.
 
 What stands above an agent's tabs is the same over each of them, so a press on a tab moves none: one line
-on a desk, and nothing but the title row on a phone. Who the agent is and how it stands is said under the
+on a desk, and nothing but the title row on a phone, and under that how much is used of its person's own
+plan, for an agent that has one ("A person's own plan"). Who the agent is and how it stands is said under the
 tabs, on Work by its day and on every other page by its profile. The ways to the agent stand under that
 profile on a phone, and in its sheet while Work is open. A page no tab opens, the list of every
 conversation, stands under the tab that leads there (`Look::stands_under`).
@@ -454,7 +455,7 @@ dragged until that changes.
 | Everyone's page: what `work::State` laid, told as words (`front::Read`), and who is at work, which it follows itself | `Front` | that page, each line of which is a memo of what it says: a step an agent takes draws its one line |
 | The day of the agent whose page is open, with the hour under a hand and the one it kept | `day::State` | that day and the page that holds it, whose head and shelves rest: its face and words, its columns and each line are memos of what they say |
 | How each conversation stands and the way it came | `record::State` | a conversation's Progress, each part of which is a memo of what it shows, and the rows that lead to one |
-| An agent's setup and conversations | `Detailed` | that agent's page, and one row for the conversation that moved |
+| An agent's setup and conversations, and the plans its answers use up | `Detailed` | that agent's page, one row for the conversation that moved, and the plans alone as time moves their words |
 | Usage and calls of one agent | `usage::State` | the open tab, and the tabs, which count the calls |
 | What was used in the hours the Stats page tells, what is usual, the prices, and the hours a hand is on or left kept | `stats::State` | that page, each agent's line and each day of the map a memo of what it says |
 | The conversation whose record is read | `Talk` | the record, one row for a frame, and the page of what it uses |
@@ -587,3 +588,15 @@ agent are those asked about one by one (`Roll::asks_about`). Its own page says m
 A revoked agent asks no model again (`words::asks_a_model`), so its pages ask nobody for one: no way to
 Models, no count of ready accounts, nothing about a file that does not read, no Edit and no Edit front
 matter. Its Setup keeps the model, the provider and the file as what it was set to.
+
+## A person's own plan
+
+An agent that runs in a person's own coding agent uses up that person's plan with its maker, which no account in Models
+stands for. `read::plans` asks the program its settings name for its provider who takes its turns (`Through`, of the
+`harness-provider` trait) and asks that one of the provider for this agent (`Of`), whose answer names the plans. Nothing
+here knows which program or product that is. One that fails at it leaves the rest of the page.
+
+`src/ui/plans.rs` draws each over the tabs: whose plan it is, and its limits as Models draws an account's, by the same
+words and bars (`crates/sdk/limits-view`). The limits of one part of a plan stand together, the shortest first. A plan
+nobody could read, or whose product doesn't say what is used, is told as that and shows no figure. `src/tests/plans.rs`
+holds it.

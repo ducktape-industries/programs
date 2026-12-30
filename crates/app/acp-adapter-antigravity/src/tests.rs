@@ -1,5 +1,5 @@
 //! What Antigravity 1.6.4 wrote, and what is made of it.
-use acp_adapter_trait::{Adapter, json};
+use acp_adapter_trait::{Adapter, Lasts, Limit, json};
 
 use crate::AcpAdapterAntigravity as It;
 
@@ -76,4 +76,56 @@ fn it_is_refused_its_own_sign_in_from_the_start() {
     }
     let signs_in = line.find("acp --login").unwrap();
     assert!(at < signs_in, "{line}");
+}
+
+/// Its answer to `/usage`, with these lines under its two kinds of models.
+fn usage(gemini: [&str; 2], others: [&str; 2]) -> String {
+    let [weekly, five_hours] = gemini;
+    let [others_weekly, others_five_hours] = others;
+    format!(
+        "### Session\n- Context: 0 / 1000000 tokens (0%)\n- Total tokens: 0\n\n### Quota\n- **Gemini Models**\n  - Weekly Limit Remaining: {weekly}\n  - Five Hour Limit Remaining: {five_hours}\n- **Claude and GPT models**\n  - Weekly Limit Remaining: {others_weekly}\n  - Five Hour Limit Remaining: {others_five_hours}\n"
+    )
+}
+
+#[test]
+fn how_much_of_its_plan_is_used_is_read_from_its_answer_to_usage() {
+    let its = json!({ "agentInfo": { "name": "Antigravity ACP Server" } });
+    let opening = It::opens(&its, "").unwrap();
+    assert_eq!(opening.asks_left.0.as_deref(), Some("/usage"));
+    let answer = usage(
+        [
+            "88% (resets 2027-01-04 09:30 UTC)",
+            "66% (resets 2026-12-30 14:10 UTC)",
+        ],
+        ["100%", "100%"],
+    );
+    let limit = |name: &str, part: &str, minutes, used, resets| Limit {
+        name: Some(name.into()),
+        part: Some(part.into()),
+        lasts: Some(Lasts::Minutes(minutes)),
+        used,
+        resets,
+    };
+    let (weekly, five_hours) = ("Weekly Limit", "Five Hour Limit");
+    let (gemini, others) = ("Gemini Models", "Claude and GPT models");
+    let read = [
+        limit(weekly, gemini, 10_080, 120_000, Some(1_799_055_000_000)),
+        limit(five_hours, gemini, 300, 340_000, Some(1_798_639_800_000)),
+        limit(weekly, others, 10_080, 0, None),
+        limit(five_hours, others, 300, 0, None),
+    ];
+    assert_eq!(It::left(&answer).unwrap(), read);
+}
+
+#[test]
+fn a_usage_it_does_not_tell_or_tells_another_way_is_read_as_none() {
+    let whole = ["100%", "100%"];
+    for says in ["88% left", "plenty (88%)", "88% (resets tomorrow)", "888%"] {
+        assert_eq!(It::left(&usage([says, "100%"], whole)), None, "{says}");
+    }
+    let unavailable = ["quota info unavailable"; 2];
+    assert_eq!(It::left(&usage(unavailable, unavailable)), None);
+    assert_eq!(It::left(&usage(unavailable, whole)).unwrap().len(), 2);
+    assert_eq!(It::left("I can't tell."), None);
+    assert_eq!(It::left(""), None);
 }

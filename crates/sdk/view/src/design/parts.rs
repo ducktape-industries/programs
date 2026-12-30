@@ -214,6 +214,10 @@ fn whole(share: f32) -> f32 {
     }
 }
 
+/// The column of what a meter in a line measures. It gives way before the bar does.
+const MEASURED: Rems = rem(176.);
+const BAR_AT_LEAST: Rems = rem(48.);
+
 pub fn meter(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -366,8 +370,8 @@ impl IntoElement for Meter {
                 .min_w_0()
                 .items_center()
                 .gap(space::LG)
-                .child(div().flex_none().w(widths::COLUMN).child(self.label))
-                .child(div().flex_1().min_w_0().child(track))
+                .child(div().w(MEASURED).min_w_0().child(self.label))
+                .child(div().flex_1().min_w(BAR_AT_LEAST).child(track))
                 .child(how_much.w(widths::NUMBER).text_right());
             let column = || line().flex_none().w(widths::COLUMN);
             return meter
@@ -575,7 +579,8 @@ mod tests {
         for width in [280., 430., 600., 700., 980.] {
             let short = bar(full("7 days", "2%"), width);
             assert!(short.right - short.left >= 48., "{width}: {short:?}");
-            let long = full("codex · secondary", "100% used").note("Resets 31 Dec 5:00 PM");
+            let long = full("5 hours, Claude and GPT models", "100% used");
+            let long = long.note("Resets 31 Dec 5:00 PM");
             let long = bar(long.beside_the_note("As of 5:47 PM · used since"), width);
             let ends = |bar: crate::testing::laid::Place| (bar.left, bar.right);
             assert_eq!(ends(short), ends(long), "{width}");

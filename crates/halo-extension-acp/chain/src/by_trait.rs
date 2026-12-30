@@ -16,7 +16,7 @@ use pending_trait::Pending;
 use store::{PageRequest, PageRows};
 
 use crate::commands::{Stands, stands};
-use crate::{Acp, ITS_OWN_CHOICE, turns};
+use crate::{Acp, ITS_OWN_CHOICE, plans, turns};
 
 fn waits(ctx: &QueryCtx, asker: &ProgramId, delivery: &Delivery) -> Result<bool, Error> {
     let one = PageRequest::first(1);
@@ -68,7 +68,7 @@ impl HarnessProvider for Acp {
             return Ok(Answering::Now(1));
         };
         Ok(match stands(ctx, agent, &provider, talk.as_deref())? {
-            Stands::At(_) | Stands::AnyOf(_) => Answering::Now(1),
+            Stands::At(_) | Stands::AnyOf { .. } => Answering::Now(1),
             Stands::Awaits(why) => Answering::Held(why),
             Stands::Refused(why) => Answering::Refused(why),
         })
@@ -103,13 +103,22 @@ impl HarnessProvider for Acp {
         Ok(None)
     }
 
-    fn provider(_: &QueryCtx, provider: String) -> Result<Option<Provider>, Error> {
+    fn of(
+        ctx: &QueryCtx,
+        provider: String,
+        asker: Option<AccountNumber>,
+    ) -> Result<Option<Provider>, Error> {
+        let plans = match asker {
+            Some(agent) => plans::of(ctx, agent, &provider)?,
+            None => Vec::new(),
+        };
         Ok(Some(Provider {
             word: provider,
             remembers: None,
             name: Later(None),
             naming: Later(None),
             adapter: Later(None),
+            plans: Later(plans.iter().map(Open::of).collect()),
         }))
     }
 

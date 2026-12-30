@@ -15,12 +15,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::mcp;
+use crate::plan::Tells;
 use crate::said::{Answer, SignIns};
 
 const PROTOCOL: u64 = 1;
-const NOT_SIGNED_IN: i64 = -32000;
+pub(crate) const NOT_SIGNED_IN: i64 = -32000;
 const NOT_FOUND: i64 = -32002;
-const UNKNOWN_METHOD: i64 = -32601;
+pub(crate) const UNKNOWN_METHOD: i64 = -32601;
 /// Each talk is a session of its own, and all of an agent's work in the one folder it writes.
 pub(crate) const SIDE_BY_SIDE: &str = "Other talks of yours may be at work in this same folder right now. Read a file again right before you change it.";
 /// What a product would show as a form reaches nobody here, and an answer in words does.
@@ -61,7 +62,7 @@ enum Phase {
 
 /// What an agent says of itself.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-struct Agent {
+pub(crate) struct Agent {
     resumes: bool,
     loads: bool,
     sees_pictures: bool,
@@ -72,6 +73,9 @@ struct Agent {
     /// It hears more in the turn that goes on, by `_session/steering`.
     #[serde(default)]
     steers: bool,
+    /// It tells how much of a plan is used, by the protocol's `quota`.
+    #[serde(default)]
+    tells_quota: bool,
 }
 
 /// What an adapter is asked before a line is heard.
@@ -184,6 +188,27 @@ pub(crate) struct Talk {
     /// Its prompts are answered, and only what its calls bring keeps the turn open.
     #[serde(default)]
     rests: bool,
+    #[serde(default)]
+    pub(crate) tells: Tells,
+    /// The agent answered a prompt of this turn.
+    #[serde(default)]
+    pub(crate) is_answered: bool,
+}
+
+/// What every agent is told of its client before anything else.
+pub(crate) fn of_ourselves() -> Value {
+    json!({
+        "protocolVersion": PROTOCOL,
+        "clientInfo": { "name": "ducktape", "version": env!("CARGO_PKG_VERSION") },
+        "clientCapabilities": {
+            "fs": { "readTextFile": false, "writeTextFile": false },
+            "terminal": false,
+        },
+    })
+}
+
+pub(crate) fn request(id: u64, method: &str, params: Value) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })
 }
 
 fn failed(class: Class, why: impl Into<String>) -> Vec<Step> {
@@ -224,7 +249,7 @@ fn kept_apart(mut prompt: Vec<Value>) -> Vec<Value> {
 }
 
 impl Agent {
-    fn of(initialized: &Value) -> Agent {
+    pub(crate) fn of(initialized: &Value) -> Agent {
         let can = &initialized["agentCapabilities"];
         Agent {
             resumes: can["sessionCapabilities"]["resume"].is_object(),
@@ -233,6 +258,16 @@ impl Agent {
             reads_files: is_true(&can["promptCapabilities"]["embeddedContext"]),
             takes_system_words: can["sessionCapabilities"]["systemPrompt"].is_object(),
             steers: is_true(&initialized["_meta"]["steering"]["supported"]),
+            tells_quota: can["quota"].is_object(),
+        }
+    }
+
+    /// The method by which it opens a session again. None: it can't.
+    pub(crate) fn reopens(&self) -> Option<&'static str> {
+        match (self.resumes, self.loads) {
+            (true, _) => Some("session/resume"),
+            (false, true) => Some("session/load"),
+            (false, false) => None,
         }
     }
 
@@ -308,19 +343,13 @@ impl Talk {
             written: BTreeMap::new(),
             took_in: Vec::new(),
             rests: false,
+            tells: Tells::default(),
+            is_answered: false,
         }
     }
 
     pub(crate) fn begins(&mut self) -> Vec<Step> {
-        let ours = json!({
-            "protocolVersion": PROTOCOL,
-            "clientInfo": { "name": "ducktape", "version": env!("CARGO_PKG_VERSION") },
-            "clientCapabilities": {
-                "fs": { "readTextFile": false, "writeTextFile": false },
-                "terminal": false,
-            },
-        });
-        vec![self.goes_on(Phase::Initialize, "initialize", ours)]
+        vec![self.goes_on(Phase::Initialize, "initialize", of_ourselves())]
     }
 
     pub(crate) fn has_begun(&self) -> bool {
@@ -335,6 +364,7 @@ impl Talk {
         })
     }
 
+    /// Where a run goes on from what was kept. That holds nothing of a plan, so the agent says it anew.
     pub(crate) fn person_says(&mut self, yes: bool) -> Vec<Step> {
         let waiting = self.waiting.pop_front();
         let chosen = |waiting: Waiting| {
@@ -344,7 +374,17 @@ impl Talk {
             };
             decided(&waiting.id, option)
         };
-        waiting.map(chosen).into_iter().collect()
+        let decided = waiting.map(chosen);
+        decided.into_iter().chain(self.asks_quota()).collect()
+    }
+
+    fn asks_quota(&mut self) -> Option<Step> {
+        self.agent.tells_quota.then(|| {
+            let step = self.write("quota/status", json!({}));
+            let asked = self.asked;
+            self.tells = Tells::Quota { asked, said: None };
+            step
+        })
     }
 
     /// What an adapter is to be asked before a line is heard: how the session begins, once the agent said
@@ -382,6 +422,9 @@ impl Talk {
 
     /// One line of what the agent writes, and what its adapter said of it where it was asked.
     pub(crate) fn heard(&mut self, said: &Value, told: Told) -> Vec<Step> {
+        if self.tells.hears(said) {
+            return Vec::new();
+        }
         let params = &said["params"];
         let step = params.get("toolCall").unwrap_or(&params["update"]);
         match told {
@@ -391,11 +434,13 @@ impl Talk {
                     asks_first,
                     meta,
                     takes_prompts_meanwhile,
+                    asks_left,
                 } = opening;
                 self.adapter = Some(program);
                 self.asking_mode = asks_first;
                 self.begins_with = meta.and_then(|meta| serde_json::from_slice(&meta).ok());
                 self.takes_prompts_meanwhile = takes_prompts_meanwhile.0;
+                self.tells = asks_left.0.map_or(Tells::Nothing, Tells::Asked);
             }
             Told::Calls(called) if self.has(&called) & !id_of(step).is_empty() => {
                 self.ours.insert(id_of(step).to_owned());
@@ -551,12 +596,7 @@ impl Talk {
 
     fn write(&mut self, method: &str, params: Value) -> Step {
         self.asked += 1;
-        Step::Write(json!({
-            "jsonrpc": "2.0",
-            "id": self.asked,
-            "method": method,
-            "params": params,
-        }))
+        Step::Write(request(self.asked, method, params))
     }
 
     fn goes_on(&mut self, phase: Phase, method: &str, params: Value) -> Step {
@@ -608,14 +648,16 @@ impl Talk {
             );
         }
         self.agent = Agent::of(result);
-        let (phase, method) = match (self.is_new, self.agent.resumes, self.agent.loads) {
-            (true, _, _) => (Phase::New, "session/new"),
-            (false, true, _) => (Phase::Resume, "session/resume"),
-            (false, false, true) => (Phase::Load, "session/load"),
-            (false, false, false) => return vec![Step::Over(Over::Gone)],
+        let (phase, method) = match (self.is_new, self.agent.reopens()) {
+            (true, _) => (Phase::New, "session/new"),
+            (false, Some(method)) if self.agent.resumes => (Phase::Resume, method),
+            (false, Some(method)) => (Phase::Load, method),
+            (false, None) => return vec![Step::Over(Over::Gone)],
         };
+        let quota = self.asks_quota();
         let params = self.session_params();
-        vec![self.goes_on(phase, method, params)]
+        let opens = self.goes_on(phase, method, params);
+        quota.into_iter().chain([opens]).collect()
     }
 
     fn session_params(&self) -> Value {
@@ -735,6 +777,7 @@ impl Talk {
     /// Its last prompt is answered. An agent that is done and still waits for what a call brings rests.
     fn ended(&mut self, result: &Value) -> Vec<Step> {
         self.uses(result);
+        self.is_answered = true;
         let stop = match result["stopReason"].as_str() {
             Some("max_tokens") => Stop::MaxTokens,
             Some("refusal") => Stop::Refusal,

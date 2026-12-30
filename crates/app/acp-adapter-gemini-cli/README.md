@@ -23,6 +23,7 @@ nobody else does. By the `harness-provider` trait it says that acp takes the tur
 - In a folder it doesn't trust it starts no server of tools, and a person would say yes on a screen it hasn't got
   here. `bin/start/gemini` says it (`GEMINI_CLI_TRUST_WORKSPACE`).
 - It turns its question form (`ask_user`) off by itself where it speaks ACP.
+- It says nothing of a plan (seen of 0.74.1), and an API key has none.
 - Nobody has seen it answer on a network yet. How it shows a step was seen with a model that stood in for Gemini.
 
 The versions it fetches stand in `src/adapter.rs`, each with its checksum for every system. A newer one is a newer

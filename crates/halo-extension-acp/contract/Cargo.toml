@@ -10,6 +10,8 @@ license.workspace = true
 abi = { workspace = true }
 borsh = { workspace = true }
 halo-contract = { path = "../../system/halo/contract" }
+# a limit of a person's plan, as acp tells whoever runs agents of it
+harness-provider-trait = { path = "../../traits/harness-provider" }
 pending-trait = { path = "../../traits/pending" }
 # `#[derive(Described)]`: each op and query told to agents with an example
 program = { path = "../../sdk/program" }

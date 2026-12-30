@@ -1,0 +1,17 @@
+{
+  "a_network_may_word": {
+    "as_of": "As of {at}",
+    "as_of_perhaps_used_since": "As of {at} · may have been used since",
+    "as_of_used_since": "As of {at} · used since",
+    "days": "{days, plural, one {# day} other {# days}}",
+    "hours": "{hours, plural, one {# hour} other {# hours}}",
+    "limit_of_part": "{limit}, {part}",
+    "limit_was_used_and_reset": "{limit}: {used}, reset {at}, not read since",
+    "minutes": "{minutes, plural, one {# minute} other {# minutes}}",
+    "months": "{months, plural, one {# month} other {# months}}",
+    "percent_used": "{percent}% used",
+    "reset_time_not_told": "Reset time not told",
+    "resets_at": "Resets {at}"
+  },
+  "no_network_may_word": {}
+}

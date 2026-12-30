@@ -333,6 +333,8 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.hurdle-view]
 opt-level = 3
+[profile.release.package.limits-view]
+opt-level = 3
 [profile.release.package.meeting-view]
 opt-level = 3
 [profile.release.package.mention-view]

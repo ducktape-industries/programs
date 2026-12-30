@@ -23,6 +23,8 @@ nobody else does. By the `harness-provider` trait it says that acp takes the tur
 - It takes the protocol's `systemPrompt`, so nothing goes in `_meta`.
 - It names a step by its tool: `mcp__<server>__<tool>` in `name`. Its title is written for people, and by its
   model where the step is a command, so a title proves nothing.
+- It tells how much of a plan is used by the protocol's `quota`, which acp reads itself. Seen of 0.120.1, signed out alone:
+  nobody has seen its figures here yet.
 - Its sign-in is `claude auth login`, with the agent's folder as its home, so it never touches a `claude` the person
   has set up for themselves. Seen answering: 0.120.1 on Linux.
 

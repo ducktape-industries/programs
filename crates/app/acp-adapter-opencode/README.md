@@ -23,6 +23,8 @@ nobody else does. By the `harness-provider` trait it says that acp takes the tur
 - They turn its question form off too (`question`), since it goes on without an answer where nobody sees the form.
   It then asks in words.
 - It names a step by its tool: `<server>_<tool>` in `name`.
+- It doesn't say how much of a plan is used, as of 2.7.0: neither by the protocol's `quota` nor by words it answers
+  without its model.
 - It answers with no sign-in by free models of its makers', so a line sets it up whole. `opencode auth login` gives
   it another provider.
 
