@@ -177,9 +177,6 @@ impl Chat {
         *untaken = None;
         if thread.is_none() {
             room.puts_beside(None, None);
-            if cx.touch() {
-                self.details = None;
-            }
             self.visits.replaces();
         }
         cx.notify();

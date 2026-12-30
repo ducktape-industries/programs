@@ -163,7 +163,8 @@ which is English whoever reads.
   (`frame::out_of_sight`), where the host finds it off the screen. chat tells such a frame it is put
   away (`Given::hidden`): it stands as it was while a page that slides off the phone still shows it, and
   then asks the node nothing until it is shown. A page the phone's stack still holds is open under the page over it, so its
-  frame is told nothing and stays live. Another reader starts with neither.
+  frame is told nothing; the host has it wait, a link chat hands it too, until it is uncovered. Another reader starts with
+  neither.
 - Back (`history.rs`) is the window's, which the host keeps across every view: chat names its place
   as it settles (the open room, the thread beside it and the visit's number, or the Inbox; none is
   its root, the room list) and opens the place the host returns it to. A message opened in the Inbox
@@ -176,17 +177,18 @@ which is English whoever reads.
   window's Back while a visit is before it, with the way to the page under it beside its name
   (`Chat::step_under`), and for the page under it when none is (`view::Visits`); under a pointer the room has no Back of its own. A closed room or thread
   replaces its visit, so Back never returns to it.
-- A link is one visit. Chat enters the room the route names and leaves the thread or the details over
-  it standing, for only the frame can tell where the message stands (`Room::landing_untaken`): it asks
+- A link is one visit. Chat enters the room the route names. Only the room's frame can tell where the
+  message stands (`Room::landing_untaken`), so that frame has to be in sight: under a pointer the thread and the
+  details stand beside it and stay until it tells; on the phone they cover it and close at once. It asks
   for the thread the message is in (`THREAD_OPEN` with `landing`, `Chat::landing_led_to_a_thread`) or
   tells chat it landed in the room (`LANDED`, `Chat::landing_taken`), and either rewrites that one
   visit. A page the reader opens themselves before that (`Chat::reader_opened_a_page_of_the_room`), or a place they
   go back to, ends the landing, and what comes of it later moves nothing. A route that names the
   thread its message is in, as Now's do and a saved message's (`message:<root>/<seq>`), opens that thread
   with the room (`Chat::open_the_thread_named`), so a phone draws the thread's page and never the room's before
-  it; the frame still says where the message stands, and has the last word. On the phone a route that
-  names the room alone shows it with neither over it; under a pointer both stay, since they stand
-  beside it.
+  it. The room's frame has the last word on where the message stands: at once under a pointer, and on the phone, where
+  that thread covers it, only when the room is in sight again. A route that names the room alone leaves
+  both standing under a pointer too.
 - Each visit has a number (`view::VisitNumber`), one more as a room is entered or a link moves the
   reader within it, in the place chat names and in what it hands its frames (`Given::visit`). It keeps two visits to one room
   or thread apart for the host, and tells conversations-view, which keeps where the reader stood at

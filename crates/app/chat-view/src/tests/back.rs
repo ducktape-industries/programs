@@ -147,14 +147,14 @@ fn a_link_into_a_thread_is_one_visit_named_the_room_and_then_the_thread() {
 }
 
 #[test]
-fn a_link_in_a_thread_keeps_it_shown_until_the_link_is_read_and_is_one_visit_more() {
+fn a_link_in_a_thread_keeps_it_shown_beside_the_room_until_it_is_read_and_is_one_visit_more() {
     for touch in [false, true] {
         let (mut cx, view) = boot(touch);
         route_untaken(&mut cx, "general/150");
         super::frame::landing_in_thread(&mut cx, 10, Some(150));
         route_untaken(&mut cx, "general/220");
         let shown = beside(&mut cx, &view);
-        assert_eq!(shown, Some(10), "the room never shows between");
+        assert_eq!(shown, (!touch).then_some(10));
         super::frame::landing_in_thread(&mut cx, 210, Some(220));
         assert_eq!(beside(&mut cx, &view), Some(210));
         assert_eq!(visits(&cx), 2);
@@ -165,12 +165,41 @@ fn a_link_in_a_thread_keeps_it_shown_until_the_link_is_read_and_is_one_visit_mor
         let shown = beside(&mut cx, &view);
         assert_eq!(shown, None, "that link led to the room itself");
         assert_eq!(visits(&cx), 3);
-        let third = Navigation::Replace(place("general", None, 3));
+        let third = place("general", None, 3);
+        let third = match touch {
+            true => Navigation::Visit(third),
+            false => Navigation::Replace(third),
+        };
         assert_eq!(last_step(&cx), Some(third));
         if touch {
             assert_eq!(top(&mut cx, &view), Page::Room);
             assert_eq!(cx.back_handler(), None, "Back there is the window's");
         }
+    }
+}
+
+/// The host has a frame that a page covers wait until it is seen again, so while one does, a link
+/// pressed there leads nowhere.
+#[test]
+fn on_the_phone_a_link_pressed_over_the_room_shows_the_rooms_frame_which_says_where_it_leads() {
+    let (mut cx, view) = boot(true);
+    let over_the_room: [fn(&mut TestAppContext); 2] = [
+        |cx| super::frame::thread_beside(cx, 10),
+        |cx| cx.simulate_click("chat-room-details"),
+    ];
+    for (covers, page) in over_the_room.into_iter().zip([Page::Thread, Page::Details]) {
+        route(&mut cx, "general/250");
+        covers(&mut cx);
+        cx.run_until_parked();
+        assert_eq!(top(&mut cx, &view), page);
+        assert!(is_covered(&cx, "chat-room-frame"));
+        route_untaken(&mut cx, "general/260");
+        assert_eq!(top(&mut cx, &view), Page::Room);
+        assert!(!is_covered(&cx, "chat-room-frame"));
+        let on_the_message = view.read(|chat| chat.frame_link("general", None, Some(260)));
+        assert_eq!(room_frame_link(&cx), on_the_message);
+        tell_landed(&mut cx, "general", 260);
+        assert_eq!(top(&mut cx, &view), Page::Room);
     }
 }
 
@@ -336,7 +365,9 @@ fn a_link_that_names_its_replys_thread_shows_that_thread_from_the_first_drawing(
             assert_eq!(cx.back_handler(), None, "Back there is the window's");
         }
         tell_thread_landed(&mut cx, 10, 150);
-        super::frame::landing_in_thread(&mut cx, 10, Some(150));
+        if !touch {
+            super::frame::landing_in_thread(&mut cx, 10, Some(150));
+        }
         assert_eq!(thread_shown(&view), Some(10));
         let alone = view.read(|chat| chat.frame_link("general", Some(10), None));
         assert_eq!(drawn_frame_link(&cx, "chat-thread-frame"), alone);
@@ -345,23 +376,37 @@ fn a_link_that_names_its_replys_thread_shows_that_thread_from_the_first_drawing(
 
 #[test]
 fn a_link_that_names_a_thread_and_its_root_shows_the_thread_from_its_start() {
-    let (mut cx, view) = boot(true);
-    route_untaken(&mut cx, "general/message:10/10");
-    let alone = view.read(|chat| chat.frame_link("general", Some(10), None));
-    assert_eq!(drawn_frame_link(&cx, "chat-thread-frame"), alone);
-    super::frame::landing_in_thread(&mut cx, 10, None);
-    assert_eq!(top(&mut cx, &view), Page::Thread);
-    assert_eq!(visits(&cx), 1);
+    for touch in [false, true] {
+        let (mut cx, view) = boot(touch);
+        route_untaken(&mut cx, "general/message:10/10");
+        let alone = view.read(|chat| chat.frame_link("general", Some(10), None));
+        assert_eq!(drawn_frame_link(&cx, "chat-thread-frame"), alone);
+        if !touch {
+            super::frame::landing_in_thread(&mut cx, 10, None);
+        }
+        assert_eq!(top(&mut cx, &view), Page::Thread);
+        assert_eq!(visits(&cx), 1);
+    }
 }
 
 #[test]
 fn a_link_that_names_the_wrong_thread_ends_in_the_one_its_message_is_in() {
     for touch in [false, true] {
         let (mut cx, view) = boot(touch);
+        let the_room_comes_in_sight = |cx: &mut TestAppContext| {
+            assert_eq!(is_covered(cx, "chat-room-frame"), touch);
+            if touch {
+                cx.simulate_click("chat-thread-page-list");
+                cx.run_until_parked();
+                assert!(!is_covered(cx, "chat-room-frame"));
+            }
+        };
         route_untaken(&mut cx, "general/message:10/215");
+        the_room_comes_in_sight(&mut cx);
         super::frame::landing_in_thread(&mut cx, 210, Some(215));
         assert_eq!(thread_shown(&view), Some(210));
         route_untaken(&mut cx, "general/message:10/250");
+        the_room_comes_in_sight(&mut cx);
         tell_landed(&mut cx, "general", 250);
         assert_eq!(thread_shown(&view), None, "the room holds it");
     }
@@ -574,18 +619,36 @@ fn on_the_phone_the_thread_and_details_pages_cover_the_rooms_frame_and_back_unco
 }
 
 fn hidden_frame_link(cx: &TestAppContext, key: &str) -> Option<String> {
-    fn within(node: &wire::Node, cx: &TestAppContext, key: &str, hidden: bool) -> Option<String> {
+    frame_link_within(cx, key, |style| {
+        style.visibility == Some(wire::gpui::Visibility::Hidden)
+    })
+}
+
+fn is_covered(cx: &TestAppContext, key: &str) -> bool {
+    let is_in_no_place = |style: &StyleRefinement| style.display == Some(wire::gpui::Display::None);
+    frame_link_within(cx, key, is_in_no_place).is_some()
+}
+
+fn frame_link_within(
+    cx: &TestAppContext,
+    key: &str,
+    sought: fn(&StyleRefinement) -> bool,
+) -> Option<String> {
+    fn within(
+        node: &wire::Node,
+        cx: &TestAppContext,
+        key: &str,
+        (sought, found): (fn(&StyleRefinement) -> bool, bool),
+    ) -> Option<String> {
         let style = node.style().map(|style| &cx.styles()[style]);
-        let gone =
-            style.is_some_and(|style| style.visibility == Some(wire::gpui::Visibility::Hidden));
-        let hidden = hidden || gone;
+        let found = found || style.is_some_and(sought);
         if let wire::Node::Embed { link, id, .. } = node {
             let named = format!("{id:?}").contains(key);
-            return (named && hidden).then(|| link.clone());
+            return (named && found).then(|| link.clone());
         }
-        (node.children().iter()).find_map(|child| within(child, cx, key, hidden))
+        (node.children().iter()).find_map(|child| within(child, cx, key, (sought, found)))
     }
-    within(cx.root(), cx, key, false)
+    within(cx.root(), cx, key, (sought, false))
 }
 
 #[test]

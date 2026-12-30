@@ -71,7 +71,9 @@ pub(crate) fn place_of(room: &str, thread: Option<u64>, visit: u64) -> Vec<u8> {
 }
 
 impl Chat {
-    /// Opens a link's message in the room, and at once in the thread the link says it is in.
+    /// Opens a link's message in the room, and at once in the thread the link says it is in. Only the
+    /// room's frame can say where a message stands whose link names no thread, and the host has a frame
+    /// that is covered wait: so on a phone, where a page covers the room, none stays over it.
     pub(crate) fn follow_route(
         &mut self,
         channel: String,
@@ -82,12 +84,10 @@ impl Chat {
         self.visits.routed();
         self.search_clear();
         self.open_at(channel, seq, cx);
-        if let Some(root) = thread {
-            self.open_the_thread_named(root, seq, cx);
-        }
-        let page_over_the_room_goes = seq == 0 && cx.touch();
-        if page_over_the_room_goes {
-            self.uncover_the_room();
+        match thread {
+            Some(root) => self.open_the_thread_named(root, seq, cx),
+            None if cx.touch() => self.uncover_the_room(),
+            None => {}
         }
     }
 
