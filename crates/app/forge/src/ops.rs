@@ -361,7 +361,7 @@ pub(crate) fn push(
     let policy = Policy {
         allow_force: repo.settings.allow_force,
         allow_delete: repo.settings.allow_delete,
-        refs_only_merges_move: crate::line::moved_only_by_their_line(ctx, name, &repo, &requested)?,
+        refs_only_merges_move: crate::line::moved_only_by_merges(ctx, name, &repo, &requested)?,
     };
     let mut objects = ObjectWriter::new(ctx, hash);
     let outcome = server::push(
@@ -534,9 +534,7 @@ fn first_refs_decided<'r>(
         let policy = Policy {
             allow_force: repo.settings.allow_force,
             allow_delete: repo.settings.allow_delete,
-            refs_only_merges_move: crate::line::moved_only_by_their_line(
-                ctx, name, repo, only_this,
-            )?,
+            refs_only_merges_move: crate::line::moved_only_by_merges(ctx, name, repo, only_this)?,
         };
         let first = named.insert(&reference.name);
         let decision = match first {

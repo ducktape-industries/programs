@@ -360,6 +360,7 @@ pub(crate) fn merge_heads(
     }
     reaches_the_target(ctx, repo, &merge.into, (result, expected_into))?;
     require_review(ctx, repo, change.as_ref(), expected_from)?;
+    lands_what_was_reviewed(ctx, repo, result, expected_from)?;
     crate::line::refuse_outside_the_line(ctx, repo)?;
     if let Some(change) = change {
         let heads = MergedHeads {
@@ -431,6 +432,22 @@ pub(crate) fn require_review(
         return Ok(());
     }
     Err(wrong_state(unapproved(ctx, repo, change, &source)))
+}
+
+fn lands_what_was_reviewed(
+    ctx: &QueryCtx,
+    repo: &str,
+    result: Oid,
+    source: Oid,
+) -> Result<(), Error> {
+    if result == source || !crate::state::REVIEW_REQUIRED.has(ctx, &repo.to_owned()) {
+        return Ok(());
+    }
+    Err(wrong_state(format!(
+        "{repo} merges only what a reviewer approved, and result {} is not the source they approved, {}: MergeAsk has forge build the merge of it",
+        result.to_hex(),
+        source.to_hex()
+    )))
 }
 
 fn unapproved(ctx: &QueryCtx, repo: &str, change: &Change, source: &Oid) -> String {

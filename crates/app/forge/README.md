@@ -116,7 +116,7 @@ A line that grows is a matter for everyone behind it. Leave it with `merge_leave
 
 A new repository holds nobody to anything: whoever may push merges. Its owner turns the rules on, one op each, and both hold from then on for everyone, the owner too.
 
-- **A review:** `{"require_review": {"repo": "bakery-site", "required": true}}`. A change then merges once a reviewer it names, other than its author, approved it. A push still moves a branch unread, until a check is required too.
+- **A review:** `{"require_review": {"repo": "bakery-site", "required": true}}`. A change then merges once a reviewer it names, other than its author, approved it, and what lands is what they approved.
 - **A check:** first put its workflow file on the default branch and turn `forge-ci` on for the repository (its guide says how), then require it:
 
   ```json
@@ -124,7 +124,8 @@ A new repository holds nobody to anything: whoever may push merges. Its owner tu
   ```
 
   `context` is the workflow file and its job, and `reporter` the account of `ducktape-industries/forge-ci`, which `identity` answers to `{"of_program": {"program": "ducktape-industries/forge-ci"}}`. Required before the file is on the branch, no change can pass, the one that brings the file among them.
-- From the first required check on, only merges move the head branch and the protected ones (`protect`), and pushes to them are refused.
+
+With either of them on, only merges move the default branch and the protected ones (`protect`): a push to them is refused, the owner's too, so nothing gets in past the rule. A branch that isn't there yet still takes its first push. Work goes on in branches of its own, each brought in by a change. Where something has to go in without the rule, its owner ends it with `required: false` and turns it on again after.
 
 Require few checks and short ones: every change waits for each of them, and so does everybody behind it. How to keep them so is in forge-ci's guide.
 
@@ -590,7 +591,8 @@ publishing it first (e.g. push a prepared result ref). `change: None` changes on
 the target ref when the repository does not require review.
 
 With `RequireReview { required: true }`, both merge APIs require `change: Some(n)`
-and an open change whose endpoints match. A current named reviewer other than
+and an open change whose endpoints match, and `Merge` lands the approved source alone:
+a `result` that is another commit holds what nobody approved, and is refused. A current named reviewer other than
 its author must have an `Approve` that covers `expected_from`; its
 `base_oid` records the target the reviewer saw and does not bind the merge.
 Each reviewer's decisions are read from the newest back: an `Approve` that covers the source permits
@@ -842,10 +844,11 @@ into another branch, which must exist: what it brings, its number and reviews st
 A repository's head (`Settings.head`) is always protected; `Protect { branch,
 protected }` adds or removes another protected branch (the head can't be
 unprotected), and `Query::Protected` lists them. No `Rebase` moves a protected
-branch and no `DeleteBranch` deletes one. In a repository that requires statuses no
-`Push` moves a protected branch either: git's report refuses each command on it
-(`protected branch: only its merge line moves it`), so only its merge line lands commits
-there. `DeleteBranch` deletes a branch still at
+branch and no `DeleteBranch` deletes one. In a repository that requires a review or a status
+no `Push` or `Receive` moves a protected branch either: git's report refuses each command on it
+(`protected branch: only its merge line moves it`), so only merges land commits there
+(`line::moved_only_by_merges`). One that isn't there yet takes its first push, since a change needs
+a branch to merge into. `DeleteBranch` deletes a branch still at
 `expected` (`stale` otherwise) unless it is protected or an open change has it as its
 source or target, which the refusal names (`state::open_changes_using`). It ignores `allow_delete`, which governs only
 the deletions a git push asks for.

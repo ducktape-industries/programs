@@ -21,8 +21,9 @@ use crate::objects::ObjectStore;
 use crate::ops::cap;
 use crate::state::{
     MERGE_ASKED_AT, MERGE_ASKS, MERGE_BY_COMMIT, MERGE_DEPTH, MERGE_LEFT, MERGE_LINE, MERGE_MOVED,
-    MERGE_PLACE, MERGE_STAGED, MERGE_TESTED, MERGE_TURN, STATUS_REQUIRED, load_bounds, load_change,
-    load_ref, load_repo, next, parse_oid, protected, repo_hash, resolve, set_ref,
+    MERGE_PLACE, MERGE_STAGED, MERGE_TESTED, MERGE_TURN, REVIEW_REQUIRED, STATUS_REQUIRED,
+    load_bounds, load_change, load_ref, load_repo, next, parse_oid, protected, repo_hash, resolve,
+    set_ref,
 };
 use crate::{
     CheckState, MergeLeft, MergeTested, MergeWaiting, MergedHeads, Op, OpReply, PageResponse,
@@ -822,20 +823,28 @@ pub(crate) fn requires_statuses(ctx: &QueryCtx, repo: &str) -> Result<bool, Erro
     Ok(!required.is_empty())
 }
 
-pub(crate) fn moved_only_by_their_line(
+/// Of the refs a push names, those only a merge moves: the protected branches of a repository that
+/// asks a review or a status of what merges. One that isn't there yet takes its first push, since a
+/// change needs a branch to merge into.
+pub(crate) fn moved_only_by_merges(
     ctx: &QueryCtx,
     name: &str,
     repo: &Repo,
     references: &[Vec<u8>],
 ) -> Result<BTreeSet<Vec<u8>>, Error> {
-    if !requires_statuses(ctx, name)? {
+    let asks_review = REVIEW_REQUIRED.has(ctx, &name.to_owned());
+    if !asks_review && !requires_statuses(ctx, name)? {
         return Ok(BTreeSet::new());
     }
-    Ok(references
-        .iter()
-        .filter(|reference| protected(ctx, name, repo, reference))
-        .cloned()
-        .collect())
+    let hash = repo_hash(repo);
+    let mut held = BTreeSet::new();
+    for reference in references {
+        let is_there = load_ref(ctx, name, reference, hash)?.is_some();
+        if is_there && protected(ctx, name, repo, reference) {
+            held.insert(reference.clone());
+        }
+    }
+    Ok(held)
 }
 
 pub(crate) fn refuse_outside_the_line(ctx: &QueryCtx, repo: &str) -> Result<(), Error> {

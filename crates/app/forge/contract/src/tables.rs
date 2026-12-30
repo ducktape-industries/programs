@@ -74,7 +74,7 @@ pub const REPOS_WITH_OPEN_TARGETS_INDEXED: Set<String> = Set::new("open-targets-
 pub const MERGED_SOURCES: Set<(String, Vec<u8>, String)> = Set::new("merged-sources/");
 pub const REPOS_WITH_MERGED_SOURCES_INDEXED: Set<String> = Set::new("merged-sources-indexed/");
 // Each repository's protected branches besides its head, which always is: no rebase moves
-// one, no `DeleteBranch` deletes one, and where statuses are required no push moves one.
+// one, no `DeleteBranch` deletes one, and where a review or a status is required no push moves one.
 pub const PROTECTED: Set<(String, Vec<u8>)> = Set::new("b/");
 // Each program whose watch is kept from before subscriptions, and the prefix it hears events under.
 pub const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("w/");

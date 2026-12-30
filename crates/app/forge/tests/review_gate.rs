@@ -1,4 +1,5 @@
 use crate::common;
+use common::line::asks_a_review;
 use common::story::*;
 use common::*;
 use forge::{MergeWay, ReviewDraft, Verdict};
@@ -7,12 +8,14 @@ fn setup() -> (Rig, Story) {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     let story = Story::pushed(&mut rig);
     rig.execute(&story.open("Reviewed delivery")).unwrap();
-    rig.execute(&Op::RequireReview {
-        repo: REPO.into(),
-        required: true,
-    })
-    .unwrap();
+    asks_a_review(&mut rig, true);
     (rig, story)
+}
+
+fn past_the_rule(rig: &mut Rig, push: impl FnOnce(&mut Rig)) {
+    asks_a_review(rig, false);
+    push(rig);
+    asks_a_review(rig, true);
 }
 
 fn merge(story: &Story, raw: bool, change: Option<u64>) -> Op {
@@ -27,7 +30,7 @@ fn merge_onto(story: &Story, raw: bool, change: Option<u64>, target: &str) -> Op
             from: reference("feature"),
             expected_into: target.to_owned(),
             expected_from: story.feature.clone(),
-            result: story.conflict.clone(),
+            result: story.feature.clone(),
             change,
         }
     } else {
@@ -156,27 +159,25 @@ fn an_approval_holds_after_the_target_moves() {
         );
         let clean = story.clean.clone();
         let on_clean = story.push_branch(&mut rig, "result", &clean, "result.txt", b"result\n");
-        rig.execute(&Op::Push {
-            repo: REPO.into(),
-            request: push_request(&[(
-                Oid::from_hex(Hash::Sha1, &story.root).unwrap(),
-                Oid::from_hex(Hash::Sha1, &story.clean).unwrap(),
-                "refs/heads/main",
-            )]),
-            pack: None,
-        })
-        .unwrap();
+        past_the_rule(&mut rig, |rig| story.push_main_to_clean(rig));
         let error = rig.refused(&merge(&story, raw, Some(1)));
         assert_eq!(error.code, code::STALE);
         let mut merge = merge_onto(&story, raw, Some(1), &clean);
-        if raw {
-            let drops_what_landed = rig.refused(&merge);
-            assert_eq!(drops_what_landed.code, code::WRONG_STATE);
-            assert!(drops_what_landed.message.contains("would drop"));
+        if !raw {
+            rig.execute(&merge).unwrap();
+            continue;
         }
+        let drops_what_landed = rig.refused(&merge);
+        assert_eq!(drops_what_landed.code, code::WRONG_STATE);
+        assert!(drops_what_landed.message.contains("would drop"));
         if let Op::Merge { result, .. } = &mut merge {
             *result = on_clean;
         }
+        let nobody_read_it = rig.refused(&merge);
+        assert_eq!(nobody_read_it.code, code::WRONG_STATE);
+        let why = "is not the source they approved";
+        assert!(nobody_read_it.message.contains(why), "{nobody_read_it:?}");
+        asks_a_review(&mut rig, false);
         rig.execute(&merge).unwrap();
     }
 }
@@ -201,7 +202,7 @@ fn approved_while_main_moves(rig: &mut Rig, story: &Story) {
         Verdict::Approve,
         Some(story.root.clone()),
     );
-    story.push_main_to_clean(rig);
+    past_the_rule(rig, |rig| story.push_main_to_clean(rig));
 }
 
 #[test]
@@ -291,11 +292,7 @@ fn repository_opt_in_is_owned_and_readable_and_can_be_disabled() {
         required: false,
     });
     rig.actor = TESTER.to_vec();
-    rig.execute(&Op::RequireReview {
-        repo: REPO.into(),
-        required: false,
-    })
-    .unwrap();
+    asks_a_review(&mut rig, false);
     rig.execute(&merge(&story, false, None)).unwrap();
 }
 
@@ -325,7 +322,7 @@ fn source_and_target_movement_keep_the_existing_cas_refusal() {
                 settings,
             })
             .unwrap();
-            rig.execute(&Op::Push {
+            let moves = Op::Push {
                 repo: REPO.into(),
                 request: push_request(&[(
                     Oid::from_hex(Hash::Sha1, previous).unwrap(),
@@ -333,8 +330,8 @@ fn source_and_target_movement_keep_the_existing_cas_refusal() {
                     branch,
                 )]),
                 pack: None,
-            })
-            .unwrap();
+            };
+            past_the_rule(&mut rig, |rig| drop(rig.execute(&moves).unwrap()));
             let error = rig.refused(&merge(&story, raw, Some(1)));
             assert_eq!(error.code, code::STALE);
         }

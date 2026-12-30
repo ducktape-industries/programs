@@ -7,15 +7,27 @@ pub const MERGE: &str = "merge";
 pub const MAIN: &[u8] = b"refs/heads/main";
 
 pub fn require_merge(rig: &mut Rig) -> Principal {
-    let checker = rig.principal(b"talker");
+    asks_a_status(rig, true);
+    rig.principal(b"talker")
+}
+
+pub fn asks_a_status(rig: &mut Rig, required: bool) {
+    let reporter = rig.principal(b"talker");
     rig.execute(&Op::RequireStatus {
         repo: REPO.into(),
         context: MERGE.into(),
-        reporter: checker.clone(),
-        required: true,
+        reporter,
+        required,
     })
     .unwrap();
-    checker
+}
+
+pub fn asks_a_review(rig: &mut Rig, required: bool) {
+    rig.execute(&Op::RequireReview {
+        repo: REPO.into(),
+        required,
+    })
+    .unwrap();
 }
 
 pub fn merge_ask(n: u64, head: &str) -> Op {
