@@ -727,6 +727,14 @@
     "{names} and {last}",
     "{names}, {last}"
   ],
+  "names_count_messages": [
+    "{names} · {count, plural, one {# message} other {# messages}}",
+    "{names} · 메시지 {count}개"
+  ],
+  "names_count_messages_until": [
+    "{names} · {count, plural, one {# message} other {# messages}} until {day}",
+    "{names} · {day}까지 메시지 {count}개"
+  ],
   "names_files_attached": [
     "{names} files attached",
     "파일 {names}개 첨부됨"

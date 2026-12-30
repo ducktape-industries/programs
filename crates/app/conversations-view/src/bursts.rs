@@ -1,7 +1,8 @@
 //! Runs of messages that fold to one line, reversible and view-local: a program's own, one after another, and what
 //! agents say to one another where the words are told alone. News the room asked to hear is what somebody wants to
-//! read there, so it never folds. A run ends where something else stands between two
-//! messages, and the message after it says its author again.
+//! read there, so it never folds. A run ends where something else stands between two messages, and the message after
+//! it says its author again. A new day ends a program's, whose events are looked up by their day, and never the agents',
+//! who are one line between two people's words however long they talk: that line says the day it ends on.
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Range, RangeInclusive};
 use std::rc::Rc;
@@ -17,8 +18,15 @@ use crate::{Closing, Conversation, Pane};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Of {
-    Program { name: String, failures: usize },
-    Agents(Vec<Principal>),
+    Program {
+        name: String,
+        failures: usize,
+    },
+    Agents {
+        who: Vec<Principal>,
+        /// When the last was said, where that is on a later day than the first.
+        until: Option<u64>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,7 +69,9 @@ impl Folds {
 
     fn holds(self, first: &ChatMessage, next: &ChatMessage) -> bool {
         match self {
-            Folds::ProgramsOwn => next.from == first.from && next.thread == first.thread,
+            Folds::ProgramsOwn => {
+                next.from == first.from && next.thread == first.thread && !next.opens_day
+            }
             Folds::AmongAgents => true,
         }
     }
@@ -114,7 +124,6 @@ fn runs(chat: &Conversation, pane: Pane, messages: &[ChatMessage]) -> Vec<(Folds
                 && kind.holds(&messages[at], next)
                 && unread != Some(next.seq)
                 && !next.starts_again
-                && !next.opens_day
                 && !stands_between(hosted, above.time, next.time)
         };
         let joined = (at + 1..messages.len()).take_while(joins).count();
@@ -135,6 +144,12 @@ fn failures(messages: &[ChatMessage]) -> usize {
                 [Block::Notice(notice), ..] if notice.status == conversations_contract::message::Status::Failed)
         })
         .count()
+}
+
+fn ends_on_a_later_day(run: &[ChatMessage]) -> Option<u64> {
+    let goes_on_into_another = run.iter().skip(1).any(|message| message.opens_day);
+    let last = run.last().filter(|_| goes_on_into_another)?;
+    last.time
 }
 
 impl Conversation {
@@ -177,7 +192,10 @@ impl Conversation {
                     name: first.author.clone(),
                     failures,
                 },
-                Folds::AmongAgents => Of::Agents(who_talks(held)),
+                Folds::AmongAgents => Of::Agents {
+                    who: who_talks(held),
+                    until: ends_on_a_later_day(held),
+                },
             };
             if kind == Folds::AmongAgents {
                 say_their_author.extend([range.start, range.end]);
@@ -241,9 +259,13 @@ impl Conversation {
         if let Some(kept) = drawn.projected.as_ref().filter(is_same) {
             return kept.messages.clone();
         }
+        let mut below_the_last = 0;
         let messages = original_indices.iter().map(|at| {
+            let folded_above = &source[below_the_last..*at];
+            below_the_last = at + 1;
             let mut message = source[*at].clone();
             message.show_author |= say_their_author.contains(at);
+            message.opens_day |= folded_above.iter().any(|folded| folded.opens_day);
             message
         });
         let messages: Rc<[ChatMessage]> = messages.collect();

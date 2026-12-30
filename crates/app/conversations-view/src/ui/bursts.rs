@@ -20,9 +20,9 @@ pub(crate) fn said(chat: &Conversation, burst: &Burst, unfolded: bool) -> String
         Of::Program { name, failures } => {
             words::program_burst(name, burst.count, *failures, unfolded)
         }
-        Of::Agents(who) => {
+        Of::Agents { who, until } => {
             let names: Vec<String> = who.iter().map(|one| chat.names().member(one)).collect();
-            words::agents_burst(&names, burst.count)
+            words::agents_burst(&names, burst.count, *until)
         }
     }
 }
@@ -40,7 +40,7 @@ pub(crate) fn row(
     let click = toggles(move |chat, cx| chat.toggle_burst(pane, &id, cx), cx);
     let label = said(chat, &burst, burst.expanded);
     let toggle = format!("chat-burst-{}-toggle", burst.id);
-    let is_folded_talk = matches!(burst.of, Of::Agents(_)) && !burst.expanded;
+    let is_folded_talk = matches!(burst.of, Of::Agents { .. }) && !burst.expanded;
     let read = is_folded_talk
         .then(|| chat.reads_on_sight(pane, &burst.id, (pane.root(), burst.held.clone()), cx))
         .flatten();
@@ -52,7 +52,7 @@ pub(crate) fn row(
             let line = div().flex().items_start().px(space::BLOCK).child(button);
             line.into_any_element()
         }
-        Of::Agents(who) => {
+        Of::Agents { who, .. } => {
             let columns = Columns::of(chat, pane, ladder);
             let line = div()
                 .id(toggle)

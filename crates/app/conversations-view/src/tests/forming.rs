@@ -456,7 +456,7 @@ fn an_answer_read_as_it_was_written_folds_with_what_agents_say_only_once_its_rea
         moved(&mut cx);
         assert_eq!(stands(&view), [1, 3], "it stands as it was read");
         assert!(says(&cx, "Two words"), "{:?}", cx.texts());
-        assert!(cx.has_text("tech and reviewer, 2 messages"));
+        assert!(cx.has_text("tech and reviewer · 2 messages"));
         talk.rows
             .borrow_mut()
             .push(row(4, REVIEWER, "posted unread"));
@@ -475,7 +475,7 @@ fn an_answer_read_as_it_was_written_folds_with_what_agents_say_only_once_its_rea
         assert_eq!(stands(&view), [1]);
         assert!(!says(&cx, "Two words"), "{:?}", cx.texts());
         assert!(
-            cx.has_text("tech and reviewer, 4 messages"),
+            cx.has_text("tech and reviewer · 4 messages"),
             "{:?}",
             cx.texts()
         );

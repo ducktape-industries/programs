@@ -1,6 +1,6 @@
-//! What the task itself puts in its flow: each review by someone other than its owner in a line, and at the
-//! very end the message it was asked for in; and which messages there wait for whose answer. The rest of its
-//! steps are its record's to show, and its NOW, which is no message, stands at its head (`detail.rs`).
+//! What the task itself puts in its flow: at the very end, the message it was asked for in; and which messages there
+//! wait for whose answer. Its steps, the reviews among them, are its record's to show (`rows.rs`), and its NOW, which is
+//! no message, stands at its head (`detail.rs`).
 use ::task_contract::{Happened, Step, TaskRow, What};
 use conversation::frame::{Piece, Row, Rows, RowsAsk};
 use messaging_trait::{Message, Principal, plain_text};
@@ -8,8 +8,7 @@ use view::prelude::*;
 use view::renamed::Names;
 
 use crate::read::{read_asked, read_task, steps_down};
-use crate::rows::reviewed;
-use crate::words::{change_named, message_of_the_task};
+use crate::words::message_of_the_task;
 
 const STEPS_IN_A_PAGE: u64 = 100;
 const ASKED: &str = "asked";
@@ -23,29 +22,15 @@ pub(crate) struct Page {
     pub(crate) reviewers: Vec<u64>,
 }
 
-fn review(step: &Step, owner: Option<u64>) -> Option<(&str, &str)> {
+fn reviewer(step: &Step, owner: Option<u64>) -> Option<u64> {
     let What::Happened {
-        link: Some(link),
-        happened: Happened::Review { verdict, .. } | Happened::Reviewed { verdict },
+        link: Some(_),
+        happened: Happened::Review { .. } | Happened::Reviewed { .. },
     } = &step.what
     else {
         return None;
     };
-    (owner != Some(step.at.by)).then_some((link, verdict))
-}
-
-fn row(step: &Step, owner: Option<u64>) -> Option<Row> {
-    let (link, verdict) = review(step, owner)?;
-    let change = change_named(link);
-    let change = change.unwrap_or_else(|| say!(a_code_change).to_owned());
-    Some(Row {
-        key: format!("review-{}", step.seq),
-        time: step.at.time,
-        actors: vec![step.at.by],
-        pieces: vec![Piece::Text(reviewed(verdict, &change))],
-        link: Some(link.to_owned()),
-        ..Row::default()
-    })
+    Some(step.at.by).filter(|by| owner != Some(*by))
 }
 
 fn asked_in((link, message): (String, Message)) -> Option<Row> {
@@ -118,13 +103,12 @@ pub(crate) async fn read(
         oldest.map(|step| step.at.time),
         began.as_ref().map(|row| row.time),
     ];
-    let rows = steps.iter().filter_map(|step| row(step, owner));
     let waits = steps
         .iter()
         .filter_map(|step| said_to(step, chain.as_deref()?));
     Ok(Page {
         rows: Rows {
-            items: rows.chain(began).collect(),
+            items: began.into_iter().collect(),
             next,
             reached: oldest.map(|step| u64::from(step.seq)),
             time: time.into_iter().flatten().min(),
@@ -132,8 +116,7 @@ pub(crate) async fn read(
         },
         asked_in,
         reviewers: (steps.iter())
-            .filter(|step| review(step, owner).is_some())
-            .map(|step| step.at.by)
+            .filter_map(|step| reviewer(step, owner))
             .collect(),
     })
 }
@@ -170,30 +153,11 @@ mod tests {
     }
 
     #[test]
-    fn a_review_by_someone_else_is_a_line() {
-        let review = row(&step(5, 56, reviewing("approve")), Some(21));
-        let review = review.expect("a review is a row");
-        assert_eq!(
-            (review.key.as_str(), &review.actors[..]),
-            ("review-5", &[56][..])
-        );
-        let approved = Piece::Text("approved programs #2783".into());
-        assert_eq!(review.pieces, [approved]);
-        assert_eq!(review.link.as_deref(), Some(CHANGE));
-    }
-
-    #[test]
-    fn a_now_an_owners_own_review_and_every_other_step_are_no_rows() {
-        let left = [
-            What::Now("화면을 만들고 있습니다.".into()),
-            reviewing("comment"),
-            What::Owner(Some(21)),
-            What::Title("Tasks".into()),
-        ];
-        for what in left {
-            let row = row(&step(6, 21, what.clone()), Some(21));
-            assert_eq!(row, None, "{what:?}");
-        }
+    fn who_reviewed_is_known_by_the_review_alone_and_never_the_owner() {
+        let reviewed_by = |by: u64, what: What| reviewer(&step(5, by, what), Some(21));
+        assert_eq!(reviewed_by(56, reviewing("approve")), Some(56));
+        assert_eq!(reviewed_by(21, reviewing("comment")), None);
+        assert_eq!(reviewed_by(56, What::Title("Tasks".into())), None);
     }
 
     #[test]

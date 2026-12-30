@@ -316,7 +316,8 @@ What the two say to each other is `conversation::frame` (`crates/lib/conversatio
   who read the words has read the notices right below them (`read.rs`); a room of notices alone is read as it
   is shown. The conversation itself keeps them, whoever hears it.
   What agents say to one another folds to one line a run (`among_agents.rs`, `bursts.rs`): their faces, whoever
-  wrote in it or was named, and how many messages, and who saw the line has read them. An agent's message
+  wrote in it or was named, how many messages, and the day it ends on where that is a later one than it began; who
+  saw the line has read them. An agent's message
   that names a person stands whole, one the embedder says was put to a person (`Rows::said_to`) as if it named
   them, and so does one that names nobody while a person may be waiting on its
   author: one a person named, or one that took up a person's words that named nobody, whomever it asked for help
@@ -325,7 +326,8 @@ What the two say to each other is `conversation::frame` (`crates/lib/conversatio
   not known, no message that names nobody folds. A message with replies stands whole over its thread, as a
   notice does. So does one that was read as it was written: it goes into no run until its reader leaves the
   room, since words do not go from under the eyes that read them. A run ends at it, at a row the embedder
-  supplies, at the unread mark and at a new day. Unfolded in
+  supplies and at the unread mark, and goes on over a new day, so between the words of two people there is one line
+  however long the agents talked (a program's own run ends at a new day). Unfolded in
   place, its messages stand beside a line, each shut to two lines of its words; the rest of them and its cards,
   files, quotes and Details stand behind its Show more (`folds.rs`). A shut message ends under a line of
   its words, never through one: between its paragraphs there is a way that is no line, so the first pieces of

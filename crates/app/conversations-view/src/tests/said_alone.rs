@@ -127,6 +127,7 @@ fn older_pages_are_read_until_there_are_words() {
 const TECH: u64 = 21;
 const REVIEWER: u64 = 56;
 const MINUTE: u64 = 60_000;
+const DAY: u64 = 24 * 60;
 const NOON_OF_A_DAY: u64 = 20_000 * 86_400_000 + 43_200_000;
 
 pub(super) fn agent(number: u64, name: &str) -> identity::Account {
@@ -203,12 +204,12 @@ fn what_agents_say_to_one_another_is_one_line_and_what_is_said_to_a_person_stand
         assert_eq!(stands(&view), [1, 2, 3, 5, 6]);
         assert!(cx.has_text("it was the clock"), "it answers eddy");
         assert!(
-            cx.has_text("tech and reviewer, 2 messages"),
+            cx.has_text("tech and reviewer · 2 messages"),
             "{:?}",
             cx.texts()
         );
         assert!(
-            cx.has_text("tech and reviewer, 1 message"),
+            cx.has_text("tech and reviewer · 1 message"),
             "{:?}",
             cx.texts()
         );
@@ -225,6 +226,56 @@ fn what_agents_say_to_one_another_is_one_line_and_what_is_said_to_a_person_stand
         cx.run_until_parked();
         assert!(!cx.has_text("approved"));
     }
+}
+
+#[test]
+fn what_agents_say_over_days_is_one_line_that_says_the_day_it_ends_on() {
+    let talk = vec![
+        after_minutes(row(1, 7, "please look"), 0),
+        after_minutes(said_to(2, TECH, REVIEWER, "read this"), 1),
+        after_minutes(said_to(3, REVIEWER, TECH, "read"), DAY),
+        after_minutes(said_to(4, TECH, REVIEWER, "thank you"), 2 * DAY),
+        after_minutes(row(5, 7, "is it live?"), 2 * DAY + 1),
+    ];
+    let opens_a_day = |cx: &TestAppContext| -> Vec<u64> {
+        let opens = |seq: &u64| cx.find(&format!("chat-day-m{seq}")).is_some();
+        (1..=5).filter(opens).collect()
+    };
+    for touch in [false, true] {
+        let (mut cx, view, _) = open_on(holding(talk.clone()), with_agents);
+        cx.simulate_touch(touch);
+        framed(&mut cx, true);
+        assert_eq!(stands(&view), [1, 2, 5]);
+        assert!(
+            cx.has_text("tech and reviewer · 3 messages until 6 Oct"),
+            "{:?}",
+            cx.texts()
+        );
+        assert_eq!(
+            opens_a_day(&cx),
+            [1, 5],
+            "what stands under it says its day"
+        );
+        cx.simulate_click("chat-burst-m2-toggle");
+        cx.run_until_parked();
+        assert_eq!(stands(&view), [1, 2, 3, 4, 5]);
+        assert_eq!(opens_a_day(&cx), [1, 3, 4]);
+    }
+}
+
+#[test]
+fn what_a_program_told_on_another_day_is_a_run_of_its_own() {
+    let told = [(1, 0), (2, 1), (3, DAY), (4, DAY + 1)];
+    let told = told.map(|(seq, minutes)| after_minutes(row(seq, 9, "told"), minutes));
+    let (mut cx, view, _) = open_on(holding(told.to_vec()), |cx| {
+        let mut forge = person(9, "forge");
+        forge.control = identity::Control::System {
+            program: "forge".into(),
+        };
+        roster(cx, vec![person(7, "eddy"), forge]);
+    });
+    framed(&mut cx, false);
+    assert_eq!(stands(&view), [1, 3]);
 }
 
 #[test]
@@ -404,7 +455,7 @@ fn a_message_someone_replied_to_stands_whole_with_its_thread() {
         framed(&mut cx, true);
         assert_eq!(stands(&view), [1, 2, 3, 4, 5, 6]);
         assert!(
-            cx.has_text("tech and reviewer, 1 message"),
+            cx.has_text("tech and reviewer · 1 message"),
             "{:?}",
             cx.texts()
         );
@@ -613,7 +664,6 @@ fn a_message_that_supplied_words_quote_is_read_and_drawn_in_its_own_words() {
 
 #[test]
 fn a_day_is_said_once_over_whichever_row_opens_it() {
-    const DAY: u64 = 24 * 60;
     let rows = vec![
         after_minutes(row(1, 7, "one"), 0),
         after_minutes(row(2, 7, "two"), DAY + 2),

@@ -31,7 +31,7 @@ fn steps_of(cx: &TestAppContext, count: u32, what: impl Fn(u32) -> What + 'stati
         });
 }
 
-fn asks_down_to(steps: u32, since: Option<u64>) -> (usize, usize) {
+fn asks_down_to(steps: u32, since: Option<u64>) -> (usize, Option<u64>) {
     let mut cx = routed(false, "1111");
     steps_of(&cx, steps, |_| What::Happened {
         link: Some(CHANGE.into()),
@@ -46,20 +46,16 @@ fn asks_down_to(steps: u32, since: Option<u64>) -> (usize, usize) {
     };
     let read = rows_answered(&mut cx, 1, ask);
     let asks = reads_of(&cx, |query| matches!(query, Query::NewestSteps { .. }));
-    let lines = read
-        .items
-        .iter()
-        .filter(|row| row.key.starts_with("review-"));
-    (asks, lines.count())
+    (asks, read.reached)
 }
 
 #[test]
 fn an_old_place_is_answered_whole_by_questions_that_grow_and_the_newest_by_one() {
-    assert_eq!(asks_down_to(100, Some(1)), (1, 100));
-    assert_eq!(asks_down_to(800, Some(1)), (4, 800));
-    assert_eq!(asks_down_to(800, None), (1, 100));
+    assert_eq!(asks_down_to(100, Some(1)), (1, Some(0)));
+    assert_eq!(asks_down_to(800, Some(1)), (4, Some(0)));
+    assert_eq!(asks_down_to(800, None), (1, Some(700)));
     let read = asks_down_to(800, Some(700));
-    assert_eq!(read, (2, 200), "no further than the place asked");
+    assert_eq!(read, (2, Some(600)), "no further than the place asked");
 }
 
 #[test]

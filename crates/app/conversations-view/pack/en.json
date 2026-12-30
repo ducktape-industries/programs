@@ -170,6 +170,8 @@
     "named_and_others_more": "{named} and {others} more",
     "names": "names",
     "names_and_last": "{names} and {last}",
+    "names_count_messages": "{names} · {count, plural, one {# message} other {# messages}}",
+    "names_count_messages_until": "{names} · {count, plural, one {# message} other {# messages}} until {day}",
     "names_files_attached": "{names} files attached",
     "names_is_still_in_files": "{names} is still in Files: {why}",
     "nature": "Nature",

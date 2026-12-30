@@ -61,14 +61,11 @@ fn unfolded_in_a_links_card_the_flow_is_told_that_it_stands_in_one() {
 }
 
 #[test]
-fn the_flow_holds_each_review_and_no_now_and_begins_with_the_words_it_was_asked_in() {
+fn the_flow_holds_no_review_and_no_now_and_begins_with_the_words_it_was_asked_in() {
     let mut cx = in_a_window("1111");
     let newest = rows_asked(&mut cx, 1, None);
-    assert_eq!(keys(&newest), ["review-3"]);
-    let approved = Piece::Text("approved programs #1490".into());
-    assert_eq!(newest.items[0].pieces, [approved]);
-    assert_eq!(newest.items[0].link.as_deref(), Some(CHANGE));
-    assert_eq!(newest.reached, Some(3));
+    assert_eq!(newest.reached, Some(3), "it read the review");
+    assert!(newest.items.is_empty(), "{:?}", newest.items);
     let oldest = rows_asked(&mut cx, 2, newest.next);
     assert_eq!(keys(&oldest), ["asked"]);
     let asked = &oldest.items[0];
