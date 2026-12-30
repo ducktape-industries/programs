@@ -484,6 +484,13 @@ pub(crate) fn had(data: &str) -> Option<String> {
     }
 }
 
+pub(crate) fn over(data: &str) -> Option<model_wire::Over> {
+    match serde_json::from_str::<Event>(data).ok()? {
+        Event::Over(over) => Some(over),
+        _ => None,
+    }
+}
+
 pub(crate) fn stop_details(data: &str) -> Option<String> {
     match serde_json::from_str::<Event>(data).ok()? {
         Event::Reply(reply) => reply.stop_details,

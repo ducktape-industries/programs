@@ -4641,6 +4641,7 @@ mod row_tests {
                             latest: "pages".into(),
                             kind: Some(kind),
                             icon: Default::default(),
+                            is_on_its_way: Default::default(),
                         })
                     };
                     let turns = conversations.into_iter().map(turn).collect();

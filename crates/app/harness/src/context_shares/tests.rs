@@ -70,7 +70,7 @@ fn each_call_s_growth_goes_to_the_turn_before_it_and_the_frames_that_arrived_sin
         result(3, "files_read", 800),
         turn(4, 1350, 30, text(120)),
     ];
-    let report = attribute(1, frames, Some(1380), 2);
+    let report = attribute(1, frames, Counts::ACall, Some(1380), 2);
     assert_eq!((report.from, report.through, report.calls), (1, 4, 2));
     assert_eq!((report.measured, report.start), (1380, 1000));
     assert_eq!((report.unsent, report.other), (0, 0));
@@ -107,7 +107,7 @@ fn a_turn_splits_its_output_among_its_thinking_and_calls_and_later_frames_are_es
         },
     ];
     let frames = vec![turn(1, 1000, 100, said), result(2, "files_read", 400)];
-    let report = attribute(1, frames, Some(1100), 10);
+    let report = attribute(1, frames, Counts::ACall, Some(1100), 10);
     assert_eq!(
         (report.measured, report.start, report.unsent),
         (1100, 1000, 100)
@@ -154,7 +154,7 @@ fn the_summary_and_the_frames_before_the_first_call_are_estimated_out_of_its_sta
     );
     let summary_bytes = summary.body.size();
     let frames = vec![summary, post(8, 100), turn(9, 5000, 20, text(80))];
-    let report = attribute(5, frames, Some(5020), 10);
+    let report = attribute(5, frames, Counts::ACall, Some(5020), 10);
     let summary_tokens = summary_bytes / 4;
     assert_eq!(kind(&report, ContextKind::Summary), (summary_tokens, 1));
     assert_eq!(kind(&report, ContextKind::Post), (25, 1));
@@ -173,7 +173,7 @@ fn with_no_call_yet_nothing_is_measured_and_notices_take_no_room() {
             },
         ),
     ];
-    let report = attribute(1, frames, None, 10);
+    let report = attribute(1, frames, Counts::ACall, None, 10);
     assert_eq!(
         (report.calls, report.measured, report.start, report.unsent),
         (0, 0, 0, 0)
@@ -202,7 +202,7 @@ fn right_after_a_summary_the_measure_before_any_call_is_the_summary_s() {
             block: "s".repeat(400),
         },
     );
-    let report = attribute(3, vec![summary], Some(120), 10);
+    let report = attribute(3, vec![summary], Counts::ACall, Some(120), 10);
     assert_eq!((report.calls, report.measured), (0, 120));
     assert_eq!((report.start, report.other), (0, 0));
     assert_eq!(kind(&report, ContextKind::Summary), (120, 1));
@@ -216,7 +216,7 @@ fn a_prompt_that_fell_starts_the_measuring_again_and_what_came_before_is_estimat
         post(2, 100),
         turn(3, 900, 10, text(40)),
     ];
-    let report = attribute(1, frames, Some(910), 10);
+    let report = attribute(1, frames, Counts::ACall, Some(910), 10);
     assert_eq!(kind(&report, ContextKind::Post), (25, 1));
     assert_eq!(kind(&report, ContextKind::Reply), (20, 2));
     assert_eq!((report.measured, report.start, report.other), (910, 865, 0));
@@ -244,7 +244,7 @@ fn a_reply_that_took_several_passes_is_no_measuring_point_and_joins_the_next_gro
         post(4, 100),
         turn(5, 1500, 20, text(80)),
     ];
-    let report = attribute(1, frames, Some(1520), 10);
+    let report = attribute(1, frames, Counts::ACall, Some(1520), 10);
     assert_eq!(
         (report.calls, report.measured, report.start),
         (3, 1520, 1000)
@@ -271,7 +271,7 @@ fn the_last_reply_s_passes_are_closed_by_harness_s_measure_not_its_summed_usage(
         post(2, 100),
         searched(3, 9000, 50, 180),
     ];
-    let report = attribute(1, frames, Some(1300), 10);
+    let report = attribute(1, frames, Counts::ACall, Some(1300), 10);
     assert_eq!(
         (report.measured, report.start, report.other),
         (1300, 1000, 0)

@@ -12,7 +12,7 @@ use store::{Map, Set};
 use crate::agents::{Agent, name_of, running, thread};
 use crate::config::Pin;
 use crate::model_program;
-use crate::state::{FRAMES, LIVE, MODEL_KEPT, THREADS};
+use crate::state::{FRAMES, LIVE, MODEL_ASKS, MODEL_KEPT, PASSES, THREADS};
 use crate::{Body, Event, Frame, Op, Place, Said, ThreadRow};
 
 /// The newest frame a conversation's talk was told, while its agent's turns are whole.
@@ -21,6 +21,10 @@ pub(crate) const TOLD: Map<u64, u64> = Map::new("whole-turns-told/");
 /// The calls of the turn that goes on, by where they stand in it, whose results its agent took. That
 /// one was handed to the turn doesn't say so: only the turn itself does (`model_wire::Event::Had`).
 pub(crate) const HAD: Set<(u64, u64)> = Set::new("whole-turns-had/");
+
+/// How many tokens fit in the context of a conversation's agent, as the agent said last. Two agents of
+/// one provider differ in it, and one agent's talks do where each chooses its own model.
+pub(crate) const FITS: Map<u64, u64> = Map::new("whole-turns-fits/");
 
 /// The talk of a conversation that is held at no one place.
 const EVERYWHERE: &str = "everywhere";
@@ -110,6 +114,44 @@ pub(crate) fn told_afresh(ctx: &ExecCtx, thread: &ThreadRow, agent: &Agent) -> R
 
 pub(crate) fn let_go(ctx: &ExecCtx, thread: u64) {
     TOLD.remove(ctx, &thread);
+    FITS.remove(ctx, &thread);
+}
+
+/// Keeps what the agent of a conversation says of its context as its turn ends.
+pub(crate) fn fills(ctx: &ExecCtx, id: u64, events: &[Event]) {
+    if !asks(ctx, id) {
+        return;
+    }
+    let mut said = events
+        .iter()
+        .filter_map(|event| model_wire::event_data(&event.data));
+    let Some(over) = said.find_map(|data| crate::wire::harness::over(&data)) else {
+        return;
+    };
+    if let Some(filled) = &over.context {
+        PASSES.put(ctx, &id, &filled.tokens);
+    }
+    match over.context.and_then(|filled| filled.window) {
+        Some(tokens) => FITS.put(ctx, &id, &tokens),
+        None => FITS.remove(ctx, &id),
+    }
+}
+
+pub(crate) fn window(ctx: &QueryCtx, thread: u64) -> Result<Option<u64>, Error> {
+    match asks(ctx, thread) {
+        true => FITS.get(ctx, &thread),
+        false => Ok(None),
+    }
+}
+
+/// Whether a conversation's turn was handed to its agent's program and the agent has not begun it, as
+/// where the computer it works on is off. No account of a provider is waited for then.
+pub(crate) fn is_on_its_way(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> {
+    let is_handed_on = asks(ctx, thread) && MODEL_ASKS.has(ctx, &thread);
+    if !is_handed_on {
+        return Ok(false);
+    }
+    model_program::waits(ctx, thread, crate::turns::delivered(thread))
 }
 
 /// What the talk was not told yet, before it all that was said at its places where it is not known.

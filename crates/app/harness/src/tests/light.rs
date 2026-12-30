@@ -28,7 +28,7 @@ fn writes(chain: &MockChain, at: u64, text: &str) {
     model_says(chain, said, "end_turn");
 }
 
-fn last_answer(chain: &MockChain) -> String {
+pub(super) fn last_answer(chain: &MockChain) -> String {
     let host = chain.host(&harness());
     let exec = host.exec(::program::MockHost::env(harness()));
     let calls = crate::state::CALLS.all(&exec).unwrap().into_iter();

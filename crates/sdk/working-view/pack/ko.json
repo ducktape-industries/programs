@@ -91,6 +91,10 @@
     "a push to {branch} in {repo}",
     "{repo}의 {branch}에 푸시"
   ],
+  "reaching_its_computer": [
+    "reaching its computer",
+    "컴퓨터에 연결하는 중"
+  ],
   "received_waiting_its_turn": [
     "received, waiting its turn",
     "접수됨 · 순서 대기 중"

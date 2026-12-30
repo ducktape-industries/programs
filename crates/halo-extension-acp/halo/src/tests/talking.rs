@@ -158,7 +158,7 @@ fn a_new_session_has_the_agents_rules_and_the_networks_tools_before_it_is_told_a
 #[test]
 fn an_agent_that_takes_no_words_for_its_prompt_is_told_the_rules_once_at_the_top() {
     let agent = json!({ "protocolVersion": 1, "agentCapabilities": { "loadSession": true } });
-    let first_words = |session: Option<&str>| {
+    let told = |session: Option<&str>| {
         let mut talk = asked(request(), session, false);
         let opening = opens(&mut talk, agent.clone());
         assert_eq!(opening["params"].get("_meta"), None);
@@ -167,10 +167,13 @@ fn an_agent_that_takes_no_words_for_its_prompt_is_told_the_rules_once_at_the_top
         let Some(Step::Write(prompt)) = steps.last() else {
             panic!("it is told the messages");
         };
-        prompt["params"]["prompt"][0]["text"].clone()
+        let blocks = prompt["params"]["prompt"].as_array().unwrap().iter();
+        let texts = blocks.map(|block| block["text"].as_str().unwrap().to_owned());
+        texts.collect::<Vec<String>>()
     };
-    assert_eq!(first_words(None), rules());
-    assert_eq!(first_words(Some(SESSION)), "Which bed is dry?");
+    let rules_apart = format!("{}\n\n", rules());
+    assert_eq!(told(None), [rules_apart.as_str(), "Which bed is dry?"]);
+    assert_eq!(told(Some(SESSION)), ["Which bed is dry?"]);
 }
 
 #[test]
@@ -278,6 +281,15 @@ fn what_it_says_thinks_and_does_is_the_answer_and_its_end_counts_what_was_used()
     };
     let used = (over.usage.input, over.usage.output, over.usage.cache_read);
     assert_eq!(used, (16660, 341, 20030));
+    let context = model_wire::Filled {
+        tokens: 12202,
+        window: Some(1048576),
+    };
+    assert_eq!(
+        over.context,
+        Some(context),
+        "what the turn used is another number"
+    );
     assert_eq!(
         told(&events),
         [

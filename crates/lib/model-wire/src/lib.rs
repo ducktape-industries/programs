@@ -348,12 +348,23 @@ pub struct Reply {
     pub stop_details: Option<String>,
 }
 
-// how an answer ends whose events were all of it: what they said stands, and nothing is said again
+// how an answer ends whose events were all of it: what they said stands, and nothing is said again.
+// `usage` is what the whole turn spent, over as many model calls as it took; what its agent's context
+// holds is another fact, which only the agent can say
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Over {
     pub model: String,
     pub stop: Stop,
     pub usage: Usage,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<Filled>,
+}
+
+// how many tokens an agent's context holds, and how many fit in it
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Filled {
+    pub tokens: u64,
+    pub window: Option<u64>,
 }
 
 // one server-sent event of a turn: a block opens at its place in the reply, grows by text (its

@@ -5,7 +5,9 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use acp::{ITS_OWN_CHOICE, Question};
-use model_wire::{Class, Failure, Message, Request, Stop, Thinking, Tool, Usage, UserBlock};
+use model_wire::{
+    Class, Failure, Filled, Message, Request, Stop, Thinking, Tool, Usage, UserBlock,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -132,6 +134,17 @@ fn with_arguments(tool: Tool) -> (String, BTreeSet<String>) {
 
 fn is_true(value: &Value) -> bool {
     value.as_bool() == Some(true)
+}
+
+/// The texts of a prompt, each kept apart from the next: an agent joins them as they come.
+fn kept_apart(mut prompt: Vec<Value>) -> Vec<Value> {
+    let last = prompt.len().saturating_sub(1);
+    for told in &mut prompt[..last] {
+        if let Some(text) = told["text"].as_str() {
+            told["text"] = json!(format!("{text}\n\n"));
+        }
+    }
+    prompt
 }
 
 impl Agent {
@@ -444,7 +457,7 @@ impl Talk {
             .chain(told)
             .flat_map(|block| self.agent.told(block))
             .collect();
-        let params = json!({ "sessionId": session, "prompt": prompt });
+        let params = json!({ "sessionId": session, "prompt": kept_apart(prompt) });
         let prompt = self.goes_on(Phase::Prompt, "session/prompt", params);
         vec![Step::Begins { session }, prompt]
     }
@@ -477,10 +490,18 @@ impl Talk {
             Some("agent_thought_chunk") => self.answer.thoughts(words),
             Some("tool_call") => self.begins_a_step(update),
             Some("tool_call_update") => self.goes_on_with_a_step(update),
+            Some("usage_update") => self.fills(update),
             Some("current_mode_update") => return self.stays_asking_first(update),
             _ => {}
         }
         Vec::new()
+    }
+
+    fn fills(&mut self, update: &Value) {
+        if let Some(tokens) = update["used"].as_u64() {
+            let window = update["size"].as_u64();
+            self.answer.fills(Filled { tokens, window });
+        }
     }
 
     fn begins_a_step(&mut self, step: &Value) {

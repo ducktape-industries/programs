@@ -1,6 +1,6 @@
 //! A turn's events folded into the reply they form, as harness keeps it and as whoever hears them
 //! live draws it.
-use model_wire::{Block, Class, Event, Failure, Over, Reply};
+use model_wire::{Block, Class, Event, Failure, Reply, Stop as Stopped, Usage};
 
 use crate::{Flow, Forming, Partial, Said};
 
@@ -13,7 +13,7 @@ pub fn fold(partial: &mut Partial, event: Event, read: ReadInput) {
         Event::Delta { index, text } => grew(partial, index, &text),
         Event::End { index } => ended(partial, index, read),
         Event::Reply(reply) => took(partial, reply, read),
-        Event::Over(over) => closed(partial, over),
+        Event::Over(over) => closed(partial, over.model, over.stop, over.usage),
         Event::Had { .. } | Event::Unknown => {}
         Event::Failed(failure) => partial.flow = stopped(failure),
     }
@@ -48,15 +48,10 @@ fn took(partial: &mut Partial, reply: Reply, read: ReadInput) {
     let Reply {
         model, stop, usage, ..
     } = reply;
-    closed(partial, Over { model, stop, usage });
+    closed(partial, model, stop, usage);
 }
 
-fn closed(partial: &mut Partial, over: Over) {
-    let Over {
-        model,
-        stop: stopped,
-        usage,
-    } = over;
+fn closed(partial: &mut Partial, model: String, stopped: Stopped, usage: Usage) {
     partial.model = model;
     partial.forming = Forming::Nothing;
     partial.stop = Some(stop(stopped));

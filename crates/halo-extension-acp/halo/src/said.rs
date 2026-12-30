@@ -3,7 +3,7 @@
 //! before anything leaves the computer.
 use std::collections::VecDeque;
 
-use model_wire::{Block, Event, Over, Stop, Usage, forming};
+use model_wire::{Block, Event, Filled, Over, Stop, Usage, forming};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -40,6 +40,9 @@ pub(crate) struct Answer {
     /// The steps begun whose agent is still writing what they do.
     #[serde(default)]
     unwritten: Vec<Unwritten>,
+    /// What the agent said last of its own context.
+    #[serde(default)]
+    context: Option<Filled>,
     #[serde(skip)]
     events: VecDeque<Event>,
 }
@@ -103,6 +106,10 @@ impl Answer {
         self.whole(Block::ToolUse { id, name, input });
     }
 
+    pub(crate) fn fills(&mut self, context: Filled) {
+        self.context = Some(context);
+    }
+
     /// The agent has what came of a call.
     pub(crate) fn had(&mut self, call: String) {
         self.events.push_back(Event::Had { call });
@@ -136,6 +143,7 @@ impl Answer {
             model: model.to_owned(),
             stop,
             usage,
+            context: self.context,
         }));
     }
 

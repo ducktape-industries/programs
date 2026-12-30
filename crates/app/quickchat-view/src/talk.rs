@@ -180,7 +180,12 @@ impl Talk {
             Some(Doing::Tool { .. }) => Some(Rim::Runs),
             Some(Doing::Stopped | Doing::Unanswered) => Some(Rim::Stopped),
             Some(
-                Doing::Thinking | Doing::Writing | Doing::Waiting | Doing::Retrying | Doing::Held,
+                Doing::Thinking
+                | Doing::Reaching
+                | Doing::Writing
+                | Doing::Waiting
+                | Doing::Retrying
+                | Doing::Held,
             ) => Some(Rim::Thinks),
             None if self.is_just_asked & !self.is_mark_known() => Some(Rim::Thinks),
             None if self.asks_the_reader() => Some(Rim::AsksAPerson),

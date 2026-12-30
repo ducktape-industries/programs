@@ -6,9 +6,11 @@ use std::cell::Cell;
 use ::program::Program as _;
 use abi::carrier::{self, halo as carried};
 use abi::role::halo::Capability;
-use model_wire::{Block, Class, Event as Says, Failure, Over, Stop as Stops, Usage};
+use model_wire::{Block, Class, Event as Says, Failure, Filled, Over, Stop as Stops, Usage};
 
+use super::buried::{link_to_the_thread, linked, starts};
 use super::*;
+use crate::buried::NEWER_POSTS;
 
 const COMMAND: &str = "coder";
 const ROOM: &str = "general";
@@ -83,7 +85,10 @@ fn settings(tools: &[&str]) -> String {
 
 /// Scout answers Ada alone, on her computer, with the tools named here.
 fn brought(tools: &[&str]) -> World {
-    let mut world = world();
+    brought_to(world(), tools)
+}
+
+fn brought_to(mut world: World, tools: &[&str]) -> World {
     world.chain.seat_awaiting::<acp::Acp>(acp::PROGRAM);
     let register = abi::kernel::identity::Ask::RegisterProgram {
         program: acp::PROGRAM.into(),
@@ -229,10 +234,15 @@ fn a_step_is_over(id: &str) -> Block {
 }
 
 fn ends(chain: &MockChain, turn: &Turn) {
+    ends_with(chain, turn, Usage::default(), None);
+}
+
+fn ends_with(chain: &MockChain, turn: &Turn, usage: Usage, context: Option<Filled>) {
     let over = Says::Over(Over {
         model: acp::ITS_OWN_CHOICE.into(),
         stop: Stops::EndTurn,
-        usage: Usage::default(),
+        usage,
+        context,
     });
     let answer = http::Response {
         status: 200,
@@ -516,11 +526,10 @@ fn a_call_runs_while_the_turn_goes_on_and_its_result_is_handed_to_it_once() {
     assert!(!second.told().contains("scout.md"), "{}", second.told());
 }
 
-#[test]
-fn a_result_the_turn_waits_no_longer_for_is_told_with_the_next() {
-    let world = brought(&[A_LIST]);
+/// A turn ends while a call of it is under way, whose result is there by then.
+fn ends_with_a_call_under_way(world: &World) {
     let chain = &world.chain;
-    mentions(&world, "m1", "who works here?");
+    mentions(world, "m1", "who works here?");
     let first = turn(chain);
     begins(chain, &first);
     says(chain, &first, 1, a_call("c1", A_LIST, lists()));
@@ -533,9 +542,141 @@ fn a_result_the_turn_waits_no_longer_for_is_told_with_the_next() {
     assert_eq!(returned(chain, &first, "c1"), None);
     says(chain, &first, 2, text("I am looking."));
     ends(chain, &first);
-    posted(chain, the_thread(&world));
+    posted(chain, the_thread(world));
+}
+
+#[test]
+fn a_result_the_turn_waits_no_longer_for_is_told_with_the_next() {
+    let world = brought(&[A_LIST]);
+    let chain = &world.chain;
+    ends_with_a_call_under_way(&world);
     let second = turn(chain);
     assert!(second.told().contains("scout.md"), "{}", second.told());
+}
+
+#[test]
+fn the_words_of_a_turn_that_answers_no_message_are_posted_where_its_talk_is_held() {
+    let world = brought(&[A_LIST]);
+    let chain = &world.chain;
+    ends_with_a_call_under_way(&world);
+    let second = turn(chain);
+    begins(chain, &second);
+    says(chain, &second, 1, text("Scout does."));
+    ends(chain, &second);
+    let told = posted(chain, the_thread(&world));
+    assert_eq!(told.author, Principal::Account(world.agent));
+    assert_eq!(told.thread, Some(1), "where its talk is held");
+    assert_eq!(told.blocks, ::conversations::parse_message("Scout does."));
+    next_block(chain);
+    assert!(turns_open(chain).is_empty(), "its own words wake nobody");
+}
+
+/// Whether the last words of a turn that answers no message are posted beside a post of its own, which
+/// it makes once so many newer posts were started in the room.
+fn is_posted_beside(world: &World, newer: u64, own: Value) -> bool {
+    let chain = &world.chain;
+    ends_with_a_call_under_way(world);
+    let second = turn(chain);
+    starts(world, newer);
+    begins(chain, &second);
+    says(chain, &second, 1, a_call("c2", "post", own));
+    runs(chain, "c2");
+    has(chain, &second, "c2");
+    says(chain, &second, 2, text("I told Ada."));
+    let before = super::light::last_answer(chain);
+    ends(chain, &second);
+    super::light::last_answer(chain) != before
+}
+
+fn in_its_thread() -> Value {
+    json!({ "at": room_at(ROOM), "reply_to": 1, "text": "Scout does." })
+}
+
+#[test]
+fn a_turn_whose_own_post_stands_in_its_talk_says_nothing_twice() {
+    let world = brought(&[A_LIST, "post"]);
+    assert!(!is_posted_beside(&world, 0, in_its_thread()));
+}
+
+#[test]
+fn a_turn_whose_own_post_was_refused_is_read_all_the_same() {
+    let world = brought(&[A_LIST]);
+    assert!(is_posted_beside(&world, 0, in_its_thread()));
+}
+
+#[test]
+fn a_turns_own_post_in_the_stead_of_a_buried_thread_is_its_word_there() {
+    let world = brought_to(linked(), &[A_LIST, "post"]);
+    let link = link_to_the_thread(&world.chain);
+    let above = json!({ "at": room_at(ROOM), "text": format!("Scout does. {link}") });
+    assert!(!is_posted_beside(&world, NEWER_POSTS, above));
+    let elsewhere = brought_to(linked(), &[A_LIST, "post"]);
+    let unlinked = json!({ "at": room_at(ROOM), "text": "Scout does." });
+    assert!(is_posted_beside(&elsewhere, NEWER_POSTS, unlinked));
+}
+
+fn now(chain: &MockChain, thread: u64) -> Option<crate::TurnNow> {
+    let asked = Query::TurnsNow {
+        conversations: vec![thread],
+    };
+    let Reply::TurnsNow(turns) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("TurnsNow answers TurnsNow")
+    };
+    Some(turns.first()?.read().expect("a turn reads"))
+}
+
+#[test]
+fn a_turn_its_computer_has_not_taken_is_on_its_way_and_waits_for_no_account() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "when is lunch?");
+    let first = turn(chain);
+    let thread = the_thread(&world);
+    let before = now(chain, thread).expect("it is told that it is on its way");
+    assert!(before.is_on_its_way.0);
+    assert_eq!(before.latest, "reaching its computer");
+    let asked = Query::WaitsOnProvider {
+        conversations: vec![thread],
+    };
+    let waits: Reply = chain.query(PROGRAM, &asked).unwrap();
+    assert_eq!(waits, Reply::WaitsOnProvider(Vec::new()));
+    begins(chain, &first);
+    let begun = now(chain, thread);
+    assert!(begun.is_none_or(|turn| !turn.is_on_its_way.0));
+}
+
+#[test]
+fn what_its_context_holds_is_what_the_agent_says_and_never_what_its_turn_used() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    let used = Usage {
+        input: 248_000,
+        output: 1_566,
+        ..Usage::default()
+    };
+    let kept_once_it_said = |context: Option<Filled>| {
+        let turn = turn(chain);
+        begins(chain, &turn);
+        says(chain, &turn, 1, text("At noon."));
+        ends_with(chain, &turn, used, context);
+        let thread = the_thread(&world);
+        posted(chain, thread);
+        let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+        let window = crate::kept::window(&ctx, thread, acp::PROGRAM, "").unwrap();
+        (thread_row(chain, thread).context, window)
+    };
+    mentions(&world, "m1", "when is lunch?");
+    let told = kept_once_it_said(Some(Filled {
+        tokens: 12_202,
+        window: Some(200_000),
+    }));
+    assert_eq!(
+        told,
+        (Context::Measured(12_202), crate::Window::Tokens(200_000))
+    );
+    in_thread(&world, "m2", 1, "and dinner?");
+    let untold = kept_once_it_said(None);
+    assert_eq!(untold, (Context::Measured(0), crate::Window::Unasked));
 }
 
 #[test]

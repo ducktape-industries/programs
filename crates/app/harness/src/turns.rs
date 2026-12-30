@@ -2228,7 +2228,10 @@ fn record(
     crate::failures::cleared(ctx, thread)?;
     crate::threads::model_call_ended(ctx, thread.id, "")?;
     let usage = reply.usage;
-    let summed = usage.input + usage.cache_read + usage.cache_write + usage.output;
+    let summed = match whole_turns::asks(ctx, thread.id) {
+        true => 0,
+        false => usage.input + usage.cache_read + usage.cache_write + usage.output,
+    };
     let tokens = PASSES.get(ctx, &thread.id)?.unwrap_or(summed);
     PASSES.remove(ctx, &thread.id);
     thread.context = Context::Measured(tokens);
@@ -2256,7 +2259,7 @@ fn record(
         .chain(posts)
         .collect();
     let window = match ASKED.get(ctx, &thread.id)? {
-        Some(lane) => crate::providers::window(ctx, &lane.provider, &reply.model)?.tokens(),
+        Some(lane) => crate::kept::window(ctx, thread.id, &lane.provider, &reply.model)?.tokens(),
         None => None,
     };
     crate::post_facts::recorded(

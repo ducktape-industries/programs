@@ -64,7 +64,8 @@ pub struct ToolOf {
     pub kind: Option<ToolKind>,
 }
 
-/// One conversation's current turn, as `TurnsNow` answers it.
+/// One conversation's current turn, as `TurnsNow` answers it. `is_on_its_way`: the agent works on a
+/// computer of its own, which has not taken the turn yet.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct TurnNow {
     pub conversation: u64,
@@ -72,6 +73,7 @@ pub struct TurnNow {
     pub latest: String,
     pub kind: Option<ToolKind>,
     pub icon: Later<Option<String>>,
+    pub is_on_its_way: Later<bool>,
 }
 
 /// One conversation whose model ask no account of its provider answers yet, as `WaitsOnProvider` answers it.

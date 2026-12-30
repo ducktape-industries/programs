@@ -118,9 +118,14 @@ pub(crate) fn read(
         Context::Measured(tokens) if tokens > 0 => Some(tokens),
         Context::Measured(_) | Context::Overflowed => None,
     };
+    let counts = match crate::whole_turns::asks(ctx, thread) {
+        true => Counts::AWholeTurn,
+        false => Counts::ACall,
+    };
     Ok(Some(attribute(
         row.base,
         frames,
+        counts,
         measured,
         largest as usize,
     )))
@@ -221,9 +226,18 @@ fn pieces(frame: &Frame) -> Vec<Piece> {
     }
 }
 
+/// What the usage of a turn counts: a call of its model, or all those a whole turn took
+/// (whole_turns.rs), whose sum says nothing of a context.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Counts {
+    ACall,
+    AWholeTurn,
+}
+
 pub(crate) fn attribute(
     from: u64,
     frames: impl IntoIterator<Item = Frame>,
+    counts: Counts,
     measured: Option<u64>,
     largest: usize,
 ) -> ContextReport {
@@ -248,8 +262,9 @@ pub(crate) fn attribute(
         calls += 1;
         walk.carried.append(&mut after_last_turn);
         let prompt = usage.input + usage.cache_read + usage.cache_write;
-        last_turn_summed = Some(prompt + usage.output);
-        match took_passes(said) {
+        let is_whole = counts == Counts::AWholeTurn;
+        last_turn_summed = (!is_whole).then_some(prompt + usage.output);
+        match is_whole || took_passes(said) {
             true => walk.carried.extend(pieces(&frame)),
             false => {
                 walk.measure(prompt);

@@ -352,7 +352,7 @@ fn session(ctx: &QueryCtx, sight: &Sight, row: ThreadRow) -> Result<Session, Err
     let id = row.id;
     let kept = MODEL_KEPT.get(ctx, &id)?;
     let window = match &kept {
-        Some(kept) => crate::providers::window(ctx, &kept.provider, &kept.model)?,
+        Some(kept) => crate::kept::window(ctx, id, &kept.provider, &kept.model)?,
         None => Window::Unasked,
     };
     Ok(Session {

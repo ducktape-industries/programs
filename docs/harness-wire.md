@@ -89,6 +89,9 @@ itself, takes its own steps, and calls this network's tools while its answer goe
   and the `usage`. Each block keeps the place it was said at, by which harness knows a call from another, so nothing
   said is ever sent a second time, and a turn whose teller died can be ended by whoever comes after it with one more
   block and an `over`. A reader built before it passes it over and reads an answer that broke off.
+- **`context` is not `usage`**: `usage` sums every model call the turn took, and each of those read the context again.
+  What the context holds is told beside it, `{"context": {"tokens": 83000, "window": 200000}}`, as the agent itself says
+  it. An `over` without it says that nobody knows, and harness shows none then; it works none out of the sum.
 
 ## Accounts
 

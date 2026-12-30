@@ -62,7 +62,8 @@ How the vocabulary grows, and what each side does with a word it was not built f
 - `Usage`: input (the prompt's uncached share), output (reasoning included), cache read and write.
   `Reply.prompt` is the prompt's own size where the provider reports it before answering, and
   `Reply.context` the tokens a reply's last pass left in context where it ran in several (server
-  tools), while `usage` stays the sum, what the reply cost.
+  tools), while `usage` stays the sum, what the reply cost. `Over.context` (`Filled`) is the same of a whole turn's
+  agent, which alone knows what its context holds and how much fits in it.
 - `Failure`: a `Class` (dropped, provider, overloaded, wire, overflow, pictures, limited, refused), the
   words, for a limited or busy account the reset it waits for (seconds since the epoch), and for a
   limited one the limit its provider said was hit (`limit`, null where it named none). harness

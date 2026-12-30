@@ -101,6 +101,7 @@ fn at_work(cx: &TestAppContext, works: Vec<(u64, conversations::Resource)>) {
                     latest: "reading files".into(),
                     kind: None,
                     icon: Default::default(),
+                    is_on_its_way: Default::default(),
                 });
                 Ok(harness::Reply::TurnsNow(turns.map(Into::into).collect()))
             }

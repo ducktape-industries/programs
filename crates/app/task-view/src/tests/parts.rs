@@ -105,6 +105,7 @@ fn at_1111_with_a_tool_in_hand(cx: &TestAppContext, does: Rc<Cell<&'static str>>
                     latest: does.get().into(),
                     kind: None,
                     icon: Default::default(),
+                    is_on_its_way: Default::default(),
                 };
                 Ok(harness::Reply::TurnsNow(vec![turn.into()]))
             }

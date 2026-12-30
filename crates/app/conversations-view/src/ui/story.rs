@@ -224,7 +224,7 @@ pub(crate) fn at_work(
         design::badge(id, label, ladder, theme.highlight, theme.highlight_soft)
     });
     let (said, ink) = match shown.doing {
-        Doing::Unanswered => (design::capital(&shown.doing.words()), theme.muted),
+        Doing::Unanswered | Doing::Reaching => (design::capital(&shown.doing.words()), theme.muted),
         Doing::Waiting => (waiting(chat, shown.conversation), theme.muted),
         Doing::Stopped => (words::STOPPED.to_owned(), theme.danger),
         _ => (words::working_since(now.since), theme.highlight),

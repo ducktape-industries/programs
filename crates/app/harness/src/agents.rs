@@ -712,9 +712,10 @@ impl Answers {
                  wrong is put right by another post."
             }
             Answers::InWholeTurns => {
-                "The text you end your turn on is posted for you, as it stands, where the newest \
-                 message that waits was said: write your answer there, and post it with no tool. What \
-                 you write before a step or a call reaches nobody. An answer of yours that turned out \
+                "The text you end your turn on is posted for you, as it stands: where the newest \
+                 message that waits was said, or, when none waits and you were woken because something \
+                 you started is over, where this conversation is held. Write your answer there, and \
+                 post it with no tool. What you write before a step or a call reaches nobody. An answer of yours that turned out \
                  wrong is put right by another."
             }
         }

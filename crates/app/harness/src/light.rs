@@ -2,7 +2,8 @@
 //! names, and may call those alone. The text its turn ends on is its answer, which harness posts for
 //! it, as a call of its own, where the newest message that waits was said. So does the text of an agent
 //! whose turns are whole (whole_turns.rs), and an agent whose settings say `tools` has those alone too.
-//! A text a person wrote behind is held back once, so that whoever writes twice reads one answer.
+//! A text a person wrote behind is held back once, so that whoever writes twice reads one answer. The
+//! text of a whole turn that answers no message goes where its talk is held.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use messaging_trait::Address;
@@ -12,6 +13,7 @@ use store::Map;
 use crate::agents::{Agent, listed};
 use crate::config::Light;
 use crate::owed::{RECORDS, Record, held_by, owed_in, waited_for};
+use crate::post_input::posting;
 use crate::state::{CALLS, FRAMES};
 use crate::threads::lasting;
 use crate::{Body, CallState, HeardInput, Place, Said, Stop, ThreadRow, Via, wire};
@@ -114,23 +116,13 @@ fn answers(ctx: &QueryCtx, thread: &ThreadRow) -> Result<Vec<u64>, Error> {
     let Some((newest, record)) = first else {
         return Ok(Vec::new());
     };
-    let its_thread = goes_in(ctx, record)?;
+    let there = Destination::of(ctx, record)?;
     let mut answers = vec![*newest];
     for (id, other) in waiting.iter().filter(|(id, _)| id != newest) {
-        let is_beside = is_answered_at(ctx, other, &record.root_key, its_thread)?;
+        let is_beside = Destination::of(ctx, other)? == there;
         answers.extend(is_beside.then_some(*id));
     }
     Ok(answers)
-}
-
-fn is_answered_at(
-    ctx: &QueryCtx,
-    record: &Record,
-    root_key: &str,
-    its_thread: Option<u64>,
-) -> Result<bool, Error> {
-    let same_place = record.root_key == root_key;
-    Ok(same_place && goes_in(ctx, record)? == its_thread)
 }
 
 /// Whether a person wrote where the text of an ask goes since the model was asked.
@@ -138,19 +130,109 @@ fn is_written_behind(
     ctx: &QueryCtx,
     thread: u64,
     ask: &LightAsk,
-    record: &Record,
+    there: &Destination,
 ) -> Result<bool, Error> {
-    let its_thread = goes_in(ctx, record)?;
     for came in waited_for(ctx, thread)? {
         let is_unread = came.person.is_some() && !ask.answers.contains(&came.id);
         if !is_unread {
             continue;
         }
-        if is_answered_at(ctx, &came.record, &record.root_key, its_thread)? {
+        if Destination::of(ctx, &came.record)? == *there {
             return Ok(true);
         }
     }
     Ok(false)
+}
+
+/// Where a text goes, whether or not the thread is buried by now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Destination {
+    at: Address,
+    thread: Option<u64>,
+}
+
+impl Destination {
+    /// Where a message is answered.
+    fn of(ctx: &QueryCtx, record: &Record) -> Result<Destination, Error> {
+        Ok(Destination {
+            at: crate::rooms::address_of(&record.channel)?,
+            thread: goes_in(ctx, record)?,
+        })
+    }
+
+    /// Where the text a turn ends on goes, if anywhere.
+    fn of_the_text(
+        ctx: &QueryCtx,
+        thread: &ThreadRow,
+        ask: &LightAsk,
+        said: &[Said],
+    ) -> Result<Option<Destination>, Error> {
+        if ask.answers.is_empty() {
+            return Destination::unasked(ctx, thread, said);
+        }
+        match ask.still_waiting(ctx)?.first() {
+            Some((_, record)) => Ok(Some(Destination::of(ctx, record)?)),
+            None => Ok(None),
+        }
+    }
+
+    /// Where the text of a turn goes that answers no message, as one that work of the agent's own woke
+    /// when it was over: where the talk is held, since whoever asked for that work reads there. It goes
+    /// nowhere where a post of the turn itself was said there, nor for an agent asked reply by reply, whose
+    /// post it is to say so.
+    fn unasked(
+        ctx: &QueryCtx,
+        thread: &ThreadRow,
+        said: &[Said],
+    ) -> Result<Option<Destination>, Error> {
+        if !crate::whole_turns::asks(ctx, thread.id) {
+            return Ok(None);
+        }
+        let Some(place) = crate::conversations::binding(ctx, thread)? else {
+            return Ok(None);
+        };
+        for said in said {
+            let Said::ToolUse { id, name, input } = said else {
+                continue;
+            };
+            let Some((at, text)) = posting(name, input) else {
+                continue;
+            };
+            if was_refused(ctx, thread.id, id)? {
+                continue;
+            }
+            if is_said_in(ctx, thread.agent, &place, &at, &text)? {
+                return Ok(None);
+            }
+        }
+        Ok(Some(Destination {
+            at: place.address(),
+            thread: place.root(),
+        }))
+    }
+}
+
+/// Whether a text posted at a place was said in the other one: posted there, or in the stead of a
+/// thread that is buried.
+fn is_said_in(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    place: &Place,
+    at: &Place,
+    text: &str,
+) -> Result<bool, Error> {
+    if at == place {
+        return Ok(true);
+    }
+    let blocks = messaging_trait::parse_message(text);
+    let at = at.thread_address(at.root());
+    let mut carried = crate::buried::carried_on(ctx, agent, &at, &blocks, None)?.into_iter();
+    Ok(carried.any(|thread| Place::of(thread.clone(), thread.thread()) == *place))
+}
+
+fn was_refused(ctx: &QueryCtx, thread: u64, call: &str) -> Result<bool, Error> {
+    let call = CALLS.get(ctx, &(thread, call.to_owned()))?;
+    Ok(call.is_some_and(|call| matches!(call.state, CallState::Done { failed: true, .. })))
 }
 
 // a person's message in their direct room is answered as the talk goes on, at its top level, and any
@@ -200,11 +282,13 @@ struct Goes {
     link: Option<String>,
 }
 
-fn goes(ctx: &QueryCtx, record: &Record) -> Result<Goes, Error> {
-    let at = crate::rooms::address_of(&record.channel)?;
-    let reply_to = goes_in(ctx, record)?;
+fn goes(ctx: &QueryCtx, agent: AccountNumber, to: Destination) -> Result<Goes, Error> {
+    let Destination {
+        at,
+        thread: reply_to,
+    } = to;
     let its_thread = crate::rooms::thread_at(at.clone(), reply_to);
-    let is_buried = crate::buried::is_buried(ctx, record.agent, &its_thread, None).unwrap_or(false);
+    let is_buried = crate::buried::is_buried(ctx, agent, &its_thread, None).unwrap_or(false);
     if !is_buried {
         return Ok(Goes {
             at,
@@ -219,12 +303,16 @@ fn goes(ctx: &QueryCtx, record: &Record) -> Result<Goes, Error> {
     })
 }
 
-pub(crate) fn answers_at(ctx: &QueryCtx, ask: &LightAsk) -> Result<Option<Place>, Error> {
-    let waiting = ask.still_waiting(ctx)?;
-    let Some((_, record)) = waiting.first() else {
+pub(crate) fn answers_at(
+    ctx: &QueryCtx,
+    thread: &ThreadRow,
+    ask: &LightAsk,
+    said: &[Said],
+) -> Result<Option<Place>, Error> {
+    let Some(there) = Destination::of_the_text(ctx, thread, ask, said)? else {
         return Ok(None);
     };
-    let Goes { at, reply_to, .. } = goes(ctx, record)?;
+    let Goes { at, reply_to, .. } = goes(ctx, thread.agent, there)?;
     Ok(Some(Place::of(at, reply_to)))
 }
 
@@ -280,13 +368,13 @@ pub(crate) fn answer(
         return Ok(None);
     }
     let waiting = ask.still_waiting(ctx)?;
-    let Some((_, record)) = waiting.first() else {
+    let Some(there) = Destination::of_the_text(ctx, thread, &ask, &reply.said)? else {
         return Ok(None);
     };
     let owed: Vec<u64> = waiting.iter().map(|(id, _)| *id).collect();
     let was_put_again = waiting.iter().any(|(_, record)| record.asked);
     let may_wait = !thread.closed && (was_cut || !was_put_again);
-    let gives_way = may_wait && is_written_behind(ctx, thread.id, &ask, record)?;
+    let gives_way = may_wait && is_written_behind(ctx, thread.id, &ask, &there)?;
     if gives_way {
         return Ok(Some(Answer::HeldBack {
             call: ask.call(),
@@ -297,7 +385,7 @@ pub(crate) fn answer(
     let Some(words) = words else {
         return Ok(None);
     };
-    let Goes { at, reply_to, link } = goes(ctx, record)?;
+    let Goes { at, reply_to, link } = goes(ctx, thread.agent, there)?;
     let text = match link {
         Some(link) => format!("{words}\n\n{link}"),
         None => words,

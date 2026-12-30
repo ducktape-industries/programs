@@ -29,6 +29,17 @@ pub struct Does {
     pub icon: Option<String>,
 }
 
+impl Does {
+    /// What a turn does while the computer its agent works on has not taken it.
+    fn on_its_way() -> Does {
+        Does {
+            words: "reaching its computer".to_owned(),
+            kind: None,
+            icon: None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Text {
     Read,
@@ -173,8 +184,10 @@ pub(crate) fn turns_now(
     let mut turns = Vec::new();
     for conversation in asked {
         let seen = sight.of_conversation(conversation);
+        let is_on_its_way = crate::whole_turns::is_on_its_way(ctx, conversation)?;
         let (tools, latest, is_seen) = match turn(ctx, conversation)? {
             Some(turn) => (turn.tools, turn.latest, seen.sees_now()?),
+            None if is_on_its_way => (0, Does::on_its_way(), true),
             None => {
                 let Some((call, does)) = streaming(ctx, conversation)? else {
                     continue;
@@ -191,6 +204,7 @@ pub(crate) fn turns_now(
             },
             kind: latest.kind,
             icon: Later(latest.icon),
+            is_on_its_way: Later(is_on_its_way),
         }));
     }
     Ok(turns)
@@ -257,7 +271,10 @@ fn wrote_an_answer(ctx: &ExecCtx, conversation: u64, said: &[Said]) -> Result<()
     }
     let begins = !POST_PLACES.has(ctx, &key) && words.is_some();
     let place = match begins {
-        true => crate::light::answers_at(ctx, &ask)?,
+        true => {
+            let thread = crate::agents::thread(ctx, conversation)?;
+            crate::light::answers_at(ctx, &thread, &ask, said)?
+        }
         false => None,
     };
     if let Some(place) = place {

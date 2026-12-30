@@ -353,6 +353,7 @@ fn a_step_an_agent_takes_draws_its_line_again_and_no_other() {
         latest: "Reading the deploy log".into(),
         kind: None,
         icon: Default::default(),
+        is_on_its_way: Default::default(),
     }];
     node.moved();
     let drawn = cx.drawn_until_parked();

@@ -1,9 +1,10 @@
 //! Which conversations wait for an account of their provider: their ask failed and is asked again, or
 //! model holds it and has named it to no node. People keep this standing, so of a conversation that
-//! waits for nobody it reads nothing that a step moves. Why no account answers is model's `Standstill`.
-use std::collections::{BTreeMap, BTreeSet};
+//! waits for nobody it reads nothing that a step moves. Why no account answers is model's `Standstill`
+//! to say, so a conversation that another program answers waits for none: that program has no accounts.
+use std::collections::BTreeSet;
 
-use ::program::{Error, ProgramId, QueryCtx};
+use ::program::{Error, QueryCtx};
 use abi::open::Open;
 use pending_trait::Delivery;
 
@@ -14,7 +15,12 @@ pub(crate) fn waits(
     ctx: &QueryCtx,
     conversations: &[u64],
 ) -> Result<Vec<Open<ProviderWait>>, Error> {
-    let asked: BTreeSet<u64> = conversations.iter().copied().collect();
+    let by_an_account = |one: &u64| model_program::is_by_an_account(ctx, *one);
+    let asked: BTreeSet<u64> = conversations
+        .iter()
+        .copied()
+        .filter(by_an_account)
+        .collect();
     let (asked_again, others) = asked.into_iter().partition(|one| RETRIES.has(ctx, one));
     let mut waiting = with_no_account(ctx, others)?;
     for conversation in asked_again {
@@ -54,29 +60,25 @@ fn reply_began(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
 }
 
 fn with_no_account(ctx: &QueryCtx, conversations: Vec<u64>) -> Result<BTreeSet<u64>, Error> {
-    let mut asked_of: BTreeMap<ProgramId, Vec<u64>> = BTreeMap::new();
-    for conversation in conversations {
-        if let Some(program) = model_program::of_conversation(ctx, conversation)? {
-            asked_of.entry(program).or_default().push(conversation);
-        }
-    }
     let mut waiting = BTreeSet::new();
-    for (program, conversations) in asked_of {
-        let of_each = |one: &u64| {
-            let conversation = *one;
-            whatever_it_asks(conversation).map(move |delivery| (conversation, delivery))
+    let model = model_program::with_accounts(ctx).filter(|_| !conversations.is_empty());
+    let Some(model) = model else {
+        return Ok(waiting);
+    };
+    let of_each = |one: &u64| {
+        let conversation = *one;
+        whatever_it_asks(conversation).map(move |delivery| (conversation, delivery))
+    };
+    let asked = conversations.iter().flat_map(of_each).collect();
+    let held = model_program::waiting(ctx, &model, asked)?;
+    for conversation in conversations {
+        let may_wait = whatever_it_asks(conversation).any(|one| held.contains(&one));
+        let asked_now = match may_wait {
+            true => asks_now(ctx, conversation)?,
+            false => None,
         };
-        let asked = conversations.iter().flat_map(of_each).collect();
-        let held = model_program::waiting(ctx, &program, asked)?;
-        for conversation in conversations {
-            let may_wait = whatever_it_asks(conversation).any(|one| held.contains(&one));
-            let asked_now = match may_wait {
-                true => asks_now(ctx, conversation)?,
-                false => None,
-            };
-            if asked_now.is_some_and(|now| held.contains(&now)) {
-                waiting.insert(conversation);
-            }
+        if asked_now.is_some_and(|now| held.contains(&now)) {
+            waiting.insert(conversation);
         }
     }
     Ok(waiting)

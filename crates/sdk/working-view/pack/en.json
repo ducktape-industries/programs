@@ -23,6 +23,7 @@
     "open_full_log": "Open the full log",
     "pod_name": "the pod {name}",
     "push_to_branch_in_repo": "a push to {branch} in {repo}",
+    "reaching_its_computer": "reaching its computer",
     "received_waiting_its_turn": "received, waiting its turn",
     "retrying": "retrying",
     "running_tool": "running a tool",

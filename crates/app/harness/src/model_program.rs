@@ -47,11 +47,20 @@ pub(crate) fn of(ctx: &QueryCtx, provider: &str) -> Result<ProgramId, Error> {
 
 pub(crate) fn of_conversation(ctx: &QueryCtx, id: u64) -> Result<Option<ProgramId>, Error> {
     let elsewhere = ELSEWHERE.get(ctx, &id)?;
-    Ok(elsewhere.or_else(|| filled_by::<Op>(ctx)))
+    Ok(elsewhere.or_else(|| with_accounts(ctx)))
+}
+
+/// The one program that asks a provider by an account of the network.
+pub(crate) fn with_accounts(ctx: &QueryCtx) -> Option<ProgramId> {
+    filled_by::<Op>(ctx)
+}
+
+pub(crate) fn is_by_an_account(ctx: &QueryCtx, id: u64) -> bool {
+    !ELSEWHERE.has(ctx, &id)
 }
 
 pub(crate) fn asks(ctx: &ExecCtx, id: u64, program: &ProgramId) {
-    if filled_by::<Op>(ctx).as_ref() != Some(program) {
+    if with_accounts(ctx).as_ref() != Some(program) {
         ELSEWHERE.put(ctx, &id, program);
     } else if ELSEWHERE.has(ctx, &id) {
         ELSEWHERE.remove(ctx, &id);

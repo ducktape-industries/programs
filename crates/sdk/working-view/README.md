@@ -79,7 +79,8 @@ What an agent is doing in a conversation, and beside which message: what every c
 - `Doing`: one word for each harness state: `thinking…` while the agent asks its model; the tool
   it called last in words with how many tools the turn has called (`searching code · tool 9`)
   while it runs tools, and that tool's kind, as harness's `TurnsNow` says them; `writing…`, `waiting…`, `retrying…`,
-  `waiting for an AI account…` while its provider has none that answers, `stopped`, and
+  `waiting for an AI account…` while its provider has none that answers, `reaching its computer…` while the computer
+  an agent of its own works on has not taken the turn, `stopped`, and
   `received, waiting its turn` while a conversation busy elsewhere holds a message said here. The words are the
   tool's own, so this crate names no tool. `act` says them without how many tools the turn has
   called, for a line that has no room for a count, and `drawn_as` is the

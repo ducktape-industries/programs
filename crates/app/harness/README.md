@@ -2052,6 +2052,16 @@ editing a file.
 - **The text its turn ends on is its answer**, posted as a light agent's is ("A light agent's text"), and held back as
   that is where a person wrote behind it. It is what the turn wrote since it began its last step or call. A step may end
   behind those words, such as a command the agent left running, and takes nothing away from them.
+- **The text of a turn that answers no message** goes where its conversation is held (`src/light.rs`). Such a turn runs
+  because something is over that the agent waited for: a call still under way as its last turn ended, a run it booked.
+  Whoever asked for that reads there. The text is dropped only where a post of the turn itself was said there, or at
+  the top level in the stead of a thread that is buried.
+- **What its context holds, and how much fits,** is what the agent last said (the wire's `Over.context`,
+  `whole-turns-fits/`). A turn's usage sums every model call the turn took, so it measures nothing here: where the agent
+  says nothing of its context, none is shown.
+- **A turn its computer has not taken** is on its way (`TurnNow.is_on_its_way`), which a reader says in place of
+  `thinking…`: it lasts a moment where the computer is on, and as long as the computer is off. No AI account is waited
+  for meanwhile, so `WaitsOnProvider` leaves it out.
 
 **What harness never sends for it.** An agent reads what strangers write, and this one works where nobody here looks. So
 beside its `tools`, which its file could be made to lengthen, some ops are refused wherever they stand (a tool, a tool
@@ -2507,7 +2517,8 @@ tool's `DOING`, which every one must say, a tool file's `doing`), or, when a too
 its workspace or compute step does, else its name as words, so a network's own tools read as well as harness's and no reader holds a table of them; a
 `network_query` or `network_call` says which program it reads or changes. harness
 writes them in the conversation's row where a call is first made and clears them with the turn's calls,
-so a reader shows the running tool and the count without reading the turn's tools. One
+so a reader shows the running tool and the count without reading the turn's tools. A turn handed to an agent whose
+turns are whole, which no computer has taken yet, is answered too, with `is_on_its_way` and `tools` 0. One
 conversation's link by its number is `<agent>/~<conversation>` (`conversation_path`,
 `conversation_of`), beside the place links `<agent>/<place>`; `LinkPreviews` labels it as it
 labels a conversation at a place. The list of agents, where a person sets one up, is at `agents`
@@ -2547,8 +2558,9 @@ conversations it names, in the order named and at work or not, for a reader that
 `WaitsOnProvider { conversations }` answers which of those it names wait for an account of their provider, each with
 that provider: the ask failed and is asked again with nothing landed of its reply yet, or model holds it and has
 named it to no node, which model is asked, never supposed: of all the conversations at once, by the `model` trait's
-`Waiting`, so the question is asked again as one of model's requests begins or ends to wait and not at each answer. One with some of its reply landed, or that asks its
-model nothing, is left out. A reply in words alone lands as it ends where its node says it, so a screen that hears
+`Waiting`, so the question is asked again as one of model's requests begins or ends to wait and not at each answer. One
+with some of its reply landed, one that asks its model nothing, or one that another program than model answers, which
+holds no accounts, is left out. A reply in words alone lands as it ends where its node says it, so a screen that hears
 one form (`LiveFeeds`) knows before the chain does that an account answers it, and says no wait of it.
 Why no account of the provider answers, and who ends that, is model's `Standstill`, so whoever shows an agent at
 work reads the two together and tells the person what they wait for. The question itself goes on by itself: model
@@ -2857,7 +2869,7 @@ its frames since its last summary. Each call's prompt grew over the call before 
 between them: the turn before it, which takes its own output tokens, and the frames that arrived
 since, which share the rest by size. The conversation's own measure, the one it compacts on
 (`measured`), closes the last growth. A turn's usage sums every pass of its reply, so a reply that
-took several passes (server tools) is no measuring point and its frames join the next growth; a
+took several passes (server tools), as a whole turn does, is no measuring point and its frames join the next growth; a
 prompt that fell (a frame withheld or images turned to words after they were sent) starts the
 measuring again. `start` is the prompt measuring starts from less the frames it carried: the
 system prompt and the tool list. With no call since the summary, the measure is the summary's own

@@ -5639,6 +5639,16 @@
       }
     ],
     [
+      "Later<bool>",
+      {
+        "tuple": {
+          "elements": [
+            "bool"
+          ]
+        }
+      }
+    ],
+    [
       "Leaving",
       {
         "struct": {
@@ -19527,6 +19537,10 @@
                 "()"
               ],
               [
+                "whole-turns-fits/",
+                "u64"
+              ],
+              [
                 "prepared/",
                 "Prepared"
               ],
@@ -21270,6 +21284,10 @@
               [
                 "icon",
                 "Later<Option<String>>"
+              ],
+              [
+                "is_on_its_way",
+                "Later<bool>"
               ]
             ]
           }

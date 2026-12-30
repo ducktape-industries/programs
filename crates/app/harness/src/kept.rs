@@ -105,6 +105,20 @@ pub(crate) fn thread_card(ctx: &QueryCtx, id: u64) -> Result<Option<AgentSetup>,
     Ok(Some(setup))
 }
 
+/// How much fits in a conversation's context: what the agent that keeps it itself says, else what its
+/// model's provider does.
+pub(crate) fn window(
+    ctx: &QueryCtx,
+    thread: u64,
+    provider: &str,
+    model: &str,
+) -> Result<Window, Error> {
+    match crate::whole_turns::window(ctx, thread)? {
+        Some(tokens) => Ok(Window::Tokens(tokens)),
+        None => crate::providers::window(ctx, provider, model),
+    }
+}
+
 pub(crate) fn models(
     ctx: &QueryCtx,
     agent: AccountNumber,
@@ -114,7 +128,7 @@ pub(crate) fn models(
         let thread = u64::MAX - key;
         let kept = MODEL_KEPT.get(ctx, &thread)?;
         let window = match &kept {
-            Some(kept) => crate::providers::window(ctx, &kept.provider, &kept.model)?,
+            Some(kept) => window(ctx, thread, &kept.provider, &kept.model)?,
             None => Window::Unasked,
         };
         Ok(ConversationModel {

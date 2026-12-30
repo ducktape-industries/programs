@@ -84,6 +84,7 @@ pub(super) fn at_work() -> Works {
         latest: "searching code".into(),
         kind: None,
         icon: Default::default(),
+        is_on_its_way: Default::default(),
     }]);
     works
 }

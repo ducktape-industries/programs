@@ -195,6 +195,7 @@ impl Works {
                             latest: (*doing).into(),
                             kind: Some(*kind),
                             icon: Default::default(),
+                            is_on_its_way: Default::default(),
                         })
                     })
                     .collect(),

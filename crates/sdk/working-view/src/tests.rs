@@ -34,6 +34,7 @@ fn turn(tools: u64, latest: &str, kind: Option<ToolKind>) -> TurnNow {
         latest: latest.into(),
         kind,
         icon: Default::default(),
+        is_on_its_way: Default::default(),
     }
 }
 
@@ -122,6 +123,21 @@ fn running_tools_before_harness_answers_the_turn_reads_as_running_a_tool() {
         Doing::of(&ActivityState::Tools, None).words(),
         "running a tool"
     );
+}
+
+#[test]
+fn a_turn_no_computer_has_taken_says_so_with_and_without_its_mark() {
+    let on_its_way = TurnNow {
+        is_on_its_way: abi::open::Later(true),
+        ..turn(0, "reaching its computer", None)
+    };
+    let by_its_mark = Doing::of(&ActivityState::Preparing, Some(&on_its_way));
+    let read = [by_its_mark, Doing::at_work(Some(&on_its_way))];
+    assert_eq!(read, [Doing::Reaching, Doing::Reaching]);
+    assert_eq!(Doing::Reaching.words(), "reaching its computer");
+    let begun = turn(0, "", None);
+    let begun = Doing::of(&ActivityState::Preparing, Some(&begun));
+    assert_eq!(begun, Doing::Thinking);
 }
 
 #[test]
