@@ -2,8 +2,11 @@
 //! or none, so a request is never left waiting for an op that already ran. Where the two must go
 //! apart, an op that ran without its record is told as that, and only the record is sent again.
 use abi::bulk::Bulk;
-use approvals_contract::{Answered, Approval, Called, LinkAction, LinkOp, Op, PageRequest, State};
+use approvals_contract::{
+    ALWAYS_APPROVE, APPROVE, Answered, Approval, Called, LinkAction, LinkOp, Op, PageRequest, State,
+};
 use futures::future::join_all;
+use identity_contract::Op as Identity;
 use program::{Ending, Unsigned};
 use view::accounts::{Names, Principal};
 use view::bulk;
@@ -23,10 +26,32 @@ pub(crate) enum Verb {
 impl Verb {
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Verb::Approve => approvals_contract::APPROVE,
+            Verb::Approve => APPROVE,
             Verb::Decline => approvals_contract::DECLINE,
             Verb::PassOn => say!(pass_on),
         }
+    }
+}
+
+/// Whether an action has the request done, by itself or with whatever else its asker asks later.
+pub(crate) fn is_a_yes(action: &LinkAction) -> bool {
+    [APPROVE, ALWAYS_APPROVE].contains(&action.label.as_str())
+}
+
+/// Whose later requests an action has go through unasked, read from the op that does it, so that the reader
+/// is told of nobody else than whom they sign for.
+pub(crate) fn agrees_to(action: &LinkAction) -> Option<u64> {
+    let first = (action.sends.first()).filter(|_| action.label == ALWAYS_APPROVE)?;
+    let op = match first.program == abi::bulk::PROGRAM {
+        true => {
+            let bulk: Bulk = abi::decode(&first.op).ok()?;
+            bulk.steps.into_iter().next()?.payload
+        }
+        false => first.op.clone(),
+    };
+    match abi::decode(&op).ok()? {
+        Identity::AgreeAheadTo { by } => Some(by),
+        _ => None,
     }
 }
 
@@ -216,7 +241,7 @@ pub(crate) async fn approve_together(host: &Host, turns: &[Signing]) -> Vec<Sent
         let is_whole = action.sends.len() > 1 && !signing.has_run();
         let ended = match answered {
             Some(Ok(Bulked::Refused { refusal, .. })) if is_whole && waits_on_another(&refusal) => {
-                in_turn(host, &action.sends).await
+                in_turn(host, &action).await
             }
             Some(answered) => told(host, answered).await,
             None => stood(Ended::Unknown),
@@ -235,7 +260,7 @@ pub(crate) async fn approve_together(host: &Host, turns: &[Signing]) -> Vec<Sent
 
 /// What approving one sends, and as the steps of one frame.
 async fn approves(host: &Host, signing: &Signing) -> Result<(LinkAction, Vec<BulkStep>), Sent> {
-    let offered = offers(host, signing, approvals_contract::APPROVE).await?;
+    let offered = offers(host, signing, APPROVE).await?;
     let action = signing.signs(&offered);
     match steps(&action, signing.held.as_ref()) {
         Ok(steps) => Ok((action, steps)),
@@ -310,7 +335,12 @@ async fn sends(host: &Host, signing: &Signing, action: &LinkAction) -> Sent {
     let action = signing.signs(action);
     match send(host, &action, signing.held.as_ref()).await {
         Ok(()) => Ok(Came::InTime),
-        Err(stop) => unless_over(host, signing, signing.stays_as_read(stop)).await,
+        Err(mut stop) => {
+            if action.label == ALWAYS_APPROVE {
+                stop.step = stop.step.and_then(|step| step.checked_sub(1));
+            }
+            unless_over(host, signing, signing.stays_as_read(stop)).await
+        }
     }
 }
 
@@ -422,13 +452,13 @@ async fn send(host: &Host, action: &LinkAction, held: Option<&Stop>) -> Result<(
         [one] if one.program == abi::bulk::PROGRAM => {
             told(host, bulk::send(host, steps(action, held)?).await).await
         }
-        [_] => in_turn(host, &action.sends).await,
-        several if held.is_some_and(|held| held.in_turn) => in_turn(host, several).await,
-        several => match bulk::send(host, steps(action, held)?).await {
+        [_] => in_turn(host, action).await,
+        _ if held.is_some_and(|held| held.in_turn) => in_turn(host, action).await,
+        _ => match bulk::send(host, steps(action, held)?).await {
             Ok(Bulked::Refused { refusal, .. }) if waits_on_another(&refusal) => {
-                in_turn(host, several).await
+                in_turn(host, action).await
             }
-            Err(refusal) if bulk::is_not_run_here(&refusal) => in_turn(host, several).await,
+            Err(refusal) if bulk::is_not_run_here(&refusal) => in_turn(host, action).await,
             answered => told(host, answered).await,
         },
     }
@@ -493,13 +523,22 @@ fn refused_at(step: u32, refusal: &Error) -> Stop {
     }
 }
 
-async fn in_turn(host: &Host, sends: &[LinkOp]) -> Result<(), Stop> {
-    let Some((op, records)) = sends.split_first() else {
-        return Ok(());
-    };
+/// One op after another. What agrees to the asker's later requests is the first, and a no to it leaves the
+/// request unanswered.
+async fn in_turn(host: &Host, action: &LinkAction) -> Result<(), Stop> {
     let stays_in_turn = |stop| Stop {
         in_turn: true,
         ..stop
+    };
+    let mut answers = action.sends.as_slice();
+    if action.label == ALWAYS_APPROVE
+        && let Some((agrees, rest)) = answers.split_first()
+    {
+        alone(host, agrees).await.map_err(stays_in_turn)?;
+        answers = rest;
+    }
+    let Some((op, records)) = answers.split_first() else {
+        return Ok(());
     };
     alone(host, op).await.map_err(stays_in_turn)?;
     record(host, records).await

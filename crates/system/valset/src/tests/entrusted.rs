@@ -376,6 +376,14 @@ fn nobody_vouches_for_a_persons_own_computer_in_their_place() {
     let upgrade = town.upgrade();
     assert!(any_for(Motion::Upgrade(upgrade)));
     assert!(!any_for(Motion::UpgradeVouched(upgrade)));
+
+    use ahead_trait::Ahead as _;
+    let waits = |op: &Op| crate::program::Valset::in_person(town.ada, op);
+    let (upgrade, vouched) = (Motion::Upgrade(upgrade), Motion::UpgradeVouched(upgrade));
+    assert!(!waits(&Op::Vote(upgrade)));
+    assert!(waits(&Op::Vote(vouched.clone())));
+    let (motion, since) = (vouched, 1);
+    assert!(waits(&Op::VoteSince { motion, since }));
 }
 
 #[test]
@@ -513,6 +521,27 @@ fn who_agreed_ahead_votes_for_what_their_agent_asks_and_the_others_get_their_req
     assert_eq!(town.done_for(town.ada), [town.agent]);
     assert_eq!(town.requests(town.ada), 0);
     assert_eq!(town.waits_on(), [town.bob]);
+}
+
+#[test]
+fn a_request_for_a_vote_says_which_agent_it_is_asked_for() {
+    let town = network();
+    town.agent_asks();
+    let whose = |key: &str| {
+        let host = town.chain.host(crate::PROGRAM);
+        let ctx = host.query(town.chain.env(crate::PROGRAM));
+        crate::asked::for_whom(&ctx, key).unwrap()
+    };
+    let id = {
+        let host = town.chain.host(crate::PROGRAM);
+        let ctx = host.query(town.chain.env(crate::PROGRAM));
+        crate::rules::named(&ctx, &opens())
+    };
+    let key = valset_contract::request_key(&id, town.ada);
+    assert_eq!(whose(&key), Some(town.agent));
+    for of_nothing in ["", "7", "zz/1", "00/1"] {
+        assert_eq!(whose(of_nothing), None, "{of_nothing}");
+    }
 }
 
 #[test]

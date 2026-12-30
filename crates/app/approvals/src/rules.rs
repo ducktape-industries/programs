@@ -19,17 +19,17 @@ use subscriber_trait::Announcement;
 use subscriptions_trait::{Hears, Place};
 use valset_contract::{VoteCame as Came, VoteEnd};
 
-use crate::ahead::{have_it_done, put_to};
+use crate::ahead::{have_it_done, put_to, to_agree};
 use crate::reads::{each_casts_a_vote, ops_read, somebody_signs};
 use crate::state::{
     ANSWERED, APPROVALS, ASKED, CALLED, CHOICES, FROM, MOVED, NAMES, NEXT, PASSED, VOTES, WAITING,
     WITHOUT_GUARD,
 };
 use crate::{
-    APPROVE, AccountNumber, Answer, Answered, AnsweredRequest, Approval, Called, DECLINE,
-    LinkAction, LinkOp, LinkStatus, Moved, OBJECT, Op, OpenRequest, PageRequest, PageResponse,
-    PassedOn, Preview, ProgramId, ProgramOp, State, Suggestion, Target, Tone, VoteCame, WITHDRAW,
-    as_one, ended, headline,
+    ALWAYS_APPROVE, APPROVE, AccountNumber, Answer, Answered, AnsweredRequest, Approval, Called,
+    DECLINE, LinkAction, LinkOp, LinkStatus, Moved, OBJECT, Op, OpenRequest, PageRequest,
+    PageResponse, PassedOn, Preview, ProgramId, ProgramOp, State, Suggestion, Target, Tone,
+    VoteCame, WITHDRAW, as_one, ended, headline,
 };
 
 pub(crate) fn ask(
@@ -709,64 +709,92 @@ pub(crate) fn actions(
         return Ok(Vec::new());
     }
     let n = approval.n;
-    let here = |op: Op| LinkOp {
-        program: ctx.env().program.clone(),
-        op: abi::encode(&op),
-    };
-    let action = |label: &str, sends: Vec<LinkOp>| LinkAction {
-        label: label.to_owned(),
-        sends,
-    };
     let as_a_signer = match may_answer(ctx, &approval, reader) {
-        true => match &approval.target {
-            Target::Choice { program, .. } if ctx.root(program.clone()).is_none() => {
-                vec![action("Decline", vec![here(Op::Decline { n })])]
-            }
-            Target::Choice {
-                program,
-                approve,
-                decline,
-                ..
-            } => {
-                let sent = |op: &Vec<u8>| LinkOp {
-                    program: program.clone(),
-                    op: op.clone(),
-                };
-                vec![
-                    action(APPROVE, vec![sent(approve)]),
-                    action(DECLINE, vec![sent(decline)]),
-                ]
-            }
-            target => {
-                let approve = match target {
-                    Target::Ops(ops) => {
-                        let ran = ProgramOp {
-                            program: ctx.env().program.clone(),
-                            payload: abi::encode(&Op::Ran { n }),
-                        };
-                        let (program, op) = as_one(ops.iter().cloned().chain([ran]));
-                        vec![LinkOp { program, op }]
-                    }
-                    one => {
-                        let (program, op) = sent_op(ctx, one, approval.height)?;
-                        vec![LinkOp { program, op }, here(Op::Ran { n })]
-                    }
-                };
-                vec![
-                    action(APPROVE, approve),
-                    action(DECLINE, vec![here(Op::Decline { n })]),
-                ]
-            }
-        },
+        true => answers(ctx, &approval, reader)?,
         false => Vec::new(),
     };
     let may_be_withdrawn = !still_to_answer(ctx, &approval).is_empty();
     let ends_it_alone = may_answer(ctx, &approval, reader) & (approval.signers == [reader]);
     let as_the_asker = match (reader == approval.asker) & may_be_withdrawn & !ends_it_alone {
-        true => vec![action(WITHDRAW, vec![here(Op::Withdraw { n })])],
+        true => vec![action(WITHDRAW, vec![sent(own(ctx, &Op::Withdraw { n }))])],
         false => Vec::new(),
     };
     Ok([as_a_signer, as_the_asker].concat())
+}
+
+fn action(label: &str, sends: Vec<LinkOp>) -> LinkAction {
+    LinkAction {
+        label: label.to_owned(),
+        sends,
+    }
+}
+
+fn sent(op: ProgramOp) -> LinkOp {
+    LinkOp {
+        program: op.program,
+        op: op.payload,
+    }
+}
+
+fn own(ctx: &QueryCtx, op: &Op) -> ProgramOp {
+    ProgramOp {
+        program: ctx.env().program.clone(),
+        payload: abi::encode(op),
+    }
+}
+
+/// What a signer may answer. Whoever may agree ahead to the asker is offered that after both answers, with
+/// the yes to this one: it goes first, so that one refused or taken back leaves the request as it was.
+fn answers(
+    ctx: &QueryCtx,
+    approval: &Approval,
+    reader: AccountNumber,
+) -> Result<Vec<LinkAction>, Error> {
+    let n = approval.n;
+    let declined = own(ctx, &Op::Decline { n });
+    let (approves, declines) = match &approval.target {
+        Target::Choice { program, .. } if ctx.root(program.clone()).is_none() => {
+            return Ok(vec![action(DECLINE, vec![sent(declined)])]);
+        }
+        Target::Choice {
+            program,
+            approve,
+            decline,
+            ..
+        } => {
+            let theirs = |op: &Vec<u8>| ProgramOp {
+                program: program.clone(),
+                payload: op.clone(),
+            };
+            (vec![theirs(approve)], theirs(decline))
+        }
+        Target::Ops(ops) => {
+            let ran = own(ctx, &Op::Ran { n });
+            (ops.iter().cloned().chain([ran]).collect(), declined)
+        }
+        one => {
+            let (program, payload) = sent_op(ctx, one, approval.height)?;
+            let one = ProgramOp { program, payload };
+            (vec![one, own(ctx, &Op::Ran { n })], declined)
+        }
+    };
+    let sends = |ops: Vec<ProgramOp>| match &approval.target {
+        Target::Ops(_) => {
+            let (program, op) = as_one(ops);
+            vec![LinkOp { program, op }]
+        }
+        _ => ops.into_iter().map(sent).collect(),
+    };
+    let mut answers = vec![
+        action(APPROVE, sends(approves.clone())),
+        action(DECLINE, vec![sent(declines)]),
+    ];
+    // where that can't be read, the two stand by themselves
+    if let Ok(Some(agrees)) = to_agree(ctx, approval, reader) {
+        let sends = sends([vec![agrees], approves].concat());
+        answers.push(action(ALWAYS_APPROVE, sends));
+    }
+    Ok(answers)
 }
 
 pub(crate) fn found(ctx: &QueryCtx, n: u64) -> Result<Approval, Error> {

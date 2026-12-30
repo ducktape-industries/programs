@@ -99,6 +99,10 @@
     "Some of it can't be undone. And whoever talks one of those named above into something gets it done as you.",
     "되돌릴 수 없는 일도 있습니다. 누군가 위에 적힌 계정 가운데 하나를 설득하면, 그 일도 내 이름으로 이루어집니다."
   ],
+  "this_adds_nobody_else": [
+    "This adds nobody else. Every agent you haven't turned it on for, theirs or yours, still asks you first.",
+    "다른 계정은 추가되지 않습니다. 따로 켜지 않은 에이전트는 그 계정의 것이든 내 것이든 여전히 먼저 묻습니다."
+  ],
   "this_covers_ops_and_nothing_else": [
     "This covers {ops}, and nothing else.",
     "맡기는 일은 다음뿐입니다: {ops}."
@@ -124,7 +128,7 @@
     "{who} 계정이 다시 켤 때까지 멈춥니다"
   ],
   "your_keys_stay_yours": [
-    "Your keys, your recovery words and this switch stay yours. You can turn it off at any time, and it stops at once.",
-    "키와 복구 문구, 그리고 이 스위치는 계속 나만 바꿀 수 있습니다. 언제든 끌 수 있고, 끄면 바로 멈춥니다."
+    "Your keys, your recovery words and this list stay yours. You can turn it off at any time in Settings, under Approvals, and it stops at once.",
+    "키와 복구 문구, 그리고 이 목록은 계속 나만 바꿀 수 있습니다. 언제든 설정의 승인에서 끌 수 있고, 끄면 바로 멈춥니다."
   ]
 }

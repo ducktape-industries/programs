@@ -218,14 +218,13 @@ fn every_op_somebody_entrusts_stays_on_the_card_however_many_there_are() {
 
 #[test]
 fn who_turns_on_auto_approvals_reads_whose_requests_and_how_far_it_goes() {
-    let agree = |others: &[AccountNumber]| {
-        let told = warning(&Op::AgreeAhead {
-            others: others.to_vec(),
-        });
+    let read = |op: Op| {
+        let told = warning(&op);
         let english = told.fields.iter().find(|field| field.label == "en");
         lines_of(english.expect("English is one of the languages"))
     };
-    let lines = agree(&[17, 18]);
+    let others = vec![17, 18];
+    let lines = read(Op::AgreeAhead { others });
     let [whose, reach, risk, others, ends] = lines.as_slice() else {
         panic!("whose requests, how far, the risk, whose not, how it ends: {lines:?}");
     };
@@ -237,4 +236,12 @@ fn who_turns_on_auto_approvals_reads_whose_requests_and_how_far_it_goes() {
         "{others}"
     );
     assert!(ends.contains("Your keys"), "{ends}");
+    assert!(ends.contains("in Settings, under Approvals"), "{ends}");
+
+    let one_more = read(Op::AgreeAheadTo { by: 17 });
+    assert!(one_more[0].contains("every request from #17 is"));
+    assert!(one_more[3].contains("This adds nobody else"));
+    for same in [1, 2, 4] {
+        assert_eq!(one_more[same], lines[same]);
+    }
 }

@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+# for whom it asks a choice, for whoever offers to agree ahead
+ahead-trait = { path = "../../traits/ahead" }
 notifier-trait = { path = "../../traits/notifier" }
 notifications-trait = { path = "../../traits/notifications" }
 valset-contract = { path = "contract" }

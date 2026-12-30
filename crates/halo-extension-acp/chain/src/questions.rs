@@ -82,12 +82,28 @@ pub(crate) fn allow(
     Ok(())
 }
 
+const TURN: &str = "turn-";
+
 fn key(id: u64) -> String {
-    format!("turn-{id}")
+    format!("{TURN}{id}")
 }
 
 fn may_allow(ctx: &QueryCtx, handed: &Handed) -> Result<bool, Error> {
     commands::is_whose(ctx, handed.agent, handed.by)
+}
+
+/// The agent whose step is asked about under `key`, where agreeing ahead to its requests allows the step.
+pub(crate) fn for_whom(ctx: &QueryCtx, key: &str) -> Result<Option<AccountNumber>, Error> {
+    let id = key.strip_prefix(TURN).and_then(|id| id.parse().ok());
+    let Some(call) = id
+        .map(|id| halo_queue::call_of(ctx, id))
+        .transpose()?
+        .flatten()
+    else {
+        return Ok(None);
+    };
+    let handed = turns::handed_of(&call)?;
+    Ok(may_allow(ctx, &handed)?.then_some(handed.agent))
 }
 
 fn is_agreed(ctx: &QueryCtx, handed: &Handed) -> Result<bool, Error> {

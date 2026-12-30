@@ -25,6 +25,7 @@ use view::wire::Node;
 
 use super::*;
 
+mod always;
 mod grown;
 mod guarded;
 mod items;
@@ -63,6 +64,9 @@ struct Book {
     // the program whose choices are asked runs no more, and only declining one is left
     is_stopped: Rc<Cell<bool>>,
     guards: Rc<RefCell<Vec<identity::Key>>>,
+    // the asker is an agent the reader may agree ahead to
+    offers_always: Rc<Cell<bool>>,
+    agreed: Rc<RefCell<Vec<u64>>>,
 }
 
 fn archive(room: &str, archived: bool) -> ProgramOp {
@@ -316,6 +320,11 @@ impl Book {
                     label: "Withdraw".into(),
                     sends: vec![here(approvals::Op::Withdraw { n: request.n })],
                 });
+                let as_a_signer = as_a_signer.map(|mut answers| {
+                    let third = always::third(&answers[0]);
+                    answers.extend(self.offers_always.get().then_some(third));
+                    answers
+                });
                 let as_a_signer = (as_a_signer.into_iter().flatten())
                     .filter(|it| !(self.is_stopped.get() && it.label == approvals::APPROVE));
                 Reply::LinkActions(as_a_signer.chain(as_the_asker).collect())
@@ -381,14 +390,13 @@ impl Book {
     fn run(&self, steps: Vec<BulkStep>) -> Bulked {
         let (frame, until) = ([1; 32], 9);
         let last = steps.last().expect("a step");
-        assert_eq!(
-            last.target,
-            approvals::PROGRAM,
-            "a frame ends with its record"
-        );
-        let record = abi::decode(&last.body).expect("an op of approvals");
-        let (approvals::Op::Ran { n } | approvals::Op::RanAs { n, .. }) = record else {
-            panic!("a frame ends with Ran");
+        let n = match last.target == approvals::PROGRAM {
+            true => match abi::decode(&last.body).expect("an op of approvals") {
+                approvals::Op::Ran { n } | approvals::Op::RanAs { n, .. } => n,
+                other => panic!("a frame ends with Ran, not {other:?}"),
+            },
+            false => (self.settles(&last.target, &last.body))
+                .expect("a frame ends with its record or a choice's op"),
         };
         if let Some((step, refusal)) = self.refuses.borrow().get(&n).cloned() {
             return Bulked::Refused {
@@ -398,12 +406,47 @@ impl Book {
                 refusal,
             };
         }
-        self.record(&last.body);
+        for step in &steps {
+            self.runs(&step.target, &step.body);
+        }
         Bulked::Applied {
             frame,
             until,
             outputs: vec![Vec::new(); steps.len()],
         }
+    }
+
+    /// The choice that this op of its own program approves.
+    fn settles(&self, target: &str, op: &[u8]) -> Option<u64> {
+        let requests = self.requests.borrow();
+        let settled = requests.iter().find(|request| match &request.target {
+            Target::Choice {
+                program, approve, ..
+            } => program == target && approve == op,
+            _ => false,
+        });
+        settled.map(|request| request.n)
+    }
+
+    fn runs(&self, target: &str, op: &[u8]) {
+        if target == approvals::PROGRAM {
+            self.record(op);
+            return;
+        }
+        if target == identity::PROGRAM
+            && let Ok(identity::Op::AgreeAheadTo { by }) = abi::decode(op)
+        {
+            self.agreed.borrow_mut().push(by);
+            return;
+        }
+        if let Some(n) = self.settles(target, op) {
+            self.close(n, Answered::Approved);
+        }
+    }
+
+    fn runs_alone(&self, call: &Call) -> Submitted {
+        self.runs(&call.target, &call.body);
+        view::testing::applied(Vec::new())
     }
 }
 
@@ -480,6 +523,11 @@ fn hosting(book: &Book) -> TestAppContext {
         .handle::<Asks<identity::Identity>>(move |query| match query {
             identity::Query::Guards { .. } => {
                 Ok(identity::Reply::Guards(page(read.guards.borrow().clone())))
+            }
+            identity::Query::AgreedTo { by, accounts } => {
+                let has_agreed = read.agreed.borrow().contains(&by);
+                let agreed = accounts.into_iter().filter(|_| has_agreed);
+                Ok(identity::Reply::MayActFor(agreed.collect()))
             }
             identity::Query::Faces { accounts } => Ok(identity::Reply::Faces(
                 (accounts.into_iter())

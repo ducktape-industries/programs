@@ -26,7 +26,7 @@ impl Program for Quickchat {
         halo: None,
     };
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Quickchat: questions_trait, resource_trait));
+        Some(::program::implements!(Quickchat: ahead_trait, questions_trait, resource_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
     const WALKS: &'static [&'static str] =

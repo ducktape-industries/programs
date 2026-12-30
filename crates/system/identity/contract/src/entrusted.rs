@@ -116,6 +116,7 @@ pub fn had_it_sent(ctx: &QueryCtx) -> Result<Option<AccountNumber>, Error> {
 /// Refuses an op that somebody else had sent as its sender, whatever that person entrusted. An op asks it
 /// that speaks in its sender's name, as a message does, that uses what others entrusted to its sender, or
 /// that counts on the sender having read its warning, as one that opens their computer to a program does.
+/// A program says of which ops it asks this by the `ahead` trait (`crates/traits/ahead`).
 pub fn in_person(ctx: &QueryCtx) -> Result<(), Error> {
     match had_it_sent(ctx)? {
         None => Ok(()),

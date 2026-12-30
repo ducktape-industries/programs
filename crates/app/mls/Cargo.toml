@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+# which of its ops are done in person, for whoever offers to agree ahead
+ahead-trait = { path = "../../traits/ahead" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }

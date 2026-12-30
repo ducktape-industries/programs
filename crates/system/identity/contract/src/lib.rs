@@ -1097,9 +1097,9 @@ pub enum Op {
         op: String,
     },
     // 56 and 57 opened and closed links on duckpond for a day (task 2604).
-    #[tool_op(ends = at_once, description = "Stop being asked: from now on whatever the accounts in others ask you to approve goes through at once as you. Each counts by itself: what an agent under one of them asks waits for your yes as ever, and so does what your own agents ask, until you list them too. approvals has each done (DoAgreed) and keeps it with its reason, so History there says afterwards what went through and who asked it. A person signs it for themselves with their own key; the switch Auto approvals in Settings, under Approvals, sends it. It covers whatever they can do here, their vote and their computers with it, so it hands over far more than Entrust does: never ask for it to get one thing done. What still waits for the person: their keys, devices and recovery words, ending or pausing their own account, Entrust and this op, words in their name, and whatever needs their device. What a program asks on its own account waits too. others names people and agents of this network, at least one and never the sender, and takes the place of the list before, so whoever stays on it is named again (AgreedAhead answers it); where somebody means all agents of theirs, ToName lists them. An agent named counts while whoever decides what it does is the same as now. AskMeAgain ends it, and TakeBack with no ops takes one of others off.", example = examples::agree_ahead)]
+    #[tool_op(ends = at_once, description = "Stop being asked: from now on whatever the accounts in others ask you to approve goes through at once as you. Each counts by itself: what an agent under one of them asks waits for your yes as ever, and so does what your own agents ask, until you list them too. approvals has each done (DoAgreed) and keeps it with its reason, so History there says afterwards what went through and who asked it. A person signs it for themselves with their own key; the switch Auto approvals in Settings, under Approvals, sends it. It covers whatever they can do here, their vote and their computers with it, so it hands over far more than Entrust does: never ask for it to get one thing done. What still waits for the person: their keys, devices and recovery words, ending or pausing their own account, Entrust and this op, words in their name, and whatever needs their device. What a program asks on its own account waits too. others names people and agents of this network, at least one and never the sender, and takes the place of the list before, so whoever stays on it is named again (AgreedAhead answers it); where somebody means all agents of theirs, ToName lists them. An agent named counts while whoever decides what it does is the same as now. AskMeAgain ends it, TakeBack with no ops takes one of others off, and AgreeAheadTo adds one.", example = examples::agree_ahead)]
     AgreeAhead { others: Vec<AccountNumber> } = 58,
-    #[tool_op(ends = at_once, description = "Be asked again: what AgreeAhead let through waits for the sender's yes from this op on. What went through before stays done. Whoever sent AgreeAhead; where it isn't on, this changes nothing.", example = examples::ask_me_again)]
+    #[tool_op(ends = at_once, description = "Be asked again: what AgreeAhead or AgreeAheadTo let through waits for the sender's yes from this op on. What went through before stays done. Whoever agreed ahead; where it isn't on, this changes nothing.", example = examples::ask_me_again)]
     AskMeAgain,
     #[tool_op(ends = at_once, description = "For the program at the approvals role alone: do as account what by asked of them, which they agreed to ahead (AgreeAhead). Several ops run one after another and are kept all or none, so one that waits for another program's answer is refused beside others. DoneFor lists each under by. Refused as unauthorized where the person didn't agree ahead to what by asks, and where the op waits for their own signature whatever they agreed to: approvals then asks them.", example = examples::do_agreed)]
     DoAgreed {
@@ -1126,6 +1126,8 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "Say of keys that are on your own account whether they are guards (AddGuard says what one is), all of them or none: guards true makes them guards, as for the recovery words or a passkey an account has already, and false lets them stay as ordinary keys. While the account has no guard any key of it sends this, after that a guard alone. With the last guard gone the account is as it was before the first. A key that is so already changes nothing.", example = examples::set_guards)]
     SetGuards { keys: Vec<Vec<u8>>, guards: bool },
+    #[tool_op(ends = at_once, description = "Stop being asked about one more account: from now on whatever by asks you to approve goes through at once as you, as AgreeAhead says, which also says what still waits for you. Whoever you agreed to before stays as they are. A person signs it for themselves with their own key: Always approve on a request, or Auto approvals in Settings, under Approvals, sends it, and an agent never asks for it. by is a person or an agent of this network, not the sender. An agent counts while whoever decides what it does is the same as now; sent again, this counts from who it is then. TakeBack with by and no ops ends it.", example = examples::agree_ahead_to)]
+    AgreeAheadTo { by: AccountNumber },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2080,6 +2082,7 @@ fn op_variants_only_append() {
             "RemoveEphemeralKey",
             "AddGuard",
             "SetGuards",
+            "AgreeAheadTo",
         ]
     );
 }

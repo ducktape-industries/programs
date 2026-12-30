@@ -25,6 +25,8 @@ pub struct Identity;
 
 impl Program for Identity {
     const NAME: &'static str = crate::PROGRAM;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Identity: ahead_trait));
     const FILLS: &'static [&'static str] = &[::program::abi::role::IDENTITY];
     type Op = Op;
     type Query = Query;
@@ -292,6 +294,7 @@ impl Program for Identity {
                 crate::entrusted::use_entrusted(ctx, account, by, op)
             }
             Op::AgreeAhead { others } => crate::agreed::agree_ahead(ctx, others),
+            Op::AgreeAheadTo { by } => crate::agreed::agree_ahead_to(ctx, by),
             Op::AskMeAgain => crate::agreed::ask_me_again(ctx),
             Op::ActFor { .. } | Op::DoAgreed { .. } => Err(wrong_state(
                 "an op sent as a person waits for the answer of the program it goes to",

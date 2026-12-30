@@ -58,6 +58,25 @@ pub(crate) fn agree_ahead(ctx: &ExecCtx, mut others: Vec<AccountNumber>) -> Resu
     Ok(())
 }
 
+/// Adds one account to whoever is listed. The others stay as they were taken down, and `by` is taken down
+/// anew, with whoever decides now what it does.
+pub(crate) fn agree_ahead_to(ctx: &ExecCtx, by: AccountNumber) -> Result<(), Error> {
+    let me = a_person_signs(ctx)?;
+    let managed_by = whoever_manages(ctx, me, Holder::Account(by))?;
+    let mut agreed = AGREED.get(ctx, &me)?.unwrap_or_else(|| Agreed {
+        since: ctx.env().time,
+        others: Vec::new(),
+    });
+    agreed.others.retain(|listed| listed.account != by);
+    agreed.others.push(Listed {
+        account: by,
+        managed_by,
+    });
+    agreed.others.sort_unstable_by_key(|listed| listed.account);
+    AGREED.put(ctx, &me, &agreed);
+    Ok(())
+}
+
 pub(crate) fn ask_me_again(ctx: &ExecCtx) -> Result<(), Error> {
     AGREED.remove(ctx, &acting(ctx)?);
     Ok(())
@@ -241,7 +260,7 @@ fn not_signed_alone(ctx: &QueryCtx, person: AccountNumber, op: &Op) -> Result<()
 }
 
 /// Whether an op of identity's waits for the person's own signature, whoever asks it of them.
-fn is_signed_alone(person: AccountNumber, op: &Op) -> bool {
+pub(crate) fn is_signed_alone(person: AccountNumber, op: &Op) -> bool {
     match op {
         // who holds the account: its keys and devices, the words that bring it back, its end
         Op::AddKey { .. }
@@ -264,7 +283,10 @@ fn is_signed_alone(person: AccountNumber, op: &Op) -> bool {
         | Op::Revoke { account } => *account == person,
         Op::RevokeMany { accounts } => accounts.contains(&person),
         // what others may do as them, or they as others
-        Op::Entrust { .. } | Op::AgreeAhead { .. } | Op::ActFor { .. } => true,
+        Op::Entrust { .. }
+        | Op::AgreeAhead { .. }
+        | Op::AgreeAheadTo { .. }
+        | Op::ActFor { .. } => true,
         // to want an agent somebody else made: from then on it counts as theirs (`acts_for`)
         Op::SetManager { manager, .. } => *manager == person,
         Op::CreateAgent { .. }

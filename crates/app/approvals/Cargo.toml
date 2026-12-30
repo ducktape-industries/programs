@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+# whether a yes given ahead would have answered a request
+ahead-trait = { path = "../../traits/ahead" }
 notifier-trait = { path = "../../traits/notifier" }
 notifications-trait = { path = "../../traits/notifications" }
 approvals-trait = { path = "../../traits/approvals" }
@@ -13,6 +15,8 @@ subscriptions-trait = { path = "../../traits/subscriptions" }
 approvals-contract = { path = "contract" }
 awaits-contract = { path = "../../system/awaits/contract" }
 identity-contract = { path = "../../system/identity/contract" }
+# whose agents ask for the network: its owners'
+ownership-contract = { path = "../../system/ownership/contract" }
 abi = { workspace = true }
 # what an op's bytes say, by the schema of the program they go to
 borsh-json = { workspace = true }

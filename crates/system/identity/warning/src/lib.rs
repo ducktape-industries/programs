@@ -86,7 +86,10 @@ pub fn warning(op: &Op) -> Description {
             managed_by,
             ops,
         } => entrusted(*to, *managed_by, ops),
-        Op::AgreeAhead { others } if !others.is_empty() => agreed_ahead(others),
+        Op::AgreeAhead { others } if !others.is_empty() => {
+            agreed_ahead(others, || say!(any_other_agent_still_asks))
+        }
+        Op::AgreeAheadTo { by } => agreed_ahead(&[*by], || say!(this_adds_nobody_else)),
         Op::SetScript {
             script: Some(_), ..
         }
@@ -183,14 +186,14 @@ fn one_by_one(named: impl Iterator<Item = Value>) -> Vec<Value> {
     named.skip(1).collect()
 }
 
-fn agreed_ahead(others: &[AccountNumber]) -> Description {
+fn agreed_ahead(others: &[AccountNumber], whose_not: fn() -> &'static str) -> Description {
     let who = by_name(others);
     said(|| {
         [
             around(say!(requests_from_who_need_no_yes, who = DRAWN), &who),
             vec![Value::text(say!(it_is_whatever_you_can_do))],
             vec![Value::text(say!(some_of_it_stays_done))],
-            vec![Value::text(say!(any_other_agent_still_asks))],
+            vec![Value::text(whose_not())],
             vec![Value::text(say!(your_keys_stay_yours))],
         ]
     })

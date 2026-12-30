@@ -90,6 +90,7 @@ dependencies = [
  "access",
  "acp-adapter-trait",
  "adapter-rule",
+ "ahead-trait",
  "approvals",
  "approvals-contract",
  "approvals-trait",
@@ -569,6 +570,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ahead-trait"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "pack",
+ "program",
+ "records",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -694,6 +705,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
+ "ahead-trait",
  "approvals-contract",
  "approvals-trait",
  "attribution",
@@ -709,6 +721,7 @@ dependencies = [
  "moves",
  "notifications-trait",
  "notifier-trait",
+ "ownership-contract",
  "program",
  "scheduler",
  "scheduler-contract",
@@ -2840,6 +2853,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
+ "ahead-trait",
  "attribution",
  "awaits",
  "borsh",
@@ -4314,6 +4328,7 @@ name = "encryption"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "ahead-trait",
  "borsh",
  "describe",
  "ducklink",
@@ -7070,6 +7085,7 @@ dependencies = [
  "abi",
  "access",
  "access-contract",
+ "ahead-trait",
  "awaits",
  "awaits-contract",
  "borsh",
@@ -8431,6 +8447,7 @@ name = "mls"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "ahead-trait",
  "awaits",
  "borsh",
  "describe",
@@ -10997,6 +11014,7 @@ name = "quickchat"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "ahead-trait",
  "conformance",
  "conversations",
  "describe",
@@ -13725,6 +13743,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
+ "ahead-trait",
  "attribution",
  "borsh",
  "chat",
@@ -14840,6 +14859,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
+ "ahead-trait",
  "approvals",
  "approvals-trait",
  "awaits",

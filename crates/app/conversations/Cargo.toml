@@ -10,6 +10,8 @@ license.workspace = true
 document = ["conversations-contract/document"]
 
 [dependencies]
+# which of its ops are done in person, for whoever offers to agree ahead
+ahead-trait = { path = "../../traits/ahead" }
 notifier-trait = { path = "../../traits/notifier" }
 notifications-trait = { path = "../../traits/notifications" }
 conversations-contract = { path = "contract" }

@@ -193,6 +193,55 @@ fn whoever_she_lists_is_covered_and_no_agent_under_them_or_of_her_own_is() {
 }
 
 #[test]
+fn one_more_is_added_and_whoever_was_listed_stays_as_they_were() {
+    let town = town();
+    let (rover, idler) = (town.agent_of(BOB, "Rover"), town.agent_of(BOB, "Idler"));
+    let adds = |by| town.signs(ALICE, &Op::AgreeAheadTo { by });
+    adds(rover).unwrap();
+    assert_eq!(town.listed(), Some(vec![(rover, true)]), "the first of all");
+    let its_own = |account| Op::SetManager {
+        account,
+        manager: account,
+    };
+    town.signs(BOB, &its_own(rover)).unwrap();
+    assert_eq!(town.listed(), Some(vec![(rover, false)]));
+
+    adds(idler).unwrap();
+    assert_eq!(
+        town.listed(),
+        Some(vec![(rover, false), (idler, true)]),
+        "adding another doesn't bring back one that stopped counting"
+    );
+    adds(rover).unwrap();
+    assert_eq!(town.listed(), Some(vec![(rover, true), (idler, true)]));
+}
+
+#[test]
+fn nobody_is_added_but_by_her_own_key() {
+    let town = town();
+    let adds = |by| Op::AgreeAheadTo { by };
+    let of_herself = town.signs(ALICE, &adds(town.alice)).unwrap_err();
+    assert_eq!(of_herself.code, code::INVALID_INPUT);
+    let by_the_agent = town.agent_sends(&adds(town.agent)).unwrap_err();
+    assert_eq!(by_the_agent.code, code::UNAUTHORIZED);
+    town.signs(ALICE, &adds(town.agent)).unwrap();
+    let through_it = town.is_asked(town.agent, vec![of_identity(&adds(town.bob))]);
+    assert_eq!(through_it.unwrap_err().code, code::UNAUTHORIZED);
+    assert_eq!(town.listed(), Some(vec![(town.agent, true)]));
+}
+
+#[test]
+fn identity_says_which_of_its_ops_wait_for_the_person_by_the_rule_it_refuses_by() {
+    use ahead_trait::Ahead as _;
+    let waits = |account, op: &Op| crate::program::Identity::in_person(account, op);
+    let adds = Op::AgreeAheadTo { by: 21 };
+    assert!(waits(1, &adds));
+    let ends = Op::Revoke { account: 1 };
+    assert!(waits(1, &ends), "her own account");
+    assert!(!waits(2, &ends), "an agent of hers");
+}
+
+#[test]
 fn a_list_that_names_nobody_is_refused_and_leaves_the_one_there_is() {
     let town = town();
     town.alice_agrees(&[town.agent]);

@@ -7,6 +7,10 @@
     "All {count} go through together, or none of them does.",
     "{count}개가 모두 함께 반영되거나 하나도 반영되지 않습니다."
   ],
+  "always_approve_whos_requests": [
+    "Always approve {who}'s requests",
+    "{who}의 요청은 항상 승인"
+  ],
   "answered": [
     "Answered",
     "답함"
@@ -451,6 +455,10 @@
     "Try again",
     "다시 시도"
   ],
+  "turn_it_off_in_settings": [
+    "Turn it off in Settings",
+    "설정에서 끄기"
+  ],
   "unlike_others": [
     "Unlike the others",
     "나머지와 다름"
@@ -494,6 +502,10 @@
   "where_this_came_from": [
     "Where this came from",
     "요청이 나온 곳"
+  ],
+  "whos_requests_go_through_from_now_on": [
+    "{who}'s requests go through without asking you from now on.",
+    "이제 {who}의 요청은 묻지 않고 바로 승인됩니다."
   ],
   "why_none_of_count_landed": [
     "{why} None of the {count} landed.",

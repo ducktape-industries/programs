@@ -223,6 +223,14 @@ pub fn approve_after(stands: Option<Stands>) -> &'static str {
     }
 }
 
+pub fn always_approve(who: &str) -> String {
+    say!(always_approve_whos_requests, who)
+}
+
+pub fn asks_no_more(who: &str) -> String {
+    say!(whos_requests_go_through_from_now_on, who)
+}
+
 /// The button that hands a request to whoever its op needs.
 pub fn ask(whom: &[String]) -> String {
     say!(ask_whom, whom = whom.join(", "))

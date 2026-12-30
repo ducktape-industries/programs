@@ -79,6 +79,8 @@ pub(crate) struct Shown {
     /// is read.
     pub(crate) actions: Vec<LinkAction>,
     pub(crate) answers: Vec<Reply>,
+    /// Whose requests go through unasked now, since a press on this card.
+    pub(crate) agreed_to: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -122,6 +124,7 @@ impl Shown {
             asked,
             refused: None,
             answers,
+            agreed_to: None,
         }
     }
 
@@ -411,7 +414,12 @@ impl Source {
         }
     }
 
-    pub(crate) async fn shown(self, n: u64, reader: Option<u64>) -> Result<Option<Shown>, Error> {
+    pub(crate) async fn shown(
+        self,
+        n: u64,
+        reader: Option<u64>,
+        agrees_to: Option<u64>,
+    ) -> Result<Option<Shown>, Error> {
         let Some(approval) = self
             .host
             .query(approvals_contract::ask::Approval { n })
@@ -451,8 +459,15 @@ impl Source {
             let suggested = source.suggested_now(n, went_through).await;
             (suggested, join_all(answers).await)
         };
-        let (status, actions, (suggested, answers)) =
-            futures::join!(status, actions, suggested_and_then_answers);
+        let agreed_to = async {
+            let (reader, by) = reader.zip(agrees_to)?;
+            let accounts = vec![reader];
+            let agreed = identity_contract::ask::AgreedTo { by, accounts };
+            let agreed = source.host.query(agreed).await.ok()?;
+            agreed.contains(&reader).then_some(by)
+        };
+        let (status, actions, (suggested, answers), agreed_to) =
+            futures::join!(status, actions, suggested_and_then_answers, agreed_to);
         let actions = actions?;
         let suggested = suggested?;
         let answers_it = |action: &LinkAction| action.label == approvals_contract::DECLINE;
@@ -476,6 +491,7 @@ impl Source {
             refused,
             actions,
             answers,
+            agreed_to,
         }))
     }
 }

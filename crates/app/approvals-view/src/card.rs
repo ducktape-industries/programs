@@ -4,6 +4,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use view::Rems;
+use view::design::{Ladder, space};
 use view::prelude::*;
 
 use crate::read::{Held, Shown, Source};
@@ -20,6 +22,10 @@ pub(crate) struct Card {
     by_its_row: Option<Shown>,
     pub(crate) signed: design::Moves<(), bool>,
     pub(crate) unfolds_origin: bool,
+    /// Whose later requests the reader pressed to have go through unasked.
+    agrees_to: Option<u64>,
+    /// The most answers it offered at once, whose room stays theirs once one of them is given.
+    offered: usize,
 }
 
 impl Card {
@@ -38,6 +44,8 @@ impl Card {
             by_its_row,
             signed: design::Moves::default(),
             unfolds_origin: false,
+            agrees_to: None,
+            offered: 0,
         };
         card.reread(cx);
         card
@@ -47,6 +55,7 @@ impl Card {
         let offered_verbs = self.reader.is_some();
         self.reader = reader;
         self.by_its_row = None;
+        self.agrees_to = None;
         if offered_verbs {
             self.read = Reread::default();
         }
@@ -58,10 +67,38 @@ impl Card {
         cx.reread_then(
             self,
             |card| &mut card.read,
-            |card, reading| Source::new(reading, card.held.clone()).shown(card.n, card.reader),
+            |card, reading| {
+                let source = Source::new(reading, card.held.clone());
+                source.shown(card.n, card.reader, card.agrees_to)
+            },
             Self::reread,
-            |_, cx| cx.emit(CardRead),
+            Self::landed,
         );
+    }
+
+    /// A press on this card that agrees to whatever `by` asks later was sent, however its answer ended:
+    /// where the ops went one after another, that one may have run and the answer have stopped.
+    pub(crate) fn agreed(&mut self, n: u64, by: u64, cx: &mut Context<Self>) {
+        if self.n == n {
+            self.agrees_to = Some(by);
+            self.reread(cx);
+        }
+    }
+
+    fn landed(&mut self, cx: &mut Context<Self>) {
+        let offers = self.shown().map_or(0, |shown| shown.actions.len());
+        self.offered = self.offered.max(offers);
+        cx.emit(CardRead);
+    }
+
+    /// The least height its answers stand in: under a finger they stand under each other.
+    pub(crate) fn answers_height(&self, ladder: &Ladder) -> Rems {
+        match self.offered {
+            several if ladder.touch && several > 0 => {
+                ladder.control * several as f32 + space::SM * (several - 1) as f32
+            }
+            _ => design::rem(0.),
+        }
     }
 
     pub(crate) fn is_being_read(&self) -> bool {

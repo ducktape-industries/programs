@@ -441,10 +441,11 @@ answer.
 The step is taken on somebody's computer with their sign-in, so the person asked is whoever had approved the command as
 the turn came to it (`Handed.by`), and nobody else's answer counts. They say yes in person, never through somebody they
 entrusted (identity's `ActFor`), who may say no for them. Where they agreed ahead to whatever that agent asks of them
-(`AgreeAhead`) acp asks nobody and tells the command yes (`is_agreed`). What acp asks by itself, such as to approve a
-file that changed, waits for their press all the same: no agent of theirs asks it. They can say yes only while they
-still manage the agent: whoever it was handed to doesn't own the computer, and they no longer speak for the agent. Where
-nobody can say yes, or no program does approvals' work, the answer is no.
+(`AgreeAhead`) acp asks nobody and tells the command yes (`is_agreed`). They may agree so from such a question: acp says
+by the `ahead` trait which agent's step it is (`questions::for_whom`), and approvals offers it beside Approve. What acp
+asks by itself, such as to approve a file that changed, waits for their press all the same: no agent of theirs asks it.
+They can say yes only while they still manage the agent: whoever it was handed to doesn't own the computer, and they no
+longer speak for the agent. Where nobody can say yes, or no program does approvals' work, the answer is no.
 
 acp offers the agent none of ACP's services for files and terminals: it has its own, inside its folder.
 

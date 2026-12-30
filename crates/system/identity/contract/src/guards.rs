@@ -35,6 +35,7 @@ pub fn counts(op: &Op) -> bool {
         }
         | Op::Entrust { .. }
         | Op::AgreeAhead { .. }
+        | Op::AgreeAheadTo { .. }
         | Op::ActFor { .. } => true,
         Op::Create { .. }
         | Op::CreateInvited { .. }

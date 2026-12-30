@@ -10,7 +10,7 @@ card and nothing else.
 ## What the reader signs is on the screen
 
 approvals fills the `approvals` role, so the app asks nothing more before it signs what this view
-sends, save the identity removals the app words itself. The view's own list is the confirmation,
+sends, save what a program's own warning marks: the identity removals, and agreeing ahead to an agent. The view's own list is the confirmation,
 and these hold for every screen that signs:
 
 - Approve stands under the full list of what it signs, in the same scroll, never pinned over it.
@@ -218,7 +218,8 @@ Once the reader has nothing left to press on it, an approved request ends in a s
 signer out. It is written before a reader who had the request open unsigned, and stands written for
 anyone who opens it later. The signature and the verbs hold one place of one height
 (`approval-answer`), because an answer is a signature and nothing may slide under a press: a card
-that is answered leaves the ones around it where they were. A summary has no signature, since it had
+that is answered leaves the ones around it where they were. On a phone, where the verbs stand under
+each other, that is the height of as many as the card offered. A summary has no signature, since it had
 no Approve.
 
 A name in Latin letters is drawn as script (`signature/letters.rs`), the first word alone when the
@@ -247,6 +248,14 @@ language and leaves any other program's words as they were written.
 - Where the ops name a thing or an account the card calls by a name, `Ran { n }` goes as `RanAs`, with
   those names as this card showed them. An op that ran while its record did not land keeps them for
   Record it, since the op may have changed them.
+- "Always approve tech's requests" is what `LinkActions` offers after Decline where tech is an agent the
+  reader knows (approvals' README, "Agreeing from a request"): identity's `AgreeAheadTo`, then what
+  Approve sends, as one bulk. The account it names is read out of the op that is signed, so the button
+  never says another than whom it is for. The app asks about it with identity's warning before it signs.
+  It is a yes, so it stands only where Approve does (`send::is_a_yes`), and not in Record it, among many
+  answered at once or on a summary. Where the ops go in turn it goes first, and a no to it sends nothing
+  after it. Once pressed, the card says under the signature that tech's requests go through from now on,
+  with a link to where that is turned off, for as long as identity says so (`Shown::agreed_to`).
 - Decline and Withdraw are one approvals op each. On a choice a program asked, Approve and Decline
   each send that program's own op alone, and the program settles the request in the frame it
   applies.
@@ -303,7 +312,7 @@ lists and alone, `src/tests/many.rs` the gathering and what each press sends,
 that opens it, `src/tests/passed_on.rs` a request whose op needs someone else's signature,
 `src/tests/titled.rs` the card under one that wrote its title, `src/tests/origin.rs` what a request
 came from and the press that opens it, `src/tests/reader.rs` a card whose reader changes,
-`src/tests/two_writers.rs` a request answered elsewhere under the press, `src/tests/signed.rs` the
+`src/tests/always.rs` an agent approved for good from its request, `src/tests/two_writers.rs` a request answered elsewhere under the press, `src/tests/signed.rs` the
 signature, `src/tests/narrow.rs` the lists in large letters, and `src/tests/unseen.rs` the lists and
 the card by the keys and by what a screen reader is given.
 The rule for alike has its own tests in `src/alike.rs`.

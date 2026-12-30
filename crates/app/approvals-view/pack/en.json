@@ -95,6 +95,7 @@
     "why_none_of_count_landed": "{why} None of the {count} landed."
   },
   "no_network_may_word": {
+    "always_approve_whos_requests": "Always approve {who}'s requests",
     "answered": "Answered",
     "app_asks_you_about_this": "The app asks you about this one itself. Press Approve again.",
     "approve": "Approve",
@@ -125,6 +126,8 @@
     "sent_by_by": "sent by {by}",
     "this_device_cant_check_you": "This device can't check that it's you, so it doesn't approve. Approve with one of these: {keys}.",
     "this_device_doesnt_approve_yet": "This device doesn't approve for you yet. Let it in Settings, under Approvals, or approve with one of these: {keys}.",
+    "turn_it_off_in_settings": "Turn it off in Settings",
+    "whos_requests_go_through_from_now_on": "{who}'s requests go through without asking you from now on.",
     "withdraw": "Withdraw",
     "withdrawn": "Withdrawn",
     "your_vote": "Network change"

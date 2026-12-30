@@ -2265,6 +2265,16 @@
               64,
               "SetGuards",
               "Op__SetGuards"
+            ],
+            [
+              65,
+              "AgreeAheadTo",
+              "Op__AgreeAheadTo"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -2441,6 +2451,21 @@
               [
                 "others",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AgreeAheadTo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
               ]
             ]
           }
@@ -8849,6 +8874,31 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              652191733204241863,
+              "ahead",
+              "()"
+            ],
+            [
+              8199680312772977528,
+              "ahead/query/InPerson",
+              "()"
+            ],
+            [
+              7734946135381678358,
+              "ahead/query/AskedFor",
+              "()"
+            ]
+          ]
         }
       }
     ],

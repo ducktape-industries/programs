@@ -113,6 +113,17 @@ pub(crate) fn ask(
     Unhindered(ctx).ending(Ending::later(&id, None))
 }
 
+/// Whoever asked for the motion that the request under `key` is for. Nobody for one whose vote no yes ahead
+/// casts.
+pub(crate) fn for_whom(ctx: &QueryCtx, key: &str) -> Result<Option<AccountNumber>, Error> {
+    let id = key.split_once('/').and_then(|(id, _)| abi::unhex(id));
+    let Some(asked) = id.map(|id| ASKED.get(ctx, &id)).transpose()?.flatten() else {
+        return Ok(None);
+    };
+    let motion = rules::motion_of(asked.motion.bytes())?;
+    Ok((!entrusted::vouches(&motion)).then_some(asked.by))
+}
+
 /// What an ask is for in one line: the first of what it says it brings, else what the motion does.
 fn headline(ctx: &QueryCtx, motion: &Motion, note: &str) -> Result<String, Error> {
     match note.trim().lines().next() {

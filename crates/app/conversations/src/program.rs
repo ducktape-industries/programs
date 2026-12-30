@@ -48,9 +48,9 @@ fn place(at: &Address) -> Result<(String, Option<u64>), Error> {
 
 impl Program for Conversations {
     const NAME: &'static str = crate::PROGRAM;
-    const IMPLEMENTS: Option<::program::implements::Implements> = Some(
-        ::program::implements!(Conversations: messaging_trait, notifier_trait, resource_trait),
-    );
+    const IMPLEMENTS: Option<::program::implements::Implements> = Some(::program::implements!(
+        Conversations: ahead_trait, messaging_trait, notifier_trait, resource_trait
+    ));
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

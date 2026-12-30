@@ -20,6 +20,10 @@ pub const APPROVE: &str = "Approve";
 
 pub const DECLINE: &str = "Decline";
 
+/// Approves this one and has whatever else its asker asks of the signer go through unasked from then on.
+/// What it sends first is identity's `AgreeAheadTo`, which names that asker.
+pub const ALWAYS_APPROVE: &str = "Always approve";
+
 pub const WITHDRAW: &str = "Withdraw";
 
 /// The words `LinkStatus` says of a request that takes no more answers.
@@ -335,7 +339,7 @@ pub enum Query {
     #[tool_query(description = "A preview of the link to request [n]: its why's first line as title, who asked it and how it stands as caption, and its op as the body a reader describes by the target program's schema, or for several ops how many and of which programs; null for none.", example = crate::examples::link_preview)]
     LinkPreview { path: Vec<String>, lines: u64 },
     #[ask(Reply::LinkActions(Vec<LinkAction>))]
-    #[tool_query(description = "What reader may do from the link to request [n] now: for a signer who has not answered an open request, Approve (its op sent to its program, then ran here; several ops and that ran as one op of $bulk, kept all or none) and Decline, or for a choice Approve and Decline each sending one of its program's two ops; Withdraw for its asker while open; none otherwise.", example = crate::examples::link_actions)]
+    #[tool_query(description = "What reader may do from the link to request [n] now: for a signer who has not answered an open request, Approve (its op sent to its program, then ran here; several ops and that ran as one op of $bulk, kept all or none) and Decline, or for a choice Approve and Decline each sending one of its program's two ops; after them Always approve, where an agent of the signer's or of the network's owners asks what a yes given ahead would answer: identity's AgreeAheadTo with that agent, then what Approve sends; Withdraw for its asker while open; none otherwise.", example = crate::examples::link_actions)]
     LinkActions {
         path: Vec<String>,
         reader: AccountNumber,

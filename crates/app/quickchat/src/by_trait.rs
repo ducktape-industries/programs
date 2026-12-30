@@ -1,6 +1,8 @@
-//! A question put to an agent, by the `questions` trait: a quickchat of the two.
+//! A question put to an agent, by the `questions` trait: a quickchat of the two. And by the `ahead` trait,
+//! which ops are their sender's own words.
 use ::program::implements::Called;
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
+use ahead_trait::Ahead;
 use messaging_trait::Block;
 use questions_trait::{Opened, Questions, Talk};
 
@@ -43,6 +45,12 @@ pub fn describe_by_trait(op: &[u8]) -> Option<describe::Description> {
         Asked::Open { agent } => Op::GoOn { agent },
     };
     Some(crate::describe(&op))
+}
+
+impl Ahead for Quickchat {
+    fn in_person(_: AccountNumber, op: &Op) -> bool {
+        rules::says(op)
+    }
 }
 
 impl Questions for Quickchat {

@@ -29,13 +29,13 @@ fn is_being_written(cx: &TestAppContext) -> bool {
 #[test]
 fn a_press_of_approve_is_signed_where_the_verbs_stood_in_as_much_room() {
     let mut cx = opened(&builds(), 3);
-    let room = cx.style("approval-answer").min_size.height;
+    let room = cx.style("approval-answer-now").min_size.height;
     assert!(room.is_some() && !shows(&cx, SIGNATURE));
     press(&mut cx, "approval-verb-0");
     assert_eq!(signed_by(&cx).as_deref(), Some("approved by orthory"));
     assert!(is_being_written(&cx));
     assert!(cx.has_text("orthory · 12:00 PM"), "{:?}", cx.texts());
-    assert_eq!(cx.style("approval-answer").min_size.height, room);
+    assert_eq!(cx.style("approval-answer-now").min_size.height, room);
 }
 
 #[test]

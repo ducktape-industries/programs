@@ -1,11 +1,13 @@
 //! What the other programs of the network ask conversations by a trait: `messaging`, each act of it
 //! run as the op of this program's own that does the same and what stands read as it answers it;
-//! `resource`, of its messages; and `notifier`, the words of the notices it reports.
+//! `resource`, of its messages; `notifier`, the words of the notices it reports; and `ahead`, which ops
+//! are its author's own words.
 use ::program::implements::Called;
 use ::program::{
     AccountNumber, Error, ExecCtx, Need, Principal, Program, QueryCtx, invalid, not_found,
     unexpected_reply,
 };
+use ahead_trait::Ahead;
 use messaging_trait::{
     Head, Hears, Message, Messaging, News, Place, Places, Post, ReadTo, Reported, Said, Sealed,
     Speaker, Which,
@@ -42,6 +44,12 @@ fn own(post: Post) -> Op {
             by: by.map(Principal::Account),
             text,
         },
+    }
+}
+
+impl Ahead for Conversations {
+    fn in_person(_: AccountNumber, op: &Op) -> bool {
+        crate::in_person::writes_words(op)
     }
 }
 

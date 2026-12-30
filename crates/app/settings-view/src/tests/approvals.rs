@@ -186,8 +186,7 @@ fn whoever_the_person_adds_is_covered_and_nobody_else_is_named() {
         let mut cx = Town::default().opened(touch);
         tap(&mut cx, ADD);
         adds(&mut cx, "sco", SCOUT);
-        let others = vec![SCOUT];
-        assert_eq!(sent(&cx), [Op::AgreeAhead { others }], "touch {touch}");
+        assert_eq!(sent(&cx), [Op::AgreeAheadTo { by: SCOUT }], "touch {touch}");
         assert!(cx.find(&format!("{ADD}-search")).is_none(), "it closed");
     }
 }
@@ -198,18 +197,16 @@ fn the_switch_opens_the_list_while_nobody_is_on_it_and_sends_nothing_by_itself()
     tap(&mut cx, "settings/approvals/auto");
     assert!(sent(&cx).is_empty());
     adds(&mut cx, "otto", OTTO);
-    let others = vec![OTTO];
-    assert_eq!(sent(&cx), [Op::AgreeAhead { others }]);
+    assert_eq!(sent(&cx), [Op::AgreeAheadTo { by: OTTO }]);
 }
 
 #[test]
-fn one_more_is_added_beside_those_who_count_and_no_stopped_one_comes_back_with_it() {
+fn one_more_is_added_alone_so_whoever_is_listed_stays_as_they_are() {
     let agreed = [(OTTO, true), (PAGER, false)];
     let mut cx = Town::default().unasked(&agreed).opened(false);
     tap(&mut cx, ADD);
     adds(&mut cx, "sco", SCOUT);
-    let others = vec![OTTO, SCOUT];
-    assert_eq!(sent(&cx), [Op::AgreeAhead { others }]);
+    assert_eq!(sent(&cx), [Op::AgreeAheadTo { by: SCOUT }]);
 }
 
 #[test]

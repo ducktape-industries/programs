@@ -240,7 +240,7 @@ on, the network refuses this from every other key of it, whichever computer or p
 | What | Ops |
 |---|---|
 | which keys act for the person or for an agent they manage, and who runs that agent | here `AddGuard`, `SetGuards`, `AddKey`, `AddKeyInvited`, `RemoveKey`, `SetManager`, `SetScript` that names a program |
-| who else may act for them, and acting for whoever entrusted them something | here `Entrust`, `AgreeAhead`, `ActFor` |
+| who else may act for them, and acting for whoever entrusted them something | here `Entrust`, `AgreeAhead`, `AgreeAheadTo`, `ActFor` |
 | a yes to a request | approvals' `Ran` and `RanAs`, connect's `Approve` |
 | a vote, and asking for one, which casts the votes others entrusted to them | valset's `Vote`, `VoteSince`, `Ask`, `AskFrom` |
 
@@ -340,15 +340,17 @@ only a program may send, such as a compute run, which you send as yourself.
 
 ## Have nobody ask me
 
-"Stop asking me and just do it" is Auto approvals in Settings under Approvals: a list of accounts, which `AgreeAhead`
-writes. From then on whatever these ask the person to approve goes through at once as them. Each counts by itself: an
-agent under somebody listed isn't covered, nor is one of the person's own, until it is listed too. An agent changes
-nothing in how it asks: it sends approvals' `AskFrom` as before, and where the person agreed ahead it hears at once that
-the op ran.
+"Stop asking me and just do it" is Auto approvals: a list of accounts. A person adds one where they meet it, by "Always
+approve tech's requests" beside Approve on a request of an agent of theirs or of the network's owners, or any account in
+Settings under Approvals; both send `AgreeAheadTo`, and `AgreeAhead` writes the whole list. From then on whatever these
+ask the person to approve goes through at once as them. Each counts by itself: an agent under somebody listed isn't
+covered, nor is one of the person's own, until it is listed too. An agent changes nothing in how it asks: it sends
+approvals' `AskFrom` as before, and where the person agreed ahead it hears at once that the op ran.
 
 It reaches far more than `Entrust`: everything the person can do here, their vote and their computers with it. So where
 somebody is tired of being asked for one thing, entrust that (above), and speak of this only where they want to approve
-nothing that you ask. They add you themselves; an agent may tell them where it is and what it covers.
+nothing that you ask. They add you themselves; an agent may tell them where it is and what it covers. No request ever
+asks for it: the button comes of itself with one they have to answer anyway.
 
 Asked all the same are: this account's keys, devices and recovery words, ending or pausing it, `Entrust` and the list
 itself; taking on an agent somebody else made; words in the person's name; what a program asks on its own account; and
@@ -357,11 +359,11 @@ what needs the person's device, such as a sealed file or a call.
 `AskMeAgain` turns it off for all of them. To be asked again about one, the person sends `TakeBack` with that account
 and no ops, which also ends what they entrusted to it.
 
-`{"agreed_ahead": {"account": 7}}` answers whom account 7 listed, whether each counts now and since when, null where they
-are asked each time, and `DoneFor` what was done. Where you write `AgreeAhead` for somebody, it takes the place of the
-list there is, so name whoever stays on it too. Where they mean all their agents, or all of account 18's, name what
-`{"to_name": {"under": [7]}}` or `{"to_name": {"under": [18]}}` answers; an agent made later is asked about until it is
-added.
+`{"agreed_ahead": {"account": 7}}` answers whom account 7 listed, whether each counts now and since when, null where
+they are asked each time, and `DoneFor` what was done. `{"agree_ahead_to": {"by": 21}}` adds account 21 and leaves the
+others as they are, while `AgreeAhead` takes the place of the list there is, so name whoever stays on it too. Where they
+mean all their agents, or all of account 18's, name what `{"to_name": {"under": [7]}}` or `{"to_name": {"under": [18]}}`
+answers; an agent made later is asked about until it is added.
 
 ## Hear that somebody came or stopped
 
@@ -515,13 +517,18 @@ holder is suspended it doesn't count, and counts again after.
   for `ActFor`. Who asked is approvals' word: whoever may change its code can do as much as this switch allows.
 - **Refused as unauthorized** means that the person has to sign: approvals then asks them. An op of identity's is judged
   before anything is sent (`is_signed_alone`, which names every op, so a new one doesn't pass unread).
+- **One more is added alone.** `AgreeAheadTo` keeps the others as they were taken down, so adding somebody neither undoes
+  what another device changed meanwhile nor brings back one that stopped counting, and the app's warning names the one
+  the person adds.
 - **Whoever is listed, and nobody else.** An asker counts when it is on the list itself. The person reads each name as
   they sign, so nobody comes to act as them by being made, or handed over, under somebody they listed. `ToName` answers
   the agents that act for an account at every level, for a person who means all of them.
 - **An agent that is listed** counts while the same account decides what it does, as with `Entrust`. `AgreedAhead` says
   under whom of those listed it stands (`under`).
 - A program that wants a warning read (halo's `Place`, workspace's `Reach`) asks `in_person_or_agreed`: the
-  warning of `AgreeAhead` names those powers. One that speaks in the sender's name asks `in_person`.
+  warning of `AgreeAhead` names those powers. One that speaks in the sender's name asks `in_person`, and says of which
+  ops by the `ahead` trait (`crates/traits/ahead`), as identity does by `is_signed_alone`. approvals asks it before it
+  offers a person to agree ahead from a request: on one like that they would be asked again all the same.
 - **An asker with a guard is agreed to only by its guard.** The yes given ahead is to that person's word, and a key
   somebody copied is not their word. approvals knows which key asked and keeps it (its README, "What a signer agreed to
   ahead").

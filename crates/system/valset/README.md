@@ -569,6 +569,10 @@ person with `vote` has that person's vote cast by asking for the motion or by vo
   same rules. A `Vote` or `VoteSince` that identity carries for them, asked of them in approvals, is cast without their
   key (`Word::Ahead`): it stands as `VotedFor`, is refused as theirs to cast where their own word stands, and calls for
   no vote entrusted to them, which are for what they vote themselves.
+- A vote's request stands in approvals as valset's own, and nobody agrees ahead to valset. So valset says by the `ahead`
+  trait who asked for the motion (`asked::for_whom`), and approvals offers its signer to agree ahead to that one. For a
+  motion no yes ahead casts a vote for (`vouches`) it says nobody, so the offer never stands where it would change
+  nothing.
 - `MayActFor` says whether a run is worth booking. No vote is cast on its word.
 
 ## Several at once

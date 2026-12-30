@@ -1,9 +1,11 @@
 //! What other programs of the network ask task by a trait: of its tasks, who reads and posts on
 //! each, what each is called, how an account takes one away and which take in what is said
 //! elsewhere; to hear of what happened at an address it subscribed to, what it tells people reads
-//! as, and whether a task is one account's alone, which may then keep it for itself.
+//! as, whether a task is one account's alone, which may then keep it for itself, and which ops are their
+//! sender's own words.
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 use abi::open::Open;
+use ahead_trait::Ahead;
 use notifier_trait::{Panel, PanelRow, PanelsFor};
 use resource_trait::{
     Access, Address, Between, Described, Linking, Removal, Resource, Resources, To, What,
@@ -11,11 +13,17 @@ use resource_trait::{
 use subscriber_trait::{Announcement, Subscriber};
 
 use crate::program::Task;
-use crate::{PageRequest, PageRows};
+use crate::{Op, PageRequest, PageRows};
 
 impl Subscriber for Task {
     fn heard(ctx: &ExecCtx, activity: Announcement) -> Result<(), Error> {
         crate::heard::announced(ctx, activity)
+    }
+}
+
+impl Ahead for Task {
+    fn in_person(_: AccountNumber, op: &Op) -> bool {
+        matches!(op, Op::Answer { .. })
     }
 }
 

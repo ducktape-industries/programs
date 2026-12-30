@@ -138,7 +138,7 @@ impl Program for Acp {
     /// fills no role: that is for who answers a provider that is no program.
     const IMPLEMENTS: Option<Implements> = Some(Implements {
         roles: Vec::new,
-        ..::program::implements!(Acp: harness_provider_trait, pending_trait)
+        ..::program::implements!(Acp: ahead_trait, harness_provider_trait, pending_trait)
     });
     const ASKS: ::program::implements::Traits = ::program::asks!();
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);

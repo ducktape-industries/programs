@@ -29,11 +29,12 @@ person. The dialog says how many of each and takes it only once their name is ty
 Approvals is what is done as a person without their yes, so an agent's account has none. Auto approvals, its first
 part, is identity's `AgreeAhead`: whatever those on its list ask of the person is done at once, as them. The person
 adds people and agents one at a time, found by name, and each counts by itself, their own agents too: an agent under
-somebody listed is covered only once it is added. Adding one sends the list with that account on it, and the app says
-each by name before they sign; one that doesn't count now, since it stopped or somebody else decides what it does, is
-left out, so that no press for another brings it back. The switch says whether anybody is listed. Off, it opens the list
-to add from; on, it sends `AskMeAgain`. "Ask me again" beside one sends `TakeBack` with no ops: they are off the list,
-and what was entrusted to them ends too. Either is one press and asks nothing.
+somebody listed is covered only once it is added. Adding one sends `AgreeAheadTo` with that account alone, which the
+app says by name before they sign; whoever is listed stays as they are, so that no press for another brings back one
+that stopped counting. A request of an agent the person knows offers the same (approvals-view). The switch says
+whether anybody is listed. Off, it opens the list to add from; on, it sends `AskMeAgain`. "Ask me again" beside one
+sends `TakeBack` with no ops: they are off the list, and what was entrusted to them ends too. Either is one press and
+asks nothing.
 
 Under "Always allowed" stands whom they entrusted single ops to (`Entrusted`): an account a row, with the ops it
 may send as them and one press that takes them all back, sent with no question asked, since taking back

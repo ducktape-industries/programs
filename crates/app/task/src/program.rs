@@ -24,7 +24,7 @@ pub struct Task;
 impl Program for Task {
     const NAME: &'static str = PROGRAM;
     const IMPLEMENTS: Option<::program::implements::Implements> = Some(::program::implements!(
-        Task: figures_trait, notifier_trait, personal_trait, resource_trait, subscriber_trait, tasks_trait
+        Task: ahead_trait, figures_trait, notifier_trait, personal_trait, resource_trait, subscriber_trait, tasks_trait
     ));
     const ASKS: ::program::implements::Traits = ::program::asks!();
     const LANDS_AFTER: &'static [&'static str] = &["ducktape-industries/conversations"];

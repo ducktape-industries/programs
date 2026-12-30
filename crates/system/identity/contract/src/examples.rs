@@ -949,6 +949,10 @@ pub(crate) fn agree_ahead() -> Op {
     }
 }
 
+pub(crate) fn agree_ahead_to() -> Op {
+    Op::AgreeAheadTo { by: 21 }
+}
+
 pub(crate) fn ask_me_again() -> Op {
     Op::AskMeAgain
 }

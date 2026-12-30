@@ -171,14 +171,9 @@ impl Settings {
         self.send_acting(Press::Unasked, Op::AskMeAgain, cx);
     }
 
-    /// Adds `account` to those who count now. One that doesn't, since it stopped or somebody else decides
-    /// what it does, would count again if it were named once more.
     pub(crate) fn add_unasked(&mut self, account: AccountNumber, cx: &mut Context<Self>) {
         self.acting.picking = None;
-        let listed = self.acting.unasked().unwrap_or_default().iter();
-        let stay = listed.filter(|other| other.stands);
-        let others = stay.map(|other| other.account).chain([account]).collect();
-        self.send_acting(Press::Unasked, Op::AgreeAhead { others }, cx);
+        self.send_acting(Press::Unasked, Op::AgreeAheadTo { by: account }, cx);
     }
 
     pub(crate) fn ask_about(&mut self, account: AccountNumber, cx: &mut Context<Self>) {

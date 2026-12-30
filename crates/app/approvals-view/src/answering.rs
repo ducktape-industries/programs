@@ -231,8 +231,8 @@ impl Requests {
             called: shown.asked.asks.things(self.names()),
             held: self.answering.stop_of(n).cloned(),
         };
-        let approves =
-            (action.as_ref()).is_some_and(|action| action.label == approvals_contract::APPROVE);
+        let approves = action.as_ref().is_some_and(send::is_a_yes);
+        let agrees_to = action.as_ref().and_then(send::agrees_to);
         let host = cx.host();
         let sent = async move {
             Ok::<_, Error>(match &action {
@@ -241,7 +241,10 @@ impl Requests {
             })
         };
         let sent = cx.land(sent, move |view, sent, cx| {
-            view.acted((n, press), approves, sent, cx)
+            view.acted((n, press), approves, sent, cx);
+            if let (Some(by), Some(card)) = (agrees_to, &view.card) {
+                card.update(cx, |card, cx| card.agreed(n, by, cx));
+            }
         });
         self.answering.out = Some(Out {
             press: Some((n, press)),

@@ -1771,6 +1771,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::ActFor { .. }
         | Op::UseEntrusted { .. }
         | Op::AgreeAhead { .. }
+        | Op::AgreeAheadTo { .. }
         | Op::AskMeAgain
         | Op::DoAgreed { .. }
         | Op::AddGuard { .. }

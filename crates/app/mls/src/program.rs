@@ -1,7 +1,8 @@
 //! The program: one match over every op and one over every query, each handed to its rule.
 use ::program::requires::Requires;
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, Program, QueryCtx};
+use ::program::{AccountNumber, Error, ExecCtx, Program, QueryCtx};
+use ahead_trait::Ahead;
 use subscriber_trait::{Announcement, Subscriber};
 
 use crate::hearing::{self, hear_identity};
@@ -29,11 +30,17 @@ fn is_a_devices(op: &Op) -> bool {
     }
 }
 
+impl Ahead for Mls {
+    fn in_person(_: AccountNumber, op: &Op) -> bool {
+        is_a_devices(op)
+    }
+}
+
 impl Program for Mls {
     const NAME: &'static str = PROGRAM;
     const FILLS: &'static [&'static str] = &[ROLE];
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Mls: subscriber_trait));
+        Some(::program::implements!(Mls: ahead_trait, subscriber_trait));
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

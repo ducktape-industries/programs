@@ -12,7 +12,7 @@ use crate::card::Card;
 use crate::describe::{Asks, Fact, Said};
 use crate::guarded::Approves;
 use crate::read::{Asked, Reply, Shown};
-use crate::send::{Stands, Stop};
+use crate::send::{self, Stands, Stop};
 use crate::{Requests, Screen, gather, lists, signature, words};
 
 const LIST: f32 = 400.;
@@ -567,11 +567,40 @@ fn answer(
         }
         (None, None) => return None,
     };
+    let agreed = (shown.agreed_to).map(|by| from_now_on(view, by, ladder, theme));
     let place = div()
         .id("approval-answer")
-        .min_h(signature::height(ladder))
-        .child(held);
+        .min_h(card.answers_height(ladder))
+        .flex()
+        .flex_col()
+        .gap(space::MD)
+        .child(
+            div()
+                .id("approval-answer-now")
+                .min_h(signature::height(ladder))
+                .child(held),
+        )
+        .children(agreed);
     Some(place.into_any_element())
+}
+
+/// Whose requests are done unasked since the answer above, and where that is turned off.
+fn from_now_on(view: &Requests, by: u64, ladder: &Ladder, theme: &Theme) -> Div {
+    let said = words::asks_no_more(&called(view.names(), by));
+    let said = quiet("approval-agreed", said, ladder, theme);
+    let settings = view.settings_link().map(|link| {
+        let label = say!(turn_it_off_in_settings);
+        design::link("approval-agreed-settings", label, link, ladder, theme)
+            .text_color(theme.foreground)
+    });
+    let line = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_x(space::SM)
+        .child(said)
+        .children(settings);
+    view.once_named(line, [by])
 }
 
 fn tone(tone: approvals_contract::Tone) -> design::Tone {
@@ -1027,10 +1056,10 @@ fn verbs(
     };
     let elsewhere = approves_elsewhere(view, ladder, theme);
     let offered = shown.actions.iter().enumerate().filter(|(_, action)| {
-        let approves = action.label == approvals_contract::APPROVE;
+        let approves = send::is_a_yes(action);
         match stands {
             _ if approves && elsewhere.is_some() => false,
-            Some(Stands::Unrecorded) => approves,
+            Some(Stands::Unrecorded) => action.label == approvals_contract::APPROVE,
             Some(Stands::NeedsAnother) => !approves,
             _ => true,
         }
@@ -1047,12 +1076,20 @@ fn verbs(
             0 => design::Kind::Primary,
             _ => design::Kind::Outline,
         };
-        let label = match action.label == approvals_contract::APPROVE {
-            true => words::approve_after(stands).to_owned(),
-            false => words::answer(&action.label),
+        let agrees_to = send::agrees_to(action);
+        let label = match (action.label.as_str(), agrees_to) {
+            (approvals_contract::APPROVE, _) => words::approve_after(stands).to_owned(),
+            (_, Some(by)) => words::always_approve(&called(view.names(), by)),
+            (label, None) => words::answer(label),
         };
         let id = format!("approval-verb-{at}");
-        buttons.push(button(Press::Offered(at), id, label, kind));
+        let button = button(Press::Offered(at), id, label, kind);
+        buttons.push(match agrees_to {
+            Some(by) => view
+                .once_named(div().child(button), [by])
+                .into_any_element(),
+            None => button,
+        });
     }
     Some(under(elsewhere, verb_row(buttons, ladder)))
 }

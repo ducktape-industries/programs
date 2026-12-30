@@ -11,6 +11,7 @@
 //! `RenameProgram` reach `Program::kernel`. Who may do what, op by op:
 //! `docs/roles.md` at the repository root.
 mod agreed;
+mod ahead;
 mod announced;
 mod asking;
 mod blocks;
@@ -606,6 +607,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 vec![field("what comes from", Value::List(others.collect()))],
             )
         }
+        Op::AgreeAheadTo { by } => (
+            "Turn on auto approvals".into(),
+            vec![field("what comes from", Value::Account(*by))],
+        ),
         Op::AskMeAgain => ("Turn off auto approvals".into(), Vec::new()),
         Op::DoAgreed {
             account: person,

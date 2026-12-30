@@ -5,16 +5,19 @@ use ::program::{Error, QueryCtx};
 use crate::Op;
 
 #[allow(deprecated)]
-pub(crate) fn said(ctx: &QueryCtx, op: &Op) -> Result<(), Error> {
-    let writes_words = matches!(
+pub(crate) fn writes_words(op: &Op) -> bool {
+    matches!(
         op,
         Op::Post { .. }
             | Op::PostText { .. }
             | Op::Notify { .. }
             | Op::Edit { .. }
             | Op::EditOver { .. }
-    );
-    match writes_words {
+    )
+}
+
+pub(crate) fn said(ctx: &QueryCtx, op: &Op) -> Result<(), Error> {
+    match writes_words(op) {
         true => identity_contract::in_person(ctx),
         false => Ok(()),
     }

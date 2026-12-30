@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+# which of its ops are done in person, for whoever offers to agree ahead
+ahead-trait = { path = "../../traits/ahead" }
 access-contract = { path = "../access/contract" }
 # the end of an op sent as a person reaches whoever had it sent (`src/entrusted.rs`)
 awaits-contract = { path = "../awaits/contract" }

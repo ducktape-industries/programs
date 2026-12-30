@@ -1,11 +1,13 @@
 //! What acp does for harness, or whoever else asks for an agent's turn: the `harness-provider` trait, whose
 //! turns are whole here, since the command keeps the talk and does the work itself, and the `pending`
-//! trait, by which a turn is taken back.
+//! trait, by which a turn is taken back. And for whoever offers a person to agree ahead, the `ahead` trait:
+//! which agent a step asked about is of.
 use std::future::Future;
 
 use ::program::{AccountNumber, Ctx, Error, ProgramId, QueryCtx, code, invalid};
 use abi::open::{Later, Open};
 use abi::role::halo::http::{Method, Response};
+use ahead_trait::Ahead;
 use halo_queue::Delivery;
 use harness_provider_trait::{
     Account, Answering, Capability, Feed, HarnessProvider, OpenRequest, Provider, Request,
@@ -16,7 +18,7 @@ use pending_trait::Pending;
 use store::{PageRequest, PageRows};
 
 use crate::commands::{Stands, stands};
-use crate::{Acp, ITS_OWN_CHOICE, adapters, plans, turns};
+use crate::{Acp, ITS_OWN_CHOICE, adapters, plans, questions, turns};
 
 fn waits(ctx: &QueryCtx, asker: &ProgramId, delivery: &Delivery) -> Result<bool, Error> {
     let one = PageRequest::first(1);
@@ -178,6 +180,12 @@ impl HarnessProvider for Acp {
         _: Option<String>,
     ) -> Result<Result<String, String>, Error> {
         Ok(Err(format!("{provider} draws no pictures")))
+    }
+}
+
+impl Ahead for Acp {
+    fn asked_for(ctx: &QueryCtx, key: &str) -> Result<Option<AccountNumber>, Error> {
+        questions::for_whom(ctx, key)
     }
 }
 

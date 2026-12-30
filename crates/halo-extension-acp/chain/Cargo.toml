@@ -8,6 +8,8 @@ license.workspace = true
 # of each of its talks, how far each turn is, and a person's yes or no to what its command asks.
 
 [dependencies]
+# for whom it asks a choice, for whoever offers to agree ahead
+ahead-trait = { path = "../../traits/ahead" }
 abi = { workspace = true }
 acp-adapter-trait = { path = "../../traits/acp-adapter" }
 adapter-rule = { path = "../../lib/adapter-rule" }

@@ -13,8 +13,8 @@ use store::labels::{self, Labels, LinkPreviews};
 
 use crate::state::{GOING, MINE, NEXT, QUICKCHATS};
 use crate::{
-    AccountNumber, PageRequest, PageResponse, Principal, QuickchatId, QuickchatRow, Stamp, Title,
-    Titler,
+    AccountNumber, Op, PageRequest, PageResponse, Principal, QuickchatId, QuickchatRow, Stamp,
+    Title, Titler,
 };
 
 pub(crate) fn newest_first(quickchat: QuickchatId) -> QuickchatId {
@@ -86,6 +86,20 @@ pub(crate) fn ask_aside(
     let id = opened(ctx, agent, Title::of_a_question(&blocks))?;
     say_in(ctx, (id, agent), message_id, blocks)?;
     Ok(id)
+}
+
+/// Whether an op says something as its sender, which `may_be_said` judges.
+pub(crate) fn says(op: &Op) -> bool {
+    match op {
+        Op::Ask { .. } | Op::AskAside { .. } | Op::Say { .. } => true,
+        #[allow(deprecated)]
+        Op::Open { .. }
+        | Op::Retitle { .. }
+        | Op::GoOn { .. }
+        | Op::Renew { .. }
+        | Op::CarryOn
+        | Op::Register => false,
+    }
 }
 
 /// Refused where nobody keeps conversations, since the words would be lost, and to whoever acts for

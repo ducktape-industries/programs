@@ -537,6 +537,15 @@ impl Requests {
         ducklink::mint(chain, approvals_contract::PROGRAM, &[&n.to_string()])
     }
 
+    /// Settings at Approvals, where whom the reader agreed ahead to is listed.
+    pub(crate) fn settings_link(&self) -> Option<String> {
+        ducklink::mint(
+            self.chain.as_deref()?,
+            programs_contract::PROGRAM,
+            &["approvals"],
+        )
+    }
+
     pub(crate) fn copy_link(&mut self, cx: &mut Context<Self>) {
         if let Some(link) = self.link() {
             design::copies(link, ui::COPY, |view: &mut Self| &mut view.copied, cx);

@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+# which of its ops are done in person, for whoever offers to agree ahead
+ahead-trait = { path = "../../traits/ahead" }
 quickchat-contract = { path = "contract" }
 abi = { workspace = true }
 messaging-trait = { path = "../../traits/messaging" }

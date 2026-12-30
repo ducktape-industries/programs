@@ -109,7 +109,8 @@ right one asked anew. A task that depends on a request waits for its link (task'
 - `duck://example-0a1b2c3d/@ducktape-industries/approvals`: all that waits for the reader's signature, and what they
   answered. For somebody with more than one waiting.
 - `duck://example-0a1b2c3d/@ducktape-industries/approvals/12`: one request, with Approve and Decline for its signer and
-  Withdraw for its asker, unless they are asked alone and have yet to answer: their Decline ends it just so. In a
+  Withdraw for its asker, unless they are asked alone and have yet to answer: their Decline ends it just so. Where an
+  agent they know asks, its signer may also always approve that agent (identity's guide, `## Have nobody ask me`). In a
   message it shows as a card with the same presses.
 
 # Inside approvals
@@ -172,6 +173,28 @@ person's requests. A request asked before they agreed stays theirs to answer.
 An asker who has a guard is taken at their word only where a guard signed the ask. A request that another key of theirs
 asked is marked (`without-guard/`) as it opens, and nobody who agreed ahead has it done unasked, neither then nor once it
 is handed on to them: else a key somebody copied would act as everyone who trusts that person.
+
+### Agreeing from a request
+
+Whoever approves the same agent every day should meet the end of that where they press, without knowing that Settings
+has a switch for it. So `LinkActions` answers a signer a third action after Approve and Decline, `ALWAYS_APPROVE`:
+identity's `AgreeAheadTo` with the asker, then what Approve sends, all in the order they go. Agreeing goes first, so that
+where the ops can't be one bulk, a no to the app's question about it leaves the request as it was. `to_agree`
+(`src/ahead.rs`) offers it only where it keeps what it says:
+
+- **The asker is an agent that acts for the reader or for one of the network's owners** (identity's `ActsFor`). A
+  stranger's agent isn't offered: one harmless request would stand to win it all that a person can do. Settings still
+  adds anybody.
+- **The next such request goes through.** Where an op of this one waits for the person whoever they agreed with, their
+  keys or words in their name, the offer would change nothing. The program of each op says so by the `ahead` trait
+  (`InPerson`); one without the trait refuses nothing for having been agreed to.
+- **A program's own choice is asked for somebody.** Its asker here is the program, which nobody agrees to, so the program
+  says for whom it asks (`AskedFor`): valset whoever asked for the vote, acp the agent whose step it is. A choice of a
+  program that doesn't say has no third action.
+- The reader is a person, and hasn't agreed to that asker yet.
+
+Where any of this can't be read, Approve and Decline are answered without it. Requests that wait already go on waiting:
+the person agreed to what is asked from then on, and hasn't read those.
 
 ## An op a program needs signed
 
