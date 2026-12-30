@@ -235,6 +235,39 @@ fn a_run_over_before_its_computer_looked_is_told_of_by_its_last_word_alone() {
 }
 
 #[test]
+fn a_run_its_computer_named_before_it_measured_it_has_no_cpu_time_until_it_does() {
+    let World { chain, .. } = two_runs();
+    let unmeasured = |id| RunInUse {
+        cpu_us: None,
+        memory: None,
+        files_read: None,
+        ..of(&chain, id, 0, 0)
+    };
+    chain.at(11, 2 * SECOND);
+    let both = [unmeasured(1), unmeasured(2)];
+    said(&chain, &all_of(0, &both)).unwrap();
+    let (_, runs) = uses(&chain).unwrap();
+    let time_of_each: Vec<_> = runs.iter().map(|run| run.cpu_us).collect();
+    assert_eq!(time_of_each, [None, None]);
+
+    chain.at(20, 11 * SECOND);
+    let last = RunInUse {
+        memory: None,
+        memory_most: Some(GB),
+        ..of(&chain, 1, 3 * CPU_SECOND, 0)
+    };
+    kept(&chain, 1, Outcome::Passed);
+    assert_eq!(ended(&chain)[0].cpu_us, None, "it ended unmeasured so far");
+
+    chain.at(71, 62 * SECOND);
+    let now = [last, of(&chain, 2, 122 * CPU_SECOND, GB)];
+    said(&chain, &all_of(125 * CPU_SECOND, &now)).unwrap();
+    assert_eq!(ended(&chain)[0].cpu_us, Some(3 * CPU_SECOND));
+    let (_, runs) = uses(&chain).unwrap();
+    assert_eq!(runs[0].cpus, Some(200), "since it was handed over");
+}
+
+#[test]
 fn a_halo_that_counts_from_nothing_again_takes_no_cpu_time_back() {
     let World { chain, .. } = two_runs();
     said(&chain, &all_of(100 * CPU_SECOND, &[])).unwrap();

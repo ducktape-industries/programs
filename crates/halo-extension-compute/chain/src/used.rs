@@ -44,6 +44,7 @@ impl Use {
 pub struct Going {
     pub id: u64,
     pub assigned: u64,
+    /// None until its CPU time is read for the first time.
     pub pace: Option<Pace>,
     pub memory: Option<u64>,
     pub files_read: Option<u64>,
@@ -95,27 +96,35 @@ impl Pace {
 }
 
 impl Going {
-    fn begun(ctx: &QueryCtx, id: u64, assigned: u64) -> Result<Going, Error> {
-        let handed = HANDED_AT.get(ctx, &id)?;
-        Ok(Going {
+    fn begun(id: u64, assigned: u64) -> Going {
+        Going {
             id,
             assigned,
-            pace: handed.map(|time| Pace::from(assigned, time, 0)),
+            pace: None,
             memory: None,
             files_read: None,
             memory_seen: None,
             said: 0,
             others: 0,
+        }
+    }
+
+    /// It had used nothing as it was handed over, so its first average reaches back to then.
+    fn first_read(&self, ctx: &QueryCtx, cpu_us: u64) -> Result<Pace, Error> {
+        let handed = HANDED_AT.get(ctx, &self.id)?;
+        Ok(match handed {
+            Some(time) => Pace::from(self.assigned, time, 0).told(ctx, cpu_us),
+            None => Pace::from(ctx.env().height, ctx.env().time, cpu_us),
         })
     }
 
-    fn told(self, ctx: &QueryCtx, run: &RunInUse, others: u64) -> Going {
-        let pace = match (self.pace, run.cpu_us) {
-            (Some(pace), Some(cpu_us)) => Some(pace.told(ctx, cpu_us)),
-            (None, Some(cpu_us)) => Some(Pace::from(ctx.env().height, ctx.env().time, cpu_us)),
-            (pace, None) => pace,
+    fn told(self, ctx: &QueryCtx, run: &RunInUse, others: u64) -> Result<Going, Error> {
+        let pace = match (&self.pace, run.cpu_us) {
+            (Some(pace), Some(cpu_us)) => Some(pace.clone().told(ctx, cpu_us)),
+            (None, Some(cpu_us)) => Some(self.first_read(ctx, cpu_us)?),
+            (pace, None) => pace.clone(),
         };
-        Going {
+        Ok(Going {
             pace,
             memory: run.memory,
             files_read: run.files_read,
@@ -123,15 +132,15 @@ impl Going {
             said: self.said + 1,
             others: self.others + others,
             ..self
-        }
+        })
     }
 
     fn uses(&self) -> RunUse {
-        let was_told = (self.pace.as_ref()).filter(|_| self.said > 0);
+        let pace = self.pace.as_ref();
         RunUse {
             id: self.id,
-            cpus: was_told.and_then(|pace| pace.cpus),
-            cpu_us: was_told.map(|pace| pace.cpu_us),
+            cpus: pace.and_then(|pace| pace.cpus),
+            cpu_us: pace.map(|pace| pace.cpu_us),
             memory: self.memory,
             files_read: self.files_read,
         }
@@ -167,11 +176,11 @@ pub(crate) fn said(ctx: &ExecCtx, used: &Open<InUse>) -> Result<(), Error> {
         let known = was.as_ref().and_then(|was| was.run(call.id, call.assigned));
         let run = match known {
             Some(run) => run.clone(),
-            None => Going::begun(ctx, call.id, call.assigned)?,
+            None => Going::begun(call.id, call.assigned),
         };
         let now = (told.iter()).find(|now| (now.id, now.assigned) == (call.id, call.assigned));
         runs.push(match now {
-            Some(now) => run.told(ctx, now, calls.len() as u64 - 1),
+            Some(now) => run.told(ctx, now, calls.len() as u64 - 1)?,
             None => run,
         });
     }
@@ -237,9 +246,10 @@ fn last_seen(
         };
         let going = match known {
             Some(known) => known.clone(),
-            None => Going::begun(ctx, run.id, run.assigned)?,
+            None => Going::begun(run.id, run.assigned),
         };
-        going.told(ctx, run, runs.len() as u64).left(&mut ended);
+        let going = going.told(ctx, run, runs.len() as u64)?;
+        going.left(&mut ended);
         ended.memory_most = run.memory_most;
         ended.ran_out_of_memory = run.ran_out_of_memory;
         *row = Open::of(&ended);
