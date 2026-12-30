@@ -7,7 +7,7 @@ use view::{Div, Stateful};
 use super::parts::{self, quiet};
 use crate::ChannelInfo;
 use crate::members::{Line, Seatable};
-use crate::ui::Sides;
+use crate::ui::{Sides, sealing};
 use crate::words;
 use crate::{Chat, Details, DetailsSheet, Press, Room};
 use chat_contract::Principal;
@@ -428,30 +428,36 @@ fn seal_row(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     if chat.sealed(id) {
-        let sealed = icon_row("chat-details-sealed", "lock", theme, ladder)
-            .min_h(ladder.row_tall)
-            .child(
-                design::row_words(design::row_title(words::SEALING, ladder, theme))
-                    .child(design::row_caption(words::SEALED_GROUP, ladder, theme)),
-            );
+        let sealed =
+            icon_row("chat-details-sealed", "lock", theme, ladder)
+                .min_h(ladder.row_tall)
+                .child(
+                    design::row_words(design::row_title(words::SEALING, ladder, theme))
+                        .child(whole(words::SEALED_GROUP, theme, ladder)),
+                );
         return Some(sealed.into_any_element());
     }
     if !chat.sealable_group(id) {
         return None;
     }
-    let seal = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        cx.notify();
-        chat.seal_group(cx)
-    });
+    let ask = cx.listener(|chat, _: &ClickEvent, _window, cx| sealing::ask(chat, cx));
     let row = action_row("chat-details-seal", "lock", theme, ladder)
         .min_h(ladder.row_tall)
-        .on_click(seal)
+        .on_click(ask)
         .child(
             design::row_words(design::row_title(words::SEAL_CHANNEL, ladder, theme)).child(
-                design::row_caption(words::SEAL_CHANNEL_CAPTION, ladder, theme),
+                design::row_caption(words::SEAL_CHANNEL_BRIEF, ladder, theme),
             ),
-        );
+        )
+        .child(design::chevron(ladder, theme));
     Some(row.into_any_element())
+}
+
+fn whole(said: view::Words, theme: &Theme, ladder: &Ladder) -> Div {
+    div()
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .child(said)
 }
 
 fn leave_row(
@@ -523,6 +529,23 @@ pub(super) fn sheet(
             crate::ui::notices::heard(chat, whose),
             crate::ui::notices::sheet_rows(chat, whose, cx, theme, ladder),
         ),
+        DetailsSheet::Seal => {
+            let body = div()
+                .flex()
+                .flex_col()
+                .gap(design::space::LG)
+                .p(design::space::BLOCK)
+                .child(
+                    div()
+                        .text_type(ladder.body)
+                        .child(words::SEAL_CHANNEL_CAPTION),
+                )
+                .child(sealing::slide(chat, cx, theme, ladder));
+            (
+                words::SEAL_CHANNEL.to_owned(),
+                vec![body.into_any_element()],
+            )
+        }
         DetailsSheet::Remove(account) => {
             let remove = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
                 chat.close_details_sheet();

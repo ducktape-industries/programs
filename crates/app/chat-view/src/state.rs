@@ -288,7 +288,8 @@ impl Chat {
         match details.sheet.take() {
             Some(DetailsSheet::Add) => details.member_draft.reset(""),
             Some(DetailsSheet::Rename) => details.name_draft.reset(details.name_was.clone()),
-            Some(DetailsSheet::Remove(_) | DetailsSheet::Notices(_)) | None => {}
+            Some(DetailsSheet::Remove(_) | DetailsSheet::Notices(_) | DetailsSheet::Seal)
+            | None => {}
         }
     }
 
@@ -502,6 +503,7 @@ pub enum DetailsSheet {
     Rename,
     Remove(u64),
     Notices(Option<u64>),
+    Seal,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]

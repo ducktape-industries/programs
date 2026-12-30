@@ -7,7 +7,7 @@ use view::{Div, Stateful};
 use crate::frame::out_of_sight;
 use crate::members::{Line, Seatable};
 use crate::ui::{Sides, button, empty_state};
-use crate::ui::{dialogs, notices, room, widget};
+use crate::ui::{dialogs, notices, room, sealing, widget};
 use crate::words;
 use crate::{ChannelInfo, Chat, Details, Press, links};
 use chat_contract::Principal;
@@ -394,21 +394,18 @@ fn seal_section(
     if !chat.sealable_group(&id) {
         return None;
     }
-    let seal = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        cx.notify();
-        chat.seal_group(cx)
-    });
-    let button = button(
-        "chat-details-seal",
-        words::SEAL_CHANNEL,
-        ladder,
-        theme,
-        seal,
-    );
+    let act = match sealing::asks(chat) {
+        true => sealing::slide(chat, cx, theme, ladder).into_any_element(),
+        false => {
+            let ask = cx.listener(|chat, _: &ClickEvent, _window, cx| sealing::ask(chat, cx));
+            let title = words::SEAL_CHANNEL;
+            button("chat-details-seal", title, ladder, theme, ask).into_any_element()
+        }
+    };
     let offer = design::section(theme)
         .child(section(words::SEALING, theme))
         .child(caption(words::SEAL_CHANNEL_CAPTION))
-        .child(div().pt(design::space::SM).child(button));
+        .child(div().pt(design::space::SM).child(act));
     Some(offer.into_any_element())
 }
 

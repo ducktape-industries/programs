@@ -318,6 +318,47 @@ fn a_rooms_details_offer_to_seal_it_where_people_alone_sit_in_it() {
     assert!(!offered(vec![8, 9]), "the reader sits in it no more");
 }
 
+fn seals_begun(cx: &TestAppContext) -> usize {
+    use mls_view::mls_keys::{self, Call};
+    let asked = cx.host().requests::<view::methods::KeyMls>().into_iter();
+    let calls = asked.filter_map(|ask| mls_keys::read(&ask.call).ok());
+    calls
+        .filter(|call| matches!(call, Call::Found { .. }))
+        .count()
+}
+
+#[test]
+fn a_room_is_sealed_by_a_slide_under_all_that_sealing_does_and_not_by_one_press() {
+    for touch in [false, true] {
+        let (mut cx, _) = seated_in_general(vec![7, 8], with_my_device_live);
+        if touch {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 844.);
+            cx.run_until_parked();
+        }
+        cx.simulate_click(match touch {
+            true => "Channel details",
+            false => "chat-room-details",
+        });
+        cx.run_until_parked();
+        let asks = |cx: &mut TestAppContext| {
+            cx.simulate_click("chat-details-seal");
+            cx.run_until_parked();
+            assert_eq!(seals_begun(cx), 0, "one press seals it, touch: {touch}");
+            let said = cx.has_text(&words::SEAL_CHANNEL_CAPTION);
+            assert!(said, "touch {touch}: {:?}", cx.texts());
+        };
+        asks(&mut cx);
+        cx.simulate_click("chat-details-seal-cancel");
+        cx.run_until_parked();
+        assert_eq!(seals_begun(&cx), 0, "Cancel seals it, touch: {touch}");
+        asks(&mut cx);
+        cx.simulate_slide_to("chat-details-seal-confirm");
+        cx.run_until_parked();
+        assert_eq!(seals_begun(&cx), 1, "touch: {touch}");
+    }
+}
+
 #[test]
 fn a_members_only_room_is_read_by_those_seated_in_it_and_not_by_an_owner_who_left() {
     let (mut cx, view) = seated_in_general(vec![7, 8], |_| {});

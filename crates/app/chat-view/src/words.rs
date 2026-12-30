@@ -479,5 +479,7 @@ pub(crate) const NEVER_SEALED: Words = crate::sentences::this_is_agent_and_conve
 pub(crate) const NO_FILES_ACROSS: Words = crate::sentences::files_cant_go_to_another_network;
 pub(crate) const SEALING: Words = crate::sentences::sealing;
 pub(crate) const SEAL_CHANNEL: Words = crate::sentences::seal_this_channel;
+pub(crate) const SEAL_CHANNEL_BRIEF: Words = crate::sentences::from_then_on_only_members_devices;
 pub(crate) const SEAL_CHANNEL_CAPTION: Words = crate::sentences::from_then_on_only_members;
+pub(crate) const SLIDE_TO_SEAL: Words = crate::sentences::slide_to_seal;
 pub(crate) const SEALED_GROUP: Words = crate::sentences::messages_are_sealed_only_members;

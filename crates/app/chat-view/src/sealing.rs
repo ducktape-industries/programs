@@ -36,6 +36,7 @@ pub(crate) struct Seals {
     // the room its reader opened and this device reads not yet: that press starts its group again once,
     // where the account's own seat is lost
     pub(crate) pressed: Option<String>,
+    pub(crate) slid: design::Slid,
     pub(crate) slot: Slot,
 }
 

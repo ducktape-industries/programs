@@ -201,7 +201,9 @@ which is English whoever reads.
   so nothing moves down under a pointer. A link to
   nothing (`leads_nowhere`) has no conversation to draw, nothing to write in and no details to open:
   the room says there is nothing there and offers Browse channels in its place. A member's
-  name opens their profile; on a phone the row does, or a sheet that also offers Remove. Rename,
+  name opens their profile; on a phone the row does, or a sheet that also offers Remove. Sealing, which nobody
+  can take back, is only asked for by a press: all that it does stands over the slide that does it
+  (`ui/sealing.rs`). Rename,
   Archive and Remove stand only for whoever may change the room (`Chat::may_change_room`), and Add for
   whoever chat lets seat people, any account in an open channel (`Chat::may_add_members`), so none of them
   is a press the program only refuses. Whom to add is typed by name or account number and picked from

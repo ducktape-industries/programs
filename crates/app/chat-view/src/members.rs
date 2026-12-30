@@ -217,7 +217,7 @@ impl crate::Details {
         match self.sheet {
             Some(DetailsSheet::Add) => Some(typed),
             Some(DetailsSheet::Rename | DetailsSheet::Remove(_) | DetailsSheet::Notices(_)) => None,
-            None => Some(typed).filter(|typed| !typed.is_empty()),
+            Some(DetailsSheet::Seal) | None => Some(typed).filter(|typed| !typed.is_empty()),
         }
     }
 

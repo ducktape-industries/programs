@@ -13,6 +13,7 @@ pub mod room;
 pub mod room_menu;
 pub(crate) mod rooms_board;
 pub(crate) mod rules;
+pub(crate) mod sealing;
 pub mod side;
 pub mod sidebar;
 pub(crate) mod widget;

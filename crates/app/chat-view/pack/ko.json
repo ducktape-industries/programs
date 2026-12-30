@@ -307,6 +307,10 @@
     "From then on only members' devices read its messages, and someone removed reads nothing new. It can't be undone, and sealed messages can't be edited.",
     "봉인한 뒤부터는 멤버의 기기에서만 새 메시지를 읽을 수 있습니다. 멤버에서 제외된 사람은 그 이후의 메시지를 읽을 수 없습니다. 봉인은 되돌릴 수 없습니다. 봉인된 메시지는 수정할 수 없습니다."
   ],
+  "from_then_on_only_members_devices": [
+    "From then on only members' devices read its messages.",
+    "봉인한 뒤부터는 멤버의 기기에서만 새 메시지를 읽을 수 있습니다."
+  ],
   "full_width_messages_beta": [
     "Full-width messages (Beta)",
     "메시지 넓게 보기 (베타)"
@@ -898,6 +902,10 @@
   "show_reason": [
     "Show reason",
     "이유 보기"
+  ],
+  "slide_to_seal": [
+    "Slide to seal",
+    "밀어서 봉인하기"
   ],
   "the_rooms": [
     "the rooms",
