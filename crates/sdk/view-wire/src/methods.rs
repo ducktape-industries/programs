@@ -5062,6 +5062,9 @@ pub mod refusal {
         /// Nothing was signed, since the person was not checked: nothing on this device checks who is there, or the check
         /// ended without them, by their own Cancel too. The message says which, and a view tells it.
         NO_CHECK = "no_check";
+        /// Nothing was signed here: another device of the person signs it, and the request for it waits there. The message says
+        /// where, and a view shows it as it stands.
+        ASKED_ELSEWHERE = "asked_elsewhere";
     }
 }
 

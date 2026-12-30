@@ -238,6 +238,7 @@ fn unsent(error: &Error) -> Option<String> {
         refusal::NEEDS_GESTURE => say!(not_sent_that_press_is_spent).to_owned(),
         refusal::RPC_CLIENT => say!(not_sent_node_cant_be).to_owned(),
         refusal::NOT_CONNECTED => say!(not_sent_not_connected_to).to_owned(),
+        refusal::ASKED_ELSEWHERE => error.message.clone(),
         _ if may_have_left(error) => IN_DOUBT.to_owned(),
         code if refusal::ALL.contains(&code) => {
             let why = sentence(error);
@@ -436,6 +437,8 @@ mod tests {
             said(Err(error(refusal::NOT_ASKED, "another one waits"))),
             NOT_ASKED.said()
         );
+        let waits = "It waits for you in Approvals on your other device.";
+        assert_eq!(said(Err(error(refusal::ASKED_ELSEWHERE, waits))), waits);
         assert_eq!(
             said(Err(error(refusal::REQUEST_CLOSED, "closed"))),
             "This may have gone through: no answer came back. What you see is read again from the node."

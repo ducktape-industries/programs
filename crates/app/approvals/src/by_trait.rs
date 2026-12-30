@@ -27,7 +27,7 @@ impl approvals_trait::Approvals for Approvals {
             decline,
         };
         match from {
-            Some(from) => rules::ask_from(ctx, target, why, signers, from),
+            Some(from) => rules::ask_from_anywhere(ctx, target, why, signers, from),
             None => rules::ask(ctx, target, why, signers),
         }
     }
@@ -53,7 +53,7 @@ impl approvals_trait::Approvals for Approvals {
             from,
         } = to_sign;
         let target = Target::Op { program, payload };
-        rules::ask_from(ctx, target, why, signers, from)
+        rules::ask_from_anywhere(ctx, target, why, signers, from)
     }
 }
 

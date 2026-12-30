@@ -40,7 +40,7 @@ pub struct Choice {
     /// For the person who decides, in plain words: its first line stands wherever one line does.
     pub why: String,
     pub signers: Vec<AccountNumber>,
-    /// The duck:// link of what the question came from.
+    /// The duck:// link of what the question came from, which may be a program's first screen.
     pub from: Option<String>,
 }
 
@@ -54,7 +54,8 @@ pub struct ToSign {
     pub why: String,
     /// Any one of them signs it.
     pub signers: Vec<AccountNumber>,
-    /// The duck:// link of the message, task or thing it came from.
+    /// The duck:// link of the message, task or thing it came from, or of the program whose first
+    /// screen it came from.
     pub from: String,
 }
 

@@ -1,5 +1,6 @@
 //! Where a request came from: that no request but a program's own choice is asked without it, what
 //! names it, and the first line of a why as the request's name.
+use ::program::within::Sealed;
 use ::program::{MockChain, code};
 
 use super::{
@@ -68,6 +69,28 @@ fn an_origin_is_the_link_of_one_thing_in_a_program() {
     let n: u64 = abi::decode(&asked.unwrap()).unwrap();
     let path = n.to_string();
     assert_eq!(origins(&chain, &[&[&path]]), [Some(elsewhere.to_owned())]);
+}
+
+#[test]
+fn what_an_app_asks_may_come_from_a_programs_first_screen() {
+    let chain = chain();
+    let screen = "duck://example-0a1b2c3d/@ducktape-industries/connect";
+    let asked_by_app = |from: &str| {
+        let to_sign = approvals_trait::Op::AskToSign(approvals_trait::ToSign {
+            program: "probe".into(),
+            op: vec![7],
+            why: WHY.into(),
+            signers: vec![ORTHORY],
+            from: from.into(),
+        });
+        let sealed = Sealed::of::<approvals_trait::Op>(&to_sign);
+        chain.submit(signed(ORTHORY), PROGRAM, &sealed)
+    };
+    let n: u64 = abi::decode(&asked_by_app(screen).unwrap()).unwrap();
+    let path = n.to_string();
+    assert_eq!(origins(&chain, &[&[&path]]), [Some(screen.to_owned())]);
+    let no_link = asked_by_app("connect").unwrap_err();
+    assert_eq!(no_link.code, code::INVALID_INPUT);
 }
 
 #[test]

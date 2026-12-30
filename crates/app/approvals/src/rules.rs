@@ -53,24 +53,40 @@ pub(crate) fn ask_from(
     signers: Vec<AccountNumber>,
     from: String,
 ) -> Result<u64, Error> {
-    // had somebody else sent this, what a signer agreed to ahead of the sender would go to that one
-    in_person(ctx)?;
-    let link = ducklink::Link::parse(&from).map_err(|refused| {
-        invalid(format!(
-            "from is the duck:// link of the message, task or page a request came from: {refused}"
-        ))
-    })?;
-    if link.tail.is_empty() {
+    if came_from_link(&from)?.tail.is_empty() {
         return Err(invalid(format!(
             "from names the message, task or page a request came from, and {from} names only a program"
         )));
     }
+    ask_from_anywhere(ctx, target, why, signers, from)
+}
+
+/// What a program or an app on a person's device asks: it may come from a program's first screen, which the
+/// link to the program alone opens.
+pub(crate) fn ask_from_anywhere(
+    ctx: &ExecCtx,
+    target: Target,
+    why: String,
+    signers: Vec<AccountNumber>,
+    from: String,
+) -> Result<u64, Error> {
+    // had somebody else sent this, what a signer agreed to ahead of the sender would go to that one
+    in_person(ctx)?;
+    came_from_link(&from)?;
     ops_read(ctx, &target)?;
     each_casts_a_vote(ctx, &target, &signers)?;
     somebody_signs(ctx, &target, &signers)?;
     let n = open(ctx, target, why, signers)?;
     FROM.put(ctx, &n, &from);
     Ok(n)
+}
+
+fn came_from_link(from: &str) -> Result<ducklink::Link, Error> {
+    ducklink::Link::parse(from).map_err(|refused| {
+        invalid(format!(
+            "from is the duck:// link of the message, task or page a request came from: {refused}"
+        ))
+    })
 }
 
 fn open(

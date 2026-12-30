@@ -188,7 +188,9 @@ its warning module (`describe::Told`), and which keys of an account sign only af
 words on paper identity says (`Guards`). Where the account has such keys, the host signs what counts by one of them that
 is on this device, whichever of `op.submit`, `op.bulk` and `op.submit_each` asked: its own card says first what is signed
 and for which program, `op.allow` doesn't stand in for it, and the frame is signed once and not held for later (`op.held`).
-Where none of them is here, the refusal says on which devices the person can do it. A view does nothing for any of this.
+Where none of them is here, the host offers to ask for one op on the device that has one. Taken, the answer is
+`asked_elsewhere`: a request waits there, and the view shows the message as it stands. Otherwise it is `guard_elsewhere`,
+which names those devices, and nothing was asked of any. A view does nothing else for any of this.
 
 What a view does ask: `op.submit_each` where one press answers several things that don't depend on each other, so that
 one card says them all, a device's own key checks the person once for them, and one refusal leaves the rest alone. A

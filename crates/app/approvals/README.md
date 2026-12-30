@@ -201,7 +201,9 @@ the person agreed to what is asked from then on, and hasn't read those.
 A program that needs an op of another program sent, which only a person's own key may send, asks for
 it by the `approvals` trait (`approvals_trait::Op::AskToSign`). It is kept and answered as a request `AskFrom` opens for that one
 op, with the program as its asker, and whatever came of the op is the other program's to say. acp asks this way for a
-command of a computer to be approved again once its file changed.
+command of a computer to be approved again once its file changed. The app asks so too, by the person's own key, for an op
+that only another of their devices signs. What `AskFrom` refuses, a link to a program alone, is taken here: a screen
+that names no place within its program is still where the person pressed, and that link opens it.
 
 ## Choices and answers
 
