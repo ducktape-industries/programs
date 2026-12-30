@@ -145,13 +145,18 @@ impl HarnessProvider for Acp {
         page: PageRequest,
     ) -> Result<PageRows<Open<OpenRequest>>, Error> {
         let open = halo_queue::open_calls(ctx, &asker, &delivery, &page)?;
-        let open = open.map(|call| {
-            Open::of(&OpenRequest {
+        let open = open.try_map(|call| {
+            let waits_for = match call.node {
+                Some(_) => None,
+                None => turns::waits_for(ctx, call.id)?,
+            };
+            Ok(Open::of(&OpenRequest {
                 number: call.id,
                 node: call.node,
                 since: call.since,
-            })
-        });
+                waits_for: Later(waits_for),
+            }))
+        })?;
         Ok(PageRows::from(open))
     }
 

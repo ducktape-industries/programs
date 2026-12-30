@@ -32,6 +32,7 @@ fn turn(tools: u64, latest: &str, kind: Option<ToolKind>) -> TurnNow {
         kind,
         icon: Default::default(),
         is_on_its_way: Default::default(),
+        computer: Default::default(),
     }
 }
 
@@ -124,14 +125,19 @@ fn running_tools_before_the_turn_is_told_reads_as_running_a_tool() {
 
 #[test]
 fn a_turn_no_computer_has_taken_says_so_with_and_without_its_mark() {
-    let on_its_way = TurnNow {
-        is_on_its_way: abi::open::Later(true),
-        ..turn(0, "reaching its computer", None)
+    let says = |computer: Option<&str>| {
+        let on_its_way = TurnNow {
+            is_on_its_way: abi::open::Later(true),
+            computer: abi::open::Later(computer.map(str::to_owned)),
+            ..turn(0, "reaching its computer", None)
+        };
+        let by_its_mark = Doing::of(&ActivityState::Preparing, Some(&on_its_way));
+        assert_eq!(by_its_mark, Doing::at_work(Some(&on_its_way)));
+        by_its_mark.words()
     };
-    let by_its_mark = Doing::of(&ActivityState::Preparing, Some(&on_its_way));
-    let read = [by_its_mark, Doing::at_work(Some(&on_its_way))];
-    assert_eq!(read, [Doing::Reaching, Doing::Reaching]);
-    assert_eq!(Doing::Reaching.words(), "reaching its computer");
+    assert_eq!(says(None), "reaching its computer");
+    let named = says(Some("Ada's laptop"));
+    assert_eq!(named, "waiting for its computer, Ada's laptop");
     let begun = turn(0, "", None);
     let begun = Doing::of(&ActivityState::Preparing, Some(&begun));
     assert_eq!(begun, Doing::Thinking);

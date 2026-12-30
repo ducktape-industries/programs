@@ -6,7 +6,7 @@ use super::*;
 
 const GARDENER: &str = "gardener";
 
-fn takes_now(world: &World, node: [u8; 32], ids: &[u64]) -> Vec<u64> {
+pub(super) fn takes_now(world: &World, node: [u8; 32], ids: &[u64]) -> Vec<u64> {
     let asked = Query::Takes {
         node: node.to_vec(),
         ids: ids.to_vec(),
@@ -58,6 +58,22 @@ fn hands_on(world: &World, key: &[u8], manager: AccountNumber) {
     identity_op(&world.chain, key, &handed_on);
 }
 
+fn answers_anyone(world: &World) {
+    let account = world.agent;
+    let ownership = Ownership::Anyone;
+    let anyone = identity::Op::SetOwnership { account, ownership };
+    identity_op(&world.chain, OWNER_KEY, &anyone);
+}
+
+/// A computer of Bo's, on which he approved the same command.
+fn a_computer_of_the_others(world: &World) -> [u8; 32] {
+    let theirs = [6; 32];
+    computer(&world.chain, OTHER_KEY, theirs, world.other);
+    let approved = command(CODER, Some([9; 32]));
+    approves_as(&world.chain, OTHER_KEY, theirs, CODER, approved);
+    theirs
+}
+
 /// Runs a turn whole on a computer.
 fn whole(world: &World, provider: &str, node: [u8; 32]) {
     let id = world.asks_by(provider);
@@ -103,15 +119,7 @@ fn a_turn_waits_until_somebody_approves_a_command_and_that_computer_takes_it() {
 #[test]
 fn a_command_somebody_else_approved_runs_no_agent_of_hers() {
     let world = founded(with_approvals());
-    let theirs = [6; 32];
-    computer(&world.chain, OTHER_KEY, theirs, world.other);
-    approves_as(
-        &world.chain,
-        OTHER_KEY,
-        theirs,
-        CODER,
-        command(CODER, Some([9; 32])),
-    );
+    let theirs = a_computer_of_the_others(&world);
     let id = world.asks_by(PROGRAM);
     assert!(world.waits_for_a_computer(id));
     assert!(takes_now(&world, theirs, &[id]).is_empty());
@@ -124,22 +132,175 @@ fn a_talk_goes_on_by_the_command_it_began_by() {
     assert!(!world.knows(PROGRAM, TALK));
     whole(&world, PROGRAM, SPARE);
     assert!(world.knows(PROGRAM, TALK));
-    assert!(!world.knows(PROGRAM, "room/kitchen"));
+    assert!(!world.knows(PROGRAM, KITCHEN));
     let id = world.asks_by(PROGRAM);
     assert!(!world.waits_for_a_computer(id), "its computer has it");
     assert_eq!(world.handed(SPARE).len(), 1);
     world.withdraws();
-    let take_back = halo::Op::TakeBackCommand {
-        node: SPARE.to_vec(),
-        program: PROGRAM.into(),
-        name: CODER.into(),
-    };
-    let taken_back = (world.chain).submit(by(OWNER_KEY), halo::PROGRAM, &take_back);
-    taken_back.unwrap();
+    takes_back(&world.chain, SPARE, CODER);
     assert!(!world.knows(PROGRAM, TALK), "its command is gone");
     let id = world.asks_by(PROGRAM);
     assert!(world.waits_for_a_computer(id));
     assert_eq!(takes_now(&world, NODE, &[id]), [id]);
+}
+
+/// Ada's agent, whose first talk went to her spare computer, with the same command approved on both.
+fn at_home_on_the_spare() -> World {
+    let world = world();
+    approves(&world.chain, SPARE, CODER, Some([9; 32]));
+    whole(&world, PROGRAM, SPARE);
+    world
+}
+
+#[test]
+fn a_new_talk_waits_for_the_computer_that_took_the_first_and_says_which() {
+    let world = at_home_on_the_spare();
+    let id = world.asks_by_in(PROGRAM, KITCHEN);
+    assert!(world.waits_for_a_computer(id));
+    assert!(takes_now(&world, NODE, &[id]).is_empty());
+    assert_eq!(world.takes(NODE, id).unwrap_err().code, code::WRONG_STATE);
+    assert_eq!(world.open_on(), [(None, Some(SPARE.to_vec()))]);
+    world.takes(SPARE, id).unwrap();
+    assert_eq!(world.open_on(), [(Some(SPARE.to_vec()), None)]);
+}
+
+#[test]
+fn talks_that_begin_at_once_go_to_the_computer_that_takes_one_of_them() {
+    let world = world();
+    approves(&world.chain, SPARE, CODER, Some([9; 32]));
+    let both = [TALK, KITCHEN].map(|talk| world.asks_by_in(PROGRAM, talk));
+    let either = [(None, None), (None, None)];
+    assert_eq!(world.open_on(), either, "each may take them");
+    assert_eq!(takes_now(&world, NODE, &both), both);
+    world.takes(SPARE, both[0]).unwrap();
+    assert!(takes_now(&world, NODE, &both).is_empty());
+    assert_eq!(takes_now(&world, SPARE, &both), both[1..]);
+}
+
+#[test]
+fn an_agent_stays_on_a_computer_that_cannot_run_acp_for_a_while() {
+    let world = at_home_on_the_spare();
+    describes(&world.chain, SPARE, Vec::new());
+    let new = world.asks_by_in(PROGRAM, KITCHEN);
+    assert!(takes_now(&world, NODE, &[new]).is_empty());
+    assert_eq!(world.open_on(), [(None, Some(SPARE.to_vec()))]);
+    assert!(world.knows(PROGRAM, TALK));
+}
+
+/// Has the agent's computer be none of its person's any more, with a new talk waiting for it: the other
+/// one takes that, and the agent stays there from then on.
+fn moves_once(it_goes: impl Fn(&World)) {
+    let world = at_home_on_the_spare();
+    let id = world.asks_by_in(PROGRAM, KITCHEN);
+    it_goes(&world);
+    assert_eq!(takes_now(&world, NODE, &[id]), [id]);
+    world.takes(NODE, id).unwrap();
+    approves(&world.chain, SPARE, CODER, Some([9; 32]));
+    let next = world.asks_by_in(PROGRAM, "room/shed");
+    assert!(takes_now(&world, SPARE, &[next]).is_empty());
+    assert_eq!(takes_now(&world, NODE, &[next]), [next]);
+}
+
+#[test]
+fn an_agent_moves_once_its_command_is_taken_back_or_its_computer_runs_acp_no_more() {
+    moves_once(|world| takes_back(&world.chain, SPARE, CODER));
+    moves_once(|world| {
+        let slot = halo_queue::placed_on(&world.reads(), &SPARE).unwrap();
+        let off = halo::Op::Unplace {
+            id: slot.unwrap().id,
+        };
+        let is_off = (world.chain).submit(by(OWNER_KEY), halo::PROGRAM, &off);
+        is_off.unwrap();
+        places_acp(&world.chain, OWNER_KEY, SPARE, world.owner);
+    });
+}
+
+#[test]
+fn a_message_in_an_open_talk_goes_elsewhere_too_once_its_command_is_taken_back() {
+    let world = at_home_on_the_spare();
+    let id = world.asks_by(PROGRAM);
+    assert!(!world.waits_for_a_computer(id), "its computer has it");
+    assert!(takes_now(&world, NODE, &[id]).is_empty());
+    takes_back(&world.chain, SPARE, CODER);
+    assert_eq!(takes_now(&world, NODE, &[id]), [id]);
+    world.takes(NODE, id).unwrap();
+    assert_eq!(world.refused().code, halo_queue::NODE_LOST);
+    assert_eq!(world.stage(id), None);
+    assert_eq!(world.handed(SPARE), []);
+    let anew = world.asks_by(PROGRAM);
+    assert_eq!(takes_now(&world, NODE, &[anew]), [anew]);
+}
+
+/// Has the agent run by the command no more that a turn was handed to: the turn doesn't begin, and that
+/// computer or any other ends it, whatever it says of it, so that it is asked for anew.
+fn does_not_begin(no_more: impl Fn(&World)) {
+    type Ends = fn(&World, u64) -> Result<(), Error>;
+    let ends: [Ends; 3] = [
+        |world, id| world.takes(SPARE, id),
+        |world, id| world.takes(NODE, id),
+        |world, id| world.ends(id, None),
+    ];
+    for end in ends {
+        let world = world();
+        let id = world.asks_for_a_turn();
+        assert!(takes_now(&world, SPARE, &[id]).is_empty());
+        no_more(&world);
+        assert_eq!(world.begins(id).unwrap_err().code, code::WRONG_STATE);
+        assert_eq!(takes_now(&world, SPARE, &[id]), [id]);
+        end(&world, id).unwrap();
+        assert_eq!(world.refused().code, halo_queue::NODE_LOST);
+        assert_eq!(world.stage(id), None);
+        assert_eq!(world.handed(NODE), []);
+    }
+}
+
+#[test]
+fn a_turn_handed_over_does_not_begin_once_its_agent_may_not_run_there() {
+    does_not_begin(|world| takes_back(&world.chain, NODE, CODER));
+    does_not_begin(|world| hands_on(world, OWNER_KEY, world.other));
+    does_not_begin(answers_anyone);
+    does_not_begin(|world| {
+        let account = world.agent;
+        identity_op(&world.chain, OWNER_KEY, &identity::Op::Suspend { account });
+    });
+}
+
+#[test]
+fn a_message_in_an_open_talk_goes_to_the_next_managers_computer_once_the_agent_is_theirs() {
+    let world = world();
+    let theirs = a_computer_of_the_others(&world);
+    whole(&world, PROGRAM, NODE);
+    let id = world.asks_by(PROGRAM);
+    assert!(!world.waits_for_a_computer(id), "Ada's computer has it");
+    hands_on(&world, OWNER_KEY, world.other);
+    hands_on(&world, OTHER_KEY, world.other);
+    assert_eq!(takes_now(&world, theirs, &[id]), [id]);
+    world.takes(theirs, id).unwrap();
+    assert_eq!(world.refused().code, halo_queue::NODE_LOST);
+    let anew = world.asks_by(PROGRAM);
+    assert!(takes_now(&world, NODE, &[anew]).is_empty());
+    assert_eq!(takes_now(&world, theirs, &[anew]), [anew]);
+}
+
+#[test]
+fn a_turn_that_has_begun_ends_by_its_own_computer_alone() {
+    let world = world();
+    let id = world.begun();
+    takes_back(&world.chain, NODE, CODER);
+    assert!(takes_now(&world, SPARE, &[id]).is_empty());
+    assert_eq!(world.takes(SPARE, id).unwrap_err().code, code::WRONG_STATE);
+    world.ends(id, None).unwrap();
+}
+
+#[test]
+fn a_product_approved_on_another_computer_alone_begins_its_talks_there() {
+    let world = with_adapters();
+    approves(&world.chain, NODE, GARDENER, Some([9; 32]));
+    approves(&world.chain, SPARE, "cook", Some([9; 32]));
+    whole(&world, OURS, NODE);
+    let id = world.asks_by_in(COOKS, KITCHEN);
+    assert!(takes_now(&world, NODE, &[id]).is_empty());
+    assert_eq!(takes_now(&world, SPARE, &[id]), [id]);
 }
 
 #[test]
@@ -182,7 +343,7 @@ fn a_talk_goes_on_where_a_second_product_keeps_new_ones_from_beginning() {
     assert_eq!(in_it, Answering::Now(1));
     let id = world.asks_by(PROGRAM);
     assert!(!world.waits_for_a_computer(id));
-    let another = answering_in(&world, PROGRAM, Some("room/kitchen"));
+    let another = answering_in(&world, PROGRAM, Some(KITCHEN));
     assert_eq!(another, answering(&world, PROGRAM));
     let Answering::Refused(why) = another else {
         panic!("a talk begins by none of two, not {another:?}");
@@ -209,12 +370,6 @@ fn ends_in_vain(comes_about: impl Fn(&World), why: &str) {
 
 #[test]
 fn a_waiting_turn_that_comes_to_be_refused_ends_with_the_reason() {
-    let answers_anyone = |world: &World| {
-        let account = world.agent;
-        let ownership = Ownership::Anyone;
-        let anyone = identity::Op::SetOwnership { account, ownership };
-        identity_op(&world.chain, OWNER_KEY, &anyone);
-    };
     ends_in_vain(answers_anyone, "Neon answers anyone");
     let is_handed_on = |world: &World| hands_on(world, OWNER_KEY, world.other);
     ends_in_vain(is_handed_on, "Bo, who has not said yet");
@@ -277,20 +432,14 @@ fn of_two_adapters_that_know_one_file_the_settings_name_which() {
 #[test]
 fn an_agent_that_answers_anyone_runs_on_nobodys_computer() {
     let world = world();
-    let account = world.agent;
-    let ownership = Ownership::Anyone;
-    let anyone = identity::Op::SetOwnership { account, ownership };
-    identity_op(&world.chain, OWNER_KEY, &anyone);
+    answers_anyone(&world);
     assert!(refused_by(&world, PROGRAM).contains("answers anyone"));
 }
 
 #[test]
 fn an_agent_handed_on_runs_on_nobodys_computer_until_its_new_manager_wants_it() {
     let world = world();
-    let theirs = [6; 32];
-    computer(&world.chain, OTHER_KEY, theirs, world.other);
-    let approved = command(CODER, Some([9; 32]));
-    approves_as(&world.chain, OTHER_KEY, theirs, CODER, approved);
+    let theirs = a_computer_of_the_others(&world);
     whole(&world, PROGRAM, NODE);
     let waiting = world.asks_by(PROGRAM);
     world.withdraws();

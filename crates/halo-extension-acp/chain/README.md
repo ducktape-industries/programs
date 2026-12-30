@@ -133,10 +133,17 @@ with the agent's first answer.
 ## See where an agent runs, and end it
 
 An agent runs on whichever computer has a command for its product that the person who manages it approved, and that runs
-acp: halo's `{"commands": {"node": "<key>"}}` answers what is approved on one. A talk stays on the computer it began on,
-since the agent keeps it there, and a new one goes to the first of them that is on. Of two commands for one product on a
-computer the one approved last counts. So to move an agent, have the person do steps 2 to 7 for the other computer and
-take back the approval on the first (halo's `take_back_command`): its talks then begin anew there.
+acp: halo's `{"commands": {"node": "<key>"}}` answers what is approved on one. Where they approved it on several, the
+first of those that is on takes the agent's first talk, and from then on the agent stays there: every new talk begins on
+that computer, since its files are there and what it knows of them. While that computer is off the messages wait for it,
+in new talks as in old ones, and no other steps in. Of two commands for one product on a computer the one approved last
+counts.
+
+To move an agent, have the person do steps 2 to 7 for the other computer and take back the approval on the first (halo's
+`take_back_command`): every talk goes on there, begun anew, and what waited goes there too. Taking acp off the first
+computer, or that computer off the network, does the same. An approval given again on the first moves nothing back, and
+neither does another file, folder or product approved on the same computer. An agent handed to somebody else runs on a
+computer of theirs, where they approved a command for it. Nobody chooses a computer for one agent by hand.
 
 To give a command another folder, other ports or another file, ask for `approve_command` once more with `sha256` null,
 as in step 7. Step 8 then comes again too: acp asks the person to approve the file that is there.
@@ -159,7 +166,7 @@ What went wrong stands in the agent's conversation in harness, in words. Most of
 
 | what it says | what to do |
 |---|---|
-| nothing, and the message waits | the computer is off or asleep. It answers once that is back |
+| nothing, and the message waits | the computer is off or asleep: the line beside the agent names it. It answers once that is back, and never on another while the command stands approved there (`## See where an agent runs, and end it`) |
 | somebody approved no command yet | step 7. Where they did, that computer doesn't run acp: `place_for` again, and where that is refused halo's guide, `## When a computer is in trouble` |
 | the file is not the one approved, or was not known yet | the agent updated itself, or nobody approved its file yet. Its person has a request for that file in approvals, and it answers by itself soon after they approve. Where they turned it down, step 7 asks them anew |
 | it was handed to somebody who has not said that they want it | they say so with identity's `set_manager`, naming themselves, and then step 7 is theirs |
@@ -244,15 +251,16 @@ acp has no screen of its own. Where somebody has to look or sign, send one of th
 
 ## Who owns what
 
-acp keeps which session each talk is and the command that keeps it, how far each open turn is, whose steps are
-allowed ahead, and how much of a plan each command said last is used. The rest is its owner's:
+acp keeps which session each talk is and the command that keeps it, the computer each agent stays on, how far each open
+turn is, whose steps are allowed ahead, and how much of a plan each command said last is used. The rest is its owner's:
 
 - The agent's settings file, which harness reads, says which product it is, by the adapter's name.
 - halo holds the command: its file, words, folder, ports and checksum, and which person said yes. acp names it by a
   name, and a computer takes nothing of it from acp. Which one an agent runs by is written nowhere: it is looked up as a
   turn is asked for (`commands.rs`), among those that whoever manages the agent approved for acp on computers that run
   it. So nobody runs their own agent on somebody else's computer, or somebody else's on their own, and nobody has to say
-  it again when either changes.
+  it again when either changes. Only which computer the agent stays on acp keeps itself (`homes/`), since nobody else
+  knows where its talks are, and that row decides among those approvals alone: it stands for none.
 - identity holds who manages an agent, whether that person wants it, and whom it answers. All three are read again at
   each turn: an agent that was handed to somebody who hasn't said they want it, or that answers anyone, runs on nobody's
   computer.
@@ -270,13 +278,29 @@ allowed ahead, and how much of a plan each command said last is used. The rest i
 
 Where a turn runs is decided in one place (`commands::stands`). One that goes on in a talk is handed to the computer the
 talk began on, by the queue every placed program uses (`crates/lib/halo-queue`), and waits there while that is off. One
-that begins a talk waits in that queue for a computer: each that runs acp asks which waiting turns it is to do something
-about (`Takes`) as one comes, as something is approved on it, as an adapter goes on, and as identity says something else
-of an agent a turn waits for. The first to say so has it (`Take`). A turn waits so too where no command is there yet, its
-adapter is off or the agent is paused, since somebody ends that. It is refused where nobody would: the agent answers
-anyone, or several commands fit. One that comes to stand so while it waits is ended with the same words by the first
-computer that asks, so none waits in vain. harness reads the same beforehand, of the talk the turn goes on in
-(`Answering`), and says what is missing.
+that begins a talk waits in that queue for a computer. Each computer that runs acp asks about the turns that have not
+begun, those that wait and those one has, which of them it is to do something about (`Takes`): as one comes, as an
+adapter goes on, as identity says something else of the agent of one, and as a command is approved or taken back, or acp
+placed or taken off, on any computer. The first to say so has it (`Take`).
+
+That first one is where the agent stays (`homes/`), written as it takes the turn and not as the turn begins: an agent
+asked in several rooms at once would otherwise have its talks on two computers before the first of them began. While a
+command that fits stands approved on that computer by whoever manages the agent, and acp is placed there, no other is
+given a new talk. Whether it is on doesn't count, and neither does whether it can run acp just now, as where a new acp
+wants a newer core than it has: a computer that comes back is where the agent's files are. Once no such command is left
+there, the next turn that begins a talk is anybody's again, and whoever takes it is the new one.
+
+A turn may have been handed to a computer, which may be off, before the agent may run there no more: the command is
+taken back, or the agent is handed to somebody else, is paused or answers anyone. It never begins then (`Began` is
+refused), and any computer ends it as lost with the one that has it. So does that one, whatever its `End` says. harness
+asks for it anew, and it goes or waits where a new one does. One that has begun goes on to its end.
+
+A turn waits so too where no command is there yet, its adapter is off or the agent is paused, since somebody ends that.
+It is refused where nobody would: the agent answers anyone, or several commands fit. One that comes to stand so while it
+waits is ended with the same words by the first computer that asks, so none waits in vain. harness reads the same
+beforehand, of the talk the turn goes on in (`Answering`), and says what is missing. The chain can't tell whether a
+computer is on, so acp says of none that it is off: it says which one a turn waits for, where that is one alone
+(`OpenRequests`, `waits_for`), and people read its name beside the agent.
 
 What the queue holds of a turn is `Wanted` until a computer has it and `Handed` from then on. `Handed` names the command
 and who had approved it, and neither names the adapter where the settings name acp: the chain and the computer both work
@@ -449,6 +473,9 @@ no program that does approvals' work nobody can be asked, so the turn's failure 
 - `questions/` (agent, computer, command) → who allowed that agent's steps by that command ahead, and its file and
   folder as they stood approved then.
 - `sessions/` (agent, talk) → the session, and the computer and the command that keep it.
+- `homes/` agent → the computer that took the newest talk it began, where it stays. It counts for nothing once no command
+  that fits is approved there by who manages the agent, and is written over then as another computer takes a talk. For
+  the talks of builds that kept none, an upgrade writes the computer that has most of them.
 - `first-words/` turn → the talk it began, until its agent says something there.
 - `turns/` turn → the agent and the stage.
 - `returned/`, `under-way/` (turn, call): the blobs a call's result is in, and the calls the turn goes on without. One
@@ -468,5 +495,3 @@ no program that does approvals' work nobody can be asked, so the turn's failure 
 - What an agent says when its own model fails comes as an ordinary message from it, so acp posts it as one.
 - A question that comes while a call of a tool is still open waits for that call first.
 - An agent that needs a listener on the computer, a screen or files outside its folder doesn't run this way.
-- A turn that waits for a computer is looked at as it comes and as a command or an adapter changes. One whose agent is
-  handed to another person meanwhile is looked at with the next of those.

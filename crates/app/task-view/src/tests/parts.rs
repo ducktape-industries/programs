@@ -108,6 +108,7 @@ fn at_1111_with_a_tool_in_hand(cx: &TestAppContext, does: Rc<Cell<&'static str>>
                     kind: None,
                     icon: Default::default(),
                     is_on_its_way: Default::default(),
+                    computer: Default::default(),
                 };
                 Ok(agents_trait::Reply::Turns(vec![turn.into()]))
             }

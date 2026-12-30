@@ -1,8 +1,10 @@
-//! By which command an agent runs. Nobody says so and nobody keeps it: it is looked up in halo as a turn is
-//! asked for, among what the person who manages the agent approved for this program, on whichever
-//! computers. So nobody puts an agent on somebody else's computer, and whoever is handed an agent, or
-//! hands one on, has it run on no computer of the other's. A talk stays with the command it began by, which
-//! keeps its session.
+//! By which command an agent runs. Nobody says so: it is looked up in halo as a turn is asked for, among
+//! what the person who manages the agent approved for this program, on whichever computers. So nobody puts
+//! an agent on somebody else's computer, and whoever is handed an agent, or hands one on, has it run on no
+//! computer of the other's. A talk stays with the command it began by, which keeps its session. An agent
+//! stays on the computer that took its first talk, where its files and what it knows of them are: a new
+//! talk begins there and nowhere else while a command that fits stands approved there, also while that
+//! computer is off.
 use std::collections::BTreeSet;
 
 use ::program::within::{call_of, filled_by};
@@ -11,7 +13,9 @@ use approvals_trait::{Op as Asked, ToSign};
 use halo_contract::ApprovedCommand;
 use identity_contract::{AsksAccount as _, CallsAccount as _, Kind, Ownership, Standing};
 
-use crate::{ASKED_FOR, AccountNumber, Adapter, AskedFor, SESSIONS, Stage, adapters, turns};
+use crate::{
+    ASKED_FOR, AccountNumber, Adapter, AskedFor, HOMES, Handed, SESSIONS, Stage, adapters, turns,
+};
 
 /// A command somebody approved, on the computer it is on.
 pub(crate) struct Place {
@@ -23,12 +27,27 @@ pub(crate) struct Place {
 pub(crate) enum Stands {
     /// By the command the talk began by.
     At(Box<Place>),
-    /// By any of these, since the talk begins with it. All of them start the same product.
+    /// By any of these, since the talk begins with it. All of them start the same product, and are on the
+    /// computer the agent stays on where it has one.
     AnyOf { product: String, places: Vec<Place> },
     /// By none yet. It waits until somebody does what the sentence says.
     Awaits(String),
     /// By none, and none is waited for.
     Refused(String),
+}
+
+impl Stands {
+    /// The computer the turn runs on, where no other may take it.
+    pub(crate) fn one_computer(&self) -> Option<&[u8]> {
+        let places = match self {
+            Stands::At(place) => std::slice::from_ref(&**place),
+            Stands::AnyOf { places, .. } => places,
+            Stands::Awaits(_) | Stands::Refused(_) => &[],
+        };
+        let (first, others) = places.split_first()?;
+        let is_the_one = others.iter().all(|place| place.node == first.node);
+        is_the_one.then_some(first.node.as_slice())
+    }
 }
 
 /// What the file of an approved command is to an agent whose settings name `provider`.
@@ -187,8 +206,31 @@ pub(crate) fn its_manager(
     )))
 }
 
+/// Whether the command a turn was handed to is its agent's still: the agent runs on the computers of the
+/// person who had approved it, and they approve it there.
+pub(crate) fn is_its_agents(ctx: &QueryCtx, node: &[u8], handed: &Handed) -> Result<bool, Error> {
+    if !matches!(whose(ctx, handed.agent)?, Ok(by) if by == handed.by) {
+        return Ok(false);
+    }
+    let approved = approved(ctx, node, &handed.command)?;
+    Ok(approved.is_some_and(|command| command.by == handed.by))
+}
+
 fn halo(ctx: &QueryCtx, asked: &halo_contract::Query) -> Result<halo_contract::Reply, Error> {
     ctx.query(ctx.env().role(abi::role::HALO)?.clone(), asked)
+}
+
+/// Whether this program is placed on a computer, also while that can't run it, as before it has a core new
+/// enough: what is there waits for it.
+fn is_placed_on(ctx: &QueryCtx, node: &[u8]) -> Result<bool, Error> {
+    let asked = halo_contract::Query::PlacedSlot {
+        program: ctx.env().program.clone(),
+        node: node.to_vec(),
+    };
+    match halo(ctx, &asked)? {
+        halo_contract::Reply::PlacedSlot(slot) => Ok(slot.is_some()),
+        other => Err(unexpected_reply(abi::role::HALO, "PlacedSlot", &other)),
+    }
 }
 
 /// The computers this program runs on.
@@ -248,9 +290,20 @@ pub(crate) fn approved(
     Ok(commands.into_iter().find(|found| found.name == command))
 }
 
-fn approved_by(ctx: &QueryCtx, by: AccountNumber) -> Result<Vec<Place>, Error> {
+/// What a person approved on the computers this program runs on, and on `home` also while that can't run it.
+fn approved_by(
+    ctx: &QueryCtx,
+    by: AccountNumber,
+    home: Option<&Vec<u8>>,
+) -> Result<Vec<Place>, Error> {
+    let mut computers = computers(ctx)?;
+    if let Some(home) = home.filter(|home| !computers.contains(home))
+        && is_placed_on(ctx, home)?
+    {
+        computers.push(home.clone());
+    }
     let mut places = Vec::new();
-    for node in computers(ctx)? {
+    for node in computers {
         let commands = commands_on(ctx, &node)?;
         let theirs = commands.into_iter().filter(|command| command.by == by);
         places.extend(theirs.map(|command| Place {
@@ -261,7 +314,7 @@ fn approved_by(ctx: &QueryCtx, by: AccountNumber) -> Result<Vec<Place>, Error> {
     Ok(places)
 }
 
-/// The command a talk began by, while it still stands for the agent's person where this program runs.
+/// The command a talk began by, while it still stands for the agent's person where this program is placed.
 fn began_by(
     ctx: &QueryCtx,
     agent: AccountNumber,
@@ -272,7 +325,7 @@ fn began_by(
         return Ok(None);
     };
     let node = session.node;
-    if halo_queue::placed_on(ctx, &node)?.is_none() {
+    if !is_placed_on(ctx, &node)? {
         return Ok(None);
     }
     let command = approved(ctx, &node, &session.command)?;
@@ -343,9 +396,10 @@ pub(crate) fn stands(
             Fits::Another => {}
         }
     }
+    let home = HOMES.get(ctx, &agent)?;
     let mut places = Vec::new();
     let mut known = BTreeSet::new();
-    for place in approved_by(ctx, by)? {
+    for place in approved_by(ctx, by, home.as_ref())? {
         let name = match fits_here(&place) {
             Fits::Known(adapter) => called(adapter),
             Fits::Unknown => name_of(&place.command.command.file),
@@ -363,10 +417,14 @@ pub(crate) fn stands(
             known.join(", ")
         )));
     }
-    match known.pop_first() {
-        None => none_approved(ctx, by, provider, &adapters),
-        Some(product) => Ok(Stands::AnyOf { product, places }),
+    let Some(product) = known.pop_first() else {
+        return none_approved(ctx, by, provider, &adapters);
+    };
+    let is_at_home = |place: &Place| home.as_ref() == Some(&place.node);
+    if places.iter().any(is_at_home) {
+        places.retain(is_at_home);
     }
+    Ok(Stands::AnyOf { product, places })
 }
 
 /// Asks the person who approved a command to approve it with the file that is on their computer now.

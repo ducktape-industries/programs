@@ -119,7 +119,9 @@ fn held_up(
     theme: &Theme,
 ) -> Option<(String, Hsla)> {
     match doing {
-        Doing::Unanswered | Doing::Reaching => Some((design::capital(&doing.words()), theme.muted)),
+        Doing::Unanswered | Doing::Reaching { .. } => {
+            Some((design::capital(&doing.words()), theme.muted))
+        }
         Doing::Waiting => Some((waiting(chat, conversation), theme.muted)),
         Doing::Stopped => Some((words::STOPPED.to_owned(), theme.danger)),
         _ => None,

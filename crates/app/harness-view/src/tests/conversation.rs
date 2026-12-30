@@ -184,6 +184,7 @@ fn runs(latest: &str) -> TurnNow {
         kind: None,
         icon: abi::open::Later(None),
         is_on_its_way: Default::default(),
+        computer: Default::default(),
     }
 }
 

@@ -186,6 +186,10 @@ pub(crate) fn turns_now(
     for conversation in asked {
         let seen = sight.of_conversation(conversation);
         let is_on_its_way = crate::whole_turns::is_on_its_way(ctx, conversation)?;
+        let computer = match is_on_its_way {
+            true => crate::whole_turns::its_computer(ctx, conversation)?,
+            false => None,
+        };
         let (tools, latest, is_seen) = match turn(ctx, conversation)? {
             Some(turn) => (turn.tools, turn.latest, seen.sees_now()?),
             None if is_on_its_way => (0, Does::on_its_way(), true),
@@ -206,6 +210,7 @@ pub(crate) fn turns_now(
             kind: latest.kind,
             icon: Later(latest.icon),
             is_on_its_way: Later(is_on_its_way),
+            computer: Later(computer),
         }));
     }
     Ok(turns)

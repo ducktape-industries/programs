@@ -1,4 +1,5 @@
 //! What the builds kept that tied an agent to one command, brought to what this one reads.
+use super::commands::takes_now;
 use super::*;
 use crate::upgrade::{HandedByTie, MOVES, Remembered, TALKS, TIES, Tie};
 
@@ -38,12 +39,12 @@ fn a_talk_goes_on_and_a_yes_to_every_step_stands_for_the_command_an_agent_was_ti
     let ctx = world.runs();
     TIES.put(&ctx, &world.agent, &tied(&world, CODER));
     TALKS.put(&ctx, &talk(TALK), &remembered(SINCE));
-    TALKS.put(&ctx, &talk("room/kitchen"), &remembered(SINCE - 1));
+    TALKS.put(&ctx, &talk(KITCHEN), &remembered(SINCE - 1));
     drop(ctx);
     world.walks();
     assert!(world.knows(PROGRAM, TALK));
     assert!(
-        !world.knows(PROGRAM, "room/kitchen"),
+        !world.knows(PROGRAM, KITCHEN),
         "it was begun by another command"
     );
     world.asks_by(PROGRAM);
@@ -84,4 +85,24 @@ fn a_turn_open_at_the_upgrade_goes_on() {
     world.walks();
     assert_eq!(world.handed(NODE), now);
     world.ends(id, None).unwrap();
+}
+
+#[test]
+fn an_agent_stays_on_the_computer_that_keeps_most_of_its_talks() {
+    let world = world();
+    approves(&world.chain, SPARE, CODER, Some([9; 32]));
+    let ctx = world.runs();
+    for (talk, node) in [(TALK, SPARE), (KITCHEN, SPARE), ("room/shed", NODE)] {
+        let session = Session {
+            session: "s-1".into(),
+            node: node.to_vec(),
+            command: CODER.into(),
+        };
+        SESSIONS.put(&ctx, &(world.agent, talk.to_owned()), &session);
+    }
+    drop(ctx);
+    world.walks();
+    let id = world.asks_by_in(PROGRAM, "room/attic");
+    assert!(takes_now(&world, NODE, &[id]).is_empty());
+    assert_eq!(takes_now(&world, SPARE, &[id]), [id]);
 }

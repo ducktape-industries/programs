@@ -862,6 +862,25 @@ fn now(chain: &MockChain, thread: u64) -> Option<crate::TurnNow> {
     Some(turns.first()?.read().expect("a turn reads"))
 }
 
+/// What identity calls the account a computer gets as halo lists it.
+fn gets_an_account(chain: &MockChain, node: &[u8]) -> String {
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: halo::PROGRAM.into(),
+    };
+    let register = abi::kernel::Ask::Identity(register);
+    chain.kernel(identity::PROGRAM, register).unwrap();
+    let gets_one = identity::Op::NodeAccount {
+        key: node.to_vec(),
+        active: true,
+    };
+    let by_halo = Origin::Program(halo::PROGRAM.into());
+    let given = chain.submit(by_halo, identity::PROGRAM, &gets_one).unwrap();
+    let account: Option<u64> = abi::decode(&given).unwrap();
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let face = identity_contract::face_of(&ctx, account.expect("it has an account")).unwrap();
+    face.expect("an account has a face").called()
+}
+
 fn waits_for_an_account(chain: &MockChain, thread: u64) -> bool {
     let conversations = vec![thread];
     let asked = Query::WaitsOnProvider { conversations };
@@ -875,12 +894,14 @@ fn waits_for_an_account(chain: &MockChain, thread: u64) -> bool {
 fn a_turn_its_computer_has_not_taken_is_on_its_way_and_waits_for_no_account() {
     let world = brought(&[]);
     let chain = &world.chain;
+    let its_name = gets_an_account(chain, &NODE);
     mentions(&world, "m1", "when is lunch?");
     let first = turn(chain);
     let thread = the_thread(&world);
     let before = now(chain, thread).expect("it is told that it is on its way");
     assert!(before.is_on_its_way.0);
     assert_eq!(before.latest, "reaching its computer");
+    assert_eq!(before.computer.0, Some(its_name));
     assert!(!waits_for_an_account(chain, thread));
     begins(chain, &first);
     let begun = now(chain, thread);

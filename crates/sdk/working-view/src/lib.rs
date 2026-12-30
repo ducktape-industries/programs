@@ -53,8 +53,9 @@ pub enum Doing {
     Thinking,
     /// Asking its model, whose provider no AI account takes a call of now.
     Unanswered,
-    /// Asked, while the computer of its own it works on has not taken the turn.
-    Reaching,
+    /// Asked, while the computer of its own it works on has not taken the turn: that one's name, where no
+    /// other may take it.
+    Reaching { computer: Option<String> },
     /// Running a tool: the one it called last in words, by kind and by the icon it says for itself, and how many tools the turn has called.
     Tool {
         words: String,
@@ -77,9 +78,11 @@ pub enum Doing {
 impl Doing {
     pub fn of(state: &ActivityState, turn: Option<&TurnNow>) -> Doing {
         match state {
-            ActivityState::Preparing => match turn.is_some_and(|turn| turn.is_on_its_way.0) {
-                true => Doing::Reaching,
-                false => Doing::Thinking,
+            ActivityState::Preparing => match turn.filter(|turn| turn.is_on_its_way.0) {
+                Some(turn) => Doing::Reaching {
+                    computer: turn.computer.0.clone(),
+                },
+                None => Doing::Thinking,
             },
             ActivityState::Other(_) => Doing::Thinking,
             ActivityState::Tools => Doing::Tool {
@@ -109,7 +112,10 @@ impl Doing {
         match self {
             Doing::Thinking => say!(thinking).into(),
             Doing::Unanswered => say!(waiting_for_ai_account).into(),
-            Doing::Reaching => say!(reaching_its_computer).into(),
+            Doing::Reaching { computer: None } => say!(reaching_its_computer).into(),
+            Doing::Reaching {
+                computer: Some(computer),
+            } => say!(waiting_for_its_computer, computer),
             Doing::Tool { nth: 0, .. } => self.act(),
             Doing::Tool { nth, .. } => say!(act_tool_nth, act = self.act(), nth),
             Doing::Writing => say!(writing).into(),
@@ -151,7 +157,7 @@ impl Doing {
 
     pub fn drawn_as(&self) -> &str {
         let by_kind = match self {
-            Doing::Thinking | Doing::Unanswered | Doing::Reaching => "brain",
+            Doing::Thinking | Doing::Unanswered | Doing::Reaching { .. } => "brain",
             _ => kind_drawn_as(self.kind()),
         };
         self.icon().unwrap_or(by_kind)

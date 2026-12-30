@@ -6,6 +6,7 @@ access: index of programs named let go
 access: walk of that index let go
 acp: talks and open turns by command
 acp: a yes to every step by command
+acp: computers agents stay on
 activity: index of programs named let go
 activity: walk of that index let go
 activity: frames by day

@@ -4573,6 +4573,7 @@ mod row_tests {
                             kind: Some(kind),
                             icon: Default::default(),
                             is_on_its_way: Default::default(),
+                            computer: Default::default(),
                         })
                     };
                     let turns = conversations.into_iter().map(turn).collect();

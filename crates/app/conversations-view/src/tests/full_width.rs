@@ -83,6 +83,7 @@ pub(super) fn at_work() -> Works {
         kind: None,
         icon: Default::default(),
         is_on_its_way: Default::default(),
+        computer: Default::default(),
     }]);
     works
 }

@@ -245,6 +245,7 @@ fn agents_say(query: agents_trait::Query, agents: &[u64], work: Work) -> agents_
                 kind: None,
                 icon: Later(None),
                 is_on_its_way: Later(false),
+                computer: Default::default(),
             });
             Reply::Turns(turn.iter().map(Open::of).collect())
         }

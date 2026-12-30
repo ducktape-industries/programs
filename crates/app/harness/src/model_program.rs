@@ -10,7 +10,7 @@ use harness_provider_trait::{
     Answering, Capability, Feed, Op, Provider, Query, Reply, Request, Turns, in_the_role, through,
 };
 use pending_trait::Delivery;
-use store::Map;
+use store::{Map, PageRequest};
 
 pub(crate) const ELSEWHERE: Map<u64, ProgramId> = Map::new("asked-elsewhere/");
 
@@ -280,6 +280,28 @@ pub(crate) fn waiting(
         Reply::Waiting(waiting) => Ok(waiting),
         other => Err(unexpected_reply(program, "Waiting", &other)),
     }
+}
+
+/// The computer a conversation's open request is on, or the one it waits for where no other may take it.
+pub(crate) fn open_on(
+    ctx: &QueryCtx,
+    id: u64,
+    delivery: Delivery,
+) -> Result<Option<Vec<u8>>, Error> {
+    let Some(program) = of_conversation(ctx, id)? else {
+        return Ok(None);
+    };
+    let asked = Query::OpenRequests {
+        asker: ctx.env().program.clone(),
+        delivery,
+        page: PageRequest::first(1),
+    };
+    let open = match ask_of::<Op>(ctx, program.clone(), &asked)? {
+        Reply::OpenRequests(open) => open.items.into_iter().next(),
+        other => return Err(unexpected_reply(&program, "OpenRequests", &other)),
+    };
+    let open = open.and_then(|open| open.read());
+    Ok(open.and_then(|open| open.node.or(open.waits_for.0)))
 }
 
 pub(crate) fn feed(ctx: &QueryCtx, id: u64, delivery: Delivery) -> Result<Option<Feed>, Error> {

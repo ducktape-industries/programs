@@ -14,10 +14,10 @@ use abi::role::halo::{
 use abi::{Blob, BlobId};
 use acp::{
     Adapter, Handed, LastRead, Op, PLANS, PROGRAM, PageResponse, Query, Reply, SESSIONS, STOPPING,
-    Said, Session, Stage, TOLD, TURNS, Told, Turn, UNDER_WAY, Wanted,
+    Said, Session, Stage, TOLD, TURNS, Told, Turn, UNDER_WAY,
 };
-use halo_contract::tables::APPROVED;
-use halo_queue::{Call, Come, Queued};
+use halo_contract::tables::{APPROVED, HEARS, PLACED_FOR};
+use halo_queue::{Call, Come};
 use identity_contract::tables::{ACCOUNTS, ANSWERS};
 use model_wire::{Class, Failure, Message, Request, Shown, Tool, UserBlock};
 use pending_trait::Delivery;
@@ -29,7 +29,7 @@ use serde_json::{Value, json};
 use store::Map;
 
 use super::{A_SIGN_IN, GARDENER, Gardener, HEARS_PROMPTS, TELLS_WHEN_ASKED, a_week, told};
-use crate::{APPROVED_HERE, AcpHalo, TOLD_OR_TAKEN_BACK, WAITING, WHO_WAITS, run};
+use crate::{APPROVED_OR_PLACED, AcpHalo, TOLD_OR_TAKEN_BACK, WAITING, WHO_WAITS, run};
 
 const NODE: [u8; 32] = [7; 32];
 const TURN: u64 = 9;
@@ -372,26 +372,28 @@ impl Desk {
         self.follows(&host, TOLD_OR_TAKEN_BACK, row);
     }
 
-    /// The computer hears of a row it follows, with these turns waiting for one.
+    /// The computer hears of a row it follows, with these turns not begun and another that has.
     fn hears_with(&mut self, waiting: &[u64], follow: u32, row: Vec<u8>) {
         let host = MockHost::placed();
-        reads(
-            &host,
-            PROGRAM,
-            waiting.iter().map(|id| waits(*id)).collect(),
-        );
+        let waiting = waiting.iter().map(|id| at_stage(*id, Stage::Handed));
+        let begun = at_stage(TURN, Stage::Begun);
+        reads(&host, PROGRAM, waiting.chain([begun]).collect());
         self.follows(&host, follow, row);
     }
 
     fn follows(&mut self, host: &MockHost, follow: u32, row: Vec<u8>) {
-        let event = Event::Changed {
+        let changed = Event::Changed {
             id: follow,
             since: 10,
             height: 11,
             writes: vec![(row, Some(Vec::new()))],
         };
+        self.runs_at(host, &changed);
+    }
+
+    fn runs_at(&mut self, host: &MockHost, event: &Event) {
         let (ran, _) =
-            host.run_placed_as_answers_come::<AcpHalo>(&event, |call, env| self.answers(call, env));
+            host.run_placed_as_answers_come::<AcpHalo>(event, |call, env| self.answers(call, env));
         ran.unwrap();
     }
 
@@ -528,25 +530,10 @@ impl Awaiting for Restarts {
 const STREAMS: Map<u64, (u64, u64, Option<u8>)> = Map::new("queue/stream/");
 /// The calls it holds, each with the ticket its caller waits on.
 const CALLS: Map<u64, (Call, u64)> = Map::new("queue/call/");
-/// Those that wait for a computer, each with that ticket, the longest it may take and when it expires.
-const QUEUED: Map<u64, (Queued, u64, u64, Option<u64>)> = Map::new("queue/queued/");
 
-fn waits(id: u64) -> (Vec<u8>, Vec<u8>) {
-    let wanted = Wanted {
-        agent: AGENT,
-        provider: PROGRAM.into(),
-        talk: TALK.into(),
-        body: vec![REQUEST],
-    };
-    let queued = Queued {
-        id,
-        requester: "harness".into(),
-        ask: abi::encode(&wanted),
-        delivery: Delivery::Whole,
-        made: 1,
-    };
-    let row = (queued, 1_u64, 1_u64, None::<u64>);
-    (QUEUED.key(&id), abi::encode(&row))
+fn at_stage(id: u64, stage: Stage) -> (Vec<u8>, Vec<u8>) {
+    let agent = AGENT;
+    (TURNS.key(&id), abi::encode(&Turn { agent, stage }))
 }
 
 fn rows(
@@ -579,10 +566,7 @@ fn rows(
     let stream = (STREAMS.key(&TURN), stream);
     let of_halo = vec![(APPROVED.key(&command), abi::encode(&approved))];
     let held = (CALLS.key(&TURN), abi::encode(&(call, 1_u64)));
-    let turn = stage.map(|stage| {
-        let agent = AGENT;
-        (TURNS.key(&TURN), abi::encode(&Turn { agent, stage }))
-    });
+    let turn = stage.map(|stage| at_stage(TURN, stage));
     let its_call = UNDER_WAY.key(&(TURN, format!("{TURN}-01")));
     let under_way = goes_on_without.then(|| (its_call, abi::encode(&())));
     let of_the_command = PLANS.key(&(NODE.to_vec(), CODER.to_owned()));
@@ -803,24 +787,49 @@ fn a_computer_takes_the_waiting_turns_a_command_approved_on_it_fits() {
     let mut desk = gardener(|_| Vec::new());
     desk.takes = vec![4, 6];
     let command = (NODE.to_vec(), PROGRAM.to_owned(), CODER.to_owned());
-    desk.hears_with(&[4, 5, 6], APPROVED_HERE, APPROVED.key(&command));
+    desk.hears_with(&[4, 5, 6], APPROVED_OR_PLACED, APPROVED.key(&command));
     assert_eq!(desk.asked_of, [4, 5, 6]);
     assert_eq!(desk.landed, [Op::Take { id: 4 }, Op::Take { id: 6 }]);
 }
 
 #[test]
-fn a_computer_looks_at_a_turn_that_begins_to_wait_and_at_no_other() {
+fn a_computer_hears_of_what_is_approved_and_where_acp_is_placed_on_every_other_too() {
     let mut desk = gardener(|_| Vec::new());
-    desk.takes = vec![4, 6];
-    desk.hears_with(&[4, 5, 6], WAITING, QUEUED.key(&6_u64));
-    assert_eq!(desk.asked_of, [6]);
-    assert_eq!(desk.landed, [Op::Take { id: 6 }]);
+    let host = MockHost::placed();
+    let lost = Op::Lost {
+        node: Vec::new(),
+        limit: 0,
+    };
+    let heard = abi::encode(&lost)[0];
+    let hears = (HEARS.key(&PROGRAM.to_owned()), abi::encode(&heard));
+    reads(&host, "halo", vec![hears]);
+    desk.runs_at(&host, &Event::Placed { id: 1 });
+    let mut followed = desk.followed.iter();
+    let follow = followed.find(|ask| ask.id == APPROVED_OR_PLACED).unwrap();
+    let another = vec![6; 32];
+    let command = (another.clone(), PROGRAM.to_owned(), CODER.to_owned());
+    let placed = (PROGRAM.to_owned(), another);
+    for row in [APPROVED.key(&command), PLACED_FOR.key(&placed)] {
+        let mut prefixes = follow.prefixes.iter();
+        assert!(prefixes.any(|prefix| row.starts_with(prefix)));
+    }
 }
 
 #[test]
-fn a_computer_looks_again_once_identity_says_something_else_of_an_agent_a_turn_waits_for() {
+fn a_computer_looks_at_a_turn_that_is_asked_for_and_at_no_other() {
     let mut desk = gardener(|_| Vec::new());
-    desk.hears_with(&[4, 5], WAITING, QUEUED.key(&5_u64));
+    desk.takes = vec![4, 6];
+    desk.hears_with(&[4, 5, 6], WAITING, TURNS.key(&6_u64));
+    assert_eq!(desk.asked_of, [6]);
+    assert_eq!(desk.landed, [Op::Take { id: 6 }]);
+    desk.hears_with(&[4, 5, 6], WAITING, TURNS.key(&TURN));
+    assert_eq!(desk.asked_of, [6], "that one has begun");
+}
+
+#[test]
+fn a_computer_looks_again_once_identity_says_something_else_of_an_agent_whose_turn_has_not_begun() {
+    let mut desk = gardener(|_| Vec::new());
+    desk.hears_with(&[4, 5], WAITING, TURNS.key(&5_u64));
     let of_the_agent = FollowAsk {
         id: WHO_WAITS,
         program: identity_contract::PROGRAM.into(),

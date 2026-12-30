@@ -20,6 +20,7 @@ fn its_turn_is_over_and_a_command_runs() -> Net {
             kind: Some(harness::ToolKind::Runs),
             icon: Default::default(),
             is_on_its_way: Default::default(),
+            computer: Default::default(),
         }],
         ..at_rest()
     }

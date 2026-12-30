@@ -463,6 +463,7 @@ fn sessions_of_1111(cx: &TestAppContext) {
                         kind: None,
                         icon: Default::default(),
                         is_on_its_way: Default::default(),
+                        computer: Default::default(),
                     })
                     .map(Into::into)
                     .into_iter()

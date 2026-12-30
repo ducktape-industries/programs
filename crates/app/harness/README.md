@@ -2207,8 +2207,10 @@ editing a file.
   `whole-turns-fits/`). A turn's usage sums every model call the turn took, so it measures nothing here: where the agent
   says nothing of its context, none is shown.
 - **A turn its computer has not taken** is on its way (`TurnNow.is_on_its_way`), which a reader says in place of
-  `thinking…`: it lasts a moment where the computer is on, and as long as the computer is off. No AI account is waited
-  for meanwhile, so `WaitsOnProvider` leaves it out.
+  `thinking…`: it lasts a moment where the computer is on, and as long as the computer is off. Where one computer alone
+  may take it, the reader says which: the program that takes the turns names it as it answers `OpenRequests`, harness
+  asks identity what it is called, and `TurnNow.computer` holds that. No AI account is waited for meanwhile, so
+  `WaitsOnProvider` leaves it out.
 
 **What harness never sends for it.** An agent reads what strangers write, and this one works where nobody here looks. So
 beside its `tools`, which its file could be made to lengthen, some ops are refused wherever they stand (a tool, a tool
@@ -2690,7 +2692,8 @@ its workspace or compute step does, else its name as words, so a network's own t
 `network_query` or `network_call` says which program it reads or changes. harness
 writes them in the conversation's row where a call is first made and clears them with the turn's calls,
 so a reader shows the running tool and the count without reading the turn's tools. A turn handed to an agent whose
-turns are whole, which no computer has taken yet, is answered too, with `is_on_its_way` and `tools` 0. One
+turns are whole, which no computer has taken yet, is answered too, with `is_on_its_way`, the name of the one
+`computer` that may take it, if there is one, and `tools` 0. One
 conversation's link by its number is `<agent>/~<conversation>` (`conversation_path`,
 `conversation_of`), beside the place links `<agent>/<place>`; `LinkPreviews` labels it as it
 labels a conversation at a place. The list of agents, where a person sets one up, is at `agents`

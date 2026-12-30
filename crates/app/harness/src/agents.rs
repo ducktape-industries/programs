@@ -109,6 +109,15 @@ pub(crate) fn harnessed_named(
     Ok((agents.collect(), next))
 }
 
+/// The account that has a key.
+pub(crate) fn holder(ctx: &QueryCtx, key: Vec<u8>) -> Result<Option<AccountNumber>, Error> {
+    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
+    match ctx.query(identity, &identity_contract::Query::OfKey { key })? {
+        identity_contract::Reply::Number(number) => Ok(number),
+        other => Err(unexpected_reply(identity, "OfKey", &other)),
+    }
+}
+
 fn found(
     ctx: &QueryCtx,
     name: &str,

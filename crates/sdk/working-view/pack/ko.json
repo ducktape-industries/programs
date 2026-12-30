@@ -111,6 +111,10 @@
     "waiting for an AI account",
     "AI 계정을 기다리는 중"
   ],
+  "waiting_for_its_computer": [
+    "waiting for its computer, {computer}",
+    "{computer} 컴퓨터를 기다리는 중"
+  ],
   "waiting_on": [
     "Waiting on",
     "기다리는 중:"

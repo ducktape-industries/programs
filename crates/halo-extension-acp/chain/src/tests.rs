@@ -33,6 +33,7 @@ const OTHER_KEY: &[u8] = b"other-key";
 const HARNESS: &str = "harness";
 const CODER: &str = "coder";
 const TALK: &str = "room/garden";
+const KITCHEN: &str = "room/kitchen";
 
 #[derive(Debug, BorshSerialize, BorshDeserialize)]
 enum Fake {
@@ -245,34 +246,54 @@ fn approves_as(
     chain.submit(by(key), halo::PROGRAM, &approve).unwrap();
 }
 
-fn computer(chain: &MockChain, owner_key: &[u8], node: [u8; 32], owner: AccountNumber) {
-    let submit = |origin: Origin, op: halo::Op| chain.submit(origin, halo::PROGRAM, &op).unwrap();
-    let key = || node.to_vec();
-    submit(by(&node), halo::Op::Register { owner });
-    submit(by(owner_key), halo::Op::Claim { node: key() });
+fn takes_back(chain: &MockChain, node: [u8; 32], name: &str) {
+    let take_back = halo::Op::TakeBackCommand {
+        node: node.to_vec(),
+        program: PROGRAM.into(),
+        name: name.into(),
+    };
+    let taken_back = chain.submit(by(OWNER_KEY), halo::PROGRAM, &take_back);
+    taken_back.unwrap();
+}
+
+/// A computer says what it can do.
+fn describes(chain: &MockChain, node: [u8; 32], accepts: Vec<Capability>) {
     let store = chain.host(halo::PROGRAM);
     let env = Env {
         origin: by(&node),
         ..MockHost::env(halo::PROGRAM)
     };
-    let accepts = Capability::ALL.to_vec();
     let act = carrier::Act::Halo(carried::Act::Describe { accepts });
     store
         .attempt(|| halo::Halo::carrier(&store.exec(env), act))
         .unwrap();
+}
+
+fn computer(chain: &MockChain, owner_key: &[u8], node: [u8; 32], owner: AccountNumber) {
+    let submit = |origin: Origin, op: halo::Op| chain.submit(origin, halo::PROGRAM, &op).unwrap();
+    let key = || node.to_vec();
+    submit(by(&node), halo::Op::Register { owner });
+    submit(by(owner_key), halo::Op::Claim { node: key() });
+    describes(chain, node, Capability::ALL.to_vec());
+    places_acp(chain, owner_key, node, owner);
+}
+
+fn places_acp(chain: &MockChain, owner_key: &[u8], node: [u8; 32], owner: AccountNumber) {
+    let submit = |op: halo::Op| chain.submit(by(owner_key), halo::PROGRAM, &op).unwrap();
+    let key = || node.to_vec();
     let allow = halo::Op::AllowProgram {
         node: key(),
         program: PROGRAM.into(),
         add: vec![Capability::Command],
         remove: Vec::new(),
     };
-    submit(by(owner_key), allow);
+    submit(allow);
     let place = halo::Op::PlaceFor {
         node: key(),
         program: PROGRAM.into(),
         callers: Some(vec![owner]),
     };
-    submit(by(owner_key), place);
+    submit(place);
 }
 
 fn founded(roles: ::program::Roles) -> World {
@@ -331,6 +352,9 @@ fn world() -> World {
     world
 }
 
+/// The key of a computer, where a request names one.
+type Named = Option<Vec<u8>>;
+
 fn delivered() -> Delivery {
     Delivery::Events {
         deliver: vec![HEARD_AS],
@@ -368,9 +392,20 @@ impl World {
     }
 
     fn asks_of(&self, provider: &str, method: Method, target: &str, delivery: Delivery) {
+        self.asks_in(TALK, provider, method, target, delivery);
+    }
+
+    fn asks_in(
+        &self,
+        talk: &str,
+        provider: &str,
+        method: Method,
+        target: &str,
+        delivery: Delivery,
+    ) {
         let request = provider::Request {
             provider: provider.into(),
-            talk: Some(TALK.into()),
+            talk: Some(talk.into()),
             needs: None,
             head: Head {
                 method,
@@ -390,9 +425,29 @@ impl World {
 
     /// Asks for a turn of an agent whose settings name `provider`, and answers its number.
     fn asks_by(&self, provider: &str) -> u64 {
-        self.asks_of(provider, Method::Post, model_wire::TURN, delivered());
+        self.asks_by_in(provider, TALK)
+    }
+
+    fn asks_by_in(&self, provider: &str, talk: &str) -> u64 {
+        self.asks_in(talk, provider, Method::Post, model_wire::TURN, delivered());
         let turns = TURNS.all(&self.reads()).unwrap();
         turns.last().expect("a turn is open").0
+    }
+
+    /// The computer each open turn is on, and the one it waits for, as whoever asked for them is told.
+    fn open_on(&self) -> Vec<(Named, Named)> {
+        let asked = provider::Query::OpenRequests {
+            asker: HARNESS.into(),
+            delivery: delivered(),
+            page: PageRequest::first(10),
+        };
+        let asked = Sealed::of::<provider::Op>(&asked);
+        let reply = self.chain.query(PROGRAM, &asked).unwrap();
+        let provider::Reply::OpenRequests(open) = reply else {
+            panic!("OpenRequests answers requests, not {reply:?}");
+        };
+        let open = open.items.iter().map(|open| open.read().unwrap());
+        open.map(|open| (open.node, open.waits_for.0)).collect()
     }
 
     fn waits_for_a_computer(&self, id: u64) -> bool {

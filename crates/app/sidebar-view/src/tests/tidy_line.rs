@@ -234,6 +234,14 @@ fn the_line_says_that_the_agent_tidies_only_while_it_does() {
         ),
         (
             TidiersTurn {
+                is_on_its_way: true,
+                computer: Some("Ada's laptop"),
+                ..at(At::Preparing)
+            },
+            "chief is waiting for its computer, Ada's laptop",
+        ),
+        (
+            TidiersTurn {
                 is_unanswered: true,
                 ..at(At::Retrying)
             },

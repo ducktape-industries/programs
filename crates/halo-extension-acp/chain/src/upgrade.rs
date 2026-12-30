@@ -1,6 +1,9 @@
 //! What an upgrade does with the rows of the builds in which each agent was tied to one command: the
 //! talks and the open turns are brought to what this one reads before anyone meets it, and then each tie's
-//! yes to every step goes to the command it was said of.
+//! yes to every step goes to the command it was said of. An agent whose talks began before anybody kept
+//! which computer it stays on stays where they are.
+use std::collections::BTreeMap;
+
 use ::program::{BlobId, Error, ExecCtx, ProgramId};
 use abi::role::halo::MAX_PAGE;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -9,7 +12,7 @@ use store::Map;
 
 use crate::commands::{self, Place};
 use crate::questions::{ALLOWED, Allowed};
-use crate::{AccountNumber, Handed, Op, SESSIONS, Session, TURNS};
+use crate::{AccountNumber, HOMES, Handed, Op, SESSIONS, Session, TURNS};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(crate) struct Tie {
@@ -54,6 +57,12 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .into(&[ALLOWED.table()])
     .out_of(&[TIES.prefix()]),
+    Move::new("computers agents stay on", |ctx, _| {
+        homes(ctx)?;
+        Ok(None)
+    })
+    .into(&[HOMES.table()])
+    .part_of_landing(),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
@@ -123,4 +132,21 @@ fn steps_allowed(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<Option<Vec<u8>
         ALLOWED.put(ctx, &(agent, place.node, tie.command), &allowed);
     }
     Ok(ties.next)
+}
+
+/// A session doesn't say when it began. So where an agent's talks are on several computers, it stays on the
+/// one that keeps most of them.
+fn homes(ctx: &ExecCtx) -> Result<(), Error> {
+    let mut talks: BTreeMap<AccountNumber, BTreeMap<Vec<u8>, u64>> = BTreeMap::new();
+    for ((agent, _), session) in SESSIONS.all(ctx)? {
+        let on_each = talks.entry(agent).or_default();
+        *on_each.entry(session.node).or_default() += 1;
+    }
+    for (agent, on_each) in talks {
+        let most = on_each.into_iter().max_by_key(|(_, talks)| *talks);
+        if let Some((node, _)) = most.filter(|_| !HOMES.has(ctx, &agent)) {
+            HOMES.put(ctx, &agent, &node);
+        }
+    }
+    Ok(())
 }

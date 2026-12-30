@@ -123,6 +123,7 @@ impl HarnessProvider for Model {
                 number: call.id,
                 node: call.node,
                 since: call.since,
+                waits_for: Later(None),
             })
         });
         Ok(PageRows::from(open))

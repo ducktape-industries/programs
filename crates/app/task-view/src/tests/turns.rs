@@ -94,6 +94,7 @@ fn at_work(cx: &TestAppContext, works: Vec<(u64, messaging_trait::Resource)>) {
                     kind: None,
                     icon: Default::default(),
                     is_on_its_way: Default::default(),
+                    computer: Default::default(),
                 });
                 Ok(agents_trait::Reply::Turns(turns.map(Into::into).collect()))
             }

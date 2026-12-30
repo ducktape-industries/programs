@@ -28,6 +28,7 @@
     "thinking": "thinking",
     "waiting": "waiting",
     "waiting_for_ai_account": "waiting for an AI account",
+    "waiting_for_its_computer": "waiting for its computer, {computer}",
     "waiting_on": "Waiting on",
     "what_waits_on_you": "What waits on you",
     "working": "Working",

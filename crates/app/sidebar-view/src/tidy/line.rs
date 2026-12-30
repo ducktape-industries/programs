@@ -136,7 +136,12 @@ impl Sidebar {
         match self.tidier_does() {
             None | Some(Doing::Held) => say!(asked_agent, agent),
             Some(Doing::Unanswered) => say!(agent_is_waiting_for_an, agent),
-            Some(Doing::Reaching) => say!(agent_is_reaching_its_computer, agent),
+            Some(Doing::Reaching { computer: None }) => {
+                say!(agent_is_reaching_its_computer, agent)
+            }
+            Some(Doing::Reaching {
+                computer: Some(computer),
+            }) => say!(agent_is_waiting_for_its_computer, agent, computer),
             Some(Doing::Stopped) => say!(agent_stopped_on_an_error, agent),
             Some(
                 Doing::Thinking

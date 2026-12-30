@@ -691,6 +691,7 @@ fn requested(number: u64, delivery: harness_provider_trait::Delivery, made: u64)
             number,
             node: Some(NODE_KEY.to_vec()),
             since: made,
+            waits_for: abi::open::Later(None),
         },
     }
 }

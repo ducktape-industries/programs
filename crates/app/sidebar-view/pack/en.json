@@ -6,6 +6,7 @@
     "agent_is_reaching_its_computer": "{agent} is reaching its computer",
     "agent_is_tidying": "{agent} is tidying",
     "agent_is_waiting_for_an": "{agent} is waiting for an AI account",
+    "agent_is_waiting_for_its_computer": "{agent} is waiting for its computer, {computer}",
     "agent_not_yet_known_whether": "{agent}: not yet known whether the ask went through",
     "agent_s_tidy_did_not": "{agent}'s tidy did not read: {why}",
     "agent_s_tidy_was_stopped": "You stopped {agent}'s tidy",

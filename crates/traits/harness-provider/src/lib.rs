@@ -239,13 +239,15 @@ pub struct Account {
     pub owner: AccountNumber,
 }
 
-/// A request nobody answered yet: its number, the node it was given to, none while nobody takes it,
-/// and the block it has stood so since.
+/// A request nobody answered yet: its number, the node it was given to, none while nobody takes it, and
+/// the block it has stood so since. `waits_for`: while nobody takes it, the one node that alone may, none
+/// where several may or nobody can.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct OpenRequest {
     pub number: u64,
     pub node: Option<Vec<u8>>,
     pub since: u64,
+    pub waits_for: Later<Option<Vec<u8>>>,
 }
 
 #[derive(

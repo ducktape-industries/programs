@@ -61,6 +61,7 @@ impl Net {
             kind: Some(kind),
             icon: abi::open::Later(icon.map(str::to_owned)),
             is_on_its_way: Default::default(),
+            computer: Default::default(),
         });
     }
 

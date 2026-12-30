@@ -6,6 +6,7 @@
 use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, Range};
 use abi::role::halo::Capability;
 use harness_provider_trait::{Op as Tells, Returned, Turns, UnderWay};
+use identity_contract::CallsAccount as _;
 use messaging_trait::{Address, Message, PageRequest, Resource};
 use store::{Map, Set};
 
@@ -218,6 +219,16 @@ pub(crate) fn is_on_its_way(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> 
     };
     let delivered = vec![crate::turns::delivered(thread)];
     Ok(!model_program::waiting(ctx, &program, delivered)?.is_empty())
+}
+
+/// What the computer is called that such a turn is on its way to, where no other may take it.
+pub(crate) fn its_computer(ctx: &QueryCtx, thread: u64) -> Result<Option<String>, Error> {
+    let Some(node) = model_program::open_on(ctx, thread, crate::turns::delivered(thread))? else {
+        return Ok(None);
+    };
+    crate::agents::holder(ctx, node)?
+        .map(|account| ctx.called(account))
+        .transpose()
 }
 
 pub(crate) fn has_news(ctx: &ExecCtx, thread: &ThreadRow) -> Result<bool, Error> {

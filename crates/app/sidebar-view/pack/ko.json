@@ -23,6 +23,10 @@
     "{agent} is waiting for an AI account",
     "{agent, particle, 이/가} AI 계정을 기다리는 중"
   ],
+  "agent_is_waiting_for_its_computer": [
+    "{agent} is waiting for its computer, {computer}",
+    "{agent, particle, 이/가} {computer} 컴퓨터를 기다리는 중"
+  ],
   "agent_not_yet_known_whether": [
     "{agent}: not yet known whether the ask went through",
     "{agent}: 요청 전달 여부는 아직 모릅니다"

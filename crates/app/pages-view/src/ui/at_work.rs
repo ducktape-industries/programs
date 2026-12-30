@@ -21,7 +21,7 @@ fn rim(doing: &Doing) -> Option<Rim> {
         Doing::Held | Doing::Unanswered => None,
         Doing::Stopped => Some(Rim::Stopped),
         Doing::Thinking
-        | Doing::Reaching
+        | Doing::Reaching { .. }
         | Doing::Tool { .. }
         | Doing::Writing
         | Doing::Waiting

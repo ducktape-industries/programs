@@ -205,7 +205,7 @@ impl Talk {
             Some(Doing::Stopped | Doing::Unanswered) => Some(Rim::Stopped),
             Some(
                 Doing::Thinking
-                | Doing::Reaching
+                | Doing::Reaching { .. }
                 | Doing::Writing
                 | Doing::Waiting
                 | Doing::Retrying

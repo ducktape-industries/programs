@@ -189,6 +189,7 @@ impl Works {
                             kind: Some(*kind),
                             icon: Default::default(),
                             is_on_its_way: Default::default(),
+                            computer: Default::default(),
                         })
                     })
                     .collect(),

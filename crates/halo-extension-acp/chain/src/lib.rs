@@ -1,10 +1,10 @@
 //! acp's chain side. An agent runs by a command that the person who manages it approved, on the computer it
-//! was approved on (`commands`). A turn goes to the computer its talk began on, waiting while that is off,
-//! and one that begins a talk to the first that takes it (`turns`). The command keeps each talk itself; here
-//! stands which session is whose. What the command asks before a step goes to that same person through
-//! approvals (`questions`), unless they allowed all of it at once. How much of that person's plan is used
-//! their computer says once an answer is over (`plans`). What is true of one coding agent alone, a program
-//! of its own says (`adapters`), which the agent's settings name.
+//! was approved on (`commands`). A turn goes to the computer its talk began on, and one that begins a talk to
+//! the computer the agent stays on, the first that took one of its talks. It waits there while that is off
+//! (`turns`). The command keeps each talk itself; here stands which session is whose. What the command asks
+//! before a step goes to that same person through approvals (`questions`), unless they allowed all of it at
+//! once. How much of that person's plan is used their computer says once an answer is over (`plans`). What is
+//! true of one coding agent alone, a program of its own says (`adapters`), which the agent's settings name.
 mod adapters;
 mod by_trait;
 mod commands;
@@ -94,6 +94,8 @@ pub enum Stage {
 
 /// By agent and talk.
 pub const SESSIONS: Map<(AccountNumber, String), Session> = Map::new("sessions/");
+/// The computer that took the newest talk of an agent, where its next ones begin too.
+pub const HOMES: Map<AccountNumber, Vec<u8>> = Map::new("homes/");
 pub const TURNS: Map<u64, Turn> = Map::new("turns/");
 /// The talk an open turn began, by its name, while its agent has said nothing in it: it may never have
 /// heard what an agent is told once.
@@ -111,6 +113,7 @@ const OWN: &[Table] = &[
     adapters::CHOSEN.table(),
     questions::ALLOWED.table(),
     SESSIONS.table(),
+    HOMES.table(),
     TURNS.table(),
     FIRST_WORDS.table(),
     RETURNED.table(),

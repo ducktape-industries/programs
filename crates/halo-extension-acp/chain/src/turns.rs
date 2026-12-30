@@ -1,7 +1,8 @@
 //! A turn from the request to its end. One that goes on in a talk is handed to the computer the talk began
 //! on, and any other waits until a computer with a command for it takes it. From then on the word of that
 //! computer counts. It is begun once: from `Began` on it only ends, by what the computer says or by the
-//! computer going away.
+//! computer going away. Before that it also ends where the command it was handed to is its agent's no more,
+//! of which a computer that is off says nothing: whoever asked for it asks anew then.
 use ::program::{
     Ctx, Error, ExecCtx, QueryCtx, decoded, invalid, not_found, unauthorized, wrong_state,
 };
@@ -11,11 +12,11 @@ use halo_queue::{Call, Delivery, End, Queue};
 use harness_provider_trait::Request;
 use model_wire::{Block, sse};
 
-use crate::commands::{Place, Stands, stands};
+use crate::commands::{self, Place, Stands, stands};
 use crate::plans;
 use crate::{
-    Event, FIRST_WORDS, Handed, Op, PROGRAM, RETURNED, SESSIONS, STOPPING, Session, Stage, TOLD,
-    TURNS, Talk, Turn, UNDER_WAY, Wanted, questions,
+    Event, FIRST_WORDS, HOMES, Handed, Op, PROGRAM, RETURNED, SESSIONS, STOPPING, Session, Stage,
+    TOLD, TURNS, Talk, Turn, UNDER_WAY, Wanted, questions,
 };
 
 /// One event of an answer as it goes to whoever asked, `said` in the words of the harness wire.
@@ -40,10 +41,14 @@ pub(crate) fn handed_of(call: &Call) -> Result<Handed, Error> {
     decoded(PROGRAM, "Handed", &call.ask)
 }
 
+/// The turn of this number a computer has.
+fn open(ctx: &QueryCtx, id: u64) -> Result<Option<(Call, Turn)>, Error> {
+    Ok(halo_queue::call_of(ctx, id)?.zip(TURNS.get(ctx, &id)?))
+}
+
 /// The open turn a computer speaks of, which is on that computer.
 pub(crate) fn mine(ctx: &ExecCtx, id: u64) -> Result<(Call, Turn), Error> {
-    let open = halo_queue::call_of(ctx, id)?.zip(TURNS.get(ctx, &id)?);
-    let (call, turn) = open.ok_or_else(|| not_found(format!("turn {id} is over")))?;
+    let (call, turn) = open(ctx, id)?.ok_or_else(|| not_found(format!("turn {id} is over")))?;
     match ctx.env().signer()? == call.node {
         true => Ok((call, turn)),
         false => Err(unauthorized(format!(
@@ -116,19 +121,39 @@ pub(crate) async fn asked(ctx: &Ctx, request: Request) -> Result<(), Error> {
 /// What a computer that asks after a waiting turn has to do with it.
 enum Waits {
     /// It takes the turn, by this command. Of two that fit, the one approved last.
-    ForThis(Wanted, Box<Place>),
+    ForThis {
+        wanted: Wanted,
+        place: Box<Place>,
+        begins_a_talk: bool,
+    },
     /// Nothing: the turn waits for another computer or for a person, or waits no more.
     ForNothingHere,
     /// It ends the turn. What a turn is refused for may come about only while it waits.
     InVain(String),
+    /// It ends the turn, so that it is asked for anew: the command it was handed to is its agent's no more.
+    ForWhoAsksAnew(Call),
+}
+
+/// A turn that waits for a computer, and where it runs.
+fn waiting(ctx: &QueryCtx, id: u64) -> Result<Option<(Wanted, Stands)>, Error> {
+    let Some(waiting) = halo_queue::waiting(ctx, id)? else {
+        return Ok(None);
+    };
+    let wanted: Wanted = decoded(PROGRAM, "Wanted", &waiting.ask)?;
+    let stands = stands(ctx, wanted.agent, &wanted.provider, Some(&wanted.talk))?;
+    Ok(Some((wanted, stands)))
 }
 
 fn waits(ctx: &QueryCtx, id: u64, node: &[u8]) -> Result<Waits, Error> {
-    let Some(waiting) = halo_queue::waiting(ctx, id)? else {
-        return Ok(Waits::ForNothingHere);
+    let Some((wanted, stands)) = waiting(ctx, id)? else {
+        let left = open(ctx, id)?;
+        return Ok(match left {
+            Some((call, turn)) if is_left(ctx, &call, &turn)? => Waits::ForWhoAsksAnew(call),
+            Some(_) | None => Waits::ForNothingHere,
+        });
     };
-    let wanted: Wanted = decoded(PROGRAM, "Wanted", &waiting.ask)?;
-    let places = match stands(ctx, wanted.agent, &wanted.provider, Some(&wanted.talk))? {
+    let begins_a_talk = matches!(stands, Stands::AnyOf { .. });
+    let places = match stands {
         Stands::At(place) => vec![*place],
         Stands::AnyOf { places, .. } => places,
         Stands::Awaits(_) => Vec::new(),
@@ -136,16 +161,48 @@ fn waits(ctx: &QueryCtx, id: u64, node: &[u8]) -> Result<Waits, Error> {
     };
     let here = places.into_iter().filter(|place| place.node == node);
     Ok(match here.max_by_key(|place| place.command.at) {
-        Some(place) => Waits::ForThis(wanted, Box::new(place)),
+        Some(place) => Waits::ForThis {
+            wanted,
+            place: Box::new(place),
+            begins_a_talk,
+        },
         None => Waits::ForNothingHere,
     })
+}
+
+/// Whether a turn that has not begun may not begin any more: the command it was handed to is taken back,
+/// or its agent is another person's now, is paused, or runs on nobody's computer.
+fn is_left(ctx: &QueryCtx, call: &Call, turn: &Turn) -> Result<bool, Error> {
+    let waits_to_begin = turn.stage == Stage::Handed;
+    Ok(waits_to_begin && !commands::is_its_agents(ctx, &call.node, &handed_of(call)?)?)
+}
+
+/// Ends such a turn as lost with its computer, which has whoever asked for it ask anew.
+async fn lose(ctx: &Ctx, call: &Call) -> Result<(), Error> {
+    over(ctx, call)?;
+    let why = format!(
+        "the command turn {} was handed to on computer {} is its agent's no more",
+        call.id,
+        abi::hex(&call.node)
+    );
+    halo_queue::lose(ctx, call.id, why).await
+}
+
+/// The one computer that may take a waiting turn, where there is just one.
+pub(crate) fn waits_for(ctx: &QueryCtx, id: u64) -> Result<Option<Vec<u8>>, Error> {
+    let Some((_, stands)) = waiting(ctx, id)? else {
+        return Ok(None);
+    };
+    Ok(stands.one_computer().map(<[u8]>::to_vec))
 }
 
 pub(crate) fn takes(ctx: &QueryCtx, node: &[u8], ids: Vec<u64>) -> Result<Vec<u64>, Error> {
     let mut takes = Vec::new();
     for id in ids {
         match waits(ctx, id, node)? {
-            Waits::ForThis(..) | Waits::InVain(_) => takes.push(id),
+            Waits::ForThis { .. } | Waits::InVain(_) | Waits::ForWhoAsksAnew(_) => {
+                takes.push(id);
+            }
             Waits::ForNothingHere => {}
         }
     }
@@ -155,7 +212,14 @@ pub(crate) fn takes(ctx: &QueryCtx, node: &[u8], ids: Vec<u64>) -> Result<Vec<u6
 pub(crate) async fn take(ctx: &Ctx, id: u64) -> Result<(), Error> {
     let node = ctx.env().signer()?;
     match waits(ctx, id, &node)? {
-        Waits::ForThis(wanted, place) => {
+        Waits::ForThis {
+            wanted,
+            place,
+            begins_a_talk,
+        } => {
+            if begins_a_talk {
+                HOMES.put(ctx, &wanted.agent, &node);
+            }
             let handed = handed_by(ctx, wanted, &place)?;
             halo_queue::assign_untimed_as(ctx, id, node, handed)
                 .await
@@ -165,6 +229,7 @@ pub(crate) async fn take(ctx: &Ctx, id: u64) -> Result<(), Error> {
             TURNS.remove(ctx, &id);
             halo_queue::fail_queued(ctx, id, why).await
         }
+        Waits::ForWhoAsksAnew(call) => lose(ctx, &call).await,
         Waits::ForNothingHere => Err(wrong_state(format!(
             "turn {id} waits for no command on computer {}: another took it, or it is over, or nothing approved there fits it",
             abi::hex(&node)
@@ -181,6 +246,11 @@ pub(crate) async fn began(ctx: &Ctx, id: u64, talk: Talk) -> Result<(), Error> {
     let (call, turn) = mine(ctx, id)?;
     if turn.stage != Stage::Handed {
         return Err(wrong_state(format!("turn {id} has begun already")));
+    }
+    if is_left(ctx, &call, &turn)? {
+        return Err(wrong_state(format!(
+            "the command turn {id} was handed to is its agent's no more: End it, and it is asked for anew"
+        )));
     }
     let Talk { name, session } = talk;
     let session = Session {
@@ -274,6 +344,9 @@ pub(crate) async fn end(
     forgets: Option<String>,
 ) -> Result<(), Error> {
     let (call, turn) = mine(ctx, id)?;
+    if is_left(ctx, &call, &turn)? {
+        return lose(ctx, &call).await;
+    }
     FIRST_WORDS.remove(ctx, &id);
     if let Some(name) = forgets {
         SESSIONS.remove(ctx, &(turn.agent, name));

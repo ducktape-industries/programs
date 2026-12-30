@@ -87,7 +87,8 @@ pub struct Standing {
 }
 
 /// What a conversation's turn has come to: how many tools it called, and what the last does.
-/// `is_on_its_way`: the agent works on a computer of its own, which has not taken the turn yet.
+/// `is_on_its_way`: the agent works on a computer of its own, which has not taken the turn yet, and
+/// `computer` is what that one is called, where no other may take it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct TurnNow {
     pub conversation: u64,
@@ -96,6 +97,7 @@ pub struct TurnNow {
     pub kind: Option<ToolKind>,
     pub icon: Later<Option<String>>,
     pub is_on_its_way: Later<bool>,
+    pub computer: Later<Option<String>>,
 }
 
 /// A conversation whose ask of its model no account of that provider answers.

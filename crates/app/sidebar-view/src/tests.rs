@@ -5128,6 +5128,7 @@ const TIDIER: u64 = 17;
 struct TidiersTurn {
     state: Option<agents_trait::ActivityState>,
     is_on_its_way: bool,
+    computer: Option<&'static str>,
     is_unanswered: bool,
 }
 
@@ -5170,6 +5171,7 @@ impl TidiersTurn {
                             kind: None,
                             icon: Later(None),
                             is_on_its_way: Later(self.is_on_its_way),
+                            computer: Later(self.computer.map(str::to_owned)),
                         };
                         Reply::Turns(vec![Open::of(&turn)])
                     }

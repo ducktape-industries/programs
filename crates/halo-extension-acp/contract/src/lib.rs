@@ -62,7 +62,7 @@ pub enum Told {
 pub enum Op {
     #[tool_op(ends = at_once, description = "Answer what an agent's command asks before a step: yes for this one time, or no. Only the person who approved the command it runs by, and a yes only while they manage the agent and in person, or where they agreed ahead to all that whoever has it sent asks. approvals sends it as they press Approve or Decline there.", example = crate::examples::answer)]
     Answer { id: u64, yes: bool } = 2,
-    #[tool_op(ends = at_once, description = "From the computer a turn is on, with its own key, before the command is told anything: from here on the turn is never begun again.", example = crate::examples::began)]
+    #[tool_op(ends = at_once, description = "From the computer a turn is on, with its own key, before the command is told anything: from here on the turn is never begun again. Refused where its agent may run by that command no more, since the approval was taken back, or the agent was handed on, is paused or answers anyone: send End then, and the turn is asked for anew.", example = crate::examples::began)]
     Began { id: u64, talk: Talk } = 3,
     #[tool_op(ends = at_once, description = "From the computer a turn is on: what its answer says as it forms, in the words of the harness wire.", example = crate::examples::events)]
     Events(Vec<Event>) = 4,
@@ -76,7 +76,7 @@ pub enum Op {
     GoesOn { id: u64 } = 6,
     #[tool_op(ends = at_once, description = "From the computer a turn is on: the command waits no longer for a call of a tool, and the agent goes on. Its result is told to the agent once it is there. Refused where the result is here.", example = crate::examples::under_way)]
     UnderWay { id: u64, call: String } = 7,
-    #[tool_op(ends = at_once, description = "From the computer a turn is on: it is over, with the last of its events, how many there were, and the HTTP response it is answered with. forgets names a talk whose session the command no longer has.", example = crate::examples::end)]
+    #[tool_op(ends = at_once, description = "From the computer a turn is on: it is over, with the last of its events, how many there were, and the HTTP response it is answered with. forgets names a talk whose session the command no longer has. A turn that may not begin any more (Began says when) ends as lost instead, whatever this carries, and is asked for anew.", example = crate::examples::end)]
     End {
         id: u64,
         last: Vec<Event>,
@@ -101,7 +101,7 @@ pub enum Op {
         command: String,
         allowed: bool,
     } = 14,
-    #[tool_op(ends = at_once, description = "From a computer: take a turn that waits, by a command that the person who manages its agent approved there, or end one that waits in vain, such as of an agent that answers anyone since, with the reason why. The first computer to send it has it. Takes says for which it does something.", example = crate::examples::take)]
+    #[tool_op(ends = at_once, description = "From a computer: take a turn that waits, by a command that the person who manages its agent approved there, or end one that waits in vain, such as of an agent that answers anyone since, with the reason why, or one handed to a computer that may not begin there any more (Began says when), which is asked for anew. Of several computers the first to send it has it, and the agent's later talks begin there alone while such a command stands approved there. Takes says for which it does something.", example = crate::examples::take)]
     Take { id: u64 } = 15,
     #[tool_op(ends = at_once, description = "Go on with what this program's older rows still need of an upgrade. Anyone may send it, and it does nothing where none is left.", example = crate::examples::carry_on)]
     CarryOn = 16,
@@ -137,7 +137,7 @@ pub enum Query {
     #[tool_query(description = "How a person gets a coding agent running in a folder of theirs, by its adapter as Adapters lists it: install, the one line they paste into a terminal of that computer, which fetches the agent in one version, checks each file against its checksum and signs them in where the agent needs it; sign_in, the line that signs them in alone, for when that ran out; and command, as halo's ApproveCommand takes it. folder is a new folder's whole path on that computer, of letters, digits, /, _, . and - alone.", example = crate::examples::set_up)]
     #[ask(Reply::SetUp(Open<SetUp>))]
     SetUp { adapter: ProgramId, folder: String } = 4,
-    #[tool_query(description = "For which of these waiting turns a computer is to send Take: those whose agent somebody manages who approved a command there that fits what the agent's settings name, and those that no command is waited for any more, which any computer ends.", example = crate::examples::takes)]
+    #[tool_query(description = "For which of these turns a computer is to send Take: those whose agent somebody manages who approved a command there that fits what the agent's settings name, unless the agent stays on another computer, those that no command is waited for any more, and those handed to a computer that may not begin there any more (Began says when). The last two any computer ends.", example = crate::examples::takes)]
     #[ask(Reply::Takes(Vec<u64>))]
     Takes { node: Vec<u8>, ids: Vec<u64> } = 5,
     #[tool_query(description = "Whether an open turn is to end though calls of its still run, since whoever asked for it heard something else meanwhile or no longer waits for them. For the computer the turn is on, once the agent has nothing left to say.", example = crate::examples::enough)]
