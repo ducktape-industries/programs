@@ -1350,20 +1350,20 @@ fn call_id(record: &UsageRecord) -> SharedString {
     SharedString::from(format!("usage-call-{}", record.event))
 }
 
+/// What an opened call says of itself, leaving out what there is no record of.
 fn facts(record: &UsageRecord) -> Vec<String> {
-    let mut facts = vec![say!(
-        event_event_block_height_frame,
+    let event = say!(
+        event_event_block_height,
         event = record.event,
-        height = record.height,
-        frame = record
-            .frame
-            .map_or_else(|| say!(unavailable).into(), |frame| frame.to_string()),
-        execution = record.execution.as_deref().unwrap_or(say!(unavailable))
-    )];
-    facts.push(record.started.zip(record.finished).map_or_else(
-        || say!(execution_timing_unavailable).into(),
-        |(from, to)| say!(took_from, from = took(to.saturating_sub(from))),
-    ));
+        height = record.height
+    );
+    let frame = record.frame.map(|seq| say!(frame_seq_in_text, seq));
+    let execution = record.execution.as_deref();
+    let execution = execution.map(|execution| say!(execution_execution, execution));
+    let stands = [Some(event), frame, execution].into_iter().flatten();
+    let mut facts = vec![stands.collect::<Vec<_>>().join(" · ")];
+    let ran = record.started.zip(record.finished);
+    facts.extend(ran.map(|(from, to)| say!(took_from, from = took(to.saturating_sub(from)))));
     if !record.attribution_known {
         facts.push(say!(attribution_unavailable_left_out_of).into());
     }

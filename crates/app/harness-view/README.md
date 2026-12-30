@@ -310,7 +310,10 @@ While harness runs no agent, the list, and on a phone the Work page too, offers 
 chief, tech and reviewer with the founding's own faces, files and rooms, each room it opens filed in
 the Workspace, sent as one bulk (`crates/sdk/starting-team`), then the notice that calls chief to
 greet, in the language of whoever pressed. It is offered where a model account is ready; else the
-page leads to Models. A network that runs no bulk yet (`view::bulk`) makes no part of the team, and the
+page leads to Models. What the bulk rests on (`starting_team::Ground`: which programs run, which of the
+rooms stand) is read as the page opens and kept, and the button takes a press once it is there: a press
+lets the app ask its person for a few seconds only, and what a slow computer reads in between would
+spend it. A network that runs no bulk yet (`view::bulk`) makes no part of the team, and the
 page says so. If agents appeared meanwhile, the press goes back to the list. "Create an agent…"
 stays beside it.
 

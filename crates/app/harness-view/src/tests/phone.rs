@@ -563,6 +563,21 @@ fn an_agent_a_link_landed_on_names_the_agents_and_shows_them_in_a_visit_of_its_o
 }
 
 #[test]
+fn all_the_conversations_of_an_agent_a_link_opened_name_the_agents_from_their_first_drawing() {
+    let (mut cx, _) = phone_wearing(work::working(), EDDY, work::by_work);
+    cx.host().stream::<view::methods::HostBefore>().send(false);
+    cx.host().stream::<HostRoute>().send(SCOUT.to_string());
+    cx.run_until_parked();
+    assert!(cx.find("agent-page-list").is_none(), "nothing is before it");
+    tap(&mut cx, &["agent-conversations"]);
+    assert!(
+        cx.find("agent-page-list").is_some(),
+        "one page more is before it, whatever the host has said by now: {:?}",
+        cx.texts()
+    );
+}
+
+#[test]
 fn the_tab_a_look_opens_on_is_its_root_and_each_page_past_it_a_place_of_its_own() {
     use view::methods::{HostNavigate, HostReturn, Navigation};
     let (mut cx, _) = phone_wearing(Net::default(), EDDY, work::by_work);

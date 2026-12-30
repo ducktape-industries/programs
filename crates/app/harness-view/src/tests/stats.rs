@@ -3,7 +3,9 @@
 use super::tokens::used;
 use super::work::{by_work, in_order, working};
 use super::*;
+use view::Length;
 use view::methods::LinkVisit;
+use view::wire::Node;
 
 fn stopped() -> Net {
     Net {
@@ -83,6 +85,40 @@ fn an_agent_unfolds_what_its_tokens_went_to_and_each_opens_where_it_is() {
     assert_eq!(cx.host().visited(LinkPlace::Beside), Vec::from_iter(link));
     press(&mut cx, &format!("stats-agent-{ATLAS}"));
     assert!(cx.find(ledger).is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn what_is_read_of_an_agent_stands_as_a_piece_of_it_so_the_rows_under_it_stay() {
+    fn bar(node: &Node) -> &Node {
+        node.children().first().map_or(node, bar)
+    }
+    fn words(node: &Node) -> Option<&Node> {
+        let holds_words = node.children().iter().any(|child| child.text().is_some());
+        match holds_words {
+            true => Some(node),
+            false => node.children().iter().find_map(words),
+        }
+    }
+    let around = |cx: &TestAppContext, row: &str| {
+        let room = cx.style(row).padding.clone();
+        (room.top, room.bottom)
+    };
+    const READING: &str = "stats-pieces-loading";
+    const LEDGER: &str = "stats-piece-ducktape-industries/task task 41";
+    let (mut cx, net) = seated(working(), EDDY);
+    net.borrow_mut().holds = Some(|query| matches!(query, harness::Query::UsageThreadHours { .. }));
+    press(&mut cx, &format!("stats-agent-{ATLAS}"));
+    let room = around(&cx, READING);
+    let line = bar(cx.node(READING)).style().unwrap();
+    let line = cx.styles()[line].size.height;
+    net.borrow_mut().holds = None;
+    cx.host().answer_held::<Query<harness::Harness>>();
+    cx.run_until_parked();
+    assert!(cx.find(READING).is_none(), "{:?}", cx.texts());
+    assert_eq!(room, around(&cx, LEDGER));
+    let title = words(cx.node(LEDGER)).and_then(Node::style).unwrap();
+    let letters = cx.styles()[title].text.font_size;
+    assert_eq!(line, letters.map(Length::from));
 }
 
 #[test]

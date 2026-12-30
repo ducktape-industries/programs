@@ -1,7 +1,9 @@
 //! A view's part in its window's history, which the host keeps: the place it names as it settles, and
 //! whether Back on a page is the view's own pop to that page's parent or the window's, which it is
-//! only while the window holds a visit before this one (`host.before`). A link the app opens here that
-//! names no place of the view is said until the reader goes on.
+//! only while the window holds a visit before this one (`host.before`). A step of the view's own is a
+//! visit over the one it was taken in, so that one is before it from the drawing that shows the step,
+//! ahead of the host's word. A link the app opens here that names no place of the view is said until
+//! the reader goes on.
 use serde::{Deserialize, Serialize};
 
 use crate::design::{self, Ladder};
@@ -191,7 +193,12 @@ impl Visits {
                 moved.then_some(Navigation::Replace(place))
             }
             Some(Arriving::SteppingUnder) | None => moved.then(|| {
+                let was_landed_on = self.landed_on(depth);
                 self.landed = self.landed.min(depth);
+                self.before = Some(true);
+                if self.landed_on(depth) != was_landed_on {
+                    cx.notify();
+                }
                 Navigation::Visit(place)
             }),
         };
@@ -211,7 +218,8 @@ impl Visits {
     }
 
     /// Whether the page `depth` over the root is one a link landed on, with the window's Back past
-    /// what is under it. Until the host has said that a visit is before, it isn't known to be.
+    /// what is under it. Until the host has said that a visit is before, or the view made one over it,
+    /// it isn't known to be.
     pub fn landed_on(&self, depth: usize) -> bool {
         let is_the_windows = self.before == Some(true) && !self.pops(depth);
         depth > 0 && is_the_windows
@@ -528,6 +536,23 @@ mod tests {
         view.read(|shelf| assert!(!shelf.visits.landed_on(1)));
         a_visit_is_before(&mut cx, true);
         view.read(|shelf| assert!(shelf.visits.landed_on(1)));
+    }
+
+    #[test]
+    fn a_step_of_the_view_s_own_has_the_page_it_was_taken_on_before_it_ahead_of_the_host_s_word() {
+        let (mut cx, view) = opened();
+        a_visit_is_before(&mut cx, false);
+        route(&mut cx, "a");
+        let is_landed = || view.read(|shelf| shelf.visits.landed_on(1));
+        assert!(!is_landed(), "a link opened the window");
+        cx.update(&view, |shelf, _, cx| shelf.show(place("b"), cx));
+        cx.run_until_parked();
+        assert_eq!(steps(&cx).last(), Some(&Navigation::Visit(place("b"))));
+        assert!(
+            is_landed(),
+            "the drawing that shows it names the page under it"
+        );
+        assert_eq!(cx.back_handler(), None, "Back leads to the page before");
     }
 
     #[test]

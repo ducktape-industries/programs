@@ -1,9 +1,12 @@
 //! The plain text a message's blocks and a notice say.
-use crate::{Block, Notice, Span};
+use crate::{Block, Notice, Span, Status};
 use std::ops::Range;
 use unicode_normalization::UnicodeNormalization;
 pub(crate) use words::fold;
 pub use words::search_terms;
+
+#[cfg(test)]
+mod tests;
 
 pub fn plain_text(blocks: &[Block]) -> String {
     plain_text_quoting(blocks, &mut |_| None)
@@ -62,19 +65,26 @@ fn without_code(blocks: &[Block]) -> Vec<Block> {
         .collect()
 }
 
+/// A notice on one line, its link written out.
 pub fn notice_text(notice: &Notice) -> String {
-    let mut text = match notice.subject.is_empty() {
-        true => notice.status.word().to_owned(),
-        false => format!("{} {}", notice.subject, notice.status.word()),
-    };
+    let said = notice_beside(None, notice, &after_the_subject(notice));
+    match (said, &notice.link) {
+        (Some(said), Some(link)) => format!("{said} ({link})"),
+        (said, link) => said.or(link.clone()).unwrap_or_default(),
+    }
+}
+
+/// How what a notice tells of stands, and its detail. A note tells of something that is over as it is
+/// told: its status is for programs to read, and nobody is given the word for it.
+pub(crate) fn after_the_subject(notice: &Notice) -> String {
+    let mut after = String::new();
+    if notice.status != Status::Note {
+        after = format!(" {}", notice.status.word());
+    }
     if !notice.detail.is_empty() {
-        text.push_str(" — ");
-        text.push_str(&notice.detail);
+        after = format!("{after} — {}", notice.detail);
     }
-    if let Some(link) = &notice.link {
-        text.push_str(&format!(" ({link})"));
-    }
-    text
+    after
 }
 
 /// What a notice says beside `title`, which may be its subject already; `after` is what its reader puts after the

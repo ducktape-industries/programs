@@ -703,9 +703,9 @@
     "Estimated price",
     "추정 요금"
   ],
-  "event_event_block_height_frame": [
-    "Event {event} · block {height} · frame {frame} · execution {execution}",
-    "이벤트 {event} · 블록 {height} · 프레임 {frame} · 실행 {execution}"
+  "event_event_block_height": [
+    "Event {event} · block {height}",
+    "이벤트 {event} · 블록 {height}"
   ],
   "events": [
     "{next_seq, plural, one {# event} other {# events}}",
@@ -731,9 +731,9 @@
     "Every step came back well.",
     "모든 단계가 잘 돌아왔습니다."
   ],
-  "execution_timing_unavailable": [
-    "Execution timing unavailable",
-    "실행 시각을 볼 수 없음"
+  "execution_execution": [
+    "execution {execution}",
+    "실행 {execution}"
   ],
   "failed": [
     "Failed",
@@ -805,6 +805,10 @@
   ],
   "frame_seq": [
     "Frame {seq}",
+    "프레임 {seq}"
+  ],
+  "frame_seq_in_text": [
+    "frame {seq}",
     "프레임 {seq}"
   ],
   "frames": [
@@ -2554,10 +2558,6 @@
   "turns_in_last_turns_frames": [
     "Turns in the last {turns} frames",
     "최근 프레임 {turns}개의 턴"
-  ],
-  "unavailable": [
-    "unavailable",
-    "볼 수 없음"
   ],
   "under_one_dollar": [
     "under $1",

@@ -6,7 +6,7 @@ use ::program::{Error, QueryCtx};
 use design::names::Names;
 use identity_contract::{CallsAccount as _, face_of};
 
-use crate::{AccountNumber, Block, Mark, Notice, Principal, Resource, Span, Status, at};
+use crate::{AccountNumber, Block, Mark, Notice, Principal, Resource, Span, at};
 
 /// What a link of a resource's own program to the message `seq` of its conversation is called, where that program
 /// calls the resource `place`: as `message_label` words it from any program's link.
@@ -88,13 +88,7 @@ pub fn message_preview(
 
 /// What a notice says beside its place's name.
 fn told(place: &str, notice: &Notice) -> Option<String> {
-    let mut after = String::new();
-    if notice.status != Status::Note {
-        after = format!(" {}", notice.status.word());
-    }
-    if !notice.detail.is_empty() {
-        after = format!("{after} — {}", notice.detail);
-    }
+    let after = crate::text::after_the_subject(notice);
     crate::notice_beside(Some(place), notice, &after)
 }
 

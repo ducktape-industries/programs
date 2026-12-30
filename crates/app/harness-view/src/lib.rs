@@ -761,6 +761,7 @@ impl Agents {
         });
         let picked = self.picks();
         tell(&self.offers, cx, |offers, cx| offers.follow(picked, cx));
+        self.follow_team(cx);
         self.settle_talk(cx);
     }
 

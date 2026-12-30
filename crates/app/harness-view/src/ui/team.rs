@@ -146,7 +146,6 @@ pub(super) fn body(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladde
     };
     let answers = parts(view, &asked, set, cx, theme, ladder);
     let faces = FACES.iter().map(Arc::clone);
-    let sending = view.team.sending.is_some();
     let set_up = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| {
         view.set_up_team(cx);
     });
@@ -187,7 +186,7 @@ pub(super) fn body(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladde
         }))
         .child(words(work, theme, ladder))
         .child(words(say!(they_work_for_anyone_who), theme, ladder))
-        .children(view.team.problem.clone().map(|problem| {
+        .children(view.team.problem().map(|problem| {
             super::refusal("team-problem", problem, theme).text_type(ladder.secondary)
         }))
         .child(
@@ -198,8 +197,8 @@ pub(super) fn body(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladde
                     design::button("team-set-up", view.team.verb(), ladder, theme, set_up)
                         .kind(design::Kind::Primary)
                         .turns(State::verbs())
-                        .busy(sending)
-                        .enabled(model.is_some()),
+                        .busy(view.team.is_busy())
+                        .enabled(model.is_some() && view.team.takes_a_press()),
                 )
                 .child(
                     design::button("team-cancel", say!(cancel), ladder, theme, cancel)

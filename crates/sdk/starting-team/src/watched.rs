@@ -33,6 +33,7 @@ fn terms((words, why): (&str, &str), figure: String, is: Is, readings: u32) -> T
 }
 
 /// What the limits are made of that one network has otherwise than another.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Watched {
     pub harness: ProgramId,
     pub triggers: ProgramId,
@@ -42,7 +43,7 @@ pub(crate) struct Watched {
     pub pace: Option<u64>,
 }
 
-pub(crate) async fn on(reader: &impl Reader) -> Result<Option<Watched>, String> {
+pub(crate) async fn on<R: Reader>(reader: &R) -> Result<Option<Watched>, R::Refused> {
     if !runs(reader, metrics_contract::PROGRAM).await? {
         return Ok(None);
     }

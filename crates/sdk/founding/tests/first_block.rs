@@ -558,6 +558,8 @@ fn hosting(chain: &MockChain, program: &str) {
 struct Asking<'a>(&'a MockChain);
 
 impl starting_team::Reader for Asking<'_> {
+    type Refused = String;
+
     async fn asked<A: Question + 'static>(&self, ask: A) -> Result<A::Reply, String> {
         let program = <A::Program as Interface>::NAME;
         let query: <A::Program as Interface>::Query = ask.into();
@@ -682,8 +684,8 @@ fn a_network_founded_without_a_team_takes_it_later_as_one_bulk() {
         thinking: None,
     };
     let reader = Asking(&chain);
-    let planned = starting_team::plan(&reader, &model);
-    let plan = futures::executor::block_on(planned).unwrap();
+    let ground = futures::executor::block_on(starting_team::ground(&reader)).unwrap();
+    let plan = ground.plan(&model);
     let chunks = starting_team::chunks(&plan.files).into_iter();
     let chunks = chunks.map(|bytes| chain.put_blob(files::CHUNK, bytes).unwrap());
     let mut outputs = Vec::new();

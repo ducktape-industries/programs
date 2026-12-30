@@ -36,6 +36,8 @@ pub struct Team {
 struct Network<'a, P>(&'a P);
 
 impl<P: Port> Reader for Network<'_, P> {
+    type Refused = Refused;
+
     async fn asked<A: Ask + 'static>(&self, ask: A) -> Result<A::Reply, Refused> {
         call::asked(self.0, <A::Program as Interface>::NAME, ask).await
     }
@@ -83,7 +85,7 @@ async fn seat_newcomers(port: &impl Port, batch: &mut Batch) -> Result<(), Refus
 }
 
 pub async fn set_up(port: &impl Port, founder: u64, model: &Model) -> Result<Team, Refused> {
-    let plan = starting_team::plan(&Network(port), model).await?;
+    let plan = starting_team::ground(&Network(port)).await?.plan(model);
     if let Some(team) = standing(port, founder).await? {
         let mut batch = Batch::default();
         batch.extend(rewriting(port, &plan.files, team.policy).await?);

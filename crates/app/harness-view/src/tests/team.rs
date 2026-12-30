@@ -97,6 +97,53 @@ fn an_empty_network_sets_up_the_team_as_one_bulk_and_tells_chief() {
 }
 
 #[test]
+fn the_press_sends_what_the_page_has_read_and_reads_nothing_first() {
+    let (mut cx, _) = seated(without_agents(), EDDY);
+    takes(&cx);
+    cx.simulate_click("agents-empty-team");
+    cx.run_until_parked();
+    cx.host().never::<Query<programs::Programs>>();
+    cx.host().never::<Query<chat::Chat>>();
+    cx.simulate_click("team-set-up");
+    cx.run_until_parked();
+    made(&cx, "en");
+}
+
+#[test]
+fn the_button_takes_no_press_before_what_the_team_rests_on_is_read() {
+    let (mut cx, _) = seated(without_agents(), EDDY);
+    takes(&cx);
+    cx.host().never::<Query<chat::Chat>>();
+    cx.simulate_click("agents-empty-team");
+    cx.run_until_parked();
+    assert_eq!(cx.interactivity("team-set-up").aria.disabled, Some(true));
+}
+
+#[test]
+fn what_could_not_be_read_for_the_team_is_said_and_read_again_at_a_press() {
+    let (mut cx, _) = seated(without_agents(), EDDY);
+    takes(&cx);
+    let refused = || view::host::Error::new(files::code::INVALID_INPUT, "no rooms are told here");
+    cx.host()
+        .handle::<Query<chat::Chat>>(move |_| Err(refused()));
+    cx.simulate_click("agents-empty-team");
+    cx.run_until_parked();
+    assert!(cx.find("team-problem").is_some(), "{:?}", cx.texts());
+    assert!(offers_another_try(&cx), "{:?}", cx.texts());
+    cx.host()
+        .handle::<Query<chat::Chat>>(move |asked| match asked {
+            chat::Query::Channel { .. } => Ok(chat::Reply::Channel(None)),
+            _ => Err(refused()),
+        });
+    cx.simulate_click("team-set-up");
+    cx.run_until_parked();
+    assert!(cx.find("team-problem").is_none(), "{:?}", cx.texts());
+    cx.simulate_click("team-set-up");
+    cx.run_until_parked();
+    made(&cx, "en");
+}
+
+#[test]
 fn chief_is_told_in_the_language_of_whoever_presses() {
     let (mut cx, _) = seated(without_agents(), EDDY);
     takes(&cx);

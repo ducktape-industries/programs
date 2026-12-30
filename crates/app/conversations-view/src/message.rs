@@ -338,11 +338,12 @@ pub(crate) fn notice_spans(notice: &Notice, chain: &str) -> Vec<Span> {
         .collect()
 }
 
-/// A notice's words as they are drawn: its link stands under its subject and is not written out.
+/// A notice's words as they are drawn: its link stands under its subject, and is written out only
+/// where it is all the notice has.
 fn notice_said(notice: &Notice, names: &Names) -> String {
     let said = notice.subject.clone() + &span_text(&after_the_subject(notice), names);
     match said.trim() {
-        "" => notice.status.word().to_owned(),
+        "" => notice.link.clone().unwrap_or_default(),
         said => said.to_owned(),
     }
 }

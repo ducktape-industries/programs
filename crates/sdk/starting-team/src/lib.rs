@@ -71,41 +71,66 @@ pub struct Model {
     pub thinking: Option<Thinking>,
 }
 
+/// Asks a network. It is asked one question at a time: a founding's port carries one, and its answer,
+/// before the next.
 pub trait Reader {
-    fn asked<A: Ask + 'static>(&self, ask: A) -> impl Future<Output = Result<A::Reply, String>>;
+    type Refused;
+
+    fn asked<A: Ask + 'static>(
+        &self,
+        ask: A,
+    ) -> impl Future<Output = Result<A::Reply, Self::Refused>>;
 }
 
-pub struct Plan {
-    pub files: Vec<(String, Vec<u8>)>,
-    rooms: Vec<Step>,
+/// All that is read of a network before its team is made. A page reads it as it opens and plans from it
+/// at the press, which then waits for no answer: a press lets the app ask its person for a few seconds
+/// only.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ground {
+    has_a_catalog: bool,
+    rooms: Unopened,
     /// None where the network reads no figures, or wakes nobody by them.
     watched: Option<Watched>,
 }
 
-pub async fn plan(reader: &impl Reader, model: &Model) -> Result<Plan, String> {
-    let mut files = files_of(model);
-    if catalog_answers(reader).await? {
-        files.push((CATALOG.to_owned(), CATALOG_TOOL.to_vec()));
-    }
-    Ok(Plan {
-        files,
-        rooms: opening(reader).await?,
+pub async fn ground<R: Reader>(reader: &R) -> Result<Ground, R::Refused> {
+    Ok(Ground {
+        has_a_catalog: catalog_answers(reader).await?,
+        rooms: unopened(reader).await?,
         watched: watched::on(reader).await?,
     })
 }
 
+impl Ground {
+    pub fn plan(&self, model: &Model) -> Plan {
+        let mut files = files_of(model);
+        if self.has_a_catalog {
+            files.push((CATALOG.to_owned(), CATALOG_TOOL.to_vec()));
+        }
+        Plan {
+            files,
+            ground: self.clone(),
+        }
+    }
+}
+
+pub struct Plan {
+    pub files: Vec<(String, Vec<u8>)>,
+    ground: Ground,
+}
+
 /// The name a program runs under now, which a rename may have given it, and none where it doesn't run.
-async fn runs_as(reader: &impl Reader, program: &str) -> Result<Option<ProgramId>, String> {
+async fn runs_as<R: Reader>(reader: &R, program: &str) -> Result<Option<ProgramId>, R::Refused> {
     let asked = programs_contract::ask::Program(program.to_owned());
     let (_, entry) = reader.asked(asked).await?;
     Ok(entry.map(|entry| entry.program))
 }
 
-async fn runs(reader: &impl Reader, program: &str) -> Result<bool, String> {
+async fn runs<R: Reader>(reader: &R, program: &str) -> Result<bool, R::Refused> {
     Ok(runs_as(reader, program).await?.is_some())
 }
 
-async fn catalog_answers(reader: &impl Reader) -> Result<bool, String> {
+async fn catalog_answers<R: Reader>(reader: &R) -> Result<bool, R::Refused> {
     if !runs(reader, egress_contract::PROGRAM).await? {
         return Ok(false);
     }
@@ -119,7 +144,18 @@ pub fn rooms() -> impl Iterator<Item = &'static str> {
     std::iter::once(ONBOARDING.room).chain(ONBOARDING.rooms.iter().copied())
 }
 
-pub async fn opening(reader: &impl Reader) -> Result<Vec<Step>, String> {
+pub async fn opening(reader: &impl Reader<Refused = String>) -> Result<Vec<Step>, String> {
+    unopened(reader).await?.steps()
+}
+
+/// The team's rooms that don't stand yet, and where each goes as it opens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Unopened {
+    rooms: Vec<&'static str>,
+    filed: Filed,
+}
+
+async fn unopened<R: Reader>(reader: &R) -> Result<Unopened, R::Refused> {
     let filed = match runs(reader, hierarchy_contract::PROGRAM).await? {
         false => Filed::Nowhere,
         true => match folder_stands(reader).await? {
@@ -127,27 +163,30 @@ pub async fn opening(reader: &impl Reader) -> Result<Vec<Step>, String> {
             false => Filed::InTheFolderMadeForThem,
         },
     };
-    let mut unopened = Vec::new();
+    let mut unopened = Unopened {
+        rooms: Vec::new(),
+        filed,
+    };
     for room in rooms() {
         let channel_id = room.to_owned();
         let asked = chat_contract::ask::Channel { channel_id };
         if reader.asked(asked).await?.is_none() {
-            unopened.push(room);
+            unopened.rooms.push(room);
         }
     }
-    opened(&unopened, filed)
+    Ok(unopened)
 }
 
 /// Where a room goes in the Workspace as it opens: nowhere on a network without one, else in the
 /// team's folder, which stands already or is made before the first room.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Filed {
     Nowhere,
     InTheFolder,
     InTheFolderMadeForThem,
 }
 
-async fn folder_stands(reader: &impl Reader) -> Result<bool, String> {
+async fn folder_stands<R: Reader>(reader: &R) -> Result<bool, R::Refused> {
     let mut page = PageRequest::every();
     loop {
         let parent = Parent::Top;
@@ -165,26 +204,29 @@ async fn folder_stands(reader: &impl Reader) -> Result<bool, String> {
     }
 }
 
-fn opened(rooms: &[&'static str], filed: Filed) -> Result<Vec<Step>, String> {
-    let mut steps = Steps::default();
-    let makes_the_folder = !rooms.is_empty() & (filed == Filed::InTheFolderMadeForThem);
-    if makes_the_folder {
-        steps.add::<hierarchy_contract::Contract>(&[], |_| Op::CreateFolder {
-            name: ONBOARDING.folder.to_owned(),
-            description: say!(folder_of_the_first_rooms).to_owned(),
-            parent: None,
-            spot: Spot::Last,
-        })?;
-    }
-    for room in rooms {
-        steps.add::<chat_contract::Contract>(&[], |_| open(room))?;
-        let address = ducklink::path(chat_contract::PROGRAM, &[room]);
-        if let Some(address) = address.filter(|_| filed != Filed::Nowhere) {
-            let into = |_: &[u64]| in_the_folder(&address);
-            steps.add::<hierarchy_contract::Contract>(&[], into)?;
+impl Unopened {
+    fn steps(&self) -> Result<Vec<Step>, String> {
+        let mut steps = Steps::default();
+        let makes_the_folder =
+            !self.rooms.is_empty() & (self.filed == Filed::InTheFolderMadeForThem);
+        if makes_the_folder {
+            steps.add::<hierarchy_contract::Contract>(&[], |_| Op::CreateFolder {
+                name: ONBOARDING.folder.to_owned(),
+                description: say!(folder_of_the_first_rooms).to_owned(),
+                parent: None,
+                spot: Spot::Last,
+            })?;
         }
+        for room in &self.rooms {
+            steps.add::<chat_contract::Contract>(&[], |_| open(room))?;
+            let address = ducklink::path(chat_contract::PROGRAM, &[room]);
+            if let Some(address) = address.filter(|_| self.filed != Filed::Nowhere) {
+                let into = |_: &[u64]| in_the_folder(&address);
+                steps.add::<hierarchy_contract::Contract>(&[], into)?;
+            }
+        }
+        Ok(steps.0)
     }
-    Ok(steps.0)
 }
 
 pub fn open(room: &str) -> chat_contract::Op {
@@ -378,10 +420,10 @@ impl Plan {
                 manager: of[1],
             })?;
         }
-        steps.0.extend(self.rooms.iter().cloned());
+        steps.0.extend(self.ground.rooms.steps()?);
         let mut members = ONBOARDING.members.iter().zip(&accounts);
         let woken = members.find(|(member, _)| member.woken);
-        if let (Some(watched), Some((_, account))) = (&self.watched, woken) {
+        if let (Some(watched), Some((_, account))) = (&self.ground.watched, woken) {
             wakes(&mut steps, watched, *account)?;
         }
         Ok(steps.0)

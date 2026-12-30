@@ -1,3 +1,6 @@
+use std::cell::Cell;
+use std::task::Poll;
+
 use abi::BlobId;
 use abi::bulk;
 use metrics_contract::Counted;
@@ -17,11 +20,12 @@ fn planned() -> Plan {
         id: "claude-opus-5-5".into(),
         thinking: None,
     };
-    Plan {
-        files: files_of(&model),
-        rooms: opened_all(Filed::InTheFolderMadeForThem),
+    let ground = Ground {
+        has_a_catalog: false,
+        rooms: every_room(Filed::InTheFolderMadeForThem),
         watched: Some(watched()),
-    }
+    };
+    ground.plan(&model)
 }
 
 fn watched() -> Watched {
@@ -32,9 +36,15 @@ fn watched() -> Watched {
     }
 }
 
+fn every_room(filed: Filed) -> Unopened {
+    Unopened {
+        rooms: rooms().collect(),
+        filed,
+    }
+}
+
 fn opened_all(filed: Filed) -> Vec<Step> {
-    let rooms: Vec<&str> = rooms().collect();
-    opened(&rooms, filed).unwrap()
+    every_room(filed).steps().unwrap()
 }
 
 fn steps(plan: &Plan) -> Vec<Step> {
@@ -184,8 +194,12 @@ fn a_room_is_filed_in_the_teams_folder_right_after_it_opens_and_only_where_a_wor
     assert_eq!(made, [tree, chat, tree, chat, tree]);
     assert_eq!(targets(Filed::InTheFolder), [chat, tree, chat, tree]);
     assert_eq!(targets(Filed::Nowhere), [chat, chat]);
-    let none_to_open = opened(&[], Filed::InTheFolderMadeForThem).unwrap();
-    assert!(none_to_open.is_empty(), "no folder is made for no room");
+    let none_to_open = Unopened {
+        rooms: Vec::new(),
+        filed: Filed::InTheFolderMadeForThem,
+    };
+    let steps = none_to_open.steps().unwrap();
+    assert!(steps.is_empty(), "no folder is made for no room");
 }
 
 #[test]
@@ -319,10 +333,8 @@ fn tech_is_woken_for_what_goes_wrong_in_words_its_founder_reads() {
 
 #[test]
 fn a_network_that_reads_no_figures_gets_a_team_and_no_triggers() {
-    let unwatched = Plan {
-        watched: None,
-        ..planned()
-    };
+    let mut unwatched = planned();
+    unwatched.ground.watched = None;
     assert_eq!(set_in(&[], &unwatched), []);
 }
 
@@ -335,6 +347,8 @@ struct Renamed {
 const HARNESS: &str = "acme/agents";
 
 impl Reader for Renamed {
+    type Refused = String;
+
     async fn asked<A: Ask + 'static>(&self, ask: A) -> Result<A::Reply, String> {
         let query: <A::Program as Interface>::Query = ask.into();
         let query = abi::encode(&query);
@@ -408,4 +422,48 @@ fn what_is_slow_is_told_by_the_pace_the_network_set_for_its_blocks() {
     let by_the_minute = [None, Some(30_000_000), Some(300_000_000)];
     assert_eq!(slow(Some(60_000), None), by_the_minute);
     assert_eq!(slow(None, None), [None; 3], "no pace is guessed");
+}
+
+/// A network that runs none of what the team would use, asked as a founding asks it.
+#[derive(Default)]
+struct OneLine {
+    is_taken: Cell<bool>,
+}
+
+impl Reader for OneLine {
+    type Refused = String;
+
+    async fn asked<A: Ask + 'static>(&self, _: A) -> Result<A::Reply, String> {
+        assert!(!self.is_taken.replace(true), "a question over another's");
+        let mut is_sent = false;
+        let answered = std::future::poll_fn(|cx| match std::mem::replace(&mut is_sent, true) {
+            true => Poll::Ready(()),
+            false => {
+                cx.waker().wake_by_ref();
+                Poll::Pending
+            }
+        });
+        answered.await;
+        self.is_taken.set(false);
+        let reply = match <A::Program as Interface>::NAME {
+            programs_contract::PROGRAM => abi::encode(&programs_contract::Reply::Program {
+                height: 1,
+                entry: None,
+            }),
+            chat_contract::PROGRAM => abi::encode(&chat_contract::Reply::Channel(None)),
+            other => panic!("{other} doesn't run"),
+        };
+        Ok(A::answer(abi::decode(&reply).unwrap()).unwrap())
+    }
+}
+
+#[test]
+fn what_a_team_rests_on_is_asked_one_question_at_a_time() {
+    let read = futures::executor::block_on(ground(&OneLine::default())).unwrap();
+    let rests_on = Ground {
+        has_a_catalog: false,
+        rooms: every_room(Filed::Nowhere),
+        watched: None,
+    };
+    assert_eq!(read, rests_on);
 }

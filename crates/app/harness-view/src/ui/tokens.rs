@@ -34,6 +34,7 @@ const OF_OTHER_HOURS: f32 = 0.3;
 const PARTS_DEEP: [f32; 4] = [1., 0.62, 0.36, 0.2];
 const FIGURES: usize = 1;
 const FIRST_PIECE: usize = 2;
+const AROUND_A_PIECE: Rems = rem(5.);
 const OF_AGENTS: &str = "stats-agents";
 
 pub(crate) fn short(tokens: u64) -> String {
@@ -413,7 +414,7 @@ fn piece(piece: &Piece, unit: Unit, is_lit: bool, look: &Look) -> Stateful<Div> 
         .flex()
         .items_start()
         .gap(rem(10.))
-        .py(rem(5.))
+        .py(AROUND_A_PIECE)
         .hover(move |style| style.bg(raised))
         .when(is_lit, |row| row.bg(raised));
     let icon = design::icon(piece.icon, rem(16.)).text_color(theme.faint);
@@ -560,11 +561,9 @@ impl State {
             return rows.child(design::refused("stats-pieces", said, ladder, theme, again));
         }
         let Some(pieces) = self.pieces_of(agent) else {
-            return rows.child(super::placeholders::words(
-                "stats-pieces-loading".to_owned(),
-                theme,
-                ladder,
-            ));
+            let id = "stats-pieces-loading".to_owned();
+            let one = super::placeholders::words_of(id, sizes.now, theme);
+            return rows.child(one.py(AROUND_A_PIECE));
         };
         let is_lit = |press: usize| made.is_lit(at) && made.met(at) == Some(press);
         let pressed = |press: usize, row| made.press(at, press, row, Role::Button).w_full();

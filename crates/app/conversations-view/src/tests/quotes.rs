@@ -59,7 +59,7 @@ fn an_edit_told_of_is_quoted_by_its_words_at_once_and_not_by_its_address() {
         let told = messages.iter().find(|message| message.seq == 4);
         let told = told.expect("the edit's row");
         assert_eq!(chat.heard_of(told), "Edited");
-        assert_eq!(chat.text_of(told), format!("Edited note ({RUN})"));
+        assert_eq!(chat.text_of(told), format!("Edited ({RUN})"));
     });
 }
 

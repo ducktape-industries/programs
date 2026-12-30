@@ -2605,8 +2605,9 @@ part is `view::Visits`, one field of its state:
   either: whether a landed page is part of the one under it (a thread of its room) changes
   nothing, since Back leads to where the link was pressed.
 - **The way to a landed page's list.** Where Back is the window's, nothing else on the page leads
-  to the list the thing is in. `visits.landed_on(depth)` says that it is so, once the host has said that
-  a visit is before, and the page is then drawn with `Nav::landed`, which puts that list's name in the
+  to the list the thing is in. `visits.landed_on(depth)` says that it is so, once a visit is known to be
+  before (the host says so, and the page a step of the view's own was taken on is before that step at
+  once), and the page is then drawn with `Nav::landed`, which puts that list's name in the
   title row: its press marks `visits.steps_under()` and shows the page under this one. Nothing that
   only a landed page has is drawn by `!visits.pops(depth)`, which holds before the host has said: it
   would stand there for a moment and go. The step is a visit of its own, so Back

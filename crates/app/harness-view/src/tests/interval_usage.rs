@@ -55,6 +55,44 @@ fn a_call_that_asked_one_tool_says_one() {
     );
 }
 
+#[test]
+fn an_opened_call_says_what_is_known_of_it_and_nothing_of_what_is_not() {
+    let failed = harness::UsageRecord {
+        event: 719,
+        height: 550,
+        frame: Some(50),
+        started: None,
+        finished: None,
+        execution: None,
+        ..sample()
+    };
+    let unframed = harness::UsageRecord {
+        event: 720,
+        frame: None,
+        ..failed.clone()
+    };
+    let net = Net {
+        usage: vec![sample(), failed, unframed],
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    presses(&mut cx, &["agent-12", "usage-models-0"]);
+    for (call, says, took) in [
+        (
+            1,
+            "Event 1 · block 9001 · frame 3 · execution model/1",
+            true,
+        ),
+        (719, "Event 719 · block 550 · frame 50", false),
+        (720, "Event 720 · block 550", false),
+    ] {
+        presses(&mut cx, &[&format!("usage-call-{call}")]);
+        assert!(cx.has_text(says), "{:?}", cx.texts());
+        assert_eq!(cx.has_text("Took 40 ms"), took, "{:?}", cx.texts());
+        presses(&mut cx, &[&format!("usage-call-{call}")]);
+    }
+}
+
 const PROBLEM: &str = "Use YYYY-MM-DD dates, with End after Start. Dates are UTC.";
 
 #[test]

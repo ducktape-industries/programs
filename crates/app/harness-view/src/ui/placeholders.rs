@@ -33,7 +33,11 @@ fn coming<'a>(id: String, theme: &'a Theme, ladder: &'a Ladder) -> design::Comin
 
 /// One line of words, where words stand.
 pub(super) fn words(id: String, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
-    let line = placeholder::line(ladder.secondary, CAPTION, theme.surface_raised);
+    words_of(id, ladder.secondary, theme)
+}
+
+pub(super) fn words_of(id: String, role: design::Type, theme: &Theme) -> Stateful<Div> {
+    let line = placeholder::line(role, CAPTION, theme.surface_raised);
     placeholder::region(id, READING, div().child(line))
 }
 

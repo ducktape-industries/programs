@@ -909,7 +909,7 @@ participants. Those relations are what each account's notify stream reads, and t
 harness passes a notice's turn as any post's, so a notice whose text tags no agent wakes none but a
 message wait on its room (Whose turn a message is). An account it concerns is told unless they
 turned the room `Off`; a cut to `Mentions` keeps it. The notice's own text (`notice_text`) is one line:
-the subject, the status word, the detail and the link, and a row's `text` follows it with its
+the subject, the status word but for a note's, the detail and the link, and a row's `text` follows it with its
 body's. conversations-view draws the notice as one quiet line: a mark in the status's tone, the subject (a
 link when it has one), the status, the detail, and whom it is for, with its body under it as any
 message's blocks are drawn.

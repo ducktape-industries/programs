@@ -1,11 +1,12 @@
 //! Setting up the team a new network starts with, on one whose harness runs no agent: what its
 //! members answer with, picked as any agent's is, then starting-team's plan as one `op.bulk` the
-//! reader confirms once, and chief told once it has landed, in the language the reader reads.
+//! reader confirms once, and chief told once it has landed, in the language the reader reads. What the
+//! plan rests on is read while the page stands, so the press waits for nothing but its files on their way.
 use std::rc::Rc;
 
 use harness_contract::Thinking;
 use serde::{Deserialize, Serialize};
-use starting_team::{Model, Reader};
+use starting_team::{Ground, Model, Plan, Reader};
 use view::methods::{BlobBody, BulkFill, BulkStep, NewBlob, PutBlobs, decode};
 use view::prelude::*;
 
@@ -20,7 +21,9 @@ pub(crate) struct State {
     model: Option<String>,
     pub thinking: Option<Thinking>,
     #[serde(skip)]
-    pub problem: Option<String>,
+    ground: Reread<Ground>,
+    #[serde(skip)]
+    problem: Option<String>,
     #[serde(skip)]
     pub sending: Option<Rc<Sent>>,
 }
@@ -30,9 +33,23 @@ impl State {
         [say!(set_up_team), say!(try_again), say!(setting_up)]
     }
 
+    /// Why the team was not set up, or can't be yet.
+    pub fn problem(&self) -> Option<String> {
+        let unread = || self.ground.unread().map(design::sentence);
+        self.problem.clone().or_else(unread)
+    }
+
+    pub fn takes_a_press(&self) -> bool {
+        self.ground.ready().is_some() || self.ground.unread().is_some()
+    }
+
+    pub fn is_busy(&self) -> bool {
+        self.sending.is_some() || self.ground.is_tried()
+    }
+
     pub fn verb(&self) -> &'static str {
         let [rests, again, goes] = Self::verbs();
-        match (&self.sending, &self.problem) {
+        match (&self.sending, self.problem()) {
             (Some(_), _) => goes,
             (None, Some(_)) => again,
             (None, None) => rests,
@@ -40,11 +57,13 @@ impl State {
     }
 }
 
-struct Network<'a>(&'a Host);
+struct Network(Host);
 
-impl Reader for Network<'_> {
-    async fn asked<A: program::Ask + 'static>(&self, ask: A) -> Result<A::Reply, String> {
-        self.0.query(ask).await.map_err(said)
+impl Reader for Network {
+    type Refused = Error;
+
+    async fn asked<A: program::Ask + 'static>(&self, ask: A) -> Result<A::Reply, Error> {
+        self.0.query(ask).await
     }
 }
 
@@ -52,8 +71,7 @@ fn said(refusal: Error) -> String {
     design::sentence(&refusal)
 }
 
-async fn bundle(host: &Host, model: &Model) -> Result<Vec<BulkStep>, String> {
-    let plan = starting_team::plan(&Network(host), model).await?;
+async fn bundle(host: &Host, plan: &Plan) -> Result<Vec<BulkStep>, String> {
     let of_kind = |kind: &'static str| {
         move |bytes| NewBlob {
             kind: kind.to_owned(),
@@ -88,8 +106,8 @@ fn sent(step: abi::bulk::Step) -> BulkStep {
 
 type Made = Vec<(&'static str, u64)>;
 
-async fn set_up(host: &Host, model: Model) -> Result<Made, Undone> {
-    let steps = bundle(host, &model).await?;
+async fn set_up(host: &Host, plan: Plan) -> Result<Made, Undone> {
+    let steps = bundle(host, &plan).await?;
     let outputs = sends::output(
         sends::steps(host, steps).await,
         say!(look_for_chief_among_agents),
@@ -102,6 +120,27 @@ impl Agents {
     pub(crate) fn start_team(&mut self, cx: &mut Context<Self>) {
         self.team = State::default();
         self.go(Screen::Team, cx);
+    }
+
+    /// Reads what the team is set up on while its page stands, and forgets it with the page.
+    pub(crate) fn follow_team(&mut self, cx: &mut Context<Self>) {
+        match self.active_screen() {
+            Screen::Team if self.team.ground.rests() => self.read_ground(cx),
+            Screen::Team => {}
+            _ => self.team.ground = Reread::default(),
+        }
+    }
+
+    fn read_ground(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.team.ground,
+            |_, reading| {
+                let network = Network(reading.host());
+                async move { starting_team::ground(&network).await }
+            },
+            Self::read_ground,
+        );
     }
 
     pub(crate) fn team_provider(&self) -> Option<String> {
@@ -155,11 +194,18 @@ impl Agents {
         if set_up_meanwhile {
             return self.go(Screen::List, cx);
         }
-        let model = Model {
+        if self.team.ground.unread().is_some() {
+            self.team.ground.try_anew();
+            return self.read_ground(cx);
+        }
+        let Some(ground) = self.team.ground.ready() else {
+            return;
+        };
+        let plan = ground.plan(&Model {
             provider,
             id,
             thinking: self.team.thinking,
-        };
+        });
         self.team.problem = None;
         let sent = Rc::new(Sent {
             doing: say!(setting_up_team).to_owned(),
@@ -168,7 +214,7 @@ impl Agents {
         });
         self.team.sending = Some(sent.clone());
         let host = cx.host();
-        let work = async move { set_up(&host, model).await };
+        let work = async move { set_up(&host, plan).await };
         cx.hear(work, move |view, made, cx| {
             view.team_answered(&sent, made, founder, cx);
         })
