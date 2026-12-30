@@ -1,9 +1,10 @@
 //! What is done as the reader without their yes: whom they entrusted what, whose requests they aren't
 //! asked about, and what was done in their name.
-use super::own::{BENCH, MAYA, OTTO, PAGER, SCOUT, in_town, opened, tap};
+use super::own::{BENCH, MAYA, OTTO, PAGER, SCOUT, identity_moves, in_town, opened, tap};
 use super::*;
 use abi::open::Open;
 use identity::{AgreedAhead, AgreedWith, DoneFor, Entrusted, Holder, NamedOp, Op};
+use view::methods::refusal;
 use view::testing::laid::laid;
 
 const ADD: &str = "approvals/auto/add";
@@ -129,6 +130,22 @@ fn whoever_the_person_adds_is_covered_and_nobody_else_is_named() {
         assert_eq!(sent(&cx), [Op::AgreeAheadTo { by: SCOUT }], "touch {touch}");
         assert!(cx.find(&format!("{ADD}-search")).is_none(), "it closed");
     }
+}
+
+#[test]
+fn what_waited_on_another_device_says_so_until_it_is_approved_there() {
+    let waits = "It waits for you in Approvals on your other device.";
+    let mut cx = Town::default().opened(false);
+    cx.host()
+        .refuse::<Submit<Identity>>(refusal::ASKED_ELSEWHERE, waits);
+    tap(&mut cx, ADD);
+    adds(&mut cx, "sco", SCOUT);
+    assert!(cx.has_text(waits), "{:?}", cx.texts());
+    let approved = Town::default().unasked(&[(SCOUT, true)]);
+    approved.answers(&cx);
+    identity_moves(&mut cx);
+    assert!(cx.has_text("Scout"), "{:?}", cx.texts());
+    assert!(!cx.has_text(waits), "{:?}", cx.texts());
 }
 
 #[test]

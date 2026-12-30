@@ -240,12 +240,15 @@ fn seats(
 ) -> impl Fn(validators_role::Query) -> Result<validators_role::Reply, Error> {
     use validators_role::{Computer, Query, Reply, WhichComputers};
     move |query| {
-        let Query::Computers {
-            of: WhichComputers::These(keys),
-            ..
-        } = query
-        else {
-            panic!("the computers of some keys: {query:?}");
+        let keys = match query {
+            Query::Computers {
+                of: WhichComputers::These(keys),
+                ..
+            } => keys,
+            Query::Voters => return Ok(Reply::Voters(Vec::new())),
+            query => {
+                panic!("neither the computers of some keys nor who approves with them: {query:?}")
+            }
         };
         let is_eddys = keys.iter().any(|key| key == EDDY);
         let seated = role.filter(|_| is_eddys).map(|role| {

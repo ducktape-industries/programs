@@ -1,6 +1,6 @@
 //! Approving only once its person was checked: what each device offers for it, by how it checks them and which keys
 //! of the account ask already, and what each press sends.
-use super::own::{LAPTOP, MAYA, in_town, opened, tap};
+use super::own::{BENCH, LAPTOP, MAYA, OTTO, in_town, opened, tap};
 use super::*;
 use approvals_trait::{Op as Asks, Target};
 use identity::{Op, RECOVERY_KEY_LABEL};
@@ -186,6 +186,36 @@ fn one_press_makes_this_device_and_each_way_back_ask_for_their_person_in_one_op(
         let mut cx = checked(here.clone(), &[everyday(), words(), passkey()], &[], touch);
         tap(&mut cx, GUARD);
         assert_eq!(sent(&cx), [joins(&[WORDS, PASSKEY])], "touch {touch}");
+    }
+}
+
+#[test]
+fn whose_computers_approve_for_them_reads_that_this_ends_before_turning_it_on() {
+    use validators_role::{Query as Asked, Reply, Voter};
+    let ends = "Your computers can approve changes to this network for you now. With this on they can't: each change waits for your Face ID, or for whoever you let approve it as you.";
+    let keys = [everyday(), words(), face()];
+    let (on, off) = (vec![face(), words()], Vec::new());
+    let cases = [
+        (Some(MAYA), &off, true),
+        (Some(MAYA), &on, false),
+        (Some(OTTO), &off, false),
+        (None, &off, false),
+    ];
+    for (votes, guards, is_told) in cases {
+        let here = Some(checks_by(PersonCheck::Face, Some(FACE)));
+        let mut cx = checked(here, &keys, guards, false);
+        cx.host().handle::<Query<Validators>>(move |asked| {
+            assert_eq!(asked, Asked::Voters);
+            let voter = Voter {
+                key: vec![0x75],
+                computer: Some(BENCH),
+                votes,
+            };
+            Ok(Reply::Voters(vec![abi::open::Open::of(&voter)]))
+        });
+        cx.host().stand::<Validators>().moved();
+        cx.run_until_parked();
+        assert_eq!(cx.has_text(ends), is_told, "{votes:?}: {:?}", cx.texts());
     }
 }
 

@@ -67,10 +67,13 @@ fn switch(
     });
     let title = words::approve_with(check);
     let about = said(words::what_takes(check, on), ladder, theme);
+    let stops = !on && view.guarding.a_computer_approves();
+    let stops = stops.then(|| said(words::computers_stop_approving(check), ladder, theme));
     let is_free = may && !view.acting.is_busy(Press::Guards);
     let switch = design::switch(ID, title.clone(), on, is_free, ladder, theme, toggle);
+    let words = design::row_words(design::row_title(title, ladder, theme));
     row(format!("{ID}/row"), ladder, theme)
-        .child(design::row_words(design::row_title(title, ladder, theme)).child(about))
+        .child(words.child(about).children(stops))
         .child(switch)
         .into_any_element()
 }

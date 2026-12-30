@@ -146,7 +146,8 @@
     "withdraw": "Withdraw",
     "withdrawing": "Withdrawing",
     "works_once_for_one_device": "Works once, for one device. Whoever uses it first comes in, so show it only to the person you invite. Withdraw it if it goes unused.",
-    "write_these_down_first": "Write these down first. If you lose this device without them, nobody can approve as you again, not even you."
+    "write_these_down_first": "Write these down first. If you lose this device without them, nobody can approve as you again, not even you.",
+    "your_computers_can_approve_now": "Your computers can approve changes to this network for you now. With this on they can't: each change waits for your {check}, or for whoever you let approve it as you."
   },
   "the_manifest_says": {
     "approvals": "Approvals",

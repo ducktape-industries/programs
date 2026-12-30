@@ -97,14 +97,16 @@ at a time: the button that sent it turns, the others wait, and a refusal is said
 
 Approvals is what a person's yes takes, and what is done as them without one, so an agent's account has none. Its first
 part (`guarding.rs`) has each approval ask for the person: the switch makes this device's key a guard (identity's
-`AddGuard`, for which the app makes a key that signs only once the device checked its person), and with it, in the same op,
-every passkey of the account and the recovery words that published themselves (`RecoveryKeys`), since from the first guard
-on no other key names one. It waits until the account has one of those, or losing the device would end their approving for
-good, and offers to make recovery words meanwhile. Off, it takes every guard off (`SetGuards`). Below stand the keys that
-approve as the person. A device that could and isn't one of them asks to be, by a request that one of them signs
-(`AskToSign`), or takes the recovery words, where they are a guard, on the app's own page (`Place::APPROVE_HERE`); one
-that can't check anybody says so. Nothing of it stands where the app or the network's identity knows no
-guards.
+`AddGuard`, for which the app makes a key that signs only once the device checked its person), and with it, in the same
+op, every passkey of the account and the recovery words that published themselves (`RecoveryKeys`), since from the first
+guard on no other key names one. It waits until the account has one of those, or losing the device would end their
+approving for good, and offers to make recovery words meanwhile. Off, it takes every guard off (`SetGuards`). To somebody
+whose computers approve changes to the network for them (the validators role's `Voters`) it says, while it is off, that
+they no longer can from then on: such a computer's key lies in a file, so the validators' program takes no word of it for
+a person who has a guard. Below stand the keys that approve as the person. A device that could and isn't one of them asks
+to be, by a request that one of them signs (`AskToSign`), or takes the recovery words, where they are a guard, on the
+app's own page (`Place::APPROVE_HERE`); one that can't check anybody says so. Nothing of it stands where the app or the
+network's identity knows no guards.
 
 Auto approvals is identity's `AgreeAheadTo`: whatever those on its list ask of the person is done at once, as them. The
 person adds people and agents one at a time, found by name, and each counts by itself, their own agents too: an agent under
@@ -112,7 +114,8 @@ somebody listed is covered only once it is added. Adding one names that account 
 they sign; whoever is listed stays as they are, so that no press for another brings back one that stopped counting. A
 request of an agent the person knows offers the same (approvals-view). The switch says whether anybody is listed. Off, it
 opens the list to add from; on, it sends `AskMeAgain`. "Ask me again" beside one sends `TakeBack` with no ops: they are off
-the list, and what was entrusted to them ends too. Either is one press and asks nothing.
+the list, and what was entrusted to them ends too. Either is one press and asks nothing. A press that waits to be
+approved on another device says so until the list changes, as it does once it was.
 
 Under "Always allowed" stands whom they entrusted single ops to (`Entrusted`): an account a row, with the ops it
 may send as them and one press that takes them all back, sent with no question asked, since taking back

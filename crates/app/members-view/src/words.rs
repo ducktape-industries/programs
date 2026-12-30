@@ -114,6 +114,11 @@ pub(crate) fn what_takes(by: PersonCheck, on: bool) -> String {
     }
 }
 
+/// What turning the check on ends for somebody whose computers approve changes to the network.
+pub(crate) fn computers_stop_approving(by: PersonCheck) -> String {
+    say!(your_computers_can_approve_now, check = check(by))
+}
+
 /// Why the reader is asked to sign `op`, which gives their account the key of a device, or makes a key
 /// that it has already one that approves.
 pub(crate) fn let_this_device_approve(op: &[u8]) -> String {

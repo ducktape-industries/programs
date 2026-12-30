@@ -106,6 +106,12 @@ impl Acting {
         self.out.contains_key(&press)
     }
 
+    /// Lets go of why a press was not done here: what it was for has changed since, as once the person
+    /// approved it on another device.
+    fn forget(&mut self, press: Press) {
+        self.refused.remove(&press);
+    }
+
     pub(crate) fn problem(&self, press: Press) -> Option<&str> {
         self.refused.get(&press).map(String::as_str)
     }
@@ -183,7 +189,7 @@ impl Members {
             |view| &mut view.acting.agreed,
             ask::AgreedAhead { account },
             |agreed| agreed.and_then(|agreed| agreed.read()),
-            |_, _| {},
+            |view, _| view.acting.forget(Press::Unasked),
         );
     }
 

@@ -3,6 +3,7 @@
 use approvals_trait::{Target, ToSign, act::AskToSign};
 use identity_contract::Op;
 use identity_role::{AccountNumber, Key, PageRequest, ask, is_a_passkey};
+use program::abi::open::Open;
 use view::host::Ended;
 use view::prelude::*;
 
@@ -19,6 +20,9 @@ pub(crate) struct Guarding {
     guards: Reread<Vec<Key>>,
     /// The keys of the account that words on paper hold, as each said itself (`RecoveryKeys`).
     words: Reread<Vec<Vec<u8>>>,
+    /// Whether a computer of the reader's approves changes to the network for them by its own key, which it
+    /// no longer may from the first guard on.
+    a_computer_approves: Reread<bool>,
     is_asked: bool,
 }
 
@@ -65,6 +69,10 @@ impl Guarding {
     pub(crate) fn is_words(&self, key: &Key) -> bool {
         let words = self.words.ready();
         words.is_some_and(|words| words.contains(&key.key))
+    }
+
+    pub(crate) fn a_computer_approves(&self) -> bool {
+        self.a_computer_approves.ready() == Some(&true)
     }
 
     /// `None` where the network's identity has no guards, and where nothing asks for the reader and nothing
@@ -140,6 +148,7 @@ impl Members {
         guarding.keys = Reread::default();
         guarding.guards = Reread::default();
         guarding.words = Reread::default();
+        guarding.a_computer_approves = Reread::default();
         let Some(account) = account else {
             return;
         };
@@ -170,6 +179,16 @@ impl Members {
             |view| &mut view.guarding.words,
             ask::RecoveryKeys { account, page },
             |words| words.items.into_iter().map(|words| words.key).collect(),
+            |_, _| {},
+        );
+        cx.stand(
+            self,
+            |view| &mut view.guarding.a_computer_approves,
+            validators_role::ask::Voters,
+            move |voters| {
+                let mut voters = voters.iter().filter_map(Open::read);
+                voters.any(|voter| voter.votes == Some(account))
+            },
             |_, _| {},
         );
     }
