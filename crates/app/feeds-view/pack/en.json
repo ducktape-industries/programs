@@ -1,11 +1,18 @@
 {
   "a_network_may_word": {
     "address": "Address",
-    "address_of_what": "The address of an Atom, RSS or JSON Feed that anyone can open without signing in.",
+    "address_of_what": "The page as you know it: a repository or its issues, a calendar, a status page, a blog. Anyone must be able to open it without signing in.",
+    "again_every_days": "{days, plural, one {every day} other {every # days}}",
+    "again_every_months": "{months, plural, one {every month} other {every # months}}",
+    "again_every_weeks": "{weeks, plural, one {every week} other {every # weeks}}",
+    "again_every_years": "{years, plural, one {every year} other {every # years}}",
+    "again_until": "{again} until {day}",
     "being_read_first_time": "Being read for the first time",
     "cancel": "Cancel",
     "change": "Change",
     "change_a_feed": "Change a feed",
+    "changed_at": "changed {when}",
+    "check_what_came": "Somebody described where each part stands on this page, so it was read once and waits. Compare the entries below with the page itself: their titles, their dates and which are over. Once somebody says that they read right, it is read from then on.",
     "entry": "Entry",
     "every_and_read": "{every}, read {when}",
     "every_days": "{days, plural, one {Every day} other {Every # days}}",
@@ -18,6 +25,9 @@
     "four_hours": "4 hours",
     "how_often": "How often",
     "it_is_no_longer_kept": "It is no longer kept, or never came.",
+    "it_is_over": "over",
+    "it_reads_right": "It reads right",
+    "it_takes_place_again": "more than once",
     "look_again": "Look again",
     "looked_at_no_more": "It is looked at no more until somebody changes it.",
     "more_may_have_come": "At {when} more may have come than its page held.",
@@ -27,6 +37,7 @@
     "no_answer_came": "No answer came: {why}.",
     "no_feed_is_here": "No feed is here",
     "nobody_follows_one": "Nobody follows one of this name.",
+    "not_on_days": "Not on {days}",
     "not_read_since": "Not read since {when}",
     "nothing_came_yet": "Nothing came yet.",
     "nothing_is_followed_yet": "Nothing is followed yet",
@@ -36,18 +47,21 @@
     "open_on_host": "Open on {host}",
     "page_is_too_long": "Its page is longer than the 1 MB that is read.",
     "pick_a_feed": "Pick a feed",
+    "read_at": "Read at {address}",
     "reading": "Reading",
     "reading_broke_off": "Reading it broke off: {why}.",
     "server_answered": "The server answered {status}.",
     "server_asked_to_wait": "The server asked to be left alone until {when}.",
     "stopped_last_read": "Stopped, last read {when}",
     "stopped_never_read": "Stopped, never read",
+    "taken_away": "taken away",
     "ten_minutes": "10 min",
     "this_did_not_read": "This did not read: {why}.",
+    "waits_to_be_checked": "Read once, waits to be checked",
     "what_came": "What came",
     "what_came_is_no_feed": "What came is no feed: {why}.",
     "what_came_shows_here": "What came of it shows here.",
-    "what_can_be_followed": "Release pages, blogs and lists of security holes publish feeds. Follow one, and what is new there comes here by itself.",
+    "what_can_be_followed": "Issues and releases of a repository, calendars, status pages, blogs: follow the address you know, and what happens there comes here by itself. For a list of any other service, ask an agent.",
     "what_stands_there_is_no_news": "What stands there now is kept. What comes later is news."
   },
   "no_network_may_word": {
@@ -59,6 +73,6 @@
   },
   "the_manifest_says": {
     "feeds": "Feeds",
-    "what_it_is": "The release pages, blogs and lists outside this network that are followed from here: what is new at each, how each is read, and a way to follow another by its address."
+    "what_it_is": "What happens at services outside this network, followed from here: issues, releases, calendars, status pages, blogs. What came of each, how each is read, and a way to follow another by its address."
   }
 }

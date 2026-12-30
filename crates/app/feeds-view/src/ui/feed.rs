@@ -1,5 +1,6 @@
 //! A feed's page: how it is read, what is in the way, what may be done about it, and what came.
 use feeds_contract::{Feed, Headline};
+use view::Div;
 use view::design::{self, Kind};
 use view::prelude::*;
 
@@ -19,7 +20,10 @@ pub(super) fn page(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds
     let of = feed.clone();
     let overflowed = cx.timed(move |now| words::overflowed(&of, now)).flatten();
     let overflowed = overflowed.map(|said| design::quiet(said, theme));
-    let is_new = feed.read.is_none() && feed.trouble.is_none();
+    let is_untroubled = feed.trouble.is_none();
+    let is_new = feed.read.is_none() && is_untroubled && !feed.sample.0;
+    let found = feed.found.0.as_ref().filter(|_| !is_untroubled);
+    let found = found.map(|found| design::quiet(say!(read_at, address = &found.at), theme));
     let (who, since) = (view.named(feed.by), feed.followed);
     let followed = cx.timed(move |now| words::followed_by(&who, since, now));
     column(look)
@@ -29,8 +33,12 @@ pub(super) fn page(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds
         .when(is_new, |page| {
             page.child(say!(what_stands_there_is_no_news))
         })
+        .when(waits_to_be_checked(feed), |page| {
+            page.child(say!(check_what_came))
+        })
         .children(overflowed)
         .child(design::quiet(feed.url.clone(), theme))
+        .children(found)
         .child(design::quiet(followed.unwrap_or_default(), theme))
         .children(refused(view, look))
         .children(does(view, feed, look, cx))
@@ -39,15 +47,47 @@ pub(super) fn page(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds
         .into_any_element()
 }
 
-/// What whoever followed it may do. What came goes with the feed, so stopping is asked twice.
+/// Whether it was read by a description that nobody has said is right yet.
+fn waits_to_be_checked(feed: &Feed) -> bool {
+    feed.sample.0 && feed.trouble.is_none()
+}
+
+/// What may be done about it: anyone may say that it reads right, and the rest is for whoever followed it.
 fn does(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds>) -> Option<AnyElement> {
-    let (ladder, theme) = (look.ladder, look.theme);
-    if !view.may_change(feed) {
-        return None;
-    }
     if view.open.is_stopping {
         return Some(stops(view, feed, look, cx));
     }
+    let checks = view.account.is_some() && waits_to_be_checked(feed);
+    let confirms = checks.then(|| confirms(view, feed, look, cx));
+    let verbs = match view.may_change(feed) {
+        true => changes(view, feed, confirms, look, cx),
+        false => verbs(look).child(confirms?),
+    };
+    Some(verbs.into_any_element())
+}
+
+fn confirms(
+    view: &Feeds,
+    feed: &Feed,
+    look: Look,
+    cx: &mut Context<Feeds>,
+) -> impl IntoElement + use<> {
+    let name = feed.name.clone();
+    let right = pressed(cx, move |view, cx| view.reads_right(name.clone(), cx));
+    let named = say!(it_reads_right);
+    design::button("feed-confirm", named, look.ladder, look.theme, right)
+        .kind(Kind::Primary)
+        .busy(view.is_busy())
+}
+
+fn changes(
+    view: &Feeds,
+    feed: &Feed,
+    confirms: Option<impl IntoElement>,
+    look: Look,
+    cx: &mut Context<Feeds>,
+) -> Div {
+    let (ladder, theme) = (look.ladder, look.theme);
     let name = feed.name.clone();
     let again = pressed(cx, move |view, cx| view.look_again(name.clone(), cx));
     let again = design::button("feed-again", say!(look_again), ladder, theme, again)
@@ -59,13 +99,14 @@ fn does(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds>) -> Optio
     let change = design::button("feed-change", say!(change), ladder, theme, change);
     let stop = pressed(cx, |view, cx| view.asks_to_stop(true, cx));
     let stop = design::button("feed-stop", say!(stop_following), ladder, theme, stop);
-    let verbs = verbs(look)
+    verbs(look)
+        .children(confirms)
         .children(again)
         .child(change.kind(Kind::Outline))
-        .child(stop.kind(Kind::Quiet));
-    Some(verbs.into_any_element())
+        .child(stop.kind(Kind::Quiet))
 }
 
+/// What came goes with the feed, so stopping is asked twice.
 fn stops(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
     let (ladder, theme) = (look.ladder, look.theme);
     let name = feed.name.clone();
@@ -99,7 +140,7 @@ fn came(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds>) -> AnyEl
         Row {
             id: format!("entry-{}", head.n),
             title: head.title.clone(),
-            about: from_whom(head, cx),
+            about: of_an_entry(head, cx),
             is_open: false,
             address: view.link_to(&route),
             press: pressed(cx, move |view, cx| view.go(route.clone(), cx)),
@@ -108,8 +149,8 @@ fn came(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds>) -> AnyEl
     list.drawn(view.open.came.as_ref(), &view.open.stand, row, look, cx)
 }
 
-pub(super) fn from_whom(head: &Headline, cx: &mut Context<Feeds>) -> words::Said {
+fn of_an_entry(head: &Headline, cx: &mut Context<Feeds>) -> words::Said {
     let head = head.clone();
-    let said = cx.timed(move |now| words::from_whom(&head, now));
+    let said = cx.timed(move |now| words::of_an_entry(&head, now));
     said.unwrap_or_default()
 }

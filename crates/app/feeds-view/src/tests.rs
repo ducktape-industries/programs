@@ -1,11 +1,13 @@
 //! The feeds view against a fake host: each feed says how it is read and why it is not, a path above
-//! several lists them, an entry shows what it says and where it was published, and a feed is followed,
-//! changed and ended by whoever may.
+//! several lists them, an entry shows what it says, how it stands and where it was published, a feed is
+//! followed, changed and ended by whoever may, and anyone says of one that was described that it reads right.
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use abi::open::Later;
 use feeds_contract::{
-    Contract, Entry, Headline, How, Op, PageResponse, Query as Asks, Reply, Trouble, Why,
+    Contract, Entry, Found, Headline, How, Op, PageResponse, Query as Asks, REMOVED, Reply, Stands,
+    Trouble, When, Why,
 };
 use view::methods::{ChainHeads, Head, HostNavigate, HostRoute, HostSession, LinkVisit};
 use view::methods::{Navigation, Session};
@@ -25,6 +27,7 @@ const CY: u64 = 30;
 const RUST: &str = "library-holes/rust";
 const KIT: &str = "library-releases/shop-kit";
 const PRICES: &str = "supplier-prices";
+const ORDERS: &str = "shop-orders";
 const PAGE_OF_RUST: &str = "https://example.org/holes.atom";
 
 struct World {
@@ -49,6 +52,18 @@ fn a_feed(name: &str, every: u32, read: Option<u64>) -> Feed {
         behind: 0,
         trouble: None,
         overflowed: None,
+        moved: Later(0),
+        found: Later(None),
+        sample: Later(false),
+    }
+}
+
+fn described() -> Feed {
+    Feed {
+        how: How::List(Box::default()),
+        next: None,
+        sample: Later(true),
+        ..a_feed(ORDERS, 60, None)
     }
 }
 
@@ -77,9 +92,26 @@ fn an_entry(n: u64, title: &str, link: &str) -> Entry {
             link: link.into(),
             written: Some(NOW - 2 * HOUR),
             came: NOW - HOUR,
+            stands: Later(None),
         },
         id: n.to_string(),
         text: "Reading a message reads past its end.\nFixed in 5.14.1.".into(),
+    }
+}
+
+fn standing(entry: Entry, stands: Stands) -> Entry {
+    let head = Headline {
+        stands: Later(Some(stands)),
+        ..entry.head
+    };
+    Entry { head, ..entry }
+}
+
+fn at(clock: &str, zone: &str) -> When {
+    When {
+        clock: clock.into(),
+        zone: zone.into(),
+        ..When::default()
     }
 }
 
@@ -127,7 +159,7 @@ fn answer(world: &World, asked: Asks) -> Reply {
             let feeds = world.feeds.iter().filter(|feed| is_at(feed, &under));
             Reply::Feeds(page(feeds.cloned().collect()).map(From::from))
         }
-        Asks::Entries { .. } => {
+        Asks::Latest { .. } => {
             let heads = world.entries.iter().map(|entry| entry.head.clone());
             Reply::Headlines(page(heads.collect()).map(From::from))
         }
@@ -228,17 +260,21 @@ fn a_route_names_the_page_it_opens() {
 fn the_list_says_how_each_is_read_and_begins_with_those_that_are_not() {
     let late = a_feed(KIT, 60, Some(NOW - 2 * HOUR));
     let unread = a_feed("workshop-news", 240, None);
-    let cx = opened_by(CY, vec![rust(), late, given_up(), unread], "");
+    let feeds = vec![rust(), late, given_up(), unread, described()];
+    let cx = opened_by(CY, feeds, "");
     says(&cx, "Every 10 minutes, read 11:55 AM");
     says(&cx, "Not read since 10:00 AM");
     says(&cx, "Stopped, last read 9:00 AM");
     says(&cx, say!(being_read_first_time));
+    says(&cx, say!(waits_to_be_checked));
     let texts = cx.texts();
     let at = |said: &str| texts.iter().position(|text| text.contains(said));
-    assert!(
-        at(PRICES) < at(RUST),
-        "one that is not read is not first: {texts:?}"
-    );
+    for needs_somebody in [PRICES, ORDERS] {
+        assert!(
+            at(needs_somebody) < at(RUST),
+            "{needs_somebody} is not first: {texts:?}"
+        );
+    }
 }
 
 #[test]
@@ -272,6 +308,98 @@ fn an_entry_shows_what_it_says_and_opens_where_it_was_published() {
     press(&mut cx, "entry-open");
     let opened = cx.host().requests::<LinkVisit>();
     assert_eq!(opened[0].link, "https://example.org/holes/2?of=kit");
+}
+
+#[test]
+fn an_entry_says_how_it_stands_and_when_it_takes_place_in_the_readers_words() {
+    let moved = Some(NOW - 30 * MINUTE);
+    let weekly = When {
+        repeats: "FREQ=WEEKLY;INTERVAL=2;UNTIL=20270330T000000Z".into(),
+        left_out: vec!["2026-12-22 18:00".into(), "2027-01-05 18:00".into()],
+        ..at("2026-12-08 18:00", "Pacific/Auckland")
+    };
+    let day = at("2027-01-07", "");
+    let of = |n, title, state: &str, over, at, moved| {
+        let stands = Stands {
+            state: state.into(),
+            over,
+            at,
+            moved,
+        };
+        standing(an_entry(n, title, ""), stands)
+    };
+    let (mut cx, world) = seated(Some(CY), a_world(vec![rust()]));
+    world.borrow_mut().entries = vec![
+        of(6, "Closed", "closed", true, None, moved),
+        of(5, "Class", "", false, Some(weekly), None),
+        of(
+            4,
+            "Call",
+            "",
+            false,
+            Some(at("2026-12-25 15:30", "UTC")),
+            None,
+        ),
+        of(3, "Gone", REMOVED, true, Some(day), moved),
+        of(2, "Done", "true", true, None, None),
+        of(1, "To do", "false", false, Some(at("soon", "")), None),
+    ];
+    cx.host().stream::<HostRoute>().send(RUST.into());
+    cx.run_until_parked();
+    let class = "8 Dec 2026 6:00 PM Pacific/Auckland, every 2 weeks until 30 Mar 2027";
+    says(&cx, "closed, mira, 10:00 AM, changed 11:30 AM");
+    says(&cx, class);
+    says(&cx, "3:30 PM");
+    says(&cx, "taken away, 7 Jan 2027, changed 11:30 AM");
+    says(&cx, "over, mira, 10:00 AM");
+    says(&cx, "soon");
+    press(&mut cx, "entry-5");
+    says(&cx, class);
+    says(&cx, "mira, 10:00 AM");
+    assert!(cx.texts().contains(&"Not on 5 Jan 2027".into()));
+}
+
+/// Whoever asked for a feed is often neither the agent that described it nor an owner.
+#[test]
+fn anyone_says_of_a_described_feed_that_it_reads_right() {
+    let mut cx = opened_by(CY, vec![described()], ORDERS);
+    says(&cx, say!(check_what_came));
+    assert!(!shows(&cx, say!(what_stands_there_is_no_news)));
+    assert!(cx.find("feed-change").is_none());
+    press(&mut cx, "feed-confirm");
+    let confirm = Op::Confirm {
+        name: ORDERS.into(),
+    };
+    assert_eq!(sent(&cx), [confirm]);
+    let unread = Feed {
+        trouble: Some(Trouble {
+            since: NOW,
+            why: Why::Status { status: 500 },
+        }),
+        ..described()
+    };
+    let cx = opened_by(ADA, vec![unread], ORDERS);
+    assert!(cx.find("feed-confirm").is_none(), "nothing came to check");
+    assert!(cx.find("feed-again").is_some());
+}
+
+/// Its own address opens for whoever tries it, so what does not answer is another.
+#[test]
+fn a_feed_in_trouble_says_what_is_read_in_place_of_its_address() {
+    let found = Found {
+        at: "https://api.example.org/issues".into(),
+        how: How::Standard,
+    };
+    let found_at = "Read at https://api.example.org/issues";
+    let of = |feed: Feed| Feed {
+        found: Later(Some(found.clone())),
+        ..feed
+    };
+    let cx = opened_by(CY, vec![of(given_up())], PRICES);
+    says(&cx, PAGE_OF_RUST);
+    says(&cx, found_at);
+    let cx = opened_by(CY, vec![of(rust())], RUST);
+    assert!(!shows(&cx, found_at));
 }
 
 /// A page outside writes what it likes there, so only a site of the web is offered to be opened.

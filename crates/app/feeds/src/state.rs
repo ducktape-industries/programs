@@ -2,10 +2,11 @@
 //! behind, what came of each, and what is to be taken away of those nobody follows any more.
 use ::program::schema::Table;
 use ::program::{Error, ExecCtx, QueryCtx, not_found};
+use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map, Set};
 
-use crate::{AccountNumber, Entry, How, Trouble, behind_from};
+use crate::{AccountNumber, Entry, Found, Headline, How, Stands, Trouble, behind_from};
 
 /// A feed's rows are under its number and not its name, so what is taken away of one that ended is
 /// never of the next one of that name.
@@ -75,9 +76,59 @@ pub struct Counted {
     pub came: u64,
 }
 
+/// An entry as it was read. How it stands is kept beside it, in `STANDS`.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct EntryRow {
+    pub id: String,
+    pub text: String,
+    pub head: HeadRow,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct HeadRow {
+    pub n: u64,
+    pub title: String,
+    pub author: String,
+    pub link: String,
+    pub written: Option<u64>,
+    pub came: u64,
+}
+
+impl EntryRow {
+    pub(crate) fn standing(self, stands: Option<Stands>) -> Entry {
+        Entry {
+            id: self.id,
+            text: self.text,
+            head: self.head.standing(stands),
+        }
+    }
+}
+
+impl HeadRow {
+    pub(crate) fn standing(self, stands: Option<Stands>) -> Headline {
+        Headline {
+            n: self.n,
+            title: self.title,
+            author: self.author,
+            link: self.link,
+            written: self.written,
+            came: self.came,
+            stands: Later(stands),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Known {
     pub n: u64,
+}
+
+/// How an entry stands, the step at which it last came or moved, and when it came.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Stood {
+    pub stands: Stands,
+    pub step: u64,
+    pub came: u64,
 }
 
 pub const LAST: Item<FeedId> = Item::new("last-feed");
@@ -89,11 +140,25 @@ pub const LATE: Set<(u64, FeedId)> = Set::new("late/");
 pub const SENT: Map<u64, (FeedId, u64)> = Map::new("sent/");
 
 pub const COUNTED: Map<String, Counted> = Map::new("counted/");
-pub const ENTRIES: Map<(FeedId, u64), Entry> = Map::new("entry/");
+pub const ENTRIES: Map<(FeedId, u64), EntryRow> = Map::new("entry/");
 /// Every id that ever came of a feed, also of an entry that is kept no longer: one that a page still
 /// holds after that would be news again.
 pub const KNOWN: Map<(FeedId, String), Known> = Map::new("known/");
 pub const ENDED: Set<FeedId> = Set::new("ended/");
+/// What those were called, for whoever waits at an entry of one.
+pub const CALLED: Map<FeedId, String> = Map::new("called/");
+
+/// What is read in place of a feed's address.
+pub const FOUND: Map<FeedId, Found> = Map::new("found/");
+/// The feeds read by a description nobody has said is right yet.
+pub const SAMPLES: Set<FeedId> = Set::new("sample/");
+/// How each entry stands, of the feeds whose source says so. It outlives the entry's words, so that an
+/// issue that was open for years is told as it closes.
+pub const STANDS: Map<(FeedId, u64), Stood> = Map::new("stands/");
+/// Those of them that are kept whole, by the step at which each last came or moved.
+pub const LATEST: Set<(FeedId, u64, u64)> = Set::new("latest/");
+/// How often an entry of a name moved. It outlives the feed, as `COUNTED` does.
+pub const MOVES: Map<String, u64> = Map::new("times-moved/");
 
 pub const TABLES: &[Table] = &[
     LAST.table(),
@@ -105,6 +170,12 @@ pub const TABLES: &[Table] = &[
     ENTRIES.table(),
     KNOWN.table(),
     ENDED.table(),
+    CALLED.table(),
+    FOUND.table(),
+    SAMPLES.table(),
+    STANDS.table(),
+    LATEST.table(),
+    MOVES.table(),
     moves::TABLES[0],
     moves::TABLES[1],
     moves::TABLES[2],
@@ -145,8 +216,11 @@ pub(crate) fn keep(ctx: &ExecCtx, row: &FeedRow) -> Result<(), Error> {
 pub(crate) fn forget(ctx: &ExecCtx, row: &FeedRow) -> Result<(), Error> {
     late_no_more(ctx, row.id)?;
     FEEDS.remove(ctx, &row.id);
+    FOUND.remove(ctx, &row.id);
+    SAMPLES.remove(ctx, &row.id);
     NAMED.remove(ctx, &row.name);
     ENDED.insert(ctx, &row.id);
+    CALLED.put(ctx, &row.id, &row.name);
     Ok(())
 }
 

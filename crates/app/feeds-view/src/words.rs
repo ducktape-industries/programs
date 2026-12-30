@@ -1,6 +1,8 @@
 //! What the feeds view says of a feed and of what came of one, beside the sentences of its `pack/`.
-use feeds_contract::{Feed, Headline, Why, behind_from};
+use feeds_contract::{Feed, Headline, REMOVED, Stands, Why, behind_from};
 use view::design;
+
+use crate::when;
 
 /// How a feed is read, and whether that is something to mend.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -43,6 +45,7 @@ pub(crate) fn stands(feed: &Feed, now: u64) -> Said {
     match read {
         Some(when) if is_given_up(feed) => bad(say!(stopped_last_read, when)),
         None if is_given_up(feed) => bad(say!(stopped_never_read).to_owned()),
+        None if feed.sample.0 => quiet(say!(waits_to_be_checked).to_owned()),
         None => quiet(say!(being_read_first_time).to_owned()),
         Some(when) if is_behind(feed, now) => bad(say!(not_read_since, when)),
         Some(when) => quiet(say!(every_and_read, every = every(feed.every), when)),
@@ -105,6 +108,46 @@ pub(crate) fn from_whom(head: &Headline, now: u64) -> Said {
         "" => when,
         author => format!("{author}, {when}"),
     })
+}
+
+/// What its source calls how it stands. Where that is no word, only that it is over is told.
+fn state(stands: &Stands) -> Option<String> {
+    match stands.state.as_str() {
+        REMOVED => Some(say!(taken_away).to_owned()),
+        "" | "true" | "false" => stands.over.then(|| say!(it_is_over).to_owned()),
+        said => Some(said.to_owned()),
+    }
+}
+
+fn changed(stands: &Stands, now: u64) -> Option<String> {
+    let when = design::moment(stands.moved?, now);
+    Some(say!(changed_at, when))
+}
+
+fn in_a_line(parts: impl IntoIterator<Item = Option<String>>) -> Option<String> {
+    let parts: Vec<String> = parts.into_iter().flatten().collect();
+    (!parts.is_empty()).then(|| parts.join(", "))
+}
+
+pub(crate) fn how_it_stands(head: &Headline, now: u64) -> Option<String> {
+    let stands = head.stands.0.as_ref()?;
+    in_a_line([state(stands), changed(stands, now)])
+}
+
+/// An entry in a line: how it stands, and when it takes place, or else whose words it is and since when.
+pub(crate) fn of_an_entry(head: &Headline, now: u64) -> Said {
+    let stands = head.stands.0.as_ref();
+    let at = stands.and_then(|stands| stands.at.as_ref());
+    let when = at.map_or_else(
+        || from_whom(head, now).said,
+        |at| when::takes_place(at, now),
+    );
+    let said = in_a_line([
+        stands.and_then(state),
+        Some(when),
+        stands.and_then(|stands| changed(stands, now)),
+    ]);
+    quiet(said.unwrap_or_default())
 }
 
 /// The site a link of an entry leads to, for one the app opens. A browser takes `\` as `/`.

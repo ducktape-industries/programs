@@ -1,5 +1,5 @@
-//! What a person does here: follow a feed, change one, look at it again and stop following it, one at
-//! a time, and what became of it where it did not go through.
+//! What a person does here: follow a feed, change one, look at it again, say that it reads right and stop
+//! following it, one at a time, and what became of it where it did not go through.
 use feeds_contract::{Contract, Feed, Op};
 use serde::{Deserialize, Serialize};
 use view::TextField;
@@ -105,6 +105,10 @@ impl Feeds {
         self.act(again, cx);
     }
 
+    pub(crate) fn reads_right(&mut self, name: String, cx: &mut Context<Self>) {
+        self.act(Op::Confirm { name }, cx);
+    }
+
     pub(crate) fn asks_to_stop(&mut self, is_stopping: bool, cx: &mut Context<Self>) {
         self.open.is_stopping = is_stopping;
         cx.notify();
@@ -172,7 +176,10 @@ impl Feeds {
 /// The feed something was asked of.
 fn named(op: &Op) -> Option<&str> {
     match op {
-        Op::Follow { name, .. } | Op::Change { name, .. } | Op::Unfollow { name } => Some(name),
+        Op::Follow { name, .. }
+        | Op::Change { name, .. }
+        | Op::Unfollow { name }
+        | Op::Confirm { name } => Some(name),
         _ => None,
     }
 }

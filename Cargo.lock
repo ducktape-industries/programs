@@ -4154,6 +4154,7 @@ dependencies = [
 name = "feeds-view"
 version = "0.1.0"
 dependencies = [
+ "abi",
  "ducklink",
  "feeds-contract",
  "identity-contract",

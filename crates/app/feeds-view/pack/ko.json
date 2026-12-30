@@ -8,8 +8,28 @@
     "주소"
   ],
   "address_of_what": [
-    "The address of an Atom, RSS or JSON Feed that anyone can open without signing in.",
-    "누구나 로그인 없이 열 수 있는 Atom, RSS, JSON Feed의 주소입니다."
+    "The page as you know it: a repository or its issues, a calendar, a status page, a blog. Anyone must be able to open it without signing in.",
+    "저장소나 이슈, 캘린더, 상태 페이지, 블로그처럼 평소 여는 주소를 그대로 적습니다. 누구나 로그인 없이 열 수 있어야 합니다."
+  ],
+  "again_every_days": [
+    "{days, plural, one {every day} other {every # days}}",
+    "{days, plural, one {매일} other {#일마다}}"
+  ],
+  "again_every_months": [
+    "{months, plural, one {every month} other {every # months}}",
+    "{months, plural, one {매달} other {#달마다}}"
+  ],
+  "again_every_weeks": [
+    "{weeks, plural, one {every week} other {every # weeks}}",
+    "{weeks, plural, one {매주} other {#주마다}}"
+  ],
+  "again_every_years": [
+    "{years, plural, one {every year} other {every # years}}",
+    "{years, plural, one {매년} other {#년마다}}"
+  ],
+  "again_until": [
+    "{again} until {day}",
+    "{day}까지 {again}"
   ],
   "being_read_first_time": [
     "Being read for the first time",
@@ -27,9 +47,17 @@
     "Change a feed",
     "피드 바꾸기"
   ],
+  "changed_at": [
+    "changed {when}",
+    "{when}에 바뀜"
+  ],
+  "check_what_came": [
+    "Somebody described where each part stands on this page, so it was read once and waits. Compare the entries below with the page itself: their titles, their dates and which are over. Once somebody says that they read right, it is read from then on.",
+    "페이지의 어디에 무엇이 있는지 누군가 적어 준 피드라, 한 번만 읽고 기다립니다. 아래 소식의 제목과 날짜, 끝났는지가 실제 페이지와 같은지 비교해 주세요. 맞다고 하면 그때부터 계속 읽습니다."
+  ],
   "entry": [
     "Entry",
-    "글"
+    "소식"
   ],
   "every_and_read": [
     "{every}, read {when}",
@@ -49,7 +77,7 @@
   ],
   "everyone_can_read_it": [
     "Everyone on this network can read what it brings, and the address too.",
-    "가져온 글과 주소는 이 네트워크의 모두가 읽을 수 있습니다."
+    "가져온 소식과 주소는 이 네트워크의 모두가 읽을 수 있습니다."
   ],
   "feed": [
     "Feed",
@@ -82,6 +110,18 @@
   "it_is_no_longer_kept": [
     "It is no longer kept, or never came.",
     "더는 보관하지 않거나 들어온 적이 없습니다."
+  ],
+  "it_is_over": [
+    "over",
+    "끝남"
+  ],
+  "it_reads_right": [
+    "It reads right",
+    "맞게 읽혔습니다"
+  ],
+  "it_takes_place_again": [
+    "more than once",
+    "여러 번"
   ],
   "keep_following": [
     "Keep following",
@@ -123,13 +163,17 @@
     "Nobody follows one of this name.",
     "이 이름으로 팔로우하는 피드가 없습니다."
   ],
+  "not_on_days": [
+    "Not on {days}",
+    "{days}에는 없습니다"
+  ],
   "not_read_since": [
     "Not read since {when}",
     "{when}부터 읽지 못함"
   ],
   "nothing_came_yet": [
     "Nothing came yet.",
-    "아직 들어온 글이 없습니다."
+    "아직 들어온 소식이 없습니다."
   ],
   "nothing_is_followed_yet": [
     "Nothing is followed yet",
@@ -159,6 +203,10 @@
     "Pick a feed",
     "피드를 고르세요"
   ],
+  "read_at": [
+    "Read at {address}",
+    "읽는 주소: {address}"
+  ],
   "reading": [
     "Reading",
     "불러오는 중"
@@ -187,6 +235,10 @@
     "Stopped, never read",
     "멈춤, 읽은 적 없음"
   ],
+  "taken_away": [
+    "taken away",
+    "없어짐"
+  ],
   "ten_minutes": [
     "10 min",
     "10분"
@@ -195,13 +247,17 @@
     "This did not read: {why}.",
     "불러오지 못했습니다: {why}."
   ],
+  "waits_to_be_checked": [
+    "Read once, waits to be checked",
+    "한 번 읽음, 확인을 기다림"
+  ],
   "what_came": [
     "What came",
-    "들어온 글"
+    "들어온 소식"
   ],
   "what_came_goes_with_it": [
     "What came of it goes with it, for everyone here.",
-    "들어온 글도 모두에게서 함께 사라집니다."
+    "들어온 소식도 모두에게서 함께 사라집니다."
   ],
   "what_came_is_no_feed": [
     "What came is no feed: {why}.",
@@ -209,18 +265,18 @@
   ],
   "what_came_shows_here": [
     "What came of it shows here.",
-    "들어온 글이 여기에 나옵니다."
+    "들어온 소식이 여기에 나옵니다."
   ],
   "what_can_be_followed": [
-    "Release pages, blogs and lists of security holes publish feeds. Follow one, and what is new there comes here by itself.",
-    "릴리스 페이지, 블로그, 보안 공지는 피드를 냅니다. 하나를 팔로우하면 새 글이 스스로 들어옵니다."
+    "Issues and releases of a repository, calendars, status pages, blogs: follow the address you know, and what happens there comes here by itself. For a list of any other service, ask an agent.",
+    "저장소의 이슈와 릴리스, 캘린더, 상태 페이지, 블로그를 평소 여는 주소로 팔로우하면 그곳의 소식이 스스로 들어옵니다. 다른 서비스의 목록은 에이전트에게 부탁하세요."
   ],
   "what_it_is": [
-    "The release pages, blogs and lists outside this network that are followed from here: what is new at each, how each is read, and a way to follow another by its address.",
-    "이 네트워크 밖의 릴리스 페이지, 블로그, 공지를 여기서 팔로우합니다. 저마다 새로 들어온 글과 어떻게 읽히는지를 보고, 주소로 하나 더 팔로우합니다."
+    "What happens at services outside this network, followed from here: issues, releases, calendars, status pages, blogs. What came of each, how each is read, and a way to follow another by its address.",
+    "이 네트워크 밖의 이슈, 릴리스, 캘린더, 상태 페이지, 블로그를 여기서 팔로우합니다. 저마다 들어온 소식과 어떻게 읽히는지를 보고, 주소로 하나 더 팔로우합니다."
   ],
   "what_stands_there_is_no_news": [
     "What stands there now is kept. What comes later is news.",
-    "지금 있는 글은 보관만 합니다. 나중에 오는 글부터 새 소식입니다."
+    "지금 있는 것은 보관만 합니다. 나중에 오는 것부터 새 소식입니다."
   ]
 }

@@ -78,11 +78,22 @@ fn year_month_day(days_since_1970: u64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
-pub fn first_day_of_its_year(days_since_1970: u64) -> u64 {
-    let (year, ..) = year_month_day(days_since_1970);
-    let leaps = |year: i64| year / 4 - year / 100 + year / 400;
-    let days = 365 * (year - 1970) + leaps(year - 1) - leaps(1969);
-    days as u64
+/// How many days a day of the calendar comes after the first of 1970.
+pub fn days_since_1970(year: i64, month: i64, day: i64) -> i64 {
+    let (year, month) = match month {
+        ..=2 => (year - 1, month + 9),
+        _ => (year, month - 3),
+    };
+    let era = year.div_euclid(400);
+    let of_era = year.rem_euclid(400);
+    let of_year = (153 * month + 2) / 5 + day - 1;
+    era * 146_097 + of_era * 365 + of_era / 4 - of_era / 100 + of_year - 719_468
+}
+
+/// Both by how many days they come after the first of 1970.
+pub fn first_day_of_its_year(day: u64) -> u64 {
+    let (year, ..) = year_month_day(day);
+    days_since_1970(year, 1, 1) as u64
 }
 
 /// A time in milliseconds as the reader's date: `24 Sep 2026, 05:12:07`.
@@ -300,6 +311,18 @@ mod tests {
         ] {
             assert_eq!(super::day(first_day_of_its_year(day) * DAY), first, "{day}");
         }
+    }
+
+    #[test]
+    fn a_day_of_the_calendar_is_the_day_it_was_counted_to() {
+        for counted in (0..40_000).step_by(17) {
+            let (year, month, day) = year_month_day(counted);
+            assert_eq!(days_since_1970(year, month, day), counted as i64);
+        }
+        assert_eq!(
+            days_since_1970(2028, 2, 29),
+            days_since_1970(2028, 3, 1) - 1
+        );
     }
 
     #[test]

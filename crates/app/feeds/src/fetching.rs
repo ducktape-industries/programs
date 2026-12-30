@@ -18,9 +18,14 @@ const WHO_ASKS: &str = "ducktape feeds";
 /// The longest a server has a feed wait, whatever it says.
 const DAY: u64 = 86_400_000;
 
+/// The longest tag that is kept, to be sent back at each look.
+const TAG_BYTES: usize = 1_000;
+
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Page {
     pub text: String,
+    /// Whether it ends where it is cut off, being longer than what is read of one.
+    pub is_cut: bool,
     pub tag: Option<Tag>,
 }
 
@@ -62,8 +67,8 @@ pub(crate) fn came(row: &FeedRow, answer: Response, now: u64) -> Result<Came, Wh
     let status = answer.status;
     if (200..300).contains(&status) {
         let tag = tag(&answer);
-        let text = unpacked(answer)?;
-        return Ok(Came::Here(Some(Page { text, tag })));
+        let (text, is_cut) = unpacked(answer)?;
+        return Ok(Came::Here(Some(Page { text, is_cut, tag })));
     }
     if status == 304 && row.tag.is_some() {
         return Ok(Came::Here(None));
@@ -91,16 +96,19 @@ fn after_waiting(said: &str, now: u64) -> Option<u64> {
 }
 
 fn tag(answer: &Response) -> Option<Tag> {
-    let etag = header(answer, "etag").map(|tag| Tag::Etag(tag.to_owned()));
-    let last_modified =
-        || header(answer, "last-modified").map(|at| Tag::LastModified(at.to_owned()));
-    etag.or_else(last_modified)
+    let said = |name: &str| {
+        let said = header(answer, name).filter(|said| said.len() <= TAG_BYTES);
+        said.map(str::to_owned)
+    };
+    let etag = said("etag").map(Tag::Etag);
+    etag.or_else(|| said("last-modified").map(Tag::LastModified))
 }
 
-fn unpacked(answer: Response) -> Result<String, Why> {
+/// A page unpacked, as far as one is read, and whether it goes on after that.
+fn unpacked(answer: Response) -> Result<(String, bool), Why> {
     let no_feed = |said: String| Why::NoFeed { said };
     let packed_as = header(&answer, "content-encoding").map(str::to_ascii_lowercase);
-    let page = match packed_as.as_deref() {
+    let mut page = match packed_as.as_deref() {
         None | Some("" | "identity") => answer.body,
         Some("gzip" | "x-gzip") => {
             let mut page = Vec::new();
@@ -118,14 +126,17 @@ fn unpacked(answer: Response) -> Result<String, Why> {
             return Err(no_feed(said));
         }
     };
-    if page.len() > PAGE_AT_MOST {
-        return Err(Why::TooLong);
-    }
-    let text = String::from_utf8(page).map_err(|_| no_feed("it is not UTF-8".to_owned()))?;
-    Ok(match text.strip_prefix('\u{feff}') {
+    let is_cut = page.len() > PAGE_AT_MOST;
+    page.truncate(PAGE_AT_MOST);
+    let text = match is_cut {
+        true => String::from_utf8_lossy(&page).into_owned(),
+        false => String::from_utf8(page).map_err(|_| no_feed("it is not UTF-8".to_owned()))?,
+    };
+    let text = match text.strip_prefix('\u{feff}') {
         Some(text) => text.to_owned(),
         None => text,
-    })
+    };
+    Ok((text, is_cut))
 }
 
 /// Whether an address names its own scheme, and does not only hold another address further on.

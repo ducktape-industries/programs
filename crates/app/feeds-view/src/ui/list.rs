@@ -1,5 +1,5 @@
 //! The feeds, all of them or those below a path, each with how it is read: those that are not read as
-//! they should be before the others.
+//! they should be, or wait for somebody, before the others.
 use feeds_contract::Feed;
 use view::Paged;
 use view::design::{self, Kind, Stand};
@@ -119,7 +119,7 @@ pub(super) fn below(
 }
 
 fn leads(feed: &Feed) -> bool {
-    words::is_given_up(feed) || feed.behind > 1
+    words::is_given_up(feed) || feed.behind > 1 || feed.sample.0
 }
 
 /// The rows of a list, each called by its feed's name after what comes `before` it there.

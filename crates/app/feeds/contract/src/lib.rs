@@ -1,10 +1,11 @@
 //! The feeds program's contract: addresses outside the network that it looks at every so many minutes, and
 //! each entry that came of them. A feed's name is a path, `library-releases/wasmtime`, and its fourteenth
-//! entry is `library-releases/wasmtime/14`. That something came is announced at the feed's address.
+//! entry is `library-releases/wasmtime/14`. That something came is announced at the feed's address, and
+//! that an entry stands otherwise than before at the entry's.
 pub mod examples;
 
 pub use abi::AccountNumber;
-use abi::open::Open;
+use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use scheduler_contract::RunRefused;
 use store::ends::Endings;
@@ -13,9 +14,10 @@ pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/feeds";
 
-/// What is announced at a feed, as an announcement's `kind`: that entries came, and that nobody follows
-/// it any more.
+/// What is announced at a feed, as an announcement's `kind`: that entries came, that some of them stand
+/// otherwise than before, and that nobody follows it any more.
 pub const CAME: &str = "came";
+pub const MOVED: &str = "moved";
 pub const ENDED: &str = "ended";
 
 /// The fewest minutes between two looks: figures are read as often, and nothing here acts on less.
@@ -27,16 +29,58 @@ pub const NAME_AT_MOST: usize = 200;
 /// The longest page that is read, unpacked.
 pub const PAGE_AT_MOST: usize = 1_000_000;
 
-/// How many of a feed's entries are kept whole, the newest.
+/// How many of a feed's entries are kept whole: those that came or moved last.
 pub const ENTRIES_KEPT: u64 = 500;
 
+/// The state of an entry that a page which holds everything there is no longer holds.
+pub const REMOVED: &str = "removed";
+
 /// How a page is read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum How {
-    /// As whichever it is in of the three formats feeds are published in: Atom, RSS and JSON Feed.
+    /// As whichever it is in of the formats such pages are published in: Atom, RSS, JSON Feed and
+    /// iCalendar.
     Standard = 0,
+    /// As a list in JSON, or a table whose values are parted by commas or tabs, by where each part stands.
+    List(Box<List>) = 1,
+}
+
+/// Where a list stands in a page, and each part in an item of it. A part is words with places in braces,
+/// `https://example.org/orders/{/number}`. A place is a JSON pointer into the item, and of several,
+/// `{/name|/number}`, the first that says something counts. In a table it is a column's name: `{/Due}`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct List {
+    /// The JSON pointer of the list, `/data/orders`, and empty where the page itself is the list. An item
+    /// that stands there alone is a list of one.
+    pub items: String,
+    /// What an item is known again by, whatever else of it changes.
+    pub id: String,
+    pub title: String,
+    pub link: Option<String>,
+    pub author: Option<String>,
+    pub text: Option<String>,
+    /// When it was made.
+    pub written: Option<String>,
+    /// When it takes place or is due.
+    pub at: Option<String>,
+    /// The word for how it stands: `{/status}`.
+    pub state: Option<String>,
+    /// Those of these words by which it is over: `closed`, `resolved`, `true`.
+    pub over: Vec<String>,
+    /// A JSON pointer. Only items that have something there are read.
+    pub only: Option<String>,
+    /// A JSON pointer. Items that have something there are left out.
+    pub leave_out: Option<String>,
+}
+
+/// What is read in place of the address somebody gave: the feed a web page names, or the page of a
+/// service that is known here.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Found {
+    pub at: String,
+    pub how: How,
 }
 
 /// Why a look came to nothing.
@@ -102,14 +146,65 @@ pub struct Feed {
     /// How many looks' worth of time went by since `read`.
     pub behind: u64,
     pub trouble: Option<Trouble>,
-    /// When a page last held nothing that was known, so that more may have come in between than it holds.
+    /// When a page last held new entries and nothing that stood as before, so that more may have come in
+    /// between than it holds.
     pub overflowed: Option<u64>,
+    /// How often an entry under this name came to stand otherwise than before.
+    pub moved: Later<u64>,
+    /// What is read instead, where the page at `url` is no feed itself.
+    pub found: Later<Option<Found>>,
+    /// Whether it was read once, by a description nobody has said is right yet, and waits for `confirm`.
+    pub sample: Later<bool>,
 }
 
 /// From when on a feed that was last read whole at `read` is behind: two looks' worth of time later (ms).
 pub fn behind_from(read: u64, every: u32) -> u64 {
     let between = u64::from(every).saturating_mul(60_000);
     read.saturating_add(between.saturating_mul(2))
+}
+
+/// When something takes place, as its source says it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct When {
+    /// `2027-01-07 18:00`, or `2027-01-07` for a whole day. What reads as neither stands as it was written.
+    pub clock: String,
+    /// The zone that clock is of, by the name its source gives it, such as `UTC` or `Pacific/Auckland`.
+    /// Empty where it gives none.
+    pub zone: String,
+    /// The rule it takes place again by, as calendars write it: `FREQ=WEEKLY;BYDAY=TH`. Empty for once.
+    pub repeats: String,
+    /// The clocks at which, against that rule, it does not take place.
+    pub left_out: Vec<String>,
+}
+
+impl std::fmt::Display for When {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(&self.clock)?;
+        match self.zone.as_str() {
+            "" => Ok(()),
+            zone => write!(out, " {zone}"),
+        }
+    }
+}
+
+/// How an entry stands now, where its source says more of it than that it came.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Stands {
+    /// In its source's own word, such as `open` or `resolved`, or `REMOVED`. Empty where it has none.
+    pub state: String,
+    /// Whether that means it is over.
+    pub over: bool,
+    pub at: Option<When>,
+    /// When it was last read here to stand otherwise than before (ms).
+    pub moved: Option<u64>,
+}
+
+impl Stands {
+    /// Whether its source has yet to say that it is over. Where it has no word for how the entry stands, as
+    /// for an event that only has its date, it won't.
+    pub fn is_open(&self) -> bool {
+        !self.over && !self.state.is_empty()
+    }
 }
 
 /// An entry without its text.
@@ -123,6 +218,7 @@ pub struct Headline {
     pub written: Option<u64>,
     /// When it was first read here.
     pub came: u64,
+    pub stands: Later<Option<Stands>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -140,19 +236,19 @@ pub struct Entry {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "News from outside, brought in by itself: the feeds (Atom, RSS, JSON Feed) that blogs, release pages, lists of security holes and news sites publish, looked at every so many minutes, each new entry kept and announced. Reach for it when somebody wants to hear of what a site publishes, when an agent should act on something outside the moment it is out, and to read what came. follow takes the address of a feed; what came is announced at the feed's address, so a task awaits it, a room hears it, a repository's checks start on it, and metrics and triggers follow how much came. behind lists what is not read as it should be. Everything it fetches is on the chain for all to read, so an address with a key or a password in it is never followed; one page read once is egress's request, and what a linked network does comes over crosspond. Guide: ## Follow something, ## Have something happen as it comes, ## When a feed is not read."
+    "What services outside this network say, brought in by itself: release pages, blogs, news sites, lists of security holes, calendars, issues on GitHub, GitLab and Codeberg, status pages, and any page that is a list in JSON or a table, once somebody says where its parts stand. Each is looked at every so many minutes, and what is new there, and what was closed, moved to another day or taken away, is kept and announced. Reach for it when somebody wants to hear of what happens at a service, when an agent should act on something outside the moment it is out, when work waits for an issue or an incident elsewhere to end, and to read what came. follow takes the address people know; what came is announced at the feed's address and a change of an entry at the entry's, so a task awaits either, a room hears it, a repository's checks start on it, and metrics and triggers follow how much came. behind lists what is not read as it should be. It only reads: nothing is written at a service. Everything it fetches is on the chain for all to read, so an address with a key or a password in it is never followed; one page read once is egress's request, and what a linked network does comes over crosspond. Guide: ## Follow something, ## Read a service by a description, ## Have something happen as it comes, ## When a feed is not read."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = later, description = "Follow a feed: url is looked at now and every so many minutes, 5 at the least. name is a path that says what it is and groups it with others, such as library-releases/wasmtime: whoever hears library-releases hears all of them. No step of a name is a number alone, and none stands at or below another's. how null reads Atom, RSS and JSON Feed, whichever the page is. What stands there now is kept and told to nobody; what comes later is news. Ends once the page was read, or says why it can't be: such a feed is looked at no more until change is sent. Refused for a name that is followed already, and an address that is not http or https. Any account.", example = crate::examples::follow)]
+    #[tool_op(ends = later, description = "Follow a feed: url is looked at now and every so many minutes, 5 at the least. name is a path that says what it is and groups it with others, such as library-releases/wasmtime: whoever hears library-releases hears all of them. No step of a name is a number alone, and none stands at or below another's. how null reads a feed (Atom, RSS, JSON Feed), a calendar, the feed a web page names, and the addresses of services this knows, such as a repository's issues; list says where the parts of any other list in JSON or table stand, and then it is read once and waits for confirm. What stands there now is kept and told to nobody; what comes later is news. Ends once the page was read, or says why it can't be: such a feed is looked at no more until change is sent. Refused for a name that is followed already, and an address that is not http or https. Any account.", example = crate::examples::follow)]
     Follow {
         name: String,
         url: String,
         every: u32,
         how: Option<How>,
     } = 16,
-    #[tool_op(ends = later, description = "Change where a feed is read, how, or how often, each left as it is where null, and look at once: with nothing but its name it is looked at again, also one that was given up. From another url what stands there is kept and told to nobody, as when it was followed. Ends as follow does. Whoever followed it, or a member of the network's owners group.", example = crate::examples::change)]
+    #[tool_op(ends = later, description = "Change where a feed is read, how, or how often, each left as it is where null, and look at once: with nothing but its name it is looked at again, also one that was given up. From another url what stands there is kept and told to nobody, as when it was followed. What came before stays, but not where entries stand some way, as issues and events do, nor where it is read another way; by a list it waits for confirm again. Ends as follow does. Whoever followed it, or a member of the network's owners group.", example = crate::examples::change)]
     Change {
         name: String,
         url: Option<String>,
@@ -173,6 +269,8 @@ pub enum Op {
     Look { feed: u64, look: u64 } = 21,
     #[tool_op(ends = at_once, description = "From the program's own runs: take away the next of what feeds nobody follows any more left behind. Anyone may send it; nobody has to.", example = crate::examples::carry_on)]
     CarryOn = 22,
+    #[tool_op(ends = later, description = "Say that a feed read by a description reads right: what each entry is called, when it is, how it stands and whether it is over. It was read once, as a sample, and is looked at from now on. Before an agent sends this, whoever asked for the feed has seen its entries, since no check notices a word that stands for something else than was thought. Ends once it was read again. Refused for a feed that waits for none, or whose sample did not read. Any account.", example = crate::examples::confirm)]
+    Confirm { name: String } = 23,
 }
 
 #[derive(
@@ -203,7 +301,7 @@ pub enum Query {
     #[tool_query(description = "One feed by its name, as feeds answers it; null where nobody follows one.", example = crate::examples::feed)]
     Feed { name: String } = 2,
     #[ask(Reply::Headlines(PageResponse<Open<Headline>>))]
-    #[tool_query(description = "What came of a feed, the newest first: each entry's number, title, author, link and time, without its text, which entry answers. The newest 500 are there.", example = crate::examples::entries)]
+    #[tool_query(description = "What came of a feed, the newest first: each entry's number, title, author, link and time, and how it stands where its source says so, without its text, which entry answers. The 500 that came or moved last are there.", example = crate::examples::entries)]
     Entries { name: String, page: PageRequest } = 3,
     #[ask(Reply::Headlines(PageResponse<Open<Headline>>))]
     #[tool_query(description = "What came of a feed after its entry n, the oldest first, so that a reader who keeps the last number it had misses nothing.", example = crate::examples::since)]
@@ -219,8 +317,11 @@ pub enum Query {
     #[tool_query(description = "What a link to a feed (its name) or to an entry (its name, then its number) is called: the feed's name, the entry's title.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews) = 6,
     #[ask(Reply::LinkEnds(Endings))]
-    #[tool_query(description = "What ends a wait at a link: at a feed, or at a path above several, that something comes there or the feed is followed no more; an entry has come.", example = crate::examples::link_ends)]
+    #[tool_query(description = "What ends a wait at a link: at a feed, or at a path above several, that something comes there or the feed is followed no more; at an entry whose source says how it stands, such as an open issue, that it is over, or that its feed is no longer read from there; any other entry has come. Nothing at an entry of a sample.", example = crate::examples::link_ends)]
     LinkEnds(::store::ends::LinkEnds) = 7,
+    #[ask(Reply::Headlines(PageResponse<Open<Headline>>))]
+    #[tool_query(description = "What came of a feed, by when each entry last came or came to stand otherwise, the latest first: an old issue that was closed today is before a new one of yesterday. stands says how each stands, and moved in it when that last changed.", example = crate::examples::latest)]
+    Latest { name: String, page: PageRequest } = 8,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -250,7 +351,7 @@ impl ::program::Interface for Contract {
 fn variants_only_append() {
     let of_the_feeds_before = ["-"; 16];
     let ops = [
-        "Follow", "Change", "Unfollow", "Due", "NotDue", "Look", "CarryOn",
+        "Follow", "Change", "Unfollow", "Due", "NotDue", "Look", "CarryOn", "Confirm",
     ];
     assert_eq!(
         describe::variants::<Op>(),
@@ -266,7 +367,8 @@ fn variants_only_append() {
             "Since",
             "Entry",
             "LinkPreviews",
-            "LinkEnds"
+            "LinkEnds",
+            "Latest"
         ]
     );
     assert_eq!(
@@ -281,5 +383,5 @@ fn variants_only_append() {
             "BrokeOff"
         ]
     );
-    assert_eq!(describe::variants::<How>(), ["Standard"]);
+    assert_eq!(describe::variants::<How>(), ["Standard", "List"]);
 }

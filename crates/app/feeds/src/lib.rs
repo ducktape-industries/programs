@@ -1,7 +1,8 @@
 //! Feeds from outside the network, looked at every so many minutes, and what came of them. `following` is
 //! what people and agents do with one, `looking` a look from its booking to its end, `fetching` what is
-//! asked of a server and what its answer comes to, `reading` a page as its entries, `text` and `moment`
-//! what those say and when, `landing` what is new among them, `telling` how that is announced, `upgrade`
+//! asked of a server and what its answer comes to, `services` which page that is where people know another
+//! address, `reading` a page as its entries, `text`, `moment` and `when` what those say, when they were
+//! written and when they take place, `landing` what is new among them, `telling` how that is announced, `upgrade`
 //! what is taken away a page a run, and `queries` and `figures` what is answered.
 //!
 //! Nothing here reaches outside itself: the page is asked of whoever fills the egress role, so each request
@@ -14,12 +15,14 @@ mod looking;
 mod moment;
 mod queries;
 mod reading;
+mod services;
 pub mod state;
 mod telling;
 #[cfg(test)]
 mod tests;
 mod text;
 mod upgrade;
+mod when;
 
 use ::program::requires::Requires;
 use ::program::schema::Table;
@@ -115,6 +118,7 @@ impl Awaiting for Feeds {
                 refused,
             } => looking::not_due(&ctx, feed, booked, refused),
             Op::Look { feed, look } => looking::look(&ctx, feed, look).await,
+            Op::Confirm { name } => following::confirm(&ctx, &name),
             Op::CarryOn => {
                 moves::carry_on(&ctx, MOVES, &Op::CarryOn)?;
                 upgrade::carry_on(&ctx)
@@ -128,7 +132,11 @@ pub fn describe(op: &Op) -> describe::Description {
     let named = |name: &String| field("feed", Value::text(name));
     let minutes = |every: u32| field("looked at every", Value::text(format!("{every} minutes")));
     let read_as = |how: &How| match how {
-        How::Standard => field("read as", Value::text("Atom, RSS or JSON Feed")),
+        How::Standard => field("read as", Value::text("a feed or a calendar")),
+        How::List(list) => {
+            let said = format!("a list, each item called by its {}", list.title);
+            field("read as", Value::text(said))
+        }
     };
     let of = |feed: u64| field("number", Value::count(feed));
     let (title, fields) = match op {
@@ -168,6 +176,7 @@ pub fn describe(op: &Op) -> describe::Description {
             )
         }
         Op::Look { feed, .. } => ("Ask for a feed's page", vec![of(*feed)]),
+        Op::Confirm { name } => ("Say that a feed reads right", vec![named(name)]),
         Op::CarryOn => ("Take away what ended feeds left behind", Vec::new()),
     };
     describe::Description {

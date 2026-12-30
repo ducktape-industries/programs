@@ -1,20 +1,36 @@
-//! A page as the entries it holds, in whichever of three formats it is: Atom, RSS or JSON Feed.
+//! A page as the entries it holds. Here it is in one of the formats feeds are published in, Atom, RSS and
+//! JSON Feed; `calendar` reads a calendar, `list` whatever else is a list by the description somebody gave
+//! of it, and `web_page` finds the feed a web page names.
 //!
-//! Every validator reads every page, and a stranger wrote it. So the XML is read as it streams by, each
-//! event once: no tree is built, no entity a page defines is put in, and nothing goes deeper the deeper
+//! Every validator reads every page, and a stranger wrote it. So each costs time by its length and nothing
+//! else. The XML is read as it streams by, each event once: no tree is built, no entity a page defines is put in, and nothing goes deeper the deeper
 //! its elements stand. Names are matched as they are written, which leaves the title of a picture or of an
 //! episode (`media:title`) out of an entry's.
+mod calendar;
+mod list;
+mod table;
+mod web_page;
+
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, XmlVersion, escape};
 use serde_json::Value;
 
-use crate::{How, moment, text};
+pub(crate) use list::may_be_read_by;
+pub(crate) use web_page::{feed_named, is_one as is_a_web_page};
+
+use crate::{How, Stands, When, moment, text};
 
 /// The longest id that is kept: what follows tells no two entries apart.
 const ID_BYTES: usize = 2_000;
 const LINK_BYTES: usize = 2_000;
 const TITLE_LETTERS: usize = 300;
 const TEXT_LETTERS: usize = 10_000;
+/// A state and the name of a zone.
+const WORD_LETTERS: usize = 100;
+/// Room for a rule that names every day of a year.
+const RULE_LETTERS: usize = 1_500;
+/// How many of the dates on which an event does not take place are kept, the last of them.
+const LEFT_OUT_AT_MOST: usize = 100;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Item {
@@ -24,6 +40,25 @@ pub(crate) struct Item {
     pub link: String,
     pub written: Option<u64>,
     pub text: String,
+    pub stands: Option<Stands>,
+}
+
+/// How much a page holds of everything there is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Holds {
+    /// What is newest, so an entry it no longer holds may stand as it was.
+    Newest,
+    /// All that is ahead, so one it no longer holds was taken away.
+    Everything,
+    /// One entry, the only one there is.
+    One,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Read {
+    /// The oldest first.
+    pub items: Vec<Item>,
+    pub holds: Holds,
 }
 
 /// What a page says of an entry, before it is known which of it stands for what.
@@ -37,6 +72,7 @@ struct Said {
     updated: String,
     summary: String,
     content: String,
+    stands: Option<Stands>,
 }
 
 fn first_said<const N: usize>(said: [&str; N]) -> &str {
@@ -46,6 +82,28 @@ fn first_said<const N: usize>(said: [&str; N]) -> &str {
 
 fn short(said: &str, bytes: usize) -> &str {
     &said[..said.floor_char_boundary(bytes)]
+}
+
+/// How an entry stands, each part no longer than somebody reads: it is kept for as long as its feed is
+/// followed.
+fn of_a_length(said: Stands) -> Stands {
+    let at = said.at.map(|at| {
+        let mut left_out = at.left_out;
+        left_out.sort();
+        left_out.dedup();
+        let too_many = left_out.len().saturating_sub(LEFT_OUT_AT_MOST);
+        When {
+            clock: at.clock,
+            zone: text::cut(&at.zone, WORD_LETTERS),
+            repeats: text::cut(&at.repeats, RULE_LETTERS),
+            left_out: left_out.split_off(too_many),
+        }
+    });
+    Stands {
+        state: text::cut(&text::line(&said.state), WORD_LETTERS),
+        at,
+        ..said
+    }
 }
 
 impl Said {
@@ -71,17 +129,37 @@ impl Said {
             link,
             written: moment::read(first_said([&self.published, &self.updated])),
             text: words,
+            stands: self.stands.map(of_a_length),
         })
     }
 }
 
-/// The entries of a page, the oldest first, or what it is instead of a feed.
-pub(crate) fn read(how: How, page: &str) -> Result<Vec<Item>, String> {
+/// What a service says, which may write it as HTML without saying so.
+fn plain(said: String) -> String {
+    let is_one_line = !said.contains('\n');
+    let has_marks = said.contains("</") || said.contains("<br");
+    match said.starts_with("<p") || (is_one_line && has_marks) {
+        true => text::of_html(&said),
+        false => said,
+    }
+}
+
+/// The entries of a page, or what it is instead of something that has any.
+pub(crate) fn read(how: &How, page: &str) -> Result<Read, String> {
     let said = match how {
+        How::List(list) => return list::read(list, page),
+        How::Standard if calendar::is_one(page) => return calendar::read(page),
         How::Standard if page.trim_start().starts_with('{') => of_json(page)?,
         How::Standard => of_xml(page)?,
     };
-    let mut items: Vec<Item> = said.into_iter().filter_map(Said::item).collect();
+    Ok(Read {
+        items: oldest_first(said.into_iter().filter_map(Said::item).collect()),
+        holds: Holds::Newest,
+    })
+}
+
+/// Entries as their page has them, which most begin with the newest.
+fn oldest_first(mut items: Vec<Item>) -> Vec<Item> {
     let written = |item: Option<&Item>| item.and_then(|item| item.written);
     let begins_with_the_oldest = match (written(items.first()), written(items.last())) {
         (Some(first), Some(last)) => first < last,
@@ -90,7 +168,7 @@ pub(crate) fn read(how: How, page: &str) -> Result<Vec<Item>, String> {
     if !begins_with_the_oldest {
         items.reverse();
     }
-    Ok(items)
+    items
 }
 
 fn of_json(page: &str) -> Result<Vec<Said>, String> {
@@ -101,7 +179,9 @@ fn of_json(page: &str) -> Result<Vec<Said>, String> {
         _ => String::new(),
     };
     if !of(&page, "version").contains("jsonfeed.org") {
-        return Err("JSON, and no JSON Feed: its version does not name jsonfeed.org".to_owned());
+        return Err(
+            "JSON and no JSON Feed, so a description has to say where its parts stand".to_owned(),
+        );
     }
     let items = page.get("items").and_then(Value::as_array);
     let items = items.ok_or("a JSON Feed without its items")?;
@@ -118,6 +198,7 @@ fn of_json(page: &str) -> Result<Vec<Said>, String> {
             updated: of(item, "date_modified"),
             summary: of(item, "summary"),
             content: first_said([&of(item, "content_text"), &html]).to_owned(),
+            stands: None,
         }
     };
     Ok(items.iter().map(said).collect())
@@ -164,7 +245,12 @@ fn of_xml(page: &str) -> Result<Vec<Said>, String> {
         "feed" => Format::Atom,
         "rss" | "RDF" => Format::Rss,
         local if local.eq_ignore_ascii_case("html") => {
-            return Err("a web page, which often names its feed in its head".to_owned());
+            return Err(match feed_named(page) {
+                Some(at) => format!(
+                    "a web page. The feed it names is at {at}: where that is the one meant, change takes its address"
+                ),
+                None => "a web page, and it names no feed of its own in its head".to_owned(),
+            });
         }
         _ => return Err(format!("a page of `{name}`, neither Atom nor RSS")),
     };

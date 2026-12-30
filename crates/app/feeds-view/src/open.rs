@@ -89,7 +89,7 @@ impl Feeds {
             move |reading, after| {
                 let page = PageRequest::resume(after, PAGE);
                 let name = name.clone();
-                let came = reading.host().query(ask::Entries { name, page });
+                let came = reading.host().query(ask::Latest { name, page });
                 async move {
                     let came = came.await?;
                     let read = came.items.iter().filter_map(|head| head.read());

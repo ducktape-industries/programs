@@ -1,6 +1,5 @@
 //! A feed from the op that follows it to the one that ends it.
 use super::*;
-use store::ends::{LinkEnds, WaitEnd};
 use store::labels::LinkPreviews;
 
 fn pair(kind: &str, text: &str) -> (String, String) {
@@ -175,6 +174,7 @@ fn what_a_feed_leaves_is_cleared_and_its_name_counts_on() {
     assert!(state::KNOWN.all(&rows).unwrap().is_empty());
     assert!(state::ENTRIES.all(&rows).unwrap().is_empty());
     assert!(state::ENDED.all(&rows).unwrap().is_empty());
+    assert!(state::CALLED.all(&rows).unwrap().is_empty());
     assert_eq!(world.asked(), []);
 
     world.submit(OTHER, &follow(KIT)).unwrap();

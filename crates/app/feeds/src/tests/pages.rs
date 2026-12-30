@@ -4,11 +4,11 @@ use crate::reading::{Item, read};
 use crate::text::{cut, of_html};
 
 fn items(page: &str) -> Vec<Item> {
-    read(How::Standard, page).unwrap()
+    read(&How::Standard, page).unwrap().items
 }
 
 fn refused(page: &str) -> String {
-    read(How::Standard, page).unwrap_err()
+    read(&How::Standard, page).unwrap_err()
 }
 
 #[test]
@@ -51,6 +51,7 @@ fn an_atom_page_reads_as_its_entries_the_oldest_first() {
         link: "https://example.org/v2?a=1&b=2".into(),
         written: Some(1_798_571_220_000),
         text: "Fixed\n- a Vec<u8>\n- another".into(),
+        stands: None,
     };
     assert_eq!(second, expected);
     let prefixed = r#"<a:feed xmlns:a="http://www.w3.org/2005/Atom"><a:entry><a:id>1</a:id>
@@ -87,6 +88,7 @@ fn an_rss_page_reads_by_its_own_names_and_the_two_it_borrows() {
         link: "https://example.org/1?a=1&b=2".into(),
         written: Some(1_798_571_220_000),
         text: "Long\nwords".into(),
+        stands: None,
     };
     assert_eq!(news, expected);
     let of_1999 = r#"<rdf:RDF xmlns:rdf="r"><channel rdf:about="c"><title>N</title></channel>
@@ -107,7 +109,7 @@ fn a_json_feed_reads_by_its_names() {
         ("2", "Two", "Mina")
     );
     assert_eq!(two.written, Some(1_798_571_220_000));
-    assert!(refused(r#"{"items": []}"#).contains("jsonfeed.org"));
+    assert!(refused(r#"{"items": []}"#).contains("no JSON Feed"));
 }
 
 #[test]

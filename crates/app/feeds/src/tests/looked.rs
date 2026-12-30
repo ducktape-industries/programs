@@ -97,7 +97,7 @@ fn a_feed_that_was_read_before_is_asked_again_whatever_kept_it_from_being_read()
         (
             answer(200, &[], "<html><p>Moved</html>"),
             Why::NoFeed {
-                said: "a web page, which often names its feed in its head".into(),
+                said: "a web page, and it names no feed of its own in its head".into(),
             },
         ),
     ] {

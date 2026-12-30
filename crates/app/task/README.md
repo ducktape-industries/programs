@@ -140,6 +140,7 @@ looks again and again, and nothing is forgotten.
 | a person's answer | the message that asks, with them as `awaited` | they answer there, or in the task's own conversation |
 | a file or a branch | its own link | it changes, once |
 | something published outside the network | `…/feeds/<name>`, or a path above several | the next of it comes |
+| an issue or an incident outside | its entry, `…/feeds/<name>/<n>` | it is closed, merged or resolved, or its feed is followed no more |
 
 A person who tells you to hold on is asked nothing, so that is no `await`, which would put it on their list of what
 waits on them. `{"hold": {"task": 12, "link": "<where they said it>", "until": 3}}` keeps the task still until they speak

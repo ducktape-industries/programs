@@ -1,12 +1,13 @@
-//! What people and agents do with a feed: follow one, change it, look at it again, and follow it no more.
+//! What people and agents do with a feed: follow one, say that it reads right, change it, look at it again,
+//! and follow it no more.
 use ::program::{
     AccountNumber, Error, ExecCtx, QueryCtx, Range, invalid, unauthorized, wrong_state,
 };
 use identity_contract::AsksAccount as _;
 use ownership_contract::{Party, acts_for, network_owners};
 
-use crate::state::{FeedRow, NAMED, followed, forget, keep, numbered};
-use crate::{How, LEAST_EVERY, NAME_AT_MOST, looking, telling, upgrade};
+use crate::state::{FOUND, FeedRow, LATEST, NAMED, SAMPLES, followed, forget, keep, numbered};
+use crate::{How, LEAST_EVERY, NAME_AT_MOST, Why, looking, reading, services, telling, upgrade};
 
 pub(crate) fn follow(
     ctx: &ExecCtx,
@@ -17,13 +18,15 @@ pub(crate) fn follow(
 ) -> Result<(), Error> {
     let by = ctx.sender_account()?;
     may_be_named(ctx, &name)?;
-    may_be_opened(&url)?;
+    let url = opened(url)?;
     may_be_looked_at(every)?;
+    let how = how.unwrap_or(How::Standard);
+    may_be_read(&how)?;
     let mut row = FeedRow {
         id: numbered(ctx)?,
         name,
         url,
-        how: how.unwrap_or(How::Standard),
+        how,
         every,
         by,
         followed: ctx.env().time,
@@ -36,7 +39,33 @@ pub(crate) fn follow(
         trouble: None,
         overflowed: None,
     };
+    begins(ctx, &row);
+    looking::asked_for(ctx, &mut row)?;
+    keep(ctx, &row)
+}
+
+/// Gives a name to the feed that has a number now. What is read by a description is a sample at first.
+fn begins(ctx: &ExecCtx, row: &FeedRow) {
     NAMED.put(ctx, &row.name, &row.id);
+    if matches!(row.how, How::List(_)) {
+        SAMPLES.insert(ctx, &row.id);
+    }
+}
+
+pub(crate) fn confirm(ctx: &ExecCtx, name: &str) -> Result<(), Error> {
+    ctx.sender_account()?;
+    let mut row = followed(ctx, name)?;
+    if !SAMPLES.has(ctx, &row.id) {
+        return Err(wrong_state(format!(
+            "`{name}` waits for nobody to say that it reads right"
+        )));
+    }
+    if row.look.is_some() || row.trouble.is_some() {
+        return Err(wrong_state(format!(
+            "`{name}` was not read yet, so nobody can have seen whether it reads right: feed says how it stands"
+        )));
+    }
+    SAMPLES.remove(ctx, &row.id);
     looking::asked_for(ctx, &mut row)?;
     keep(ctx, &row)
 }
@@ -54,16 +83,54 @@ pub(crate) fn change(
         may_be_looked_at(every)?;
         row.every = every;
     }
+    let how = how.filter(|how| *how != row.how);
+    how.as_ref().map(may_be_read).transpose()?;
+    let url = url.map(opened).transpose()?;
     let url = url.unwrap_or_else(|| row.url.clone());
-    let how = how.unwrap_or(row.how);
-    if (&url, how) != (&row.url, row.how) {
-        may_be_opened(&url)?;
-        (row.url, row.how) = (url, how);
-        (row.read, row.tag) = (None, None);
-        (row.trouble, row.overflowed) = (None, None);
+    let is_elsewhere = url != row.url || no_longer_there(ctx, &row)?;
+    let is_read_anew = how.is_some() || is_elsewhere;
+    if how.is_some() || is_elsewhere && says_how_entries_stand(ctx, &row)? {
+        looking::given_up(ctx, &mut row, "it is read another way")?;
+        forget(ctx, &row)?;
+        row.id = numbered(ctx)?;
+        row.how = how.unwrap_or(row.how);
+        begins(ctx, &row);
+        upgrade::go_on(ctx)?;
+    }
+    if is_read_anew {
+        from_elsewhere(ctx, &mut row, url);
     }
     looking::asked_for(ctx, &mut row)?;
     keep(ctx, &row)
+}
+
+fn from_elsewhere(ctx: &ExecCtx, row: &mut FeedRow, url: String) {
+    FOUND.remove(ctx, &row.id);
+    row.url = url;
+    (row.read, row.tag) = (None, None);
+    (row.trouble, row.overflowed) = (None, None);
+}
+
+/// Whether entries of a feed stand some way. What becomes of those is told by the page they came from
+/// alone, so none of them outlasts a change to another.
+fn says_how_entries_stand(ctx: &QueryCtx, row: &FeedRow) -> Result<bool, Error> {
+    let first = LATEST.scan(ctx, LATEST.prefix_of(&row.id).limit(1))?;
+    Ok(!first.is_empty())
+}
+
+/// Whether the page that stood for a feed no longer does, so it is looked for again: what was found in
+/// place of the address has moved, or it has grown too long and there is a shorter one.
+fn no_longer_there(ctx: &QueryCtx, row: &FeedRow) -> Result<bool, Error> {
+    let found = FOUND.get(ctx, &row.id)?;
+    let why = row.trouble.as_ref().map(|trouble| &trouble.why);
+    Ok(match why {
+        Some(Why::Status { status: 404 | 410 } | Why::NoFeed { .. }) => found.is_some(),
+        Some(Why::TooLong) => {
+            let at = found.as_ref().map_or(&row.url, |found| &found.at);
+            services::shorter(at).is_some()
+        }
+        _ => false,
+    })
 }
 
 pub(crate) fn unfollow(ctx: &ExecCtx, name: &str) -> Result<(), Error> {
@@ -122,15 +189,32 @@ fn may_be_named(ctx: &QueryCtx, name: &str) -> Result<(), Error> {
     }
 }
 
-fn may_be_opened(url: &str) -> Result<(), Error> {
+/// An address as a page is fetched from it. Calendars also have one that begins with webcal://.
+fn opened(url: String) -> Result<String, Error> {
+    let url = match url.strip_prefix("webcal://") {
+        Some(place) => format!("https://{place}"),
+        None => url,
+    };
     let is_of_the_web = ["https://", "http://"]
         .iter()
         .any(|scheme| url.starts_with(scheme));
-    match is_of_the_web {
-        true => Ok(()),
-        false => Err(invalid(format!(
+    if !is_of_the_web {
+        return Err(invalid(format!(
             "`{url}` is no address a page is fetched from: it begins with https:// or http://"
-        ))),
+        )));
+    }
+    match services::is_a_key(&url) {
+        false => Ok(url),
+        true => Err(invalid(
+            "whoever has this address reads what is not open to all, and everybody here reads each address that is followed",
+        )),
+    }
+}
+
+fn may_be_read(how: &How) -> Result<(), Error> {
+    match how {
+        How::Standard => Ok(()),
+        How::List(list) => reading::may_be_read_by(list).map_err(invalid),
     }
 }
 

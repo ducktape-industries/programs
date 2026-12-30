@@ -1,11 +1,12 @@
-//! How feeds is announced: at a feed's address, that entries came and that nobody follows it any more.
+//! How feeds is announced: at a feed's address, that entries came and that nobody follows it any more, and
+//! at an entry's, that it stands otherwise than before and that nothing more is heard of it.
 //! Each goes out in a run of its own, so what whoever hears of it spends never undoes what was read.
-use ::program::{AccountNumber, ExecCtx, QueryCtx};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use scheduler_contract::run_apart;
 use subscriptions_trait::{Announced, announcement};
 
 use crate::state::FeedRow;
-use crate::{CAME, ENDED, Entry};
+use crate::{CAME, ENDED, MOVED};
 
 const TITLES_TOLD: usize = 5;
 
@@ -14,11 +15,19 @@ pub(crate) fn address(ctx: &QueryCtx, row: &FeedRow) -> Option<String> {
     ducklink::path(&ctx.env().program, &steps)
 }
 
+fn entry_address(ctx: &QueryCtx, name: &str, n: u64) -> Option<String> {
+    let n = n.to_string();
+    let steps = name.split('/').chain([n.as_str()]);
+    ducklink::path(&ctx.env().program, &steps.collect::<Vec<_>>())
+}
+
 fn announce(ctx: &ExecCtx, row: &FeedRow, said: Announced) {
-    let said = Announced {
-        addresses: address(ctx, row).into_iter().collect(),
-        ..said
-    };
+    let addresses = address(ctx, row).into_iter().collect();
+    announce_at(ctx, addresses, said);
+}
+
+fn announce_at(ctx: &ExecCtx, addresses: Vec<String>, said: Announced) {
+    let said = Announced { addresses, ..said };
     if let Some((subscriptions, announce)) = announcement(ctx, said) {
         run_apart(ctx, subscriptions, announce);
     }
@@ -38,19 +47,83 @@ fn of(kind: &str, by: Option<AccountNumber>, text: String) -> Announced {
     }
 }
 
-/// Tells what came, and answers the words it was told in.
-pub(crate) fn came(ctx: &ExecCtx, row: &FeedRow, entries: &[Entry]) -> String {
-    let titles = entries.iter().rev().map(|entry| entry.head.title.as_str());
-    let mut told: Vec<&str> = titles.take(TITLES_TOLD).collect();
-    if entries.len() > TITLES_TOLD {
-        told.push("…");
-    }
-    let text = match entries {
-        [one] => format!("New at {}: {}", row.name, one.head.title),
-        _ => format!("{} new at {}: {}", entries.len(), row.name, told.join("; ")),
+/// The newest few of what is told at once, given the oldest first.
+fn a_few<'a>(all: impl DoubleEndedIterator<Item = &'a str> + ExactSizeIterator) -> String {
+    let has_more = all.len() > TITLES_TOLD;
+    let few = all.rev().take(TITLES_TOLD);
+    let few: Vec<&str> = few.chain(has_more.then_some("…")).collect();
+    few.join("; ")
+}
+
+/// Tells what came by its titles, and answers the words it was told in.
+pub(crate) fn came(ctx: &ExecCtx, row: &FeedRow, titles: &[String]) -> String {
+    let few = a_few(titles.iter().map(String::as_str));
+    let text = match titles {
+        [_] => format!("New at {}: {few}", row.name),
+        _ => format!("{} new at {}: {few}", titles.len(), row.name),
     };
     announce(ctx, row, of(CAME, None, text.clone()));
     text
+}
+
+/// An entry that stands otherwise than before, and how.
+pub(crate) struct Moved {
+    pub n: u64,
+    pub said: String,
+    /// Whether it is over with this, and so is what waits there.
+    pub ends: bool,
+}
+
+fn moved_words(row: &FeedRow, moved: &[Moved]) -> String {
+    let few = a_few(moved.iter().map(|one| one.said.as_str()));
+    match moved {
+        [_] => format!("Moved at {}: {few}", row.name),
+        _ => format!("{} moved at {}: {few}", moved.len(), row.name),
+    }
+}
+
+/// Tells of each entry that moved at its own address, which is heard at the feed's too. Where a whole page
+/// did, as when a calendar is written anew, those that are over with it are told at once, and so are the rest.
+pub(crate) fn moved(ctx: &ExecCtx, row: &FeedRow, mut moved: Vec<Moved>) -> String {
+    let words = moved_words(row, &moved);
+    moved.sort_by_key(|one| one.ends);
+    for alike in moved.chunk_by(|one, next| one.ends == next.ends) {
+        let at_once = match alike.len() > TITLES_TOLD {
+            true => alike.len(),
+            false => 1,
+        };
+        for told in alike.chunks(at_once) {
+            let ends = told.iter().all(|one| one.ends);
+            let addresses = { told.iter() }.filter_map(|one| entry_address(ctx, &row.name, one.n));
+            let said = Announced {
+                settles: ends,
+                closed: ends,
+                ..of(MOVED, None, moved_words(row, told))
+            };
+            announce_at(ctx, addresses.collect(), said);
+        }
+    }
+    words
+}
+
+/// Tells whoever waits at an entry that was still open, if anybody does, that its feed is no longer read
+/// from where it came.
+pub(crate) fn heard_no_more(ctx: &ExecCtx, name: &str, n: u64) -> Result<(), Error> {
+    let Some(address) = entry_address(ctx, name, n) else {
+        return Ok(());
+    };
+    if subscriptions_trait::is_heard(ctx, address.clone(), None)? {
+        let said = Announced {
+            closed: true,
+            ..of(
+                ENDED,
+                None,
+                format!("Nothing more is heard of entry {n} of {name}"),
+            )
+        };
+        announce_at(ctx, vec![address], said);
+    }
+    Ok(())
 }
 
 pub(crate) fn ended(ctx: &ExecCtx, row: &FeedRow, by: AccountNumber) {

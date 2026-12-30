@@ -122,3 +122,14 @@ pub(crate) fn link_ends() -> Query {
         page: page(),
     })
 }
+
+pub(crate) fn confirm() -> Op {
+    Op::Confirm { name: name() }
+}
+
+pub(crate) fn latest() -> Query {
+    Query::Latest {
+        name: name(),
+        page: page(),
+    }
+}

@@ -9,8 +9,8 @@ use pending_trait::Delivery;
 use scheduler_contract::{Op as Scheduler, RunRefused, When};
 
 use crate::fetching::{self, Came, Page};
-use crate::state::{FEEDS, FeedId, FeedRow, Look, SENT, keep};
-use crate::{Op, Trouble, Why, landing, telling};
+use crate::state::{FEEDS, FOUND, FeedId, FeedRow, Look, SAMPLES, SENT, keep};
+use crate::{Found, How, Op, Trouble, Why, landing, reading, services, telling};
 
 /// The name egress keeps a look's request under, so that it can be taken back.
 fn delivery(feed: FeedId, look: u64) -> Delivery {
@@ -161,6 +161,49 @@ fn waits(ctx: &QueryCtx, feed: FeedId, n: u64) -> Result<Option<(FeedRow, Look)>
     }))
 }
 
+/// What is read of a feed in place of its address: what was found before, or, as long as it was not read,
+/// what is known of the service it is at.
+fn read_instead(ctx: &QueryCtx, row: &FeedRow) -> Result<Option<Found>, Error> {
+    let found = FOUND.get(ctx, &row.id)?;
+    let may_be_known = row.read.is_none() && row.how == How::Standard;
+    let known = || may_be_known.then(|| services::known(&row.url)).flatten();
+    Ok(found.or_else(known))
+}
+
+/// The page to look at instead of the one that was asked for, while none was read yet: the feed a web page
+/// names, a shorter page of the same service, or what a site has that lacks the page others have. Which
+/// page stands for a feed is settled as it is first read: a web page that comes in its place after that,
+/// as while a site is down, is no feed.
+fn led_on(
+    row: &FeedRow,
+    found: Option<&Found>,
+    at: &str,
+    came: &Result<Came, Why>,
+) -> Option<Found> {
+    if row.read.is_some() {
+        return None;
+    }
+    let how = found.map_or(&row.how, |found| &found.how);
+    match came {
+        Ok(Came::Here(Some(page))) if *how == How::Standard => {
+            match reading::feed_named(&page.text) {
+                Some(named) => {
+                    let at = fetching::joined(at, &named);
+                    let how = How::Standard;
+                    Some(services::known(&at).unwrap_or(Found { at, how }))
+                }
+                None if page.is_cut => services::shorter(at),
+                None => None,
+            }
+        }
+        Ok(Came::Here(Some(page))) if !reading::is_a_web_page(&page.text) => None,
+        Ok(Came::Here(Some(_))) | Err(Why::Status { status: 404 }) => {
+            services::where_it_lacks(&found?.at)
+        }
+        _ => None,
+    }
+}
+
 pub(crate) async fn look(ctx: &Ctx, feed: FeedId, n: u64) -> Result<(), Error> {
     let env = ctx.env();
     if env.sending_program()? != env.program {
@@ -169,7 +212,9 @@ pub(crate) async fn look(ctx: &Ctx, feed: FeedId, n: u64) -> Result<(), Error> {
     let Some((row, _)) = waits(ctx, feed, n)? else {
         return Ok(());
     };
-    let mut at = row.url.clone();
+    let mut found = read_instead(ctx, &row)?;
+    let first = found.as_ref().map(|found| found.at.clone());
+    let mut at = first.unwrap_or_else(|| row.url.clone());
     let mut sent_on = 0;
     loop {
         let asked = fetching::request(&row, &at, delivery(feed, n));
@@ -181,7 +226,14 @@ pub(crate) async fn look(ctx: &Ctx, feed: FeedId, n: u64) -> Result<(), Error> {
             .map_err(|refused| refused.message)
             .map_err(|said| Why::Unfetched { said })
             .and_then(|answer| fetching::came(&row, answer, ctx.env().time));
+        let leads_on = led_on(&row, found.as_ref(), &at, &came);
         let page = match came {
+            _ if leads_on.is_some() && sent_on < fetching::SENT_ON_AT_MOST => {
+                at = leads_on.as_ref().map_or(at, |found| found.at.clone());
+                found = leads_on;
+                sent_on += 1;
+                continue;
+            }
             Ok(Came::SentOn(to)) if sent_on < fetching::SENT_ON_AT_MOST => {
                 at = fetching::joined(&at, &to);
                 sent_on += 1;
@@ -190,10 +242,11 @@ pub(crate) async fn look(ctx: &Ctx, feed: FeedId, n: u64) -> Result<(), Error> {
             Ok(Came::SentOn(_)) => Err(Why::Unfetched {
                 said: "it only ever sends on to another address".to_owned(),
             }),
+            Ok(Came::Here(Some(page))) if page.is_cut => Err(Why::TooLong),
             Ok(Came::Here(page)) => Ok(page),
             Err(why) => Err(why),
         };
-        return over(ctx, row, look, page);
+        return over(ctx, row, look, found, page);
     }
 }
 
@@ -201,17 +254,25 @@ fn over(
     ctx: &ExecCtx,
     mut row: FeedRow,
     look: Look,
+    found: Option<Found>,
     page: Result<Option<Page>, Why>,
 ) -> Result<(), Error> {
+    let how = found.as_ref().map_or(&row.how, |found| &found.how).clone();
     let landed = match page {
-        Ok(page) => landing::landed(ctx, &mut row, page)?,
+        Ok(page) => landing::landed(ctx, &mut row, &how, page)?,
         Err(why) => Err(why),
     };
     match landed {
         Ok(said) => {
             row.look = None;
             row.trouble = None;
-            row.read = Some(ctx.env().time);
+            match SAMPLES.has(ctx, &row.id) {
+                true => row.next = None,
+                false => row.read = Some(ctx.env().time),
+            }
+            if let Some(found) = found {
+                FOUND.put(ctx, &row.id, &found);
+            }
             ended(ctx, &row, look, WorkEnd::done(said))?;
         }
         Err(why) => failed(ctx, &mut row, look, why)?,

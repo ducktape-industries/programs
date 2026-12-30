@@ -8,6 +8,7 @@ mod open;
 #[cfg(test)]
 mod tests;
 mod ui;
+mod when;
 mod words;
 
 use feeds_contract::{Feed, PROGRAM, PageRequest, ask};

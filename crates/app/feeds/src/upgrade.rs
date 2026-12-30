@@ -5,8 +5,8 @@ use ::program::{Error, ExecCtx, Range};
 use moves::Move;
 use scheduler_contract::again_in_turn;
 
-use crate::Op;
-use crate::state::{ENDED, ENTRIES, FeedId, KNOWN};
+use crate::state::{CALLED, ENDED, ENTRIES, FeedId, KNOWN, LATEST, STANDS};
+use crate::{Op, telling};
 
 const PAGE: u64 = 200;
 
@@ -29,12 +29,36 @@ pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
     let Some(feed) = first_ended(ctx)? else {
         return Ok(());
     };
+    if let_go_of_the_open(ctx, feed)? {
+        return go_on(ctx);
+    }
     let goes_on = |range: Range| moves::clear_range(ctx, range, None, PAGE).is_some();
-    let is_cleared = !goes_on(ENTRIES.prefix_of(&feed)) && !goes_on(KNOWN.prefix_of(&feed));
-    if is_cleared {
+    let of_the_feed = [
+        ENTRIES.prefix_of(&feed),
+        LATEST.prefix_of(&feed),
+        KNOWN.prefix_of(&feed),
+    ];
+    if !of_the_feed.into_iter().any(goes_on) {
         ENDED.remove(ctx, &feed);
+        CALLED.remove(ctx, &feed);
     }
     go_on(ctx)
+}
+
+/// Takes a page away of how entries stood, and tells whoever waits at one that was still open. Answers
+/// whether there was anything.
+fn let_go_of_the_open(ctx: &ExecCtx, feed: FeedId) -> Result<bool, Error> {
+    let Some(name) = CALLED.get(ctx, &feed)? else {
+        return Ok(false);
+    };
+    let page = STANDS.scan(ctx, STANDS.prefix_of(&feed).limit(PAGE))?;
+    for ((_, n), stood) in &page {
+        if stood.stands.is_open() {
+            telling::heard_no_more(ctx, &name, *n)?;
+        }
+        STANDS.remove(ctx, &(feed, *n));
+    }
+    Ok(!page.is_empty())
 }
 
 pub(crate) fn go_on(ctx: &ExecCtx) -> Result<(), Error> {

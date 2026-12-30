@@ -83,6 +83,29 @@
       }
     ],
     [
+      "EntryRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "String"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "head",
+                "HeadRow"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Feed",
       {
         "struct": {
@@ -139,6 +162,18 @@
               [
                 "overflowed",
                 "Option<u64>"
+              ],
+              [
+                "moved",
+                "Later<u64>"
+              ],
+              [
+                "found",
+                "Later<Option<Found>>"
+              ],
+              [
+                "sample",
+                "Later<bool>"
               ]
             ]
           }
@@ -217,7 +252,26 @@
       }
     ],
     [
-      "Headline",
+      "Found",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "String"
+              ],
+              [
+                "how",
+                "How"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HeadRow",
       {
         "struct": {
           "fields": {
@@ -252,6 +306,45 @@
       }
     ],
     [
+      "Headline",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "author",
+                "String"
+              ],
+              [
+                "link",
+                "String"
+              ],
+              [
+                "written",
+                "Option<u64>"
+              ],
+              [
+                "came",
+                "u64"
+              ],
+              [
+                "stands",
+                "Later<Option<Stands>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "How",
       {
         "enum": {
@@ -261,8 +354,25 @@
               0,
               "Standard",
               "How__Standard"
+            ],
+            [
+              1,
+              "List",
+              "How__List"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "How__List",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "List"
+            ]
+          }
         }
       }
     ],
@@ -286,6 +396,46 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Later<Option<Found>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Found>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Option<Stands>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Stands>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<bool>",
+      {
+        "tuple": {
+          "elements": [
+            "bool"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<u64>",
+      {
+        "tuple": {
+          "elements": [
+            "u64"
+          ]
         }
       }
     ],
@@ -321,6 +471,65 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "List",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "link",
+                "Option<String>"
+              ],
+              [
+                "author",
+                "Option<String>"
+              ],
+              [
+                "text",
+                "Option<String>"
+              ],
+              [
+                "written",
+                "Option<String>"
+              ],
+              [
+                "at",
+                "Option<String>"
+              ],
+              [
+                "state",
+                "Option<String>"
+              ],
+              [
+                "over",
+                "Vec<String>"
+              ],
+              [
+                "only",
+                "Option<String>"
+              ],
+              [
+                "leave_out",
+                "Option<String>"
               ]
             ]
           }
@@ -428,6 +637,11 @@
               "Op__CarryOn"
             ],
             [
+              23,
+              "Confirm",
+              "Op__Confirm"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -465,6 +679,21 @@
               [
                 "how",
                 "Option<How>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Confirm",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
               ]
             ]
           }
@@ -627,6 +856,26 @@
       }
     ],
     [
+      "Option<Found>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Found"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<How>",
       {
         "enum": {
@@ -727,6 +976,26 @@
       }
     ],
     [
+      "Option<Stands>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Stands"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<String>",
       {
         "enum": {
@@ -801,6 +1070,26 @@
               1,
               "Some",
               "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<When>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "When"
             ]
           ]
         }
@@ -1002,6 +1291,11 @@
               7,
               "LinkEnds",
               "Query__LinkEnds"
+            ],
+            [
+              8,
+              "Latest",
+              "Query__Latest"
             ]
           ]
         }
@@ -1084,6 +1378,25 @@
               [
                 "under",
                 "Option<String>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Latest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
               ],
               [
                 "page",
@@ -1302,6 +1615,33 @@
       }
     ],
     [
+      "Stands",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "state",
+                "String"
+              ],
+              [
+                "over",
+                "bool"
+              ],
+              [
+                "at",
+                "Option<When>"
+              ],
+              [
+                "moved",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/feeds>>",
       {
         "struct": {
@@ -1334,6 +1674,29 @@
               [
                 "walks",
                 "Walks<ducktape-industries/feeds>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stood",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "stands",
+                "Stands"
+              ],
+              [
+                "step",
+                "u64"
+              ],
+              [
+                "came",
+                "u64"
               ]
             ]
           }
@@ -1385,7 +1748,7 @@
               ],
               [
                 "entry/",
-                "Entry"
+                "EntryRow"
               ],
               [
                 "known/",
@@ -1394,6 +1757,30 @@
               [
                 "ended/",
                 "()"
+              ],
+              [
+                "called/",
+                "String"
+              ],
+              [
+                "found/",
+                "Found"
+              ],
+              [
+                "sample/",
+                "()"
+              ],
+              [
+                "stands/",
+                "Stood"
+              ],
+              [
+                "latest/",
+                "()"
+              ],
+              [
+                "times-moved/",
+                "u64"
               ],
               [
                 "moves/",
@@ -1661,6 +2048,33 @@
       }
     ],
     [
+      "When",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "clock",
+                "String"
+              ],
+              [
+                "zone",
+                "String"
+              ],
+              [
+                "repeats",
+                "String"
+              ],
+              [
+                "left_out",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Why",
       {
         "enum": {
@@ -1794,6 +2208,12 @@
             ]
           }
         }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
       }
     ],
     [

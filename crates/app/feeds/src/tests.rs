@@ -13,6 +13,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use ownership_contract::{Op as Owning, Party};
 use pending_trait::Delivery;
 use store::Item;
+use store::ends::{LinkEnds, WaitEnd};
 use subscriber_trait::Announcement;
 
 use crate::state::MINUTE;
@@ -21,6 +22,8 @@ use crate::*;
 mod followed;
 mod looked;
 mod pages;
+mod read_by_description;
+mod services;
 mod stands;
 
 const WEB: &str = "acme/web";
@@ -492,6 +495,27 @@ impl World {
             Reply::Entry(entry) => entry.map(|entry| entry.read().unwrap()),
             other => panic!("Entry answers an entry: {other:?}"),
         }
+    }
+
+    fn stands(&self, n: u64) -> Stands {
+        self.entry(n).unwrap().head.stands.0.unwrap()
+    }
+
+    /// What ends a wait at an entry.
+    fn ends_at(&self, n: u64) -> Option<WaitEnd> {
+        let path = KIT.split('/').map(str::to_owned).chain([n.to_string()]);
+        let asked = LinkEnds {
+            paths: vec![path.collect()],
+            page: first_page(),
+        };
+        let Reply::LinkEnds(mut ends) = self.ask(&Query::LinkEnds(asked)) else {
+            panic!("LinkEnds answers ends");
+        };
+        ends.items.remove(0).1.map(|end| end.read().unwrap())
+    }
+
+    fn last_heard(&self) -> (String, String) {
+        self.heard().pop().unwrap()
     }
 
     fn rows(&self) -> ExecCtx {

@@ -1,13 +1,16 @@
 //! What feeds answers: the feeds and how each stands, what came of them, and what a link to one is called
 //! and waits for.
 use ::program::{Error, QueryCtx, Range};
-use abi::open::Open;
+use abi::open::{Later, Open};
 use store::Listing;
 use store::ends::WaitEnd;
 
 use crate::following::below;
-use crate::state::{COUNTED, ENTRIES, FEEDS, FeedId, FeedRow, LATE, NAMED, followed, named};
-use crate::{Entry, Feed, Headline, PageRequest, PageResponse, Query, Reply};
+use crate::state::{
+    COUNTED, ENTRIES, EntryRow, FEEDS, FOUND, FeedId, FeedRow, LATE, LATEST, MOVES, NAMED, SAMPLES,
+    STANDS, followed, named,
+};
+use crate::{Entry, Feed, Headline, PageRequest, PageResponse, Query, Reply, Stands};
 
 pub(crate) fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
     Ok(match query {
@@ -19,13 +22,17 @@ pub(crate) fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         }
         Query::Entries { name, page } => Reply::Headlines(entries(ctx, &name, &page)?),
         Query::Since { name, n, page } => Reply::Headlines(since(ctx, &name, n, &page)?),
-        Query::Entry { name, n } => Reply::Entry(entry(ctx, &name, n)?.map(Open::from)),
+        Query::Entry { name, n } => {
+            let entry = entry(ctx, &name, n)?.map(|(_, entry)| entry);
+            Reply::Entry(entry.map(Open::from))
+        }
         Query::LinkPreviews(ask) => {
             Reply::LinkPreviews(store::labels::answer(ctx, ask, |path| label(ctx, path))?)
         }
         Query::LinkEnds(ask) => {
             Reply::LinkEnds(store::ends::answer(ctx, ask, |path| end(ctx, path))?)
         }
+        Query::Latest { name, page } => Reply::Headlines(latest(ctx, &name, &page)?),
     })
 }
 
@@ -33,6 +40,9 @@ fn shown(ctx: &QueryCtx, row: FeedRow) -> Result<Feed, Error> {
     let counted = COUNTED.get(ctx, &row.name)?.unwrap_or_default();
     let newest = ENTRIES.has(ctx, &(row.id, counted.entries));
     Ok(Feed {
+        moved: Later(MOVES.get(ctx, &row.name)?.unwrap_or_default()),
+        found: Later(FOUND.get(ctx, &row.id)?),
+        sample: Later(SAMPLES.has(ctx, &row.id)),
         behind: row.behind(ctx.env().time),
         name: row.name,
         url: row.url,
@@ -107,18 +117,50 @@ fn backwards(whole: Range, listing: &Listing) -> Range {
         .limit(one_more_says_if_a_page_follows)
 }
 
-fn heads(rows: Vec<((FeedId, u64), Entry)>) -> impl Iterator<Item = (Vec<u8>, Open<Headline>)> {
-    let each = rows.into_iter();
-    each.map(|(at, entry)| (ENTRIES.key(&at), Open::from(entry.head)))
+type Headlines = PageResponse<Open<Headline>>;
+/// A headline and the key a page of them goes on from.
+type Keyed = (Vec<u8>, Open<Headline>);
+
+fn stands_now(ctx: &QueryCtx, at: &(FeedId, u64)) -> Result<Option<Stands>, Error> {
+    Ok(STANDS.get(ctx, at)?.map(|stood| stood.stands))
 }
 
-type Headlines = PageResponse<Open<Headline>>;
+fn heads(ctx: &QueryCtx, rows: Vec<((FeedId, u64), EntryRow)>) -> Result<Vec<Keyed>, Error> {
+    let head = |(at, entry): ((FeedId, u64), EntryRow)| {
+        let head = entry.head.standing(stands_now(ctx, &at)?);
+        Ok((ENTRIES.key(&at), Open::from(head)))
+    };
+    rows.into_iter().map(head).collect()
+}
 
 fn entries(ctx: &QueryCtx, name: &str, page: &PageRequest) -> Result<Headlines, Error> {
     let feed = followed(ctx, name)?.id;
     let listing = page.listing(ctx, PageRequest::scope_of(&("entries", feed)))?;
     let rows = ENTRIES.scan(ctx, backwards(ENTRIES.prefix_of(&feed), &listing))?;
-    Ok(listing.reply_descending(heads(rows)))
+    Ok(listing.reply_descending(heads(ctx, rows)?))
+}
+
+/// Where no entry of a feed stands any way, each only ever came.
+fn latest(ctx: &QueryCtx, name: &str, page: &PageRequest) -> Result<Headlines, Error> {
+    let feed = followed(ctx, name)?.id;
+    let whole = LATEST.prefix_of(&feed);
+    if LATEST
+        .scan(ctx, LATEST.prefix_of(&feed).limit(1))?
+        .is_empty()
+    {
+        return entries(ctx, name, page);
+    }
+    let listing = page.listing(ctx, PageRequest::scope_of(&("latest", feed)))?;
+    let steps = LATEST.scan(ctx, backwards(whole, &listing))?;
+    let head = |step: (FeedId, u64, u64)| {
+        let at = (feed, step.2);
+        let entry = ENTRIES.get(ctx, &at)?;
+        let heads = heads(ctx, entry.map(|entry| (at, entry)).into_iter().collect())?;
+        let heads = heads.into_iter();
+        Ok(heads.map(move |(_, head)| (LATEST.key(&step), head)))
+    };
+    let heads: Result<Vec<_>, Error> = steps.into_iter().map(head).collect();
+    Ok(listing.reply_descending(heads?.into_iter().flatten()))
 }
 
 fn since(ctx: &QueryCtx, name: &str, n: u64, page: &PageRequest) -> Result<Headlines, Error> {
@@ -126,18 +168,21 @@ fn since(ctx: &QueryCtx, name: &str, n: u64, page: &PageRequest) -> Result<Headl
     let listing = page.listing(ctx, PageRequest::scope_of(&("since", feed, n)))?;
     let after = ENTRIES.prefix_of(&feed).after(ENTRIES.key(&(feed, n)));
     let rows = ENTRIES.scan(ctx, onwards(after, &listing))?;
-    Ok(listing.reply(heads(rows)))
+    Ok(listing.reply(heads(ctx, rows)?))
 }
 
-fn entry(ctx: &QueryCtx, name: &str, n: u64) -> Result<Option<Entry>, Error> {
-    match named(ctx, name)? {
-        Some(row) => ENTRIES.get(ctx, &(row.id, n)),
-        None => Ok(None),
-    }
+fn entry(ctx: &QueryCtx, name: &str, n: u64) -> Result<Option<(FeedRow, Entry)>, Error> {
+    let Some(row) = named(ctx, name)? else {
+        return Ok(None);
+    };
+    let at = (row.id, n);
+    let entry = ENTRIES.get(ctx, &at)?;
+    let stands = stands_now(ctx, &at)?;
+    Ok(entry.map(|entry| (row, entry.standing(stands))))
 }
 
 /// The entry a link names, if its last step is a number.
-fn entry_at(ctx: &QueryCtx, path: &[String]) -> Result<Option<Entry>, Error> {
+fn entry_at(ctx: &QueryCtx, path: &[String]) -> Result<Option<(FeedRow, Entry)>, Error> {
     let Some((n, name)) = path.split_last() else {
         return Ok(None);
     };
@@ -148,7 +193,7 @@ fn entry_at(ctx: &QueryCtx, path: &[String]) -> Result<Option<Entry>, Error> {
 }
 
 fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
-    if let Some(entry) = entry_at(ctx, path)? {
+    if let Some((_, entry)) = entry_at(ctx, path)? {
         return Ok(Some(entry.head.title));
     }
     let name = path.join("/");
@@ -162,11 +207,15 @@ fn holds_feeds(ctx: &QueryCtx, name: &str) -> Result<bool, Error> {
 }
 
 /// At feeds itself, at a feed and at a path above several something comes for as long as somebody
-/// follows one there.
+/// follows one there, and at an entry that is open, that it is over. Nothing is told of a sample's.
 fn end(ctx: &QueryCtx, path: &[String]) -> Result<Option<WaitEnd>, Error> {
-    if let Some(entry) = entry_at(ctx, path)? {
-        let text = entry.head.title;
-        return Ok(Some(WaitEnd::Came { text }));
+    if let Some((row, Entry { head, .. })) = entry_at(ctx, path)? {
+        let is_open = head.stands.0.is_some_and(|stands| stands.is_open());
+        return Ok(match (is_open, row.read) {
+            (true, Some(_)) => Some(WaitEnd::Comes),
+            (true, None) => None,
+            (false, _) => Some(WaitEnd::Came { text: head.title }),
+        });
     }
     let comes = path.is_empty() || holds_feeds(ctx, &path.join("/"))?;
     Ok(comes.then_some(WaitEnd::Comes))
