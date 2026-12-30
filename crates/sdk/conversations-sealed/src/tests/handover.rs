@@ -633,6 +633,46 @@ impl<N: Named> Hand<N> {
         .unwrap();
     }
 
+    fn makes_an_upload(&self) -> Vec<u8> {
+        let (host, held) = (&self.machine, self.held());
+        block_on(async {
+            let account = account::<RoomsOf<N>>(host, &held).await?;
+            let account = account.ok_or_else(unseated)?;
+            let key = account.key.ok_or_else(unseated)?;
+            let keys = held.keys(host);
+            let turn = keys.turn().await?;
+            let made = keys.account_packages(key, account.emulation, 1).await;
+            turn.end().await?;
+            Ok::<_, Error>(made?.upload)
+        })
+        .unwrap()
+    }
+
+    fn reads_uploads(&self, from: u64, uploads: [&[u8]; 2]) {
+        let (host, held) = (&self.machine, self.held());
+        block_on(async {
+            let cursor = self.uploads_cursor(&held).await?;
+            let (devices, _) = held.local.shared.standing().ok_or_else(unseated)?;
+            let uploads = (from..).zip(uploads);
+            let uploads = uploads.map(|(n, upload)| (n, devices.clone(), Some(upload.to_vec())));
+            retain::<RoomsOf<N>>(host, &held, &cursor, uploads.collect()).await
+        })
+        .unwrap();
+    }
+
+    fn still_takes(&self, upload: &[u8]) -> bool {
+        let (host, held) = (&self.machine, self.held());
+        block_on(async {
+            let (devices, _) = held.local.shared.standing().ok_or_else(unseated)?;
+            let keys = held.keys(host);
+            let turn = keys.turn().await?;
+            let taken = keys.retain(devices, upload.to_vec()).await;
+            turn.end().await?;
+            Ok::<_, Error>(taken.is_ok())
+        })
+        .unwrap()
+    }
+
     async fn uploads_cursor(&self, held: &Held<RoomsOf<N>>) -> Result<String, Error> {
         let kept = kept::<RoomsOf<N>>(&self.machine, held).await?;
         Ok(uploads_cursor(&kept))
@@ -1176,6 +1216,28 @@ fn an_upload_that_a_pass_took_and_was_cut_off_before_noting_holds_up_no_later_pa
     phone.notes_no_upload();
     assert!(phone.open_chat());
     assert_eq!(phone.uploads_noted(), taken);
+}
+
+#[test]
+fn an_upload_of_a_later_form_waits_for_the_update_that_reads_it_and_holds_up_no_other() {
+    let (chain, laptop, _desk) = talking();
+    approve(&chain, LAPTOP, PHONE);
+    let phone = Hand::new(&chain, ADA, PHONE);
+    assert!(!phone.open_chat());
+    assert!(laptop.open_chat());
+    assert!(phone.open_chat());
+    let noted = phone.uploads_noted();
+    let [first, second, third] = [(); 3].map(|()| laptop.makes_an_upload());
+
+    let first_in_a_later_form = [&b"\xffmls\x02"[..], &first].concat();
+    phone.reads_uploads(noted, [&first_in_a_later_form, &second]);
+    assert_eq!(phone.uploads_noted(), noted);
+    assert!(!phone.still_takes(&second), "it was taken meanwhile");
+
+    phone.reads_uploads(noted, [&first, &second]);
+    assert_eq!(phone.uploads_noted(), noted + 2);
+    assert!(!phone.still_takes(&first), "it was taken after the update");
+    assert!(phone.still_takes(&third), "one it was not handed before");
 }
 
 #[test]

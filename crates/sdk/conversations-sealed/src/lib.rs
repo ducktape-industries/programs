@@ -829,8 +829,6 @@ async fn retain_uploads<C: Client>(host: &C::Host, held: &Held<C>) -> Result<(),
     retain::<C>(host, held, &cursor, uploads).await
 }
 
-/// Takes each upload once. A pass cut off between taking one and noting it left it taken, and the
-/// member refuses that one from then on, so one it refuses is passed over like one that does not open.
 async fn retain<C: Client>(
     host: &C::Host,
     held: &Held<C>,
@@ -845,13 +843,19 @@ async fn retain<C: Client>(
     let retained = async {
         let read = keys.cursor(cursor.to_owned()).await?;
         let unread = uploads.into_iter().filter(|(n, ..)| *n >= read);
+        let mut one_waits_for_an_update = false;
         for (n, devices, upload) in unread {
-            if let Some(upload) = upload
-                && let Err(refusal) = keys.retain(devices, upload).await
-            {
-                host.log(&format!("{cursor}: {n} is passed over: {refusal:?}"));
+            let retained = match upload {
+                Some(upload) => keys.retain(devices, upload).await,
+                None => Ok(()),
+            };
+            if let Err(refusal) = retained {
+                host.log(&format!("{cursor}: {n} is not taken: {refusal:?}"));
+                one_waits_for_an_update |= mls_keys::is_of_a_later_form(&refusal);
             }
-            keys.read_to(cursor.to_owned(), n + 1).await?;
+            if !one_waits_for_an_update {
+                keys.read_to(cursor.to_owned(), n + 1).await?;
+            }
         }
         Ok::<_, Error>(())
     }

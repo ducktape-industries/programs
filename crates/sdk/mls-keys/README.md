@@ -18,7 +18,9 @@ A device's MLS member (`mls-member`) behind one interface, `Keys`, whoever holds
   a `Kept` per program over its own store, holds a view's turn (`enter`, then `leave` as the
   `key.mls_turn` subscription ends) and answers `key.mls` with `answer`. `Call::changes` names the
   calls that change the member, which it refuses from a view that does not hold the turn. A call
-  it can't decode is refused `unknown_request`.
+  it can't decode is refused `unknown_request`, and a KeyPackage upload (`Retain`) whose version is
+  later than its own `later_form`: the asker may be newer than the holder, so only the holder says
+  what it can read, and the asker offers that upload again until the holder is updated.
 
 A device that joins its account's device group late holds no state of the rooms its siblings
 entered: it takes a room's state a sibling archived (`Adopt`), reads which emulation epoch the

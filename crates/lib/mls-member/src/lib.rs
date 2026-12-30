@@ -937,7 +937,7 @@ impl Member {
     }
 
     pub fn retain(&mut self, devices: &str, upload: &[u8]) -> Result<(), Refused> {
-        let upload = KeyPackageUpload::tls_deserialize_exact_bytes(upload)
+        let upload = KeyPackageUpload::tls_deserialize_exact_bytes(form::read(upload)?)
             .map_err(refused("KeyPackage upload"))?;
         if self.leaf(devices) == Some(upload.leaf_index.u32()) {
             return Ok(());

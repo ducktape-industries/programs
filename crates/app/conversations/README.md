@@ -1475,10 +1475,13 @@ devices. Only the device's entry (step 1) goes by the id the program runs under 
    opens what is bound to it. Leave the archive key to every recovery key that holds none. Set the account's
    MLS key (`SetAccountMlsKey`) where there is none live, but only while every leaf of the device group
    lists the virtual-client component; a device whose own leaf does not commits a self-update that does.
-   Take in the other devices' KeyPackage uploads (`PoolUploads`), and publish the account's KeyPackages
-   again whenever `AccountPool` names another generation or epoch of the group than the current one, or
-   `LastResort` answers that the account offers no reusable one. Then move the seats that stand on an
-   earlier key (Moving an account's seats, above).
+   Take in the other devices' KeyPackage uploads (`PoolUploads`) in order, and keep the number you have
+   read to. Pass over one that does not open or that your MLS library refuses, as it refuses one it took
+   before. One of a version you don't know (Every form, below) was written by a newer client: stop the
+   number there, so that you take it once you are updated, and go on taking those after it. Publish the
+   account's KeyPackages again whenever `AccountPool` names another generation or epoch of the group than
+   the current one, or `LastResort` answers that the account offers no reusable one. Then move the seats
+   that stand on an earlier key (Moving an account's seats, above).
 5. **Read a room.** Ask `Group`, and `GroupAt` for the generations before it. Join by the Welcome of the
    epoch the leaf was added at, then apply `Commits` from there in epoch order, opening the posts of each
    epoch (`MlsSealed`) before the commit that leaves it, and archive each epoch as it is entered. What
@@ -1559,7 +1562,7 @@ epoch:
 | `archive chain <devices> 0` | `DeviceGroupChain` at epoch 0 | an earlier generation carried over: `u64 generation, u64 epoch`, its archive key |
 | `archive <room> <account> <epoch>` | `Archived` | a room group's state as that epoch was entered, versioned |
 | `account key <devices> <epoch>` | `DeviceGroup`'s account key | the account's MLS signing key, versioned |
-| `account upload <devices> <epoch>` | `PoolUploads` | the batch's `KeyPackageUpload`, in TLS presentation |
+| `account upload <devices> <epoch>` | `PoolUploads` | the batch's `KeyPackageUpload`, in TLS presentation, read versioned and written without the lead |
 | `shared secret <devices> <epoch> <name in hex>` | `SharedSecret` | what the name says, versioned |
 
 - *Versioned* bytes lead with `ff 6d 6c 73` (`\xffmls`), then the version, 1. Bytes that lead otherwise are the
@@ -1568,6 +1571,9 @@ epoch:
   keeps, in its own JSON, so a client on another library reads what is posted from the epoch it joins at, and
   opens the account's archive once it reads those. `crates/lib/mls-member/src/kept` holds one of each form
   ever written.
+- An upload is written without the lead, since clients from before uploads were read versioned open no
+  other. Its `KeyPackageInfo` is `opaque key_package_ref<V>`, `uint16 cipher_suite` and
+  `uint32 key_package_index`, with none of the `extensions` a later draft adds at its end.
 - An archive row's state is `bytes group_id` and a list of `bytes key, bytes value`, openmls's storage rows
   of that group. `<room>` is the resource key, `there/` before it for the copy of another network's group,
   and `<n>//` before all that from generation 1 on. It names its program by the id it had as the row was

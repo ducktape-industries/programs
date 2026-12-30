@@ -5,9 +5,9 @@ use std::cell::{Cell, RefCell};
 
 use error::Error;
 use futures::lock::{Mutex, MutexGuard};
-use mls_member::{GroupIdOf, Member, Refused};
+use mls_member::{GroupIdOf, Member, Refused, form};
 
-use crate::{Agreement, Binding, Committed, Ending, Heard, Keys, Offered, Unconfirmed};
+use crate::{Agreement, Binding, Committed, Ending, Heard, Keys, LATER_FORM, Offered, Unconfirmed};
 
 const NONCE: usize = 24;
 
@@ -458,7 +458,11 @@ impl<S: Store> Keys for KeptAt<'_, S> {
     }
 
     async fn retain(&self, devices: String, upload: Vec<u8>) -> Result<(), Error> {
-        self.kept.change(|member| member.retain(&devices, &upload))
+        let retained = (self.kept).change(|member| member.retain(&devices, &upload));
+        retained.map_err(|refusal| match form::is_later(&upload) {
+            true => Error::new(LATER_FORM, refusal.message),
+            false => refusal,
+        })
     }
 
     async fn say(&self, place: String, plain: Vec<u8>) -> Result<Vec<u8>, Error> {

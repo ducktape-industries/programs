@@ -282,6 +282,26 @@ fn a_call_the_keeper_does_not_know_is_refused_as_unknown() {
 }
 
 #[test]
+fn an_upload_of_a_later_form_is_refused_as_one_and_one_that_does_not_read_is_not() {
+    let store = Memory::default();
+    let ada = kept(&store, 1);
+    let ada = ada.at(&store);
+    let ada = Asked(Here(&ada));
+    block_on(async {
+        let turn = ada.turn().await.unwrap();
+        let later = ada.retain(room(), b"\xffmls\x02held".to_vec()).await;
+        let later = later.unwrap_err();
+        assert!(is_of_a_later_form(&later), "{later:?}");
+        assert!(later.message.contains("form 2"), "{later:?}");
+        for unread in [&b"\0"[..], b"\xffmls\x01\0", b"\xffmls"] {
+            let refusal = ada.retain(room(), unread.to_vec()).await.unwrap_err();
+            assert!(!is_of_a_later_form(&refusal), "{refusal:?}");
+        }
+        turn.end().await.unwrap();
+    });
+}
+
+#[test]
 fn only_the_calls_that_change_the_member_are_marked_so() {
     assert!(Call::Found { place: room() }.changes());
     assert!(

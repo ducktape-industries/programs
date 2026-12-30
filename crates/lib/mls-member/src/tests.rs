@@ -437,6 +437,10 @@ fn a_form_leads_with_its_version_and_bytes_with_none_are_the_first() {
     assert_eq!(form::read(b"held").unwrap(), b"held");
     let later = form::read(b"\xffmls\x02held").unwrap_err();
     assert!(later.0.contains("form 2"), "{later:?}");
+    assert!(form::is_later(b"\xffmls\x02held"));
+    for kept in [&written, &b"held"[..], b"\xffmls"] {
+        assert!(!form::is_later(kept));
+    }
 }
 
 #[test]
@@ -468,6 +472,14 @@ fn every_form_ever_written_still_opens() {
         assert_eq!(other.epoch(ROOM), Some(2));
     }
     member(1).hold_package(&saved("package.1")).unwrap();
+    let (upload, welcome) = (saved("upload.0"), saved("welcome"));
+    for upload in [form::write(&upload), upload] {
+        let mut phone = Member::load(b"net", 1, group_of, &saved("phone")).unwrap();
+        assert!(phone.join(ROOM, &welcome).is_err(), "it has no upload yet");
+        phone.retain(DEVICES, &upload).unwrap();
+        phone.join(ROOM, &welcome).unwrap();
+        assert_eq!((phone.leaf(ROOM), phone.epoch(ROOM)), (Some(1), Some(1)));
+    }
 }
 
 fn write_forms() {
@@ -485,6 +497,7 @@ fn write_forms() {
     laptop.hold_account_key(&account).unwrap();
     phone.hold_account_key(&account).unwrap();
     let (packages, upload) = laptop.account_key_packages(&key, &emulation, 1).unwrap();
+    let phone_before_the_upload = phone.kept();
     phone.retain(DEVICES, &upload).unwrap();
     bo.found(ROOM).unwrap();
     let (_, welcome) = bo.propose(ROOM, &packages, &[]).unwrap();
@@ -516,6 +529,9 @@ fn write_forms() {
         ("account.public", key.to_vec()),
         ("emulation", emulation),
         ("said", said),
+        ("phone", phone_before_the_upload),
+        ("upload.0", upload),
+        ("welcome", welcome),
     ] {
         let is_saved = std::path::Path::new(&format!("{kept}/{name}")).exists();
         if is_saved {

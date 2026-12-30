@@ -173,6 +173,12 @@ pub fn is_unknown(refusal: &Error) -> bool {
     refusal.code == UNKNOWN
 }
 
+pub const LATER_FORM: &str = "later_form";
+
+pub fn is_of_a_later_form(refusal: &Error) -> bool {
+    refusal.code == LATER_FORM
+}
+
 macro_rules! calls {
     (
         $($variant:ident => $kind:ident fn $name:ident($($arg:ident: $ty:ty),*) -> $answer:ty;)*
