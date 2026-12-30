@@ -4,6 +4,7 @@ use workspace::{
     Tool, ToolCall, Want,
 };
 
+use crate::let_go::{OWN, Waiter};
 use crate::state::{CALLS, CARRIED, THREADS};
 use crate::{Asking, CallRow, CallState, Context, Op, ThreadRow};
 
@@ -64,7 +65,7 @@ fn routed(tool: Tool) -> Routed {
         node: None,
         want: Want::default(),
     };
-    super::routed(machine, call, Delivery::Whole, None, THREAD, CALL)
+    super::routed(machine, call, Delivery::Whole, None, Some((THREAD, CALL)))
 }
 
 fn carried(request: CarriedRequest, ask: &str) -> Carried {
@@ -172,8 +173,9 @@ fn any_other_tool_is_routed_with_neither_prefix() {
     assert_eq!((carry, reads), (None, None));
 }
 
-fn sent_as(op: &Routed) -> Routed {
-    abi::decode(&super::with_prefixes(abi::encode(op), THREAD, CALL)).unwrap()
+fn sent_for(waiter: &Waiter, op: &Routed) -> Option<Routed> {
+    let sent = super::with_prefixes(&abi::encode(op), waiter)?;
+    Some(abi::decode(&sent).unwrap())
 }
 
 #[test]
@@ -186,7 +188,15 @@ fn a_call_an_agent_sends_itself_goes_with_harnesss_prefixes_whatever_it_named() 
         pattern: "*.csv".into(),
         path: None,
     };
-    for (tool, prefixed) in [(bash, true), (list, false)] {
+    let called = Waiter::call(THREAD, CALL, OWN);
+    let booked = Waiter::Run { entry: 5 };
+    let roads = [
+        (bash.clone(), &called, true),
+        (list.clone(), &called, false),
+        (bash, &booked, false),
+        (list, &booked, false),
+    ];
+    for (tool, waiter, prefixed) in roads {
         let node = Some(NODE.to_vec());
         let want = Want {
             labels: vec!["host=yard".into()],
@@ -219,15 +229,31 @@ fn a_call_an_agent_sends_itself_goes_with_harnesss_prefixes_whatever_it_named() 
             carry: prefixed.then(|| crate::carried_as(THREAD, CALL)),
             reads: prefixed.then(crate::reads_as),
         };
-        assert_eq!(sent_as(&by_hand), sent);
-        assert_eq!(sent_as(&naming_both), sent);
+        assert_eq!(sent_for(waiter, &by_hand).as_ref(), Some(&sent));
+        assert_eq!(sent_for(waiter, &naming_both).as_ref(), Some(&sent));
     }
 }
 
 #[test]
-fn an_op_to_workspace_that_calls_no_tool_goes_as_it_was_written() {
-    let op = Routed::Claim { id: 3 };
-    assert_eq!(sent_as(&op), op);
+fn an_op_to_workspace_harness_reads_as_no_tool_call_never_goes_under_its_name() {
+    let called = Waiter::call(THREAD, CALL, OWN);
+    assert_eq!(sent_for(&called, &Routed::Claim { id: 3 }), None);
+    let call = ToolCall {
+        tool: Tool::Stop { id: 1 },
+        every: None,
+    };
+    let known = Routed::RouteTo {
+        node: None,
+        want: Want::default(),
+        call,
+        delivery: Delivery::Whole,
+        wait: None,
+        carry: Some(b"another's".to_vec()),
+    };
+    let with_a_field_of_a_later_build = [abi::encode(&known), vec![1]].concat();
+    assert!(sent_for(&called, &known).is_some());
+    let unread = super::with_prefixes(&with_a_field_of_a_later_build, &called);
+    assert_eq!(unread, None);
 }
 
 #[test]

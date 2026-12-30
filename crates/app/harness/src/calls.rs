@@ -256,7 +256,6 @@ pub(crate) async fn written(
     let mut wrote = Answered::default();
     for write in writes {
         let op = Sent::of(&write);
-        let write = crate::carried::carrying(ctx, write, thread, call)?;
         relayable(ctx, &write.target, &write.payload, write.rollback)?;
         let request = crate::usage::egress::request(&write.payload);
         let uploads = crate::uploads::puts(ctx, &write.target, &write.payload)?;
@@ -288,7 +287,7 @@ pub(crate) async fn sent_for(
         Waiter::Run { .. } => None,
     };
     crate::whole_turns::refuses(ctx, agent, of_a_call, &target, &payload)?;
-    let named = let_go::named(ctx, &target, &payload, waiter.name())?;
+    let named = let_go::named(ctx, &target, &payload, waiter)?;
     let op = said_by(&payload);
     let mut sent = match named {
         Some(named) => {

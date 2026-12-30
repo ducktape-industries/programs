@@ -11,7 +11,7 @@ use workspace::{Carried, CarriedAnswer, CarriedQuery, CarriedRequest};
 
 use crate::CarriedOp;
 use crate::calls::{refusal, written};
-use crate::let_go::OWN;
+use crate::let_go::{OWN, Waiter};
 use crate::state::{CARRIED, CARRIED_ASKS, CARRIED_COUNT};
 use crate::threads::lasting;
 use crate::tools::Write;
@@ -28,38 +28,33 @@ pub(crate) fn routed(
     call: workspace::ToolCall,
     delivery: workspace::Delivery,
     wait: Option<u64>,
-    thread: u64,
-    at: &str,
+    under: Option<(u64, &str)>,
 ) -> workspace::Op {
-    let carries = runs_a_command(&call.tool);
+    let under = under.filter(|_| runs_a_command(&call.tool));
     workspace::Op::RouteAsking {
         node,
         want,
         call,
         delivery,
         wait,
-        carry: carries.then(|| crate::carried_as(thread, at)),
-        reads: carries.then(crate::reads_as),
+        carry: under.map(|(thread, at)| crate::carried_as(thread, at)),
+        reads: under.map(|_| crate::reads_as()),
     }
 }
 
-/// `write` as harness sends it. A call to workspace that is answered whole, written by the agent
-/// itself or by a tool file's step, goes with harness's own prefixes and never with any it named, so
-/// the command of either reaches the network as its agent.
-pub(crate) fn carrying(
+pub(crate) fn as_harness_sends(
     ctx: &QueryCtx,
-    write: Write,
-    thread: u64,
-    at: &str,
-) -> Result<Write, Error> {
-    if !ctx.same_program(&write.target, workspace::PROGRAM)? {
-        return Ok(write);
-    }
-    let payload = with_prefixes(write.payload, thread, at);
-    Ok(Write { payload, ..write })
+    target: &str,
+    payload: &[u8],
+    waiter: &Waiter,
+) -> Result<Option<Vec<u8>>, Error> {
+    Ok(match ctx.same_program(target, workspace::PROGRAM)? {
+        true => with_prefixes(payload, waiter),
+        false => Some(payload.to_vec()),
+    })
 }
 
-fn with_prefixes(payload: Vec<u8>, thread: u64, at: &str) -> Vec<u8> {
+fn with_prefixes(payload: &[u8], waiter: &Waiter) -> Option<Vec<u8>> {
     use workspace::Op;
     let Ok(
         Op::RouteTo {
@@ -78,12 +73,17 @@ fn with_prefixes(payload: Vec<u8>, thread: u64, at: &str) -> Vec<u8> {
             wait,
             ..
         },
-    ) = abi::decode(&payload)
+    ) = abi::decode(payload)
     else {
-        return payload;
+        return None;
     };
     let machine = Machine { node, want };
-    abi::encode(&routed(machine, call, delivery, wait, thread, at))
+    let under = match waiter {
+        Waiter::Call { thread, call, .. } => Some((*thread, call.as_str())),
+        Waiter::Run { .. } => None,
+    };
+    let routed = routed(machine, call, delivery, wait, under);
+    Some(abi::encode(&routed))
 }
 
 fn runs_a_command(tool: &workspace::Tool) -> bool {

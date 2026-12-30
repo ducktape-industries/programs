@@ -23,9 +23,10 @@ fn a_request_a_tool_makes_of_the_outside_is_named_by_its_call() {
     let egress = MockHost::role(abi::role::EGRESS);
     let asked = egress_trait::Op::Request(requested.clone().delivered(Delivery::Whole));
     let payload = Called::sealed(egress_trait::NAME, &asked);
-    let name = Waiter::call(7, "toolu_01", OWN).name();
-    let sent = named(&ctx, &egress, &payload, name.clone()).unwrap();
+    let waiter = Waiter::call(7, "toolu_01", OWN);
+    let sent = named(&ctx, &egress, &payload, &waiter).unwrap();
     let sent = sent.expect("it is answered whole").bytes();
+    let name = waiter.name();
     assert_eq!(
         Called::opened::<egress_trait::Op, _>(&sent),
         Some(egress_trait::Op::Request(

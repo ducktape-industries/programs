@@ -707,7 +707,7 @@ The programs expected-code check still owns scheduling races; this guard changes
 
 Three views ride harness, and it ships the one its `Cargo.toml` names (`[package.metadata.ducktape] view`); how another is packed from the same commit is in `crates/app/harness-view/README.md`.
 
-An agent's op reaches its target carried (`carry_raw_as`): the target sees the agent as its sender and no program as its origin, so it judges the op as the agent's own and lends it none of harness's program identity (watchers, scheduled entries, tickets, registrations, namespaces). An egress request, a workspace call or a rank ask for a whole answer goes as harness's own call for the agent, since harness hands the answer back as the call's result.
+An agent's op reaches its target carried (`carry_raw_as`): the target sees the agent as its sender and no program as its origin, so it judges the op as the agent's own and lends it none of harness's program identity (watchers, scheduled entries, tickets, registrations, namespaces). An egress request, a workspace call or a rank ask for a whole answer goes as harness's own call for the agent, since harness hands the answer back as the call's result. `let_go::named` alone decides which, for a tool call, a tool file's step, a command's op and a booked run alike. So no op an agent writes streams back to harness: one that asks for events is refused by the program it goes to, which sees no program to hand them to. An op to workspace that this build reads as no tool call goes as the agent's own too.
 
 No call has a deadline: its machine may be slow or asleep, and only the one who asked knows whether it still matters. So harness asks each under a name of its own, made from the tool call, the command under it or the booked run that sent it, and keeps who holds it (`call-asks/`, `run-asks/`). `LetGo { of }` (whoever may close the conversation: the agent, its manager, the owners group or whom the policy it was claimed under admits) ends the wait: the program that holds the ask withdraws it by that name, which refuses the waiting call, and workspace's machine stops the command it still runs. A stream is let go by its watch, with what its command sent, and a compute run with it. Each is asked of the program it went to by the `pending` trait, so harness knows none of their ops. A call that waits for anything else, such as `Revise`, is failed at once with a note that what it sent may still run, and a later step of it is not sent.
 
@@ -1515,7 +1515,8 @@ conversation by its number, not through a place.
 A workspace `bash` call is routed (`RouteAsking`) with two prefixes of harness's own, a carry,
 `carried_as(thread, call)`, for its ops and reads, `reads_as()`, for its queries. They go on the call a
 tool file's step makes and on the `RouteTo` an agent sends itself with `network_call`
-(`carried::carrying`), in place of any it names; one it books runs under no tool call and goes without.
+(`carried::as_harness_sends`), in place of any it names; one it books runs under no tool call and goes
+with neither, whatever it names.
 While workspace holds the call open (its command still running on the node it went to, whole
 or streamed), an op its command sends (`ducktape call`, `ducktape blob put` on the node)
 reaches harness from workspace as `Carried { thread, call, carried }`, never from anyone else,

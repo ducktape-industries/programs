@@ -960,8 +960,9 @@ fn a_workspace_step_asks_the_nodes_placement_as_the_agent_and_binds_its_answer()
     );
 }
 
-#[test]
-fn a_command_an_agent_sends_by_hand_asks_the_network_as_the_agent() {
+const HEAD: &str = "\"head\"";
+
+fn workspaced_with_its_interface() -> World {
     let mut world = world();
     world.chain.seat::<programs::Programs>(programs::PROGRAM);
     let codes = [
@@ -970,40 +971,133 @@ fn a_command_an_agent_sends_by_hand_asks_the_network_as_the_agent() {
         (workspace::PROGRAM, packed::<workspace_chain::Workspace>()),
     ];
     crate::schema::tests::listed(&world.chain, &codes);
-    let world = workspaced(world);
-    let chain = &world.chain;
-    world.opened("m1", "tidy the reports", Some(WINDOW));
-    let head = "\"head\"";
-    let by_hand = json!({ "program": workspace::PROGRAM, "op": { "route_to": {
+    workspaced(world)
+}
+
+fn by_hand(delivery: &Value, carry: Option<Vec<u8>>) -> Value {
+    json!({ "program": workspace::PROGRAM, "op": { "route_to": {
         "node": null,
         "want": { "labels": [WORKSPACE_LABEL] },
         "call": {
             "tool": { "bash": {
-                "command": format!("ducktape query files '{head}'"),
+                "command": format!("ducktape query files '{HEAD}'"),
                 "background": false,
             } },
             "every": null,
         },
-        "delivery": "whole",
+        "delivery": delivery,
         "wait": null,
-        "carry": null,
-    } } });
-    turn(chain, 3, &[("c1", "network_call", by_hand)]);
-    chain.at(5, 0);
-    let row = handed_row(chain);
-    chain.at(6, 0);
+        "carry": carry.map(|carry| abi::hex(&carry)),
+    } } })
+}
+
+fn asked_by_its_command(chain: &MockChain, row: &workspace::Row) -> Result<Vec<u8>, Error> {
     let asked = workspace::Op::Act {
         id: row.id,
         program: files::PROGRAM.into(),
-        request: workspace::CarriedRequest::Query(head.into()),
+        request: workspace::CarriedRequest::Query(HEAD.into()),
         ask: "00".into(),
     };
-    let said = chain.submit(signed(&WORKSPACE_NODE), workspace::PROGRAM, &asked);
-    let said: workspace::CarriedAnswer = abi::decode(&said.unwrap()).unwrap();
+    chain.submit(signed(&WORKSPACE_NODE), workspace::PROGRAM, &asked)
+}
+
+#[test]
+fn a_command_an_agent_sends_by_hand_asks_the_network_as_the_agent() {
+    let world = workspaced_with_its_interface();
+    let chain = &world.chain;
+    world.opened("m1", "tidy the reports", Some(WINDOW));
+    let sent = by_hand(&json!("whole"), None);
+    turn(chain, 3, &[("c1", "network_call", sent)]);
+    chain.at(5, 0);
+    let row = handed_row(chain);
+    chain.at(6, 0);
+    let said = asked_by_its_command(chain, &row).unwrap();
+    let said: workspace::CarriedAnswer = abi::decode(&said).unwrap();
     assert!(
         matches!(said, workspace::CarriedAnswer::Answered(_)),
         "{said:?}"
     );
+}
+
+#[test]
+fn a_command_an_agent_books_asks_nothing_as_the_agent_whatever_the_agent_wrote() {
+    let world = workspaced_with_its_interface();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "tidy the reports tonight", Some(WINDOW));
+    let mut booked = by_hand(&json!("whole"), Some(carried_as(thread, "b1")));
+    booked["height"] = json!(10);
+    turn(chain, 3, &[("b1", "schedule_run", booked)]);
+    chain.at(10, 0);
+    chain.at(11, 0);
+    let row = handed_row(chain);
+    assert_eq!(row.requester, harness());
+    chain.at(12, 0);
+    let refused = asked_by_its_command(chain, &row).unwrap_err().message;
+    assert!(refused.contains("routed without a carry"), "{refused}");
+}
+
+#[test]
+fn an_op_an_agent_writes_itself_streams_nothing_back_by_whichever_road_it_goes() {
+    for streams in ["events", "batches"] {
+        let world = workspaced_with_its_interface();
+        let chain = &world.chain;
+        let deliver = abi::hex(&heard_as(1));
+        let follow = format!(
+            "name = \"follow\"\ndescription = \"Follow a listing.\"\n\n[[step]]\nop = \"{}\"\nbody = {{ route_to = {{ want = {{ labels = [\"{WORKSPACE_LABEL}\"] }}, call = {{ tool = {{ glob = {{ pattern = \"*.csv\" }} }} }}, delivery = {{ {streams} = {{ deliver = \"{deliver}\" }} }} }} }}\n",
+            workspace::PROGRAM
+        );
+        commit(chain, ADA, "/home/Scout/tools/follow.toml", &follow);
+        let thread = world.opened("m1", "follow the build", Some(WINDOW));
+        let delivery = json!({ (streams): { "deliver": deliver } });
+        let sent = by_hand(&delivery, None);
+        let mut booked = sent.clone();
+        booked["height"] = json!(10);
+        let mut requested = super::network::pods_get("/v1/pods/p");
+        requested["op"]["request"]["delivery"] = delivery;
+        let calls = [
+            ("n1", "network_call", sent.clone()),
+            ("f1", "follow", json!({})),
+            ("b1", "schedule_run", booked),
+            ("e1", "network_call", requested),
+        ];
+        turn(chain, 3, &calls);
+        let carried = Op::Carried {
+            thread,
+            call: "n1".into(),
+            carried: workspace::Carried {
+                call: 9,
+                agent: world.agent,
+                program: workspace::PROGRAM.into(),
+                request: workspace::CarriedRequest::Op(sent["op"].to_string()),
+                ask: "00".into(),
+            },
+        };
+        let from = Origin::Program(workspace::PROGRAM.into());
+        let commanded = chain.submit(from, PROGRAM, &carried).unwrap();
+        let workspace::CarriedAnswer::Refused(commanded) = abi::decode(&commanded).unwrap() else {
+            panic!("a command's call that streams back is sent")
+        };
+        let entry = json_result(chain, thread, "b1")["entry"].as_u64().unwrap();
+        chain.at(10, 0);
+        chain.at(11, 0);
+        let ran = super::schedule::booking(chain, entry).unwrap().ran.unwrap();
+        assert!(ran.failed, "{}", ran.text);
+        let by_road = [
+            refusal(chain, thread, "n1"),
+            refusal(chain, thread, "f1"),
+            commanded,
+            ran.text,
+        ];
+        for said in by_road {
+            assert!(said.contains("with delivery whole"), "{streams}: {said}");
+        }
+        let requested = refusal(chain, thread, "e1");
+        assert!(
+            requested.contains("answered to the program that asks for it"),
+            "{streams}: {requested}"
+        );
+        assert!(workspace_rows(chain).is_empty(), "{streams}");
+    }
 }
 
 fn screen_png(width: u32, height: u32) -> Vec<u8> {

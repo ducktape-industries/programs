@@ -51,14 +51,13 @@ pub(crate) fn drawing(thread: u64, call: &str) -> Delivery {
     Delivery::Named { name }
 }
 
-/// What to send in place of `payload` so its answer can be let go by `name`, or none where the
-/// program answers it at once.
 pub(crate) fn named(
     ctx: &QueryCtx,
     target: &str,
     payload: &[u8],
-    name: Vec<u8>,
+    waiter: &Waiter,
 ) -> Result<Option<Sealed>, Error> {
+    let name = waiter.name();
     if let Some(egress_trait::Op::Request(asked)) = Called::opened::<egress_trait::Op, _>(payload) {
         let delivery = Delivery::Named { name };
         let asked = egress_trait::Request { delivery, ..asked };
@@ -66,12 +65,10 @@ pub(crate) fn named(
             &egress_trait::Op::Request(asked),
         )));
     }
-    Ok(pending_trait::named(
-        ctx,
-        &ctx.runs_as(target)?,
-        name,
-        payload,
-    ))
+    let Some(op) = crate::carried::as_harness_sends(ctx, target, payload, waiter)? else {
+        return Ok(None);
+    };
+    Ok(pending_trait::named(ctx, &ctx.runs_as(target)?, name, &op))
 }
 
 async fn withdraw(ctx: &Ctx, program: ProgramId, name: Vec<u8>) -> Result<(), Error> {
