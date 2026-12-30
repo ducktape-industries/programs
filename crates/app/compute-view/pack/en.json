@@ -1,6 +1,5 @@
 {
   "a_network_may_word": {
-    "all_of_the_computer": "all of the computer",
     "amount_at_when": "{amount}, {when}",
     "asked_at_since": "asked at {since}",
     "average_cpus": "Average CPUs",
@@ -35,6 +34,7 @@
     "environment": "Environment",
     "failed": "Failed",
     "folder_in_text": "folder",
+    "gb_of_disk": "{gb} of disk",
     "gb_of_memory": "{gb} of memory",
     "gb_of_memory_at_most": "{gb} of memory at most",
     "hour": "Hour",
@@ -60,6 +60,7 @@
     "no_account": "no account",
     "no_compute_offered": "No compute offered",
     "no_label": "no label",
+    "no_limit_but_what_it_is_set_up_for": "What {network} uses. Its owner set no limit, and as the computer is set up it can use up to {most}. Measured at {at}.",
     "node_key": "Node key",
     "node_key_in_text": "node key",
     "node_offer": "node {offer}",
@@ -104,6 +105,7 @@
     "using_now": "Using now",
     "week": "Week",
     "what_is_free_of_most": "what is free of {most}",
+    "what_is_free_on_it": "what is free on the computer",
     "what_it_ran": "What it ran",
     "what_it_runs": "What it runs",
     "when_it_ended": "Ended at",

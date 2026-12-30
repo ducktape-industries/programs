@@ -11,7 +11,7 @@ use crate::{Board, Compute, Placed, Run, words};
 /// What of its computer a run that goes on can use, and how many others go on beside it.
 fn could_use(board: &Board, run: &Run) -> Option<String> {
     let offer = board.offer(run.node.as_deref()?)?;
-    let could = words::could_use(&offer.limits);
+    let could = words::could_use(&offer.limits.within(&offer.most));
     let others = offer.running.iter().filter(|other| other.id != run.id);
     let others = others.count() as u64;
     Some(match others {

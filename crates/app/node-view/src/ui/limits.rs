@@ -40,15 +40,13 @@ pub(super) fn section(
     }
     let title = words::how_much_may_use(&network);
     let section = design::section(theme).child(head("nodes-computer-limits", title, ladder));
-    let stands = match is_limited {
-        true => figures(share, most, ladder, theme),
-        false => design::quiet(words::no_limit(&network, &name), theme),
-    };
-    let Some(first) = first.flatten() else {
+    let limited = is_limited.then(|| figures(share, most, ladder, theme));
+    let Some((first, most)) = first.flatten().zip(most) else {
         let waits = design::quiet(words::keeps_no_limit(&name), theme).id("nodes-limits-older");
-        let stands = is_limited.then_some(stands);
-        return Some(section.children(stands).child(waits));
+        return Some(section.children(limited).child(waits));
     };
+    let unlimited = || design::quiet(words::no_limit(&network, &name, most), theme);
+    let stands = limited.unwrap_or_else(unlimited);
     let key = computer.key.clone();
     let ask = moves(Some(stop(first)), cx, move |view, cx| {
         view.ask_limits(&key, cx)

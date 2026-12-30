@@ -235,7 +235,7 @@ impl Described for Ops {
             ),
             op(
                 "LimitUse",
-                "Say how much of a computer this network may use: its owner's word, by the owner's account alone, whole each time. cpu is in hundredths of a CPU (1600 is 16 CPUs), memory and disk are in bytes. A kind left null has no limit, and all three null, like never sending this, lets the network use the whole computer. Everything programs start there (builds, agents' commands, other apps) stays inside it together, what goes on already too, and nothing starts again for it; what the node and its halo do themselves, such as agents' answers, is outside it. Work waits longer under a limit on cpu. A run that needs more memory than the limit is ended and says that memory ran out. disk is what builds keep between runs, the stalest emptied first. Another network on the same computer has a limit of its own. Refused for 0, since that would leave programs waiting (Unplace switches one off), and for a kind the computer has not said it can hold: read Lent's most first.",
+                "Say how much of a computer this network may use: its owner's word, by the owner's account alone, whole each time. cpu is in hundredths of a CPU (1600 is 16 CPUs), memory and disk are in bytes. A kind left null has no limit, and all three null, like never sending this, lets the network use as much as the computer is set up to give (Lent's most). Everything programs start there (builds, agents' commands, other apps) stays inside it together, what goes on already too, and nothing starts again for it; what the node and its halo do themselves, such as agents' answers, is outside it. Work waits longer under a limit on cpu. A run that needs more memory than the limit is ended and says that memory ran out. disk is what builds keep between runs, the stalest emptied first. Another network on the same computer has a limit of its own. Refused for 0, since that would leave programs waiting (Unplace switches one off), and for a kind the computer has not said it can hold: read Lent's most first.",
                 Op::LimitUse {
                     node: node_key(),
                     to: Open::of(&Share {
@@ -569,7 +569,7 @@ impl Described for Queries {
             ),
             query(
                 "Lent",
-                "How much of one computer this network may use, by its key. share is what its owner said (LimitUse), null for each kind they set no limit on, so all null is the whole computer. most is the most its halo can hold the network to, none of a kind it can't limit, and null where it said nothing, as one whose release knows no limits. cpu is in hundredths of a CPU, memory and disk in bytes. What programs use there now is compute's to say. Null for an unlisted key.",
+                "How much of one computer this network may use, by its key. share is what its owner said (LimitUse), null for each kind they set no limit on, so all null is as much as the computer gives. most is that: the most its halo can hold the network to as the computer is set up, so what the system holds the halo itself to counts, none of a kind it can't limit, and null where it said nothing, as one whose release knows no limits. cpu is in hundredths of a CPU, memory and disk in bytes. What programs use there now is compute's to say. Null for an unlisted key.",
                 Query::Lent { node: node_key() },
             ),
             query(

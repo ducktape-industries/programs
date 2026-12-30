@@ -82,9 +82,9 @@ Only a person approves one: whoever owns the computer, or manages the agent that
 
 ## Limit how much of a computer the network uses
 
-What programs start on a computer may take all of it until its owner says otherwise, which costs nothing while nobody else needs it. When somebody says that their computer is slow while the network works on it, or wants to keep a part of it for themselves, its owner sets a limit; never set or propose one nobody missed.
+What programs start on a computer may take as much as it is set up to give them until its owner says otherwise, which costs nothing while nobody else needs it. When somebody says that their computer is slow while the network works on it, or wants to keep a part of it for themselves, its owner sets a limit; never set or propose one nobody missed.
 
-1. Read `lent` for the computer. `share` is the limit as it stands, null for each kind without one. `most` is what the computer can be held to: a Mac has a limit on `disk` alone, and where `most` is null its release knows no limits yet and has to be updated first.
+1. Read `lent` for the computer. `share` is the limit as it stands, null for each kind without one. `most` is what the computer can be held to and, for a kind without a limit, all that the network can take there: less than the computer has where its system holds the halo itself to less, as a service's `MemoryMax` does. A Mac has a limit on `disk` alone, and where `most` is null its release knows no limits yet and has to be updated first.
 2. Put the owner's words into numbers. `cpu` is in hundredths of a CPU, `memory` and `disk` are in bytes. "Leave me a fifth" on a computer whose `most` says `cpu` 2400 is 1920. Leave a kind they did not speak of as `share` has it, since the op sets all three.
 3. Their account alone sends it, so an agent asks for it in approvals:
 

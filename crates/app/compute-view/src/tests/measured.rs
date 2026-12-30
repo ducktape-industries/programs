@@ -15,6 +15,13 @@ const LIMITS: Share = Share {
     disk: None,
 };
 
+/// All there is of the computer, as it is set up.
+const MOST: Share = Share {
+    cpu: Some(3_200),
+    memory: Some(100 * GB + GB / 5),
+    disk: Some(900 * GB),
+};
+
 /// The key of the node beside `NODE`, which its figures go by.
 const MEMBER: [u8; 32] = [7; 32];
 
@@ -87,7 +94,7 @@ fn answers(cx: &TestAppContext, used: Option<ComputerUse>, ended: Vec<EndedRun>)
 /// `NODE` with what it uses and the runs that ended there, under its owner's limits.
 pub(super) fn seen(share: Share, used: ComputerUse, touch: bool) -> TestAppContext {
     let mut cx = opened_with(false, true, touch);
-    lent(&cx, Some(share));
+    lent(&cx, Some(share), Some(MOST));
     answers(&cx, Some(used), vec![out_of_memory(40), passed(39)]);
     cx.host().stand::<compute::Compute>().moved();
     cx.host().stand::<halo_contract::Contract>().moved();
@@ -161,10 +168,11 @@ fn a_computer_shows_what_the_network_uses_of_what_its_owner_allows() {
 }
 
 #[test]
-fn a_computer_without_a_limit_shows_what_is_used_and_of_nothing() {
-    let cx = seen(Share::default(), in_use(), false);
+fn a_computer_without_a_limit_shows_what_is_used_and_the_most_it_is_set_up_to_give() {
+    let mut cx = seen(Share::default(), in_use(), false);
     let measured = format!(
-        "What garage uses. Its owner set no limit. Measured at {}.",
+        "What garage uses. Its owner set no limit, and as the computer is set up it can use up to 32 \
+         CPUs, 100 GB of memory and 900 GB of disk. Measured at {}.",
         came(99)
     );
     has(
@@ -177,6 +185,14 @@ fn a_computer_without_a_limit_shows_what_is_used_and_of_nothing() {
             "148 GB",
         ],
     );
+    lent(&cx, Some(Share::default()), None);
+    cx.host().stand::<halo_contract::Contract>().moved();
+    cx.run_until_parked();
+    let measured = format!(
+        "What garage uses. Its owner set no limit. Measured at {}.",
+        came(99)
+    );
+    has(&cx, &[&measured]);
 }
 
 #[test]
@@ -217,8 +233,8 @@ fn the_use_of_a_computer_is_a_line_against_todays_limit_as_far_back_as_asked() {
     lacks(&cx, &["Hour"]);
     kept(&cx, vec![Some(400), Some(1_900), None, Some(1_180)]);
     read_on(&mut cx, 1);
-    let to = NOW + EVERY;
-    let from = to - 24 * HOUR;
+    let to = |step: u64| ((NOW + EVERY) / step + 1) * step;
+    let from = to(EVERY) - 24 * HOUR;
     has(
         &cx,
         &[
@@ -240,7 +256,7 @@ fn the_use_of_a_computer_is_a_line_against_todays_limit_as_far_back_as_asked() {
             figure: figure.into(),
             thing: computer.clone(),
         };
-        let to = to.div_ceil(step) * step;
+        let to = to(step);
         Asks::Lines {
             series: ["cpu-time", "memory-used", "disk-used"].map(of).into(),
             from: to - whole,
@@ -253,6 +269,23 @@ fn the_use_of_a_computer_is_a_line_against_todays_limit_as_far_back_as_asked() {
     assert_eq!(lines_asked(&cx).last(), Some(&asked(HOUR, EVERY)));
     press(&mut cx, "used-reach-2");
     assert_eq!(lines_asked(&cx).last(), Some(&asked(7 * 24 * HOUR, HOUR)));
+}
+
+#[test]
+fn a_line_ends_in_what_is_used_now_and_not_in_the_average_of_the_minutes_before() {
+    let mut cx = limited(false);
+    kept(&cx, vec![Some(400); 12]);
+    read_on(&mut cx, 1);
+    press(&mut cx, "used-reach-0");
+    let now = design::clock(NOW + EVERY);
+    has(&cx, &["11.8 of 19", &format!("Most 11.8, {now}")]);
+    let whole = "Where a line breaks, nothing was measured.";
+    lacks(&cx, &[whole]);
+    kept(&cx, [vec![Some(400); 10], vec![None; 2]].concat());
+    read_on(&mut cx, 2);
+    let before = design::clock(NOW + EVERY);
+    has(&cx, &[&format!("Most 11.8, {before}")]);
+    lacks(&cx, &[whole]);
 }
 
 #[test]
@@ -292,7 +325,7 @@ fn a_run_that_goes_on_says_what_it_uses_and_what_it_can() {
     );
     let mut cx = seen(Share::default(), in_use(), false);
     press(&mut cx, "run-41");
-    has(&cx, &["all of the computer"]);
+    has(&cx, &["what is free of 32 CPUs and 100 GB of memory"]);
 }
 
 #[test]
@@ -320,7 +353,7 @@ fn a_run_that_ended_opens_with_what_it_used_and_what_it_had_it_from() {
             "Memory ran out on its computer and a part of the run was stopped. That says nothing \
              about the code.",
             "11.2 CPUs on average, 20.0 GB of memory at most",
-            "all of the computer",
+            "what is free on the computer",
         ],
     );
 }

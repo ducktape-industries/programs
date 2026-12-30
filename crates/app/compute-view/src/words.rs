@@ -96,20 +96,27 @@ impl Past {
     }
 }
 
-/// What of a computer a run there can use: all that no other run does, up to its owner's limits.
+impl Limits {
+    /// Those of `kinds` that are known.
+    pub fn listed(&self, kinds: &[Kind]) -> String {
+        let known = kinds.iter().filter_map(|kind| {
+            let limit = kind.limit(self)?;
+            Some(match kind {
+                Kind::Cpus => say!(count_cpus, count = design::chosen(limit)),
+                Kind::Memory => say!(gb_of_memory, gb = kind.chosen(limit)),
+                Kind::Disk => say!(gb_of_disk, gb = kind.chosen(limit)),
+            })
+        });
+        design::listed(&known.collect::<Vec<_>>())
+    }
+}
+
+/// What of a computer a run there can use: all that no other run does, up to `limits`.
 pub fn could_use(limits: &Limits) -> String {
-    let cpus = limits.cpus;
-    let cpus = cpus.map(|most| say!(count_cpus, count = design::chosen(most)));
-    let memory = limits.memory.map(|most| {
-        let gb = say!(count_gb, count = design::chosen(design::gigabytes(most)));
-        say!(gb_of_memory, gb)
-    });
-    let most = together(cpus, memory, |cpus, memory| {
-        say!(one_and_other, one = cpus, other = memory)
-    });
-    match most {
-        Some(most) => say!(what_is_free_of_most, most),
-        None => say!(all_of_the_computer).to_owned(),
+    let most = limits.listed(&[Kind::Cpus, Kind::Memory]);
+    match most.is_empty() {
+        true => say!(what_is_free_on_it).to_owned(),
+        false => say!(what_is_free_of_most, most),
     }
 }
 

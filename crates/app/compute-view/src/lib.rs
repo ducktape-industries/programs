@@ -5,6 +5,7 @@
 #[macro_use(say)]
 extern crate view as _;
 
+use abi::role::halo::Share;
 use serde::{Deserialize, Serialize};
 use view::accounts::{Accounts, Holder, Principal, unnamed};
 use view::block_clock::BlockClock;
@@ -127,6 +128,8 @@ pub struct Offer {
     pub ended: Vec<Run>,
     /// How much of the computer its owner lets the network use.
     pub limits: Limits,
+    /// The most the network could use as the computer is set up, none of a kind its halo said nothing of.
+    pub most: Limits,
     /// What the network uses of it, none before it said so.
     pub uses: Option<InUse>,
 }
@@ -526,7 +529,9 @@ async fn read_offer(
     }
     let ended = ended.iter().filter_map(|ended| ended.read());
     let ended = ended.map(|ended| used::ended(&key, ended)).collect();
-    let share = lent.and_then(|lent| lent.read()?.share.read());
+    let lent = lent.and_then(|lent| lent.read());
+    let (share, most) = lent.map_or((None, None), |lent| (lent.share.read(), lent.most));
+    let limits = |share: Option<Share>| share.map(Limits::from).unwrap_or_default();
     Ok(Offer {
         labels: terms.labels,
         reserved: terms.reserved,
@@ -536,7 +541,8 @@ async fn read_offer(
         running,
         running_more,
         ended,
-        limits: share.map(Limits::from).unwrap_or_default(),
+        limits: limits(share),
+        most: limits(most.and_then(|most| most.read())).in_whole_gigabytes(),
         uses: told.as_ref().map(InUse::from),
         node: key,
     })

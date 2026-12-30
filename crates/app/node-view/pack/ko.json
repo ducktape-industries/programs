@@ -235,6 +235,10 @@
     "Count again",
     "다시 세기"
   ],
+  "count_cpus": [
+    "{count} CPUs",
+    "CPU {count}개"
+  ],
   "count_gb": [
     "{count} GB",
     "{count} GB"
@@ -438,6 +442,14 @@
   "full_node_keeps_copy_of_everything": [
     "A full node keeps a copy of everything in {network}, and can help run the network.",
     "풀 노드는 {network}의 모든 것을 한 벌 보관하고, 네트워크를 돌리는 일도 도울 수 있습니다."
+  ],
+  "gb_of_disk": [
+    "{gb} of disk",
+    "디스크 {gb}"
+  ],
+  "gb_of_memory": [
+    "{gb} of memory",
+    "메모리 {gb}"
   ],
   "give_it_name": [
     "Give it a name.",
@@ -915,9 +927,9 @@
     "No limit",
     "한도 없음"
   ],
-  "no_limit_all_of_name": [
-    "No limit. What {network} runs here can use all of {name}.",
-    "한도가 없습니다. {network}에서 실행하는 것은 {name, particle, 을/를} 전부 쓸 수 있습니다."
+  "no_limit_but_what_name_is_set_up_for": [
+    "You set no limit. As {name} is set up, what {network} runs here can use up to {most}.",
+    "정한 한도가 없습니다. {name}의 설정으로는 {network}에서 실행하는 것이 {most}까지 쓸 수 있습니다."
   ],
   "no_members": [
     "No members",

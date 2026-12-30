@@ -1,7 +1,7 @@
 //! Every word the view shows more than once or that tests read back: the reads' states, the list's
 //! and panes' heads, the pulse, the epoch, the vote's labels, and why cells are empty.
 //! What a vote does in words is `voting.rs`'s, a validator's status word `row.rs`'s.
-use halo_contract::Capability;
+use halo_contract::{Capability, Share};
 use hosting_view::May;
 use node_wire::traffic::{Peer, PeerPath};
 use valset_contract::{Candidates, GOES_ON_WITH_ONE_AWAY, Seating};
@@ -9,7 +9,7 @@ use view::prelude::*;
 
 use crate::Unheard;
 use crate::computers::Seat;
-use crate::limits::Kind;
+use crate::limits::{KINDS, Kind};
 use crate::storage::Growth;
 
 pub(crate) const NO_VALUE: &str = "—";
@@ -576,8 +576,18 @@ pub(crate) fn how_much_of_it(name: &str, network: &str) -> String {
     say!(how_much_of_name_may_network_use, name, network)
 }
 
-pub(crate) fn no_limit(network: &str, name: &str) -> String {
-    say!(no_limit_all_of_name, network, name)
+/// Nothing is limited, and `most` is what there is.
+pub(crate) fn no_limit(network: &str, name: &str, most: &Share) -> String {
+    let each = KINDS.into_iter().filter_map(|kind| {
+        let there = all_there_is(kind, kind.of(most)?);
+        Some(match kind {
+            Kind::Cpus => say!(count_cpus, count = there),
+            Kind::Memory => say!(gb_of_memory, gb = there),
+            Kind::Disk => say!(gb_of_disk, gb = there),
+        })
+    });
+    let most = design::listed(&each.collect::<Vec<_>>());
+    say!(no_limit_but_what_name_is_set_up_for, network, name, most)
 }
 
 pub(crate) fn shares_this(name: &str, network: &str) -> String {
@@ -601,10 +611,13 @@ pub(crate) fn limit(kind: Kind, limit: Option<u64>) -> String {
 }
 
 /// All there is of `kind`, in whole gigabytes.
-pub(crate) fn of_most(kind: Kind, most: u64) -> String {
-    let most = match kind {
+fn all_there_is(kind: Kind, most: u64) -> String {
+    match kind {
         Kind::Cpus => kind.written(most),
         Kind::Memory | Kind::Disk => say!(count_gb, count = design::grouped(most >> 30)),
-    };
-    say!(of_most, most)
+    }
+}
+
+pub(crate) fn of_most(kind: Kind, most: u64) -> String {
+    say!(of_most, most = all_there_is(kind, most))
 }

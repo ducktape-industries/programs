@@ -20,6 +20,29 @@ impl Limits {
     pub fn is_any(&self) -> bool {
         self.cpus.is_some() | self.memory.is_some() | self.disk.is_some()
     }
+
+    /// The lower of the two for each kind, where either is known.
+    pub fn within(&self, most: &Limits) -> Limits {
+        let lower = |one: Option<u64>, other: Option<u64>| one.into_iter().chain(other).min();
+        Limits {
+            cpus: lower(self.cpus, most.cpus),
+            memory: lower(self.memory, most.memory),
+            disk: lower(self.disk, most.disk),
+        }
+    }
+
+    /// What a computer has is an odd number of bytes, and is said to the gigabyte once it is one.
+    pub fn in_whole_gigabytes(self) -> Limits {
+        let whole = |bytes: u64| match bytes >> 30 {
+            0 => bytes,
+            gigabytes => gigabytes << 30,
+        };
+        Limits {
+            memory: self.memory.map(whole),
+            disk: self.disk.map(whole),
+            ..self
+        }
+    }
 }
 
 impl From<Share> for Limits {

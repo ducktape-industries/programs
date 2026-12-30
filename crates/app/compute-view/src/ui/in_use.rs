@@ -79,7 +79,7 @@ pub(super) fn section(
         }
         _ => None,
     };
-    let breaks = matches!(known, Known::Read(went) if measured.iter().any(|kind| !went.gaps(*kind).is_empty()));
+    let breaks = matches!(known, Known::Read(went) if measured.iter().any(|kind| !went.gaps(*kind, kind.now(uses)).is_empty()));
     let unmeasured = (!unmeasured.is_empty()).then(|| {
         let kinds: Vec<_> = unmeasured.into_iter().map(Kind::title).collect();
         say!(not_measured_on_it, kinds = kinds.join(", "))
@@ -156,9 +156,11 @@ impl Shown<'_> {
     fn of_what(self) -> Div {
         let network = design::network_called(&self.view.chain);
         let at = &self.uses.at;
-        let said = match self.offer.limits.is_any() {
-            true => say!(of_what_its_owner_lets_it_use, network, at),
-            false => say!(its_owner_set_no_limit, network, at),
+        let most = self.offer.most.listed(&Kind::ALL);
+        let said = match (self.offer.limits.is_any(), most.is_empty()) {
+            (true, _) => say!(of_what_its_owner_lets_it_use, network, at),
+            (false, true) => say!(its_owner_set_no_limit, network, at),
+            (false, false) => say!(no_limit_but_what_it_is_set_up_for, network, most, at),
         };
         let line = design::quiet(said, self.theme);
         self.view.accounts.once_named(line, [network])
@@ -222,11 +224,8 @@ impl Shown<'_> {
     }
 
     fn line(self, kind: Kind, went: &Went, cx: &mut Context<Compute>) -> Chart {
-        let points = (0..).zip(went.line(kind)).filter_map(|(at, value)| {
-            let time = went.from + at * went.step;
-            value.map(|value| (time, value))
-        });
-        let points: Vec<(u64, u64)> = points.collect();
+        let now = kind.now(self.uses);
+        let points = went.points(kind, now);
         let most = points.iter().copied().max_by_key(|(_, value)| *value);
         let limit = kind.limit(&self.offer.limits).unwrap_or_default();
         let top = top(most.map_or(limit, |(_, value)| value.max(limit)));
@@ -268,7 +267,7 @@ impl Shown<'_> {
         let chart = design::chart(id, title, line, span, self.ladder, self.theme)
             .reading(self.now(kind), aside)
             .grid(grid)
-            .gaps(went.gaps(kind))
+            .gaps(went.gaps(kind, now))
             .joins(went.step)
             .on_pick(pick);
         match reach {

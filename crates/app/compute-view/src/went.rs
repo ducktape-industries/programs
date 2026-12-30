@@ -98,9 +98,10 @@ pub struct Went {
 }
 
 impl Went {
+    /// Up to the end of the step that goes on.
     fn asked(reach: Reach, now: u64) -> Went {
         let (whole, step) = reach.spans();
-        let to = now.div_ceil(step) * step;
+        let to = (now / step + 1) * step;
         Went {
             from: to.saturating_sub(whole),
             to,
@@ -122,7 +123,7 @@ impl Went {
         }
     }
 
-    pub fn line(&self, kind: Kind) -> &[Option<u64>] {
+    fn line(&self, kind: Kind) -> &[Option<u64>] {
         &self.lines[kind as usize]
     }
 
@@ -130,8 +131,29 @@ impl Went {
         self.line(kind).iter().any(Option::is_some)
     }
 
-    pub fn gaps(&self, kind: Kind) -> Vec<(u64, u64)> {
-        design::gaps_in(self.line(kind), self.from, self.step)
+    /// What was kept of each step and, in the last one, what is in use `now`, so that a line ends in the
+    /// number said over it. A step is read only some time after it ended, so nothing is missing while the
+    /// newest that ended is unread: the line goes no further than that one until then.
+    fn until_now(&self, kind: Kind, now: Option<u64>) -> Vec<Option<u64>> {
+        let mut line = self.line(kind).to_vec();
+        if line.ends_with(&[None, None]) {
+            line.pop();
+        }
+        if let Some(last) = line.last_mut() {
+            *last = now.or(*last);
+        }
+        line
+    }
+
+    /// Each step's time and value, with what is in use `now` at the end.
+    pub fn points(&self, kind: Kind, now: Option<u64>) -> Vec<(u64, u64)> {
+        let values = (0..).zip(self.until_now(kind, now));
+        let points = values.filter_map(|(at, value)| Some((self.from + at * self.step, value?)));
+        points.collect()
+    }
+
+    pub fn gaps(&self, kind: Kind, now: Option<u64>) -> Vec<(u64, u64)> {
+        design::gaps_in(&self.until_now(kind, now), self.from, self.step)
     }
 }
 
@@ -268,5 +290,47 @@ impl Compute {
             self.now = now;
             self.read_went(cx);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn went(line: &[Option<u64>]) -> Went {
+        Went {
+            from: 0,
+            to: line.len() as u64 * SHORTEST_STEP,
+            step: SHORTEST_STEP,
+            lines: [line.to_vec(), Vec::new(), Vec::new()],
+        }
+    }
+
+    /// The points of a line, and where it breaks, each time as the number of its step.
+    fn drawn(line: &[Option<u64>], now: Option<u64>) -> [Vec<(u64, u64)>; 2] {
+        let went = went(line);
+        let points = went.points(Kind::Cpus, now).into_iter();
+        let points = points.map(|(time, value)| (time / SHORTEST_STEP, value));
+        let gaps = went.gaps(Kind::Cpus, now).into_iter();
+        let gaps = gaps.map(|(from, to)| (from / SHORTEST_STEP, to / SHORTEST_STEP));
+        [points.collect(), gaps.collect()]
+    }
+
+    #[test]
+    fn a_line_ends_in_what_is_used_now_with_no_break_before_it() {
+        let read = drawn(&[Some(4), Some(4), None], Some(0));
+        assert_eq!(read, [vec![(0, 4), (1, 4), (2, 0)], vec![]]);
+        let unread = [Some(4), None, None];
+        assert_eq!(drawn(&unread, Some(0)), [vec![(0, 4), (1, 0)], vec![]]);
+        assert_eq!(drawn(&unread, None), [vec![(0, 4)], vec![]]);
+        assert_eq!(drawn(&[], Some(0)), [vec![], vec![]]);
+    }
+
+    #[test]
+    fn a_step_further_back_that_nothing_was_read_in_stays_a_break() {
+        let once = drawn(&[Some(4), None, Some(4), None, None], Some(0));
+        assert_eq!(once, [vec![(0, 4), (2, 4), (3, 0)], vec![(1, 2)]]);
+        let long = drawn(&[Some(4), None, None, None, None], Some(0));
+        assert_eq!(long, [vec![(0, 4), (3, 0)], vec![(1, 3)]]);
     }
 }

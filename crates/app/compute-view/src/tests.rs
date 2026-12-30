@@ -140,7 +140,7 @@ fn named(cx: &TestAppContext) {
     cx.host().fills(metrics_trait::NAME, None);
     cx.host()
         .fills(files_trait::NAME, Some("ducktape-industries/files"));
-    lent(cx, None);
+    lent(cx, None, None);
     let status = NodeStatus {
         height: TIP,
         block_time_ms: 60_000,
@@ -150,12 +150,12 @@ fn named(cx: &TestAppContext) {
 }
 
 /// How much of each computer its owner lets the network use.
-fn lent(cx: &TestAppContext, share: Option<Share>) {
+fn lent(cx: &TestAppContext, share: Option<Share>, most: Option<Share>) {
     use halo_contract::{Contract, Lent, Query, Reply};
     let lent = share.map(|share| {
         Open::of(&Lent {
             share: Open::of(&share),
-            most: None,
+            most: most.as_ref().map(Open::of),
         })
     });
     cx.host()

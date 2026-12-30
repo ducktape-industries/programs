@@ -51,7 +51,8 @@ fn limit_to(to: &Share) -> Op {
 #[test]
 fn nothing_is_limited_until_the_owner_says_so_and_each_field_left_empty_stays_so() {
     let (mut cx, _) = opened(held());
-    let said = "No limit. What Workshop runs here can use all of shed.";
+    let said = "You set no limit. As shed is set up, what Workshop runs here can use up to 24 CPUs, 125 GB of \
+                memory and 931 GB of disk.";
     assert!(cx.has_text(said), "{:?}", cx.texts());
     click(&mut cx, "nodes-limits-change");
     assert!(
@@ -90,7 +91,7 @@ fn a_limit_is_changed_from_what_stands_and_taken_away_by_emptying_it() {
     types(&mut cx, "nodes-limit-memory", "");
     click(&mut cx, "nodes-limits-save");
     assert_eq!(sent(&cx), [limit_to(&Share::default())]);
-    assert!(shows(&cx, "No limit. What Workshop runs here"));
+    assert!(shows(&cx, "You set no limit. As shed is set up"));
 }
 
 #[test]
