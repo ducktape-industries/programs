@@ -113,7 +113,7 @@ fn a_call_no_computer_takes_is_refused_at_once_with_why() {
     let world = one_computer_answers_one_agent();
     world.asks(world.other);
     let why = format!(
-        "unauthorized: no computer that holds an account of anthropic takes the calls of other (account {}): its owner says in Nodes, under Models, whom it answers (halo's PlaceFor)",
+        "unauthorized: no computer that holds an account of anthropic takes the calls of other (account {}): its owner says in Nodes, under Models, whom it answers",
         world.other
     );
     assert_eq!(world.refused(), [why]);

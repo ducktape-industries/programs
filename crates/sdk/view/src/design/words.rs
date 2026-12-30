@@ -234,6 +234,7 @@ fn unsent(error: &Error) -> Option<String> {
     Some(match error.code.as_str() {
         refusal::CONSENT_REFUSED => NOT_APPROVED.to_owned(),
         refusal::NOT_ASKED => NOT_ASKED.to_owned(),
+        refusal::NEEDS_GESTURE => say!(not_sent_that_press_is_spent).to_owned(),
         refusal::RPC_CLIENT => say!(not_sent_node_cant_be).to_owned(),
         refusal::NOT_CONNECTED => say!(not_sent_not_connected_to).to_owned(),
         _ if may_have_left(error) => IN_DOUBT.to_owned(),
@@ -404,6 +405,10 @@ mod tests {
         assert_eq!(
             said(Err(error(refusal::NOT_CONNECTED, "no node"))),
             "Not sent: not connected to a node."
+        );
+        assert_eq!(
+            said(Err(error(refusal::NEEDS_GESTURE, "needs a press or key"))),
+            "Not sent: it took too long to get ready. Press once more."
         );
         assert_eq!(
             said(Err(error(refusal::SESSION_LOCKED, "Unlock a key first."))),

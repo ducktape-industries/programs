@@ -1449,7 +1449,7 @@ fn none_open_to(ctx: &QueryCtx, provider: &str, whose: Whose) -> Result<String, 
         Whose::Anybodys => "anybody".into(),
     };
     Ok(format!(
-        "no computer that holds an account of {provider} takes the calls of {whose}: its owner says in Nodes, under Models, whom it answers (halo's PlaceFor)"
+        "no computer that holds an account of {provider} takes the calls of {whose}: its owner says in Nodes, under Models, whom it answers"
     ))
 }
 

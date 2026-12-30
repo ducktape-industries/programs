@@ -104,6 +104,12 @@ impl Voting {
         !self.voices.is_empty()
     }
 
+    /// Whether the reader's votes pass a motion with nobody else's; no until valset told.
+    pub(crate) fn passes_alone(&self) -> bool {
+        let needed = self.motions.ready().map(|motions| motions.needed);
+        self.votes() && needed.is_some_and(|needed| self.voices.len() as u64 >= needed)
+    }
+
     pub(crate) fn sends(&self) -> bool {
         self.casting.is_some()
     }

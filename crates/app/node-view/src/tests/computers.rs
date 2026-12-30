@@ -35,12 +35,13 @@ const JOIN: &str = "curl -fsSL https://install.example/join | sh -s --";
 const LINE: &str =
     "curl -fsSL https://install.example/join | sh -s -- 'duck://#ABCDEFGHJKMNPQRSTUVWXYZ23456789'";
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Slot {
     id: u64,
     program: String,
     callers: Option<Vec<u64>>,
     for_its_owner: bool,
+    by: u64,
 }
 
 fn slot(id: u64, program: &str, callers: Option<Vec<u64>>) -> Slot {
@@ -49,7 +50,12 @@ fn slot(id: u64, program: &str, callers: Option<Vec<u64>>) -> Slot {
         program: program.into(),
         callers,
         for_its_owner: false,
+        by: READER,
     }
+}
+
+fn the_networks(slot: Slot) -> Slot {
+    Slot { by: 2, ..slot }
 }
 
 fn its_owners(id: u64) -> Slot {
@@ -92,6 +98,8 @@ struct World {
     works_for_owners: bool,
     /// The tests' code states a switch too, and runs no command outside a sandbox.
     tests_have_a_switch: bool,
+    /// The vote has the tests work for owners too, as it has the shell.
+    tests_work_for_owners: bool,
     lent: Vec<u64>,
     servers: Vec<Coordinator>,
     /// What the network newly lets a program ask for beside what it needs.
@@ -244,11 +252,15 @@ fn does(world: &World, machine: &Machine, program: &str) -> contract::Does {
         let unsaid = powers.into_iter().filter(|power| !may.contains(power));
         unsaid.collect()
     };
-    let more = world.asks_more.filter(|(asks, _)| *asks == program);
+    let its_owner_placed_it = slot.is_none_or(|slot| slot.by == READER);
+    let more = world.asks_more.filter(|(asks, power)| {
+        *asks == program && (its_owner_placed_it || !power.is_its_owners_alone())
+    });
     let more = more.map(|(_, power)| power);
+    let for_owners = program == SHELL || (program == TESTS && world.tests_work_for_owners);
     contract::Does {
         program: program.into(),
-        for_owners: program == SHELL && world.works_for_owners,
+        for_owners: for_owners && world.works_for_owners,
         stands: slot.map(|slot| contract::Stands {
             id: slot.id,
             callers: slot.callers.clone(),
@@ -286,7 +298,7 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
         code: world.code(&slot.program),
         grants: Vec::new(),
         folder: None,
-        by: READER,
+        by: slot.by,
         since: 4150,
     };
     match query {
@@ -396,6 +408,19 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
                 .collect(),
             next: None,
         },
+        Query::PlacedSlot { program, node } => {
+            Reply::PlacedSlot(machine(&node).and_then(|there| {
+                let slot = there.slots.iter().find(|slot| slot.program == program)?;
+                Some(contract::Slot {
+                    id: slot.id,
+                    node,
+                    program,
+                    folder: None,
+                    by: slot.by,
+                    since: 4150,
+                })
+            }))
+        }
         Query::Beside { key } => {
             let mut machines = world.machines.iter();
             let halo = machines.find(|machine| machine.node.as_ref() == Some(&key));
@@ -450,6 +475,7 @@ fn halo_applies(world: &mut World, op: Op) -> Submitted {
                 program,
                 for_its_owner: callers.is_none(),
                 callers: Some(callers.unwrap_or_default()),
+                by: READER,
             });
         }
         Op::LendTo { add, remove } => {
@@ -1403,6 +1429,27 @@ fn whoever_has_no_agent_is_told_so_and_may_let_in_somebody_elses() {
 }
 
 #[test]
+fn a_team_that_manages_itself_and_may_use_the_readers_computers_is_no_missing_agent() {
+    let alone = slot(3, SHELL, Some(vec![READER]));
+    let for_all = "For all your agents, new ones too, and for guest";
+    for (stands, told) in [
+        (alone, "For you alone, none of your agents yet"),
+        (its_owners(3), for_all),
+    ] {
+        let mut works = shed();
+        works.lets(SHELL);
+        works.slots = vec![stands];
+        let (mut cx, world) = opens_with(Vec::new(), &THIS, Vec::new());
+        world.borrow_mut().lent = vec![30];
+        world.borrow_mut().machines.push(works);
+        cx.host().stand::<Halo>().moved();
+        cx.run_until_parked();
+        click(&mut cx, &row(SHED));
+        assert!(cx.has_text(told), "{:?}", cx.texts());
+    }
+}
+
+#[test]
 fn what_is_on_and_does_not_run_says_so_and_goes_off_at_a_press() {
     let mut fails = shed();
     fails.slots = vec![slot(3, SHELL, Some(vec![READER]))];
@@ -1410,7 +1457,7 @@ fn what_is_on_and_does_not_run_says_so_and_goes_off_at_a_press() {
     let (mut cx, _) = opens(&THIS, vec![fails]);
     click(&mut cx, &row(SHED));
     assert!(cx.has_text("It is on, but does not run: the code asks for lanes."));
-    assert!(cx.has_text("For no agent yet"));
+    assert!(cx.has_text("For you alone, none of your agents yet"));
     click(&mut cx, "nodes-may-0");
     assert_eq!(sent(&cx), [Op::Unplace { id: 3 }]);
     assert!(!is_on(&cx, "nodes-may-0"));
@@ -1728,7 +1775,7 @@ fn passed(world: &mut World, op: Op) {
         Op::PlaceOn { node, program, .. } => {
             let mut machines = world.machines.iter_mut();
             let machine = machines.find(|machine| machine.key == node).unwrap();
-            machine.slots.push(slot(9, &program, None));
+            machine.slots.push(the_networks(slot(9, &program, None)));
         }
         other => panic!("not what the page votes for: {other:?}"),
     }
@@ -1776,6 +1823,13 @@ fn votes_on(cx: &TestAppContext, world: &Shared) {
     });
 }
 
+fn the_readers_vote_passes_alone(cx: &mut TestAppContext, world: &Shared) {
+    world.borrow_mut().needed = 1;
+    votes_on(cx, world);
+    cx.host().stand::<Valset>().moved();
+    cx.run_until_parked();
+}
+
 fn lets_ask_for_keys(program: &str) -> valset::Op {
     valset::Op::Vote(hosting_view::motion(&Op::ChangeGrants {
         program: program.into(),
@@ -1796,8 +1850,7 @@ const KEYS_LATER: &str =
 fn one_press_lets_an_updated_app_do_more_where_the_reader_is_the_whole_vote() {
     for (program, switch) in [(TESTS, allow(TESTS)), (SHELL, "nodes-may-0".to_owned())] {
         let (mut cx, world) = opens(&THIS, vec![lends_all()]);
-        world.borrow_mut().needed = 1;
-        votes_on(&cx, &world);
+        the_readers_vote_passes_alone(&mut cx, &world);
         click(&mut cx, &row(SHED));
         assert!(!cx.has_text(ASKS_FOR_KEYS));
         updated(&mut cx, &world, program);
@@ -1812,8 +1865,8 @@ fn one_press_lets_an_updated_app_do_more_where_the_reader_is_the_whole_vote() {
     }
 }
 
-/// One computer the network may run apps on, the tests' switch among its own, and that switch turned on.
-fn tests_switched_on(change: impl FnOnce(&mut World, &mut Machine)) -> TestAppContext {
+/// The page of one computer the network may run apps on, the tests' switch among its own.
+fn the_tests_page(change: impl FnOnce(&mut World, &mut Machine)) -> TestAppContext {
     let (mut cx, world) = opens(&THIS, Vec::new());
     votes_on(&cx, &world);
     let halo = cx.host().stand::<Halo>();
@@ -1828,10 +1881,16 @@ fn tests_switched_on(change: impl FnOnce(&mut World, &mut Machine)) -> TestAppCo
     held.machines.push(shares);
     drop(held);
     halo.moved();
+    cx.host().stand::<Valset>().moved();
     cx.run_until_parked();
     click(&mut cx, &row(SHED));
+    cx
+}
+
+fn tests_switched_on(change: impl FnOnce(&mut World, &mut Machine)) -> TestAppContext {
+    let mut cx = the_tests_page(change);
     click(&mut cx, "nodes-may-1");
-    halo.moved();
+    cx.host().stand::<Halo>().moved();
     cx.run_until_parked();
     assert!(is_on(&cx, "nodes-may-1"), "{:?}", cx.texts());
     cx
@@ -1870,6 +1929,90 @@ fn what_the_network_may_run_there_is_switched_on_for_everyone_where_the_reader_i
     let its_owners = placed_for(TESTS, Some(vec![READER, 20, 21]));
     assert_eq!(sent(&cx), [its_owners]);
     assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+}
+
+fn asks_to_reach_the_servers_there(world: &mut World, _: &mut Machine) {
+    world.asks_more = Some((TESTS, Capability::Loopback));
+    world.tests_work_for_owners = true;
+}
+
+#[test]
+fn a_switch_that_is_off_says_whom_its_press_lets_in() {
+    let for_the_readers = "Once on, for all your agents, new ones too";
+    let cx = the_tests_page(|_, _| {});
+    for words in ["Once on, for everyone in Workshop", for_the_readers] {
+        assert!(cx.has_text(words), "{:?}", cx.texts());
+    }
+    let cx = the_tests_page(|world, _| world.needed = 2);
+    let named = "Once on, for scout and builder";
+    assert!(cx.has_text(named), "{:?}", cx.texts());
+    let cx = the_tests_page(|world, _| world.lent = vec![30]);
+    let and_whom_they_lend_to = format!("{for_the_readers}, and for guest");
+    assert!(cx.has_text(&and_whom_they_lend_to), "{:?}", cx.texts());
+    let cx = the_tests_page(asks_to_reach_the_servers_there);
+    let without = "Once on, for everyone in Workshop. To let it talk to apps that run there, \
+                   press Change then and choose only your own agents.";
+    assert!(cx.has_text(without), "{:?}", cx.texts());
+}
+
+#[test]
+fn what_answers_everyone_is_let_reach_the_servers_there_once_only_the_readers_agents_have_it() {
+    let asks = "It now asks to talk to apps that run there too.";
+    let mut cx = tests_switched_on(asks_to_reach_the_servers_there);
+    assert!(!cx.has_text(asks), "a yes to it would end what stands");
+    click(&mut cx, "nodes-may-1-change");
+    click(&mut cx, "nodes-who-save");
+    assert!(cx.has_text(asks), "{:?}", cx.texts());
+    click(&mut cx, &format!("nodes-more-{TESTS}"));
+    let yes = says_yes(TESTS, &[Capability::Loopback]);
+    assert_eq!(sent(&cx), [placed_for(TESTS, None), yes]);
+    assert!(is_on(&cx, "nodes-may-1"));
+
+    let only_the_reader = || slot(3, TESTS, Some(vec![READER]));
+    for (stands, is_asked) in [
+        (the_networks(slot(3, TESTS, None)), false),
+        (the_networks(only_the_reader()), false),
+        (only_the_reader(), true),
+    ] {
+        let cx = the_tests_page(|world, machine| {
+            world.needs_more = Some((TESTS, Capability::Loopback));
+            machine.slots = vec![stands.clone()];
+        });
+        assert!(is_on(&cx, "nodes-may-1"));
+        assert_eq!(
+            cx.has_text(asks),
+            is_asked,
+            "an update needs it: {stands:?}"
+        );
+    }
+}
+
+#[test]
+fn a_press_on_a_switch_sends_what_the_page_has_read_and_reads_nothing_first() {
+    for needed in [1, 2] {
+        let mut cx = the_tests_page(|world, _| {
+            world.needed = needed;
+            world.needs_more = Some((TESTS, Capability::Secrets));
+        });
+        cx.host().never::<Query<Halo>>();
+        cx.host().never::<Query<Valset>>();
+        cx.host().never::<ProgramDescribe>();
+        click(&mut cx, "nodes-may-1");
+        assert_eq!(cx.host().requests::<OpBulk>().len(), 1, "{needed} votes");
+    }
+}
+
+#[test]
+fn a_press_that_was_spent_before_its_op_left_asks_for_another() {
+    let (mut cx, _) = opens(&THIS, vec![shed()]);
+    click(&mut cx, &row(SHED));
+    cx.host().spends_the_press();
+    click(&mut cx, "nodes-may-0");
+    let again = "Not sent: it took too long to get ready. Press once more.";
+    assert!(shows(&cx, again), "{:?}", cx.texts());
+    assert!(!is_on(&cx, "nodes-may-0"));
+    click(&mut cx, "nodes-may-0");
+    assert!(is_on(&cx, "nodes-may-0"));
 }
 
 #[test]
@@ -1961,8 +2104,7 @@ fn the_last_of_the_readers_computers_to_be_allowed_brings_the_vote() {
         ..lends_all()
     };
     let (mut cx, world) = opens(&THIS, vec![lends_all(), desk]);
-    world.borrow_mut().needed = 1;
-    votes_on(&cx, &world);
+    the_readers_vote_passes_alone(&mut cx, &world);
     click(&mut cx, &row(SHED));
     updated(&mut cx, &world, TESTS);
     click(&mut cx, &format!("nodes-more-{TESTS}"));
@@ -1982,8 +2124,7 @@ fn a_vote_halo_did_not_take_says_why_and_the_yes_beside_it_stands() {
         ..lends_all()
     };
     let (mut cx, world) = opens(&THIS, vec![lends_all(), idle]);
-    world.borrow_mut().needed = 1;
-    votes_on(&cx, &world);
+    the_readers_vote_passes_alone(&mut cx, &world);
     click(&mut cx, &row(SHED));
     updated(&mut cx, &world, TESTS);
     click(&mut cx, &format!("nodes-more-{TESTS}"));

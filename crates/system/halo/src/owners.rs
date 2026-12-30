@@ -8,9 +8,9 @@ use identity_contract::{AccountNumber, RequireAccount as _};
 use store::{Map, Set};
 
 use crate::placements::{
-    Answers, accepts, answers, cut_page, held_id, in_order, may_place, missing, node, node_takes,
-    numbered, owner_grants, page_size, placed_at, rostered, rule, ruled_to, seat, stands,
-    terms_for, told_lacks, voted,
+    Answers, SLOTS, accepts, answers, cut_page, held_id, in_order, may_place, missing, node,
+    node_takes, numbered, owner_grants, page_size, placed_at, rostered, rule, ruled_to, seat,
+    stands, terms_for, told_lacks, voted,
 };
 use crate::{
     Capability, Does, Grants, Later, Node, PlacementId, Slot, Stands, Terms, may, over_a_computer,
@@ -100,6 +100,9 @@ pub(crate) fn place_for(
         };
         return placed(ctx, &node, &program, acting.by(), now);
     };
+    if listed.owner == Some(acting.by()) {
+        becomes_its_owners(ctx, &node, id, acting.by())?;
+    }
     let ruled = answers(ctx, id)?.terms.unwrap_or_default();
     let now = Answers {
         terms: Some(in_order(Terms {
@@ -109,6 +112,21 @@ pub(crate) fn place_for(
         for_its_owner,
     };
     rule(ctx, &node, id, &program, now)
+}
+
+/// A slot whose owner says whom it answers is one they placed from then on, whoever placed it before: it
+/// may be handed what only the owner's own placement has.
+fn becomes_its_owners(
+    ctx: &ExecCtx,
+    node: &[u8],
+    id: PlacementId,
+    owner: AccountNumber,
+) -> Result<(), Error> {
+    let at = (node.to_vec(), id);
+    if let Some(slot) = SLOTS.get(ctx, &at)? {
+        SLOTS.put(ctx, &at, &Slot { by: owner, ..slot });
+    }
+    Ok(())
 }
 
 fn works_for_an_owner(

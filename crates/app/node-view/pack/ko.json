@@ -408,8 +408,8 @@
     "{names}에게"
   ],
   "for_no_agent_yet": [
-    "For no agent yet",
-    "아직 어떤 에이전트에게도 열지 않았습니다"
+    "For you alone, none of your agents yet",
+    "아직 나만 쓸 수 있고, 내 에이전트는 쓸 수 없습니다"
   ],
   "for_no_agent_yet_once": [
     "For no agent yet. Once you have one in {network}, choose it here.",
@@ -1094,6 +1094,30 @@
   "once_network_allows_it_too": [
     "Once the network allows it too, it can {powers}.",
     "네트워크도 허용하면 할 수 있는 일: {powers}."
+  ],
+  "once_on_for_all_yours": [
+    "Once on, for all your agents, new ones too",
+    "켜면 새로 만드는 것까지 내 에이전트 모두가 쓸 수 있습니다"
+  ],
+  "once_on_for_all_yours_and": [
+    "Once on, for all your agents, new ones too, and for {others}",
+    "켜면 새로 만드는 것까지 내 에이전트 모두와 {others}도 쓸 수 있습니다"
+  ],
+  "once_on_for_everyone": [
+    "Once on, for everyone in {network}",
+    "켜면 {network}의 모두가 쓸 수 있습니다"
+  ],
+  "once_on_for_everyone_without": [
+    "Once on, for everyone in {network}. To let it {powers}, press Change then and choose only your own agents.",
+    "켜면 {network}의 모두가 쓸 수 있습니다. {powers}도 허용하려면 켠 뒤 ‘바꾸기’를 눌러 내 에이전트만 고르세요."
+  ],
+  "once_on_for_names": [
+    "Once on, for {names}",
+    "켜면 {names}에게 열립니다"
+  ],
+  "once_on_for_you_alone": [
+    "Once on, for you alone",
+    "켜면 나만 쓸 수 있습니다"
   ],
   "one_validator_is_enough": [
     "One validator is enough until {enough} computers can be validators together.",

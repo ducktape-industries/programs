@@ -80,7 +80,9 @@ struct Making {
     program: String,
     node: Vec<u8>,
     runs: Option<(Mine, String)>,
-    reader: Reader,
+    /// What the program asks its owner for where it runs there already.
+    asks: Option<hosting_view::Asks>,
+    passes_alone: bool,
     settings: Vec<Typed>,
     lists: Option<Lists>,
     waits: Waits,
@@ -217,9 +219,14 @@ async fn lets_go_on(host: &Host, making: &Making, node: &Mine) -> Result<(), Und
     if node.refuses.is_empty() {
         return Ok(());
     }
-    let (reader, program) = (making.reader.clone(), making.program.clone());
-    let asks = node.refuses.clone();
-    hosting_view::lets(host.clone(), reader, node.key.clone(), program, asks).await
+    let for_the_vote = making.asks.iter().flat_map(|asks| &asks.for_the_vote);
+    let for_the_vote = for_the_vote.filter(|power| node.refuses.contains(power));
+    let asks = hosting_view::Asks {
+        powers: node.refuses.clone(),
+        for_the_vote: for_the_vote.copied().collect(),
+    };
+    let (node, program) = (node.key.clone(), making.program.clone());
+    hosting_view::lets(host.clone(), node, program, asks, making.passes_alone).await
 }
 
 async fn sealed(host: &Host, making: &Making, value: &str) -> Result<Setting, String> {
@@ -547,6 +554,8 @@ impl Nodes {
         let target = self.draft_target().ok_or(say!(no_app_here_runs_storage))?;
         let node = target.node.ok_or(say!(none_of_your_nodes_can))?;
         let settings = target.typed(&draft.fields)?;
+        let computer = self.owned().and_then(|read| read.computers.of(node));
+        let may = computer.and_then(|computer| computer.may(target.program));
         let lists = match draft.changes {
             Some(_) => None,
             None => Some(self.listing(&target)?),
@@ -557,7 +566,8 @@ impl Nodes {
             runs: target
                 .runs
                 .map(|(node, code)| (node.clone(), code.to_owned())),
-            reader: self.reader(),
+            asks: may.map(|may| may.asks.clone()),
+            passes_alone: self.voting.passes_alone(),
             settings,
             lists,
             waits: self.voting.shown(),

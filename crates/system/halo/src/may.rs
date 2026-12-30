@@ -106,8 +106,7 @@ pub(crate) fn said_yes(
     let past = past_its_owner(ctx, node, program, by)?;
     if !past.is_empty() {
         let ask = match by_its_owner {
-            true => "Take it off there first (Unplace), and place it yourself for it to do that"
-                .to_owned(),
+            true => "Place it yourself first (PlaceFor) for it to do that".to_owned(),
             false => {
                 let its = asked_of_its_owner(ctx, &node.key, program)?;
                 ask_its_owner(ctx, node.owner, &its)?
@@ -201,7 +200,9 @@ pub(crate) fn said_yes_wherever_it_runs(ctx: &ExecCtx, program: &str) -> Result<
         let past = past_its_owner(ctx, &node, program, slot.by)?;
         if !past.is_empty() {
             let another_placed = another_placed(&key, program, &past);
-            refusing.push(format!("{another_placed}: {owner} takes it off there"));
+            refusing.push(format!(
+                "{another_placed}: {owner} places it themselves first (PlaceFor)"
+            ));
             continue;
         }
         let unsaid = unsaid(ctx, &key, program)?;

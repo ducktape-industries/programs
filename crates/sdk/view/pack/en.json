@@ -68,6 +68,7 @@
     "none_loaded_enter_searches_further": "None loaded · Enter searches further",
     "not_sent_node_cant_be": "Not sent: the node can’t be reached. Check the connection, then try again.",
     "not_sent_not_connected_to": "Not sent: not connected to a node.",
+    "not_sent_that_press_is_spent": "Not sent: it took too long to get ready. Press once more.",
     "not_sent_why": "Not sent: {why}",
     "nothing_matches": "Nothing matches",
     "nothing_was_done_app_couldnt": "Nothing was done: the app couldn’t ask you to approve it. Answer what it asks first, then try again.",

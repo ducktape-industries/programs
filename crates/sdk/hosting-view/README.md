@@ -29,17 +29,23 @@ Each says what it asks for there and has no yes to, and what its owner lets it d
 `May` for a program with no switch): `lets` says yes to the first and `takes_back` ends the second, both halo's
 `AllowProgram`. What a program's code needs over a computer and halo's rows do not let it ask for, as after an
 update, halo hands to nobody and so tells no owner of. `computers` reads that off the code, asks the owner for it
-with the rest, and once they said yes holds it as `waits`: the network has yet to let the program ask. Where the
-reader's votes pass that vote alone, and each other computer that runs the program has its owner's yes too, `lets`
-and `switch_on` cast it in the same act as the yes, and as one vote with the placement where that is the vote's too,
+with the rest, and once they said yes holds it as `waits`: the network has yet to let the program ask. Where
+each other computer that runs the program has its owner's yes too, `Asks::for_the_vote` names it.
+Where the reader's votes pass a motion alone, which the view knows and hands in, `lets`
+and `switch_on` cast that vote in the same act as the yes, and as one vote with the placement where that is the vote's too,
 so a network of one person asks once. Else the yes stands
 by itself and Software offers the vote. A computer where the program stands idle is not among those read
 (`SlotsOf`): halo then leaves out what the vote carries, the yes stands all the same, and what the press says is
 halo's own answer, which names whom to ask. A halo older than a yes for each program has nowhere to keep one said ahead
 of the vote, so nothing of this is asked there, nor where the code asks for what this build cannot name.
-`switch_on` sends the yes and one `PlaceFor` as one act (`with_yes`): for all the owner's agents and whom they
+Nor is what only the owner's own placement has, where somebody else placed the slot (`PlacedSlot`): halo leaves it
+out of `Does` in the same way, since the yes would end that slot or never be let.
+`Does::would_answer` says whom a program that is off answers once it is switched on, for the view to say beside the
+switch, and `switch_on` does that: everyone by the vote (below), else with the yes and one `PlaceFor` as one act
+(`in_one_act`) for all the owner's agents and whom they
 lend their computers to where the vote lets the program answer them (`Does::for_owners`), else for the accounts
-named alone. `Computer::network_places` is whether the network may run programs there too, which
+named alone. Neither it nor `lets` reads anything first: a press lets the app ask its person for a few seconds only,
+and what a slow computer reads in between would spend it. `Computer::network_places` is whether the network may run programs there too, which
 `let_network_place` switches (`Attach`), and `Computer::limits` how much of the computer the network may use and
 the most it can be held to (`Lent`), which `limit_use` sets whole (`LimitUse`). `answer` changes whom a slot
 answers, and whom the owner's computers are lent to (`LendTo`), sending only what differs; `switch_off` takes a
@@ -74,6 +80,8 @@ what the reader declined on the app's card from what was refused.
 A vote may place an app on a node that lets the chain place on it, where the app would be handed nothing that only
 the owner's own placement has (`takes_a_vote`): halo refuses any other. `switch_on` casts the same vote in place of
 its `PlaceFor` (`Does::takes_a_vote`), so a press in Nodes and one in Software open the app to the same people.
+What the app asks for and has only where the owner placed it (`Does::asks_its_owner_alone`) it does without there,
+until `answer` keeps it to the owner's own accounts: the slot is theirs from that `PlaceFor` on.
 
 An app whose grants hold the shell (workspace) is never started from here, whatever the reader's
 node takes: a slot placed by the vote answers every caller, and one that runs any command would hand
@@ -88,7 +96,7 @@ asks about, is called by its key as Nodes shortens it. Each node's button names 
 two hears the same verb twice.
 
 On a node whose owner has not said yes to all the app asks for there, `Press::Run` sends that yes and the place
-as one act (`with_yes`): `AllowProgram` names this app and those powers, and the app shows the owner one card for
+as one act (`in_one_act`): `AllowProgram` names this app and those powers, and the app shows the owner one card for
 both, of which neither stands without the other. `yes_where_it_runs` answers the same yes for each computer
 of the reader's that runs the app, for a vote that has it do more there. A halo
 from before it kept a yes for each program is sent `ChangeAllowed`, which lets every program on that node.

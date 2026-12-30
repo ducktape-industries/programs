@@ -283,6 +283,10 @@
     "Not sent: not connected to a node.",
     "보내지 못했습니다. 노드에 연결되어 있지 않습니다."
   ],
+  "not_sent_that_press_is_spent": [
+    "Not sent: it took too long to get ready. Press once more.",
+    "준비하는 데 시간이 너무 걸려 보내지 못했습니다. 한 번 더 누르세요."
+  ],
   "not_sent_why": [
     "Not sent: {why}",
     "보내지 못했습니다: {why}"

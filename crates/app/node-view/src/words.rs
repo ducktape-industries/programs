@@ -379,7 +379,7 @@ pub(crate) fn can(may: &[Capability], waits: &[Capability], runs: bool) -> Optio
 
 pub(crate) fn lets(app: &May) -> String {
     let can = can(&app.may, &app.waits, app.runs);
-    can.unwrap_or_else(|| say!(it_asks_to, asks = design::powers(&app.asks)))
+    can.unwrap_or_else(|| say!(it_asks_to, asks = design::powers(&app.asks.powers)))
 }
 
 pub(crate) fn now_asks(asks: &[Capability]) -> String {
@@ -436,6 +436,30 @@ pub(crate) fn for_named(names: &[String], has_agents: bool, network: &str) -> St
         (false, _) => say!(for_names, names = design::listed(names)),
         (true, true) => say!(for_no_agent_yet).to_owned(),
         (true, false) => say!(for_no_agent_yet_once, network),
+    }
+}
+
+/// Whom a program that is off answers once it is switched on, and what of what it asks for it has only
+/// where it answers its owner's accounts alone.
+pub(crate) fn once_on_for_anyone(network: &str, its_owners_alone: &[Capability]) -> String {
+    let powers = design::powers(its_owners_alone);
+    match powers.is_empty() {
+        true => say!(once_on_for_everyone, network),
+        false => say!(once_on_for_everyone_without, network, powers),
+    }
+}
+
+pub(crate) fn once_on_for_all_mine(others: &[String]) -> String {
+    match others.is_empty() {
+        true => say!(once_on_for_all_yours).to_owned(),
+        false => say!(once_on_for_all_yours_and, others = design::listed(others)),
+    }
+}
+
+pub(crate) fn once_on_for_named(names: &[String]) -> String {
+    match names.is_empty() {
+        true => say!(once_on_for_you_alone).to_owned(),
+        false => say!(once_on_for_names, names = design::listed(names)),
     }
 }
 

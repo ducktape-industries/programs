@@ -60,7 +60,10 @@ names no program. What a switch does is hosting-view's `switch_on`, `switch_off`
 program is switched on for all the reader's agents, those made later too,
 where the vote lets it answer them, and else for the ones named. One that the network may run there is
 switched on for everyone where the reader's vote passes alone, as Software runs it, and Change narrows it to the
-reader's agents where the vote has it work for owners. Change (`src/whom.rs`) turns that box off
+reader's agents where the vote has it work for owners, after which it can be let do what only the owner's own
+placement has, such as reaching the servers inside that computer. A switch that is off says which of these its press
+does (`whom_once_on`), since the owner's last choice went with the slot. The press sends that and reads nothing
+first, so it does not outlast the moment it lets the app ask. Change (`src/whom.rs`) turns that box off
 and ticks agents one by one, or, with it on, lends every computer of the reader's to somebody else too,
 found by name (`src/ui/lending.rs`): their agents, or a team that manages itself. It says there that they may
 restart a computer's node too (halo's `StartAgain`).

@@ -268,13 +268,13 @@ fn a_program_somebody_else_placed_gets_nothing_that_only_the_owner_gives() {
     let offered = beside(EGRESS, &LOOPBACK);
     lets(&chain, OPERATOR_KEY, NODE, COMPUTE, &LOOPBACK).unwrap();
     let refused = enacted(&chain, &offered).unwrap_err();
-    let whose = format!("account {OPERATOR} takes it off there");
+    let whose = format!("account {OPERATOR} places it themselves first (PlaceFor)");
     assert!(refused.message.ends_with(&whose), "{refused}");
     took(&chain, OPERATOR_KEY, &less(COMPUTE, &LOOPBACK)).unwrap();
     enacted(&chain, &offered).unwrap();
     assert_eq!(does(&chain, EGRESS).asks.0, [], "a yes would end its slot");
     let another = lets(&chain, OPERATOR_KEY, NODE, COMPUTE, &LOOPBACK).unwrap_err();
-    assert!(another.message.contains("Unplace"), "{another}");
+    assert!(another.message.contains("PlaceFor"), "{another}");
     let own = [Capability::Http, Capability::Lane];
     tells(&chain, &Capability::ALL);
     assert_eq!(placement(&chain, 0).unwrap().grants, own);
@@ -285,6 +285,28 @@ fn a_program_somebody_else_placed_gets_nothing_that_only_the_owner_gives() {
     assert_eq!(theirs, [&own[..], &LOOPBACK].concat());
     owned_by(&chain, NODE, STRANGER);
     assert_eq!((placement(&chain, 1), said(&chain)), (None, Vec::new()));
+}
+
+#[test]
+fn a_slot_whose_owner_says_whom_it_answers_is_theirs_and_may_be_given_what_only_they_give() {
+    let chain = attached();
+    enacted(&chain, &beside(EGRESS, &LOOPBACK)).unwrap();
+    tells(&chain, &Capability::ALL);
+    lets(&chain, OPERATOR_KEY, NODE, EGRESS, &[Capability::Http]).unwrap();
+    place(&chain, DEPLOYER, NODE, EGRESS).unwrap();
+    let ruled = Op::PlaceFor {
+        node: key(NODE),
+        program: EGRESS.into(),
+        callers: Some(vec![OPERATOR]),
+    };
+    for (by, asks) in [(DEPLOYER, &[][..]), (OPERATOR_KEY, &LOOPBACK)] {
+        chain.submit(as_key(by), PROGRAM, &ruled).unwrap();
+        assert_eq!(does(&chain, EGRESS).asks.0, asks, "ruled by {by}");
+    }
+    let yes = lets(&chain, OPERATOR_KEY, NODE, EGRESS, &LOOPBACK).unwrap();
+    assert_eq!(yes, all_of(&[]), "it goes on as it stood");
+    let handed = [Capability::Http, Capability::Lane, Capability::Loopback];
+    assert_eq!(placement(&chain, 0).unwrap().grants, handed);
 }
 
 #[test]

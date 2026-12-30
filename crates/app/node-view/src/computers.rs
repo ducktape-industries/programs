@@ -1,7 +1,6 @@
 //! The reader's own computers: the line that adds one, what each may do and for whom, those that ask
 //! to be the reader's, and taking one out (README).
-use halo_contract::Capability;
-use hosting_view::{Computer, Computers, May, Stands, Whom};
+use hosting_view::{Answers, Asks, Computer, Computers, Does, May, Stands, Whom};
 use identity_contract::{
     Being, ComputerInvite, Contract as Identity, Op, Reference, Standing, ask,
 };
@@ -252,6 +251,16 @@ impl Read {
         let mut mine = self.computers.mine.iter();
         let own = mine.find(|computer| computer.node.as_deref() == Some(key))?;
         Some(own.key.clone())
+    }
+
+    fn agents(&self) -> Vec<u64> {
+        self.agents.iter().map(|agent| agent.account).collect()
+    }
+
+    /// Whether any agent works for the reader: their own, or a team that manages itself, which works on
+    /// their computers because they lend them to it.
+    pub(crate) fn has_agents(&self) -> bool {
+        !(self.agents.is_empty() && self.computers.lent.is_empty())
     }
 
     pub(crate) fn node_beside(&self, key: &[u8]) -> Option<&[u8]> {
@@ -639,12 +648,23 @@ impl Nodes {
                 self.sends(key, Some((switch, false)), off, cx);
             }
             Stands::Off => {
-                let agents = read.agents.iter().map(|agent| agent.account).collect();
-                let (reader, node) = (self.reader(), key.clone());
-                let on = move |host| hosting_view::switch_on(host, reader, node, does, agents);
+                let Some(owner) = self.storages.reader else {
+                    return;
+                };
+                let (agents, passes_alone) = (read.agents(), self.voting.passes_alone());
+                let node = key.clone();
+                let on = move |host| {
+                    hosting_view::switch_on(host, owner, node, does, agents, passes_alone)
+                };
                 self.sends(key, Some((switch, true)), on, cx);
             }
         }
+    }
+
+    /// Whom `does` answers once the reader switches it on, as `switch` then has it.
+    pub(crate) fn would_answer(&self, does: &Does) -> Answers {
+        let agents = self.owned().map(Read::agents).unwrap_or_default();
+        does.would_answer(self.voting.passes_alone(), agents)
     }
 
     pub(crate) fn let_network_place(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
@@ -679,14 +699,14 @@ impl Nodes {
         &mut self,
         key: Vec<u8>,
         switch: Switch,
-        asks: Vec<Capability>,
+        asks: Asks,
         cx: &mut Context<Self>,
     ) {
         let (Switch::Program(program) | Switch::Lets(program)) = switch.clone() else {
             return;
         };
-        let (reader, node) = (self.reader(), key.clone());
-        let lets = move |host| hosting_view::lets(host, reader, node, program, asks);
+        let (node, passes_alone) = (key.clone(), self.voting.passes_alone());
+        let lets = move |host| hosting_view::lets(host, node, program, asks, passes_alone);
         self.sends(key, Some((switch, true)), lets, cx);
     }
 

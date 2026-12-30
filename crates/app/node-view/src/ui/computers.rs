@@ -1,8 +1,7 @@
 //! The reader's own computers on screen: their rows in the list, the page of the line that adds one,
 //! and one computer's page with what it may do and what its owner allows there, what it asks in its
 //! place, and the one that asks to be the reader's.
-use halo_contract::Capability;
-use hosting_view::{Able, Answers, AtWork, Computer, Does, May, Stands, Whom};
+use hosting_view::{Able, Answers, Asks, AtWork, Computer, Does, May, Stands, Whom};
 use view::design::{Kind, Ladder, Tone};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful, Toggled};
@@ -808,7 +807,7 @@ fn may(
     });
     let is_on = matches!(does.stands, Stands::On { .. });
     let switch = Switch::Program(does.program.clone());
-    let asks_more = (does.title.as_str(), switch.clone(), does.asks.as_slice());
+    let asks_more = (does.title.as_str(), switch.clone(), &does.asks);
     let takes_it = does.able.is_enough() && does.stands == Stands::Off;
     let enabled = (is_on || takes_it) && !view.owned.is_busy();
     let control = design::switch(
@@ -830,12 +829,16 @@ fn may(
     );
     let can = words::can(&does.may, &does.waits, is_on).filter(|_| is_on);
     let more = is_on.then(|| more(view, computer, asks_more, ladder, theme, cx));
+    let whom = match takes_it {
+        true => Some(whom_once_on(view, read, does, theme)),
+        false => whom(view, does, index, ladder, theme, cx),
+    };
     div()
         .flex()
         .flex_col()
         .gap(design::space::XS)
         .child(row.border_b_0().pb_0())
-        .children(whom(view, does, index, ladder, theme, cx))
+        .children(whom)
         .children(why(read, computer, does, index, ladder, theme))
         .children(can.map(|can| design::quiet(can, theme)))
         .children(more.flatten())
@@ -948,7 +951,7 @@ fn app_lets(
         ladder,
         theme,
     );
-    let asks_more = (app.title.as_str(), switch, app.asks.as_slice());
+    let asks_more = (app.title.as_str(), switch, &app.asks);
     let more = app
         .is_let()
         .then(|| more(view, computer, asks_more, ladder, theme, cx));
@@ -964,7 +967,7 @@ fn app_lets(
 fn more(
     view: &Nodes,
     computer: &Computer,
-    (title, switch, asks): (&str, Switch, &[Capability]),
+    (title, switch, asks): (&str, Switch, &Asks),
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Nodes>,
@@ -972,11 +975,11 @@ fn more(
     let (Switch::Program(program) | Switch::Lets(program)) = &switch else {
         return None;
     };
-    if asks.is_empty() {
+    if asks.powers.is_empty() {
         return None;
     }
     let id = ElementId::Name(format!("nodes-more-{program}").into());
-    let (key, all) = (computer.key.clone(), asks.to_vec());
+    let (key, all) = (computer.key.clone(), asks.clone());
     let lets = moves(None, cx, move |view, cx| {
         view.lets(key.clone(), switch.clone(), all.clone(), cx)
     });
@@ -988,9 +991,27 @@ fn more(
         .flex_1()
         .min_w_0()
         .text_type(ladder.secondary)
-        .child(words::now_asks(asks));
+        .child(words::now_asks(&asks.powers));
     let line = div().flex().items_center().gap(design::space::SM);
     Some(line.child(words).child(allow))
+}
+
+/// Whom a press on the switch lets in, which the press then does.
+fn whom_once_on(view: &Nodes, read: &Read, does: &Does, theme: &Theme) -> Div {
+    let words = match view.would_answer(does) {
+        Answers::Anyone => {
+            let kept_back = match does.for_owners {
+                true => does.asks_its_owner_alone(),
+                false => Vec::new(),
+            };
+            words::once_on_for_anyone(&network(view), &kept_back)
+        }
+        Answers::ItsOwners { .. } => {
+            words::once_on_for_all_mine(&called(view, &read.computers.lent))
+        }
+        Answers::Named(named) => words::once_on_for_named(&called(view, &named)),
+    };
+    design::quiet(words, theme)
 }
 
 fn whom(
@@ -1005,7 +1026,7 @@ fn whom(
         return None;
     };
     let read = view.owned()?;
-    let has_agents = !read.agents.is_empty();
+    let has_agents = read.has_agents();
     let called = |accounts: &[u64]| called(view, accounts);
     let (words, may_change) = match answers {
         Answers::Anyone => (words::for_anyone(&network(view)), does.for_owners),
@@ -1015,7 +1036,8 @@ fn whom(
         }
         Answers::Named(named) => {
             let words = words::for_named(&called(named), has_agents, &network(view));
-            let may_change = does.for_owners || has_agents || !named.is_empty();
+            let may_choose = !(read.agents.is_empty() && named.is_empty());
+            let may_change = does.for_owners || may_choose;
             (words, may_change)
         }
     };

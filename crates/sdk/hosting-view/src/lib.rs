@@ -27,9 +27,9 @@ mod tests;
 mod ui;
 
 pub use computer::{
-    Able, Answers, AtWork, Computer, Computers, Does, Limits, May, Stands, Whom, answer, computers,
-    let_network_place, lets, limit_use, switch_off, switch_on, take, take_out, takes_back,
-    turn_away,
+    Able, Answers, Asks, AtWork, Computer, Computers, Does, Limits, May, Stands, Whom, answer,
+    computers, let_network_place, lets, limit_use, switch_off, switch_on, take, take_out,
+    takes_back, turn_away,
 };
 pub use door::{Door, door};
 pub use seen::{Runs, Seen, listed, listed_beside, seen};
@@ -470,8 +470,9 @@ pub async fn send(host: Host, program: String, press: Press) -> Result<(), Undon
         }
     };
     let there = (node.key.as_slice(), program.as_str());
+    let yes = yes(&host, &node.key, &program, &node.refuses).await;
     if node.by_vote {
-        return in_one_act(&host, there, &node.refuses, None, vec![place_on(there)]).await;
+        return in_one_act(&host, yes, None, vec![place_on(there)]).await;
     }
     let ruled = of_owners(&host, &program).await;
     let ruled = ruled.map_err(|error| design::sentence(&error))?;
@@ -479,7 +480,7 @@ pub async fn send(host: Host, program: String, press: Press) -> Result<(), Undon
         Some(_) => computer::place_for(there, None),
         None => place_on(there),
     };
-    in_one_act(&host, there, &node.refuses, Some(place), Vec::new()).await
+    in_one_act(&host, yes, Some(place), Vec::new()).await
 }
 
 /// Placed so by its owner a program answers them alone, and by the network's vote everyone.
@@ -491,21 +492,19 @@ pub(crate) fn place_on((node, program): (&[u8], &str)) -> halo_contract::Op {
     }
 }
 
-/// The owner's yes to what of `unsaid` a program does there, their own placement of it, and the reader's
-/// one vote for all that is the network's to say: one act, asked with one card.
+/// The owner's yes to what a program does there, their own placement of it, and the reader's one vote
+/// for all that is the network's to say: one act, asked with one card, and none stands without the others.
 pub(crate) async fn in_one_act(
     host: &Host,
-    there: (&[u8], &str),
-    unsaid: &[Capability],
+    yes: Option<halo_contract::Op>,
     place: Option<halo_contract::Op>,
     networks: Vec<halo_contract::Op>,
 ) -> Result<(), Undone> {
     let vote = updating::motion_of(networks.iter().map(part).collect());
     let vote = vote.map(ValsetOp::Vote);
-    let placed = place.iter().map(step::<Halo>);
-    let then = placed.chain(vote.iter().map(step::<Valset>)).collect();
-    let (node, program) = there;
-    let answer = with_yes(host, node, program, unsaid, then).await;
+    let its_owners = yes.iter().chain(&place).map(step::<Halo>);
+    let steps = its_owners.chain(vote.iter().map(step::<Valset>)).collect();
+    let answer = bulk::send(host, steps).await.map(Bulked::submitted);
     match vote {
         Some(vote) => stopped(vote_view::submitted(host, vote, answer).await).map_or(Ok(()), Err),
         None => kept(&answer),
@@ -518,21 +517,6 @@ fn kept(sent: &Result<Submitted, Error>) -> Result<(), Undone> {
 
 fn step<P: Interface>(op: &P::Op) -> BulkStep {
     Call::op::<P>(P::NAME, op).into()
-}
-
-/// The owner's yes to what `program` does on that node, where that is unsaid, and in one act with it what
-/// waits on that yes: the app asks for all of it with one card, and none stands without the others.
-pub(crate) async fn with_yes(
-    host: &Host,
-    node: &[u8],
-    program: &str,
-    unsaid: &[Capability],
-    then: Vec<BulkStep>,
-) -> Result<Submitted, Error> {
-    let yes = yes(host, node, program, unsaid).await;
-    let yes = yes.map(|yes| step::<Halo>(&yes));
-    let steps = yes.into_iter().chain(then).collect();
-    bulk::send(host, steps).await.map(Bulked::submitted)
 }
 
 /// The reader's yes on each computer of theirs that runs `program`, to what a vote would have it do
