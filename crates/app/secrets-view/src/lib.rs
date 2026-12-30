@@ -145,6 +145,9 @@ pub struct Secrets {
     entering: Entering,
     #[serde(skip)]
     press: Press,
+    /// Whether a pass its person pressed for is on its way.
+    #[serde(skip)]
+    is_opening: bool,
     #[serde(skip)]
     keeping: Option<Task<()>>,
     #[serde(skip)]
@@ -310,8 +313,15 @@ impl Secrets {
             let Device { host, slot, .. } = &device;
             secrets_sealed::enter(host, slot, me, &device.signer, by_hand).await
         };
-        cx.land(entering, move |view, kept, cx| view.entered(me, kept, cx))
-            .detach();
+        if by_hand {
+            self.is_opening = true;
+            cx.notify();
+        }
+        cx.land(entering, move |view, kept, cx| {
+            view.is_opening &= !by_hand;
+            view.entered(me, kept, cx);
+        })
+        .detach();
     }
 
     fn entered(&mut self, me: u64, kept: Result<Ended, Error>, cx: &mut Context<Self>) {

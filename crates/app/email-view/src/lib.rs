@@ -119,6 +119,9 @@ pub struct Email {
     entering: Entering,
     #[serde(skip)]
     press: Press,
+    /// Whether a pass its reader pressed for is on its way.
+    #[serde(skip)]
+    is_opening: bool,
     #[serde(skip)]
     keeping: Option<Task<()>>,
     #[serde(skip)]
@@ -538,8 +541,16 @@ impl Email {
         let (host, slot) = (cx.host(), self.slot.clone());
         let entering =
             async move { email_sealed::enter::<InApp>(&host, &slot, me, &signer, by_hand).await };
-        cx.land(entering, move |view, kept, cx| view.entered(me, kept, cx))
-            .detach();
+        if by_hand {
+            self.is_opening = true;
+            cx.notify();
+        }
+        cx.land(entering, move |view, kept, cx| {
+            view.is_opening &= !by_hand;
+            cx.notify();
+            view.entered(me, kept, cx);
+        })
+        .detach();
     }
 
     /// Its reader's press, which opens their mail on this device where an app on the same key has it.

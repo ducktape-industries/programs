@@ -326,6 +326,7 @@ fn lock(view: &Email, at: &Mailbox) -> Option<Lock> {
             say!(another_device_has_the_same_key),
         )
         .map(|lock| Lock {
+            is_at_it: view.is_opening || keeper.is_at_it(),
             opens_here: true,
             ..lock
         });
@@ -412,14 +413,14 @@ fn locks(view: &Email, look: &Look, cx: Cx) -> Vec<Div> {
         };
         let is_of_all = addresses.len() == homes.len();
         let of = (!is_of_all).then(|| quiet(some_of(&addresses), look));
-        let at_it = lock
-            .is_at_it
+        let at_it = (lock.is_at_it && !lock.opens_here)
             .then(|| design::under_way(format!("{id}-at-it"), say!(changing_lock), &look.theme));
         let opens = lock.opens_here.then(|| {
             let opens = cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| view.open_here(cx));
             let id = format!("{id}-open");
             let opens = design::button(id, say!(open_it_here), &look.ladder, &look.theme, opens);
-            verb(look).child(opens.kind(design::Kind::Outline))
+            let opens = opens.kind(design::Kind::Outline).busy(lock.is_at_it);
+            verb(look).child(opens)
         });
         framed(SharedString::from(id), lock.about, look)
             .children(of)

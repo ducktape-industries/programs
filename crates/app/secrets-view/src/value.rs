@@ -92,12 +92,15 @@ pub(crate) fn drawn(
         Here::Taken => {
             let why = say!(another_device_has_the_same_key).to_owned();
             let opens = design::button("here-open", say!(open_it_here), ladder, theme, enters);
-            let opens = opens.kind(design::Kind::Outline);
+            let opens = opens.kind(design::Kind::Outline).busy(view.is_opening);
             let row = div().flex().child(opens);
             column.child(card("here-taken", &said, vec![why], theme).child(row))
         }
         Here::Refused(_) => {
-            let refused = design::refused("here", said, ladder, theme, enters);
+            let refused = match view.is_opening {
+                true => design::refused_again("here", said, ladder, theme),
+                false => design::refused("here", said, ladder, theme, enters),
+            };
             column.child(in_line(refused, ladder))
         }
         Here::Opens => column.child(value(secret.open, theme)),

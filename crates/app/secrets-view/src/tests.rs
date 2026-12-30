@@ -511,7 +511,11 @@ fn a_computer_and_its_copy_put_each_other_out_at_a_press_alone() {
     both_go_on(&mut first, &mut copy);
     assert_eq!((first.starts(), net.height()), (1, height));
 
+    first.sends_slowly(|op| matches!(op, identity::Op::FoundDeviceGroup { .. }));
     first.presses("here-open");
+    let pressed = first.cx.interactivity("here-open");
+    assert!(pressed.aria.busy, "the press is seen until it is through");
+    first.lands();
     both_go_on(&mut first, &mut copy);
     assert_eq!(first.starts(), 2);
     copy.sees(&[say!(this_device_cant_open_it), taken]);

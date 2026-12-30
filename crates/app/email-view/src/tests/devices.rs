@@ -204,7 +204,18 @@ fn a_computer_and_its_copy_put_each_other_out_of_the_mail_at_a_press_alone() {
     assert_eq!(starts_of(&net), Some(2));
     copy.sees(taken);
 
+    let host = copy.cx.host();
+    host.never::<KeepDevice>();
     copy.clicks("email-lock-open");
+    let pressed = copy.cx.interactivity("email-lock-open");
+    assert!(pressed.aria.busy, "the press is seen until it is through");
+    let submits = net.clone();
+    host.handle::<KeepDevice>(move |op| {
+        let op: identity_contract::Op = abi::decode(&op).unwrap();
+        let output = submits.submit(submits.me(), identity_contract::PROGRAM, &op)?;
+        Ok(view::testing::applied(output))
+    });
+    host.answer_held::<KeepDevice>();
     both_go_on(&mut first, &mut copy);
     assert_eq!(starts_of(&net), Some(3));
     assert!(!copy.cx.has_text(taken), "{:?}", copy.cx.texts());
