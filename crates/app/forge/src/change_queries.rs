@@ -78,8 +78,8 @@ pub(crate) fn asks_review(
     let review = load_review(ctx, repo, change.n, newest)?;
     let hash = crate::state::repo_hash(&load_repo(ctx, repo)?);
     let head = crate::state::parse_oid(hash, &source)?;
-    let reviewed = &review.draft.commit_oid;
-    let covered = crate::covers::review_covers(ctx, repo, &change.into, reviewed, &head)?;
+    let reviewed = crate::state::parse_oid(hash, &review.draft.commit_oid)?;
+    let covered = crate::covers::one_covers(ctx, repo, &change.into, &[reviewed].into(), &head)?;
     Ok(!covered)
 }
 

@@ -6,6 +6,7 @@ use common::line::settle;
 use common::story::*;
 use common::*;
 use forge::Verdict;
+use program::Work;
 use subscriptions_trait::Announced;
 
 fn opened() -> (Rig, Story) {
@@ -31,6 +32,42 @@ fn approvals(rig: &Rig) -> Vec<Announced> {
 
 fn told(rig: &Rig) -> Vec<String> {
     approvals(rig).into_iter().map(|said| said.kind).collect()
+}
+
+fn ask() -> Op {
+    Op::TellApproval {
+        repo: REPO.into(),
+        n: 1,
+    }
+}
+
+fn judged(rig: &mut Rig) -> Work {
+    rig.sandbox.forge.borrow_mut().work = Work::default();
+    rig.execute(&ask()).unwrap();
+    rig.sandbox.forge.borrow().work
+}
+
+fn approved_at_each_of(commits: usize) -> (Rig, Story) {
+    let (mut rig, mut story) = opened();
+    for n in 0..commits {
+        story.push_follow_up(&mut rig, &format!("z{n}.txt"), b"later\n");
+        reviews(&mut rig, &story, b"reviewer", Verdict::Approve);
+    }
+    story.push_main_to_clean(&mut rig);
+    (rig, story)
+}
+
+fn main_moves_on(rig: &mut Rig, story: &mut Story) -> String {
+    let before = story.clean.clone();
+    let after = story.push_branch(rig, "onward", &before, "x-onward.txt", b"onward\n");
+    let [from, to] = [&before, &after].map(|id| Oid::from_hex(Hash::Sha1, id).unwrap());
+    rig.execute(&Op::Push {
+        repo: REPO.into(),
+        request: push_request(&[(from, to, "refs/heads/main")]),
+        pack: None,
+    })
+    .unwrap();
+    after
 }
 
 #[test]
@@ -100,10 +137,7 @@ fn a_change_is_judged_anew_as_it_goes_into_another_branch() {
 #[test]
 fn anyone_may_ask_and_nothing_is_told_where_nothing_moved_or_the_change_is_over() {
     let (mut rig, story) = opened();
-    let ask = Op::TellApproval {
-        repo: REPO.into(),
-        n: 1,
-    };
+    let ask = ask();
     reviews(&mut rig, &story, b"reviewer", Verdict::Approve);
     rig.actor = b"talker".to_vec();
     rig.execute(&ask).unwrap();
@@ -115,4 +149,46 @@ fn anyone_may_ask_and_nothing_is_told_where_nothing_moved_or_the_change_is_over(
     rig.execute(&close).unwrap();
     rig.execute(&ask).unwrap();
     assert_eq!(told(&rig), ["approved"]);
+}
+
+#[test]
+fn an_approval_stands_beneath_clean_merges_of_the_target_and_falls_with_one_that_adds_a_line() {
+    let own: &[(&str, &[u8])] = &[("zz-own.txt", b"own\n")];
+    for (first_adds, told_in_all) in [
+        (&[][..], &["approved"][..]),
+        (own, &["approved", "unapproved"][..]),
+    ] {
+        let (mut rig, mut story) = approved_at_each_of(1);
+        let main = story.clean.clone();
+        story.push_merge(&mut rig, &main, first_adds);
+        let main = main_moves_on(&mut rig, &mut story);
+        story.push_merge(&mut rig, &main, &[]);
+        settle(&mut rig);
+        assert_eq!(told(&rig), told_in_all);
+    }
+}
+
+#[test]
+fn no_merge_is_made_again_where_no_approval_stands_beneath_the_head() {
+    let (mut rig, mut story) = approved_at_each_of(6);
+    story.push_follow_up(&mut rig, "zz-unread.txt", b"unread\n");
+    let main = story.clean.clone();
+    story.push_merge(&mut rig, &main, &[]);
+    settle(&mut rig);
+    let work = judged(&mut rig);
+    assert_eq!((work.blob_gets, work.blob_reads), (0, 0), "{work:?}");
+}
+
+#[test]
+fn a_merge_above_the_approvals_is_made_again_once_however_many_they_are() {
+    let [one, many] = [1, 6].map(|approvals| {
+        let (mut rig, mut story) = approved_at_each_of(approvals);
+        let main = story.clean.clone();
+        story.push_merge(&mut rig, &main, &[("zz-own.txt", b"own\n")]);
+        settle(&mut rig);
+        let work = judged(&mut rig);
+        (work.blob_gets, work.blob_reads)
+    });
+    assert_ne!(one, (0, 0));
+    assert_eq!(one, many);
 }

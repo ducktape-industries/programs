@@ -465,6 +465,7 @@ pub(crate) fn reviewed(
     source: &Oid,
 ) -> Result<bool, Error> {
     use crate::state::{AUTHORED, load_review};
+    let mut approved = BTreeSet::new();
     for reviewer in &change.reviewers {
         if reviewer == &change.author {
             continue;
@@ -476,20 +477,20 @@ pub(crate) fn reviewed(
         while let Some(key) = AUTHORED.scan(ctx, scan.clone())?.pop() {
             scan.end = Some(AUTHORED.key(&key));
             let review = load_review(ctx, repo, change.n, key.3)?;
-            let covers = match review.draft.verdict {
-                Verdict::Comment => false,
+            match review.draft.verdict {
+                Verdict::Comment => {}
                 Verdict::RequestChanges => break,
                 Verdict::Approve => {
-                    let approved = &review.draft.commit_oid;
-                    crate::covers::review_covers(ctx, repo, &change.into, approved, source)?
+                    let at = parse_oid(source.hash(), &review.draft.commit_oid)?;
+                    if at == *source {
+                        return Ok(true);
+                    }
+                    approved.insert(at);
                 }
-            };
-            if covers {
-                return Ok(true);
             }
         }
     }
-    Ok(false)
+    crate::covers::one_covers(ctx, repo, &change.into, &approved, source)
 }
 
 fn heads_still_at_merge_inputs(

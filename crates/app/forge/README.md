@@ -1133,6 +1133,12 @@ request for changes, a push the approval does not cover, a reviewer taken off an
 (`ChangeRetarget`, `Retarget`) that lacks what the source merged in since the approval. A merge or a
 close says neither. These two name no account as their `by` and carry no `event`.
 
+All approvals that count are weighed in one walk (`src/covers.rs`). forge follows the source down its first
+parents, by the commits' links alone, to the first approved commit under nothing but merges. Only where it
+finds one does it make those merges again to compare them, each once: that reads the trees and all that the
+branch alone holds, which on a branch of a thousand commits is a good part of a block. A reviewer's newest
+review is held against the head the same way.
+
 From `merge_asked` on somebody waits for the change to land, so whoever measures how long that takes
 begins there and not at the approval, which its author may hold back on purpose. It names as its `by` who
 asked, and carries no `event`. An ask at the head that waits already is answered as it stands and not
