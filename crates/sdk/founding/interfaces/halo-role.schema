@@ -1621,6 +1621,11 @@
               "Query__Beside"
             ],
             [
+              38,
+              "OpensByLink",
+              "Query__OpensByLink"
+            ],
+            [
               39,
               "Commands",
               "Query__Commands"
@@ -1744,6 +1749,14 @@
       }
     ],
     [
+      "Query__OpensByLink",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Query__Permits",
       {
         "struct": {
@@ -1837,6 +1850,11 @@
               30,
               "Beside",
               "Reply__Beside"
+            ],
+            [
+              38,
+              "OpensByLink",
+              "Reply__OpensByLink"
             ],
             [
               39,
@@ -1947,6 +1965,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Node>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__OpensByLink",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Vec<u8>>"
             ]
           }
         }

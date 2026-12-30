@@ -1096,4 +1096,11 @@ pub fn whoever_follows_an_answer_hears_it_change<F: Fixture>(fixture: &F) {
     };
     assert_eq!(meets, read, "halo: a node meets where the role says");
     assert_eq!(meets, Coordinators::default(), "halo: none are named yet");
+    let Reply::OpensByLink(through) = network.asks(&Query::OpensByLink) else {
+        panic!("halo: OpensByLink answers OpensByLink");
+    };
+    assert!(
+        through.is_empty(),
+        "halo: its link leads through nobody yet"
+    );
 }

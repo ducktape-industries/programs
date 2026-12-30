@@ -111,6 +111,10 @@ pub fn coordinators() -> Query {
     Query::Coordinators
 }
 
+pub fn opens_by_link() -> Query {
+    Query::OpensByLink
+}
+
 pub fn other_key() -> Query {
     Query::Beside { key: node_key() }
 }

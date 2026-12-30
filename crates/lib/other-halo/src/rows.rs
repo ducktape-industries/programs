@@ -20,6 +20,8 @@ pub(crate) const COMPUTERS: Map<Vec<u8>, Machine> = Map::new("computer/");
 pub(crate) const PROGRAMS: Map<String, Permits> = Map::new("program/");
 pub(crate) const LANES: Map<String, Lane> = Map::new("lane/");
 pub(crate) const MEETS: Item<Coordinators> = Item::new("coordinators");
+/// The coordinators its link leads through. A node reads the row itself.
+pub(crate) const FOUND_THROUGH: Item<Vec<Vec<u8>>> = Item::new(abi::role::halo::OPENS_BY_LINK);
 pub(crate) const LAST_SLOT: Item<PlacementId> = Item::new("last-slot");
 
 /// The computers of each account.
@@ -42,6 +44,7 @@ pub(crate) const TABLES: &[Table] = &[
     PROGRAMS.table(),
     LANES.table(),
     MEETS.table(),
+    FOUND_THROUGH.table(),
     LAST_SLOT.table(),
     OWNED.table(),
     WORKS_AT.table(),

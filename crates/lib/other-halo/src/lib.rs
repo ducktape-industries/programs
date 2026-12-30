@@ -99,6 +99,9 @@ pub enum Query {
     #[ask(Reply::Coordinators(Coordinators))]
     #[tool_query(role = halo_role::Query)]
     Coordinators = 18,
+    #[ask(Reply::OpensByLink(Vec<Vec<u8>>))]
+    #[tool_query(role = halo_role::Query)]
+    OpensByLink = 38,
     #[ask(Reply::Commands { height: u64, commands: Vec<Open<ApprovedCommand>>, next: Option<(String, String)> })]
     #[tool_query(role = halo_role::Query)]
     Commands {

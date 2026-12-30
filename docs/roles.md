@@ -172,7 +172,10 @@ tags and in the same shapes, and `conformance::answers::<push_role::Contract, Pu
 them; so does any other program that is to take the role over. Tags up to 127 are the role's, and a
 program that comes to a role with ops of its own starts them at 128, so that nothing the role is asked
 later meets one of them. An op or a query is added to a role at a tag no program that fills it has, and
-none that stands there is changed or taken away.
+none that stands there is changed or taken away. One that the program there answers already is taken up at
+the tag it has there, so that every network answers it as it runs (`OpensByLink` of `halo`). That tag may lie
+below the role's last, which `INTERFACES_WRITE` takes for a tag used twice: write the record with
+`INTERFACES_WRITE=breaking`, after the program's own record shows that tag with that name and shape.
 
 What a network can do without, a role holds as features. `Contract::OPTIONAL` names each with its ops and
 queries and with what nobody can do where it is left out, in a sentence for the person who asks. What

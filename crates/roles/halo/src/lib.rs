@@ -125,6 +125,10 @@ pub enum Query {
     #[ask(Reply::Beside(Option<Vec<u8>>))]
     #[tool_query(description = "The other key of the computer this key is of: a member's node and the halo beside it have a key each, and this names the one by the other, once each has said so (the op Beside). Null for a computer with one key, or one of whose two has not said so yet.", example = crate::examples::other_key)]
     Beside { key: Vec<u8> } = 30,
+    /// The coordinators the network's own link leads through, of those its computers meet at.
+    #[ask(Reply::OpensByLink(Vec<Vec<u8>>))]
+    #[tool_query(description = "The coordinators this network is found by its link through, by key, and none where its link opens it only for who has been here or holds an invite. The coordinators its computers meet at can be more: whoever looks the link up at one that is not named here finds nothing.", example = crate::examples::opens_by_link)]
+    OpensByLink = 38,
     /// The commands a person approved on one computer.
     #[ask(Reply::Commands { height: u64, commands: Vec<Open<ApprovedCommand>>, next: Option<(String, String)> })]
     #[tool_query(description = "The commands people approved on one computer (ApproveCommand): for each, the program that may start it, the name it calls it by, the command itself with its folder, ports and checksum, and by, the person who approved it. In the order of program and name after the pair given, at most limit (100 if omitted), with next to read on. Empty for a computer nobody approved one on.", example = crate::examples::commands)]
@@ -168,6 +172,7 @@ pub enum Reply {
     Node(Option<Node>) = 3,
     Coordinators(Coordinators) = 17,
     Beside(Option<Vec<u8>>) = 30,
+    OpensByLink(Vec<Vec<u8>>) = 38,
     Commands {
         height: u64,
         commands: Vec<Open<ApprovedCommand>>,

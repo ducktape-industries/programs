@@ -458,11 +458,7 @@ impl Described for Queries {
                 },
             ),
             of_role::<role::Query>("Coordinators"),
-            query(
-                "OpensByLink",
-                "The coordinators this network is found by its link through, by key, and none where its link opens it only for who has been here or holds an invite. OpenByLink says what each keeps of the network.",
-                Query::OpensByLink,
-            ),
+            of_role::<role::Query>("OpensByLink"),
             query(
                 "Writes",
                 "Whether a listed computer can write to the chain: the account its key acts as, whose name in identity is what the computer is called, or why it acts as none, such as identity's refusal of the last Claim or an account that stopped. Both null until its owner claims it; null for an unlisted key.",

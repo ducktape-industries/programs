@@ -12,7 +12,9 @@ use halo_role::{
 use program::{Error, QueryCtx, Range, invalid, unexpected_reply};
 
 use crate::Query;
-use crate::rows::{COMPUTERS, GRANTS, LANES, MEETS, OWNED, PROGRAMS, SLOTS, WORKS_AT, stands};
+use crate::rows::{
+    COMPUTERS, FOUND_THROUGH, GRANTS, LANES, MEETS, OWNED, PROGRAMS, SLOTS, WORKS_AT, stands,
+};
 
 type Page<T, After> = (Vec<T>, Option<After>);
 
@@ -26,6 +28,7 @@ pub(crate) fn whoever_asks(ctx: &QueryCtx, query: Query) -> Result<Reply, Error>
             since: listed.since,
         })),
         Query::Coordinators => Reply::Coordinators(MEETS.get(ctx)?.unwrap_or_default()),
+        Query::OpensByLink => Reply::OpensByLink(FOUND_THROUGH.get(ctx)?.unwrap_or_default()),
         Query::Commands { node, after, limit } => {
             let (commands, next) = commands(ctx, &node, after, limit)?;
             Reply::Commands {
