@@ -19866,6 +19866,10 @@
                 "()"
               ],
               [
+                "whole-turns-asked-on/",
+                "bool"
+              ],
+              [
                 "whole-turns-fits/",
                 "u64"
               ],

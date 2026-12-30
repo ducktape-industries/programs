@@ -497,6 +497,25 @@ fn a_blocks_comments_stay_open_through_the_notices_other_blocks_leave_on_the_pag
 }
 
 #[test]
+fn a_mention_it_does_not_answer_is_told_to_its_author_where_no_threads_are_kept() {
+    let world = with_a_sheet();
+    manager_only(&world);
+    let asks = format!("<@{}> is this right?", world.agent);
+    on_block(&world, "5", "c1", &asks);
+    let asked = ::conversations::Query::MessageById {
+        message_id: format!("undelivered-{}-c1", world.agent),
+    };
+    let told = world.chain.query(::conversations::PROGRAM, &asked).unwrap();
+    let ::conversations::Reply::Message(Some(told)) = told else {
+        panic!("{told:?}")
+    };
+    assert_eq!(told.author, Principal::Account(world.agent));
+    assert_eq!(told.thread, None);
+    let words = "doesn't take messages from you";
+    assert!(told.text.contains(words), "{}", told.text);
+}
+
+#[test]
 fn a_buried_blocks_answer_lands_in_the_pages_own_conversation() {
     let (world, thread) = asked_on_a_block();
     let chain = &world.chain;

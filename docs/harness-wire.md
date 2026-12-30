@@ -89,6 +89,12 @@ itself, takes its own steps, and calls this network's tools while its answer goe
   and the `usage`. Each block keeps the place it was said at, by which harness knows a call from another, so nothing
   said is ever sent a second time, and a turn whose teller died can be ended by whoever comes after it with one more
   block and an `over`. A reader built before it passes it over and reads an answer that broke off.
+- **A turn that stops at `pause` broke off and can go on**: whoever does it lost it in the middle through nothing the
+  agent did, as where the program that does the turns was started again, and the talk still stands. Its last block is a
+  text that says so. harness doesn't post its text and asks the talk on once, telling it that its turn broke off, and with
+  it once more what the turn was asked where no other block came before that text. Where the turn it is asked on with
+  stops at `pause` too, it is over, and what it wrote last is its answer. What an agent's own fault broke ends as any
+  other turn, with `end_turn`, or it would break again and again.
 - **`context` is not `usage`**: `usage` sums every model call the turn took, and each of those read the context again.
   What the context holds is told beside it, `{"context": {"tokens": 83000, "window": 200000}}`, as the agent itself says
   it. An `over` without it says that nobody knows, and harness shows none then; it works none out of the sum.

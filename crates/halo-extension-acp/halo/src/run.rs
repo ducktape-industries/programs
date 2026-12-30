@@ -10,7 +10,7 @@ use std::task::{Context, Poll};
 use abi::BlobId;
 use abi::role::halo::http::Response;
 use abi::role::halo::{ApprovedAsk, ApprovedSaid, ApprovedStart, MAX_PAGE};
-use acp::{Handed, ITS_OWN_CHOICE, Op, PROGRAM, Stage, TALKS};
+use acp::{FIRST_WORDS, Handed, ITS_OWN_CHOICE, Op, PROGRAM, Stage, TALKS};
 use halo_contract::tables::APPROVED;
 use halo_queue::Call;
 use model_wire::{Class, Failure, Message, Request, Shown, Stop, Tool, Usage, UserBlock};
@@ -118,13 +118,16 @@ async fn never_began(ctx: &Ctx, id: u64, failure: Failure, forgets: Option<Strin
     let _ = hosted::land(ctx, &end).await;
 }
 
-/// Ends a turn that had begun and that no run holds any more.
-async fn cut_off(ctx: &Ctx, id: u64, why: &str) {
+/// Ends a turn that had begun and that no run holds any more. One that stops at `Stop::Pause` may be asked
+/// on, and what it says of itself is read only where nobody does. A talk whose agent said nothing yet is
+/// forgotten, since it may have heard nothing.
+async fn cut_off(ctx: &Ctx, id: u64, why: &str, stop: Stop) {
     let next = halo_queue::placed_stream_at(ctx, id).map(|at| at.next);
     let Ok(next) = next else { return };
+    let began = FIRST_WORDS.row_of(ctx, &ctx.env().program, &id);
     let mut answer = Answer::after_all_said();
     answer.breaks_off(why);
-    answer.over(ITS_OWN_CHOICE, Stop::EndTurn, Usage::default());
+    answer.over(ITS_OWN_CHOICE, stop, Usage::default());
     let said = answer.unsaid(MAX_PAGE as usize);
     let last = events(id, next, &said);
     let end = Op::End {
@@ -132,7 +135,7 @@ async fn cut_off(ctx: &Ctx, id: u64, why: &str) {
         events: next + last.len() as u64,
         last,
         answer: answered(),
-        forgets: None,
+        forgets: began.ok().flatten(),
     };
     let _ = hosted::land(ctx, &end).await;
 }
@@ -157,7 +160,10 @@ pub(crate) async fn left(ctx: &Ctx, id: u64, stage: &Stage, why: Option<String>)
         let why = why.unwrap_or_else(|| BEFORE_IT_BEGAN.to_owned());
         never_began(ctx, id, Failure::new(class, why), None).await;
     } else {
-        cut_off(ctx, id, why.as_deref().unwrap_or(RESTARTED)).await;
+        match why {
+            Some(why) => cut_off(ctx, id, &why, Stop::EndTurn).await,
+            None => cut_off(ctx, id, RESTARTED, Stop::Pause).await,
+        }
     }
 }
 
@@ -191,7 +197,7 @@ pub(crate) async fn told(ctx: &Ctx, call: &Call, yes: bool, kept: &[u8]) {
             let first = turn.talk.person_says(yes);
             turn.runs(first).await;
         }
-        None => cut_off(ctx, id, GONE_WHILE_ASKED).await,
+        None => cut_off(ctx, id, GONE_WHILE_ASKED, Stop::EndTurn).await,
     }
 }
 
@@ -615,7 +621,7 @@ impl Turn {
         };
         if let Err(refused) = asked {
             let _ = hosted::stop(&self.ctx, self.command).await;
-            cut_off(&self.ctx, self.id, &refused.message).await;
+            cut_off(&self.ctx, self.id, &refused.message, Stop::EndTurn).await;
         }
     }
 
@@ -636,7 +642,7 @@ impl Turn {
     async fn says_the_end(&mut self) {
         let an_end_carries = MAX_PAGE as usize;
         if let Err(refused) = self.lands_all_but(an_end_carries).await {
-            return cut_off(&self.ctx, self.id, &refused.message).await;
+            return cut_off(&self.ctx, self.id, &refused.message, Stop::EndTurn).await;
         }
         let last = self.says(an_end_carries);
         let end = Op::End {

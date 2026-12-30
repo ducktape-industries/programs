@@ -1280,6 +1280,10 @@
                 "Turn"
               ],
               [
+                "first-words/",
+                "String"
+              ],
+              [
                 "returned/",
                 "Vec<BlobId>"
               ],

@@ -40,6 +40,9 @@ pub(crate) const WRITES_AGAIN: Map<u64, Vec<u64>> = Map::new("writes-again/");
 const ANSWER: &str = "answer-";
 
 const WRITTEN_BEHIND: &str = "a person wrote there again before you were done, so nobody has read it. Answer all they wrote in one text";
+const BROKEN_OFF: &str = "your turn was broken off in the middle, through nothing you did. What you had done until then is done, and what you posted stands, so go on from there.";
+const HAD_ANSWERED: &str = "You had answered by then, so the text you end on next goes nowhere, but to a message that came since.";
+const NOT_READ: &str = "Nobody has read what you wrote beside that.";
 const SAME_PLACE: &str =
     "The text you end on next goes to the same place, whatever you hear from elsewhere before it.";
 
@@ -178,14 +181,17 @@ impl Destination {
 
     /// Where the text of a turn goes that answers no message, as one that work of the agent's own woke
     /// when it was over: where the talk is held, since whoever asked for that work reads there. It goes
-    /// nowhere where a post of the turn itself was said there, nor for an agent asked reply by reply, whose
-    /// post it is to say so.
+    /// nowhere where a post of the turn itself was said there, or the turn is the rest of one that had
+    /// answered before it broke off, nor for an agent asked reply by reply, whose post it is to say so.
     fn unasked(
         ctx: &QueryCtx,
         thread: &ThreadRow,
         said: &[Said],
     ) -> Result<Option<Destination>, Error> {
         if !crate::whole_turns::asks(ctx, thread.id) {
+            return Ok(None);
+        }
+        if crate::whole_turns::had_answered(ctx, thread.id)? {
             return Ok(None);
         }
         let Some(place) = crate::conversations::binding(ctx, thread)? else {
@@ -350,6 +356,13 @@ pub(crate) enum Answer {
         answers: Vec<u64>,
         was_done: bool,
     },
+    /// It is not posted, since the turn broke off and is asked on: the text that one ends on answers for
+    /// both, where a post of the turn had not done so.
+    GoesOn {
+        call: String,
+        answers: Vec<u64>,
+        had_answered: bool,
+    },
 }
 
 pub(crate) fn answer(
@@ -395,6 +408,48 @@ pub(crate) fn answer(
         call: ask.call(),
         input: input.to_string(),
     }))
+}
+
+/// What becomes of the text of a turn that broke off and is asked on.
+pub(crate) fn asked_on(
+    ctx: &QueryCtx,
+    thread: &ThreadRow,
+    said: &[Said],
+) -> Result<Option<Answer>, Error> {
+    let Some(ask) = ASKED.get(ctx, &thread.id)? else {
+        return Ok(None);
+    };
+    let there = Destination::of_the_text(ctx, thread, &ask, said)?;
+    let waiting = ask.still_waiting(ctx)?.into_iter();
+    Ok(Some(Answer::GoesOn {
+        call: ask.call(),
+        answers: waiting.map(|(id, _)| id).collect(),
+        had_answered: there.is_none(),
+    }))
+}
+
+/// What the agent is told of a turn of its that broke off, as it is asked on.
+pub(crate) fn goes_on(
+    ctx: &ExecCtx,
+    thread: u64,
+    call: &str,
+    answers: &[u64],
+    had_answered: bool,
+) -> Body {
+    crate::whole_turns::ASKED_ON.put(ctx, &thread, &had_answered);
+    let its_text = match had_answered {
+        true => HAD_ANSWERED.to_owned(),
+        false => {
+            WRITES_AGAIN.put(ctx, &thread, &answers.to_vec());
+            format!("{NOT_READ} {SAME_PLACE}")
+        }
+    };
+    Body::Arrived {
+        call: call.to_owned(),
+        tool: crate::post_input::POST.to_owned(),
+        text: format!("{BROKEN_OFF} {its_text}"),
+        failed: !had_answered,
+    }
 }
 
 /// What the agent is told of a text that is held back.

@@ -83,6 +83,23 @@ fn a_lost_session_is_forgotten_with_the_turn_that_found_it_gone() {
 }
 
 #[test]
+fn a_talk_whose_first_turn_was_taken_back_before_its_agent_spoke_is_not_known() {
+    let world = world();
+    world.begun();
+    world.withdraws();
+    assert!(!world.knows(TALK));
+    let id = world.begun();
+    world
+        .says(NODE, &Op::Events(vec![event(id, 1, "It is dry.")]))
+        .unwrap();
+    world.withdraws();
+    assert!(world.knows(TALK));
+    world.begun();
+    world.withdraws();
+    assert!(world.knows(TALK), "its agent spoke in it before");
+}
+
+#[test]
 fn a_result_reaches_the_turn_unless_it_goes_on_without_it() {
     let world = world();
     let id = world.begun();

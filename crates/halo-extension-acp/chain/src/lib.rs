@@ -75,6 +75,9 @@ pub enum Stage {
 pub const TIES: Map<AccountNumber, Tie> = Map::new("ties/");
 pub const TALKS: Map<(AccountNumber, String), Remembered> = Map::new("talks/");
 pub const TURNS: Map<u64, Turn> = Map::new("turns/");
+/// The talk an open turn began, by its name, while its agent has said nothing in it: it may never have
+/// heard what an agent is told once.
+pub const FIRST_WORDS: Map<u64, String> = Map::new("first-words/");
 /// What came of a turn's calls, each in parts joined in order, until the turn is over.
 pub const RETURNED: Map<(u64, String), Vec<BlobId>> = Map::new("returned/");
 const UNDER_WAY: Set<(u64, String)> = Set::new("under-way/");
@@ -88,6 +91,7 @@ const OWN: &[Table] = &[
     TIES.table(),
     TALKS.table(),
     TURNS.table(),
+    FIRST_WORDS.table(),
     RETURNED.table(),
     UNDER_WAY.table(),
     TOLD.table(),

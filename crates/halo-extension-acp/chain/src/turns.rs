@@ -9,8 +9,8 @@ use halo_queue::{Call, Delivery, End, Queue};
 use model_wire::{Block, sse};
 
 use crate::{
-    Event, Handed, Op, PROGRAM, RETURNED, Remembered, STOPPING, Stage, TALKS, TOLD, TURNS, Talk,
-    Turn, UNDER_WAY, questions, ties,
+    Event, FIRST_WORDS, Handed, Op, PROGRAM, RETURNED, Remembered, STOPPING, Stage, TALKS, TOLD,
+    TURNS, Talk, Turn, UNDER_WAY, questions, ties,
 };
 
 /// One event of an answer as it goes to whoever asked, `said` in the words of the harness wire.
@@ -89,7 +89,12 @@ pub(crate) async fn began(ctx: &Ctx, id: u64, talk: Talk) -> Result<(), Error> {
     }
     let Talk { name, session } = talk;
     let since = handed_of(&call)?.since;
-    TALKS.put(ctx, &(turn.agent, name), &Remembered { session, since });
+    let talk = (turn.agent, name);
+    let known = TALKS.get(ctx, &talk)?;
+    if known.is_none_or(|known| known.session != session) {
+        FIRST_WORDS.put(ctx, &id, &talk.1);
+    }
+    TALKS.put(ctx, &talk, &Remembered { session, since });
     let stage = Stage::Begun;
     TURNS.put(ctx, &id, &Turn { stage, ..turn });
     halo_queue::events_untimed(ctx, vec![begins(id)]).await
@@ -103,6 +108,7 @@ pub(crate) async fn events(ctx: &Ctx, events: Vec<Event>) -> Result<(), Error> {
         if turn.stage != Stage::Begun {
             return Err(wrong_state(format!("turn {id} says nothing now")));
         }
+        FIRST_WORDS.remove(ctx, &id);
     }
     halo_queue::events_untimed(ctx, events).await
 }
@@ -157,6 +163,7 @@ pub(crate) async fn end(
     forgets: Option<String>,
 ) -> Result<(), Error> {
     let (call, turn) = mine(ctx, id)?;
+    FIRST_WORDS.remove(ctx, &id);
     if let Some(name) = forgets {
         TALKS.remove(ctx, &(turn.agent, name));
     }
@@ -172,12 +179,17 @@ pub(crate) async fn end(
     over(ctx, &call)
 }
 
-/// Lets go of all that stood for a turn, whoever ended it.
+/// Lets go of all that stood for a turn, whoever ended it, and of the talk it began where its agent had
+/// said nothing yet.
 fn over(ctx: &ExecCtx, call: &Call) -> Result<(), Error> {
     let id = call.id;
     if let Some(turn) = TURNS.get(ctx, &id)? {
         questions::over(ctx, id, &turn.stage);
+        if let Some(name) = FIRST_WORDS.get(ctx, &id)? {
+            TALKS.remove(ctx, &(turn.agent, name));
+        }
     }
+    FIRST_WORDS.remove(ctx, &id);
     TURNS.remove(ctx, &id);
     TOLD.remove(ctx, &(call.node.clone(), id));
     for (returned, _) in RETURNED.scan(ctx, RETURNED.prefix_of(&id))? {

@@ -238,12 +238,31 @@ fn ends(chain: &MockChain, turn: &Turn) {
 }
 
 fn ends_with(chain: &MockChain, turn: &Turn, usage: Usage, context: Option<Filled>) {
-    let over = Says::Over(Over {
+    let over = Over {
         model: acp::ITS_OWN_CHOICE.into(),
         stop: Stops::EndTurn,
         usage,
         context,
-    });
+    };
+    ends_at(chain, turn, over);
+}
+
+const CUT_OFF: &str = "(This was cut off.)";
+
+/// The turn ends as one whose program was started again in the middle of it.
+fn breaks_off(chain: &MockChain, turn: &Turn, place: u64) {
+    says(chain, turn, place, text(CUT_OFF));
+    let over = Over {
+        model: acp::ITS_OWN_CHOICE.into(),
+        stop: Stops::Pause,
+        usage: Usage::default(),
+        context: None,
+    };
+    ends_at(chain, turn, over);
+}
+
+fn ends_at(chain: &MockChain, turn: &Turn, over: Over) {
+    let over = Says::Over(over);
     let answer = http::Response {
         status: 200,
         headers: vec![("content-type".into(), "text/event-stream".into())],
@@ -755,6 +774,109 @@ fn a_turn_that_broke_once_begun_keeps_what_it_said_and_is_not_begun_again() {
         .flatten()
         .collect();
     assert_eq!(said, [Said::Text("The beds are done.".into())]);
+}
+
+const GOES_ON: &str = "your turn was broken off in the middle";
+
+#[test]
+fn a_turn_that_broke_off_is_asked_on_and_told_no_more_than_that_and_what_came_since() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "tidy the garden");
+    let first = turn(chain);
+    begins(chain, &first);
+    says(chain, &first, 1, a_step("s1"));
+    in_thread(&world, "m2", 1, "leave the roses");
+    breaks_off(chain, &first, 2);
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let calls = crate::state::CALLS.all(&ctx).unwrap();
+    assert!(calls.is_empty(), "nothing is posted of it");
+    let second = answers(chain, "The beds are done, and the roses stand.");
+    assert_eq!(second.talk(), first.talk());
+    for told in [GOES_ON, "leave the roses"] {
+        assert!(second.told().contains(told), "{}", second.told());
+    }
+    assert!(!second.told().contains("tidy the garden"), "it heard that");
+    let answer = posted(chain, the_thread(&world));
+    let words = ::conversations::parse_message("The beds are done, and the roses stand.");
+    assert_eq!((answer.thread, answer.blocks), (Some(1), words));
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+#[test]
+fn a_turn_that_broke_off_before_its_agent_did_anything_is_told_again_what_it_was_asked() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "tidy the garden");
+    let first = turn(chain);
+    begins(chain, &first);
+    breaks_off(chain, &first, 1);
+    let second = turn(chain);
+    for told in ["tidy the garden", GOES_ON] {
+        assert!(second.told().contains(told), "{}", second.told());
+    }
+}
+
+#[test]
+fn a_turn_that_was_asked_on_and_broke_off_again_is_over_and_says_so() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "tidy the garden");
+    for _ in 0..2 {
+        let again = turn(chain);
+        begins(chain, &again);
+        says(chain, &again, 1, a_step("s1"));
+        breaks_off(chain, &again, 2);
+    }
+    let answer = posted(chain, the_thread(&world));
+    assert_eq!(answer.blocks, ::conversations::parse_message(CUT_OFF));
+    next_block(chain);
+    assert!(turns_open(chain).is_empty(), "it is not asked on for ever");
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+#[test]
+fn a_turn_that_answers_no_message_is_asked_on_as_well() {
+    let world = brought(&[A_LIST]);
+    let chain = &world.chain;
+    ends_with_a_call_under_way(&world);
+    let second = turn(chain);
+    begins(chain, &second);
+    says(chain, &second, 1, a_step("s1"));
+    breaks_off(chain, &second, 2);
+    let third = answers(chain, "Scout does.");
+    assert!(third.told().contains(GOES_ON), "{}", third.told());
+    let told = posted(chain, the_thread(&world));
+    let words = ::conversations::parse_message("Scout does.");
+    assert_eq!((told.thread, told.blocks), (Some(1), words));
+}
+
+#[test]
+fn a_turn_that_had_answered_before_it_broke_off_goes_on_and_answers_no_second_time() {
+    let world = brought(&["post"]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "tidy the garden");
+    let first = turn(chain);
+    begins(chain, &first);
+    let own = json!({ "at": room_at(ROOM), "reply_to": 1, "text": "The beds are done." });
+    says(chain, &first, 1, a_call("c1", "post", own));
+    runs(chain, "c1");
+    has(chain, &first, "c1");
+    assert!(owed_lines(chain, world.agent).is_empty(), "it answered");
+    breaks_off(chain, &first, 2);
+    let second = answers(chain, "I told Ada.");
+    for told in [GOES_ON, "You had answered by then"] {
+        assert!(second.told().contains(told), "{}", second.told());
+    }
+    assert!(!second.told().contains(NOT_POSTED), "{}", second.told());
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let calls = crate::state::CALLS.all(&ctx).unwrap().into_iter();
+    let its_texts = calls.filter(|((_, call), _)| crate::light::is_answer(call));
+    assert_eq!(its_texts.count(), 0, "it answered once");
+    in_thread(&world, "m2", 1, "and the roses?");
+    answers(chain, "They stand.");
+    let answer = posted(chain, the_thread(&world));
+    assert_eq!(answer.blocks, ::conversations::parse_message("They stand."));
 }
 
 #[test]

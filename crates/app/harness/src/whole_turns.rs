@@ -13,7 +13,7 @@ use crate::agents::{Agent, name_of, running, thread};
 use crate::config::Pin;
 use crate::model_program;
 use crate::state::{FRAMES, LIVE, MODEL_ASKS, MODEL_KEPT, PASSES, THREADS};
-use crate::{Body, Event, Frame, Op, Place, Said, ThreadRow};
+use crate::{Body, Event, Frame, Op, Place, Said, Stop, ThreadRow, wire};
 
 /// The newest frame a conversation's talk was told, while its agent's turns are whole.
 pub(crate) const TOLD: Map<u64, u64> = Map::new("whole-turns-told/");
@@ -21,6 +21,10 @@ pub(crate) const TOLD: Map<u64, u64> = Map::new("whole-turns-told/");
 /// The calls of the turn that goes on, by where they stand in it, whose results its agent took. That
 /// one was handed to the turn doesn't say so: only the turn itself does (`model_wire::Event::Had`).
 pub(crate) const HAD: Set<(u64, u64)> = Set::new("whole-turns-had/");
+
+/// The conversations whose last turn broke off and was asked on, and whether that turn had answered by
+/// then: the text the next one ends on is the end of both, and would answer a second time.
+pub(crate) const ASKED_ON: Map<u64, bool> = Map::new("whole-turns-asked-on/");
 
 /// How many tokens fit in the context of a conversation's agent, as the agent said last. Two agents of
 /// one provider differ in it, and one agent's talks do where each chooses its own model.
@@ -117,6 +121,34 @@ pub(crate) fn told_afresh(ctx: &ExecCtx, thread: &ThreadRow, agent: &Agent) -> R
 pub(crate) fn let_go(ctx: &ExecCtx, thread: u64) {
     TOLD.remove(ctx, &thread);
     FITS.remove(ctx, &thread);
+    ASKED_ON.remove(ctx, &thread);
+}
+
+/// Whether a turn that broke off through nothing its agent did (`Stop::Pause`) is asked on. It is once,
+/// so a turn that breaks what runs it doesn't do so for ever: where the one asked on breaks off too, it is
+/// over, and its last words, which say so, are its answer. The reply is left with the stop it has here.
+pub(crate) fn goes_on(ctx: &QueryCtx, thread: &ThreadRow, reply: &mut wire::Reply) -> bool {
+    let broke_off = asks(ctx, thread.id) & (reply.stop == Stop::Pause);
+    if !broke_off {
+        return false;
+    }
+    let goes_on = !(ASKED_ON.has(ctx, &thread.id) | thread.closed);
+    reply.stop = match goes_on {
+        true => Stop::ToolUse,
+        false => Stop::EndTurn,
+    };
+    goes_on
+}
+
+/// Whether the turn that goes on is the rest of one that had answered before it broke off.
+pub(crate) fn had_answered(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> {
+    Ok(ASKED_ON.get(ctx, &thread)?.unwrap_or(false))
+}
+
+/// Whether nothing in a turn that broke off shows that its agent heard what it was asked: all it holds
+/// is the word that it broke off.
+pub(crate) fn may_not_have_heard(said: &[Said]) -> bool {
+    said.len() < 2
 }
 
 /// Keeps what the agent of a conversation says of its context as its turn ends.

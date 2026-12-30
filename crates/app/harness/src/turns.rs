@@ -2219,8 +2219,10 @@ fn record(
     thread: &mut ThreadRow,
     upto: u64,
     config: BlobId,
-    reply: wire::Reply,
+    mut reply: wire::Reply,
 ) -> Result<Vec<(u64, String)>, Error> {
+    let goes_on = whole_turns::goes_on(ctx, thread, &mut reply);
+    let may_not_have_heard = goes_on & whole_turns::may_not_have_heard(&reply.said);
     thread.seen = upto;
     thread.last_stop = Some(reply.stop);
     crate::failures::cleared(ctx, thread)?;
@@ -2247,11 +2249,16 @@ fn record(
             | Said::Cited { .. } => None,
         })
         .collect();
-    let answer = crate::light::answer(ctx, thread, &reply)?;
+    let answer = match goes_on {
+        true => crate::light::asked_on(ctx, thread, &reply.said)?,
+        false => crate::light::answer(ctx, thread, &reply)?,
+    };
+    whole_turns::ASKED_ON.remove(ctx, &thread.id);
     let answers_from = reply.said.len() as u64;
     let posts = match &answer {
         Some(crate::light::Answer::Posted { call, .. }) => Some(call.as_str()),
-        Some(crate::light::Answer::HeldBack { .. }) | None => None,
+        Some(crate::light::Answer::HeldBack { .. } | crate::light::Answer::GoesOn { .. })
+        | None => None,
     };
     let made: Vec<&str> = (asked.iter().map(|(_, call, _, _)| call.as_str()))
         .chain(posts)
@@ -2317,7 +2324,9 @@ fn record(
     for made in had {
         recorded_call(ctx, thread, made)?;
     }
-    whole_turns::told(ctx, thread)?;
+    if !may_not_have_heard {
+        whole_turns::told(ctx, thread)?;
+    }
     let mut calls = Vec::new();
     for made in untold {
         let (left, to_run) = recorded_call(ctx, thread, made)?;
@@ -2347,6 +2356,15 @@ fn record(
             was_done,
         }) => {
             let told = crate::light::held_back(ctx, thread.id, &call, &answers, was_done)?;
+            append(ctx, thread, told)?;
+            recorded = Recorded::Due;
+        }
+        Some(crate::light::Answer::GoesOn {
+            call,
+            answers,
+            had_answered,
+        }) => {
+            let told = crate::light::goes_on(ctx, thread.id, &call, &answers, had_answered);
             append(ctx, thread, told)?;
             recorded = Recorded::Due;
         }

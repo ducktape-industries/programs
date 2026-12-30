@@ -1550,10 +1550,7 @@ fn not_delivered(
         ),
         concerns: vec![author],
     };
-    let at = crate::rooms::thread_at(
-        crate::rooms::address(said),
-        Some(crate::hearing::root(said)),
-    );
+    let at = crate::posted::beside(said);
     let id = format!("undelivered-{}-{message_id}", agent.number);
     Ok((message_id, crate::messages::notice(ctx, &at, id, notice)?))
 }

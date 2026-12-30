@@ -358,12 +358,13 @@ fn spoke_last(
 }
 
 /// Where what is said beside `row` belongs: its thread, or the whole place where none are kept.
-pub(crate) fn discussed_at(row: &Message) -> String {
+pub(crate) fn beside(row: &Message) -> Address {
     let discussion = discussion(row, row.takes_threads());
-    place_key(&crate::rooms::thread_at(
-        crate::rooms::address(row),
-        discussion,
-    ))
+    crate::rooms::thread_at(crate::rooms::address(row), discussion)
+}
+
+pub(crate) fn discussed_at(row: &Message) -> String {
+    place_key(&beside(row))
 }
 
 fn discussion(row: &Message, threads: bool) -> Option<u64> {

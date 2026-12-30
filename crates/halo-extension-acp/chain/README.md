@@ -106,7 +106,7 @@ What went wrong stands in the agent's conversation in harness, in words. Most of
 | it answers anyone | step 6 |
 | that computer runs acp no more | halo's guide, `## When a computer is in trouble`, then `place_for` once more |
 | it has to be signed in | the person signs it in anew as in step 4, with the same folder. It answers by itself soon after, and its talks are kept |
-| this was cut off | the agent, or what runs it, stopped in the middle. What it did until then is done. Write to it and it goes on from there |
+| this was cut off | the agent stopped in the middle, or what runs it was started again twice in one answer. What it did until then is done. Write to it and it goes on from there |
 
 An answer that opens by saying that the agent no longer remembers is no fault: its own record of that talk is gone, such
 as after a move, so it read here what had been said.
@@ -146,7 +146,7 @@ harness's request goes to the computer of the agent's tie alone, by the queue ev
 | stage | what holds |
 |---|---|
 | `Handed` | the computer has the request and the agent was told nothing. Such a turn may be asked for anew |
-| `Begun` | `Began` landed, and with it the first event of the answer. Only then is the agent told. Such a turn is never begun again, since half of its work may be done: whatever breaks, it ends as an answer that says it was cut off |
+| `Begun` | `Began` landed, and with it the first event of the answer. Only then is the agent told. Such a turn is never begun again, since half of its work may be done: whatever breaks, it ends as an answer that says it was cut off. Where the computer started acp again in the middle, as it does with a new core, the answer stops at the wire's `pause`, and harness asks the talk on |
 | `Asking` | the agent asks something before a step, a person is asked, and nothing runs on the computer for it |
 | `Told` | the person answered; the computer goes on with the turn and says so (`GoesOn`) |
 
@@ -169,6 +169,10 @@ A known session is resumed. Where the agent answers that it can't, it is asked t
 a session that is gone from one that can't be opened now; the old talk that a load plays back is passed over. A session
 that is gone is forgotten and the turn ends unbegun, so harness asks again with what the network's record holds. One that
 only can't be opened stays, and so does one whose sign-in ran out.
+
+An agent is told once in a session who it is and how it works here. A turn that begins one and is cut off or taken back
+before its agent said a word may have ended before the agent heard that, so the session is forgotten with it
+(`first-words/`), and the next turn tells all of it again.
 
 Each session is told that others may work in the same folder at the same time, to read a file again right before
 changing it.
@@ -230,6 +234,7 @@ no program that does approvals' work nobody can be asked, so the turn's failure 
 
 - `ties/` agent → `Tie`: computer, command, whether its questions are allowed, by whom, and since which block.
 - `talks/` (agent, talk) → the session and the tie's block.
+- `first-words/` turn → the talk it began, until its agent says something there.
 - `turns/` turn → the agent and the stage.
 - `returned/`, `under-way/` (turn, call): the blobs a call's result is in, and the calls the turn goes on without. A call
   stands in one of the two at most. Both go with the turn.

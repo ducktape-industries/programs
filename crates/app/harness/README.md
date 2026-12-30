@@ -1438,10 +1438,11 @@ An agent that manages hears each dropped message by itself, from harness, as a n
 it was said in, so it is read by whom that room lets in, and the turns reported beside them as one
 post.
 A mention or direct message from an author it doesn't hear is told to that author too: the
-agent posts a failed chat notice (kind `delivery`) in the message's thread concerning its
-author, so a tag the agent never takes is never silent. A notice the place refuses (a members-only
-room the agent holds no seat in, an id already posted) leaves the drop as it was, and the
-conversation is told the author could not be told, with the refusal.
+agent posts a failed chat notice (kind `delivery`) concerning its author in the message's thread,
+or beside the message where the place keeps no threads, as a task does, so a tag the agent never
+takes is never silent. A notice the place refuses (a members-only room the agent holds no seat in,
+an id already posted) leaves the drop as it was, and the conversation is told the author could not
+be told, with the refusal.
 With no current thread, the first input opens one. A conversation opened bound to a
 chat channel or thread (`OpenThread`) hears what reaches the agent there instead; opening
 a place where the agent has one open answers that one.
@@ -2013,6 +2014,12 @@ editing a file.
   two, and an agent that never hears that something was done does it again.
 - **A turn that has begun is not asked for again.** Its first event says so. Whatever breaks after, what was
   said stands in the transcript, and the message is asked once more only if nothing answered it.
+- **A turn that broke off through nothing its agent did** (the wire's `pause`), as where its computer takes a new
+  core, is asked on once (`whole-turns-asked-on/`): the text it ended on is not posted, and the agent
+  hears that it was broken off and goes on from there. The two are one piece of work with one answer, so where a post of
+  the first had answered already, the text of the second goes nowhere. Where the agent had not done a thing yet, it
+  hears its message again too, which may never have reached it. One that breaks off again is over, and its last words
+  say so.
 - **A person's message** ends the turn once no step of its runs and at least one was taken, or a call's result was; the
   next turn starts with the message, and with word that nothing written in the one before was posted. A step is not cut
   in two: to stop at once, close the conversation.

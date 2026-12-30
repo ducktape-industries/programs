@@ -12,7 +12,7 @@ use acp::{
     Handed, Op, PROGRAM, Query, Remembered, Reply, STOPPING, Stage, TALKS, TOLD, TURNS, Turn,
 };
 use halo_contract::tables::APPROVED;
-use halo_queue::Call;
+use halo_queue::{Call, Come};
 use model_wire::{Class, Failure, Message, Request, Shown, Tool, UserBlock};
 use pending_trait::Delivery;
 use program::awaiting::Answer;
@@ -321,6 +321,27 @@ impl Awaiting for Runs {
     }
 }
 
+/// The turn as the program finds it where it was started again in the middle of it.
+struct Restarts;
+
+impl Program for Restarts {
+    const NAME: &'static str = PROGRAM;
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl Awaiting for Restarts {
+    async fn execute(ctx: Ctx, (): ()) -> Result<(), Error> {
+        crate::turn(&ctx, &NODE, call(), Come::Left).await;
+        Ok(())
+    }
+}
+
 /// How far each answer is, as halo-queue keeps it: how many of its events the chain has.
 const STREAMS: Map<u64, (u64, u64, Option<u8>)> = Map::new("queue/stream/");
 /// The calls it holds, each with the ticket its caller waits on.
@@ -596,6 +617,26 @@ fn a_command_that_ends_in_the_middle_ends_the_answer_with_what_it_said_and_why_i
         ["begins", "words: Bed 3", cut, "over: EndTurn"]
     );
     assert!(!format!("{:?}", desk.landed).contains("what it logged"));
+}
+
+#[test]
+fn a_turn_the_program_was_started_again_in_stops_its_command_and_may_be_asked_on() {
+    let mut desk = gardener(|_| Vec::new());
+    let talk = acp::Talk {
+        name: TALK.into(),
+        session: "s-1".into(),
+    };
+    desk.landed.push(Op::Began { id: TURN, talk });
+    let host = MockHost::placed();
+    rows(&host, Some("s-1"), 1, Some(Stage::Begun));
+    let answers = |call: &Called, env: &mut Env| desk.answers(call, env);
+    let (ran, _) = host.run_placed_as_answers_come::<Restarts>(&(), answers);
+    ran.unwrap();
+    let (response, forgets) = desk.end();
+    assert_eq!((response.status, forgets), (200, None));
+    let [begins, why, over] = desk.said().try_into().expect("why, and that it is over");
+    assert_eq!([begins.as_str(), over.as_str()], ["begins", "over: Pause"]);
+    assert!(why.contains("started again in the middle"), "{why}");
 }
 
 #[test]

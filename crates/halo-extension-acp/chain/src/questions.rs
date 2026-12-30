@@ -8,7 +8,9 @@ use ::program::{Error, ExecCtx, QueryCtx, not_found, unauthorized, wrong_state};
 use approvals_trait::{Choice, Op as Asked, Settled};
 use identity_contract::{AsksAccount as _, CallsAccount as _, agreed_to};
 
-use crate::{AccountNumber, Handed, Op, Question, Stage, TOLD, TURNS, Turn, ties, turns};
+use crate::{
+    AccountNumber, FIRST_WORDS, Handed, Op, Question, Stage, TOLD, TURNS, Turn, ties, turns,
+};
 
 fn key(id: u64) -> String {
     format!("turn-{id}")
@@ -66,6 +68,7 @@ pub(crate) fn asks(
     if turn.stage != Stage::Begun {
         return Err(wrong_state(format!("turn {id} asks nothing now")));
     }
+    FIRST_WORDS.remove(ctx, &id);
     let agent = turn.agent;
     let handed = turns::handed_of(&call)?;
     let is_agreed = is_agreed(ctx, &handed)?;
