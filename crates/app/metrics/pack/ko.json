@@ -339,6 +339,10 @@
     "How long each computer of the network told nothing of what it counts, while the network ran. Five minutes is as it should be.",
     "네트워크가 도는 동안 컴퓨터마다 자기가 센 것을 보내지 않은 시간입니다. 5분이면 정상입니다."
   ],
+  "speed": [
+    "Speed",
+    "빠르기"
+  ],
   "state_time": [
     "Time on its rows",
     "행을 읽고 쓴 시간"

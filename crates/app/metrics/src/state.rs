@@ -1,6 +1,6 @@
 //! Every table metrics keeps: the round, the figures made of answers with the round each was asked for in
-//! and when it was read, the shelves values stand on and how those spread, what each teller said last, and
-//! what moved each day.
+//! and when it was read, the shelves values stand on and how those spread, what each teller said last,
+//! what moved each day, and the dashboards.
 use std::collections::BTreeMap;
 
 use ::program::ProgramId;
@@ -8,7 +8,9 @@ use ::program::schema::Table;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map, Set};
 
-use crate::{Changed, Definition, FigureId, Maker, Moved, Trouble};
+use crate::{
+    AccountNumber, Changed, Charted, DashboardChange, Definition, FigureId, Maker, Moved, Trouble,
+};
 
 /// A reading's place in time: how many `EVERY` had passed since 1970.
 pub type Slot = u32;
@@ -70,6 +72,18 @@ pub struct Comparing {
     pub wholes: BTreeMap<String, u128>,
 }
 
+/// A dashboard, with the number its newest chart got and how many changes there were. The one metrics brings
+/// has no `title` until somebody names it, and is called what the code says.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Board {
+    pub title: Option<String>,
+    pub maker: Option<AccountNumber>,
+    pub made: u64,
+    pub charts: Vec<Charted>,
+    pub last_chart: u32,
+    pub changes: u32,
+}
+
 pub const ROUND: Item<Slot> = Item::new("round");
 pub const LEADS: Item<(Vec<u8>, Slot)> = Item::new("leads");
 
@@ -97,6 +111,10 @@ pub const COMPARING: Item<Comparing> = Item::new("comparing");
 pub const COMPARED: Item<Day> = Item::new("compared");
 pub const MOVES: Map<(Day, u64, ShelfId, u32), Moved> = Map::new("moved/");
 
+pub const LAST_DASHBOARD: Item<u32> = Item::new("last-dashboard");
+pub const DASHBOARDS: Map<u32, Board> = Map::new("dashboard/");
+pub const CHANGES: Map<(u32, u32), DashboardChange> = Map::new("dashboard-change/");
+
 pub const TABLES: &[Table] = &[
     ROUND.table(),
     LEADS.table(),
@@ -119,4 +137,7 @@ pub const TABLES: &[Table] = &[
     COMPARING.table(),
     COMPARED.table(),
     MOVES.table(),
+    LAST_DASHBOARD.table(),
+    DASHBOARDS.table(),
+    CHANGES.table(),
 ];

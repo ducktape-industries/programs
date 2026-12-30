@@ -1,6 +1,6 @@
-//! The list beside the page that is open: every program anything is known of, what holds the network up
-//! most first, or every figure there is, and the way to what moved yesterday.
-use metrics_contract::{Figure, Standing};
+//! The list beside the page that is open: the dashboards, then every program anything is known of, what
+//! holds the network up most first, or every figure there is, and the way to what moved yesterday.
+use metrics_contract::{Dashboard, Figure, Standing};
 use view::design;
 use view::prelude::*;
 use view::wire::TextChange;
@@ -8,6 +8,7 @@ use view::{Div, Paged};
 
 use super::parts::{self, At, Row, Rows, pressed};
 use super::{LIST_W, Look};
+use crate::dashboards::Over;
 use crate::{By, Metrics, Route, words};
 
 const SOUGHT: &str = "metrics-search";
@@ -19,6 +20,14 @@ pub(super) fn beside(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> A
         .min_h_0()
         .overflow_y_scroll()
         .pb(design::space::SM)
+        .children(dashboards(view, look, cx))
+        .child(design::section_head(
+            "metrics-all-head",
+            say!(all_figures),
+            look.ladder,
+            look.theme,
+        ))
+        .child(of_what(view, look, cx))
         .child(rows(view, look, cx));
     div()
         .flex_none()
@@ -27,7 +36,7 @@ pub(super) fn beside(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> A
         .flex()
         .flex_col()
         .bg(look.theme.sidebar)
-        .child(controls(view, look, cx))
+        .child(search(view, look, cx))
         .child(rows)
         .into_any_element()
 }
@@ -36,17 +45,73 @@ pub(super) fn alone(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> An
     div()
         .flex()
         .flex_col()
-        .child(controls(view, look, cx))
+        .child(search(view, look, cx))
+        .child(of_what(view, look, cx))
         .child(rows(view, look, cx))
         .into_any_element()
 }
 
-fn controls(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> Div {
+fn sought(view: &Metrics) -> String {
+    view.sought.text().trim().to_lowercase()
+}
+
+fn dashboards(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> Option<Div> {
+    let sought = sought(view);
+    let open = view.dashboard().map(|open| open.dashboard);
+    let row = |one: &Dashboard| {
+        let route = Route::Dashboard(one.dashboard);
+        Row {
+            id: format!("metrics-dashboard-{}", one.dashboard),
+            head: None,
+            title: words::dashboard(one).to_owned(),
+            about: String::new(),
+            value: String::new(),
+            is_open: open == Some(one.dashboard),
+            address: view.link_to(&route),
+            press: pressed(cx, move |view, cx| view.go(route.clone(), cx)),
+        }
+    };
+    let rows = view.dashboards().iter().map(row);
+    let rows: Vec<Row> = rows.filter(|row| is_sought(&sought, row)).collect();
+    let has_any = !rows.is_empty();
+    let is_left_out = !has_any & (!sought.is_empty() | !view.may_change());
+    if is_left_out {
+        return None;
+    }
+    let (ladder, theme) = (look.ladder, look.theme);
+    let id = "metrics-dashboard-new";
+    let another = view.may_change().then(|| {
+        let makes = cx.listener(move |view: &mut Metrics, press: &ClickEvent, window, cx| {
+            let over = Over::Names {
+                dashboard: None,
+                charts: Vec::new(),
+            };
+            view.raises(over, id, press, window, cx);
+        });
+        let glyph = design::icon("plus", ladder.icon);
+        design::icon_button(id, glyph, say!(new_dashboard), ladder, theme, makes)
+    });
+    let head = design::section_head("metrics-dashboards-head", say!(dashboards), ladder, theme);
+    let list = Rows {
+        id: "metrics-dashboards-rows",
+        named: say!(dashboards).to_owned(),
+        goes_on: false,
+        stands: |view| &mut view.stand_of_dashboards,
+    };
+    let list = has_any.then(|| list.drawn(&view.stand_of_dashboards, rows, look, cx));
+    Some(div().child(head.children(another)).children(list))
+}
+
+fn search(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> Div {
     let changed = cx.listener(|_: &mut Metrics, _: &TextChange, _, cx| cx.notify());
     let input = Input::new(SOUGHT, &view.sought, say!(search_metrics))
         .placeholder(say!(search_metrics))
         .on_change(changed);
     let field = design::field(input, look.ladder, look.theme).lead("search");
+    div().flex_none().p(design::space::BLOCK).child(field)
+}
+
+fn of_what(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> Div {
     let choices = [
         ("metrics-by-program", say!(programs)),
         ("metrics-by-figure", say!(figures)),
@@ -72,14 +137,10 @@ fn controls(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> Div {
         choices,
         pick,
     );
-    div()
-        .flex_none()
-        .flex()
-        .flex_col()
-        .gap(design::space::SM)
-        .p(design::space::BLOCK)
-        .child(field)
-        .child(div().flex().child(by))
+    let by = div().flex().child(by);
+    by.flex_none()
+        .px(design::space::BLOCK)
+        .pb(design::space::SM)
 }
 
 fn is_sought(sought: &str, row: &Row) -> bool {
@@ -89,13 +150,18 @@ fn is_sought(sought: &str, row: &Row) -> bool {
 
 fn moved(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> Row {
     let is_beside = !look.alone;
+    let is_open = match view.route {
+        Route::Moved | Route::Figures => true,
+        Route::List => view.has_no_dashboard(),
+        _ => false,
+    };
     Row {
         id: "metrics-moved".to_owned(),
         head: None,
         title: say!(moved_yesterday).to_owned(),
         about: String::new(),
         value: String::new(),
-        is_open: is_beside & matches!(view.route, Route::List | Route::Moved),
+        is_open: is_beside & is_open,
         address: view.link_to(&Route::Moved),
         press: pressed(cx, |view, cx| view.go(Route::Moved, cx)),
     }
@@ -127,7 +193,7 @@ fn rows(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> AnyElement {
             look,
         );
     }
-    let sought = view.sought.text().trim().to_lowercase();
+    let sought = sought(view);
     let found = listed.into_iter().filter(|row| is_sought(&sought, row));
     let found: Vec<Row> = found.collect();
     if found.is_empty() {
@@ -178,7 +244,7 @@ fn figures(view: &Metrics, cx: &mut Context<Metrics>) -> Vec<Row> {
         let route = Route::Figure(figure.figure.clone());
         let is_open = match &view.route {
             Route::Figure(open) | Route::Thing(open, _) => *open == figure.figure,
-            Route::List | Route::Moved | Route::Program(_) => false,
+            _ => false,
         };
         Row {
             id: format!("metrics-figure-{}", figure.figure),

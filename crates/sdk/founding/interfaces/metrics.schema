@@ -88,6 +88,41 @@
       }
     ],
     [
+      "Board",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "Option<String>"
+              ],
+              [
+                "maker",
+                "Option<u64>"
+              ],
+              [
+                "made",
+                "u64"
+              ],
+              [
+                "charts",
+                "Vec<Charted>"
+              ],
+              [
+                "last_chart",
+                "u32"
+              ],
+              [
+                "changes",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Changed",
       {
         "struct": {
@@ -100,6 +135,83 @@
               [
                 "by",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Chart",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Things",
+              "Chart__Things"
+            ],
+            [
+              1,
+              "Most",
+              "Chart__Most"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Chart__Most",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "figure",
+                "String"
+              ],
+              [
+                "how_many",
+                "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Chart__Things",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "figure",
+                "String"
+              ],
+              [
+                "things",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Charted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "number",
+                "u32"
+              ],
+              [
+                "chart",
+                "Chart"
               ]
             ]
           }
@@ -732,6 +844,68 @@
       }
     ],
     [
+      "Dashboard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "dashboard",
+                "u32"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "also",
+                "Vec<Named>"
+              ],
+              [
+                "maker",
+                "Option<u64>"
+              ],
+              [
+                "made",
+                "u64"
+              ],
+              [
+                "charts",
+                "Vec<Charted>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "DashboardChange",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "change",
+                "u32"
+              ],
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "did",
+                "Did"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Definition",
       {
         "struct": {
@@ -764,6 +938,104 @@
               [
                 "source",
                 "Source"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Did",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Renamed",
+              "Did__Renamed"
+            ],
+            [
+              1,
+              "Put",
+              "Did__Put"
+            ],
+            [
+              2,
+              "Moved",
+              "Did__Moved"
+            ],
+            [
+              3,
+              "Took",
+              "Did__Took"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Did__Moved",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "chart",
+                "Charted"
+              ],
+              [
+                "before",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Did__Put",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "chart",
+                "Charted"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Did__Renamed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Did__Took",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "chart",
+                "Charted"
+              ],
+              [
+                "before",
+                "Option<u32>"
               ]
             ]
           }
@@ -1284,6 +1556,36 @@
               7,
               "Tally",
               "Op__Tally"
+            ],
+            [
+              8,
+              "MakeDashboard",
+              "Op__MakeDashboard"
+            ],
+            [
+              9,
+              "RenameDashboard",
+              "Op__RenameDashboard"
+            ],
+            [
+              10,
+              "EndDashboard",
+              "Op__EndDashboard"
+            ],
+            [
+              11,
+              "PutChart",
+              "Op__PutChart"
+            ],
+            [
+              12,
+              "MoveChart",
+              "Op__MoveChart"
+            ],
+            [
+              13,
+              "TakeChart",
+              "Op__TakeChart"
             ]
           ]
         }
@@ -1324,6 +1626,40 @@
       }
     ],
     [
+      "Op__EndDashboard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "dashboard",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__MakeDashboard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "charts",
+                "Vec<Chart>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Mend",
       {
         "struct": {
@@ -1336,6 +1672,71 @@
               [
                 "source",
                 "Source"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__MoveChart",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "dashboard",
+                "u32"
+              ],
+              [
+                "number",
+                "u32"
+              ],
+              [
+                "before",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__PutChart",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "dashboard",
+                "u32"
+              ],
+              [
+                "chart",
+                "Chart"
+              ],
+              [
+                "before",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RenameDashboard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "dashboard",
+                "u32"
+              ],
+              [
+                "title",
+                "String"
               ]
             ]
           }
@@ -1363,6 +1764,25 @@
               [
                 "also",
                 "Vec<Tongue>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__TakeChart",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "dashboard",
+                "u32"
+              ],
+              [
+                "number",
+                "u32"
               ]
             ]
           }
@@ -1434,6 +1854,32 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Open<Dashboard>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<DashboardChange>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -1543,6 +1989,26 @@
       }
     ],
     [
+      "Option<Open<Dashboard>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Dashboard>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Open<Figure>>",
       {
         "enum": {
@@ -1623,6 +2089,26 @@
       }
     ],
     [
+      "Option<u32>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u32"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<u64>",
       {
         "enum": {
@@ -1674,6 +2160,52 @@
               [
                 "items",
                 "Vec<(Vec<String>, Option<String>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<Dashboard>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Dashboard>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<DashboardChange>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<DashboardChange>>"
               ],
               [
                 "next",
@@ -1825,8 +2357,104 @@
               7,
               "LinkPreviews",
               "Query__LinkPreviews"
+            ],
+            [
+              8,
+              "Dashboards",
+              "Query__Dashboards"
+            ],
+            [
+              9,
+              "Dashboard",
+              "Query__Dashboard"
+            ],
+            [
+              10,
+              "DashboardChanges",
+              "Query__DashboardChanges"
+            ],
+            [
+              11,
+              "ChartLines",
+              "Query__ChartLines"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__ChartLines",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "chart",
+                "Chart"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "step",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Dashboard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "dashboard",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__DashboardChanges",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "dashboard",
+                "u32"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Dashboards",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2038,8 +2666,59 @@
               6,
               "LinkPreviews",
               "Reply__LinkPreviews"
+            ],
+            [
+              7,
+              "Dashboards",
+              "Reply__Dashboards"
+            ],
+            [
+              8,
+              "Dashboard",
+              "Reply__Dashboard"
+            ],
+            [
+              9,
+              "DashboardChanges",
+              "Reply__DashboardChanges"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Dashboard",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Dashboard>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__DashboardChanges",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<DashboardChange>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Dashboards",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Dashboard>>"
+            ]
+          }
         }
       }
     ],
@@ -2136,6 +2815,14 @@
               [
                 "Define",
                 "String"
+              ],
+              [
+                "MakeDashboard",
+                "u32"
+              ],
+              [
+                "PutChart",
+                "u32"
               ]
             ]
           }
@@ -2441,6 +3128,18 @@
               [
                 "moved/",
                 "Moved"
+              ],
+              [
+                "last-dashboard",
+                "u32"
+              ],
+              [
+                "dashboard/",
+                "Board"
+              ],
+              [
+                "dashboard-change/",
+                "DashboardChange"
               ]
             ]
           }
@@ -2752,6 +3451,32 @@
       }
     ],
     [
+      "Vec<Chart>",
+      {
+        "sequence": {
+          "elements": "Chart",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Charted>",
+      {
+        "sequence": {
+          "elements": "Charted",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Count>",
       {
         "sequence": {
@@ -2782,6 +3507,32 @@
       {
         "sequence": {
           "elements": "Named",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Dashboard>>",
+      {
+        "sequence": {
+          "elements": "Open<Dashboard>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<DashboardChange>>",
+      {
+        "sequence": {
+          "elements": "Open<DashboardChange>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -2986,6 +3737,11 @@
               6,
               "Sweep",
               "Work__Sweep"
+            ],
+            [
+              7,
+              "SweepChanges",
+              "Work__SweepChanges"
             ]
           ]
         }
@@ -3057,6 +3813,21 @@
             "named_fields": [
               [
                 "shelf",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Work__SweepChanges",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "dashboard",
                 "u32"
               ]
             ]

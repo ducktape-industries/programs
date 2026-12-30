@@ -6,8 +6,8 @@ use store::PageRequest;
 use store::labels::LinkPreviews;
 
 use crate::{
-    Count, Counted, Counts, DAY, Definition, HOUR, Kind, Of, Op, Query, Series, Source, Spreads,
-    Takes, Tally, Told, Unit, Work,
+    Chart, Count, Counted, Counts, DAY, Definition, HOUR, Kind, Of, Op, Query, Series, Source,
+    Spreads, Takes, Tally, Told, Unit, Work,
 };
 
 const FORGE: &str = "ducktape-industries/forge";
@@ -184,4 +184,80 @@ pub(crate) fn link_previews() -> Query {
         paths: vec![vec![BRANCHES.into()]],
         page: PageRequest::first(20),
     })
+}
+
+const SPEED: u32 = 1;
+
+fn busiest() -> Chart {
+    Chart::Most {
+        figure: Counted::BlockTime.name().into(),
+        how_many: 4,
+    }
+}
+
+pub(crate) fn make_dashboard() -> Op {
+    Op::MakeDashboard {
+        title: "Code on its way".into(),
+        charts: vec![busiest()],
+    }
+}
+
+pub(crate) fn rename_dashboard() -> Op {
+    Op::RenameDashboard {
+        dashboard: SPEED,
+        title: "How fast it goes".into(),
+    }
+}
+
+pub(crate) fn end_dashboard() -> Op {
+    Op::EndDashboard { dashboard: 2 }
+}
+
+pub(crate) fn put_chart() -> Op {
+    Op::PutChart {
+        dashboard: SPEED,
+        chart: busiest(),
+        before: None,
+    }
+}
+
+pub(crate) fn move_chart() -> Op {
+    Op::MoveChart {
+        dashboard: SPEED,
+        number: 3,
+        before: Some(1),
+    }
+}
+
+pub(crate) fn take_chart() -> Op {
+    Op::TakeChart {
+        dashboard: SPEED,
+        number: 3,
+    }
+}
+
+pub(crate) fn dashboards() -> Query {
+    Query::Dashboards {
+        page: PageRequest::first(50),
+    }
+}
+
+pub(crate) fn dashboard() -> Query {
+    Query::Dashboard { dashboard: SPEED }
+}
+
+pub(crate) fn dashboard_changes() -> Query {
+    Query::DashboardChanges {
+        dashboard: SPEED,
+        page: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn chart_lines() -> Query {
+    Query::ChartLines {
+        chart: busiest(),
+        from: MONDAY,
+        to: MONDAY + DAY,
+        step: HOUR,
+    }
 }

@@ -1,15 +1,16 @@
 //! What the view reads: every figure there is and every program anything is known of, held for as long
 //! as it stands, and what the open page shows.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use identity_contract::Reference;
 use metrics_contract::{
-    EVERY, Figure, FigureId, Line, Moved, Of, PageRequest, SLOWEST, Series, Standing, UNREAD, ask,
-    figure_and_percentile, is_a_computer, on_a_computer,
+    Dashboard, EVERY, Figure, FigureId, Line, Moved, Of, PageRequest, SLOWEST, Series, Standing,
+    UNREAD, ask, figure_and_percentile, is_a_computer, on_a_computer, program_in,
 };
 use view::Paged;
 use view::prelude::*;
 
+use crate::dashboards::Laid;
 use crate::words::{self, Reach};
 use crate::{Metrics, Route};
 
@@ -23,7 +24,10 @@ pub(crate) struct Kept {
     pub(crate) figures: Option<Paged<Figure, Metrics>>,
     pub(crate) programs: Option<Paged<Standing, Metrics>>,
     pub(crate) moved: Option<Paged<Moved, Metrics>>,
-    unlisted: Reread<Option<Figure>>,
+    pub(crate) dashboards: Option<Paged<Dashboard, Metrics>>,
+    pub(crate) owns: Reread<bool>,
+    owners: Reread<Option<u64>>,
+    unlisted: BTreeMap<FigureId, Reread<Option<Figure>>>,
     computers: Reread<Vec<(String, Option<u64>)>>,
 }
 
@@ -35,12 +39,12 @@ pub(crate) struct Opened {
     pub(crate) picked: Option<u64>,
     pub(crate) plotted: Option<Bounds<Pixels>>,
     pub(crate) stand: design::Stand,
+    pub(crate) laid: Laid,
 }
 
-/// The time a line is asked of.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Drawn {
-    pub(crate) series: Series,
+/// The time a line is asked of, and how much of it each of its values is of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Times {
     pub(crate) from: u64,
     pub(crate) to: u64,
     pub(crate) step: u64,
@@ -49,20 +53,47 @@ pub(crate) struct Drawn {
 /// How a series went, oldest first, null where nothing was read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Went {
-    pub(crate) of: Drawn,
+    pub(crate) times: Times,
     pub(crate) values: Vec<Option<u64>>,
 }
 
-impl Drawn {
-    pub(crate) fn of(series: Series, reach: Reach, now: u64) -> Drawn {
-        let (whole, step) = reach.spans();
+impl Times {
+    pub(crate) fn back((whole, step): (u64, u64), now: u64) -> Times {
         let to = now.div_ceil(step) * step;
-        Drawn {
-            series,
+        Times {
             from: to.saturating_sub(whole),
             to,
             step,
         }
+    }
+
+    pub(crate) fn at(self, slot: usize) -> u64 {
+        self.from + slot as u64 * self.step
+    }
+
+    pub(crate) fn slot(self, time: u64) -> usize {
+        (time.saturating_sub(self.from) / self.step) as usize
+    }
+
+    pub(crate) fn points(self, values: &[Option<u64>]) -> Vec<(u64, f64)> {
+        let points = values.iter().enumerate();
+        let points = points.filter_map(|(slot, value)| Some((self.at(slot), (*value)? as f64)));
+        points.collect()
+    }
+
+    pub(crate) fn gaps(self, values: &[Option<u64>]) -> Vec<(u64, u64)> {
+        let mut gaps: Vec<(u64, u64)> = Vec::new();
+        let slots = values.iter().enumerate();
+        let unread = slots.filter(|(_, value)| value.is_none());
+        for (slot, _) in unread {
+            let from = self.at(slot);
+            let to = from + self.step;
+            match gaps.last_mut().filter(|(_, end)| *end == from) {
+                Some((_, end)) => *end = to,
+                None => gaps.push((from, to)),
+            }
+        }
+        gaps
     }
 }
 
@@ -122,7 +153,21 @@ impl Kept {
             |view: &mut Metrics| view.kept.moved.as_mut(),
             cx,
         );
+        let dashboards = Paged::new(
+            |reading, after| {
+                let page = PageRequest::resume(after, PAGE);
+                let dashboards = reading.host().query(ask::Dashboards { page });
+                async move {
+                    let dashboards = dashboards.await?;
+                    let read = dashboards.items.iter().filter_map(|one| one.read());
+                    Ok((read.collect(), dashboards.next))
+                }
+            },
+            |view: &mut Metrics| view.kept.dashboards.as_mut(),
+            cx,
+        );
         Kept {
+            dashboards: Some(dashboards),
             figures: Some(figures),
             programs: Some(programs),
             moved: Some(moved),
@@ -132,7 +177,11 @@ impl Kept {
 
     pub(crate) fn figure(&self, figure: &str) -> Option<&Figure> {
         let listed = self.figures.as_ref().map(Paged::rows).unwrap_or_default();
-        let unlisted = self.unlisted.ready().into_iter().flatten();
+        let unlisted = self
+            .unlisted
+            .values()
+            .filter_map(|read| read.ready())
+            .flatten();
         let mut figures = listed.iter().chain(unlisted);
         figures.find(|one| one.figure == figure)
     }
@@ -157,13 +206,18 @@ impl Metrics {
         if now != self.now {
             self.now = now;
             self.read_line(cx);
+            self.read_dashboard(cx);
         }
     }
 
     pub(crate) fn read_on(&mut self, cx: &mut Context<Self>) {
         read_on(&mut self.kept.figures, cx);
         read_on(&mut self.kept.programs, cx);
+        read_on(&mut self.kept.dashboards, cx);
         self.read_line(cx);
+        self.read_dashboard(cx);
+        self.read_unlisted(cx);
+        self.read_whether_they_own(cx);
         self.name_computers(cx);
     }
 
@@ -173,34 +227,69 @@ impl Metrics {
         }
         self.read_unlisted(cx);
         self.read_line(cx);
+        self.read_dashboard(cx);
     }
 
-    fn unlisted(&self) -> Option<&FigureId> {
-        let (Route::Figure(figure) | Route::Thing(figure, _)) = &self.route else {
-            return None;
+    fn unlisted(&self) -> BTreeSet<FigureId> {
+        let open = match &self.route {
+            Route::Figure(figure) | Route::Thing(figure, _) => Some(figure),
+            _ => None,
         };
-        let (_, percentile) = figure_and_percentile(figure);
-        let is_left_out = percentile.is_some_and(|percentile| percentile != SLOWEST);
-        is_left_out.then_some(figure)
+        let charts = self.dashboard().map(|dashboard| &dashboard.charts);
+        let charts = charts.into_iter().flatten().map(|one| one.chart.figure());
+        let shown = open.into_iter().chain(charts);
+        shown
+            .filter(|figure| is_unlisted(figure))
+            .cloned()
+            .collect()
     }
 
-    pub(crate) fn awaits_unlisted(&self) -> bool {
-        let read = &self.kept.unlisted;
-        let is_out = read.refused().is_none() & !matches!(read.ready(), Some(None));
-        self.unlisted().is_some() & is_out
+    pub(crate) fn awaits(&self, figure: &str) -> bool {
+        let list = self.kept.figures.as_ref();
+        let goes_on = list.is_none_or(|list| {
+            let is_refused = list.refused().is_some() | list.failed().is_some();
+            !is_refused & (list.goes_on() | list.is_loading())
+        });
+        let read = self.kept.unlisted.get(figure);
+        let is_out =
+            read.is_none_or(|read| read.refused().is_none() & !matches!(read.ready(), Some(None)));
+        goes_on | (is_unlisted(figure) & is_out)
     }
 
     fn read_unlisted(&mut self, cx: &mut Context<Self>) {
-        let Some(figure) = self.unlisted().cloned() else {
+        for figure in self.unlisted() {
+            let of = figure.clone();
+            cx.stand(
+                self,
+                move |view| view.kept.unlisted.entry(of.clone()).or_default(),
+                ask::Figure { figure },
+                |figure| figure.and_then(|figure| figure.read()),
+                |view, cx| view.read_line(cx),
+            );
+        }
+    }
+
+    fn read_whether_they_own(&mut self, cx: &mut Context<Self>) {
+        let Some(account) = self.account else {
             return;
         };
         cx.stand(
             self,
-            |view| &mut view.kept.unlisted,
-            ask::Figure { figure },
-            |figure| figure.and_then(|figure| figure.read()),
-            |view, cx| view.read_line(cx),
+            |view| &mut view.kept.owners,
+            ownership_contract::ask::Owners,
+            |owners| owners,
+            |_, _| {},
         );
+        if let Some(Some(group)) = self.kept.owners.ready().copied() {
+            let owns = ownership_contract::ask::InGroup { group, account };
+            cx.stand(
+                self,
+                |view| &mut view.kept.owns,
+                owns,
+                |owns| owns,
+                |_, _| {},
+            );
+        }
     }
 
     fn things_of_the_open(&self, cx: &mut Context<Self>) -> Option<Paged<Standing, Metrics>> {
@@ -215,7 +304,7 @@ impl Metrics {
             Some(standings(of, at, cx))
         };
         match self.route.clone() {
-            Route::List | Route::Moved => None,
+            Route::List | Route::Dashboard(_) | Route::Figures | Route::Moved => None,
             Route::Figure(figure) => of_a_figure(figure, Vec::new(), cx),
             Route::Thing(figure, thing) => of_a_figure(figure, vec![thing], cx),
             Route::Program(program) => Some(Paged::new(
@@ -242,7 +331,7 @@ impl Metrics {
                 let is_of_the_network = self.kept.figure(figure)?.of == Of::Network;
                 (figure, is_of_the_network.then(String::new)?)
             }
-            Route::List | Route::Moved | Route::Program(_) => return None,
+            _ => return None,
         };
         Some(Series {
             figure: figure.clone(),
@@ -254,22 +343,20 @@ impl Metrics {
         let Some(series) = self.series().filter(|_| self.now > 0) else {
             return;
         };
-        let of = Drawn::of(series, self.reach, self.now);
-        let Drawn { from, to, step, .. } = of;
-        let series = vec![of.series.clone()];
+        let times = Times::back(self.reach.spans(), self.now);
         cx.stand(
             self,
             |view| &mut view.open.line,
             ask::Lines {
-                series,
-                from,
-                to,
-                step,
+                series: vec![series],
+                from: times.from,
+                to: times.to,
+                step: times.step,
             },
             move |lines| {
                 let values = lines.into_iter().flat_map(|line: Line| line.values);
                 Went {
-                    of: of.clone(),
+                    times,
                     values: values.collect(),
                 }
             },
@@ -292,8 +379,13 @@ impl Metrics {
         let moved = self.kept.moved.as_ref().map(Paged::rows);
         let moved = moved.unwrap_or_default().iter();
         let moved = moved.map(|moved| &moved.series.thing);
+        let charts = self.open.laid.charts.values();
+        let charts = charts.filter_map(|shown| shown.lines.ready());
+        let charts = charts.flat_map(|lines| &lines.each);
+        let charts = charts.map(|line| &line.series.thing);
         let named: BTreeSet<&str> = things
             .chain(moved)
+            .chain(charts)
             .filter_map(|thing| computer_in(thing))
             .collect();
         named.into_iter().map(str::to_owned).collect()
@@ -332,6 +424,19 @@ impl Metrics {
         }
     }
 
+    pub(crate) fn line_called(&self, series: &Series) -> String {
+        let thing = &series.thing;
+        match self.kept.figure(&series.figure).map(|figure| &figure.of) {
+            Some(Of::Programs) => design::program_called(thing),
+            Some(Of::Parts(_)) => {
+                let program = program_in(thing);
+                let part = self.on_its_computer(words::part(program, thing));
+                format!("{} {part}", design::program_called(program))
+            }
+            _ => self.called(series),
+        }
+    }
+
     pub(crate) fn called(&self, series: &Series) -> String {
         let thing = &series.thing;
         if computer_in(thing).is_some() {
@@ -350,6 +455,11 @@ impl Metrics {
             _ => thing.clone(),
         }
     }
+}
+
+fn is_unlisted(figure: &str) -> bool {
+    let (_, percentile) = figure_and_percentile(figure);
+    percentile.is_some_and(|percentile| percentile != SLOWEST)
 }
 
 fn computer_in(thing: &str) -> Option<&str> {

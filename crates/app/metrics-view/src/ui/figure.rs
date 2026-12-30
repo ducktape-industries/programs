@@ -6,6 +6,7 @@ use view::{Div, Paged};
 
 use super::parts::{self, At, Row, Rows, column, pressed, worded};
 use super::{Look, called, line};
+use crate::dashboards::Over;
 use crate::{Metrics, Route, words};
 
 pub(super) fn page(
@@ -17,8 +18,7 @@ pub(super) fn page(
     let list = view.kept.figures.as_ref();
     let of: At<Figure> = |view| &mut view.kept.figures;
     let Some(figure) = view.kept.figure(figure) else {
-        let goes_on = list.is_some_and(|list| list.goes_on() & list.refused().is_none());
-        let is_still_read = goes_on | view.awaits_unlisted();
+        let is_still_read = view.awaits(figure);
         let unread = parts::unread("metrics-figure", list, of, look, cx);
         let unread = unread.or_else(|| is_still_read.then(|| parts::rows_to_come(look)));
         return unread.unwrap_or_else(|| {
@@ -61,12 +61,33 @@ fn head(
         let said = say!(not_read_since_why, when, why = design::clause(&trouble.why));
         div().text_color(look.theme.danger).child(said)
     });
+    let titled = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(design::space::SM)
+        .when(!look.alone, |line| line.child(title.flex_1().min_w_0()))
+        .children(puts_on(view, look, cx));
     worded()
         .children(up)
-        .when(!look.alone, |words| words.child(title))
+        .child(titled)
         .children(thing)
         .child(design::quiet(words::meaning(figure).to_owned(), look.theme))
         .children(trouble)
+}
+
+fn puts_on(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> Option<AnyElement> {
+    let over = Over::PutsOn(view.chart_of_the_open()?);
+    let raised = view.raised.as_ref();
+    let is_open = raised.is_some_and(|raised| raised.over == over);
+    let id = "metrics-puts-on";
+    let raises = cx.listener(move |view: &mut Metrics, press: &ClickEvent, window, cx| {
+        view.raises(over.clone(), id, press, window, cx);
+    });
+    let said = say!(put_on_dashboard);
+    let puts = design::button(id, said, look.ladder, look.theme, raises);
+    let puts = puts.small().drops(is_open);
+    view.may_change().then(|| puts.into_any_element())
 }
 
 fn about(view: &Metrics, figure: &Figure, look: Look) -> Div {

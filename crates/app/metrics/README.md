@@ -128,6 +128,52 @@ nothing asks for it again before it is mended.
 `changed` says since when it is read so. One that reads well cannot be sent elsewhere: once it reads something
 else it is another figure, so make that with `define`.
 
+## Put charts beside each other
+
+Mina looks at the same three numbers every morning and says: "put them on one page for me."
+
+1. **Look whether it is there.** `{"dashboards": {"page": {"limit": 50}}}` answers every dashboard with its charts.
+   One that only lacks a chart gets it with `put_chart`, and Mina has one page fewer to look at.
+2. **See what a chart would show.** `chart_lines` draws any chart, on a dashboard or not, from one time to another:
+
+   ```json
+   {"chart_lines": {"chart": {"most": {"figure": "op-time@95", "how_many": 4}},
+     "from": 1798440000000, "to": 1798454400000, "step": 300000}}
+   ```
+
+   `most` draws whichever things of a figure are most in the time that is looked at, so a program that is new
+   tomorrow stands there by itself. `things` draws those it names, called as `standings` calls them, and names
+   none for a figure of the network as a whole. A chart has 8 lines at most.
+3. **Make it**, with its charts in the order they are read:
+
+   ```json
+   {"make_dashboard": {"title": "The shop in the morning", "charts": [
+     {"things": {"figure": "17", "things": ["Quay", "Old Town"]}},
+     {"most": {"figure": "op-time@95", "how_many": 4}},
+     {"things": {"figure": "blocks-a-minute", "things": []}}]}}
+   ```
+
+   The title is what people read, in their words, and stays as written in every language.
+4. **Send Mina its link**, `metrics/dashboard/<number>` under this network's.
+
+Every account may change every dashboard, so that nobody waits for whoever made it. `dashboard_changes` keeps
+what was changed, newest first: by whom, when, and what stood there until then. To put something back, send what
+it says:
+
+| It says | Put it back with |
+|---|---|
+| `took` a chart, `before` another | `put_chart` with that chart and that `before` |
+| `moved` a chart, `before` another until then | `move_chart` with that `before` |
+| `put` a chart | `take_chart` of its number |
+| `renamed`, `from` a title | `rename_dashboard` with that title |
+
+A chart that stood in front of one that is gone too goes to the end, with `before` null. On the Metrics screen the
+same list stands under the charts, with a button at each. Ending a dashboard, which only whoever made it and the
+network's owners may do, is not in it: it takes the list along.
+
+A dashboard keeps which charts were chosen and nothing of what they show, so one costs nothing while nobody looks.
+It has no limits that tell somebody: that is a trigger's.
+
 ## Have your program say its own
 
 Jun wrote `acme/orders` and knows which of its answers are worth following. He says them in its code, and
@@ -227,6 +273,10 @@ figures alone, where it says them of each thing it finished there, as `harness` 
 An older node or halo does not count all of it yet. What it does not count is not there, and nothing says 0
 in its place.
 
+A network has one dashboard from its first round on, called "Speed" in the reader's language: how many blocks a
+minute came, which programs held them longest, and what 95 of 100 ops, queries, writes and pieces of work stayed
+under. Charts are put on it and taken off as on any other, and once it is ended it does not come again.
+
 ## What it announces
 
 | address | kind | when |
@@ -238,8 +288,9 @@ where somebody listens at that address. What several computers count is announce
 
 ## Links
 
-- `duck://example-0a1b2c3d/@ducktape-industries/metrics` opens all figures. Send it when somebody asks how the
-  network is doing.
+- `duck://example-0a1b2c3d/@ducktape-industries/metrics` opens the first dashboard, beside the list of all
+  figures. Send it when somebody asks how the network is doing.
+- `duck://example-0a1b2c3d/@ducktape-industries/metrics/dashboard/2` opens one dashboard.
 - `duck://example-0a1b2c3d/@ducktape-industries/metrics/17` opens one figure: every shop, and how
   each went. Send it beside a number you name, so that whoever reads it sees where it comes from.
 - `duck://example-0a1b2c3d/@ducktape-industries/metrics/17/Quay` opens one thing of it. A thing that
@@ -347,6 +398,20 @@ computers count is gone once nothing came of it for eight days, such as an op a 
 Once a day is over it is laid beside the day before and the same day a week before (`src/moved.rs`), over all
 shelves first to add up how much there was of each figure and then again to keep what moved, for eight days.
 
+## Dashboards
+
+A dashboard is one row: its title, whose it is and its charts in order (`src/dashboards.rs`). Each change of it is a
+row of its own beside it with what stood there until then, written by the op that makes the change. They are never
+dropped while the dashboard stands, and once it ended they are swept 500 a block. The one that comes with metrics
+is made in the first round and never again. Its title is no title but a sentence of the pack, so it is worded in
+each language until somebody gives it another, and once more when that one is taken back.
+
+What a chart of `most` shows is chosen as it is asked for: the things that had most over the time asked. A chart is
+refused as it is put on where it could show nothing: there is no such figure, or nothing was ever read of a thing it
+names. One whose figure ends later stays, since whoever put it there should see that it is gone. A program that is
+renamed takes its charts along, but what was changed before keeps the names of its day, so a chart of one of its
+things that was taken off before is put on again under the new name and not by what the change says.
+
 ## Rows
 
 | Table | Key → value |
@@ -366,8 +431,10 @@ shelves first to add up how much there was of each figure and then again to keep
 | `said/` | (shelf, teller) → what it said last, since when it counts, and what its answer left out |
 | `spread/` | (shelf, round) → all there was in each bucket of each place until then, packed |
 | `said-spread/` | (shelf, teller) → the buckets it said last |
+| `last-dashboard`, `dashboard/` | the number given last; number → its title, whose it is, and its charts in order |
+| `dashboard-change/` | (dashboard, change) → by whom, when and what, with what stood there until then |
 | `comparing`, `compared`, `moved/` | how far the day being laid beside others is, the last that was, and (day, largest first) → what moved |
 
 Nothing here is owned in the ownership program: who may change a figure is said in `src/figures.rs`. When a
-program is renamed, its figures and shelves go on under its new id, and what its own code says is called by that
-id from then on.
+program is renamed, its figures, shelves and charts go on under its new id, and what its own code says is called by
+that id from then on.

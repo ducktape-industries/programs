@@ -12,9 +12,9 @@ use crate::shelf::{self, PER_DAY, PER_HOUR, Shelf, Shelves, ToldOn, slot_at, tim
 use crate::state::{MADE, Made, OF, ON, ShelfId, Slot};
 use crate::words::counted;
 use crate::{
-    Counted, Definition, EVERY, Figure, FigureId, From, GONE_AFTER, Line, MOVED, OF_A_PROGRAM,
-    POINTS, Query, Reply, SLOWEST, Series, Standing, Takes, Tried, at_percentile,
-    figure_and_percentile, moved, words,
+    Chart, Counted, DASHBOARD, Definition, EVERY, Figure, FigureId, From, GONE_AFTER, LINES, Line,
+    MOVED, OF_A_PROGRAM, Of, POINTS, Query, Reply, SLOWEST, Series, Standing, Takes, Tried,
+    at_percentile, dashboards, figure_and_percentile, moved, words,
 };
 
 const PER_WEEK: Slot = 7 * PER_DAY;
@@ -34,12 +34,23 @@ pub(crate) fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
             from,
             to,
             step,
-        } => Reply::Lines(lines(ctx, series, from, to, step)?),
+        } => Reply::Lines(lines(ctx, &Shelves::new(ctx), series, from, to, step)?),
         Query::Moved { day, page } => Reply::Moved(moved::on(ctx, day, &page)?),
         Query::Try { program, figure } => Reply::Tried(tried(ctx, &program, &figure).into()),
         Query::LinkPreviews(ask) => {
             Reply::LinkPreviews(store::labels::answer(ctx, ask, |path| label(ctx, path))?)
         }
+        Query::Dashboards { page } => Reply::Dashboards(dashboards::all(ctx, &page)?),
+        Query::Dashboard { dashboard } => Reply::Dashboard(dashboards::one(ctx, dashboard)?),
+        Query::DashboardChanges { dashboard, page } => {
+            Reply::DashboardChanges(dashboards::changes(ctx, dashboard, &page)?)
+        }
+        Query::ChartLines {
+            chart,
+            from,
+            to,
+            step,
+        } => Reply::Lines(chart_lines(ctx, chart, from, to, step)?),
     })
 }
 
@@ -357,11 +368,33 @@ fn of_a_program(
     standings(ctx, &shelves, &all, page, &program)
 }
 
-fn there_is(ctx: &QueryCtx, figure: &str) -> Result<(), Error> {
-    match named(ctx, figure)? {
-        Some(_) => Ok(()),
-        None => Err(not_found(format!(
+fn there_is(ctx: &QueryCtx, figure: &str) -> Result<Figure, Error> {
+    named(ctx, figure)?.ok_or_else(|| {
+        not_found(format!(
             "no figure {figure} here: figures lists what there is, and one that takes a spread also goes by its id with @1 to @99 after it"
+        ))
+    })
+}
+
+fn draws(ctx: &QueryCtx, chart: &Chart) -> Result<(), Error> {
+    let figure = chart.figure();
+    let is_whole = there_is(ctx, figure)?.of == Of::Network;
+    let lines = match chart {
+        Chart::Things { things, .. } if is_whole => {
+            return match things.is_empty() {
+                true => Ok(()),
+                false => Err(invalid(format!(
+                    "{figure} is of the network as a whole, so a chart of it names no things"
+                ))),
+            };
+        }
+        Chart::Things { things, .. } => things.len(),
+        Chart::Most { how_many, .. } => usize::from(*how_many),
+    };
+    match (1..=LINES).contains(&lines) {
+        true => Ok(()),
+        false => Err(invalid(format!(
+            "a chart draws 1 to {LINES} things of {figure}, each a line of its own, and this one names {lines}: standings answers what each is called, and most draws whichever are most"
         ))),
     }
 }
@@ -370,8 +403,77 @@ fn slots(time: u64) -> Slot {
     slot_at(time).max(1)
 }
 
+fn most_of(
+    ctx: &QueryCtx,
+    shelves: &Shelves,
+    figure: &str,
+    (from, to): (Slot, Slot),
+) -> Result<Vec<Series>, Error> {
+    let (of, percentile) = figure_and_percentile(figure);
+    let is_counted = counted(of).is_some();
+    let ago = to.saturating_sub((GONE_AFTER / EVERY) as Slot);
+    let mut ranked = Vec::new();
+    for (_, shelf) in ON.scan(ctx, ON.prefix_of(&of.to_owned()))? {
+        for (at, place) in shelves.places(shelf)?.iter().enumerate() {
+            let is_another = place.figure != of;
+            if is_another {
+                continue;
+            }
+            let was_there = !is_counted || shelves.something_came(shelf, at, ago, to)?;
+            let stood = Stood {
+                series: Series {
+                    figure: figure.to_owned(),
+                    thing: place.thing.clone(),
+                },
+                shelf,
+                place: at,
+                percentile,
+            };
+            let most = stood.most(shelves, from, to)?.filter(|_| was_there);
+            ranked.extend(most.map(|most| (Reverse(most), stood.series.thing)));
+        }
+    }
+    ranked.sort();
+    let most = ranked.into_iter().map(|(_, thing)| Series {
+        figure: figure.to_owned(),
+        thing,
+    });
+    Ok(most.collect())
+}
+
+fn chart_lines(
+    ctx: &QueryCtx,
+    chart: Chart,
+    from: u64,
+    to: u64,
+    step: u64,
+) -> Result<Vec<Line>, Error> {
+    draws(ctx, &chart)?;
+    let shelves = Shelves::new(ctx);
+    let series = |figure: &FigureId, thing: String| Series {
+        figure: figure.clone(),
+        thing,
+    };
+    let series = match chart {
+        Chart::Things { figure, things } if things.is_empty() => {
+            vec![series(&figure, String::new())]
+        }
+        Chart::Things { figure, things } => {
+            let things = things.into_iter();
+            things.map(|thing| series(&figure, thing)).collect()
+        }
+        Chart::Most { figure, how_many } => {
+            let mut most = most_of(ctx, &shelves, &figure, (slot_at(from), slot_at(to)))?;
+            most.truncate(usize::from(how_many));
+            most
+        }
+    };
+    lines(ctx, &shelves, series, from, to, step)
+}
+
 fn lines(
     ctx: &QueryCtx,
+    shelves: &Shelves,
     series: Vec<Series>,
     from: u64,
     to: u64,
@@ -385,15 +487,14 @@ fn lines(
             "that is {values} values, and one answer holds {POINTS}: a longer step, a shorter time or fewer things"
         )));
     }
-    let shelves = Shelves::new(ctx);
     let mut lines = Vec::new();
     for series in series {
         there_is(ctx, &series.figure)?;
-        let place = place_of(ctx, &shelves, &series)?;
+        let place = place_of(ctx, shelves, &series)?;
         let value = |at: Slot| {
             let from = slot_at(from) + at * step;
             match &place {
-                Some(stood) => stood.over(&shelves, from, from + step),
+                Some(stood) => stood.over(shelves, from, from + step),
                 None => Ok::<_, Error>(None),
             }
         };
@@ -403,6 +504,26 @@ fn lines(
         });
     }
     Ok(lines)
+}
+
+pub(crate) fn shows(ctx: &QueryCtx, chart: &Chart) -> Result<(), Error> {
+    draws(ctx, chart)?;
+    let Chart::Things { figure, things } = chart else {
+        return Ok(());
+    };
+    let shelves = Shelves::new(ctx);
+    for thing in things {
+        let series = Series {
+            figure: figure.clone(),
+            thing: thing.clone(),
+        };
+        if place_of(ctx, &shelves, &series)?.is_none() {
+            return Err(not_found(format!(
+                "nothing was ever read of {thing} in {figure}: standings answers what each of its things is called"
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn place_of(ctx: &QueryCtx, shelves: &Shelves, series: &Series) -> Result<Option<Stood>, Error> {
@@ -456,6 +577,7 @@ fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
     match figure.as_str() {
         OF_A_PROGRAM => return Ok(Some(thing.join("/"))),
         MOVED => return Ok(Some("What moved yesterday".to_owned())),
+        DASHBOARD => return dashboards::label(ctx, &thing.join("/")),
         _ => {}
     }
     let titled = named(ctx, figure)?.map(|figure| figure.title);

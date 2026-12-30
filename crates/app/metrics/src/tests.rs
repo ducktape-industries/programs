@@ -17,6 +17,7 @@ use crate::*;
 
 mod asked;
 mod counted;
+mod dashboards;
 mod heard;
 mod own;
 mod placed;

@@ -85,6 +85,7 @@
     "signed_behind_means": "How many blocks behind the newest each validator last signed.",
     "silent_for": "Silent for",
     "silent_for_means": "How long each computer of the network told nothing of what it counts, while the network ran. Five minutes is as it should be.",
+    "speed": "Speed",
     "state_time": "Time on its rows",
     "state_time_means": "The part of a program's time in blocks that went into reading and writing its rows.",
     "stood_still": "Stood still",

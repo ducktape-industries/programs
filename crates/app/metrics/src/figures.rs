@@ -21,14 +21,14 @@ fn made(ctx: &ExecCtx, figure: &FigureId) -> Result<Made, Error> {
     })
 }
 
-fn is_an_owner(ctx: &ExecCtx, sender: AccountNumber) -> Result<bool, Error> {
+pub(crate) fn is_an_owner(ctx: &ExecCtx, sender: AccountNumber) -> Result<bool, Error> {
     match ownership_contract::network_owners(ctx)? {
         Some(group) => ownership_contract::acts_for(ctx, &Party::Group(group), sender),
         None => Ok(false),
     }
 }
 
-fn an_owner(ctx: &ExecCtx) -> Result<String, Error> {
+pub(crate) fn an_owner(ctx: &ExecCtx) -> Result<String, Error> {
     Ok(match ownership_contract::network_owners(ctx)? {
         Some(group) => format!("a member of the network's owners, group {group}"),
         None => {

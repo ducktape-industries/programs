@@ -2,6 +2,7 @@
 //! What the computers count (`counted`) comes by itself for every program that runs; what only a program
 //! knows is a figure (`figure`) made of what it answers, by its own code or by somebody from outside.
 mod counted;
+mod dashboard;
 pub mod examples;
 mod figure;
 
@@ -9,6 +10,7 @@ pub use abi::AccountNumber;
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use counted::{Count, Counted, Counter, Counts, Spreads, Tally, Told, Whose};
+pub use dashboard::{Chart, Charted, Dashboard, DashboardChange, Did};
 pub use figure::{
     Changed, Definition, Figure, FigureId, From, Kind, MILLION, Maker, Named, Of, Own, Source,
     Takes, Tongue, Trouble, Unit, at_percentile, figure_and_percentile, is_a_computer,
@@ -52,6 +54,10 @@ pub const STOOD: &str = "stood-still";
 pub const OF_A_PROGRAM: &str = "program";
 
 pub const MOVED: &str = "moved";
+
+pub const DASHBOARD: &str = "dashboard";
+
+pub const LINES: usize = 8;
 
 /// One thing of a figure, or with an empty `thing` a figure of the network as a whole.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -130,13 +136,15 @@ pub enum Work {
     Compare = 5,
     /// Takes out some of what was kept of a figure that ended.
     Sweep { shelf: u32 } = 6,
+    /// Takes out some of what was changed on a dashboard that ended.
+    SweepChanges { dashboard: u32 } = 7,
 }
 
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "The network's figures in one place, read every five minutes and kept: how the network, each program, each of its computers and anything a program keeps are doing now, went, and were a week before. Reach for it when somebody asks how something is doing, says that it got slower, dearer or worse, or wants to see whether a change helped, and look yourself before you say that it did. Any program that runs has figures here with nobody preparing anything: its ops by name with how many, refused and how long, its tables with rows added and deleted, its time in blocks, its queries. What only that program knows (orders that wait, money owed) you make a figure of with one op, define: a query it answers already, and the place in the answer. program answers all there is of one program, moved what changed most yesterday on the whole network. It judges nothing and wakes nobody. Guide: ## See how something is doing, ## Make a figure, ## What comes by itself."
+    "The network's figures in one place, read every five minutes and kept: how the network, each program, each of its computers and anything a program keeps are doing now, went, and were a week before. Reach for it when somebody asks how something is doing, says that it got slower, dearer or worse, or wants to see whether a change helped, and look yourself before you say that it did. Any program that runs has figures here with nobody preparing anything: its ops by name with how many, refused and how long, its tables with rows added and deleted, its time in blocks, its queries. What only that program knows (orders that wait, money owed) you make a figure of with one op, define: a query it answers already, and the place in the answer. program answers all there is of one program, moved what changed most yesterday on the whole network. What people look at every day stands on a dashboard, charts beside each other: put one on it when somebody wants to keep an eye on something. It judges nothing and wakes nobody. Guide: ## See how something is doing, ## Make a figure, ## Put charts beside each other, ## What comes by itself."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -168,6 +176,26 @@ pub enum Op {
     } = 6,
     #[tool_op(ends = at_once, description = "Only a member computer of the network that metrics is placed on sends it, once a round: what its node and its halo counted, as totals since each of them started, and of what they tell a mean of, how many were how large.", example = crate::examples::tally)]
     Tally { tally: Open<Tally> } = 7,
+    #[tool_op(ends = at_once, description = "Makes a dashboard: a page of charts beside each other for what somebody looks at often. title is what people read, in their own words, and stays as written in every language. charts stand on it from the start, in this order, each as put_chart takes one, and none makes it empty. Look in dashboards before, since one may be there that only lacks a chart. Refused whole where one of the charts would show nothing. Any account. Returns its number, by which everything else names it and duck://<network>/@ducktape-industries/metrics/dashboard/<number> opens it.", returns = u32, example = crate::examples::make_dashboard)]
+    MakeDashboard { title: String, charts: Vec<Chart> } = 8,
+    #[tool_op(ends = at_once, description = "Calls a dashboard something else, in one's own words, in every language. dashboard_changes says what it was called before. Any account.", example = crate::examples::rename_dashboard)]
+    RenameDashboard { dashboard: u32, title: String } = 9,
+    #[tool_op(ends = at_once, description = "Ends a dashboard: it is gone with what was on it and all its changes, and nothing else ever gets its number. The figures on it stay as they are. Whoever made it, or a member of the network's owners.", example = crate::examples::end_dashboard)]
+    EndDashboard { dashboard: u32 } = 10,
+    #[tool_op(ends = at_once, description = "Puts a chart on a dashboard, in front of the chart before names or, with none, as the last. things draws the things of one figure that are named, called as standings calls them, up to 8, each a line of its own; it names none for a figure of the network as a whole. most draws whichever how_many things of a figure, 1 to 8, are most in the time that is looked at, so a program that is new tomorrow stands there by itself. figure is any id figures answers, op-time@95 too. chart_lines first shows what it would draw. Refused, saying which, where the figure, a thing of it, the dashboard or the chart in before is not there. Any account. Returns the chart's number on that dashboard.", returns = u32, example = crate::examples::put_chart)]
+    PutChart {
+        dashboard: u32,
+        chart: Chart,
+        before: Option<u32>,
+    } = 11,
+    #[tool_op(ends = at_once, description = "Moves a chart of a dashboard in front of the one before names, or with none to the end. Any account.", example = crate::examples::move_chart)]
+    MoveChart {
+        dashboard: u32,
+        number: u32,
+        before: Option<u32>,
+    } = 12,
+    #[tool_op(ends = at_once, description = "Takes a chart off a dashboard. Its figure stays as it is. dashboard_changes keeps the chart and where it stood, which put_chart takes to put it back. Any account.", example = crate::examples::take_chart)]
+    TakeChart { dashboard: u32, number: u32 } = 13,
 }
 
 #[derive(
@@ -222,8 +250,25 @@ pub enum Query {
         figure: Definition,
     } = 6,
     #[ask(Reply::LinkPreviews(Labels))]
-    #[tool_query(description = "What a link here is called: to a figure (<figure>), to one thing of it (<figure>/<thing>), to all there is of a program (program/<program>), or to what moved most yesterday (moved).", example = crate::examples::link_previews)]
+    #[tool_query(description = "What a link here is called: to a figure (<figure>), to one thing of it (<figure>/<thing>), to all there is of a program (program/<program>), to what moved most yesterday (moved), or to a dashboard (dashboard/<number>).", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews) = 7,
+    #[ask(Reply::Dashboards(PageResponse<Open<Dashboard>>))]
+    #[tool_query(description = "Every dashboard, a page at a time, oldest first: its number, what it is called, who made it (none for the one metrics brings) and its charts in order, each with its number, its figure and which things of it. What a chart shows is asked with chart_lines.", example = crate::examples::dashboards)]
+    Dashboards { page: PageRequest } = 8,
+    #[ask(Reply::Dashboard(Option<Open<Dashboard>>))]
+    #[tool_query(description = "One dashboard by its number, as dashboards answers it. null for none: one that ended is gone.", example = crate::examples::dashboard)]
+    Dashboard { dashboard: u32 } = 9,
+    #[ask(Reply::DashboardChanges(PageResponse<Open<DashboardChange>>))]
+    #[tool_query(description = "What was changed on a dashboard, a page at a time, newest first: when, by which account, and what: put a chart on it, moved one, took one off or renamed it, each with what stood there until then. To put something back, send that: put_chart with the chart and the before of a took, move_chart with the before of a moved, take_chart of what was put, rename_dashboard with from. Refused where there is no such dashboard.", example = crate::examples::dashboard_changes)]
+    DashboardChanges { dashboard: u32, page: PageRequest } = 10,
+    #[ask(Reply::Lines(Vec<Line>))]
+    #[tool_query(description = "What a chart shows from one time to another, whether it is on a dashboard or not, as lines answers it: one line for each thing, those named in their order, and for most those that were most in that time, first the one that was most. A thing nothing was ever read of has a line of nulls here, and put_chart refuses it. Refused otherwise as put_chart refuses the chart, and as lines refuses the time.", example = crate::examples::chart_lines)]
+    ChartLines {
+        chart: Chart,
+        from: u64,
+        to: u64,
+        step: u64,
+    } = 11,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -237,6 +282,9 @@ pub enum Reply {
     Moved(PageResponse<Open<Moved>>) = 4,
     Tried(Open<Tried>) = 5,
     LinkPreviews(Labels) = 6,
+    Dashboards(PageResponse<Open<Dashboard>>) = 7,
+    Dashboard(Option<Open<Dashboard>>) = 8,
+    DashboardChanges(PageResponse<Open<DashboardChange>>) = 9,
 }
 
 pub struct Contract;
@@ -262,13 +310,26 @@ fn variants_only_append() {
             "Work",
             "WorkRefused",
             "Tell",
-            "Tally"
+            "Tally",
+            "MakeDashboard",
+            "RenameDashboard",
+            "EndDashboard",
+            "PutChart",
+            "MoveChart",
+            "TakeChart"
         ]
     );
     assert_eq!(
         describe::variants::<Work>(),
         [
-            "Round", "Unread", "Read", "Changes", "Look", "Compare", "Sweep"
+            "Round",
+            "Unread",
+            "Read",
+            "Changes",
+            "Look",
+            "Compare",
+            "Sweep",
+            "SweepChanges"
         ]
     );
     assert_eq!(
@@ -281,7 +342,11 @@ fn variants_only_append() {
             "Lines",
             "Moved",
             "Try",
-            "LinkPreviews"
+            "LinkPreviews",
+            "Dashboards",
+            "Dashboard",
+            "DashboardChanges",
+            "ChartLines"
         ]
     );
 }
@@ -294,6 +359,7 @@ fn what_the_computers_count_has_a_name_each() {
     assert_eq!(names.len(), Counted::ALL.len());
     assert!(!names.contains(&OF_A_PROGRAM));
     assert!(!names.contains(&MOVED));
+    assert!(!names.contains(&DASHBOARD));
     assert_eq!(
         program_in(&part_of("acme/orders", "place order")),
         "acme/orders"

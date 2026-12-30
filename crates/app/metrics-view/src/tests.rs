@@ -1,23 +1,30 @@
 //! The metrics view against a fake host: a program that nobody fitted stands with all there is of it, a
-//! figure with each thing it is of, one thing with how it went, and yesterday with what moved most.
+//! figure with each thing it is of, one thing with how it went, yesterday with what moved most, and a
+//! dashboard with its charts.
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use abi::open::Open;
 use metrics_contract::{
-    Contract, DAY, Definition, EVERY, Figure, From, HOUR, Kind, Line, Maker, Moved, Named, Of,
-    PageResponse, Query as Asks, Reply, Series, Source, Standing, Takes, Tongue, Trouble, Unit,
+    Chart, Charted, Contract, DAY, Dashboard, DashboardChange, Definition, Did, EVERY, Figure,
+    From, HOUR, Kind, Line, Maker, Moved, Named, Of, Op, PageResponse, Query as Asks, Reply,
+    Series, Source, Standing, Takes, Tongue, Trouble, Unit,
 };
 use view::methods::{
     ChainHeads, Head, HostNavigate, HostRoute, HostSession, Navigation, Query as Asked, Session,
+    Submit,
 };
-use view::testing::TestAppContext;
+use view::testing::{TestAppContext, applied};
 
 use super::*;
 use words::NOTHING;
 
+mod dashboards;
+
 const NOW: u64 = 1_798_459_320_000;
 const SHOP: &str = "acme/orders";
+const OWNERS: u64 = 1;
+const MADE: u32 = 2;
 const KEY: &str = "00000000000000000000000000000000000000000000000000000000000000ab";
 
 struct World {
@@ -25,6 +32,9 @@ struct World {
     stand: Vec<Standing>,
     moved: Vec<Moved>,
     values: Vec<Option<u64>>,
+    dashboards: Vec<Dashboard>,
+    changes: Vec<DashboardChange>,
+    is_an_owner: bool,
 }
 
 type Shared = Rc<RefCell<World>>;
@@ -161,6 +171,9 @@ fn a_world() -> World {
         ],
         moved: Vec::new(),
         values: vec![Some(3), None, None, Some(9)],
+        dashboards: Vec::new(),
+        changes: Vec::new(),
+        is_an_owner: false,
     }
 }
 
@@ -209,6 +222,28 @@ fn answer(world: &World, asked: Asks) -> Reply {
             values: world.values.clone(),
         }]),
         Asks::Moved { .. } => Reply::Moved(page(world.moved.clone())),
+        Asks::Dashboards { .. } => Reply::Dashboards(page(world.dashboards.clone())),
+        Asks::DashboardChanges { .. } => Reply::DashboardChanges(page(world.changes.clone())),
+        Asks::ChartLines { chart, .. } => {
+            let line = |series: Series| Line {
+                series,
+                values: world.values.clone(),
+            };
+            let lines = match chart {
+                Chart::Things { figure, things } if things.is_empty() => {
+                    vec![line(series(&figure, ""))]
+                }
+                Chart::Things { figure, things } => {
+                    let things = things.iter().map(|thing| series(&figure, thing));
+                    things.map(line).collect()
+                }
+                Chart::Most { figure, .. } => {
+                    let stand = stand.filter(|one| one.series.figure == figure);
+                    stand.map(|one| line(one.series)).collect()
+                }
+            };
+            Reply::Lines(lines)
+        }
         other => panic!("the view asks metrics {other:?}"),
     }
 }
@@ -221,7 +256,23 @@ fn called(account: u64) -> String {
     }
 }
 
+fn owned(world: &World, asked: ownership_contract::Query) -> ownership_contract::Reply {
+    use ownership_contract::{Query, Reply};
+    match asked {
+        Query::Owners => Reply::Owners(Some(OWNERS)),
+        Query::InGroup { group, account } => {
+            assert_eq!((group, account), (OWNERS, 18));
+            Reply::InGroup(world.is_an_owner)
+        }
+        other => panic!("the view asks ownership {other:?}"),
+    }
+}
+
 fn seated(world: World) -> (TestAppContext, Shared) {
+    seated_as(Some(18), world)
+}
+
+fn seated_as(account: Option<u64>, world: World) -> (TestAppContext, Shared) {
     let mut cx = TestAppContext::new();
     let world = Rc::new(RefCell::new(world));
     let host = cx.host();
@@ -235,9 +286,15 @@ fn seated(world: World) -> (TestAppContext, Shared) {
         let answer = identity_contract::mock::people(called, &asked);
         Ok(answer.unwrap_or_else(|| panic!("the view asks identity {asked:?}")))
     });
+    let of = world.clone();
+    host.handle::<Asked<ownership_contract::Contract>>(move |asked| Ok(owned(&of.borrow(), asked)));
+    host.handle::<Submit<Contract>>(|op| match op {
+        Op::MakeDashboard { .. } => Ok(applied(abi::encode(&MADE))),
+        _ => Ok(applied(Vec::new())),
+    });
     cx.open::<Metrics>();
     cx.host().stream::<HostSession>().send(Session {
-        account: Some(18),
+        account,
         chain_id: "example#0a1b2c3d".into(),
         ..Session::default()
     });
@@ -276,6 +333,8 @@ fn lines_asked(cx: &TestAppContext) -> Vec<Asks> {
 fn a_route_names_the_page_it_opens() {
     for route in [
         Route::List,
+        Route::Dashboard(2),
+        Route::Figures,
         Route::Moved,
         Route::Program(SHOP.into()),
         Route::Figure("acme.orders:waiting".into()),
@@ -284,6 +343,7 @@ fn a_route_names_the_page_it_opens() {
         assert_eq!(route_of(&route.path()), Some(route));
     }
     assert_eq!(route_of("program"), None);
+    assert_eq!(route_of("dashboard/speed"), None);
 }
 
 #[test]

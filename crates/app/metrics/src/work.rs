@@ -6,7 +6,7 @@ use scheduler_contract::{Op as Scheduler, RunRefused, When};
 
 use crate::shelf::{self, Shelf, slot_at, time_of};
 use crate::state::ROUND;
-use crate::{Op, Work, figures, looked, moved, reading};
+use crate::{Op, Work, dashboards, figures, looked, moved, reading};
 
 fn book(ctx: &ExecCtx, when: When, work: Work) {
     let env = ctx.env();
@@ -38,6 +38,7 @@ pub(crate) fn begin_a_round(ctx: &ExecCtx) -> Result<(), Error> {
         shelf::breaks_off(ctx, Shelf::Alike(""))?;
     }
     ROUND.put(ctx, &now);
+    dashboards::brings_the_first(ctx)?;
     book(ctx, When::Time(time_of(now + 1)), Work::Round);
     go_on(ctx, Work::Unread { round: now });
     go_on(ctx, Work::Changes);
@@ -58,6 +59,12 @@ pub(crate) fn work(ctx: &ExecCtx, work: Work) -> Result<(), Error> {
             }
             Ok(())
         }
+        Work::SweepChanges { dashboard } => {
+            if dashboards::sweep(ctx, dashboard)? {
+                go_on(ctx, Work::SweepChanges { dashboard });
+            }
+            Ok(())
+        }
     }
 }
 
@@ -75,6 +82,6 @@ pub(crate) fn refused(ctx: &ExecCtx, work: Work, why: &str) -> Result<(), Error>
         }
         Work::Look { program } => looked::go_on_after(ctx, &program),
         Work::Compare => moved::skip(ctx),
-        Work::Changes | Work::Sweep { .. } => Ok(()),
+        Work::Changes | Work::Sweep { .. } | Work::SweepChanges { .. } => Ok(()),
     }
 }

@@ -1,7 +1,7 @@
 //! What each op says of itself where somebody is asked to sign it or reads what was done.
 use describe::{Description, Field, Value, field};
 
-use crate::{Counts, Definition, Op, Source, Tally, Work};
+use crate::{Chart, Counts, Definition, Op, Source, Tally, Work};
 
 fn read_from(source: &Source) -> [Field; 2] {
     [
@@ -25,6 +25,10 @@ fn piece(work: &Work) -> (&'static str, Vec<Field>) {
             "Take out what was kept of a figure that ended",
             vec![field("shelf", Value::count(u64::from(*shelf)))],
         ),
+        Work::SweepChanges { dashboard } => (
+            "Take out what was changed on a dashboard that ended",
+            on(*dashboard, Vec::new()),
+        ),
     }
 }
 
@@ -35,6 +39,31 @@ fn counted(node: Option<&Counts>, halo: Option<&Counts>) -> (&'static str, Vec<F
         field("things its halo counted", Value::count(told(halo))),
     ];
     ("Tell what a computer counted", fields)
+}
+
+fn drawn(chart: &Chart) -> Vec<Field> {
+    let things = match chart {
+        Chart::Things { things, .. } if things.is_empty() => {
+            field("of", Value::text("the network as a whole"))
+        }
+        Chart::Things { things, .. } => field("of", Value::text(things.join(", "))),
+        Chart::Most { how_many, .. } => {
+            field("of those that are most", Value::count(u64::from(*how_many)))
+        }
+    };
+    vec![field("figure", Value::text(chart.figure())), things]
+}
+
+fn on(dashboard: u32, more: Vec<Field>) -> Vec<Field> {
+    let on = field("dashboard", Value::count(u64::from(dashboard)));
+    std::iter::once(on).chain(more).collect()
+}
+
+fn stands(before: Option<u32>) -> Field {
+    match before {
+        Some(before) => field("before chart", Value::count(u64::from(before))),
+        None => field("where", Value::text("last")),
+    }
 }
 
 pub fn describe(op: &Op) -> Description {
@@ -87,6 +116,44 @@ pub fn describe(op: &Op) -> Description {
         Op::Tally { tally } => {
             let Tally { node, halo, .. } = tally.read().unwrap_or_default();
             counted(node.as_ref(), halo.as_ref())
+        }
+        Op::MakeDashboard { title, charts } => {
+            let called = field("called", Value::text(title));
+            let charts = charts.iter().flat_map(drawn);
+            let fields = std::iter::once(called).chain(charts).collect();
+            ("Make a dashboard", fields)
+        }
+        Op::RenameDashboard { dashboard, title } => (
+            "Call a dashboard something else",
+            on(*dashboard, vec![field("called", Value::text(title))]),
+        ),
+        Op::EndDashboard { dashboard } => (
+            "End a dashboard, and what was changed on it",
+            on(*dashboard, Vec::new()),
+        ),
+        Op::PutChart {
+            dashboard,
+            chart,
+            before,
+        } => {
+            let mut fields = drawn(chart);
+            fields.push(stands(*before));
+            ("Put a chart on a dashboard", on(*dashboard, fields))
+        }
+        Op::MoveChart {
+            dashboard,
+            number,
+            before,
+        } => {
+            let chart = field("chart", Value::count(u64::from(*number)));
+            (
+                "Move a chart of a dashboard",
+                on(*dashboard, vec![chart, stands(*before)]),
+            )
+        }
+        Op::TakeChart { dashboard, number } => {
+            let chart = field("chart", Value::count(u64::from(*number)));
+            ("Take a chart off a dashboard", on(*dashboard, vec![chart]))
         }
     };
     Description {

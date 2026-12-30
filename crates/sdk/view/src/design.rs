@@ -128,8 +128,8 @@ pub use carried::{
 };
 pub use cells::{table, table_cell};
 pub use chart::{
-    Chart, Series, Span, Stacks, chart, chart_to_come, column_at, nearest, plot, shade, stacked,
-    time_at, trace,
+    Chart, Line, Series, Span, Stacks, chart, chart_to_come, column_at, ink, nearest, plot, shade,
+    stacked, time_at, trace,
 };
 pub use copied::{ValueToCopy, value_to_copy};
 pub use counted::counted;

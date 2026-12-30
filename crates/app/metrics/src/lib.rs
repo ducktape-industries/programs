@@ -1,7 +1,8 @@
 //! The network's figures: `told` keeps what computers count (`halo` tells it there), `figures` what is made of
-//! a program's answers (`asked`, at a `place` in one), `looked` finds those a program says of itself; `work` does
-//! it piece by piece, `shelf` keeps it, `spread` how large each was, `moved` compares days, `queries` answers.
+//! a program's answers (`asked`, at a `place` in one, `looked` where its own code says them); `work` goes piece
+//! by piece, `shelf` and `spread` keep it, `moved` compares days, `dashboards` lays charts out, `queries` answers.
 mod asked;
+mod dashboards;
 mod description;
 mod figures;
 mod halo;
@@ -85,6 +86,7 @@ impl Program for Metrics {
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
         let (from, to) = (from.to_owned(), to.to_owned());
         figures::renamed(ctx, &from, &to)?;
+        dashboards::renamed(ctx, &from, &to)?;
         told::renamed(ctx, &from, &to)
     }
 
@@ -127,6 +129,20 @@ impl Awaiting for Metrics {
                 })?;
                 told::tell(&ctx, tally)
             }
+            Op::MakeDashboard { title, charts } => dashboards::make(&ctx, title, charts),
+            Op::RenameDashboard { dashboard, title } => dashboards::rename(&ctx, dashboard, title),
+            Op::EndDashboard { dashboard } => dashboards::end(&ctx, dashboard),
+            Op::PutChart {
+                dashboard,
+                chart,
+                before,
+            } => dashboards::put(&ctx, dashboard, chart, before),
+            Op::MoveChart {
+                dashboard,
+                number,
+                before,
+            } => dashboards::move_to(&ctx, dashboard, number, before),
+            Op::TakeChart { dashboard, number } => dashboards::take(&ctx, dashboard, number),
         }
     }
 }

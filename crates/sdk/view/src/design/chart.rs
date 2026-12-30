@@ -6,6 +6,7 @@ use crate::prelude::*;
 use crate::{Canvas, Div, FontWeight, Rems, Stateful};
 use gpui::accesskit::Action;
 use gpui::{Orientation, Size, point, relative, size};
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use crate::memo;
@@ -21,7 +22,8 @@ const TICKS: u64 = 4;
 const GLYPH: f32 = 0.55;
 const DAY: u64 = 86_400_000;
 const SHADES: [f32; 6] = [1., 0.72, 0.52, 0.38, 0.26, 0.14];
-const BESIDE: f32 = 0.45;
+const INKS: [f32; 4] = [1., 0.5, 0.3, 0.16];
+const SWATCH: (Rems, Pixels) = (rem(8.), px(2.));
 
 /// A series over time: each point a time in milliseconds and its value, drawn from 0 up to `top`.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -29,6 +31,15 @@ pub struct Series {
     pub points: Vec<(u64, f64)>,
     pub top: f64,
     pub step: bool,
+}
+
+/// One of several series drawn on one plot: what it is and what it says now, which stand under the
+/// chart's title beside its colour.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Line {
+    pub name: SharedString,
+    pub says: SharedString,
+    pub series: Series,
 }
 
 /// Columns over time, each `width` milliseconds wide from its time, its layers stacked from the
@@ -44,6 +55,14 @@ pub fn shade(theme: &Theme, layer: usize) -> Hsla {
     theme
         .foreground
         .opacity(SHADES[layer.min(SHADES.len() - 1)])
+}
+
+pub fn ink(theme: &Theme, line: usize) -> Hsla {
+    let color = match line % 2 {
+        0 => theme.foreground,
+        _ => theme.accent,
+    };
+    color.opacity(INKS[(line / 2).min(INKS.len() - 1)])
 }
 
 pub fn column_at(stacks: &Stacks, time: u64) -> Option<&(u64, Vec<f64>)> {
@@ -177,8 +196,13 @@ pub fn plot(
     area: Size<Pixels>,
     theme: &Theme,
 ) -> Canvas {
+    let ruled = ruled(series.top, grid, limit, area, theme);
+    trace(ruled, series, span, None, area, theme.foreground)
+}
+
+fn ruled(top: f64, grid: &[f64], limit: Option<f64>, area: Size<Pixels>, theme: &Theme) -> Canvas {
     let (width, height) = (f32::from(area.width), f32::from(area.height));
-    let top = if series.top > 0. { series.top } else { 1. };
+    let top = if top > 0. { top } else { 1. };
     let y = |value: f64| height * (1. - (value / top).clamp(0., 1.) as f32);
     let at = |x: f32, y: f32| point(px(x), px(y));
     let mut drawn = canvas().size_full();
@@ -203,13 +227,14 @@ pub fn plot(
             start += 2. * DASH;
         }
     }
-    trace(drawn, series, span, area, theme.foreground)
+    drawn
 }
 
 pub fn trace(
     mut drawn: Canvas,
     series: &Series,
     span: Span,
+    joins: Option<u64>,
     area: Size<Pixels>,
     color: Hsla,
 ) -> Canvas {
@@ -219,9 +244,19 @@ pub fn trace(
     let x = |time: u64| (time.saturating_sub(span.from) as f64 / length) as f32 * width;
     let y = |value: f64| height * (1. - (value / top).clamp(0., 1.) as f32);
     let at = |x: f32, y: f32| point(px(x), px(y));
+    let joined = |from: u64, to: u64| joins.is_none_or(|joins| to - from <= joins);
+    let mut before = None;
     for pair in series.points.windows(2) {
         let ((from, value), (to, next)) = (pair[0], pair[1]);
         let (left, right) = (x(from), x(to));
+        let is_joined = joined(from, to);
+        let is_alone = !is_joined & !before.replace(is_joined).unwrap_or(false);
+        if is_alone {
+            drawn = drawn.circle(at(left, y(value)), px(LINE), color);
+        }
+        if !is_joined {
+            continue;
+        }
         drawn = match series.step {
             true => drawn
                 .line(at(left, y(value)), at(right, y(value)), px(LINE), color)
@@ -236,8 +271,7 @@ pub fn trace(
 }
 
 fn marked(
-    series: &Series,
-    beside: Option<&Series>,
+    lines: &[&Series],
     stacks: Option<&Stacks>,
     span: Span,
     area: Size<Pixels>,
@@ -263,18 +297,20 @@ fn marked(
         }
         return drawn;
     }
-    if let Some((time, _)) = nearest(series, picked) {
-        drawn = drawn.line(at(x(time), 0.), at(x(time), height), px(1.), theme.muted);
-    }
-    let beside_color = theme.foreground.opacity(BESIDE);
-    for (one, color) in [(Some(series), theme.foreground), (beside, beside_color)] {
-        let Some(one) = one else {
-            continue;
-        };
-        let top = if one.top > 0. { one.top } else { 1. };
-        if let Some((time, value)) = nearest(one, picked) {
+    let times = lines
+        .iter()
+        .filter_map(|line| Some(nearest(line, picked)?.0));
+    let Some(time) = times.min_by_key(|time| time.abs_diff(picked)) else {
+        return drawn;
+    };
+    drawn = drawn.line(at(x(time), 0.), at(x(time), height), px(1.), theme.muted);
+    for (index, line) in lines.iter().enumerate() {
+        let top = if line.top > 0. { line.top } else { 1. };
+        let read_then = line.points.iter().find(|(at, _)| *at == time);
+        if let Some((_, value)) = read_then {
             let y = height * (1. - (value / top).clamp(0., 1.) as f32);
-            drawn = drawn.circle(at(x(time), y), px(4.), color).circle(
+            let ring = ink(theme, index);
+            drawn = drawn.circle(at(x(time), y), px(4.), ring).circle(
                 at(x(time), y),
                 px(2.5),
                 theme.background,
@@ -391,7 +427,9 @@ pub fn chart(
         now: SharedString::default(),
         aside: SharedString::default(),
         series,
-        beside: None,
+        lines: Vec::new(),
+        joins: None,
+        trail: None,
         stacks: None,
         span,
         grid: Vec::new(),
@@ -453,6 +491,31 @@ fn legend(words: SharedString, ladder: &Ladder, theme: &Theme) -> Div {
         .child(div().min_w_0().child(words))
 }
 
+fn keys(lines: &[Line], ladder: &Ladder, theme: &Theme) -> Div {
+    let key = |(index, line): (usize, &Line)| {
+        let (wide, tall) = SWATCH;
+        let swatch = div().flex_none().w(wide).h(tall).bg(ink(theme, index));
+        let name = super::one_line(div().flex_1(), ladder).child(line.name.clone());
+        let says = div().flex_none().whitespace_nowrap();
+        div()
+            .w(relative(0.5))
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(space::XS)
+            .pr(space::LG)
+            .child(swatch)
+            .child(name)
+            .child(says.child(line.says.clone()))
+    };
+    div()
+        .flex()
+        .flex_wrap()
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .children(lines.iter().enumerate().map(key))
+}
+
 type Picked = Rc<dyn Fn(&Option<u64>, &mut Window, &mut App)>;
 type Bounded = Box<dyn Fn(&Bounds<Pixels>, &mut Window, &mut App)>;
 
@@ -467,7 +530,9 @@ pub struct Chart {
     now: SharedString,
     aside: SharedString,
     series: Series,
-    beside: Option<Series>,
+    lines: Vec<Line>,
+    joins: Option<u64>,
+    trail: Option<AnyElement>,
     stacks: Option<Stacks>,
     span: Span,
     grid: Vec<(f64, SharedString)>,
@@ -507,9 +572,26 @@ impl Chart {
         self
     }
 
-    pub fn beside(mut self, series: Series) -> Self {
-        self.beside = Some(series);
+    pub fn lines(mut self, lines: impl IntoIterator<Item = Line>) -> Self {
+        self.lines = lines.into_iter().collect();
         self
+    }
+
+    pub fn joins(mut self, apart: u64) -> Self {
+        self.joins = Some(apart);
+        self
+    }
+
+    pub fn trail(mut self, trail: impl IntoElement) -> Self {
+        self.trail = Some(trail.into_any_element());
+        self
+    }
+
+    fn all_series(&self) -> Vec<Series> {
+        match self.lines.is_empty() {
+            true => vec![self.series.clone()],
+            false => self.lines.iter().map(|line| line.series.clone()).collect(),
+        }
     }
 
     pub fn grid(mut self, grid: impl IntoIterator<Item = (f64, SharedString)>) -> Self {
@@ -564,16 +646,20 @@ impl IntoElement for Chart {
         let (ladder, theme, span) = (self.ladder, self.theme, self.span);
         let coming = self.reads.is_some();
         let is_walked = self.on_pick.is_some() && !coming;
+        let all = self.all_series();
+        let each = self.lines.iter();
+        let each: Vec<String> = each
+            .map(|one| format!("{} {}", one.name, one.says))
+            .collect();
         let described = match (&self.reads, is_walked) {
             (Some(reads), _) => reads.to_string(),
             (None, true) => super::heard([self.title.to_string(), self.now.to_string()]),
             (None, false) => format!("{}: {} {}", self.title, self.now, self.aside),
         };
-        let said = self.aside.clone();
-        let top = self
-            .stacks
-            .as_ref()
-            .map_or(self.series.top, |stacks| stacks.top);
+        let said = super::heard(each.into_iter().chain([self.aside.to_string()]));
+        let said = SharedString::from(said);
+        let top = all.first().map_or(0., |series| series.top);
+        let top = self.stacks.as_ref().map_or(top, |stacks| stacks.top);
         let top = if top > 0. { top } else { 1. };
         let label = |text: SharedString| {
             div()
@@ -604,6 +690,13 @@ impl IntoElement for Chart {
             .pb(space::XS)
             .child(first)
             .child(super::one_line(second, &ladder));
+        let trail = self.trail.map(|trail| div().flex_none().child(trail));
+        let head = div()
+            .flex()
+            .items_start()
+            .child(head.flex_1())
+            .children(trail);
+        let keys = (!self.lines.is_empty()).then(|| keys(&self.lines, &ladder, &theme));
         let values = self.grid.iter().map(|(value, text)| {
             let fraction = (*value / top).clamp(0., 1.) as f32;
             label(text.clone())
@@ -622,15 +715,11 @@ impl IntoElement for Chart {
         };
         let drawn = self.plotted.map(|plotted| {
             let area = plotted.size;
-            let (series, beside, stacks) = (
-                self.series.clone(),
-                self.beside.clone(),
-                self.stacks.clone(),
-            );
+            let (lines, stacks, joins) = (all.clone(), self.stacks.clone(), self.joins);
             let deps = (
-                series.clone(),
-                beside.clone(),
+                lines.clone(),
                 stacks.clone(),
+                joins,
                 still,
                 grid.clone(),
                 limit,
@@ -642,14 +731,12 @@ impl IntoElement for Chart {
                 let lines = match &stacks {
                     Some(stacks) => stacked(stacks, still, &grid, area, &theme),
                     None => {
-                        let drawn = plot(&series, still, &grid, limit, area, &theme);
-                        match &beside {
-                            Some(beside) => {
-                                let color = theme.foreground.opacity(BESIDE);
-                                trace(drawn, beside, still, area, color)
-                            }
-                            None => drawn,
-                        }
+                        let top = lines.first().map_or(0., |series| series.top);
+                        let ruled = ruled(top, &grid, limit, area, &theme);
+                        let lines = lines.iter().enumerate();
+                        lines.fold(ruled, |drawn, (line, series)| {
+                            trace(drawn, series, still, joins, area, ink(&theme, line))
+                        })
                     }
                 };
                 let shown = div().id(id.clone()).size_full().child(lines);
@@ -660,8 +747,8 @@ impl IntoElement for Chart {
             .plotted
             .filter(|_| span.picked.is_some())
             .map(|plotted| {
-                let (beside, stacks) = (self.beside.as_ref(), self.stacks.as_ref());
-                marked(&self.series, beside, stacks, span, plotted.size, &theme)
+                let lines: Vec<&Series> = all.iter().collect();
+                marked(&lines, self.stacks.as_ref(), span, plotted.size, &theme)
                     .absolute()
                     .top_0()
                     .left_0()
@@ -719,7 +806,11 @@ impl IntoElement for Chart {
         let columns = self.stacks.is_some();
         let times: Rc<[u64]> = match &self.stacks {
             Some(stacks) => stacks.columns.iter().map(|(start, _)| *start).collect(),
-            None => self.series.points.iter().map(|(at, _)| *at).collect(),
+            None => {
+                let points = all.iter().flat_map(|series| &series.points);
+                let times: BTreeSet<u64> = points.map(|(at, _)| *at).collect();
+                times.into_iter().collect()
+            }
         };
         let stops = times.clone();
         let at = Rc::new(move |x: Pixels| {
@@ -799,6 +890,7 @@ impl IntoElement for Chart {
             .gap(space::XXS)
             .min_w_0()
             .child(head)
+            .children(keys)
             .child(
                 div()
                     .flex()
@@ -933,6 +1025,63 @@ mod tests {
         assert_eq!(value(&cx).as_deref(), Some("picked 3000"));
         cx.simulate_key_down("tide-plot", "escape");
         tide.read(|tide| assert_eq!(tide.picked, None));
+    }
+
+    #[derive(Default, serde::Serialize, serde::Deserialize)]
+    struct Tides {
+        picked: Option<u64>,
+    }
+
+    impl View for Tides {
+        const NAME: &'static str = "Tides";
+    }
+
+    impl Render for Tides {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let theme = Theme::light();
+            let ladder = crate::design::ladder(window.touch());
+            let line = |name: &'static str, says: &'static str, points: &[(u64, f64)]| Line {
+                name: name.into(),
+                says: says.into(),
+                series: Series {
+                    points: points.to_vec(),
+                    top: 40.,
+                    step: false,
+                },
+            };
+            let span = Span {
+                from: 1_000,
+                to: 3_000,
+                picked: self.picked,
+            };
+            let pick = cx.listener(|tides: &mut Self, picked: &Option<u64>, _, cx| {
+                tides.picked = *picked;
+                cx.notify();
+            });
+            chart("tides", "Tides", Series::default(), span, &ladder, &theme)
+                .lines([
+                    line("Quay", "10", &[(1_000, 5.), (2_000, 10.)]),
+                    line("Pier", "20", &[(1_000, 7.), (3_000, 20.)]),
+                ])
+                .joins(1_000)
+                .reading("", "now")
+                .plotted(Some(two_hundred_wide()), px(16.))
+                .on_pick(pick)
+        }
+    }
+
+    #[test]
+    fn several_lines_are_heard_each_by_its_name_and_the_keys_stop_wherever_any_was_read() {
+        let mut cx = crate::testing::TestAppContext::new();
+        let tides = cx.open::<Tides>();
+        let value = cx.interactivity("tides-plot").aria.value.clone();
+        let value = value.map(|value| value.to_string());
+        assert_eq!(value.as_deref(), Some("Quay 10. Pier 20. now"));
+        cx.simulate_focus("tides-plot");
+        for stop in [3_000, 2_000, 1_000] {
+            cx.simulate_key_down("tides-plot", "left");
+            tides.read(|tides| assert_eq!(tides.picked, Some(stop)));
+        }
     }
 
     fn texts(node: &crate::wire::Node) -> Vec<String> {

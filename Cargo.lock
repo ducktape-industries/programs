@@ -7788,6 +7788,7 @@ dependencies = [
  "ducklink",
  "identity-contract",
  "metrics-contract",
+ "ownership-contract",
  "sentences",
  "serde",
  "view",

@@ -227,12 +227,17 @@ pub(crate) fn tell(ctx: &ExecCtx, tally: Tally) -> Result<(), Error> {
     telling::read(ctx, &read.into_iter().collect::<Vec<_>>())
 }
 
+pub(crate) fn under_its_name(thing: String, from: &ProgramId, to: &ProgramId) -> String {
+    match program_in(&thing) == from {
+        true => format!("{to}{}", &thing[from.len()..]),
+        false => thing,
+    }
+}
+
 pub(crate) fn renamed(ctx: &ExecCtx, from: &ProgramId, to: &ProgramId) -> Result<(), Error> {
-    let called = |mut place: Place| {
-        if program_in(&place.thing) == from {
-            place.thing = format!("{to}{}", &place.thing[from.len()..]);
-        }
-        place
+    let called = |place: Place| Place {
+        thing: under_its_name(place.thing, from, to),
+        ..place
     };
     let computers = ToldOn::of(ctx, from)?;
     let shelves = computers.shelves(from).into_iter();

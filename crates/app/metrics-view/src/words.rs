@@ -1,6 +1,8 @@
 //! What the view says of a figure, beside the sentences of its `pack/`: its words in the reader's
 //! language, and an amount in the unit it is counted in.
-use metrics_contract::{DAY, EVERY, Figure, HOUR, Kind, Moved, Of, Standing, Takes, Unit, part_of};
+use metrics_contract::{
+    DAY, Dashboard, EVERY, Figure, HOUR, Kind, Moved, Of, Standing, Takes, Unit, part_of,
+};
 use serde::{Deserialize, Serialize};
 use view::design;
 use view::sentence::spoken;
@@ -56,6 +58,43 @@ impl Reach {
     }
 }
 
+/// How far back the charts of a dashboard go.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Past {
+    #[default]
+    FourHours,
+    TwoDays,
+    Week,
+}
+
+impl Past {
+    pub(crate) const ALL: [Past; 3] = [Past::FourHours, Past::TwoDays, Past::Week];
+
+    pub(crate) fn spans(self) -> (u64, u64) {
+        match self {
+            Past::FourHours => (4 * HOUR, EVERY),
+            Past::TwoDays => (2 * DAY, HOUR / 2),
+            Past::Week => (7 * DAY, HOUR),
+        }
+    }
+
+    pub(crate) fn said(self) -> &'static str {
+        match self {
+            Past::FourHours => say!(four_hours),
+            Past::TwoDays => say!(two_days),
+            Past::Week => say!(one_week),
+        }
+    }
+
+    pub(crate) fn each_point(self) -> &'static str {
+        match self {
+            Past::FourHours => say!(each_point_is_five_minutes),
+            Past::TwoDays => say!(each_point_is_half_an_hour),
+            Past::Week => say!(each_point_is_an_hour),
+        }
+    }
+}
+
 fn in_ours<T>(also: &[T], tag: fn(&T) -> &str) -> Option<&T> {
     let ours = spoken().language();
     also.iter().find(|one| tag(one) == ours)
@@ -69,6 +108,11 @@ pub(crate) fn title(figure: &Figure) -> &str {
 pub(crate) fn meaning(figure: &Figure) -> &str {
     let ours = in_ours(&figure.also, |one| &one.tag);
     ours.map_or(&figure.meaning, |one| &one.meaning)
+}
+
+pub(crate) fn dashboard(dashboard: &Dashboard) -> &str {
+    let ours = in_ours(&dashboard.also, |one| &one.tag);
+    ours.map_or(&dashboard.title, |one| &one.title)
 }
 
 fn sort(kind: &Kind) -> &str {

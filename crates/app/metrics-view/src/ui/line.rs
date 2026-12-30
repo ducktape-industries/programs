@@ -7,7 +7,7 @@ use view::{Div, Paged, Stateful};
 
 use super::Look;
 use super::parts::{self, pressed, worded};
-use crate::read::{Drawn, Went};
+use crate::read::Went;
 use crate::words::{self, Reach};
 use crate::{Metrics, Route};
 
@@ -83,23 +83,6 @@ fn reaches(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> Div {
     div().flex().child(reaches)
 }
 
-fn gaps(drawn: &Drawn, values: &[Option<u64>]) -> Vec<(u64, u64)> {
-    let mut gaps: Vec<(u64, u64)> = Vec::new();
-    let unread = values
-        .iter()
-        .enumerate()
-        .filter(|(_, value)| value.is_none());
-    for (at, _) in unread {
-        let from = drawn.from + at as u64 * drawn.step;
-        let to = from + drawn.step;
-        match gaps.last_mut().filter(|(_, end)| *end == from) {
-            Some((_, end)) => *end = to,
-            None => gaps.push((from, to)),
-        }
-    }
-    gaps
-}
-
 fn drawn(view: &Metrics, figure: &Figure, look: Look, cx: &mut Context<Metrics>) -> AnyElement {
     let (id, title) = ("metrics-line", words::title(figure).to_owned());
     let line = &view.open.line;
@@ -124,16 +107,12 @@ fn drawn(view: &Metrics, figure: &Figure, look: Look, cx: &mut Context<Metrics>)
 fn chart(
     view: &Metrics,
     figure: &Figure,
-    Went { of, values }: &Went,
+    Went { times, values }: &Went,
     look: Look,
     cx: &mut Context<Metrics>,
 ) -> Stateful<Div> {
     let says = words::scale(figure.unit);
-    let points = values.iter().enumerate().filter_map(|(at, value)| {
-        let time = of.from + at as u64 * of.step;
-        value.map(|value| (time, value as f64))
-    });
-    let points: Vec<(u64, f64)> = points.collect();
+    let points = times.points(values);
     let most = points.iter().copied();
     let most = most.max_by(|one, other| one.1.total_cmp(&other.1));
     let top = words::top(figure.unit, most.map_or(0., |(_, value)| value));
@@ -151,8 +130,8 @@ fn chart(
         (None, None) => String::new(),
     };
     let span = Span {
-        from: of.from,
-        to: of.to,
+        from: times.from,
+        to: times.to,
         picked: view.open.picked,
     };
     let title = words::title(figure).to_owned();
@@ -168,7 +147,8 @@ fn chart(
     design::chart("metrics-line", title, line, span, look.ladder, look.theme)
         .reading(String::new(), aside)
         .grid(grid)
-        .gaps(gaps(of, values))
+        .gaps(times.gaps(values))
+        .joins(times.step)
         .plotted(view.open.plotted, cx.rem_size())
         .on_bounds(bounds)
         .on_pick(pick)

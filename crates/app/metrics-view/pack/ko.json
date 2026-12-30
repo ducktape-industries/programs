@@ -7,6 +7,14 @@
     "Accounts",
     "계정"
   ],
+  "actions": [
+    "Actions",
+    "메뉴"
+  ],
+  "all_figures": [
+    "All figures",
+    "모든 숫자"
+  ],
   "all_of_program": [
     "All there is of {program}",
     "{program}의 모든 숫자"
@@ -39,6 +47,22 @@
     "{amount} the day before",
     "그 전날 {amount}"
   ],
+  "cancel": [
+    "Cancel",
+    "취소"
+  ],
+  "chart_was_moved": [
+    "Moved: {chart}",
+    "옮김: {chart}"
+  ],
+  "chart_was_put_on": [
+    "Put on: {chart}",
+    "올림: {chart}"
+  ],
+  "chart_was_taken_off": [
+    "Taken off: {chart}",
+    "뺌: {chart}"
+  ],
   "computers": [
     "Computers",
     "컴퓨터"
@@ -46,6 +70,10 @@
   "computers_count_it": [
     "The network's computers count it by themselves.",
     "네트워크의 컴퓨터가 스스로 셉니다."
+  ],
+  "dashboards": [
+    "Dashboards",
+    "대시보드"
   ],
   "did_not_read": [
     "This did not read: {why}.",
@@ -63,9 +91,17 @@
     "Each point is five minutes.",
     "점 하나가 5분입니다."
   ],
+  "each_point_is_half_an_hour": [
+    "Each point is half an hour.",
+    "점 하나가 30분입니다."
+  ],
   "each_point_is_six_hours": [
     "Each point is six hours.",
     "점 하나가 여섯 시간입니다."
+  ],
+  "end_dashboard": [
+    "End the dashboard",
+    "대시보드 없애기"
   ],
   "figure": [
     "Figure",
@@ -79,6 +115,10 @@
     "The first counts come within five minutes.",
     "5분 안에 처음 센 값이 들어옵니다."
   ],
+  "four_hours": [
+    "4 hours",
+    "4시간"
+  ],
   "how_far_back": [
     "How far back",
     "얼마나 거슬러 볼지"
@@ -87,9 +127,17 @@
     "It ended, or there never was one by this name.",
     "끝난 숫자이거나, 이런 이름의 숫자가 없습니다."
   ],
+  "it_goes_with_its_charts": [
+    "{dashboard} goes with the charts chosen for it and cannot be brought back. Their figures stay.",
+    "{dashboard} 대시보드와 거기 고른 차트가 없어지고, 되돌릴 수 없습니다. 차트에 쓰인 숫자는 그대로 남습니다."
+  ],
   "it_shows_once_there_is_one": [
     "Each shows here once there is one.",
     "생기면 여기에 하나씩 나옵니다."
+  ],
+  "it_was_ended": [
+    "Somebody ended it, or there never was one by this number.",
+    "누군가 없앴거나, 이런 번호의 대시보드가 없습니다."
   ],
   "last_day": [
     "Last day",
@@ -115,17 +163,41 @@
     "Metrics counts it of its own reading.",
     "메트릭스가 자기가 읽은 때를 셉니다."
   ],
+  "more_about": [
+    "More about {of}",
+    "{of} 메뉴"
+  ],
   "most_at_when": [
     "Most {amount}, {when}",
     "가장 많을 때 {amount}, {when}"
+  ],
+  "move_earlier": [
+    "Move earlier",
+    "앞으로 옮기기"
+  ],
+  "move_later": [
+    "Move later",
+    "뒤로 옮기기"
   ],
   "moved_yesterday": [
     "Moved yesterday",
     "어제 달라진 것"
   ],
+  "new_dashboard": [
+    "New dashboard",
+    "새 대시보드"
+  ],
   "ninety_days": [
     "90 days",
     "90일"
+  ],
+  "no_chart_on_it_yet": [
+    "No chart on it yet",
+    "아직 차트가 없습니다"
+  ],
+  "no_such_dashboard": [
+    "No such dashboard",
+    "없는 대시보드입니다"
   ],
   "no_such_figure": [
     "No such figure",
@@ -183,9 +255,21 @@
     "{number} s",
     "{number}초"
   ],
+  "one_week": [
+    "A week",
+    "일주일"
+  ],
   "one_year": [
     "A year",
     "1년"
+  ],
+  "open_a_figure_to_put_it_here": [
+    "Open a figure and put it on this dashboard from there.",
+    "숫자 하나를 열고, 거기서 이 대시보드에 올리면 됩니다."
+  ],
+  "open_figure": [
+    "Open the figure",
+    "이 숫자 열기"
   ],
   "program_has_figures_once_it_runs": [
     "A program has figures from its first five minutes on.",
@@ -199,6 +283,14 @@
     "Programs",
     "프로그램"
   ],
+  "put_back": [
+    "Put back",
+    "되돌리기"
+  ],
+  "put_on_dashboard": [
+    "Put on a dashboard",
+    "대시보드에 올리기"
+  ],
   "read_so_since": [
     "It is read as it is now since {when}.",
     "{when}부터 지금처럼 읽습니다."
@@ -207,13 +299,29 @@
     "Reading",
     "읽는 중"
   ],
+  "rename": [
+    "Rename",
+    "이름 바꾸기"
+  ],
+  "rename_dashboard": [
+    "Rename the dashboard",
+    "대시보드 이름 바꾸기"
+  ],
   "same_day_a_week_before": [
     "Same day, a week before",
     "일주일 전 하루"
   ],
+  "save": [
+    "Save",
+    "저장"
+  ],
   "search_metrics": [
     "Search",
     "찾기"
+  ],
+  "take_off_dashboard": [
+    "Take off the dashboard",
+    "대시보드에서 빼기"
   ],
   "try_part_of_its_name": [
     "Try a part of its name.",
@@ -227,6 +335,10 @@
     "2 weeks",
     "2주"
   ],
+  "was_called_before": [
+    "Renamed, {from} before",
+    "이름 바꿈, 전에는 {from}"
+  ],
   "what_it_answers": [
     "What it answers",
     "이 프로그램이 답한 것"
@@ -234,6 +346,10 @@
   "what_it_is": [
     "How the network, each program and each computer are doing and went: ops, time, rows, queries, and what a program says of itself, read every five minutes.",
     "네트워크와 프로그램과 컴퓨터가 지금 어떻고 그동안 어땠는지: 동작, 걸린 시간, 줄, 질문, 그리고 프로그램이 스스로 말하는 숫자를 5분마다 읽어 둡니다."
+  ],
+  "what_it_is_called": [
+    "What it is called",
+    "이름"
   ],
   "what_moved_most_from_to": [
     "What was furthest from the day before and the week before, from {from} to {to}.",
@@ -246,6 +362,10 @@
   "what_the_list_is_of": [
     "What the list is of",
     "목록에 보일 것"
+  ],
+  "what_was_changed": [
+    "What was changed",
+    "바뀐 내역"
   ],
   "who_made_it_of_what_program_answers": [
     "{who} made it of what {program} answers.",
