@@ -1,6 +1,6 @@
-//! What an agent hears of a room is its choice there in chat: every message, its default
-//! (mentions, and a thread reply that answers it), mentions only, or off. A direct message always reaches
-//! it, and nothing it chose not to hear reaches a conversation of it or the model.
+//! What an agent hears of a room is its choice there in chat: every message, only what is meant for it
+//! (mentions, and a thread reply that answers it), which is its default too, or off. A direct message
+//! always reaches it, and nothing it chose not to hear reaches a conversation of it or the model.
 use super::*;
 
 const PLAIN: &str = "plain words";
@@ -82,10 +82,14 @@ fn talk(world: &World, choice: Choice) {
     world.post(ADA, "general", "p1", PLAIN);
     let mention = format!("<@{}> {MENTIONED}", world.agent);
     world.post(ADA, "general", "m1", &mention);
+    replies(world, 1, "t1", THREADED);
+}
+
+fn replies(world: &World, root: u64, id: &str, words: &str) {
     let reply = ::conversations::Op::Post {
-        at: ::conversations::Address::in_thread(chat::room("general"), Some(1)),
-        message_id: "t1".into(),
-        blocks: ::conversations::parse_message(THREADED),
+        at: ::conversations::Address::in_thread(chat::room("general"), Some(root)),
+        message_id: id.into(),
+        blocks: ::conversations::parse_message(words),
         in_timeline: false,
     };
     world
@@ -94,12 +98,32 @@ fn talk(world: &World, choice: Choice) {
         .unwrap();
 }
 
+/// The agent's own message at the room's top level, by its seq.
+fn thread_of_its_own(world: &World) -> u64 {
+    let chain = &world.chain;
+    let thread = world.opened("m0", "start a thread", Some(WINDOW));
+    chain.at(3, 0);
+    let own = json!({ "at": room_at("general"), "text": "a thread of my own" });
+    model_says(chain, json!([tool_use("toolu_a", "post", own)]), "tool_use");
+    chain.at(4, 0);
+    let_call_run(chain, "toolu_a");
+    let asked = ::conversations::Query::MessageById {
+        message_id: format!("harness-{thread}-toolu_a"),
+    };
+    let ::conversations::Reply::Message(Some(root)) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
+        panic!()
+    };
+    root.seq
+}
+
 #[test]
 fn each_choice_delivers_what_it_names_and_nothing_else_reaches_the_model() {
     let table = [
         (Choice::Every, [true, true, true]),
         (Choice::Default, [false, true, true]),
-        (Choice::Mentions, [false, true, false]),
+        (Choice::Mentions, [false, true, true]),
         (Choice::Off, [false, false, false]),
     ];
     let words = [PLAIN, MENTIONED, THREADED];
@@ -141,30 +165,9 @@ fn each_choice_delivers_what_it_names_and_nothing_else_reaches_the_model() {
 fn a_persons_reply_in_the_agents_own_thread_wakes_it_as_a_post() {
     let world = world();
     let chain = &world.chain;
-    let thread = world.opened("m0", "start a thread", Some(WINDOW));
-    chain.at(3, 0);
-    let own = json!({ "at": room_at("general"), "text": "a thread of my own" });
-    model_says(chain, json!([tool_use("toolu_a", "post", own)]), "tool_use");
-    chain.at(4, 0);
-    let_call_run(chain, "toolu_a");
+    let root = thread_of_its_own(&world);
     choose(&world, "general", Choice::Default);
-    let asked = ::conversations::Query::MessageById {
-        message_id: format!("harness-{thread}-toolu_a"),
-    };
-    let ::conversations::Reply::Message(Some(root)) =
-        chain.query(::conversations::PROGRAM, &asked).unwrap()
-    else {
-        panic!()
-    };
-    let reply = ::conversations::Op::Post {
-        at: ::conversations::Address::in_thread(chat::room("general"), Some(root.seq)),
-        message_id: "t1".into(),
-        blocks: ::conversations::parse_message(THREADED),
-        in_timeline: false,
-    };
-    chain
-        .submit(signed(BO), ::conversations::PROGRAM, &reply)
-        .unwrap();
+    replies(&world, root, "t1", THREADED);
     let as_a_post = bodies(&world)
         .into_iter()
         .any(|body| body.heard_input() && body.text().ends_with(THREADED));
@@ -173,15 +176,51 @@ fn a_persons_reply_in_the_agents_own_thread_wakes_it_as_a_post() {
 }
 
 #[test]
-fn a_direct_message_reaches_the_agent_whatever_its_other_rooms_say() {
+fn an_agent_that_stopped_listening_hears_each_untagged_answer_in_its_own_thread() {
     let world = world();
-    let chain = &world.chain;
+    let root = thread_of_its_own(&world);
+    choose(&world, "general", Choice::Every);
+    choose(&world, "general", Choice::Mentions);
+    replies(&world, root, "t1", THREADED);
+    assert_eq!(called(&world.chain).len(), 1, "the first starts a turn");
+    replies(&world, root, "t2", "and one more after it");
+    world.post(ADA, "general", "p1", PLAIN);
+    let heard = posts(&world);
+    let times = |words: &str| heard.iter().filter(|text| text.ends_with(words)).count();
+    assert_eq!(times(THREADED), 1, "{heard:?}");
+    assert_eq!(times("and one more after it"), 1, "{heard:?}");
+    assert_eq!(times(PLAIN), 0, "the room's top level: {heard:?}");
+}
+
+fn direct_room(world: &World) -> String {
     let dm = chat::Op::CreateDmChannel {
         counterpart: world.agent,
         name: "us".into(),
     };
-    chain.submit(signed(ADA), chat::PROGRAM, &dm).unwrap();
-    let room = chat::dm_channel_id(world.ada, world.agent);
+    world.chain.submit(signed(ADA), chat::PROGRAM, &dm).unwrap();
+    chat::dm_channel_id(world.ada, world.agent)
+}
+
+#[test]
+fn a_direct_message_reaches_the_agent_whatever_it_chose_in_that_room() {
+    for choice in [Choice::Mentions, Choice::Off] {
+        let world = world();
+        let room = direct_room(&world);
+        choose(&world, &room, choice);
+        world.post(ADA, &room, "d1", "a direct word");
+        let heard = posts(&world);
+        let [direct] = &heard[..] else {
+            panic!("{heard:?}")
+        };
+        assert!(direct.ends_with("a direct word"), "{direct}");
+        assert_eq!(called(&world.chain).len(), 1, "and starts a turn");
+    }
+}
+
+#[test]
+fn a_direct_message_reaches_the_agent_whatever_its_other_rooms_say() {
+    let world = world();
+    let room = direct_room(&world);
     choose(&world, "general", Choice::Off);
     let mention = format!("<@{}> {MENTIONED}", world.agent);
     world.post(ADA, "general", "m1", &mention);

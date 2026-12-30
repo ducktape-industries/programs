@@ -109,11 +109,6 @@ pub(crate) fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
     let not_author = |account: &AccountNumber| Some(*account) != said.author;
     let answering = place.answering()?;
     let last = place.last_responder()?.filter(not_author);
-    let last_takes_it = match last {
-        Some(last) => takes_untagged(place.who(last)?),
-        None => false,
-    };
-    let last_taking_it = last.filter(|_| last_takes_it);
     if said.in_room {
         if let Some(answerer) = first_answering(said, place, answering.at_its_part)? {
             return Ok(Turn::One(answerer));
@@ -123,14 +118,14 @@ pub(crate) fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
             let answered_last = last.filter(|account| listening.contains(account));
             return Ok(Turn::One(answered_last.unwrap_or(earliest)));
         }
-        if let Some(last) = last_taking_it {
+        if let Some(last) = last
+            && takes_a_rooms_word(place.who(last)?)
+        {
             return Ok(Turn::One(last));
         }
     } else {
-        if let Some(last) = last_taking_it {
-            return Ok(Turn::One(last));
-        }
-        if let Some(answerer) = first_answering(said, place, answering.at_its_part)? {
+        let the_one_it_answers_first = last.into_iter().chain(answering.at_its_part).collect();
+        if let Some(answerer) = first_answering(said, place, the_one_it_answers_first)? {
             return Ok(Turn::One(answerer));
         }
     }
@@ -148,7 +143,7 @@ pub(crate) fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
 fn handed_back(said: &Said, place: &impl Place) -> Result<Turn, Error> {
     let mut agents = Vec::new();
     for &agent in said.handed_the_turn_by {
-        if !agents.contains(&agent) && takes_untagged(place.who(agent)?) {
+        if !agents.contains(&agent) && takes_what_is_meant_for_it(place.who(agent)?) {
             agents.push(agent);
         }
     }
@@ -162,14 +157,16 @@ fn given(agents: Vec<AccountNumber>, turn: fn(Vec<AccountNumber>) -> Turn) -> Tu
     }
 }
 
-fn takes_untagged(who: Who) -> bool {
+fn takes_a_rooms_word(who: Who) -> bool {
     matches!(
         who,
         Who::Agent(Hears::Listens | Hears::Whole | Hears::Unchosen)
     )
 }
 
-fn takes_a_call(who: Who) -> bool {
+/// What is meant for an agent reaches it whatever it chose there short of `Off`: a tag, a call, the
+/// word after its own in a thread, the answer to its own tag.
+fn takes_what_is_meant_for_it(who: Who) -> bool {
     matches!(who, Who::Agent(hears) if hears != Hears::Off)
 }
 
@@ -186,7 +183,7 @@ fn called(
         if is_passed_over {
             continue;
         }
-        if takes_a_call(place.who(account)?) {
+        if takes_what_is_meant_for_it(place.who(account)?) {
             agents.push(account);
         }
     }
@@ -203,7 +200,7 @@ fn first_answering(
         if is_author {
             continue;
         }
-        if takes_a_call(place.who(account)?) {
+        if takes_what_is_meant_for_it(place.who(account)?) {
             return Ok(Some(account));
         }
     }

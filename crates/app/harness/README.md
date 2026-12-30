@@ -1465,7 +1465,11 @@ account counts as that network's card says, and as neither before its card came.
 at a room's top level the agent bound there first, else the listener that answered there last or
 the first to listen, else the agent that answered there last; in a thread the agent that answered
 it last (the first of those a person tagged there, until one of them answers), else the one bound there; then the places around it, nearest first; then the agent the
-place's program says hears it whole (a direct room's agent peer, a quickchat's agent). A notice passes the turn as its
+place's program says hears it whole (a direct room's agent peer, a quickchat's agent). What an agent chose to
+hear there (conversations' `Hears`) goes over all of this: `Off` passes it over, and `Mentions` (`Listen` with
+`listening` false too) leaves it what is meant for it, the word after its own in a thread and the answer to its own
+tag among it, but no word at a room's top level for having answered there last. Its own direct room and quickchat reach it
+whatever it chose, since conversations answers `Whole` for it there. A notice passes the turn as its
 text tags; its concerns only say whom it concerns. A relation from outside chat that another account made wakes
 the agent through attribution: a `Mention` (a mention in a page's notes) as a mention, and a
 `Result` (the outcome of a request it asked, such as an approval's answer) as a notice; a

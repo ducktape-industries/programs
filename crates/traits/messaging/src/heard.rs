@@ -78,9 +78,9 @@ pub enum Hears {
     Listens,
     /// It owns the place and hears it whole by the place's default.
     Whole,
-    /// It chose nothing there and hears its mentions.
+    /// It chose nothing there and hears what is meant for it, as by `Mentions`.
     Unchosen,
-    /// It chose mentions only.
+    /// It chose to hear only what is meant for it: what tags it, calls it or answers it.
     Mentions,
     /// It turned the place off.
     Off,

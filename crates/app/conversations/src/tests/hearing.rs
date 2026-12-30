@@ -99,6 +99,33 @@ fn off_is_the_level_an_account_chose_over_the_default() {
 }
 
 #[test]
+fn an_agent_hears_its_direct_room_whole_whatever_it_chose_and_a_person_as_they_chose() {
+    for (cut, cut_for_a_person) in [
+        (Notices::Mentions, Hears::Mentions),
+        (Notices::Off, Hears::Off),
+    ] {
+        let mut talk = hearing_by_default();
+        for (owner, hears) in [(AGENT, Hears::Whole), (1, cut_for_a_person)] {
+            let direct = talk.open_dm(owner, 2);
+            talk.ok(
+                &Principal::Account(owner),
+                Op::SetNotices {
+                    resource: room(&direct),
+                    notices: Some(cut),
+                },
+            );
+            let asked = Query::Hears {
+                resource: room(&direct),
+                accounts: vec![owner],
+            };
+            assert_eq!(talk.ask(asked), Reply::Hears(vec![(owner, hears)]));
+            let heard = post_at(&mut talk, &BO, at(&direct, None), &direct);
+            assert_eq!(heard.contains(&owner), hears == Hears::Whole, "{cut:?}");
+        }
+    }
+}
+
+#[test]
 fn register_hearing_comes_from_a_program() {
     let mut talk = Talk::with_room(Posting::Anyone);
     talk.refused(

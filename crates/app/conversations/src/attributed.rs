@@ -233,7 +233,10 @@ pub(crate) fn reached_accounts(
     Ok(accounts)
 }
 
-fn peer_agents(ctx: &QueryCtx, peers: &[AccountNumber]) -> Result<Vec<AccountNumber>, Error> {
+pub(crate) fn peer_agents(
+    ctx: &QueryCtx,
+    peers: &[AccountNumber],
+) -> Result<Vec<AccountNumber>, Error> {
     let mut agents = Vec::new();
     for &peer in peers {
         if manager(ctx, peer)?.is_some() {

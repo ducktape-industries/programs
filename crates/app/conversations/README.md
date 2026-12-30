@@ -812,7 +812,9 @@ dots.
 ## The rule of who hears
 
 `hearing::hears` is the one rule: an account's own choice (`Listen` for All, `SetNotices` for Mentions or Off), else the
-level the resource's program states for its owner, else Mentions. `Listen` with false keeps Mentions as a choice. A post is
+level the resource's program states for its owner, else Mentions. `Listen` with false keeps Mentions as a choice. Where a
+conversation is kept to its peers (a direct room, a quickchat), the agent its program states as its owner hears it whole
+whatever it chose, since what is written there is meant for it; its choice is kept and `ChosenBy` shows it. A post is
 reported to the listeners it names. Listening in a room open to every poster joins it, and leaving a room clears the choice.
 chat-view's room details offer the reader's own choice, then a row for each active agent the reader manages
 (and one for all of them), read with `ChosenBy` and written with `ChooseForMany`.

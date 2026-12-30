@@ -695,7 +695,7 @@ pub enum Query {
         page: PageRequest,
     } = 63,
     #[ask(Reply::Hears(Vec<(AccountNumber, Hears)>))]
-    #[tool_query(description = "What each of accounts hears at a resource, in the order asked: its own choice there (listens, mentions or off) over the default the resource's program states, where its owner hears it whole and everyone else is unchosen, which means mentions. What to read before and after changing it (Listen, SetNotices, ChooseForMany).", example = examples::hears)]
+    #[tool_query(description = "What each of accounts hears at a resource, in the order asked: its own choice there (listens, mentions or off) over the default the resource's program states, where its owner hears it whole and everyone else is unchosen, which means mentions. The agent a direct room or a quickchat is with hears it whole whatever it chose there. What to read before and after changing it (Listen, SetNotices, ChooseForMany); ChosenBy answers the choice itself.", example = examples::hears)]
     Hears {
         resource: Resource,
         accounts: Vec<AccountNumber>,

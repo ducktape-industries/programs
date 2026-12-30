@@ -859,7 +859,7 @@ pub(crate) fn manual(
          - Links: {links}\n\
          - Hearing: what reaches you from each chat room is what you chose there, sent as \
          yourself to conversations: listen (every top-level message), or set_notices with no \
-         notices (mentions, the default), mentions (mentions only) or off (nothing). A message wakes \
+         notices (the default) or mentions (what tags or answers you), or with off (nothing). A message wakes \
          every agent it tags, at once, each with a turn and an answer of its own to give: where \
          it tags you beside others, answer your part and wait for none of them. A person's @agents \
          or @here, in a room or in a thread of it, wakes every agent that takes part in the room \

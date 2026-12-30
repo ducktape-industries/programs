@@ -1,6 +1,6 @@
 //! Who hears a resource's conversation: an account's own choice there first, else the default its
 //! resource's program states of it (its owner hears at the level it names,
-//! everyone else by mentions).
+//! everyone else by mentions). The agent a direct room is with hears it whole whatever it chose.
 use ::program::{AccountNumber, Error, QueryCtx};
 pub use conversations_contract::hearing::*;
 use std::collections::BTreeSet;
@@ -32,6 +32,26 @@ fn chosen(
     }))
 }
 
+fn standing_choice(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    resource_key: &str,
+    stated: Option<&Hearing>,
+) -> Result<Option<Level>, Error> {
+    let chosen = chosen(ctx, account, resource_key)?;
+    let cuts_what_it_hears_whole = matches!(chosen, Some(Level::Mentions | Level::Off))
+        && by_default(account, stated) == Level::All;
+    if !cuts_what_it_hears_whole {
+        return Ok(chosen);
+    }
+    let peers = crate::opened::peers(ctx, resource_key)?.unwrap_or_default();
+    let is_the_agent_talked_with = crate::attributed::peer_agents(ctx, &peers)?.contains(&account);
+    Ok(match is_the_agent_talked_with {
+        true => None,
+        false => chosen,
+    })
+}
+
 pub(crate) fn hears(
     ctx: &QueryCtx,
     account: AccountNumber,
@@ -39,7 +59,7 @@ pub(crate) fn hears(
     stated: Option<&Hearing>,
 ) -> Result<Hears, Error> {
     let resource_key = crate::address::resource_key(root_key);
-    let chosen = chosen(ctx, account, resource_key)?;
+    let chosen = standing_choice(ctx, account, resource_key, stated)?;
     Ok(match (chosen, by_default(account, stated)) {
         (None | Some(Level::All), Level::All) => Hears::Whole,
         (Some(Level::All), _) => Hears::Listens,
@@ -113,7 +133,7 @@ pub(crate) fn listening(
     let owner_hears_all = stated.filter(|stated| stated.level == Level::All);
     let mut listening = Vec::new();
     if let Some(owner) = owner_hears_all.and_then(|stated| stated.owner) {
-        let owner_chose = chosen(ctx, owner, &resource_key)?.is_some();
+        let owner_chose = standing_choice(ctx, owner, &resource_key, stated)?.is_some();
         if !owner_chose {
             listening.push(owner);
         }

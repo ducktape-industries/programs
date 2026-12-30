@@ -355,20 +355,22 @@ fn a_persons_untagged_reply_no_agent_takes_passes_to_the_owner_hearing_the_place
     assert_eq!(turn(reply(GRACE), &place), Turn::Nobody);
     let answered = Fake::new().hears_whole(TECH).answered_last(CHIEF);
     assert_eq!(turn(reply(PERSON), &answered), Turn::One(CHIEF));
-    let cut = Fake::new()
+    let turned_off = Fake::new()
         .hears_whole(TECH)
-        .hears(CHIEF, Hears::Mentions)
+        .hears(CHIEF, Hears::Off)
         .answered_last(CHIEF);
-    assert_eq!(turn(reply(PERSON), &cut), Turn::One(TECH));
+    assert_eq!(turn(reply(PERSON), &turned_off), Turn::One(TECH));
 }
 
 #[test]
-fn an_agent_cut_to_mentions_or_off_never_takes_an_untagged_message() {
-    for hears in [Hears::Mentions, Hears::Off] {
-        let place = Fake::new().hears(TECH, hears).answered_last(TECH);
-        assert_eq!(turn(top(PERSON), &place), Turn::Nobody, "{hears:?}");
-        assert_eq!(turn(reply(PERSON), &place), Turn::Nobody, "{hears:?}");
-    }
+fn an_agent_cut_to_mentions_takes_the_answer_to_its_own_word_and_no_other_word_of_the_room() {
+    let mentions = Fake::new().hears(TECH, Hears::Mentions).answered_last(TECH);
+    assert_eq!(turn(top(PERSON), &mentions), Turn::Nobody);
+    assert_eq!(turn(reply(PERSON), &mentions), Turn::One(TECH));
+    assert_eq!(turn(in_discussion(PERSON), &mentions), Turn::One(TECH));
+    let off = Fake::new().hears(TECH, Hears::Off).answered_last(TECH);
+    assert_eq!(turn(top(PERSON), &off), Turn::Nobody);
+    assert_eq!(turn(reply(PERSON), &off), Turn::Nobody);
 }
 
 #[test]
@@ -386,14 +388,11 @@ fn in_a_discussion_the_agent_that_answered_last_takes_an_untagged_word_over_the_
 fn in_a_discussion_no_one_answered_last_in_the_owner_hearing_it_whole_takes_it() {
     let place = Fake::new().hears_whole(CHIEF).listens(GRACE);
     assert_eq!(turn(in_discussion(PERSON), &place), Turn::One(CHIEF));
-    let cut_to_mentions = Fake::new()
+    let turned_off = Fake::new()
         .hears_whole(CHIEF)
-        .hears(TECH, Hears::Mentions)
+        .hears(TECH, Hears::Off)
         .answered_last(TECH);
-    assert_eq!(
-        turn(in_discussion(PERSON), &cut_to_mentions),
-        Turn::One(CHIEF)
-    );
+    assert_eq!(turn(in_discussion(PERSON), &turned_off), Turn::One(CHIEF));
 }
 
 #[test]
@@ -440,11 +439,11 @@ fn in_a_discussion_the_agent_that_wrote_last_takes_it_over_the_agent_answering_t
     assert_eq!(turn(in_discussion(PERSON), &place), Turn::One(REVIEWER));
     let no_one_wrote = Fake::new().answers(TECH);
     assert_eq!(turn(in_discussion(PERSON), &no_one_wrote), Turn::One(TECH));
-    let cut_to_mentions = Fake::new()
+    let turned_off = Fake::new()
         .answers(TECH)
-        .hears(REVIEWER, Hears::Mentions)
+        .hears(REVIEWER, Hears::Off)
         .answered_last(REVIEWER);
-    assert_eq!(turn(reply(PERSON), &cut_to_mentions), Turn::One(TECH));
+    assert_eq!(turn(reply(PERSON), &turned_off), Turn::One(TECH));
 }
 
 #[test]
@@ -484,11 +483,11 @@ fn an_untagged_reply_goes_to_the_agent_it_answers_before_the_answerer_around_it(
         turn(in_discussion(PERSON), &part_as_thread),
         Turn::One(REVIEWER)
     );
-    let cut = Fake::new()
-        .hears(CHIEF, Hears::Mentions)
+    let turned_off = Fake::new()
+        .hears(CHIEF, Hears::Off)
         .answers_around(TECH)
         .answered_last(CHIEF);
-    assert_eq!(turn(reply(PERSON), &cut), Turn::One(TECH));
+    assert_eq!(turn(reply(PERSON), &turned_off), Turn::One(TECH));
     let unanswered = Fake::new().listens(CHIEF).answers_around(TECH);
     assert_eq!(turn(reply(PERSON), &unanswered), Turn::One(TECH));
     let before_the_owner = Fake::new().hears_whole(CHIEF).answers_around(TECH);
@@ -556,15 +555,16 @@ fn a_tag_in_an_agents_word_still_decides_over_the_agent_that_handed_it_the_turn(
 }
 
 #[test]
-fn a_handing_agent_cut_to_mentions_or_off_takes_no_untagged_word_back() {
-    for hears in [Hears::Mentions, Hears::Off] {
-        let place = Fake::new().hears(GRACE, hears);
-        let answering_grace = Said {
-            handed_the_turn_by: &[GRACE],
-            ..reply(TECH)
-        };
-        assert_eq!(turn(answering_grace, &place), Turn::Nobody, "{hears:?}");
-    }
+fn a_handing_agent_takes_the_answer_to_its_tag_unless_it_turned_the_place_off() {
+    let answering_grace = Said {
+        handed_the_turn_by: &[GRACE],
+        ..reply(TECH)
+    };
+    let mentions = Fake::new().hears(GRACE, Hears::Mentions);
+    let back = Turn::HandedBack(vec![GRACE]);
+    assert_eq!(turn(answering_grace, &mentions), back);
+    let off = Fake::new().hears(GRACE, Hears::Off);
+    assert_eq!(turn(answering_grace, &off), Turn::Nobody);
 }
 
 #[test]
