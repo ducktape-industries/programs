@@ -225,8 +225,7 @@ pub fn found(accounts: &[Face], query: &Query) -> Option<Reply> {
         Query::Named {
             starts, programs, ..
         } => {
-            let chosen =
-                |face: &&Face| !face.revoked && (*programs || Sort::of(&face.kind).is_somebody());
+            let chosen = |face: &&Face| !face.revoked & (*programs | face.is_somebody());
             let chosen = accounts.iter().filter(chosen).cloned();
             let found = name::found(chosen, starts);
             Some(in_one_page(found.into_iter()))

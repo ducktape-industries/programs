@@ -160,14 +160,14 @@ fn a_person_of_a_linked_network_is_found_by_what_screens_call_them() {
         let here = create(&store, ALICE, "eddy");
         let there = issue(&store, 1, 18, "eddy");
         let elsewhere = issue(&store, 2, 18, "eddy");
-        let program = carded(&store, 1, 30, card("o/chat", None, Being::Program));
+        carded(&store, 1, 30, card("o/chat", None, Being::Program));
         assert_eq!(found(&store, "eddy"), [here, there, elsewhere]);
         assert_eq!(
             linked(&store, "eddy"),
             ["eddy", "there/eddy", "elsewhere/eddy"]
         );
-        assert_eq!(found(&store, "the"), [there, program]);
-        assert_eq!(linked(&store, "the"), ["there/eddy"], "no program");
+        assert_eq!(found(&store, "the"), [there]);
+        assert_eq!(linked(&store, "the"), ["there/eddy"]);
         assert_eq!(found(&store, "there/ed"), [there]);
         issue(&store, 1, 18, "edward");
         assert_eq!(found(&store, "there/eddy"), Vec::<u64>::new());

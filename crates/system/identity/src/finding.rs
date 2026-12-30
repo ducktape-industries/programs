@@ -10,7 +10,7 @@ use store::found::{FoundBy, FoundLink};
 use store::{Counted, Indexed, Set};
 
 use crate::rules::{self, ACCOUNTS, NAMES, being, narrowed_to};
-use crate::{Account, AccountNumber, Being, Control, Face, Kind, PageRequest, PageResponse, Sort};
+use crate::{Account, AccountNumber, Control, Face, Kind, PageRequest, PageResponse, Sort};
 
 const WHOLE: u8 = 0;
 const FROM_A_LATER_WORD: u8 = 1;
@@ -202,7 +202,7 @@ fn found(
             };
             let name = name::key(&face.called());
             let first = name::words(&name).find(|rest| rest.starts_with(&starts));
-            let chosen = programs | Sort::of(&face.kind).is_somebody();
+            let chosen = programs | face.is_somebody();
             if chosen & (first == Some(rest.as_str())) {
                 shown.push(face);
             }
@@ -226,9 +226,6 @@ pub(crate) fn links(
 ) -> Result<PageResponse<FoundLink>, Error> {
     let program = &ctx.env().program;
     Ok(found(ctx, typed, false, page)?.filter_map(|face| {
-        if face.being == Some(Being::Program) {
-            return None;
-        }
         let beside = match Sort::of(&face.kind) {
             Sort::Agent => "Agent",
             Sort::Person => "Person",

@@ -271,14 +271,6 @@ impl Sort {
             Kind::Foreign { .. } => Sort::Linked,
         }
     }
-
-    /// Whether whoever looks for somebody by name may mean one of these.
-    pub fn is_somebody(self) -> bool {
-        match self {
-            Sort::Person | Sort::Agent | Sort::Linked => true,
-            Sort::Program | Sort::Computer => false,
-        }
-    }
 }
 
 /// [`Nature`] as readers built before it know it: these three kinds, with a computer and a resource
@@ -383,6 +375,14 @@ impl Face {
         match self.network() {
             Some(network) => format!("{network}/{}", self.name),
             None => self.name.clone(),
+        }
+    }
+
+    pub fn is_somebody(&self) -> bool {
+        match Sort::of(&self.kind) {
+            Sort::Person | Sort::Agent => true,
+            Sort::Linked => self.being != Some(Being::Program),
+            Sort::Program | Sort::Computer => false,
         }
     }
 
