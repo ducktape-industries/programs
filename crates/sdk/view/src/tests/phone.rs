@@ -153,18 +153,14 @@ fn page_draws_back_by_the_ladder_and_clears_the_controls_an_older_host_floats() 
         Some("Back")
     );
     let row = cx.node("rooms-title").children();
-    let keys: Vec<_> = row.iter().map(|node| node.key()).collect();
-    assert_eq!(
-        keys[..4],
-        [
-            Some("rooms-back"),
-            Some("avatar"),
-            Some("rooms-heading"),
-            Some("rooms-caption")
-        ]
-    );
-    assert_eq!(keys.len(), 5);
-    let actions: Vec<_> = row[4].children().iter().map(|node| node.key()).collect();
+    let [back, leading, heading, caption, controls] = row else {
+        panic!("Back, portrait, heading, caption and controls: {row:?}");
+    };
+    assert_eq!(back.key(), Some("rooms-back"));
+    assert_eq!(leading.children()[0].key(), Some("avatar"));
+    assert_eq!(heading.key(), Some("rooms-heading"));
+    assert_eq!(caption.key(), Some("rooms-caption"));
+    let actions: Vec<_> = controls.children().iter().map(|node| node.key()).collect();
     assert!(
         actions[0].is_some_and(|key| key.ends_with("new")),
         "{actions:?}"
@@ -204,6 +200,33 @@ fn page_draws_back_by_the_ladder_and_clears_the_controls_an_older_host_floats() 
     cx.open::<Phone>();
     cx.simulate_click("Open");
     assert_eq!(height(&cx), Some(design::TOUCH.header.into()));
+}
+
+#[test]
+fn a_long_title_leaves_the_portrait_and_the_gap_before_its_first_letter_whole() {
+    let theme = Theme::light();
+    let name = "finance-writer-1";
+    for (ladder, width) in [(design::TOUCH, 360.), (design::POINTER, 192.)] {
+        let (node, styles, _) = testing::lower(|_: &mut Context<()>| {
+            let nav = Nav::back(1, |_, _, _| {});
+            let face = design::face(Wearer::unknown(), ladder.avatar_inline, &theme).id("peer");
+            design::page("room", name, nav, &ladder, &theme)
+                .leading(design::face_goes_on("room-face", face))
+                .goes_on("room-name")
+                .trailing(div().size(ladder.hit).flex_none())
+                .trailing(div().size(ladder.hit).flex_none())
+        });
+        let laid = testing::laid::laid(&node, &styles, width);
+        let face = laid.place("peer").expect("the portrait");
+        assert_eq!(laid.place("room-face"), Some(face));
+        let title = laid
+            .said()
+            .into_iter()
+            .find(|line| line.says == name)
+            .expect("the name");
+        assert!(title.within.width() > 0. && title.within.width() < title.whole);
+        assert_eq!(title.drawn.left - face.right, ::design::spacing::SM as f32);
+    }
 }
 
 #[test]

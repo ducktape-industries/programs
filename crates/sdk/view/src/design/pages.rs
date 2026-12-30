@@ -547,7 +547,8 @@ impl Page {
     /// An element before the heading, after Back: another person's avatar
     /// (a DM room's peer).
     pub fn leading(mut self, element: impl IntoElement) -> Self {
-        self.leading.push(element.into_any_element());
+        let slot = div().flex_none().child(element);
+        self.leading.push(slot.into_any_element());
         self
     }
     /// A control of the page itself at the row's end (New, Copy, Edit,
