@@ -1677,7 +1677,10 @@ People who talk with an agent in a room talk with one conversation of it, or who
 answered by one that doesn't know what was said. So in a room with people in it, its threads included, one
 conversation of the agent speaks (`conversations::talking_at`): the one bound to the thread, else the first
 that wrote there, else the one bound to the room, else the canonical one. One that was opened for something
-else that has to do with that room, such as a task that links a message in it, is none of these.
+else that has to do with that room, such as a task that links a message in it, is none of these, unless it
+is bound to the whole room too: bound to one thread of it, it has that thread alone. That is asked as
+something is said there (`speaks::may_have`), so it also holds for a thread such a one wrote in first while
+agents alone sat in the room.
 
 What any other conversation of the agent writes there, at the top level or in a thread, is not posted
 (`src/errands.rs`), whichever way it was sent: by a call, booked, or by a command on a computer.
@@ -1716,9 +1719,9 @@ nothing another owes: which conversation writes a message is kept by its id befo
 whichever way it is sent, and taken back where the op is refused (`post-origin/`, `speaks::Sending`).
 
 The one that talks in a room may pass the room on whole, to any conversation. It gives none of its threads to
-one that was opened for something other than a room, since that would be a second voice there
-(`speaks::taking_refused`); `OpenWork` on a thread, with a brief for whoever writes there next, is a split
-it makes on purpose. The agent's manager binds what he likes.
+one that was opened for something other than a room and is not bound to that whole room, since that would be
+a second voice there (`speaks::taking_refused`); `OpenWork` on a thread, with a brief for whoever writes
+there next, is a split it makes on purpose. The agent's manager binds what he likes.
 
 An agent whose turns are whole ("An agent whose turns are whole") keeps each thread a talk of its own, and
 none that talks for a room as a whole. A conversation of its that was opened for a room, or for nothing,
@@ -1774,9 +1777,11 @@ bound there, else, in a thread, the first that wrote there) goes from that one t
 (`conversations::passed_on`), which has the thread from then on as if it had written there first. The
 giver stays bound to its other places, and in the lists of a room while one of them is in it. Work given
 to it at the place goes along, and so do the answers it owes there: harness says those messages to the
-one that hears them now. A thread of a room passed on that belongs to the giver stays the giver's with
-what it owes there. What it waits on stays with it, since a wait is a conversation's and no place's, and
-so does a post it booked, which goes out as it was booked. `OpenWork` from the one that has a place takes
+one that hears them now. A thread of a room passed on that the giver wrote in first stays the giver's with
+what it owes there, but where people talk in the room and the giver was opened for something other than a
+room: with the room it gives up its say there, so that thread goes along too. What it waits on stays with
+it, since a wait is a conversation's and no place's, and so does a post it booked, which goes out as it was
+booked. `OpenWork` from the one that has a place takes
 it the same way, but that the brief tells the new one of what is owed, and the thread comes back to the
 one that wrote there first as the work closes. The place a conversation was opened for is not passed on: its title, who reads it
 (`private_work.rs`), the talk a coding agent's own program keeps for it (`whole_turns::talk`) and its end

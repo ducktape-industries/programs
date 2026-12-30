@@ -10,8 +10,8 @@ use rooms_trait::ROOM;
 use store::Map;
 
 use crate::agents::{keeps_one, running};
+use crate::audience::people_talk_in;
 use crate::conversations::{self, bound_at, heir};
-use crate::errands::Rooms;
 use crate::state::{POST_ORIGINS, THREADS};
 use crate::threads::lasting;
 use crate::{Body, HarnessNotice, Op, Place, ThreadRow};
@@ -50,10 +50,26 @@ fn first_open(ctx: &QueryCtx, key: &(AccountNumber, String)) -> Result<Option<Th
     let Some(id) = SPEAKS.get(ctx, key)? else {
         return Ok(None);
     };
-    match THREADS.get(ctx, &id)?.filter(|row| !row.closed) {
-        Some(row) => Ok(Some(row)),
-        None => heir(ctx, id),
+    let first = match THREADS.get(ctx, &id)?.filter(|row| !row.closed) {
+        Some(row) => Some(row),
+        None => heir(ctx, id)?,
+    };
+    match first {
+        Some(row) if may_have(ctx, &row, &key.1)? => Ok(Some(row)),
+        Some(_) | None => Ok(None),
     }
+}
+
+/// Whether a thread this conversation wrote in first is still its own. One of a room where people talk is
+/// not, where it was opened for something else, though agents alone sat there as it wrote.
+fn may_have(ctx: &QueryCtx, row: &ThreadRow, thread: &str) -> Result<bool, Error> {
+    let Some(place) = Place::of_key(thread).filter(is_a_room) else {
+        return Ok(true);
+    };
+    let room = place.resource();
+    Ok(talks_in(ctx, row.id, &room)?
+        || !people_talk_in(ctx, &room)
+        || conversations::also_posts_in(ctx, row.agent, &place.thread_address(place.root()))?)
 }
 
 pub(crate) fn keeps_many(ctx: &QueryCtx, agent: AccountNumber) -> Result<bool, Error> {
@@ -170,7 +186,7 @@ pub(crate) fn taking_refused(
     }
     let place = crate::place_names::place(ctx, place)?;
     let at = place.thread_address(place.root());
-    let one_voice = crate::audience::people_talk_in(ctx, &at.resource);
+    let one_voice = people_talk_in(ctx, &at.resource);
     let has = match (one_voice, takes_from_whoever_is_bound) {
         (true, _) => conversations::talking_at(ctx, agent, &at)?,
         (false, true) => holding(ctx, agent, &at)?,
@@ -208,9 +224,7 @@ fn stays_with_the_rooms(
     let Some(opened_for) = opened_for(ctx, to)? else {
         return Ok(());
     };
-    let mut its_places = conversations::also(ctx, to)?.into_iter();
-    let talks_there = is_a_room(&opened_for) || its_places.any(|its| its.resource() == *room);
-    match talks_there {
+    match talks_in(ctx, to, room)? {
         true => Ok(()),
         false => Err(wrong_state(format!(
             "nothing was sent: conversation {to} was opened for {}, and people talk with one \
@@ -238,28 +252,15 @@ pub(crate) fn is_for_people(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
     Ok(opened_for(ctx, id)?.is_none_or(|opened_for| is_a_room(&opened_for)))
 }
 
-/// A page of the threads kept from when any conversation posted in a room: one opened for something else
-/// lets go of those in rooms where people talk, so what is said there next reaches the one that talks
-/// there.
-pub(crate) fn let_go_in_rooms_page(
-    ctx: &ExecCtx,
-    after: Option<Vec<u8>>,
-    limit: u64,
-) -> Result<Option<Vec<u8>>, Error> {
-    let page = SPEAKS.batch(ctx, after.as_deref(), limit)?;
-    let mut rooms = Rooms::default();
-    for (key, writer) in page.rows {
-        let Some(place) = Place::of_key(&key.1).filter(is_a_room) else {
-            continue;
-        };
-        if !is_for_people(ctx, writer)?
-            && rooms.people_talk_in(ctx, &place.resource())
-            && !conversations::also_posts_in(ctx, key.0, &place.thread_address(place.root()))?
-        {
-            SPEAKS.remove(ctx, &key);
-        }
+/// Whether a conversation may be the one people talk with in this room. One bound to a thread of it has that
+/// thread by its binding, and no other.
+fn talks_in(ctx: &QueryCtx, id: u64, room: &Resource) -> Result<bool, Error> {
+    if is_for_people(ctx, id)? {
+        return Ok(true);
     }
-    Ok(page.next)
+    let its_places = conversations::also(ctx, id)?;
+    let is_the_room = |its: &Place| its.root().is_none() && its.resource() == *room;
+    Ok(its_places.iter().any(is_the_room))
 }
 
 /// The posts a conversation sends, by any way it has to send them, known as its own from before they

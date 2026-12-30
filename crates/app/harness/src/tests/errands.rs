@@ -342,9 +342,9 @@ fn an_agent_gives_no_thread_of_a_room_to_a_conversation_opened_for_something_els
     binds(&world, second, the_thread()).expect("a person who manages it may");
 }
 
-/// Before, whoever wrote in a thread first had it, in any room.
+/// Before, whoever wrote in a thread first had it in any room, and in one of agents alone it still has.
 #[test]
-fn a_thread_a_task_got_in_a_room_of_people_goes_back_to_the_one_that_talks_there() {
+fn a_thread_a_task_wrote_in_first_is_its_own_only_while_no_person_sits_in_the_room() {
     let Talk { world, first, task } = talking();
     let chain = &world.chain;
     world.post(ADA, "general", "m3", "the docs are old");
@@ -359,15 +359,41 @@ fn a_thread_a_task_got_in_a_room_of_people_goes_back_to_the_one_that_talks_there
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     SPEAKS.put(&ctx, &its(thread_in_general(old)), &task);
     SPEAKS.put(&ctx, &its(in_the_yard.clone()), &task);
-    let next = crate::speaks::let_go_in_rooms_page(&ctx, None, 64).unwrap();
-    assert_eq!(next, None);
-    let has = |place: Place| SPEAKS.get(&ctx, &its(place)).unwrap();
-    assert_eq!(has(the_thread()), Some(first));
-    assert_eq!(has(thread_in_general(old)), None);
-    assert_eq!(has(in_the_yard), Some(task));
+    let has = |place: &Place| {
+        let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+        let at = place.thread_address(place.root());
+        let row = crate::speaks::holding(&ctx, world.agent, &at).unwrap();
+        row.map(|row| row.id)
+    };
+    assert_eq!(has(&the_thread()), Some(first));
+    assert_eq!(has(&thread_in_general(old)), None);
+    assert_eq!(has(&in_the_yard), Some(task));
+    world.post(ADA, "general", "m5", "the tests are slow");
+    let given = thread_in_general(message(chain, "m5".into()).expect("it stands").seq);
+    binds(&world, task, given.clone()).unwrap();
+    assert_eq!(has(&given), Some(task));
+    assert_eq!(
+        has(&thread_in_general(old)),
+        None,
+        "it was given one thread"
+    );
     in_thread_of(&world, old, ADA, "m4", &world.asks("mend them"));
     assert!(heard(chain, first, "mend them"));
     assert!(!heard(chain, task, "mend them"));
+
+    let yard = || "yard".to_owned();
+    let joins = chat::Op::Join {
+        channel_id: yard(),
+        joined: true,
+    };
+    chain.submit(signed(ADA), chat::PROGRAM, &joins).unwrap();
+    assert_eq!(has(&in_the_yard), None);
+    binds(&world, task, Place::Channel { channel: yard() }).unwrap();
+    assert_eq!(
+        has(&in_the_yard),
+        Some(task),
+        "it talks in that room by now"
+    );
 }
 
 #[test]

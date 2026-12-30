@@ -144,7 +144,6 @@ harness: settings read before they named tools let go
 harness: what is waited for by its program
 harness: programs that told of what they cover
 harness: programs that gave work
-harness: threads in rooms by who talks there
 harness: searches by program let go
 harness: blocks answers were read from let go
 harness: code that ran let go

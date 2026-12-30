@@ -578,33 +578,54 @@ fn a_thread_goes_to_the_canonical_conversation_as_to_any_other() {
     assert!(!heard(chain, task, "and now to the first"));
 }
 
+/// The giver answers in a thread of general, owes an answer there and one above it, and then general is
+/// passed on: answers the messages it owed, the one in the thread first.
+fn passes_general_on(world: &World, giver: u64, to: u64) -> [u64; 2] {
+    let chain = &world.chain;
+    binds(world, giver, general()).unwrap();
+    world.post(ADA, "general", "m1", "the build is red");
+    in_thread(world, ADA, "m2", &world.asks("fix it"));
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    turn(world, 3, &[("f1", "post", answer_in_the_thread())]);
+    succeeded(chain, giver, "f1");
+    in_thread(world, ADA, "m3", &world.asks("tag it too"));
+    world.post_owing(ADA, "general", "m4", &world.asks("the docs are old"));
+    let owed = owes(world, giver).try_into().expect("it owes both");
+    binds(world, to, general()).unwrap();
+    owed
+}
+
 #[test]
-fn a_room_is_passed_on_but_for_the_threads_the_one_that_gives_it_talks_in() {
+fn a_room_is_passed_on_but_for_the_threads_a_giver_opened_for_a_room_talks_in() {
+    let Tasks { world, second, .. } = two_tasks();
+    let chain = &world.chain;
+    channel(&world, "docs");
+    let giver = opened_at(&world, "docs");
+    let [in_the_thread, above] = passes_general_on(&world, giver, second);
+    assert_eq!(owes(&world, giver), [in_the_thread]);
+    assert_eq!(owes(&world, second), [above]);
+    in_thread(&world, ADA, "m5", "and the changelog");
+    assert!(heard(chain, giver, "and the changelog"));
+    assert!(!heard(chain, second, "and the changelog"));
+}
+
+#[test]
+fn a_giver_opened_for_something_else_gives_up_its_threads_with_the_room() {
     let Tasks {
         world,
         first,
         second,
     } = two_tasks();
     let chain = &world.chain;
-    binds(&world, first, general()).unwrap();
-    world.post(ADA, "general", "m1", "the build is red");
-    in_thread(&world, ADA, "m2", &world.asks("fix it"));
-    chain.at(2, 0);
-    learn(chain, Some(WINDOW));
-    turn(&world, 3, &[("f1", "post", answer_in_the_thread())]);
-    succeeded(chain, first, "f1");
-    in_thread(&world, ADA, "m3", &world.asks("tag it too"));
-    world.post_owing(ADA, "general", "m4", &world.asks("the docs are old"));
-    let [in_the_thread, above] = owes(&world, first)[..] else {
-        panic!("it owes both: {:?}", owes(&world, first))
-    };
-
-    binds(&world, second, general()).unwrap();
-    assert_eq!(owes(&world, first), [in_the_thread]);
-    assert_eq!(owes(&world, second), [above]);
+    let owed = passes_general_on(&world, first, second);
+    assert!(owes(&world, first).is_empty());
+    let mut goes_along = owes(&world, second);
+    goes_along.sort();
+    assert_eq!(goes_along, owed);
     in_thread(&world, ADA, "m5", "and the changelog");
-    assert!(heard(chain, first, "and the changelog"));
-    assert!(!heard(chain, second, "and the changelog"));
+    assert!(heard(chain, second, "and the changelog"));
+    assert!(!heard(chain, first, "and the changelog"));
 }
 
 #[test]
