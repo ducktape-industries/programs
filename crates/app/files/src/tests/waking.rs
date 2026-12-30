@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use ::program::{MockChain, Standing};
+use shareable_trait::Shareable;
 
 use super::guards::{chain, run};
 use super::*;
@@ -508,4 +509,44 @@ fn a_commit_elsewhere_moves_no_row_that_a_question_about_a_path_read() {
         assert!(!chain.moved(&standing).is_empty(), "{query:?}");
         assert_ne!(asked(&chain, &query).0, before, "{query:?}");
     }
+}
+
+#[test]
+fn a_file_shown_by_a_link_is_asked_again_as_it_changes_and_for_no_commit_elsewhere() {
+    let plan = "/shared/kept/plan.md";
+    let beside = "/shared/beside/one.txt";
+    let chain = chain();
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    STANDS_WHOLE.put(&ctx, &true);
+    drop(ctx);
+    let first = vec![
+        holds(&chain, plan, "the plan"),
+        holds(&chain, beside, "one"),
+    ];
+    on(&chain, first);
+    let shown = || {
+        let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+        let shown = <Files as Shareable>::shown(&ctx, "file", plan, None);
+        shown.unwrap().expect("the file is shown")
+    };
+    let part = || {
+        let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+        let part = <Files as Shareable>::file(&ctx, "file", plan, "1", 0);
+        part.unwrap().expect("the file is read")
+    };
+    let (was_shown, of_shown) = chain.stand(shown);
+    let (was_read, of_part) = chain.stand(part);
+    assert_eq!(was_read.bytes, b"the plan");
+    on(&chain, vec![holds(&chain, beside, "another")]);
+    for (what, standing) in [("its name", &of_shown), ("its bytes", &of_part)] {
+        let rows = chain.moved(standing);
+        assert!(rows.is_empty(), "{what} is asked again for {rows:?}");
+    }
+    assert_eq!(shown(), was_shown);
+    assert_eq!(part(), was_read);
+    on(&chain, vec![holds(&chain, plan, "another plan")]);
+    for (what, standing) in [("its name", &of_shown), ("its bytes", &of_part)] {
+        assert!(!chain.moved(standing).is_empty(), "{what} moves with it");
+    }
+    assert_eq!(part().bytes, b"another plan");
 }

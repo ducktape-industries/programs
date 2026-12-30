@@ -79,7 +79,7 @@ fn standing(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Standing>, Er
     if crate::sealed::is_beneath_one(ctx, &steps)? {
         return Ok(None);
     }
-    let (Some(snapshot), Some(entry)) = queries::stat(ctx, id, None)? else {
+    let (Some(snapshot), Some(entry)) = queries::stands(ctx, id)? else {
         return Ok(None);
     };
     let Node::File { file, size, .. } = entry.node else {
