@@ -220,9 +220,11 @@ before it came, stands as not sent under a name of the view's own (`Waiting::row
 takes its id where it stands, without rising.
 
 In a frame that fits what it holds (`FrameLayout::Fit`, from a host at wire level 74), the
-view's root stands at its content's height up to the body its host tells it
-(the size `fitted` hands a style, the frame's most): a frame that stands at what it holds has no height
-of its own to take a share of, so the root names that height itself. The closed overlays and the room
+view's root stands at its content's height up to the space its box gives it in this layout
+(`max_h_full`). A box sized by its contents has no height of its own to take a share of, so the
+column inside also obeys the maximum the host tells it through `fitted`. That number alone can be
+the whole window when the box takes a share of a column. The frame and its body keep their names
+in every layout so changing layout keeps the keyboard on the same control. The closed overlays and the room
 form a column that can shrink all the way down to the list: the pane's list is as tall as its rows (`ListFit::Shrinks`)
 until the body is full, then shrinks and scrolls inside it, and the composer, with the close
 button beside it, stays under it and in sight.

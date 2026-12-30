@@ -404,9 +404,10 @@ viewport of its own) and the page alone scrolls it. Only an embedder that knows 
 frames lays itself out whole says `.flows()`. A host before level 63 reads neither and draws
 it as any other frame, by the piece's style; an embedder keeps that style only while a
 published app is below level 63. `.fits()` says the frame stands at its content's height up to
-the most its style names, which it has to name (`max_h`, which `fitted` reads off the pane and a
-sensor off the room there is): a host lets one that names none be as tall as the window, whatever
-stands over it. The framed view shrinks what it holds to fit inside it: a host
+the most its style names. It must name a `max_h`. When the frame takes the space left in a
+column, use `h_full().min_h_0()` for that space and `fitted` to set `max_h` in pixels from the
+pane. The host reads a fraction as a share of the window when it tells the framed view its
+maximum. The framed view shrinks what it holds to fit inside the actual box: a host
 from level 74 hands the framed view the layout `Fit` and draws the frame by its style and its
 view's root as any other. `.flows()` wins where both are said. A host before level 74 hands
 `Fill`, and the framed view fills its frame as before. `.shares_layer()` says the frame is

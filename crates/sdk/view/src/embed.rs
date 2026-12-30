@@ -107,9 +107,9 @@ impl Embed {
         self
     }
 
-    /// The frame is as tall as what it shows, up to the `max_h` its style says: without one the host
-    /// lets it be as tall as the window, whatever room there is where it stands, and what is past that
-    /// room, such as the field at a conversation's foot, is out of sight. One that says none panics.
+    /// The frame fits its contents up to `max_h` and panics if none is set. For the space left in a
+    /// column use `h_full().min_h_0()` and set `max_h` from the pane in pixels with `fitted`. The
+    /// host reads a fraction against the whole window when it tells the framed view its maximum.
     pub fn fits(mut self) -> Self {
         self.fits = true;
         self

@@ -933,16 +933,34 @@ fn the_conversation_asks_for_a_message_to_the_agent_and_names_nobody_before_the_
     assert_eq!(talk_given(&cx).writes_to.as_deref(), Some("tech"));
 }
 
-/// The app lets a frame that says no most be as tall as the window, whatever stands over it there.
 #[test]
-fn at_a_desk_a_talk_is_as_tall_at_most_as_the_room_under_its_title() {
+fn the_talk_has_the_room_below_the_title_without_a_bounds_event() {
     let held: Held = Rc::new(RefCell::new(vec![quickchat(7, Some("Slow release build"))]));
-    let mut cx = routed(&held, "7");
-    for room in [512., 300.] {
-        cx.simulate_bounds("quickchat-talk-room", (0., 44.), (760., room));
+    for (width, height) in [(1168., 864.), (1280., 768.), (420., 300.)] {
+        let mut cx = TestAppContext::new();
+        cx.simulate_resize(width, height);
+        let mut cx = routed_in(cx, &held, "7", &[(TECH, "tech")], |cx| {
+            cx.open::<Quickchats>();
+        });
+        let top = |cx: &TestAppContext| {
+            let view::wire::Node::Embed { fits, .. } = cx.node("quickchat-talk") else {
+                panic!("the conversation is an embed");
+            };
+            assert!(*fits);
+            let cap = cx.style("quickchat-talk").max_size.height;
+            assert_eq!(view::testing::drawn_px(cap), Some(height));
+            let drawn = view::testing::laid::laid_within(cx.root(), cx.styles(), (width, height));
+            let talk = drawn.place("quickchat-talk").unwrap();
+            assert_eq!(talk.bottom, height);
+            talk.top
+        };
+        let before = top(&cx);
+        cx.simulate_click("quickchat-title");
         cx.run_until_parked();
-        let at_most = cx.style("quickchat-talk").max_size.height;
-        assert_eq!(view::testing::drawn_px(at_most), Some(room));
+        assert!(top(&cx) > before);
+        cx.simulate_click("quickchat-rename-cancel");
+        cx.run_until_parked();
+        assert_eq!(top(&cx), before);
     }
 }
 

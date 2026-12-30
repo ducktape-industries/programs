@@ -1204,7 +1204,7 @@ fn a_fitting_frame_shrinks_its_timeline_above_the_composer() {
     let most_tall = |cx: &TestAppContext| {
         let root = &cx.styles()[cx.root().style().unwrap()];
         assert_eq!(root.size.height, None, "the root stands at what it holds");
-        view::testing::drawn_px(root.max_size.height)
+        view::testing::drawn_px(cx.style("chat-frame-body").max_size.height)
     };
     cx.simulate_resize(BLOCK_BODY.0, BLOCK_BODY.1);
     cx.run_until_parked();
@@ -1239,6 +1239,41 @@ fn a_fitting_frame_shrinks_its_timeline_above_the_composer() {
         None,
         "the composer comes after the list, never over it"
     );
+}
+
+#[test]
+fn a_fitting_conversation_keeps_the_composer_in_the_box_before_the_host_reports_a_resize() {
+    for count in [1, 30] {
+        let talk = Talk::new();
+        *talk.rows.borrow_mut() = (1..=count)
+            .map(|seq| row(seq, 7 + seq % 2, "Who owns the quarterly review now?"))
+            .collect();
+        let (mut cx, _view, _) = open_on(talk, |_| {});
+        cx.simulate_resize(760., 900.);
+        let given = conversations::frame::encode(&Given {
+            story: true,
+            full_width: true,
+            ..Given::default()
+        });
+        cx.host().stream::<FramingGiven>().send(Framing {
+            given,
+            hears: false,
+            layout: FrameLayout::Fit,
+        });
+        cx.run_until_parked();
+        for height in [512., 300.] {
+            let drawn = view::testing::laid::laid_within(cx.root(), cx.styles(), (760., height));
+            let field = drawn.place("chat-room-composer").unwrap();
+            let list = drawn.place("chat-timeline").unwrap();
+            assert_eq!(list.bottom, field.top);
+            assert!(field.height() > 0.);
+            if count == 1 {
+                assert!(field.bottom < height);
+            } else {
+                assert_eq!(field.bottom, height);
+            }
+        }
+    }
 }
 
 #[test]

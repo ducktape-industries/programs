@@ -117,23 +117,24 @@ impl Conversation {
         let frame = div()
             .id("chat-frame")
             .when_some(back, |frame, back| frame.on_back(back));
+        let body = self.frame_box(div().id("chat-frame-body"));
         if !self.fits_frame() {
-            return frame.size_full().child(screen).into_any_element();
+            let body = body.child(screen);
+            return frame.size_full().child(body).into_any_element();
         }
-        let frame = frame
-            .w_full()
-            .flex()
-            .flex_col()
-            .map(|frame| match self.inline {
-                true => frame.overflow_hidden().child(self.flush(screen)),
-                false => frame.child(screen),
-            });
+        let frame = frame.w_full().flex().flex_col();
+        let (frame, body) = match self.inline {
+            true => (frame.overflow_hidden(), body.child(self.flush(screen))),
+            false => (frame, body.child(screen)),
+        };
         match self.laid_out_as() {
-            FrameLayout::Flow => frame.into_any_element(),
+            FrameLayout::Flow => frame.child(body),
             FrameLayout::Fit | FrameLayout::Fill => {
-                fitted(frame, |size, style| style.max_h(size.height)).into_any_element()
+                let body = fitted(body, |size, style| style.max_h(size.height));
+                frame.max_h_full().child(body)
             }
         }
+        .into_any_element()
     }
 
     /// The room a row leaves at either side of what it shows.

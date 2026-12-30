@@ -132,9 +132,6 @@ pub struct Quickchats {
     in_a_card: bool,
     #[serde(skip)]
     framing_heard: bool,
-    /// How tall what is under the title of an open quickchat is, once that is laid out.
-    #[serde(skip)]
-    room_for_the_talk: Option<Pixels>,
     #[serde(skip)]
     chain: Option<String>,
     #[serde(skip)]
