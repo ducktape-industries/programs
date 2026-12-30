@@ -15,7 +15,7 @@ use crate::copies::{self, Unread};
 use crate::listening::seed;
 use crate::model_program;
 use crate::pictures::{self, Picture, Unshown};
-use crate::post_input::ends_turn;
+use crate::post_input::{ends_turn, posts};
 use crate::prepared::{self, Opening, Opens};
 use crate::providers::{self, Reach};
 use crate::resume::{self, Failure};
@@ -2152,9 +2152,12 @@ fn acknowledge(
             crate::calls::QUIET.insert(ctx, &key);
             let ends = input.as_ref();
             let ends = ends.is_some_and(|input| ends_its_turn(ctx, thread.id, tool, input));
-            let text = match ends {
-                true => crate::tools::POSTED,
-                false => crate::tools::NIL_ANSWER,
+            let its_words_are_posted = crate::light::answering(ctx, thread.id)?.is_some();
+            let only_posts_reach = posts(tool) && !its_words_are_posted;
+            let text = match (ends, only_posts_reach) {
+                (true, _) => crate::tools::POSTED,
+                (false, true) => crate::tools::POSTED_AND_GOES_ON,
+                (false, false) => crate::tools::NIL_ANSWER,
             };
             let text = text.to_owned();
             Body::Result {

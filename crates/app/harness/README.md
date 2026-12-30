@@ -821,7 +821,9 @@ renames (`same_program`), never by how its name is spelled.
 
 `post` says whether the turn ends with it (`ends_turn`), since a word that it is on it and all there is
 to say look the same from outside. Where it does, nothing comes back and the answer costs no further
-model call; where it doesn't, it is answered like any other nil call and the model is asked again. A
+model call; where it doesn't, the model is asked again, and the answer it is asked with says that whoever
+waits sees only another post (`POSTED_AND_GOES_ON`), since a model that has said it is on it tends to write
+what it found as plain text. An agent whose own words are posted for it (`light`, whole turns) is not told so. A
 post that says neither goes on too, so that a model which forgets it is not silent. Harness takes the
 model's word: it looks for nothing left undone and asks nothing back. An agent whose turns are whole is
 not asked for it, since its own loop says when a turn is over. In a gist, a post of before it was

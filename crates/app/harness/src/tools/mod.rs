@@ -303,6 +303,8 @@ pub(crate) const NIL_ANSWER: &str = "Sent; nothing more comes back unless it is 
 
 pub(crate) const POSTED: &str = "Sent. This turn ends here unless another of its calls brings a result back; nothing more comes back unless it is refused.";
 
+pub(crate) const POSTED_AND_GOES_ON: &str = "Sent, and your turn goes on. They see nothing you write after this but another post, so post what comes of it. Nothing more comes back of this one unless it is refused.";
+
 const DETACH: &str = "true to go on once the other calls answer, without waiting for this one: its result arrives later as a message of its own";
 
 // what a call of each of these tools answers the turn that makes it

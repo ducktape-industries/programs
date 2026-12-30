@@ -413,7 +413,7 @@ fn a_post_that_does_not_say_that_the_turn_ends_asks_the_model_again() {
             match goes_on {
                 true => {
                     let answer = in_place(chain, "p");
-                    assert_eq!(answer["content"], json!(crate::tools::NIL_ANSWER));
+                    assert_eq!(answer["content"], json!(crate::tools::POSTED_AND_GOES_ON));
                 }
                 false => assert_waiting(chain, thread, 0),
             }
