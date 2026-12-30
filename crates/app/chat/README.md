@@ -106,7 +106,9 @@ any program and how its answer is drawn. The app asks the query as whoever is lo
 the answer moves, so nobody keeps it up to date and nothing is built for it.
 
 1. **Find the query.** `network_schema` shows a program's queries. Ask yours once with `network_query`, since
-   the file names the fields of the answer as they come. Take one that answers only what belongs in the room.
+   the file names the fields of the answer as they come. Take one that answers what belongs in the room and
+   nothing else. Everybody who looks asks it, and asks again as things change, so one that answers all there ever
+   was, sorted out afterwards by the file, gets slower for all of them as the network grows.
 2. **Write the file**, such as `/shared/widgets/open-work.toml`. The app reads TOML alone, and a key it doesn't
    know leaves the whole file undrawn:
 
@@ -115,14 +117,14 @@ the answer moves, so nobody keeps it up to date and nothing is built for it.
 
    [source]
    program = "ducktape-industries/task"
-   query = { newest_in_status = { status = "active", page = { limit = 50 } } }
+   query = { unfinished = { page = { limit = 50 } } }
    rows = "tasks.items"
 
    [view]
    kind = "list"
    item = "{title} · {owner|name}"
    on_press = { open = "duck://example-0a1b2c3d/@ducktape-industries/task/{id}" }
-   empty = "Nobody is at anything."
+   empty = "Nothing is left to do."
    ```
 
    `query` is the one you asked, as TOML, where a field that was null is left out. `rows` is the path in its
@@ -146,7 +148,7 @@ name in it to the answer you got in step 1, and to the list below.
 
 `[source]` holds `program`, `query` and `rows`. `rows` may also name a single object, which is one row. Every
 kind but `stat` needs it: without it there is no row, and nothing is drawn.
-`cursor = "newest_in_status.page.after"` reads every page: each answer's `next`, beside the rows, goes into
+`cursor = "unfinished.page.after"` reads every page: each answer's `next`, beside the rows, goes into
 the query at that path.
 
 `[view]` holds `kind`, what that kind needs, and more that it may have:
@@ -194,13 +196,12 @@ title = "Everything open"
 
 [source]
 program = "ducktape-industries/task"
-query = { river = { page = { limit = 100 } } }
+query = { unfinished = { page = { limit = 100 } } }
 rows = "tasks.items"
-cursor = "river.page.after"
+cursor = "unfinished.page.after"
 
 [view]
 kind = "list"
-except = { status = ["done", "cancelled"] }
 group_by = "status"
 order = ["waiting", "active"]
 fold = ["todo"]

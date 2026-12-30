@@ -417,7 +417,7 @@ pub enum Query {
     #[tool_query(description = "A task's steps, oldest first, a page at a time: everything that happened to it. newest_steps has the latest first.", example = crate::examples::steps)]
     Steps { task: TaskId, page: PageRequest } = 3,
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
-    #[tool_query(description = "Every task, newest first, a page at a time. To find one, ask search; for those under way, newest_in_status.", example = crate::examples::river)]
+    #[tool_query(description = "Every task, newest first, a page at a time. To find one, ask search; for those not finished, unfinished.", example = crate::examples::river)]
     River { page: PageRequest },
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[tool_query(description = "What task links read as, a page at a time: [n] as task n's title, and [n, seq] as message seq of its conversation, with that title, its author and its words. null for what does not exist or is not the reader's to read. An omitted limit answers one.", example = crate::examples::link_previews)]
@@ -585,8 +585,11 @@ pub enum Query {
     #[tool_query(description = "The task each link into tasks is in, as a line of a list keeps it for whoever asks, a page at a time: a task and what is said on it answer that task, called by its status, number and title. A finished task keeps its line. One kept in another account's Personal Workspace leaves lists. Null for a task there is none by; a link that names no task leads to no one thing.", example = crate::examples::link_things)]
     LinkThings(::store::things::LinkThings),
     #[ask(Reply::LinksListed(::store::things::Listed))]
-    #[tool_query(description = "The tasks that are not finished, for whoever asks, the newest first, a page at a time: each called by its status, number and title. A page may hold fewer than its limit, or none, and still have next. NewestInStatus answers those of one status whole.", example = crate::examples::links_listed)]
+    #[tool_query(description = "The tasks that are not finished, for whoever asks, the newest first, a page at a time: each called by its status, number and title. A page may hold fewer than its limit, or none, and still have next. Unfinished answers the same tasks whole.", example = crate::examples::links_listed)]
     LinksListed(::store::things::LinksListed),
+    #[ask(Reply::Tasks(PageResponse<TaskRow>))]
+    #[tool_query(description = "Every task nobody has finished yet, whatever its status (todo, active or waiting), newest first, a page at a time: what a list of the work still to do shows. NewestInStatus answers those of one status.", example = crate::examples::unfinished)]
+    Unfinished { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -725,6 +728,7 @@ fn query_and_reply_variants_only_append() {
             "Holds",
             "LinkThings",
             "LinksListed",
+            "Unfinished",
         ]
     );
     assert_eq!(

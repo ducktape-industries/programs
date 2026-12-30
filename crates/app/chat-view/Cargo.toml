@@ -75,6 +75,8 @@ ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
 # `examples/chat-live.rs` and the chain-backed tests: the fake node
 scheduler = { path = "../../system/scheduler" }
+# a widget of chat's guide is held to what task answers
+task = { path = "../task" }
 rig = { path = "../../sdk/rig" }
 # the sealed-room tests seat the real chat program on the rig
 chat = { path = "../chat" }

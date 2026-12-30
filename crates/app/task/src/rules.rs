@@ -4,6 +4,8 @@
 use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt, invalid, not_found, wrong_state};
 use abi::open::{Later, Open};
 use resource_trait::Removal;
+use store::KeyCodec as _;
+use store::Listing;
 use store::ends::{Said, WaitEnd};
 use store::standings::{On, Stage, Standing};
 
@@ -33,6 +35,8 @@ const STATUSES: [Status; 5] = [
     Status::Done,
     Status::Cancelled,
 ];
+
+const OPEN: [Status; 3] = [Status::Todo, Status::Active, Status::Waiting];
 
 pub(crate) fn stamp(ctx: &ExecCtx) -> Result<Stamp, Error> {
     let env = ctx.env();
@@ -674,6 +678,42 @@ pub(crate) fn newest_in_status(
     NEWEST_BY_STATUS
         .range_of(ctx, &status.tag(), page)?
         .try_map(|(_, inverted)| listed(ctx, newest_first(inverted)))
+}
+
+pub(crate) fn unfinished(
+    ctx: &QueryCtx,
+    page: &PageRequest,
+) -> Result<PageResponse<TaskRow>, Error> {
+    open_newest(
+        ctx,
+        &page.listing(ctx, PageRequest::scope_of(&"unfinished"))?,
+    )?
+    .try_map(|task| listed(ctx, task))
+}
+
+pub(crate) fn open_newest(
+    ctx: &QueryCtx,
+    listing: &Listing,
+) -> Result<PageResponse<TaskId>, Error> {
+    let one_more = listing.limit().saturating_add(1);
+    let mut open = Vec::new();
+    for status in OPEN {
+        let of_status = NEWEST_BY_STATUS.prefix_of(&status.tag());
+        let left = match listing.after() {
+            Some(after) => {
+                of_status.after([NEWEST_BY_STATUS.key(&status.tag()), after.to_vec()].concat())
+            }
+            None => of_status,
+        };
+        let tasks = NEWEST_BY_STATUS.scan(ctx, left.limit(one_more))?;
+        open.extend(
+            tasks
+                .into_iter()
+                .map(|(_, inverted)| (inverted.key_bytes(), newest_first(inverted))),
+        );
+    }
+    open.sort();
+    Ok(listing.reply(open))
 }
 
 pub(crate) fn numbered(

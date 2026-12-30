@@ -949,6 +949,47 @@ fn each_status_pages_newest_first_and_counts_its_tasks_as_they_move() {
 }
 
 #[test]
+fn unfinished_answers_what_is_todo_active_or_waiting_newest_first_across_pages() {
+    let host = host_numbered_from(1104);
+    for title in ["a", "b", "c", "d", "e", "f"] {
+        open(&host, title).unwrap();
+    }
+    let moves = [
+        (1104, Status::Waiting),
+        (1105, Status::Done),
+        (1106, Status::Active),
+        (1108, Status::Cancelled),
+        (1109, Status::Waiting),
+    ];
+    for (task, status) in moves {
+        send(&host, TECH, Op::SetStatus { task, status }).unwrap();
+    }
+    assert_eq!(
+        ids(ask(&host, Query::Unfinished { page: page() })),
+        [1109, 1107, 1106, 1104]
+    );
+    let mut paged = Vec::new();
+    let mut after = None;
+    loop {
+        let limit = Some(1);
+        let Reply::Tasks(tasks) = ask(
+            &host,
+            Query::Unfinished {
+                page: PageRequest { after, limit },
+            },
+        ) else {
+            panic!("unfinished answers tasks");
+        };
+        paged.extend(tasks.items.iter().map(|task| task.id));
+        after = tasks.next;
+        if after.is_none() {
+            break;
+        }
+    }
+    assert_eq!(paged, [1109, 1107, 1106, 1104]);
+}
+
+#[test]
 fn numbered_answers_the_tasks_asked_in_their_order_a_page_at_a_time() {
     let host = host_numbered_from(1104);
     for title in ["a", "b", "c"] {

@@ -531,3 +531,7 @@ pub(crate) fn links_listed() -> Query {
         page: PageRequest::first(20),
     })
 }
+
+pub(crate) fn unfinished() -> Query {
+    Query::Unfinished { page: first_page() }
+}

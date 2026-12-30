@@ -3,6 +3,7 @@
 use super::*;
 use crate::widget::{self, Filter, Scope, Shown, Slot};
 use abi::BlobId;
+use borsh_json::Interface;
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -118,6 +119,15 @@ fn chat_section() -> Sectioned {
     let schema = ::program::schema::interface::<::chat::Chat>();
     let section = Some(borsh::to_vec(&schema).unwrap());
     Sectioned { section }
+}
+
+fn interface_of(program: &str) -> Interface {
+    let schema = match program {
+        ::chat::PROGRAM => ::program::schema::interface::<::chat::Chat>(),
+        ::task::PROGRAM => ::program::schema::interface::<::task::Task>(),
+        other => panic!("no interface here of {other}"),
+    };
+    Interface::read(&borsh::to_vec(&schema).unwrap()).unwrap()
 }
 
 fn serve(cx: &TestAppContext, rooms: Rooms, held: Held) {
@@ -521,6 +531,8 @@ fn every_file_chats_guide_shows_is_one_the_app_reads() {
             has_rows || read.view.kind == widget::Kind::Stat,
             "no row: {file}"
         );
+        widget::check(&read, &interface_of(&read.source.program))
+            .unwrap_or_else(|why| panic!("{why}: {file}"));
     }
 }
 

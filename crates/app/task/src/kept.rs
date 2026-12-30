@@ -49,6 +49,7 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::Involved { .. }
         | Query::Finished { .. }
         | Query::NewestInStatus { .. }
+        | Query::Unfinished { .. }
         | Query::Numbered { .. }
         | Query::Waits { .. }
         | Query::Recommendations { .. }

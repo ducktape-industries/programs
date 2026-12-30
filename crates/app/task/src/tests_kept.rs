@@ -108,15 +108,23 @@ fn open(owner: u64, requester: u64) -> Op {
     }
 }
 
-fn river(host: &MockHost, account: u64) -> Vec<TaskId> {
+fn tasks_of(host: &MockHost, account: u64, listing: fn(PageRequest) -> Query) -> Vec<TaskId> {
     let page = PageRequest {
         after: None,
         limit: Some(20),
     };
-    let Reply::Tasks(listed) = ask(host, account, Query::River { page }).unwrap() else {
-        panic!("the river answers tasks");
+    let Reply::Tasks(listed) = ask(host, account, listing(page)).unwrap() else {
+        panic!("the listing answers tasks");
     };
     listed.items.iter().map(|row| row.id).collect()
+}
+
+fn river(host: &MockHost, account: u64) -> Vec<TaskId> {
+    tasks_of(host, account, |page| Query::River { page })
+}
+
+fn unfinished(host: &MockHost, account: u64) -> Vec<TaskId> {
+    tasks_of(host, account, |page| Query::Unfinished { page })
 }
 
 fn found(host: &MockHost, account: u64) -> Vec<TaskId> {
@@ -251,6 +259,8 @@ fn a_kept_task_is_read_and_changed_by_its_owner_alone() {
     assert!(ask(&host, TECH, Query::Task { task: 2 }).is_ok());
     assert_eq!(river(&host, ORTHORY), [2, 1]);
     assert_eq!(river(&host, TECH), [2]);
+    assert_eq!(unfinished(&host, ORTHORY), [2, 1]);
+    assert_eq!(unfinished(&host, TECH), [2]);
     assert_eq!(lines(&host, ORTHORY), [1, 2]);
     assert_eq!(lines(&host, TECH), [2]);
     assert_eq!(found(&host, ORTHORY), [2, 1]);

@@ -13,7 +13,7 @@ use crate::rules::{
     Opening, assign, await_on, candidates, counts, finished, finished_between, involved,
     kinded_links, kinded_links_of, link, link_stamps, newest_in_status, newest_steps, note,
     numbered, open, participants, participants_of, retitle, river, set_link_kind, set_now,
-    set_status, steps, task, unlink, wait,
+    set_status, steps, task, unfinished, unlink, wait,
 };
 use crate::stages::{reach_named_stage, reach_stage, set_stages, way, write_stages};
 use crate::waits::Joins;
@@ -204,6 +204,7 @@ impl Program for Task {
             Query::LinksListed(ask) => Reply::LinksListed(::store::things::listing(ask, |page| {
                 crate::things::listed(ctx, &page)
             })?),
+            Query::Unfinished { page } => Reply::Tasks(unfinished(ctx, &page)?),
         };
         crate::kept::reply_shown(ctx, reply)
     }
