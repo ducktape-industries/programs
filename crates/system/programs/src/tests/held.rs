@@ -117,6 +117,7 @@ fn an_upgrade_holds_what_a_build_that_held_nothing_left_running_and_waiting() {
     store.borrow_mut().lines.clear();
     assert_eq!(named.map(|code| holds(&store, code)), [false, false]);
 
+    super::preparations::seat_validators(&store, &[VALIDATOR]);
     let landing = store.exec(env(5, Origin::Root));
     Programs::upgraded(::program::Upgrade::new(landing, runs)).unwrap();
     assert_eq!(named.map(|code| holds(&store, code)), [true, true]);

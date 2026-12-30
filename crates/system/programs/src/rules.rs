@@ -1769,7 +1769,17 @@ pub(crate) fn fold(ctx: &ExecCtx, height: u64) -> Result<(), Error> {
     take_in(ctx, height, None)
 }
 
+// Which changes a block lands and who may sign that a code is prepared both rest on what the
+// validators' program answers. Beside one that knows no such question this code would write down as
+// landed what the kernel had not come to, and no code would land again, that program's next neither.
+fn landings_can_go_on(ctx: &ExecCtx) -> Result<(), Error> {
+    version_at(ctx, ctx.env().height)?;
+    validators_role::validators(ctx)?;
+    Ok(())
+}
+
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
+    landings_can_go_on(ctx)?;
     keys::upgraded(ctx)?;
     held::landed(ctx, &Roster::default(), &stored(ctx)?)?;
     for (at, change) in SCHEDULE.all(ctx)? {

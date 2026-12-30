@@ -109,6 +109,7 @@ fn a_build_that_kept_nothing_has_what_it_left_running_kept_by_the_next() {
     let (walked, read) = sections(&store, 5);
     assert_eq!(walked, laid);
     assert!(read > 0);
+    super::preparations::seat_validators(&store, &[VALIDATOR]);
     let upgraded = ::program::Upgrade::new(store.exec(env(5, Origin::Root)), code);
     Programs::upgraded(upgraded).unwrap();
     assert_eq!(sections(&store, 5), (laid.clone(), 0));
@@ -175,6 +176,7 @@ fn what_ran_and_waited_under_a_build_that_kept_nothing_is_kept_by_the_next() {
     };
 
     forget();
+    super::preparations::seat_validators(&store, &[VALIDATOR]);
     let upgraded = ::program::Upgrade::new(store.exec(env(5, Origin::Root)), runs);
     Programs::upgraded(upgraded).unwrap();
     assert_eq!(all(), kept);
@@ -254,6 +256,7 @@ fn an_update_keeps_the_interface_of_one_program_a_run_and_asks_for_each_next_run
     }
     store.take_emissions();
     let from = BlobId::Sha256([1; 32]);
+    super::preparations::seat_validators(&store, &[VALIDATOR]);
     Programs::upgraded(::program::Upgrade::new(ctx, from)).unwrap();
     assert_eq!(asked_for(&store), 1);
 

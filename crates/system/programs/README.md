@@ -729,6 +729,13 @@ There, of two that need each other, the one that takes on a role goes a turn bef
 without the other until now, while the other may ask that role as it lands. That is judged here, by the
 rules of the block they land in, so whoever schedules them says every need.
 
+For most codes a need nobody said costs a refusal, and they come in at a second try. This program's own
+code may not find that out afterwards. Which changes a block lands, and whose signature says that a code is
+prepared, it works out from the validators' program (`Settings`, `Computers`). Beside one that knows no such
+question it would write down as landed what the kernel had not come to yet, and no code would land again,
+that program's next one neither. So `upgraded` asks both before anything else and refuses to come in where
+one is not answered: what else is due goes on landing by the code that ran.
+
 # Writing a program
 
 One walk from `make new-program` to a program founded on a local network. The

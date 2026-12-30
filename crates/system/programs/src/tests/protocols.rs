@@ -197,6 +197,7 @@ fn what_an_older_build_let_wait_is_judged_by_the_rules_of_the_one_that_comes() {
     for (height, name) in [(6, "o/due"), (9, "o/task")] {
         SCHEDULE.put(&ctx, &(height, name.into()), &publish(name, asks, &[]));
     }
+    super::preparations::seat_validators(&store, &[VALIDATOR]);
     Programs::upgraded(::program::Upgrade::new(ctx, silent)).unwrap();
 
     let ended = super::landed::unlanded(&store, 6);

@@ -8,7 +8,7 @@ use abi::kernel::{self, programs as asked};
 
 const SEATED: [u8; 4] = [11, 12, 13, 14];
 
-fn seat_validators(store: &MockHost, seated: &[u8]) {
+pub(super) fn seat_validators(store: &MockHost, seated: &[u8]) {
     let member = |n: &u8| valset::Member {
         key: vec![*n; 32],
         address: None,
@@ -29,6 +29,18 @@ fn seated() -> (MockHost, BlobId) {
     let (store, code) = founded();
     seat_validators(&store, &SEATED);
     (store, code)
+}
+
+#[test]
+fn this_code_comes_in_only_beside_validators_that_answer_what_every_landing_asks() {
+    let (store, code) = founded();
+    let comes_in = || {
+        let landing = store.exec(env(2, Origin::Root));
+        Programs::upgraded(::program::Upgrade::new(landing, code))
+    };
+    assert!(store.attempt(comes_in).is_err());
+    seat_validators(&store, &SEATED);
+    store.attempt(comes_in).unwrap();
 }
 
 fn sign(store: &MockHost, n: u8, code: BlobId) -> Result<(), Error> {
