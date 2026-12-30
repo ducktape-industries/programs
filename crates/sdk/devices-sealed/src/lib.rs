@@ -72,6 +72,24 @@ impl Local {
     }
 }
 
+/// Where a pass leaves this device: in its account's group, or outside it, and who lets it in.
+///
+/// A leaf under this device's own key, whose state it does not have, is no proof that this device
+/// stands there. Another app holds the same key where a computer was copied and the first one is still
+/// on; and this device held that state itself where it was restored from a backup. Nothing the network
+/// keeps tells the two apart, and no other device adds one again whose leaf stands. So nobody but the
+/// person at it can say which it is, and with nobody looking it starts no group over that leaf: two
+/// copies that did would put each other out without end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ended {
+    Within,
+    /// Another device of the account has to let it in, or its person's press.
+    Waits,
+    /// Its own place in the group, or its entry, is another app's on the same key, or was its own
+    /// before it was restored: its person's press takes it, and nothing else does.
+    Taken,
+}
+
 /// A program whose people's devices share keys through identity.
 pub trait Groups: Program {
     fn shared(local: &Self::Local) -> &Local;
@@ -83,12 +101,12 @@ pub trait Groups: Program {
 
     /// The part of this device's pass that is between the account's own devices, whose every op is
     /// identity's: it stands in the group, lets the others in and hands them the keys it holds. It
-    /// founds no group over another live device, and answers as [`devices`].
+    /// founds no group over a live leaf, and answers as [`devices`].
     fn keep_devices(
         host: &Self::Host,
         held: &Held<Self>,
         signer: &[u8],
-    ) -> impl Future<Output = Result<bool, Error>>
+    ) -> impl Future<Output = Result<Ended, Error>>
     where
         Self: Sized;
 
@@ -297,9 +315,10 @@ pub async fn found<P: Groups>(
     held: &Held<P>,
     kept: &str,
     generation: u64,
-) -> Result<bool, Error> {
+    targets: &Targets,
+) -> Result<Ended, Error> {
     if !P::shared(&held.local).may_write() {
-        return Ok(false);
+        return Ok(Ended::Waits);
     }
     let place = devices_place(kept, held.account, generation);
     let keys = held.keys(host);
@@ -307,36 +326,33 @@ pub async fn found<P: Groups>(
     let turn = keys.turn().await?;
     let made = founded(&keys, &place, earlier).await;
     turn.end().await?;
-    let chain = made?;
+    let (first, link) = made?;
     let op = identity_contract::Op::FoundDeviceGroup {
         program: kept.into(),
         generation,
-        chain,
+        chain: link,
     };
     if let Err(refusal) = host.submit(op).await {
-        let now = device_group(host, kept, held.account).await?;
-        let there = now.filter(|now| now.generation >= generation);
-        let taken = there.is_some();
-        let here = match there.filter(|now| now.generation == generation) {
-            Some(now) => {
-                let group = as_group(held.account, now);
-                (mls_view::my_leaf(host, held, &group).await?).is_some()
-            }
-            None => false,
-        };
-        if !here {
+        let links = chain::<P>(host, held, kept, generation, 0, 0).await?;
+        let stands = links.get(&0);
+        let label = chain_label(&place, 0);
+        let has_landed = stands.is_some_and(|link| open(&first, &label, link).is_some());
+        if !has_landed {
             let turn = keys.turn().await?;
             let forgot = keys.forget(place).await;
             turn.end().await?;
             forgot?;
-            return match taken {
-                true => Ok(false),
-                false => Err(refusal),
+            let now = device_group(host, kept, held.account).await?;
+            let took_its_place = now.filter(|now| now.generation >= generation);
+            let ended = match took_its_place {
+                Some(now) => outside(host, held, &as_group(held.account, now), targets).await?,
+                None => None,
             };
+            return ended.ok_or(refusal);
         }
     }
     *P::shared(&held.local).devices.borrow_mut() = Some((place, generation));
-    Ok(true)
+    Ok(Ended::Within)
 }
 
 async fn newest_held<P: Groups>(
@@ -353,31 +369,45 @@ async fn newest_held<P: Groups>(
     Ok(None)
 }
 
+/// Makes the group here and answers its first archive key, and the link sealed under it. Every group
+/// founded has that link, empty where the device holds no earlier key: only the group made here opens
+/// it, so a device whose op got no answer tells by it whether its own group landed or another's did.
 async fn founded<K: Keys>(
     keys: &K,
     place: &str,
     earlier: Option<(u64, Archive)>,
-) -> Result<Vec<u8>, Error> {
+) -> Result<([u8; KEY], Vec<u8>), Error> {
     if keys.epoch(place.to_owned()).await?.is_none() {
         keys.found(place.to_owned()).await?;
     }
-    let Some((generation, (epoch, key))) = earlier else {
-        return Ok(Vec::new());
-    };
     let first = archive_key(keys, place).await?;
-    seal(
-        &first,
-        &chain_label(place, 0),
-        &carried(generation, epoch, &key),
-    )
+    let earlier = earlier.map_or_else(Vec::new, |(generation, (epoch, key))| {
+        carried(generation, epoch, &key)
+    });
+    let link = seal(&first, &chain_label(place, 0), &earlier)?;
+    Ok((first, link))
 }
 
-fn others_live(group: &Group, mine: Option<u32>, targets: &Targets) -> bool {
+/// How a pass ends for a device that is not in the group, or none where no live device is in it, so
+/// that this one may start the next.
+async fn outside<P: Groups>(
+    host: &P::Host,
+    held: &Held<P>,
+    group: &Group,
+    targets: &Targets,
+) -> Result<Option<Ended>, Error> {
+    let own = held.keys(host).signature_key().await?;
     let (removes, _) = mls_view::changes(group, targets);
-    (group.leaves.iter().enumerate()).any(|(index, leaf)| {
-        let index = index as u32;
-        leaf.is_some() && Some(index) != mine && !removes.contains(&index)
-    })
+    let leaves = (0..).zip(&group.leaves);
+    let live = leaves.filter(|(index, _)| !removes.contains(index));
+    let mut live = live.filter_map(|(_, leaf)| leaf.as_ref()).peekable();
+    if live.peek().is_none() {
+        return Ok(None);
+    }
+    Ok(Some(match live.any(|leaf| leaf.mls_signature_key == own) {
+        true => Ended::Taken,
+        false => Ended::Waits,
+    }))
 }
 
 async fn offer<P: Groups>(
@@ -439,7 +469,7 @@ pub async fn keep<P: Groups>(
     pressed: bool,
     mut now: identity_contract::DeviceGroup,
     targets: &Targets,
-) -> Result<bool, Error> {
+) -> Result<Ended, Error> {
     let (place, generation, group) = loop {
         let read = (now.generation, now.epoch);
         let place = devices_place(kept, held.account, now.generation);
@@ -452,12 +482,12 @@ pub async fn keep<P: Groups>(
         if (now.generation, now.epoch) != read {
             continue;
         }
-        let mine = mls_view::my_leaf(host, held, &group).await?;
-        if !pressed && others_live(&group, mine.map(|(index, ..)| index), targets) {
+        let is_live = outside(host, held, &group, targets).await?;
+        if let Some(ended) = is_live.filter(|_| !pressed) {
             *P::shared(&held.local).devices.borrow_mut() = None;
-            return Ok(false);
+            return Ok(ended);
         }
-        return found::<P>(host, held, kept, read.0 + 1).await;
+        return found::<P>(host, held, kept, read.0 + 1, targets).await;
     };
     *P::shared(&held.local).devices.borrow_mut() = Some((place.clone(), generation));
     let mut seats = targets.clone();
@@ -469,7 +499,7 @@ pub async fn keep<P: Groups>(
     let advertised = keys.advertises(place.clone()).await?;
     let settled = unchanged && advertised && !group.behind;
     if settled || !P::shared(&held.local).may_write() {
-        return Ok(true);
+        return Ok(Ended::Within);
     }
     let turn = keys.turn().await?;
     let proposed = async {
@@ -493,7 +523,7 @@ pub async fn keep<P: Groups>(
     };
     host.submit(op).await?;
     mls_view::reach(host, held, &place, group.epoch + 1).await?;
-    Ok(true)
+    Ok(Ended::Within)
 }
 
 async fn chain<P: Groups>(

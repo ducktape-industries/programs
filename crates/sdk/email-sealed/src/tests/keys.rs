@@ -13,7 +13,7 @@ const IN_GROUP: Standing = Standing {
     reads_all: true,
     owed: false,
     may_commit: true,
-    lost: false,
+    lost: None,
     within: true,
 };
 
@@ -116,13 +116,24 @@ fn a_device_outside_its_account_or_its_group_does_nothing_and_one_in_a_lost_grou
         ..IN_GROUP
     };
     assert_eq!(next(MINA, &new, Some(&sealed), waits, &[]), None);
-    let lost = Standing {
-        joined: false,
-        lost: true,
-        ..IN_GROUP
-    };
     let again = Act::StartAgain { at: (0, 1) };
-    assert_eq!(next(MINA, &new, Some(&sealed), lost, &[]), Some(again));
+    for (lost, starts_by_itself) in [(Lost::NoSeat, true), (Lost::OwnSeat, false)] {
+        let standing = Standing {
+            joined: false,
+            lost: Some(lost),
+            ..IN_GROUP
+        };
+        let owed = next(MINA, &new, Some(&sealed), standing, &[]);
+        let stands = Stands {
+            standing,
+            owed,
+            ..Stands::default()
+        };
+        assert_eq!(stands.due(true), Some(&again), "{lost:?}");
+        let alone = Some(&again).filter(|_| starts_by_itself);
+        assert_eq!(stands.due(false), alone, "{lost:?}");
+        assert_eq!(stands.is_taken(), !starts_by_itself, "{lost:?}");
+    }
 }
 
 #[test]

@@ -50,7 +50,7 @@ pub(crate) fn here_said(here: &Here, from: Option<&str>) -> Option<String> {
         Here::NoValue => words::no_value(from),
         Here::OnItsWay => say!(moving_to_your_devices).to_owned(),
         Here::NoCopy => words::no_copy(from),
-        Here::Elsewhere => say!(this_device_cant_open_it).to_owned(),
+        Here::Elsewhere | Here::Taken => say!(this_device_cant_open_it).to_owned(),
         Here::OldApp => say!(update_the_app).to_owned(),
         Here::Refused(why) => words::unread(say!(this_device_cant_open_it), why),
         Here::Opens => say!(value_is_ready).to_owned(),
@@ -79,6 +79,7 @@ pub(crate) fn drawn(
     };
     let said = here_said(&here, secret.from).unwrap_or_default();
     let opens = here == Here::Opens;
+    let enters = cx.listener(|view: &mut Secrets, _: &ClickEvent, _, cx| view.enter(true, cx));
     let column = match here {
         Here::Reading => column.child(reading()),
         Here::NoValue | Here::OnItsWay | Here::NoCopy | Here::OldApp => {
@@ -88,11 +89,15 @@ pub(crate) fn drawn(
             let ways = words::elsewhere(secret.from).into();
             column.child(card("here-elsewhere", &said, ways, theme))
         }
+        Here::Taken => {
+            let why = say!(another_device_has_the_same_key).to_owned();
+            let opens = design::button("here-open", say!(open_it_here), ladder, theme, enters);
+            let opens = opens.kind(design::Kind::Outline);
+            let row = div().flex().child(opens);
+            column.child(card("here-taken", &said, vec![why], theme).child(row))
+        }
         Here::Refused(_) => {
-            let again = cx.listener(|view: &mut Secrets, _: &ClickEvent, _, cx| {
-                view.enter(true, cx);
-            });
-            let refused = design::refused("here", said, ladder, theme, again);
+            let refused = design::refused("here", said, ladder, theme, enters);
             column.child(in_line(refused, ladder))
         }
         Here::Opens => column.child(value(secret.open, theme)),

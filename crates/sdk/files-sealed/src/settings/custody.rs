@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use error::{Error, code};
-use files_contract::delivery::{Admission, FolderKey, Grant, Kem, State};
+use files_contract::delivery::{Admission, FolderKey, Grant, Kem, Request, State};
 use files_contract::{Op, ask};
 use rand_chacha::ChaCha20Rng;
 use rand_core::SeedableRng;
@@ -84,7 +84,15 @@ pub(super) async fn turn_at<H: SecretHost>(host: &H, key: &str) -> Result<Option
 pub enum Custody {
     Founded,
     Asked(State),
+    /// Nobody who acts for the account holds the folder's key.
     Lost(State),
+    /// This very registration was given the folder's key and does not have it, and no other of the
+    /// account's was. An app on a copy of this computer may hold it, and hands it over once it sees
+    /// that it was asked for; or this device held it before it was restored from a backup, and nobody
+    /// does. Nothing tells the two apart, so this device asks, and only its person starts another
+    /// folder in its place: by a press, or by opening the settings again while nobody has answered
+    /// ([`is_unanswered`]).
+    Taken(State),
     Rotated(State),
     Held(Keys, Vec<PassedOver>),
 }
@@ -98,6 +106,7 @@ enum Answer {
     Key(Secret),
     Moved(Secret),
     Pending,
+    Taken,
     Lost,
 }
 
@@ -192,6 +201,7 @@ async fn kept_or_asked<H: SecretHost>(
 ) -> Result<Answer, Error> {
     let mut page = files_contract::PageRequest::default();
     let mut asked_of = false;
+    let mut is_taken = false;
     loop {
         let asked = ask::FolderHolders {
             path: state.folder.clone(),
@@ -212,10 +222,12 @@ async fn kept_or_asked<H: SecretHost>(
             }
             let another = earlier.admission.signer != device.admission.signer;
             asked_of |= holder.acts && another;
+            is_taken |= holder.acts && earlier.admission == device.admission;
         }
         match holders.next {
             Some(after) => page.after = Some(after),
             None if asked_of => return Ok(Answer::Pending),
+            None if is_taken => return Ok(Answer::Taken),
             None => return Ok(Answer::Lost),
         }
     }
@@ -319,6 +331,38 @@ async fn adopt_delivered<H: SecretHost>(
     Ok(Some(secret))
 }
 
+/// What stands in this registration's name of what was asked for the folder's key and not answered.
+async fn asked_for<H: SecretHost>(
+    host: &H,
+    device: &Device,
+    state: &State,
+) -> Result<Option<Request>, Error> {
+    let asked = ask::FolderRequest {
+        path: state.folder.clone(),
+        epoch: state.personal.epoch,
+        signer: device.admission.signer.clone(),
+    };
+    let standing = files(host, asked).await?;
+    Ok(standing.filter(|asked| asked.device == device.admission))
+}
+
+/// Whether this device lacks the key of the program's folder and it was asked for already, in the name
+/// of this registration, with no answer yet. Read before this device asks, it says that an app which
+/// holds the key had since then to answer and did not.
+pub async fn is_unanswered<H: SecretHost>(
+    host: &H,
+    device: &Device,
+    program: &str,
+) -> Result<bool, Error> {
+    let Some(state) = folder(host, device, program).await? else {
+        return Ok(false);
+    };
+    if kept(host, device, &state).await?.is_some() {
+        return Ok(false);
+    }
+    Ok(asked_for(host, device, &state).await?.is_some())
+}
+
 async fn request<H: SecretHost>(host: &H, device: &Device, state: &State) -> Result<Answer, Error> {
     let path = state.folder.clone();
     let epoch = state.personal.epoch;
@@ -336,22 +380,12 @@ async fn request<H: SecretHost>(host: &H, device: &Device, state: &State) -> Res
         return Ok(Answer::Key(secret));
     }
     let recipient = receiving.recipient();
-    let signer = device.admission.signer.clone();
     let standing = kept_or_asked(host, device, state).await?;
-    if !matches!(standing, Answer::Pending) {
+    if !matches!(standing, Answer::Pending | Answer::Taken) {
         return Ok(standing);
     }
-    let pending = files(
-        host,
-        ask::FolderRequest {
-            path: path.clone(),
-            epoch,
-            signer,
-        },
-    )
-    .await?;
-    let waiting = pending
-        .is_some_and(|asked| asked.device == device.admission && asked.recipient == recipient);
+    let pending = asked_for(host, device, state).await?;
+    let waiting = pending.is_some_and(|asked| asked.recipient == recipient);
     if !waiting {
         let op = Op::RequestFolderKey {
             path,
@@ -360,7 +394,7 @@ async fn request<H: SecretHost>(host: &H, device: &Device, state: &State) -> Res
         };
         host.submit_files(op).await?;
     }
-    Ok(Answer::Pending)
+    Ok(standing)
 }
 
 async fn hand_over<H: SecretHost>(
@@ -526,6 +560,7 @@ pub async fn hold_folder<H: SecretHost>(
             Answer::Key(secret) => (secret, false),
             Answer::Moved(secret) => (secret, true),
             Answer::Pending => return Ok(Custody::Asked(state)),
+            Answer::Taken => return Ok(Custody::Taken(state)),
             Answer::Lost => return Ok(Custody::Lost(state)),
         },
     };

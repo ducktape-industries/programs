@@ -55,7 +55,7 @@ pub enum Stop {
     OneReader(String),
     KeyAsked(String),
     KeyLost(String),
-    /// Only this wallet's key was given the folder's, and it is not kept here.
+    /// Only this wallet's key was given the folder's, and what holds it is another app on that key.
     KeyElsewhere(String),
     StillOpens,
     StartedAgain(String),
@@ -230,9 +230,9 @@ impl fmt::Display for Stop {
             Stop::KeyElsewhere(folder) => write!(
                 f,
                 "another app uses this wallet's key, and no other device of yours holds the key of \
-                 {folder}. {A_KEY_OF_ITS_OWN} That app then lets it in. Or, where that app is gone or \
-                 its data was erased, `ducktape-sealed start-again --again` gives you another folder \
-                 in its place"
+                 {folder}. This computer asked that app for it: open it, and then try again. Or, \
+                 where that app is gone or its data was erased, `ducktape-sealed start-again --again` \
+                 gives you another folder in its place"
             ),
             Stop::StillOpens => f.write_str(
                 "a device still opens this folder, so there is no need to start it again",

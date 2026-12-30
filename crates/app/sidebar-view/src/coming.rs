@@ -52,12 +52,12 @@ impl Sidebar {
     }
 
     /// Whether rows are on their way to Desk by themselves. What waits for another device of the
-    /// account, or was refused, is not: a note says so.
+    /// account or for a copy of this one, or was refused, is not: a note says so.
     pub(crate) fn desk_is_coming(&self) -> bool {
         let is_yet_to_be_read = !self.desk_is_read();
         let is_yet_to_begin = self.files_here() & self.may_yet_begin();
         match self.shared.abreast() {
-            Abreast::WaitsForAKey | Abreast::Refused => false,
+            Abreast::WaitsForAKey | Abreast::WaitsForACopy | Abreast::Refused => false,
             Abreast::Receiving | Abreast::TriesAgain if !self.shared.has_joined() => true,
             _ => is_yet_to_be_read | is_yet_to_begin,
         }

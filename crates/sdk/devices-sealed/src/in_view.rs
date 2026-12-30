@@ -5,7 +5,7 @@ use view::design;
 use view::methods::refusal;
 use view::prelude::*;
 
-use crate::{Groups, kept_by};
+use crate::{Ended, Groups, kept_by};
 
 /// How this device's last pass into its account ended.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -15,6 +15,9 @@ pub enum Entering {
     Within,
     /// Another device of the account has to let it in, or its person's press.
     Waiting,
+    /// Its place is another app's on the same key, or its own from before it was restored: its
+    /// person's press alone takes it ([`Ended::Taken`]).
+    Taken,
     /// This app keeps no member of a sealed group.
     Unsupported,
     Refused(String),
@@ -22,24 +25,29 @@ pub enum Entering {
 
 impl Entering {
     /// What a pass into the account answered.
-    pub fn of(kept: &Result<bool, Error>) -> Entering {
+    pub fn of(kept: &Result<Ended, Error>) -> Entering {
         match kept {
-            Ok(true) => Entering::Within,
-            Ok(false) => Entering::Waiting,
+            Ok(Ended::Within) => Entering::Within,
+            Ok(Ended::Waits) => Entering::Waiting,
+            Ok(Ended::Taken) => Entering::Taken,
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => Entering::Unsupported,
             Err(refused) => Entering::Refused(design::sentence(refused)),
         }
     }
 
     pub fn enrolled(&self) -> bool {
-        matches!(self, Entering::Within | Entering::Waiting)
+        *self == Entering::Within || self.is_outside()
+    }
+
+    /// Whether the pass left this device outside its account, where a press brings it in.
+    pub fn is_outside(&self) -> bool {
+        matches!(self, Entering::Waiting | Entering::Taken)
     }
 }
 
-/// The press that opened a program, which starts its account's group anew where this device waits for
-/// another to let it in. It does so once: whoever starts the group lets the account's other devices in
-/// again, and two open devices that each pressed as often as they waited would put each other out
-/// without end.
+/// The press that opened a program, which starts its account's group anew where this device is outside
+/// it. It does so once: whoever starts the group puts out every other app on this device's key, and two
+/// open devices that each pressed as often as they were outside would put each other out without end.
 #[derive(Debug, Default)]
 pub struct Press {
     is_unused: bool,
@@ -55,7 +63,7 @@ impl Press {
     pub fn is_used_by(&mut self, ended: &Entering) -> bool {
         let is_unused = self.is_unused;
         self.is_unused &= !ended.enrolled();
-        is_unused & (*ended == Entering::Waiting)
+        is_unused & ended.is_outside()
     }
 }
 
@@ -154,7 +162,7 @@ impl<P: Groups<Host = Host>> Devices<P> {
             let held = mls_view::ready(&host, &slot, account).await?;
             P::keep_devices(&host, &held, &signer).await
         };
-        cx.land(passing, |_, kept: Result<bool, Error>, cx| {
+        cx.land(passing, |_, kept: Result<Ended, Error>, cx| {
             if let Err(refused) = kept {
                 Self::log(&cx.host(), "this device's place in its account", &refused);
             }

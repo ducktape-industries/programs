@@ -18,6 +18,9 @@ pub(crate) struct Keeper {
     pub(crate) refused: Option<Error>,
     did: Option<Act>,
     doing: bool,
+    /// The press that opened the mailbox, not used yet: it starts the group again once where only a
+    /// person may ([`Stands::due`]).
+    is_pressed: bool,
     following: Option<Task<()>>,
 }
 
@@ -33,6 +36,7 @@ impl Keeper {
             refused: None,
             did: None,
             doing: false,
+            is_pressed: true,
             following: None,
         };
         let host = cx.host();
@@ -83,9 +87,16 @@ impl Keeper {
         cx.notify();
     }
 
+    /// Its reader presses to open the mailbox here.
+    pub(crate) fn press(&mut self, cx: &mut Context<Self>) {
+        self.is_pressed = true;
+        self.follow(cx);
+    }
+
     fn heard(&mut self, read: Result<Stands, Error>, cx: &mut Context<Self>) {
         match read {
             Ok(stands) => {
+                self.is_pressed &= !stands.is_in_its_group();
                 self.stands = Some(stands);
                 self.unread = None;
             }
@@ -104,10 +115,11 @@ impl Keeper {
             return;
         };
         let is_new = |act: &&Act| self.did.as_ref() != Some(*act);
-        let act = stands.owed.as_ref().filter(is_new).cloned();
+        let act = stands.due(self.is_pressed).filter(is_new).cloned();
         let (Some(act), false) = (act, self.doing) else {
             return;
         };
+        self.is_pressed &= !stands.is_taken();
         self.doing = true;
         self.did = Some(act.clone());
         self.refused = None;

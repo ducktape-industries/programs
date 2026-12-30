@@ -1,6 +1,6 @@
 //! A post conversations-view hands chat to send (`conversations_contract::frame::PostAsk`): the DM it opens
 //! first, and the seal or person it posts through, as chat's room facts route it.
-use chat_sealed::{Awaits, Through, Unsent};
+use chat_sealed::{Awaits, Ended, Through, Unsent};
 use conversations_sealed::Post;
 use view::Host;
 use view::methods::refusal;
@@ -20,7 +20,7 @@ pub(crate) struct Route {
 
 pub(crate) struct Delivered {
     pub(crate) sent: Sent,
-    pub(crate) kept: Option<(u64, Result<bool, Error>)>,
+    pub(crate) kept: Option<(u64, Result<Ended, Error>)>,
 }
 
 pub(crate) enum Sent {

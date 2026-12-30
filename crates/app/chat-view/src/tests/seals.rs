@@ -2,7 +2,7 @@
 //! not enter its account, that an agent's room is never sealed, and nothing over a person's room read
 //! or unsealed; what chat says once its settings started again; and who reads a room.
 use chat_sealed::{Direct, RoomSeal};
-use conversations_sealed::Client as _;
+use conversations_sealed::{Client as _, Lost, Standing};
 
 use super::dms::{desk, dm_id, hand, three_dms};
 use super::*;
@@ -10,6 +10,14 @@ use crate::sealing::{Entering, Read};
 use crate::words;
 
 fn stands(cx: &mut TestAppContext, view: &Entity<Chat>, device: Entering, joined: bool) {
+    let standing = Standing {
+        joined,
+        ..Standing::default()
+    };
+    stands_so(cx, view, device, standing);
+}
+
+fn stands_so(cx: &mut TestAppContext, view: &Entity<Chat>, device: Entering, standing: Standing) {
     cx.update(view, |chat, _, cx| {
         chat.seals.device = device;
         let seal = RoomSeal {
@@ -25,10 +33,7 @@ fn stands(cx: &mut TestAppContext, view: &Entity<Chat>, device: Entering, joined
             }),
             there: false,
             afar: None,
-            standing: conversations_sealed::Standing {
-                joined,
-                ..Default::default()
-            },
+            standing,
             keys: Default::default(),
         };
         let seal = std::rc::Rc::new(std::cell::RefCell::new(seal));
@@ -44,6 +49,27 @@ fn a_room_this_device_has_not_joined_says_a_message_joins_it_on_a_desktop_and_a_
         for device in [Entering::Within, Entering::Waiting] {
             stands(&mut cx, &view, device, false);
             assert!(cx.has_text(&words::SEAL_WAITS), "{:?}", cx.texts());
+        }
+    }
+}
+
+#[test]
+fn a_room_another_app_on_this_devices_key_reads_says_so_on_a_desktop_and_a_phone() {
+    let own_seat = Standing {
+        may_commit: true,
+        lost: Some(Lost::OwnSeat),
+        within: true,
+        ..Standing::default()
+    };
+    let standings = [
+        (Entering::Taken, Standing::default()),
+        (Entering::Within, own_seat),
+    ];
+    for (mut cx, view) in [opened(), super::phone::in_general()] {
+        for (device, standing) in standings.clone() {
+            stands_so(&mut cx, &view, device, standing);
+            assert!(cx.has_text(&words::SEAL_TAKEN), "{:?}", cx.texts());
+            assert!(!cx.has_text(&words::SEAL_WAITS), "{:?}", cx.texts());
         }
     }
 }

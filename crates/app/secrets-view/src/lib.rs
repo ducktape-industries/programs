@@ -31,7 +31,7 @@ use view::prelude::*;
 use act::Device;
 use mine::Mine;
 use open::{LET_IN, OpenSecret, PUT_NEW, Put};
-use secrets_sealed::{Entering, InApp, Press};
+use secrets_sealed::{Ended, Entering, InApp, Press};
 use whom::Picking;
 
 pub(crate) type Slot = secrets_sealed::Slot<InApp>;
@@ -314,7 +314,7 @@ impl Secrets {
             .detach();
     }
 
-    fn entered(&mut self, me: u64, kept: Result<bool, Error>, cx: &mut Context<Self>) {
+    fn entered(&mut self, me: u64, kept: Result<Ended, Error>, cx: &mut Context<Self>) {
         if self.account() != Some(me) {
             return;
         }

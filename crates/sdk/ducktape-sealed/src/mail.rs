@@ -6,7 +6,9 @@ use email_contract::{
     Envelope, File, Letter, Mail, MailId, Mailbox, MailboxId, Name, Op, PROGRAM, PageRequest,
     Standing, Thread, ThreadId, Way, ask, ending,
 };
-use email_sealed::{Answered, Held, Mailer as _, Opens, Unread, people, says_nothing, settled};
+use email_sealed::{
+    Answered, Ended, Held, Mailer as _, Opens, Unread, people, says_nothing, settled,
+};
 use mail::reading::Read;
 use mls_view::{Device as _, Store as _, ready};
 
@@ -64,13 +66,19 @@ impl<N: Net> Person<N> {
         let (hand, me) = (&self.mail, self.account);
         let held = ready(hand, &self.mailboxes, me).await?;
         self.takes_its_place(hand, &held).await?;
-        if !email_sealed::enter(hand, &self.mailboxes, me, &hand.key, presses).await? {
-            hand.log(
+        match email_sealed::enter(hand, &self.mailboxes, me, &hand.key, presses).await? {
+            Ended::Within => {}
+            Ended::Waits => hand.log(
                 "this computer is not among your devices in email yet. Open Email in the app on \
                  another device of yours, or run `ducktape-sealed mail keys` there, and your mail \
                  opens here. Where none is left, run `ducktape-sealed mail keys` here: what comes \
                  from then on opens",
-            );
+            ),
+            Ended::Taken => hand.log(
+                "your mail was last opened by another app on this computer's key, as where this \
+                 computer was copied or restored from a backup, so it opens there alone. Run \
+                 `ducktape-sealed mail keys` here, and it opens here instead",
+            ),
         }
         Ok(())
     }
@@ -109,9 +117,9 @@ impl<N: Net> Person<N> {
         self.as_mine(mailbox.ok_or(Stop::Newer)?)
     }
 
-    async fn opened_at(&self, mailbox: MailboxId) -> Result<Address, Stop> {
+    async fn opened_at(&self, mailbox: MailboxId, presses: bool) -> Result<Address, Stop> {
         let home = self.numbered(mailbox).await?.home();
-        let stands = settled(&self.mail, &self.mailboxes, self.account, home).await?;
+        let stands = settled(&self.mail, &self.mailboxes, self.account, home, presses).await?;
         let mailbox = self.numbered(mailbox).await?;
         let opens = Opens::of(self.mail.shelf.chain(), &mailbox.address, stands.secrets);
         Ok(Address {
@@ -129,7 +137,7 @@ impl<N: Net> Person<N> {
         self.enters_its_mail(true).await?;
         let mut kept = Vec::new();
         for mailbox in mailboxes {
-            kept.push(self.opened_at(mailbox.id).await?);
+            kept.push(self.opened_at(mailbox.id, true).await?);
         }
         Ok(kept)
     }
@@ -137,7 +145,7 @@ impl<N: Net> Person<N> {
     pub async fn threads(&self, address: &str, asked: &Asked) -> Result<Vec<Listed>, Stop> {
         let mailbox = self.at(address).await?.id;
         self.enters_its_mail(false).await?;
-        let at = self.opened_at(mailbox).await?;
+        let at = self.opened_at(mailbox, false).await?;
         let mut threads = Vec::new();
         let mut after = None;
         loop {
@@ -181,7 +189,7 @@ impl<N: Net> Person<N> {
     async fn in_mailbox(&self, mailbox: MailboxId, presses: bool) -> Result<Address, Stop> {
         self.numbered(mailbox).await?;
         self.enters_its_mail(presses).await?;
-        self.opened_at(mailbox).await
+        self.opened_at(mailbox, presses).await
     }
 
     async fn body(&self, at: &Address, mail: &Mail) -> Result<Read, Unread> {
@@ -299,7 +307,7 @@ impl<N: Net> Person<N> {
         }
         let mailbox = self.at(address).await?.id;
         self.enters_its_mail(true).await?;
-        let at = self.opened_at(mailbox).await?;
+        let at = self.opened_at(mailbox, true).await?;
         let letter = Letter {
             from: email_contract::Person {
                 name: String::new(),

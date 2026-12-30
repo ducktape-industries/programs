@@ -1075,14 +1075,17 @@ whichever of the two ops lands.
   of one that ended.
 - `Restarts { resource, from, limit }` answers each generation begun with the seq of the newest
   message before it, for a client to show where a new one began.
-- A device that is not in the group starts it again by itself, once for a group in each run, when
-  nobody is left who could let it in (`Standing::lost`). There are two such cases. No leaf is live: no
-  device of any leaf's account publishes that leaf's MLS key, and no account holds it as its key. Or
-  the device's own account has its leaf there and no other device: no reader adds an account that has
-  its leaf, and only another device of the account could hand on the state this one lacks. An account
-  key replaced by a device that entered with the others asleep counts as gone, though a sleeping one
-  may still hold it: starting again takes nothing from that device, and what it held opens on the
-  others once it wakes. In any other case a room only being read waits, since the program cannot tell a
+- A device that is not in the group starts it again by itself, once for a group in each run, when no
+  leaf is live (`Lost::NoSeat`): no device of any leaf's account publishes that leaf's MLS key, and no
+  account holds it as its key. An account key replaced by a device that entered with the others asleep
+  counts as gone, though a sleeping one may still hold it: starting again takes nothing from that
+  device, and what it held opens on the others once it wakes.
+- Where the device's own account has its leaf there and no other device (`Lost::OwnSeat`), nobody can
+  let it in either: no reader adds an account that has its leaf, and only another device of the
+  account could hand on the state this one lacks. But a client on a copy of this computer may read the
+  room by that leaf, so this one starts it again at its person's press alone, once for each. In the app
+  that is opening the room or sending in it.
+- In any other case a room only being read waits, since the program cannot tell a
   broken group from a device that is asleep. A person's message does not: a device that sends in a
   room it has not joined reads the group once more and, if it stands where it stood, starts it again
   and posts there. So does one that only reads the room, from a state another device of its account
@@ -1278,10 +1281,18 @@ reaches a device only from one that has it.
   has read the group again and is still not in it, so two devices awake at once never start
   generations against each other. What counts as a press is the client's to say: in the app it is opening
   a room that reads as sealed or sending in one, in Email it is nothing, since a mail that came before
-  would wait all the same, and with `ducktape-sealed` it is sending a message,
+  would wait all the same, save on a device whose own leaf is in the way (next), and with `ducktape-sealed` it is sending a message,
   sealing a room or typing the recovery words, never only reading. A new generation carries over what
   its founder holds, so where another device of the account is awake, letting that one add the new one
   opens the old messages at once, and a press opens them as the others come by.
+- A computer can be copied and the first one stay on, so two clients run on one signing key and one
+  MLS key. While one only lets devices in, the other follows its commits as its own. Once one takes a
+  device out, which makes the leaf's keys anew, or starts a generation, the other finds a leaf under
+  its own key whose state it does not have, and so does a client restored from a backup: nothing on
+  the network tells the two apart. No other device adds one again whose leaf stands, so this one
+  waits for nobody. It says that another device may have its key, and starts the next generation at
+  its person's press alone (`devices_sealed::Ended::Taken`): two copies that did so by themselves
+  would put each other out without end.
 - The rooms it holds the state of it goes on in at once, moving the account's seat (below). In a room
   it does not hold it does so once a device that was in the earlier generation shared its archive key
   (below), which opens the key the seat stands on. Until then any member's next commit seats the
@@ -1439,9 +1450,11 @@ devices. Only the device's entry (step 1) goes by the id the program runs under 
 3. **Enter the account's device group** (identity `DeviceGroup`). A device whose leaf is there joins by
    the Welcome of the commit that added it and applies every commit since. One whose leaf is not there,
    or that cannot follow a commit and recovers it from nothing, starts the next generation: at once where
-   no other device of the group is live, else at its person's press (Handing the account to a new device,
-   above). A question that got no answer is never a reason to start one. The founder seals the archive key
-   of the newest earlier generation it holds under the new group's first key, the chain's link at epoch 0.
+   no leaf of the group is live, one under this client's own key among them, else at its person's press
+   (Handing the account to a new device, above). A question that got no answer is never a reason to start one. The founder seals the archive key
+   of the newest earlier generation it holds under the new group's first key, the chain's link at epoch 0,
+   or no bytes under it where it holds none. Where its op got no answer, the group that stands is its own
+   if that link opens under the first key it made.
    One that follows the group adds the account's devices that offered themselves and takes out those
    whose key left.
 4. **Sit as the account.** Register the device group's epoch as an emulation epoch, and leave its state

@@ -33,9 +33,9 @@ mod writing;
 
 use std::collections::BTreeMap;
 
-use conversations_sealed::Entering;
+use conversations_sealed::{Entering, Press};
 use email_contract::{ID, Letter, MailId, Mailbox, MailboxId, Op, Person, Thread, ThreadId};
-use email_sealed::{Opens, Secrets};
+use email_sealed::{Ended, Opens, Secrets};
 use files_sealed::settings::Shared;
 use mls_view::ready;
 use serde::{Deserialize, Serialize};
@@ -117,6 +117,8 @@ pub struct Email {
     slot: Slot,
     #[serde(skip)]
     entering: Entering,
+    #[serde(skip)]
+    press: Press,
     #[serde(skip)]
     keeping: Option<Task<()>>,
     #[serde(skip)]
@@ -289,6 +291,7 @@ impl Email {
         self.keepers.clear();
         self.keeping = None;
         self.entering = Entering::Unread;
+        self.press = Press::given();
         (self.inbox, self.talk) = (None, None);
         self.addresses = Reread::default();
         self.every = Reread::default();
@@ -517,13 +520,13 @@ impl Email {
                 }
             },
             move |view, by, cx| match by {
-                Ok(_) => view.enter(cx),
+                Ok(_) => view.enter(false, cx),
                 Err(refusal) => view.entered(me, Err(refusal), cx),
             },
         ));
     }
 
-    fn enter(&mut self, cx: &mut Context<Self>) {
+    fn enter(&mut self, by_hand: bool, cx: &mut Context<Self>) {
         let Some(Reader {
             signer,
             account: Some(me),
@@ -534,12 +537,22 @@ impl Email {
         };
         let (host, slot) = (cx.host(), self.slot.clone());
         let entering =
-            async move { email_sealed::enter::<InApp>(&host, &slot, me, &signer, false).await };
+            async move { email_sealed::enter::<InApp>(&host, &slot, me, &signer, by_hand).await };
         cx.land(entering, move |view, kept, cx| view.entered(me, kept, cx))
             .detach();
     }
 
-    fn entered(&mut self, me: u64, kept: Result<bool, Error>, cx: &mut Context<Self>) {
+    /// Its reader's press, which opens their mail on this device where an app on the same key has it.
+    fn open_here(&mut self, cx: &mut Context<Self>) {
+        for keeper in self.keepers.values().cloned().collect::<Vec<_>>() {
+            keeper.update(cx, Keeper::press);
+        }
+        self.enter(true, cx);
+    }
+
+    /// Opening Email takes this device's own place back once. It starts nothing over another live
+    /// device, which lets this one in with Email closed there.
+    fn entered(&mut self, me: u64, kept: Result<Ended, Error>, cx: &mut Context<Self>) {
         if self.account() != Some(me) {
             return;
         }
@@ -547,6 +560,10 @@ impl Email {
             cx.log_refused("this device's place in its account", refusal);
         }
         let entering = Entering::of(&kept);
+        let takes_its_place = entering != Entering::Waiting && self.press.is_used_by(&entering);
+        if takes_its_place {
+            return self.enter(true, cx);
+        }
         if self.entering == entering {
             return;
         }

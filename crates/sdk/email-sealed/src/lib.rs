@@ -18,6 +18,8 @@ mod listing;
 mod opening;
 mod sealing;
 
+pub use conversations_sealed::Ended;
+
 pub use answers::{Answered, also_sent_to, people, says_nothing, written};
 pub use formatted::{Part, Says, formatted, parts};
 pub use keys::{Act, Secrets, Stands, kept, lend, pay, read, settled};
@@ -47,7 +49,7 @@ pub async fn enter<S: Holder>(
     me: u64,
     signer: &[u8],
     pressed: bool,
-) -> Result<bool, Error> {
+) -> Result<Ended, Error> {
     let held = ready(host, slot, me).await?;
     conversations_sealed::keep_account::<Mailboxes<S>>(host, &held, signer, pressed).await
 }

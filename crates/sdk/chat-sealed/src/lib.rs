@@ -16,6 +16,8 @@ mod sending;
 #[cfg(test)]
 mod tests;
 
+pub use conversations_sealed::Ended;
+
 pub use opening::{Shown, kept, shown};
 pub use reading::{
     Direct, Read, RoomSeal, Shared, commit, enter, is_sealed, read_room, restart, seal_room,

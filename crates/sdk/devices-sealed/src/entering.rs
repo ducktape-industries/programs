@@ -4,32 +4,35 @@ use error::Error;
 use mls_keys::{Keys as _, Store as _};
 
 use crate::{
-    Groups, Held, KEY, Targets, device_group, device_packages, devices_place, found, keep, offer,
-    share_row,
+    Ended, Groups, Held, KEY, Targets, device_group, device_packages, devices_place, found, keep,
+    offer, share_row,
 };
 
 const PASS: &str = "account/pass";
 
-/// Publishes this device's entry for the program where it is not there. False where another app on
-/// the same signing key took it and nobody pressed for it back.
+/// Publishes this device's entry for the program where it is not there, unless another app on the same
+/// signing key took it and nobody pressed for it back.
 pub async fn enroll<P: Groups>(
     host: &P::Host,
     held: &Held<P>,
     signer: &[u8],
     pressed: bool,
-) -> Result<bool, Error> {
+) -> Result<Ended, Error> {
     let local = P::shared(&held.local);
     if !mls_view::enrolled(host, held, signer).await? {
         let had_entered = local.enrolled.borrow().as_deref() == Some(signer);
         let another_app_took_the_entry = had_entered && !pressed;
         if another_app_took_the_entry || !local.may_write() {
             *local.devices.borrow_mut() = None;
-            return Ok(false);
+            return Ok(match another_app_took_the_entry {
+                true => Ended::Taken,
+                false => Ended::Waits,
+            });
         }
         mls_view::publish_entry(host, held).await?;
     }
     *local.enrolled.borrow_mut() = Some(signer.to_vec());
-    Ok(true)
+    Ok(Ended::Within)
 }
 
 /// As [`enroll`] with nobody looking: an entry another app on the same signing key stands in is left
@@ -38,33 +41,32 @@ pub async fn enroll_unseen<P: Groups>(
     host: &P::Host,
     held: &Held<P>,
     signer: &[u8],
-) -> Result<bool, Error> {
+) -> Result<Ended, Error> {
     match mls_view::entry(host, held, signer).await? {
-        mls_view::Entry::AnotherApps => Ok(false),
+        mls_view::Entry::AnotherApps => Ok(Ended::Taken),
         mls_view::Entry::Unkept | mls_view::Entry::Mine => {
             enroll::<P>(host, held, signer, false).await
         }
     }
 }
 
-/// Brings this device into its account's group and the group up to the account's devices. False where
-/// another device has to let this one in, or its person's press.
+/// Brings this device into its account's group and the group up to the account's devices.
 pub async fn devices<P: Groups>(
     host: &P::Host,
     held: &Held<P>,
     pressed: bool,
-) -> Result<bool, Error> {
+) -> Result<Ended, Error> {
     let kept = P::named(host, held).await?;
     let kinds = [identity_contract::DeviceKind::Person];
     let targets = mls_view::targets_of::<P>(host, &[held.account], &kinds).await?;
-    let within = match device_group(host, &kept, held.account).await? {
+    let ended = match device_group(host, &kept, held.account).await? {
         Some(now) => keep::<P>(host, held, &kept, pressed, now, &targets).await?,
-        None => migrate::<P>(host, held, &kept).await?,
+        None => migrate::<P>(host, held, &kept, &targets).await?,
     };
     if let Err(fault) = offer::<P>(host, held, &kept, &targets).await {
         host.log(&format!("device group: no KeyPackage offered: {fault:?}"));
     }
-    Ok(within)
+    Ok(ended)
 }
 
 /// What [`devices`] keeps an account's device group by: while it stays as it was read, there is
@@ -127,9 +129,14 @@ pub async fn kept_by<P: Groups>(host: &P::Host, held: &Held<P>) -> Result<KeptBy
     })
 }
 
-async fn migrate<P: Groups>(host: &P::Host, held: &Held<P>, kept: &str) -> Result<bool, Error> {
+async fn migrate<P: Groups>(
+    host: &P::Host,
+    held: &Held<P>,
+    kept: &str,
+    targets: &Targets,
+) -> Result<Ended, Error> {
     let Some((generation, group)) = P::group_elsewhere(host, held.account).await? else {
-        return found::<P>(host, held, kept, 0).await;
+        return found::<P>(host, held, kept, 0, targets).await;
     };
     let place = devices_place(kept, held.account, generation);
     if let Err(fault) = mls_view::follow(host, held, &place, &group).await {
@@ -137,7 +144,7 @@ async fn migrate<P: Groups>(host: &P::Host, held: &Held<P>, kept: &str) -> Resul
             "device group: {place} is not followed to its end: {fault:?}"
         ));
     }
-    found::<P>(host, held, kept, generation + 1).await
+    found::<P>(host, held, kept, generation + 1, targets).await
 }
 
 /// One pass at a time: a second one waits here until the first is over.

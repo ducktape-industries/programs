@@ -199,6 +199,10 @@
     "How should it be tidied?",
     "어떻게 정리할까요?"
   ],
+  "if_there_is_one_open": [
+    "If there is one, open Ducktape on it once, and this Desk catches up. If not, this one goes on by itself the next time Ducktape starts here.",
+    "복사한 기기가 있으면 거기서 Ducktape를 한 번 열어 주세요. 그러면 이 데스크도 동기화됩니다. 없으면 다음에 여기서 Ducktape를 켤 때 이 데스크로 계속합니다."
+  ],
   "if_you_delete_everything": [
     "If you delete everything in it:",
     "안에 있는 것까지 지우면 이렇게 됩니다."
@@ -678,6 +682,10 @@
   "your_desk_is_on_your": [
     "Your Desk is on your other devices",
     "데스크가 다른 기기에 있습니다"
+  ],
+  "your_desk_may_be_newer": [
+    "Your Desk may be newer on a copy of this device",
+    "이 기기를 복사한 기기에 더 새로운 데스크가 있을 수 있습니다"
   ],
   "your_desk_started_again": [
     "Your Desk started again",

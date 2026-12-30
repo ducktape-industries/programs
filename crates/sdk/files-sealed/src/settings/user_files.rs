@@ -47,7 +47,7 @@ pub async fn hold_earlier<H: SecretHost>(
             Ok(Earlier::Held)
         }
         Custody::Founded | Custody::Rotated(_) | Custody::Asked(_) => Ok(Earlier::Asked),
-        Custody::Lost(_) => Ok(Earlier::Lost),
+        Custody::Lost(_) | Custody::Taken(_) => Ok(Earlier::Lost),
     }
 }
 

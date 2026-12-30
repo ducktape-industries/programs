@@ -82,7 +82,7 @@ async fn seals(device: &Device, of: &SecretRef, new: New<'_>) -> Done {
     match Entering::of(&entered) {
         Entering::Unsupported => return Err(say!(update_the_app).to_owned()),
         Entering::Refused(why) => return Err(why),
-        Entering::Unread | Entering::Within | Entering::Waiting => {}
+        Entering::Unread | Entering::Within | Entering::Waiting | Entering::Taken => {}
     }
     let put = secrets_sealed::put(host, of, new).await;
     put.map(drop).map_err(|unput| match unput {

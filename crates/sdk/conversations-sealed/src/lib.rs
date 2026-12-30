@@ -30,9 +30,9 @@ mod tests;
 
 pub use across::{Afar, Crossing, PeerKeys, group_there, peer, reach};
 pub use archive::{History, row_label, send_archives};
-pub use devices_sealed::KeptBy;
 #[cfg(feature = "view")]
 pub use devices_sealed::{Devices, Entering, Press};
+pub use devices_sealed::{Ended, KeptBy};
 pub use holder::Holder;
 #[cfg(feature = "view")]
 pub use in_view::{landed, submit};
@@ -153,15 +153,17 @@ impl<C: Client> Groups for Sealed<C> {
         kept::<C>(host, held).await
     }
 
-    async fn keep_devices(host: &C::Host, held: &Held<C>, signer: &[u8]) -> Result<bool, Error> {
+    async fn keep_devices(host: &C::Host, held: &Held<C>, signer: &[u8]) -> Result<Ended, Error> {
         let _alone = devices_sealed::alone::<Self>(held).await;
         let pass = async || {
-            let enrolled = devices_sealed::enroll_unseen::<Self>(host, held, signer).await?;
-            let within = enrolled && devices::<C>(host, held, false).await?;
-            if within {
+            let ended = match devices_sealed::enroll_unseen::<Self>(host, held, signer).await? {
+                Ended::Within => devices::<C>(host, held, false).await?,
+                outside => outside,
+            };
+            if ended == Ended::Within {
                 account::<C>(host, held).await?;
             }
-            Ok(within)
+            Ok(ended)
         };
         devices_sealed::turns::<Self, _>(host, held, pass).await
     }
@@ -375,14 +377,14 @@ pub async fn keep_account<C: Client>(
     held: &Held<C>,
     signer: &[u8],
     pressed: bool,
-) -> Result<bool, Error> {
+) -> Result<Ended, Error> {
     let entered = || pressed && emulation::<C>(held).is_some();
     if entered() {
-        return Ok(true);
+        return Ok(Ended::Within);
     }
     let _alone = devices_sealed::alone::<Sealed<C>>(held).await;
     if entered() {
-        return Ok(true);
+        return Ok(Ended::Within);
     }
     let pass = async || pass::<C>(host, held, signer, pressed).await;
     devices_sealed::turns::<Sealed<C>, _>(host, held, pass).await
@@ -393,36 +395,38 @@ async fn pass<C: Client>(
     held: &Held<C>,
     signer: &[u8],
     pressed: bool,
-) -> Result<bool, Error> {
-    if !devices_sealed::enroll::<Sealed<C>>(host, held, signer, pressed).await? {
+) -> Result<Ended, Error> {
+    let enrolled = devices_sealed::enroll::<Sealed<C>>(host, held, signer, pressed).await?;
+    if enrolled != Ended::Within {
         *held.local.emulation.borrow_mut() = None;
-        return Ok(false);
+        return Ok(enrolled);
     }
     if let Err(fault) = offer_to_rooms::<C>(host, held, signer).await {
         host.log(&format!("device entry: no KeyPackage offered: {fault:?}"));
     }
-    let within = devices::<C>(host, held, pressed).await;
+    let ended = devices::<C>(host, held, pressed).await;
     send_archives::<C>(host, held).await;
-    if !within? {
-        return Ok(false);
+    let ended = ended?;
+    if ended != Ended::Within {
+        return Ok(ended);
     }
     if let Some(account) = account::<C>(host, held).await? {
         offer_account::<C>(host, held, account).await?;
     }
     move_seats::<C>(host, held).await?;
     send_archives::<C>(host, held).await;
-    Ok(true)
+    Ok(ended)
 }
 
 /// Brings this device into its account's group and leaves the account's recovery keys what they
 /// open. Out of the group, it posts as no account.
-async fn devices<C: Client>(host: &C::Host, held: &Held<C>, pressed: bool) -> Result<bool, Error> {
-    let within = devices_sealed::devices::<Sealed<C>>(host, held, pressed).await;
+async fn devices<C: Client>(host: &C::Host, held: &Held<C>, pressed: bool) -> Result<Ended, Error> {
+    let ended = devices_sealed::devices::<Sealed<C>>(host, held, pressed).await;
     devices_sealed::keep_recovery::<Sealed<C>>(host, held).await;
-    if matches!(within, Ok(false)) {
+    if matches!(ended, Ok(Ended::Waits | Ended::Taken)) {
         *held.local.emulation.borrow_mut() = None;
     }
-    within
+    ended
 }
 
 pub async fn kept_by<C: Client>(host: &C::Host, held: &Held<C>) -> Result<KeptBy, Error> {
@@ -530,6 +534,17 @@ pub async fn room_plan<C: Client>(
     })
 }
 
+/// Why nobody is left who could let this device into the group of a place it is not in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lost {
+    /// No seat in it stands, so whoever finds it so starts the next.
+    NoSeat,
+    /// The account's own seat stands in it, on a key this device holds, and the account has no other
+    /// device: an app on a copy of this computer may read by it. Nothing tells that from a device that
+    /// was restored ([`Ended::Taken`]), so its person's press starts the next, and nothing else does.
+    OwnSeat,
+}
+
 /// Whether nobody is left who could let this device, which is not in it, into the group. Where its
 /// account has a seat there, no reader adds the account again: only another of its devices hands on
 /// the state to read by. Where it has none, whoever holds a seat on a key that stands adds it.
@@ -539,23 +554,25 @@ async fn lost<C: Client>(
     place: &str,
     group: &Group,
     accounts: &[u64],
-) -> Result<bool, Error> {
+) -> Result<Option<Lost>, Error> {
     let keys = held.keys(host);
     let another_window_read_past_it = keys.epoch(place.to_owned()).await? > Some(group.epoch);
     if another_window_read_past_it {
-        return Ok(false);
+        return Ok(None);
     }
     let kinds = [identity_contract::DeviceKind::Person];
     let targets = mls_view::targets_of::<Sealed<C>>(host, accounts, &kinds).await?;
     if let Some((_, _, false)) = mls_view::my_leaf(host, held, group).await? {
         let device_key = keys.signature_key().await?;
         let mut mine = targets.get(&held.account).into_iter().flatten();
-        return Ok(mine.all(|device| device.mls_signature_key == device_key));
+        let is_alone = mine.all(|device| device.mls_signature_key == device_key);
+        return Ok(is_alone.then_some(Lost::OwnSeat));
     }
     let standing = leaf_keys::<C>(host, targets.keys().copied().collect()).await?;
     let has_a_seat_that_stands = (group.leaves.iter().flatten())
         .any(|leaf| standing.get(&leaf.account) == Some(&leaf.mls_signature_key));
-    Ok(!has_a_seat_that_stands && !mls_view::still_open(group, &targets))
+    let has_no_seat = !has_a_seat_that_stands && !mls_view::still_open(group, &targets);
+    Ok(has_no_seat.then_some(Lost::NoSeat))
 }
 
 fn seats_kept(

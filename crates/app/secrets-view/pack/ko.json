@@ -19,6 +19,10 @@
     "Agent. Whoever runs its computer or manages it can see this too",
     "에이전트입니다. 그 컴퓨터를 쓰는 사람과 에이전트를 관리하는 사람도 볼 수 있습니다"
   ],
+  "another_device_has_the_same_key": [
+    "Another device may have the same key as this one, as after copying a computer or restoring a backup. Your secrets open only on the one that opened Secrets last.",
+    "컴퓨터를 복사했거나 백업에서 복원했다면 이 기기와 같은 키를 가진 기기가 또 있을 수 있습니다. 비밀 정보는 그중 이 화면을 마지막으로 연 기기에서만 열립니다."
+  ],
   "ask_owner_to_share": [
     "Ask {owner} to share it with you.",
     "{owner}에게 공유해 달라고 하세요."
@@ -190,6 +194,10 @@
   "only_you": [
     "Only you",
     "나만"
+  ],
+  "open_it_here": [
+    "Open it here",
+    "여기서 열기"
   ],
   "open_secrets_on_another": [
     "Open Secrets on another of your devices, and it will show up here.",

@@ -74,9 +74,10 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   key, it asks Files with a one-use ML-KEM-768 receiving key and adopts the key a holder
   delivers. A device whose signing key changed finds its earlier registration among the folder's
   holders (files' `FolderHolders`), with the key it kept under it, and replaces the key at once.
-  Holding it, it delivers to every pending request of the account's other
+  Holding it, it delivers to every pending request of the account's
   registrations, and after a departure it replaces the key before anything else. Each step
-  answers `Founded`, `Asked`, `Rotated` or `Held`. The folder key and receiving secret stay in
+  answers `Founded`, `Asked`, `Rotated` or `Held`, or that nobody has the key to hand over
+  (`Lost`), or nobody but perhaps an app on a copy of this computer (`Taken`). The folder key and receiving secret stay in
   `store.secret`.
 - **Holding without a view** (`custody::held`). The keys of a folder where this device has them
   or a delivery waits for it; none where a view has yet to found the folder or ask. It signs
@@ -103,7 +104,16 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   (files' `FolderHolders`), a settings folder is closed and founded again by this pass, and the values
   this device had are published as first values. `Shared::started_again` stays true on the device,
   across openings and in every window, until the person has read the view's note in one of them
-  (`Shared::heard_started_again`). The account's own folder holds the person's files, so it waits for a press (`Shared::lost`, `Shared::start_again`): `Start::Beside` keeps it and
+  (`Shared::heard_started_again`). Where this very registration was given the key and does not have
+  it (`Custody::Taken`), it was restored from a backup, or an app on a copy of this computer holds
+  the key: this device asks for it all the same, and such an app hands it over as it runs, so the
+  opening that asks starts nothing. An opening that finds the key asked for already, in the name of this
+  registration and unanswered (`custody::is_unanswered`), starts the folder again, once, and no later
+  pass of it does. That is read before this device takes its turn, so two windows opened together do
+  not take each other's question for an old one. Until then the view goes on with what this device has.
+  An app that slept through the question loses what it changed since: the values of the device that was
+  opened again stand. The account's own folder holds the person's files, so it waits for a press
+  (`Shared::lost`, `Shared::start_again`): `Start::Beside` keeps it and
   founds another in its place, `Start::Over` deletes it first. `Shared::starting` stays true until this
   device holds the new folder's key, and `Sharing::shared_started` then says so once, or why there is
   no new folder. One that was kept is held by
@@ -137,7 +147,8 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   view draws of its own says `cx.notify()` itself.
 - **Saying so.** `Shared::abreast` says how far this device is with the account's others, for a view
   to show: `InStep`, which is also what a device that heard nothing yet says; `Receiving` while the
-  first reading of the folder is midway; `WaitsForAKey` until another device opens and hands the key
+  first reading of the folder is midway; `WaitsForACopy` until an app on a copy of this device hands
+  the key on, if there is one; `WaitsForAKey` until another device opens and hands the key
   on; `Refused`, where Files or this device refused the last pass and nothing has started another, and
   `TriesAgain` while one is under way; and `OnItsOwn`, as below. `Shared::refusal` holds what refused
   the pass, in its own words, and whether what the person changed is kept on this device all the same:

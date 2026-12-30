@@ -17,7 +17,9 @@ use mls_view::{Device, Plan, fault};
 
 use crate::across::{self, side_of};
 use crate::archive::{self, History};
-use crate::{Client, Held, PAGE, Sent, emulation, lost, named_generation, room_plan, unbound};
+use crate::{
+    Client, Held, Lost, PAGE, Sent, emulation, lost, named_generation, room_plan, unbound,
+};
 
 pub struct Words {
     pub unopened: &'static str,
@@ -58,14 +60,14 @@ pub enum Opened {
 
 /// How this device stands in a sealed place: `joined` in the group it posts to, or in the copy of
 /// the other network's before there is one; `reads_all` once every post there can be read here;
-/// `lost` when it is not in and nobody is left who could let it in.
+/// `lost` why nobody is left who could let it in, where that is so.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Standing {
     pub joined: bool,
     pub reads_all: bool,
     pub owed: bool,
     pub may_commit: bool,
-    pub lost: bool,
+    pub lost: Option<Lost>,
     pub within: bool,
 }
 
@@ -541,7 +543,7 @@ pub async fn read<C: Client>(
     let plan = room_plan::<C>(host, held, &named, group, &accounts).await?;
     let mine = plan.live && accounts.contains(&held.account);
     let lost = match joined {
-        true => false,
+        true => None,
         false => lost::<C>(host, held, &named, group, &accounts).await?,
     };
     Ok(Standing {

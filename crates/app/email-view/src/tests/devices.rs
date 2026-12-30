@@ -171,6 +171,45 @@ fn an_address_whose_key_is_still_read_hides_no_mail_of_another() {
     phone.sees("Refund for December");
 }
 
+/// Two apps go on in turn, each as often as it may have something to do, with nobody looking.
+fn both_go_on(one: &mut Desk, other: &mut Desk) {
+    for _ in 0..5 {
+        one.cx.run_until_parked();
+        other.cx.run_until_parked();
+    }
+}
+
+#[test]
+fn a_computer_and_its_copy_put_each_other_out_of_the_mail_at_a_press_alone() {
+    let net = network();
+    let member = net.a_member();
+    let copied = member.copied();
+    let mut first = Desk::on(net.clone(), member);
+    first.goes("");
+    first.opens(ADDRESS);
+    first.comes(1, MAIL);
+    let mut copy = Desk::on(net.clone(), copied);
+    copy.goes("1");
+    assert_eq!(starts_of(&net), Some(1), "opening Email is a press");
+
+    both_go_on(&mut first, &mut copy);
+    let height = net.height();
+    both_go_on(&mut first, &mut copy);
+    assert_eq!((starts_of(&net), net.height()), (Some(1), height));
+    first.sees("Invoice for December");
+
+    let taken = say!(another_device_has_the_same_key);
+    first.opens_email();
+    both_go_on(&mut first, &mut copy);
+    assert_eq!(starts_of(&net), Some(2));
+    copy.sees(taken);
+
+    copy.clicks("email-lock-open");
+    both_go_on(&mut first, &mut copy);
+    assert_eq!(starts_of(&net), Some(3));
+    assert!(!copy.cx.has_text(taken), "{:?}", copy.cx.texts());
+}
+
 #[test]
 fn an_app_with_email_closed_sends_nothing_where_no_other_device_waits() {
     let net = network();

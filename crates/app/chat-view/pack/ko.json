@@ -923,6 +923,10 @@
     "This channel is archived.",
     "보관된 채널입니다."
   ],
+  "this_conversation_doesnt_open_here": [
+    "🔒 This conversation doesn't open here. Another device may have the same key as this one, as after copying a computer or restoring a backup. Send a message to open it here.",
+    "🔒 이 대화는 지금 이 기기에서 열리지 않습니다. 컴퓨터를 복사했거나 백업에서 복원했다면 같은 키를 가진 기기가 또 있을 수 있습니다. 여기서 열려면 메시지를 보내세요."
+  ],
   "this_device_couldnt_join_your": [
     "🔒 This device couldn't join your sealed conversations. Sending a message tries again. {why}",
     "🔒 이 기기에서 내 봉인된 대화에 참여하지 못했습니다. 메시지를 보내면 참여를 다시 시도합니다. {why}"

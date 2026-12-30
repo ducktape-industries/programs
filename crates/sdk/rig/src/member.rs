@@ -100,6 +100,28 @@ impl KeptMember {
         host.handle::<KeyMls>(move |ask| block_on(answered(&member.kept, &member.store, ask.call)));
     }
 
+    /// The member of a copy of this device's computer, made now: the same key, and every group as it
+    /// stands here.
+    pub fn copied(&self) -> KeptMember {
+        let held = &self.store;
+        KeptMember::opened(KeyStore {
+            net: held.net.clone(),
+            draws: held.draws.clone(),
+            secrets: held.secrets.clone(),
+            kept: held.kept.clone(),
+        })
+    }
+
+    fn opened(store: KeyStore) -> KeptMember {
+        let (chain, account) = (store.net.chain_id().into_bytes(), store.net.me());
+        let opened = Kept::open(&store, NAMES, chain, account, mls_keys::group_id);
+        let kept = block_on(opened).expect("a store of this device's opens its member");
+        KeptMember {
+            kept: Rc::new(kept),
+            store: Rc::new(store),
+        }
+    }
+
     pub fn signature_key(&self) -> [u8; 32] {
         let key = block_on(self.kept.at(&*self.store).signature_key());
         key.expect("a member has a signature key")
@@ -109,24 +131,12 @@ impl KeptMember {
 impl Network {
     /// A new member of `me`'s sealed groups, as a device that held none makes it.
     pub fn a_member(&self) -> KeptMember {
-        let store = Rc::new(KeyStore {
+        KeptMember::opened(KeyStore {
             net: self.clone(),
             draws: Cell::default(),
             secrets: RefCell::default(),
             kept: RefCell::default(),
-        });
-        let opened = Kept::open(
-            &*store,
-            NAMES,
-            self.chain_id().into_bytes(),
-            self.me(),
-            mls_keys::group_id,
-        );
-        let kept = block_on(opened).expect("an empty store opens a new member");
-        KeptMember {
-            kept: Rc::new(kept),
-            store,
-        }
+        })
     }
 
     /// Keeps a member of `me`'s sealed groups for the view behind `host`. Answers its signature key.

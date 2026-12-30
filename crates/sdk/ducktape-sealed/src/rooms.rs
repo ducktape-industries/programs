@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use chat_contract::{ChannelRow, PageRequest, Principal, ask as chat};
-use chat_sealed::{Read, RoomSeal, Rooms, Route, Sent, Through, settled, shown};
+use chat_sealed::{Ended, Read, RoomSeal, Rooms, Route, Sent, Through, settled, shown};
 use conversations_contract::message::Attachment;
 use conversations_contract::{
     Address, Block, KeptFile, MsgRow, Resource, SealedFile, Unsealed, ask, every_block,
@@ -120,13 +120,19 @@ impl<N: Net> Person<N> {
         let (hand, me) = (&self.hand, self.account);
         let held = ready(hand, &self.rooms, me).await?;
         self.takes_its_place(hand, &held).await?;
-        if !chat_sealed::enter(hand, &self.rooms, me, &hand.key, writes).await? {
-            hand.log(
+        match chat_sealed::enter(hand, &self.rooms, me, &hand.key, writes).await? {
+            Ended::Within => {}
+            Ended::Waits => hand.log(
                 "this computer is not among your devices in your encrypted conversations yet. Open \
                  the app on another device of yours, or run `ducktape-sealed read` there, and what \
                  was said opens here. Where none is left, send a message from here: what is said \
                  from then on opens",
-            );
+            ),
+            Ended::Taken => hand.log(
+                "your encrypted conversations were last opened by another app on this computer's \
+                 key, as where this computer was copied or restored from a backup, so they open \
+                 there alone. Send a message from here, and they open here instead",
+            ),
         }
         Ok(())
     }

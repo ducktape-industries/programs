@@ -5,7 +5,7 @@ use std::cell::{Cell, RefCell};
 
 use ::chat::SealsAcross;
 use abi::Refusal;
-use chat_sealed::Direct;
+use chat_sealed::{Direct, Ended};
 use conversations::frame::{
     self as talk, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, AccessoryAct, FilesHere,
     POST, Piece, PostAsk, Posted, Slot,
@@ -377,7 +377,9 @@ fn a_message_left_waiting_as_the_app_closed_goes_on_whichever_room_is_open() {
     let (mut cx, view) = network.launched(|cx| cx.host().share_store(&closed));
     network.tells(&mut cx, SealsAcross::Ready);
     assert_eq!(sent(&cx, asks_for_keys), 0, "this device is not in yet");
-    cx.update(&view, |chat, _, cx| chat.device_kept(7, Ok(true), cx));
+    cx.update(&view, |chat, _, cx| {
+        chat.device_kept(7, Ok(Ended::Within), cx)
+    });
     cx.run_until_parked();
     view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "general"));
     assert_eq!(sent(&cx, asks_for_keys), 1);
@@ -403,13 +405,17 @@ fn a_message_that_waits_goes_as_its_writer_alone() {
     network.seats(&mut cx, somebody_else);
     view.read(|chat| assert!(chat.frames.posts.is_empty()));
     network.tells(&mut cx, SealsAcross::Ready);
-    cx.update(&view, |chat, _, cx| chat.device_kept(10, Ok(true), cx));
+    cx.update(&view, |chat, _, cx| {
+        chat.device_kept(10, Ok(Ended::Within), cx)
+    });
     cx.run_until_parked();
     assert_eq!(sent(&cx, asks_for_keys), 0);
     assert!(cx.host().kept::<Vec<u8>>(KEPT).is_some(), "it is kept");
 
     network.seats(&mut cx, session());
-    cx.update(&view, |chat, _, cx| chat.device_kept(7, Ok(true), cx));
+    cx.update(&view, |chat, _, cx| {
+        chat.device_kept(7, Ok(Ended::Within), cx)
+    });
     cx.run_until_parked();
     assert_eq!(sent(&cx, asks_for_keys), 1, "its writer is back");
 }

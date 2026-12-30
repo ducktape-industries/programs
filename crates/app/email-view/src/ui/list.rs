@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use conversations_sealed::Entering;
 use email_contract::{Mailbox, Taking, Thread, ThreadId, Way};
+use email_sealed::Stands;
 use view::design::{self, Presses, Stand, placeholder};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -13,6 +14,7 @@ use super::{Cx, Look, framed, icon_button, quiet, refused, verb};
 use crate::codes::code_in;
 use crate::inbox::Inbox;
 use crate::inboxes::{OPENS, counted, is_an_ending};
+use crate::keys::Keeper;
 use crate::route::{Listed, Route};
 use crate::{Email, words};
 
@@ -87,7 +89,7 @@ pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
                 .flex()
                 .flex_col()
                 .overflow_y_scroll()
-                .children(locks(view, look))
+                .children(locks(view, look, cx))
                 .children(threads),
         )
         .into_any_element()
@@ -287,6 +289,8 @@ struct Lock {
     about: &'static str,
     said: String,
     is_at_it: bool,
+    /// Whether a press opens the mail here.
+    opens_here: bool,
 }
 
 fn lock(view: &Email, at: &Mailbox) -> Option<Lock> {
@@ -299,6 +303,7 @@ fn lock(view: &Email, at: &Mailbox) -> Option<Lock> {
             about,
             said: said.to_owned(),
             is_at_it: false,
+            opens_here: false,
         })
     };
     match &view.entering {
@@ -309,10 +314,21 @@ fn lock(view: &Email, at: &Mailbox) -> Option<Lock> {
             );
         }
         Entering::Refused(why) => return says(say!(this_device_cant_open_this), why),
-        Entering::Unread | Entering::Within | Entering::Waiting => {}
+        Entering::Unread | Entering::Within | Entering::Waiting | Entering::Taken => {}
     }
     if keeper.stands.is_none() || view.key_is_coming(at.id) {
         return None;
+    }
+    let is_taken = keeper.stands.as_ref().is_some_and(Stands::is_taken);
+    if is_taken || view.entering == Entering::Taken {
+        return says(
+            say!(this_device_cant_open_this),
+            say!(another_device_has_the_same_key),
+        )
+        .map(|lock| Lock {
+            opens_here: true,
+            ..lock
+        });
     }
     let under_way = |lock: Lock| Lock {
         is_at_it: keeper.is_at_it(),
@@ -353,7 +369,7 @@ fn lock_refused(view: &Email, at: &Mailbox, look: &Look) -> Option<Stateful<Div>
     };
     let again = keeper.clone();
     let again = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-        again.update(cx, |keeper, cx| keeper.follow(cx));
+        again.update(cx, Keeper::press);
     };
     let id = format!("email-lock-refused-{}", at.home());
     Some(refused(&id, what, refusal, look, again).px_0())
@@ -371,7 +387,7 @@ fn some_of(addresses: &[&str]) -> String {
 
 /// What the addresses of the list wait for, said once for those that wait for the same: which they are
 /// goes with it where not all of them do.
-fn locks(view: &Email, look: &Look) -> Vec<Div> {
+fn locks(view: &Email, look: &Look, cx: Cx) -> Vec<Div> {
     let homes = view.homes_listed().into_iter();
     let homes: Vec<&Mailbox> = homes.filter_map(|home| view.mailbox(home)).collect();
     let mut said: Vec<(Lock, Vec<&str>)> = Vec::new();
@@ -399,10 +415,17 @@ fn locks(view: &Email, look: &Look) -> Vec<Div> {
         let at_it = lock
             .is_at_it
             .then(|| design::under_way(format!("{id}-at-it"), say!(changing_lock), &look.theme));
+        let opens = lock.opens_here.then(|| {
+            let opens = cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| view.open_here(cx));
+            let id = format!("{id}-open");
+            let opens = design::button(id, say!(open_it_here), &look.ladder, &look.theme, opens);
+            verb(look).child(opens.kind(design::Kind::Outline))
+        });
         framed(SharedString::from(id), lock.about, look)
             .children(of)
             .child(quiet(lock.said, look))
             .children(at_it)
+            .children(opens)
     });
     cards.extend(said);
     let cards = cards.into_iter();

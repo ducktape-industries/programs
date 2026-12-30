@@ -50,6 +50,13 @@ const WAITS_FOR_THEM: Note = Note {
     why: None,
     act: None,
 };
+const WAITS_FOR_A_COPY: Note = Note {
+    id: "desk-copied",
+    says: crate::sentences::your_desk_may_be_newer,
+    more: Some(crate::sentences::if_there_is_one_open),
+    why: None,
+    act: None,
+};
 const STAYS_HERE: Note = Note {
     id: "desk-stays-here",
     says: crate::sentences::your_desk_stays_on_this,
@@ -136,6 +143,7 @@ impl Sidebar {
             (Abreast::TriesAgain, _) => Some(SYNCING),
             (Abreast::WaitsForAKey, false) => Some(ELSEWHERE),
             (Abreast::WaitsForAKey, true) => Some(WAITS_FOR_THEM),
+            (Abreast::WaitsForACopy, _) => Some(WAITS_FOR_A_COPY),
             (Abreast::Refused, _) => self.shared.refusal().map(Note::refused),
         };
         let is_this_readers = self.desk_ready();

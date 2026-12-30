@@ -726,6 +726,8 @@ fn settings_whose_key_no_device_holds_start_again_with_what_this_device_had() {
     });
     laptop.cx.run_until_parked();
     laptop.follows();
+    assert_eq!(laptop.standing(), (false, false), "somebody may answer");
+    laptop.follows();
     assert_eq!(laptop.standing(), (true, true), "{:?}", laptop.lines());
     assert_ne!(folder(&net).personal.verifier, first);
     assert_eq!(laptop.reads("desk/plan"), some("Mondays"));
@@ -743,6 +745,82 @@ fn settings_whose_key_no_device_holds_start_again_with_what_this_device_had() {
     laptop.follows();
     assert_eq!(laptop.standing(), (true, false));
     assert_eq!(laptop.reads("desk/reading"), some("Middlemarch"));
+}
+
+/// Both go on in turn with nobody looking, until each has settled. Answers what stands by then.
+fn both_go_on(net: &Network, first: &mut Laptop, copy: &mut Laptop) -> u64 {
+    for _ in 0..5 {
+        first.turn();
+        copy.turn();
+    }
+    net.height()
+}
+
+#[test]
+fn settings_an_app_on_a_copy_of_this_computer_holds_are_handed_over_and_kept() {
+    let net = network();
+    let mut first = a_desktop_with(&net, &[("desk/plan", "Mondays")]);
+    let stood = folder(&net).personal.verifier;
+    let mut copy = Laptop::new(&net);
+    copy.follows();
+    assert_eq!(
+        copy.standing(),
+        (false, false),
+        "it asks, and takes nothing"
+    );
+    assert_eq!(copy.abreast(), Abreast::WaitsForACopy);
+    assert_eq!(folder(&net).personal.verifier, stood);
+
+    let height = both_go_on(&net, &mut first, &mut copy);
+    assert_eq!(both_go_on(&net, &mut first, &mut copy), height);
+    assert_eq!(folder(&net).personal.verifier, stood);
+    for app in [&mut first, &mut copy] {
+        assert_eq!(app.standing(), (true, false), "{:?}", app.lines());
+        assert_eq!(app.reads("desk/plan"), some("Mondays"));
+    }
+}
+
+#[test]
+fn a_window_that_looked_before_the_one_beside_it_asked_starts_nothing_over() {
+    let net = network();
+    a_desktop_with(&net, &[("desk/plan", "Mondays")]);
+    let stood = folder(&net).personal.verifier;
+    let mut window = Laptop::new(&net);
+    let is_slow = Rc::new(Cell::new(true));
+    let (chain, slow) = (net.clone(), is_slow.clone());
+    (window.cx.host()).handle_or_hold::<Ask<files::Files>>(move |query| {
+        let waits = slow.get() && matches!(query, Query::FolderHolders { .. });
+        (!waits).then(|| chain.query(files::PROGRAM, &query))
+    });
+    window.follows();
+    Laptop::new(&net).follows();
+
+    is_slow.set(false);
+    window.cx.host().answer_held::<Ask<files::Files>>();
+    window.turn();
+    assert_eq!(window.abreast(), Abreast::WaitsForACopy);
+    assert_eq!(folder(&net).personal.verifier, stood);
+}
+
+#[test]
+fn settings_nobody_hands_over_start_over_at_the_next_opening_once() {
+    let net = network();
+    let mut first = a_desktop_with(&net, &[("desk/plan", "Mondays")]);
+    let stood = folder(&net).personal.verifier;
+    let mut copy = Laptop::new(&net);
+    copy.follows();
+    copy.turn();
+    assert_eq!(folder(&net).personal.verifier, stood, "nobody looks");
+    copy.follows();
+    assert_eq!(copy.standing(), (true, true), "opened again, unanswered");
+    let started = folder(&net).personal.verifier;
+    assert_ne!(started, stood);
+
+    let height = both_go_on(&net, &mut first, &mut copy);
+    assert_eq!(both_go_on(&net, &mut first, &mut copy), height);
+    assert_eq!(folder(&net).personal.verifier, started);
+    assert!(copy.standing().0, "{:?}", copy.lines());
+    assert!(first.standing().0, "the copy gave it the key");
 }
 
 #[test]

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use mls_view::{Store as _, ready};
 use program::code;
 use secrets_contract::{AccountNumber, Op, RefRow, SecretRef, ask};
-use secrets_sealed::{Client, New, Opened, Reader, Shut, Stands, Unput, enter};
+use secrets_sealed::{Client, Ended, New, Opened, Reader, Shut, Stands, Unput, enter};
 use zeroize::Zeroizing;
 
 use crate::net::Net;
@@ -126,13 +126,19 @@ impl<N: Net> Person<N> {
         kept_as(hand).await?;
         let held = ready(hand, &self.secrets, me).await?;
         self.takes_its_place(hand, &held).await?;
-        if !enter(hand, &self.secrets, me, &hand.key, presses).await? {
-            hand.log(
+        match enter(hand, &self.secrets, me, &hand.key, presses).await? {
+            Ended::Within => {}
+            Ended::Waits => hand.log(
                 "this computer is not among your devices in Secrets yet. Open Secrets in the app on \
                  another device of yours, or run `ducktape-sealed secret list` there, and your \
                  secrets open here. Where none is left, run `ducktape-sealed secret start-again` \
                  here: what you and others put from then on opens",
-            );
+            ),
+            Ended::Taken => hand.log(
+                "your secrets were last opened by another app on this computer's key, as where this \
+                 computer was copied or restored from a backup, so they open there alone. Run \
+                 `ducktape-sealed secret start-again` here, and they open here instead",
+            ),
         }
         Ok(())
     }

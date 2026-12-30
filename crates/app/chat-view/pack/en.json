@@ -207,6 +207,7 @@
     "theres_nothing_at_this_link": "There's nothing at this link.",
     "this_app_cant_seal_conversations": "This app can't seal conversations yet: update it first",
     "this_channel_is_archived": "This channel is archived.",
+    "this_conversation_doesnt_open_here": "🔒 This conversation doesn't open here. Another device may have the same key as this one, as after copying a computer or restoring a backup. Send a message to open it here.",
     "this_device_couldnt_join_your": "🔒 This device couldn't join your sealed conversations. Sending a message tries again. {why}",
     "this_device_hasnt_joined_this": "🔒 This device hasn't joined this conversation yet. Send a message to join. Older messages open once a device of yours that has them is back.",
     "this_devices_key_isnt_on": "This device's key isn't on the network yet. Your message waits here and goes sealed once it is.",

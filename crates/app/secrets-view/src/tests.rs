@@ -75,10 +75,19 @@ impl Screen {
 
     fn unopened(net: &Network, who: u64) -> Self {
         net.sits(who);
+        Self::on(net, who, net.a_member())
+    }
+
+    /// The app of a copy of this computer, made now, with Secrets not opened in it.
+    fn copied(&self) -> Self {
+        self.sits();
+        Self::on(&self.net, self.who, self.member.copied())
+    }
+
+    fn on(net: &Network, who: u64, member: KeptMember) -> Self {
         let cx = TestAppContext::new();
         let host = cx.host();
         net.back(&host);
-        let member = net.a_member();
         member.answers(&host);
         let mut drawn = 0u64;
         host.handle::<HostRandom>(move |length| {
@@ -473,6 +482,41 @@ fn a_device_another_one_put_out_waits_for_it_and_never_puts_that_one_out() {
         device.presses("here-show");
         assert_eq!(device.value(), TOKEN);
     }
+}
+
+/// Two apps go on in turn, each as often as it may have something to do, with nobody looking.
+fn both_go_on(one: &mut Screen, other: &mut Screen) {
+    for _ in 0..5 {
+        one.runs();
+        other.runs();
+    }
+}
+
+#[test]
+fn a_computer_and_its_copy_put_each_other_out_at_a_press_alone() {
+    let net = with_secrets();
+    let route = format!("secret/{}/github", net.me());
+    let mut first = Screen::unopened(&net, net.me());
+    let mut copy = first.copied();
+    first.opens(&route);
+    first.puts(TOKEN);
+    let taken = say!(another_device_has_the_same_key);
+    copy.opens(&route);
+    assert_eq!(first.starts(), 1, "opening Secrets is a press");
+
+    both_go_on(&mut first, &mut copy);
+    first.sees(&[say!(this_device_cant_open_it), taken]);
+    copy.sees_none_of(&[taken]);
+    let height = net.height();
+    both_go_on(&mut first, &mut copy);
+    assert_eq!((first.starts(), net.height()), (1, height));
+
+    first.presses("here-open");
+    both_go_on(&mut first, &mut copy);
+    assert_eq!(first.starts(), 2);
+    copy.sees(&[say!(this_device_cant_open_it), taken]);
+    first.presses("here-show");
+    assert_eq!(first.value(), TOKEN);
 }
 
 #[test]

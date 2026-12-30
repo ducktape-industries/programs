@@ -92,11 +92,16 @@ fn a_press_lets_a_waiting_device_in_once_and_none_that_was_within() {
         (refused, false),
         (Entering::Waiting, true),
         (Entering::Waiting, false),
+        (Entering::Taken, false),
     ] {
         assert_eq!(press.is_used_by(&ended), uses_it, "{ended:?}");
     }
     let mut press = Press::given();
-    for ended in [Entering::Within, Entering::Waiting] {
+    for (ended, uses_it) in [(Entering::Taken, true), (Entering::Taken, false)] {
+        assert_eq!(press.is_used_by(&ended), uses_it, "{ended:?}");
+    }
+    let mut press = Press::given();
+    for ended in [Entering::Within, Entering::Waiting, Entering::Taken] {
         assert!(!press.is_used_by(&ended), "{ended:?}");
     }
 }

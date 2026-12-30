@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use conversations_contract::Group;
-use conversations_sealed::{Afar, Client, PeerKeys, Sealed};
+use conversations_sealed::{Afar, Client, Ended, Lost, PeerKeys, Sealed};
 use error::Error;
 use identity_contract::DeviceKind;
 use mls_keys::{Keys, Store};
@@ -53,10 +53,11 @@ impl<S: Holder> RoomSeal<S> {
         standing.joined && standing.owed && standing.may_commit
     }
 
-    /// The group no device can enter any more, which this one may begin again.
-    pub fn lost(&self) -> Option<&Group> {
-        let lost = self.standing.lost && self.standing.may_commit;
-        self.group.as_ref().filter(|_| lost)
+    /// The group no device can enter any more, which this one may begin again: of itself where no
+    /// seat stands in it, and at its person's press where the account's own does ([`Lost`]).
+    pub fn lost(&self, how: Lost) -> Option<&Group> {
+        let is_lost = self.standing.lost == Some(how) && self.standing.may_commit;
+        self.group.as_ref().filter(|_| is_lost)
     }
 }
 
@@ -79,14 +80,14 @@ pub enum Read<S: Holder> {
     Sealed(RoomSeal<S>),
 }
 
-/// Keeps this device in its account's device group; whether it is within.
+/// Keeps this device in its account's device group.
 pub async fn enter<S: Holder>(
     host: &S::Host,
     slot: &Slot<S>,
     me: u64,
     signer: &[u8],
     pressed: bool,
-) -> Result<bool, Error> {
+) -> Result<Ended, Error> {
     let held = ready(host, slot, me).await?;
     conversations_sealed::keep_account::<Rooms<S>>(host, &held, signer, pressed).await
 }
@@ -234,6 +235,7 @@ pub async fn read_room<S: Holder>(
 }
 
 /// A room read with what this device owed it paid first, for a client that reads once and leaves.
+/// Reading presses nothing, so a group lost over the account's own seat is left as it is.
 pub async fn settled<S: Holder>(
     host: &S::Host,
     slot: &Slot<S>,
@@ -244,7 +246,7 @@ pub async fn settled<S: Holder>(
     let Read::Sealed(seal) = &read else {
         return Ok(read);
     };
-    let paid = match (seal.owes(), seal.lost()) {
+    let paid = match (seal.owes(), seal.lost(Lost::NoSeat)) {
         (true, _) => commit(host, slot, channel, me).await,
         (false, Some(ended)) => restart(host, slot, channel, me, ended).await.map(|()| true),
         (false, None) => Ok(false),

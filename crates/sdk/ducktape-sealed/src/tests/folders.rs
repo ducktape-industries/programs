@@ -130,11 +130,11 @@ fn a_computer_added_later_opens_the_folder_once_another_hands_it_the_key() {
 }
 
 #[test]
-fn a_folder_another_app_on_the_same_key_holds_is_replaced_only_when_the_person_says_so() {
+fn a_folder_another_app_on_the_same_key_holds_is_handed_over_or_replaced_as_the_person_says_so() {
     let chain = network();
     let ada = Computer::new(&chain, LAPTOP);
     ada.put("plan.md", "Nine o'clock", false).unwrap();
-    let mut other = Computer::new(&chain, LAPTOP);
+    let other = Computer::new(&chain, LAPTOP);
     let starts_again = |computer: &Computer| {
         let person = computer.person().unwrap();
         block_on(person.starts_again(""))
@@ -142,10 +142,12 @@ fn a_folder_another_app_on_the_same_key_holds_is_replaced_only_when_the_person_s
     assert!(matches!(other.list(""), Err(Stop::KeyElsewhere(_))));
     assert!(matches!(starts_again(&other), Err(Stop::KeyElsewhere(_))));
     assert_eq!(ada.get("plan.md").unwrap(), "Nine o'clock", "it goes on");
+    assert_eq!(other.get("plan.md").unwrap(), "Nine o'clock", "by its key");
 
-    other.again = true;
-    starts_again(&other).unwrap();
-    assert!(other.list("").unwrap().is_empty());
+    let mut third = Computer::new(&chain, LAPTOP);
+    third.again = true;
+    starts_again(&third).unwrap();
+    assert!(third.list("").unwrap().is_empty());
 }
 
 #[test]

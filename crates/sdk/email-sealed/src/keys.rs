@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use conversations_contract::{Address, Group, Principal, generation_of};
-use conversations_sealed::{Client as _, Holder, Opened, Post, Posted, Readers, Standing};
+use conversations_sealed::{Client as _, Holder, Lost, Opened, Post, Posted, Readers, Standing};
 use email_contract::{Keyring, Mailbox, MailboxId, MailboxKey, Op, Taking};
 use error::Error;
 use mls_keys::Keys as _;
@@ -57,20 +57,37 @@ pub enum Act {
 }
 
 /// What the network holds of a mailbox, as this device reads it: the secrets it opens, whether the
-/// key that stands is one of them, and what the mailbox is owed next by a device like this one.
+/// key that stands is one of them, and what the mailbox is owed next by a device like this one
+/// ([`Stands::due`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Stands {
     group: Option<Group>,
     standing: Standing,
     pub secrets: Secrets,
     pub opens: bool,
-    pub owed: Option<Act>,
+    owed: Option<Act>,
 }
 
 impl Stands {
     /// The key mail is sealed to now, where this device has it.
     pub fn key(&self) -> Option<(u32, [u8; mail::sealing::KEY])> {
         self.secrets.last().copied().filter(|_| self.opens)
+    }
+
+    /// What a device does for the mailbox now, by itself or as its person pressed.
+    pub fn due(&self, pressed: bool) -> Option<&Act> {
+        self.owed.as_ref().filter(|_| pressed | !self.is_taken())
+    }
+
+    /// Whether the mailbox's group has to be started again over the account's own seat in it, which
+    /// an app on a copy of this computer may read by: its person's press alone does that.
+    pub fn is_taken(&self) -> bool {
+        let starts_again = matches!(self.owed, Some(Act::StartAgain { .. }));
+        starts_again & (self.standing.lost == Some(Lost::OwnSeat))
+    }
+
+    pub fn is_in_its_group(&self) -> bool {
+        self.standing.joined
     }
 }
 
@@ -118,7 +135,7 @@ fn next(
     if !standing.may_commit {
         return None;
     }
-    if standing.lost {
+    if standing.lost.is_some() {
         return Some(Act::StartAgain { at });
     }
     if !standing.joined {
@@ -382,12 +399,13 @@ pub async fn settled<S: Mailer>(
     slot: &Slot<S>,
     me: u64,
     mailbox: MailboxId,
+    pressed: bool,
 ) -> Result<Stands, Error> {
     let mut paid = None;
     loop {
         let stands = read(host, slot, me, mailbox).await?;
         let is_new = |act: &&Act| paid.as_ref() != Some(*act);
-        let Some(act) = stands.owed.as_ref().filter(is_new).cloned() else {
+        let Some(act) = stands.due(pressed).filter(is_new).cloned() else {
             let held = ready(host, slot, me).await?;
             conversations_sealed::send_archives::<Mailboxes<S>>(host, &held).await;
             return Ok(stands);

@@ -35,6 +35,7 @@
     "group": "Group",
     "group_name": "Group name",
     "how_should_it_be_tidied": "How should it be tidied?",
+    "if_there_is_one_open": "If there is one, open Ducktape on it once, and this Desk catches up. If not, this one goes on by itself the next time Ducktape starts here.",
     "in_folder": "in {folder}",
     "item": "Item",
     "line_unread_inside": "{line}, unread inside",
@@ -130,6 +131,7 @@
     "you_answered_it": "You answered “{it}”",
     "your_desk_didnt_sync": "Your Desk didn't sync",
     "your_desk_is_on_your": "Your Desk is on your other devices",
+    "your_desk_may_be_newer": "Your Desk may be newer on a copy of this device",
     "your_desk_started_again": "Your Desk started again",
     "your_desk_stays_on_this": "Your Desk stays on this device"
   },

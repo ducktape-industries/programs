@@ -44,6 +44,8 @@ pub(crate) enum Here {
     NoCopy,
     /// Another device of this account has what opens the copy.
     Elsewhere,
+    /// An app on the same key as this device has its place in the account.
+    Taken,
     /// The app is older than what secrets are opened with.
     OldApp,
     Refused(String),
@@ -183,6 +185,7 @@ impl OpenSecret {
             Entering::Unsupported => Here::OldApp,
             Entering::Refused(why) => Here::Refused(why.clone()),
             Entering::Waiting => Here::Elsewhere,
+            Entering::Taken => Here::Taken,
             Entering::Within if self.is_elsewhere => Here::Elsewhere,
             Entering::Within => match self.copy() {
                 Some(CopyState::Opens | CopyState::UnderEarlierKey) => Here::Opens,

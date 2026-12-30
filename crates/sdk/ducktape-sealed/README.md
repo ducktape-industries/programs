@@ -71,8 +71,8 @@ belongs to is sent, so a command cut off at any moment goes on where it was in t
 - **It takes no other client's place.** One wallet key has one place in a room's group. Where another client has it, the
   command stops and says how this computer gets a key of its own; `--again` takes the place, for a computer whose data
   was erased. An account's own folder opens on both once each holds its key, which any other device of the account
-  hands over. Where only the other client on this wallet key was given it, the command stops the same way, and
-  `start-again` asks for `--again` before it starts another folder.
+  hands over. Where only the other client on this wallet key was given it, the command asks that client for it and stops,
+  and `start-again` asks for `--again` before it starts another folder.
 - **It sends nothing in the clear.** `post` to a conversation that is not encrypted is refused, and so is `put` under a
   folder that is not. A change in a group's folder is public in its message, so one without `--message` says only that it
   is a sealed change, and one in the account's own folder takes no message.

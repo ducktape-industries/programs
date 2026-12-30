@@ -228,6 +228,11 @@ soon as an older device comes by. An older device that was just letting it in ha
 It moves on to the epoch that this commit made all the same, since the key of a group's last epoch is the one it shares. A
 program that runs with nobody at it starts none, and waits for that device.
 
+Two computers can run on one key: one was copied, and the first stayed on. The one that opened Secrets last is in the
+group, and the other finds a leaf there under its own key that it cannot use, for which no device lets it in. So does a
+computer that was restored from a backup. It says so, and its person's press starts the group anew, as opening Secrets
+does once.
+
 ## The bytes
 
 Every value is borsh: integers are little-endian, and a text or a list of bytes is a u32 length and then the bytes.

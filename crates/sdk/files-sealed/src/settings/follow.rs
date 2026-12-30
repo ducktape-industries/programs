@@ -65,7 +65,7 @@ impl<'a, V: Sharing> OnDevice<'a, V> {
         }
     }
 
-    fn shared<T>(&mut self, read: impl FnOnce(&Shared) -> T) -> Result<T, Error> {
+    fn shared<T>(&mut self, read: impl FnOnce(&mut Shared) -> T) -> Result<T, Error> {
         let read = self.view.update(self.cx, |view, _| read(view.shared()));
         read.map_err(|_| fault("the view of these settings is gone"))
     }
@@ -98,6 +98,17 @@ impl<'a, V: Sharing> OnDevice<'a, V> {
 
     async fn through(&self) -> Result<u64, Error> {
         Ok(kept(&self.host).await?.through())
+    }
+
+    /// Whether the folder's key was asked for before these settings were opened, and not given. It is
+    /// read once an opening, before this device asks.
+    async fn opened_unanswered(&mut self, device: &Device, program: &str) -> Result<bool, Error> {
+        if let Some(unanswered) = self.shared(|shared| shared.opened_unanswered)? {
+            return Ok(unanswered);
+        }
+        let unanswered = custody::is_unanswered(&self.host, device, program).await?;
+        self.shared(|shared| shared.opened_unanswered = Some(unanswered))?;
+        Ok(unanswered)
     }
 }
 
@@ -133,6 +144,7 @@ struct Followed {
     goes_on_from: Option<Place>,
     held: bool,
     lost: bool,
+    taken: bool,
     started_again: bool,
     passed: Vec<PassedOver>,
 }
@@ -147,7 +159,10 @@ pub enum Start {
 pub enum Abreast {
     InStep,
     Receiving,
+    /// Another device of the account holds the key and has yet to hand it over.
     WaitsForAKey,
+    /// Nobody but perhaps an app on a copy of this computer holds the key ([`custody::Custody::Taken`]).
+    WaitsForACopy,
     Refused,
     TriesAgain,
     OnItsOwn,
@@ -213,6 +228,7 @@ impl Followed {
             goes_on_from: None,
             held: false,
             lost: false,
+            taken: false,
             started_again: false,
             passed: Vec::new(),
         }
@@ -241,6 +257,12 @@ pub struct Shared {
     found_at_joining: Option<BTreeSet<String>>,
     seat: Option<Seat>,
     opened: bool,
+    /// Whether the key of their folder had been asked for and not given as these settings were opened,
+    /// once that was read. Such an opening is the press by which a folder this device alone was given
+    /// starts over, and the first pass that answers uses it up: two apps on one key that started one
+    /// over at every pass would take it from each other without end, and one that did so at an opening
+    /// that has yet to ask would take it from an app that is about to answer.
+    opened_unanswered: Option<bool>,
     loaded: bool,
     told: Option<Task<()>>,
     reading: Option<Task<()>>,
@@ -252,6 +274,7 @@ pub struct Shared {
     exchanged: bool,
     settled: bool,
     lost: bool,
+    taken: bool,
     failed: Option<Failed>,
     has_others: bool,
     starting: Option<Starting>,
@@ -343,7 +366,10 @@ impl Shared {
         }
         let waits_for_a_key = !self.lost && matches!(self.watched, Some(Watched::Asked(_)));
         if waits_for_a_key {
-            return Abreast::WaitsForAKey;
+            return match self.taken {
+                true => Abreast::WaitsForACopy,
+                false => Abreast::WaitsForAKey,
+            };
         }
         match !self.has_joined() && self.values.through() > 0 {
             true => Abreast::Receiving,
@@ -513,6 +539,7 @@ impl Shared {
         shared.declared = declared;
         shared.found_at_joining = None;
         shared.opened = true;
+        shared.opened_unanswered = None;
         shared.seat = seat;
         shared.loaded = false;
         shared.keeping = None;
@@ -520,6 +547,7 @@ impl Shared {
         shared.exchanged = false;
         shared.settled = false;
         shared.lost = false;
+        shared.taken = false;
         shared.failed = None;
         shared.has_others = false;
         shared.starting = None;
@@ -772,12 +800,14 @@ impl Shared {
                 shared.again |= found.is_some_and(|fields| !fields.is_empty());
                 let settled = match passed.followed {
                     Ok(Some(followed)) => {
+                        shared.opened_unanswered = Some(false);
                         if shared.keys != followed.keys {
                             shared.keys = followed.keys;
                         }
                         shared.has_moved = shared.again;
                         shared.exchanged |= followed.held;
                         shared.lost = followed.lost;
+                        shared.taken = followed.taken;
                         shared.started_again |= followed.started_again;
                         for passed in followed.passed {
                             let what = format!("sharing settings, {} passed over", passed.what);
@@ -946,17 +976,22 @@ async fn follow<V: Sharing>(
     turn: Turn,
 ) -> Result<Followed, Error> {
     let host = &settings.host.clone();
-    let _turn = custody::turn(host, program).await?;
     let device = Device::of(host, seat).await?;
+    let holds_settings_alone = program != super::FILES;
+    let opened_unanswered = match holds_settings_alone {
+        true => settings.opened_unanswered(&device, program).await?,
+        false => false,
+    };
+    let _turn = custody::turn(host, program).await?;
     let mut custody = custody::hold(host, &device, program, turn.keys.as_deref()).await?;
     let mut started_again = false;
-    let holds_settings_alone = program != super::FILES;
-    let start = match holds_settings_alone {
-        true => Some(Start::Over),
-        false => turn.start,
+    let start = match (&custody, holds_settings_alone) {
+        (Custody::Lost(_), true) => Some(Start::Over),
+        (Custody::Taken(_), true) => opened_unanswered.then_some(Start::Over),
+        _ => turn.start,
     };
     if let Some(start) = start
-        && let Custody::Lost(state) = custody
+        && let Custody::Lost(state) | Custody::Taken(state) = custody
     {
         settings.change(|_, values| values.start_again()).await?;
         match start {
@@ -977,6 +1012,11 @@ async fn follow<V: Sharing>(
             lost: true,
             ..Followed::not_held(Some(state.clone()), Watched::Asked(state))
         },
+        Custody::Taken(state) => Followed {
+            lost: !holds_settings_alone,
+            taken: true,
+            ..Followed::not_held(Some(state.clone()), Watched::Asked(state))
+        },
         Custody::Held(keys, mut passed) => {
             if program == super::FILES {
                 open_user_files(host, &keys).await?;
@@ -991,6 +1031,7 @@ async fn follow<V: Sharing>(
                 goes_on_from,
                 held: true,
                 lost: false,
+                taken: false,
                 started_again: false,
                 passed,
             }

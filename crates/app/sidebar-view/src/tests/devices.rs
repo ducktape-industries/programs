@@ -472,6 +472,26 @@ fn a_desk_that_did_not_sync_says_why_until_it_does() {
 }
 
 #[test]
+fn a_desk_on_a_copy_of_a_computer_waits_for_the_first_one_and_says_so() {
+    let (net, notices) = (network(), Notices::default());
+    let key = net.key_of(net.me());
+    let mut desktop = Device::opens(&net, key.clone(), Some(&notices), &TestAppContext::new());
+    settle(&net, &mut [&mut desktop]);
+    desktop.opened("plan");
+    settle(&net, &mut [&mut desktop]);
+
+    let mut copy = Device::opens(&net, key, Some(&notices), &TestAppContext::new());
+    copy.turn();
+    let says = |device: &Device| device.cx.find("desk-copied").is_some();
+    assert!(says(&copy), "{:?}", copy.cx.texts());
+    settle(&net, &mut [&mut desktop, &mut copy]);
+    for device in [&mut desktop, &mut copy] {
+        assert!(!says(device), "{:?}", device.cx.texts());
+        assert_eq!(device.desk(), ["plan"]);
+    }
+}
+
+#[test]
 fn a_desk_no_files_here_can_share_speaks_of_other_devices_only_where_there_are_some() {
     for is_touch in [false, true] {
         let (net, notices) = (network(), Notices::default());

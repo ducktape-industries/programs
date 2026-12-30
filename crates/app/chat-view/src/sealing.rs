@@ -4,8 +4,9 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use chat_sealed::Direct;
+use chat_sealed::{Direct, Ended, RoomSeal};
 pub(crate) use conversations_sealed::Entering;
+use conversations_sealed::Lost;
 use mls_view::ready;
 use view::prelude::*;
 
@@ -32,6 +33,9 @@ pub(crate) struct Seals {
     pub(crate) unsealed: BTreeSet<String>,
     pub(crate) device: Entering,
     pub(crate) opened: Option<String>,
+    // the room its reader opened and this device reads not yet: that press starts its group again once,
+    // where the account's own seat is lost
+    pub(crate) pressed: Option<String>,
     pub(crate) slot: Slot,
 }
 
@@ -49,7 +53,7 @@ impl Device {
 
 fn refused(device: &Entering) -> Option<String> {
     match device {
-        Entering::Unread | Entering::Within | Entering::Waiting => None,
+        Entering::Unread | Entering::Within | Entering::Waiting | Entering::Taken => None,
         Entering::Unsupported => Some(words::CANT_SEAL_YET.to_owned()),
         Entering::Refused(why) => Some(words::not_in_the_account(why)),
     }
@@ -59,7 +63,7 @@ pub(crate) async fn keep_account(
     host: &Host,
     device: &Device,
     pressed: bool,
-) -> Result<bool, Error> {
+) -> Result<Ended, Error> {
     let Device { slot, me, signer } = device;
     chat_sealed::enter(host, slot, *me, signer, pressed).await
 }
@@ -82,12 +86,39 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
+impl Seals {
+    /// Whether the room's group is started again now: of itself once where no seat in it stands, and
+    /// once for its reader's opening where the account's own does.
+    fn starts_again(&mut self, id: &str, seal: &RoomSeal<InApp>) -> bool {
+        let is_taken = waits_for_a_press(seal);
+        let is_pressed = self.pressed.as_deref() == Some(id);
+        let uses_the_press = is_pressed && (is_taken || seal.standing.joined);
+        if uses_the_press {
+            self.pressed = None;
+        }
+        let ended = seal.lost(Lost::NoSeat).map(|group| group.group_id.clone());
+        let starts_by_itself = ended.is_some_and(|ended| self.begun.insert(ended));
+        starts_by_itself || (is_pressed && is_taken)
+    }
+}
+
+/// Whether the room's group starts again at its reader's press alone, from a device in its account.
+fn waits_for_a_press(seal: &RoomSeal<InApp>) -> bool {
+    seal.standing.within && seal.lost(Lost::OwnSeat).is_some()
+}
+
 pub(crate) fn header_line(chat: &Chat) -> Option<String> {
     let room = chat.room.as_ref()?;
     let refused = refused(&chat.seals.device);
     if let Some(seal) = chat.seals.rooms.get(&room.id) {
-        let waits = || refused.unwrap_or_else(|| words::SEAL_WAITS.to_owned());
-        return seal.borrow().waiting().then(waits);
+        let seal = seal.borrow();
+        let is_taken = chat.seals.device == Entering::Taken || waits_for_a_press(&seal);
+        let closed = match is_taken {
+            true => words::SEAL_TAKEN,
+            false => words::SEAL_WAITS,
+        };
+        let says = || refused.unwrap_or_else(|| closed.to_owned());
+        return seal.waiting().then(says);
     }
     let me = chat.my_account()?;
     let names = chat.names();
@@ -235,7 +266,7 @@ impl Chat {
     pub(crate) fn device_kept(
         &mut self,
         me: u64,
-        kept: Result<bool, Error>,
+        kept: Result<Ended, Error>,
         cx: &mut Context<Self>,
     ) {
         if self.my_account() != Some(me) {
@@ -300,6 +331,7 @@ impl Chat {
         self.seals.moved = last.moved;
         self.seals.read = last.read;
         self.seals.opened = last.opened;
+        self.seals.pressed = last.pressed;
     }
 
     fn seal_followed(&self, id: &str) -> bool {
@@ -372,8 +404,8 @@ impl Chat {
             }
             Ok(Read::Sealed(seal)) => {
                 self.seals.unsealed.remove(&id);
-                let lost = seal.lost().map(|group| group.group_id.clone());
                 let owes = seal.owes();
+                let starts_again = self.seals.starts_again(&id, &seal);
                 self.seals
                     .rooms
                     .insert(id.clone(), Rc::new(RefCell::new(seal)));
@@ -381,7 +413,7 @@ impl Chat {
                 self.enter_opened(cx);
                 if owes {
                     self.commit_owed(id, cx);
-                } else if lost.is_some_and(|ended| self.seals.begun.insert(ended)) {
+                } else if starts_again {
                     self.start_again(id, cx);
                 }
             }

@@ -412,6 +412,7 @@ pub(crate) const ALL: Words = crate::sentences::all;
 pub(crate) const ROOM_FILTER: Words = crate::sentences::room_filter;
 
 pub(crate) const SEAL_WAITS: Words = crate::sentences::this_device_hasnt_joined_this;
+pub(crate) const SEAL_TAKEN: Words = crate::sentences::this_conversation_doesnt_open_here;
 
 pub(crate) fn not_in_the_account(why: &str) -> String {
     say!(this_device_couldnt_join_your, why)

@@ -70,6 +70,7 @@ impl Chat {
                 ..Room::default()
             });
             self.seals.opened = Some(id.clone());
+            self.seals.pressed = Some(id.clone());
             self.let_go_of_seals();
             self.read_place_title(&id, cx);
             self.read_room(cx);

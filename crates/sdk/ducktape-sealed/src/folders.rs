@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use files_contract::delivery::State;
-use files_contract::{Change, Layout, NodeRow, Op, PageRequest, SealedState, ask};
+use files_contract::{Change, Layout, NodeRow, Op, SealedState, ask};
 use files_sealed::index::Hit;
 use files_sealed::settings::custody::{self, Custody};
 use files_sealed::settings::{FILES, Seat, open_user_files};
@@ -107,32 +107,8 @@ impl<N: Net> Person<N> {
                 }
                 Custody::Founded | Custody::Rotated(_) => {}
                 Custody::Asked(state) => return Err(Stop::KeyAsked(state.folder)),
-                Custody::Lost(state) => {
-                    return Err(match self.was_given_the_key(&state).await? {
-                        true => Stop::KeyElsewhere(state.folder),
-                        false => Stop::KeyLost(state.folder),
-                    });
-                }
-            }
-        }
-    }
-
-    /// Whether this wallet's key was given the folder's, which another app on it may hold still.
-    async fn was_given_the_key(&self, state: &State) -> Result<bool, Stop> {
-        let mut page = PageRequest::default();
-        loop {
-            let asked = ask::FolderHolders {
-                path: state.folder.clone(),
-                page: page.clone(),
-            };
-            let holders = self.hand.query(asked).await?;
-            let mut given = holders.items.into_iter().filter_map(|holder| holder.read());
-            if given.any(|holder| holder.device.signer == self.hand.key) {
-                return Ok(true);
-            }
-            match holders.next {
-                Some(after) => page.after = Some(after),
-                None => return Ok(false),
+                Custody::Taken(state) => return Err(Stop::KeyElsewhere(state.folder)),
+                Custody::Lost(state) => return Err(Stop::KeyLost(state.folder)),
             }
         }
     }
@@ -155,14 +131,12 @@ impl<N: Net> Person<N> {
 
     async fn own_starts_again(&self) -> Result<String, Stop> {
         let device = self.registration().await?;
-        let Custody::Lost(state) = custody::hold(&self.hand, &device, FILES, None).await? else {
-            return Err(Stop::StillOpens);
+        let state = match custody::hold(&self.hand, &device, FILES, None).await? {
+            Custody::Lost(state) => state,
+            Custody::Taken(state) if (self.takes_over)() => state,
+            Custody::Taken(state) => return Err(Stop::KeyElsewhere(state.folder)),
+            _ => return Err(Stop::StillOpens),
         };
-        let may_be_elsewhere = self.was_given_the_key(&state).await?;
-        let left_to_it = may_be_elsewhere && !(self.takes_over)();
-        if left_to_it {
-            return Err(Stop::KeyElsewhere(state.folder));
-        }
         custody::beside(&self.hand, &device, FILES, state).await?;
         Ok(self.own().await?.folder)
     }

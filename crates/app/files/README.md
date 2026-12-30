@@ -814,7 +814,10 @@ at a path takes, which the sealing device builds its group id from (`files::grou
 `mls_groups::place_at(path, generation)`).
 
 Who closes: files-sealed's `settings` closes and founds again a program's settings folder by itself
-once no other registration `FolderHolders` answers acts and this device kept no key, and publishes what this device had as first values. The account's own
+once no registration `FolderHolders` answers acts and this device kept no key, and publishes what this device had as first values.
+Where its own registration is the only one that does, an app on a copy of this computer may hold the key, so it asks that
+app for it, and closes the folder only at an opening of those settings that finds the key asked for before and not given.
+The account's own
 folder (`files`) holds a person's files, so only their press starts another beside it or deletes it,
 and so for a group folder. A
 lost device whose key still acts for the account counts as holding the folder key until its person

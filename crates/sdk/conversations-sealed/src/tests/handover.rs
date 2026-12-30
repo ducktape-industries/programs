@@ -20,6 +20,7 @@ use program::{Ask, Interface, MockChain, MockHost, Origin, Scheme};
 use super::*;
 
 mod across;
+mod copied;
 
 const NAMES: Names = Names {
     device_secret: "seal/device",
@@ -84,6 +85,7 @@ struct Machine {
     reads_out: Option<Out>,
     sends_out: Option<Out>,
     refuses_the_next: Cell<bool>,
+    hears_no_founding: Cell<bool>,
     asks_of_shares: Cell<usize>,
 }
 
@@ -202,7 +204,12 @@ impl Device for Machine {
 
     async fn submit(&self, op: identity::Op) -> Result<(), Error> {
         self.others_run().await;
-        self.send(identity::PROGRAM, &op)
+        self.send(identity::PROGRAM, &op)?;
+        let is_a_founding = matches!(op, identity::Op::FoundDeviceGroup { .. });
+        match is_a_founding && self.hears_no_founding.take() {
+            true => Err(fault("no answer came")),
+            false => Ok(()),
+        }
     }
 
     async fn query<A: Ask + 'static>(&self, ask: A) -> Result<A::Reply, Error> {
@@ -368,6 +375,7 @@ impl Hand {
                 reads_out: None,
                 sends_out: None,
                 refuses_the_next: Cell::new(false),
+                hears_no_founding: Cell::new(false),
                 asks_of_shares: Cell::new(0),
             },
             account,
@@ -431,14 +439,14 @@ impl<N: Named> Hand<N> {
     }
 
     fn open_chat(&self) -> bool {
-        self.keep_devices(false)
+        self.keep_devices(false) == Ended::Within
     }
 
     fn press(&self) -> bool {
-        self.keep_devices(true)
+        self.keep_devices(true) == Ended::Within
     }
 
-    fn keep_devices(&self, pressed: bool) -> bool {
+    fn keep_devices(&self, pressed: bool) -> Ended {
         let host = &self.machine;
         block_on(keep_account::<RoomsOf<N>>(
             host,
@@ -452,7 +460,8 @@ impl<N: Named> Hand<N> {
     /// What the app runs of chat with no view of it open.
     fn keep_unseen(&self) -> bool {
         let (host, held) = (&self.machine, self.held());
-        block_on(Sealed::<RoomsOf<N>>::keep_devices(host, &held, host.key)).unwrap()
+        let kept = block_on(Sealed::<RoomsOf<N>>::keep_devices(host, &held, host.key));
+        kept.unwrap() == Ended::Within
     }
 
     fn kept_by(&self) -> devices_sealed::KeptBy {
@@ -467,7 +476,7 @@ impl<N: Named> Hand<N> {
         Ok((group, standing))
     }
 
-    fn lost(&self) -> bool {
+    fn lost(&self) -> Option<Lost> {
         let held = self.held();
         let (_, standing) = block_on(self.standing(&held)).unwrap();
         assert!(standing.may_commit, "a live device may start it again");
@@ -640,7 +649,7 @@ fn unseated() -> Error {
     fault("the other person offers no key to seat them by")
 }
 
-fn keep_at_once(windows: &[Hand], pressed: bool) -> Vec<bool> {
+fn keep_at_once(windows: &[Hand], pressed: bool) -> Vec<Ended> {
     let held: Vec<_> = windows.iter().map(Hand::held).collect();
     let passes = windows.iter().zip(&held).map(|(window, held)| {
         let host = &window.machine;
@@ -1143,9 +1152,9 @@ fn windows_of_one_app_that_take_a_siblings_uploads_at_once_take_each_once() {
     let (chain, laptop, _desk) = talking();
     approve(&chain, LAPTOP, PHONE);
     let windows = Hand::new(&chain, ADA, PHONE).in_windows(2);
-    assert_eq!(keep_at_once(&windows, false), [false; 2]);
+    assert_eq!(keep_at_once(&windows, false), [Ended::Waits; 2]);
     assert!(laptop.open_chat());
-    assert_eq!(keep_at_once(&windows, false), [true; 2]);
+    assert_eq!(keep_at_once(&windows, false), [Ended::Within; 2]);
     assert_eq!(windows[1].reads(), ["hello", "hi"]);
 }
 
@@ -1198,7 +1207,7 @@ fn windows_of_one_app_that_keep_the_account_at_once_send_each_op_once() {
     let ops = windows[0].machine.sent.clone();
     let times = |sent: &[String], op: &str| sent.iter().filter(|sent| *sent == op).count();
 
-    assert_eq!(keep_at_once(&windows, false), [false; 3]);
+    assert_eq!(keep_at_once(&windows, false), [Ended::Waits; 3]);
     let offered = [
         "PublishDeviceEntry",
         "PublishKeyPackages",
@@ -1206,7 +1215,7 @@ fn windows_of_one_app_that_keep_the_account_at_once_send_each_op_once() {
     ];
     assert_eq!(ops.take(), offered);
 
-    assert_eq!(keep_at_once(&windows, true), [true; 3]);
+    assert_eq!(keep_at_once(&windows, true), [Ended::Within; 3]);
     let sent = ops.take();
     assert_eq!(times(&sent, "FoundDeviceGroup"), 1, "{sent:?}");
     assert_eq!(times(&sent, "SetAccountMlsKey"), 1, "{sent:?}");
@@ -1239,7 +1248,7 @@ fn windows_of_one_app_that_seal_a_room_at_once_seal_it_once_and_each_reads_on() 
     let desk = Hand::new(&chain, BO, DESK);
     assert!(laptop.open_chat() && desk.open_chat());
     let windows = laptop.in_windows(3);
-    assert_eq!(keep_at_once(&windows, false), [true; 3]);
+    assert_eq!(keep_at_once(&windows, false), [Ended::Within; 3]);
     let ops = windows[0].machine.sent.clone();
     ops.take();
 
@@ -1258,7 +1267,7 @@ fn windows_of_one_app_that_seal_a_room_at_once_seal_it_once_and_each_reads_on() 
 fn windows_of_one_app_that_commit_at_once_send_no_commit_in_vain_and_each_reads_on() {
     let (_, laptop, desk) = talking_to_new_keys();
     let windows = laptop.in_windows(3);
-    assert_eq!(keep_at_once(&windows, false), [true; 3]);
+    assert_eq!(keep_at_once(&windows, false), [Ended::Within; 3]);
     let ops = windows[0].machine.sent.clone();
     ops.take();
     let before = desk.epoch();
@@ -1278,10 +1287,11 @@ fn windows_of_one_app_that_commit_at_once_send_no_commit_in_vain_and_each_reads_
 #[test]
 fn a_device_alone_in_its_account_that_cannot_follow_a_room_starts_it_again_and_both_read_on() {
     let (_, laptop, desk) = overtaken_by_its_own_commit();
-    assert!(laptop.lost(), "no reader adds an account that has its seat");
+    let said = "no reader adds an account that has its seat";
+    assert_eq!(laptop.lost(), Some(Lost::OwnSeat), "{said}");
 
     laptop.restart();
-    assert!(!laptop.lost());
+    assert_eq!(laptop.lost(), None);
     laptop.say("again").unwrap();
     desk.say("at last").unwrap();
     assert_eq!(laptop.reads(), ["hello", "hi", "again", "at last"]);
@@ -1293,7 +1303,7 @@ fn a_device_that_cannot_follow_a_room_waits_while_another_of_its_account_may_rea
     let (chain, laptop, _) = overtaken_by_its_own_commit();
     approve(&chain, LAPTOP, PHONE);
     Hand::new(&chain, ADA, PHONE).open_chat();
-    assert!(!laptop.lost(), "the phone may hold what it lacks");
+    assert_eq!(laptop.lost(), None, "the phone may hold what it lacks");
 }
 
 #[test]
@@ -1384,13 +1394,14 @@ fn a_room_whose_people_lost_every_device_starts_again_and_both_read_on() {
     drop((laptop, desk));
     let laptop = new_keys(&chain, ADA, LAPTOP);
     assert!(laptop.open_chat());
-    assert!(!laptop.lost(), "the peer's leaf is still live");
+    assert_eq!(laptop.lost(), None, "the peer's leaf is still live");
     let desk = new_keys(&chain, BO, DESK);
     assert!(desk.open_chat());
-    assert!(laptop.lost() && desk.lost(), "no leaf of the room is live");
+    let lost = [laptop.lost(), desk.lost()];
+    assert_eq!(lost, [Some(Lost::NoSeat); 2], "no leaf of the room is live");
 
     laptop.restart();
-    assert!(!desk.lost());
+    assert_eq!(desk.lost(), None);
     laptop.say("again").unwrap();
     desk.say("at last").unwrap();
     let all = ["sealed", "sealed", "again", "at last"];
@@ -1404,7 +1415,7 @@ fn a_device_whose_accounts_other_device_is_asleep_starts_a_room_again_and_writes
     approve(&chain, LAPTOP, PHONE);
     let phone = Hand::new(&chain, ADA, PHONE);
     assert!(!phone.open_chat(), "the laptop has not let it in");
-    assert!(!phone.lost(), "the laptop may only be asleep");
+    assert_eq!(phone.lost(), None, "the laptop may only be asleep");
 
     phone.say("from the phone alone").unwrap();
     desk.say("I read it").unwrap();
@@ -1543,8 +1554,10 @@ fn a_room_only_a_sleeping_device_holds_starts_again_and_its_posts_come_back_as_t
         phone.press(),
         "it enters its account with the laptop asleep"
     );
-    assert!(
-        phone.lost() && desk.lost(),
+    let lost = [phone.lost(), desk.lost()];
+    assert_eq!(
+        lost,
+        [Some(Lost::NoSeat); 2],
         "no leaf is on a key that stands"
     );
 

@@ -22,6 +22,7 @@ mod standing;
 #[cfg(test)]
 mod tests;
 
+pub use devices_sealed::Ended;
 #[cfg(feature = "view")]
 pub use devices_sealed::{Devices, Entering, Press};
 #[cfg(feature = "view")]
@@ -143,7 +144,7 @@ pub async fn enter<H: Holder>(
     me: AccountNumber,
     signer: &[u8],
     pressed: bool,
-) -> Result<bool, Error> {
+) -> Result<Ended, Error> {
     let held = ready(host, slot, me).await?;
     let _alone = devices_sealed::alone::<Secrets<H>>(&held).await;
     let pass = async || pass::<H>(host, &held, signer, pressed).await;
@@ -173,34 +174,41 @@ async fn pass<H: Holder>(
     held: &Held<H>,
     signer: &[u8],
     pressed: bool,
-) -> Result<bool, Error> {
-    if !devices_sealed::enroll::<Secrets<H>>(host, held, signer, pressed).await? {
-        return Ok(false);
+) -> Result<Ended, Error> {
+    let enrolled = devices_sealed::enroll::<Secrets<H>>(host, held, signer, pressed).await?;
+    if enrolled != Ended::Within {
+        return Ok(enrolled);
     }
-    let Some(account_key) = account::<H>(host, held, pressed).await? else {
-        return Ok(false);
-    };
-    keys::keep::<H>(host, held, account_key).await?;
-    sealing::pay::<H>(host, held).await?;
-    Ok(true)
+    let (ended, account_key) = account::<H>(host, held, pressed).await?;
+    if let Some(account_key) = account_key {
+        keys::keep::<H>(host, held, account_key).await?;
+        sealing::pay::<H>(host, held).await?;
+    }
+    Ok(ended)
 }
 
 /// Brings this device into its account's group and hands the account's others the keys it holds.
-/// Answers the account's key, or None where it holds that not yet.
+/// Answers the account's key beside how that ended. One that is in the group and holds that key not
+/// yet waits for another device to hand it on.
 async fn account<H: Holder>(
     host: &H::Host,
     held: &Held<H>,
     pressed: bool,
-) -> Result<Option<[u8; devices_sealed::KEY]>, Error> {
-    let within = devices_sealed::devices::<Secrets<H>>(host, held, pressed).await;
+) -> Result<(Ended, Option<[u8; devices_sealed::KEY]>), Error> {
+    let ended = devices_sealed::devices::<Secrets<H>>(host, held, pressed).await;
     devices_sealed::keep_recovery::<Secrets<H>>(host, held).await;
-    let stands_in = held.local.shared.standing().filter(|_| within == Ok(true));
-    let Some((devices, generation)) = stands_in else {
-        return within.map(|_| None);
+    let ended = ended?;
+    let stands_in = held.local.shared.standing();
+    let Some((devices, generation)) = stands_in.filter(|_| ended == Ended::Within) else {
+        return Ok((ended, None));
     };
     let key = devices_sealed::account_key::<Secrets<H>>(host, held, &devices, generation).await?;
     devices_sealed::share_archives::<Secrets<H>>(host, held, &devices, generation).await?;
-    Ok(key)
+    let ended = match key {
+        Some(_) => Ended::Within,
+        None => Ended::Waits,
+    };
+    Ok((ended, key))
 }
 
 impl<H: Holder> devices_sealed::Groups for Secrets<H> {
@@ -212,11 +220,11 @@ impl<H: Holder> devices_sealed::Groups for Secrets<H> {
         Ok(here::<H>(host, held).await?.kept_as.clone())
     }
 
-    async fn keep_devices(host: &H::Host, held: &Held<H>, signer: &[u8]) -> Result<bool, Error> {
+    async fn keep_devices(host: &H::Host, held: &Held<H>, signer: &[u8]) -> Result<Ended, Error> {
         let _alone = devices_sealed::alone::<Self>(held).await;
-        let pass = async || {
-            let enrolled = devices_sealed::enroll_unseen::<Self>(host, held, signer).await?;
-            Ok(enrolled && account::<H>(host, held, false).await?.is_some())
+        let pass = async || match devices_sealed::enroll_unseen::<Self>(host, held, signer).await? {
+            Ended::Within => Ok(account::<H>(host, held, false).await?.0),
+            outside => Ok(outside),
         };
         devices_sealed::turns::<Self, _>(host, held, pass).await
     }
