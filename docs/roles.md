@@ -190,9 +190,10 @@ hands it to the program as `Env.sender`:
   account is active. Any other answer, or a refusal,
   rejects the message, so no key is held anywhere for an account a program
   runs. For a person identity answers it to nobody but itself, and sends such
-  a message only for whoever that person entrusted with that op (`ActFor`);
-  the program it goes to sees the person as the sender and can ask identity
-  who had it sent (`identity_contract::had_it_sent`);
+  a message only for whoever that person entrusted with that op (`ActFor`), or
+  where approvals says who asked it of a person who agreed ahead to what that
+  one asks (`DoAgreed`); the program it goes to sees the person as the sender
+  and can ask identity who had it sent (`identity_contract::had_it_sent`);
 - a user of a linked network acts as the account identity issued them
   (`Kind::Foreign`), through the same `acting` path: identity answers
   `Runs` for a foreign account only to the program bound to the crosspond
@@ -277,7 +278,7 @@ Who may do what (the acting account is `ctx.sender()`). A key that holds no acco
 | `SetOwnership { account, ownership }` | a program account's, by its manager or the program account itself, not once revoked: whom it answers. `Anyone` (the default, kept as no row), `Owner` (its manager only) or `Listed(parties)` (its manager and these accounts or programs), kept settled: sorted, each once, the manager left out |
 | `AnswerParty { account, party, answered }` | as `SetOwnership`: one party more, or no longer, among whom a program account answers, the rest left as it is now. An account that answers `Anyone` goes on doing so |
 | `NarrowTo { account, party }` | as `SetOwnership`: an account that answers `Anyone` answers its manager and this party alone from now on; one narrowed already keeps everyone it names and answers this one too |
-| `SetManager { account, manager }` | a program account's manager, not once revoked and never the account of a resource; for one that manages itself or whose manager is revoked, only the validators' vote. Moves it at once to `manager` (an account that exists and is not revoked, or the account itself), drops its reader keys, re-settles whom it answers against the new manager and, while a program fills the access role, clears the list on its key there (identity sends access `Set { list: None }` as itself), so the old manager and whom they listed keep nothing. A program account that manages itself still writes its key (its name, profile, script and whom it answers), and the owner of that key is the program bound to the validators role: only the validators' vote lists others there, and only it suspends, resumes, revokes or moves the account, or adds a key to it that no key of the account consents to, sending the op as a `Motion::Role { role: "identity", op }` that valset enacts as its own message |
+| `SetManager { account, manager }` | a program account's manager, not once revoked and never the account of a resource; for one that manages itself or whose manager is revoked, only the validators' vote. Moves it at once to `manager` (an account that exists and is not revoked, or the account itself), drops its reader keys, re-settles whom it answers against the new manager and, while a program fills the access role, clears the list on its key there (identity sends access `Set { list: None }` as itself), so the old manager and whom they listed keep nothing. The agent acts for its new manager, and for whoever is above that one, only once the manager wants it: it is a yes when they send this op naming themselves, or when somebody above them or a program handed it to them; until then `ActsFor` says no of it for all of them. A program account that manages itself still writes its key (its name, profile, script and whom it answers), and the owner of that key is the program bound to the validators role: only the validators' vote lists others there, and only it suspends, resumes, revokes or moves the account, or adds a key to it that no key of the account consents to, sending the op as a `Motion::Role { role: "identity", op }` that valset enacts as its own message |
 
 Of two devices or two people that ask the same at once neither is refused: `SetName`, `SetProfile`,
 `SetAvatar`, `SetBio`, `SetLook`, `SetStatus`, `SetManager`, `Suspend`, `Resume`, `Revoke` and

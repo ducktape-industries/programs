@@ -1,0 +1,414 @@
+//! What a person agreed to ahead: whatever their own agents ask of them, and those they list, is done as
+//! them on approvals' word; an agent somebody handed them unasked is none of theirs, and what says who
+//! holds their account waits for their own signature.
+use ::program::{AccountNumber, Error, interface_code};
+
+use super::entrusted::{
+    APPROVALS, HARNESS, SHOP, Sale, Town, of_the_shop, town, town_whose_programs_run,
+};
+use super::*;
+use crate::{AgreedAhead, AgreedWith, Holder, WholeOp};
+
+fn of_shop(sale: Sale) -> WholeOp {
+    WholeOp {
+        program: SHOP.into(),
+        op: abi::encode(&sale),
+    }
+}
+
+fn of_identity(op: &Op) -> WholeOp {
+    WholeOp {
+        program: crate::PROGRAM.into(),
+        op: abi::encode(op),
+    }
+}
+
+impl Town {
+    fn is_asked(&self, by: AccountNumber, ops: Vec<WholeOp>) -> Result<Vec<u8>, Error> {
+        let done = Op::DoAgreed {
+            account: self.alice,
+            by,
+            ops,
+        };
+        let approvals = Origin::Program(APPROVALS.into());
+        self.chain.submit(approvals, crate::PROGRAM, &done)
+    }
+
+    fn alice_agrees(&self, others: &[AccountNumber]) {
+        let others = others.to_vec();
+        self.signs(ALICE, &Op::AgreeAhead { others }).unwrap();
+    }
+
+    fn agreed_to(&self, by: AccountNumber) -> bool {
+        let asked = Query::AgreedTo {
+            by,
+            accounts: vec![self.alice, self.bob],
+        };
+        let Reply::MayActFor(agreed) = self.asks(&asked) else {
+            panic!("AgreedTo answers accounts");
+        };
+        assert!(!agreed.contains(&self.bob), "Bob is asked each time");
+        agreed.contains(&self.alice)
+    }
+
+    fn acts_for_alice(&self, account: AccountNumber) -> bool {
+        let asked = Query::ActsFor {
+            account,
+            any_of: vec![self.alice],
+        };
+        matches!(self.asks(&asked), Reply::ActsFor(true))
+    }
+
+    fn agent_of(&self, key: &[u8], name: &str) -> AccountNumber {
+        let create = Op::CreateAgent { name: name.into() };
+        let agent = abi::decode(&self.signs(key, &create).unwrap()).unwrap();
+        let run = run_by(agent, Some(HARNESS));
+        self.signs(key, &run).unwrap();
+        agent
+    }
+
+    fn agreed(&self) -> Option<Vec<AgreedWith>> {
+        let account = self.alice;
+        let Reply::AgreedAhead(agreed) = self.asks(&Query::AgreedAhead { account }) else {
+            panic!("AgreedAhead answers whose requests");
+        };
+        let AgreedAhead { others, .. } = agreed?.read().unwrap();
+        Some(others)
+    }
+
+    fn listed(&self) -> Option<Vec<(AccountNumber, bool)>> {
+        let others = self.agreed()?;
+        let others = others.iter().map(|one| (one.account, one.stands));
+        Some(others.collect())
+    }
+
+    /// An agent Bob made, handed to `manager`, who wants it.
+    fn under(&self, manager: AccountNumber, name: &str) -> AccountNumber {
+        let agent = self.agent_of(BOB, name);
+        let hand = Op::SetManager {
+            account: agent,
+            manager,
+        };
+        self.signs(BOB, &hand).unwrap();
+        self.chain
+            .submit_acting(HARNESS, manager, crate::PROGRAM, &hand)
+            .unwrap();
+        agent
+    }
+
+    /// As a network from before identity kept whether a manager wants an agent.
+    fn forgets_who_is_wanted(&self) {
+        let host = self.chain.host(crate::PROGRAM);
+        let mut host = host.borrow_mut();
+        let kept = host.state.len();
+        host.state.retain(|key, _| !key.starts_with(b"wanted/"));
+        assert!(host.state.len() < kept, "marks stood");
+    }
+
+    fn to_name(&self, under: &[AccountNumber]) -> Vec<AccountNumber> {
+        let under = under.to_vec();
+        let Reply::MayActFor(names) = self.asks(&Query::ToName { under }) else {
+            panic!("ToName answers accounts");
+        };
+        names
+    }
+}
+
+#[test]
+fn what_her_agent_asks_is_done_as_her_until_she_wants_to_be_asked_again() {
+    let town = town();
+    let sells = || town.is_asked(town.agent, vec![of_shop(Sale::SellOut)]);
+    assert!(!town.agreed_to(town.agent));
+    assert_eq!(sells().unwrap_err().code, code::UNAUTHORIZED);
+    town.alice_agrees(&[]);
+    assert_eq!(town.listed(), Some(vec![]));
+    assert!(town.agreed_to(town.agent));
+    sells().unwrap();
+    assert_eq!(town.sold(), [(town.alice, Some(town.agent))]);
+    assert_eq!(
+        town.done_for_alice(),
+        [(town.agent, of_the_shop("sell_out"))]
+    );
+    town.signs(ALICE, &Op::AskMeAgain).unwrap();
+    assert_eq!(town.listed(), None);
+    assert!(!town.agreed_to(town.agent));
+    assert_eq!(sells().unwrap_err().code, code::UNAUTHORIZED);
+    assert_eq!(town.sold().len(), 1);
+}
+
+#[test]
+fn it_is_done_on_the_word_of_approvals_alone_and_the_agent_sends_nothing_as_her_itself() {
+    let town = town();
+    town.alice_agrees(&[]);
+    let done = Op::DoAgreed {
+        account: town.alice,
+        by: town.agent,
+        ops: vec![of_shop(Sale::SellOut)],
+    };
+    let shop = Origin::Program(SHOP.into());
+    let by_the_shop = town.chain.submit(shop, crate::PROGRAM, &done);
+    for refused in [
+        by_the_shop,
+        town.agent_sends(&done),
+        town.signs(ALICE, &done),
+        town.agent_sends(&town.as_alice(Sale::SellOut)),
+    ] {
+        assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
+    }
+    assert_eq!(town.sold(), []);
+}
+
+#[test]
+fn only_her_own_key_turns_it_on() {
+    let town = town();
+    let agree = Op::AgreeAhead {
+        others: vec![town.bob],
+    };
+    let by_the_agent = town.agent_sends(&agree).unwrap_err();
+    assert_eq!(by_the_agent.code, code::UNAUTHORIZED);
+    town.alice_agrees(&[]);
+    let longer = town.is_asked(town.agent, vec![of_identity(&agree)]);
+    assert_eq!(longer.unwrap_err().code, code::UNAUTHORIZED);
+    assert_eq!(town.listed(), Some(vec![]));
+}
+
+#[test]
+fn whoever_she_lists_is_covered_with_the_agents_under_them_and_nobody_else() {
+    let town = town();
+    let bobs = town.agent_of(BOB, "Rover");
+    town.alice_agrees(&[]);
+    assert!(!town.agreed_to(town.bob) && !town.agreed_to(bobs));
+    town.alice_agrees(&[bobs]);
+    assert!(!town.agreed_to(town.bob) && town.agreed_to(bobs));
+    town.alice_agrees(&[town.bob]);
+    assert!(town.agreed_to(town.bob) && town.agreed_to(bobs));
+    let account = town.bob;
+    town.signs(ALICE, &Op::Suspend { account }).unwrap();
+    assert_eq!(town.listed(), Some(vec![(town.bob, false)]));
+    assert!(!town.agreed_to(town.bob) && !town.agreed_to(bobs));
+}
+
+#[test]
+fn an_agent_she_listed_counts_while_the_same_one_decides_what_it_does() {
+    let town = town();
+    let bobs = town.agent_of(BOB, "Rover");
+    town.alice_agrees(&[bobs]);
+    let its_own = Op::SetManager {
+        account: bobs,
+        manager: bobs,
+    };
+    town.signs(BOB, &its_own).unwrap();
+    assert_eq!(town.listed(), Some(vec![(bobs, false)]));
+    assert!(!town.agreed_to(bobs));
+}
+
+#[test]
+fn an_agent_handed_to_her_unasked_is_none_of_hers_until_she_wants_it() {
+    let town = town();
+    let stranger = town.agent_of(BOB, "Rover");
+    town.alice_agrees(&[town.agent]);
+    let hand = |manager| Op::SetManager {
+        account: stranger,
+        manager,
+    };
+    town.signs(BOB, &hand(town.alice)).unwrap();
+    assert!(!town.agreed_to(stranger) && !town.acts_for_alice(stranger));
+
+    let wants_it = hand(town.alice);
+    let as_her = town.is_asked(town.agent, vec![of_identity(&wants_it)]);
+    let refused = as_her.unwrap_err();
+    assert!(
+        refused.message.contains("signs this alone"),
+        "{}",
+        refused.message
+    );
+    assert!(!town.agreed_to(stranger));
+
+    town.signs(ALICE, &wants_it).unwrap();
+    assert!(town.agreed_to(stranger) && town.acts_for_alice(stranger));
+}
+
+#[test]
+fn an_agent_handed_to_one_of_her_agents_unasked_is_none_of_hers_either() {
+    let town = town();
+    let stranger = town.agent_of(BOB, "Rover");
+    town.alice_agrees(&[]);
+    let hand = |manager| Op::SetManager {
+        account: stranger,
+        manager,
+    };
+    town.signs(BOB, &hand(town.agent)).unwrap();
+    assert!(!town.agreed_to(stranger) && !town.acts_for_alice(stranger));
+    town.agent_sends(&hand(town.agent)).unwrap();
+    assert!(town.agreed_to(stranger) && town.acts_for_alice(stranger));
+}
+
+#[test]
+fn agents_from_before_are_covered_at_every_level_once_she_names_whom_to_name_tells() {
+    let town = town();
+    let helpers = town.under(town.agent, "Rover");
+    let theirs = town.under(helpers, "Pup");
+    let bobs = town.agent_of(BOB, "Scout");
+    let everyone = [town.agent, helpers, theirs, bobs];
+    assert!(town.to_name(&[town.alice, town.bob]).is_empty());
+    town.forgets_who_is_wanted();
+    let unasked = town.agent_of(BOB, "Stray");
+    let hand = Op::SetManager {
+        account: unasked,
+        manager: town.agent,
+    };
+    town.signs(BOB, &hand).unwrap();
+
+    town.alice_agrees(&[town.bob]);
+    for agent in everyone {
+        assert!(town.acts_for_alice(agent) || agent == bobs);
+        assert!(!town.agreed_to(agent), "{agent} may have been handed over");
+    }
+    assert_eq!(town.to_name(&[town.alice]), [town.agent, helpers, theirs]);
+    let mut names = town.to_name(&[town.alice, town.bob]);
+    assert_eq!(names, everyone);
+
+    names.push(town.bob);
+    town.alice_agrees(&names);
+    for agent in everyone {
+        assert!(town.agreed_to(agent), "{agent}");
+    }
+    assert!(!town.agreed_to(unasked));
+}
+
+#[test]
+fn whoever_is_named_as_an_agent_under_another_says_under_whom() {
+    let town = town();
+    let bobs = town.agent_of(BOB, "Rover");
+    let its = town.under(bobs, "Pup");
+    town.alice_agrees(&[town.bob, town.agent, bobs, its]);
+    let under = || {
+        let agreed = town.agreed().unwrap();
+        let under = agreed.iter().map(|one| (one.account, one.under));
+        under.collect::<Vec<_>>()
+    };
+    let (alice, bob) = (Some(town.alice), Some(town.bob));
+    let whose = [
+        (town.bob, None),
+        (town.agent, alice),
+        (bobs, bob),
+        (its, bob),
+    ];
+    assert_eq!(under(), whose);
+    let its_own = Op::SetManager {
+        account: bobs,
+        manager: bobs,
+    };
+    town.signs(BOB, &its_own).unwrap();
+    let whose = [
+        (town.bob, None),
+        (town.agent, alice),
+        (bobs, None),
+        (its, Some(bobs)),
+    ];
+    assert_eq!(under(), whose);
+}
+
+#[test]
+fn several_ops_are_done_together_or_not_at_all() {
+    let town = town();
+    town.alice_agrees(&[]);
+    let ops = |last| vec![of_shop(Sale::SellOut), of_shop(last)];
+    let refused = town.is_asked(town.agent, ops(Sale::Refuse)).unwrap_err();
+    assert_eq!(refused.message, "the shop is shut");
+    assert_eq!(town.sold(), []);
+    assert_eq!(town.done_for_alice(), []);
+    town.is_asked(town.agent, ops(Sale::SellOut)).unwrap();
+    assert_eq!(town.sold().len(), 2);
+}
+
+#[test]
+fn an_op_that_waits_on_another_program_is_done_alone_and_undone_among_others() {
+    let town = town();
+    town.alice_agrees(&[]);
+    let orders = [
+        ([Sale::OrderIn, Sale::SellOut], "op 1 waits"),
+        ([Sale::SellOut, Sale::OrderIn], "op 2 waits"),
+    ];
+    for (sales, says) in orders {
+        let refused = town.is_asked(town.agent, sales.map(of_shop).to_vec());
+        let refused = refused.unwrap_err();
+        assert_eq!(refused.code, code::WRONG_STATE);
+        assert!(refused.message.starts_with(says), "{}", refused.message);
+        assert_eq!(town.sold(), []);
+        assert_eq!(town.done_for_alice(), []);
+    }
+    town.is_asked(town.agent, vec![of_shop(Sale::OrderIn)])
+        .unwrap();
+    assert_eq!(town.sold().len(), 1);
+}
+
+#[test]
+fn an_op_whose_warning_she_read_ahead_goes_through_and_one_for_her_key_does_not() {
+    let town = town();
+    town.signs(ALICE, &town.entrusts("hand_keys")).unwrap();
+    let entrusted = town.agent_sends(&town.as_alice(Sale::HandKeys));
+    assert_eq!(entrusted.unwrap_err().code, code::UNAUTHORIZED);
+    town.alice_agrees(&[]);
+    let asked = |sale| town.is_asked(town.agent, vec![of_shop(sale)]);
+    asked(Sale::HandKeys).unwrap();
+    assert_eq!(town.sold(), [(town.alice, Some(town.agent))]);
+    let her_key = asked(Sale::SignHere).unwrap_err();
+    assert_eq!(her_key.code, code::UNAUTHORIZED);
+}
+
+#[test]
+fn what_says_who_holds_her_account_or_acts_as_her_waits_for_her_signature() {
+    let town = town();
+    town.alice_agrees(&[]);
+    let account = town.alice;
+    let entrust = Op::Entrust {
+        to: Holder::Account(town.bob),
+        managed_by: None,
+        ops: vec![of_the_shop("sell_out")],
+    };
+    let key = ALICE.to_vec();
+    for op in [
+        Op::RemoveKey { account, key },
+        Op::Suspend { account },
+        Op::Revoke { account },
+        Op::RevokeMany {
+            accounts: vec![town.agent, account],
+        },
+        entrust,
+        town.as_alice(Sale::SellOut),
+    ] {
+        let ops = vec![of_shop(Sale::SellOut), of_identity(&op)];
+        let refused = town.is_asked(town.agent, ops).unwrap_err();
+        assert_eq!(refused.code, code::UNAUTHORIZED, "{op:?}");
+        let says = refused.message;
+        assert!(says.contains("signs this alone"), "{op:?}: {says}");
+    }
+    assert_eq!(town.sold(), []);
+}
+
+#[test]
+fn an_agent_of_hers_is_ended_as_she_agreed_ahead() {
+    let town = town_whose_programs_run(interface_code::<Identity>());
+    town.alice_agrees(&[]);
+    let account = town.agent_of(ALICE, "Idler");
+    let ends = of_identity(&Op::Revoke { account });
+    town.is_asked(town.agent, vec![ends]).unwrap();
+    assert!(!town.acts_for_alice(account));
+}
+
+#[test]
+fn a_program_that_casts_her_vote_hears_yes_of_whoever_she_agreed_with() {
+    let town = town();
+    town.alice_agrees(&[]);
+    let use_it = Op::UseEntrusted {
+        account: town.alice,
+        by: town.agent,
+        op: "count_vote".into(),
+    };
+    let shop = Origin::Program(SHOP.into());
+    let answer = town.chain.submit(shop, crate::PROGRAM, &use_it).unwrap();
+    assert!(abi::decode::<bool>(&answer).unwrap());
+    let counted = (town.agent, of_the_shop("count_vote"));
+    assert_eq!(town.done_for_alice(), [counted]);
+}

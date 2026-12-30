@@ -7,21 +7,25 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::Item;
 
 use super::*;
-use crate::{DoneFor, Entrusted, Holder, NamedOp, SentAt, had_it_sent};
+use crate::{DoneFor, Entrusted, Holder, NamedOp, SentAt, had_it_sent, in_person_or_agreed};
 
-const SHOP: &str = "shop";
-const HARNESS: &str = "harness";
+pub(super) const SHOP: &str = "shop";
+pub(super) const HARNESS: &str = "harness";
+pub(super) const APPROVALS: &str = "ducktape-industries/approvals";
 const SOLD: Item<Vec<Sold>> = Item::new("sold");
 
 /// Whom the shop saw as the sender of a sale, and who it heard had it sent.
-type Sold = (AccountNumber, Option<AccountNumber>);
+pub(super) type Sold = (AccountNumber, Option<AccountNumber>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-enum Sale {
+pub(super) enum Sale {
     SellOut,
     SignHere,
     Refuse,
     CountVote,
+    HandKeys,
+    /// Sells once a supplier has answered, whom nobody asks here.
+    OrderIn,
 }
 
 struct Shop;
@@ -41,6 +45,8 @@ impl Program for Shop {
         match op {
             Sale::SignHere => ctx.env().signer().map(drop)?,
             Sale::Refuse => return Err(invalid("the shop is shut")),
+            Sale::HandKeys => in_person_or_agreed(ctx)?,
+            Sale::OrderIn => ctx.defer().map(drop)?,
             Sale::SellOut | Sale::CountVote => {}
         }
         let mut sold = SOLD.get(ctx)?.unwrap_or_default();
@@ -56,20 +62,26 @@ impl Program for Shop {
 }
 
 /// Alice owns the network and manages an agent harness runs; Bob is a person beside her.
-struct Town {
-    chain: MockChain,
-    alice: AccountNumber,
-    bob: AccountNumber,
-    agent: AccountNumber,
+pub(super) struct Town {
+    pub(super) chain: MockChain,
+    pub(super) alice: AccountNumber,
+    pub(super) bob: AccountNumber,
+    pub(super) agent: AccountNumber,
 }
 
-fn town() -> Town {
-    let mut chain = MockChain::founded(MockHost::roles());
+pub(super) fn town() -> Town {
+    town_whose_programs_run(interface_code::<Shop>())
+}
+
+/// A chain with no roster names one code for every program on it, and each op is read by that one.
+pub(super) fn town_whose_programs_run(code: Vec<u8>) -> Town {
+    let roles = MockHost::roles_with(abi::role::APPROVALS, APPROVALS);
+    let mut chain = MockChain::founded(roles);
     chain.seat_awaiting::<Identity>(crate::PROGRAM);
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<access::Access>(access::PROGRAM);
     chain.seat::<Shop>(SHOP);
-    for program in [HARNESS, SHOP] {
+    for program in [HARNESS, SHOP, APPROVALS] {
         let register = abi::kernel::identity::Ask::RegisterProgram {
             program: program.into(),
         };
@@ -78,10 +90,9 @@ fn town() -> Town {
     }
     let host = chain.host(crate::PROGRAM).clone();
     computers::has_computers(&host, &[], &[]);
-    // A chain with no roster names this one code for every program on it.
     let code = Blob {
         kind: "program".into(),
-        body: interface_code::<Shop>(),
+        body: code,
     };
     let everyones = BlobId::Sha256([0; 32]);
     host.borrow_mut().blobs.insert(everyones, code);
@@ -110,7 +121,7 @@ fn town() -> Town {
     town
 }
 
-fn of_the_shop(op: &str) -> NamedOp {
+pub(super) fn of_the_shop(op: &str) -> NamedOp {
     NamedOp {
         program: SHOP.into(),
         op: op.into(),
@@ -118,17 +129,17 @@ fn of_the_shop(op: &str) -> NamedOp {
 }
 
 impl Town {
-    fn signs(&self, key: &[u8], op: &Op) -> Result<Vec<u8>, Error> {
+    pub(super) fn signs(&self, key: &[u8], op: &Op) -> Result<Vec<u8>, Error> {
         let signed = Origin::Signed(key.to_vec());
         self.chain.submit(signed, crate::PROGRAM, op)
     }
 
-    fn agent_sends(&self, op: &Op) -> Result<Vec<u8>, Error> {
+    pub(super) fn agent_sends(&self, op: &Op) -> Result<Vec<u8>, Error> {
         let chain = &self.chain;
         chain.submit_acting(HARNESS, self.agent, crate::PROGRAM, op)
     }
 
-    fn entrusts(&self, op: &str) -> Op {
+    pub(super) fn entrusts(&self, op: &str) -> Op {
         Op::Entrust {
             to: Holder::Account(self.agent),
             managed_by: Some(self.alice),
@@ -136,7 +147,7 @@ impl Town {
         }
     }
 
-    fn as_alice(&self, sale: Sale) -> Op {
+    pub(super) fn as_alice(&self, sale: Sale) -> Op {
         Op::ActFor {
             account: self.alice,
             program: SHOP.into(),
@@ -144,15 +155,15 @@ impl Town {
         }
     }
 
-    fn sold(&self) -> Vec<Sold> {
+    pub(super) fn sold(&self) -> Vec<Sold> {
         self.chain.query(SHOP, &()).unwrap()
     }
 
-    fn asks(&self, query: &Query) -> Reply {
+    pub(super) fn asks(&self, query: &Query) -> Reply {
         self.chain.query(crate::PROGRAM, query).unwrap()
     }
 
-    fn done_for_alice(&self) -> Vec<(AccountNumber, NamedOp)> {
+    pub(super) fn done_for_alice(&self) -> Vec<(AccountNumber, NamedOp)> {
         let asked = Query::DoneFor {
             account: self.alice,
             page: PageRequest::first(20),
@@ -207,7 +218,7 @@ fn what_a_program_takes_by_a_trait_is_no_op_to_entrust() {
     assert!(
         refused
             .message
-            .ends_with("Its ops are sell_out, sign_here, refuse, count_vote")
+            .ends_with("Its ops are sell_out, sign_here, refuse, count_vote, hand_keys, order_in")
     );
 }
 

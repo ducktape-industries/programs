@@ -1,5 +1,5 @@
-//! The signature a request ends in: whose it is, when a pen writes it before the reader, and that
-//! the card is as tall signed as it was with its verbs.
+//! The signature a request ends in: whose it is, when a pen writes it before the reader, that the card
+//! is as tall signed as it was with its verbs, and that nobody's stands under what was done unasked.
 use approvals::Answered;
 use view::testing::TestAppContext;
 
@@ -64,4 +64,22 @@ fn a_reader_who_approved_after_another_sees_their_own_signature() {
     let cx = opened(&book, 3);
     assert_eq!(signed_by(&cx).as_deref(), Some("approved by orthory"));
     assert!(cx.has_text("Asked by tech · approved by eddy"));
+}
+
+#[test]
+fn what_was_done_for_somebody_unasked_bears_no_signature_of_theirs() {
+    let done = (
+        Answered::Applied { height: 43 },
+        "Asked by tech · done without asking orthory",
+    );
+    let why = "that room is archived";
+    let refused = (
+        Answered::Failed { why: why.into() },
+        "Asked by tech · refused, and orthory was not asked: that room is archived",
+    );
+    for (answered, says) in [done, refused] {
+        let cx = opened(&ended(ORTHORY, answered), 3);
+        assert!(!shows(&cx, SIGNATURE) && !shows(&cx, "approval-verb-0"));
+        assert!(cx.has_text(says), "{:?}", cx.texts());
+    }
 }

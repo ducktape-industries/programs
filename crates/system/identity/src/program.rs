@@ -269,7 +269,9 @@ impl Program for Identity {
             Op::UseEntrusted { account, by, op } => {
                 crate::entrusted::use_entrusted(ctx, account, by, op)
             }
-            Op::ActFor { .. } => Err(wrong_state(
+            Op::AgreeAhead { others } => crate::agreed::agree_ahead(ctx, others),
+            Op::AskMeAgain => crate::agreed::ask_me_again(ctx),
+            Op::ActFor { .. } | Op::DoAgreed { .. } => Err(wrong_state(
                 "an op sent as a person waits for the answer of the program it goes to",
             )),
         }
@@ -543,6 +545,16 @@ impl Program for Identity {
             }
             Query::SentBy { ticket } => Reply::Number(crate::entrusted::had_it_sent(ctx, ticket)?),
             Query::HadSent { ops } => Reply::Sent(crate::entrusted::had_sent(ctx, ops)?),
+            Query::AgreedAhead { account } => {
+                Reply::AgreedAhead(crate::agreed::agreed_ahead(ctx, account)?)
+            }
+            Query::AgreedTo { by, accounts } => {
+                Reply::MayActFor(crate::agreed::agreed_to(ctx, by, accounts)?)
+            }
+            Query::ToName { under } => {
+                let unsure = crate::rules::unsure_under(ctx, &under)?;
+                Reply::MayActFor(unsure.into_iter().collect())
+            }
         })
     }
 }
@@ -557,6 +569,10 @@ impl Awaiting for Identity {
             } => {
                 ctx.signed_by_an_account()?;
                 crate::entrusted::act_for(&ctx, account, program, op).await
+            }
+            Op::DoAgreed { account, by, ops } => {
+                ctx.signed_by_an_account()?;
+                crate::agreed::do_agreed(&ctx, account, by, ops).await
             }
             op => <Identity as Program>::execute(&ctx, op),
         }

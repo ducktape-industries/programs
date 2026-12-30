@@ -30,51 +30,63 @@ pub(super) fn ada() -> identity::Profile {
     }
 }
 
+fn team() -> Writers {
+    Writers::Listed(vec![Party::Account(9), Party::Program("board".into())])
+}
+
 pub(super) fn owning(cx: &TestAppContext) {
-    let team = Writers::Listed(vec![Party::Account(9), Party::Program("board".into())]);
-    team_is(cx, "Team", team);
+    team_is(cx, "Team", team());
+}
+
+/// What ownership answers of the reader, on a network that names nobody who owns it.
+pub(super) fn answers(asked: ownership::Query) -> ownership::Reply {
+    told(asked, "Team", &team())
 }
 
 fn team_is(cx: &TestAppContext, name: &'static str, team: Writers) {
-    cx.host().handle::<Query<Ownership>>(move |q| {
-        Ok(match q {
-            ownership::Query::Policies {
-                owner: Party::Account(7),
-                ..
-            } => ownership::Reply::Policies(page(vec![
-                policy(1, ownership::OPEN_POLICY, Writers::Anyone),
-                policy(2, name, team.clone()),
-                policy(3, ownership::ONLY_ME, Writers::Owner),
-            ])),
-            ownership::Query::Open {
-                owner: Party::Account(7),
-            } => ownership::Reply::Open(Some(1)),
-            ownership::Query::OnlyMe {
-                owner: Party::Account(7),
-            } => ownership::Reply::OnlyMe(Some(3)),
-            ownership::Query::Defaults {
-                owner: Party::Account(7),
-                ..
-            } => ownership::Reply::Defaults(page(vec![
-                ScopeDefault {
-                    scope: Scope::Kind("chat.message".into()),
-                    policy: 2,
-                },
-                ScopeDefault {
-                    scope: Scope::Program("ducktape-industries/files".into()),
-                    policy: 2,
-                },
-            ])),
-            ownership::Query::Linked { policy: 2, .. } => {
-                let item = Linked {
-                    program: "chat".into(),
-                    key: vec![1],
-                };
-                ownership::Reply::Linked(page(vec![item; 3]))
-            }
-            q => panic!("unexpected query: {q:?}"),
-        })
-    });
+    cx.host()
+        .handle::<Query<Ownership>>(move |q| Ok(told(q, name, &team)));
+}
+
+fn told(asked: ownership::Query, name: &str, team: &Writers) -> ownership::Reply {
+    match asked {
+        ownership::Query::Owners => ownership::Reply::Owners(None),
+        ownership::Query::Policies {
+            owner: Party::Account(7),
+            ..
+        } => ownership::Reply::Policies(page(vec![
+            policy(1, ownership::OPEN_POLICY, Writers::Anyone),
+            policy(2, name, team.clone()),
+            policy(3, ownership::ONLY_ME, Writers::Owner),
+        ])),
+        ownership::Query::Open {
+            owner: Party::Account(7),
+        } => ownership::Reply::Open(Some(1)),
+        ownership::Query::OnlyMe {
+            owner: Party::Account(7),
+        } => ownership::Reply::OnlyMe(Some(3)),
+        ownership::Query::Defaults {
+            owner: Party::Account(7),
+            ..
+        } => ownership::Reply::Defaults(page(vec![
+            ScopeDefault {
+                scope: Scope::Kind("chat.message".into()),
+                policy: 2,
+            },
+            ScopeDefault {
+                scope: Scope::Program("ducktape-industries/files".into()),
+                policy: 2,
+            },
+        ])),
+        ownership::Query::Linked { policy: 2, .. } => {
+            let item = Linked {
+                program: "chat".into(),
+                key: vec![1],
+            };
+            ownership::Reply::Linked(page(vec![item; 3]))
+        }
+        q => panic!("unexpected query: {q:?}"),
+    }
 }
 
 fn policies() -> TestAppContext {

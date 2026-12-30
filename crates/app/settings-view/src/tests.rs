@@ -34,7 +34,8 @@ fn press(cx: &TestAppContext, key: &str) -> wire::Event {
     }
 }
 
-// What identity answers an account that blocks nobody, lets nobody act as it and runs no network.
+// What identity answers an account that blocks nobody, lets nobody act as it, is asked about whatever
+// its agents ask, and runs no network.
 fn ungoverned(query: identity::Query) -> identity::Reply {
     match query {
         identity::Query::Blocked { .. } => identity::Reply::Blocked(identity::PageResponse {
@@ -57,6 +58,8 @@ fn ungoverned(query: identity::Query) -> identity::Reply {
             items: Vec::new(),
             next: None,
         }),
+        identity::Query::AgreedAhead { .. } => identity::Reply::AgreedAhead(None),
+        identity::Query::ToName { .. } => identity::Reply::MayActFor(Vec::new()),
         query => panic!("unexpected query: {query:?}"),
     }
 }
@@ -169,7 +172,6 @@ fn respond(cx: &TestAppContext) {
                     role: valset::Role::Validator,
                 }))
             }
-            valset::Query::Voices { .. } => valset::Reply::Voices(Vec::new()),
             q => panic!("unexpected query: {q:?}"),
         })
     });
@@ -1280,10 +1282,9 @@ fn a_key_is_judged_by_its_own_membership_alone() {
     let asked = cx.host().requests::<Query<Valset>>();
     assert!(!asked.is_empty());
     assert!(
-        asked.iter().all(|q| matches!(
-            q,
-            valset::Query::Membership { .. } | valset::Query::Voices { .. }
-        )),
+        asked
+            .iter()
+            .all(|q| matches!(q, valset::Query::Membership { .. })),
         "{asked:?}"
     );
     assert!(cx.has_text("Validator"), "{:?}", cx.texts());

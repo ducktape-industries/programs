@@ -1,5 +1,6 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
+use crate::agreed::AGREED;
 use crate::asking::{ASKING, ASKING_ANSWERS, ASKING_AT, NEXT_REQUEST};
 use crate::devices::{DEVICES_OF, STOPPED};
 use crate::entrusted::{ACTS, CARRIED, DONE, DONE_AT, ENTRUSTED, ENTRUSTED_TO};
@@ -11,7 +12,7 @@ use crate::recovery::{KEYS, SEALS};
 use crate::rules::{
     BOUND_TO, FIRST_ACCOUNT, FOREIGN_NAMED, FOUNDER, GENERATION, LOOKS, MANAGED, NAMES, NEXT,
     NEXT_FOREIGN, OF_FOREIGN, OF_PROGRAM, OF_RESOURCE, READER_KEYS, READER_KEYS_BY, READER_KEYS_OF,
-    REMOVAL_AGREEMENTS, STATUSES, SUSPENDED,
+    REMOVAL_AGREEMENTS, STATUSES, SUSPENDED, WANTED,
 };
 use crate::stand_ins::{COUNT, STAND_INS};
 use ::program::schema::{Table, joined};
@@ -84,4 +85,6 @@ const OWN: &[Table] = &[
     DONE_AT.table(),
     CARRIED.table(),
     ACTS.table(),
+    AGREED.table(),
+    WANTED.table(),
 ];

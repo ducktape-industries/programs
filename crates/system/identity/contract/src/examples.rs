@@ -4,7 +4,7 @@ use ::program::Scheme;
 
 use crate::{
     Being, Consent, Crossing, DeviceKind, Holder, HomeCard, NamedOp, Op, Ownership, PageRequest,
-    Party, Query, Reference, Script, SentAt, Sort,
+    Party, Query, Reference, Script, SentAt, Sort, WholeOp,
 };
 
 fn key() -> Vec<u8> {
@@ -904,5 +904,43 @@ pub(crate) fn had_sent() -> Query {
             program: "ducktape-industries/forge".into(),
             height: 6_100_000,
         }],
+    }
+}
+
+pub(crate) fn agree_ahead() -> Op {
+    Op::AgreeAhead {
+        others: vec![17, 18],
+    }
+}
+
+pub(crate) fn ask_me_again() -> Op {
+    Op::AskMeAgain
+}
+
+pub(crate) fn do_agreed() -> Op {
+    Op::DoAgreed {
+        account: 15,
+        by: 21,
+        ops: vec![WholeOp {
+            program: "ducktape-industries/forge".into(),
+            op: vec![7],
+        }],
+    }
+}
+
+pub(crate) fn agreed_ahead() -> Query {
+    Query::AgreedAhead { account: 15 }
+}
+
+pub(crate) fn to_name() -> Query {
+    Query::ToName {
+        under: vec![15, 17, 18],
+    }
+}
+
+pub(crate) fn agreed_to() -> Query {
+    Query::AgreedTo {
+        by: 21,
+        accounts: vec![15],
     }
 }

@@ -1,5 +1,7 @@
 // The rules: who acts as an account, then the ops and queries.
 
+use std::collections::BTreeSet;
+
 use ::program::{
     Error, ExecCtx, Need, Origin, Ownership, Party, ProgramId, QueryCtx, Resource, Scheme,
     already_exists, code, decoded, invalid, not_found, unauthorized, wrong_state,
@@ -171,10 +173,35 @@ pub(crate) fn person_of(
     }))
 }
 
+/// Whether an agent's manager wants it: true once they made it or said so (`SetManager` naming themselves),
+/// false while somebody handed it to them unasked. Of one handed on before this was kept nothing is known.
+pub(crate) const WANTED: Map<AccountNumber, bool> = Map::new("wanted/");
+
+/// Whether an account is one of `any_of` or an agent under one, manager by manager, none of them
+/// stopped. An agent handed to somebody who hasn't taken it on acts for nobody above it: whoever holds
+/// its keys, or writes what it is told, may still be the one who handed it over.
 pub(crate) fn acts_for(
     ctx: &QueryCtx,
     number: AccountNumber,
     any_of: &[AccountNumber],
+) -> Result<bool, Error> {
+    is_under(ctx, number, any_of, |wanted| wanted != Some(false))
+}
+
+/// As `acts_for`, where each manager on the way is known to want the agent under them.
+pub(crate) fn surely_acts_for(
+    ctx: &QueryCtx,
+    number: AccountNumber,
+    any_of: &[AccountNumber],
+) -> Result<bool, Error> {
+    is_under(ctx, number, any_of, |wanted| wanted == Some(true))
+}
+
+fn is_under(
+    ctx: &QueryCtx,
+    number: AccountNumber,
+    any_of: &[AccountNumber],
+    counts: fn(Option<bool>) -> bool,
 ) -> Result<bool, Error> {
     let Some(held) = kept(ctx, number)? else {
         return Ok(false);
@@ -186,8 +213,71 @@ pub(crate) fn acts_for(
         if any_of.contains(&at) {
             return Ok(true);
         }
+        if !counts(WANTED.get(ctx, &at)?) {
+            return Ok(false);
+        }
     }
     Ok(false)
+}
+
+/// The agents under `whose`, through however many managers, that act for them although nothing is known of
+/// whether each one's manager wants it: `surely_acts_for` says no of one until it is named itself.
+pub(crate) fn unsure_under(
+    ctx: &QueryCtx,
+    whose: &[AccountNumber],
+) -> Result<BTreeSet<AccountNumber>, Error> {
+    let mut met = BTreeSet::new();
+    let mut unsure = BTreeSet::new();
+    let mut left = whose.to_vec();
+    while let Some(at) = left.pop() {
+        if !met.insert(at) || !may_act(ctx, at)? {
+            continue;
+        }
+        if !whose.contains(&at) {
+            match WANTED.get(ctx, &at)? {
+                Some(true) => {}
+                Some(false) => continue,
+                None => {
+                    unsure.insert(at);
+                }
+            }
+        }
+        for (_, managed) in MANAGED.scan(ctx, MANAGED.prefix_of(&at))? {
+            let is_an_agent = |held: Account| match held.control {
+                Control::Program { category, .. } => category == Category::Agent,
+                _ => false,
+            };
+            if ACCOUNTS.get(ctx, &managed)?.is_some_and(is_an_agent) {
+                left.push(managed);
+            }
+        }
+    }
+    Ok(unsure)
+}
+
+/// The last one up from an account among `any_of`, itself aside, that it acts for (`acts_for`).
+pub(crate) fn acts_under(
+    ctx: &QueryCtx,
+    number: AccountNumber,
+    any_of: &[AccountNumber],
+) -> Result<Option<AccountNumber>, Error> {
+    let Some(held) = kept(ctx, number)? else {
+        return Ok(None);
+    };
+    let mut last = None;
+    for (at, _) in and_its_managers(ctx, &held)? {
+        let is_above = at != number;
+        if is_above && !may_act(ctx, at)? {
+            break;
+        }
+        if is_above && any_of.contains(&at) {
+            last = Some(at);
+        }
+        if WANTED.get(ctx, &at)? == Some(false) {
+            break;
+        }
+    }
+    Ok(last)
 }
 
 /// The height the network stopped an account at, if it is stopped now.
@@ -943,6 +1033,7 @@ fn keep_managed(
     };
     keep(ctx, &account)?;
     MANAGED.insert(ctx, &(manager, number));
+    WANTED.put(ctx, &number, &true);
     Ok(())
 }
 
@@ -1560,6 +1651,9 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::GiveBack { .. }
         | Op::ActFor { .. }
         | Op::UseEntrusted { .. }
+        | Op::AgreeAhead { .. }
+        | Op::AskMeAgain
+        | Op::DoAgreed { .. }
         | Op::RemoveKey { .. } => Vec::new(),
     }
 }
@@ -2059,7 +2153,12 @@ pub(crate) fn set_manager(
             managing(ctx, was, number)?;
             return Err(revoked(number));
         }
-        (_, true) => return Ok(()),
+        (_, true) => {
+            if ctx.sender()?.account() == Some(manager) {
+                WANTED.put(ctx, &number, &true);
+            }
+            return Ok(());
+        }
         (_, false) => managing(ctx, was, number)?,
     }
     let named = ACCOUNTS
@@ -2077,7 +2176,9 @@ pub(crate) fn set_manager(
             "account {manager} is suspended and takes no account over until it acts again"
         )));
     }
+    let is_wanted = !another || speaks_for(ctx, manager)?;
     *current = manager;
+    WANTED.put(ctx, &number, &is_wanted);
     crate::announced::handed_over(ctx, &account, &named)?;
     save(ctx, account)?;
     MANAGED.remove(ctx, &(was, number));
@@ -2095,6 +2196,16 @@ pub(crate) fn set_manager(
         ctx.emit(checker, &cleared, ::program::Reply::None);
     }
     Ok(())
+}
+
+/// Whether whoever hands an agent over says for its new manager that they want it: somebody above that
+/// one, or a program, which hands on what it made for them (connect, as they approve a product) or what
+/// the validators voted on.
+fn speaks_for(ctx: &ExecCtx, manager: AccountNumber) -> Result<bool, Error> {
+    let sender = acting(ctx)?;
+    let sent = ACCOUNTS.get(ctx, &sender)?;
+    let by_a_program = sent.is_some_and(|sent| matches!(sent.control, Control::System { .. }));
+    Ok(by_a_program || acts_for(ctx, manager, &[sender])?)
 }
 
 pub(crate) fn set_status(

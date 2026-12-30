@@ -58,6 +58,7 @@ pub fn warning(op: &Op) -> Description {
             managed_by,
             ops,
         } => entrusted(*to, *managed_by, ops),
+        Op::AgreeAhead { others } => agreed_ahead(others),
         Op::SetScript {
             script: Some(_), ..
         }
@@ -106,15 +107,15 @@ pub fn warning(op: &Op) -> Description {
         | Op::GiveBack { .. }
         | Op::ActFor { .. }
         | Op::UseEntrusted { .. }
+        | Op::AskMeAgain
+        | Op::DoAgreed { .. }
         | Op::Block { .. } => Description::default(),
     }
 }
 
 fn revoked(accounts: &[AccountNumber]) -> Description {
     let count = accounts.len();
-    let who = accounts.iter();
-    let who = who.flat_map(|account| [Value::text(", "), Value::Account(*account)]);
-    let who: Vec<Value> = who.skip(1).collect();
+    let who = by_name(accounts);
     said(|| {
         let stops = match count {
             1 => say!(who_stops_for_good, who = DRAWN),
@@ -124,6 +125,27 @@ fn revoked(accounts: &[AccountNumber]) -> Description {
             around(stops, &who),
             vec![Value::text(say!(every_key_is_dropped))],
         ]
+    })
+}
+
+fn by_name(accounts: &[AccountNumber]) -> Vec<Value> {
+    let who = accounts.iter();
+    let who = who.flat_map(|account| [Value::text(", "), Value::Account(*account)]);
+    who.skip(1).collect()
+}
+
+fn agreed_ahead(others: &[AccountNumber]) -> Description {
+    let who = by_name(others);
+    said(|| {
+        let more = around(say!(the_same_for_who, who = DRAWN), &who);
+        let lines = [
+            Some(vec![Value::text(say!(your_agents_need_no_yes))]),
+            (!who.is_empty()).then_some(more),
+            Some(vec![Value::text(say!(it_is_whatever_you_can_do))]),
+            Some(vec![Value::text(say!(some_of_it_stays_done))]),
+            Some(vec![Value::text(say!(your_keys_stay_yours))]),
+        ];
+        lines.into_iter().flatten().collect::<Vec<_>>()
     })
 }
 

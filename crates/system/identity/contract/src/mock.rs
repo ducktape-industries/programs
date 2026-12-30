@@ -440,9 +440,12 @@ fn answer(
             Reply::Standings(accounts.into_iter().map(standing).collect())
         }
         Query::Operates { account } => Reply::Operates(moderated.operators.contains(&account)),
-        Query::MayActFor { .. } => Reply::MayActFor(Vec::new()),
+        Query::MayActFor { .. } | Query::AgreedTo { .. } | Query::ToName { .. } => {
+            Reply::MayActFor(Vec::new())
+        }
         Query::SentBy { .. } => Reply::Number(None),
         Query::HadSent { .. } => Reply::Sent(Vec::new()),
+        Query::AgreedAhead { .. } => Reply::AgreedAhead(None),
         Query::Operators { .. } => Reply::Operators(PageResponse {
             height: 0,
             items: moderated.operators.iter().copied().collect(),

@@ -91,9 +91,9 @@ impl Shown {
         let ended = answers.last().filter(|_| !asked.is_a_vote());
         let status = ended.and_then(|reply| {
             let tone = match reply.answered {
-                Answered::Ran | Answered::Approved => Tone::Good,
-                Answered::Declined => Tone::Danger,
-                _ => return None,
+                Answered::Ran | Answered::Approved | Answered::Applied { .. } => Tone::Good,
+                Answered::Declined | Answered::Failed { .. } => Tone::Danger,
+                Answered::Sent => return None,
             };
             let (word, _) = words::answered(&reply.answered);
             Some(LinkStatus {
@@ -132,9 +132,9 @@ impl Shown {
         if !self.actions.is_empty() {
             return None;
         }
-        let approved = || (self.answers.iter()).filter(|reply| words::approves(&reply.answered));
-        let own = approved().find(|reply| Some(reply.by) == reader);
-        own.or_else(|| approved().next())
+        let signed = || (self.answers.iter()).filter(|reply| words::is_signed(&reply.answered));
+        let own = signed().find(|reply| Some(reply.by) == reader);
+        own.or_else(|| signed().next())
     }
 }
 
@@ -152,9 +152,9 @@ impl Held {
         self.origins.get(&n).cloned().flatten()
     }
 
-    fn suggested(&self, n: u64, is_signed: bool) -> Option<Suggested> {
+    fn suggested(&self, n: u64, went_through: bool) -> Option<Suggested> {
         let called = self.called.get(&n);
-        let lacks_names = is_signed && called.is_none();
+        let lacks_names = went_through && called.is_none();
         if lacks_names {
             return None;
         }
@@ -256,7 +256,7 @@ impl Source {
             let known = self.held.borrow();
             unread
                 .iter()
-                .filter_map(|(n, is_signed)| Some((*n, known.suggested(*n, *is_signed)?)))
+                .filter_map(|(n, went_through)| Some((*n, known.suggested(*n, *went_through)?)))
                 .collect()
         };
         unread.retain(|n, _| !suggested.contains_key(n));
@@ -266,8 +266,10 @@ impl Source {
     }
 
     /// As [`Self::suggested`], of one request as it stands now.
-    async fn suggested_now(&self, n: u64, is_signed: bool) -> Result<Suggested, Error> {
-        let mut suggested = self.suggestions(BTreeMap::from([(n, is_signed)])).await?;
+    async fn suggested_now(&self, n: u64, went_through: bool) -> Result<Suggested, Error> {
+        let mut suggested = self
+            .suggestions(BTreeMap::from([(n, went_through)]))
+            .await?;
         self.name(&mut suggested).await;
         Ok(suggested.remove(&n).unwrap_or_else(Suggested::gone))
     }
@@ -287,8 +289,10 @@ impl Source {
         let rows = pages.flat_map(|page| page.items);
         let rows = rows.filter_map(|row| row.read());
         let rows = rows.map(|row| {
-            let is_signed = requests.get(&row.n).is_some_and(|is_signed| *is_signed);
-            self.keep(row, is_signed)
+            let went_through = requests
+                .get(&row.n)
+                .is_some_and(|went_through| *went_through);
+            self.keep(row, went_through)
         });
         Ok(join_all(rows).await.into_iter().collect())
     }
@@ -301,7 +305,7 @@ impl Source {
         }
     }
 
-    async fn keep(&self, row: Suggestion, is_signed: bool) -> (u64, Suggested) {
+    async fn keep(&self, row: Suggestion, went_through: bool) -> (u64, Suggested) {
         let Suggestion {
             n,
             target,
@@ -310,7 +314,7 @@ impl Source {
             called: Later(called),
             passed_on: Later(passed_on),
         } = row;
-        let called = match is_signed {
+        let called = match went_through {
             true => as_read(called),
             false => ItemNames::new(),
         };
@@ -319,7 +323,7 @@ impl Source {
             let time = moved.map(|moved| (moved.height, moved.time));
             held.times.extend(time);
             held.origins.insert(n, from.clone());
-            if is_signed {
+            if went_through {
                 held.called.insert(n, called.clone());
             }
         }
@@ -360,7 +364,7 @@ impl Source {
         let asked = approvals_contract::ask::History { signer, page };
         let found = self.host.query(asked).await?;
         let rows = found.items.iter();
-        let rows = rows.map(|row| (row.n, words::approves(&row.answered)));
+        let rows = rows.map(|row| (row.n, words::went_through(&row.answered)));
         let suggested = self.suggested(rows).await?;
         let each = found.items.into_iter().map(|row| {
             let suggestion = suggested.get(&row.n).cloned();
@@ -423,8 +427,8 @@ impl Source {
         let mut waits_on = approval.signers;
         waits_on.retain(|signer| is_open && !answered(signer));
         let mut answers = approval.answers.iter();
-        let is_signed = answers.any(|answer| words::approves(&answer.answered));
-        let suggested = self.suggested_now(n, is_signed);
+        let went_through = answers.any(|answer| words::went_through(&answer.answered));
+        let suggested = self.suggested_now(n, went_through);
         let source = &self;
         let answers = join_all(approval.answers.into_iter().map(|answer| async move {
             Reply {

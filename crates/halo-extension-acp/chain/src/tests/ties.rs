@@ -64,6 +64,33 @@ fn an_agent_is_tied_in_person_and_whoever_was_entrusted_may_untie_it() {
 }
 
 #[test]
+fn an_agent_has_a_command_approved_and_itself_tied_while_its_person_wants_nobody_to_ask_them() {
+    let world = founded(with_approvals());
+    let approve = halo::Op::ApproveCommand {
+        node: NODE.to_vec(),
+        program: PROGRAM.into(),
+        name: "fern".into(),
+        command: command(Some([9; 32])),
+    };
+    let tie = Op::Tie {
+        agent: world.agent,
+        node: NODE.to_vec(),
+        command: "fern".into(),
+        questions_allowed: false,
+    };
+    let agree = identity::Op::AgreeAhead { others: Vec::new() };
+    identity_op(&world.chain, OWNER_KEY, &agree);
+    reads_ops_of::<halo::Halo>(&world.chain);
+    world
+        .done_as_agreed(halo::PROGRAM, abi::encode(&approve))
+        .unwrap();
+    reads_ops_of::<Acp>(&world.chain);
+    world.done_as_agreed(PROGRAM, abi::encode(&tie)).unwrap();
+    let tied = TIES.get(&world.reads(), &world.agent).unwrap().unwrap();
+    assert_eq!((tied.command.as_str(), tied.by), ("fern", world.owner));
+}
+
+#[test]
 fn a_turn_is_refused_where_its_agent_may_not_run_and_why_is_said() {
     let world = founded(with_approvals());
     let asks = || {

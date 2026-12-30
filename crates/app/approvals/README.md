@@ -2,7 +2,8 @@
 
 A request asks somebody to sign an op that only they can send. It holds the op itself, why it is wanted, where the wish
 came from and who is to sign; none of it changes afterwards. The signer's own app shows it and sends the op as them when
-they press Approve. approvals sends nothing and gives nobody a right.
+they press Approve, and approvals gives nobody a right. Of somebody who agreed ahead to whatever that asker asks, nothing
+is asked: it is done as them at once, and the request keeps what was done, as whom and who asked.
 
 A request is open until its signers answered, or until its asker takes it back. One for an op ends with the first
 answer; one for the validators' vote ends as each signer has voted or as the vote passes.
@@ -32,6 +33,10 @@ answer; one for the validators' vote ends as each signer has voted or as the vot
 4. **Read that it is so before you say it is.** The answer says that the signer ran the op; the thing it changes says
    whether it changed: the room's name, the file's owner. Then tell whoever waits.
 
+Where the signer agreed ahead to whatever you ask (identity's guide, `## Have nobody ask me`), the same call brings the
+end: the op was done as them, or was refused and why. You ask in just the same way and write the same `why`, since that
+is what they read afterwards in their history. Tell them where they would look that it is done; there is no link to press.
+
 A no stands. Do not ask the same again in other words; ask what they would rather have, where they answered.
 
 ## Write the why
@@ -55,7 +60,7 @@ them kept or none. Three requests in a row for one thing teach a person to press
 nothing to do with each other are two requests, so that a no to one costs nothing of the other.
 
 An op that waits for another program's answer, such as an egress request or a compute run, cannot run among others:
-approvals keeps such a request and it is refused only as it is approved. Ask it alone.
+approvals keeps such a request and it is refused only as it is approved, or done for somebody who agreed ahead. Ask it alone.
 
 Where you will need the same signature again and again, ask once for the right instead: ownership's `AmendItem` lets one
 account write one thing from then on, and its owner can take that back. For an op that stays theirs, such as a merge or a
@@ -138,8 +143,29 @@ vote's op applied are not, since they may be the new ones.
 The ops of `Target::Ops` run in order as one op of the kernel's `$bulk`: the first one refused
 undoes the ones before it, so the request is approved whole or not at all, and no part of it can
 be approved alone. The kernel refuses a `$bulk` step that waits on another program's answer (an
-egress request, a compute run). approvals cannot tell such an op from its bytes, so it keeps the
-request and the signer's Approve is refused: ask such an op alone.
+egress request, a compute run), and identity refuses one among the ops it does for a signer who agreed
+ahead. approvals cannot tell such an op from its bytes, so it keeps the request, and the signer's Approve
+is refused, or what they agreed to ahead: ask such an op alone.
+
+## What a signer agreed to ahead
+
+identity keeps whose requests a person wants nobody to ask them about, and approvals asks it as a request is opened or
+handed on (`agreed_to`, `src/ahead.rs`). For ops the first signer who agreed is the one it is done as, and nobody is
+asked; for a vote each who agreed votes, and the others are asked. A program's own choice is always asked. The request is
+kept first, then `DoAgreed` goes to identity as the last thing the op sends, and its answer comes back as this message's
+reply (`ahead/`), in the same run unless what it does waits on another program:
+
+- **done**: `Applied { height }` is the signer's answer, and the request closes or, for a vote, goes on as if they had
+  voted;
+- **refused as unauthorized**, by identity or by the program the op goes to: it wants their own signature, so it is asked
+  of them, and of the other signers, as any request;
+- **refused otherwise**: `Failed { why }` is the answer. The signer is not asked about an op that can't be done, and the
+  asker hears the reason.
+
+Until the answer is back the request is open and waits for nobody (`waiting/` has no row), so nobody answers it and its
+asker can't take it back. Who asks is what the signer agreed to, so `AskFrom` is taken only from the asker itself
+(`in_person`): somebody entrusted with one person's `ask_from` would otherwise be done as everyone who agreed to that
+person's requests. A request asked before they agreed stays theirs to answer.
 
 ## An op a program needs signed
 
@@ -177,8 +203,8 @@ where the op was refused, even one that had closed on its answers. A request tha
 is found by its target's sha256, never by a walk. A signer whose own vote carried it still records
 `Ran` on the decided request, since the two go as one bulk. Every answer is kept on the request as
 `Answer { by, height, answered }`, where `answered` is `Ran` (the signer says they ran the op),
-`Approved` (a choice its program settled) or `Declined`. `Sent`, `Applied { height }` and `Failed { why }` are retired: they told what an
-op approvals sent itself did, and approvals no longer sends one.
+`Approved` (a choice its program settled), `Declined`, or, for a signer who agreed to it ahead, `Applied { height }` or
+`Failed { why }`. `Sent` is retired.
 
 Each answer is also listed under the account that gave it as it lands, so `History` reads one
 account's answers newest first without walking every request. An upgrade lists the answers

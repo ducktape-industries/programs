@@ -106,11 +106,16 @@ fn history_lists_the_readers_own_answers_newest_first_with_what_each_was() {
     assert!(shows(&cx, "approval-answered-1-at-900"));
     assert!(!shows(&cx, "approval-answered-6-at-1300"));
     assert!(!shows(&cx, "approval-waiting-3"));
-    for word in ["Declined", "Applied", "Sent"] {
+    for word in ["Declined", "Done", "Sent"] {
         assert!(cx.has_text(word), "{word}: {texts:?}");
     }
-    let when = |text: &String| text.starts_with("Asked by tech · answered ");
-    assert!(texts.iter().any(when), "{texts:?}");
+    for said in [
+        "Asked by tech · answered ",
+        "Asked by tech · done without asking you, ",
+    ] {
+        let when = |text: &String| text.starts_with(said);
+        assert!(texts.iter().any(when), "{said}: {texts:?}");
+    }
 }
 
 #[test]

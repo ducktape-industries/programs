@@ -10,6 +10,7 @@
 //! `identity_contract`'s, and the kernel's own `RegisterProgram` and
 //! `RenameProgram` reach `Program::kernel`. Who may do what, op by op:
 //! `docs/roles.md` at the repository root.
+mod agreed;
 mod announced;
 mod asking;
 mod blocks;
@@ -533,6 +534,33 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("op", Value::text(op)),
             ],
         ),
+        Op::AgreeAhead { others } => {
+            let others = others.iter().copied().map(Value::Account);
+            let whose = std::iter::once(Value::text("your own agents")).chain(others);
+            (
+                "Stop asking you to approve".into(),
+                vec![field("what comes from", Value::List(whose.collect()))],
+            )
+        }
+        Op::AskMeAgain => ("Ask you to approve again".into(), Vec::new()),
+        Op::DoAgreed {
+            account: person,
+            by,
+            ops,
+        } => {
+            let ops = ops.iter().map(|WholeOp { program, op }| Value::Op {
+                to: To::Program(program.clone()),
+                op: op.clone(),
+            });
+            (
+                "Do what someone agreed to ahead".into(),
+                vec![
+                    field("as", Value::Account(*person)),
+                    field("asked by", Value::Account(*by)),
+                    field("ops", Value::List(ops.collect())),
+                ],
+            )
+        }
         Op::AskToJoin { scheme: s, .. } => ("Ask to join an account".into(), vec![scheme(s)]),
         Op::StopAsking { request } => (
             "Stop asking to join an account".into(),

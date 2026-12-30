@@ -29,7 +29,7 @@ pub(crate) fn approve(
     may::settled(ctx)?;
     let listed = listed_node(ctx, &node)?;
     let by = the_person(ctx, &listed)?;
-    identity_contract::in_person(ctx)?;
+    identity_contract::in_person_or_agreed(ctx)?;
     shows_whole(&name, &command)?;
     let mut now = may::may(ctx, &node, &program)?;
     if !now.contains(&Capability::Command) {

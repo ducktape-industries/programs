@@ -1,0 +1,313 @@
+//! Requests to somebody who agreed ahead to whatever their agents ask, with identity itself seated: Ada
+//! manages Helper, who asks; Bob is a person beside her, asked each time.
+use ::program::{Blob, BlobId, Env, ExecCtx, Scheme, interface_code, invalid};
+use abi::kernel::identity::Ask::RegisterProgram;
+use attribution::Reason;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use identity::{Holder, NamedOp, Op as Identity, Script, had_it_sent};
+use store::Item;
+
+use super::*;
+use crate::ProgramOp;
+
+const ADAS: u8 = 1;
+const BOBS: u8 = 2;
+const HARNESS: &str = "harness";
+const SHOP: &str = "shop";
+const SOLD: Item<Vec<Sold>> = Item::new("sold");
+
+/// Whom the shop saw as the sender of a sale, and who it heard had it sent.
+type Sold = (AccountNumber, Option<AccountNumber>);
+
+#[derive(Clone, Copy, Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+enum Sale {
+    Sell,
+    SignHere,
+    Refuse,
+}
+
+struct Shop;
+
+impl Program for Shop {
+    const NAME: &'static str = SHOP;
+    const TABLES: &'static [::program::schema::Table] = &[SOLD.table()];
+    type Op = Sale;
+    type Query = ();
+    type Reply = Vec<Sold>;
+
+    fn execute(ctx: &ExecCtx, op: Sale) -> Result<(), Error> {
+        match op {
+            Sale::Sell => {}
+            Sale::SignHere => ctx.env().signer().map(drop)?,
+            Sale::Refuse => return Err(invalid("the shop is shut")),
+        }
+        let mut sold = SOLD.get(ctx)?.unwrap_or_default();
+        sold.push((ctx.sender_account()?, had_it_sent(ctx)?));
+        SOLD.put(ctx, &sold);
+        Ok(())
+    }
+
+    fn query(ctx: &QueryCtx, (): ()) -> Result<Vec<Sold>, Error> {
+        Ok(SOLD.get(ctx)?.unwrap_or_default())
+    }
+}
+
+struct Town {
+    chain: MockChain,
+    ada: AccountNumber,
+    bob: AccountNumber,
+    agent: AccountNumber,
+}
+
+/// Where no roster says otherwise, `code` is what every program runs, as far as its ops are read.
+fn town_running(code: Vec<u8>) -> Town {
+    let mut chain = MockChain::founded(roles());
+    chain.seat_awaiting::<identity::Identity>(identity::PROGRAM);
+    chain.seat::<access::Access>(access::PROGRAM);
+    chain.seat::<Approvals>(PROGRAM);
+    chain.seat::<Attribution>(attribution::PROGRAM);
+    chain.seat::<awaits::Awaits>(awaits::PROGRAM);
+    chain.seat::<Shop>(SHOP);
+    let mut host = chain.host(identity::PROGRAM).borrow_mut();
+    let lists_no_computer = |_: Env, _: &[u8]| Ok(abi::encode(&halo_contract::Reply::Node(None)));
+    let halo = MockHost::role(abi::role::HALO);
+    host.siblings.insert(halo, Box::new(lists_no_computer));
+    let code = Blob {
+        kind: "program".into(),
+        body: code,
+    };
+    host.blobs.insert(BlobId::Sha256([0; 32]), code);
+    drop(host);
+    for program in [PROGRAM, attribution::PROGRAM, HARNESS, SHOP] {
+        let register = RegisterProgram {
+            program: program.into(),
+        };
+        let register = abi::kernel::Ask::Identity(register);
+        chain.kernel(identity::PROGRAM, register).unwrap();
+    }
+    let made = |by: u8, op: &Identity| {
+        let signed = Origin::Signed(vec![by; 32]);
+        chain.submit(signed, identity::PROGRAM, op).unwrap()
+    };
+    let person = |by: u8, name: &str| -> AccountNumber {
+        let create = Identity::Create {
+            name: name.into(),
+            scheme: Scheme::Ed25519,
+        };
+        abi::decode(&made(by, &create)).unwrap()
+    };
+    let (ada, bob) = (person(ADAS, "Ada"), person(BOBS, "Bob"));
+    let helper = Identity::CreateAgent {
+        name: "Helper".into(),
+    };
+    let agent = abi::decode(&made(ADAS, &helper)).unwrap();
+    let script = Some(Script {
+        calls: HARNESS.into(),
+        config: String::new(),
+    });
+    let account = agent;
+    made(ADAS, &Identity::SetScript { account, script });
+    Town {
+        chain,
+        ada,
+        bob,
+        agent,
+    }
+}
+
+fn town() -> Town {
+    town_running(interface_code::<Shop>())
+}
+
+fn of_shop(sale: Sale) -> Target {
+    Target::Op {
+        program: SHOP.into(),
+        payload: abi::encode(&sale),
+    }
+}
+
+impl Town {
+    fn signs(&self, by: u8, op: &Identity) {
+        let signed = Origin::Signed(vec![by; 32]);
+        self.chain.submit(signed, identity::PROGRAM, op).unwrap();
+    }
+
+    fn agrees(&self, by: u8) {
+        self.signs(by, &Identity::AgreeAhead { others: Vec::new() });
+    }
+
+    fn agent_asks(&self, target: Target, signers: &[AccountNumber]) -> u64 {
+        let asked = Op::AskFrom {
+            target,
+            why: "The shop sells out".into(),
+            signers: signers.to_vec(),
+            from: TASK.into(),
+        };
+        let chain = &self.chain;
+        let sent = chain.submit_acting(HARNESS, self.agent, PROGRAM, &asked);
+        abi::decode(&sent.unwrap()).unwrap()
+    }
+
+    fn sold(&self) -> Vec<Sold> {
+        self.chain.query(SHOP, &()).unwrap()
+    }
+
+    fn agent_heard(&self) -> Vec<String> {
+        let told = told(&self.chain, self.agent).into_iter();
+        let results = told.filter(|(reason, _, _)| *reason == Reason::Result);
+        let heard = results.map(|(_, detail, _)| String::from_utf8(detail).unwrap());
+        heard.collect()
+    }
+
+    fn waits(&self, n: u64) -> Vec<AccountNumber> {
+        let waits = |person: &AccountNumber| {
+            let open = waiting_for(&self.chain, *person);
+            open.iter().any(|request| request.n == n)
+        };
+        [self.ada, self.bob].into_iter().filter(waits).collect()
+    }
+}
+
+#[test]
+fn what_she_agreed_to_ahead_is_done_at_once_and_kept_with_who_asked() {
+    let town = town();
+    let asked = town.agent_asks(of_shop(Sale::Sell), &[town.ada]);
+    assert_eq!(town.waits(asked), [town.ada]);
+    assert_eq!(town.sold(), []);
+
+    town.agrees(ADAS);
+    let n = town.agent_asks(of_shop(Sale::Sell), &[town.ada]);
+    assert_eq!(town.sold(), [(town.ada, Some(town.agent))]);
+    let kept = approval(&town.chain, n);
+    assert_eq!(kept.state, State::Closed);
+    assert_eq!(kept.asker, town.agent);
+    let height = town.chain.env(PROGRAM).height;
+    let done = [(town.ada, Answered::Applied { height })];
+    assert_eq!(answered(&town.chain, n), done);
+    assert!(town.waits(n).is_empty());
+    assert!(reasons_to(&town.chain, n, town.ada).is_empty());
+    let [heard] = town.agent_heard().try_into().unwrap();
+    assert!(heard.contains("nothing left for you to send"), "{heard}");
+    assert_eq!(town.waits(asked), [town.ada], "asked before, so still hers");
+}
+
+#[test]
+fn what_wants_her_own_key_is_asked_of_her_as_before() {
+    let town = town();
+    town.agrees(ADAS);
+    let n = town.agent_asks(of_shop(Sale::SignHere), &[town.ada, town.bob]);
+    assert_eq!(town.sold(), []);
+    assert_eq!(approval(&town.chain, n).state, State::Open);
+    assert_eq!(town.waits(n), [town.ada, town.bob]);
+    for person in [town.ada, town.bob] {
+        assert_eq!(reasons_to(&town.chain, n, person), [Reason::Mention]);
+    }
+    let signed = Origin::Signed(vec![ADAS; 32]);
+    town.chain.submit(signed, PROGRAM, &Op::Ran { n }).unwrap();
+    assert_eq!(answered(&town.chain, n), [(town.ada, Answered::Ran)]);
+}
+
+#[test]
+fn what_is_refused_for_another_reason_ends_there_and_only_who_asked_hears() {
+    let town = town();
+    town.agrees(ADAS);
+    let n = town.agent_asks(of_shop(Sale::Refuse), &[town.ada]);
+    assert_eq!(town.sold(), []);
+    let why = "the shop is shut".to_owned();
+    let refused = [(town.ada, Answered::Failed { why })];
+    assert_eq!(answered(&town.chain, n), refused);
+    assert_eq!(approval(&town.chain, n).state, State::Closed);
+    assert_eq!(told(&town.chain, town.ada), []);
+    let [heard] = town.agent_heard().try_into().unwrap();
+    assert!(heard.ends_with("the shop is shut"), "{heard}");
+}
+
+#[test]
+fn several_ops_are_done_all_or_none() {
+    let town = town();
+    town.agrees(ADAS);
+    let both = |last| {
+        let ops = [Sale::Sell, last].map(|sale| ProgramOp {
+            program: SHOP.into(),
+            payload: abi::encode(&sale),
+        });
+        Target::Ops(ops.to_vec())
+    };
+    let wants_her_key = town.agent_asks(both(Sale::SignHere), &[town.ada]);
+    assert_eq!(town.waits(wants_her_key), [town.ada]);
+    town.agent_asks(both(Sale::Refuse), &[town.ada]);
+    assert_eq!(town.sold(), []);
+    town.agent_asks(both(Sale::Sell), &[town.ada]);
+    assert_eq!(town.sold().len(), 2);
+}
+
+#[test]
+fn it_is_done_once_as_the_signer_who_agreed_and_the_others_are_not_asked() {
+    let town = town();
+    town.signs(
+        BOBS,
+        &Identity::AgreeAhead {
+            others: vec![town.agent],
+        },
+    );
+    let n = town.agent_asks(of_shop(Sale::Sell), &[town.ada, town.bob]);
+    assert_eq!(town.sold(), [(town.bob, Some(town.agent))]);
+    assert!(town.waits(n).is_empty());
+    assert_eq!(told(&town.chain, town.ada), []);
+    town.agrees(ADAS);
+    town.agent_asks(of_shop(Sale::Sell), &[town.ada, town.bob]);
+    assert_eq!(town.sold().len(), 2);
+}
+
+#[test]
+fn a_request_handed_on_to_somebody_who_agreed_ahead_is_done_as_them() {
+    let town = town();
+    town.agrees(ADAS);
+    let n = town.agent_asks(of_shop(Sale::Sell), &[town.bob]);
+    assert_eq!(town.waits(n), [town.bob]);
+    let to = vec![town.ada];
+    let signed = Origin::Signed(vec![BOBS; 32]);
+    let chain = &town.chain;
+    chain
+        .submit(signed, PROGRAM, &Op::PassOn { n, to })
+        .unwrap();
+    assert_eq!(town.sold(), [(town.ada, Some(town.agent))]);
+    assert_eq!(approval(chain, n).state, State::Closed);
+}
+
+#[test]
+fn nobody_asks_as_a_person_whose_requests_somebody_agreed_to() {
+    let town = town_running(interface_code::<Approvals>());
+    town.signs(
+        BOBS,
+        &Identity::AgreeAhead {
+            others: vec![town.ada],
+        },
+    );
+    let stranger = Identity::Entrust {
+        to: Holder::Account(town.agent),
+        managed_by: Some(town.ada),
+        ops: vec![NamedOp {
+            program: PROGRAM.into(),
+            op: "ask_from".into(),
+        }],
+    };
+    town.signs(ADAS, &stranger);
+    let ask = Op::AskFrom {
+        target: of_shop(Sale::Sell),
+        why: "The shop sells out".into(),
+        signers: vec![town.bob],
+        from: TASK.into(),
+    };
+    let as_ada = Identity::ActFor {
+        account: town.ada,
+        program: PROGRAM.into(),
+        op: abi::encode(&ask),
+    };
+    let chain = &town.chain;
+    let refused = chain.submit_acting(HARNESS, town.agent, identity::PROGRAM, &as_ada);
+    let refused = refused.unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    assert!(refused.message.contains("in person"), "{}", refused.message);
+    assert_eq!(town.sold(), []);
+}

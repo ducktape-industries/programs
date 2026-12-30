@@ -23,10 +23,6 @@
     "The app asks you about this one itself. Press Approve again.",
     "이 요청은 앱이 직접 묻습니다. 승인을 다시 누르세요."
   ],
-  "applied": [
-    "Applied",
-    "반영됨"
-  ],
   "approvals": [
     "Approvals",
     "승인"
@@ -87,10 +83,6 @@
     "{count} alike",
     "같은 것 {count}개"
   ],
-  "count_applied": [
-    "{count} applied",
-    "반영됨 {count}건"
-  ],
   "count_approved": [
     "{count} approved",
     "승인함 {count}건"
@@ -99,13 +91,17 @@
     "{count} declined",
     "거절함 {count}건"
   ],
-  "count_failed": [
-    "{count} failed",
-    "실패 {count}건"
+  "count_done": [
+    "{count} done",
+    "완료 {count}건"
   ],
   "count_operations": [
     "{count} operations",
     "작업 {count}개"
+  ],
+  "count_refused": [
+    "{count} refused",
+    "거부됨 {count}건"
   ],
   "count_selected": [
     "{count} selected",
@@ -147,17 +143,17 @@
     "Done",
     "완료"
   ],
+  "done_without_asking_by": [
+    "done without asking {by}",
+    "{by}에게 묻지 않고 함"
+  ],
+  "done_without_asking_you_when": [
+    "done without asking you, {when}",
+    "{when}에 묻지 않고 함"
+  ],
   "each_request_is_signed_on": [
     "Each request is signed on its own. One that is refused leaves the others standing.",
     "요청마다 따로 서명합니다. 하나가 거부되어도 나머지는 그대로 진행됩니다."
-  ],
-  "failed": [
-    "Failed",
-    "실패"
-  ],
-  "failed_for_by_why": [
-    "failed for {by}: {why}",
-    "{by, particle, 이/가} 승인했지만 실패: {why}"
   ],
   "history": [
     "History",
@@ -362,6 +358,14 @@
   "refused_in_text": [
     "refused",
     "거부됨"
+  ],
+  "refused_when": [
+    "refused {when}",
+    "{when}에 거부됨"
+  ],
+  "refused_without_asking_by": [
+    "refused, and {by} was not asked: {why}",
+    "거부됨, {by}에게는 묻지 않음: {why}"
   ],
   "request": [
     "Request",

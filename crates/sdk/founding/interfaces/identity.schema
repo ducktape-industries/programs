@@ -246,6 +246,67 @@
       }
     ],
     [
+      "Agreed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "others",
+                "Vec<Listed>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "AgreedAhead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "others",
+                "Vec<AgreedWith>"
+              ],
+              [
+                "since",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "AgreedWith",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "stands",
+                "bool"
+              ],
+              [
+                "under",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Asked",
       {
         "struct": {
@@ -1470,6 +1531,25 @@
       }
     ],
     [
+      "Listed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "managed_by",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Look",
       {
         "enum": {
@@ -2053,6 +2133,21 @@
               55,
               "UseEntrusted",
               "Op__UseEntrusted"
+            ],
+            [
+              58,
+              "AgreeAhead",
+              "Op__AgreeAhead"
+            ],
+            [
+              59,
+              "AskMeAgain",
+              "Op__AskMeAgain"
+            ],
+            [
+              60,
+              "DoAgreed",
+              "Op__DoAgreed"
             ]
           ]
         }
@@ -2163,6 +2258,21 @@
       }
     ],
     [
+      "Op__AgreeAhead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "others",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__AnswerAsking",
       {
         "struct": {
@@ -2205,6 +2315,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__AskMeAgain",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -2363,6 +2481,29 @@
               [
                 "pictured",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__DoAgreed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "ops",
+                "Vec<WholeOp>"
               ]
             ]
           }
@@ -3156,6 +3297,19 @@
       }
     ],
     [
+      "Open<AgreedAhead>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Asking>",
       {
         "sequence": {
@@ -3506,6 +3660,26 @@
               1,
               "Some",
               "Leaf"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<AgreedAhead>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<AgreedAhead>"
             ]
           ]
         }
@@ -4692,6 +4866,21 @@
               71,
               "HadSent",
               "Query__HadSent"
+            ],
+            [
+              74,
+              "AgreedAhead",
+              "Query__AgreedAhead"
+            ],
+            [
+              75,
+              "AgreedTo",
+              "Query__AgreedTo"
+            ],
+            [
+              76,
+              "ToName",
+              "Query__ToName"
             ]
           ]
         }
@@ -4751,6 +4940,40 @@
               ],
               [
                 "any_of",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__AgreedAhead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__AgreedTo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "accounts",
                 "Vec<u64>"
               ]
             ]
@@ -5943,6 +6166,21 @@
       }
     ],
     [
+      "Query__ToName",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "under",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reached",
       {
         "enum": {
@@ -6421,6 +6659,11 @@
               54,
               "Sent",
               "Reply__Sent"
+            ],
+            [
+              57,
+              "AgreedAhead",
+              "Reply__AgreedAhead"
             ]
           ]
         }
@@ -6481,6 +6724,18 @@
           "fields": {
             "unnamed_fields": [
               "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__AgreedAhead",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<AgreedAhead>>"
             ]
           }
         }
@@ -7825,6 +8080,14 @@
                 "u64"
               ],
               [
+                "agreed-ahead/",
+                "Agreed"
+              ],
+              [
+                "wanted/",
+                "bool"
+              ],
+              [
                 "mls-group/",
                 "Group"
               ],
@@ -7981,6 +8244,19 @@
       }
     ],
     [
+      "Vec<AgreedWith>",
+      {
+        "sequence": {
+          "elements": "AgreedWith",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Device>",
       {
         "sequence": {
@@ -8011,6 +8287,19 @@
       {
         "sequence": {
           "elements": "Key",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Listed>",
+      {
+        "sequence": {
+          "elements": "Listed",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -8384,6 +8673,19 @@
       }
     ],
     [
+      "Vec<WholeOp>",
+      {
+        "sequence": {
+          "elements": "WholeOp",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<bool>",
       {
         "sequence": {
@@ -8463,6 +8765,25 @@
               [
                 "faces the code brings lent",
                 "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WholeOp",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
               ]
             ]
           }

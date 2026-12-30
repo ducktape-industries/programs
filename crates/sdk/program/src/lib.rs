@@ -45,7 +45,7 @@ pub use abi::{
     is_name,
 };
 pub use asked::{Asked, Ending, Unsigned, WHOEVER_ASKED, instead};
-pub use awaiting::{Awaiting, Ctx, Placed, all};
+pub use awaiting::{Awaiting, Call, Ctx, Placed, all};
 #[cfg(not(target_arch = "wasm32"))]
 pub use chain::{
     Acts, Book, IdentityAnswers, MAX_DEPTH, MockChain, OpenPreparation, OpenRead, Standing,

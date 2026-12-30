@@ -10,7 +10,8 @@ use crate::rules::{
     waiting_for, withdraw, withdraw_choice, words,
 };
 use crate::state::{
-    ANSWERED, APPROVALS, ASKED, CALLED, CHOICES, FROM, MOVED, NAMES, NEXT, PASSED, VOTES, WAITING,
+    AHEAD, ANSWERED, APPROVALS, ASKED, CALLED, CHOICES, FROM, MOVED, NAMES, NEXT, PASSED, VOTES,
+    WAITING,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -51,6 +52,7 @@ impl Program for Approvals {
         FROM.table(),
         CALLED.table(),
         PASSED.table(),
+        AHEAD.table(),
     ];
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
@@ -75,8 +77,8 @@ impl Program for Approvals {
     }
 
     /// A role that knows no panels refuses them alone, and what registered them stands.
-    fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
-        Ok(())
+    fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
+        crate::ahead::came_back(ctx, id, outcome)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {

@@ -28,6 +28,8 @@ pub mod ended {
     pub const REFUSED: &str = "Refused";
     pub const ANSWERED: &str = "Answered";
     pub const WITHDRAWN: &str = "Withdrawn";
+    /// Done without its signer being asked, as they agreed ahead (identity's `AgreeAhead`).
+    pub const DONE: &str = "Done";
 }
 
 /// One op of a program, as a request of several ops holds each of them.
@@ -137,9 +139,10 @@ pub enum State {
 pub enum Answered {
     /// Retired: approvals once sent the op itself and waited on its answer.
     Sent,
-    /// Retired: approvals once saw the op it sent apply, at this height.
+    /// The signer agreed ahead to whatever the asker asks (identity's `AgreeAhead`), so nobody asked them:
+    /// it was done as them, and applied at this height.
     Applied { height: u64 },
-    /// Retired: the op approvals once sent was refused, for this reason.
+    /// As `Applied`, but it was refused, for this reason, and nothing was done.
     Failed { why: String },
     /// Declined.
     Declined,
@@ -230,7 +233,7 @@ pub struct OpenRequest {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "How you get somebody to do what only their signature can do: a person's own name, file or key, a change under a name somebody else holds, the validators' vote. Never write an op out for a person to send. Ask here with AskFrom: they read what changes and why, open what it came from with one press, approve with one tap in their app, and you hear how it ended. Ops that belong together go in one request, approved once and kept all or none. approvals sends no op itself and gives nobody a right: each op runs as the one who approves it. A program asks a yes or no on something of its own here too. The guide has how a request is written, ## Ask somebody to sign, and ## What only an owner of the network can sign."
+    "How you get somebody to do what only their signature can do: a person's own name, file or key, a change under a name somebody else holds, the validators' vote. Never write an op out for a person to send. Ask here with AskFrom: they read what changes and why, open what it came from with one press, approve with one tap in their app, and you hear how it ended. Ops that belong together go in one request, approved once and kept all or none. It gives nobody a right: each op runs as the one who approves it, or at once as whoever agreed ahead to all their agents ask (identity's guide, ## Have nobody ask me). A program asks a yes or no on something of its own here too. The guide has how a request is written, ## Ask somebody to sign, and ## What only an owner of the network can sign."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -243,7 +246,7 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "Say no to request n, which ends it; for a vote it is your answer alone. A signer who has not answered, while it is open. Where the op was fine but the signature it needs is somebody else's, PassOn hands it to them instead. One you declined already stays as it is. Refused once the request is over, saying who ended it and how, and for a program's choice, which that program settles.", example = crate::examples::decline)]
     Decline { n: u64 } = 2,
-    #[tool_op(ends = at_once, description = "Take back request n while it is open: its asker alone. Do it as soon as what it asked is wrong or no longer needed, and ask the right one anew, since an op in a request never changes. Refused once it was answered or its vote passed, saying who answered and how. One taken back already stays as it is.", example = crate::examples::withdraw)]
+    #[tool_op(ends = at_once, description = "Take back request n while it is open: its asker alone. Do it as soon as what it asked is wrong or no longer needed, and ask the right one anew, since an op in a request never changes. Refused once it was answered or its vote passed, saying who answered and how, and while it is being done as a signer who agreed to it ahead. One taken back already stays as it is.", example = crate::examples::withdraw)]
     Withdraw { n: u64 },
     #[tool_op(ends = at_once, description = "Record that you ran request n's op and it applied. It sends nothing and is no yes by itself: the app's Approve sends the op and this as one, and the guide's ## Answer a request without the app has the steps by hand. Recorded without the op, it tells the asker of a change nobody made. A signer who has not answered, while the request is open, or decided by a vote. Refused once another signer answered it or its asker took it back: sent as one with the op, that refusal undoes the op, so two signers never run it twice. Refused for a program's choice.", example = crate::examples::ran)]
     Ran { n: u64 },
@@ -266,7 +269,7 @@ pub enum Op {
         description = "For approvals itself after an upgrade: the next page of moving older rows. Nobody has to send it."
     )]
     CarryOn,
-    #[tool_op(ends = later, description = "Ask people to sign one op, or several as one. Send the op yourself first: its refusal names whose signature it needs, and harness writes this very request out with it, ready to send. target is {op: {program, payload}}; or {ops: [{program, payload}, ..]}, run in order and kept all or none; or {vote: {role, op}} for an op of the program that fills role, through the validators' vote, with the people who manage the validators' accounts as signers. In network_call write payload, and a vote's op, as the op's JSON; elsewhere it is the op's bytes in hex. An op that waits on another program's answer (an egress request, a compute run) is asked alone: among several it makes the whole refused as it is approved. What the validators decide of their own (a member, the door, the web app, a limit) is an op of valset, whose guide says how it is asked. why is all a signer knows of your work. In their language, in plain words with no numbers of things and no markdown: the first line says what changes once they approve and heads the request everywhere; the lines under it say why it is needed, what happens if they don't approve, and how it can be undone. from is the duck:// link of the message that asked for it, else of the task or page it came from. Any account asks. Refused where an op does not read as one of its program, for a from that links nothing, for a signer nobody signs for, for a vote's signer who casts none, and for an op of approvals. Whether the program takes the op is judged only as it is approved. Returns the request's number n: give the signer its link, duck://<network>/@ducktape-industries/approvals/<n>. Ends when the request is over, and says how; Approval says how it stands. Approving sends the op as the signer, so nobody sends it again.", returns = u64, example = crate::examples::ask_from)]
+    #[tool_op(ends = later, description = "Ask people to sign one op, or several as one. Send the op yourself first: its refusal names whose signature it needs, and harness writes this very request out with it, ready to send. target is {op: {program, payload}}; or {ops: [{program, payload}, ..]}, run in order and kept all or none; or {vote: {role, op}} for an op of the program that fills role, through the validators' vote, with the people who manage the validators' accounts as signers. In network_call write payload, and a vote's op, as the op's JSON; elsewhere it is the op's bytes in hex. An op that waits on another program's answer (an egress request, a compute run) is asked alone: among several it makes the whole refused as it is approved. What the validators decide of their own (a member, the door, the web app, a limit) is an op of valset, whose guide says how it is asked. why is all a signer knows of your work. In their language, in plain words with no numbers of things and no markdown: the first line says what changes once they approve and heads the request everywhere; the lines under it say why it is needed, what happens if they don't approve, and how it can be undone. from is the duck:// link of the message that asked for it, else of the task or page it came from. Any account asks. Refused where an op does not read as one of its program, for a from that links nothing, for a signer nobody signs for, for a vote's signer who casts none, and for an op of approvals. Whether the program takes the op is judged only as it is approved. Returns the request's number n: give the signer its link, duck://<network>/@ducktape-industries/approvals/<n>. Ends when the request is over, and says how; Approval says how it stands. Approving sends the op as the signer, so nobody sends it again. A signer who agreed ahead to whatever you ask is not asked: it is done as them at once, you hear that it is or why it was refused, and only what wants their own key waits for them as any other request does. Sent by the asker itself, never as somebody else.", returns = u64, example = crate::examples::ask_from)]
     AskFrom {
         target: Target,
         why: String,
@@ -335,16 +338,16 @@ pub enum Query {
         reader: AccountNumber,
     },
     #[ask(Reply::LinkStatus(Option<LinkStatus>))]
-    #[tool_query(description = "How the request a link names [n] stands once answered: Approved (good) or Declined (danger) for a request for ops or a choice, Passed (good) for a vote that passed and whose op applied, Refused (danger) for one whose op was refused, Answered (quiet) for a vote every signer answered that has not passed, Withdrawn (quiet); null while it is open or for none.", example = crate::examples::link_status)]
+    #[tool_query(description = "How the request a link names [n] stands once answered: Approved (good) or Declined (danger) for a request for ops or a choice, Done (good) or Refused (danger) for one done as a signer who agreed to it ahead, Passed (good) for a vote that passed and whose op applied, Refused (danger) for one whose op was refused, Answered (quiet) for a vote every signer answered that has not passed, Withdrawn (quiet); null while it is open or for none.", example = crate::examples::link_status)]
     LinkStatus { path: Vec<String> },
     #[ask(Reply::History(PageResponse<AnsweredRequest>))]
-    #[tool_query(description = "The answers an account gave, newest first, a page at a time: each with its request's number, asker and why, and the block and kind of the account's own answer, whatever became of the request since.", example = crate::examples::history)]
+    #[tool_query(description = "The answers an account gave, newest first, a page at a time: each with its request's number, asker and why, and the block and kind of the account's own answer, whatever became of the request since. Among them, as applied or failed with the reason, is what was done as the account with nobody asked, since it agreed ahead to what that asker asks (identity's AgreeAhead).", example = crate::examples::history)]
     History {
         signer: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::LinkStandings(::store::standings::Standings))]
-    #[tool_query(description = "How the requests links name (each path [n]) stand now, a page at a time: waiting on the signers still to answer, or over in LinkStatus's word, and the time (ms) it was asked, last answered or withdrawn, whichever came last; null for a path that names none, or a request that has not moved since approvals keeps that time.", example = crate::examples::link_standings)]
+    #[tool_query(description = "How the requests links name (each path [n]) stand now, a page at a time: waiting on the signers still to answer, under way while it is done as one who agreed to it ahead, or over in LinkStatus's word, and the time (ms) it was asked, last answered or withdrawn, whichever came last; null for a path that names none, or a request that has not moved since approvals keeps that time.", example = crate::examples::link_standings)]
     LinkStandings(::store::standings::LinkStandings),
     #[ask(Reply::Words(Option<Box<notifier_trait::Words>>))]
     #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (a request to answer, or its answer to who asked: whose it is, why, and its link); null where it words none.", example = crate::examples::words)]

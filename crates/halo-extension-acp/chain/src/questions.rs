@@ -1,11 +1,12 @@
 //! What a command asks before a step, as a choice in the approvals role: asked of the person who let the
 //! agent run on their computer, settled in the frame their yes or no applies, and taken back with the
 //! turn. The step is taken on that computer, so nobody else allows it, and they only while they manage
-//! the agent. Where nobody can allow it, it is answered no.
+//! the agent. Where they agreed ahead to whatever the agent asks of them (identity's `AgreeAhead`), it is
+//! answered yes and nobody is asked. Where nobody can allow it, it is answered no.
 use ::program::within::{call_of, filled_by};
 use ::program::{Error, ExecCtx, QueryCtx, not_found, unauthorized, wrong_state};
 use approvals_trait::{Choice, Op as Asked, Settled};
-use identity_contract::{AsksAccount as _, CallsAccount as _};
+use identity_contract::{AsksAccount as _, CallsAccount as _, agreed_to};
 
 use crate::{AccountNumber, Handed, Op, Question, Stage, TOLD, TURNS, Turn, ties, turns};
 
@@ -15,6 +16,10 @@ fn key(id: u64) -> String {
 
 fn may_allow(ctx: &QueryCtx, handed: &Handed) -> Result<bool, Error> {
     Ok(ties::manager(ctx, handed.agent)? == Some(handed.by))
+}
+
+fn is_agreed(ctx: &QueryCtx, handed: &Handed) -> Result<bool, Error> {
+    Ok(may_allow(ctx, handed)? && !agreed_to(ctx, &[handed.by], handed.agent)?.is_empty())
 }
 
 fn ask(ctx: &ExecCtx, id: u64, handed: &Handed, question: &Question) -> Result<bool, Error> {
@@ -63,11 +68,12 @@ pub(crate) fn asks(
     }
     let agent = turn.agent;
     let handed = turns::handed_of(&call)?;
-    if ask(ctx, id, &handed, question)? {
+    let is_agreed = is_agreed(ctx, &handed)?;
+    if !is_agreed && ask(ctx, id, &handed, question)? {
         let stage = Stage::Asking { kept };
         TURNS.put(ctx, &id, &Turn { agent, stage });
     } else {
-        tell(ctx, call.node, id, agent, false, kept);
+        tell(ctx, call.node, id, agent, is_agreed, kept);
     }
     Ok(())
 }
@@ -99,7 +105,7 @@ pub(crate) fn answer(ctx: &ExecCtx, id: u64, yes: bool) -> Result<(), Error> {
         )));
     }
     if yes {
-        identity_contract::in_person(ctx)?;
+        identity_contract::in_person_or_agreed(ctx)?;
     }
     tell(ctx, call.node, id, agent, yes, kept);
     let settled = match yes {

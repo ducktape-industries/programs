@@ -199,7 +199,8 @@ fn left_running(
 }
 
 /// The node's owner, who sent this. What gives an agent more they send in person: their app names it on
-/// a card before their key signs, and nobody read one for an op somebody else had sent as them.
+/// a card before their key signs, and nobody read one for an op somebody else had sent as them. Whoever
+/// agreed ahead to all that somebody asks read of it on that switch's own card.
 fn owned_by_the_sender(
     ctx: &Ctx,
     node: &[u8],
@@ -219,7 +220,7 @@ fn owned_by_the_sender(
         )));
     }
     if left_with_less.is_none() {
-        identity_contract::in_person(ctx)?;
+        identity_contract::in_person_or_agreed(ctx)?;
     }
     Ok(owner)
 }

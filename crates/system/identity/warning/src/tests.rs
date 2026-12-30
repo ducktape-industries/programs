@@ -146,3 +146,26 @@ fn who_lets_someone_act_as_them_reads_who_can_and_who_decides_for_an_agent() {
     assert!(everything[1].contains("(ducktape-industries/forge), vote (valset),"));
     assert!(everything[2].contains("the whole network"));
 }
+
+#[test]
+fn who_wants_nobody_to_ask_them_reads_whose_requests_and_how_far_it_goes() {
+    let agree = |others: &[AccountNumber]| {
+        let told = warning(&Op::AgreeAhead {
+            others: others.to_vec(),
+        });
+        let english = told.fields.iter().find(|field| field.label == "en");
+        lines_of(english.expect("English is one of the languages"))
+    };
+    let alone = agree(&[]);
+    let [whose, reach, risk, ends] = alone.as_slice() else {
+        panic!("whose requests, how far, the risk, how it ends: {alone:?}");
+    };
+    assert!(whose.contains("whatever your agents ask"), "{whose}");
+    assert!(reach.contains("run commands on your computers"), "{reach}");
+    assert!(risk.contains("can't be undone"), "{risk}");
+    assert!(ends.contains("Your keys"), "{ends}");
+    assert_eq!(
+        agree(&[17, 18])[1],
+        "The same goes for #17, #18, and for every agent under them."
+    );
+}

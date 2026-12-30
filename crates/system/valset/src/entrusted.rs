@@ -1,11 +1,13 @@
-//! The votes people entrusted to someone (identity's `Entrust`). As that someone asks for a motion or
+//! The votes people entrusted to someone (identity's `Entrust`), or left to whoever they agreed with ahead
+//! (`AgreeAhead`). As that someone asks for a motion or
 //! votes for it, the votes are cast in a run of valset's own at the end of the block, each by leave of
 //! identity (`UseEntrusted`), and whoever has still to vote after that is asked as ever. Where the run is
 //! refused, everyone is asked. A person's own word stands over what they entrusted: no vote is cast for
-//! them for a motion they said no to, nor one that would take back a vote they cast themselves.
-use ::program::{AccountNumber, Ctx, Error, ExecCtx, QueryCtx, Reply};
+//! them for a motion they said no to, nor one that would take back a vote they cast themselves. A vote
+//! somebody has sent as a person who agreed ahead is cast by the same rules, and calls for no other.
+use ::program::{AccountNumber, Ctx, Error, ExecCtx, QueryCtx, Reply, unauthorized};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::{NamedOp, entrusted_by};
+use identity_contract::{NamedOp, agreed_to, entrusted_by};
 use scheduler_contract::{Op as Scheduler, RunRefused, When};
 use store::Map;
 
@@ -77,10 +79,14 @@ fn people(silent: &[(AccountNumber, Vec<u8>)]) -> Vec<AccountNumber> {
     people
 }
 
-/// Whether anybody entrusted `by` with a vote that this motion still lacks. A validator's word that its
-/// own node executes a version is never cast for its person.
+/// A validator's word that its own node executes a version is its person's to give.
+fn vouches(motion: &Motion) -> bool {
+    matches!(motion, Motion::UpgradeVouched(_))
+}
+
+/// Whether anybody lets `by` cast a vote that this motion still lacks.
 pub(crate) fn any_for(ctx: &QueryCtx, motion: &Motion, by: AccountNumber) -> Result<bool, Error> {
-    if matches!(motion, Motion::UpgradeVouched(_)) {
+    if vouches(motion) {
         return Ok(false);
     }
     let vote = NamedOp {
@@ -88,7 +94,28 @@ pub(crate) fn any_for(ctx: &QueryCtx, motion: &Motion, by: AccountNumber) -> Res
         op: VOTE.to_owned(),
     };
     let people = people(&to_cast(ctx, motion)?);
-    Ok(!entrusted_by(ctx, &people, by, vote)?.is_empty())
+    let entrusted = entrusted_by(ctx, &people, by, vote)?;
+    Ok(!entrusted.is_empty() || !agreed_to(ctx, &people, by)?.is_empty())
+}
+
+/// The votes of a person that somebody has cast as them. They are asked where their own word stands: they
+/// said no, or voted themselves for what this would take the place of.
+pub(crate) fn vote_ahead(
+    ctx: &ExecCtx,
+    motion: &Motion,
+    mut voices: Vec<Vec<u8>>,
+) -> Result<Vec<Vec<u8>>, Error> {
+    let cast = VOTES.get(ctx, &abi::encode(motion))?.unwrap_or_default();
+    voices.retain(|voice| !cast.contains(voice));
+    let open = to_cast(ctx, motion)?;
+    let is_open = |voice: &Vec<u8>| open.iter().any(|(_, key)| key == voice);
+    if vouches(motion) || !voices.iter().all(is_open) {
+        return Err(unauthorized(
+            "this vote is the person's own to cast: they said no to the motion, or voted themselves for one it takes the place of, or it gives their word for what their own computer runs",
+        ));
+    }
+    stand(ctx, motion, &voices, Stand::VotedFor);
+    Ok(voices)
 }
 
 /// Whether a motion is asked for or voted for and still short of votes. The entrusted ones are cast at the

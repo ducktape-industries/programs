@@ -140,6 +140,28 @@ impl Town {
         tells(&self.chain, signer, &entrust);
     }
 
+    fn agrees(&self, signer: u8) {
+        let others = Vec::new();
+        tells(&self.chain, signer, &Identity::AgreeAhead { others });
+    }
+
+    /// Asks Ada herself for a vote, in approvals, and not everyone at once as `Ask` does.
+    fn agent_asks_ada(&self, motion: &Motion) {
+        let Motion::Role { role, op } = motion.clone() else {
+            panic!("approvals takes a vote for an op of a role's program");
+        };
+        let ask = approvals::Op::AskFrom {
+            target: approvals::Target::Vote { role, op },
+            why: "The harbor gets its schedule".into(),
+            signers: vec![self.ada],
+            from: "duck://example-0a1b2c3d/@ducktape-industries/task/7".into(),
+        };
+        let chain = &self.chain;
+        let sent = chain.submit_acting(HARNESS, self.agent, approvals::PROGRAM, &ask);
+        sent.unwrap();
+        passes(chain, SETTLED);
+    }
+
     fn agent_asks(&self) {
         self.agent_asks_for(&opens());
     }
@@ -417,4 +439,48 @@ fn nobody_passes_on_votes_by_asking_as_whoever_they_are_entrusted_to() {
     passes(chain, SETTLED);
     assert_eq!(asked(chain), []);
     assert_eq!(town.voters(), Vec::<Vec<u8>>::new());
+}
+
+fn a_role_leaves() -> Motion {
+    Motion::Role {
+        role: abi::role::SCHEDULER.into(),
+        op: abi::encode(&Op::Leave),
+    }
+}
+
+#[test]
+fn who_agreed_ahead_votes_for_what_their_agent_asks_and_the_others_get_their_request() {
+    let town = network();
+    town.agrees(ADAS);
+    town.agent_asks();
+    assert_eq!(town.voters(), [key(1)]);
+    assert_eq!(town.done_for(town.ada), [town.agent]);
+    assert_eq!(town.requests(town.ada), 0);
+    assert_eq!(town.waits_on(), [town.bob]);
+}
+
+#[test]
+fn a_vote_asked_of_who_agreed_ahead_is_cast_as_them_and_carries_none_entrusted_to_them() {
+    let town = network();
+    town.agrees(ADAS);
+    town.entrusts(BOBS, town.ada, None);
+    town.agent_asks_ada(&a_role_leaves());
+    assert_eq!(town.votes(), [(a_role_leaves(), vec![key(1)])]);
+    assert_eq!(town.done_for(town.ada), [town.agent]);
+    assert!(town.done_for(town.bob).is_empty());
+    assert_eq!(town.requests(town.ada), 0);
+}
+
+#[test]
+fn who_agreed_ahead_and_said_no_themselves_is_asked() {
+    let town = network();
+    town.agrees(ADAS);
+    let motion = a_role_leaves();
+    for own in [Op::Vote(motion.clone()), Op::Unvote(motion.clone())] {
+        sends(&town.chain, ADAS, &own).unwrap();
+    }
+    town.agent_asks_ada(&motion);
+    assert_eq!(town.voters(), Vec::<Vec<u8>>::new());
+    assert!(town.done_for(town.ada).is_empty());
+    assert_eq!(town.requests(town.ada), 1);
 }

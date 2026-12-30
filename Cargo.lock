@@ -394,6 +394,7 @@ name = "approvals"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "access",
  "approvals-contract",
  "approvals-trait",
  "attribution",
@@ -403,6 +404,8 @@ dependencies = [
  "borsh-json",
  "describe",
  "ducklink",
+ "halo-contract",
+ "identity",
  "identity-contract",
  "moves",
  "notifications-trait",

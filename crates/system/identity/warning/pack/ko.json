@@ -23,6 +23,10 @@
     "It does nothing until then. Its keys stay. Suspended by whoever runs the network, it stops the accounts it manages too.",
     "그동안 아무 일도 하지 못합니다. 키는 그대로 남습니다. 네트워크 운영자가 멈추면 이 계정이 관리하는 계정도 함께 멈춥니다."
   ],
+  "it_is_whatever_you_can_do": [
+    "That is anything you can do here: change or delete apps, code and files, cast your vote, run commands on your computers, and let others read your secrets.",
+    "내가 여기서 할 수 있는 일 전부입니다. 앱과 코드와 파일을 바꾸거나 지우고, 내 표를 던지고, 내 컴퓨터에서 명령을 실행하고, 내 비밀값을 다른 사람이 읽게 할 수도 있습니다."
+  ],
   "it_stops_once_taken_back": [
     "You can take it back at any time, and it stops at once.",
     "언제든 거둘 수 있고, 거두면 바로 멈춥니다."
@@ -42,6 +46,14 @@
   "owners_can_do_this_as_you": [
     "From now on whoever owns this network can do this as you, without asking you each time",
     "이제부터 이 네트워크의 소유자는 누구나 매번 묻지 않고 내 이름으로 이 일을 할 수 있습니다"
+  ],
+  "some_of_it_stays_done": [
+    "Some of it can't be undone. And whoever talks one of these agents into something gets it done as you.",
+    "되돌릴 수 없는 일도 있습니다. 누군가 이 에이전트 가운데 하나를 설득하면, 그 일도 내 이름으로 이루어집니다."
+  ],
+  "the_same_for_who": [
+    "The same goes for {who}, and for every agent under them.",
+    "{who}, 그리고 그 아래 모든 에이전트가 부탁하는 일도 마찬가지입니다."
   ],
   "this_covers_ops_and_nothing_else": [
     "This covers {ops}, and nothing else.",
@@ -66,5 +78,13 @@
   "who_stops_until_resumed": [
     "{who} stops until it is resumed",
     "{who} 계정이 다시 켤 때까지 멈춥니다"
+  ],
+  "your_agents_need_no_yes": [
+    "From now on whatever your agents ask of you is done as you, without asking you first",
+    "이제부터 내 에이전트가 부탁하는 일은 나에게 먼저 묻지 않고 내 이름으로 이루어집니다"
+  ],
+  "your_keys_stay_yours": [
+    "Your keys, your recovery words and this switch stay yours. You can turn it off at any time, and it stops at once.",
+    "키와 복구 문구, 그리고 이 스위치는 계속 나만 바꿀 수 있습니다. 언제든 끌 수 있고, 끄면 바로 멈춥니다."
   ]
 }

@@ -74,6 +74,22 @@ fn a_step_is_allowed_in_person_and_refused_by_whoever_was_entrusted_too() {
 }
 
 #[test]
+fn a_step_is_allowed_at_once_while_its_person_wants_nobody_to_ask_them() {
+    let world = world();
+    let id = world.begun();
+    let agree = identity::Op::AgreeAhead { others: Vec::new() };
+    identity_op(&world.chain, OWNER_KEY, &agree);
+    asks(&world, id).unwrap();
+    assert_eq!(world.waiting_for_ada(), []);
+    let kept = vec![1, 2, 3];
+    assert_eq!(world.stage(id), Some(Stage::Told { yes: true, kept }));
+    world.says(NODE, &Op::GoesOn { id }).unwrap();
+    identity_op(&world.chain, OWNER_KEY, &identity::Op::AskMeAgain);
+    asks(&world, id).unwrap();
+    assert_eq!(world.waiting_for_ada().len(), 1);
+}
+
+#[test]
 fn where_nobody_could_answer_a_question_it_is_answered_no() {
     let world = founded(MockHost::roles());
     world.tie(OWNER_KEY, NODE, CODER, false).unwrap();

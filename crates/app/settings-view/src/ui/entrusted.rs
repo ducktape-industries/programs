@@ -1,13 +1,14 @@
-//! Who can act as the reader, as both designs draw it: the switch that votes yes unasked, whom ops
-//! are entrusted to with the press that takes them back, and what was done as the reader.
-use identity_contract::{DoneFor, Holder};
+//! Who can act as the reader, as both designs draw it: the switch that has their agents' requests done
+//! unasked and whom else it covers, whom ops are entrusted to with the press that takes them back, and
+//! what was done as the reader.
+use identity_contract::{AgreedWith, DoneFor, Holder};
 use view::accounts::Principal;
 use view::design::{Kind, Ladder};
 use view::prelude::*;
 
 use super::trust::{head, refused, row, said};
 use crate::Settings;
-use crate::entrusted::Held;
+use crate::entrusted::{Held, Press, Unasked};
 use crate::words;
 
 pub(super) fn sections(
@@ -23,8 +24,12 @@ pub(super) fn sections(
     let count = (!holders.is_empty()).then(|| holders.len().to_string());
     let title = say!(who_can_act_as_you).into();
     let mut sections = vec![head("settings/acting", title, count, ladder, theme)];
-    sections.extend(votes(view, network, cx, ladder, theme));
-    if holders.is_empty() {
+    let unasked = view.acting.unasked();
+    let is_unasked = unasked.as_ref().is_some_and(|unasked| unasked.on);
+    if let Some(unasked) = unasked {
+        sections.extend(switch(view, unasked, network, cx, ladder, theme));
+    }
+    if holders.is_empty() && !is_unasked {
         let how = said(say!(tell_agent_what_it_may).into(), ladder, theme);
         let how = row("settings/acting/nobody".into(), ladder, theme).child(how);
         sections.push(how.into_any_element());
@@ -36,36 +41,87 @@ pub(super) fn sections(
     sections
 }
 
-fn votes(
+fn switch(
     view: &Settings,
+    unasked: Unasked,
     network: &str,
     cx: &mut Context<Settings>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<AnyElement> {
-    let Some(on) = view.acting.votes_unasked() else {
-        return Vec::new();
-    };
-    let toggle =
-        cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.vote_unasked(!on, cx));
-    let title = design::row_title(say!(vote_yes_without_asking_me), ladder, theme);
-    let about = said(words::votes_unasked(network), ladder, theme);
-    let switch = design::switch(
-        "settings/acting/votes",
-        say!(vote_yes_without_asking_me),
+    let Unasked {
         on,
-        !view.acting.is_busy(Holder::Owners),
+        with_owners,
+        others,
+    } = unasked;
+    let toggle = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.be_unasked(!on, cx));
+    let title = design::row_title(say!(dont_ask_me), ladder, theme);
+    let about = words::unasked(network, with_owners && !on);
+    let about = said(about, ladder, theme);
+    let is_free = !view.acting.is_busy(Press::Unasked);
+    let switch = design::switch(
+        "settings/acting/unasked",
+        say!(dont_ask_me),
+        on,
+        is_free,
         ladder,
         theme,
         toggle,
     );
-    let switch = row("settings/acting/votes/row".into(), ladder, theme)
+    let switch = row("settings/acting/unasked/row".into(), ladder, theme)
         .child(design::row_words(title).child(about))
         .child(switch)
         .into_any_element();
-    let problem = view.acting.problem(Holder::Owners);
-    let problem = problem.map(|why| refused("settings/acting/votes/refused", why, ladder, theme));
-    std::iter::once(switch).chain(problem).collect()
+    let problem = view.acting.problem(Press::Unasked);
+    let problem = problem.map(|why| refused("settings/acting/unasked/refused", why, ladder, theme));
+    let mut lines: Vec<AnyElement> = std::iter::once(switch).chain(problem).collect();
+    for other in others {
+        lines.push(covered(view, &other, is_free, cx, ladder, theme));
+    }
+    lines
+}
+
+/// Somebody beside the reader's own agents whose requests are done unasked, and the press that has the
+/// reader asked about them again.
+fn covered(
+    view: &Settings,
+    other: &AgreedWith,
+    is_free: bool,
+    cx: &mut Context<Settings>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    let account = other.account;
+    let name = view.accounts.names().spoken(&Principal::Account(account));
+    let face = view.accounts.faces().of(account);
+    let about = match other.stands {
+        true => said(say!(and_what_their_agents_ask).into(), ladder, theme),
+        false => said(
+            words::not_in_use(Holder::Account(account), &name),
+            ladder,
+            theme,
+        )
+        .text_color(theme.danger),
+    };
+    let ask_again =
+        cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.ask_about(account, cx));
+    let id = format!("settings/acting/unasked/{account}");
+    let ask_again = design::button(
+        format!("{id}/ask"),
+        say!(ask_me_again),
+        ladder,
+        theme,
+        ask_again,
+    )
+    .named(words::asked_about(&name))
+    .kind(Kind::Outline)
+    .enabled(is_free);
+    let title = design::row_title(name, ladder, theme);
+    row(id, ladder, theme)
+        .child(design::face(face, ladder.avatar, theme))
+        .child(design::row_words(title).child(about))
+        .child(ask_again)
+        .into_any_element()
 }
 
 fn holder(
@@ -89,7 +145,8 @@ fn holder(
     let unused = unused.map(|line| said(line, ladder, theme).text_color(theme.danger));
     let ops = said(words::ops(&held.ops), ladder, theme);
     let title = design::row_title(name.clone(), ladder, theme);
-    let busy = view.acting.is_busy(to);
+    let press = Press::TakesBack(to);
+    let busy = view.acting.is_busy(press);
     let take_back =
         cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.take_back(held.clone(), cx));
     let id = format!("settings/acting/{key}");
@@ -108,8 +165,7 @@ fn holder(
         .child(design::row_words(title).child(ops).children(unused))
         .child(take_back)
         .into_any_element();
-    // what the switch was refused stands under the switch
-    let problem = view.acting.problem(to).filter(|_| to != Holder::Owners);
+    let problem = view.acting.problem(press);
     let problem = problem.map(|why| refused(format!("{id}/refused"), why, ladder, theme));
     std::iter::once(line).chain(problem).collect()
 }

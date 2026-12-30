@@ -6,7 +6,7 @@ name is looked up and a number is used.
 
 | An account of | Acted as by | Changed by |
 | --- | --- | --- |
-| a person | the keys on it, one for each of their devices, and for the ops they entrust whoever they entrust them to | that person alone |
+| a person | the keys on it, one for each of their devices, whoever they entrusted an op to for that op, and approvals for what somebody asked of them once they agreed ahead | that person alone |
 | an agent (a program account) | the program its script calls, and its keys if it has any | its manager, or itself |
 | a program | that program | nobody; its name is the program's |
 | a computer | the computer's own key | halo, as the computer joins and leaves |
@@ -45,7 +45,8 @@ learn whom to ask. An errand is a task for an agent there is.
    nobody.
 5. One made for a person is handed over last: `{"set_manager": {"account": 40, "manager": 7}}`. From then on they
    rename, pause and end it, and you no longer can. The settings file is still yours until you hand that on too
-   (ownership's `Transfer`).
+   (ownership's `Transfer`). Nobody asked them, so it acts for nobody above it yet: have them sign the same op, which
+   says that they want it (approvals' guide, `## Ask somebody to sign`).
 
 An agent has no right a person did not give it: what it may write is ownership's to say, whom it answers is below, and
 what only a person can sign it asks for in approvals, or does as them once they entrusted it (`## Act for a person`).
@@ -73,7 +74,8 @@ This says whom it answers, and nothing of who reads what it writes or what it ma
 somebody wants an agent gone: it answers the wish within a second, and shows what was relying on the agent while that
 can still be undone. Agents it manages itself go on.
 
-`SetManager { account, manager }` hands it to somebody else with its settings, conversations and rights as they are.
+`SetManager { account, manager }` hands it to somebody else with its settings, conversations and rights as they are. It
+acts for its new manager once they send that op too, naming themselves.
 
 `Revoke { account }` ends it for good. Nothing acts as the account afterwards, so look first at what only it could do:
 
@@ -204,6 +206,25 @@ only a program may send, such as a compute run, which you send as yourself.
 `{"entrusted_to": {"to": {"account": 40}, "page": {"after": null, "limit": 20}}}` answers what you may do and for whom.
 `stands` is false while either of you is suspended, or once you came under another manager: then ask anew.
 
+## Have nobody ask me
+
+"Stop asking me and just do it" is a switch, Don't ask me in Settings, which sends `AgreeAhead`. From then on whatever
+your agents ask you to approve goes through at once as you, and so does what the people and agents you list ask, with
+the agents under them. An agent changes nothing in how it asks: it sends approvals' `AskFrom` as before, and where the
+person agreed ahead it hears at once that the op ran.
+
+It reaches far more than `Entrust`: everything the person can do here, their vote and their computers with it. So where
+somebody is tired of being asked for one thing, entrust that (above), and speak of the switch only where they want to be
+asked for nothing. They turn it on themselves; an agent may tell them where it is and what it covers.
+
+Asked all the same are: this account's keys, devices and recovery words, ending or pausing it, `Entrust` and the switch
+itself; taking on an agent somebody else made; words in the person's name; what a program asks on its own account; and
+what needs the person's device, such as a sealed file or a call.
+
+`{"agreed_ahead": {"account": 7}}` answers whether it is on, whom it names and since when, and `DoneFor` what was done.
+Where you write the op for somebody, name in it what `{"to_name": {"under": [7, 18]}}` answers too, 7 being that person
+and 18 each one they mean: agents made before identity kept whether their manager wants them are covered only by name.
+
 ## Hear that somebody came or stopped
 
 A network can seat each new person in one room as they arrive (chat's `SetNewcomersRoom`), where people see who came and
@@ -298,14 +319,35 @@ its name and not by its tag, which a later build may move, and is looked for in 
   `Runs`, since that would make identity a reader of what the person alone may read.
 - **The target sees the person as the sender, with no key.** What needs a signer refuses it by itself. A program that has
   to know who had it sent asks with the call's ticket (`had_it_sent`, `SentBy`). Taken in person
-  only (`in_person`) are an op that speaks in its sender's name, as a message; one that uses what others entrusted to
-  its sender, as valset's `Ask`; and one that opens the sender's computer, whose warning nobody read when somebody else
-  had it sent (halo's `AllowProgram` that adds a power, workspace's `Reach` and `ChangeReach` that open more).
+  only (`in_person`) are an op that speaks in its sender's name, as a message; and one that uses what others entrusted
+  to its sender, as valset's `Ask`. One that opens the sender's computer is taken in person, since nobody read its
+  warning when somebody else had it sent, or from whoever agreed ahead and read theirs (`in_person_or_agreed`): halo's
+  `AllowProgram` that adds a power, workspace's `Reach` and `ChangeReach` that open more.
 - **A screen that names both** asks `HadSent` with the sender, the program and the height.
 - A refusal undoes the record with the rest. Where the op's own work goes on, the record stands whatever becomes of it.
 
 A right has no end of its own and nobody is told of each use: it ends as either gives it up. While the person or the
 holder is suspended it doesn't count, and counts again after.
+
+## Agreeing ahead
+
+`AGREED` (`src/agreed.rs`) holds one row a person: whose requests nobody asks them about, beside their own agents'.
+
+- **approvals asks, identity does.** A request is kept in approvals whoever asks and whatever becomes of it, so the
+  reason and who asked stand in one place. approvals reads `AgreedTo` and has the ops done with `DoAgreed`, which only
+  the program at its role may send. identity sends them, as it alone may send as a person, and records each as it does
+  for `ActFor`. Who asked is approvals' word: whoever may change its code can do as much as this switch allows.
+- **Refused as unauthorized** means that the person has to sign: approvals then asks them. An op of identity's is judged
+  before anything is sent (`is_signed_alone`, which names every op, so a new one doesn't pass unread).
+- **Whose agents.** An asker counts when each manager on the way up to the person, or to somebody they listed, is known to
+  want the one below (`WANTED`). `SetManager` hands an agent to anybody without asking them, and whoever made it may
+  still hold its keys, so being handed one gives it nothing. An agent from before this was kept has no mark: its
+  manager sends `SetManager` naming themselves, or the person lists it. `ToName` finds such agents at every level under
+  the accounts a person means, so that Settings puts each before them by name as they sign. `AgreedAhead` says under whom
+  each one named stands (`under`), so a screen shows one row for a manager and takes their agents out with them.
+- **An agent that is listed** counts while the same account decides what it does, as with `Entrust`.
+- A program that wants a warning read (halo's `AllowProgram`, workspace's `Reach`) asks `in_person_or_agreed`: this
+  switch's own warning names those powers. One that speaks in the sender's name asks `in_person`.
 
 ## Blocks are kept once
 

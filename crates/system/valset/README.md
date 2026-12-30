@@ -139,18 +139,16 @@ Where the validators' people can't be asked, because no account votes for their 
 
 ## Vote without being asked each time
 
-A person whose computer votes can stop being asked, by letting valset cast their vote whenever somebody they named asks for one. It is the op `vote` of `valset`, entrusted in identity (its guide, `## Act for a person`), and there are two ways to give it:
+A person whose computer votes can stop being asked, by letting valset cast their vote whenever somebody they named asks for one. That is the op `vote` of `valset`, entrusted in identity (its guide, `## Act for a person`), or part of a switch that covers everything:
 
 | They want | What it takes |
 |---|---|
 | to vote yes on whatever you ask | they say so to you, and you ask them in approvals for `{"entrust": {"to": {"account": 40}, "managed_by": 7, "ops": [{"program": "valset", "op": "vote"}]}}` |
-| to vote yes on whatever an owner of the network asks | "Vote yes without asking me" on their Account page, `duck://example-0a1b2c3d/programs/account` |
+| to be asked for nothing at all, votes among it | "Don't ask me" on their Account page, `duck://example-0a1b2c3d/programs/account`, which they turn on themselves (identity's guide, `## Have nobody ask me`) |
 
-An owner is a person or agent in the owners' group itself. An agent of an owner isn't one, so the second way leaves your asks waiting for a press unless you stand in that group too.
+The request's `why` says plainly what they give: a vote can put new code in any program and change who votes, so on a network where theirs is enough, you could change everything on it. It holds until they take it back on their Account page or tell you to stop (`give_back`).
 
-The request's `why` says plainly what they give: a vote can put new code in any program and change who votes, so on a network where theirs is enough, you could change everything on it. It holds until they take it back on that page or tell you to stop (`give_back`).
-
-From then on send `Ask` as before. Their vote is cast at the end of the same block, and everyone whose vote you do not have still gets a request. A motion they declined, or took their vote back from, is never voted for them again until they vote for it. Where your motion takes the place of one they voted for themselves, that vote stands and they get a request. `UpgradeVouched` is never cast so either, since it says that somebody looked at their own computer. `act_for` a vote is refused: `Ask` is the way, sent as yourself, since an `Ask` sent as somebody else is refused too.
+From then on send `Ask` as before. Their vote is cast at the end of the same block, and everyone whose vote you do not have still gets a request. A motion they declined, or took their vote back from, is never voted for them again until they vote for it. Where your motion takes the place of one they voted for themselves, that vote stands and they get a request. `UpgradeVouched` is never cast so either, since it says that somebody looked at their own computer. `act_for` a vote is refused: `Ask` is the way, sent as yourself, since an `Ask` sent as somebody else is refused too. Of somebody who wants to be asked for nothing, a vote asked in approvals is cast as well.
 
 ## Change what the network runs on
 
@@ -499,6 +497,10 @@ person with `vote` has that person's vote cast by asking for the motion or by vo
   of their own for another motion. Their own vote clears the row, and it goes as the motion is over.
 - Whoever asks has the votes entrusted to them cast, so `Ask` is taken only in person (`in_person`): else somebody
   entrusted with one person's `Ask` would vote for everyone who entrusted that person.
+- Who agreed ahead to whatever the asker asks (identity's `AgreeAhead`) counts as having entrusted their votes, by the
+  same rules. A `Vote` or `VoteSince` that identity carries for them, asked of them in approvals, is cast without their
+  key (`Word::Ahead`): it stands as `VotedFor`, is refused as theirs to cast where their own word stands, and calls for
+  no vote entrusted to them, which are for what they vote themselves.
 - `MayActFor` says whether a run is worth booking. No vote is cast on its word.
 
 ## Several at once

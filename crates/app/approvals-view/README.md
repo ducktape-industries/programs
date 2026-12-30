@@ -42,8 +42,9 @@ The view draws two tabs for the account the host's session names:
   answered, oldest first. A row is the first line of the request's why, its op in short, who asked and
   what it came from, and a tick.
 - **History**: approvals' `History { signer }`, the reader's own answers, newest first, each with
-  what it was: Approved, Declined, or Sent, Applied or Failed for an answer the retired
-  self-sending code kept. A request holding two answers by the reader is two rows.
+  what it was: Approved, Declined, Done or Refused for what the reader agreed to ahead and so was
+  not asked (`Applied`, `Failed`), or Sent for an answer the retired self-sending code kept. A request
+  holding two answers by the reader is two rows.
 
 Waiting says how many it holds beside its name, so both tabs come with the first answer to that, or with
 why there is none, and stand from then on: a number that came after them would push History aside under
@@ -185,7 +186,8 @@ every value, whatever its kind, is one line no longer than a key or a digest in 
 longest a description carries whole (`Value::WHOLE_BYTES`). A request of several ops, or one with a
 longer value (a text, a list, bytes given as a preview), is a summary with one button that opens the
 request in a pane. The summary carries no Approve, since it is not the full list of what Approve
-signs. Answered, the same frame has a signature where its verbs stood; declined, or a summary, it
+signs. Approved, the same frame has a signature where its verbs stood, and none for what was done unasked,
+which its line says instead; declined, or a summary, it
 loses them and nothing else. The view draws nothing there until the request and all it shows of it are
 read (`Requests::settle_card`), so Approve first stands where it is pressed.
 

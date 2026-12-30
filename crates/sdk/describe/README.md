@@ -71,7 +71,9 @@ by its file (`crates/system/identity/warning`).
 The app shows the lines as a key signs, so nobody reads them where a person let
 somebody else send the op as them (identity's `ActFor`). An op that opens a person's
 computer counts on their having read what it opens: the program refuses it then, with
-`identity_contract::in_person` (`crates/system/halo`, `crates/halo-extension-workspace`).
+`identity_contract::in_person_or_agreed` (`crates/system/halo`, `crates/halo-extension-workspace`).
+It lets one through for somebody who agreed ahead to whatever that asker asks (`AgreeAhead`), whose own
+warning says that this is among it.
 
 ```rust
 Description::warning([

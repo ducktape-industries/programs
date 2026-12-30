@@ -33,6 +33,10 @@ valset-contract = { path = "../../system/valset/contract" }
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
+# the programs a request that was agreed to ahead goes through
+access = { path = "../../system/access" }
+halo-contract = { path = "../../system/halo/contract" }
+identity = { path = "../../system/identity" }
 # the program that brings an asker's call its end
 awaits = { path = "../../system/awaits" }
 borsh = { workspace = true }

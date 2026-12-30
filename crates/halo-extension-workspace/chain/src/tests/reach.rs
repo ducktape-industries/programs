@@ -191,6 +191,16 @@ fn nobody_opens_more_as_the_owner_and_whoever_they_entrusted_closes() {
     assert_eq!(listed(chain), [left]);
     as_the_owner(whole(None)).unwrap();
     assert_eq!(listed(chain), []);
+
+    let agrees = identity::Op::AgreeAhead { others: Vec::new() };
+    let signed = Origin::Signed(OWNER_KEY.to_vec());
+    chain.submit(signed, identity::PROGRAM, &agrees).unwrap();
+    as_the_owner(change(&["/notes"], &[])).unwrap();
+    let opened = Reached {
+        agent: helper,
+        reach: open_to(&[("/notes", false)]),
+    };
+    assert_eq!(listed(chain), [opened], "that switch's card named this");
 }
 
 fn listed(chain: &MockChain) -> Vec<Reached> {

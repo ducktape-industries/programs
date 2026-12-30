@@ -1,12 +1,14 @@
 //! Acting as a person who let one do so. A person entrusts ops, each by its name in the program that
 //! has it, to an account or to whoever owns the network. That account then has identity send such an
 //! op as the person (`ActFor`), and a program that does an op of its own for the person asks first
-//! (`UseEntrusted`). Either is written down, so the program an op reaches (`SentBy`) and a screen that
-//! shows it later (`HadSent`) learn here who had it sent. No op of identity's own is ever entrusted, so
+//! (`UseEntrusted`). Either is written down, as is what somebody asked who needn't ask (`agreed`), so the
+//! program an op reaches (`SentBy`) and a screen that shows it later (`HadSent`) learn here who had it
+//! sent. No op of identity's own is ever entrusted, so
 //! what an account is, its keys and these rights stay the person's.
 use ::program::schema::Types as _;
 use ::program::{
-    Ctx, Error, ExecCtx, QueryCtx, invalid, not_found, schema, section, unauthorized, wrong_state,
+    Call, Ctx, Error, ExecCtx, QueryCtx, invalid, not_found, schema, section, unauthorized,
+    wrong_state,
 };
 use abi::ProgramId;
 use abi::open::Open;
@@ -16,6 +18,7 @@ use borsh_json::{Interface, spelled, variant};
 use ownership_contract::network_owners;
 use store::{Item, Map, Set};
 
+use crate::agreed::{AGREED, agreed};
 use crate::refusals::{called, sent_by};
 use crate::rules::{NAMES, account, acting, last_manager_of, may_act};
 use crate::{
@@ -63,13 +66,7 @@ pub(crate) fn entrust(
     managed_by: Option<AccountNumber>,
     ops: Vec<NamedOp>,
 ) -> Result<(), Error> {
-    let me = acting(ctx)?;
-    ctx.env().signer()?;
-    if !is_a_person(ctx, me)? {
-        return Err(unauthorized(
-            "only a person lets others act as them, for themselves and with their own key",
-        ));
-    }
+    let me = a_person_signs(ctx)?;
     let manages_it = whoever_manages(ctx, me, to)?;
     if managed_by != manages_it {
         let who = match manages_it {
@@ -100,8 +97,20 @@ pub(crate) fn entrust(
     Ok(())
 }
 
+/// The person who signs this with their own key; refused for anyone else.
+pub(crate) fn a_person_signs(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
+    let me = acting(ctx)?;
+    ctx.env().signer()?;
+    match is_a_person(ctx, me)? {
+        true => Ok(me),
+        false => Err(unauthorized(
+            "only a person lets others act as them, for themselves and with their own key",
+        )),
+    }
+}
+
 /// Who decides what the one named does, where it is an agent; refused for one that can hold no right.
-fn whoever_manages(
+pub(crate) fn whoever_manages(
     ctx: &QueryCtx,
     me: AccountNumber,
     to: Holder,
@@ -138,7 +147,10 @@ fn is_a_person(ctx: &QueryCtx, number: AccountNumber) -> Result<bool, Error> {
 
 /// Who decides what an agent does: the last one up, manager by manager, which is the agent itself where
 /// it manages itself. Nobody for a person.
-fn manager_of(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<AccountNumber>, Error> {
+pub(crate) fn manager_of(
+    ctx: &QueryCtx,
+    number: AccountNumber,
+) -> Result<Option<AccountNumber>, Error> {
     match account(ctx, number)?.kind().being() {
         Some(Being::Agent { .. }) => last_manager_of(ctx, number).map(Some),
         _ => Ok(None),
@@ -221,8 +233,35 @@ fn end(ctx: &ExecCtx, person: AccountNumber, to: Holder, ops: Vec<NamedOp>) -> R
     Ok(())
 }
 
-/// Sends one op as the person who entrusted the sender with it. The program it goes to sees the
-/// person, by no key of theirs, so what wants one it refuses by itself.
+/// The op these bytes are, by the name the program they go to has for it.
+pub(crate) fn named_op(ctx: &QueryCtx, program: &str, op: &[u8]) -> Result<NamedOp, Error> {
+    let interface = interface(ctx, program)?;
+    let name = variant(&interface.schema, &interface.op, op)
+        .map(|name| spelled(&name))
+        .ok_or_else(|| invalid(format!("op is no op of {program}")))?;
+    Ok(NamedOp {
+        program: program.to_owned(),
+        op: name,
+    })
+}
+
+/// Sends an op as a person, written down under who had it sent. The program it goes to sees the person,
+/// by no key of theirs, so what wants one it refuses by itself.
+pub(crate) fn send_as(
+    ctx: &Ctx,
+    person: AccountNumber,
+    by: AccountNumber,
+    named: NamedOp,
+    op: Vec<u8>,
+) -> Result<Call, Error> {
+    let program = named.program.clone();
+    let act = write_down(ctx, person, by, named)?;
+    let mut sent = ctx.carry_raw_as(person, program, op);
+    CARRIED.put(ctx, &sent.ticket()?, &act);
+    Ok(sent)
+}
+
+/// Sends one op as the person who entrusted the sender with it.
 pub(crate) async fn act_for(
     ctx: &Ctx,
     person: AccountNumber,
@@ -231,14 +270,7 @@ pub(crate) async fn act_for(
 ) -> Result<(), Error> {
     let by = acting(ctx)?;
     not_identitys(ctx, &program)?;
-    let interface = interface(ctx, &program)?;
-    let name = variant(&interface.schema, &interface.op, &op)
-        .map(|name| spelled(&name))
-        .ok_or_else(|| invalid(format!("op is no op of {program}")))?;
-    let named = NamedOp {
-        program: program.clone(),
-        op: name,
-    };
+    let named = named_op(ctx, &program, &op)?;
     if !may(ctx, by, &named, person)? {
         let NamedOp { program, op } = &named;
         return Err(sent_by(
@@ -251,10 +283,8 @@ pub(crate) async fn act_for(
             ),
         ));
     }
-    let act = write_down(ctx, person, by, named)?;
-    let mut sent = ctx.carry_raw_as(person, program.clone(), op);
+    let mut sent = send_as(ctx, person, by, named, op)?;
     let ticket = sent.ticket()?;
-    CARRIED.put(ctx, &ticket, &act);
     let call = AwaitedCall { program, ticket };
     ctx.hold(call, BringTo::Work(abi::encode(&ticket)))?;
     let answer = sent.await?;
@@ -263,7 +293,8 @@ pub(crate) async fn act_for(
     Ok(())
 }
 
-/// Whether `by` may do an op of the sending program as `person`; written down where it may.
+/// Whether `by` may do an op of the sending program as `person`, who entrusted them with it or agreed
+/// ahead to whatever they ask; written down where it may.
 pub(crate) fn use_entrusted(
     ctx: &ExecCtx,
     person: AccountNumber,
@@ -272,7 +303,7 @@ pub(crate) fn use_entrusted(
 ) -> Result<(), Error> {
     let program = ctx.env().sending_program()?;
     let named = NamedOp { program, op };
-    let may = may(ctx, by, &named, person)?;
+    let may = may(ctx, by, &named, person)? || agreed(ctx, person, by)?;
     if may {
         write_down(ctx, person, by, named)?;
     }
@@ -353,8 +384,8 @@ fn stands(ctx: &QueryCtx, person: AccountNumber, to: Holder, kept: &Kept) -> Res
     }
 }
 
-/// Whether the kernel lets `program` send as a person: identity alone, for one who entrusted
-/// something. Which op it is and who has it sent, `act_for` judges.
+/// Whether the kernel lets `program` send as a person: identity alone, for one who entrusted something
+/// or agreed to something ahead. Which op it is and who has it sent, `act_for` and `do_agreed` judge.
 pub(crate) fn sends_as(
     ctx: &QueryCtx,
     program: &ProgramId,
@@ -364,7 +395,7 @@ pub(crate) fn sends_as(
         return Ok(false);
     }
     let any = ENTRUSTED.prefix_of(&person).limit(1);
-    Ok(!ENTRUSTED.scan(ctx, any)?.is_empty())
+    Ok(AGREED.has(ctx, &person) || !ENTRUSTED.scan(ctx, any)?.is_empty())
 }
 
 pub(crate) fn entrusted(

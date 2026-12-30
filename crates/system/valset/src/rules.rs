@@ -15,6 +15,7 @@ use abi::open::{Later, Open};
 use abi::version::Version;
 use awaits_contract::{AwaitedCall, BringTo, Ending, Ends as _, Unhindered, WorkEnd};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use identity_contract::{agreed_to, had_it_sent};
 use scheduler_contract::run_apart;
 use store::{Item, Map, PageRequest, PageResponse, Set};
 use valset_contract::{VoteCame, may_be_away};
@@ -159,8 +160,8 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         } => enroll(ctx, signer?, address, halo, invite),
         Op::Leave => leave(ctx, signer?),
         Op::TakenOut { key } => taken_out(ctx, key),
-        Op::Vote(motion) => vote(ctx, signer?, motion),
-        Op::VoteSince { motion, since } => vote_since(ctx, signer?, motion, since),
+        Op::Vote(motion) => vote(ctx, &word(ctx, signer)?, motion),
+        Op::VoteSince { motion, since } => vote_since(ctx, &word(ctx, signer)?, motion, since),
         Op::Unvote(motion) => unvote(ctx, signer?, motion),
         Op::SetHalo { halo } => set_halo(ctx, signer?, halo),
         Op::ClearHalo => clear_halo(ctx, signer?),
@@ -168,7 +169,7 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         Op::WithdrawInvite { nonce } => withdraw_invite(ctx, &signer?, &nonce),
         Op::Ask { motion, note } => crate::asked::ask(ctx, motion, note),
         Op::Decline(motion) => crate::asked::decline(ctx, &motion),
-        Op::TellAsked { after: None } => votes_for_someone(ctx, &signer?),
+        Op::TellAsked { after: None } => votes_for_someone(ctx, signer?),
         Op::CarryOn => crate::upgrade::carry_on(ctx),
         Op::Carry { .. }
         | Op::Lapse
@@ -186,6 +187,27 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         crate::notices::tell_apart(ctx);
     }
     Ok(())
+}
+
+/// By whose word a vote is cast.
+enum Word {
+    Signed(Vec<u8>),
+    /// Of a person who signed nothing: they agreed ahead to whatever is asked by who had it sent.
+    Ahead,
+}
+
+fn word(ctx: &ExecCtx, signer: Result<Vec<u8>, Error>) -> Result<Word, Error> {
+    let refused = match signer {
+        Ok(key) => return Ok(Word::Signed(key)),
+        Err(refused) => refused,
+    };
+    let Some(by) = had_it_sent(ctx)? else {
+        return Err(refused);
+    };
+    match agreed_to(ctx, &[ctx.sender_account()?], by)?.is_empty() {
+        true => Err(refused),
+        false => Ok(Word::Ahead),
+    }
 }
 
 const ASK_FOR_IT: &str = "The people who manage the validators' computers vote: ask them all at once by sending valset {\"ask\":{\"motion\":<the motion you sent>,\"note\":\"<what it brings, in plain words>\"}}";
@@ -465,14 +487,19 @@ fn leave(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     recount(ctx, seated)
 }
 
-fn vote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
+fn vote(ctx: &ExecCtx, word: &Word, motion: Motion) -> Result<(), Error> {
     admissible(ctx, &motion)?;
-    let validators = validators(ctx)?;
-    let voices = own_voices(ctx, &validators, &signer, ask_for_the_vote)?;
-    if matches!(motion, Motion::UpgradeVouched(_)) {
-        ready::to_vouch_for_one(&voices)?;
-    }
-    crate::entrusted::vote_themselves(ctx, &motion, &voices);
+    let voices = own_voices(ctx, &validators(ctx)?, word, ask_for_the_vote)?;
+    let voices = match word {
+        Word::Signed(_) => {
+            if matches!(motion, Motion::UpgradeVouched(_)) {
+                ready::to_vouch_for_one(&voices)?;
+            }
+            crate::entrusted::vote_themselves(ctx, &motion, &voices);
+            voices
+        }
+        Word::Ahead => crate::entrusted::vote_ahead(ctx, &motion, voices)?,
+    };
     let voter = ctx.env().sender.as_ref().and_then(Principal::account);
     let voted = put_in(ctx, &motion, voter.as_slice(), voices)?;
     let is_enough = matches!(voted, Voted::Enacted);
@@ -485,9 +512,9 @@ fn vote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
         pass(ctx, motion.clone())?;
     }
     ctx.set_return_data(abi::encode(&voted));
-    match voter {
-        Some(voter) => crate::entrusted::follow(ctx, &motion, voter),
-        None => Ok(()),
+    match (word, voter) {
+        (Word::Signed(_), Some(voter)) => crate::entrusted::follow(ctx, &motion, voter),
+        _ => Ok(()),
     }
 }
 
@@ -608,12 +635,12 @@ fn moved(ctx: &ExecCtx, work: &Vec<u8>) {
     MOVED.put(ctx, work, &ctx.env().time);
 }
 
-fn vote_since(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion, since: u64) -> Result<(), Error> {
+fn vote_since(ctx: &ExecCtx, word: &Word, motion: Motion, since: u64) -> Result<(), Error> {
     let passed = decision(ctx, &motion)?;
     let Some(passed) = passed.filter(|passed| passed.height > since) else {
-        return vote(ctx, signer, motion);
+        return vote(ctx, word, motion);
     };
-    own_voices(ctx, &validators(ctx)?, &signer, ask_for_the_vote)?;
+    own_voices(ctx, &validators(ctx)?, word, ask_for_the_vote)?;
     let work = named(ctx, &motion);
     let is_on_its_way = passed.outcome.is_on_its_way();
     let goes_on = is_on_its_way || matches!(ctx.awaited(&work), Ok(true));
@@ -626,13 +653,14 @@ fn vote_since(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion, since: u64) -> Res
     Ok(())
 }
 
-fn votes_for_someone(ctx: &ExecCtx, signer: &[u8]) -> Result<(), Error> {
-    own_voices(ctx, &validators(ctx)?, signer, ask_for_the_vote).map(drop)
+fn votes_for_someone(ctx: &ExecCtx, signer: Vec<u8>) -> Result<(), Error> {
+    let word = Word::Signed(signer);
+    own_voices(ctx, &validators(ctx)?, &word, ask_for_the_vote).map(drop)
 }
 
 fn unvote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
     let validators = validators(ctx)?;
-    let voices = own_voices(ctx, &validators, &signer, ask_each_voter)?;
+    let voices = own_voices(ctx, &validators, &Word::Signed(signer), ask_each_voter)?;
     let record = abi::encode(&motion);
     let cast = VOTES.get(ctx, &record)?.unwrap_or_default();
     if cast.is_empty() {
@@ -667,10 +695,14 @@ fn still_open(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
 fn own_voices(
     ctx: &ExecCtx,
     validators: &[Vec<u8>],
-    signer: &[u8],
+    word: &Word,
     ask: fn(&QueryCtx) -> String,
 ) -> Result<Vec<Vec<u8>>, Error> {
     let sender = ctx.env().sender.as_ref().and_then(Principal::account);
+    let signer = match word {
+        Word::Signed(key) => key.as_slice(),
+        Word::Ahead => &[],
+    };
     let voices = voices(ctx, validators, signer, || Ok(sender))?;
     if voices.is_empty() {
         return Err(unauthorized(format!(

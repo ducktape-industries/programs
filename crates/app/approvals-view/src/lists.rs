@@ -808,9 +808,10 @@ fn answered_row(
         (asks, _) => acts(names, asks, None),
     };
     let when = match first.at {
-        Some(at) => words::answered_when(&design::clock(at)),
-        None => words::answered_when(&words::block(height)),
+        Some(at) => design::clock(at),
+        None => words::block(height),
     };
+    let when = words::answered_when(&first.answered, &when);
     let does = match &first.answered {
         Answered::Failed { why } => format!("{does} · {why}"),
         _ => does,

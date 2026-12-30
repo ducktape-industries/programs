@@ -14,7 +14,9 @@ edit.
 1. identity `CreateAgent { name }` answers the new account's number. Whoever sends it manages the
    agent: the manager changes its script and stops it, and the manager, or a member of the
    network's owners group, runs its conversations. An agent that makes one for a person hands it
-   over at the end, with identity `SetManager`.
+   over at the end, with identity `SetManager`, and asks them (approvals) to send the same op, naming
+   themselves: until they have, it acts for nobody above it, so what is open to a person's
+   agents, such as that person's computers, refuses it.
 2. See what can answer: `ListModels { provider }` asks a provider for the models it has now, then
    `ProviderModels` reads them. A provider with no ready account (model's `Ready`) answers
    nothing: model's guide says how one is added or signed in again, under its `## Adding an account`.

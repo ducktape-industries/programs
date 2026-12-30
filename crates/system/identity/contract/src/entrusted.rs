@@ -1,7 +1,7 @@
 //! What a person lets others do as them: whom, which ops, and what was done so.
 use abi::ProgramId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use program::{Cause, Error, Origin, QueryCtx, unauthorized, unexpected_reply};
+use program::{Cause, Error, ExecCtx, Origin, QueryCtx, unauthorized, unexpected_reply};
 
 use crate::{AccountNumber, Query, Reply};
 
@@ -62,8 +62,33 @@ pub struct SentAt {
     pub height: u64,
 }
 
-/// Who had the op that runs now sent as its sender (`ActFor`): nobody where the sender acts for
-/// themselves.
+/// An op of a program as its bytes, as somebody would send it themselves.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct WholeOp {
+    pub program: ProgramId,
+    pub op: Vec<u8>,
+}
+
+/// Whose requests a person agreed to ahead, beside those of their own agents.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct AgreedAhead {
+    pub others: Vec<AgreedWith>,
+    pub since: u64,
+}
+
+/// An account whose requests, and those of the agents under it, a person agreed to ahead.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct AgreedWith {
+    pub account: AccountNumber,
+    /// Whether it counts now. An account that is stopped doesn't, nor does an agent that came under
+    /// somebody else since.
+    pub stands: bool,
+    /// The person, or another account they named, that this one is an agent under: the last one up.
+    pub under: Option<AccountNumber>,
+}
+
+/// Who had the op that runs now sent as its sender (`ActFor`, or approvals for them, `DoAgreed`):
+/// nobody where the sender acts for themselves.
 pub fn had_it_sent(ctx: &QueryCtx) -> Result<Option<AccountNumber>, Error> {
     let env = ctx.env();
     let ticket = match (&env.cause, &env.origin) {
@@ -83,9 +108,45 @@ pub fn had_it_sent(ctx: &QueryCtx) -> Result<Option<AccountNumber>, Error> {
 pub fn in_person(ctx: &QueryCtx) -> Result<(), Error> {
     match had_it_sent(ctx)? {
         None => Ok(()),
-        Some(by) => Err(unauthorized(format!(
-            "this is done in person only, so account {by} cannot have it sent as somebody else. Send it as account {by} itself, saying whom it is for, or ask that person to sign it (approvals)"
-        ))),
+        Some(by) => Err(not_in_person(by)),
+    }
+}
+
+/// As `in_person`, for an op that wants its sender to have read a warning: somebody who agreed ahead to
+/// whatever this one asks of them (`AgreeAhead`) read it for all such ops at once.
+pub fn in_person_or_agreed(ctx: &ExecCtx) -> Result<(), Error> {
+    let Some(by) = had_it_sent(ctx)? else {
+        return Ok(());
+    };
+    match agreed_to(ctx, &[ctx.sender_account()?], by)?.is_empty() {
+        true => Err(not_in_person(by)),
+        false => Ok(()),
+    }
+}
+
+fn not_in_person(by: AccountNumber) -> Error {
+    unauthorized(format!(
+        "this is done in person only, so account {by} cannot have it sent as somebody else. Send it as account {by} itself, saying whom it is for, or ask that person to sign it (approvals)"
+    ))
+}
+
+/// Those of `accounts` who agreed ahead to whatever `by` asks of them, so that nobody has to ask them.
+pub fn agreed_to(
+    ctx: &QueryCtx,
+    accounts: &[AccountNumber],
+    by: AccountNumber,
+) -> Result<Vec<AccountNumber>, Error> {
+    if accounts.is_empty() {
+        return Ok(Vec::new());
+    }
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = Query::AgreedTo {
+        by,
+        accounts: accounts.to_vec(),
+    };
+    match ctx.query::<Query, Reply>(&identity, &asked)? {
+        Reply::MayActFor(accounts) => Ok(accounts),
+        other => Err(unexpected_reply(&identity, "MayActFor", &other)),
     }
 }
 

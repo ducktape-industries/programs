@@ -70,7 +70,8 @@ what that is before you ask.
 
 `questions_allowed` says what becomes of a question the agent asks before a step, such as running a command there. With
 `false` whoever sent `tie` gets each as a card in approvals, and the turn waits for the answer. With `true` each is
-answered yes at once. The computer keeps the agent to its folder and its ports either way, so `true` is a fair choice
+answered yes at once, and so it is with `false` while they want nobody to ask them (identity's guide, `## Have nobody ask
+me`). The computer keeps the agent to its folder and its ports either way, so `true` is a fair choice
 where nothing in the folder is precious.
 
 ## See where an agent runs, and end it
@@ -199,7 +200,9 @@ answer hours later, and starts again with the answer.
 
 The step is taken on somebody's computer with their sign-in, so the person asked is the one of the tie the turn began
 under (`Handed.by`), and nobody else's answer counts. They say yes in person, never through somebody they entrusted
-(identity's `ActFor`), who may say no for them. They can say yes only while they still manage the agent: whoever it
+(identity's `ActFor`), who may say no for them. Where they agreed ahead to whatever that agent asks of them (`AgreeAhead`)
+acp asks nobody and tells the command yes (`is_agreed`). What acp asks by itself, such as to approve a file that changed,
+waits for their press all the same: no agent of theirs asks it. They can say yes only while they still manage the agent: whoever it
 was handed to doesn't own the computer, and they no longer speak for the agent. Where nobody can say yes, or no program
 does approvals' work, the answer is no.
 

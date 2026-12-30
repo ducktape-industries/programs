@@ -47,8 +47,12 @@ pub fn asked_by(asker: &str) -> String {
     say!(asked_by_asker, asker)
 }
 
-pub fn answered_when(when: &str) -> String {
-    say!(answered_when, when)
+pub fn answered_when(answered: &Answered, when: &str) -> String {
+    match answered {
+        Answered::Applied { .. } => say!(done_without_asking_you_when, when),
+        Answered::Failed { .. } => say!(refused_when, when),
+        _ => say!(answered_when, when),
+    }
 }
 
 pub fn block(height: u64) -> String {
@@ -206,6 +210,7 @@ pub fn ended_as(word: &str) -> String {
         ended::REFUSED => say!(refused).to_owned(),
         ended::ANSWERED => say!(answered).to_owned(),
         ended::WITHDRAWN => say!(withdrawn).to_owned(),
+        ended::DONE => say!(done).to_owned(),
         theirs => theirs.to_owned(),
     }
 }
@@ -250,12 +255,11 @@ pub fn stopped(names: &Names, stop: &Stop, asks: &Asks) -> String {
 
 pub fn answered_by(answered: &Answered, by: &str) -> String {
     match answered {
-        Answered::Failed { why } => say!(failed_for_by_why, by, why),
+        Answered::Failed { why } => say!(refused_without_asking_by, by, why),
         Answered::Declined => say!(declined_by_by, by),
         Answered::Sent => say!(sent_by_by, by),
-        Answered::Ran | Answered::Approved | Answered::Applied { .. } => {
-            say!(approved_by_by, by)
-        }
+        Answered::Ran | Answered::Approved => say!(approved_by_by, by),
+        Answered::Applied { .. } => say!(done_without_asking_by, by),
     }
 }
 
@@ -274,10 +278,19 @@ pub fn refused_after_the_vote(why: &str) -> String {
     say!(vote_passed_and_network_refused, why)
 }
 
-pub fn approves(answered: &Answered) -> bool {
+/// Whether what was asked went through, signed by the one asked or done for them unasked.
+pub fn went_through(answered: &Answered) -> bool {
+    is_signed(answered) || matches!(answered, Answered::Applied { .. })
+}
+
+/// Whether the one asked approved it themselves.
+pub fn is_signed(answered: &Answered) -> bool {
     match answered {
-        Answered::Ran | Answered::Approved | Answered::Applied { .. } => true,
-        Answered::Sent | Answered::Failed { .. } | Answered::Declined => false,
+        Answered::Ran | Answered::Approved => true,
+        Answered::Sent
+        | Answered::Applied { .. }
+        | Answered::Failed { .. }
+        | Answered::Declined => false,
     }
 }
 
@@ -288,8 +301,8 @@ pub fn answers(answered: &Answered, count: usize) -> (String, Tone) {
         (count, Answered::Ran | Answered::Approved) => say!(count_approved, count),
         (count, Answered::Declined) => say!(count_declined, count),
         (count, Answered::Sent) => say!(count_sent, count),
-        (count, Answered::Applied { .. }) => say!(count_applied, count),
-        (count, Answered::Failed { .. }) => say!(count_failed, count),
+        (count, Answered::Applied { .. }) => say!(count_done, count),
+        (count, Answered::Failed { .. }) => say!(count_refused, count),
     };
     (words, tone)
 }
@@ -300,8 +313,8 @@ pub fn answered(answered: &Answered) -> (&'static str, Tone) {
         Answered::Approved => (say!(approved), Tone::Good),
         Answered::Declined => (say!(declined), Tone::Danger),
         Answered::Sent => (say!(sent), Tone::Quiet),
-        Answered::Applied { .. } => (say!(applied), Tone::Good),
-        Answered::Failed { .. } => (say!(failed), Tone::Danger),
+        Answered::Applied { .. } => (say!(done), Tone::Good),
+        Answered::Failed { .. } => (say!(refused), Tone::Danger),
     }
 }
 

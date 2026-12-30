@@ -21,7 +21,8 @@ pub use abi::{AccountNumber, FOREIGN};
 pub use acting::{account_of, by_itself, name_and_number, nobody_signs_for};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use entrusted::{
-    DoneFor, Entrusted, Holder, NamedOp, SentAt, entrusted_by, had_it_sent, in_person,
+    AgreedAhead, AgreedWith, DoneFor, Entrusted, Holder, NamedOp, SentAt, WholeOp, agreed_to,
+    entrusted_by, had_it_sent, in_person, in_person_or_agreed,
 };
 pub use invites::invite_proven;
 use program::{BlobId, Scheme};
@@ -861,7 +862,7 @@ pub enum Op {
         account: AccountNumber,
         script: Option<Script>,
     },
-    #[tool_op(ends = at_once, description = "Hand a program account to another manager at once: from then on they alone rename, pause, end or hand it on, beside the account itself. Its signing keys stay whoever added them, so a key the old manager holds still signs as it until the new one sends RemoveKey; its reader keys go. Its manager sends it; where the account manages itself or its manager is revoked, the validators' vote. Naming the account itself makes it manage itself, and then the vote alone pauses, ends or moves it. Refused for a person's, a program's own, a resource's or a revoked account, and for a new manager who is revoked or suspended by the network. The manager it has already changes nothing.", example = examples::set_manager)]
+    #[tool_op(ends = at_once, description = "Hand a program account to another manager at once: from then on they alone rename, pause, end or hand it on, beside the account itself. Its signing keys stay whoever added them, so a key the old manager holds still signs as it until the new one sends RemoveKey; its reader keys go. Its manager sends it; where the account manages itself or its manager is revoked, the validators' vote. Handing it over takes no yes of the new manager's, so until they send this op too, naming themselves, it acts for nobody above it (ActsFor); a person says so by signing it, asked through approvals. Naming the account itself makes it manage itself, and then the vote alone pauses, ends or moves it. Refused for a person's, a program's own, a resource's or a revoked account, and for a new manager who is revoked or suspended by the network.", example = examples::set_manager)]
     SetManager {
         account: AccountNumber,
         manager: AccountNumber,
@@ -1077,7 +1078,17 @@ pub enum Op {
         by: AccountNumber,
         op: String,
     },
-    // 56 and 57 opened and closed links on duckpond for a day (task 2604): the next op is 58.
+    // 56 and 57 opened and closed links on duckpond for a day (task 2604).
+    #[tool_op(ends = at_once, description = "Stop being asked: from now on whatever your own agents ask you to approve goes through at once as you, and so does what the accounts in others ask, and the agents under those. approvals has each done (DoAgreed) and keeps it with its reason, so History there says afterwards what went through and who asked it. A person signs it for themselves with their own key; the switch Don't ask me in Settings sends it. It covers whatever they can do here, their vote and their computers with it, so it hands over far more than Entrust does: never ask for it to get one thing done. What still waits for the person: their keys, devices and recovery words, ending or pausing their own account, Entrust and this op, words in their name, and whatever needs their device. What a program asks on its own account waits too. others names people and agents of this network, never the sender, and takes the place of the list before; an agent made before identity kept whether its manager wants it is covered only where it is named itself, and ToName lists those. An agent named counts while whoever decides what it does is the same as now. AskMeAgain ends it.", example = examples::agree_ahead)]
+    AgreeAhead { others: Vec<AccountNumber> } = 58,
+    #[tool_op(ends = at_once, description = "Be asked again: what AgreeAhead let through waits for the sender's yes from this op on. What went through before stays done. Whoever sent AgreeAhead; where it isn't on, this changes nothing.", example = examples::ask_me_again)]
+    AskMeAgain,
+    #[tool_op(ends = at_once, description = "For the program at the approvals role alone: do as account what by asked of them, which they agreed to ahead (AgreeAhead). Several ops run one after another and are kept all or none, so one that waits for another program's answer is refused beside others. DoneFor lists each under by. Refused as unauthorized where the person didn't agree ahead to what by asks, and where the op waits for their own signature whatever they agreed to: approvals then asks them.", example = examples::do_agreed)]
+    DoAgreed {
+        account: AccountNumber,
+        by: AccountNumber,
+        ops: Vec<WholeOp>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1380,7 +1391,7 @@ pub enum Query {
     #[tool_query(description = "For a search over every program: the people and agents, here and on linked networks, whose name has a word that starts with text, each as its link, its name and what it is. A page may hold fewer than its limit, or none, and still have next. Named asks the same of this program alone.", example = examples::links_found)]
     LinksFound(::store::found::LinksFound),
     #[ask(Reply::ActsFor(bool))]
-    #[tool_query(description = "Whether an account acts for any of any_of now: it is one of them, or one of them manages it, however many managers up, as a person does each agent of theirs and each agent those make. Every account on the way up to that one has to act itself, so an agent under a paused one acts for nobody above that one. False for an account nobody holds.", example = examples::acts_for)]
+    #[tool_query(description = "Whether an account acts for any of any_of now: it is one of them, or one of them manages it, however many managers up, as a person does each agent of theirs and each agent those make. An agent handed to a manager who hasn't said they want it (SetManager) acts for nobody above it. Every account on the way up to that one has to act itself, so an agent under a paused one acts for nobody above that one. False for an account nobody holds.", example = examples::acts_for)]
     ActsFor {
         account: AccountNumber,
         any_of: Vec<AccountNumber>,
@@ -1422,7 +1433,19 @@ pub enum Query {
     #[ask(Reply::Sent(Vec<Open<DoneFor>>))]
     #[tool_query(description = "Of ops a screen or a record names by their sender, the program they went to and the height they ran at, those that somebody else had sent as that person (ActFor), each naming who did. What the sender did in person is absent.", example = examples::had_sent)]
     HadSent { ops: Vec<SentAt> },
-    // 72 and 73 answered those links: the next query is 74.
+    // 72 and 73 answered those links.
+    #[ask(Reply::AgreedAhead(Option<Open<AgreedAhead>>))]
+    #[tool_query(description = "Whose requests a person agreed to ahead (AgreeAhead), beside those of their own agents: the accounts they named, whether each counts now, which of those named it is an agent under, and since when. null where the person is asked each time.", example = examples::agreed_ahead)]
+    AgreedAhead { account: AccountNumber } = 74,
+    #[ask(Reply::MayActFor(Vec<AccountNumber>))]
+    #[tool_query(description = "Those of accounts who agreed ahead to whatever by asks of them (AgreeAhead): by is an agent under them, or an account they named or an agent under one, and nobody between is stopped.", example = examples::agreed_to)]
+    AgreedTo {
+        by: AccountNumber,
+        accounts: Vec<AccountNumber>,
+    },
+    #[ask(Reply::MayActFor(Vec<AccountNumber>))]
+    #[tool_query(description = "Which agents a person names in AgreeAhead for it to reach every agent under those accounts, their own among them: those that act for them, through however many managers, though they were made before identity kept whether a manager wants an agent. One handed over unasked is not among them, and whoever is named there is covered with those under them that are known to be wanted. Ask it with the person and everyone they mean to name.", example = examples::to_name)]
+    ToName { under: Vec<AccountNumber> },
 }
 
 /// What somebody pastes on a computer to add it, before the text that says to which network.
@@ -1520,7 +1543,8 @@ pub enum Reply {
     MayActFor(Vec<AccountNumber>),
     DoneFor(PageResponse<Open<DoneFor>>),
     Sent(Vec<Open<DoneFor>>),
-    // 55 and 56 were their answers: the next reply is 57.
+    // 55 and 56 were their answers.
+    AgreedAhead(Option<Open<AgreedAhead>>) = 57,
 }
 
 /// What the identity role says about an account a program is asked to name.
@@ -1949,6 +1973,11 @@ fn op_variants_only_append() {
             "GiveBack",
             "ActFor",
             "UseEntrusted",
+            "-",
+            "-",
+            "AgreeAhead",
+            "AskMeAgain",
+            "DoAgreed",
         ]
     );
 }
@@ -2030,6 +2059,11 @@ fn query_and_reply_variants_only_append() {
             "DoneFor",
             "SentBy",
             "HadSent",
+            "-",
+            "-",
+            "AgreedAhead",
+            "AgreedTo",
+            "ToName",
         ]
     );
     assert_eq!(
@@ -2090,6 +2124,9 @@ fn query_and_reply_variants_only_append() {
             "MayActFor",
             "DoneFor",
             "Sent",
+            "-",
+            "-",
+            "AgreedAhead",
         ]
     );
 }

@@ -58,7 +58,7 @@ pub struct Question {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Say which command, on which computer, an agent runs by; sent again, it takes the place of what stood. command is the name the computer's person approved it under for this program (halo's ApproveCommand, which comes first; approvals takes both in one request). questions_allowed true answers yes, each time and at once, whatever the command asks before a step; false asks the person who sends this, in approvals. On another computer or command the agent remembers none of its talks. The person who approved the command, in person and for an agent they manage themselves: nobody they entrusted with this op (identity's Entrust) sends it as them, so an agent asks them with approvals' AskFrom.", example = crate::examples::tie)]
+    #[tool_op(ends = at_once, description = "Say which command, on which computer, an agent runs by; sent again, it takes the place of what stood. command is the name the computer's person approved it under for this program (halo's ApproveCommand, which comes first; approvals takes both in one request). questions_allowed true answers yes, each time and at once, whatever the command asks before a step; false asks the person who sends this, in approvals, and is a yes at once too while they agreed ahead to whatever the agent asks of them (identity's AgreeAhead). On another computer or command the agent remembers none of its talks. The person who approved the command, in person and for an agent they manage themselves: nobody they entrusted with this op (identity's Entrust) sends it as them, so an agent asks them with approvals' AskFrom, which goes through at once where they agreed ahead to all that agent asks.", example = crate::examples::tie)]
     Tie {
         agent: AccountNumber,
         node: Vec<u8>,
@@ -67,7 +67,7 @@ pub enum Op {
     } = 0,
     #[tool_op(ends = at_once, description = "Have an agent run by no command any more. What it is doing goes on to its end; its next message is refused. The agent's manager.", example = crate::examples::untie)]
     Untie { agent: AccountNumber } = 1,
-    #[tool_op(ends = at_once, description = "Answer what an agent's command asks before a step: yes for this one time, or no. Only the person who let the agent run on their computer (Tie), and a yes only in person and while they manage it. approvals sends it as they press Approve or Decline there.", example = crate::examples::answer)]
+    #[tool_op(ends = at_once, description = "Answer what an agent's command asks before a step: yes for this one time, or no. Only the person who let the agent run on their computer (Tie), and a yes only while they manage it and in person, or where they agreed ahead to all that whoever has it sent asks. approvals sends it as they press Approve or Decline there.", example = crate::examples::answer)]
     Answer { id: u64, yes: bool } = 2,
     #[tool_op(ends = at_once, description = "From the computer a turn is on, with its own key, before the command is told anything: from here on the turn is never begun again.", example = crate::examples::began)]
     Began { id: u64, talk: Talk } = 3,

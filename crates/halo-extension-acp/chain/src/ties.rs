@@ -95,7 +95,7 @@ pub(crate) fn tie(
             approved.by
         )));
     }
-    identity_contract::in_person(ctx)?;
+    identity_contract::in_person_or_agreed(ctx)?;
     let before = TIES.get(ctx, &agent)?;
     let same = before.filter(|before| (before.node == node) & (before.command == command));
     let tie = Tie {

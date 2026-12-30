@@ -9,7 +9,7 @@ use abi::BlobId;
 use abi::carrier::{self, halo as carried};
 use abi::role::halo::Capability;
 use abi::role::halo::http::{Head, Method, Response};
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity::Ownership;
 use model_trait::Turns;
 use pending_trait::Delivery;
@@ -163,6 +163,23 @@ fn agent_of(chain: &MockChain, key: &[u8], name: &str) -> AccountNumber {
     account
 }
 
+/// Has identity read the ops it carries by the interface of `P`: this chain names one code for every
+/// program on it.
+fn reads_ops_of<P: Program>(chain: &MockChain)
+where
+    P::Op: BorshSchema,
+    P::Query: BorshSchema,
+    P::Reply: BorshSchema,
+{
+    let code = Blob {
+        kind: "program".into(),
+        body: interface_code::<P>(),
+    };
+    let named_code = programs_contract::mock::ROSTERED;
+    let mut identity = chain.host(identity::PROGRAM).borrow_mut();
+    identity.blobs.insert(named_code, code);
+}
+
 /// What an agent `person` entrusted with `named` ops of this program has sent as them.
 fn sends_as(
     chain: &MockChain,
@@ -170,14 +187,7 @@ fn sends_as(
     key: &[u8],
     named: &[&str],
 ) -> impl Fn(Op) -> Result<Vec<u8>, Error> {
-    let code = Blob {
-        kind: "program".into(),
-        body: interface_code::<Acp>(),
-    };
-    let named_code = programs_contract::mock::ROSTERED;
-    let mut identity = chain.host(identity::PROGRAM).borrow_mut();
-    identity.blobs.insert(named_code, code);
-    drop(identity);
+    reads_ops_of::<Acp>(chain);
     let helper = agent_of(chain, key, "helper");
     let ops = named.iter().map(|op| identity::NamedOp {
         program: PROGRAM.into(),
@@ -452,6 +462,22 @@ impl World {
     fn stage(&self, id: u64) -> Option<Stage> {
         let turn = TURNS.get(&self.reads(), &id).unwrap();
         turn.map(|turn| turn.stage)
+    }
+
+    /// Has done as Ada what her agent asks of her, on approvals' word.
+    fn done_as_agreed(&self, program: &str, op: Vec<u8>) -> Result<(), Error> {
+        let whole = identity::WholeOp {
+            program: program.into(),
+            op,
+        };
+        let done = identity::Op::DoAgreed {
+            account: self.owner,
+            by: self.agent,
+            ops: vec![whole],
+        };
+        let approvals = Origin::Program(approvals::PROGRAM.into());
+        let done = self.chain.submit(approvals, identity::PROGRAM, &done);
+        done.map(drop)
     }
 
     fn waiting_for_ada(&self) -> Vec<approvals_contract::Approval> {
