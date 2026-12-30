@@ -25,7 +25,9 @@ pub(crate) fn wakes(ctx: &QueryCtx, id: u64) -> Result<Vec<Wake>, Error> {
 pub(crate) fn going_on(ctx: &QueryCtx, row: &ThreadRow) -> Result<Vec<Wake>, Error> {
     let id = row.id;
     let mut wakes = Vec::new();
-    if row.due() {
+    let still_to_hear = row.asking == Asking::Idle && row.held > 0;
+    let unseen = row.due() || still_to_hear;
+    if unseen {
         wakes.push(Wake::Unseen);
     }
     if row.asking != Asking::Idle {

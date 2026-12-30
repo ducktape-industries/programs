@@ -37,6 +37,8 @@ pub(super) fn runs_are_refused(chain: &MockChain) {
         }
     }
     assert!(refused > 0, "a run was booked");
+    let time = chain.env(harness()).time;
+    chain.at(next + 1, time);
 }
 
 struct OlderScheduler;
@@ -85,21 +87,19 @@ pub(super) fn runs_come_a_block_later(world: &mut World) {
     older.borrow_mut().state = booked;
 }
 
-fn posting(world: &World) -> u64 {
-    let chain = &world.chain;
-    let thread = world.opened("m1", "say hello", Some(WINDOW));
+fn posts(chain: &MockChain) {
     chain.at(3, 0);
     let post = json!({ "at": room_at("general"), "text": "hello" });
     let post = tool_use("toolu_a", "post", post);
     model_says(chain, json!([post]), "tool_use");
     chain.at(4, 0);
-    thread
 }
 
 #[test]
 fn a_call_runs_as_the_block_that_wrote_it_ends() {
     let world = world();
-    let thread = posting(&world);
+    let thread = world.opened("m1", "say hello", Some(WINDOW));
+    posts(&world.chain);
     let (text, failed) = result_of(&world.chain, thread, "toolu_a");
     assert!(!failed, "{text}");
 }
@@ -107,9 +107,10 @@ fn a_call_runs_as_the_block_that_wrote_it_ends() {
 #[test]
 fn beside_a_scheduler_that_books_only_later_blocks_a_call_runs_a_block_later() {
     let mut world = world();
+    let thread = world.opened("m1", "say hello", Some(WINDOW));
     runs_come_a_block_later(&mut world);
-    let thread = posting(&world);
     let chain = &world.chain;
+    posts(chain);
     assert_eq!(placed_state(chain, "toolu_a"), Some(CallState::Relaying));
     chain.at(5, 0);
     let (text, failed) = result_of(chain, thread, "toolu_a");
@@ -175,4 +176,211 @@ fn only_the_scheduler_says_a_run_was_refused() {
     };
     let sent = world.chain.submit(signed(ADA), PROGRAM, &refused);
     assert_eq!(sent.unwrap_err().code, code::UNAUTHORIZED);
+}
+
+fn runs_out(chain: &MockChain) {
+    chain.runs_out(PROGRAM, Error::new(abi::reason::EXHAUSTED, WHY));
+}
+
+fn runs_under_way(chain: &MockChain) -> usize {
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    crate::own_runs::BEGUN.all(&ctx).unwrap().len()
+}
+
+fn gave_up_with_why(world: &World, thread: u64) {
+    let errors = final_errors(world);
+    let [error] = &errors[..] else {
+        panic!("{errors:?}")
+    };
+    assert!(error.text.contains(WHY), "{}", error.text);
+    assert_eq!(thread_row(&world.chain, thread).asking, Asking::Idle);
+    assert_eq!(runs_under_way(&world.chain), 0);
+}
+
+#[test]
+fn an_answer_harness_cannot_take_in_is_told_and_the_next_message_is_answered() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    runs_out(chain);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Hi." }]),
+        "end_turn",
+    );
+    gave_up_with_why(&world, thread);
+    assert!(called(chain).is_empty(), "the same is not asked again");
+    world.mention("m2", "still there?");
+    chain.at(4, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Yes." }]),
+        "end_turn",
+    );
+    assert!(final_errors(&world).is_empty());
+    assert_eq!(runs_under_way(chain), 0);
+}
+
+#[test]
+fn what_was_said_while_the_model_wrote_is_asked_once_its_answer_was_too_much_to_take_in() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    world.mention("m2", "and the build?");
+    assert_eq!(thread_row(chain, thread).held, 1);
+    chain.at(3, 0);
+    runs_out(chain);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Hi." }]),
+        "end_turn",
+    );
+    let (request, _) = open_request(chain);
+    let asked = super::adapted::provider_body(chain, &request).to_string();
+    assert!(asked.contains("and the build?"), "{asked}");
+}
+
+#[test]
+fn a_reply_with_calls_harness_cannot_take_in_runs_none_of_them_and_says_so() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "say hello", Some(WINDOW));
+    chain.at(3, 0);
+    runs_out(chain);
+    let post = json!({ "at": room_at("general"), "text": "hello" });
+    let post = tool_use("toolu_a", "post", post);
+    model_says(chain, json!([post]), "tool_use");
+    gave_up_with_why(&world, thread);
+    chain.at(5, 0);
+    let row = thread_row(chain, thread);
+    assert_eq!(row.open_calls, 0, "no call is waited for");
+}
+
+#[test]
+fn a_summary_harness_cannot_take_in_is_told_and_the_next_message_is_answered() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = super::refusals::refused_twice(&world);
+    assert!(matches!(
+        thread_row(chain, thread).asking,
+        Asking::Compacting { .. }
+    ));
+    chain.at(6, 0);
+    runs_out(chain);
+    summarized(chain, "Ada set out the plan.");
+    gave_up_with_why(&world, thread);
+    world.mention("m3", "still there?");
+    assert_eq!(called(chain).len(), 1);
+}
+
+#[test]
+fn a_read_whose_answer_harness_cannot_take_in_fails_with_why_and_the_turn_goes_on() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "who is here?", Some(WINDOW));
+    chain.at(3, 0);
+    let read = tool_use("toolu_r", "thread_search", json!({ "pattern": "here" }));
+    model_says(chain, json!([read]), "tool_use");
+    chain.at(4, 0);
+    runs_out(chain);
+    let_call_run(chain, "toolu_r");
+    let (text, failed) = result_of(chain, thread, "toolu_r");
+    assert!(failed && text.contains(WHY), "{text}");
+    assert_eq!(called(chain).len(), 1, "the model hears it");
+    assert!(final_errors(&world).is_empty(), "the turn goes on");
+    assert_eq!(runs_under_way(chain), 1, "the one that asks");
+}
+
+const PAGES: u64 = 4;
+
+/// Heard while the model writes, so that every one of them is held.
+fn holds_pages(world: &World, thread: u64) -> Vec<String> {
+    let many = PAGES * store::LISTED + 5;
+    let said: Vec<String> = (0..many)
+        .map(|n| format!("this is number {n:03}"))
+        .collect();
+    for (n, text) in said.iter().enumerate() {
+        world.mention(&format!("held-{n}"), text);
+    }
+    assert_eq!(thread_row(&world.chain, thread).held, many);
+    said
+}
+
+fn asked_in_order(chain: &MockChain, said: &[String]) {
+    let (request, _) = open_request(chain);
+    let asked = super::adapted::provider_body(chain, &request).to_string();
+    let mut from = 0;
+    for text in said {
+        let at = asked[from..].find(text);
+        from += at.unwrap_or_else(|| panic!("{text} is asked in its turn: {asked}"));
+    }
+}
+
+#[test]
+fn what_was_held_is_heard_a_page_a_run_and_asked_with_what_came_meanwhile_at_once() {
+    let mut world = world();
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    runs_come_a_block_later(&mut world);
+    let chain = &world.chain;
+    chain.at(3, 0);
+    let mut said = holds_pages(&world, thread);
+    let words = json!([{ "type": "text", "text": "Hi." }]);
+    model_says(chain, words, "end_turn");
+    let left = thread_row(chain, thread).held;
+    assert!(
+        left > store::LISTED,
+        "one run takes in a page or two of them, not all"
+    );
+    said.push("this is the last word".into());
+    world.mention("last", said.last().unwrap());
+    for height in 4..4 + PAGES {
+        if thread_row(chain, thread).held > 0 {
+            assert!(
+                called(chain).is_empty(),
+                "the model is asked once all is heard"
+            );
+            assert!(!thread_row(chain, thread).rests());
+        }
+        chain.at(height, 0);
+    }
+    assert_eq!(thread_row(chain, thread).held, 0);
+    asked_in_order(chain, &said);
+}
+
+#[test]
+fn pages_of_held_messages_are_asked_though_the_answer_before_them_was_too_much_to_take_in() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    let said = holds_pages(&world, thread);
+    runs_out(chain);
+    let words = json!([{ "type": "text", "text": "Hi." }]);
+    model_says(chain, words, "end_turn");
+    for height in 4..4 + PAGES {
+        chain.at(height, 0);
+    }
+    asked_in_order(chain, &said);
+}
+
+#[test]
+fn a_conversation_closed_with_pages_of_held_messages_keeps_each_and_then_lets_go() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    let said = holds_pages(&world, thread);
+    let close = Op::Close { thread };
+    chain.submit(signed(ADA), PROGRAM, &close).unwrap();
+    for height in 4..8 + PAGES {
+        chain.at(height, 0);
+    }
+    assert_eq!(thread_row(chain, thread).held, 0);
+    let kept: Vec<String> = frames(chain, thread).iter().map(Body::text).collect();
+    let kept = kept.concat();
+    let lost = said.iter().find(|text| !kept.contains(text.as_str()));
+    assert_eq!(lost, None);
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    assert!(!crate::leaving::LEAVING.has(&ctx, &thread));
 }

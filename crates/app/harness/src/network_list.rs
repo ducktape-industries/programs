@@ -1,12 +1,16 @@
 //! The network's programs as their live code declares them: what each is for and the names of its
 //! ops and queries, one list every agent's system prompt carries, built again when what runs moves;
-//! with it, which of them find what they keep by a text, for `network_search` to ask.
+//! with it, which of them find what they keep by a text, for `network_search` to ask. A program's
+//! line is read in a run of its own, so neither how many run nor one that is too much to read keeps a
+//! question from being asked.
+use std::collections::BTreeMap;
+
 use ::program::{BlobId, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use borsh_json::Interface;
 use borsh_json::discover;
 use serde_json::{Value, json};
-use store::found;
+use store::{LISTED, found};
 
 use crate::calls::refusal;
 use crate::schema::{named_in, schema_in};
@@ -15,6 +19,7 @@ use crate::tools::search::Search;
 
 pub(crate) const LIST: store::Item<Listed> = store::Item::new("network-list");
 pub(crate) const FINDERS: store::Item<Vec<Finder>> = store::Item::new("network-finders");
+pub(crate) const LINES: store::Map<String, Line> = store::Map::new("network-line/");
 
 /// The list as built for one roster: each program that ran, with its code.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -31,32 +36,115 @@ pub struct Finder {
     pub reads_through: bool,
 }
 
+/// What one program's code declares, as the list says it, and the code of harness's own that read it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct Line {
+    code: BlobId,
+    read_by: Option<BlobId>,
+    said: String,
+    finder: Option<Finder>,
+}
+
+pub(crate) enum Told {
+    Whole(String),
+    /// Programs whose lines are to be read first (`OwnRun::ListProgram`), a page of them.
+    Unread(Vec<(String, BlobId)>),
+}
+
 const OPENING: &str = "ducktape network programs: each program that runs here, with what its live \
      code declares it does and the names of its ops and queries (network_schema unfolds any of \
      them). It is read from the code each program runs now, so it changes when a program's code \
      does.";
 
-pub(crate) fn text(ctx: &ExecCtx, roster: Result<&[(String, BlobId)], &String>) -> String {
+pub(crate) fn told(
+    ctx: &ExecCtx,
+    roster: Result<&[(String, BlobId)], &String>,
+) -> Result<Told, Error> {
     let roster = match roster {
         Ok(roster) => roster,
-        Err(why) => return format!("{OPENING}\nThe programs that run do not read now: {why}"),
+        Err(why) => {
+            let nothing = format!("{OPENING}\nThe programs that run do not read now: {why}");
+            return Ok(Told::Whole(nothing));
+        }
     };
-    let kept = LIST.get(ctx).ok().flatten();
+    let kept = LIST.get(ctx)?;
     if let Some(kept) = kept.filter(|kept| kept.roster == roster) {
-        return kept.text;
+        return Ok(Told::Whole(kept.text));
     }
-    let (lines, finders): (Vec<String>, Vec<Option<Finder>>) = roster
-        .iter()
-        .map(|(program, code)| line(ctx, program, *code))
-        .unzip();
-    let text = format!("{OPENING}\n{}", lines.join("\n"));
+    let read_by = own_code(ctx)?;
+    let mut lines: BTreeMap<String, Line> = LINES.all(ctx)?.into_iter().collect();
+    let mut told = vec![OPENING.to_owned()];
+    let mut finders = Vec::new();
+    let mut unread = Vec::new();
+    for (program, code) in roster {
+        let line = lines.remove(program);
+        match line.filter(|line| line.code == *code && line.read_by == read_by) {
+            Some(line) => {
+                told.push(line.said);
+                finders.extend(line.finder);
+            }
+            None => unread.push((program.clone(), *code)),
+        }
+    }
+    if !unread.is_empty() {
+        unread.truncate(LISTED as usize);
+        return Ok(Told::Unread(unread));
+    }
+    for program_that_left in lines.keys() {
+        LINES.remove(ctx, program_that_left);
+    }
+    let text = told.join("\n");
     let listed = Listed {
         roster: roster.to_vec(),
         text: text.clone(),
     };
     LIST.put(ctx, &listed);
-    FINDERS.put(ctx, &finders.into_iter().flatten().collect());
-    text
+    FINDERS.put(ctx, &finders);
+    Ok(Told::Whole(text))
+}
+
+fn own_code(ctx: &QueryCtx) -> Result<Option<BlobId>, Error> {
+    ctx.code_of(&ctx.env().program)
+}
+
+/// Reads one program's line, unless another conversation had it read already.
+pub(crate) fn read(ctx: &ExecCtx, program: String, code: BlobId) -> Result<(), Error> {
+    let read_by = own_code(ctx)?;
+    let kept = LINES.get(ctx, &program)?;
+    if kept.is_some_and(|line| line.code == code && line.read_by == read_by) {
+        return Ok(());
+    }
+    let interface = schema_in(ctx, &program, code);
+    let read = interface.and_then(|interface| {
+        let told = named_in(ctx, &program, code)?;
+        let index = discover::index(&program, &interface, &told);
+        Ok((declared(&program, &index), finder(&program, &interface)))
+    });
+    let (said, finder) =
+        read.unwrap_or_else(|error| (undeclared(&program, &refusal(&error)), None));
+    let line = Line {
+        code,
+        read_by,
+        said,
+        finder,
+    };
+    LINES.put(ctx, &program, &line);
+    Ok(())
+}
+
+pub(crate) fn unread(ctx: &ExecCtx, program: String, code: BlobId, why: &str) -> Result<(), Error> {
+    let line = Line {
+        code,
+        read_by: own_code(ctx)?,
+        said: undeclared(&program, why),
+        finder: None,
+    };
+    LINES.put(ctx, &program, &line);
+    Ok(())
+}
+
+fn undeclared(program: &str, why: &str) -> String {
+    format!("- {program}: its code's declaration does not read: {why}")
 }
 
 pub(crate) fn finders(ctx: &QueryCtx) -> Result<Vec<Finder>, Error> {
@@ -77,24 +165,6 @@ pub(crate) fn say_elsewhere(searched: &str, texts: &[&str], answer: &mut Value) 
     });
     if !texts.is_empty() {
         answer["elsewhere"]["input"] = json!({ "texts": texts });
-    }
-}
-
-fn line(ctx: &ExecCtx, program: &str, code: BlobId) -> (String, Option<Finder>) {
-    let read = schema_in(ctx, program, code).and_then(|interface| {
-        let told = named_in(ctx, program, code)?;
-        let index = discover::index(program, &interface, &told);
-        Ok((finder(program, &interface), index))
-    });
-    match read {
-        Ok((finder, index)) => (declared(program, &index), finder),
-        Err(error) => {
-            let unread = format!(
-                "- {program}: its code's declaration does not read: {}",
-                refusal(&error)
-            );
-            (unread, None)
-        }
     }
 }
 

@@ -49,10 +49,18 @@ fn room_notice(chain: &MockChain, thread: u64, height: u64) -> Option<::conversa
     line.notice().cloned()
 }
 
+fn told_who_waits(chain: &MockChain, thread: u64, height: u64) -> Vec<::conversations::MsgRow> {
+    let owed = 1..10;
+    owed.filter_map(|owed| line(chain, format!("harness-refused-{thread}-{height}-{owed}")))
+        .collect()
+}
+
 fn told_where_asked(world: &World, thread: u64, height: u64) -> (Status, String) {
     let chain = &world.chain;
-    let told = line(chain, format!("harness-refused-{thread}-{height}-0"));
-    let told = told.expect("who waits is told where they asked");
+    let told = told_who_waits(chain, thread, height);
+    let [told] = &told[..] else {
+        panic!("who waits is told where they asked, and nobody else: {told:?}")
+    };
     let asked = line(chain, "m2".into()).unwrap();
     assert_eq!(told.thread, Some(asked.seq), "in the thread of the message");
     assert_eq!(told.author, Principal::Account(world.agent));
@@ -587,7 +595,7 @@ fn refused_in_a_row(chain: &MockChain) {
     refused(chain);
 }
 
-fn refused_twice(world: &World) -> u64 {
+pub(super) fn refused_twice(world: &World) -> u64 {
     let thread = noted(world);
     world.mention("m2", "and now?");
     refused_in_a_row(&world.chain);
@@ -750,8 +758,6 @@ fn what_is_heard_once_the_model_refused_is_answered_though_that_input_is_given_u
     refused(chain);
     let told = told_where_asked(&world, thread, 7);
     assert_eq!(told, (Status::Failed, NOT_ANSWERED.to_owned()));
-    let second = format!("harness-refused-{thread}-7-1");
-    assert_eq!(line(chain, second), None, "nobody else is told");
     assert_eq!(owed_lines(chain, world.agent), heard_since);
     chain.at(8, 0);
     let asked = asks_a_turn(chain);
@@ -874,7 +880,7 @@ fn who_waits_reads_where_they_asked_that_the_conversation_is_shortened_and_is_st
     let world = world();
     let chain = &world.chain;
     let thread = refused_twice_with_a_person_waiting(&world);
-    assert_eq!(line(chain, format!("harness-refused-{thread}-4-0")), None);
+    assert_eq!(told_who_waits(chain, thread, 4), []);
     let told = told_where_asked(&world, thread, 5);
     assert_eq!(told, (Status::Running, SHORTENED.to_owned()));
     assert_eq!(owed_lines(chain, world.agent).len(), 1);
@@ -906,8 +912,8 @@ fn an_agent_that_waits_hears_only_that_no_answer_is_coming_and_is_owed_none() {
     assert_eq!(owed_lines(chain, world.agent).len(), 1);
     refused_in_a_row(chain);
     assert_eq!(
-        line(chain, format!("harness-refused-{thread}-5-0")),
-        None,
+        told_who_waits(chain, thread, 5),
+        [],
         "it can do nothing about a conversation being shortened"
     );
     assert_eq!(room_notice(chain, thread, 5), None);
@@ -915,8 +921,10 @@ fn an_agent_that_waits_hears_only_that_no_answer_is_coming_and_is_owed_none() {
     summarized(chain, "Ada set out the plan.");
     chain.at(7, 0);
     refused(chain);
-    let told = line(chain, format!("harness-refused-{thread}-7-0"));
-    let told = told.expect("it is told where it asked");
+    let told = told_who_waits(chain, thread, 7);
+    let [told] = &told[..] else {
+        panic!("it is told where it asked: {told:?}")
+    };
     let asked = line(chain, "m2".into()).unwrap();
     assert_eq!(told.thread, Some(asked.seq));
     let notice = told.notice().unwrap();
@@ -1011,8 +1019,6 @@ fn an_earlier_question_whose_work_goes_on_is_still_owed_once_a_later_input_is_re
     let given_up_at = given_up_from(chain, thread, 6);
     let told = told_where_asked(&world, thread, given_up_at);
     assert_eq!(told, (Status::Failed, NOT_ANSWERED.to_owned()));
-    let second = format!("harness-refused-{thread}-{given_up_at}-1");
-    assert_eq!(line(chain, second), None, "nobody else is told");
     assert_eq!(owed_lines(chain, world.agent), its_answer);
 }
 
@@ -1048,4 +1054,43 @@ fn an_earlier_question_nothing_works_on_is_asked_of_the_agent_once_a_later_input
     );
     chain.at(given_up_at + 1, 0);
     assert!(sent(chain).contains(LEFT_OUT));
+}
+
+#[test]
+fn every_place_that_waits_hears_that_no_answer_comes_however_many_there_are() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "remember the plan", Some(WINDOW));
+    let rooms: Vec<String> = (0..store::LISTED + 3)
+        .map(|n| format!("room-{n}"))
+        .collect();
+    for room in &rooms {
+        let op = chat::Op::CreateChannel {
+            channel_id: room.clone(),
+            name: room.clone(),
+            post_policy: chat::PostPolicy::Open,
+        };
+        chain.submit(signed(ADA), chat::PROGRAM, &op).unwrap();
+        let id = format!("asked-{room}");
+        world.post_owing(ADA, room, &id, &world.asks("and now?"));
+    }
+    let owed = owed_lines(chain, world.agent);
+    assert_eq!(owed.len(), rooms.len());
+    chain.at(3, 0);
+    answers(chain, "Noted.");
+    refused_in_a_row(chain);
+    chain.at(6, 0);
+    summarized(chain, "Ada set out the plan.");
+    chain.at(7, 0);
+    refused(chain);
+    assert!(owed_lines(chain, world.agent).is_empty());
+    let hears = |height: u64, status: Status| {
+        let told = owed.iter().filter(|owed| {
+            let told = line(chain, format!("harness-refused-{thread}-{height}-{owed}"));
+            told.is_some_and(|told| told.notice().unwrap().status == status)
+        });
+        told.count()
+    };
+    assert_eq!(hears(5, Status::Running), rooms.len());
+    assert_eq!(hears(7, Status::Failed), rooms.len());
 }

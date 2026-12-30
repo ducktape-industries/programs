@@ -5,8 +5,7 @@ use abi::kernel::scheduler as kernel;
 use abi::{Outcome, Receipt, Refusal, reason};
 use awaits_contract::{self as awaits, Ending, Ends as _, Unhindered};
 use program::{
-    Error, ExecCtx, ProgramId, QueryCtx, Range, Reply as Wanted, invalid, not_found, unauthorized,
-    wrong_state,
+    Error, ExecCtx, ProgramId, QueryCtx, Range, invalid, not_found, unauthorized, wrong_state,
 };
 
 use crate::state::{CALLED, DUE, ENTRIES, LAST_RUN, NAMES, NEXT, START, Start, TIMED, TIMES, TOLD};
@@ -247,6 +246,15 @@ pub(crate) fn ran(ctx: &ExecCtx, id: EntryId, receipt: Receipt) -> Result<(), Er
     ended(ctx, entry, receipt)
 }
 
+/// Has `program` hear it in a run of its own as this block ends. One that spends all its fuel on what it
+/// hears takes nothing back here: an entry whose end was refused would be due again, block after block.
+fn tells_apart(ctx: &ExecCtx, program: ProgramId, heard: Vec<u8>) -> Result<(), Error> {
+    let env = ctx.env();
+    let id = numbered(ctx, env.program.clone(), env.height, program, heard)?;
+    DUE.insert(ctx, &(env.height, id));
+    Ok(())
+}
+
 fn ended(ctx: &ExecCtx, mut entry: Entry, receipt: Receipt) -> Result<(), Error> {
     undue(ctx, &entry)?;
     let told = TOLD.get(ctx, &entry.id)?;
@@ -257,7 +265,7 @@ fn ended(ctx: &ExecCtx, mut entry: Entry, receipt: Receipt) -> Result<(), Error>
             refusal: refusal.clone(),
         };
         let heard = [told, abi::encode(&refused)].concat();
-        ctx.emit_raw(entry.scheduler.clone(), heard, Wanted::Wanted);
+        tells_apart(ctx, entry.scheduler.clone(), heard)?;
     }
     let of = format!("the run of {} booked as entry {}", entry.target, entry.id);
     let came = match &receipt.outcome {

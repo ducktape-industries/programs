@@ -57,5 +57,8 @@ pub(crate) const OF_THE_NOTICE_QUEUE: &[&str] = &[
     "unanswered-unheard/",
 ];
 
+/// The code that ran and its first block, before each code noted the block it landed in.
+pub(crate) const OF_THE_CODE_THAT_RAN: &[&str] = &["running"];
+
 /// The block each answer could be read from, before its words stood in a row of their own.
 pub(crate) const OF_ANSWERS_READ_FROM: &[&str] = &["read-from/"];

@@ -3,7 +3,7 @@
 //! kept and told to the conversation it was booked from or its heir, which is how an agent wakes
 //! itself. Only who booked cancels it.
 use ::program::{
-    Cause, Ctx, Error, ExecCtx, QueryCtx, Range, corrupt, invalid, not_found, unauthorized,
+    Ctx, Error, ExecCtx, QueryCtx, Range, corrupt, invalid, not_found, unauthorized,
     unexpected_reply, wrong_state,
 };
 use identity_contract::AccountNumber;
@@ -12,11 +12,12 @@ use store::{PageRequest, PageResponse};
 
 use crate::calls::{refusal, relayable};
 use crate::conversations::{current, heir};
+use crate::own_runs;
 use crate::speaks::Sending;
 use crate::state::{AHEAD, AHEAD_KEPT, BOOKED, BOOKED_FOR, BOOKINGS, HEIRS, THREADS, UNDER_WAY};
 use crate::tools::interface::answered;
 use crate::tools::saying::posted_by;
-use crate::turns::{append, continue_turn, converse};
+use crate::turns::{append, continue_turn};
 use crate::{Body, Booking, HarnessNotice, OwnRun, Ran, ThreadRow};
 
 fn bound_scheduler(ctx: &QueryCtx) -> Result<String, Error> {
@@ -131,7 +132,7 @@ pub(crate) async fn book(
         Due::At(height) => (scheduler::When::Height(height), height),
         Due::For(time) => (scheduler::When::Time(time), ctx.env().height),
     };
-    let entry = crate::own_runs::book(ctx, when, OwnRun::Booked).await?;
+    let entry = own_runs::book(ctx, when, OwnRun::Booked).await?;
     if let Due::For(time) = due {
         BOOKED_FOR.put(ctx, &entry, &time);
     }
@@ -200,12 +201,8 @@ fn begun(ctx: &ExecCtx, mut booking: Booking) -> Booking {
 }
 
 pub(crate) async fn run_booked(ctx: &Ctx) -> Result<(), Error> {
-    let cause = ctx.env().cause.clone();
-    let by_harness = ctx
-        .env()
-        .sending_program()
-        .is_ok_and(|program| program == ctx.env().program);
-    let (Cause::Scheduled { entry }, true) = (cause, by_harness) else {
+    let its_entry = own_runs::this(ctx)?.and_then(|(_, begun)| begun.entry);
+    let Some(entry) = its_entry else {
         return Err(unauthorized(
             "a booked run runs only as harness's own scheduled entry, at its block",
         ));
@@ -287,10 +284,16 @@ pub(crate) async fn refused(ctx: &Ctx, entry: u64, why: String) -> Result<(), Er
     let booking = kept(ctx, entry)?;
     unran(&booking)?;
     let booking = begun(ctx, booking);
+    let text = match UNDER_WAY.has(ctx, &entry) {
+        true => format!(
+            "harness's run of it was refused after it had sent the op: {why}. The op may have run: check before you send it again"
+        ),
+        false => why,
+    };
     let ran = Ran {
         height: ctx.env().height,
         failed: true,
-        text: why,
+        text,
     };
     ended(ctx, booking, ran).await
 }
@@ -401,7 +404,7 @@ pub(crate) async fn tell(
     notice: HarnessNotice,
 ) -> Result<(), Error> {
     if let Some(id) = note(ctx, agent, thread, notice)? {
-        converse(ctx, id).await;
+        own_runs::go_on(ctx, id).await;
     }
     Ok(())
 }

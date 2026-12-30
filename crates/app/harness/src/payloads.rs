@@ -114,6 +114,20 @@ where
         Ok(rows)
     }
 
+    /// The first key under `head`, whose payload stays unread.
+    pub(crate) fn first_of<H: KeyCodec>(
+        &self,
+        ctx: &QueryCtx,
+        head: &H,
+    ) -> Result<Option<K>, Error> {
+        let of_a_blob = ctx.scan(self.rows.prefix_of(head).limit(1));
+        let of_a_row = ctx.scan(self.inline.prefix_of(head).limit(1));
+        let of_a_blob = of_a_blob.first().map(|row| self.rows.key_of(&row.key));
+        let of_a_row = of_a_row.first().map(|row| self.inline.key_of(&row.key));
+        let firsts = [of_a_blob.transpose()?, of_a_row.transpose()?];
+        Ok(firsts.into_iter().flatten().min())
+    }
+
     pub(crate) fn range_of<H: KeyCodec>(
         &self,
         ctx: &QueryCtx,

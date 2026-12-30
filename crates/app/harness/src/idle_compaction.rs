@@ -1,6 +1,6 @@
 //! A conversation left idle with a large context compacts shortly before its provider's prompt
 //! cache expires, so the input that wakes it caches a summary instead of the whole context.
-use ::program::{Cause, Ctx, EntryId, Error, ExecCtx, QueryCtx};
+use ::program::{Ctx, EntryId, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use scheduler_contract::When;
 use store::{Map, Set};
@@ -58,12 +58,12 @@ fn compact_from(started: u64, lifetime: u64) -> u64 {
     started.saturating_add(lifetime.saturating_sub(AHEAD_OF_EXPIRY_MS))
 }
 
-pub(crate) async fn checked(ctx: &Ctx, id: u64) -> Result<(), Error> {
+pub(crate) async fn checked(ctx: &Ctx, id: u64, entry: Option<EntryId>) -> Result<(), Error> {
     let Some(check) = CHECKS.get(ctx, &id)? else {
         return Ok(());
     };
-    let own = matches!(ctx.env().cause, Cause::Scheduled { entry } if entry == check.entry);
-    if !own {
+    let its_own = entry == Some(check.entry);
+    if !its_own {
         return Ok(());
     }
     CHECKS.remove(ctx, &id);

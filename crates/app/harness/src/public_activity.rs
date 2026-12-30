@@ -310,6 +310,22 @@ pub(crate) fn held(ctx: &ExecCtx, conversation: u64, place: &Place) -> Result<()
     Ok(())
 }
 
+/// An input held at `place` is heard: nothing shows held there any more.
+pub(crate) fn heard(ctx: &ExecCtx, conversation: u64, place: &Place) -> Result<(), Error> {
+    let room = place.room();
+    if let Some(whole) = part_of(place) {
+        let part = (whole, room.clone(), conversation, place.key());
+        crate::state::HELD_PARTS.remove(ctx, &part);
+    }
+    let marks = crate::state::HELD_MARKS;
+    marks.remove(ctx, &(room.clone(), conversation, place.key()));
+    let others = marks.prefix_of(&(room.clone(), conversation)).limit(1);
+    if marks.scan(ctx, others)?.is_empty() {
+        crate::state::HELD_ROOMS.remove(ctx, &(conversation, room));
+    }
+    Ok(())
+}
+
 pub(crate) fn read_held(ctx: &ExecCtx, conversation: u64) -> Result<(), Error> {
     let rooms =
         crate::state::HELD_ROOMS.scan(ctx, crate::state::HELD_ROOMS.prefix_of(&conversation))?;

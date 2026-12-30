@@ -5,7 +5,6 @@ use std::task::Poll;
 
 use crate::calls::{Settled, dispatch, void_reply};
 use crate::state::{PASSES, THREADS};
-use crate::turns::converse;
 use crate::{Asking, Event, Flow, Forming, Partial, Said, wire};
 
 pub(crate) async fn streamed(ctx: &Ctx, thread: u64, event: Event) -> Result<(), Error> {
@@ -127,12 +126,12 @@ async fn settle(ctx: &Ctx, thread: u64, segment: Segment) -> Result<(), Error> {
     let called = matches!(stepped, Step::Formed { .. });
     let settled = match stepped {
         Step::Nothing => Settled::default(),
-        Step::Restarted => void_reply(ctx, thread).await?,
+        Step::Restarted => void_reply(ctx, thread, "the model's reply started over").await?,
         Step::Formed { index } => dispatch(ctx, thread, index).await?,
     };
     let ended = !crate::resume::streamed(&partial) && crate::resume::streamed(&folded);
     if settled.carry_on || ended {
-        converse(ctx, thread).await;
+        crate::own_runs::go_on(ctx, thread).await;
     } else if called {
         crate::resting::rest(ctx, thread).await?;
     }

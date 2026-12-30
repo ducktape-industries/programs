@@ -280,7 +280,7 @@ fn a_program_that_asked_to_hear_is_told_why_its_run_was_refused_by_height_or_by_
     chain.at(1, 1_000);
     for (when, key) in [
         (When::ThisBlock, "by this block"),
-        (When::Height(4), "by height"),
+        (When::Height(5), "by height"),
         (When::Time(5_000), "by time"),
     ] {
         let told = Mark::Told {
@@ -294,6 +294,7 @@ fn a_program_that_asked_to_hear_is_told_why_its_run_was_refused_by_height_or_by_
         let env = chain.env("mark");
         chain.at(env.height + 1, 5_000);
         chain.at(env.height + 2, 5_000);
+        chain.at(env.height + 3, 5_000);
         let (from_the_scheduler, refused) = kept::<(bool, RunRefused)>(&chain, key).unwrap();
         assert!(from_the_scheduler);
         assert_eq!(refused.entry, id);

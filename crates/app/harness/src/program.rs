@@ -3,7 +3,7 @@
 //! each account a program acts for, and to every post.
 use ::program::requires::Requires;
 use ::program::tools::Tools;
-use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx};
+use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use notifications_trait::heard_below;
 use subscriptions_trait::{Hears, Place};
 
@@ -75,6 +75,7 @@ impl Program for Harness {
     }
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        crate::cut_off::founded(ctx);
         moves::land(ctx, crate::upgrade::ASKS, &Op::CarryOn, |ctx| {
             registrations(ctx)?;
             moves::founded(ctx, crate::upgrade::MOVES);
@@ -96,6 +97,10 @@ impl Program for Harness {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Harness::reply_to(ctx, &Sight::of(ctx), query)
+    }
+
+    fn reply(ctx: &ExecCtx, message: &MessageId, outcome: &Outcome) -> Result<(), Error> {
+        crate::own_runs::ended(ctx, message, outcome)
     }
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
@@ -561,6 +566,9 @@ impl Awaiting for Harness {
     #[allow(deprecated)]
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         ctx.signed_by_an_account()?;
+        if crate::own_runs::has_begun(&ctx, &op) {
+            return Ok(());
+        }
         let op = crate::place_names::op(&ctx, op)?;
         crate::unbooked::book(&ctx).await?;
         crate::copies::before(&ctx, &op).await?;
@@ -661,6 +669,8 @@ impl Awaiting for Harness {
                 brought,
             } => crate::under_way::brought(&ctx, waiter, agent, brought).await,
             Op::Unran { run, refused } => crate::own_runs::refused(&ctx, run, refused).await,
+            Op::Own { run } => crate::own_runs::run(&ctx, run).await,
+            Op::Broke { began, why } => crate::own_runs::broke(&ctx, began, why).await,
             Op::RunCall { thread, call, made } => {
                 crate::calls::run_booked_call(&ctx, thread, call, made).await
             }

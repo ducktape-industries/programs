@@ -388,6 +388,16 @@ pub mod op {
             description = "From harness itself only: takes a copy of the files that what it took down at block height, place in that block, is heard by, where it has none of them as they are now, then hears it as HearKept does. A file that does not come leaves the hearing to the copy there is. One heard already is nothing to hear."
         )]
         HearOnceRead { height: u64, place: u64 },
+        #[tool_op(
+            ends = at_once,
+            description = "From harness itself only: one of its own runs that no older op stands for. Each does a piece of what would be too much for one run however much a network holds: a page of the answers a conversation at rest owes, the end of one that never came, a page of those told as over, a place that hears that the model refused, a page of the conversations that wait on a provider that answers again, what was said to an agent while it heard nothing, or one program's line in the list every agent's system prompt carries."
+        )]
+        Own { run: OwnRun },
+        #[tool_op(
+            ends = at_once,
+            description = "From harness itself only, once a run of its own that had begun under message began was refused, at its start or after a wait: ends what waited on that run with why, as Unran does for one the scheduler tells of. The conversation it went on with hears why, and answers the next message."
+        )]
+        Broke { began: u64, why: String },
     }
 
     impl Op {
@@ -1331,7 +1341,8 @@ impl ThreadRow {
     }
 
     pub fn rests(&self) -> bool {
-        self.asking == Asking::Idle && self.open_calls == 0 && !self.due()
+        let idle = self.asking == Asking::Idle && self.open_calls == 0;
+        idle && !self.due() && self.held == 0
     }
 
     pub fn paused(&self) -> bool {
@@ -2378,6 +2389,8 @@ fn op_variants_only_append() {
             "BookAt",
             "NoteToSelf",
             "HearOnceRead",
+            "Own",
+            "Broke",
         ]
     );
 }

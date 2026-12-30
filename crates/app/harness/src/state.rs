@@ -109,6 +109,8 @@ pub(crate) const UNDER_WAY: Set<u64> = Set::new("booked-under-way/");
 pub const WAIT_WAKES: Map<u64, u64> = Map::new("wait-wake/");
 pub const WAKE_WAITS: Map<u64, u64> = Map::new("wake-wait/");
 pub const MODEL_ASKS: Part<ModelAsk> = part!(ask);
+/// The run of harness that asked a conversation's model and waits for the answer (`own_runs.rs`).
+pub(crate) const ASKED_BY: Map<u64, u64> = Map::new("asked-by/");
 pub const RETRIES: Map<u64, Retry> = Map::new("retry/");
 pub const MODEL_FAILURES: Map<u64, u32> = Map::new("model-failures/");
 pub(crate) const COMPACTION_GAVE_UP: Set<u64> = Set::new("compaction-gave-up/");
@@ -140,8 +142,6 @@ pub const MESSAGE_WAITS_AT: Set<(String, AccountNumber, u64)> = Set::new("wait-m
 // each tool call whose write awaits its answer: what tells a later run that the frame awaiting it is
 // gone
 pub const AWAITED: Map<(u64, String), Awaited> = Map::new("awaited/");
-// the harness code that runs, and the block harness first ran it at (`resume::switched`)
-pub const RUNNING: Item<(BlobId, u64)> = Item::new("running");
 pub const EVERY_THREAD_SWEPT: Item<bool> = Item::new("every-thread-swept");
 pub const ROUTES: Part<crate::Route> = part!(route);
 // the account each thread's latest model call went to, and who answered it
@@ -482,7 +482,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::let_go::RUNS_HELD.table(),
     crate::under_way::SENT.table(),
     crate::under_way::UNDER_WAY.table(),
-    RUNNING.table(),
+    crate::cut_off::SINCE.table(),
     EVERY_THREAD_SWEPT.table(),
     crate::cut_off::PICKING_UP.table(),
     ANSWERED.table(),
@@ -606,6 +606,10 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::owed::RECORDS_AT.table(),
     crate::owed::RECORDS_BY.table(),
     crate::owed::RECORDS_UNHEARD.table(),
+    crate::owed::UNANNOUNCED.table(),
+    crate::own_runs::BEGUN.table(),
+    ASKED_BY.table(),
+    crate::network_list::LINES.table(),
     crate::channels::BY_CHANNEL.table(),
     crate::channels::OPEN_AT.table(),
     crate::external::EXTERNAL.table(),

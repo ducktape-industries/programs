@@ -219,6 +219,9 @@ fn forgets_all_it_keeps(chain: &MockChain, thread: u64) {
     PREPARED.remove(&ctx, &thread);
     crate::settings::READ.remove(&ctx, &CONFIG.to_owned());
     crate::network_list::LIST.remove(&ctx);
+    for (program, _) in crate::network_list::LINES.all(&ctx).unwrap() {
+        crate::network_list::LINES.remove(&ctx, &program);
+    }
     BROUGHT.remove(&ctx);
     for folder in [SHARED, OWN] {
         FOLDERS.remove(&ctx, &folder.to_owned());

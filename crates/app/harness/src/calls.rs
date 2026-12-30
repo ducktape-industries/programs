@@ -3,8 +3,8 @@
 //! a nil tool's only on failure. A tool may show partial input and take it back if the reply restarts.
 use ::program::implements::Called;
 use ::program::{
-    AccountNumber, BlobId, Cause, Ctx, Error, ExecCtx, HashKind, QueryCtx, Ticket, all,
-    unauthorized, wrong_state,
+    AccountNumber, BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, Ticket, all, unauthorized,
+    wrong_state,
 };
 use abi::role::reads;
 use files_trait::Snapshot;
@@ -14,13 +14,14 @@ use crate::agents::{running, thread};
 use crate::let_go::{self, OWN, Waiter};
 use crate::model_program;
 use crate::owed::Answering;
+use crate::own_runs;
 use crate::public_activity::Does;
 use crate::state::{AWAITED, CALL_POSITIONS, CALLS, FRAMES, LIVE, Live, SHOWN, THREADS};
 use crate::threads::{note_call, open_calls};
 use crate::tools::left::Leaves;
 use crate::tools::sign::Sent;
 use crate::tools::{self, Resolved, Run, Seat, Undo, Write};
-use crate::turns::{append, converse, say_with};
+use crate::turns::{append, say_with};
 use crate::watches;
 use crate::wire::Questions;
 use crate::{Asking, Body, CallRow, CallState, Frame, OwnRun, Said, ThreadRow, UnderWay};
@@ -534,8 +535,7 @@ fn arrived(
     Ok(Settled { carry_on })
 }
 
-pub(crate) async fn void_reply(ctx: &Ctx, id: u64) -> Result<Settled, Error> {
-    let why = "the model's reply started over";
+pub(crate) async fn void_reply(ctx: &Ctx, id: u64, why: &str) -> Result<Settled, Error> {
     let mut settled = Settled::default();
     for (index, live) in LIVE.of(ctx, id)? {
         LIVE.remove(ctx, &(id, index));
@@ -686,10 +686,21 @@ pub(crate) async fn run_call(
     if crate::gather::cancelled(ctx, id, &call)? {
         return cancelled_child(ctx, id, index, &call).await;
     }
-    match is_read(ctx, id, &call)? {
-        true => run_read(ctx, id, index, call).await,
-        false => book_call(ctx, id, index, &call).await,
+    let Some(row) = CALLS.get(ctx, &(id, call.clone()))? else {
+        return Ok(Settled::default());
+    };
+    let reads = is_read(ctx, id, &call)?;
+    let run = OwnRun::Call {
+        thread: id,
+        call,
+        made: row.made,
+    };
+    // a read is answered as the block ends, so a run booked behind it would cost it a block
+    match reads {
+        true => own_runs::begin(ctx, run, None),
+        false => own_runs::apart(ctx, run).await,
     }
+    Ok(Settled::default())
 }
 
 async fn cancelled_child(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled, Error> {
@@ -710,49 +721,23 @@ async fn cancelled_child(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<S
     .await
 }
 
-async fn book_call(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled, Error> {
-    let Some(row) = CALLS.get(ctx, &(id, call.to_owned()))? else {
-        return Ok(Settled::default());
-    };
-    let run = OwnRun::Call {
-        thread: id,
-        call: call.to_owned(),
-        made: row.made,
-    };
-    if crate::own_runs::book_here(ctx, run).await.is_ok() {
-        return Ok(Settled::default());
-    }
-    if !ready_to_run(ctx, id, call, row.made).await? {
-        return Ok(Settled::default());
-    }
-    run_now(ctx, id, index, call).await
-}
-
-pub(crate) fn booked_by_harness(ctx: &Ctx) -> bool {
-    let env = ctx.env();
-    let scheduled = matches!(env.cause, Cause::Scheduled { .. });
-    let by_harness = env
-        .sending_program()
-        .is_ok_and(|program| program == env.program);
-    scheduled && by_harness
-}
-
 pub(crate) async fn run_booked_call(
     ctx: &Ctx,
     id: u64,
     call: String,
     made: u64,
 ) -> Result<(), Error> {
-    if !booked_by_harness(ctx) {
-        return Err(unauthorized(
-            "a tool call runs only as harness's own scheduled run",
-        ));
+    if !own_runs::is_one(ctx) {
+        return Err(unauthorized("a tool call runs only as harness's own run"));
     }
     if !ready_to_run(ctx, id, &call, made).await? {
         return Ok(());
     }
     let index = live_index(ctx, id, &call)?;
-    let settled = run_now(ctx, id, index, &call).await?;
+    let settled = match is_read(ctx, id, &call)? {
+        true => run_read(ctx, id, index, call).await?,
+        false => run_now(ctx, id, index, &call).await?,
+    };
     went_on(ctx, id, settled).await
 }
 
@@ -763,13 +748,30 @@ pub(crate) async fn unran(
     made: u64,
     why: String,
 ) -> Result<(), Error> {
-    if !still_booked(ctx, id, &call, made)? {
+    let Some(row) = CALLS.get(ctx, &(id, call.clone()))? else {
         return Ok(());
+    };
+    match row.state {
+        CallState::Relaying if row.made == made => {
+            let index = live_index(ctx, id, &call)?;
+            let text = format!("harness's run of this call was refused, so it did nothing: {why}");
+            finish(ctx, id, index, &call, text, true).await?;
+        }
+        CallState::Writing => {
+            AWAITED.remove(ctx, &(id, call.clone()));
+            crate::under_way::unsent(ctx, &Waiter::call(id, &call, OWN));
+            let text = format!(
+                "harness's run of this call was refused after it had begun: {why}. What it sent may have run: check, and run it again if it is still needed"
+            );
+            closed(ctx, id, &call, Err(text)).await?;
+        }
+        CallState::Voided { .. } => {
+            released_as_it_ends(ctx, id, &call)?;
+        }
+        CallState::Relaying | CallState::Showing | CallState::Done { .. } => return Ok(()),
     }
-    let index = live_index(ctx, id, &call)?;
-    let text = format!("harness's run of this call was refused, so it did nothing: {why}");
-    let settled = finish(ctx, id, index, &call, text, true).await?;
-    went_on(ctx, id, settled).await
+    own_runs::go_on(ctx, id).await;
+    Ok(())
 }
 
 // takes the files a call's run reads, and says whether the call is still this run's: while it took
@@ -790,7 +792,7 @@ fn still_booked(ctx: &ExecCtx, id: u64, call: &str, made: u64) -> Result<bool, E
 async fn went_on(ctx: &Ctx, id: u64, settled: Settled) -> Result<(), Error> {
     match settled.carry_on {
         true => {
-            converse(ctx, id).await;
+            own_runs::begin(ctx, OwnRun::Wake { thread: id }, None);
             Ok(())
         }
         false => crate::resting::rest(ctx, id).await,
@@ -1040,7 +1042,7 @@ pub(crate) async fn answered_late(
 ) -> Result<(), Error> {
     AWAITED.remove(ctx, &(id, call.to_owned()));
     if closed(ctx, id, call, said).await? {
-        converse(ctx, id).await;
+        own_runs::go_on(ctx, id).await;
     }
     Ok(())
 }

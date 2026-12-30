@@ -463,6 +463,40 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Read the files that what was kept for an agent at block {height} is heard by"),
             vec![field("height", Value::count(*height))],
         ),
+        Op::Own { run } => (
+            match run {
+                OwnRun::OwedBelow { thread, .. } => {
+                    format!("Look through more of the answers conversation {thread} owes")
+                }
+                OwnRun::Unanswered { thread, owed } => {
+                    format!("End answer {owed}, which conversation {thread} never gave")
+                }
+                OwnRun::AnswersOver => "Tell of the answers that are over".to_owned(),
+                OwnRun::Refused { thread, .. } => {
+                    format!("Say where people wait that the model refused conversation {thread}")
+                }
+                OwnRun::AskSooner { provider, .. } => {
+                    format!("Ask {provider} again for the conversations that wait on it")
+                }
+                OwnRun::ListProgram { program, .. } => {
+                    format!("Read what {program} declares for every agent's system prompt")
+                }
+                OwnRun::Unheard { .. } => {
+                    "Say to an agent what was said to it while it heard nothing".to_owned()
+                }
+                OwnRun::Call { .. }
+                | OwnRun::Watch { .. }
+                | OwnRun::Wake { .. }
+                | OwnRun::Report { .. }
+                | OwnRun::Booked
+                | OwnRun::PickUp { .. } => "Run one of harness's own runs".to_owned(),
+            },
+            Vec::new(),
+        ),
+        Op::Broke { why, .. } => (
+            "One of harness's own runs was refused".to_owned(),
+            vec![field("why", Value::text(why))],
+        ),
         Op::Brought { brought, .. } => (
             format!(
                 "What came of call {} to {}",

@@ -118,29 +118,8 @@ pub(crate) async fn run(
     THREADS.put(ctx, &id, &owner);
     GROUPS.put(ctx, &(id, parent.to_owned()), &group);
     let mut settled = deliver(ctx, id, parent).await?;
-    let mut pending: Vec<_> = accepted
-        .into_iter()
-        .map(|call| Box::pin(calls::run_call(ctx, id, 0, call)))
-        .collect();
-    while !pending.is_empty() {
-        let completed = std::future::poll_fn(|context| {
-            let mut completed = Vec::new();
-            for (index, future) in pending.iter_mut().enumerate() {
-                if let std::task::Poll::Ready(result) = future.as_mut().poll(context) {
-                    completed.push((index, result));
-                }
-            }
-            if completed.is_empty() {
-                std::task::Poll::Pending
-            } else {
-                std::task::Poll::Ready(completed)
-            }
-        })
-        .await;
-        for (index, result) in completed.into_iter().rev() {
-            drop(pending.swap_remove(index));
-            settled = settled.and(result?);
-        }
+    for call in accepted {
+        settled = settled.and(calls::run_call(ctx, id, 0, call).await?);
     }
     Ok(settled)
 }

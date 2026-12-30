@@ -1171,6 +1171,34 @@ fn every_request_carries_the_programs_as_their_live_code_declares_them_and_a_new
 }
 
 #[test]
+fn the_list_of_however_many_programs_is_read_a_page_at_a_time_before_a_question() {
+    let many = 3 * store::LISTED;
+    let named = |n: u64| format!("program-{n:02}");
+    let more = (0..many).map(|n| (&*named(n).leak(), module(&[])));
+    let world = schemed_listing(tooled::<files::Files>(), more.collect());
+    let chain = &world.chain;
+    {
+        let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+        let roster = crate::schema::roster(&ctx).unwrap();
+        let told = crate::network_list::told(&ctx, Ok(&roster)).unwrap();
+        let crate::network_list::Told::Unread(page) = told else {
+            panic!("no line was read yet")
+        };
+        assert_eq!(page.len() as u64, store::LISTED);
+        let (program, code) = page[0].clone();
+        crate::network_list::unread(&ctx, program, code, super::own_runs::WHY).unwrap();
+    }
+    world.opened("m1", "what runs here?", Some(WINDOW));
+    let (request, _) = open_request(chain);
+    let asked = super::adapted::provider_body(chain, &request)["system"].to_string();
+    for n in 0..many {
+        let line = format!("- {}: ", named(n));
+        assert!(asked.contains(&line), "{line} is not in {asked}");
+    }
+    assert!(asked.contains(super::own_runs::WHY), "{asked}");
+}
+
+#[test]
 fn an_agent_reads_its_own_notices_and_no_one_elses() {
     let notices = packed::<attribution::Attribution>();
     let world = schemed_listing(

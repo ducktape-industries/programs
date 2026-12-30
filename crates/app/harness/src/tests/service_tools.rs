@@ -347,9 +347,9 @@ fn a_service_step_that_streams_before_the_end_or_names_no_target_or_service_is_l
 #[test]
 fn a_stream_whose_own_run_is_refused_wakes_its_conversation_with_why() {
     let mut world = local(world());
+    let thread = world.opened("m1", "build it", Some(WINDOW));
     super::own_runs::runs_come_a_block_later(&mut world);
     let chain = &world.chain;
-    let thread = world.opened("m1", "build it", Some(WINDOW));
     turn(
         chain,
         3,

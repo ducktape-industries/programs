@@ -168,15 +168,18 @@ fn sync_asks_at_once_for_a_message_that_gives_the_turn_and_still_waits_for_its_c
 
 #[test]
 fn an_unrelated_default_agent_progresses_while_sync_waits() {
-    let mut world = world();
-    super::own_runs::runs_come_a_block_later(&mut world);
+    let world = world();
     let chain = &world.chain;
     configure(chain, ToolContinuation::Sync);
     let thread = world.opened("m1", "list", Some(WINDOW));
     chain.at(3, 0);
     model_says(
         chain,
-        json!([tool_use("pending", "network_accounts", json!({}))]),
+        json!([tool_use(
+            "pending",
+            "thread_search",
+            json!({ "pattern": "list" })
+        )]),
         "tool_use",
     );
     assert_waiting(chain, thread, 1);
@@ -355,7 +358,7 @@ fn a_write_new_code_cut_off_is_answered_once_by_its_own_answer() {
     let [request]: [RequestRow; 1] = assigned(chain, "pods").try_into().unwrap();
     assert_waiting(chain, thread, 1);
     chain.at(5, 0);
-    listed(chain, &codes(b"second"));
+    lands(chain, &codes(b"second"));
     chain.cancel_parked(PROGRAM);
     chain
         .submit(signed(ADA), PROGRAM, &Op::Resume { thread })

@@ -1,12 +1,13 @@
 //! Turns and tool calls a node restart or a harness update cut off. Nothing here ends on a count of
 //! blocks: new code wakes each turn under way before it (`cut_off.rs`), and harness records what
 //! streamed whole, waits again on a call or stream still held, and reruns, fails or asks again.
-use ::program::{BlobId, Cause, Ctx, EntryId, Error, ExecCtx, Principal, QueryCtx, all, code};
+use ::program::{BlobId, Ctx, EntryId, Error, ExecCtx, Principal, QueryCtx, all, code};
 use ::program::{unexpected_reply, wrong_state};
 use abi::role::halo::http;
 use identity_contract::AccountNumber;
 use pending_trait::{Delivery, NODE_LOST, WITHDRAWN};
 use scheduler_contract::When;
+use store::LISTED;
 
 use crate::agents::{configured, harnessed_agent, running, thread};
 use crate::bookings::note;
@@ -16,8 +17,8 @@ use crate::model_program;
 use crate::routes;
 use crate::schema::code_of;
 use crate::state::{
-    ASKED, AWAITED, Awaited, CURRENT, CUT_WATCHES, DROPPED, DROPPED_AT, MODEL_ASKS, MODEL_FAILURES,
-    PARTIALS, REPORTING, REPORTS, RETRIES, Retry, THREADS, WATCHES,
+    ASKED, ASKED_BY, AWAITED, Awaited, CURRENT, CUT_WATCHES, DROPPED, DROPPED_AT, HEARING, LOOKING,
+    MODEL_ASKS, MODEL_FAILURES, PARTIALS, REPORTING, REPORTS, RETRIES, Retry, THREADS, WATCHES,
 };
 use crate::threads::{ModelAsk, Streaming, streams, unlisten};
 use crate::told_managers::{self, Told};
@@ -162,6 +163,10 @@ pub(crate) fn asking(ctx: &ExecCtx, id: u64, config: BlobId) {
         config: Some(config),
     };
     MODEL_ASKS.put(ctx, &id, &ask);
+    match own_runs::this(ctx) {
+        Ok(Some((began, _))) => ASKED_BY.put(ctx, &id, &began),
+        Ok(None) | Err(_) => ASKED_BY.remove(ctx, &id),
+    }
 }
 
 pub(crate) fn awaiting(ctx: &ExecCtx, id: u64, call: &str) {
@@ -310,16 +315,31 @@ pub(crate) fn heard(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
 }
 
 pub(crate) async fn answered_on(ctx: &Ctx, service: &str, id: u64) {
-    let Ok(retries) = RETRIES.all(ctx) else {
-        return;
-    };
+    let _each_asks_at_its_own_time = asks_sooner(ctx, service, None, Some(id)).await;
+}
+
+pub(crate) async fn ask_sooner(
+    ctx: &Ctx,
+    provider: &str,
+    after: Option<Vec<u8>>,
+) -> Result<(), Error> {
+    asks_sooner(ctx, provider, after, None).await
+}
+
+async fn asks_sooner(
+    ctx: &Ctx,
+    provider: &str,
+    after: Option<Vec<u8>>,
+    but: Option<u64>,
+) -> Result<(), Error> {
+    let page = RETRIES.batch(ctx, after.as_deref(), LISTED)?;
     let next = ctx.env().height.saturating_add(1);
     let mut held = Vec::new();
-    for (other, retry) in retries {
+    for (other, retry) in page.rows {
         let not_next = retry.until.is_some() || retry.entry.is_none();
-        let asked = ASKED.get(ctx, &other).ok().flatten();
-        let of_it = asked.is_some_and(|lane| lane.provider == service);
-        let asks_now = not_next && of_it && other != id;
+        let asked = ASKED.get(ctx, &other)?;
+        let of_it = asked.is_some_and(|lane| lane.provider == provider);
+        let asks_now = not_next && of_it && Some(other) != but;
         if asks_now {
             held.push((other, retry));
         }
@@ -337,6 +357,11 @@ pub(crate) async fn answered_on(ctx: &Ctx, service: &str, id: u64) {
         };
         RETRIES.put(ctx, &other, &sooner);
     }
+    if let Some(after) = page.next {
+        let provider = provider.to_owned();
+        own_runs::apart(ctx, OwnRun::AskSooner { provider, after }).await;
+    }
+    Ok(())
 }
 
 pub(crate) fn answered(ctx: &ExecCtx, id: u64) {
@@ -446,14 +471,28 @@ async fn asked_again(ctx: &Ctx, id: u64, not_before: Option<u64>) -> Result<Entr
     }
 }
 
-pub(crate) fn unwoken(ctx: &ExecCtx, id: u64, why: String) -> Result<(), Error> {
-    let mut row = thread(ctx, id)?;
-    if row.closed {
+/// Ends what a refused run left of its conversation's step, unless another run is at one now.
+pub(crate) async fn unwoken(
+    ctx: &Ctx,
+    id: u64,
+    began: Option<u64>,
+    why: String,
+) -> Result<(), Error> {
+    LOOKING.remove(ctx, &id);
+    for (key, _) in HEARING.scan(ctx, HEARING.prefix_of(&id))? {
+        HEARING.remove(ctx, &key);
+    }
+    let row = thread(ctx, id)?;
+    let at_rest = row.asking == Asking::Idle;
+    let asked_by = ASKED_BY.get(ctx, &id)?.filter(|by| Some(*by) != began);
+    let another_asks = asked_by.is_some_and(|by| own_runs::BEGUN.has(ctx, &by));
+    let nothing_to_end = (row.closed && at_rest) || (!at_rest && another_asks);
+    if nothing_to_end {
         return Ok(());
     }
     let text = format!("harness's own run that goes on with this conversation was refused: {why}");
-    give_up(ctx, &mut row, text)?;
-    THREADS.put(ctx, &id, &row);
+    crate::turns::broke_off(ctx, id, text).await?;
+    book_report(ctx, row.manager).await;
     Ok(())
 }
 
@@ -469,11 +508,11 @@ pub(crate) async fn booked(ctx: &Ctx, id: u64) -> Result<(), Error> {
     Ok(())
 }
 
-async fn woken_early(ctx: &Ctx, id: u64) -> Result<(), Error> {
-    let env = ctx.env();
+async fn woken_early(ctx: &Ctx, id: u64, entry: Option<EntryId>) -> Result<(), Error> {
+    let now = ctx.env().time;
     let early = RETRIES.get(ctx, &id)?.is_some_and(|retry| {
-        let own = matches!(env.cause, Cause::Scheduled { entry } if Some(entry) == retry.entry);
-        own && retry.until.is_some_and(|until| env.time < until)
+        let its_own = entry.is_some() && entry == retry.entry;
+        its_own && retry.until.is_some_and(|until| now < until)
     });
     match early {
         true => booked(ctx, id).await,
@@ -546,7 +585,7 @@ pub(crate) async fn recover(
     ctx: &Ctx,
     id: u64,
 ) -> Result<(crate::turns::Calls, Vec<Rejoin>), Error> {
-    let since = crate::cut_off::switched(ctx).await?;
+    let since = crate::cut_off::SINCE.get(ctx)?;
     let agent = thread(ctx, id)?.agent;
     let mut files = crate::copies::settings(ctx, [agent])?;
     files.extend(crate::calls::unrun(ctx, id, agent)?);
@@ -755,20 +794,30 @@ pub(crate) async fn resume(ctx: Ctx, id: u64) -> Result<(), Error> {
     if crate::external::is_external(&ctx, id) {
         return Ok(());
     }
-    woken_early(&ctx, id).await?;
-    crate::idle_compaction::checked(&ctx, id).await?;
-    let_go(&ctx, id);
-    picked_up(&ctx, id)?;
-    converse(&ctx, id).await;
-    spent(&ctx, id)
+    match own_runs::this(&ctx)? {
+        Some((_, begun)) => woken(&ctx, id, begun.entry).await,
+        None => {
+            let_go(&ctx, id);
+            picked_up(&ctx, id)?;
+            own_runs::go_on(&ctx, id).await;
+            Ok(())
+        }
+    }
 }
 
-fn spent(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+async fn woken(ctx: &Ctx, id: u64, entry: Option<EntryId>) -> Result<(), Error> {
+    woken_early(ctx, id, entry).await?;
+    crate::idle_compaction::checked(ctx, id, entry).await?;
+    converse(ctx, id).await;
+    spent(ctx, id, entry)
+}
+
+fn spent(ctx: &ExecCtx, id: u64, entry: Option<EntryId>) -> Result<(), Error> {
     let Some(retry) = RETRIES.get(ctx, &id)? else {
         return Ok(());
     };
-    let own = matches!(ctx.env().cause, Cause::Scheduled { entry } if Some(entry) == retry.entry);
-    let asked_nothing = own && thread(ctx, id)?.asking == Asking::Idle;
+    let its_own = entry.is_some() && entry == retry.entry;
+    let asked_nothing = its_own && thread(ctx, id)?.asking == Asking::Idle;
     if asked_nothing {
         RETRIES.remove(ctx, &id);
     }
@@ -777,15 +826,13 @@ fn spent(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
 
 fn let_go(ctx: &ExecCtx, id: u64) {
     let spent = past_allowance(ctx, id).unwrap_or(true);
-    if !spent && !matches!(ctx.env().cause, Cause::Scheduled { .. }) {
+    if !spent {
         RETRIES.remove(ctx, &id);
     }
 }
 
 fn picked_up(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
-    let scheduled = matches!(ctx.env().cause, Cause::Scheduled { .. });
-    let retry_booked = RETRIES.get(ctx, &id)?.is_some();
-    let left_to_its_own_wake = scheduled || retry_booked;
+    let left_to_its_own_wake = RETRIES.get(ctx, &id)?.is_some();
     if left_to_its_own_wake {
         return Ok(());
     }
@@ -835,7 +882,7 @@ pub(crate) async fn report(ctx: Ctx, manager: AccountNumber) -> Result<(), Error
             DROPPED.remove(&ctx, key);
             DROPPED_AT.remove(&ctx, key);
         }
-        converse(&ctx, row.id).await;
+        own_runs::go_on(&ctx, row.id).await;
         return Ok(());
     }
     let parts = turns.into_iter().chain(messages.map(|(_, text)| text));

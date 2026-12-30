@@ -17,8 +17,7 @@ pub(crate) use model_wire::picture::{Format, dimensions, format, plain_jpeg};
 
 use crate::calls::refusal;
 use crate::state::{
-    CALL_PICTURES, HELD_PICTURES, HIDDEN, LOOKING, PICTURE_WORDS, PICTURES, PICTURES_SHOWN,
-    RUNNING, THREADS,
+    CALL_PICTURES, HELD_PICTURES, HIDDEN, LOOKING, PICTURE_WORDS, PICTURES, PICTURES_SHOWN, THREADS,
 };
 use crate::tools::files::{Content, content, hold_blobs, read_here, resolved, stat};
 use crate::turns::held_on;
@@ -381,8 +380,7 @@ pub(crate) fn looking(ctx: &ExecCtx, thread: u64) -> Result<bool, Error> {
     let Some(made) = LOOKING.get(ctx, &thread)? else {
         return Ok(false);
     };
-    let since = RUNNING.get(ctx)?.map_or(0, |(_, since)| since);
-    let live = made >= since;
+    let live = made >= crate::cut_off::since(ctx)?;
     if !live {
         LOOKING.remove(ctx, &thread);
     }

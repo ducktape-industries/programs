@@ -1238,6 +1238,25 @@
       }
     ],
     [
+      "Begun",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "run",
+                "OwnRun"
+              ],
+              [
+                "entry",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Binding",
       {
         "struct": {
@@ -5231,6 +5250,55 @@
       }
     ],
     [
+      "How",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Given",
+              "How__Given"
+            ],
+            [
+              1,
+              "NeverCame",
+              "How__NeverCame"
+            ],
+            [
+              2,
+              "OwedNoMore",
+              "How__OwedNoMore"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "How__Given",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "How__NeverCame",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "How__OwedNoMore",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "IdleCheck",
       {
         "struct": {
@@ -5790,6 +5858,33 @@
               [
                 "answers",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Line",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "code",
+                "BlobId"
+              ],
+              [
+                "read_by",
+                "Option<BlobId>"
+              ],
+              [
+                "said",
+                "String"
+              ],
+              [
+                "finder",
+                "Option<Finder>"
               ]
             ]
           }
@@ -7102,6 +7197,16 @@
               "Op__HearOnceRead"
             ],
             [
+              113,
+              "Own",
+              "Op__Own"
+            ],
+            [
+              114,
+              "Broke",
+              "Op__Broke"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -7266,6 +7371,25 @@
               [
                 "thread",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Broke",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "began",
+                "u64"
+              ],
+              [
+                "why",
+                "String"
               ]
             ]
           }
@@ -7727,6 +7851,21 @@
               [
                 "handoff",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Own",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "run",
+                "OwnRun"
               ]
             ]
           }
@@ -8785,6 +8924,26 @@
               1,
               "Some",
               "FinalError"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Finder>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Finder"
             ]
           ]
         }
@@ -9999,8 +10158,70 @@
               5,
               "PickUp",
               "OwnRun__PickUp"
+            ],
+            [
+              6,
+              "OwedBelow",
+              "OwnRun__OwedBelow"
+            ],
+            [
+              7,
+              "Unanswered",
+              "OwnRun__Unanswered"
+            ],
+            [
+              8,
+              "AnswersOver",
+              "OwnRun__AnswersOver"
+            ],
+            [
+              9,
+              "Refused",
+              "OwnRun__Refused"
+            ],
+            [
+              10,
+              "AskSooner",
+              "OwnRun__AskSooner"
+            ],
+            [
+              11,
+              "ListProgram",
+              "OwnRun__ListProgram"
+            ],
+            [
+              12,
+              "Unheard",
+              "OwnRun__Unheard"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "OwnRun__AnswersOver",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "OwnRun__AskSooner",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "after",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -10036,6 +10257,44 @@
       }
     ],
     [
+      "OwnRun__ListProgram",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "code",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "OwnRun__OwedBelow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "below",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "OwnRun__PickUp",
       {
         "struct": {
@@ -10051,6 +10310,29 @@
       }
     ],
     [
+      "OwnRun__Refused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "owed",
+                "Vec<u64>"
+              ],
+              [
+                "no_answer_comes",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "OwnRun__Report",
       {
         "struct": {
@@ -10058,6 +10340,40 @@
             "named_fields": [
               [
                 "manager",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "OwnRun__Unanswered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "owed",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "OwnRun__Unheard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
                 "u64"
               ]
             ]
@@ -19968,8 +20284,8 @@
                 "UnderWay"
               ],
               [
-                "running",
-                "(BlobId, u64)"
+                "code-since",
+                "u64"
               ],
               [
                 "every-thread-swept",
@@ -20462,6 +20778,22 @@
               [
                 "records-unheard/",
                 "()"
+              ],
+              [
+                "records-over/",
+                "Unannounced"
+              ],
+              [
+                "own-run/",
+                "Begun"
+              ],
+              [
+                "asked-by/",
+                "u64"
+              ],
+              [
+                "network-line/",
+                "Line"
               ],
               [
                 "by-channel/",
@@ -21862,6 +22194,29 @@
               [
                 "latest",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unannounced",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "author",
+                "Option<u64>"
+              ],
+              [
+                "how",
+                "How"
               ]
             ]
           }
@@ -25368,6 +25723,10 @@
               ],
               [
                 "blocks answers were read from let go",
+                "()"
+              ],
+              [
+                "code that ran let go",
                 "()"
               ]
             ]

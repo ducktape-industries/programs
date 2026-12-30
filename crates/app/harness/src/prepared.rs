@@ -12,6 +12,7 @@ use crate::agents::{Agent, Answers, manual, opening_files};
 use crate::calls::refusal;
 use crate::config::{Config, Pin, ServerTool};
 use crate::copies::{self, Unread};
+use crate::network_list::{self, Told};
 use crate::post_input::posts;
 use crate::tools::file;
 use crate::tools::post::post_within_a_whole_turn;
@@ -70,6 +71,8 @@ pub(crate) enum Opens {
     With(Opening),
     /// Files the words are made of that harness has no copy of as they are now.
     Reads(Vec<Unread>),
+    /// Programs of the list every agent is told whose code was not read yet.
+    Lists(Vec<(String, BlobId)>),
 }
 
 pub(crate) struct Opening {
@@ -169,6 +172,13 @@ pub(crate) fn opening(
     if !untried.is_empty() {
         return Ok(Opens::Reads(untried));
     }
+    let programs = match &pin.light {
+        Some(_) => None,
+        None => match network_list::told(ctx, sources.programs.as_deref())? {
+            Told::Whole(list) => Some(list),
+            Told::Unread(programs) => return Ok(Opens::Lists(programs)),
+        },
+    };
     let named = whole_turns::tools(pin, whole);
     let written = file::loaded(ctx, &sources.folders, sources.roster());
     let written = match &named {
@@ -180,6 +190,7 @@ pub(crate) fn opening(
         None => Answers::ByReplies,
     };
     let mut system = system(ctx, &sources, pin, answers);
+    system.extend(programs);
     system.extend(file::left_out(&written.problems));
     let system = kept_system::planned(ctx, thread, system)?;
     let mut offers = crate::tools::offers(&written.tools);
@@ -229,7 +240,6 @@ fn system(ctx: &ExecCtx, sources: &Sources, pin: &Pin, answers: Answers) -> Vec<
         &sources.network,
         answers,
     ));
-    system.push(crate::network_list::text(ctx, sources.programs.as_deref()));
     system
 }
 

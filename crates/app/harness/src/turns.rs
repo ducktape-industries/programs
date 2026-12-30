@@ -8,12 +8,14 @@ use pending_trait::Delivery;
 use std::collections::BTreeSet;
 use std::future::{Future, poll_fn};
 use std::task::Poll;
+use store::LISTED;
 
 use crate::agents::{Agent, running, thread};
 use crate::calls::{Placed, place, refusal, run_call};
 use crate::copies::{self, Unread};
 use crate::listening::seed;
 use crate::model_program;
+use crate::own_runs;
 use crate::pictures::{self, Picture, Unshown};
 use crate::post_input::{ends_turn, posts};
 use crate::prepared::{self, Opening, Opens};
@@ -21,7 +23,7 @@ use crate::providers::{self, Reach};
 use crate::resume::{self, Failure};
 use crate::routes::{self, Picked};
 use crate::state::{
-    ANSWERED, ASKED, FRAMES, HELD, LANES, LIVE, Lane, Live, MODEL_ASKS,
+    ANSWERED, ASKED, ASKED_BY, FRAMES, HELD, LANES, LIVE, Lane, Live, MODEL_ASKS,
     PAIRED_WITH_SETTLED_RECEIPTS, PASSES, RETRIES, Requested, SEALED, SEALED_PARTS, SHOWN,
     SPLICES_CHECKED, THREADS, WITHHELD,
 };
@@ -183,7 +185,8 @@ fn say_from_input(
         Body::Light { .. } => None,
         _ => activity,
     };
-    let waits = thread.asking != Asking::Idle || holds_what_comes(ctx, thread);
+    let behind_others = thread.held > 0;
+    let waits = thread.asking != Asking::Idle || behind_others || holds_what_comes(ctx, thread);
     match waits {
         true => hold(ctx, thread, body, pictures, activity, continuation),
         false => take(ctx, thread, body, pictures, activity, continuation),
@@ -214,19 +217,30 @@ fn hold(
     activity: Option<String>,
     continuation: bool,
 ) -> Result<(), Error> {
-    pictures::hold(ctx, thread.id, thread.held, pictures);
-    HELD.put(ctx, &(thread.id, thread.held), &body)?;
+    let key = (thread.id, held(ctx, thread)?.end);
+    pictures::hold(ctx, thread.id, key.1, pictures);
+    HELD.put(ctx, &key, &body)?;
     if let Some(place) = activity {
         if let Some(at) = crate::Place::of_key(&place) {
             crate::public_activity::held(ctx, thread.id, &at)?;
         }
-        crate::state::HELD_ACTIVITY.put(ctx, &(thread.id, thread.held), &place);
+        crate::state::HELD_ACTIVITY.put(ctx, &key, &place);
     }
     if continuation {
-        crate::state::HELD_CONTINUATIONS.insert(ctx, &(thread.id, thread.held));
+        crate::state::HELD_CONTINUATIONS.insert(ctx, &key);
     }
     thread.held += 1;
     Ok(())
+}
+
+/// Where in `HELD` a conversation's input waits, in the order it came.
+pub(crate) fn held(ctx: &QueryCtx, thread: &ThreadRow) -> Result<std::ops::Range<u64>, Error> {
+    let first = match thread.held {
+        0 => None,
+        _ => HELD.first_of(ctx, &thread.id)?,
+    };
+    let from = first.map_or(0, |(_, index)| index);
+    Ok(from..from + thread.held)
 }
 
 /// Whether what is heard now waits though nothing is asked this moment. Behind a paused turn it would sit
@@ -242,6 +256,13 @@ pub(crate) fn hears_what_came(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(
     }
 }
 
+/// Whether more was held than the runs so far took in. The next goes on with it, and only then is the
+/// model asked, with all of it at once.
+fn hears_more(ctx: &QueryCtx, thread: &ThreadRow) -> bool {
+    let idle = thread.asking == Asking::Idle;
+    idle && thread.held > 0 && !holds_what_comes(ctx, thread)
+}
+
 pub(crate) fn settle(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     hears_what_came(ctx, thread)?;
     let finished = thread.last_stop != Some(Stop::ToolUse);
@@ -251,31 +272,44 @@ pub(crate) fn settle(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     }
     thread.asking = Asking::Idle;
     MODEL_ASKS.remove(ctx, &thread.id);
+    ASKED_BY.remove(ctx, &thread.id);
     if thread.closed {
         let_go(ctx, thread)?;
     }
     Ok(())
 }
 
+/// Hears what was held, a page of it a run.
 pub(crate) fn unhold(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
-    for index in 0..thread.held {
-        let key = (thread.id, index);
-        if let Some(body) = HELD.get(ctx, &key)? {
-            let activity = crate::state::HELD_ACTIVITY.get(ctx, &key)?;
-            let continuation = crate::state::HELD_CONTINUATIONS.has(ctx, &key);
-            let scoped_input = activity.is_some() || body.heard_input();
-            if scoped_input {
-                crate::public_activity::input(ctx, thread, activity.as_deref(), continuation)?;
-            }
-            append(ctx, thread, body)?;
-            pictures::unhold(ctx, thread.id, index, thread.frames)?;
+    if thread.held == 0 {
+        return Ok(());
+    }
+    let page = HELD.scan(ctx, HELD.prefix_of(&thread.id).limit(LISTED))?;
+    let is_last = (page.len() as u64) < LISTED;
+    thread.held = match is_last {
+        true => 0,
+        false => thread.held.saturating_sub(LISTED),
+    };
+    for (key, body) in page {
+        let activity = crate::state::HELD_ACTIVITY.get(ctx, &key)?;
+        let continuation = crate::state::HELD_CONTINUATIONS.has(ctx, &key);
+        let scoped_input = activity.is_some() || body.heard_input();
+        if scoped_input {
+            crate::public_activity::input(ctx, thread, activity.as_deref(), continuation)?;
+        }
+        append(ctx, thread, body)?;
+        pictures::unhold(ctx, thread.id, key.1, thread.frames)?;
+        if let Some(place) = activity.as_deref().and_then(crate::Place::of_key) {
+            crate::public_activity::heard(ctx, thread.id, &place)?;
         }
         HELD.remove(ctx, &key);
         crate::state::HELD_ACTIVITY.remove(ctx, &key);
         crate::state::HELD_CONTINUATIONS.remove(ctx, &key);
     }
-    thread.held = 0;
-    crate::public_activity::read_held(ctx, thread.id)
+    match thread.held {
+        0 => crate::public_activity::read_held(ctx, thread.id),
+        _ => Ok(()),
+    }
 }
 
 pub(crate) fn give_up(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Result<(), Error> {
@@ -891,7 +925,10 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     whole_turns::let_go(ctx, thread.id);
     crate::conversations::carry_to_heir(ctx, thread.id)?;
     unseal(thread);
-    crate::leaving::leave(ctx, thread.id)?;
+    match hears_more(ctx, thread) {
+        true => own_runs::follow(ctx, own_runs::OwnRun::Wake { thread: thread.id }),
+        false => crate::leaving::leave(ctx, thread.id)?,
+    }
     THREADS.put(ctx, &thread.id, thread);
     crate::owed::returned(ctx, thread)
 }
@@ -1118,7 +1155,9 @@ enum Step {
         unshown: Vec<Unshown>,
     },
     Hear(Vec<Unwritten>),
+    HearMore,
     Take(Vec<Unread>),
+    List(Vec<(String, BlobId)>),
 }
 
 // what this drive looked at and took already: what did not read then is not asked for again
@@ -1127,6 +1166,9 @@ struct Tried {
     pictures: pictures::Tried,
     voices: BTreeSet<u64>,
     files: BTreeSet<Unread>,
+    // the lines of the program list, or more that was held, take runs of their own, and one behind
+    // them asks
+    asks_behind: bool,
 }
 
 impl Step {
@@ -1135,7 +1177,12 @@ impl Step {
             Step::Learn { asked, .. } | Step::Compact { asked, .. } | Step::Ask { asked, .. } => {
                 Some(asked)
             }
-            Step::Again(_) | Step::Look { .. } | Step::Hear(_) | Step::Take(_) => None,
+            Step::Again(_)
+            | Step::Look { .. }
+            | Step::Hear(_)
+            | Step::HearMore
+            | Step::Take(_)
+            | Step::List(_) => None,
         }
     }
 }
@@ -1149,10 +1196,10 @@ pub(crate) async fn converse(ctx: &Ctx, id: u64) {
         Err(error) => Err(error),
     };
     if let Err(error) = driven {
-        stall(ctx, id, &error);
+        stall(ctx, id, &error).await;
     }
     if let Err(error) = crate::resting::rest(ctx, id).await {
-        stall(ctx, id, &error);
+        stall(ctx, id, &error).await;
     }
     if let Ok(row) = thread(ctx, id) {
         resume::book_report(ctx, row.manager).await;
@@ -1163,19 +1210,21 @@ pub(crate) type Calls = Vec<(u64, String)>;
 
 enum Work {
     Step(Step),
-    Call(u64, String),
     Rejoin(resume::Rejoin),
 }
 
 async fn work(ctx: &Ctx, id: u64, work: Work) -> Result<Calls, Error> {
     match work {
         Work::Step(step) => take_step(ctx, id, step).await,
-        Work::Call(index, call) => {
-            run_call(ctx, id, index, call).await?;
-            Ok(Vec::new())
-        }
         Work::Rejoin(rejoin) => rejoined(ctx, id, rejoin).await,
     }
+}
+
+async fn run_each(ctx: &Ctx, id: u64, calls: Calls) -> Result<(), Error> {
+    for (index, call) in calls {
+        run_call(ctx, id, index, call).await?;
+    }
+    Ok(())
 }
 
 async fn rejoined(ctx: &Ctx, id: u64, rejoin: resume::Rejoin) -> Result<Calls, Error> {
@@ -1231,6 +1280,13 @@ async fn take_step(ctx: &Ctx, id: u64, step: Step) -> Result<Calls, Error> {
         Step::Look { wire, unshown } => pictures::show(ctx, id, wire, unshown).await?,
         Step::Hear(unwritten) => voices::hear(ctx, id, unwritten).await?,
         Step::Take(unread) => copies::take_for(ctx, id, unread).await?,
+        Step::List(programs) => {
+            for (program, code) in programs {
+                own_runs::apart(ctx, own_runs::OwnRun::ListProgram { program, code }).await;
+            }
+            own_runs::go_on(ctx, id).await;
+        }
+        Step::HearMore => own_runs::go_on(ctx, id).await,
     }
     Ok(Vec::new())
 }
@@ -1241,11 +1297,10 @@ async fn drive(
     calls: Calls,
     rejoins: Vec<resume::Rejoin>,
 ) -> Result<(), Error> {
-    let mut pending: Vec<_> = calls
+    run_each(ctx, id, calls).await?;
+    let mut pending: Vec<_> = rejoins
         .into_iter()
-        .map(|(index, call)| Work::Call(index, call))
-        .chain(rejoins.into_iter().map(Work::Rejoin))
-        .map(|started| Box::pin(work(ctx, id, started)))
+        .map(|rejoin| Box::pin(work(ctx, id, Work::Rejoin(rejoin))))
         .collect();
     let mut tried = Tried::default();
     loop {
@@ -1262,6 +1317,7 @@ async fn drive(
                 Step::Take(unread) => {
                     tried.files.extend(unread.iter().cloned());
                 }
+                Step::List(_) | Step::HearMore => tried.asks_behind = true,
                 Step::Learn { .. } | Step::Compact { .. } | Step::Ask { .. } | Step::Again(_) => {}
             }
             pending.push(Box::pin(work(ctx, id, Work::Step(step))));
@@ -1284,9 +1340,7 @@ async fn drive(
         .await;
         for (index, result) in completed.into_iter().rev() {
             drop(pending.swap_remove(index));
-            for (index, call) in result? {
-                pending.push(Box::pin(work(ctx, id, Work::Call(index, call))));
-            }
+            run_each(ctx, id, result?).await?;
         }
     }
 }
@@ -1297,12 +1351,22 @@ fn may_ask(thread: &ThreadRow) -> bool {
 }
 
 fn claim(ctx: &ExecCtx, id: u64, tried: &Tried) -> Result<Option<Step>, Error> {
+    if tried.asks_behind {
+        return Ok(None);
+    }
     let mut thread = thread(ctx, id)?;
-    // a paused turn that ended without its continuation (given up, refused) lets its held input go
-    let left_held = thread.asking == Asking::Idle && thread.held > 0;
-    if left_held {
-        hears_what_came(ctx, &mut thread)?;
+    // more was held than one run takes in, or a paused turn ended without its continuation (given up,
+    // refused)
+    if hears_more(ctx, &thread) {
+        unhold(ctx, &mut thread)?;
+        let is_over = thread.closed && thread.held == 0;
+        if is_over {
+            crate::leaving::leave(ctx, id)?;
+        }
         THREADS.put(ctx, &id, &thread);
+    }
+    if hears_more(ctx, &thread) {
+        return Ok(Some(Step::HearMore));
     }
     let cut_off = voices::cut_off(ctx, id)?;
     if !cut_off.is_empty() {
@@ -1448,6 +1512,9 @@ fn plan(
     let opening = match prepared::opening(ctx, thread, agent, &pin, &config, whole, &tried.files)? {
         Opens::With(opening) => opening,
         Opens::Reads(unread) => return Ok(Some(Step::Take(unread))),
+        Opens::Lists(programs) => {
+            return Ok(Some(Step::List(programs)));
+        }
     };
     let threshold = config.compact_at;
     let asks = crate::light::Asks {
@@ -2082,16 +2149,51 @@ fn turned(
     Ok(Turned { calls, again, told })
 }
 
-fn stall(ctx: &ExecCtx, id: u64, error: &Error) {
-    let cleared = crate::replies::clear(ctx, id);
-    let Ok(Some(mut thread)) = cleared.and_then(|()| THREADS.get(ctx, &id)) else {
-        return;
-    };
+async fn stall(ctx: &Ctx, id: u64, error: &Error) {
     let text = format!("the agent stopped: {}", refusal(error));
-    let ended = give_up(ctx, &mut thread, text).and_then(|()| settle(ctx, &mut thread));
+    let ended = crate::replies::clear(ctx, id).and_then(|()| stopped(ctx, id, text));
     if ended.is_ok() {
-        THREADS.put(ctx, &id, &thread);
+        asks_what_came(ctx, id).await;
     }
+}
+
+fn stopped(ctx: &ExecCtx, id: u64, text: String) -> Result<(), Error> {
+    let mut thread = thread(ctx, id)?;
+    let compacting = matches!(thread.asking, Asking::Compacting { .. });
+    if compacting {
+        crate::summaries::clear(ctx, id);
+    }
+    gave_up(ctx, &mut thread, compacting, text)?;
+    settle(ctx, &mut thread)?;
+    THREADS.put(ctx, &id, &thread);
+    Ok(())
+}
+
+/// What was heard while a step went on that was given up is asked in a run of its own.
+async fn asks_what_came(ctx: &Ctx, id: u64) {
+    let asks = thread(ctx, id).is_ok_and(|thread| may_ask(&thread) || hears_more(ctx, &thread));
+    if asks {
+        own_runs::go_on(ctx, id).await;
+    }
+}
+
+/// Gives up the step that a refused run of harness left open, by the little that says so: what the
+/// run was at may be what was too much for it.
+pub(crate) async fn broke_off(ctx: &Ctx, id: u64, text: String) -> Result<(), Error> {
+    let asking = thread(ctx, id)?.asking;
+    if asking != Asking::Idle {
+        let _the_answer_is_in_as_a_rule = resume::withdraw(ctx, id).await;
+    }
+    if matches!(asking, Asking::Asked { .. }) {
+        for (index, _) in LIVE.of(ctx, id)? {
+            whole_turns::over(ctx, id, index)?;
+        }
+        crate::calls::void_reply(ctx, id, "harness could not take the model's reply in").await?;
+        crate::replies::clear(ctx, id)?;
+    }
+    stopped(ctx, id, text)?;
+    asks_what_came(ctx, id).await;
+    Ok(())
 }
 
 fn unpictured(ctx: &ExecCtx, thread: &mut ThreadRow, text: &str) -> Result<bool, Error> {

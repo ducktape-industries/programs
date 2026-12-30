@@ -607,3 +607,66 @@ fn an_answer_another_agent_waits_for_is_announced_apart_from_what_people_wait_fo
     let went = of_the_answer(world.agent, "others", lines[0], &["asked"]);
     assert_eq!(announced(chain), went);
 }
+
+const MANY: u64 = 1_000;
+
+fn owes(world: &World, many: u64) -> (u64, Vec<u64>) {
+    let thread = world.opened_owing("m1", "fix the build", Some(WINDOW));
+    for n in 1..many {
+        let asks = world.asks("and what of this?");
+        world.post_owing(ADA, "general", &format!("more-{n}"), &asks);
+    }
+    let owed = owed_lines(&world.chain, world.agent);
+    assert_eq!(owed.len() as u64, many);
+    (thread, owed)
+}
+
+#[test]
+fn a_conversation_that_owes_a_thousand_answers_ends_them_a_page_at_a_time_and_answers_the_next() {
+    let world = world();
+    let chain = &world.chain;
+    let (thread, owed) = owes(&world, MANY);
+    for height in 3..MANY {
+        chain.at(height, 0);
+        if !called(chain).is_empty() {
+            ends(chain, "Noted.");
+        }
+        if owed_lines(chain, world.agent).is_empty() {
+            break;
+        }
+    }
+    let pages = asked_again(chain, thread);
+    let longest = pages.iter().map(Vec::len).max().unwrap();
+    assert!(longest as u64 <= store::LISTED, "{longest} in one notice");
+    let mut asked = pages.concat();
+    asked.sort_unstable();
+    assert_eq!(asked, owed, "each is asked for once more, and once");
+    let rests = chain.env(PROGRAM).height + 2;
+    chain.at(rests, 0);
+    let asks = world.asks("are you there?");
+    world.post_owing(ADA, "general", "last", &asks);
+    chain.at(rests + 1, 0);
+    answers(chain, "general", "toolu_l", &[]);
+    chain.at(rests + 2, 0);
+    let_call_run(chain, "toolu_l");
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+#[test]
+fn one_post_that_answers_many_pages_of_messages_has_each_told_as_over() {
+    let pages = 10;
+    let many = pages * store::LISTED;
+    let world = listened_to();
+    let chain = &world.chain;
+    owes(&world, many);
+    chain.at(3, 0);
+    answers(chain, "general", "toolu_p", &[]);
+    chain.at(4, 0);
+    let_call_run(chain, "toolu_p");
+    assert!(owed_lines(chain, world.agent).is_empty());
+    chain.at(chain.env(PROGRAM).height + pages, 0);
+    let ended = announced(chain)
+        .into_iter()
+        .filter(|(_, kind)| kind == "ended");
+    assert_eq!(ended.count() as u64, many);
+}

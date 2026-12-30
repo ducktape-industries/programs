@@ -197,7 +197,7 @@ fn a_conversation_from_before_its_model_was_kept_keeps_the_front_its_next_turn_r
 }
 
 #[test]
-fn a_window_no_service_reported_is_asked_again_once_new_harness_code_first_runs() {
+fn a_window_no_service_reported_is_asked_again_once_new_harness_code_lands() {
     let mut world = world();
     world.chain.seat::<Programs>(programs::PROGRAM);
     listed(&world.chain, &codes(b"1"));
@@ -217,7 +217,7 @@ fn a_window_no_service_reported_is_asked_again_once_new_harness_code_first_runs(
     );
     done(chain);
     chain.at(5, 0);
-    listed(chain, &codes(b"2"));
+    lands(chain, &codes(b"2"));
     world.mention("m3", "and now?");
     chain.at(6, 0);
     let (_, head) = open_request(chain);

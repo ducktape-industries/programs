@@ -48,8 +48,7 @@ fn may_end_here(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> {
 }
 
 fn a_person_waits(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
-    let held = crate::agents::thread(ctx, id)?.held;
-    for index in 0..held {
+    for index in crate::turns::held(ctx, &crate::agents::thread(ctx, id)?)? {
         let Some(Body::Heard { items }) = HELD.get(ctx, &(id, index))? else {
             continue;
         };

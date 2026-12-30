@@ -69,7 +69,7 @@ impl Unheard {
                 by,
             } => {
                 if let Some(thread) = crate::conversations::given(ctx, resource, agent, by)? {
-                    crate::turns::converse(ctx, thread).await;
+                    crate::own_runs::go_on(ctx, thread).await;
                 }
                 Ok(())
             }
@@ -104,7 +104,6 @@ pub(crate) async fn hear_once_read(ctx: &Ctx, at: At) -> Result<(), Error> {
         return Ok(());
     };
     let files = what.files(ctx)?;
-    crate::cut_off::switched(ctx).await?;
     once_taken(ctx, at, files).await;
     Ok(())
 }

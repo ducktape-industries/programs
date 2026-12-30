@@ -452,20 +452,34 @@ pub(crate) fn took(
     Ok(handers)
 }
 
-pub(crate) fn over(ctx: &ExecCtx, part: &Part, taker: AccountNumber) -> Result<bool, Error> {
-    let handers = took(ctx, part, taker)?;
-    for &hander in &handers {
-        let Some(thread) = crate::wakes::hearing(ctx, hander, &part.0, part.1)? else {
-            continue;
-        };
+/// Ends the turns `taker` was handed in these parts of a place, and wakes each conversation that
+/// waited for one of them once.
+pub(crate) fn over(
+    ctx: &ExecCtx,
+    root_key: &str,
+    discussions: impl IntoIterator<Item = Option<u64>>,
+    taker: AccountNumber,
+) -> Result<bool, Error> {
+    let mut ended_one = false;
+    let mut waited = BTreeSet::new();
+    for discussion in discussions {
+        let part = (root_key.to_owned(), discussion);
+        for hander in took(ctx, &part, taker)? {
+            ended_one = true;
+            let waits = crate::wakes::hearing(ctx, hander, root_key, discussion)?;
+            waited.extend(waits.map(|row| row.id));
+        }
+    }
+    for thread in waited {
+        let row = crate::agents::thread(ctx, thread)?;
         let waits_on_its_failed_ask =
-            RETRIES.has(ctx, &thread.id) || crate::failures::unresolved(ctx, &thread)?;
+            RETRIES.has(ctx, &thread) || crate::failures::unresolved(ctx, &row)?;
         if !waits_on_its_failed_ask {
-            let resume = Op::Resume { thread: thread.id };
+            let resume = Op::Resume { thread };
             ctx.emit(&ctx.env().program, &resume, ::program::Reply::None);
         }
     }
-    Ok(!handers.is_empty())
+    Ok(ended_one)
 }
 
 fn hand_on(ctx: &ExecCtx, part: &Part, hander: AccountNumber, turn: &Turn) {

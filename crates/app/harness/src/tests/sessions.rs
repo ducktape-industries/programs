@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use ::program::Work;
 use abi::open::Open;
 use programs::Programs;
@@ -172,7 +174,7 @@ fn a_page_holds_only_conversations_of_its_status_however_many_newer_ones_it_pass
 }
 
 #[test]
-fn conversations_open_before_the_index_are_listed_once_new_harness_code_first_runs() {
+fn conversations_open_before_the_index_are_listed_once_new_harness_code_lands() {
     let mut world = world();
     world.chain.seat::<Programs>(programs::PROGRAM);
     listed(&world.chain, &codes(b"1"));
@@ -186,8 +188,8 @@ fn conversations_open_before_the_index_are_listed_once_new_harness_code_first_ru
     from_before_the_index(chain, world.agent, &[canonical, side]);
     assert_eq!(pages(&world, None, None), [Vec::<u64>::new()]);
     chain.at(4, 0);
-    listed(chain, &codes(b"2"));
-    world.mention("m2", "still there?");
+    lands(chain, &codes(b"2"));
+    picked_up(chain);
     assert_eq!(pages(&world, None, None), [vec![side, canonical]]);
 }
 
@@ -206,18 +208,16 @@ fn new_harness_code_reads_every_conversation_once_and_then_only_the_open_ones() 
     close(&world, side);
     miscounted(chain, side, 2);
     chain.at(4, 0);
-    listed(chain, &codes(b"2"));
-    world.mention("m2", "still there?");
+    lands(chain, &codes(b"2"));
+    picked_up(chain);
     assert_eq!(
         row(&world, side).open_calls,
         2,
         "once every conversation was read, new code reads no closed one"
     );
-    chain.at(5, 0);
-    done(chain);
     from_before_the_index(chain, world.agent, &[]);
-    listed(chain, &codes(b"3"));
-    world.mention("m3", "and now?");
+    lands(chain, &codes(b"3"));
+    picked_up(chain);
     assert_eq!(
         row(&world, side).open_calls,
         0,
@@ -226,7 +226,7 @@ fn new_harness_code_reads_every_conversation_once_and_then_only_the_open_ones() 
 }
 
 #[test]
-fn what_an_update_cut_off_is_woken_a_page_a_block_until_none_is_left() {
+fn what_an_update_cut_off_is_woken_a_page_a_block_though_nobody_writes() {
     let mut world = world();
     world.chain.seat::<Programs>(programs::PROGRAM);
     listed(&world.chain, &codes(b"1"));
@@ -250,21 +250,18 @@ fn what_an_update_cut_off_is_woken_a_page_a_block_until_none_is_left() {
         asked.map(|ask| ask.made)
     };
     assert!(threads.iter().all(|thread| made(*thread) == Some(3)));
-    let picking_up = || {
-        let host = chain.host(PROGRAM);
-        let key = crate::cut_off::PICKING_UP.key();
-        host.borrow().state.contains_key(&key)
-    };
     chain.at(4, 0);
-    listed(chain, &codes(b"2"));
-    world.mention("m2", "still there?");
-    assert!(picking_up(), "more were under way than one page holds");
-    for height in 5..10 {
-        chain.at(height, 0);
-    }
+    lands(chain, &codes(b"2"));
+    picked_up(chain);
+    let the_last_page_asked = chain.env(PROGRAM).height + 3;
+    chain.at(the_last_page_asked, 0);
     let again: Vec<Option<u64>> = threads.iter().map(|thread| made(*thread)).collect();
     assert!(again.iter().all(|made| *made > Some(4)), "{again:?}");
-    assert!(!picking_up(), "and it ends once every one is");
+    let blocks: BTreeSet<_> = again.iter().collect();
+    assert!(
+        blocks.len() > 1,
+        "more than a page wakes in more than one block"
+    );
 }
 
 fn rows(world: &World, of: SessionsOf, request: PageRequest) -> PageResponse<SessionRow> {

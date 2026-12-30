@@ -289,6 +289,26 @@ fn a_booked_http_request_answers_its_status_headers_and_body() {
 }
 
 #[test]
+fn a_booked_run_refused_after_it_sent_its_op_says_that_it_may_have_run() {
+    let world = schemed();
+    let chain = &world.chain;
+    served(chain);
+    let thread = world.opened("m1", "check the pod at block 10", Some(WINDOW));
+    let check = at(10, pods_get("/v1/pods/p"));
+    turn(&world, 3, &[("b1", "schedule_run", check)]);
+    let entry = entry_of(chain, thread, "b1");
+    said(chain, 5, "Booked.");
+    chain.at(11, 0);
+    let why = super::own_runs::WHY;
+    chain.runs_out(PROGRAM, Error::new(abi::reason::EXHAUSTED, why));
+    pods_answer(chain, "/v1/pods/p", http_answer(200, "text/plain", b"up"));
+    let ran = booking(chain, entry).unwrap().ran.expect("the run ended");
+    assert!(ran.failed && ran.text.contains(why), "{}", ran.text);
+    assert!(ran.text.contains("may have run"), "{}", ran.text);
+    assert_eq!(reports(chain, thread).len(), 1);
+}
+
+#[test]
 fn the_agent_lists_its_runs_and_cancels_one_before_it_runs() {
     let world = schemed();
     let chain = &world.chain;
@@ -428,6 +448,7 @@ fn a_booked_run_the_kernel_undoes_ends_its_booking_and_wakes_the_conversation() 
     chain
         .kernel(scheduler::PROGRAM, abi::kernel::Ask::Scheduler(ran))
         .unwrap();
+    chain.at(7, 0);
     let ran = booking(chain, entry).unwrap().ran.expect("the run ended");
     assert!(ran.failed && ran.text.contains("no fuel left"), "{ran:?}");
     let [report] = reports(chain, thread).try_into().expect("one report");
@@ -841,7 +862,7 @@ fn a_note_booked_for_a_time_wakes_its_conversation_in_the_first_block_at_it() {
     chain.at(90, NINE - 1);
     assert_eq!(booking(chain, entry).unwrap().ran, None, "it is not nine");
     chain.at(92, NINE);
-    chain.at(93, NINE);
+    chain.at(94, NINE);
     let booked = booking(chain, entry).unwrap();
     let ran = booked.ran.expect("the run ran");
     assert_eq!(

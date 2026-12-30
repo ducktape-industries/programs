@@ -329,7 +329,11 @@ pub struct MockChain {
     preparations: RefCell<BTreeMap<Ticket, OpenPreparation>>,
     unserved: Cell<bool>,
     storage: Cell<bool>,
+    at_once: RefCell<Option<Rc<AtOnce>>>,
+    runs_out: RefCell<Option<(ProgramId, Error)>>,
 }
+
+type AtOnce = dyn Fn(&scheduler::Entry) -> bool;
 
 impl Default for MockChain {
     fn default() -> MockChain {
@@ -369,6 +373,8 @@ impl MockChain {
             preparations: RefCell::default(),
             unserved: Cell::new(false),
             storage: Cell::new(false),
+            at_once: RefCell::default(),
+            runs_out: RefCell::default(),
         }
     }
 
@@ -700,7 +706,7 @@ impl MockChain {
             self.clock.set((ended, then));
             self.run_scheduled();
             self.expire_reads();
-            self.settle(0);
+            self.running_at_once(|| self.settle(0));
             self.clock.set((ended + 1, time));
             self.tell_landed();
         }
@@ -756,14 +762,9 @@ impl MockChain {
     }
 
     fn run_listed(&self, scheduler: &ProgramId, id: EntryId) {
-        let asked = asks::Read::Scheduler(scheduler::Read::Entry { id });
-        let Ok(scheduler::Reply::Entry(Some(entry))) = self.read_kernel(scheduler, asked) else {
+        let Some(entry) = self.waiting(scheduler, id) else {
             return;
         };
-        let ran_already = entry.receipt.is_some();
-        if ran_already {
-            return;
-        }
         let outcome = match self.run_entry(&entry) {
             Ok(output) => abi::Outcome::Applied { output },
             Err(refusal) => abi::Outcome::Rejected(crate::kernel::refusal_from(refusal)),
@@ -1107,10 +1108,80 @@ impl MockChain {
     }
 
     fn submission<T>(&self, run: impl FnOnce() -> T) -> T {
-        let first = self.owing.borrow().next;
+        self.running_at_once(|| {
+            let first = self.owing.borrow().next;
+            let ran = run();
+            self.settle(first);
+            ran
+        })
+    }
+
+    /// Has the next frame of `program` that goes on after a wait end refused as `why`, as the kernel
+    /// ends one that spends its fuel there: all it does from then on is undone.
+    pub fn runs_out(&self, program: &str, why: Error) {
+        *self.runs_out.borrow_mut() = Some((program.into(), why));
+    }
+
+    /// Has what is booked for the block a submission runs in run right behind it, where `picked`
+    /// picks the entry, so that a test sees what came of it without ending the block.
+    pub fn run_at_once(&self, picked: impl Fn(&scheduler::Entry) -> bool + 'static) {
+        *self.at_once.borrow_mut() = Some(Rc::new(picked));
+    }
+
+    fn running_at_once<T>(&self, run: impl FnOnce() -> T) -> T {
+        let picked = self.at_once.borrow().clone();
+        let (Some(picked), Ok(scheduler)) = (picked, self.role(role::SCHEDULER)) else {
+            return run();
+        };
+        let mut seen = BTreeSet::from_iter(self.due_now(&scheduler));
         let ran = run();
-        self.settle(first);
-        ran
+        loop {
+            let booked = self.due_now(&scheduler).into_iter();
+            let news = booked.filter(|id| seen.insert(*id));
+            let entries = news.filter_map(|id| self.waiting(&scheduler, id));
+            let runs: Vec<EntryId> = entries
+                .filter(|entry| picked(entry))
+                .map(|entry| entry.id)
+                .collect();
+            if runs.is_empty() {
+                return ran;
+            }
+            for id in runs {
+                let first = self.owing.borrow().next;
+                self.run_listed(&scheduler, id);
+                self.settle(first);
+            }
+        }
+    }
+
+    fn due_now(&self, scheduler: &ProgramId) -> Vec<EntryId> {
+        let (height, _) = self.clock.get();
+        let mut due = Vec::new();
+        let mut after = None;
+        loop {
+            let page = asks::Read::Scheduler(scheduler::Read::Due {
+                height,
+                after,
+                limit: None,
+            });
+            let Ok(scheduler::Reply::Due { entries, next }) = self.read_kernel(scheduler, page)
+            else {
+                return due;
+            };
+            due.extend(entries.into_iter().map(|entry| entry.id));
+            if next.is_none() {
+                return due;
+            }
+            after = next;
+        }
+    }
+
+    fn waiting(&self, scheduler: &ProgramId, id: EntryId) -> Option<scheduler::Entry> {
+        let asked = asks::Read::Scheduler(scheduler::Read::Entry { id });
+        let Ok(scheduler::Reply::Entry(entry)) = self.read_kernel(scheduler, asked) else {
+            return None;
+        };
+        entry.filter(|entry| entry.receipt.is_none())
     }
 
     fn settle(&self, first: u64) {
@@ -1617,8 +1688,13 @@ impl MockChain {
             waiter: parked.waiter,
             checkpoint: self.checkpoint(),
         };
+        let its_own = |(program, _): &mut (ProgramId, Error)| *program == env.program;
+        let runs_out = self.runs_out.borrow_mut().take_if(its_own);
         let resume = Call::Resume { ticket, answer };
-        let segment = self.segment(&env, Some(parked.suspended), resume, 0);
+        let segment = match runs_out {
+            Some((_, why)) => Segment::finished(Err(why)),
+            None => self.segment(&env, Some(parked.suspended), resume, 0),
+        };
         self.follow(env, start, segment, 0);
     }
 

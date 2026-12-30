@@ -17,8 +17,6 @@ use crate::agents::{sender_words, thread};
 use crate::gate::Act;
 use crate::state::{AWAITED, BOOKINGS, THREADS, WATCHES};
 
-use crate::turns::converse;
-
 pub(crate) const OWN: u64 = 0;
 
 pub(crate) const CALL_ASKS: Map<(u64, String, u64), ProgramId> = Map::new("call-asked-of/");
@@ -201,7 +199,7 @@ async fn ended(ctx: &Ctx, id: u64, call: &str) -> Result<bool, Error> {
         "{by} let this call go by LetGo, so harness waits for its answer no more. What it sent may have run or may still run: check before sending it again"
     );
     crate::calls::closed(ctx, id, call, Err(why)).await?;
-    converse(ctx, id).await;
+    crate::own_runs::go_on(ctx, id).await;
     Ok(true)
 }
 

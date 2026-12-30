@@ -568,6 +568,37 @@ fn world_founded(id: &str, roles: ::program::Roles) -> World {
     world_seating(id, roles)
 }
 
+/// Lands other code of harness, as a `Set` does.
+fn lands(chain: &MockChain, codes: &[(&str, Vec<u8>)]) {
+    crate::schema::tests::listed(chain, codes);
+    chain
+        .upgrade(PROGRAM, ::program::BlobId::Sha256([0; 32]))
+        .expect("harness takes the place of its older code");
+}
+
+/// Goes block by block until new code picked up what the old one left, and into the block after.
+fn picked_up(chain: &MockChain) {
+    let next_block = || chain.at(chain.env(PROGRAM).height + 1, 0);
+    for _ in 0..20 {
+        if !picking_up(chain) {
+            return next_block();
+        }
+        next_block();
+    }
+    panic!("new code goes on picking up");
+}
+
+fn picking_up(chain: &MockChain) -> bool {
+    let key = crate::cut_off::PICKING_UP.key();
+    chain.host(PROGRAM).borrow().state.contains_key(&key)
+}
+
+// a conversation goes on, and what that needs is read, within the block somebody wrote in it
+fn goes_on_at_once(booked: &abi::kernel::scheduler::Entry) -> bool {
+    let op = abi::decode::<Op>(&booked.payload);
+    op.is_ok_and(|op| matches!(op, Op::Resume { .. } | Op::Own { .. }))
+}
+
 fn world_seating(id: &str, roles: ::program::Roles) -> World {
     let seats = ::subscriptions::PROGRAM;
     let roles = ::program::MockHost::roles_and(roles, subscriptions_trait::NAME, seats);
@@ -583,6 +614,7 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
     let lists_decide = roles.get(abi::role::ACCESS).is_some();
     let mut chain = MockChain::founded(roles);
     chain.list_a_storage();
+    chain.run_at_once(goes_on_at_once);
     chain.seat_awaiting::<identity::Identity>(identity::PROGRAM);
     chain.seat::<Valset>("valset");
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);

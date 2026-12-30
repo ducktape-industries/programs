@@ -10,7 +10,7 @@ use heard_text::{said_in, voice_told};
 use transcripts_trait::Said;
 
 use crate::pictures::{Picture, PictureSource};
-use crate::state::{HEARING, PICTURES, RUNNING, THREADS};
+use crate::state::{HEARING, PICTURES, THREADS};
 use crate::{Asking, Body, HarnessNotice, ThreadRow};
 
 // one message's voices being written down: since when this conversation waits for them, and the
@@ -75,10 +75,10 @@ pub(crate) fn unwritten(
 
 // the waits a harness update cut off, each to be taken up again
 pub(crate) fn cut_off(ctx: &QueryCtx, thread: u64) -> Result<Vec<Unwritten>, Error> {
-    let running = RUNNING.get(ctx)?.map_or(0, |(_, since)| since);
+    let since = crate::cut_off::since(ctx)?;
     let mut cut = Vec::new();
     for ((id, seq), hearing) in HEARING.scan(ctx, HEARING.prefix_of(&thread))? {
-        if hearing.since < running {
+        if hearing.since < since {
             let pictures = PICTURES.get(ctx, &(id, seq))?.unwrap_or_default();
             let sounds = sounds(ctx, &pictures);
             cut.push(Unwritten { seq, sounds });

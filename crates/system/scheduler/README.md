@@ -83,8 +83,11 @@ network that ran an older scheduler still holds its applied entries, and entries
 missed: each entry scheduled looks through a few of them, the applied ones go, and the missed ones,
 too old to run now, end as refused, told to whoever asked to hear.
 
-With `ScheduleTold { when, target, payload, told }` the program that scheduled a run hears at once
-that it was refused: `told`, the start of an op of its own, followed by `RunRefused { entry, refusal }`.
+With `ScheduleTold { when, target, payload, told }` the program that scheduled a run hears that it
+was refused: `told`, the start of an op of its own, followed by `RunRefused { entry, refusal }`. It hears it
+from the scheduler in an entry of its own as that block ends, on fuel of its own. What ran out over a run
+often runs out over its end too, and an entry whose end the scheduler could not keep stays due, so the kernel
+would run it again block after block: whatever comes of the telling, the refused run is over.
 `when` is a height, a time, or `ThisBlock`: the run comes as the block ends, after what was booked
 before it, in a run and with fuel of its own, so a program that hands its work on this way waits no block
 for it. The kernel runs what is due one entry at a time while the block has room, so what a run books for
@@ -93,6 +96,8 @@ booked by a run whose time came, which the kernel runs last, comes at the end of
 What is refused is the run up to its first wait: a run that pauses on another program's answer
 counts as applied, and what follows the pause is not told. A program that keeps a state until its
 own run ends books that run this way, or the state has no exit when the run is refused whole.
+To hear of what follows a wait too, the run only sends its own program the work as a message, with
+`Reply::Wanted`: how that message ended, refused or not, comes to the program's `reply` on fuel of its own.
 
 An entry booked by a call (an agent's, or a program's own `ctx.call`) ends that call as it runs, with
 how the run went, or as it is cancelled. One booked by a message has no call to end, and scheduler

@@ -2,7 +2,7 @@
 //! (`Run::Streamed`) is answered at once, harness's own scheduled run (`Op::Watch`) sends the
 //! stream's request, each event is `Op::Heard`, and the conversation hears each note and the end.
 use ::program::within::{Sealed, filler};
-use ::program::{Cause, Ctx, Error, ExecCtx, ProgramId, QueryCtx, code, not_found, unauthorized};
+use ::program::{Ctx, Error, ExecCtx, ProgramId, QueryCtx, code, not_found, unauthorized};
 use abi::role::halo::http;
 use pending_trait::{Delivery, Event};
 use serde_json::{Value, json};
@@ -110,15 +110,8 @@ fn streamed_op(row: &Watching, watch: u64) -> Vec<u8> {
 }
 
 pub(crate) async fn watch(ctx: Ctx, watch: u64) -> Result<(), Error> {
-    let env = ctx.env();
-    let scheduled = matches!(env.cause, Cause::Scheduled { .. });
-    let by_harness = env
-        .sending_program()
-        .is_ok_and(|program| program == env.program);
-    if !(scheduled && by_harness) {
-        return Err(unauthorized(
-            "a watch opens only as harness's own scheduled run",
-        ));
+    if !crate::own_runs::is_one(&ctx) {
+        return Err(unauthorized("a watch opens only as harness's own run"));
     }
     let Some(row) = WATCHES.get(&ctx, &watch)? else {
         return Ok(());

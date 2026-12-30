@@ -788,11 +788,13 @@ a Set changes it with no hand edit (a conversation already open is told the chan
 lines, as its system prompt is kept until its next summary), and a Set that changes no
 declaration leaves the prompt, and its cache, as it was.
 
-One run builds it for every program at once, on the first question after anything landed, and a run
-that spends its fuel keeps nothing and would leave every agent silent. So what a program adds to that
-run stays small: harness walks its code once for the four sections it keeps of it (`code-section/`),
-and reads only names out of its tools section, whose descriptions, examples and shapes are most of
-its bytes (`schema::named_in`).
+Each program's line is read in a run of its own and kept (`network-line/`) by the program's code and
+harness's, so a Set has one line read again. The first question after it books those runs, a page of
+them where many moved, and asks once they ran (`Step::List`, `### What one run does`): what a question
+costs does not grow with how many programs run, and a program too much to read has a line that says so
+instead of leaving every agent silent. What a line takes to read stays small all the same: harness walks
+the code once for the four sections it keeps of it (`code-section/`), and reads only names out of its
+tools section, whose descriptions, examples and shapes are most of its bytes (`schema::named_in`).
 
 A program brings its own agent tools with its code (`Program::TOOL_FILES`, its
 `ducktape.tool-files` section): harness offers them to every agent while that program runs, so
@@ -1038,7 +1040,7 @@ one changed list. Where the settings name `tools`, those are all it is offered. 
 `compact_at` and `provider` of the first configuration harness could read
 for it (read as it opened, or, for one open since before harness kept them, at its next
 turn), so an edit to those reaches only
-conversations opened after it (new harness code's first run forgets each model window a service
+conversations opened after it (new harness code forgets, as it lands, each model window a service
 reported none for, so each is asked once more), and `ForkThread` moves a conversation
 onto the current front, as the fork is a new conversation; `Query::ThreadCard { thread
 }` answers `Card` as that conversation runs it, and `Query::ConversationModels { agent,
@@ -1102,13 +1104,15 @@ or hear a stream (`asking-by-agent/`) and when any last moved (`moved-by-agent/`
 
 ## After an upgrade
 
-New harness code, at its first run, wakes each conversation whose turn, tool call or stream the
-code before it left under way (`cut_off.rs`): it goes through the conversations that ask their model, have
+New harness code notes the block it lands in (`code-since`, as the programs program hands it its older
+rows) and from the next one on wakes each conversation whose turn, tool call or stream the code before it left
+under way (`cut_off.rs`), so an agent that stood still comes back though nobody writes to any. It goes
+through the conversations that ask their model, have
 a call open or hear a stream (`asking-by-agent/`), those being shown a picture or waiting for a voice
-(`hearing/`), and those the tables before the rows still name, twenty a run. What one run does not reach is noted in `picking-up` and goes on a page a block
-(`Op::PickUp`, harness's own scheduled run), so however many are under way no run grows with them.
+(`hearing/`), and those the tables before the rows still name, a page of twenty a block
+(`Op::PickUp`, harness's own scheduled run; `picking-up` says how far it is), so however many are under way no run grows with them.
 The last run hears what the code before left unheard (`unheard/`, above).
-A page that is refused is read again one conversation at a time, and one that cannot be woken even so
+A page that is refused, at once or after a wait, is read again one conversation at a time, and one that cannot be woken even so
 hears why as its final error and is passed. A network whose conversations are not all in
 `asking-by-agent/` yet (`asking-kept`) has its open ones read instead of it, that once, and one from
 before `every-thread-swept` has every conversation read, its open calls counted.
@@ -1867,6 +1871,46 @@ deletes it and posts `harness-<thread>-<call>-moved`), so a call posts one messa
 its notices carry the whole text. A mention in a post is heard once the post
 lands, with its final text.
 
+### What one run does
+
+A run that spends its fuel keeps nothing it did since it last waited, and nobody asks again for what was
+to come of it. A conversation whose run ended so, right as the model's answer came, would wait for that
+answer for ever. Two things hold of every run, so that none does (`src/own_runs.rs`).
+
+**A run does no more on a network that holds more.** Where there may be any number of something, a run
+takes a page (`store::LISTED`) and books the run of the page behind it: the answers a conversation owes as
+it comes to rest, those that are over and still to be told of, what a conversation heard while it was
+asking (`held/`), of which the model is asked once all is taken in, the places that hear that the model refused,
+the conversations that wait for a provider, what was said to an agent while it heard nothing, and the
+conversations an upgrade cut off. What may be too much by itself, or may be refused by another program, has
+a run to itself: each conversation that a message, an answer or a change wakes, so a post stands whatever
+comes of who hears it; each tool call; each answer that never came; each program's line in the list of
+programs. A run still reads every row of what one conversation or one place is owed, which is a small
+part of what telling of one costs.
+
+**Whatever waits on a run hears that it was refused.** The scheduler tells harness of a run it started that
+was refused before it first waited (`Unran`), but of what comes after a wait nobody tells. So an entry of
+harness's own only sends harness the op it is booked for, as a message whose end harness hears
+(`own_runs::begin`, `Program::reply`; `own-run/` holds the run by the message's number), and a refusal comes
+as `Broke`, in a run of its own again. A run cut off as harness's code changed is not refused: the new code
+picks it up (`## After an upgrade`). Either way:
+
+| The run | What a refusal does |
+|---|---|
+| goes on with a conversation | the step gives up with why, its model call and the calls of a reply not yet recorded are taken back, `FinalErrors` lists it and the manager hears of it; what was heard since is asked in the next run |
+| a tool call | the call fails with why, and says that what it sent may have run if it had begun to write |
+| a stream | it breaks off with why |
+| a run an agent booked | it ends as failed with why, and wakes its conversation |
+| a report to a manager | it can be booked again |
+| an answer that never came | it is let go of, and the manager hears that nobody was told |
+| a page of owed answers | the manager hears why, and the next rest looks again |
+| a page of what is told as over, or a place told that the model refused | it is passed, and the one behind it goes on |
+| a program's line | the line says why the program's declaration does not read |
+| a page of what waits for a provider, or of what an agent has not heard | each asks at its own time; the rest comes with the next thing the agent hears |
+
+A step that gives up is not asked again by itself: the same work would be refused the same way and spend
+the account it asks. The next input, or `Retry`, asks.
+
 ## A reply heard as it is written
 
 The words of a reply reach a reader beside the chain. The node that asks the model says the reply's events, in the
@@ -1891,8 +1935,8 @@ whoever hears that work. No screen draws it but the room's own: a room draws the
 ## Calls made together
 
 The model can call `gather` with `calls: [{tool, input}, ...]` when independent
-calls should all land in one model input. Harness executes ordinary child calls
-concurrently, retaining their individual authorization, write identities and lost-answer
+calls should all land in one model input. Harness runs each child as a call like any other,
+beside the others, retaining their individual authorization, write identities and lost-answer
 handling. It returns `results: [{tool, text, failed}, ...]` in input order only after
 every child has an outcome, including refusals and failures. Successful writes are not
 rolled back when another child fails: this is result batching, not an atomic transaction.
@@ -1950,9 +1994,10 @@ provisional or final, is the call's failed result. A reply the service sends who
 refusal such as a 429) is read whole. Only the program bound to the egress role may send
 `Streamed`, and only for a thread waiting on its model. While no key serves any
 service the call may go to, a thread tells itself so and does not ask the model. Each
-tool call other than the reads books harness's own `RunCall`
+tool call is a run of harness's own, `RunCall`. A read begins at once, since it is answered as the block
+ends and a run booked behind that would cost every step a block; any other is booked
 with the scheduler for the end of the block it starts in (`When::ThisBlock`, or the next block beside a
-scheduler that does not know it; a call of a reply read whole starts when the reply is recorded); no
+scheduler that does not know it; a call of a reply read whole starts when the reply is recorded). No
 egress request and no member node is involved, so egress carries only real external I/O (model calls and HTTP services). The
 run performs the call only while the call is still the one booked (in flight, with the same
 `made` height) once the files it reads are taken, a gather's with those its calls read, so a run a
@@ -1960,12 +2005,8 @@ recovery's rerun left behind does nothing. A call taken back before it did anyth
 more from then on, and what still runs for it does nothing; a
 booking the scheduler refuses runs the call in the block that started it. An agent cancels a
 run it booked (`Unbook`) until it starts: one still waiting for the answer of what it sent is
-refused, since what it sent went out. A booked run
-refused whole (it trapped, or ran out of fuel) keeps nothing, so every run a conversation
-waits on is booked through `own_runs.rs`, and the scheduler tells harness (`Unran`) when it
-is refused: the call fails with the reason, a stream breaks off, a turn gives up, a report
-can be booked again, and a run an agent booked ends as failed with the reason and wakes its
-conversation. When
+refused, since what it sent went out. A run that is refused says why to whatever waited on it
+(`### What one run does`). When
 it runs, harness runs the call: the steps of a tool file, a program's own among them, a read of the
 identity role as a query, a search or read of the thread's own transcript, a post as a call made as the
 agent, or any program's own op or query through
@@ -2209,7 +2250,7 @@ lost). Once a harness update cut that run off, a compute run's events still brin
 compute tells every end on them; a workspace call is waited on again with workspace's `Rejoin`,
 so its end reaches the call however it comes, and one workspace no longer holds is told cut. An egress
 stream whose listening run a harness update cut off is still heard through its events; once
-egress no longer holds its stream (checked on new code's first run and at the stream's
+egress no longer holds its stream (checked as new code picks the conversation up and at the stream's
 deadline, never by the deadline alone), harness ends it with a notice that its end went
 unheard and how to read its result.
 
@@ -2315,7 +2356,10 @@ nothing to move it again (no wake; a run booked for later is none for a person's
 booking tells the person nothing), harness tells the
 conversation once (`harness unanswered`, each record by its id, who and where), which starts a
 turn; when it ends that way again, with no run booked either, harness posts an `ended-unanswered` notice as the agent where
-the message was said, tells the manager once in the manager report, and lets the record go. A conversation that carries
+the message was said, tells the manager once in the manager report, and lets the record go. An agent that was away
+for days may owe any number: it is asked for the newest page of them, then, as those are answered or ended, for the
+page before (`owed::looked_through`). Each that never came ends in a run of its own, so a room that refuses to hear of
+one leaves the others to end. A conversation that carries
 given work and whose turn ends the same way with nothing to wake it again (no wake; a tag that handed the turn to an agent
 that still acts, whose answer comes back here, is a wake, `Wake::Handed`, read from `handed-by/`) is told once (`harness resting`, each
 place it was given by `given=`), which starts a turn: it takes the work's next step, says what the
@@ -2389,7 +2433,8 @@ the agent has said them (`src/unsettled.rs`, `unsettled-words/`):
 
 harness announces each record at the subscriptions role, in the words of what was asked for
 (`crates/app/subscriptions/README.md`) and in a run of its own in the next block (`owed::announce`), at
-`@ducktape-industries/harness/owed/<agent>/<who>/<n>`. `<who>` is `people` where a person of this network
+`@ducktape-industries/harness/owed/<agent>/<who>/<n>`. Where one post answers more than a page, the rest are told of a
+page a block (`records-over/`), so an answer costs its writer no more however many it is to. `<who>` is `people` where a person of this network
 waits for the answer, `linked` where an account of a linked network does, and `others` for the rest, such
 as an agent, which hears from another only once the work is done. It is read from what never changes of an
 account, so an answer is over at the address it was asked at: what a linked network's account is may be

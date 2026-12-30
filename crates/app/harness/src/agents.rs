@@ -19,10 +19,11 @@ use crate::config::Pin;
 use crate::conversations::{binding, bound_for, conversation, current, or_canonical};
 use crate::gate::Act;
 use crate::hearing::Heard;
+use crate::own_runs;
 use crate::pictures::Picture;
 use crate::resume;
 use crate::state::{LAST, PLACES, THREADS};
-use crate::turns::{converse, say};
+use crate::turns::say;
 use crate::{
     AgentSetup, Body, Config, Configured, Envelope, HeardInput, HeardWhy, ListedSetup, Named, Op,
     Place, Spot, ThreadRow, Via,
@@ -469,9 +470,9 @@ impl Shut {
         if self.was_asking {
             crate::resume::withdraw(ctx, self.id).await?;
         }
-        converse(ctx, self.id).await;
+        own_runs::go_on(ctx, self.id).await;
         if let Some(told) = self.told {
-            converse(ctx, told).await;
+            own_runs::go_on(ctx, told).await;
         }
         Ok(())
     }
@@ -1129,12 +1130,11 @@ pub(crate) async fn settle(ctx: &Ctx, hearing: Hearing) -> Result<(), Error> {
         resume::book_report(ctx, manager).await;
     }
     if let Some(thread) = woke {
-        converse(ctx, thread).await;
+        own_runs::go_on(ctx, thread).await;
     }
-    let Some(thread) = told else {
-        return Ok(());
-    };
-    converse(ctx, thread).await;
+    if let Some(thread) = told {
+        own_runs::go_on(ctx, thread).await;
+    }
     Ok(())
 }
 

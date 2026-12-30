@@ -279,9 +279,15 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, tables, after, 64))
     })
     .out_of(crate::retired::OF_ANSWERS_READ_FROM),
+    Move::new("code that ran let go", |ctx, after| {
+        let tables = crate::retired::OF_THE_CODE_THAT_RAN;
+        Ok(moves::clear(ctx, tables, after, 64))
+    })
+    .out_of(crate::retired::OF_THE_CODE_THAT_RAN),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
+    crate::cut_off::landed(ctx)?;
     moves::land(ctx, ASKS, &Op::CarryOn, work)
 }
 
@@ -292,5 +298,6 @@ pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
 fn work(ctx: &ExecCtx) -> Result<(), Error> {
     crate::place_names::taken(ctx)?;
     crate::program::registrations(ctx)?;
+    crate::cut_off::begins(ctx)?;
     moves::carry_on(ctx, MOVES, &Op::CarryOn)
 }

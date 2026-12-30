@@ -1,12 +1,13 @@
 //! The answers each agent owes, as harness records them: a message that gave an agent the turn is
 //! held by the conversation that heard it until the agent answers it where it was said, by posting
 //! there or marking it answered. A turn that ends with one open and nothing left to move it is asked
-//! again once and ended unanswered after; a closing conversation hands its records to the live one.
+//! again once and ended unanswered after, a page of them at a time and each end in a run of its own,
+//! so no run grows with how many there are; a closing conversation hands its records to the live one.
 //! What an agent harness doesn't run owes is held by a conversation it keeps itself, and ends with
 //! the last of them.
-use ::program::{Ctx, Error, ExecCtx, QueryCtx, code, invalid, wrong_state};
+use ::program::{Ctx, Error, ExecCtx, QueryCtx, Range, code, invalid, wrong_state};
 pub(crate) use harness_contract::Owed;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
@@ -17,19 +18,20 @@ use identity_contract::AccountNumber;
 use scheduler_contract::run_apart;
 use serde_json::{Value, json};
 
-use store::{Item, Map, PageRequest, PageResponse, Set};
+use store::{Item, LISTED, Map, PageRequest, PageResponse, Set};
 use subscriptions_trait::{Went, announcement};
 
 use crate::agents::{harnessed_agent, places_of, running, sender_words, thread};
 
 use crate::conversations::route;
 use crate::notice::UnansweredCall;
+use crate::own_runs;
 use crate::posted::Part;
 use crate::resting::{Rest, rest_of};
 use crate::state::{PLACES, THREADS};
 use crate::tools::Write;
 use crate::turns::{hears_next, say};
-use crate::{Body, Closed, Envelope, HarnessNotice, HeardInput, Op, Place, ThreadRow, Via};
+use crate::{Body, Closed, Envelope, HarnessNotice, HeardInput, Op, OwnRun, Place, ThreadRow, Via};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Record {
@@ -88,6 +90,33 @@ pub const RECORD_COUNT: Item<u64> = Item::new("record-count");
 pub const RECORDS_AT: Set<(AccountNumber, String, u64, u64)> = Set::new("records-at/");
 pub const RECORDS_BY: Set<(u64, u64)> = Set::new("records-by/");
 pub const RECORDS_UNHEARD: Set<(AccountNumber, u64)> = Set::new("records-unheard/");
+pub(crate) const UNANNOUNCED: Map<u64, Unannounced> = Map::new("records-over/");
+
+/// An answer that is over, which nobody was told of yet.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct Unannounced {
+    agent: AccountNumber,
+    author: Option<AccountNumber>,
+    how: How,
+}
+
+/// How an answer is over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) enum How {
+    Given,
+    NeverCame,
+    OwedNoMore,
+}
+
+impl How {
+    fn went(self) -> Went {
+        match self {
+            How::Given => Went::Ended,
+            How::NeverCame => Went::Errored,
+            How::OwedNoMore => Went::Withdrawn,
+        }
+    }
+}
 
 pub(crate) fn schema() -> Value {
     json!({
@@ -174,12 +203,21 @@ pub(crate) fn held_by(ctx: &QueryCtx, thread: u64) -> Result<Vec<(u64, Record)>,
 
 pub(crate) fn waited_for(ctx: &QueryCtx, thread: u64) -> Result<Vec<Waiting>, Error> {
     let mut waiting = Vec::new();
+    let mut people = BTreeMap::new();
     for (id, record) in held_by(ctx, thread)? {
         let author = record.envelope.author.account();
-        let person = match from_a_person(ctx, &record)? {
-            true => author,
-            false => None,
+        let person = match author {
+            Some(author) => match people.get(&author) {
+                Some(is_person) => *is_person,
+                None => {
+                    let is_person = crate::posted::is_person(ctx, author)?;
+                    people.insert(author, is_person);
+                    is_person
+                }
+            },
+            None => false,
         };
+        let person = author.filter(|_| person);
         waiting.push(Waiting { id, record, person });
     }
     Ok(waiting)
@@ -198,18 +236,15 @@ pub(crate) fn to_people(
 /// Ends answers that never come. Whoever waits is told after it, since what is said there hands a
 /// turn back only to who is owed nothing more there.
 pub(crate) fn never_came(ctx: &ExecCtx, waiting: &[Waiting]) -> Result<(), Error> {
-    for Waiting { id, record, .. } in waiting {
-        over(ctx, *id, record, Went::Errored)?;
-    }
-    Ok(())
+    let answers = waiting
+        .iter()
+        .map(|Waiting { id, record, .. }| (*id, record));
+    over(ctx, answers, How::NeverCame)
 }
 
 /// Ends the turns handed over for answers nobody could be told of, which a post there would end.
 pub(crate) fn untold(ctx: &ExecCtx, waiting: &[Waiting]) -> Result<(), Error> {
-    for Waiting { record, .. } in waiting {
-        handoffs_over(ctx, record.agent, &record.root_key, vec![record.discussion])?;
-    }
-    Ok(())
+    handed_over(ctx, waiting.iter().map(|waiting| &waiting.record))
 }
 
 pub(crate) fn hold(
@@ -247,7 +282,7 @@ pub(crate) fn carry(
     let head = (agent, root_key.clone(), said.seq);
     for (_, _, _, before) in RECORDS_AT.scan(ctx, RECORDS_AT.prefix_of(&head))? {
         if let Some(record) = RECORDS.get(ctx, &before)? {
-            over(ctx, before, &record, Went::Withdrawn)?;
+            over(ctx, [(before, &record)], How::OwedNoMore)?;
         }
     }
     let (discussion, in_room) = discussion_of(said);
@@ -266,11 +301,12 @@ pub(crate) fn carry(
         asked: held.asked,
     };
     keep(ctx, id, &record);
-    announce(ctx, id, &record, Went::Asked)
+    let author = record.envelope.author.account();
+    announce(ctx, id, agent, author, Went::Asked)
 }
 
-fn who_waits(ctx: &QueryCtx, record: &Record) -> Result<&'static str, Error> {
-    let Some(author) = record.envelope.author.account() else {
+fn who_waits(ctx: &QueryCtx, author: Option<AccountNumber>) -> Result<&'static str, Error> {
+    let Some(author) = author else {
         return Ok("others");
     };
     let of_another_network = author & identity_contract::FOREIGN != 0;
@@ -281,9 +317,15 @@ fn who_waits(ctx: &QueryCtx, record: &Record) -> Result<&'static str, Error> {
     })
 }
 
-fn announce(ctx: &ExecCtx, id: u64, record: &Record, went: Went) -> Result<(), Error> {
-    let who = who_waits(ctx, record)?;
-    let (agent, number) = (record.agent.to_string(), id.to_string());
+fn announce(
+    ctx: &ExecCtx,
+    id: u64,
+    agent: AccountNumber,
+    author: Option<AccountNumber>,
+    went: Went,
+) -> Result<(), Error> {
+    let who = who_waits(ctx, author)?;
+    let (agent, number) = (agent.to_string(), id.to_string());
     let Some(address) = ducklink::path(&ctx.env().program, &["owed", &agent, who, &number]) else {
         return Ok(());
     };
@@ -302,9 +344,61 @@ fn announce(ctx: &ExecCtx, id: u64, record: &Record, went: Went) -> Result<(), E
     Ok(())
 }
 
-fn over(ctx: &ExecCtx, id: u64, record: &Record, went: Went) -> Result<(), Error> {
-    let_go(ctx, id, record);
-    announce(ctx, id, record, went)
+/// Lets go of answers that are over and tells of them: of a page now, and of the rest in runs that
+/// follow, so a post that answers however many messages costs its writer no more than a page.
+fn over<'a>(
+    ctx: &ExecCtx,
+    answers: impl IntoIterator<Item = (u64, &'a Record)>,
+    how: How,
+) -> Result<(), Error> {
+    let mut told = 0;
+    let mut some_are_left = false;
+    for (id, record) in answers {
+        let_go(ctx, id, record);
+        let (agent, author) = (record.agent, record.envelope.author.account());
+        if told < LISTED {
+            announce(ctx, id, agent, author, how.went())?;
+            told += 1;
+            continue;
+        }
+        UNANNOUNCED.put(ctx, &id, &Unannounced { agent, author, how });
+        some_are_left = true;
+    }
+    if some_are_left {
+        own_runs::follow(ctx, OwnRun::AnswersOver);
+    }
+    Ok(())
+}
+
+pub(crate) fn announce_ended(ctx: &ExecCtx) -> Result<(), Error> {
+    for (id, over) in unannounced(ctx)? {
+        announce(ctx, id, over.agent, over.author, over.how.went())?;
+    }
+    Ok(())
+}
+
+pub(crate) fn let_go_unannounced(ctx: &ExecCtx) -> Result<(), Error> {
+    unannounced(ctx)?;
+    Ok(())
+}
+
+// takes the next page off the list, and has the one behind it follow
+fn unannounced(ctx: &ExecCtx) -> Result<Vec<(u64, Unannounced)>, Error> {
+    let page = UNANNOUNCED.batch(ctx, None, LISTED)?;
+    for (id, _) in &page.rows {
+        UNANNOUNCED.remove(ctx, id);
+    }
+    if page.next.is_some() {
+        own_runs::follow(ctx, OwnRun::AnswersOver);
+    }
+    Ok(page.rows)
+}
+
+/// Ends answers, and with each the turn that was handed over for it.
+fn end(ctx: &ExecCtx, answers: &[(u64, Record)], how: How) -> Result<(), Error> {
+    let each = answers.iter().map(|(id, record)| (*id, record));
+    over(ctx, each, how)?;
+    handed_over(ctx, answers.iter().map(|(_, record)| record))
 }
 
 fn keep(ctx: &ExecCtx, id: u64, record: &Record) {
@@ -352,16 +446,10 @@ pub(crate) fn answered(
     thread: Option<u64>,
     seq: u64,
 ) -> Result<bool, Error> {
-    let mut closed = Vec::new();
-    for (id, record) in owed_at(ctx, agent, root_key)? {
-        if record.answered_at(root_key, thread, seq) {
-            over(ctx, id, &record, Went::Ended)?;
-            closed.push(record.discussion);
-        }
-    }
-    let closed_one = !closed.is_empty();
-    handoffs_over(ctx, agent, root_key, closed)?;
-    Ok(closed_one)
+    let mut closed = owed_at(ctx, agent, root_key)?;
+    closed.retain(|(_, record)| record.answered_at(root_key, thread, seq));
+    end(ctx, &closed, How::Given)?;
+    Ok(!closed.is_empty())
 }
 
 fn owed_at(
@@ -437,24 +525,31 @@ pub(crate) fn owes_at(
     Ok(false)
 }
 
+fn handed_over<'a>(
+    ctx: &ExecCtx,
+    answered: impl IntoIterator<Item = &'a Record>,
+) -> Result<(), Error> {
+    let mut places: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
+    for record in answered {
+        let place = (record.agent, &record.root_key);
+        places.entry(place).or_default().insert(record.discussion);
+    }
+    for ((agent, root_key), discussions) in places {
+        handoffs_over(ctx, agent, root_key, discussions)?;
+    }
+    Ok(())
+}
+
 fn handoffs_over(
     ctx: &ExecCtx,
     agent: AccountNumber,
     root_key: &str,
-    answered: Vec<Option<u64>>,
+    mut answered: BTreeSet<Option<u64>>,
 ) -> Result<bool, Error> {
-    let mut ended_one = false;
-    let still_owed = owed_at(ctx, agent, root_key)?;
-    for discussion in answered {
-        let owes_there = still_owed
-            .iter()
-            .any(|(_, record)| record.discussion == discussion);
-        if !owes_there {
-            let part = (root_key.to_owned(), discussion);
-            ended_one |= crate::posted::over(ctx, &part, agent)?;
-        }
+    for (_, still_owed) in owed_at(ctx, agent, root_key)? {
+        answered.remove(&still_owed.discussion);
     }
-    Ok(ended_one)
+    crate::posted::over(ctx, root_key, answered, agent)
 }
 
 pub(crate) fn marked(
@@ -466,7 +561,8 @@ pub(crate) fn marked(
     let (root_key, thread) = (at.root_key(), at.thread());
     let closed_one = answered(ctx, agent, &root_key, thread, seq)?;
     let its_own_discussion = thread.or(Some(seq));
-    let ended_one = handoffs_over(ctx, agent, &root_key, vec![thread, its_own_discussion])?;
+    let there = BTreeSet::from([thread, its_own_discussion]);
+    let ended_one = handoffs_over(ctx, agent, &root_key, there)?;
     match closed_one | ended_one {
         true => Ok(()),
         false => Err(owes_nothing(ctx, agent, at, seq)?),
@@ -582,16 +678,13 @@ pub(crate) fn answering(
 }
 
 pub(crate) fn mark(ctx: &ExecCtx, agent: AccountNumber, owed: &[u64]) -> Result<(), Error> {
-    for &id in owed {
-        let Some(record) = RECORDS.get(ctx, &id)? else {
-            continue;
-        };
-        if record.agent == agent {
-            over(ctx, id, &record, Went::Ended)?;
-            handoffs_over(ctx, agent, &record.root_key, vec![record.discussion])?;
-        }
+    let mut answered = Vec::new();
+    for &id in owed.iter().collect::<BTreeSet<_>>() {
+        let record = RECORDS.get(ctx, &id)?;
+        let its_own = record.filter(|record| record.agent == agent);
+        answered.extend(its_own.map(|record| (id, record)));
     }
-    Ok(())
+    end(ctx, &answered, How::Given)
 }
 
 // what an op whose words, if any, went to another place says of the answers it named: they stand
@@ -607,12 +700,6 @@ pub(crate) fn left(ctx: &QueryCtx, thread: u64, owed: &[u64]) -> Result<Option<S
         "nobody has heard an answer where they asked: owed {standing:?} stands until you post one there, or close it with harness Answered where no words are needed"
     );
     Ok((!standing.is_empty()).then_some(said))
-}
-
-fn over_unanswered(ctx: &ExecCtx, id: u64, record: &Record) -> Result<(), Error> {
-    over(ctx, id, record, Went::Withdrawn)?;
-    handoffs_over(ctx, record.agent, &record.root_key, vec![record.discussion])?;
-    Ok(())
 }
 
 pub(crate) fn closing(ctx: &ExecCtx, closed: u64) -> Result<(), Error> {
@@ -641,7 +728,8 @@ pub(crate) fn untold_outside(
     said: &Message,
 ) -> Result<(), Error> {
     let (discussion, _) = discussion_of(said);
-    handoffs_over(ctx, agent, &said.root_key(), vec![discussion])?;
+    let there = BTreeSet::from([discussion]);
+    handoffs_over(ctx, agent, &said.root_key(), there)?;
     Ok(())
 }
 
@@ -655,10 +743,7 @@ pub(crate) fn closing_outside(ctx: &ExecCtx, closed: &ThreadRow) -> Result<(), E
     if let Some(other) = crate::external::open_one(ctx, closed.agent)? {
         return moved(ctx, closed.id, other);
     }
-    for (id, record) in held_by(ctx, closed.id)? {
-        over_unanswered(ctx, id, &record)?;
-    }
-    Ok(())
+    end(ctx, &held_by(ctx, closed.id)?, How::OwedNoMore)
 }
 
 pub(crate) fn moved(ctx: &ExecCtx, from: u64, to: u64) -> Result<(), Error> {
@@ -739,22 +824,28 @@ pub(crate) fn returned(ctx: &ExecCtx, closed: &ThreadRow) -> Result<(), Error> {
     deliver(ctx, closed.agent)
 }
 
+/// Says to an agent what was said to it while it heard nothing, a page at a time.
 pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> {
-    let unheard = RECORDS_UNHEARD.scan(ctx, RECORDS_UNHEARD.prefix_of(&agent))?;
+    let page = RECORDS_UNHEARD.prefix_of(&agent).limit(LISTED);
+    let unheard = RECORDS_UNHEARD.scan(ctx, page)?;
     if unheard.is_empty() {
         return Ok(());
     }
     let Some(runs) = running(ctx, agent)? else {
         return Ok(());
     };
+    if unheard.len() as u64 == LISTED {
+        own_runs::follow(ctx, OwnRun::Unheard { agent });
+    }
     let mut reached: BTreeMap<u64, Vec<(u64, Record)>> = BTreeMap::new();
+    let mut gone = Vec::new();
     for (_, id) in unheard {
         let Some(record) = RECORDS.get(ctx, &id)? else {
             RECORDS_UNHEARD.remove(ctx, &(agent, id));
             continue;
         };
         if !reads(ctx, record.agent, &record.message_id)? {
-            over_unanswered(ctx, id, &record)?;
+            gone.push((id, record));
             continue;
         }
         let places = places_of(&record.channel, record.root)?;
@@ -764,6 +855,7 @@ pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> 
         PLACES.put(ctx, &(agent, at), &row.id);
         reached.entry(row.id).or_default().push((id, record));
     }
+    end(ctx, &gone, How::OwedNoMore)?;
     for (conversation, items) in reached {
         let mut row = thread(ctx, conversation)?;
         let told = items
@@ -803,43 +895,91 @@ fn from_a_person(ctx: &QueryCtx, record: &Record) -> Result<bool, Error> {
 }
 
 pub(crate) async fn rested(ctx: &Ctx, id: u64) -> Result<(), Error> {
-    let row = thread(ctx, id)?;
-    let over = match rest_of(ctx, &row)? {
+    looked_through(ctx, id, None).await
+}
+
+/// Looks through a page of the answers a conversation at rest owes, newest first. What is gone is let
+/// go of, and what the model was not asked for once more it is asked for now. Where nothing is left to
+/// ask, each that never came ends in a run of its own, since a room may refuse to hear of it, and the
+/// page behind is looked through in another.
+pub(crate) async fn looked_through(ctx: &Ctx, id: u64, below: Option<u64>) -> Result<(), Error> {
+    let over = match rest_of(ctx, &thread(ctx, id)?)? {
         Rest::WorkGoesOn => return Ok(()),
         Rest::OnlyBooked => false,
         Rest::Over => true,
     };
+    let page = newest(ctx, id, below)?;
+    let is_whole = page.len() as u64 == LISTED;
+    let behind = page.last().copied().filter(|_| is_whole);
     let answers = crate::light::answering(ctx, id)?;
     let mut unasked = Vec::new();
-    let mut ended = Vec::new();
-    for (_, owed) in RECORDS_BY.scan(ctx, RECORDS_BY.prefix_of(&id))? {
+    let mut never_came = Vec::new();
+    let mut gone = Vec::new();
+    for owed in page {
         let Some(record) = RECORDS.get(ctx, &owed)? else {
             RECORDS_BY.remove(ctx, &(id, owed));
             continue;
         };
         if !reads(ctx, record.agent, &record.message_id)? {
-            over_unanswered(ctx, owed, &record)?;
+            gone.push((owed, record));
             continue;
         }
-        let just_asked = answers.as_ref().is_none_or(|ids| ids.contains(&owed));
-        match record.asked && just_asked {
-            true if over => ended.push((owed, record)),
-            false if over || from_a_person(ctx, &record)? => unasked.push((owed, record)),
-            _ => {}
+        let asks_now = over || from_a_person(ctx, &record)?;
+        match was_asked(&record, owed, answers.as_deref()) {
+            true if over => never_came.push(owed),
+            false if asks_now => unasked.push((owed, record)),
+            true | false => {}
         }
     }
-    for (owed, record) in ended {
-        end_unanswered(ctx, &row, owed, &record).await?;
-    }
+    end(ctx, &gone, How::OwedNoMore)?;
     if unasked.is_empty() {
+        for owed in never_came {
+            own_runs::apart(ctx, OwnRun::Unanswered { thread: id, owed }).await;
+        }
+        if let Some(below) = behind {
+            own_runs::apart(ctx, OwnRun::OwedBelow { thread: id, below }).await;
+        }
         return Ok(());
     }
+    unasked.reverse();
     let asks = match answers {
         Some(answers) => crate::light::put_again(ctx, &answers, unasked),
         None => asked_to_answer(ctx, unasked),
     };
     let mut row = thread(ctx, id)?;
     hears_next(ctx, &mut row, asks)
+}
+
+fn newest(ctx: &QueryCtx, conversation: u64, below: Option<u64>) -> Result<Vec<u64>, Error> {
+    let whole = RECORDS_BY.prefix_of(&conversation);
+    let end = below.map_or(whole.end, |below| {
+        Some(RECORDS_BY.key(&(conversation, below)))
+    });
+    let page = Range::new(whole.start, end).reverse().limit(LISTED);
+    let held = RECORDS_BY.scan(ctx, page)?.into_iter();
+    Ok(held.map(|(_, id)| id).collect())
+}
+
+fn was_asked(record: &Record, owed: u64, answers: Option<&[u64]>) -> bool {
+    record.asked && answers.is_none_or(|ids| ids.contains(&owed))
+}
+
+/// The page of what a conversation owes that a refused run was to look through waits for the
+/// conversation's next rest.
+pub(crate) async fn unread(ctx: &Ctx, id: u64, why: &str) -> Result<(), Error> {
+    let row = thread(ctx, id)?;
+    let line = format!(
+        "thread {} ({}, agent {}): harness could not look through the answers it owes ({why}), and tries again once its next turn ends",
+        row.id, row.title, row.agent
+    );
+    reported(ctx, &row, line).await
+}
+
+async fn reported(ctx: &Ctx, row: &ThreadRow, line: String) -> Result<(), Error> {
+    if crate::resume::queue_report(ctx, row.manager, row.id, line)? {
+        crate::resume::book_report(ctx, row.manager).await;
+    }
+    Ok(())
 }
 
 fn asked_to_answer(ctx: &ExecCtx, unasked: Vec<(u64, Record)>) -> Body {
@@ -859,13 +999,19 @@ fn asked_to_answer(ctx: &ExecCtx, unasked: Vec<(u64, Record)>) -> Body {
     Body::Harness { notice }
 }
 
-async fn end_unanswered(
-    ctx: &Ctx,
-    row: &ThreadRow,
-    owed: u64,
-    record: &Record,
-) -> Result<(), Error> {
-    over(ctx, owed, record, Went::Errored)?;
+/// Ends one answer that was asked for once more, where its conversation rests still.
+pub(crate) async fn ends(ctx: &Ctx, id: u64, owed: u64) -> Result<(), Error> {
+    let Some(record) = held(ctx, id, owed)? else {
+        return Ok(());
+    };
+    let row = thread(ctx, id)?;
+    let rests_for_good = matches!(rest_of(ctx, &row)?, Rest::Over);
+    let answers = crate::light::answering(ctx, id)?;
+    let never_came = rests_for_good && was_asked(&record, owed, answers.as_deref());
+    if !never_came {
+        return Ok(());
+    }
+    over(ctx, [(owed, &record)], How::NeverCame)?;
     let at = crate::rooms::address_of(&record.channel)?;
     let notice = Notice {
         kind: ENDED_UNANSWERED.into(),
@@ -883,21 +1029,38 @@ async fn end_unanswered(
     let left = match &sent {
         Ok(_) => "left an ended-unanswered notice there".to_owned(),
         Err(refused) => {
-            handoffs_over(ctx, record.agent, &record.root_key, vec![record.discussion])?;
-            format!(
-                "could not leave a notice there ({})",
-                crate::calls::refusal(refused)
-            )
+            handed_over(ctx, [&record])?;
+            could_not_say_so(&crate::calls::refusal(refused))
         }
     };
-    let line = format!(
+    reported(ctx, &row, lets_it_go(&row, &record, &left)).await
+}
+
+fn held(ctx: &QueryCtx, conversation: u64, owed: u64) -> Result<Option<Record>, Error> {
+    let record = RECORDS.get(ctx, &owed)?;
+    Ok(record.filter(|record| record.held_by == Some(conversation)))
+}
+
+fn could_not_say_so(why: &str) -> String {
+    format!("could not leave a notice there ({why})")
+}
+
+fn lets_it_go(row: &ThreadRow, record: &Record, left: &str) -> String {
+    format!(
         "thread {} ({}, agent {}): its turn ended twice without answering {}'s message {} at {}; harness {left} and lets it go",
         row.id, row.title, row.agent, record.envelope.name, record.seq, record.channel
-    );
-    if crate::resume::queue_report(ctx, row.manager, row.id, line)? {
-        crate::resume::book_report(ctx, row.manager).await;
-    }
-    Ok(())
+    )
+}
+
+/// Lets go of an answer that never came where the run that was to say so there was refused.
+pub(crate) async fn let_go_untold(ctx: &Ctx, id: u64, owed: u64, why: &str) -> Result<(), Error> {
+    let Some(record) = held(ctx, id, owed)? else {
+        return Ok(());
+    };
+    let row = thread(ctx, id)?;
+    let line = lets_it_go(&row, &record, &could_not_say_so(why));
+    end(ctx, &[(owed, record)], How::NeverCame)?;
+    reported(ctx, &row, line).await
 }
 
 pub const ENDED_UNANSWERED: &str = "ended-unanswered";

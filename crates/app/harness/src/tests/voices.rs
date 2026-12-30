@@ -8,7 +8,6 @@ use transcripts::Said;
 use super::kept::{codes, done};
 use super::network::served;
 use super::pictures::{attached, last_content, mentioned, put_with, said_again, texts};
-use super::sessions::bind;
 use super::*;
 use crate::schema::tests::{listed, module};
 
@@ -111,33 +110,28 @@ fn a_message_after_a_voice_is_answered_at_once_and_the_words_ask_again_when_they
     assert!(called(chain).is_empty(), "the words ask once");
 }
 
-fn runs(chain: &MockChain, build: &[u8]) {
+fn beside_its_programs(build: &[u8]) -> Vec<(&'static str, Vec<u8>)> {
     let mut codes = codes(build).to_vec();
     codes.push((files::PROGRAM, module(&[])));
     codes.push((transcripts::PROGRAM, module(&[])));
-    listed(chain, &codes);
+    codes
 }
 
 #[test]
 fn a_wait_for_a_voice_that_an_update_cut_off_still_brings_its_words() {
     let mut world = world_writing_voices_down();
     world.chain.seat::<Programs>(programs::PROGRAM);
-    runs(&world.chain, b"1");
+    listed(&world.chain, &beside_its_programs(b"1"));
     served(&world.chain);
     let chain = &world.chain;
     asked_over_a_voice(&world);
     done(chain);
     chain.at(4, 0);
-    runs(chain, b"2");
+    lands(chain, &beside_its_programs(b"2"));
     chain.cancel_parked(PROGRAM);
     becomes(chain, Said::Words(HEARD.into()));
     assert!(called(chain).is_empty(), "nobody waits for it any more");
-    bind(&world, "side");
-    let mention = format!("<@{}> hello", world.agent);
-    world.post(ADA, "side", "s1", &mention);
-    chain.at(5, 0);
-    done(chain);
-    chain.at(6, 0);
+    picked_up(chain);
     let told = told_of_the_voice(chain);
     assert!(told.contains(&format!("\"{HEARD}\"")), "{told}");
 }

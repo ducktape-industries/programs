@@ -10,10 +10,11 @@ use ::program::{AccountNumber, Ctx, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use messaging_trait::message::Status;
 use messaging_trait::{Address, Notice};
-use store::{Map, Set};
+use store::{LISTED, Map, Set};
 
 use crate::gists::Toolbox;
 use crate::owed::Waiting;
+use crate::own_runs::{self, OwnRun};
 use crate::state::{ACTIVITY_ORIGINS, FRAMES};
 use crate::turns::{append, give_up, unseal, withheld};
 use crate::{Body, Frame, HeardInput, Place, Said, Stop, ThreadRow, Via, wire};
@@ -47,6 +48,25 @@ pub(crate) struct Told {
     owed: Vec<u64>,
 }
 
+impl Told {
+    fn of(owed: Vec<u64>, no_answer_comes: bool) -> Told {
+        let (status, detail) = match no_answer_comes {
+            true => (Status::Failed, NOT_ANSWERED),
+            false => (Status::Running, SHORTENED),
+        };
+        Told {
+            lives_in: None,
+            status,
+            detail,
+            owed,
+        }
+    }
+
+    fn no_answer_comes(&self) -> bool {
+        self.status == Status::Failed
+    }
+}
+
 pub(crate) fn stopped(ctx: &ExecCtx, thread: u64, data: &[u8]) {
     if let Some(details) = wire::stop_details(data) {
         STOP_DETAILS.put(ctx, &thread, &details);
@@ -78,28 +98,22 @@ pub(crate) fn refused(
     let lives_in = lives_in(ctx, thread)?;
     let owed = owed_for(&unproven(ctx, thread)?.after);
     let compacts = !had_its_fresh_start && crate::turns::has_a_settled_prefix(ctx, thread)?;
-    let (status, detail) = match compacts {
+    match compacts {
         true => {
             FRESH_STARTS.put(ctx, &thread.id, &FreshStart::Due);
             let text = format!(
                 "{refusal}, again after harness asked it once more: harness compacts the conversation and asks its input once from there"
             );
             asks_again(ctx, thread, text)?;
-            (Status::Running, SHORTENED)
         }
         false => {
             append(ctx, thread, Body::Notice { text: refusal })?;
             give_up(ctx, thread, NOT_ANSWERED.to_owned())?;
             leave_out(ctx, thread)?;
-            (Status::Failed, NOT_ANSWERED)
         }
-    };
-    Ok(Some(Told {
-        lives_in,
-        status,
-        detail,
-        owed,
-    }))
+    }
+    let told = Told::of(owed, !compacts);
+    Ok(Some(Told { lives_in, ..told }))
 }
 
 fn asks_again(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Result<(), Error> {
@@ -328,23 +342,79 @@ pub(crate) async fn tell(ctx: &Ctx, id: u64, told: Option<Told>) {
     if owes.is_empty() {
         return tell_where_it_lives(ctx, &row, told).await;
     }
-    let no_answer_comes = told.status == Status::Failed;
-    let waiting = who_hears(owes, &told).unwrap_or_default();
-    let height = ctx.env().height;
-    for (n, asked) in waiting.into_values().enumerate() {
-        let message_id = format!("harness-refused-{id}-{height}-{n}");
-        let notice = notice(ctx, &row, &told, asked.people);
-        let post = crate::messages::notice(ctx, &asked.at, message_id, notice);
-        if no_answer_comes && crate::owed::never_came(ctx, &asked.answers).is_err() {
-            return;
-        }
-        let sent = match post {
-            Ok(post) => messaging_trait::post_as(ctx, row.agent, post).await,
-            Err(error) => Err(error),
-        };
-        if no_answer_comes && sent.is_err() {
-            let _ = crate::owed::untold(ctx, &asked.answers);
-        }
+    let mut places = who_hears(owes, &told).unwrap_or_default().into_values();
+    for asked in places.by_ref().take(LISTED as usize) {
+        tell_there(ctx, &row, &told, asked).await;
+    }
+    if let Some(rest) = left(id, places, &told) {
+        own_runs::apart(ctx, rest).await;
+    }
+}
+
+/// Tells one of the places behind the page that heard at once, and has the next one follow.
+pub(crate) async fn tell_the_rest(
+    ctx: &Ctx,
+    id: u64,
+    owed: Vec<u64>,
+    no_answer_comes: bool,
+) -> Result<(), Error> {
+    let row = crate::agents::thread(ctx, id)?;
+    let told = Told::of(owed, no_answer_comes);
+    let mut places = who_hears(crate::owed::waited_for(ctx, id)?, &told)?.into_values();
+    if let Some(asked) = places.next() {
+        tell_there(ctx, &row, &told, asked).await;
+    }
+    if let Some(rest) = left(id, places, &told) {
+        own_runs::apart(ctx, rest).await;
+    }
+    Ok(())
+}
+
+/// Goes on behind a place whose run was refused, and lets go of what was waited for there.
+pub(crate) fn untold(
+    ctx: &ExecCtx,
+    id: u64,
+    owed: Vec<u64>,
+    no_answer_comes: bool,
+) -> Result<(), Error> {
+    let told = Told::of(owed, no_answer_comes);
+    let mut places = who_hears(crate::owed::waited_for(ctx, id)?, &told)?.into_values();
+    let unheard = places.next().filter(|_| no_answer_comes);
+    if let Some(asked) = unheard {
+        crate::owed::never_came(ctx, &asked.answers)?;
+        crate::owed::untold(ctx, &asked.answers)?;
+    }
+    if let Some(rest) = left(id, places, &told) {
+        own_runs::follow(ctx, rest);
+    }
+    Ok(())
+}
+
+fn left(thread: u64, places: impl Iterator<Item = Asked>, told: &Told) -> Option<OwnRun> {
+    let answers = places.flat_map(|asked| asked.answers);
+    let owed: Vec<u64> = answers.map(|answer| answer.id).collect();
+    (!owed.is_empty()).then(|| OwnRun::Refused {
+        thread,
+        owed,
+        no_answer_comes: told.no_answer_comes(),
+    })
+}
+
+async fn tell_there(ctx: &Ctx, row: &ThreadRow, told: &Told, asked: Asked) {
+    let no_answer_comes = told.no_answer_comes();
+    let first = asked.answers.first().map_or(0, |answer| answer.id);
+    let message_id = format!("harness-refused-{}-{}-{first}", row.id, ctx.env().height);
+    let notice = notice(ctx, row, told, asked.people);
+    let post = crate::messages::notice(ctx, &asked.at, message_id, notice);
+    if no_answer_comes && crate::owed::never_came(ctx, &asked.answers).is_err() {
+        return;
+    }
+    let sent = match post {
+        Ok(post) => messaging_trait::post_as(ctx, row.agent, post).await,
+        Err(error) => Err(error),
+    };
+    if no_answer_comes && sent.is_err() {
+        let _ = crate::owed::untold(ctx, &asked.answers);
     }
 }
 
@@ -361,7 +431,7 @@ fn who_hears(
     owes: Vec<Waiting>,
     told: &Told,
 ) -> Result<BTreeMap<(String, Option<u64>), Asked>, Error> {
-    let no_answer_comes = told.status == Status::Failed;
+    let no_answer_comes = told.no_answer_comes();
     let mut places = BTreeMap::new();
     for answer in owes {
         let hears_it = answer.person.is_some() || no_answer_comes;

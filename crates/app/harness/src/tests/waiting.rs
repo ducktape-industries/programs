@@ -285,15 +285,6 @@ fn a_conversation_an_update_cut_off_while_it_waited_for_its_settings_goes_on() {
     let world = tooled();
     let chain = &world.chain;
     world.opened("m1", "deploy it", Some(WINDOW));
-    room(&world, "aside");
-    let open = Op::OpenThread {
-        agent: world.agent,
-        place: Place::Channel {
-            channel: "aside".into(),
-        },
-    };
-    let aside = chain.submit(signed(ADA), PROGRAM, &open).unwrap();
-    let aside: u64 = abi::decode(&aside).unwrap();
     chain.at(3, 0);
     let input = json!({ "command": ["make", "deploy"] });
     model_says(chain, json!([tool_use("x1", "run", input)]), "tool_use");
@@ -303,9 +294,7 @@ fn a_conversation_an_update_cut_off_while_it_waited_for_its_settings_goes_on() {
     assert!(files_are_asked(chain) && called(chain).is_empty());
     updated(chain, 7);
     chain.cancel_parked(PROGRAM);
-    resumed(chain, aside);
-    files_answer(chain);
-    chain.at(9, 0);
+    picked_up(chain);
     files_answer(chain);
     let (request, _) = open_request(chain);
     let sent = provider_body(chain, &request)["messages"].to_string();

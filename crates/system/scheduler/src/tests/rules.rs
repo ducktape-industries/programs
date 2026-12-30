@@ -224,7 +224,7 @@ fn a_page_goes_on_past_the_last_run_when_the_entry_it_ended_at_is_gone() {
 }
 
 #[test]
-fn a_program_hears_of_a_run_it_scheduled_that_was_refused_and_of_no_other() {
+fn a_program_hears_of_a_run_it_scheduled_that_was_refused_in_a_run_whose_end_moves_nothing() {
     let chain = chain(true);
     let told = |height| Op::ScheduleTold {
         when: crate::When::Height(height),
@@ -235,23 +235,17 @@ fn a_program_hears_of_a_run_it_scheduled_that_was_refused_and_of_no_other() {
     for _ in 0..2 {
         chain.submit(by("planner"), PROGRAM, &told(3)).unwrap();
     }
+    let now = chain.env(PROGRAM).height;
     ran(&chain, 0, receipt());
-    let host = chain.host(PROGRAM);
-    host.take_emissions();
-    let env = chain.env(PROGRAM);
-    let refused = abi::kernel::scheduler::Ask::Ran {
-        entry: 1,
-        receipt: refused(),
-    };
-    <crate::Scheduler as program::Program>::kernel(
-        &host.exec(env),
-        abi::kernel::Ask::Scheduler(refused),
-    )
-    .unwrap();
-    let [heard] = &host.take_emissions()[..] else {
-        panic!("the refused run alone is told");
-    };
-    assert_eq!(heard.target, "planner");
+    let nothing = (Vec::new(), None);
+    assert_eq!(owed(&chain, now, None, None), nothing, "it went through");
+    ran(&chain, 1, refused());
+    assert_eq!(owed(&chain, now, None, None).0, [2]);
+    let heard = entry(&chain, 2).unwrap();
+    assert_eq!(
+        (heard.scheduler.as_str(), heard.target.as_str()),
+        (PROGRAM, "planner")
+    );
     let why = crate::RunRefused {
         entry: 1,
         refusal: refusing(),
@@ -259,6 +253,12 @@ fn a_program_hears_of_a_run_it_scheduled_that_was_refused_and_of_no_other() {
     assert_eq!(
         heard.payload,
         [b"heard:".to_vec(), abi::encode(&why)].concat()
+    );
+    ran(&chain, 2, refused());
+    assert_eq!(
+        owed(&chain, 5, None, None),
+        nothing,
+        "one that cannot take it in brings neither run back"
     );
 }
 
@@ -348,14 +348,14 @@ fn a_run_missed_before_is_told_as_refused_to_the_program_that_asked_to_hear() {
         swept: 0,
     };
     START.put(&host.exec(chain.env(PROGRAM)), &since);
-    host.take_emissions();
     let env = chain.env(PROGRAM).from_program("other", Some(OTHER));
     <crate::Scheduler as program::Program>::execute(&host.exec(env), schedule(200)).unwrap();
-    let [heard] = &host.take_emissions()[..] else {
-        panic!("the missed run is told");
-    };
-    assert_eq!(heard.target, "planner");
-    assert!(heard.payload.starts_with(b"heard:"));
+    let told = entry(&chain, 1).expect("the missed run is told in a run of its own");
+    assert_eq!(
+        (told.scheduler.as_str(), told.target.as_str()),
+        (PROGRAM, "planner")
+    );
+    assert!(told.payload.starts_with(b"heard:"));
     assert!(entry(&chain, 0).unwrap().receipt.is_some());
 }
 

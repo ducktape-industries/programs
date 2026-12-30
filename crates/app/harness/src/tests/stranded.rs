@@ -31,7 +31,7 @@ fn codes(build: &[u8]) -> [(&'static str, Vec<u8>); 4] {
 
 pub(super) fn updated(chain: &MockChain, at: u64) {
     chain.at(at, 0);
-    listed(chain, &codes(b"2"));
+    lands(chain, &codes(b"2"));
 }
 
 fn turn(chain: &MockChain, height: u64, call: &str, tool: &str, input: Value) {
@@ -111,6 +111,23 @@ fn a_network_call_held_for_a_thousand_blocks_still_gets_its_answer() {
     assert!(text.contains("duckpond-7"), "{text}");
     chain.at(1_006, 0);
     assert!(sent(chain).contains("duckpond-7"));
+}
+
+#[test]
+fn a_call_whose_answer_harness_cannot_take_in_fails_and_says_that_it_may_have_run() {
+    let world = listed_world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "list the pods", Some(WINDOW));
+    turn(chain, 3, "n1", "network_call", pods_get("/v1/pods"));
+    let request = pods_request(chain);
+    let why = super::own_runs::WHY;
+    chain.runs_out(PROGRAM, Error::new(abi::reason::EXHAUSTED, why));
+    let listed = json!({ "pods": ["duckpond-7"] });
+    answer(chain, &request, Answer::Output(response(200, listed)));
+    let (text, failed) = result_of(chain, thread, "n1");
+    assert!(failed && text.contains(why), "{text}");
+    assert!(text.contains("may have run"), "{text}");
+    assert!(sent(chain).contains(why), "the model hears it");
 }
 
 const RUN_FILE: &str = "/home/Scout/tools/run.toml";
@@ -515,9 +532,9 @@ fn a_booked_run_that_waits_on_its_request_is_let_go_and_says_so() {
 #[test]
 fn a_stream_opened_by_the_code_that_paced_them_sends_the_body_it_kept() {
     let mut world = tooled();
+    let thread = world.opened("m1", "build it", Some(WINDOW));
     super::own_runs::runs_come_a_block_later(&mut world);
     let chain = &world.chain;
-    let thread = world.opened("m1", "build it", Some(WINDOW));
     let input = json!({ "command": ["cargo", "test"] });
     turn(chain, 3, "s1", "stream", input);
     let Waited::Stream { watch } = stream_of(chain, thread, "s1") else {
@@ -695,7 +712,7 @@ fn new_code_ends_the_turn_a_closed_conversation_lost_to_an_older_switch() {
     updated(chain, 9);
     let fresh = world.mention("m2", "a fresh start");
     assert_ne!(fresh, stuck);
-    chain.at(11, 0);
+    picked_up(chain);
     let row = thread_row(chain, stuck);
     assert_eq!((row.closed, row.asking), (true, Asking::Idle));
     let wakes = wakes_of(chain, stuck);
@@ -1035,7 +1052,7 @@ fn a_compute_run_whose_listening_run_an_update_cut_off_still_wakes_with_its_end(
     chain.at(7, 3000);
     super::service_tools::filled(chain);
     chain.at(8, 4000);
-    listed(chain, &codes(b"2"));
+    lands(chain, &codes(b"2"));
     chain.cancel_parked(PROGRAM);
     resumed(chain, thread);
     assert_eq!(
