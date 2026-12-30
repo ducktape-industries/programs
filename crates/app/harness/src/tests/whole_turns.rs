@@ -187,14 +187,17 @@ fn event(turn: &Turn, says: &Says) -> acp::Event {
 }
 
 /// The block at `place` of the answer, whole: the first is at 1, after what says the turn has begun.
-fn says(chain: &MockChain, turn: &Turn, place: u64, block: Block) {
+fn whole(turn: &Turn, place: u64, block: Block) -> Vec<acp::Event> {
     let opens = Says::Block {
         index: place,
         block,
     };
     let is_whole = Says::End { index: place };
-    let events = vec![event(turn, &opens), event(turn, &is_whole)];
-    by_the_computer(chain, acp::Op::Events(events));
+    vec![event(turn, &opens), event(turn, &is_whole)]
+}
+
+fn says(chain: &MockChain, turn: &Turn, place: u64, block: Block) {
+    by_the_computer(chain, acp::Op::Events(whole(turn, place, block)));
 }
 
 /// The agent took what came of a call.
@@ -238,13 +241,23 @@ fn ends(chain: &MockChain, turn: &Turn) {
 }
 
 fn ends_with(chain: &MockChain, turn: &Turn, usage: Usage, context: Option<Filled>) {
+    ends_saying(chain, turn, Vec::new(), usage, context);
+}
+
+fn ends_saying(
+    chain: &MockChain,
+    turn: &Turn,
+    last: Vec<acp::Event>,
+    usage: Usage,
+    context: Option<Filled>,
+) {
     let over = Over {
         model: acp::ITS_OWN_CHOICE.into(),
         stop: Stops::EndTurn,
         usage,
         context,
     };
-    ends_at(chain, turn, over);
+    ends_at(chain, turn, last, over);
 }
 
 const CUT_OFF: &str = "(This was cut off.)";
@@ -258,19 +271,20 @@ fn breaks_off(chain: &MockChain, turn: &Turn, place: u64) {
         usage: Usage::default(),
         context: None,
     };
-    ends_at(chain, turn, over);
+    ends_at(chain, turn, Vec::new(), over);
 }
 
-fn ends_at(chain: &MockChain, turn: &Turn, over: Over) {
+fn ends_at(chain: &MockChain, turn: &Turn, mut last: Vec<acp::Event>, over: Over) {
     let over = Says::Over(over);
     let answer = http::Response {
         status: 200,
         headers: vec![("content-type".into(), "text/event-stream".into())],
         body: Vec::new(),
     };
+    last.push(event(turn, &over));
     let end = acp::Op::End {
         id: turn.id,
-        last: vec![event(turn, &over)],
+        last,
         events: turn.next.get(),
         answer: abi::encode(&answer),
         forgets: None,
@@ -940,26 +954,101 @@ fn it_is_told_that_what_it_wrote_in_a_turn_a_message_ended_was_not_posted() {
     assert!(owed_lines(chain, world.agent).is_empty());
 }
 
-#[test]
-fn whoever_writes_twice_in_a_thread_reads_one_answer() {
-    let world = brought(&[]);
+/// Ada asked for lunch, and for dinner before a word of the first answer was written.
+fn asked_twice(world: &World) -> Turn {
     let chain = &world.chain;
-    mentions(&world, "m1", "when is lunch?");
+    mentions(world, "m1", "when is lunch?");
     let first = turn(chain);
     begins(chain, &first);
-    says(chain, &first, 1, text("At noon."));
-    in_thread(&world, "m2", 1, "and dinner?");
-    assert_eq!(turns_open(chain), [first.id], "it goes on to its end");
-    ends(chain, &first);
+    in_thread(world, "m2", 1, "and dinner?");
+    assert_eq!(turns_open(chain), [first.id], "it still thinks");
+    next_block(chain);
+    first
+}
+
+fn reads_one_answer(world: &World, first: &Turn) {
+    let chain = &world.chain;
     assert_eq!(owed_lines(chain, world.agent).len(), 2);
     let second = answers(chain, "At noon and at six.");
+    assert_ne!(second.id, first.id);
     assert!(second.told().contains("and dinner?"));
     assert!(second.told().contains(NOT_POSTED), "{}", second.told());
-    let answer = posted(chain, the_thread(&world));
+    let answer = posted(chain, the_thread(world));
     assert_eq!(answer.thread, Some(1));
     let both = ::conversations::parse_message("At noon and at six.");
     assert_eq!(answer.blocks, both);
     assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+#[test]
+fn whoever_writes_twice_before_a_word_of_the_answer_reads_one_answer() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    let first = asked_twice(&world);
+    says(chain, &first, 1, text("At noon."));
+    assert_ne!(turns_open(chain), [first.id], "nobody saw it begin");
+    reads_one_answer(&world, &first);
+}
+
+#[test]
+fn an_answer_that_comes_whole_behind_a_persons_message_is_held_back() {
+    let world = brought(&[]);
+    let first = asked_twice(&world);
+    let last = whole(&first, 1, text("At noon."));
+    ends_saying(&world.chain, &first, last, Usage::default(), None);
+    reads_one_answer(&world, &first);
+}
+
+#[test]
+fn an_answer_somebody_already_reads_is_finished_and_posted_whatever_they_write_behind_it() {
+    for took_a_step in [false, true] {
+        let world = brought(&[]);
+        let chain = &world.chain;
+        mentions(&world, "m1", "tidy the garden");
+        let first = turn(chain);
+        begins(chain, &first);
+        let mut place = 1;
+        if took_a_step {
+            says(chain, &first, 1, a_step("s1"));
+            says(chain, &first, 2, a_step_is_over("s1"));
+            place = 3;
+        }
+        says(chain, &first, place, text("The beds are done"));
+        next_block(chain);
+        in_thread(&world, "m2", 1, "leave the roses");
+        says(chain, &first, place + 1, text(", and the lawn."));
+        assert_eq!(turns_open(chain), [first.id], "it is finished");
+        ends(chain, &first);
+        let answer = posted(chain, the_thread(&world));
+        let finished = ::conversations::parse_message("The beds are done, and the lawn.");
+        assert_eq!(answer.blocks, finished);
+        next_block(chain);
+        let second = answers(chain, "The roses stand.");
+        assert!(second.told().contains("leave the roses"));
+        assert!(!second.told().contains(NOT_POSTED), "{}", second.told());
+        let answer = posted(chain, the_thread(&world));
+        let after = ::conversations::parse_message("The roses stand.");
+        assert_eq!(answer.blocks, after);
+        assert!(owed_lines(chain, world.agent).is_empty());
+    }
+}
+
+#[test]
+fn a_persons_message_behind_words_a_step_followed_ends_the_turn_once_that_step_is_over() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "tidy the garden");
+    let first = turn(chain);
+    begins(chain, &first);
+    says(chain, &first, 1, text("I look at the beds."));
+    next_block(chain);
+    in_thread(&world, "m2", 1, "leave the roses");
+    says(chain, &first, 2, a_step("s1"));
+    assert_eq!(turns_open(chain), [first.id], "a step is not cut in two");
+    says(chain, &first, 3, a_step_is_over("s1"));
+    let second = turn(chain);
+    assert_ne!(second.id, first.id);
+    assert!(second.told().contains("leave the roses"));
 }
 
 #[test]

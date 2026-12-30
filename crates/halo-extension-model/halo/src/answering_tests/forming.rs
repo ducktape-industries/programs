@@ -1,6 +1,7 @@
 //! A turn whose asker acts only on whole calls: what lands before its end, what lands with it, and
 //! what is said on the attempt's feed meanwhile, over a node that has feeds and one that has none,
-//! where the words land as they come instead.
+//! where the words land as they come instead. And where the asker has had enough: after a whole call,
+//! before a word of what follows it was said.
 use model_wire::forming::{Forming, Hears, Lands, Lines, joined};
 use model_wire::{Block, Event as Spoken};
 
@@ -102,6 +103,7 @@ fn read(lines: &[u8]) -> Vec<Spoken> {
 enum Ended {
     With(Vec<Spoken>),
     Cut,
+    Rested,
 }
 
 fn said(events: &[contract::Event]) -> Vec<Spoken> {
@@ -131,6 +133,10 @@ fn landed(node: &Node) -> (Vec<Vec<Spoken>>, u64, Ended) {
                 end: End::Cut(_),
                 ..
             } => return (batches, *events, Ended::Cut),
+            Report::Rested { .. } => {
+                let events = batches.iter().map(Vec::len).sum::<usize>();
+                return (batches, events as u64, Ended::Rested);
+            }
             other => panic!("{other:?}"),
         }
     }
@@ -242,23 +248,93 @@ fn an_answer_is_said_on_the_feed_of_its_attempt_a_word_as_it_comes() {
     says.push(completed(&[message("Hello")]));
     let mut node = asked_so(&says);
     node.runs(&assigned()).unwrap();
-    let mut lines = Lines::default();
+    assert_eq!(on_the_feed(&node), ["Hel", "lo"]);
     let mut heard = std::collections::VecDeque::new();
-    let mut each = Vec::new();
+    for event in said_on_the_feed(&node) {
+        joined(&mut heard, event);
+    }
+    let texts: Vec<&str> = heard.iter().filter_map(text).collect();
+    assert_eq!(texts, ["Hello"]);
+}
+
+fn said_on_the_feed(node: &Node) -> Vec<Spoken> {
+    let mut lines = Lines::default();
+    let mut said = Vec::new();
     for ask in &node.lane {
         let LaneAsk::Say { feed, bytes } = ask else {
             panic!("{ask:?}");
         };
         assert_eq!(*feed, contract::feed::named(1, 1));
-        let events = lines.read(bytes);
-        each.extend(events.iter().filter_map(text).map(str::to_owned));
-        for event in events {
-            joined(&mut heard, event);
-        }
+        said.extend(lines.read(bytes));
     }
-    assert_eq!(each, ["Hel", "lo"]);
-    let texts: Vec<&str> = heard.iter().filter_map(text).collect();
-    assert_eq!(texts, ["Hello"]);
+    said
+}
+
+fn on_the_feed(node: &Node) -> Vec<String> {
+    let said = said_on_the_feed(node);
+    said.iter().filter_map(text).map(str::to_owned).collect()
+}
+
+const ARGUMENTS: [&str; 2] = ["{\"path\":", "\"/a\"}"];
+
+fn a_call_then_words() -> Vec<Value> {
+    let mut says = Vec::from(a_call(0));
+    says.extend([
+        opened(1, message("")),
+        word(1, "Now"),
+        done(1, message("Now")),
+    ]);
+    says.push(completed(&[call_of("{\"path\":\"/a\"}"), message("Now")]));
+    says
+}
+
+#[test]
+fn an_answer_its_asker_had_enough_of_ends_after_the_whole_call_and_no_word_after_it_was_said() {
+    for lands_after in [0, 2] {
+        let mut node = asked_so(&a_call_then_words());
+        node.enough = Some(0);
+        node.lands_after = lands_after;
+        node.runs(&assigned()).unwrap();
+        let (batches, events, end) = landed(&node);
+        assert!(matches!(end, Ended::Rested));
+        assert_eq!((batches.len(), events), (1, 3));
+        assert_eq!(on_the_feed(&node), ARGUMENTS);
+    }
+}
+
+#[test]
+fn what_follows_a_whole_call_is_said_once_the_chain_says_that_the_answer_goes_on() {
+    let mut node = asked_so(&a_call_then_words());
+    node.lands_after = 2;
+    node.runs(&assigned()).unwrap();
+    let (batches, _, end) = landed(&node);
+    assert!(is_the_reply(&end));
+    assert_eq!(batches.len(), 1);
+    assert_eq!(on_the_feed(&node), [ARGUMENTS[0], ARGUMENTS[1], "Now"]);
+}
+
+#[test]
+fn an_answer_that_is_over_is_heard_whole_though_its_asker_had_enough_at_its_last_call() {
+    let mut node = asked_so(&a_call_then_words());
+    node.enough = Some(0);
+    node.lands_after = 9;
+    node.runs(&assigned()).unwrap();
+    let (batches, _, end) = landed(&node);
+    assert_eq!(batches.len(), 1);
+    assert!(is_the_reply(&end));
+}
+
+#[test]
+fn calls_that_are_whole_before_the_chain_answers_land_together() {
+    let mut says: Vec<Value> = (0..3).flat_map(a_call).collect();
+    let whole = call_of("{\"path\":\"/a\"}");
+    says.push(completed(&[whole.clone(), whole.clone(), whole]));
+    let mut node = asked_so(&says);
+    node.lands_after = 8;
+    node.runs(&assigned()).unwrap();
+    let (batches, _, end) = landed(&node);
+    assert_eq!(batches.iter().map(Vec::len).collect::<Vec<_>>(), [3, 6]);
+    assert!(is_the_reply(&end));
 }
 
 fn each_said(batches: &[Vec<Spoken>]) -> Vec<Vec<&str>> {

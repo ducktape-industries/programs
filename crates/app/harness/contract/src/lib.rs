@@ -2241,6 +2241,16 @@ pub fn deliveries(thread: u64) -> [pending_trait::Delivery; 2] {
     ]
 }
 
+/// The conversation whose replies are delivered so: the way back from `deliveries`.
+pub fn delivers_to(delivery: &pending_trait::Delivery) -> Option<u64> {
+    use pending_trait::Delivery;
+    let (Delivery::Events { deliver } | Delivery::Batches { deliver }) = delivery else {
+        return None;
+    };
+    let thread = u64::from_le_bytes(*deliver.last_chunk()?);
+    deliveries(thread).contains(delivery).then_some(thread)
+}
+
 pub fn metadata_as(thread: u64) -> pending_trait::Delivery {
     let name = abi::encode(&("metadata", thread));
     pending_trait::Delivery::Named { name }

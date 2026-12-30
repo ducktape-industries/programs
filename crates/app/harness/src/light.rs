@@ -2,7 +2,8 @@
 //! names, and may call those alone. The text its turn ends on is its answer, which harness posts for
 //! it, as a call of its own, where the newest message that waits was said. So does the text of an agent
 //! whose turns are whole (whole_turns.rs), and an agent whose settings say `tools` has those alone too.
-//! A text a person wrote behind is held back once, so that whoever writes twice reads one answer. The
+//! A text a person wrote behind before anybody could read a word of it is held back once, so that
+//! whoever writes twice reads one answer; one that somebody may be reading is finished and posted. The
 //! text of a whole turn that answers no message goes where its talk is held.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -37,6 +38,10 @@ pub(crate) const NAMED: Map<u64, Vec<String>> = Map::new("named-tools/");
 /// goes where they were said, whatever was heard since.
 pub(crate) const WRITES_AGAIN: Map<u64, Vec<u64>> = Map::new("writes-again/");
 
+/// The block the answer that is written now can be read from, by conversation: its first words came
+/// in it.
+pub(crate) const READ_FROM: Map<u64, u64> = Map::new("read-from/");
+
 const ANSWER: &str = "answer-";
 
 const WRITTEN_BEHIND: &str = "a person wrote there again before you were done, so nobody has read it. Answer all they wrote in one text";
@@ -61,6 +66,11 @@ impl LightAsk {
     }
 }
 
+/// Whether one of the messages was put to the agent a second time, which each is once.
+fn were_put_again(waiting: &[(u64, Record)]) -> bool {
+    waiting.iter().any(|(_, record)| record.asked)
+}
+
 pub(crate) fn is_answer(call: &str) -> bool {
     call.starts_with(ANSWER)
 }
@@ -80,6 +90,7 @@ pub(crate) struct Asks {
 pub(crate) fn asked(ctx: &ExecCtx, thread: &ThreadRow, asks: Asks) -> Result<(), Error> {
     ASKED.remove(ctx, &thread.id);
     NAMED.remove(ctx, &thread.id);
+    READ_FROM.remove(ctx, &thread.id);
     let Asks {
         tools,
         text_answers,
@@ -101,6 +112,22 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: u64) {
     ASKED.remove(ctx, &thread);
     NAMED.remove(ctx, &thread);
     WRITES_AGAIN.remove(ctx, &thread);
+    READ_FROM.remove(ctx, &thread);
+}
+
+/// The answer a conversation writes has words by now, or lost them to a step or a call.
+pub(crate) fn has_words(ctx: &ExecCtx, thread: u64, has_words: bool) {
+    match (has_words, READ_FROM.has(ctx, &thread)) {
+        (true, false) => READ_FROM.put(ctx, &thread, &ctx.env().height),
+        (false, true) => READ_FROM.remove(ctx, &thread),
+        (true, true) | (false, false) => {}
+    }
+}
+
+/// Whether somebody may have read words of the answer that is written now.
+pub(crate) fn is_read(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> {
+    let from = READ_FROM.get(ctx, &thread)?;
+    Ok(from.is_some_and(|from| from < ctx.env().height))
 }
 
 pub(crate) fn answering(ctx: &QueryCtx, thread: u64) -> Result<Option<Vec<u64>>, Error> {
@@ -145,6 +172,20 @@ fn is_written_behind(
         }
     }
     Ok(false)
+}
+
+/// Whether an answer has its first words behind a person's message where it goes, so that one text is
+/// to answer both.
+pub(crate) fn begins_behind(ctx: &QueryCtx, id: u64, said: &[Said]) -> Result<bool, Error> {
+    let Some(ask) = ASKED.get(ctx, &id)?.filter(|_| READ_FROM.has(ctx, &id)) else {
+        return Ok(false);
+    };
+    let thread = crate::agents::thread(ctx, id)?;
+    let Some(there) = Destination::of_the_text(ctx, &thread, &ask, said)? else {
+        return Ok(false);
+    };
+    let may_wait = !were_put_again(&ask.still_waiting(ctx)?);
+    Ok(may_wait && is_written_behind(ctx, id, &ask, &there)?)
 }
 
 /// Where a text goes, whether or not the thread is buried by now.
@@ -349,12 +390,12 @@ fn words_after_its_tools(said: &[Said]) -> Option<String> {
 pub(crate) enum Answer {
     /// The post harness makes of it.
     Posted { call: String, input: String },
-    /// It is not posted, since a person wrote behind it and one text is to answer all. Where the turn
-    /// was done, no later text is held back for these messages.
+    /// It is not posted, since a person wrote behind it and one text is to answer all. Where it had
+    /// words, no later text is held back for these messages.
     HeldBack {
         call: String,
         answers: Vec<u64>,
-        was_done: bool,
+        had_words: bool,
     },
     /// It is not posted, since the turn broke off and is asked on: the text that one ends on answers for
     /// both, where a post of the turn had not done so.
@@ -385,14 +426,14 @@ pub(crate) fn answer(
         return Ok(None);
     };
     let owed: Vec<u64> = waiting.iter().map(|(id, _)| *id).collect();
-    let was_put_again = waiting.iter().any(|(_, record)| record.asked);
-    let may_wait = !thread.closed && (was_cut || !was_put_again);
+    let is_posted_as_it_is = were_put_again(&waiting) || is_read(ctx, thread.id)?;
+    let may_wait = !thread.closed && (was_cut || !is_posted_as_it_is);
     let gives_way = may_wait && is_written_behind(ctx, thread.id, &ask, &there)?;
     if gives_way {
         return Ok(Some(Answer::HeldBack {
             call: ask.call(),
             answers: owed,
-            was_done: !was_cut,
+            had_words: READ_FROM.has(ctx, &thread.id),
         }));
     }
     let Some(words) = words else {
@@ -458,9 +499,9 @@ pub(crate) fn held_back(
     thread: u64,
     call: &str,
     answers: &[u64],
-    was_done: bool,
+    had_words: bool,
 ) -> Result<Body, Error> {
-    if was_done {
+    if had_words {
         asked_once_more(ctx, answers)?;
     }
     Ok(writes_again(ctx, thread, call, answers, WRITTEN_BEHIND))

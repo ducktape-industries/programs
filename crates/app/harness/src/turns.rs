@@ -1962,16 +1962,15 @@ fn whole_blocks(partial: Partial) -> wire::Reply {
     }
 }
 
-/// What stands of a reply that is not asked for again, though it broke: one whose calls run, and a
-/// whole turn that has begun, since either has done some of its work.
-fn dispatched(
-    ctx: &ExecCtx,
-    id: u64,
-    partial: Option<Partial>,
-) -> Result<Option<wire::Reply>, Error> {
-    let has_begun = |partial: &Partial| whole_turns::asks(ctx, id) && partial.next_seq > 0;
-    let stands = LIVE.any(ctx, id)? || partial.as_ref().is_some_and(has_begun);
-    Ok(partial.filter(|_| stands).map(whole_blocks))
+/// What stands of a reply that is not asked for again, though it broke: one that made a call, which
+/// runs or is about to, and a whole turn that has begun, since either has done some of its work.
+fn what_stands(ctx: &QueryCtx, id: u64, partial: Option<Partial>) -> Option<wire::Reply> {
+    let partial = partial?;
+    let has_begun = whole_turns::asks(ctx, id) && partial.next_seq > 0;
+    let reply = whole_blocks(partial);
+    let is_a_call = |said: &Said| matches!(said, Said::ToolUse { .. });
+    let stands = has_begun || reply.said.iter().any(is_a_call);
+    stands.then_some(reply)
 }
 
 struct Turned {
@@ -1993,12 +1992,12 @@ fn turned(
     let mut again = None;
     let mut told = None;
     let calls = match ending(thread.closed, answered) {
-        Ending::Closed => match dispatched(ctx, id, partial)? {
+        Ending::Closed => match what_stands(ctx, id, partial) {
             Some(reply) => record(ctx, &mut thread, upto, config, reply)?,
             None => Vec::new(),
         },
         Ending::Reply(reply) => record(ctx, &mut thread, upto, config, reply)?,
-        Ending::Refused(reply) => match dispatched(ctx, id, partial)? {
+        Ending::Refused(reply) => match what_stands(ctx, id, partial) {
             Some(whole) => {
                 let refusal = crate::refusals::described(ctx, &thread, &reply)?;
                 let calls = record(ctx, &mut thread, upto, config, whole)?;
@@ -2012,7 +2011,7 @@ fn turned(
         },
         Ending::Overflow => {
             crate::model_change::overflowed(ctx, id)?;
-            let calls = match dispatched(ctx, id, partial)? {
+            let calls = match what_stands(ctx, id, partial) {
                 Some(reply) => record(ctx, &mut thread, upto, config, reply)?,
                 None => Vec::new(),
             };
@@ -2020,7 +2019,7 @@ fn turned(
             calls
         }
         Ending::Pictures(text) => {
-            let reply = dispatched(ctx, id, partial)?;
+            let reply = what_stands(ctx, id, partial);
             let called = reply.is_some();
             let calls = match reply {
                 Some(reply) => record(ctx, &mut thread, upto, config, reply)?,
@@ -2046,7 +2045,7 @@ fn turned(
             }
             Vec::new()
         }
-        Ending::Failed(failure) => match dispatched(ctx, id, partial)? {
+        Ending::Failed(failure) => match what_stands(ctx, id, partial) {
             Some(reply) => {
                 let calls = record(ctx, &mut thread, upto, config, reply)?;
                 let text = crate::room_for_a_person::why_it_ended(ctx, id, failure)?;
@@ -2399,9 +2398,9 @@ fn record(
         Some(crate::light::Answer::HeldBack {
             call,
             answers,
-            was_done,
+            had_words,
         }) => {
-            let told = crate::light::held_back(ctx, thread.id, &call, &answers, was_done)?;
+            let told = crate::light::held_back(ctx, thread.id, &call, &answers, had_words)?;
             append(ctx, thread, told)?;
             recorded = Recorded::Due;
         }

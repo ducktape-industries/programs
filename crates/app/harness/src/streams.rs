@@ -28,14 +28,12 @@ pub(crate) async fn batch(ctx: &Ctx, thread: u64, events: Vec<Event>) -> Result<
     }
     let mut remaining = events.as_slice();
     let mut pending = Vec::new();
-    let mut called = false;
     while !remaining.is_empty() {
         let Some(segment) = segment(ctx, thread, remaining)? else {
             remaining = &remaining[1..];
             continue;
         };
         remaining = &remaining[segment.used..];
-        called |= matches!(segment.step, Step::Formed { .. });
         let mut action = Box::pin(settle(ctx, thread, segment));
         match poll_fn(|context| Poll::Ready(action.as_mut().poll(context))).await {
             Poll::Ready(result) => result?,
@@ -62,9 +60,8 @@ pub(crate) async fn batch(ctx: &Ctx, thread: u64, events: Vec<Event>) -> Result<
             result?;
         }
     }
-    let may_end_here = called || crate::whole_turns::asks(ctx, thread);
-    match may_end_here {
-        true => crate::room_for_a_person::made(ctx, thread).await,
+    match crate::whole_turns::asks(ctx, thread) {
+        true => crate::room_for_a_person::stepped(ctx, thread).await,
         false => Ok(()),
     }
 }

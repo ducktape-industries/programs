@@ -53,6 +53,10 @@ an ask without the header has every event land as it comes and lets nobody hear 
   does, so whoever watches sees an answer form wherever it is asked, and no node has to be updated first. A call
   its asker withdrew is read to its end all the same and lands so: model drops it, and the blocks keep it. Only
   what a node held as it died, or was restarted, is on no chain.
+- An asker that heard something meanwhile may have had enough of the answer. It is asked where a call of a tool
+  landed (the `asker` trait's `Enough`), and the answer then ends there, withdrawn: the rest is read no more. What
+  comes after a whole call is held back until that is settled, a block at most, so no word anybody read as it formed
+  is taken back, and what has begun is always finished.
 - `hears`: who may hear the words as they form, beside the chain. `everyone`: every account here. `accounts`: those
   it lists. `nobody`, or a word the answerer was not built for: no one.
 

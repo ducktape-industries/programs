@@ -1987,12 +1987,14 @@ as settled) and the model is asked again only when a result, a failure or a mess
 the post tool's description and its answer say. A result, a notice or a harness line arriving
 during tool work never bypasses that wait; only a message the agent owes an answer does. Recovery records real terminal outcomes before releasing it; a
 pending call is not silently marked completed. Input that arrives while the loop runs is
-held and follows the results. A person's message among it does not wait for the whole reply: at the
-reply's next whole tool call harness withdraws the model call (`src/room_for_a_person.rs`), the turn
+held and follows the results. A person's message among it does not wait for the whole reply: the
+reply ends at its next whole tool call (`src/room_for_a_person.rs`), the turn
 keeps its whole blocks, whose calls run, a notice tells the model that the rest was not done, and it
-is asked with the message at once. A block begun since that call is left out, so a call half written
-then never runs. What the provider goes on writing is heard by no one, and the turn's usage counts
-the tokens reported until then. Behind a turn the model paused (`pause_turn`, mid server
+is asked with the message at once. Whoever writes the reply ends it, asking harness at each whole call
+whether it had enough (the `asker` trait), and lets nobody read a word of what follows that call before
+it knows. So an answer somebody already reads as it is written is always finished, whatever they
+write meanwhile. A model program built before that trait asks nothing, and its replies go to their end.
+The turn's usage counts the tokens reported until then. Behind a turn the model paused (`pause_turn`, mid server
 tool), input waits until the continuation is answered, as the continuation goes on from the
 paused turn's last block. Behind an input the model refused, which is asked again, it waits
 until that one is answered or given up (`## A model call that fails`). A paused turn whose
@@ -2037,10 +2039,13 @@ editing a file.
   say so.
 - **A person's message** ends the turn once no step of its runs and at least one was taken, or a call's result was; the
   next turn starts with the message, and with word that nothing written in the one before was posted. A step is not cut
-  in two: to stop at once, close the conversation.
-- **The text its turn ends on is its answer**, posted as a light agent's is ("A light agent's text"), and held back as
-  that is where a person wrote behind it. It is what the turn wrote since it began its last step or call. A step may end
-  behind those words, such as a command the agent left running, and takes nothing away from them.
+  in two: to stop at once, close the conversation. Nor are words somebody may be reading (`read-from/`): an answer that
+  stands in its place as it is written goes on to its end and is posted, and the message is answered after it.
+- **The text its turn ends on is its answer**, posted as a light agent's is ("A light agent's text"). Where a person
+  wrote behind it before its first words came, the turn ends with those words, which nobody has seen, and the next one
+  answers all of it. The text is what the turn wrote since it began its last step or call. A step may end behind those
+  words, such as a command the agent left running, and takes nothing away from them. Words a step follows were a note
+  on the work and no answer: their draft goes as the step begins.
 - **The text of a turn that answers no message** goes where its conversation is held (`src/light.rs`). Such a turn runs
   because something is over that the agent waited for: a call still under way as its last turn ended, a run it booked.
   Whoever asked for that reads there. The text is dropped only where a post of the turn itself was said there, or at
@@ -2284,11 +2289,12 @@ Text beside a tool call is no answer, nor what comes before a tool its provider 
 - **Where it goes**: the message's own thread, or the top level with the thread's link once that is
   buried. What a person says at the top level of their direct room is answered there at the top level,
   as people talk.
-- **A text a person wrote behind is held back.** Where a person wrote to the agent at the place it goes
-  while it was written, it is not posted. The agent is told that nobody has read it, and its next text
-  answers all of it, so whoever writes twice reads one answer. A message has that once, so somebody who
-  keeps writing is not left without a word. Another agent's message holds nothing back: it is
-  answered next.
+- **A text a person wrote behind is held back**, unless somebody may have read some of it by then
+  (`read-from/`, the block its first words came in): that one is finished and posted. Where a person wrote
+  to the agent at the place it goes and nobody could read a word of it, it is not posted. The agent is told
+  that nobody has read it, and its next text answers all of it, so whoever writes twice reads one answer. A
+  message has that once, so somebody who keeps writing is not left without a word. Another agent's message
+  holds nothing back: it is answered next.
 - **Until it is posted** the conversation is asked nothing more, since the message still looks open. A
   post that is refused is told to the model, which may write it once more. A second refusal is
   noted and starts no turn.

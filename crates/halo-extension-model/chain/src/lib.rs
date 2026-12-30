@@ -490,7 +490,14 @@ impl Awaiting for Model {
                 body,
                 delivery,
             } => requested(&ctx, provider, Some(capability), head, body, delivery).await,
-            Op::Report { attempt, report } => attempts::report(&ctx, attempt, report).await,
+            Op::Report { attempt, report } => {
+                let call = attempt.call;
+                let says_more = matches!(report, Report::Events(_));
+                attempts::report(&ctx, attempt, report).await?;
+                let enough = says_more && attempts::had_enough(&ctx, call)?;
+                ctx.set_return_data(abi::encode(&enough));
+                Ok(())
+            }
             Op::Measured(readings) => {
                 let providers = (readings.iter())
                     .map(|read| read.account.provider.clone())

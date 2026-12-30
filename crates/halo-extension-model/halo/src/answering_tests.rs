@@ -108,6 +108,10 @@ struct Node {
     landed: Vec<Op>,
     /// The landing the chain refuses, by how many landed before it.
     refuses: Option<usize>,
+    /// The landing the chain answers that whoever asked has had enough, by how many landed before it.
+    enough: Option<usize>,
+    /// How many pieces of the answer come before a landing is answered.
+    lands_after: u64,
     lane: Vec<LaneAsk>,
     has_feeds: bool,
     /// The program whose code answers nothing here.
@@ -131,6 +135,8 @@ impl Node {
             asked: Vec::new(),
             landed: Vec::new(),
             refuses: None,
+            enough: None,
+            lands_after: 0,
             lane: Vec::new(),
             has_feeds: true,
             fails: None,
@@ -253,8 +259,9 @@ impl Node {
                     return Err(Error::new(code::WRONG_STATE, "the report is refused"));
                 }
                 let (_, op): (String, Vec<u8>) = abi::decode(&asked.payload).unwrap();
+                let enough = self.enough == Some(self.landed.len());
                 self.landed.push(abi::decode(&op).unwrap());
-                Ok(Vec::new())
+                Ok(abi::encode(&enough))
             }
             halo::LANE if !self.has_feeds => Err(Error::new(
                 code::INVALID_INPUT,
@@ -298,8 +305,15 @@ impl Node {
                 Step::Done(done) => return done,
                 Step::Parked(parked) => parked,
             };
-            waiting.extend(host.take_calls());
-            let Some(asked) = waiting.pop_front() else {
+            for asked in host.take_calls() {
+                let after = match asked.target == halo::LAND {
+                    true => self.lands_after,
+                    false => 0,
+                };
+                waiting.push_back((self.came + after, asked));
+            }
+            let due = waiting.iter().position(|(due, _)| *due <= self.came);
+            let Some((_, asked)) = waiting.remove(due.unwrap_or_default()) else {
                 panic!("a run waits on nothing it asked");
             };
             let answer = self.answered(&asked);

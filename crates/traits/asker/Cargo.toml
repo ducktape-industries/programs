@@ -1,0 +1,17 @@
+[package]
+name = "asker-trait"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+borsh = { workspace = true }
+# the name an asker gave its call, by which it is asked of it
+pending-trait = { path = "../pending" }
+program = { path = "../../sdk/program" }
+
+[build-dependencies]
+records = { path = "../../sdk/records" }
+
+[dev-dependencies]
+pack = { path = "../../sdk/pack" }

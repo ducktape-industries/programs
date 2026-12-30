@@ -1,21 +1,29 @@
-//! A reply the model is still writing ends at its next whole tool call once a person's message waits
-//! behind it: harness withdraws the model's call, the turn keeps every whole block, and the
-//! conversation goes on with the message. One that only another agent waits behind goes to its end.
-//! A whole turn (whole_turns.rs) ends so once its agent took the result of a call or a step of its is
-//! over.
+//! A reply the model is still writing ends at a whole tool call once a person's message waits behind
+//! it: the turn keeps every whole block, and the conversation goes on with the message. One that only
+//! another agent waits behind goes to its end. Whoever writes the reply asks here at each whole call
+//! (`Asker`) and ends it itself, since it alone knows what it has begun: harness hears of a call once
+//! it is whole, so an end of its own would take back words somebody already reads as they are written.
+//! A whole turn (whole_turns.rs) comes in pieces, and harness withdraws it itself between two steps of
+//! its, or as it begins to write its answer: as with any reply, before anybody read a word of what is
+//! let go.
 use ::program::{Ctx, Error, QueryCtx};
+use pending_trait::Delivery;
 
 use crate::resume::Failure;
-use crate::state::{HELD, LIVE, PARTIALS};
+use crate::state::{HELD, PARTIALS};
 use crate::{Body, Flow, Via};
 
 const SAID: &str = "a person's message came while you were still writing, so harness ended this turn after its last whole call and asks you with that message now: whatever you had not yet called is not done";
 
-pub(crate) async fn made(ctx: &Ctx, thread: u64) -> Result<(), Error> {
-    if !a_person_waits(ctx, thread)? {
-        return Ok(());
+pub(crate) fn had_enough(ctx: &QueryCtx, delivery: &Delivery) -> Result<bool, Error> {
+    match crate::delivers_to(delivery) {
+        Some(thread) => a_person_waits(ctx, thread),
+        None => Ok(false),
     }
-    if may_end_here(ctx, thread)? {
+}
+
+pub(crate) async fn stepped(ctx: &Ctx, thread: u64) -> Result<(), Error> {
+    if a_person_waits(ctx, thread)? && may_end_here(ctx, thread)? {
         let as_a_turn_asks = crate::turns::delivered(thread);
         let _the_reply_goes_on_when_refused =
             crate::resume::withdrawn(ctx, thread, as_a_turn_asks).await;
@@ -36,13 +44,7 @@ fn may_end_here(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> {
         return Ok(false);
     };
     let still_written = partial.flow == Flow::Open && partial.stop.is_none();
-    if !still_written {
-        return Ok(false);
-    }
-    match crate::whole_turns::asks(ctx, thread) {
-        true => crate::whole_turns::between_steps(ctx, thread),
-        false => LIVE.any(ctx, thread),
-    }
+    Ok(still_written && crate::whole_turns::may_end(ctx, thread)?)
 }
 
 fn a_person_waits(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {

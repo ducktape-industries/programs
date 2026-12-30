@@ -577,10 +577,6 @@ impl Lives {
         [self.0.blob_ids_table(), self.0.inline_table()]
     }
 
-    pub(crate) fn any(&self, ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
-        ask(ctx, id, |now| !now.live.is_empty())
-    }
-
     pub(crate) fn index_of(
         &self,
         ctx: &QueryCtx,

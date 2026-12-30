@@ -486,6 +486,9 @@ impl Answering<'_> {
         let mut ended = false;
         while !ended {
             let (bytes, last) = lines.next(ctx, replying).await?;
+            if replying.had_enough() {
+                return replying.rest(ctx).await;
+            }
             for event in self.heard::<Event>(&mut state, bytes, last).await? {
                 if ended || event.says_nothing() {
                     continue;

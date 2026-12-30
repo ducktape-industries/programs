@@ -248,6 +248,17 @@ fn two_calls() -> Vec<Vec<u8>> {
 
 const FIRST_CALL_WHOLE: usize = 4;
 
+/// Has the node say one event of a reply, and answers whether harness has had enough of it.
+fn had_enough_at(chain: &MockChain, request: &Called, events: &[Vec<u8>], seq: usize) -> bool {
+    let event = model::Event {
+        id: request.id,
+        seq: seq as u64,
+        data: adapted::adapted(events)[seq].clone(),
+    };
+    let answered = by_node(chain, NodeSaid::Events(vec![event])).unwrap();
+    abi::decode(&answered).unwrap()
+}
+
 #[test]
 fn a_reply_ends_at_its_next_whole_call_once_a_persons_message_waits_behind_it() {
     let world = world();
@@ -258,7 +269,14 @@ fn a_reply_ends_at_its_next_whole_call_once_a_persons_message_waits_behind_it() 
     let stop = format!("<@{}> stop there", world.agent);
     world.post_owing(ADA, "general", "m2", &stop);
     assert!(turns(chain, thread).is_empty(), "the call is still written");
-    stream(chain, &request, &events, &[FIRST_CALL_WHOLE as u64 - 1]);
+    assert!(had_enough_at(
+        chain,
+        &request,
+        &events,
+        FIRST_CALL_WHOLE - 1
+    ));
+    assert!(turns(chain, thread).is_empty(), "its writer alone ends it");
+    node(chain, NodeSaid::Rested { id: request.id }).unwrap();
     let bodies = frames(chain, thread);
     let [
         ..,
@@ -293,13 +311,46 @@ fn a_reply_goes_on_past_a_whole_call_while_only_an_agents_message_waits_behind_i
     let (request, _) = open_request(chain);
     agent_says(chain, "m2", &format!("<@{}> and this", world.agent));
     let events = two_calls();
-    through(chain, &request, &events, FIRST_CALL_WHOLE);
+    through(chain, &request, &events, FIRST_CALL_WHOLE - 1);
+    assert!(!had_enough_at(
+        chain,
+        &request,
+        &events,
+        FIRST_CALL_WHOLE - 1
+    ));
     assert!(
         turns(chain, thread).is_empty(),
         "the reply is still written"
     );
     let (still, _) = open_request(chain);
     assert_eq!(still.id, request.id);
+}
+
+#[test]
+fn a_call_begun_as_a_persons_message_came_is_finished_and_runs() {
+    let world = world();
+    let chain = &world.chain;
+    let (thread, request) = asked(&world);
+    let events = two_calls();
+    through(chain, &request, &events, FIRST_CALL_WHOLE + 1);
+    let stop = format!("<@{}> stop there", world.agent);
+    world.post_owing(ADA, "general", "m2", &stop);
+    ran(chain, "toolu_a");
+    let (still, _) = open_request(chain);
+    assert_eq!(still.id, request.id, "a result ends no call half written");
+    let second_whole = 2 * FIRST_CALL_WHOLE - 2;
+    stream(chain, &request, &events, &[second_whole as u64 - 1]);
+    assert!(had_enough_at(chain, &request, &events, second_whole));
+    node(chain, NodeSaid::Rested { id: request.id }).unwrap();
+    let said = turns(chain, thread);
+    let [Body::Turn { said, .. }] = &said[..] else {
+        panic!("one turn, as far as it went: {said:?}");
+    };
+    assert!(matches!(
+        &said[..],
+        [Said::ToolUse { id: first, .. }, Said::ToolUse { id: second, .. }]
+            if first == "toolu_a" && second == "toolu_b"
+    ));
 }
 
 #[test]

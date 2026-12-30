@@ -7673,6 +7673,11 @@
               8,
               "Completed",
               "Report__Completed"
+            ],
+            [
+              9,
+              "Rested",
+              "Report__Rested"
             ]
           ]
         }
@@ -7830,6 +7835,21 @@
       }
     ],
     [
+      "Report__Rested",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "evidence",
+                "Evidence"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Report__Unsent",
       {
         "struct": {
@@ -7857,6 +7877,10 @@
               [
                 "AddMany",
                 "Vec<Registration>"
+              ],
+              [
+                "Report",
+                "bool"
               ],
               [
                 "Hand",

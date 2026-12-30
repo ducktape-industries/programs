@@ -5,6 +5,10 @@
 //! or until the end, and what is held as an answer breaks off lands before its end, so what was
 //! said stays on the chain. Words are held only while they are heard as they form: a node that
 //! refuses to say them, as one whose halo has no feeds does, lands them as they come.
+//!
+//! Where a call of a tool has landed the chain says whether the asker has had enough, and the answer
+//! ends there. What came since that call is neither said nor landed until the chain has said so: words
+//! somebody reads are never taken back, and what has begun is always finished.
 use std::collections::{BTreeSet, VecDeque};
 use std::future::{Future, poll_fn};
 use std::pin::{Pin, pin};
@@ -32,6 +36,32 @@ pub(crate) struct Replying {
     landing: Option<(Landing, u64)>,
     holding: Option<Holding>,
     speaking: Option<Speaking>,
+    calls: Calls,
+    /// How many events have to land for the chain to say whether the answer goes on past its newest
+    /// whole call. None where it has.
+    asks: Option<u64>,
+    behind: VecDeque<model_wire::Event>,
+    had_enough: bool,
+}
+
+/// The calls of tools that are still written.
+#[derive(Clone, Default)]
+struct Calls(BTreeSet<u64>);
+
+impl Calls {
+    fn ends_one(&mut self, event: &model_wire::Event) -> bool {
+        match event {
+            model_wire::Event::Block {
+                index,
+                block: Block::ToolUse { .. },
+            } => {
+                self.0.insert(*index);
+                false
+            }
+            model_wire::Event::End { index } => self.0.remove(index),
+            _ => false,
+        }
+    }
 }
 
 /// The events an asker does not act on yet: it takes them with the call of a tool whose end is what
@@ -39,20 +69,14 @@ pub(crate) struct Replying {
 #[derive(Default)]
 struct Holding {
     events: VecDeque<model_wire::Event>,
-    calls: BTreeSet<u64>,
 }
 
 impl Holding {
-    fn heard(&mut self, event: model_wire::Event) -> VecDeque<model_wire::Event> {
-        if let model_wire::Event::Block {
-            index,
-            block: Block::ToolUse { .. },
-        } = &event
-        {
-            self.calls.insert(*index);
-        }
-        let ends_a_call =
-            matches!(&event, model_wire::Event::End { index } if self.calls.remove(index));
+    fn heard(
+        &mut self,
+        event: model_wire::Event,
+        ends_a_call: bool,
+    ) -> VecDeque<model_wire::Event> {
         forming::joined(&mut self.events, event);
         match ends_a_call {
             true => std::mem::take(&mut self.events),
@@ -89,6 +113,10 @@ impl Replying {
             landing: None,
             holding: None,
             speaking: None,
+            calls: Calls::default(),
+            asks: None,
+            behind: VecDeque::new(),
+            had_enough: false,
         }
     }
 
@@ -98,15 +126,48 @@ impl Replying {
     }
 
     pub(crate) fn heard(&mut self, event: model_wire::Event) {
+        match self.asks {
+            Some(_) => self.behind.push_back(event),
+            None => self.goes_out(event),
+        }
+    }
+
+    fn goes_out(&mut self, event: model_wire::Event) {
         if let Some(speaking) = &mut self.speaking {
             speaking.heard(&event);
         }
+        let ends_a_call = self.calls.ends_one(&event);
         let due = match &mut self.holding {
-            Some(holding) => holding.heard(event),
+            Some(holding) => holding.heard(event, ends_a_call),
             None => [event].into(),
         };
         for event in &due {
             self.event(&sse(event));
+        }
+        if ends_a_call && self.streamed {
+            self.asks = Some(self.seq);
+        }
+    }
+
+    /// The calls that are whole by now go out at once, together, and what follows them waits again.
+    fn goes_on(&mut self) {
+        self.asks = None;
+        let mut calls = self.calls.clone();
+        let mut whole = None;
+        for (at, event) in self.behind.iter().enumerate() {
+            if calls.ends_one(event) {
+                whole = Some(at + 1);
+            }
+        }
+        let out = whole.unwrap_or(self.behind.len());
+        for event in self.behind.drain(..out).collect::<Vec<_>>() {
+            self.goes_out(event);
+        }
+    }
+
+    fn waits_no_more(&mut self) {
+        for event in std::mem::take(&mut self.behind) {
+            self.goes_out(event);
         }
     }
 
@@ -171,15 +232,29 @@ impl Replying {
     /// Nothing follows events that did not land: the chain would wait for them before what came after.
     fn heard_landing(&mut self, landed: Result<Vec<u8>, Error>) -> Result<(), Error> {
         let through = self.landing.take().map(|(_, through)| through);
-        if let Err(error) = landed {
-            self.held.clear();
-            self.holding = None;
-            return Err(error);
-        }
+        let answer = match landed {
+            Ok(answer) => answer,
+            Err(error) => {
+                self.held.clear();
+                self.holding = None;
+                self.behind.clear();
+                return Err(error);
+            }
+        };
         if let Some(through) = through {
             self.landed_through(through);
         }
+        if self.asks.is_some_and(|call| self.landed >= call) {
+            match abi::decode::<bool>(&answer) {
+                Ok(true) => self.had_enough = true,
+                _ => self.goes_on(),
+            }
+        }
         Ok(())
+    }
+
+    pub(crate) fn had_enough(&self) -> bool {
+        self.had_enough
     }
 
     async fn say(&mut self, ctx: &Ctx) {
@@ -192,6 +267,7 @@ impl Replying {
         }
     }
 
+    /// More of the answer, or None where no more comes or its asker has had enough of it.
     pub(crate) async fn next(&mut self, ctx: &Ctx, stream: u64) -> Result<Option<Vec<u8>>, Error> {
         self.say(ctx).await;
         self.land_held(ctx);
@@ -212,6 +288,10 @@ impl Replying {
                 Heard::Read(read) => return read,
                 Heard::Landed(landed) => {
                     self.heard_landing(landed)?;
+                    if self.had_enough {
+                        return Ok(None);
+                    }
+                    self.say(ctx).await;
                     self.land_held(ctx);
                 }
             }
@@ -250,7 +330,16 @@ impl Replying {
         response
     }
 
+    /// Ends the answer after the call that landed last. What came since was said to nobody.
+    pub(crate) async fn rest(&mut self, ctx: &Ctx) -> Result<(), Error> {
+        self.unconfirmed(ctx);
+        let evidence = self.evidence.clone();
+        let rested = self.report(Report::Rested { evidence });
+        hosted::land(ctx, &rested).await.map(drop)
+    }
+
     pub(crate) async fn respond(&mut self, ctx: &Ctx, response: Response) -> Result<(), Error> {
+        self.waits_no_more();
         self.holds_no_more(Holding::last);
         if !self.streamed {
             let answer = Answer::Output(abi::encode(&self.whole(response)));
@@ -304,6 +393,7 @@ impl Replying {
     }
 
     async fn held_landed(&mut self, ctx: &Ctx) {
+        self.waits_no_more();
         self.holds_no_more(|holding| holding.events);
         while let Some((events, through)) = self.batch() {
             if hosted::land(ctx, &events).await.is_err() {

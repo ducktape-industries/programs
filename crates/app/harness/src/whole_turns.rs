@@ -506,15 +506,20 @@ pub(crate) fn last_words(said: &[Said]) -> Option<String> {
     (!words.is_empty()).then(|| words.to_owned())
 }
 
-/// Whether the turn that goes on may end for a message that waits: it took a step or had the result
-/// of a call, and no step of its own runs.
-pub(crate) fn between_steps(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
+/// Whether the turn that goes on may end for a message that waits: no step of its own runs, nobody
+/// can have read a word of the answer it writes, and it took a step, had the result of a call or
+/// begins an answer that is to answer that message too.
+pub(crate) fn may_end(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
     let Some(partial) = crate::replies::read(ctx, id)? else {
         return Ok(false);
     };
+    let runs_a_step = !crate::pairing::unanswered_in(&partial.said).is_empty();
+    if runs_a_step || crate::light::is_read(ctx, id)? {
+        return Ok(false);
+    }
     let is_done = |said: &Said| matches!(said, Said::ServerToolResult(_));
     let took_a_step = partial.said.iter().any(is_done) || had_any(ctx, id)?;
-    Ok(took_a_step && crate::pairing::unanswered_in(&partial.said).is_empty())
+    Ok(took_a_step || crate::light::begins_behind(ctx, id, &partial.said)?)
 }
 
 fn had_any(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {

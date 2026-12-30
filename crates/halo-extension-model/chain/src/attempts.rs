@@ -200,6 +200,12 @@ async fn ended(
     Ok(())
 }
 
+/// Whether whoever asked a call would rather have its answer end where it stands. The words are its own.
+pub(super) fn had_enough(ctx: &QueryCtx, call: u64) -> Result<bool, Error> {
+    let open = halo_queue::call_of(ctx, call)?;
+    Ok(open.is_some_and(|call| asker_trait::enough(ctx, &call.requester, call.delivery)))
+}
+
 pub(super) async fn report(ctx: &Ctx, attempt: Attempt, report: Report) -> Result<(), Error> {
     let id = attempt.call;
     let Some(AttemptState::Assigned(assignment)) = ASSIGNMENTS.get(ctx, &id)? else {
@@ -255,6 +261,12 @@ pub(super) async fn report(ctx: &Ctx, attempt: Attempt, report: Report) -> Resul
                 heard(ctx, id, last).await?;
             }
             ended(ctx, assignment, events, End::Complete(output), evidence).await?;
+            unroutable(ctx, &ask.provider).await?;
+        }
+        Report::Rested { evidence } => {
+            let why = format!("whoever asked call {id} had enough of its answer");
+            halo_queue::cut(ctx, id, why).await?;
+            outcome(ctx, &assignment, evidence)?;
             unroutable(ctx, &ask.provider).await?;
         }
         Report::Limited { until, evidence } => {

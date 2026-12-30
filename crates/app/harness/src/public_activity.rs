@@ -263,6 +263,7 @@ fn wrote_an_answer(ctx: &ExecCtx, conversation: u64, said: &[Said]) -> Result<()
     };
     let key = (conversation, ask.call());
     let words = crate::light::last_words(ctx, conversation, said);
+    crate::light::has_words(ctx, conversation, words.is_some());
     let called_a_tool = (said.iter()).any(|said| matches!(said, Said::ToolUse { .. }));
     let calls_a_tool = called_a_tool && words.is_none();
     if calls_a_tool {

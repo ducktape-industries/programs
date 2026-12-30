@@ -891,6 +891,9 @@ enum NodeSaid {
         id: u64,
         until: Option<u64>,
     },
+    Rested {
+        id: u64,
+    },
 }
 
 fn by_node(chain: &MockChain, said: NodeSaid) -> Result<Vec<u8>, Error> {
@@ -922,6 +925,7 @@ fn by_node(chain: &MockChain, said: NodeSaid) -> Result<Vec<u8>, Error> {
         }
         NodeSaid::Answer { id, answer } => (id, model::Report::Answer(answer, evidence)),
         NodeSaid::Limited { id, until } => (id, model::Report::Limited { until, evidence }),
+        NodeSaid::Rested { id } => (id, model::Report::Rested { evidence }),
     };
     let ctx = chain.host(models()).query(chain.env(models()));
     let assigned = model::ASSIGNMENTS.get(&ctx, &id)?;

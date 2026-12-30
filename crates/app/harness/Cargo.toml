@@ -12,6 +12,7 @@ egress-trait = { path = "../../traits/egress" }
 figures-trait = { path = "../../traits/figures" }
 model-trait = { path = "../../traits/model" }
 pending-trait = { path = "../../traits/pending" }
+asker-trait = { path = "../../traits/asker" }
 runner-trait = { path = "../../traits/runner" }
 crosspond-trait = { path = "../../traits/crosspond" }
 scheduler-contract = { path = "../../system/scheduler/contract" }

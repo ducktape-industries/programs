@@ -65,6 +65,10 @@ pub enum Report {
         output: Vec<u8>,
         evidence: Evidence,
     },
+    /// The answer ended after its last whole call, all of it landed, since its asker had enough of it.
+    Rested {
+        evidence: Evidence,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

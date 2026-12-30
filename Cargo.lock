@@ -856,6 +856,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "asker-trait"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "pack",
+ "pending-trait",
+ "program",
+ "records",
+]
+
+[[package]]
 name = "async-compression"
 version = "0.4.56"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5699,6 +5710,7 @@ dependencies = [
  "activity",
  "approvals",
  "approvals-contract",
+ "asker-trait",
  "attribution",
  "awaits",
  "awaits-contract",
@@ -7954,6 +7966,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
+ "asker-trait",
  "attribution",
  "awaits",
  "awaits-contract",
