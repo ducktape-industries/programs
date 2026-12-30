@@ -209,7 +209,12 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
     if let Some(&until_one_answers) = first_a_person_tagged {
         hold(ctx, &part, row.seq, until_one_answers)?;
     }
-    handed(ctx, &part, by_agent, &turn)?;
+    if let Some(hander) = by_agent {
+        hand_on(ctx, &part, hander, &turn);
+    }
+    if said.by_person {
+        let_go(ctx, &part, &turn)?;
+    }
     let takers = takers(ctx, turn, &carried, &answers)?;
     let not_taken = match by_agent {
         Some(tagger) => {
@@ -415,24 +420,17 @@ pub(crate) fn over(ctx: &ExecCtx, part: &Part, taker: AccountNumber) -> Result<b
     Ok(!handers.is_empty())
 }
 
-pub(crate) fn handed(
-    ctx: &ExecCtx,
-    part: &Part,
-    by_agent: Option<AccountNumber>,
-    turn: &Turn,
-) -> Result<(), Error> {
-    match (turn, by_agent) {
-        (Turn::Tagged(takers), Some(hander)) => {
-            for &taker in takers {
-                hand(ctx, part.clone(), taker, hander);
-            }
+fn hand_on(ctx: &ExecCtx, part: &Part, hander: AccountNumber, turn: &Turn) {
+    if let Turn::Tagged(takers) = turn {
+        for &taker in takers {
+            hand(ctx, part.clone(), taker, hander);
         }
-        (Turn::HandedBack(_), _) => {}
-        (turn, _) => {
-            for taker in turn.clone().takers() {
-                took(ctx, part, taker)?;
-            }
-        }
+    }
+}
+
+fn let_go(ctx: &ExecCtx, part: &Part, turn: &Turn) -> Result<(), Error> {
+    for taker in turn.clone().takers() {
+        took(ctx, part, taker)?;
     }
     Ok(())
 }

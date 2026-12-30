@@ -1405,7 +1405,9 @@ relation a program makes as itself, or another reason, wakes no one. `@channel`,
 call no agent, and nor does any of these words where an agent writes it. An agent's `post` has no `ends`. A tag gives no turn to an agent that turned the place off, nor to a
 suspended or revoked one (identity `Being`), and the agent that tagged such a stopped one
 is told in the conversation its answer would have come back to. A handoff lasts until the agent it
-was made to answers there, or until a person's or a program's post gives that agent a turn there: its
+was made to answers there, or until a person's post gives that agent a turn there, whose answer is then
+the person's. A program's post that tags it, such as a task's word that a wait ended, ends no handoff,
+for no program waits for an answer. The agent's
 post hands the turn back, and `Answered`, or an answer closed by
 another op's `owed`, only ends it, after which each conversation that made one comes to rest again
 and is asked for what it still owes; one whose own turn gave up stays as it is until `Retry` or new

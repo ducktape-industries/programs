@@ -222,6 +222,41 @@ fn an_agent_two_others_tagged_before_it_answered_answers_both_with_one_post() {
     }
 }
 
+#[test]
+fn a_programs_notice_to_a_tagged_agent_leaves_its_answer_to_the_agent_that_tagged_it() {
+    let world = world();
+    let chain = &world.chain;
+    let scout = world.opened("m1", "who builds it?", Some(WINDOW));
+    let ranger = agent_on(&world, "Ranger", MODEL, PROVIDER);
+    let asks = format!("<@{ranger}> do you?");
+    said_in_thread(&world, &key_of(world.agent), 1, "a1", &asks);
+    let its_wait_ended = ::conversations::Op::Notify {
+        at: ::conversations::Address::in_thread(chat::room("general"), Some(1)),
+        message_id: "told".into(),
+        notice: ::conversations::Notice {
+            kind: "task".into(),
+            group: "told".into(),
+            subject: "the ranger's task".into(),
+            link: None,
+            status: ::conversations::message::Status::Note,
+            detail: "what it waited for came".into(),
+            concerns: vec![ranger],
+        },
+        by: None,
+        text: Some(format!("<@{ranger}>")),
+    };
+    let by_a_program = Origin::Program(egress::PROGRAM.into());
+    chain
+        .submit(by_a_program, ::conversations::PROGRAM, &its_wait_ended)
+        .unwrap();
+    assert_eq!(owes(chain, ranger), ["a1"], "a notice is owed no answer");
+    assert!(handed_to(chain, scout, ranger), "the scout waits yet");
+    said_in_thread(&world, &key_of(ranger), 1, "r1", "I do");
+    let heard = last_heard(chain, scout);
+    assert!(heard.ends_with("I do"), "{heard}");
+    assert!(!handed_to(chain, scout, ranger));
+}
+
 pub(super) fn handed_to(chain: &MockChain, thread: u64, agent: AccountNumber) -> bool {
     let Reply::Wakes(wakes) = chain.query(PROGRAM, &Query::Wakes { thread }).unwrap() else {
         panic!("Wakes answers Wakes")
