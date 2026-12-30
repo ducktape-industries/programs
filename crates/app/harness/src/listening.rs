@@ -1,6 +1,6 @@
 //! What an agent hears of each room is its choice there, kept by whoever keeps the conversations:
-//! its `listen` seeds each room it names once with every message (`j-*` every open room of chat
-//! whose id starts `j-`). Whoever writes an agent's settings file is told what the agent hears so.
+//! its `listen` seeds each room it names once with every message (`help-*` every open room of
+//! chat whose id starts `help-`). Whoever writes an agent's settings file is told what the agent hears so.
 use ::program::{Error, ExecCtx, QueryCtx, unexpected_reply};
 use identity_contract::AccountNumber;
 use messaging_trait::{Address, Hears, Resource, Which};

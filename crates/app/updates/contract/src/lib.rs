@@ -2,6 +2,7 @@
 //! it keeps, for whoever speaks to it without its code.
 mod examples;
 
+use ::program::abi::open::Open;
 pub use ::program::{BlobId, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
@@ -19,6 +20,16 @@ pub struct Named {
 pub struct Brought {
     pub program: ProgramId,
     pub code: BlobId,
+}
+
+/// An app ducktape offers that this network does not have: the link Software opens at it, without the
+/// network, and whether it is scheduled already and comes with no more done.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Offer {
+    pub address: String,
+    pub title: String,
+    pub does: String,
+    pub coming: bool,
 }
 
 #[derive(
@@ -53,18 +64,22 @@ pub enum Query {
     #[ask(Reply::LinksFound(::store::found::Found))]
     #[tool_query(description = "For a search over every program: the apps this network does not have and could, whose title, or then whose line on what it is for, holds every word of a text, the last maybe only begun. Each is the link that opens Software at that app, where a person adds it. It knows the apps ducktape offered as this program was built, which may differ from what a node offers now. An app that runs is not among them: programs lists those.", example = crate::examples::links_found)]
     LinksFound(::store::found::LinksFound),
+    #[ask(Reply::Offered(::store::PageResponse<Open<Offer>>))]
+    #[tool_query(description = "Every app this network does not have and could, a page at a time: the link that opens Software at it, where a person adds it, its title, what it is for, and whether it is on its way here already. For somebody who asks what there is to add; one they describe is found by its words with links_found. It knows the apps ducktape offered as this program was built, which may differ from what a node offers now.", example = crate::examples::offered)]
+    Offered { page: ::store::PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Reply {
     Scheduled(Vec<Named>),
     LinksFound(::store::found::Found),
+    Offered(::store::PageResponse<Open<Offer>>),
 }
 
 #[test]
 fn every_enum_only_appends() {
     assert_eq!(describe::variants::<Op>(), ["Whole", "WholeNow"]);
-    let asked = ["Scheduled", "LinksFound"];
+    let asked = ["Scheduled", "LinksFound", "Offered"];
     assert_eq!(describe::variants::<Query>(), asked);
     assert_eq!(describe::variants::<Reply>(), asked);
 }

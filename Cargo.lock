@@ -13128,7 +13128,6 @@ dependencies = [
  "conversations-contract",
  "design",
  "ducklink",
- "egress-contract",
  "files",
  "files-contract",
  "futures",

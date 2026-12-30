@@ -49,7 +49,7 @@ fn every_view_is_built_for_speed() {
 /// "Traits"), so that the program behind it can be replaced: a pair is added here only where the
 /// screen is no use without that very program. The program a view ships in needs none, asked by the view
 /// or by a crate it is built from, nor do the kernel's.
-const PAIRS: [(&str, &str, &str); 30] = [
+const PAIRS: [(&str, &str, &str); 29] = [
     (
         "chat-view",
         "conversations",
@@ -153,11 +153,6 @@ const PAIRS: [(&str, &str, &str); 30] = [
     (
         "starting-team",
         "conversations",
-        "the programs a new network's first team is set up with",
-    ),
-    (
-        "starting-team",
-        "egress",
         "the programs a new network's first team is set up with",
     ),
     (

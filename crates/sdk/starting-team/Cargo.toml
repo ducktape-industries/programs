@@ -15,7 +15,6 @@ chat-contract = { path = "../../app/chat/contract" }
 conversations-contract = { path = "../../app/conversations/contract" }
 design = { path = "../design" }
 ducklink = { workspace = true }
-egress-contract = { path = "../../app/egress/contract" }
 files-contract = { path = "../../app/files/contract" }
 harness-contract = { path = "../../app/harness/contract" }
 hierarchy-contract = { path = "../../app/hierarchy/contract" }

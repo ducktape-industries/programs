@@ -31,7 +31,6 @@ fn guide_keys() -> Vec<String> {
 fn the_guide_lists_every_key_the_parser_takes_and_no_other() {
     let mut taken = answered_keys();
     taken.extend([KEEP_AT_WORK, LIGHT, TOOLS].map(str::to_owned));
-    taken.extend(IGNORED.iter().map(|key| (*key).to_owned()));
     assert_eq!(guide_keys(), taken);
 }
 
@@ -44,7 +43,7 @@ fn the_guide_quotes_the_acknowledgement_an_outstanding_call_gets() {
 }
 
 #[test]
-fn a_file_setting_every_key_is_answered_whole_and_the_ignored_keys_change_nothing() {
+fn a_file_setting_every_key_is_answered_whole_and_a_retired_one_changes_nothing() {
     let every = concat!(
         "+++\n",
         "model = \"sonnet\"\n",

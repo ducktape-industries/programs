@@ -1,7 +1,6 @@
 //! The pack declares the two stages it shows, each with the things it makes listed before any is made.
 
 mod call;
-mod catalog;
 mod first_day;
 mod folder;
 mod models;
@@ -19,7 +18,6 @@ mod updates;
 use std::future::Future;
 use std::ops::Range;
 
-use abi::BlobId;
 use abi::founding::{Created, Named, Opened, Part, Progress, Step};
 use model_contract::PROGRAM as MODEL;
 use programs_contract::Entry;
@@ -223,20 +221,20 @@ struct Runs {
     updates: bool,
     team: bool,
     releases: bool,
-    egress: Option<BlobId>,
+    egress: bool,
 }
 
 impl Runs {
     /// Not so on a network an earlier pack founded, whose founding this one goes on with.
     fn takes_updates(&self) -> bool {
-        self.crosspond & self.egress.is_some() & self.releases
+        self.crosspond & self.egress & self.releases
     }
 
     /// The programs of the network that run code on the founder's computer for all of it.
     fn on_the_node(&self) -> Vec<&'static str> {
         let runs = [
             (self.model, MODEL),
-            (self.egress.is_some(), EGRESS),
+            (self.egress, EGRESS),
             (self.crosspond, CROSSPOND),
             (self.metrics, METRICS),
         ];
@@ -250,7 +248,7 @@ impl Runs {
             model: self.model && runs(MODEL),
             crosspond: self.crosspond && runs(CROSSPOND),
             metrics: self.metrics && runs(METRICS),
-            egress: self.egress.filter(|_| runs(EGRESS)),
+            egress: self.egress && runs(EGRESS),
             ..self
         }
     }
@@ -282,7 +280,7 @@ async fn runs(port: &impl Port) -> Result<Runs, Refused> {
         updates: entry(port, first_day::UPDATES).await?.is_some(),
         team: entry(port, HARNESS).await?.is_some(),
         releases: entry(port, RELEASE).await?.is_some(),
-        egress: entry(port, EGRESS).await?.map(|entry| entry.code),
+        egress: entry(port, EGRESS).await?.is_some(),
     })
 }
 
@@ -366,7 +364,7 @@ pub(crate) async fn founding(
         Works::Here if placing.keeps_off(WORKSPACE) => Works::Later,
         works => works,
     };
-    if let Some(linked) = recommended.filter(|_| runs.egress.is_some()) {
+    if let Some(linked) = recommended.filter(|_| runs.egress) {
         stages.says_whose_updates_come(linked.name);
     }
     let runs_there = (&runs, &placing);

@@ -39,6 +39,7 @@ impl Program for Updates {
                 let found = |typed: &str, page| crate::offers::links(ctx, typed, &page);
                 Reply::LinksFound(::store::found::answer(ctx, ask, found)?)
             }
+            Query::Offered { page } => Reply::Offered(crate::offers::offered(ctx, &page)?),
         })
     }
 }

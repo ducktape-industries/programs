@@ -68,8 +68,6 @@ struct Chain {
     /// Whom what stands there answers, null for everyone.
     answers: BTreeMap<String, Option<Vec<u64>>>,
     works_for_the_network: Vec<String>,
-    catalog: Option<egress_contract::RegisteredService>,
-    endpoint: Option<egress_contract::Endpoint>,
     attached: bool,
     account: Option<model::Availability>,
     added: Vec<String>,
@@ -633,19 +631,6 @@ impl Fake {
                 crosspond::Query::Home => crosspond::Reply::Home(first_day::HOME),
                 other => panic!("unexpected crosspond query {other:?}"),
             }),
-            egress_contract::PROGRAM => {
-                abi::encode(&match decoded::<egress_contract::Query>(query) {
-                    egress_contract::Query::Service { name } => {
-                        assert_eq!(name, "app-catalog");
-                        egress_contract::Reply::Service(chain.catalog.clone())
-                    }
-                    egress_contract::Query::Endpoint { service } => {
-                        assert_eq!(service, "app-catalog");
-                        egress_contract::Reply::Endpoint(chain.endpoint.clone())
-                    }
-                    other => panic!("unexpected egress query {other:?}"),
-                })
-            }
             "ownership" => abi::encode(&match decoded(query) {
                 ownership::Query::Owners => ownership::Reply::Owners(chain.owners),
                 _ => ownership::Reply::Policies(page(chain.policies.clone())),
@@ -727,31 +712,6 @@ impl Fake {
         self.sent.borrow_mut().push(format!("{program} {variant}"));
         let mut chain = self.chain.borrow_mut();
         match program {
-            egress_contract::PROGRAM => {
-                match decoded::<egress_contract::Op>(op) {
-                    egress_contract::Op::Register { service } => {
-                        assert_eq!(service, "app-catalog");
-                        assert!(chain.catalog.is_none());
-                        chain.catalog = Some(egress_contract::RegisteredService {
-                            name: service,
-                            owner: ownership::Party::Account(FOUNDER_ACCOUNT),
-                            nodes: vec![],
-                            registered: 1,
-                        });
-                    }
-                    egress_contract::Op::Assign { service, nodes } => {
-                        let row = chain.catalog.as_mut().unwrap();
-                        assert_eq!(row.name, service);
-                        row.nodes = nodes;
-                    }
-                    egress_contract::Op::Endpoint { service, endpoint } => {
-                        assert_eq!(chain.catalog.as_ref().unwrap().name, service);
-                        chain.endpoint = endpoint;
-                    }
-                    other => panic!("unexpected egress op {other:?}"),
-                }
-                Vec::new()
-            }
             "identity" => match decoded::<identity::Op>(op) {
                 identity::Op::CreateAgent { name } => {
                     let number = 20 + chain.agents.len() as u64;
@@ -1273,18 +1233,12 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
         fake.chain.borrow().newcomers_room.as_deref(),
         Some(super::team::room())
     );
-    {
-        let chain = fake.chain.borrow();
-        assert!(chain.placed.contains(&egress_contract::PROGRAM.to_owned()));
-        assert_eq!(chain.catalog.as_ref().unwrap().nodes, [HALO.to_vec()]);
-        let endpoint = chain.endpoint.as_ref().unwrap();
-        assert_eq!(
-            endpoint.base.as_deref(),
-            Some(egress_contract::CATALOG_BASE)
-        );
-        assert_eq!(endpoint.needs, [halo::Capability::Submit]);
-        assert_eq!(endpoint.code, CODE);
-    }
+    assert!(
+        fake.chain
+            .borrow()
+            .placed
+            .contains(&egress_contract::PROGRAM.to_owned())
+    );
     let own = crosspond::Relay {
         key: HALO.to_vec(),
         at: String::new(),
@@ -1398,7 +1352,6 @@ fn a_network_that_runs_less_than_updates_take_is_told_of_none_and_linked_with_no
         let chain = fake.chain.borrow();
         assert!(chain.reached.is_empty() & chain.followed.is_empty() & chain.installer.is_none());
         assert_eq!(fake.shown.borrow()[0].about, "", "without {missing}");
-        assert!(chain.catalog.is_none(), "no agent reads the catalog");
     }
 }
 
@@ -1438,7 +1391,7 @@ fn what_no_answer_separates_is_one_frame() {
     let asked = [
         "the voting agent, whose number the node's consent names",
         "the founder's claim to the node, from which on it tells what it can do",
-        "the vote, what each app may do, the halo programs, the links, the network's owners and the catalog",
+        "the vote, what each app may do, the halo programs, the links and the network's owners",
         "the model pool's usage",
         "the provider's models",
         "the agents' workspace on this node",
@@ -1928,7 +1881,6 @@ fn what_is_set_up_follows_what_the_chain_runs() {
     assert!(chain.placed.contains(&model::PROGRAM.to_owned()));
     assert!(!chain.placed.contains(&"crosspond".to_owned()));
     assert_eq!(chain.agents.len(), 1 + super::team::names().len());
-    assert!(chain.catalog.is_none());
     assert!(chain.owners.is_none());
 }
 

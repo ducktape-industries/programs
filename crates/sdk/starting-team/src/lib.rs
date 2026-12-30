@@ -29,10 +29,7 @@ use watched::Watched;
 include!(concat!(env!("OUT_DIR"), "/pack.rs"));
 
 pub const POLICY: &str = "Team";
-pub const CATALOG_SERVICE: &str = "app-catalog";
 pub const PICTURE: &str = "avatar";
-const CATALOG: &str = "/shared/tools/app_catalog.toml";
-const CATALOG_TOOL: &[u8] = include_bytes!("app_catalog.toml");
 const STEP: &str = "[[step]]\n";
 const ROOM: &str = "room";
 
@@ -86,7 +83,6 @@ pub trait Reader {
 /// only.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ground {
-    has_a_catalog: bool,
     rooms: Unopened,
     /// None where the network reads no figures, or wakes nobody by them.
     watched: Option<Watched>,
@@ -94,7 +90,6 @@ pub struct Ground {
 
 pub async fn ground<R: Reader>(reader: &R) -> Result<Ground, R::Refused> {
     Ok(Ground {
-        has_a_catalog: catalog_answers(reader).await?,
         rooms: unopened(reader).await?,
         watched: watched::on(reader).await?,
     })
@@ -102,12 +97,8 @@ pub async fn ground<R: Reader>(reader: &R) -> Result<Ground, R::Refused> {
 
 impl Ground {
     pub fn plan(&self, model: &Model) -> Plan {
-        let mut files = files_of(model);
-        if self.has_a_catalog {
-            files.push((CATALOG.to_owned(), CATALOG_TOOL.to_vec()));
-        }
         Plan {
-            files,
+            files: files_of(model),
             ground: self.clone(),
         }
     }
@@ -127,16 +118,6 @@ async fn runs_as<R: Reader>(reader: &R, program: &str) -> Result<Option<ProgramI
 
 async fn runs<R: Reader>(reader: &R, program: &str) -> Result<bool, R::Refused> {
     Ok(runs_as(reader, program).await?.is_some())
-}
-
-async fn catalog_answers<R: Reader>(reader: &R) -> Result<bool, R::Refused> {
-    if !runs(reader, egress_contract::PROGRAM).await? {
-        return Ok(false);
-    }
-    let named = egress_contract::ask::Service {
-        name: CATALOG_SERVICE.to_owned(),
-    };
-    Ok(reader.asked(named).await?.is_some())
 }
 
 pub fn rooms() -> impl Iterator<Item = &'static str> {

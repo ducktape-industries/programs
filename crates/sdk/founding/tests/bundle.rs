@@ -127,7 +127,7 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
         abi::decode::<programs::Founding>(&params)
             .unwrap()
             .namespaces,
-        ["ducktape-industries", "ducktape-labs"]
+        ["ducktape-industries"]
     );
     let params = fs::read(out.path().join("files.params")).unwrap();
     let roots = files::paths::Roots::of(&params).unwrap();

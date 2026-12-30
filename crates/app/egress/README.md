@@ -79,7 +79,9 @@ A network that ran egress before it stated this keeps what it had, since a progr
 
 A registered service can name `catalog:` instead of an HTTP base URL. A whole `POST /` with a JSON object (`after`: previous `next` id, `limit`: positive page size, both optional) reads one page from the elected halo's upstream node. No URL, headers or credentials go to that node. The `catalog` host call reads the same release shelf as Software, independent of the chain roster. The result names the serving halo key, its `offered` entries (id, title, summary and `needs`) and `next`, null at the end. The normal store page size applies by default, bounded by halo's page size. A refused read fails the request; it is not an empty page.
 
-The founding procedure assigns `app-catalog` to the founder's halo, with only Submit to egress itself. Its tool file calls that service. This neither enables outbound HTTP nor lets a caller put or schedule an offer. Another node may have a different release shelf.
+Such a service needs only Submit to egress itself. It neither enables outbound HTTP nor lets a caller put or schedule an offer. Another node may have a different release shelf.
+
+An older network may have one that its founding made, `app-catalog`, assigned to the founder's halo, with the tool file `/shared/tools/app_catalog.toml` that asks it. Both go on working there. No founding makes them any more, since they stop with that one computer, and updates answers the same from its own code (`Offered`).
 
 ## Reading what a node says of the chain
 

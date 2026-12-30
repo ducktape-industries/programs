@@ -172,7 +172,7 @@ fn scheduled_answers_the_changes_that_stand_a_view_among_them() {
     assert_eq!(answered, Reply::Scheduled(vec![named("explorer", 4)]));
 }
 
-fn found(here: &'static [&'static str], text: &str) -> Vec<store::found::FoundLink> {
+fn stands_here(here: &'static [&'static str], coming: &'static [&'static str]) -> MockHost {
     let host = MockHost::default();
     let stands = move |name: String| Standing {
         program: here.contains(&name.as_str()).then(|| Entry {
@@ -181,7 +181,10 @@ fn found(here: &'static [&'static str], text: &str) -> Vec<store::found::FoundLi
             params: Vec::new(),
         }),
         view: None,
-        waits: Vec::new(),
+        waits: match coming.contains(&name.as_str()) {
+            true => vec![waits(&name, 1)],
+            false => Vec::new(),
+        },
         names: vec![name],
     };
     host.borrow_mut().siblings.insert(
@@ -194,6 +197,11 @@ fn found(here: &'static [&'static str], text: &str) -> Vec<store::found::FoundLi
             Ok(abi::encode(&ProgramsReply::Standing(standing)))
         }),
     );
+    host
+}
+
+fn found(here: &'static [&'static str], text: &str) -> Vec<store::found::FoundLink> {
+    let host = stands_here(here, &[]);
     let asked = Query::LinksFound(store::found::LinksFound {
         text: text.into(),
         page: store::PageRequest::first(20),
@@ -203,6 +211,23 @@ fn found(here: &'static [&'static str], text: &str) -> Vec<store::found::FoundLi
         panic!("LinksFound answers links")
     };
     page.items.iter().map(|link| link.read().unwrap()).collect()
+}
+
+fn offered(host: &MockHost, limit: u64) -> Vec<Offer> {
+    let mut offers = Vec::new();
+    let mut page = store::PageRequest::first(limit);
+    loop {
+        let asked = Query::Offered { page };
+        let answered = Updates::query(&host.query(MockHost::env(PROGRAM)), asked).unwrap();
+        let Reply::Offered(answered) = answered else {
+            panic!("Offered answers offers")
+        };
+        offers.extend(answered.items.iter().map(|offer| offer.read().unwrap()));
+        match answered.next {
+            Some(next) => page = store::PageRequest::resume(Some(next), limit),
+            None => return offers,
+        }
+    }
 }
 
 #[test]
@@ -241,4 +266,28 @@ fn an_app_that_is_not_here_is_found_by_the_words_people_ask_for_it_with() {
 #[test]
 fn an_app_that_runs_is_left_out() {
     assert_eq!(found(&["ducktape-industries/email"], "email"), []);
+}
+
+#[test]
+fn every_app_that_is_not_here_is_listed_and_says_whether_it_is_on_its_way() {
+    let at = |app: &str| ducklink::path(PROGRAM, &["ducktape-industries", app]).unwrap();
+    let whole = offered(&stands_here(&[], &[]), 1_000);
+    let email = whole.iter().find(|offer| offer.address == at("email"));
+    let email = email.expect("a network without Email is offered it");
+    assert_eq!((email.title.as_str(), email.coming), ("Email", false));
+    assert!(!email.does.is_empty());
+    let host = stands_here(
+        &["ducktape-industries/email"],
+        &["ducktape-industries/sketch"],
+    );
+    let left = offered(&host, 3);
+    let addresses = |offers: &[Offer]| -> Vec<String> {
+        offers.iter().map(|offer| offer.address.clone()).collect()
+    };
+    let mut but_email = addresses(&whole);
+    but_email.retain(|address| *address != at("email"));
+    assert_eq!(addresses(&left), but_email);
+    let coming: Vec<&Offer> = left.iter().filter(|offer| offer.coming).collect();
+    assert_eq!(coming.len(), 1);
+    assert_eq!(coming[0].address, at("sketch"));
 }

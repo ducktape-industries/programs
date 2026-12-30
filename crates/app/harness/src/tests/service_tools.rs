@@ -1,7 +1,6 @@
 //! Tool-file steps that call an egress service as the agent: answered whole, or streamed with no
 //! deadline; a refusal in the service's words or named by its status and media type, an absent
 //! optional input left out, and an image answer kept in files and shown.
-mod catalog;
 
 use base64::Engine;
 

@@ -21,7 +21,6 @@ fn planned() -> Plan {
         thinking: None,
     };
     let ground = Ground {
-        has_a_catalog: false,
         rooms: every_room(Filed::InTheFolderMadeForThem),
         watched: Some(watched()),
     };
@@ -451,7 +450,6 @@ impl Reader for OneLine {
 fn what_a_team_rests_on_is_asked_one_question_at_a_time() {
     let read = futures::executor::block_on(ground(&OneLine::default())).unwrap();
     let rests_on = Ground {
-        has_a_catalog: false,
         rooms: every_room(Filed::Nowhere),
         watched: None,
     };

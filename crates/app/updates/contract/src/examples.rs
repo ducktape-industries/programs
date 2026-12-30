@@ -42,3 +42,9 @@ pub(crate) fn links_found() -> Query {
         page: ::store::PageRequest::first(6),
     })
 }
+
+pub(crate) fn offered() -> Query {
+    Query::Offered {
+        page: ::store::PageRequest::first(20),
+    }
+}

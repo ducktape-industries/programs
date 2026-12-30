@@ -121,7 +121,7 @@ pub fn founded() -> Result<String> {
 
 pub fn programs_founding() -> programs::Founding {
     programs::Founding {
-        namespaces: vec!["ducktape-industries".into(), "ducktape-labs".into()],
+        namespaces: vec!["ducktape-industries".into()],
     }
 }
 

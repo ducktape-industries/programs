@@ -393,10 +393,9 @@ once a person has said yes to that app and that power, both by name, as in `crat
 Whatever else an app's code asks for waits for the computer's owner, and a test holds the list to what each of them
 needs and names.
 What stands there no more as a founding goes on, the founder took off, and it stays off: without model there is no
-question of a provider, and the rooms open with no team; without egress no catalog is read, and the updates the
-votes below ask for do not come until a computer runs it; without workspace the team gets no folder on that
-computer. A founding that an earlier pack began has a halo from before `Place`, and goes on by the ops that one
-knows (`procedure/older.rs`).
+question of a provider, and the rooms open with no team; without egress the updates the votes below ask for do
+not come until a computer runs it; without workspace the team gets no folder on that computer. A founding that an
+earlier pack began has a halo from before `Place`, and goes on by the ops that one knows (`procedure/older.rs`).
 Then the procedure reads the pool from
 `ducktape-industries/model` `Status` and waits until a provider of it answers. While none does it
 asks the founder which to work with through the founding's generic inputs (`procedure/models.rs`),

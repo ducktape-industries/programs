@@ -11,7 +11,7 @@ use valset_contract::{self as valset, web};
 use super::call::{self, Batch};
 use super::pack::Recommended;
 use super::placing::Placing;
-use super::{Runs, catalog, owners, updates};
+use super::{Runs, owners, updates};
 use crate::port::{Port, Refused};
 
 pub const IDENTITY: &str = identity::PROGRAM;
@@ -137,9 +137,6 @@ pub async fn start(
     }
     if runs.ownership {
         votes.extend(owners::name(port, founder, &mut batch).await?);
-    }
-    if let Some(code) = runs.egress.filter(|_| runs.team) {
-        catalog::connect(port, node, code, &mut batch).await?;
     }
     let outputs = batch.send(port).await?;
     passed(port, &outputs, votes).await

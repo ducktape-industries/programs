@@ -233,6 +233,33 @@
       }
     ],
     [
+      "Offer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "does",
+                "String"
+              ],
+              [
+                "coming",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -288,6 +315,19 @@
     ],
     [
       "Open<FoundLink>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Offer>",
       {
         "sequence": {
           "elements": "u8",
@@ -382,6 +422,29 @@
       }
     ],
     [
+      "PageResponse<Open<Offer>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Offer>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -396,6 +459,11 @@
               1,
               "LinksFound",
               "Query__LinksFound"
+            ],
+            [
+              2,
+              "Offered",
+              "Query__Offered"
             ]
           ]
         }
@@ -408,6 +476,21 @@
           "fields": {
             "unnamed_fields": [
               "LinksFound"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Offered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
             ]
           }
         }
@@ -443,6 +526,11 @@
               1,
               "LinksFound",
               "Reply__LinksFound"
+            ],
+            [
+              2,
+              "Offered",
+              "Reply__Offered"
             ]
           ]
         }
@@ -455,6 +543,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Open<FoundLink>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Offered",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Offer>>"
             ]
           }
         }
@@ -526,6 +626,19 @@
       {
         "sequence": {
           "elements": "Open<FoundLink>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Offer>>",
+      {
+        "sequence": {
+          "elements": "Open<Offer>",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -333,7 +333,7 @@ manager narrows that with identity's `NarrowTo`, one account or program at a tim
   runs itself that the model is offered. A name given twice counts once.
 - `listen` (a list of chat room ids; default empty): rooms whose every top-level message the
   agent hears. Harness sets that as the agent's hearing choice in each named room that has none
-  yet (j-* names every open room whose id starts with j-, which chat's `RoomsUnder` lists); from then on the choice made
+  yet (`help-*` names every open room whose id starts with `help-`, which chat's `RoomsUnder` lists); from then on the choice made
   there, with conversations' `Listen`, stands. It is read as each turn of the agent begins, so a room opened later
   is heard from its next turn on: tag it there once to give it that turn.
 - `tool_continuation` (`async` or `sync`; default `async`): when the model is asked again while
@@ -382,9 +382,6 @@ manager narrows that with identity's `NarrowTo`, one account or program at a tim
   problems `AgentTools` answers. Beside `light`, which names its own, it makes the file malformed. An agent
   whose turns are whole has no tool until this names one ("An agent whose turns are whole"). It bounds the tools and
   no more: a file its agent may write is a list it may lengthen, so say with `files_set_list` who writes it.
-- `service` (accepted and ignored, whatever its value): harness reads `provider` instead.
-- `branches` (accepted and ignored, whatever its value): harness opens no per-thread
-  conversations.
 
 A conversation keeps the `model`, `max_tokens`, `thinking`, `compact_at` and `provider` the first
 read of its agent's file gave it, so an edit to those reaches only conversations opened after it, and `ChangeModel` one that is open.
@@ -2598,6 +2595,13 @@ before it did keep theirs until this is run once over them. `to` names a bundle 
 since a read still being answered needs its bundle. It is refused until the walk `reads held by
 their frames` has ended: a frame written before frames held their reads has only that bundle to
 keep its answer readable.
+
+Two keys of a settings file are retired: `service`, which named the model account that answered an
+agent until `provider` took its place (December 2026), and `branches`, which said whether an agent had a
+conversation for each thread (October 2026). Neither does anything, and the guide names neither, so that
+nobody writes one again. A file may still set them, whatever the value (`config.rs`, `RETIRED`): an unknown
+key makes a file malformed and its agent answers nobody, and on a network founded back then a file may have
+one.
 
 ## Links to a conversation
 

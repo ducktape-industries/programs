@@ -190,7 +190,7 @@ impl fmt::Display for Malformed {
     }
 }
 
-pub const IGNORED: &[&str] = &["service", "branches"];
+pub const RETIRED: &[&str] = &["service", "branches"];
 pub const KEEP_AT_WORK: &str = "keep_at_work";
 pub const LIGHT: &str = "light";
 pub const TOOLS: &str = "tools";
@@ -238,7 +238,7 @@ impl Front {
     fn read(front: &str) -> Result<Front, Malformed> {
         let malformed = |error: toml::de::Error| Malformed::FrontMatter(error.message().into());
         let mut matter: toml::Table = toml::from_str(front).map_err(malformed)?;
-        for key in IGNORED {
+        for key in RETIRED {
             matter.remove(*key);
         }
         let keep_at_work = matter.remove(KEEP_AT_WORK);
