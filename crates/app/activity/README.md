@@ -55,3 +55,14 @@ of those, and a walk that moved them slowed every block of duckpond (moves' READ
 role tells no rename of a program that was taken off, so such a program's list may be shorter than its count.
 
 explorer-view's lists of what an account did and its grid of days are its rows.
+
+## The network_activity tool
+
+activity answers the agent tool itself: its tool file (`crates/app/activity/tools/network_activity.toml`, `tool_answer::FILES`,
+its `Program::TOOL_FILES`) comes with its code, so harness offers it to every agent with no word of activity in harness.
+It sends `Op::Tool(ToolOp::Did)`, and `ToolSaid { json }` is the JSON text it shows (`src/tool_answer.rs`). Without a place that
+is a page of `Sent` with the account by its name. With a height and a position it is why that op did not apply: only the
+nodes keep that, so activity asks one over the egress trait, at the service `node`, and answers once it has, blocks
+later. That wait is why it is an op and why activity is an `Awaiting` program, though it changes nothing (the tool
+file's `kind = "looks"`). Where nobody has opened a node as egress's service `node` the question is refused, and the
+list still answers.

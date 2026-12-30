@@ -101,8 +101,8 @@ fn a_tool_file_is_a_tool_on_the_next_model_call_and_one_that_does_not_load_says_
         ("/shared/tools/broken.toml", broken),
         ("/shared/tools/typo.toml", typo),
         (
-            "/shared/tools/files_read.toml",
-            MERGE.replace("forge_merge", "files_read"),
+            "/shared/tools/network_query.toml",
+            MERGE.replace("forge_merge", "network_query"),
         ),
         ("/shared/tools/README.md", "not a tool".to_owned()),
     ];
@@ -127,12 +127,12 @@ fn a_tool_file_is_a_tool_on_the_next_model_call_and_one_that_does_not_load_says_
         json!("integer")
     );
     assert!(named(&tools, "broken").is_empty() && named(&tools, "typo").is_empty());
-    assert_eq!(named(&tools, "files_read").len(), 1);
+    assert_eq!(named(&tools, "network_query").len(), 1);
     let left_out = [
         "- File tools left out: ",
         "tool broken: step 2 (op ducktape-industries/forge): at op.squash_merge: there is no field number",
         "tool typo: step 2 (op ducktape-industries/forge): $chnge.change.change.from names no input and no earlier step's `as`",
-        "tool files_read: files_read is harness's own tool, which a file does not take the place of",
+        "tool network_query: network_query is harness's own tool, which a file does not take the place of",
     ];
     for line in left_out {
         assert!(system.contains(line), "{line} in {system}");
@@ -192,6 +192,43 @@ fn each_tool_an_agent_gets_says_what_kind_of_act_it_is_before_a_model_call_and_a
     }
     world.opened("m1", "merge things", Some(WINDOW));
     assert_eq!(tool_kinds(&world), tools);
+}
+
+#[test]
+fn a_tool_of_an_op_says_itself_that_it_only_looks_and_elsewhere_stands_beside_json_alone() {
+    let world = tooled();
+    let of_kind = |name: &str, kind: &str| {
+        let opens = format!("name = \"{name}\"\nkind = \"{kind}\"");
+        MERGE.replace("name = \"forge_merge\"", &opens)
+    };
+    let beside_text = CHANNEL
+        .replace("channel_name", "beside_text")
+        .replace("[returns]", "[returns]\nelsewhere = \"$found\"");
+    for (name, text) in [
+        ("only_looks", of_kind("only_looks", "looks")),
+        ("only_writes", of_kind("only_writes", "writes")),
+        ("beside_text", beside_text),
+    ] {
+        commit(
+            &world.chain,
+            ADA,
+            &format!("/shared/tools/{name}.toml"),
+            &text,
+        );
+    }
+    let looks = ToolOf {
+        name: "only_looks".into(),
+        kind: Some(ToolKind::Looks),
+    };
+    assert!(tool_kinds(&world).contains(&looks));
+    let problems = agent_tools(&world).problems;
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    let says = |of: &str, why: &str| {
+        let said = |problem: &String| problem.contains(of) && problem.contains(why);
+        assert!(problems.iter().any(said), "{of}: {problems:?}");
+    };
+    says("beside_text", "[returns] elsewhere goes with json");
+    says("only_writes", "expected `looks`");
 }
 
 #[test]
@@ -348,7 +385,7 @@ fn an_agents_own_tool_file_takes_the_place_of_a_shared_one_and_its_query_answers
     assert_eq!(path, "/home/Scout/tools/channel_name.toml");
     assert_eq!(listed.shadowed, ["/shared/tools/channel_name.toml"]);
     let read = AgentTool {
-        name: "files_read".into(),
+        name: "network_query".into(),
         source: ToolSource::Native,
     };
     assert!(listed.tools.contains(&read), "{listed:?}");

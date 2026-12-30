@@ -201,7 +201,7 @@ fn a_file_that_did_not_read_leaves_the_copy_of_one_whose_path_begins_as_its_own(
 
 #[test]
 fn a_tool_that_takes_a_files_bytes_waits_for_the_storage_that_has_them() {
-    let world = blob_put::pods();
+    let world = super::schedule::schemed();
     let chain = &world.chain;
     commit(chain, ADA, BOARD, "one\n");
     chain.stow_away(&chunk(b"one\n"));
@@ -218,7 +218,7 @@ fn a_tool_that_takes_a_files_bytes_waits_for_the_storage_that_has_them() {
 
 #[test]
 fn an_edit_of_a_file_that_changes_while_it_is_read_applies_to_what_it_holds_then() {
-    let world = blob_put::pods();
+    let world = super::schedule::schemed();
     let chain = &world.chain;
     commit(chain, ADA, BOARD, "one\n");
     chain.stow_away(&chunk(b"one\n"));
@@ -234,8 +234,29 @@ fn an_edit_of_a_file_that_changes_while_it_is_read_applies_to_what_it_holds_then
 }
 
 #[test]
+fn an_edit_of_a_file_that_changes_once_it_was_read_is_refused_and_changes_nothing() {
+    let world = super::schedule::schemed();
+    let chain = &world.chain;
+    commit(chain, ADA, BOARD, "one\n");
+    chain.stow_away(&chunk(b"one\n"));
+    let thread = world.opened("m1", "edit the board", Some(WINDOW));
+    let edit = json!({ "path": BOARD, "edits": [{ "append": "two\n" }] });
+    blob_put::made(chain, 3, &[("c1", "files_edit", edit)]);
+    let mut asked = chain.reads().into_iter();
+    let of_files = asked.find(|(_, open)| open.target == files::PROGRAM);
+    let (read, _) = of_files.expect("the edit reads the board");
+    chain.answer_read(read).unwrap();
+    commit(chain, ADA, BOARD, "three\n");
+    chain.ready_read(read).unwrap();
+    files_answer(chain);
+    let (why, failed) = result_of(chain, thread, "c1");
+    assert!(failed && why.contains(code::STALE), "{why}");
+    assert_eq!(read_at(chain, BOARD), "three\n");
+}
+
+#[test]
 fn a_tool_whose_file_no_storage_answers_ends_with_the_reason_and_changes_nothing() {
-    let world = blob_put::pods();
+    let world = super::schedule::schemed();
     let chain = &world.chain;
     let before = commit(chain, ADA, BOARD, "one\n");
     chain.stow_away(&chunk(b"one\n"));

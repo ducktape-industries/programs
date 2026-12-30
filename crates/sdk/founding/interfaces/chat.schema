@@ -913,6 +913,37 @@
       }
     ],
     [
+      "ChannelsArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "Option<String>"
+              ],
+              [
+                "account",
+                "Option<u64>"
+              ],
+              [
+                "member",
+                "Option<bool>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ],
+              [
+                "cursor",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Chunk",
       {
         "struct": {
@@ -1928,6 +1959,29 @@
               [
                 "time",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MembersArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ],
+              [
+                "cursor",
+                "Option<String>"
               ]
             ]
           }
@@ -4028,6 +4082,26 @@
       }
     ],
     [
+      "Option<bool>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "bool"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<u32>",
       {
         "enum": {
@@ -4897,6 +4971,11 @@
               83,
               "LinksListed",
               "Query__LinksListed"
+            ],
+            [
+              84,
+              "Tool",
+              "Query__Tool"
             ]
           ]
         }
@@ -5524,6 +5603,18 @@
       }
     ],
     [
+      "Query__Tool",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "ToolQuery"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Untaken",
       {
         "struct": {
@@ -5834,6 +5925,11 @@
               79,
               "LinksListed",
               "Reply__LinksListed"
+            ],
+            [
+              80,
+              "Tool",
+              "Reply__Tool"
             ]
           ]
         }
@@ -6218,6 +6314,25 @@
           "fields": {
             "unnamed_fields": [
               "Vec<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Tool",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "json",
+                "String"
+              ],
+              [
+                "found_nothing",
+                "bool"
+              ]
             ]
           }
         }
@@ -7242,6 +7357,50 @@
                 "event",
                 "Event"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolQuery",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Channels",
+              "ToolQuery__Channels"
+            ],
+            [
+              1,
+              "Members",
+              "ToolQuery__Members"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "ToolQuery__Channels",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "ChannelsArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolQuery__Members",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "MembersArgs"
             ]
           }
         }

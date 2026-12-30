@@ -52,11 +52,11 @@ pub(crate) fn code_with(schema: &BorshSchemaContainer) -> Vec<u8> {
     ])
 }
 
-fn said_once(program: &'static str, say: impl FnOnce() -> Vec<u8>) -> Vec<u8> {
-    static SAID: Mutex<BTreeMap<&str, Vec<u8>>> = Mutex::new(BTreeMap::new());
+fn said_once<P>(with_tools: bool, say: impl FnOnce() -> Vec<u8>) -> Vec<u8> {
+    static SAID: Mutex<BTreeMap<(&str, bool), Vec<u8>>> = Mutex::new(BTreeMap::new());
     SAID.lock()
         .unwrap()
-        .entry(program)
+        .entry((type_name::<P>(), with_tools))
         .or_insert_with(say)
         .clone()
 }
@@ -67,7 +67,7 @@ where
     P::Query: BorshSchema,
     P::Reply: BorshSchema,
 {
-    said_once(type_name::<P>(), || code_with(&interface::<P>()))
+    said_once::<P>(false, || code_with(&interface::<P>()))
 }
 
 fn carried<P: Program>() -> borsh_json::Schema
@@ -100,13 +100,14 @@ pub(crate) fn tooled_code(
     ])
 }
 
-pub(crate) fn forge_code() -> Vec<u8> {
-    said_once("forge's tools", || {
-        tooled_code(
-            &interface::<forge::Forge>(),
-            <forge::Forge as Program>::TOOL_FILES,
-        )
-    })
+/// The code of a program that brings agents' tools, as it is packed with them.
+pub(crate) fn tooled<P: Program>() -> Vec<u8>
+where
+    P::Op: BorshSchema,
+    P::Query: BorshSchema,
+    P::Reply: BorshSchema,
+{
+    said_once::<P>(true, || tooled_code(&interface::<P>(), P::TOOL_FILES))
 }
 
 pub(crate) fn listed(chain: &MockChain, codes: &[(&str, Vec<u8>)]) {

@@ -1,14 +1,14 @@
 //! `network_encode`: an agent's JSON op comes back as the bytes its program decodes, the bytes
 //! network_call would send for it, those bytes come back as the op, and a program's op that does
 //! not read is refused. An op it carries for another program is written as that op, and a refusal
-//! for want of a signature ends with the request that asks for it, whole where the tool sends
-//! several ops.
+//! for want of a signature ends with the request that asks for it, whether the agent wrote the op or
+//! a tool file sent it.
 use ::program::schema::interface;
 use programs::Programs;
 
 use super::blob_put::{json_of, pods, ran};
 use super::*;
-use crate::schema::tests::{described_code, listed, packed};
+use crate::schema::tests::{described_code, listed, packed, tooled};
 
 #[test]
 fn an_op_is_answered_as_the_bytes_its_program_decodes() {
@@ -128,7 +128,7 @@ fn codes() -> Vec<(&'static str, Vec<u8>)> {
     vec![
         (egress::PROGRAM, packed::<Egress>()),
         (approvals::PROGRAM, packed::<approvals::Approvals>()),
-        (files::PROGRAM, packed::<files::Files>()),
+        (files::PROGRAM, tooled::<files::Files>()),
         (PROGRAM, packed::<Harness>()),
         ("valset", packed::<Valset>()),
         ("access", packed::<access::Access>()),
@@ -438,17 +438,12 @@ fn a_write_list_on_another_accounts_path_is_refused_with_the_request_its_owner_s
         let request: Value = serde_json::from_str(ready).unwrap();
         let asked = &request["op"]["ask_from"];
         assert_eq!(asked["signers"], json!([world.ada]));
-        let ops = asked["target"]["ops"].as_array().unwrap();
-        assert!(ops.iter().all(|op| op["payload"].is_object()), "{refused}");
-        let whose = |op: &Value| format!("{{\"program\":{},\"payload\":", op["program"]);
+        let op = &asked["target"]["op"];
+        assert!(op["payload"].is_object(), "{refused}");
+        let whose = format!("{{\"program\":{},\"payload\":", op["program"]);
         assert!(
-            ops.iter().all(|op| ready.contains(&whose(op))),
+            ready.contains(&whose),
             "an op says whose it is before what it does: {ready}"
-        );
-        let path_as_hex = abi::hex(CONFIG.as_bytes());
-        assert!(
-            !ready.contains(&path_as_hex),
-            "a key made of a path is text: {refused}"
         );
         let asks = format!("{call}_asks");
         ran(
@@ -461,13 +456,11 @@ fn a_write_list_on_another_accounts_path_is_refused_with_the_request_its_owner_s
         let approvals::Op::AskFrom { target, .. } = asked else {
             panic!("{asked:?}");
         };
-        let approvals::Target::Ops(ops) = target else {
+        let approvals::Target::Op { program, payload } = target else {
             panic!("{target:?}");
         };
-        for op in ops {
-            let sent = chain.submit_raw(signed(ADA), op.program.clone(), &op.payload);
-            sent.unwrap_or_else(|refused| panic!("{}: {refused:?}", op.program));
-        }
+        let sent = chain.submit_raw(signed(ADA), program, &payload);
+        sent.unwrap_or_else(|refused| panic!("{refused:?}"));
     };
     let scout_too = json!({ "who": "listed_write_everyone_reads", "accounts": [world.agent] });
     signed_by_ada("listed", 3, scout_too);
@@ -477,13 +470,8 @@ fn a_write_list_on_another_accounts_path_is_refused_with_the_request_its_owner_s
     assert_eq!(guard.write, ownership::Writers::Listed(vec![agent]));
 
     signed_by_ada("open", 7, json!({ "who": "everyone_writes" }));
-    let asked = files::Query::Guarded {
-        path: CONFIG.into(),
-    };
-    let files::Reply::Guarded(guard) = chain.query(files::PROGRAM, &asked).unwrap() else {
-        panic!("files says which guard decides a path");
-    };
-    assert_eq!(guard, None);
+    let guard = guard_of(chain, CONFIG);
+    assert_eq!(guard.write, ownership::Writers::Anyone);
 }
 
 #[test]

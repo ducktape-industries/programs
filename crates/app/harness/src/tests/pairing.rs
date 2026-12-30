@@ -38,7 +38,7 @@ fn two_calls(chain: &MockChain) {
     served(chain);
     chain.at(3, 0);
     let calls = json!([
-        tool_use("toolu_a", "files_list", json!({ "path": "/shared" })),
+        tool_use("toolu_a", "network_accounts", json!({})),
         tool_use("toolu_b", "network_call", pods_get("/v1/pods")),
     ]);
     model_says(chain, calls, "tool_use");
@@ -84,7 +84,7 @@ fn calls_a_turn_kept_no_receipt_for_are_answered_by_what_arrived_or_a_note_in_th
     let arrived = result_of_call(&answers, 0, "toolu_a");
     assert_ne!(arrived["is_error"], true);
     assert!(
-        arrived["content"].to_string().contains("entries"),
+        arrived["content"].to_string().contains("accounts"),
         "{arrived}"
     );
     let none = result_of_call(&answers, 1, "toolu_b");

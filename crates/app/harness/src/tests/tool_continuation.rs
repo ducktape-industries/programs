@@ -85,7 +85,7 @@ fn sync_waits_for_every_result_without_serializing_calls() {
         chain,
         json!([
             tool_use("slow", "network_call", pods_get("/v1/pods")),
-            tool_use("fast", "files_list", json!({"path":"/shared"}))
+            tool_use("fast", "network_accounts", json!({}))
         ]),
         "tool_use",
     );
@@ -132,7 +132,7 @@ fn sync_asks_at_once_for_a_message_that_gives_the_turn_and_still_waits_for_its_c
         chain,
         json!([
             tool_use("slow", "network_call", pods_get("/v1/pods")),
-            tool_use("fast", "files_list", json!({"path":"/shared"}))
+            tool_use("fast", "network_accounts", json!({}))
         ]),
         "tool_use",
     );
@@ -167,33 +167,6 @@ fn sync_asks_at_once_for_a_message_that_gives_the_turn_and_still_waits_for_its_c
 }
 
 #[test]
-fn sync_answers_a_native_write_in_place_with_no_receipt() {
-    let world = super::schedule::schemed();
-    let chain = &world.chain;
-    configure(chain, ToolContinuation::Sync);
-    let thread = world.opened("m1", "write it down", Some(WINDOW));
-    chain.at(3, 0);
-    let write = json!({"path":"/shared/sync.md","content":"held in place","message":"sync"});
-    model_says(
-        chain,
-        json!([tool_use("w", "files_write", write)]),
-        "tool_use",
-    );
-    assert_eq!(
-        thread_row(chain, thread).open_calls,
-        0,
-        "the write lands in its frame"
-    );
-    chain.at(4, 0);
-    let block = in_place(chain, "w");
-    assert_eq!(block["is_error"], false, "{block}");
-    assert!(
-        !sent(chain).contains("Accepted as call w"),
-        "no receipt stands in for it"
-    );
-}
-
-#[test]
 fn an_unrelated_default_agent_progresses_while_sync_waits() {
     let mut world = world();
     super::own_runs::runs_come_a_block_later(&mut world);
@@ -203,7 +176,7 @@ fn an_unrelated_default_agent_progresses_while_sync_waits() {
     chain.at(3, 0);
     model_says(
         chain,
-        json!([tool_use("pending", "files_list", json!({"path":"/shared"}))]),
+        json!([tool_use("pending", "network_accounts", json!({}))]),
         "tool_use",
     );
     assert_waiting(chain, thread, 1);
@@ -276,7 +249,7 @@ fn changing_continuation_refreshes_an_existing_kept_conversation() {
         chain,
         json!([
             tool_use("refused", "not_a_tool", json!({})),
-            tool_use("pending", "files_list", json!({"path":"/shared"}))
+            tool_use("pending", "network_accounts", json!({}))
         ]),
         "tool_use",
     );
@@ -299,11 +272,7 @@ fn recovery_runs_cut_off_calls_before_releasing_sync() {
     chain.at(3, 0);
     model_says(
         chain,
-        json!([tool_use(
-            "pending",
-            "files_read",
-            json!({"path":"/missing"})
-        )]),
+        json!([tool_use("pending", "thread_read", json!({"frame":99}))]),
         "tool_use",
     );
     assert_waiting(chain, thread, 1);
@@ -331,9 +300,9 @@ fn a_whole_stream_a_switch_cut_off_records_its_calls_and_waits_for_their_results
     chain.at(3, 0);
     let (request, _) = open_request(chain);
     let fixture = crate::wire::tests::TOOL_USE
-        .replace("get_balance", "files_read")
-        .replace("asset", "path")
-        .replace("USDC", "/missing");
+        .replace("get_balance", "thread_search")
+        .replace("asset", "pattern")
+        .replace("USDC", "heron");
     for (seq, data) in (0u64..).zip(adapted::adapted(&crate::wire::tests::events(&fixture))) {
         by_node(
             chain,
@@ -546,7 +515,7 @@ fn a_nil_tool_beside_a_result_tool_asks_the_model_when_the_result_arrives() {
         chain,
         json!([
             tool_use("n", "thread_topic", json!({"topic":"listing"})),
-            tool_use("a", "files_list", json!({"path":"/shared"}))
+            tool_use("a", "network_accounts", json!({}))
         ]),
         "tool_use",
     );
@@ -608,16 +577,12 @@ fn a_detached_call_holds_no_sync_turn_and_asks_nothing_until_its_result() {
     chain.at(3, 0);
     model_says(
         chain,
-        json!([tool_use(
-            "d",
-            "files_list",
-            json!({"path":"/shared","detach":true})
-        )]),
+        json!([tool_use("d", "network_accounts", json!({"detach":true}))]),
         "tool_use",
     );
     assert_waiting(chain, thread, 1);
     let input: Value = serde_json::from_str(&calls(chain, thread)[0].input).unwrap();
-    assert_eq!(input, json!({"path":"/shared"}));
+    assert_eq!(input, json!({}));
     let_call_run(chain, "d");
     chain.at(7, 0);
     let (text, failed) = result_of(chain, thread, "d");
@@ -715,7 +680,7 @@ fn an_async_call_asks_the_model_nothing_until_its_result_arrives() {
     chain.at(3, 0);
     model_says(
         chain,
-        json!([tool_use("a", "files_list", json!({"path":"/shared"}))]),
+        json!([tool_use("a", "network_accounts", json!({}))]),
         "tool_use",
     );
     assert_waiting(chain, thread, 1);
@@ -731,10 +696,10 @@ fn late_answers_of_one_turn_each_say_what_they_were_asked() {
     let chain = &world.chain;
     world.opened("m1", "look", Some(WINDOW));
     chain.at(3, 0);
-    let long = format!("/{}", "é".repeat(400));
+    let long = "é".repeat(400);
     let calls = json!([
-        tool_use("l1", "files_list", json!({ "path": "/home" })),
-        tool_use("l2", "files_list", json!({ "path": long })),
+        tool_use("l1", "network_accounts", json!({ "name": "Ada" })),
+        tool_use("l2", "network_accounts", json!({ "name": long })),
     ]);
     model_says(chain, calls, "tool_use");
     world.mention("m2", "and also");
@@ -745,19 +710,19 @@ fn late_answers_of_one_turn_each_say_what_they_were_asked() {
     model_says(chain, going_on, "end_turn");
     let texts = texts(chain);
     let heading = |call: &str| {
-        let starts = format!("Result of tool call {call} (files_list)");
+        let starts = format!("Result of tool call {call} (network_accounts)");
         let told = texts.iter().find(|text| text.starts_with(&starts));
         let told = told.unwrap_or_else(|| panic!("no result of {call}: {texts:?}"));
         told.lines().next().unwrap().to_owned()
     };
     let short = heading("l1");
     assert!(
-        short.ends_with(r#", which asked {"path":"/home"}:"#),
+        short.ends_with(r#", which asked {"name":"Ada"}:"#),
         "{short}"
     );
     let cut = heading("l2");
     assert!(
-        cut.contains(r#", which asked {"path":"/éé"#) && cut.ends_with("é…:"),
+        cut.contains(r#", which asked {"name":"éé"#) && cut.ends_with("é…:"),
         "a long question is cut between two letters: {cut}"
     );
 }

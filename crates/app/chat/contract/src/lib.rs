@@ -7,6 +7,7 @@ mod discussed;
 mod examples;
 mod heard;
 mod state;
+pub mod tool;
 
 pub use ::program::view_sign::VIEW_SIGN;
 pub use ::program::{AccountNumber, BlobId, NetworkId, Principal};
@@ -409,6 +410,9 @@ pub enum Query {
     #[ask(Reply::LinksListed(::store::things::Listed))]
     #[tool_query(description = "The rooms chat lists for whoever asks, a page at a time: the shared ones they sit in by id, then their direct ones, the one last spoken in first (conversations says when), an open room each. Nothing for an asker with no account. A page may hold fewer than its limit, or none, and still have next. Rooms answers every room with its head.", example = examples::links_listed)]
     LinksListed(::store::things::LinksListed) = 83,
+    #[ask(Reply::Tool { json: String, found_nothing: bool })]
+    #[tool_query(description = "What a chat_* tool that reads rooms asks: its arguments as the tool takes them (a page's next as cursor), answered as the JSON text the tool shows (json), and whether no room was found by the name given (found_nothing). Channels lists the rooms, or those a name finds, each with whether account, else the reader, holds a seat there; Members is who sits in one. What is said in a room is conversations' Tool.", example = examples::tool)]
+    Tool(tool::ToolQuery) = 84,
 }
 
 /// What the other network of a sealed direct room has told of taking what one needs.
@@ -459,6 +463,7 @@ pub enum Reply {
     LinksFound(::store::found::Found) = 77,
     LinkThings(::store::things::Things) = 78,
     LinksListed(::store::things::Listed) = 79,
+    Tool { json: String, found_nothing: bool } = 80,
 }
 
 #[derive(

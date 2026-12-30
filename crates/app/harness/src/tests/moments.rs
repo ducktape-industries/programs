@@ -67,11 +67,7 @@ fn posts(id: &str, text: &str) -> Said {
 }
 
 fn writes(id: &str) -> Said {
-    uses(
-        id,
-        "files_write",
-        json!({ "path": "/shared/a.md", "content": "a" }),
-    )
+    uses(id, "blob_put", json!({ "kind": "part", "content": "a" }))
 }
 
 fn refusal(call: &str) -> Body {
@@ -84,8 +80,8 @@ fn worked() -> (World, u64) {
     let chain = &world.chain;
     chain.at(10, 10_000);
     let topic = uses("topic", "thread_topic", json!({ "topic": "writing" }));
-    let made = back("wrote", "files_write", json!({ "page": PAGE }), false);
-    let bad = back("bad", "files_write", json!("refused"), true);
+    let made = back("wrote", "blob_put", json!({ "page": PAGE }), false);
+    let bad = back("bad", "blob_put", json!("refused"), true);
     let first = turn(vec![writes("wrote"), topic, writes("bad")]);
     let named = back("topic", "thread_topic", json!("ok"), false);
     kept(chain, thread, vec![first, made, named, bad]);
@@ -129,7 +125,7 @@ fn a_moment_is_what_a_person_follows_newest_first() {
     assert_eq!(told(&all[3]), [refused("bad")]);
     assert!(all[2].refused.is_empty());
     let why = json!("refused").to_string();
-    let of_bad = [(part("bad", 0), "files_write".to_owned(), why)];
+    let of_bad = [(part("bad", 0), "blob_put".to_owned(), why)];
     assert_eq!(whys(&all[3]), of_bad);
     assert_eq!(told(&all[4]), [came_back("wrote", &[PAGE])]);
     assert!(
@@ -143,11 +139,11 @@ fn only_the_refused_calls_of_a_gather_say_why() {
     let chain = &world.chain;
     let calls = json!([
         { "tool": "files_read", "input": { "path": "/shared/a.md" } },
-        { "tool": "files_write", "input": { "path": "/shared/b.md", "content": "b" } },
+        { "tool": "blob_put", "input": { "kind": "part", "content": "b" } },
     ]);
     let answers = json!({ "results": [
         { "tool": "files_read", "failed": false, "text": "a" },
-        { "tool": "files_write", "failed": true, "text": "no space" },
+        { "tool": "blob_put", "failed": true, "text": "no space" },
     ] });
     let made = turn(vec![uses("many", "gather", json!({ "calls": calls }))]);
     kept(
@@ -161,7 +157,7 @@ fn only_the_refused_calls_of_a_gather_say_why() {
         page: PageRequest::first(1),
     };
     let (rows, _) = moments(chain, thread, newest);
-    let of_the_write = (part("many", 1), "files_write".into(), "no space".into());
+    let of_the_write = (part("many", 1), "blob_put".into(), "no space".into());
     assert_eq!(whys(&rows[0]), [of_the_write]);
     let posted = [MomentKind::Posted];
     let (rows, _) = moments(
@@ -227,7 +223,7 @@ fn steps_at_counts_each_call_of_a_gather_up_to_each_time_asked() {
     let (world, thread) = worked();
     let chain = &world.chain;
     chain.at(40, 40_000);
-    let write = json!({ "tool": "files_write", "input": { "path": "/a", "content": "a" } });
+    let write = json!({ "tool": "blob_put", "input": { "kind": "part", "content": "a" } });
     let topic = json!({ "tool": "thread_topic", "input": { "topic": "more" } });
     let gathered = json!({ "calls": [write, topic, write] });
     kept(
@@ -273,11 +269,11 @@ fn a_call_s_end_is_found_however_many_frames_later_it_is_said() {
     let streams = |id| turn(vec![writes(id)]);
     chain.at(40, 40_000);
     kept(chain, thread, vec![streams("slow"), streams("quick")]);
-    let quick = back("quick", "files_write", json!("ok"), false);
+    let quick = back("quick", "blob_put", json!("ok"), false);
     kept(chain, thread, vec![quick]);
     assert_eq!(end_of(chain, thread, "slow"), None);
     chain.at(50, 50_000);
-    let slow = back("slow", "files_write", json!("late"), false);
+    let slow = back("slow", "blob_put", json!("late"), false);
     kept(chain, thread, vec![slow.clone()]);
     let end = end_of(chain, thread, "slow").expect("its end");
     assert_eq!((end.time, end.body), (50_000, slow));

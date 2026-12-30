@@ -162,6 +162,18 @@ impl files_trait::Files for FilesAtSnapshots {
     fn changed(_: &QueryCtx, _: &str) -> Result<Option<BlobId>, ::program::Error> {
         not_asked()
     }
+
+    fn leaves(_: &QueryCtx, _: &[u8]) -> Result<Vec<files_trait::Left>, ::program::Error> {
+        not_asked()
+    }
+
+    fn reads_contents(_: &QueryCtx, _: &[u8]) -> Result<bool, ::program::Error> {
+        not_asked()
+    }
+
+    fn home(_: &QueryCtx, _: u64) -> Result<Option<String>, ::program::Error> {
+        not_asked()
+    }
 }
 
 const HEAD: BlobId = BlobId::Sha256([9; 32]);

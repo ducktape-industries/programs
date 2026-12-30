@@ -1,0 +1,53 @@
+description = "Search chat messages for words, across every channel or in one: each hit's channel, seq, author and time, and matching sentences (with around, bytes around matches instead). At most 20 hits and 32768 UTF-8 bytes of result JSON per call, even with a larger limit; next continues after the last returned hit, and a page may hold no hit and still have next: go on with cursor while next is there. Each hit's snippets are at most 4096 JSON bytes; snippets_truncated marks omitted content, including narrowed context. chat_thread or chat_messages reads the original message at its channel and seq."
+name = "chat_search"
+doing = "reading chat"
+icon = "messages-square"
+
+[input.around]
+description = "instead of the sentences: this many bytes on each side of each match"
+optional = true
+type = "integer"
+
+[input.around.schema]
+minimum = 0
+
+[input.channel]
+description = "a channel id, as chat_channels lists them"
+optional = true
+type = "string"
+
+[input.cursor]
+description = "the `next` of the previous page, to read the page after it"
+optional = true
+type = "string"
+
+[input.limit]
+description = "at most this many matching messages, the newest; 20 if omitted or larger, and fewer when the result byte bound is reached"
+optional = true
+type = "integer"
+
+[input.limit.schema]
+maximum = 20
+minimum = 1
+
+[input.text]
+description = "the words to find"
+type = "string"
+
+[returns]
+json = "$said.tool.json"
+elsewhere = "$said.tool.found_nothing"
+
+[[step]]
+as = "said"
+query = "ducktape-industries/conversations"
+
+[step.body.tool.search]
+around = "$around"
+called = "channel"
+cursor = "$cursor"
+id = "$channel"
+kind = "room"
+limit = "$limit"
+program = "ducktape-industries/chat"
+text = "$text"

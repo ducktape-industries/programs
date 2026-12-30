@@ -710,11 +710,41 @@ pub(crate) fn amend_item(
     if write == governs.write {
         return Ok(());
     }
+    linked_to(ctx, at, &record, name, write, like)
+}
+
+pub(crate) fn set_item(
+    ctx: &ExecCtx,
+    at: At,
+    name: String,
+    write: Writers,
+    like: Option<PolicyId>,
+) -> Result<(), Error> {
+    let by_its_program = itself(ctx).is_ok_and(|program| program == at.0);
+    let record = match by_its_program {
+        true => recorded(ctx, &at.0, &at.1)?,
+        false => owned_record(ctx, &at.0, &at.1, &me(ctx)?)?,
+    };
+    let write = write.amended_for_item(&[], &[]);
+    if effective(ctx, record.policy)?.write.lets_the_same(&write) {
+        return Ok(());
+    }
+    linked_to(ctx, at, &record, name, write, like)
+}
+
+fn linked_to(
+    ctx: &ExecCtx,
+    at: At,
+    record: &Record,
+    name: String,
+    write: Writers,
+    like: Option<PolicyId>,
+) -> Result<(), Error> {
     let policy = match says(ctx, like, &record.owner, &write)? {
         Some(id) => id,
         None => made(ctx, &record.owner, name, write)?,
     };
-    record_linked(ctx, at, &record, policy);
+    record_linked(ctx, at, record, policy);
     Ok(())
 }
 

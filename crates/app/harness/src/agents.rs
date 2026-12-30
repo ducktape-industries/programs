@@ -1,7 +1,7 @@
 //! The agents harness runs: an agent's setup (identity, its configuration file, its model), and
 //! what it hears from whom it answers, routed to the conversation bound to its chat thread or
 //! channel, else the canonical one.
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use ::program::{
     BlobId, Ctx, Error, ExecCtx, Principal, QueryCtx, all, code, not_found, unauthorized,
@@ -15,7 +15,6 @@ use messaging_trait::{Address, Message, Notice, Post, Resource};
 use notifier_trait::{Actor, Change, Kind as Changed, Reason, Source};
 use store::PageRequest;
 
-use crate::attached::{self, Attached};
 use crate::config::Pin;
 use crate::conversations::{binding, bound_for, conversation, current, or_canonical};
 use crate::gate::Act;
@@ -43,24 +42,6 @@ pub(crate) fn profile(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Pr
     match ctx.query::<Query, Reply>(identity, &Query::Profile { number })? {
         Reply::Profile(profile) => Ok(profile),
         other => Err(unexpected_reply(identity, "Profile", &other)),
-    }
-}
-
-pub(crate) fn names_of(
-    ctx: &QueryCtx,
-    accounts: BTreeSet<AccountNumber>,
-) -> Result<BTreeMap<AccountNumber, String>, Error> {
-    use identity_contract::{Query, Reply};
-    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    let accounts = accounts.into_iter().collect();
-    match ctx.query::<Query, Reply>(identity, &Query::Faces { accounts })? {
-        Reply::Faces(faces) => Ok(faces
-            .iter()
-            .flatten()
-            .filter_map(|face| face.read())
-            .map(|face| (face.number, face.called()))
-            .collect()),
-        other => Err(unexpected_reply(identity, "Faces", &other)),
     }
 }
 
@@ -609,8 +590,6 @@ pub(crate) fn conversation_words(title: &str, bound: Option<&Place>, also: &[Pla
     )
 }
 
-pub(crate) const CODE_TAIL: &str = "<repo>/blob/<commit>/<path>/L<first>-L<last>";
-
 pub(crate) fn chat_at() -> String {
     let room = serde_json::to_string(&chat_contract::room("<channel id>")).unwrap_or_default();
     format!("{{\"resource\": {room}}}")
@@ -636,26 +615,21 @@ pub(crate) fn network(ctx: &QueryCtx) -> Result<String, Error> {
 
 fn links(network: &Result<String, String>) -> String {
     let chat = |network: &str| link_to(network, chat_contract::PROGRAM, "<channel-id>/<seq>");
-    let code = |network: &str| link_to(network, forge_contract::PROGRAM, CODE_TAIL);
     match network {
         Ok(network) => format!(
             "This network's id is {network}: a duck:// link to anything here starts \
              duck://{network}/. A message citation links to {chat} (or uses that URL as a \
              Markdown link target), from the channel id and seq already known; constructing a \
-             link needs no lookup. Code is cited as {code} with the full commit id from a \
-             forge read. Pressed, a link opens the thing, or the very screen, in the app of \
-             whoever reads it: where somebody has to look, choose, sign or sign in, post the \
-             link that opens it rather than say where to press. Each program's guide lists its \
-             own under ## Links (network_schema with that heading).",
+             link needs no lookup. Pressed, a link opens the thing, or the very screen, in the \
+             app of whoever reads it: where somebody has to look, choose, sign or sign in, post \
+             the link that opens it rather than say where to press. Each program's guide lists \
+             its own under ## Links (network_schema with that heading).",
             chat = chat(network),
-            code = code(network),
         ),
         Err(why) => format!(
             "This network's id does not read now ({why}). A duck:// link names it whole, label \
-             and salt, as {chat} for a message and {code} for code; a link without its salt \
-             opens nothing.",
+             and salt, as {chat} for a message; a link without its salt opens nothing.",
             chat = chat(ANY_NETWORK),
-            code = code(ANY_NETWORK),
         ),
     }
 }
@@ -902,7 +876,7 @@ pub(crate) fn name_of(ctx: &QueryCtx, actor: &Principal) -> String {
 fn bare_name(ctx: &QueryCtx, actor: &Principal) -> String {
     match actor {
         Principal::Account(number) => {
-            let named = names_of(ctx, BTreeSet::from([*number]));
+            let named = tool_answers::names_of(ctx, BTreeSet::from([*number]));
             named
                 .ok()
                 .and_then(|mut names| names.remove(number))
@@ -1025,7 +999,7 @@ fn envelope_of(
     reader: AccountNumber,
     actor: &Principal,
     heard: Heard,
-    attached: &[Attached],
+    attached: &[heard_text::Attached],
 ) -> Result<Envelope, Error> {
     Ok(Envelope {
         author: actor.clone(),
@@ -1036,7 +1010,7 @@ fn envelope_of(
         place: spot_of(said),
         seq: Some(said.seq),
         thread: said.thread(),
-        text: attached::text_heard(&said.blocks, attached),
+        text: heard_text::text_heard(&said.blocks, attached),
         names: named_by_notice(ctx, said, reader)?,
     })
 }
@@ -1049,14 +1023,14 @@ fn said_in(
     heard: Heard,
 ) -> Result<Designation, Error> {
     let room = crate::rooms::room(said);
-    let attached = attached::of(ctx, &said.blocks);
+    let attached = heard_text::of(ctx, &said.blocks);
     let envelope = envelope_of(ctx, said, reader, actor, heard, &attached)?;
     let places = places_of(&room, said.thread())?;
     Ok(Designation {
         place: Place::at(&room, None)?.key(),
         heard_at: places.first().cloned(),
         envelope,
-        pictures: attached::shown_beside(&attached),
+        pictures: crate::attached::shown_beside(&attached),
         room: Some(room),
     })
 }
@@ -1081,7 +1055,7 @@ fn named_by_notice(
         author: named.author.clone(),
         place: spot_of(&named),
         seq: named.seq,
-        text: attached::text_read_alone(ctx, &named.blocks),
+        text: heard_text::text_read_alone(ctx, &named.blocks),
     }))
 }
 
@@ -1231,7 +1205,7 @@ fn take_outside(
     if !is_told {
         return crate::owed::untold_outside(ctx, agent, said);
     }
-    let attached = attached::of(ctx, &said.blocks);
+    let attached = heard_text::of(ctx, &said.blocks);
     let envelope = envelope_of(ctx, said, agent, actor, why, &attached)?;
     let owed = crate::owed::next_id(ctx)?;
     crate::owed::hold(ctx, owed, agent, said, &envelope, keeps)
@@ -1481,7 +1455,7 @@ fn dropped(
             name_and_number(&agent.name, agent.number),
             crate::rooms::room(said),
             said.seq,
-            attached::text_read_alone(ctx, &said.blocks)
+            heard_text::text_read_alone(ctx, &said.blocks)
         );
         let manager = agent.manager;
         resume::dropped(ctx, manager, agent.number, said, line)?;

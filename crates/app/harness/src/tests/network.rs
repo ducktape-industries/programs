@@ -8,10 +8,10 @@ use programs::Programs;
 
 use super::*;
 use crate::SearchPart;
-use crate::schema::tests::{code_with, described_code, forge_code, listed, module, packed};
+use crate::schema::tests::{code_with, described_code, listed, module, packed, tooled};
 
 fn schemed() -> World {
-    schemed_with(packed::<files::Files>())
+    schemed_with(tooled::<files::Files>())
 }
 
 fn schemed_with(files_code: Vec<u8>) -> World {
@@ -22,7 +22,7 @@ fn schemed_listing(files_code: Vec<u8>, more: Vec<(&'static str, Vec<u8>)>) -> W
     let mut world = world();
     world.chain.seat::<Programs>(programs::PROGRAM);
     let mut codes = vec![
-        (chat::PROGRAM, packed::<chat::Chat>()),
+        (chat::PROGRAM, tooled::<chat::Chat>()),
         (
             ::conversations::PROGRAM,
             packed::<::conversations::Conversations>(),
@@ -579,7 +579,7 @@ fn branch_oids(chain: &MockChain, branch: &str) -> Vec<String> {
 fn a_forge_merge_reads_back_as_the_reply_forges_schema_names_for_it() {
     let mut world = super::forge_commit::forged(10_000);
     world.chain.seat::<Programs>(programs::PROGRAM);
-    listed(&world.chain, &[(forge::PROGRAM, forge_code())]);
+    listed(&world.chain, &[(forge::PROGRAM, tooled::<forge::Forge>())]);
     let chain = &world.chain;
     let thread = world.opened("m1", "merge a branch", Some(WINDOW));
     let commit = |id: &'static str, branch: &str| {

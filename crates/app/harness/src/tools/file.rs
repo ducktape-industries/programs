@@ -3,16 +3,15 @@
 //! results; checked as it or what runs changes (`folder`, `brought`) and as a call runs it.
 use std::collections::{BTreeMap, BTreeSet};
 
-use ::program::{
-    BlobId, Error, ExecCtx, HashKind, QueryCtx, code, invalid, not_found, unexpected_reply,
-};
+use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx, code, invalid, not_found};
 use abi::role::halo::http;
+use files_trait::{Node, Snapshot, Which, home};
 use identity_contract::AccountNumber;
 use pending_trait::stream;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use store::PageRequest;
 
+use super::files::Content;
 use super::{Run, Seat, Write, object};
 use crate::calls::refusal;
 use crate::copies::read;
@@ -35,15 +34,6 @@ pub(crate) use shown::{Found, Kept, Shown};
 
 pub(crate) const SHARED: &str = "/shared/tools";
 
-fn home(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<String>, Error> {
-    let accounts = vec![agent];
-    let asked = files_contract::Query::Homes { accounts };
-    match ctx.query(files_contract::PROGRAM, &asked)? {
-        files_contract::Reply::Homes(homes) => Ok(homes.into_iter().next().flatten()),
-        other => Err(unexpected_reply(files_contract::PROGRAM, "Homes", &other)),
-    }
-}
-
 pub(crate) fn folders(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<String>, Error> {
     let own = home(ctx, agent)?.map(|home| format!("{home}/tools"));
     Ok(own.into_iter().chain([SHARED.to_owned()]).collect())
@@ -55,6 +45,7 @@ struct Written {
     name: String,
     doing: Option<String>,
     icon: Option<String>,
+    kind: Option<Said>,
     description: String,
     #[serde(default)]
     input: BTreeMap<String, Field>,
@@ -64,6 +55,14 @@ struct Written {
     returns: Option<Returns>,
     #[serde(default)]
     answer: super::Answer,
+}
+
+// what a file says of itself that its steps do not show: an op of it that only reads is one it asks
+// for the answer, as where that arrives blocks later
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Said {
+    Looks,
 }
 
 #[derive(Deserialize)]
@@ -117,28 +116,51 @@ struct Wanted {
 struct Returns {
     text: Option<String>,
     json: Option<String>,
+    elsewhere: Option<String>,
 }
 
 #[derive(Clone)]
 enum Returned {
     Text(String),
-    Json(String),
+    Json {
+        json: String,
+        // where it is true, the answer brings the search of the whole network
+        elsewhere: Option<String>,
+    },
 }
 
 impl Returned {
     fn said(&self) -> &str {
         match self {
-            Returned::Text(text) | Returned::Json(text) => text,
+            Returned::Text(text) | Returned::Json { json: text, .. } => text,
         }
+    }
+
+    fn texts(&self) -> impl Iterator<Item = &str> {
+        let elsewhere = match self {
+            Returned::Text(_) => None,
+            Returned::Json { elsewhere, .. } => elsewhere.as_deref(),
+        };
+        [self.said()].into_iter().chain(elsewhere)
     }
 }
 
 fn returned(returns: Option<Returns>) -> Result<Option<Returned>, String> {
-    match returns.map(|returns| (returns.text, returns.json)) {
-        None => Ok(None),
-        Some((Some(text), None)) => Ok(Some(Returned::Text(text))),
-        Some((None, Some(json))) => Ok(Some(Returned::Json(json))),
-        Some(_) => Err("[returns] holds text or json, one of them".to_owned()),
+    let Some(Returns {
+        text,
+        json,
+        elsewhere,
+    }) = returns
+    else {
+        return Ok(None);
+    };
+    match (text, json, elsewhere) {
+        (Some(text), None, None) => Ok(Some(Returned::Text(text))),
+        (None, Some(json), elsewhere) => Ok(Some(Returned::Json { json, elsewhere })),
+        (Some(_), None, Some(_)) => {
+            Err("[returns] elsewhere goes with json, which it adds to".to_owned())
+        }
+        _ => Err("[returns] holds text or json, one of them".to_owned()),
     }
 }
 
@@ -558,7 +580,7 @@ fn checked(
     ctx: &dyn Keeps,
     stem: &str,
     path: &str,
-    at: Option<files_trait::Snapshot>,
+    at: Option<Snapshot>,
     schemas: &mut Schemas,
 ) -> Result<FileTool, String> {
     let (_, bytes) = read(ctx.query_ctx(), path, at).map_err(|error| refusal(&error))?;
@@ -611,15 +633,19 @@ fn made(
                     .to_owned(),
             );
         }
-        references(&Value::String(returns.said().to_owned()), &known)
-            .map_err(|why| format!("returns: {why}"))?;
+        for text in returns.texts() {
+            references(&json!(text), &known).map_err(|why| format!("returns: {why}"))?;
+        }
     }
     let only_says_it_started =
         written.answer == super::Answer::Result && steps.iter().any(Checked::streams);
     let shown = Shown {
         doing: (written.doing).unwrap_or_else(|| undescribed(&written.name, &steps)),
         icon: written.icon,
-        kind: steps.iter().map(|step| step.sends.kind()).max(),
+        kind: match written.kind {
+            Some(Said::Looks) => Some(ToolKind::Looks),
+            None => steps.iter().map(|step| step.sends.kind()).max(),
+        },
         answer: match only_says_it_started {
             true => super::Answer::Started,
             false => written.answer,
@@ -906,33 +932,14 @@ fn stem(path: &str) -> Option<&str> {
 }
 
 // the `*.toml` files directly in `folder` at the snapshot `at`
-fn listed(ctx: &QueryCtx, folder: &str, at: BlobId) -> Result<Vec<(String, String)>, Error> {
-    let mut found = Vec::new();
-    let mut after = None;
-    loop {
-        let asked = files_contract::Query::List {
-            path: folder.to_owned(),
-            at: Some(at),
-            page: PageRequest {
-                after,
-                ..PageRequest::every()
-            },
-        };
-        let entries = match ctx.query(files_contract::PROGRAM, &asked)? {
-            files_contract::Reply::Listing { entries, .. } => entries,
-            other => return Err(unexpected_reply(files_contract::PROGRAM, "List", &other)),
-        };
-        for entry in entries.items {
-            let file = matches!(entry.node, files_contract::Node::File { .. });
-            if let Some(stem) = stem(&entry.path).filter(|_| file) {
-                found.push((stem.to_owned(), entry.path.clone()));
-            }
-        }
-        match entries.next {
-            Some(next) => after = Some(next),
-            None => return Ok(found),
-        }
-    }
+fn listed(ctx: &QueryCtx, folder: &str, at: Snapshot) -> Result<Vec<(String, String)>, Error> {
+    let entries = files_trait::listed(ctx, Which::In(folder.to_owned()), Some(at))?;
+    let files = entries.into_iter().filter_map(|entry| {
+        let is_file = matches!(entry.node, Node::File { .. });
+        let stem = stem(&entry.path).filter(|_| is_file)?.to_owned();
+        Some((stem, entry.path))
+    });
+    Ok(files.collect())
 }
 
 pub(crate) struct Offered {
@@ -1237,9 +1244,10 @@ fn answered_here(
 
 // whether a query step asks files for what files hold, which no block reads
 fn asks_contents(ctx: &QueryCtx, program: &str, payload: &[u8]) -> Result<bool, Error> {
-    let asks_files = ctx.same_program(program, files_contract::PROGRAM)?;
-    let query = abi::decode::<files_contract::Query>(payload);
-    Ok(asks_files && query.is_ok_and(|query| query.reads_contents()))
+    let Some(files) = files_trait::seated(ctx) else {
+        return Ok(false);
+    };
+    Ok(ctx.same_program(program, &files)? && files_trait::reads_contents(ctx, payload)?)
 }
 
 fn answered_outside(
@@ -1663,7 +1671,7 @@ fn heard_back(
         }
         Served::Image(bytes, format) => {
             let side = pictures::dimensions(&bytes, format);
-            let content = super::files::chunked(ctx, &held_for_the_call, &bytes)?;
+            let content = super::files::put_on(ctx, &held_for_the_call, &bytes)?;
             (content, format, side, pictures::plain_jpeg(&bytes))
         }
     };
@@ -1676,7 +1684,7 @@ fn heard_back(
         index + 1,
         format.extension()
     );
-    let files_contract::Content::Chunks { size, chunks } = content.clone();
+    let Content { size, blobs } = content.clone();
     let seen = Seen {
         path: format!("{home}/seen/{file}"),
         file,
@@ -1684,7 +1692,7 @@ fn heard_back(
         size,
         side,
         plain,
-        chunks,
+        blobs,
     };
     let path = seen.path.clone();
     let program = walk.tool.steps[index].program.clone();
@@ -1706,34 +1714,28 @@ fn format_of(media: &str) -> Result<Format, Error> {
         })
 }
 
-fn size_of(content: &files_contract::Content) -> u64 {
-    match content {
-        files_contract::Content::Chunks { size, .. } => *size,
-    }
-}
-
-// a picture's chunks, held for the call once the machine that put them lets them go
+// a picture's blobs, held for the call once the machine that put them lets them go
 fn chunks_of(
     ctx: &ExecCtx,
     held_for_the_call: &[u8],
     picture: &workspace::Picture,
-) -> Result<files_contract::Content, Error> {
-    let chunks: Option<Vec<BlobId>> = (picture.chunks.iter())
+) -> Result<Content, Error> {
+    let blobs: Option<Vec<BlobId>> = (picture.chunks.iter())
         .map(|chunk| super::image::chunk_id(chunk))
         .collect();
-    let chunks = chunks.ok_or_else(|| {
+    let blobs = blobs.ok_or_else(|| {
         let why = "a computer named a chunk of its picture that is not 64 hex digits";
         Error::new(code::UNEXPECTED_REPLY, why)
     })?;
-    super::files::hold_chunks(ctx, held_for_the_call, &chunks)?;
+    super::files::hold_blobs(ctx, held_for_the_call, &blobs)?;
     let size = picture.size;
-    Ok(files_contract::Content::Chunks { size, chunks })
+    Ok(Content { size, blobs })
 }
 
 struct Body {
     status: u16,
     headers: Vec<(String, String)>,
-    content: files_contract::Content,
+    content: Content,
 }
 
 impl Body {
@@ -1742,7 +1744,7 @@ impl Body {
         Ok(Body {
             status: response.status,
             headers: response.headers,
-            content: super::files::chunked(ctx, &held_for_the_call, &response.body)?,
+            content: super::files::put_on(ctx, &held_for_the_call, &response.body)?,
         })
     }
 
@@ -1785,7 +1787,7 @@ fn kept(
         "path": path,
         "status": body.status,
         "headers": body.headers,
-        "size": size_of(&body.content),
+        "size": body.content.size,
     });
     let agent = walk.agent;
     let then = move |ctx: &ExecCtx, snapshot: BlobId| {
@@ -1796,51 +1798,25 @@ fn kept(
     stored(ctx, agent, label, &program, (path, body.content), then)
 }
 
-// a file at path as the agent, one already of these chunks kept as it is
+// a file at path as the agent, one that holds this already kept as it is
 fn stored(
     ctx: &ExecCtx,
     agent: AccountNumber,
     label: String,
     program: &str,
-    (path, content): (String, files_contract::Content),
+    (path, content): (String, Content),
     then: impl FnOnce(&ExecCtx, BlobId) -> Result<Run, Error> + 'static,
 ) -> Result<Run, Error> {
-    let head = super::files::resolved(ctx, agent, None)?;
-    let held = match head.as_ref() {
-        Some(at) => held_at(ctx, agent, &path, at)?,
-        None => None,
-    };
-    if let (Some(at), Some(file)) = (head, held) {
-        let (size, chunks) = super::files::chunks(ctx, agent, file)?;
-        if content == (files_contract::Content::Chunks { size, chunks }) {
+    if let Some(at) = super::files::resolved(ctx, agent, None)? {
+        let held = super::files::content_at(ctx, agent, &path, &at)?;
+        if held.as_ref() == Some(&content) {
             return then(ctx, at);
         }
     }
-    let base = head.filter(|_| held.is_some());
-    let put = files_contract::Change::Put {
-        path: path.clone(),
-        exec: false,
-        meta: BTreeMap::new(),
-        content,
-    };
     let message = format!("harness: what {program} answered, kept at {path}");
-    let commit = files_contract::Op::Commit {
-        base,
-        message,
-        changes: vec![put],
-    };
-    let write = Write {
-        target: files_contract::PROGRAM.into(),
-        payload: abi::encode(&commit),
-        rollback: false,
-    };
-    let committed = move |ctx: &ExecCtx, output: &[u8]| {
-        let snapshot = abi::decode::<BlobId>(output).map_err(|fault| {
-            let why = format!("files named no snapshot for {path}: {}", fault.sentence);
-            Error::new(code::UNEXPECTED_REPLY, why)
-        })?;
-        then(ctx, snapshot)
-    };
+    let write = super::files::put(ctx, agent, path, content, message)?;
+    let committed =
+        move |ctx: &ExecCtx, output: &[u8]| then(ctx, files_trait::committed(output)?.id());
     Ok(Run::Step {
         step: Some(label),
         writes: vec![write],
@@ -1855,20 +1831,7 @@ struct Seen {
     size: u64,
     side: Option<(u32, u32)>,
     plain: bool,
-    chunks: Vec<BlobId>,
-}
-
-fn held_at(
-    ctx: &ExecCtx,
-    agent: AccountNumber,
-    path: &str,
-    at: &BlobId,
-) -> Result<Option<BlobId>, Error> {
-    let entry = super::files::stat(ctx, agent, path, Some(at))?;
-    Ok(entry.and_then(|entry| match entry.node {
-        files_contract::Node::File { file, .. } => Some(file),
-        files_contract::Node::Dir { .. } | files_contract::Node::Symlink { .. } => None,
-    }))
+    blobs: Vec<BlobId>,
 }
 
 fn shown(
@@ -1896,7 +1859,7 @@ fn shown(
             width,
             height,
             size: seen.size,
-            chunks: seen.chunks,
+            chunks: seen.blobs,
         },
         None => pictures::PictureSource::File { path, snapshot },
     };
@@ -1970,12 +1933,19 @@ fn finished(walk: &Walk) -> Value {
         answer.extend(bound);
         return Value::Object(answer);
     };
-    let said = pieces(returns.said()).and_then(|pieces| written(&pieces, &walk.bound));
+    let filled_in = |text: &str| pieces(text).and_then(|pieces| written(&pieces, &walk.bound));
     let answered = match returns {
-        Returned::Text(_) => said.map(|text| json!({ "ok": true, "text": text })),
-        Returned::Json(_) => said.and_then(|text| {
-            serde_json::from_str(&text)
-                .map_err(|_| "json: what it names is no JSON text".to_owned())
+        Returned::Text(text) => filled_in(text).map(|text| json!({ "ok": true, "text": text })),
+        Returned::Json { json, elsewhere } => filled_in(json).and_then(|text| {
+            let mut answer = serde_json::from_str(&text)
+                .map_err(|_| "json: what it names is no JSON text".to_owned())?;
+            let elsewhere = elsewhere.as_deref().map(|named| said(named, &walk.bound));
+            let found_nothing = elsewhere.transpose()? == Some(Value::Bool(true));
+            if let Some(searched) = walk.tool.steps.last().filter(|_| found_nothing) {
+                let texts = super::page::sought(&walk.bound);
+                crate::network_list::say_elsewhere(&searched.program, &texts, &mut answer);
+            }
+            Ok(answer)
         }),
     };
     match answered {

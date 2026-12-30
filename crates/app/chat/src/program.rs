@@ -43,6 +43,7 @@ impl Program for Chat {
         halo: None,
     };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
+    const TOOL_FILES: ::program::tools::ToolFiles = &crate::tool_answer::FILES;
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
     const CROSSPOND: Option<Entry> = Some(protocol::entry!(Chat: messaging_protocol));
@@ -226,7 +227,7 @@ impl Program for Chat {
     }
 }
 
-fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error> {
+pub(crate) fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error> {
     Ok(match query {
         Query::LinkPreviews(ask) => {
             Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
@@ -349,6 +350,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             reader.room(ctx, &channel_id)?;
             Reply::SealsAcross(crate::sealing::seals_across(ctx, &channel_id)?)
         }
+        Query::Tool(tool) => crate::tool_answer::answer(ctx, reader, tool)?,
         Query::As { .. } => {
             return Err(invalid(
                 "an As inside an As is refused: a proxy names one reader",

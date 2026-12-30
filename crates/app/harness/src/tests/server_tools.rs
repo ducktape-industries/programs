@@ -374,7 +374,7 @@ fn a_summary_never_ends_between_a_server_tools_use_and_its_result() {
         "tool_use_id": "srvtoolu_deferred",
         "content": [],
     });
-    let more = tool_use("toolu_c", "files_list", json!({ "path": "/shared" }));
+    let more = tool_use("toolu_c", "network_accounts", json!({}));
     said_on_one_account(chain, json!([found, more]), "tool_use", 2000);
     chain.at(8, 0);
     let_call_run(chain, "toolu_c");
@@ -497,8 +497,8 @@ fn exhausted_paused_continuation_keeps_its_tool_use_and_held_input_for_explicit_
 fn deferred_behind_two_calls() -> Value {
     json!([
         { "type": "thinking", "thinking": "", "signature": "sig-deferred" },
-        tool_use("toolu_a", "files_list", json!({ "path": "/shared" })),
-        tool_use("toolu_b", "files_list", json!({ "path": "/home" })),
+        tool_use("toolu_a", "network_accounts", json!({})),
+        tool_use("toolu_b", "network_accounts", json!({})),
         {
             "type": "server_tool_use",
             "id": "srvtoolu_deferred",
@@ -731,11 +731,7 @@ fn a_search_answered_in_its_own_turn_goes_back_unchanged_beside_the_call_it_ran_
     chain.at(3, 0);
     let searched = searched_and_fetched();
     let pair = searched.as_array().unwrap()[1..3].to_vec();
-    let mut said = vec![tool_use(
-        "toolu_a",
-        "files_list",
-        json!({ "path": "/shared" }),
-    )];
+    let mut said = vec![tool_use("toolu_a", "network_accounts", json!({}))];
     said.extend(pair.clone());
     said_on_one_account(chain, json!(said), "tool_use", 10);
     assert!(called(chain).is_empty(), "the receipt asks nothing");
@@ -882,7 +878,7 @@ fn a_deferred_search_whose_result_came_in_a_turn_a_switch_cut_goes_back_as_words
     let thread = world.opened("m1", "look it up", Some(WINDOW));
     chain.at(3, 0);
     let searched = searched_and_fetched();
-    let list = tool_use("toolu_a", "files_list", json!({ "path": "/shared" }));
+    let list = tool_use("toolu_a", "network_accounts", json!({}));
     said_on_one_account(chain, json!([searched[1], list]), "tool_use", 10);
     chain.at(5, 0);
     let_call_run(chain, "toolu_a");

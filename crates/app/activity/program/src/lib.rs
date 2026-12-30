@@ -1,2 +1,2 @@
 //! The `activity` program's wasm: its exports over the `activity` crate.
-program::export!(activity::Activity);
+program::export_awaiting!(activity::Activity);

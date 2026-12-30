@@ -1339,6 +1339,7 @@ pub(crate) fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Re
             let now = answer_named_as_now(ctx, reader, read.into())?;
             return Ok(crate::reread::against(now, &held));
         }
+        Query::Tool(tool) => return crate::tool_answer::answer(ctx, reader, tool),
         Query::As { .. } => {
             return Err(invalid(
                 "an As inside an As is refused: a proxy names one reader",

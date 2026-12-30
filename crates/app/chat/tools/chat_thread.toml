@@ -1,0 +1,33 @@
+description = "Read a chat message and the replies in its thread. A reaction names who gave it, the first ten; conversations' ReactorsOf lists everyone."
+name = "chat_thread"
+doing = "reading chat"
+icon = "messages-square"
+
+[input.channel]
+description = "a channel id, as chat_channels lists them"
+type = "string"
+
+[input.cursor]
+description = "the `next` of the previous page, to read the page after it"
+optional = true
+type = "string"
+
+[input.root]
+description = "the seq of the message that opened the thread"
+type = "integer"
+
+[returns]
+json = "$said.tool.json"
+
+[[step]]
+as = "said"
+query = "ducktape-industries/conversations"
+
+[step.body.tool.thread]
+cursor = "$cursor"
+root = "$root"
+
+[step.body.tool.thread.resource]
+id = "$channel"
+kind = "room"
+program = "ducktape-industries/chat"

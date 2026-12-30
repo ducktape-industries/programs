@@ -1807,6 +1807,18 @@ impl files_trait::Files for FilesHere {
     fn changed(_: &::program::QueryCtx, _: &str) -> Result<Option<::program::BlobId>, Error> {
         not_asked()
     }
+
+    fn leaves(_: &::program::QueryCtx, _: &[u8]) -> Result<Vec<files_trait::Left>, Error> {
+        not_asked()
+    }
+
+    fn reads_contents(_: &::program::QueryCtx, _: &[u8]) -> Result<bool, Error> {
+        not_asked()
+    }
+
+    fn home(_: &::program::QueryCtx, _: u64) -> Result<Option<String>, Error> {
+        not_asked()
+    }
 }
 
 fn messaging_role() -> String {

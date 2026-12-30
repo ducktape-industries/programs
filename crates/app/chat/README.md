@@ -255,6 +255,23 @@ written without spaces every letter starts a word (the words library's `starts`)
 room's name is its two people, whom identity's `Named` finds, so it is in no such row and `LinksFound` asks
 identity for it.
 
+## The chat_* tools
+
+An agent reads and reacts in rooms with tools whose files come with chat's code (`crates/app/chat/tools/*.toml`,
+`tool_answer::FILES`, its `Program::TOOL_FILES`), so harness offers them to every agent and follows them as they change,
+with no word of them in harness. `chat_channels` and `chat_members` ask chat's own `Query::Tool`, which answers the JSON
+they show (`src/tool_answer.rs`). `chat_messages`, `chat_thread` and `chat_search` ask conversations' `Query::Tool`, and
+`chat_react` sends its `React`, each naming the room as a resource, `{program: chat, kind: room, id}`: what is said in a
+room is conversations', and chat hosts it. So a network that runs this chat beside a conversations without `Tool` has
+those three left out of its agents' tools, each with the reason among their tool files, until conversations is updated.
+
+`chat_channels` with `name` asks for the rooms so named (`RoomsNamed`, by the start of any word of a name, so archived
+and direct rooms are not among them), and its first page opens with the room whose id the name is. It never filters a
+page of all rooms by name: that page came back empty on a network of many rooms and read as an answer. Each row names
+the room's owner and `member`: whether whoever asks, or the `account` asked about, holds a seat there (`Seated`, once a
+page). `member: true` or `false` leaves the other rooms out, and a page that this leaves empty while more follow says so
+in `note`. `chat_members` answers a room's owner and a page of its seated members, a direct room's two to those two alone.
+
 ## Rooms in a list
 
 A sidebar keeps lines of rooms and asks chat of them (the contract `store::things`, `things.rs`). Of a

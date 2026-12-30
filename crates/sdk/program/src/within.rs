@@ -33,6 +33,17 @@ pub const fn asks<W: Within>() -> (&'static str, &'static [Version]) {
     (W::NAME, W::VERSIONS)
 }
 
+/// The same for whoever needs what its version `from`, counted from 1, brought: a program that speaks
+/// earlier ones alone is none it can ask (`program::asks!(files: 2)`).
+pub const fn asks_from<W: Within>(from: usize) -> (&'static str, &'static [Version]) {
+    let (_, versions) = W::VERSIONS.split_at(from - 1);
+    assert!(
+        !versions.is_empty(),
+        "the trait has no such version recorded"
+    );
+    (W::NAME, versions)
+}
+
 /// Makes `Op` the trait `$name`, with the `Query`, the `Reply` and the recorded versions of the crate
 /// it stands in: `within!("transcripts")`, or `within!("resource", of_an_address)` for one that is
 /// asked of the program an address names.

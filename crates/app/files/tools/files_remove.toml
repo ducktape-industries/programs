@@ -1,0 +1,30 @@
+answer = "nil"
+description = "Remove a file or a whole directory from the network's filesystem, in one commit. Anyone removes a path that no write list covers; a write list on the path or a folder above it decides otherwise, the nearest list first. What another account made or changed last is removed only with base, so look at it first: a file that holds a name someone said is not the thing they meant by it."
+name = "files_remove"
+doing = "removing a file"
+icon = "trash"
+
+[input.base]
+description = "the snapshot your edit is based on, from a read; the edit is refused if a path it touches changed since. Omitted, it applies over the newest, unless another account made it or changed it last"
+optional = true
+type = "string"
+
+[input.message]
+description = "why, in a line: people read it in Files' History. Omitted, it says what was written"
+optional = true
+type = "string"
+
+[input.path]
+type = "string"
+
+[returns]
+json = "$files.json"
+
+[[step]]
+as = "files"
+op = "ducktape-industries/files"
+
+[step.body.tool.remove]
+base = "$base"
+message = "$message"
+path = "$path"

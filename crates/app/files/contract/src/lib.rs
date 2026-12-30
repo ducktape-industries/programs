@@ -8,6 +8,7 @@ mod examples;
 pub mod paths;
 pub mod sealed;
 pub mod tables;
+pub mod tool;
 
 pub use ::program::{AccountNumber, BlobId, Ownership, Party, Principal, code};
 use abi::open::Open;
@@ -60,7 +61,7 @@ pub fn chunk_lengths(size: u64, chunks: usize) -> Vec<u64> {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Make one snapshot of changes, all of them or none: Put, Mkdir, Remove, Move, Symlink. The folders above a path are made where they are not there. In a conversation files_write, files_edit, files_move and files_remove send it whole. A Put names the file's chunks, blobs of kind chunk put on the network first, 1 MiB each and the last shorter. With base null it writes only where nothing is. To write over, remove or move, base is the snapshot you read (LastChange answers one for a path), and it is refused as stale, naming who changed it, when a path it touches changed since. Each path is written by whom the policy of its nearest guard admits, on it or a folder above it, by any account where there is none, and where a program fills the access role only as its write list there admits you too. What an account puts beneath a program's root is its own alone to write, and the program's that its Put's meta names in source.taken-out-by, if any. Refused whole when a Put brings a new file larger than the network's limit (FileLimit). Returns the new snapshot's id.", returns = BlobId, example = examples::commit)]
+    #[tool_op(ends = at_once, description = "Make one snapshot of changes, all of them or none: Put, Mkdir, Remove, Move, Symlink. The folders above a path are made where they are not there. In a conversation files_write, files_edit, files_move and files_remove make it. A Put names the file's chunks, blobs of kind chunk put on the network first, 1 MiB each and the last shorter. With base null it writes only where nothing is. To write over, remove or move, base is the snapshot you read (LastChange answers one for a path), and it is refused as stale, naming who changed it, when a path it touches changed since. Each path is written by whom the policy of its nearest guard admits, on it or a folder above it, by any account where there is none, and where a program fills the access role only as its write list there admits you too. What an account puts beneath a program's root is its own alone to write, and the program's that its Put's meta names in source.taken-out-by, if any. Refused whole when a Put brings a new file larger than the network's limit (FileLimit). Returns the new snapshot's id.", returns = BlobId, example = examples::commit)]
     Commit {
         base: Option<BlobId>,
         message: String,
@@ -181,6 +182,13 @@ pub enum Op {
         note = "only a program whose watch is kept from before the subscriptions role sends it"
     )]
     DropWatch,
+    #[tool_op(
+        ends = at_once,
+        description = "What a files_* tool that writes sends: its arguments as the tool takes them (a snapshot as its 64 hex digits), run as one act, all of it or none, and answered as the JSON text the tool shows (json). Write puts a file's text or a link, and with write says who may write the path, so the file and its list stand together or neither does. Edit changes part of a text: held is the bytes the file holds now, read with Read, and it is refused as stale where the path holds others by then. SetList says who may write a path, whole (write) or by whom it lets in and takes off (add, remove), and with none of them takes the list away: it guards the path, has ownership keep the list as a policy of the path's owner's, and sets it at the program in the access role where one is. Remove and Move are Commit's. Without a base, what another account made or changed last is not written over, removed or moved: the refusal names the snapshot to read first.",
+        returns = tool::ToolSaid,
+        example = examples::tool_op
+    )]
+    Tool(tool::ToolOp),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -660,6 +668,9 @@ pub enum Query {
     #[ask(Reply::LinksInside(::store::found::Inside))]
     #[tool_query(description = "The files whose text holds each of several texts, for whoever looks for something without saying which program keeps it: each file with a line that has every word of the text, as its link, that line from the word found on, and its path. It reads every text file there is, so where they hold more than about 1 MiB together it reads none, and says so in unread, which also names each file too long to be read here. grep and grep_any read any number of them, a part at a time. No block reads what files hold: it is asked off the block path.", example = examples::links_inside)]
     LinksInside(::store::found::LinksInside),
+    #[ask(Reply::Tool { json: String, found_nothing: bool })]
+    #[tool_query(description = "What a files_* tool that reads asks: its arguments as the tool takes them (a snapshot as its 64 hex digits, a page's next as cursor), answered as the JSON text the tool shows (json), and whether a search found nothing at all (found_nothing). Read, Grep and Diff read what files hold: an op asks them through $reads.", example = examples::tool)]
+    Tool(tool::ToolQuery),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -736,6 +747,10 @@ pub enum Reply {
     LinkThings(::store::things::Things),
     LinksListed(::store::things::Listed),
     LinksInside(::store::found::Inside),
+    Tool {
+        json: String,
+        found_nothing: bool,
+    },
 }
 
 /// files as its callers speak to it.
@@ -745,17 +760,18 @@ impl Query {
     /// Whether the answer holds what files hold, which no block reads: an op asks it through
     /// `$reads`.
     pub fn reads_contents(&self) -> bool {
-        matches!(
-            self,
+        match self {
             Query::Read { .. }
-                | Query::Grep { .. }
-                | Query::GrepAny { .. }
-                | Query::GrepFiles { .. }
-                | Query::LinkPreview { .. }
-                | Query::PersonalContents { .. }
-                | Query::LinkThings(_)
-                | Query::LinksInside(_)
-        )
+            | Query::Grep { .. }
+            | Query::GrepAny { .. }
+            | Query::GrepFiles { .. }
+            | Query::LinkPreview { .. }
+            | Query::PersonalContents { .. }
+            | Query::LinkThings(_)
+            | Query::LinksInside(_) => true,
+            Query::Tool(tool) => tool.reads_contents(),
+            _ => false,
+        }
     }
 }
 
@@ -805,6 +821,7 @@ fn op_variants_only_append() {
             "SealPersonalBeside",
             "CarryOn",
             "DropWatch",
+            "Tool",
         ]
     );
 }

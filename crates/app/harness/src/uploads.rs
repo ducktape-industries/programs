@@ -10,7 +10,7 @@ use crate::Asking;
 pub(crate) const UPLOADS: Map<(u64, u64), AccountNumber> = Map::new("uploads/");
 pub(crate) const ROWS_AN_UPLOAD: u64 = 8;
 
-const USED_AS_NAMED: [&str; 2] = [crate::PART, forge_contract::PACK_KIND];
+const USED_AS_NAMED: [&str; 2] = [crate::PART, forge_trait::PACK];
 
 pub(crate) fn puts(ctx: &QueryCtx, target: &str, op: &[u8]) -> Result<bool, Error> {
     let put = abi::encode(&Blobs::Put { blobs: Vec::new() });

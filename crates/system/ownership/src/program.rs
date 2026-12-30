@@ -84,6 +84,16 @@ impl Program for Ownership {
                 let (add, remove) = (parties_now(ctx, add)?, parties_now(ctx, remove)?);
                 rules::amend_item(ctx, at, name, &add, &remove, like)
             }
+            Op::SetItem {
+                program,
+                key,
+                name,
+                write,
+                like,
+            } => {
+                let at = (id_now(ctx, &program)?, key);
+                rules::set_item(ctx, at, name, writers_now(ctx, write)?, like)
+            }
             Op::Retire { policy } => retire(ctx, policy),
             Op::Switch { from, to } => switch(ctx, from, to),
             Op::Relink {

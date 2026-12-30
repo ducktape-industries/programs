@@ -683,7 +683,7 @@ fn a_forge_read_naming_no_slice_answers_a_long_file_as_its_outline_and_whole_rea
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "long reads", Some(WINDOW));
-    let bound = crate::tools::WHOLE_UP_TO as usize;
+    let bound = text_reads::WHOLE_UP_TO as usize;
     let body = "    let x = 1;\n".repeat(bound / 15 + 1);
     let rust = format!("fn first() {{\n{body}}}\n\npub struct Second;\n");
     let edge = "y".repeat(bound);

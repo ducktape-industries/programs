@@ -215,7 +215,12 @@ command that makes them again.
 
 ## The forge role
 
-`forge_contract::ROLE` is `forge` (`abi::role::FORGE`). Whatever reaches forge without naming it asks the program the network binds to that role: forge-sync, and core's `ducktape vote`, which holds a program's new code to the lineage of the live one, and `git duck create <name>`. A founding binds it, since forge's code states it (`Program::FILLS`). A network founded before that, or whose git host is another program, binds it by the validators' vote, with a programs `Publish` that names the program's live code and params and `roles: ["forge"]`. While none is bound, forge-sync refuses, `ducktape vote` says the lineage is not checked and leaves it to the vote, and `git duck create` asks for the repository's link.
+`forge_contract::ROLE` is `forge` (`abi::role::FORGE`). Whatever reaches forge without naming it asks the program the network binds to that role: forge-sync, and core's `ducktape vote`, which holds a program's new code to the lineage of the live one, and `git duck create <name>`. A founding binds it, since forge's code states it (`Program::IMPLEMENTS`). A network founded before that, or whose git host is another program, binds it by the validators' vote, with a programs `Publish` that names the program's live code and params and `roles: ["forge"]`. While none is bound, forge-sync refuses, `ducktape vote` says the lineage is not checked and leaves it to the vote, and `git duck create` asks for the repository's link.
+
+What another program of the network asks of the commits here it asks by the `forge` trait (`crates/traits/forge`,
+`src/by_trait.rs`): `Lineage` says how a newer commit stands to an older one in the first repository, of those named,
+that holds the older. harness holds an agent's Set of new code to what runs by it, and a network whose git host is
+another program that answers the trait keeps that check.
 
 ## How it is built
 

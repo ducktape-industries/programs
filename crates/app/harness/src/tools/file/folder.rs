@@ -3,7 +3,7 @@
 //! row of its own, in the order the folder lists them, so what names one tool reads that one alone.
 use ::program::{BlobId, Error, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use files_trait::{Node, Stood};
+use files_trait::{Node, Snapshot, Stood};
 use store::Map;
 
 use super::{FileTool, Keeps, Schemas, Shown, checked, listed, settle};
@@ -106,7 +106,7 @@ pub(super) fn unlisted(
     match stands(ctx, folder, |kept| kept.roster == roster)? {
         Stands::Absent | Stands::Kept { .. } => Ok(Vec::new()),
         Stands::Changed { snapshot, .. } => {
-            let files = listed(ctx, folder, snapshot)?;
+            let files = listed(ctx, folder, Snapshot::named(snapshot))?;
             Ok(files.into_iter().map(|(_, path)| path).collect())
         }
     }
@@ -124,14 +124,14 @@ pub(super) fn read(
         Stands::Changed { snapshot, tree } => (snapshot, tree),
     };
     let mut schemas = Schemas::default();
-    let files: Vec<ToolFile> = listed(ctx.query_ctx(), folder, snapshot)?
+    let files: Vec<ToolFile> = listed(ctx.query_ctx(), folder, Snapshot::named(snapshot))?
         .into_iter()
         .map(|(stem, path)| {
             let read = checked(
                 ctx,
                 &stem,
                 &path,
-                Some(files_trait::Snapshot::named(snapshot)),
+                Some(Snapshot::named(snapshot)),
                 &mut schemas,
             );
             let read = ToolRead::of(read);

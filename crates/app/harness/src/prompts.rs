@@ -310,7 +310,7 @@ pub(crate) async fn revise(
     let text = String::from_utf8(before.unwrap_or_default())
         .map_err(|_| invalid(format!("{path} is not text")))?;
     let (front, body) = split(&text);
-    let said = crate::attached::text_read_alone(ctx, &message.blocks);
+    let said = heard_text::text_read_alone(ctx, &message.blocks);
     let asked = brief(&path, body, &source, &message.author, &said, &reason);
     let line = format!("revise/{}/{}", ctx.env().height, by).into_bytes();
     let (new_body, note) = repass(ctx, &agent, rule, asked, &line).await?;
@@ -328,7 +328,6 @@ pub(crate) async fn revise(
     );
     let as_written = crate::written::Written {
         by,
-        named: &path,
         path: &path,
         text: &written,
     };

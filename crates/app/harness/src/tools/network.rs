@@ -1,23 +1,12 @@
-//! Tools over the network's people and what they did: accounts as the identity role
-//! profiles them, what an account did as the activity program keeps it, and why an op of it did not
-//! apply, which the nodes alone know.
-use ::program::{AccountNumber, Error, ExecCtx, HashKind, Principal, QueryCtx, code, invalid};
-use abi::role::halo::http;
+//! Tools over the network's people: accounts as the identity role profiles them.
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid};
 use identity_contract::{self as role, Category, Kind, Profile, Standing, name_and_number};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use store::PageRequest;
 
-use super::service::whole;
-use super::{LISTED, Run, Seat, Tool, cursor_schema, next, object, page, principal, unexpected};
-use crate::PART;
-use crate::state::Requested;
-
-const NODE: &str = "node";
-const ACTIVITY: &str = "/activity";
-const REFUSAL: u8 = 5;
-const REFUSED: u8 = 3;
+use super::{LISTED, Run, Seat, Tool, cursor_schema, next, object, page, unexpected};
 
 type Called = BTreeMap<AccountNumber, String>;
 
@@ -72,7 +61,7 @@ fn accounts(ctx: &QueryCtx, agent: AccountNumber, found: &[Profile]) -> Result<V
         Kind::User | Kind::System(_) | Kind::Foreign { .. } => None,
     });
     let named = found.iter().map(|profile| profile.number).chain(managers);
-    let called = crate::agents::names_of(ctx, named.collect())?;
+    let called = tool_answers::names_of(ctx, named.collect())?;
     let said = |profile: &Profile| {
         let kind = kind(&called, &profile.kind);
         let name = called.get(&profile.number);
@@ -205,151 +194,5 @@ impl Tool for Account {
             }
             other => Err(unexpected("identity", "Profile", &other)),
         }
-    }
-}
-
-#[derive(Deserialize)]
-pub(crate) struct ActivityArgs {
-    account: u64,
-    cursor: Option<String>,
-    limit: Option<u64>,
-    height: Option<u64>,
-    position: Option<u32>,
-}
-
-fn node_answer(output: &[u8]) -> Result<Vec<u8>, Error> {
-    let response: http::Response = abi::decode(output).map_err(|fault| {
-        let why = format!("the answer is no HTTP response: {}", fault.sentence);
-        Error::new(code::UNEXPECTED_REPLY, why)
-    })?;
-    match response.status {
-        200 => Ok(response.body),
-        400 => {
-            let refusal: abi::Refusal = abi::decode(&response.body).map_err(|fault| {
-                let why = format!("the node's refusal does not decode: {}", fault.sentence);
-                Error::new(code::UNEXPECTED_REPLY, why)
-            })?;
-            Err(Error::new(refusal.reason, refusal.sentence))
-        }
-        status => Err(Error::new(
-            code::WRONG_STATE,
-            format!(
-                "the node answered {status}: {}",
-                String::from_utf8_lossy(&response.body)
-            ),
-        )),
-    }
-}
-
-const YOUR_OWN: &str = "these are your own acts and nobody else's: whoever you were asked about by name has another number, which network_accounts finds";
-const SIGNED_NONE: &str = "an account is listed here by the ops signed with a key of its own, and an agent signs none: what one did stands in its conversations (harness Sessions lists them, Frames reads one), and the newest act of every account in subscriptions Newest";
-
-fn did(
-    ctx: &ExecCtx,
-    agent: AccountNumber,
-    account: AccountNumber,
-    page: PageRequest,
-) -> Result<Value, Error> {
-    let from_the_newest = page.after.is_none();
-    let asked = activity_contract::Query::Sent { account, page };
-    let sent = match ctx.query(activity_contract::PROGRAM, &asked)? {
-        activity_contract::Reply::Sent(sent) => sent,
-        other => return Err(unexpected(activity_contract::PROGRAM, "Sent", &other)),
-    };
-    let frames: Vec<Value> = (sent.items.iter())
-        .filter_map(|one| one.read())
-        .map(|one| {
-            json!({
-                "height": one.height,
-                "position": one.position,
-                "time": crate::clock::utc(one.time),
-                "program": one.program,
-                "applied": one.applied,
-            })
-        })
-        .collect();
-    let who = principal(ctx, &Principal::Account(account));
-    let who = is_the_agent(agent, account, &who);
-    let mut answer = json!({ "account": who, "frames": frames, "next": next(&sent.next) });
-    let signed_none = from_the_newest & sent.items.is_empty() & sent.next.is_none();
-    let notes: Vec<&str> = [
-        (account == agent).then_some(YOUR_OWN),
-        signed_none.then_some(SIGNED_NONE),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    if !notes.is_empty() {
-        answer["note"] = json!(notes.join("; "));
-    }
-    Ok(answer)
-}
-
-fn refusal_of(output: &[u8]) -> Result<Value, Error> {
-    let body = node_answer(output)?;
-    let unread = || Error::new(code::UNEXPECTED_REPLY, "the node answered no refusal");
-    let (tag, rest) = body.split_first().ok_or_else(unread)?;
-    if *tag != REFUSED {
-        return Err(unread());
-    }
-    let refusal: Option<Error> = abi::decode(rest).map_err(|_| unread())?;
-    let why = refusal.map(|refusal| json!({ "code": refusal.code, "message": refusal.message }));
-    Ok(json!({ "refusal": why }))
-}
-
-pub(crate) struct Activity;
-
-impl Tool for Activity {
-    const NAME: &'static str = "network_activity";
-    const DOING: &'static str = "reading what was done";
-    const ICON: &'static str = "rotate-ccw-clock";
-    const DESCRIPTION: &'static str = "What an account did on the network, newest first, one page at a time: each op it sent, by its block, its place there, its time in UTC and the program it went to, and whether it applied. It tells programs and blocks, not what was said or made there: what people and agents are at, in words, is with the programs that keep it (tasks, rooms, changes, files), and the newest act of every account in one list is the subscriptions program's newest. With height and position (of an op it listed), why that one did not apply instead: its code and message, or null where it applied or the node kept no reason for it; the nodes alone know that, so it is answered only where one is open as egress's service node. It lists what an account signed itself, so an agent's list is empty: what an agent's calls did, and why one was refused, is in its conversations' frames (harness Frames).";
-    const WRITES: bool = true;
-    const KIND: Option<crate::ToolKind> = Some(crate::ToolKind::Looks);
-    type Args = ActivityArgs;
-
-    fn schema() -> Value {
-        object(
-            json!({
-                "account": { "type": "integer", "description": "the account's number: network_accounts finds it by the name someone says" },
-                "limit": { "type": "integer", "minimum": 1, "description": "at most this many ops; the normal tool page if omitted" },
-                "cursor": cursor_schema(),
-                "height": { "type": "integer", "description": "with position: the block of an op to say why it did not apply" },
-                "position": { "type": "integer", "description": "with height: the op's place in its block" },
-            }),
-            &["account"],
-        )
-    }
-
-    fn run(ctx: &ExecCtx, seat: &Seat, args: ActivityArgs) -> Result<Run, Error> {
-        let (height, position) = match (args.height, args.position) {
-            (None, None) => {
-                let mut page = page(&args.cursor)?;
-                page.limit = Some(args.limit.unwrap_or(LISTED));
-                return Ok(Run::Done(did(ctx, seat.agent, args.account, page)?));
-            }
-            (Some(height), Some(position)) => (height, position),
-            _ => {
-                return Err(invalid(
-                    "a frame is named by its height and its position together",
-                ));
-            }
-        };
-        let body = [vec![REFUSAL], abi::encode(&(height, position))].concat();
-        let held = super::held_for(seat.thread, seat.call);
-        let part = ctx.blob_put_on(HashKind::Sha256, PART, body, held)?;
-        let request = Requested {
-            service: NODE.into(),
-            head: http::Head {
-                method: http::Method::Post,
-                target: ACTIVITY.into(),
-                headers: Vec::new(),
-            },
-            body: vec![part],
-        };
-        Ok(Run::Read {
-            writes: whole(ctx, request)?,
-            read: Box::new(refusal_of),
-        })
     }
 }

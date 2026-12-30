@@ -100,10 +100,9 @@ fn a_streamed_call_beside_a_result_call_asks_once_the_result_is_in() {
         let chain = &world.chain;
         let thread = world.opened("m1", "build it and list", Some(WINDOW));
         chain.at(3, 0);
-        let list = json!({ "path": "/shared" });
         let uses = json!([
             tool_use("b1", "bash", bash()),
-            tool_use("l1", "files_list", list)
+            tool_use("l1", "network_accounts", json!({}))
         ]);
         model_says(chain, uses, "tool_use");
         chain.at(4, 0);
@@ -262,8 +261,7 @@ fn an_agent_is_at_work_through_every_step_of_a_turn() {
         };
         goes_on("its model is asked");
         chain.at(3, 0);
-        let list = json!({ "path": "/shared" });
-        let uses = json!([tool_use("l1", "files_list", list)]);
+        let uses = json!([tool_use("l1", "network_accounts", json!({}))]);
         model_says(chain, uses, "tool_use");
         let row = thread_row(chain, thread);
         assert_eq!((row.asking, row.open_calls), (Asking::Idle, 1));
@@ -301,10 +299,9 @@ fn an_agent_works_on_while_a_command_its_turn_left_runs_and_is_said_to_do_that()
         turns.map(|turn| (turn.tools, turn.latest)).collect()
     };
     chain.at(3, 0);
-    let list = json!({ "path": "/shared" });
     let uses = json!([
         tool_use("b1", "bash", bash()),
-        tool_use("l1", "files_list", list)
+        tool_use("l1", "network_accounts", json!({}))
     ]);
     model_says(chain, uses, "tool_use");
     chain.at(4, 0);

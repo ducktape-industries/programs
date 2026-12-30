@@ -1,6 +1,7 @@
 //! The `activity` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
 mod examples;
+pub mod tool;
 pub mod view;
 
 use ::program::abi::open::Open;
@@ -24,6 +25,13 @@ pub enum Op {
         description = "Nobody has to send it: the next page of what an upgrade began over older rows, which activity books by itself. Any account."
     )]
     CarryOn = 3,
+    #[tool_op(
+        ends = at_once,
+        description = "What the tool network_activity sends: its arguments as the tool takes them (a page's next as cursor), answered as the JSON text the tool shows (json). Without height and position it is a page of Sent, each account by its name. With both it says why the op at that place did not apply, which no program keeps: a node is asked for it over the egress role's service node, so the answer comes blocks later, and it is refused where no node answers that service. It changes nothing.",
+        returns = tool::ToolSaid,
+        example = examples::tool_op
+    )]
+    Tool(tool::ToolOp),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -127,7 +135,10 @@ pub enum Reply {
 
 #[test]
 fn op_variants_only_append() {
-    assert_eq!(describe::variants::<Op>(), ["-", "-", "-", "CarryOn"]);
+    assert_eq!(
+        describe::variants::<Op>(),
+        ["-", "-", "-", "CarryOn", "Tool"]
+    );
 }
 
 pub struct Contract;

@@ -1,12 +1,11 @@
 //! `image_view` keeps an image file of `files` at a snapshot as a picture of the conversation, which is
 //! looked at off the block path before the next request (`pictures.rs`); `image_generate` asks an
 //! image-drawing provider in the model pool for its models and has it draw one image, as harness, from
-//! references named by their chunks, committing the kept chunks.
-use std::collections::BTreeMap;
-
+//! references named by the blobs that hold them, committing those it kept the picture in.
+use ::program::within::{Sealed, filler};
 use ::program::{BlobId, Error, ExecCtx, HashKind, ProgramId, invalid, not_found, wrong_state};
 use abi::role::halo::http::{self, Response};
-use files_contract::{Change, Content, EntryInfo, Node, Query, Reply};
+use files_trait::{EntryInfo, Node, Op as Files, Query, Reply, Snapshot};
 use identity_contract::AccountNumber;
 use model_trait::{Answering, Capability};
 use model_wire::picture::FORMAT_BYTES;
@@ -15,7 +14,7 @@ use pending_trait::Delivery;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::files::{chunks, hold_chunks, resolved, snapshot, snapshot_schema, stat};
+use super::files::{Content, content, hold_blobs, put, resolved, snapshot, snapshot_schema, stat};
 use super::{Run, Seat, Tool, blob, held_for, object, unexpected};
 use crate::pictures::{self, Picture};
 
@@ -94,10 +93,10 @@ pub(crate) struct GenerateArgs {
     snapshot: Option<String>,
 }
 
-// a reference or the mask, by the chunks files keeps it in
+// a reference or the mask, by the blobs that hold it
 struct Given {
     path: String,
-    chunks: Vec<BlobId>,
+    blobs: Vec<BlobId>,
 }
 
 struct Pictured {
@@ -149,7 +148,6 @@ impl Tool for Generate {
                 thread,
                 agent,
                 call: &call,
-                shown: None,
             };
             asked(ctx, &seat, args, given?)
         };
@@ -180,10 +178,12 @@ fn asked(
         delivery: delivery.clone(),
     };
     let line = held_for(seat.thread, seat.call);
+    let agent = seat.agent;
     let then = move |ctx: &ExecCtx, answer: Result<Vec<u8>, Error>| {
         let output = answer.map_err(|error| unanswered(&service, error))?;
         let model = turn_model(ctx, &service, &output, args.model.clone())?;
-        drawing(ctx, service, model, (line, delivery), args, given)
+        let asked = Asked { args, given };
+        drawing(ctx, agent, service, model, (line, delivery), asked)
     };
     Ok(Run::Model {
         request,
@@ -248,6 +248,7 @@ fn given(
             "files holds nothing yet, so no reference or mask can be read",
         ));
     };
+    let files = filler::<Files>(ctx)?;
     let mut given = Vec::new();
     let mut asks = Vec::new();
     for path in paths {
@@ -260,16 +261,15 @@ fn given(
                 "no image was drawn: there is no file at {path}"
             )));
         };
-        let opening = Query::Read {
+        let opening = Query::Begins {
             path: path.clone(),
-            at: Some(at),
-            offset: 0,
+            at: Some(Snapshot::named(at)),
             len: FORMAT_BYTES,
         };
-        asks.push((files_contract::PROGRAM.into(), abi::encode(&opening)));
-        let (_, chunks) = chunks(ctx, agent, file)?;
+        asks.push((files.clone(), Sealed::of::<Files>(&opening).bytes()));
+        let Content { blobs, .. } = content(ctx, agent, file)?;
         let path = path.clone();
-        given.push(Given { path, chunks });
+        given.push(Given { path, blobs });
     }
     Ok((given, asks))
 }
@@ -282,7 +282,7 @@ fn pictured((given, answer): (Given, Result<Vec<u8>, Error>)) -> Result<Pictured
     })?;
     let contents = match abi::decode(&answer).map_err(::program::kernel::error_from)? {
         Reply::Contents(contents) => contents,
-        other => return Err(unexpected(files_contract::PROGRAM, "Read", &other)),
+        other => return Err(unexpected(files_trait::NAME, "Begins", &other)),
     };
     let Some(format) = pictures::format(&contents.bytes) else {
         return Err(invalid(format!(
@@ -293,26 +293,31 @@ fn pictured((given, answer): (Given, Result<Vec<u8>, Error>)) -> Result<Pictured
     Ok(Pictured { given, media })
 }
 
-// a picture's chunks held until the drawing is answered, as the model node is told them
+// a picture's blobs held until the drawing is answered, as the model node is told them
 fn held(ctx: &ExecCtx, line: &[u8], given: &Given) -> Result<Vec<String>, Error> {
-    hold_chunks(ctx, line, &given.chunks).map_err(|error| {
+    hold_blobs(ctx, line, &given.blobs).map_err(|error| {
         let why = format!(
             "no image was drawn: {} changed since it was read: {}",
             given.path, error.message
         );
         Error::new(error.code, why)
     })?;
-    let blobs = given.chunks.iter().map(|chunk| abi::hex(chunk.digest()));
+    let blobs = given.blobs.iter().map(|blob| abi::hex(blob.digest()));
     Ok(blobs.collect())
+}
+
+struct Asked {
+    args: GenerateArgs,
+    given: Vec<Pictured>,
 }
 
 fn drawing(
     ctx: &ExecCtx,
+    agent: AccountNumber,
     service: String,
     model: String,
     (line, delivery): (Vec<u8>, Delivery),
-    args: GenerateArgs,
-    given: Vec<Pictured>,
+    Asked { args, given }: Asked,
 ) -> Result<Run, Error> {
     let mut named = Vec::new();
     for (index, Pictured { given, media }) in (0u64..).zip(given) {
@@ -363,7 +368,7 @@ fn drawing(
     };
     let then = move |ctx: &ExecCtx, answer: Result<Vec<u8>, Error>| {
         let output = answer.map_err(|error| unanswered(&service, error))?;
-        committed(ctx, &output, service, model)
+        committed(ctx, agent, &output, service, model)
     };
     Ok(Run::Model {
         request,
@@ -493,7 +498,13 @@ pub(super) fn chunk_id(chunk: &str) -> Option<BlobId> {
     Some(BlobId::Sha256(digest))
 }
 
-fn committed(ctx: &ExecCtx, output: &[u8], provider: String, model: String) -> Result<Run, Error> {
+fn committed(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    output: &[u8],
+    provider: String,
+    model: String,
+) -> Result<Run, Error> {
     let response = abi::decode::<Response>(output).map_err(::program::kernel::error_from)?;
     let drawn = drawn(&response, &provider)?;
     let size = drawn.size;
@@ -505,26 +516,13 @@ fn committed(ctx: &ExecCtx, output: &[u8], provider: String, model: String) -> R
         &abi::hex(first.digest())[..16],
         extension_of(&drawn.media)
     );
-    let content = Content::Chunks {
+    let content = Content {
         size,
-        chunks: drawn.chunks,
+        blobs: drawn.chunks,
     };
     let path = format!("{IMAGES}/{}/{name}", day(ctx.env().time));
-    let commit = files_contract::Op::Commit {
-        base: None,
-        message: format!("image_generate: {path}"),
-        changes: vec![Change::Put {
-            path: path.clone(),
-            exec: false,
-            meta: BTreeMap::new(),
-            content,
-        }],
-    };
-    let write = super::Write {
-        target: files_contract::PROGRAM.into(),
-        payload: abi::encode(&commit),
-        rollback: false,
-    };
+    let message = format!("image_generate: {path}");
+    let write = put(ctx, agent, path.clone(), content, message)?;
     let answer = json!({
         "path": path,
         "name": name,
@@ -535,9 +533,8 @@ fn committed(ctx: &ExecCtx, output: &[u8], provider: String, model: String) -> R
         "model": model,
     });
     let read = move |output: &[u8]| {
-        let snapshot = abi::decode::<BlobId>(output).map_err(::program::kernel::error_from)?;
         let mut answer = answer;
-        answer["snapshot"] = blob(&snapshot);
+        answer["snapshot"] = blob(&files_trait::committed(output)?.id());
         Ok(answer)
     };
     Ok(Run::Read {

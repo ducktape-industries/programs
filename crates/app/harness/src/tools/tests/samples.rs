@@ -5,7 +5,6 @@ use serde_json::{Value, json};
 
 const PROSE: &str =
     "it's \"done\", isn't it? {\"no\": 'json'} \\ back\\slash\n\tnext line \u{1} 🦆 é";
-const CODE: &str = "fn main() {\n    println!(\"{}\", 'x');\n    let s = \"a\\\"b\";\n}\n";
 const SNAPSHOT: &str = "98a5fde1bf22a27388b9315268fdf09513cbc3f645c46e6fe1d2ea2a0951c1d1";
 const COMMIT: &str = "c1e03779c882b9fdeeb3eff411653c54c23fdd37";
 
@@ -22,106 +21,8 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
             "gather",
             vec![
                 json!({"calls":[]}),
-                json!({"calls":[{"tool":"files_list","input":{"path":"/shared"}}]}),
+                json!({"calls":[{"tool":"network_account","input":{"number":21}}]}),
             ],
-        ),
-        (
-            "files_list",
-            vec![
-                json!({ "path": "/shared/it's a dir/" }),
-                json!({ "path": "/", "snapshot": SNAPSHOT, "cursor": "00ff" }),
-                json!({ "path": "/home", "snapshot": null, "cursor": null, "limit": 50 }),
-            ],
-        ),
-        (
-            "files_read",
-            vec![
-                json!({ "path": "/home/tech/\"quoted\".md", "offset": 0, "length": 1048576 }),
-                json!({ "path": "/a", "snapshot": SNAPSHOT, "offset": null, "length": null }),
-                json!({ "path": "/shared/jobs/J-147/design.md", "lines": [1, 40], "snapshot": null }),
-                json!({ "path": "/a.md", "heading": "## Step 2: it's \"done\" 🦆", "lines": null, "offset": null }),
-            ],
-        ),
-        (
-            "files_diff",
-            vec![
-                json!({ "path": "/shared/it's a \"diff\" 🦆.md", "from": SNAPSHOT, "to": SNAPSHOT }),
-                json!({ "path": "/a", "from": SNAPSHOT, "to": SNAPSHOT, "lines": [1, 4], "whole": null }),
-                json!({ "path": "/a", "from": SNAPSHOT, "to": SNAPSHOT, "lines": null, "whole": true }),
-            ],
-        ),
-        (
-            "files_find",
-            vec![
-                json!({ "prefix": "/shared/jobs/J-066", "snapshot": null }),
-                json!({ "prefix": "/", "limit": 5, "cursor": "00ff" }),
-                json!({ "extension": "csv", "prefix": null }),
-            ],
-        ),
-        (
-            "files_grep",
-            vec![
-                json!({ "pattern": PROSE, "prefix": "/shared/", "cursor": "0a0b" }),
-                json!({ "pattern": "{\"Repo\":", "prefix": null }),
-                json!({ "patterns": ["fn main", PROSE], "ignore_case": true, "prefix": "/shared/" }),
-                json!({ "pattern": "x", "patterns": null, "ignore_case": null }),
-            ],
-        ),
-        (
-            "files_history",
-            vec![
-                json!({}),
-                json!({ "cursor": null }),
-                json!({ "limit": 5, "cursor": "00ff" }),
-                json!({ "limit": null }),
-                json!({ "path": "/shared/it's a \"plan\".md" }),
-            ],
-        ),
-        (
-            "files_write",
-            vec![
-                json!({ "path": "/home/tech/x.rs", "content": CODE, "executable": true, "message": PROSE }),
-                json!({
-                    "path": "/home/tech/list",
-                    "content": "",
-                    "write": { "who": "listed_write_everyone_reads", "accounts": [17, 21], "programs": ["harness"] },
-                    "base": SNAPSHOT,
-                    "executable": null,
-                }),
-                json!({ "path": "/home/tech/notes/x.rs", "link_to": "/home/tech/x.rs" }),
-            ],
-        ),
-        (
-            "files_edit",
-            vec![json!({
-                "path": "/home/tech/x.rs",
-                "edits": [
-                    { "replace": "'x'", "with": "\"y\"" },
-                    { "after": "{\n", "insert": "    // it's\n" },
-                    { "before": "}", "insert": "\\" },
-                    { "append": "\n🦆\n" },
-                ],
-                "base": null,
-                "message": "edit: \"quotes\" and 'apostrophes'",
-            })],
-        ),
-        (
-            "files_set_list",
-            vec![
-                json!({ "path": "/shared/jobs", "write": { "who": "everyone_writes" } }),
-                json!({ "path": "/shared/jobs", "write": { "who": "listed_write_everyone_reads", "accounts": [], "programs": [], "groups": [4] } }),
-                json!({ "path": "/shared/jobs", "write": null }),
-                json!({ "path": "/shared/jobs", "add": { "accounts": [17], "programs": ["ducktape-industries/compute"] }, "remove": { "accounts": [56] } }),
-                json!({ "path": "/shared/jobs", "write": null, "add": null, "remove": { "accounts": [], "programs": [] } }),
-            ],
-        ),
-        (
-            "files_remove",
-            vec![json!({ "path": "/home/tech/old 'one'", "base": SNAPSHOT, "message": null })],
-        ),
-        (
-            "files_move",
-            vec![json!({ "from": "/a/\"b\"", "to": "/a/c's", "base": null, "message": PROSE })],
         ),
         (
             "image_view",
@@ -140,47 +41,6 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
             ],
         ),
         (
-            "chat_channels",
-            vec![
-                json!({}),
-                json!({ "cursor": "ab" }),
-                json!({ "name": "j-071", "cursor": null }),
-                json!({ "account": 17, "member": true, "limit": 50 }),
-            ],
-        ),
-        (
-            "chat_members",
-            vec![
-                json!({ "channel": "dm-15-17" }),
-                json!({ "channel": "j-731", "limit": 5, "cursor": "00ff" }),
-            ],
-        ),
-        (
-            "chat_members",
-            vec![
-                json!({ "channel": "j-738" }),
-                json!({ "channel": "dm-17-21", "limit": 5, "cursor": null }),
-            ],
-        ),
-        (
-            "chat_messages",
-            vec![
-                json!({ "channel": "channel-18df9127f1a3eef4-1792310773949584", "cursor": null }),
-                json!({ "channel": "j-111", "limit": 20, "cursor": "00ff" }),
-            ],
-        ),
-        (
-            "chat_thread",
-            vec![json!({ "channel": "j-066", "root": 1, "cursor": null })],
-        ),
-        (
-            "chat_search",
-            vec![
-                json!({ "text": "won't \"quote\"", "channel": null }),
-                json!({ "text": "ferry", "channel": "j-066", "around": 40, "cursor": null }),
-            ],
-        ),
-        (
             "post",
             vec![
                 json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "j-066" } }, "ends_turn": true, "text": PROSE }),
@@ -188,19 +48,8 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
                 json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "j-066" } }, "reply_to": null, "ends_turn": true, "text": "" }),
             ],
         ),
-        (
-            "chat_react",
-            vec![json!({ "channel": "j-066", "seq": 2, "emoji": "👀" })],
-        ),
         ("network_accounts", vec![json!({ "cursor": null })]),
         ("network_account", vec![json!({ "number": 21 })]),
-        (
-            "network_activity",
-            vec![
-                json!({ "account": 21, "cursor": "00" }),
-                json!({ "account": 21, "height": 171181, "position": 3 }),
-            ],
-        ),
         (
             "network_schema",
             vec![

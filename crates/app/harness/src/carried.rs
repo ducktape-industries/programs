@@ -16,6 +16,7 @@ use crate::state::{CARRIED, CARRIED_ASKS, CARRIED_COUNT};
 use crate::threads::lasting;
 use crate::tools::Write;
 use crate::tools::interface::{answered, encoded, read_as};
+use crate::tools::left::Leaves;
 
 pub(crate) struct Machine {
     pub(crate) node: Option<Vec<u8>>,
@@ -233,9 +234,10 @@ async fn sent(
         rollback: false,
     };
     let writes = vec![write];
-    let chunks = crate::tools::taken::chunks(ctx, &writes)?;
-    let wrote = written(ctx, carried.agent, thread, call, at, writes).await?;
-    crate::tools::taken::end_custody(ctx, carried.agent, chunks).await?;
+    let left = Leaves::of(ctx, &writes)?;
+    let wrote = written(ctx, carried.agent, thread, call, at, writes).await;
+    let wrote = wrote.map_err(|refused| refused.error)?;
+    left.end_custody(ctx, carried.agent).await?;
     Ok(answered(ctx, &carried.program, &payload, &wrote.output))
 }
 

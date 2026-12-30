@@ -54,7 +54,7 @@ impl Program for Harness {
 
     const IMPLEMENTS: Option<::program::implements::Implements> =
         Some(::program::implements!(Harness: subscriber_trait, notifier_trait, figures_trait));
-    const ASKS: ::program::implements::Traits = ::program::asks!();
+    const ASKS: ::program::implements::Traits = ::program::asks!(files: 3);
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()

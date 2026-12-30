@@ -78,10 +78,10 @@ fn one_frame_dispatches_each_completed_tool_before_the_reply_ends() {
     let (thread, request) = asked(&world);
     let events = vec![
         began(),
-        calls(0, "toolu_first", "chat_channels"),
+        calls(0, "toolu_first", "network_accounts"),
         input(0, "{}"),
         stops(0),
-        calls(1, "toolu_second", "chat_channels"),
+        calls(1, "toolu_second", "network_accounts"),
         input(1, "{}"),
         stops(1),
         writes(2, "Still streaming."),
@@ -132,13 +132,13 @@ fn a_restart_inside_one_frame_voids_the_pending_old_tool_and_starts_the_new_one(
     let (thread, request) = asked(&world);
     let old = vec![
         began(),
-        calls(0, "toolu_old", "chat_channels"),
+        calls(0, "toolu_old", "network_accounts"),
         input(0, "{}"),
         stops(0),
     ];
     let new = vec![
         began(),
-        calls(0, "toolu_new", "chat_channels"),
+        calls(0, "toolu_new", "network_accounts"),
         input(0, "{}"),
         stops(0),
         writes(1, "New reply."),

@@ -1,0 +1,46 @@
+description = "Find every file and directory of the network's filesystem whose path starts with a prefix, in path order; or, with extension, every file of one kind, like all the network's csv files, newest created first. A page holds limit entries (20 if omitted), and `next` reads on: only a page whose `next` is null ends the list."
+name = "files_find"
+doing = "browsing files"
+icon = "folder-open"
+
+[input.cursor]
+description = "the `next` of the previous page, to read the page after it"
+optional = true
+type = "string"
+
+[input.extension]
+description = "only files whose name ends in a dot and this, like csv, newest created first, as they stand now. Those outside prefix are left out of a page after it is read, so with both a page may hold few and still have `next`"
+optional = true
+type = "string"
+
+[input.limit]
+description = "at most this many entries; 20 if omitted"
+optional = true
+type = "integer"
+
+[input.limit.schema]
+minimum = 1
+
+[input.prefix]
+description = "a path prefix, like /shared/notes/; give it, extension or both"
+optional = true
+type = "string"
+
+[input.snapshot]
+description = "a snapshot id (64 hex digits) to read at; omitted, the newest"
+optional = true
+type = "string"
+
+[returns]
+json = "$files.tool.json"
+
+[[step]]
+as = "files"
+query = "ducktape-industries/files"
+
+[step.body.tool.find]
+cursor = "$cursor"
+extension = "$extension"
+limit = "$limit"
+prefix = "$prefix"
+snapshot = "$snapshot"

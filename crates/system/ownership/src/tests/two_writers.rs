@@ -418,3 +418,65 @@ fn a_group_told_what_it_already_is_raises_no_policy_that_names_it() {
         assert_eq!(revision(&chain, listing), before, "{op:?}");
     }
 }
+
+fn set_item(key: &str, write: Writers, like: Option<PolicyId>) -> Op {
+    Op::SetItem {
+        program: "notes".into(),
+        key: key.as_bytes().to_vec(),
+        name: key.into(),
+        write,
+        like,
+    }
+}
+
+#[test]
+fn an_items_writers_are_said_whole_by_its_owner_or_by_the_program_whose_key_it_is() {
+    let chain = chain_of_three();
+    note(&chain, "ada", "n/a", Some("hers")).unwrap();
+    note(&chain, "ada", "n/b", Some("hers")).unwrap();
+    let team = made(&chain, "ada", "Team", Writers::Listed(vec![BOB]));
+    done(&chain, &relink("n/a", team));
+    done(&chain, &relink("n/b", team));
+
+    done(&chain, &set_item("n/a", Writers::Listed(vec![CY]), None));
+    let set = effective(&chain, "n/a").unwrap();
+    assert_eq!(set.write, Writers::Listed(vec![CY]));
+    assert_eq!((set.owner, set.name.as_str()), (ADA, "n/a"));
+    assert_eq!(effective(&chain, "n/b").unwrap().id, team);
+
+    let by_its_program = |write, like| {
+        let op = set_item("n/a", write, like);
+        chain.submit(Origin::Program("notes".into()), PROGRAM, &op)
+    };
+    by_its_program(Writers::Listed(vec![BOB]), Some(team)).unwrap();
+    assert_eq!(effective(&chain, "n/a").unwrap().id, team);
+    by_its_program(Writers::Listed(vec![BOB]), None).unwrap();
+    assert_eq!(
+        effective(&chain, "n/a").unwrap().id,
+        team,
+        "an item that says so already is left as it is"
+    );
+    by_its_program(Writers::Listed(Vec::new()), None).unwrap();
+    assert_eq!(effective(&chain, "n/a").unwrap().write, Writers::Owner);
+    by_its_program(Writers::Anyone, None).unwrap();
+    assert_eq!(effective(&chain, "n/a").unwrap().write, Writers::Anyone);
+}
+
+#[test]
+fn an_items_writers_are_not_set_by_whoever_it_lets_write_nor_by_another_program() {
+    let chain = chain_of_three();
+    note(&chain, "ada", "n/a", Some("hers")).unwrap();
+    done(&chain, &set_item("n/a", Writers::Listed(vec![BOB]), None));
+    let taking = set_item("n/a", Writers::Listed(vec![CY]), None);
+    let by_a_writer = act(&chain, "bob", &taking).unwrap_err();
+    let another = Origin::Program("bot".into());
+    let by_another_program = chain.submit(another, PROGRAM, &taking).unwrap_err();
+    an_agent_run_by(&chain, 103, "notes");
+    let relayed = chain.submit_acting("notes", 103, PROGRAM, &taking);
+    let relayed_by_its_program = relayed.unwrap_err();
+    for error in [by_a_writer, by_another_program, relayed_by_its_program] {
+        assert_eq!(error.code, code::UNAUTHORIZED, "{}", error.message);
+    }
+    let stands = effective(&chain, "n/a").unwrap();
+    assert_eq!(stands.write, Writers::Listed(vec![BOB]));
+}

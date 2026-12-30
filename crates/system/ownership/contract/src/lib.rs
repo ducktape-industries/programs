@@ -277,6 +277,14 @@ pub enum Op {
         remove: Vec<Party>,
         like: Option<PolicyId>,
     },
+    #[tool_op(ends = at_once, description = "Say whole who may write one item, in place of whoever its policy lets write now, without touching the other items on that policy: its Owner alone, the Listed parties beside the owner, or Anyone. key is the item's key in hex (the guide's ## See who may change something says where to read it). The item links to like where that is a policy of its owner's that says exactly this now and is not retired, and otherwise to a new policy of its owner's called name. Where it says so already, nothing is made. From the item's owner, or from the program whose key it is, in its own message and as its own account, which sends it for the owner it has heard. To let one party in or out, send AmendItem: it leaves everyone else as they stand.", example = crate::examples::set_item)]
+    SetItem {
+        program: ProgramId,
+        key: Vec<u8>,
+        name: String,
+        write: Writers,
+        like: Option<PolicyId>,
+    },
 }
 
 // What ownership tells a program that watches its own keys, after the bytes its `Watch` named.
@@ -508,6 +516,7 @@ fn op_variants_only_append() {
             "Regrant",
             "AmendGroup",
             "AmendItem",
+            "SetItem",
         ]
     );
 }

@@ -1,0 +1,37 @@
+description = "Read a chat channel's messages, newest first, with the count of each one's thread replies and the newest of them, cut short (chat_thread reads them all): the newest limit of them (20 if omitted), and `next` reads the older ones. A reaction names who gave it, the first ten; conversations' ReactorsOf lists everyone."
+name = "chat_messages"
+doing = "reading chat"
+icon = "messages-square"
+
+[input.channel]
+description = "a channel id, as chat_channels lists them"
+type = "string"
+
+[input.cursor]
+description = "the `next` of the previous page, to read the page after it"
+optional = true
+type = "string"
+
+[input.limit]
+description = "at most this many messages, the newest; 20 if omitted"
+optional = true
+type = "integer"
+
+[input.limit.schema]
+minimum = 1
+
+[returns]
+json = "$said.tool.json"
+
+[[step]]
+as = "said"
+query = "ducktape-industries/conversations"
+
+[step.body.tool.messages]
+cursor = "$cursor"
+limit = "$limit"
+
+[step.body.tool.messages.resource]
+id = "$channel"
+kind = "room"
+program = "ducktape-industries/chat"

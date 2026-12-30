@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use ::program::within::{Sealed, filled_by};
 use ::program::{BlobId, Ctx, Error, ExecCtx, ProgramId, QueryCtx, Range, all};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use heard_text::{said_in, voice_told};
 use transcripts_trait::Said;
 
 use crate::pictures::{Picture, PictureSource};
@@ -25,35 +26,12 @@ pub(crate) struct Unwritten {
     sounds: Vec<(ProgramId, Vec<BlobId>)>,
 }
 
-pub(crate) fn told(name: &str, said: Option<Said>) -> String {
-    match said {
-        Some(Said::Words(words)) => format!(
-            "{name}: a voice message, written down by a machine that may have misheard a word: \"{words}\""
-        ),
-        Some(Said::Nothing) => format!("{name}: a voice message in which nobody speaks"),
-        Some(Said::Writing) => format!("{name}: a voice message, still being written down"),
-        Some(Said::Unwritten(why)) => {
-            let why = why.lines().next().unwrap_or_default();
-            format!("{name}: a voice message that could not be written down ({why})")
-        }
-        Some(Said::Off) => format!(
-            "{name}: a voice message you cannot hear, since no computer of this network writes voices down. If it is yours to answer, say that you cannot hear it and ask for it in writing"
-        ),
-        None => format!("{name}: a voice message nobody has written down"),
-    }
-}
-
-fn asked(ctx: &QueryCtx, sound: &[BlobId]) -> Result<Option<Said>, Error> {
-    let said = transcripts_trait::said(ctx, vec![sound.to_vec()])?;
-    Ok(said.into_iter().flatten().find_map(|said| said.read()))
-}
-
 pub(crate) fn said(ctx: &QueryCtx, sound: &[BlobId]) -> Option<Said> {
-    asked(ctx, sound).ok().flatten()
+    said_in(ctx, sound).ok().flatten()
 }
 
 fn writer(ctx: &QueryCtx, sound: &[BlobId]) -> Option<ProgramId> {
-    match asked(ctx, sound).ok()? {
+    match said_in(ctx, sound).ok()? {
         None | Some(Said::Writing) => filled_by::<transcripts_trait::Op>(ctx),
         Some(Said::Words(_) | Said::Nothing | Said::Unwritten(_) | Said::Off) => None,
     }
@@ -164,7 +142,7 @@ fn written_down(ctx: &ExecCtx, thread: &mut ThreadRow, seq: u64) -> Result<(), E
     let mut voices = Vec::new();
     for picture in &pictures {
         if let PictureSource::Voice { sound, .. } = &picture.source {
-            voices.push(told(&picture.label(), said(ctx, sound)));
+            voices.push(voice_told(&picture.label(), said(ctx, sound)));
         }
     }
     let notice = HarnessNotice::WrittenDown { voices };

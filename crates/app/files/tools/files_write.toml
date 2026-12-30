@@ -1,0 +1,85 @@
+description = "Write a text file to the network's filesystem, creating its directories, in one commit. A file already there keeps its meta, and its mode unless executable is given; files_edit changes part of a file without re-sending the rest, and link_to instead of content makes the path open as another one. The whole file is replaced, so one another account changed last is written over only with base: without it the write is refused, naming who changed it, when, and the snapshot to read and give as base. Everyone on the network can read what you write, and no list changes that. Anyone writes a path that no write list covers; where the path or a folder above it carries a write list, the nearest list decides: its owner alone, its owner and the accounts, programs and groups it lists, or anyone. A program on a list allows that program's own writes; an agent's write harness carries is the agent's alone. A refusal names the list and whom it allows. /home, /shared and each /home/<name> folder itself are the network's; write inside them. Give write to set who may write the path in the same call, as files_set_list does (a repository, a page or a room is no path here: its own program says who writes it): the file and its list stand together, and a refusal of either writes nothing."
+name = "files_write"
+doing = "writing a file"
+icon = "pencil"
+
+[input.base]
+description = "the snapshot your text is based on, from a read; the write is refused if the file changed since. Omitted, it applies over the newest, unless another account changed the file last"
+optional = true
+type = "string"
+
+[input.content]
+description = "the whole file; give this or link_to"
+optional = true
+type = "string"
+
+[input.executable]
+description = "whether the file is executable; omitted, a file already there keeps its mode and a new one is not"
+optional = true
+type = "boolean"
+
+[input.link_to]
+description = "instead of content: the absolute path of the file this path opens as, a link in the filesystem (a link written as content is only words in a file). It stays on that one until you write it again"
+optional = true
+type = "string"
+
+[input.message]
+description = "why, in a line: people read it in Files' History. Omitted, it says what was written"
+optional = true
+type = "string"
+
+[input.path]
+description = "an absolute file path"
+type = "string"
+
+[input.write]
+description = "who may write the path and everything beneath it that sets no list of its own; it keeps nobody from reading: everyone on the network can read every file"
+optional = true
+type = "object"
+
+[input.write.schema]
+required = ["who"]
+
+[input.write.schema.properties.accounts]
+description = "with listed_write_everyone_reads: the numbers of the accounts that may write it beside its owner, who needs no place here"
+type = "array"
+
+[input.write.schema.properties.accounts.items]
+minimum = 1
+type = "integer"
+
+[input.write.schema.properties.groups]
+description = "with listed_write_everyone_reads: ownership's groups, by number, whose members may write it as each is then; ownership create_group makes one"
+type = "array"
+
+[input.write.schema.properties.groups.items]
+minimum = 1
+type = "integer"
+
+[input.write.schema.properties.programs]
+description = "with listed_write_everyone_reads: programs, by id, whose writes may change it, whatever account they act as"
+type = "array"
+
+[input.write.schema.properties.programs.items]
+type = "string"
+
+[input.write.schema.properties.who]
+description = "who writes: its owner alone; its owner and the accounts, programs and groups listed; everyone. For a private note, or anything not everyone may read, give private: it writes nothing and answers where such a thing is kept, since no choice keeps anybody from reading. You own a path you make, so a person you make it for writes it only once their number is among accounts"
+enum = ["owner_writes_everyone_reads", "listed_write_everyone_reads", "everyone_writes", "private"]
+type = "string"
+
+[returns]
+json = "$files.json"
+
+[[step]]
+as = "files"
+op = "ducktape-industries/files"
+
+[step.body.tool.write]
+base = "$base"
+content = "$content"
+executable = "$executable"
+link_to = "$link_to"
+message = "$message"
+path = "$path"
+write = "$write"

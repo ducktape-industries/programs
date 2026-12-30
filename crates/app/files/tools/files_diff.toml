@@ -1,0 +1,48 @@
+description = "Compare one file at two explicit filesystem snapshots. Returns zero-context unified text hunks and each side's metadata; an absent side is an addition or removal. Directories and a path missing from both snapshots are refused, and missing or pruned data is never replaced with the head. Binary contents are reported without a text patch, and so is a side larger than files' patch side bound (oversize: too large, neither side read) or an edit past its patch cost bound (oversize: too different). A long patch answers its size and line count: read it by diff-line ranges or with whole: true."
+name = "files_diff"
+doing = "comparing a file"
+icon = "file-diff"
+
+[input.from]
+description = "the earlier side's explicit snapshot id (64 hex digits)"
+type = "string"
+
+[input.lines]
+description = "[from, to] lines of the unified patch, counted from 1, both included; these are diff lines, not file lines"
+optional = true
+type = "array"
+
+[input.lines.schema]
+maxItems = 2
+minItems = 2
+
+[input.lines.schema.items]
+minimum = 1
+type = "integer"
+
+[input.path]
+description = "one absolute file path, the same on both sides"
+type = "string"
+
+[input.to]
+description = "the later side's explicit snapshot id (64 hex digits)"
+type = "string"
+
+[input.whole]
+description = "read a long patch whole; give without lines"
+optional = true
+type = "boolean"
+
+[returns]
+json = "$files.tool.json"
+
+[[step]]
+as = "files"
+query = "ducktape-industries/files"
+
+[step.body.tool.diff]
+from = "$from"
+lines = "$lines"
+path = "$path"
+to = "$to"
+whole = "$whole"

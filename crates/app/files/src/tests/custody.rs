@@ -1,4 +1,5 @@
 use ::program::ProgramId;
+use files_contract::tool::{ListArgs, ReadArgs, ToolQuery};
 use identity_contract::mock::Profiles as _;
 
 use super::*;
@@ -281,6 +282,21 @@ fn an_op_of_a_network_that_lists_a_storage_is_refused_just_what_reads_contents_n
             page: page.clone(),
         },
         Query::Find { prefix, at, page },
+        Query::Tool(ToolQuery::Read(ReadArgs {
+            path: "/shared/a".into(),
+            snapshot: None,
+            offset: None,
+            length: None,
+            lines: None,
+            heading: None,
+            whole: None,
+        })),
+        Query::Tool(ToolQuery::List(ListArgs {
+            path: "/shared".into(),
+            snapshot: None,
+            cursor: None,
+            limit: None,
+        })),
     ];
     for query in queries {
         let answered: Result<Reply, Error> = op.query(PROGRAM, &query);

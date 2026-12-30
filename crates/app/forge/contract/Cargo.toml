@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 resource-trait = { path = "../../../traits/resource" }
+forge-trait = { path = "../../../traits/forge" }
 notifier-trait = { path = "../../../traits/notifier" }
 ownership-contract = { path = "../../../system/ownership/contract" }
 scheduler-contract = { path = "../../../system/scheduler/contract" }

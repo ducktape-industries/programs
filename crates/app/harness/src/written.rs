@@ -5,22 +5,25 @@ use ::program::{AccountNumber, Error, QueryCtx, invalid};
 
 use crate::config::{FENCE, PromptConfig};
 use crate::foreseen::NO_PROVIDER;
-use crate::tools::Tool;
-use crate::tools::files::{Edit, Write};
 use crate::{ServerTool, Thinking};
 
-/// A text file as `by` writes it: the path it names, and the one the file stands at past any link.
+/// A text file as `by` writes it, at the path it stands at past any link it is written through.
 pub(crate) struct Written<'a> {
     pub by: AccountNumber,
-    pub named: &'a str,
     pub path: &'a str,
     pub text: &'a str,
 }
 
 impl Written<'_> {
     fn runs_its_writer(&self, ctx: &QueryCtx) -> Result<bool, Error> {
-        let writer = crate::agents::harnessed_agent(ctx, self.by)?;
-        Ok(writer.is_some_and(|agent| agent.path == self.named || agent.path == self.path))
+        let Some(writer) = crate::agents::harnessed_agent(ctx, self.by)? else {
+            return Ok(false);
+        };
+        if writer.path == self.path {
+            return Ok(true);
+        }
+        let opens_as = files_trait::stat(ctx, &writer.path, None)?;
+        Ok(opens_as.is_some_and(|settings| settings.path == self.path))
     }
 
     // an agent whose settings file stops reading takes no turn, so it could neither mend it nor say so
@@ -32,7 +35,7 @@ impl Written<'_> {
             Ok(_) => Ok(()),
             Err(malformed) => Err(invalid(format!(
                 "{} is your own settings file, and written so it would stop you: {malformed}. Nothing was written. Its keys are in harness's guide under ## The settings file; how you are to speak and act is plain words below the closing +++, not a key",
-                self.named
+                self.path
             ))),
         }
     }
@@ -73,15 +76,6 @@ impl Written<'_> {
                 .map(|named| has_only(named, pin.light.is_some())),
         );
         Ok(said.join(". "))
-    }
-}
-
-/// The file that says what a text the tool `name` writes comes to, beside the text itself: a frame
-/// takes it before it runs the call, since the copy harness has is what agents were last told from.
-pub(crate) fn judged_by(ctx: &QueryCtx, name: &str) -> Result<Option<String>, Error> {
-    match [Write::NAME, Edit::NAME].contains(&name) {
-        true => crate::network_context::manifest(ctx),
-        false => Ok(None),
     }
 }
 

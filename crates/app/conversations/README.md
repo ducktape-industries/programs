@@ -675,13 +675,24 @@ its message, every word would rewrite a pack in both indexes, some 100 rows a me
 
 `CarryOn` brings words in ahead of the walks an upgrade left, since every search reads what waits.
 
-Harness's `chat_search` tool reads `TextSearch` and shows each hit through `search_terms`, `sentences_holding` (the sentences of
-its text that hold a term, a sentence ending at `.`, `?` or `!` before whitespace) and
-`around_matches` (the bytes on each side of each match, overlapping windows joined), so a search
-answers what it found rather than whole messages. Where its answer fills before the page it read
-ends, it goes on from the last hit it showed with `text_search_after`, which takes the request that
-page answered: a cursor holds the last place passed, one every word was at or not, and, for a
-half-typed word, the word its page started from.
+## What an agent's tool reads
+
+`Query::Tool(ToolQuery)` answers messages, a thread or a search as the JSON an agent's tool shows (`src/tool_answer.rs`),
+for whatever resource its tool file names. The tool files come with the program whose things people talk about there, as
+the chat_* ones come with chat: conversations names none of those programs, and a program that wants the same tools over
+its own kind of thing needs only tool files. Each row is read as the query it stands for reads it, for the same reader,
+and its words are `crates/lib/heard-text`'s, as a message an agent hears is worded. Messages come with the newest reply of
+each thread beside its count, since a count alone hides that somebody asked something there, and with the first ten who
+gave each reaction.
+
+A search shows each hit through `search_terms`, `sentences_holding` (the sentences of its text that hold a term, a
+sentence ending at `.`, `?` or `!` before whitespace) and `around_matches` (the bytes on each side of each match,
+overlapping windows joined), so it answers what it found rather than whole messages. A hit of the program and kind asked
+for is named by its id under the key the tool file gives (`called`), and any other place by its whole key. Where its
+answer fills (20 hits, or 32 KiB of JSON with at most 4 KiB of snippets a hit, which a `limit` never raises) before the page it read ends, it goes on from the last hit it showed with `text_search_after`, which takes
+the request that page answered: a cursor holds the last place passed, one every word was at or not, and, for a
+half-typed word, the word its page started from. `found_nothing` says that nothing at all was found, which a tool file
+hands harness as `elsewhere`.
 
 ## Holds, and what is announced
 

@@ -1,0 +1,34 @@
+answer = "nil"
+description = "Move or rename a file or directory of the network's filesystem, in one commit. The destination must not exist. Anyone writes a path that no write list covers; a write list on either path or a folder above it decides otherwise, the nearest list first. A moved path keeps its creator and its list. What another account made or changed last is moved only with base."
+name = "files_move"
+doing = "moving a file"
+icon = "folder-input"
+
+[input.base]
+description = "the snapshot your edit is based on, from a read; the edit is refused if a path it touches changed since. Omitted, it applies over the newest, unless another account made it or changed it last"
+optional = true
+type = "string"
+
+[input.from]
+type = "string"
+
+[input.message]
+description = "why, in a line: people read it in Files' History. Omitted, it says what was written"
+optional = true
+type = "string"
+
+[input.to]
+type = "string"
+
+[returns]
+json = "$files.json"
+
+[[step]]
+as = "files"
+op = "ducktape-industries/files"
+
+[step.body.tool.move]
+base = "$base"
+from = "$from"
+message = "$message"
+to = "$to"

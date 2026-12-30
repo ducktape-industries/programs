@@ -6,6 +6,7 @@ mod program;
 mod rules;
 #[cfg(test)]
 mod tests;
+mod tool_answer;
 mod upgrade;
 
 pub use activity_contract::*;
@@ -15,6 +16,10 @@ pub fn describe(op: &Op) -> describe::Description {
     match op {
         Op::CarryOn => describe::Description {
             title: "Move activity's older rows on by a page".into(),
+            fields: Vec::new(),
+        },
+        Op::Tool(tool) => describe::Description {
+            title: tool_answer::titled(tool),
             fields: Vec::new(),
         },
     }

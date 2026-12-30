@@ -12,7 +12,7 @@ use super::listen::Heard;
 use super::*;
 use crate::config::ServerTool;
 use crate::prepared::{Opens, PREPARED, Prepared};
-use crate::schema::tests::{forge_code, listed, packed};
+use crate::schema::tests::{listed, packed, tooled};
 use crate::state::FRAMES;
 use crate::tools::file::{BROUGHT, FOLDERS, SHARED};
 
@@ -86,13 +86,13 @@ const MOVES: &[Moved] = &[
         sent: "- fresh: ",
         moves: |world, _| {
             let codes = [
-                (forge::PROGRAM, forge_code()),
-                (chat::PROGRAM, packed::<chat::Chat>()),
+                (forge::PROGRAM, tooled::<forge::Forge>()),
+                (chat::PROGRAM, tooled::<chat::Chat>()),
                 (
                     ::conversations::PROGRAM,
                     packed::<::conversations::Conversations>(),
                 ),
-                (files::PROGRAM, packed::<files::Files>()),
+                (files::PROGRAM, tooled::<files::Files>()),
                 (PROGRAM, packed::<Harness>()),
                 ("fresh", packed::<chat::Chat>()),
             ];

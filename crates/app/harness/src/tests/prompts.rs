@@ -39,10 +39,10 @@ fn networked_without_a_rule() -> World {
 
 fn with_programs_listed(world: &mut World) {
     world.chain.seat::<programs::Programs>(programs::PROGRAM);
-    use crate::schema::tests::packed;
+    use crate::schema::tests::{packed, tooled};
     let codes = [
         (PROGRAM, packed::<Harness>()),
-        (files::PROGRAM, packed::<files::Files>()),
+        (files::PROGRAM, tooled::<files::Files>()),
         (chat::PROGRAM, packed::<chat::Chat>()),
         (
             ::conversations::PROGRAM,
@@ -215,7 +215,8 @@ fn a_prompt_someone_else_wrote_beneath_a_root_harness_owns_is_read_and_asks_the_
 
 #[test]
 fn an_agents_own_write_to_its_prompt_lands_and_reaches_its_live_conversation_as_the_changes() {
-    let world = networked();
+    let mut world = networked();
+    with_programs_listed(&mut world);
     let chain = &world.chain;
     the_agent_writes(&world, CONFIG);
     let thread = world.opened("m1", "hello", Some(WINDOW));
@@ -282,7 +283,8 @@ fn a_second_edit_of_a_prompt_is_told_without_the_first_and_one_undone_reads_as_r
 
 #[test]
 fn a_write_list_naming_only_people_refuses_an_agents_write_to_the_doctrine() {
-    let world = networked();
+    let mut world = networked();
+    with_programs_listed(&mut world);
     let chain = &world.chain;
     let doctrine = format!("{CONTEXT}/doctrine.md");
     commit(chain, ADA, &doctrine, "Pin one.");

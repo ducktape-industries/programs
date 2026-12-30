@@ -297,8 +297,8 @@ An agent's settings file is the Markdown file its identity script names as `conf
 matter between `+++` lines, then the system prompt as its body. The front matter takes exactly
 the keys below. Any other key makes the whole file malformed: `Agent` then answers
 `Configured::Malformed` with the reason, and the agent takes no turn until the file is fixed.
-An agent whose own `files_write` or `files_edit` would leave its file so is refused, told what does
-not read, since it could then neither mend the file nor say so. How it is to speak and act is no key:
+An agent whose own write (`files_write`, `files_edit`) would leave its file so is refused, told what
+does not read, since it could then neither mend the file nor say so. How it is to speak and act is no key:
 it goes in the body.
 `Settings { agent }` answers every key but `keep_at_work`, `light` and `tools` as the file at the head sets it,
 each key it leaves out at its default. `Agent` answers the part harness routes on (`harness::Config`) and the provider
@@ -445,7 +445,11 @@ text = "Merged #$number → $merged.merged.oid"
   variant is part of the path (`$change.change.source_head`).
 - With no `[returns]`, the result is the top-level steps' `as` bindings as JSON. `[returns] json`
   instead of `text` names a reference to a text that is JSON (forge's `Reply::Tool.json`), and
-  that JSON is the result itself, unwrapped.
+  that JSON is the result itself, unwrapped. `elsewhere` beside `json` names a reference to a
+  boolean: where it is `true`, a search that found nothing at all, harness adds `elsewhere`, a call
+  of `network_search` with the words this one looked for (its inputs called `text`, `name`,
+  `pattern`, `texts` or `patterns`), so that nobody takes a word for unwritten because one program
+  does not keep it.
 - A `[returns]` whose references don't resolve once the steps ran answers `unsaid` alone,
   naming the reference and what it found there, and none of the steps' bindings.
 - `answer = "nil"` (top level; `"result"` when left out) makes the tool a nil tool: each call is
@@ -454,6 +458,9 @@ text = "Merged #$number → $merged.merged.oid"
   says so (`ends_turn`) ends the turn there. A result tool's input also offers `detach: true`,
   which acknowledges that call at once instead of waiting for its result; on a tool with a step
   that streams, it asks the model again as soon as the stream has started.
+- `kind = "looks"` (top level) says that a tool with an op step only reads: `network_activity`
+  sends an op since its answer comes blocks later, and changes nothing. People see an agent at work
+  by a tool's kind, which its steps say where this is left out; no other word is taken.
 
 ### `$`, the only thing harness fills in
 
@@ -499,11 +506,12 @@ A call's input is checked against `[input]` before it runs. The file is read aga
 runs, so a file changed in between runs as it is now. A tool whose every step is a query is a read:
 it runs off the block path, as harness's own read tools do. In any other tool a query step answers
 in place, in the block of the step after it, but for one that asks files what a file holds (`read`,
-`grep`, `grep_any`, `grep_files`, `link_preview`, `personal_contents`): no block reads that, so a
-member answers it outside the block and the walk goes on a block or two later. An op step or
+`grep`, a `tool` that shows a file's text; files says which): no block reads that, so a member answers it
+outside the block and the walk goes on a block or two later. An op step or
 a service step is sent as the agent and the walk goes on from what it returns. A step the program refuses stops the
 tool, and the result names it: `step 2 (op forge): wrong_state: …`; in a tool of one query or op
-step, the program's refusal is answered as it is. What earlier op steps did stays.
+step, the program's refusal is answered as it is. What earlier op steps did stays. A refusal that says
+who signs the op ends with the request that asks them, ready to send, as `network_call`'s does.
 
 A call whose result is in before the next model call is answered by it in place. One still running
 is acknowledged, and its result arrives later as an input of its own, so the agent can keep working
@@ -691,9 +699,9 @@ conversation as each `note` and answered by its `ended` or `refused` event, from
 ## What an agent's call reaches
 
 Agent Sets and Publishes sent to the programs role, directly or as the validators' Vote{Role{programs, op}}, alone or as a part of a Together, or VoteSince of the same motion, are checked before forwarding the write.
-Forge must establish that the live commit is an ancestor of the candidate commit (equality is allowed). The commits alone say so, whatever repository each code names, since every repository reads the same objects: a copy of a repository, under a name of its own, continues it.
+The program in the `forge` role is asked by that trait (`lineage`, `src/deploy.rs`) and must establish that the live commit is an ancestor of the candidate commit (equality is allowed). The commits alone say so, whatever repository each code names, since every repository reads the same objects: a copy of a repository, under a name of its own, continues it.
 network_call's `rollback` marks an explicit rollback: then a candidate built from an ancestor of the live commit passes too, while divergent or unprovable candidates are still refused; booked runs carry no rollback.
-A candidate with no stamp, live provenance that can't be read, or a candidate commit Forge doesn't hold where it holds the live one refuses the replacement, and the refusal says what to do first. Where Forge doesn't hold the live commit (a network founded with another network's builds) or doesn't run, nobody there can read the lineage, so whoever may Set the name decides alone. A first Set has no live lineage to preserve, reusing the live code is unchanged, and unstamped live code (`Unstamped` in Sources) takes a stamped candidate, whose commit every later Set then descends from.
+A candidate with no stamp, live provenance that can't be read, or a candidate commit that program doesn't hold where it holds the live one refuses the replacement, and the refusal says what to do first. Where it doesn't hold the live commit (a network founded with another network's builds) or nothing fills the role, nobody there can read the lineage, so whoever may Set the name decides alone. A first Set has no live lineage to preserve, reusing the live code is unchanged, and unstamped live code (`Unstamped` in Sources) takes a stamped candidate, whose commit every later Set then descends from.
 This applies to ScheduleOver, ScheduleAfter, ScheduleOverIn, ScheduleTold and each change of ScheduleTogether through network_call and schedule_run, including a fresh check when a booked call executes.
 The programs expected-code check still owns scheduling races; this guard changes neither the programs role nor valset, and a vote cast outside harness is checked by the node's `ducktape vote`.
 
@@ -703,27 +711,14 @@ An agent's op reaches its target carried (`carry_raw_as`): the target sees the a
 
 No call has a deadline: its machine may be slow or asleep, and only the one who asked knows whether it still matters. So harness asks each under a name of its own, made from the tool call, the command under it or the booked run that sent it, and keeps who holds it (`call-asks/`, `run-asks/`). `LetGo { of }` (whoever may close the conversation: the agent, its manager, the owners group or whom the policy it was claimed under admits) ends the wait: the program that holds the ask withdraws it by that name, which refuses the waiting call, and workspace's machine stops the command it still runs. A stream is let go by its watch, with what its command sent, and a compute run with it. Each is asked of the program it went to by the `pending` trait, so harness knows none of their ops. A call that waits for anything else, such as `Revise`, is failed at once with a note that what it sent may still run, and a later step of it is not sent.
 
-`network_activity` lists what an account did from the activity program (`Sent`), at the normal tool
-page size when `limit` is omitted; the caller's `limit` and the returned `next` cursor are kept for
-paging. Why one op did not apply (`height` and `position`) no program knows, so that goes to a node,
-through egress's service `node`, and where none is registered the refusal says so and who does know.
-Its answer and those of `network_account` and `network_accounts` say `you` where the account is the
-agent's own: one asked what Bo did had looked up itself, and told of itself as of him.
+`network_account` and `network_accounts` say `you` where the account is the agent's own: one asked what Bo
+did had looked up itself, and told of itself as of him.
 
-`chat_channels` answers a page of the rooms, `limit` of them. With `name` it asks chat for the rooms so
-named (`RoomsNamed`, by the start of any word of a name, so archived and direct rooms are not among
-them), and its first page opens with the room whose id the name is. It never filters a page of all rooms
-by name: that page came back empty on a network of many rooms and read as an answer.
-Each row names the room's owner and `member`: whether the agent, or the `account`
-asked about, holds a member seat there, read with one chat `Seated` query per page;
-`member: true` or `false` filters the page to the rooms that account sits in or not, and a page
-that leaves empty while more follow says so in `note`, as an empty page of `files_grep` and
-`chat_search` does (`listed_page`): one was read as nothing found, and its cursor as what was. Where a
-search of either begins with nothing, or no room has the name `chat_channels` was asked for, `elsewhere`
+Where a search begins with nothing (a tool file's `elsewhere`, and a `network_query` as below), `elsewhere`
 beside the answer is a call of `network_search` with the same words, ready to send (`say_elsewhere`): an
-agent that found no page among the files took the page for
-unwritten, and one asked to give "the rooms for the guests" to someone else, which was a task, found no such
-channel and stopped there. It was once a list of the other programs' own searches, and models passed over it.
+agent that found no page among the files took the page for unwritten, and one asked to give "the rooms for the
+guests" to someone else, which was a task, found no such channel and stopped there. It was once a list of the
+other programs' own searches, and models passed over it.
 `network_query` says of any program's reply that is a page, by its declared type
 (`store::PageResponse`, `store::PageRows`), what it leaves open (`src/tools/page.rs`). One with a
 `next` is not all: `rest` beside it is the query just asked, its page from that `next`, ready to send,
@@ -751,11 +746,6 @@ that still has a `next` is a program that has not looked to its end, never one t
 `unfinished`, told with the query that goes on there, and not among those nothing was found by. What was not read
 through, not answered or not looked for is said too, since nothing found is what a model tells the person as
 there being none.
-
-The chat tools and `files_history` say an account by its name and number, `Dana (account 1)`, read of
-identity's `Faces` once a page (`Names`), since a person is told of people by name.
-`chat_members` answers a room's owner and a page of its seated members, as chat's
-`Members` reads them for the agent: a direct room's two peers, readable only by them.
 
 ## The system prompt, and the tools programs bring
 
@@ -791,8 +781,13 @@ declaration leaves the prompt, and its cache, as it was.
 
 A program brings its own agent tools with its code (`Program::TOOL_FILES`, its
 `ducktape.tool-files` section): harness offers them to every agent while that program runs, so
-nobody writes them into files on a new network. The forge_* tools are forge's that way, and
-send forge's `Tool` query and op, and forge's README says what they answer.
+nobody writes them into files on a new network. The `files_*` tools are files' that way, the `chat_*`
+ones chat's, the `forge_*` ones forge's and `network_activity` activity's: each sends its program's `Tool`
+query and op, its program's README says what it answers, and changing one never touches harness.
+harness's own (`src/tools/`) are the ones no program could bring: those of the conversation itself (its
+transcript, its booked runs, `gather`, `open_work`, and `post`, the agent's own voice), those that ask any
+program by the shapes its code carries (`network_*`), the accounts of the identity role, and what a model
+draws and sees.
 
 ### A light agent's
 
@@ -916,15 +911,6 @@ for a reader that draws links; a link to a chat room or a message answers none.
 was opened at, or at a part of, by the path that thing's program gives it (its `resource`'s `describe`), for a reader that holds conversations and asks their things' programs how those stand.
 It has no height, as `OpenedAt` has none: a turn does not change what a conversation was opened at.
 
-`files_read` text slices (lines, headings and Rust items, from `crates/lib/text-reads`, which forge's `forge_read` shares) answer
-under 4096 serialized JSON bytes. Small slices keep their exact text. A clipped
-slice reports `slice_bytes` for the requested text, `line_bytes` for its final
-shown line, and `next_offset` as an absolute byte offset for a following
-`offset`/`length` read. The prefix ends at a UTF-8 boundary; `lines` names only
-shown lines and files `eof` is false while requested text remains. Pin a files
-continuation with its returned snapshot, or a forge continuation with its id.
-Byte ranges and explicit whole reads remain available without slice clipping.
-
 The agent conversation view shows recorded frames in append order, one row per frame,
 as plain log entries with User, Assistant or System sender labels, without chat avatars. Calls, receipts, arrivals, refusals and
 results stay where recorded; later call state never rewrites an earlier row. Each row
@@ -938,12 +924,11 @@ queries retain their ordering, and transcript history follows the visible range.
 Agent posts and edits go to chat as written: harness never refuses one over how
 it cites a message or how long a code block it holds.
 The post description and the agent manual say how to link a message,
-`duck://<network-label>-<salt>/@ducktape-industries/chat/<channel-id>/<seq>`, and code,
-`duck://<network-label>-<salt>/@ducktape-industries/forge/<repo>/blob/<commit>/<path>/L<first>-L<last>`.
+`duck://<network-label>-<salt>/@ducktape-industries/chat/<channel-id>/<seq>`; how code is linked, forge says of
+itself.
 The manual names the network's id itself at each model call: the network's name (the
 kernel's `chain_id`) salted with the first four bytes of the genesis digest the `crosspond`
-role answers as `home` (ducklink `ChainId::of`), and mints both links on it from chat's and
-forge's contract ids. When that id does not read, the manual says so and that a link
+role answers as `home` (ducklink `ChainId::of`), and mints that link on it from chat's contract id. When that id does not read, the manual says so and that a link
 without its salt opens nothing; no network's prompts need to name it.
 
 ## What is stored
@@ -1540,7 +1525,7 @@ takes a while to land holds up no other, where its halo hands them over so
 (`ProcessAsk::NextBeside`), and one after another where the halo is older; each `ducktape` waits for
 its own answer, so asks made in turn take effect in turn. A commit to files that applied, a command's or `network_call`'s, leaves
 the chunks it names held by files, so harness then sends blobs `Taken` for them as the agent
-(`src/tools/taken.rs`): the bundle `ducktape blob put` made for them ends there. Any other bundle an op of
+(`src/tools/left.rs`): the bundle `ducktape blob put` made for them ends there. Any other bundle an op of
 the agent puts in blobs, a command's or `network_call`'s, is kept under the conversation that sent it
 (`uploads/`, `src/uploads.rs`) and stands while that conversation is open, a call it made still
 streams or a run it booked is still to come, so one upload serves any number of its runs and requests.
@@ -1884,7 +1869,7 @@ provisional or final, is the call's failed result. A reply the service sends who
 refusal such as a 429) is read whole. Only the program bound to the egress role may send
 `Streamed`, and only for a thread waiting on its model. While no key serves any
 service the call may go to, a thread tells itself so and does not ask the model. Each
-tool call other than native `files_write` and the reads books harness's own `RunCall`
+tool call other than the reads books harness's own `RunCall`
 with the scheduler for the end of the block it starts in (`When::ThisBlock`, or the next block beside a
 scheduler that does not know it; a call of a reply read whole starts when the reply is recorded); no
 egress request and no member node is involved, so egress carries only real external I/O (model calls and HTTP services). The
@@ -1900,9 +1885,9 @@ waits on is booked through `own_runs.rs`, and the scheduler tells harness (`Unra
 is refused: the call fails with the reason, a stream breaks off, a turn gives up, a report
 can be booked again, and a run an agent booked ends as failed with the reason and wakes its
 conversation. When
-it runs, harness runs the call: a read of `files`, `chat`, `forge`, the identity role or
-`activity` as a query, a search or read of the thread's own transcript, a write to
-`files` or `chat` as a call made as the agent, or any program's own op or query through
+it runs, harness runs the call: the steps of a tool file, a program's own among them, a read of the
+identity role as a query, a search or read of the thread's own transcript, a post as a call made as the
+agent, or any program's own op or query through
 four tools that read the program's borsh schema (its `Op`, `Query` and `Reply`, and
 what each op returns, which founding packs as the `ducktape.schema` section of its code,
 found through the programs role, which also finds a renamed program by the id it had
@@ -1942,46 +1927,8 @@ allows where it allows the agent's account or harness (in `files`, any path no g
 covers, and a guarded path whose policy admits the agent or
 harness; not its configuration file, which harness-view proposes at
 `/shared/agents/<name>/agent.md`, makes, and then guards for its manager's account alone).
-`files_set_list { path, write }` guards a path (files `Guard`, its owner's alone to send) and links
-the guard to a policy of theirs with those writers (`write`:
-its owner alone, its owner and the accounts, programs and ownership groups listed, or anyone, and none
-clears it); where a program fills the access role it sets the path's list there too
-(`access_contract::Op::Set`), since that program judges the write as well, and refuses a group, which that program has none of.
-`files_set_list { path, add, remove }` changes the list that stands (ownership `AmendItem`, access
-`Amend`): an agent that adds one party sends that party alone, so it puts back no one another
-writer took off since it read the list. Whom it was to take off and the list does not name, the answer
-says (`not_listed`), and on another account's path that is the refusal, with no request to sign: a small
-model took its own number for the person it was to take off. A path with no list of its own is refused. Either answers
-with the paths beneath it that keep a list of their own (files `GuardedBeneath`), which the change
-does not reach. `files_write` with a list says so of the folder around the file, where the agent may
-close it and nobody has. No list keeps anybody from reading, and each answer says who reads
-(`read_by`): a small model asked for a note nobody else may read wrote it where everyone does and said only
-its person could. So `private` stands among the writers as the choice such a request looks for, and
-taking it writes nothing and answers where such a thing is kept. `files_write` over a file, `files_remove` and
-`files_move` name a `base` where another account changed the path last, and to remove or move one, where
-another made it: without it the call is refused, saying whose it is and the base to send it again with.
-files itself takes a rewrite, a removal and a move only with a base; these tools give the newest for
-what is the agent's own. A call whose thread closed, or whose agent no longer runs here (its script
-was taken back, or it is not active), does not run. `files_history`, `files_list` and
-`files_find` each answer one page: `limit` (at least 1) chooses its number of snapshots
-or entries, 20 when omitted or null, and `cursor` takes the previous answer's `next` to
-continue. `files_find` with `extension` answers every file of one kind, newest created first, and
-`files_history` with `path` the commit that last changed it, null where files recorded none (its
-`LastChange` then names the oldest commit it can vouch for, which changed something else). This is
-a tool default, not a bound on files queries: a files `PageRequest` with no limit still means every
-row. `chat_search` enforces at most 20 hits and 32,768 UTF-8
-bytes of result JSON per call, including metadata and `next`; an explicit larger `limit`
-cannot raise either bound. A byte-limited page's `next` resumes after its last returned
-hit, never after a hit that did not fit. A page may hold no hit and still answer `next`, as
-conversations' `TextSearch` does where a search reads many messages for few. Each hit's
-snippets use at most 4,096 JSON bytes; `snippets_truncated` marks omitted content or
-narrowed context, while channel and seq locate the original message for `chat_messages` or
-`chat_thread`. Indivisible metadata or a cursor that cannot fit yields a short refusal
-without advancing. These bounds
-belong to the search tool, not to the underlying chat query.
-`chat_messages` puts each thread's newest reply, its first 200 characters, beside its count
-of replies, since a count alone hides that somebody asked something there; and both
-`chat_messages` and `chat_thread` name the first ten who gave each reaction.
+A call whose thread closed, or whose agent no longer runs here (its script was taken back, or it is not
+active), does not run.
 
 ## When the model is asked again
 
@@ -2442,16 +2389,11 @@ kept row's type `!` before code that drops it ships.
 
 ## Files and pictures
 
-Native `files_write` writes in place, without a booked run or any node's preparation. In the
-block that runs the call, harness cuts the content the call carries into `files_contract::CHUNK_SIZE`
-chunks and puts each as a `chunk` blob (as `files_edit` does), then commits as the original
-agent with the base, mode and meta it read, followed by the optional write list. The write
-replaces all the file says, so over a file another account changed last (files `LastChange`) one
-that names no `base` is refused `stale`, naming who changed it, at what block, and the snapshot to
-read and give as `base`; a new path and a file the agent itself left are written as they are. Every node
-applying the block makes the same chunks from the same bytes, so they need no delivery or
-custody wait; a refused commit leaves the file as it was. A list refusal leaves the successful
-file write in place. The chunk rule is the existing one, so this changes no consensus rule.
+An agent writes files with the tools files brings, or with an op of files' own through `network_call`. Before
+harness sends any of them it asks the program in the `files` role what the op would leave at which paths
+(`src/tools/left.rs`, the files trait's `Leaves`). A text that an agent or the network is run from is judged
+first: one that would stop the agent that writes it is refused, and of any other the answer says in `note` what
+it comes to. Blobs an op names are files' own once it applied, so the agent's custody of them ends there.
 
 Native `image_generate` asks a model as the agent that draws, as Revise does as the agent it revises. The run that performs
 the call selects an image-drawing provider (`provider` when given; else the calling conversation's
@@ -2771,7 +2713,7 @@ identity to the same canonical request evidence: service, method, target, start/
 optional status and outcome. A stream-registration response without an HTTP status has an
 unknown outcome. Its round trip does not measure completion of the streamed work. Egress
 round trips are not added again to execution durations, and never carry extra model tokens.
-Only requests harness makes itself are measured (a tool file's `service` step, `network_activity`),
+Only requests harness makes itself are measured (a tool file's `service` step),
 not one an agent sends egress as an op of its own, whose words are egress's, nor unseen downstream
 requests within a remote service.
 

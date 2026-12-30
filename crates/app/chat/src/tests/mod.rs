@@ -25,6 +25,7 @@ mod readers;
 mod room_names;
 mod rooms;
 mod things;
+mod tools;
 mod two_writers;
 mod wired;
 mod workspace;

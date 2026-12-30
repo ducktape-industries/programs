@@ -351,6 +351,11 @@
               25,
               "AmendItem",
               "Op__AmendItem"
+            ],
+            [
+              26,
+              "SetItem",
+              "Op__SetItem"
             ]
           ]
         }
@@ -705,6 +710,37 @@
               ],
               [
                 "policy",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetItem",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "write",
+                "Writers"
+              ],
+              [
+                "like",
                 "Option<u64>"
               ]
             ]

@@ -520,3 +520,15 @@ pub(crate) fn links_listed() -> Query {
         page: PageRequest::first(20),
     })
 }
+
+pub(crate) fn tool() -> Query {
+    Query::Tool(crate::tool::ToolQuery::Channels(
+        crate::tool::ChannelsArgs {
+            name: Some("design".into()),
+            account: None,
+            member: None,
+            limit: None,
+            cursor: None,
+        },
+    ))
+}

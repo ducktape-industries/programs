@@ -32,6 +32,13 @@ file-type = { path = "../../lib/file-type" }
 # a name cut into words, as every search of the network cuts its texts
 words = { path = "../../lib/words" }
 unicode-normalization = { workspace = true }
+# what the files_* tools read of a text and answer
+text-reads = { path = "../../lib/text-reads" }
+tool-answers = { path = "../../lib/tool-answers" }
+gitcore = { workspace = true }
+# which files a model is shown as pictures
+model-wire = { path = "../../lib/model-wire" }
+serde_json = { workspace = true }
 
 [dev-dependencies]
 access = { path = "../../system/access" }

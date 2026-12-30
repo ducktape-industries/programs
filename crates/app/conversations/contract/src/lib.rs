@@ -29,6 +29,7 @@ mod saved;
 mod sealed_post;
 mod speakers;
 mod state;
+pub mod tool;
 pub mod view;
 mod voices;
 mod web_pages;
@@ -969,6 +970,9 @@ pub enum Query {
         kind: String,
         page: PageRequest,
     } = 118,
+    #[ask(Reply::Tool { json: String, found_nothing: bool })]
+    #[tool_query(description = "What an agent's tool that reads a conversation asks, for the program whose conversation it is, whose tool file names the resource: a page of its messages (Messages), one thread (Thread) or what a search finds (Search, in one resource of a kind with id, else everywhere), a page's next as cursor. Answered as the JSON text the tool shows (json), each message with its text as an agent reads it, and whether a search found nothing at all (found_nothing).", example = examples::tool)]
+    Tool(tool::ToolQuery) = 119,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -1074,6 +1078,10 @@ pub enum Reply {
     Following(PageResponse<Resource>) = 96,
     LinksFound(::store::found::Found) = 97,
     SealedOnly(bool) = 98,
+    Tool {
+        json: String,
+        found_nothing: bool,
+    } = 99,
 }
 
 #[derive(

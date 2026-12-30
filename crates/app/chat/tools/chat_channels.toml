@@ -1,0 +1,50 @@
+description = "List the network's chat channels: id, name, owner, whether you (or account) hold a member seat there, and whether only members post. Only the owner and seated members post in a members-only room. The app shows a direct room only to its two seated peers, but what is written there is public on chain, as every message is: never put a secret in a chat message. Only a sealed room hides one: the two people of a direct room or the people of a members-only room seal theirs, and one an agent sits in is never sealed. With name, only the rooms so named; with member, only those where you (or account) hold a seat, or don't."
+name = "chat_channels"
+doing = "reading chat"
+icon = "messages-square"
+
+[input.account]
+description = "whose seat each channel's member says, like the account you mean to point there; you if omitted"
+optional = true
+type = "integer"
+
+[input.account.schema]
+minimum = 1
+
+[input.cursor]
+description = "the `next` of the previous page, to read the page after it"
+optional = true
+type = "string"
+
+[input.limit]
+description = "at most this many rooms read a page; the normal chat page if omitted"
+optional = true
+type = "integer"
+
+[input.limit.schema]
+minimum = 1
+
+[input.member]
+description = "true: only the rooms where you (or account) hold a member seat; false: only the rooms where not; every room if omitted"
+optional = true
+type = "boolean"
+
+[input.name]
+description = "only the rooms whose name starts with this or has a word that does, in any case, and the one with this id, like design or engineering; no archived or direct room is found by its name"
+optional = true
+type = "string"
+
+[returns]
+json = "$said.tool.json"
+elsewhere = "$said.tool.found_nothing"
+
+[[step]]
+as = "said"
+query = "ducktape-industries/chat"
+
+[step.body.tool.channels]
+account = "$account"
+cursor = "$cursor"
+limit = "$limit"
+member = "$member"
+name = "$name"

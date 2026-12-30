@@ -1,0 +1,73 @@
+description = "Change part of a text file of the network's filesystem without re-sending the rest, in one commit. Each edit replaces a span, inserts text before or after one, or appends text at the end; a span must occur exactly once in the file, or the call is refused with where it occurs. Edits apply in order, each to the text the one before it left, and commit together or not at all. The file keeps its mode and meta, and a path that is a link has the file it opens as edited. The same write lists as files_write decide. The answer names the new snapshot."
+name = "files_edit"
+doing = "writing a file"
+icon = "pencil"
+
+[input.base]
+description = "the snapshot the edit is based on, from a read; the edit is refused if the file changed since. Omitted, the newest"
+optional = true
+type = "string"
+
+[input.edits]
+description = "the edits, applied in order"
+type = "array"
+
+[input.edits.schema.items]
+description = "one edit: replace with with, after or before with insert, or append alone"
+type = "object"
+
+[input.edits.schema.items.properties.after]
+description = "a span to insert after; it must occur exactly once"
+type = "string"
+
+[input.edits.schema.items.properties.append]
+description = "text to add at the end of the file"
+type = "string"
+
+[input.edits.schema.items.properties.before]
+description = "a span to insert before; it must occur exactly once"
+type = "string"
+
+[input.edits.schema.items.properties.insert]
+description = "with after or before: the text to insert"
+type = "string"
+
+[input.edits.schema.items.properties.replace]
+description = "a span of the file to replace; it must occur exactly once"
+type = "string"
+
+[input.edits.schema.items.properties.with]
+description = "with replace: the text that takes the span's place, empty to delete it"
+type = "string"
+
+[input.message]
+description = "why, in a line: people read it in Files' History. Omitted, it says what was written"
+optional = true
+type = "string"
+
+[input.path]
+description = "an absolute path of a text file that exists; files_write makes a new one"
+type = "string"
+
+[returns]
+json = "$files.json"
+
+[[step]]
+as = "read"
+query = "ducktape-industries/files"
+
+[step.body.read]
+len = 9223372036854775807
+offset = 0
+path = "$path"
+
+[[step]]
+as = "files"
+op = "ducktape-industries/files"
+
+[step.body.tool.edit]
+base = "$base"
+edits = "$edits"
+held = "$read.contents.bytes"
+message = "$message"
+path = "$path"

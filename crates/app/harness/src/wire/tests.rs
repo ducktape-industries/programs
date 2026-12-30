@@ -272,8 +272,8 @@ fn a_streamed_untyped_field_written_as_json_text_is_read_as_the_json_it_holds() 
         unit["query"], "head",
         "a variant's bare name is no JSON text"
     );
-    let text = r#"{"path": "/a", "content": "{\"k\": 1}"}"#;
-    let written = streamed_call("files_write", &[text]);
+    let text = r#"{"kind": "part", "content": "{\"k\": 1}"}"#;
+    let written = streamed_call("blob_put", &[text]);
     assert_eq!(
         written["content"], "{\"k\": 1}",
         "a typed string stays text"

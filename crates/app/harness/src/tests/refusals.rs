@@ -312,8 +312,8 @@ fn every_input_heard_with_the_refused_one_is_left_out_with_it() {
     }
 }
 
-fn lists_files() -> Value {
-    tool_use("toolu_l", "files_list", json!({ "path": "/" }))
+fn lists_accounts() -> Value {
+    tool_use("toolu_l", "network_accounts", json!({}))
 }
 
 #[test]
@@ -323,7 +323,7 @@ fn a_refused_result_is_left_out_and_the_answered_turn_that_asked_for_it_stays() 
     let thread = world.opened("m1", "list the files", Some(WINDOW));
     chain.at(3, 0);
     let listing = json!({ "type": "text", "text": "Listing them." });
-    model_says(chain, json!([listing, lists_files()]), "tool_use");
+    model_says(chain, json!([listing, lists_accounts()]), "tool_use");
     chain.at(4, 0);
     let_call_run(chain, "toolu_l");
     let height = refused_for_good(chain, 5);
@@ -344,7 +344,7 @@ fn a_turn_refused_once_its_calls_had_started_goes_with_the_input_and_keeps_its_c
     world.mention("m2", "and now?");
     chain.at(4, 0);
     let begun = json!({ "type": "text", "text": "Here is how to brea" });
-    model_says(chain, json!([begun, lists_files()]), "refusal");
+    model_says(chain, json!([begun, lists_accounts()]), "refusal");
     chain.at(5, 0);
     let_call_run(chain, "toolu_l");
     let height = refused_for_good(chain, 6);
@@ -852,7 +852,7 @@ fn an_earlier_question_nothing_works_on_is_asked_of_the_agent_once_a_later_input
     let its_answer = owed_lines(chain, world.agent);
     chain.at(3, 0);
     let listing = json!({ "type": "text", "text": "Listing the files." });
-    model_says(chain, json!([listing, lists_files()]), "tool_use");
+    model_says(chain, json!([listing, lists_accounts()]), "tool_use");
     chain.at(4, 0);
     let_call_run(chain, "toolu_l");
     let given_up_at = given_up_from(chain, thread, 5);

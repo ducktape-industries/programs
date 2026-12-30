@@ -1,15 +1,13 @@
 //! The request that asks someone else to sign an op, whole and ready to send, for the end of a
 //! refusal that says who may send that op.
-use ::program::{AccountNumber, Asked, QueryCtx, Unsigned};
+use ::program::{AccountNumber, Asked, ProgramId, QueryCtx, Unsigned};
 use approvals_contract::{Op, ProgramOp, Target};
-use borsh_json::discover;
-use harness_contract::CallRow;
 use serde_json::{Value, json};
 use valset_contract::voters;
 
-use super::entrusted;
 use super::inner_op::{to_copy, unpacked};
-use super::interface::{CallArgs, encoded};
+use super::interface::encoded;
+use super::{Write, entrusted};
 use crate::schema::schema_of;
 
 const WHY: &str = "<for whoever signs, in their language and in plain words: first what changes once they approve, then why it is needed, what happens if they don't approve, and whether it can be undone>";
@@ -20,17 +18,28 @@ const VOTERS: &str = "<the account number of each person who manages a validator
 // a longer op is not worth saying again to the agent that has just written it
 const SAID_AGAIN: usize = 4096;
 
-/// For a call that sent an op its account may not: the refusal's own words name who may.
-pub(crate) fn after(ctx: &QueryCtx, thread: u64, call: &CallRow, refused: &str) -> Option<String> {
-    if call.tool != discover::CALL || call.input.len() > SAID_AGAIN {
-        return None;
+/// An op as an agent sent it.
+pub(crate) struct Sent {
+    program: ProgramId,
+    payload: Vec<u8>,
+}
+
+impl Sent {
+    pub(crate) fn of(write: &Write) -> Option<Sent> {
+        (write.payload.len() <= SAID_AGAIN).then(|| Sent {
+            program: write.target.clone(),
+            payload: write.payload.clone(),
+        })
     }
+}
+
+/// For an op its account may not send: the refusal's own words name who may.
+pub(crate) fn after(ctx: &QueryCtx, thread: u64, sent: Sent, refused: &str) -> Option<String> {
     let asked = ctx.env().asked_in(refused)?;
-    let args: CallArgs = serde_json::from_str(&call.input).ok()?;
-    let sent = encoded(ctx, &args.program, &args.op).ok()?;
-    let as_somebody = entrusted::sends(ctx, &args.program, &sent);
+    let Sent { program, payload } = sent;
+    let as_somebody = entrusted::sends(ctx, &program, &payload);
     let was_its_own = as_somebody.is_none();
-    let (program, payload) = as_somebody.unwrap_or((args.program, sent));
+    let (program, payload) = as_somebody.unwrap_or((program, payload));
     let Asked {
         signers,
         is_the_asker,

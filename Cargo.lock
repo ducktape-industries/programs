@@ -139,11 +139,16 @@ dependencies = [
  "activity-contract",
  "borsh",
  "describe",
+ "egress-trait",
+ "identity-contract",
  "moves",
+ "pending-trait",
  "program",
  "programs-contract",
  "scheduler-contract",
+ "serde_json",
  "store",
+ "tool-answers",
 ]
 
 [[package]]
@@ -1534,10 +1539,12 @@ dependencies = [
  "resource-trait",
  "scheduler",
  "scheduler-contract",
+ "serde_json",
  "store",
  "subscriber-trait",
  "subscriptions",
  "subscriptions-trait",
+ "tool-answers",
 ]
 
 [[package]]
@@ -2478,6 +2485,7 @@ dependencies = [
  "ducklink",
  "files",
  "files-trait",
+ "heard-text",
  "identity",
  "identity-contract",
  "messaging-trait",
@@ -2495,8 +2503,10 @@ dependencies = [
  "resource-trait",
  "scheduler",
  "scheduler-contract",
+ "serde_json",
  "store",
  "subscriptions-trait",
+ "tool-answers",
  "transcripts-trait",
  "words",
 ]
@@ -4204,10 +4214,12 @@ dependencies = [
  "file-type",
  "files-contract",
  "files-trait",
+ "gitcore",
  "halo-contract",
  "hierarchy-trait",
  "identity-contract",
  "mls-groups",
+ "model-wire",
  "moves",
  "ownership",
  "ownership-contract",
@@ -4215,8 +4227,11 @@ dependencies = [
  "programs",
  "programs-contract",
  "scheduler-contract",
+ "serde_json",
  "store",
  "subscriptions-trait",
+ "text-reads",
+ "tool-answers",
  "unicode-normalization",
  "words",
 ]
@@ -4450,6 +4465,7 @@ dependencies = [
  "files-trait",
  "forge-ci-contract",
  "forge-contract",
+ "forge-trait",
  "gitcore",
  "identity-contract",
  "messaging-trait",
@@ -4472,6 +4488,7 @@ dependencies = [
  "store",
  "subscriptions-trait",
  "text-reads",
+ "tool-answers",
  "valset-contract",
  "words",
 ]
@@ -4546,6 +4563,7 @@ dependencies = [
  "borsh",
  "describe",
  "ducklink",
+ "forge-trait",
  "gitcore",
  "notifier-trait",
  "ownership-contract",
@@ -4637,6 +4655,17 @@ dependencies = [
  "pack",
  "program",
  "protocol",
+]
+
+[[package]]
+name = "forge-trait"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "pack",
+ "program",
+ "records",
 ]
 
 [[package]]
@@ -5668,7 +5697,6 @@ dependencies = [
  "access-contract",
  "acp",
  "activity",
- "activity-contract",
  "approvals",
  "approvals-contract",
  "attribution",
@@ -5694,10 +5722,9 @@ dependencies = [
  "egress-trait",
  "figures-trait",
  "files",
- "files-contract",
  "files-trait",
  "forge",
- "forge-contract",
+ "forge-trait",
  "gitcore",
  "halo",
  "halo-contract",
@@ -5706,6 +5733,7 @@ dependencies = [
  "halo-extension-workspace-contract",
  "halo-queue",
  "harness-contract",
+ "heard-text",
  "identity",
  "identity-contract",
  "image",
@@ -5746,9 +5774,9 @@ dependencies = [
  "subscriptions-trait",
  "text-reads",
  "toml 1.1.6+spec-1.1.0",
+ "tool-answers",
  "transcripts",
  "transcripts-trait",
- "typed-link",
  "valset",
  "valset-contract",
  "workspace",
@@ -5923,6 +5951,18 @@ dependencies = [
  "serde",
  "serde_json",
  "uuid",
+]
+
+[[package]]
+name = "heard-text"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "files-trait",
+ "messaging-trait",
+ "program",
+ "transcripts-trait",
+ "typed-link",
 ]
 
 [[package]]
@@ -13350,6 +13390,18 @@ name = "toml_writer"
 version = "1.1.2+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d56353a2a665ad0f41a421187180aab746c8c325620617ad883a99a1cbe66d2"
+
+[[package]]
+name = "tool-answers"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "chrono",
+ "identity-contract",
+ "program",
+ "serde_json",
+ "store",
+]
 
 [[package]]
 name = "tower"

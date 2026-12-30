@@ -64,25 +64,7 @@ fn a_read_runs_only_for_an_agent_the_read_lists_admit() {
 #[test]
 fn every_tool_that_reads_files_or_accounts_refuses_an_agent_kept_from_them() {
     let host = listed();
-    let snapshot = "00".repeat(32);
     let asked = [
-        ("files_list", json!({ "path": "/shared" })),
-        ("files_read", json!({ "path": "/shared/a" })),
-        ("files_find", json!({ "prefix": "/shared/" })),
-        ("files_grep", json!({ "pattern": "a" })),
-        ("files_history", json!({})),
-        (
-            "files_diff",
-            json!({ "path": "/shared/a", "from": snapshot, "to": snapshot }),
-        ),
-        (
-            "files_write",
-            json!({ "path": "/shared/a", "content": "a" }),
-        ),
-        (
-            "files_edit",
-            json!({ "path": "/shared/a", "edits": [{ "append": "a" }] }),
-        ),
         ("image_view", json!({ "path": "/shared/a.png" })),
         ("blob_put", json!({ "kind": "part", "source": "/shared/a" })),
         ("network_accounts", json!({})),
@@ -92,7 +74,6 @@ fn every_tool_that_reads_files_or_accounts_refuses_an_agent_kept_from_them() {
         thread: 1,
         agent: DESIGNER,
         call: "toolu_1",
-        shown: None,
     };
     for (name, input) in asked {
         let entry = tools::find(name).unwrap_or_else(|| panic!("{name} is a tool"));

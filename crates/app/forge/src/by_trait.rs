@@ -1,10 +1,17 @@
 //! What the other programs of the network ask forge by a trait: the words of the notices it reports,
-//! and of its changes as things people talk at.
+//! its changes as things people talk at, and how the commits it holds stand to each other.
 use ::program::{Error, Principal, QueryCtx};
+use forge_trait::Lineage;
 use notifier_trait::{Change, Drawn};
 use resource_trait::{Access, Described, Resources, To, What};
 
 use crate::program::Forge;
+
+impl forge_trait::Forge for Forge {
+    fn lineage(ctx: &QueryCtx, repos: &[String], live: &str, next: &str) -> Result<Lineage, Error> {
+        crate::reads::lineage(ctx, &crate::state::load_bounds(ctx)?, repos, live, next)
+    }
+}
 
 impl notifier_trait::Notifier for Forge {
     fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Drawn>, Error> {

@@ -6,7 +6,7 @@ use ::program::{Ownership, Party};
 use forge::{Bounds, CommitInfo, Revision, TreeInfo};
 
 use super::*;
-use crate::schema::tests::{forge_code, listed, module, packed};
+use crate::schema::tests::{listed, module, packed, tooled};
 
 const TIME_MS: u64 = 1_760_000_000_000;
 
@@ -53,13 +53,13 @@ pub(super) fn registered(chain: &MockChain) {
 pub(super) fn tool_files(world: &mut World) {
     world.chain.seat::<programs::Programs>(programs::PROGRAM);
     let codes = [
-        (forge::PROGRAM, forge_code()),
-        (chat::PROGRAM, packed::<chat::Chat>()),
+        (forge::PROGRAM, tooled::<forge::Forge>()),
+        (chat::PROGRAM, tooled::<chat::Chat>()),
         (
             ::conversations::PROGRAM,
             packed::<::conversations::Conversations>(),
         ),
-        (files::PROGRAM, packed::<files::Files>()),
+        (files::PROGRAM, tooled::<files::Files>()),
         (PROGRAM, packed::<Harness>()),
     ];
     listed(&world.chain, &codes);
@@ -109,6 +109,12 @@ fn what_programs_bring_is_kept_until_a_program_moves() {
     let world = forged(1000);
     let ctx = world.chain.host(PROGRAM).exec(world.chain.env(PROGRAM));
     let mut roster = crate::schema::roster(&ctx).unwrap();
+    let brings = |roster: &[(String, BlobId)]| {
+        let tools = load(&ctx, world.agent, roster).tools.into_iter();
+        let brought = |source| matches!(source, crate::ToolSource::Program { .. });
+        tools.filter(|tool| brought(tool.source.clone())).count()
+    };
+    let whole = brings(&roster);
     let marked = Brought {
         roster: roster.clone(),
         tools: Vec::new(),
@@ -116,17 +122,11 @@ fn what_programs_bring_is_kept_until_a_program_moves() {
     };
     BROUGHT.put(&ctx, &marked);
     assert_eq!(load(&ctx, world.agent, &roster).problems, ["as kept"]);
-    let brings = |roster: &[(String, BlobId)]| {
-        let tools = load(&ctx, world.agent, roster).tools.into_iter();
-        let brought = |source| matches!(source, crate::ToolSource::Program { .. });
-        tools.filter(|tool| brought(tool.source.clone())).count()
-    };
-    let chat = (roster.iter())
-        .position(|(program, _)| program == chat::PROGRAM)
-        .unwrap();
-    roster.remove(chat);
-    assert_eq!(brings(&roster), forge::tool::FILES.len());
     roster.retain(|(program, _)| program != forge::PROGRAM);
+    let without_forge = brings(&roster);
+    assert_eq!(whole - without_forge, forge::tool::FILES.len());
+    roster.retain(|(program, _)| ![files::PROGRAM, chat::PROGRAM].contains(&program.as_str()));
+    assert!(without_forge > 0);
     assert_eq!(brings(&roster), 0);
 }
 
@@ -144,10 +144,10 @@ fn a_program_that_moves_has_its_own_code_read_again_and_no_other() {
     let start = reads();
     ::program::section::read(&ctx, moved, ::program::tools::FILES_SECTION).unwrap();
     let of_its_own = reads() - start;
-    let chat = (roster.iter_mut())
-        .find(|(program, _)| program == chat::PROGRAM)
+    let brings_none = (roster.iter_mut())
+        .find(|(program, _)| program == PROGRAM)
         .unwrap();
-    chat.1 = moved;
+    brings_none.1 = moved;
     let start = reads();
     assert_eq!(load(&ctx, world.agent, &roster).tools.len(), before);
     assert_eq!(reads() - start, of_its_own);

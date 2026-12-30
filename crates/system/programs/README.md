@@ -1423,7 +1423,7 @@ owned needs both: the access list and the key's ownership policy, which with
 no default of its owner's is their "Only me". So a list set with
 `access_contract::Op::Set` alone opens no claimed key; its owner also links the key to
 a policy that lets those writers in (`Create` then `Relink`, or a
-`SetDefault` before the key is made), as harness's `files_set_list` does. One party let in
+`SetDefault` before the key is made), as `files_set_list` does. One party let in
 or taken off a standing list is sent as that alone, `access_contract::Op::Amend` and
 ownership's `AmendItem`, as forge-view's Grant and Revoke do: a list sent whole would undo what
 someone else changed since it was read. A program that reads a list

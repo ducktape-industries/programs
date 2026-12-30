@@ -1,7 +1,7 @@
 //! Whoever writes an agent's settings, or a file of the network's context, reads in the answer to that
 //! write what of it does nothing as it stands: a rule on a room the agent does not hear, a file that
 //! is not there, words no agent is told.
-use super::schedule::{answered, turn};
+use super::schedule::{answered, schemed, turn};
 use super::*;
 
 const SETTINGS: &str = "/shared/scout.md";
@@ -44,7 +44,7 @@ fn chooses_in_general(world: &World, notices: Option<::conversations::Notices>) 
 
 #[test]
 fn an_agent_that_writes_itself_a_rule_reads_which_rooms_it_hears_and_how_to_hear_another() {
-    let world = world();
+    let world = schemed();
     runs_from(&world, &scout(), pin_of(PROVIDER));
     let thread = world.opened("m1", RULE, Some(WINDOW));
     let note = adds_a_rule(&world, 3, thread);
@@ -59,7 +59,7 @@ fn an_agent_that_writes_itself_a_rule_reads_which_rooms_it_hears_and_how_to_hear
 
 #[test]
 fn what_a_settings_file_names_to_no_effect_is_said_as_it_is_written() {
-    let world = world();
+    let world = schemed();
     chooses_in_general(&world, Some(::conversations::Notices::Mentions));
     let config = Config {
         listen: vec!["general".into(), "orders".into()],
@@ -84,7 +84,7 @@ fn what_a_settings_file_names_to_no_effect_is_said_as_it_is_written() {
 
 #[test]
 fn settings_for_another_agent_say_what_their_own_listen_has_it_hear() {
-    let world = world();
+    let world = schemed();
     let thread = world.opened("m1", "make me a helper", Some(WINDOW));
     let config = Config {
         listen: vec!["general".into()],
@@ -112,7 +112,7 @@ fn made_the_context(world: &World) {
 
 #[test]
 fn a_context_says_which_of_its_sections_no_agent_is_told() {
-    let world = world();
+    let world = schemed();
     let thread = world.opened("m1", "tell every agent", Some(WINDOW));
     let rules = format!("{FOLDER}/rules.md");
     assert_eq!(writes(&world, 3, thread, &rules, RULE), "");
@@ -134,7 +134,7 @@ fn a_context_says_which_of_its_sections_no_agent_is_told() {
 
 #[test]
 fn a_file_of_the_context_is_judged_by_the_sections_as_they_stand_in_the_same_turn() {
-    let world = world();
+    let world = schemed();
     let chain = &world.chain;
     let thread = world.opened("m1", "tell every agent", Some(WINDOW));
     let [rules, people, manifest] =

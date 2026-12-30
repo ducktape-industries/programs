@@ -5,10 +5,10 @@ use super::network::{
     Unsaid, head, http_answer, notes, pods_answer, pods_get, reads_as_nothing_more_than, served,
 };
 use super::*;
-use crate::schema::tests::{code_with, listed, module, packed};
+use crate::schema::tests::{code_with, listed, module, packed, tooled};
 
 pub(super) fn schemed() -> World {
-    schemed_with(packed::<files::Files>())
+    schemed_with(tooled::<files::Files>())
 }
 
 fn schemed_with(files_code: Vec<u8>) -> World {
@@ -16,17 +16,17 @@ fn schemed_with(files_code: Vec<u8>) -> World {
 }
 
 pub(super) fn schemed_beside(others: Vec<(&'static str, Vec<u8>)>) -> World {
-    seated_with(PROGRAM, packed::<files::Files>(), others)
+    seated_with(PROGRAM, tooled::<files::Files>(), others)
 }
 
 pub(super) fn schemed_as(id: &str) -> World {
-    seated_with(id, packed::<files::Files>(), Vec::new())
+    seated_with(id, tooled::<files::Files>(), Vec::new())
 }
 
 /// One that links to others, so a link says which network it is of.
 pub(super) fn schemed_and_linked() -> World {
     let mut world = super::buried::linked();
-    codes_listed(&mut world, PROGRAM, packed::<files::Files>(), Vec::new());
+    codes_listed(&mut world, PROGRAM, tooled::<files::Files>(), Vec::new());
     world
 }
 
@@ -44,7 +44,7 @@ fn codes_listed(
 ) {
     world.chain.seat::<Programs>(programs::PROGRAM);
     let mut codes = vec![
-        (chat::PROGRAM, packed::<chat::Chat>()),
+        (chat::PROGRAM, tooled::<chat::Chat>()),
         (
             ::conversations::PROGRAM,
             packed::<::conversations::Conversations>(),
@@ -55,7 +55,7 @@ fn codes_listed(
         (egress::PROGRAM, packed::<Egress>()),
         (attribution::PROGRAM, packed::<attribution::Attribution>()),
         (awaits::PROGRAM, packed::<awaits::Awaits>()),
-        (forge::PROGRAM, packed::<forge::Forge>()),
+        (forge::PROGRAM, tooled::<forge::Forge>()),
         ("valset", module(&[])),
     ];
     codes.extend(others);

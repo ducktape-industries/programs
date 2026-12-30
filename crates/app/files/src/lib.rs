@@ -31,6 +31,7 @@ mod state;
 mod tests;
 mod things;
 mod title;
+mod tool_answer;
 mod tour;
 mod tree;
 mod upgrade;
@@ -122,6 +123,7 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::OpenLanes => ("Open files' search lane".to_owned(), Vec::new()),
         Op::CarryOn => ("Move files' older rows on by a page".to_owned(), Vec::new()),
         Op::Rejoin { path } => (format!("Rejoin {path}"), Vec::new()),
+        Op::Tool(tool) => tool_answer::described(tool),
         Op::SealedCommit {
             folder,
             epoch,

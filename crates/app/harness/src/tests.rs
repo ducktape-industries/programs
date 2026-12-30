@@ -8,9 +8,6 @@ mod awaited;
 mod blob_put;
 mod buried;
 mod cached;
-mod chat_channels;
-mod chat_messages;
-mod chat_search;
 mod citations;
 mod codex_search;
 mod compact_at;
@@ -28,7 +25,6 @@ mod entrusted;
 mod extensions;
 mod external;
 mod file_tools;
-mod files_diff;
 mod files_write;
 mod final_errors;
 mod foreseen;
@@ -60,7 +56,6 @@ mod models;
 mod moments;
 mod network;
 mod network_context;
-mod node_activity;
 mod notices;
 mod opens_with;
 mod other_messaging;
@@ -351,28 +346,6 @@ fn set_list(chain: &MockChain, key: &[u8], program: &str, at: String, list: ::pr
 
 fn list(chain: &MockChain, key: &[u8], path: &str, write: ::program::Ownership) {
     set_list(chain, key, files::PROGRAM, path.into(), write);
-}
-
-fn listed(
-    chain: &MockChain,
-    path: &str,
-) -> (Option<::program::Party>, Option<::program::Ownership>) {
-    let ask = |query| chain.query::<_, access::Reply>("access", &query).unwrap();
-    let owner = match ask(access::Query::Resource {
-        program: files::PROGRAM.into(),
-        key: path.into(),
-    }) {
-        access::Reply::Resource(resource) => resource.owner,
-        other => panic!("{other:?}"),
-    };
-    let list = match ask(access::Query::List {
-        program: files::PROGRAM.into(),
-        key: path.into(),
-    }) {
-        access::Reply::List(list) => list,
-        other => panic!("{other:?}"),
-    };
-    (owner, list)
 }
 
 fn scripted(chain: &MockChain, agent: AccountNumber, path: &str) {
@@ -1741,16 +1714,16 @@ fn an_agent_taken_back_from_harness_or_suspended_hears_nothing() {
 
 #[test]
 fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
-    let world = world();
+    let world = schedule::schemed();
     let chain = &world.chain;
     let thread = world.opened("m1", "note it", Some(WINDOW));
     chain.at(3, 0);
     let calls = json!([
         { "type": "text", "text": "On it." },
         tool_use("toolu_w", "files_write", json!({ "path": "/shared/note.md", "content": "hello" })),
-        tool_use("toolu_l", "files_list", json!({ "path": "/shared" })),
+        tool_use("toolu_l", "network_accounts", json!({})),
         tool_use("toolu_x", "no_such_tool", json!({})),
-        tool_use("toolu_bad", "files_read", json!({ "offset": 3 })),
+        tool_use("toolu_bad", "network_account", json!({})),
     ]);
     model_says(chain, calls, "tool_use");
     let bodies = frames(chain, thread);
@@ -1760,30 +1733,20 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
             .any(|body| matches!(body, Body::Refused { call, .. } if call == "toolu_x"))
     );
     assert!(
-        bodies
-            .iter()
-            .any(|body| matches!(body, Body::Refused { problem, .. } if problem.contains("path")))
+        bodies.iter().any(
+            |body| matches!(body, Body::Refused { problem, .. } if problem.contains("number"))
+        )
     );
-    assert_eq!(
-        bodies.len(),
-        7,
-        "files_write's result arrives in its own block"
-    );
-    assert!(
-        bodies
-            .iter()
-            .any(|body| matches!(body, Body::Arrived { call, .. } if call == "toolu_w"))
-    );
+    let arrived = |body: &Body| matches!(body, Body::Arrived { .. });
+    assert!(!bodies.iter().any(arrived), "no call has run yet");
     assert!(assigned(chain, RELAY).is_empty(), "no call asks egress");
-    assert_eq!(
-        placed_state(chain, "toolu_l"),
-        Some(CallState::Relaying),
-        "files_list runs from its booked run as its block ends"
-    );
-    assert!(
-        chain.preparations().is_empty(),
-        "files_write writes in place"
-    );
+    for call in ["toolu_w", "toolu_l"] {
+        assert_eq!(
+            placed_state(chain, call),
+            Some(CallState::Relaying),
+            "{call} runs from its booked run as its block ends"
+        );
+    }
     let [receipt] = called(chain).try_into().unwrap();
     let sent = provider_body(chain, &receipt);
     let results = sent["messages"][2]["content"].as_array().unwrap();
@@ -1794,8 +1757,9 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
             .map(|block| block["content"].to_string())
             .unwrap_or_default()
     };
-    assert!(!content("toolu_w").contains(Body::RECEIPT));
-    assert_eq!(content("toolu_l"), json!(Body::RECEIPT).to_string());
+    for call in ["toolu_w", "toolu_l"] {
+        assert_eq!(content(call), json!(Body::RECEIPT).to_string());
+    }
     for call in ["toolu_x", "toolu_bad"] {
         assert!(
             results
@@ -1805,15 +1769,10 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
     }
 
     chain.at(4, 0);
+    let_call_run(chain, "toolu_w");
     let_call_run(chain, "toolu_l");
     let (listed, failed) = result_of(chain, thread, "toolu_l");
-    assert!(!failed);
-    let entries = serde_json::from_str::<Value>(&listed).unwrap()["entries"].clone();
-    let [entry] = entries.as_array().unwrap().clone().try_into().unwrap();
-    assert_eq!(
-        entry["path"], "/shared/note.md",
-        "files_write wrote in its own block, before the list ran"
-    );
+    assert!(!failed, "{listed}");
     assert_eq!(
         called(chain).len(),
         1,
@@ -1846,11 +1805,8 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
     );
     assert_eq!(thread_row(chain, thread).open_calls, 0);
 
-    assert_eq!(
-        held(chain, thread).len(),
-        1,
-        "files_write's result rode the open ask; only the list's waits"
-    );
+    let waiting = held(chain, thread).len();
+    assert_eq!(waiting, 2, "both results wait behind the open ask");
     model_says(
         chain,
         json!([{ "type": "text", "text": "Continuing while tools run." }]),
@@ -1861,14 +1817,15 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
     let messages = sent["messages"].as_array().unwrap();
     assert_eq!(messages[1]["content"][1]["type"], "tool_use");
     let results = messages.last().unwrap()["content"].as_array().unwrap();
-    let [result] = results.clone().try_into().unwrap();
-    assert_eq!(result["type"], "text");
-    assert!(
-        result["text"]
-            .as_str()
-            .unwrap()
-            .starts_with("Result of tool call toolu_l")
-    );
+    let told: Vec<&str> = results
+        .iter()
+        .map(|result| result["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(told.len(), 2, "{told:?}");
+    for call in ["toolu_w", "toolu_l"] {
+        let of_it = format!("Result of tool call {call}");
+        assert!(told.iter().any(|text| text.starts_with(&of_it)), "{call}");
+    }
 }
 
 #[test]
@@ -1877,7 +1834,7 @@ fn a_post_asks_with_the_open_calls_receipt_and_a_result_during_that_ask_follows_
     let chain = &world.chain;
     let thread = world.opened("m1", "look", Some(WINDOW));
     chain.at(3, 0);
-    let call = tool_use("toolu_l", "files_list", json!({ "path": "/" }));
+    let call = tool_use("toolu_l", "network_accounts", json!({}));
     model_says(chain, json!([call]), "tool_use");
     assert!(called(chain).is_empty(), "the receipt asks nothing");
     world.mention("m2", "and also");
@@ -1922,7 +1879,7 @@ fn a_post_asks_with_the_open_calls_receipt_and_a_result_during_that_ask_follows_
 }
 
 #[test]
-fn a_post_and_a_files_call_run_from_harness_s_own_booked_run_and_ask_egress_nothing() {
+fn a_post_and_a_listing_run_from_harness_s_own_booked_run_and_ask_egress_nothing() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "post and list", Some(WINDOW));
@@ -1933,7 +1890,7 @@ fn a_post_and_a_files_call_run_from_harness_s_own_booked_run_and_ask_egress_noth
             "post",
             json!({ "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "general" } }, "text": "posted" })
         ),
-        tool_use("toolu_l", "files_list", json!({ "path": "/" })),
+        tool_use("toolu_l", "network_accounts", json!({})),
     ]);
     model_says(chain, calls, "tool_use");
     for call in ["toolu_p", "toolu_l"] {
@@ -1960,7 +1917,7 @@ fn a_post_and_a_files_call_run_from_harness_s_own_booked_run_and_ask_egress_noth
 
 #[test]
 fn a_call_in_flight_when_its_agent_is_taken_back_does_not_run() {
-    let world = world();
+    let world = schedule::schemed();
     let chain = &world.chain;
     commit(chain, ADA, "/shared/early.md", "x");
     let thread = world.opened("m1", "write", Some(WINDOW));
@@ -1992,7 +1949,7 @@ fn a_call_in_flight_when_its_agent_is_taken_back_does_not_run() {
 
 #[test]
 fn a_write_is_the_agents_and_reaches_only_where_the_agent_may_write() {
-    let world = world();
+    let world = schedule::schemed();
     let chain = &world.chain;
     let closed = chat::Op::CreateChannel {
         channel_id: "closed".into(),
@@ -2031,7 +1988,7 @@ fn a_write_is_the_agents_and_reaches_only_where_the_agent_may_write() {
         tool_use(
             "toolu_r",
             "files_write",
-            json!({ "path": "/home/Ada", "content": "x" })
+            json!({ "path": "/home/Cleo", "content": "x" })
         ),
     ]);
     model_says(chain, calls, "tool_use");
@@ -2086,7 +2043,7 @@ fn a_write_is_the_agents_and_reaches_only_where_the_agent_may_write() {
 
 #[test]
 fn a_post_attaches_a_file_by_its_path_and_refuses_one_that_holds_no_file() {
-    let world = world();
+    let world = schedule::schemed();
     let chain = &world.chain;
     let thread = world.opened("m1", "post", Some(WINDOW));
     chain.at(3, 0);
@@ -2150,154 +2107,32 @@ fn a_post_attaches_a_file_by_its_path_and_refuses_one_that_holds_no_file() {
 }
 
 #[test]
-fn an_agent_writes_a_file_and_lists_who_else_writes_it() {
-    let mut world = world();
+fn an_agent_writes_a_file_with_its_write_list_and_is_the_owner_of_both() {
+    let mut world = schedule::schemed();
     world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     let chain = &world.chain;
     let thread = world.opened("m1", "write", Some(WINDOW));
-    chain.at(3, 0);
-    let calls = json!([
-        tool_use(
-            "toolu_o",
-            "files_write",
-            json!({ "path": "/shared/mine.md", "content": "a" })
-        ),
-        tool_use(
-            "toolu_p",
-            "files_set_list",
-            json!({ "path": "/shared/mine.md", "write": { "who": "creator" } })
-        ),
-        tool_use(
-            "toolu_h",
-            "files_write",
-            json!({ "path": "/shared/agents.md", "content": "b" })
-        ),
-        tool_use(
-            "toolu_i",
-            "files_set_list",
-            json!({
-                "path": "/shared/agents.md",
-                "write": { "who": "listed", "accounts": [world.bo], "programs": [PROGRAM] }
-            })
-        ),
-        tool_use(
-            "toolu_m",
-            "files_set_list",
-            json!({ "path": CONFIG, "write": { "who": "anyone" } })
-        ),
-    ]);
-    model_says(chain, calls, "tool_use");
-    chain.at(4, 0);
-    for call in ["toolu_o", "toolu_p", "toolu_h", "toolu_i", "toolu_m"] {
-        let_call_run(chain, call);
-    }
-    for call in ["toolu_o", "toolu_p", "toolu_h", "toolu_i"] {
-        let (text, failed) = result_of(chain, thread, call);
-        assert!(!failed, "{call}: {text}");
-    }
-    let (manager, failed) = result_of(chain, thread, "toolu_m");
-    assert!(
-        failed && manager.starts_with(code::UNAUTHORIZED),
-        "{manager}"
-    );
-    assert_eq!(
-        listed(chain, "/shared/mine.md"),
-        (
-            Some(::program::Party::Account(world.agent)),
-            Some(::program::Ownership::Owner)
-        )
-    );
-    assert_eq!(
-        listed(chain, "/shared/agents.md").1,
-        Some(::program::Ownership::Listed(vec![
-            ::program::Party::Account(world.bo),
-            ::program::Party::Program(PROGRAM.into()),
-        ]))
-    );
-    let guard = |path: &str| {
-        let asked = ownership::Query::Effective {
-            program: files::PROGRAM.into(),
-            key: files::guard_key(path),
-        };
-        let ownership::Reply::Policy(Some(policy)) =
-            chain.query(ownership::PROGRAM, &asked).unwrap()
-        else {
-            panic!("{path} is guarded");
-        };
-        (policy.owner, policy.write)
-    };
+    let list = json!({
+        "who": "listed_write_everyone_reads",
+        "accounts": [world.bo],
+        "programs": [PROGRAM],
+    });
+    let write = json!({ "path": "/shared/agents.md", "content": "b", "write": list });
+    schedule::turn(&world, 3, &[("toolu_w", "files_write", write)]);
+    schedule::succeeded(chain, thread, "toolu_w");
     let agent = ownership::Party::Account(world.agent);
-    assert_eq!(
-        guard("/shared/mine.md"),
-        (agent.clone(), ownership::Writers::Owner)
-    );
-    let listed_too = ownership::Writers::Listed(vec![
+    let beside_it = vec![
         ownership::Party::Account(world.bo),
         ownership::Party::Program(PROGRAM.into()),
-    ]);
-    assert_eq!(guard("/shared/agents.md"), (agent, listed_too));
+    ];
+    let policy = guard_of(chain, "/shared/agents.md");
+    let listed = ownership::Writers::Listed(beside_it);
+    assert_eq!((policy.owner, policy.write), (agent, listed));
     let by_ada = files::Op::Commit {
         base: None,
         message: "ada".into(),
         changes: vec![files::Change::Remove {
-            path: "/shared/mine.md".into(),
-        }],
-    };
-    let refused = chain.submit(signed(ADA), files::PROGRAM, &by_ada);
-    assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
-}
-
-#[test]
-fn an_agent_guards_a_file_in_one_write_where_no_program_fills_the_access_role() {
-    let mut world = world_without_access();
-    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
-    let chain = &world.chain;
-    let thread = world.opened("m1", "write", Some(WINDOW));
-    chain.at(3, 0);
-    let calls = json!([
-        tool_use(
-            "toolu_o",
-            "files_write",
-            json!({ "path": "/shared/mine.md", "content": "a", "write": { "who": "creator" } })
-        ),
-        tool_use(
-            "toolu_p",
-            "files_set_list",
-            json!({ "path": "/shared/open.md" })
-        ),
-    ]);
-    model_says(chain, calls, "tool_use");
-    chain.at(4, 0);
-    for call in ["toolu_o", "toolu_p"] {
-        let_call_run(chain, call);
-    }
-    for call in ["toolu_o", "toolu_p"] {
-        let (text, failed) = result_of(chain, thread, call);
-        assert!(!failed, "{call}: {text}");
-    }
-    let asked = ownership::Query::Effective {
-        program: files::PROGRAM.into(),
-        key: files::guard_key("/shared/mine.md"),
-    };
-    let ownership::Reply::Policy(Some(policy)) = chain.query(ownership::PROGRAM, &asked).unwrap()
-    else {
-        panic!("/shared/mine.md is guarded");
-    };
-    assert_eq!(
-        (policy.owner, policy.write),
-        (
-            ownership::Party::Account(world.agent),
-            ownership::Writers::Owner
-        )
-    );
-    let files::Reply::Head(head) = chain.query(files::PROGRAM, &files::Query::Head).unwrap() else {
-        panic!("files answers its head");
-    };
-    let by_ada = files::Op::Commit {
-        base: head.map(|row| row.id),
-        message: "ada".into(),
-        changes: vec![files::Change::Remove {
-            path: "/shared/mine.md".into(),
+            path: "/shared/agents.md".into(),
         }],
     };
     let refused = chain.submit(signed(ADA), files::PROGRAM, &by_ada);
@@ -2314,113 +2149,6 @@ fn guard_of(chain: &MockChain, path: &str) -> ownership::Policy {
         panic!("{path} is guarded");
     };
     policy
-}
-
-#[test]
-fn an_agent_changes_a_write_list_by_who_comes_and_goes_and_keeps_what_changed_meanwhile() {
-    let mut world = world();
-    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
-    let chain = &world.chain;
-    let thread = world.opened("m1", "write", Some(WINDOW));
-    chain.at(3, 0);
-    let path = "/shared/ours.md";
-    let list = |change: Value| {
-        let mut input = json!({ "path": path });
-        for (field, value) in change.as_object().unwrap() {
-            input[field] = value.clone();
-        }
-        input
-    };
-    let bo_listed = json!({ "who": "listed", "accounts": [world.bo] });
-    let calls = json!([
-        tool_use(
-            "toolu_w",
-            "files_write",
-            json!({ "path": path, "content": "a", "write": bo_listed })
-        ),
-        tool_use(
-            "toolu_a",
-            "files_set_list",
-            list(json!({ "add": { "programs": [PROGRAM] } }))
-        ),
-        tool_use(
-            "toolu_r",
-            "files_set_list",
-            list(json!({ "remove": { "accounts": [world.bo] } }))
-        ),
-        tool_use(
-            "toolu_g",
-            "files_set_list",
-            list(json!({ "remove": { "accounts": [world.bo] } }))
-        ),
-        tool_use(
-            "toolu_b",
-            "files_set_list",
-            list(json!({ "write": { "who": "anyone" }, "add": { "accounts": [world.bo] } }))
-        ),
-        tool_use(
-            "toolu_u",
-            "files_set_list",
-            json!({ "path": "/shared/open.md", "add": { "accounts": [world.bo] } })
-        ),
-    ]);
-    model_says(chain, calls, "tool_use");
-    chain.at(4, 0);
-    let every = [
-        "toolu_w", "toolu_a", "toolu_r", "toolu_g", "toolu_b", "toolu_u",
-    ];
-    for call in every {
-        let_call_run(chain, call);
-    }
-    let failed = every.map(|call| result_of(chain, thread, call).1);
-    assert_eq!(failed, [false, false, false, false, true, true]);
-    let finds_nobody = |call| result_of(chain, thread, call).0.contains("not_listed");
-    assert_eq!(["toolu_r", "toolu_g"].map(finds_nobody), [false, true]);
-    let harness = ownership::Party::Program(PROGRAM.into());
-    let without_bo = ownership::Writers::Listed(vec![harness]);
-    assert_eq!(guard_of(chain, path).write, without_bo);
-    let in_access = ::program::Ownership::Listed(vec![::program::Party::Program(PROGRAM.into())]);
-    assert_eq!(listed(chain, path).1, Some(in_access));
-}
-
-#[test]
-fn a_list_on_a_folder_answers_which_files_beneath_it_keep_their_own() {
-    let mut world = world_without_access();
-    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
-    let chain = &world.chain;
-    let thread = world.opened("m1", "write", Some(WINDOW));
-    chain.at(3, 0);
-    let only_me = json!({ "who": "creator" });
-    let anyone = json!({ "who": "anyone" });
-    let on = |path: &str, write: &Value| json!({ "path": path, "write": write });
-    let calls = json!([
-        tool_use(
-            "toolu_w",
-            "files_write",
-            json!({ "path": "/shared/desk/rates.txt", "content": "day 40", "write": only_me })
-        ),
-        tool_use("toolu_f", "files_set_list", on("/shared/desk", &anyone)),
-        tool_use(
-            "toolu_r",
-            "files_set_list",
-            on("/shared/desk/rates.txt", &anyone)
-        ),
-    ]);
-    model_says(chain, calls, "tool_use");
-    chain.at(4, 0);
-    let answered = ["toolu_w", "toolu_f", "toolu_r"].map(|call| {
-        let_call_run(chain, call);
-        let (text, failed) = result_of(chain, thread, call);
-        assert!(!failed, "{call}: {text}");
-        serde_json::from_str::<Value>(&text).unwrap()
-    });
-    assert_eq!(answered[1]["write"], "set");
-    assert_eq!(
-        answered[1]["unchanged"]["paths"],
-        json!(["/shared/desk/rates.txt"])
-    );
-    assert_eq!(answered[2]["write"], "set");
-    assert_eq!(answered[2]["unchanged"], Value::Null);
 }
 
 fn notices(chain: &MockChain, thread: u64) -> Vec<String> {
@@ -2870,7 +2598,7 @@ fn a_result_that_alone_overflows_the_window_is_left_out_and_the_model_searches_a
     let chain = &world.chain;
     let thread = world.opened("m1", "read it", Some(WINDOW));
     chain.at(3, 0);
-    let call = tool_use("toolu_l", "files_list", json!({ "path": "/" }));
+    let call = tool_use("toolu_l", "network_accounts", json!({}));
     model_says(chain, json!([call]), "tool_use");
     world.mention("m2", "is it there?");
     chain.at(4, 0);
@@ -2902,7 +2630,7 @@ fn a_result_that_alone_overflows_the_window_is_left_out_and_the_model_searches_a
     );
     assert_eq!(
         result["text"],
-        Body::arrived("toolu_l", "files_list", r#"{"path":"/"}"#, &note, false)
+        Body::arrived("toolu_l", "network_accounts", "{}", &note, false)
     );
     let Reply::Withheld(left_out) = chain.query(PROGRAM, &Query::Withheld { thread }).unwrap()
     else {
@@ -2919,7 +2647,7 @@ fn a_result_that_alone_overflows_the_window_is_left_out_and_the_model_searches_a
     assert!(
         told.last()
             .unwrap()
-            .starts_with("the result of files_list call toolu_l alone does not fit"),
+            .starts_with("the result of network_accounts call toolu_l alone does not fit"),
         "{told:?}"
     );
 

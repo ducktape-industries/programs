@@ -12,6 +12,7 @@ use ::program::{BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, Range, all, cod
 use abi::role::reads;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use files_trait::{EntryInfo, Node};
+use heard_text::{amount, named_with_what_opens_it};
 pub(crate) use model_wire::picture::{Format, dimensions, format, plain_jpeg};
 
 use crate::calls::refusal;
@@ -19,7 +20,7 @@ use crate::state::{
     CALL_PICTURES, HELD_PICTURES, HIDDEN, LOOKING, PICTURE_WORDS, PICTURES, PICTURES_SHOWN,
     RUNNING, THREADS,
 };
-use crate::tools::files::{chunks, hold_chunks, read_here, resolved, stat};
+use crate::tools::files::{Content, content, hold_blobs, read_here, resolved, stat};
 use crate::turns::held_on;
 use crate::{Frame, PART, ThreadRow, Wire};
 
@@ -105,11 +106,6 @@ impl Picture {
             }
         }
     }
-}
-
-pub(crate) fn named_with_what_opens_it(name: &str, path: &str, snapshot: &BlobId) -> String {
-    let at = abi::hex(snapshot.digest());
-    format!("{name} (files {path} at snapshot {at})")
 }
 
 // the pictures up to frame `through` that the model refused a request over, in its words
@@ -581,7 +577,7 @@ fn keep_seen(
             media,
             size,
             chunks,
-        } => match hold_chunks(ctx, &line, &chunks) {
+        } => match hold_blobs(ctx, &line, &chunks) {
             Ok(()) => {
                 let blobs = chunks;
                 (label, media, HeldPicture::Bytes { blobs, size })
@@ -777,7 +773,7 @@ fn kept_look(
 ) -> Result<Look, Error> {
     if let PictureSource::Voice { sound, .. } = &picture.source {
         let said = crate::voices::said(ctx, sound);
-        return Ok(Look::Words(crate::voices::told(&picture.label(), said)));
+        return Ok(Look::Words(heard_text::voice_told(&picture.label(), said)));
     }
     if let PictureSource::Blob { .. } = &picture.source {
         return Ok(Look::Words(format!(
@@ -1001,7 +997,8 @@ fn file(
     };
     fits(size, limits)?;
     let bytes = read_here(ctx, agent, path, at.as_ref()).map_err(unread)?;
-    let (_, chunks) = chunks(ctx, agent, file).map_err(unread)?;
+    let Content { blobs, .. } = content(ctx, agent, file).map_err(unread)?;
+    let chunks = blobs;
     Ok((File { bytes, chunks }, read_at_head))
 }
 
@@ -1070,16 +1067,4 @@ fn on_white(image: &DynamicImage) -> (RgbImage, bool) {
             (flattened, transparent)
         }
     }
-}
-
-pub(crate) fn amount(bytes: u64) -> String {
-    let kilo = 1024;
-    if bytes < kilo {
-        return format!("{bytes} bytes");
-    }
-    if bytes < kilo * kilo {
-        return format!("{} KB", bytes.div_ceil(kilo));
-    }
-    let tenths = (bytes * 10).div_ceil(kilo * kilo);
-    format!("{}.{} MB", tenths / 10, tenths % 10)
 }

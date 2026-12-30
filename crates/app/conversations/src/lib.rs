@@ -56,6 +56,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 mod thread_links;
+mod tool_answer;
 mod upgrade;
 mod voices;
 mod waiting;

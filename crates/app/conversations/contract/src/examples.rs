@@ -1359,3 +1359,13 @@ pub(crate) fn links_found() -> Query {
         page: PageRequest::first(20),
     })
 }
+
+pub(crate) fn tool() -> Query {
+    Query::Tool(crate::tool::ToolQuery::Messages(
+        crate::tool::MessagesArgs {
+            resource: room(),
+            limit: None,
+            cursor: None,
+        },
+    ))
+}

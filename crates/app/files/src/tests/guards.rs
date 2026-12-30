@@ -1,7 +1,7 @@
 //! Guarded paths on a `MockChain` beside access and ownership: who guards a path, the nearest
 //! guard's policy deciding each write beneath it, and a guarded folder moving and going with its
 //! records.
-use ::program::{MockChain, Origin, code};
+use ::program::{MockChain, Origin, Roles, code};
 use identity_contract::mock::Profiles as _;
 
 use super::*;
@@ -11,7 +11,11 @@ pub(super) const ADA: &[u8] = b"ada";
 pub(super) const BO: &[u8] = b"bo";
 
 pub(super) fn chain() -> MockChain {
-    let mut chain = MockChain::default();
+    chain_with(MockHost::roles())
+}
+
+pub(super) fn chain_with(roles: Roles) -> MockChain {
+    let mut chain = MockChain::founded(roles);
     chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     chain.seat::<Files>(PROGRAM);
     chain.seat::<access::Access>("access");

@@ -1,9 +1,7 @@
 //! The tools a thread's model may call, each over one program of the network: its schema, the
 //! check a call's input passes, the run once its input is whole, how what it did is taken back, and
 //! what its stream says, for one that streams.
-mod asking;
 mod blob;
-pub(crate) mod chat;
 mod entrusted;
 pub(crate) mod file;
 pub(crate) mod files;
@@ -11,44 +9,40 @@ pub(crate) mod gather;
 mod image;
 mod inner_op;
 pub(crate) mod interface;
+pub(crate) mod left;
 mod network;
 mod page;
+pub(crate) mod post;
 pub(crate) mod saying;
 mod schedule;
 pub(crate) mod search;
 mod service;
 pub(crate) mod set_for;
 pub(crate) mod sign;
-pub(crate) mod taken;
 mod thread;
 
 use std::cell::OnceCell;
-use std::collections::BTreeMap;
 
 pub(crate) const SETS_TOPIC: &str = <thread::Topic as Tool>::NAME;
 pub(crate) const OPENS_WORK: &str = <thread::Work as Tool>::NAME;
 pub(crate) use thread::work_opened;
 
-use ::program::{
-    BlobId, Error, ExecCtx, Principal, ProgramId, QueryCtx, invalid, unexpected_reply,
-};
+use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, invalid, unexpected_reply};
 
 use crate::schema::Keeps;
 use abi::open::Open;
-use identity_contract::{AccountNumber, name_and_number};
+use identity_contract::AccountNumber;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::codec::unquoted;
 use crate::public_activity::Does;
 use crate::{ToolInfo, ToolKind, ToolOf};
-use store::PageRequest;
 
 pub(crate) struct Seat<'a> {
     pub thread: u64,
     pub agent: AccountNumber,
     pub call: &'a str,
-    pub shown: Option<&'a Value>,
 }
 
 pub(crate) fn held_for(thread: u64, call: &str) -> Vec<u8> {
@@ -92,10 +86,6 @@ pub(crate) enum Run {
     Read {
         writes: Vec<Write>,
         read: Reading,
-    },
-    Then {
-        writes: Vec<Write>,
-        then: Following,
     },
     Step {
         step: Option<String>,
@@ -264,30 +254,12 @@ fn stays(_: &ExecCtx, _: &Seat) -> Result<Undo, Error> {
 
 pub(crate) const CATALOG: &[Entry] = &[
     entry::<search::Search>(),
-    entry::<files::List>(),
-    read_entry::<files::Read>(),
-    read_entry::<files::Find>(),
-    read_entry::<files::Grep>(),
-    entry::<files::History>(),
-    entry::<files::Write>(),
-    entry::<files::Edit>(),
-    entry::<files::SetList>(),
-    entry::<files::Remove>(),
-    entry::<files::Move>(),
-    read_entry::<files::Diff>(),
     entry::<image::View>(),
     entry::<image::Generate>(),
-    entry::<chat::Channels>(),
-    entry::<chat::Members>(),
-    entry::<chat::Messages>(),
-    entry::<chat::Thread>(),
-    read_entry::<chat::Search>(),
-    entry::<chat::Post>(),
+    entry::<post::Post>(),
     entry::<gather::Gather>(),
-    entry::<chat::React>(),
     entry::<network::Accounts>(),
     entry::<network::Account>(),
-    entry::<network::Activity>(),
     entry::<interface::Schema>(),
     read_entry::<interface::Query>(),
     entry::<interface::Call>(),
@@ -614,8 +586,8 @@ pub(crate) fn acknowledged(_output: &[u8]) -> Result<Value, Error> {
 pub(crate) fn object(properties: Value, required: &[&str]) -> Value {
     json!({ "type": "object", "properties": properties, "required": required })
 }
-pub(crate) use store::LISTED;
-pub(crate) use text_reads::{WHOLE_UP_TO, lines};
+
+pub(crate) use tool_answers::{LISTED, blob, next, page};
 
 pub(crate) fn ahead(ctx: &ExecCtx, blocks: u64) -> Result<u64, Error> {
     let now = ctx.env().height;
@@ -628,80 +600,6 @@ pub(crate) fn ahead(ctx: &ExecCtx, blocks: u64) -> Result<u64, Error> {
 
 pub(crate) fn cursor_schema() -> Value {
     json!({ "type": "string", "description": "the `next` of the previous page, to read the page after it" })
-}
-
-pub(crate) fn page(cursor: &Option<String>) -> Result<PageRequest, Error> {
-    match cursor.as_deref().filter(|cursor| !cursor.is_empty()) {
-        None => Ok(PageRequest::default()),
-        Some(cursor) => {
-            let after = design::unhex(cursor)
-                .ok_or_else(|| invalid("a cursor is the hex `next` of a page"))?;
-            Ok(PageRequest {
-                after: Some(after),
-                ..PageRequest::default()
-            })
-        }
-    }
-}
-
-pub(crate) fn next(next: &Option<Vec<u8>>) -> Value {
-    next.as_deref().map(abi::hex).into()
-}
-
-// The names a page of rows says its accounts by, read of identity at once.
-pub(crate) struct Names(BTreeMap<AccountNumber, String>);
-
-impl Names {
-    pub(crate) fn of<'p>(
-        ctx: &QueryCtx,
-        principals: impl IntoIterator<Item = &'p Principal>,
-    ) -> Names {
-        let accounts = principals.into_iter().filter_map(Principal::account);
-        Names(crate::agents::names_of(ctx, accounts.collect()).unwrap_or_default())
-    }
-
-    pub(crate) fn said(&self, ctx: &QueryCtx, principal: &Principal) -> Value {
-        json!(self.words(ctx, principal))
-    }
-
-    pub(crate) fn words(&self, ctx: &QueryCtx, principal: &Principal) -> String {
-        let named = match principal {
-            Principal::Account(number) => self.0.get(number).map(|name| (name, number)),
-            Principal::Root => None,
-        };
-        match named {
-            Some((name, number)) => name_and_number(name, *number),
-            None => principal_words(ctx, principal),
-        }
-    }
-}
-
-pub(crate) fn principal(ctx: &QueryCtx, principal: &Principal) -> Value {
-    Names::of(ctx, [principal]).said(ctx, principal)
-}
-
-// An empty page that is not the last is read as nothing found, and its cursor as what was.
-pub(crate) fn listed_page(key: &str, rows: Vec<Value>, more: &Option<Vec<u8>>) -> Value {
-    let is_empty = rows.is_empty();
-    let mut answer = json!({ "next": next(more) });
-    answer[key] = Value::Array(rows);
-    if is_empty && more.is_some() {
-        answer["note"] = json!(NONE_ON_THIS_PAGE);
-    }
-    answer
-}
-
-pub(crate) const NONE_ON_THIS_PAGE: &str = "nothing found in what this page read, and more to read: go on with next as cursor until next is null";
-
-pub(crate) fn principal_words(ctx: &QueryCtx, principal: &Principal) -> String {
-    match principal {
-        Principal::Account(number) => crate::agents::account_words(ctx, *number),
-        Principal::Root => "the network".into(),
-    }
-}
-
-pub(crate) fn blob(id: &BlobId) -> Value {
-    json!(abi::hex(id.digest()))
 }
 
 pub(crate) fn unexpected(program: &str, asked: &str, reply: &impl std::fmt::Debug) -> Error {

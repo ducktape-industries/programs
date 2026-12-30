@@ -626,3 +626,24 @@ pub(crate) fn links_listed() -> Query {
         page: PageRequest::first(20),
     })
 }
+
+pub fn tool() -> Query {
+    Query::Tool(crate::tool::ToolQuery::List(crate::tool::ListArgs {
+        path: "/shared".into(),
+        snapshot: None,
+        cursor: None,
+        limit: None,
+    }))
+}
+
+pub fn tool_op() -> Op {
+    Op::Tool(crate::tool::ToolOp::SetList(crate::tool::SetListArgs {
+        path: FOLDER.into(),
+        write: None,
+        add: Some(crate::tool::Parties {
+            accounts: Some(vec![1]),
+            ..crate::tool::Parties::default()
+        }),
+        remove: None,
+    }))
+}

@@ -329,7 +329,8 @@ fn read_back(
     let query = meant(query);
     super::page::say_the_rest(interface, &query, &mut answer);
     if super::page::a_search_found_nothing(&answer) {
-        say_elsewhere(program, &super::page::sought(&query), &mut answer);
+        let texts = super::page::asked_with(&query).map(super::page::sought);
+        say_elsewhere(program, &texts.unwrap_or_default(), &mut answer);
     }
     answer
 }

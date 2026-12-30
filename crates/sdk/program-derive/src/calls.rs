@@ -2,21 +2,24 @@
 //! (its package is named `<program>-contract`) is a program it speaks to. A call the program's own
 //! contract makes is the program's too, so what that contract links the program links as well.
 //! `asks!()` answers the traits it asks by the same way, each a dependency on a `<trait>-trait` crate,
-//! and `calls!()` names the program at each one's role among those it speaks to.
+//! and `calls!()` names the program at each one's role among those it speaks to. `asks!(files: 2)` asks
+//! by `files` from its second version on, for a program that can do nothing with one that speaks less.
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use proc_macro2::{Span, TokenStream as Tokens};
 use quote::{format_ident, quote};
-use syn::Error;
+use syn::parse::{Parse, ParseStream, Parser as _};
+use syn::punctuated::Punctuated;
+use syn::{Error, Ident, LitInt, Token};
 use toml::{Table, Value};
 
 const CONTRACT: &str = "-contract";
 const TRAIT: &str = "-trait";
 
 pub fn expand(input: Tokens) -> syn::Result<Tokens> {
-    let asked = of_the_manifest(Tokens::new(), |home| said(home, TRAIT))?;
+    let asked = of_the_manifest(|home| said(home, TRAIT))?;
     let says_what_it_asks = (!asked.is_empty()).then(|| {
         quote!(const {
             ::core::assert!(
@@ -25,7 +28,11 @@ pub fn expand(input: Tokens) -> syn::Result<Tokens> {
             )
         };)
     });
-    let linked = of_the_manifest(input, |home| said(home, CONTRACT))?;
+    if !input.is_empty() {
+        let why = "it takes nothing: it reads the crate's Cargo.toml";
+        return Err(Error::new_spanned(input, why));
+    }
+    let linked = of_the_manifest(|home| said(home, CONTRACT))?;
     let called = linked
         .iter()
         .map(|linked| quote!(::program::schema::called::<::#linked::Contract>()));
@@ -38,22 +45,47 @@ pub fn expand(input: Tokens) -> syn::Result<Tokens> {
     }})
 }
 
+/// A trait asked by from one of its versions on: `files: 2`.
+struct Since {
+    of: Ident,
+    version: LitInt,
+}
+
+impl Parse for Since {
+    fn parse(input: ParseStream) -> syn::Result<Since> {
+        let of = input.parse()?;
+        input.parse::<Token![:]>()?;
+        let version = input.parse()?;
+        Ok(Since { of, version })
+    }
+}
+
 pub fn asked(input: Tokens) -> syn::Result<Tokens> {
-    let linked = of_the_manifest(input, |home| said(home, TRAIT))?;
-    let asked = linked
-        .iter()
-        .map(|linked| quote!(::program::within::asks::<::#linked::Op>()));
+    let linked = of_the_manifest(|home| said(home, TRAIT))?;
+    asked_of(&linked, input)
+}
+
+fn asked_of(linked: &[Ident], input: Tokens) -> syn::Result<Tokens> {
+    let named = Punctuated::<Since, Token![,]>::parse_terminated.parse2(input)?;
+    let is_of = |since: &Since, linked: &Ident| *linked == format_ident!("{}_trait", since.of);
+    let unlinked = (named.iter()).find(|since| !linked.iter().any(|linked| is_of(since, linked)));
+    if let Some(Since { of, .. }) = unlinked {
+        let why = format!("its Cargo.toml links no {of}{TRAIT}");
+        return Err(Error::new_spanned(of, why));
+    }
+    let asked = linked.iter().map(|linked| {
+        let since = named.iter().find(|since| is_of(since, linked));
+        match since.map(|since| &since.version) {
+            Some(version) => quote!(::program::within::asks_from::<::#linked::Op>(#version)),
+            None => quote!(::program::within::asks::<::#linked::Op>()),
+        }
+    });
     Ok(quote!(&[#(#asked),*]))
 }
 
 fn of_the_manifest(
-    input: Tokens,
     linked: impl Fn(&Path) -> Result<BTreeMap<String, String>, String>,
-) -> syn::Result<Vec<syn::Ident>> {
-    if !input.is_empty() {
-        let why = "it takes nothing: it reads the crate's Cargo.toml";
-        return Err(Error::new_spanned(input, why));
-    }
+) -> syn::Result<Vec<Ident>> {
     let home = std::env::var_os("CARGO_MANIFEST_DIR").map(PathBuf::from);
     let linked = home
         .ok_or_else(|| "cargo set no CARGO_MANIFEST_DIR".to_owned())
@@ -176,6 +208,19 @@ mod tests {
             "who",
         ];
         assert_eq!(linked, all);
+    }
+
+    #[test]
+    fn a_trait_is_asked_by_from_the_version_named_and_only_where_it_is_linked() {
+        let linked = [format_ident!("files_trait"), format_ident!("model_trait")];
+        let asked = asked_of(&linked, quote!(files: 2)).unwrap();
+        let from = quote!(&[
+            ::program::within::asks_from::<::files_trait::Op>(2),
+            ::program::within::asks::<::model_trait::Op>()
+        ]);
+        assert_eq!(asked.to_string(), from.to_string());
+        let refused = asked_of(&linked, quote!(chat: 2)).unwrap_err();
+        assert!(refused.to_string().contains("chat-trait"), "{refused}");
     }
 
     #[test]

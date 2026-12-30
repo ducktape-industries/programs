@@ -20,7 +20,7 @@ fn change_review_pages_bound_encoded_replies_and_reconstruct_every_body() {
     );
     let bodies = [
         "first".to_owned(),
-        "🦆\\\"\n".repeat(crate::tools::WHOLE_UP_TO as usize),
+        "🦆\\\"\n".repeat(text_reads::WHOLE_UP_TO as usize),
         "last".to_owned(),
     ];
     let mut height = 9;
@@ -55,7 +55,7 @@ fn change_review_pages_bound_encoded_replies_and_reconstruct_every_body() {
             );
             height += 2;
             let value = answered(chain, thread, &call);
-            assert!(value["reviews"].to_string().len() <= crate::tools::WHOLE_UP_TO as usize);
+            assert!(value["reviews"].to_string().len() <= text_reads::WHOLE_UP_TO as usize);
             assert_eq!(value["body"], "description");
             for review in value["reviews"].as_array().unwrap() {
                 let offset = review["body_offset"].as_u64().unwrap_or(0) as usize;
@@ -86,5 +86,5 @@ fn change_review_pages_bound_encoded_replies_and_reconstruct_every_body() {
     let value = answered(chain, thread, "whole");
     assert_eq!(value["reviews"][1]["body"], bodies[1]);
     assert!(value["next"].is_null());
-    assert!(value.to_string().len() > crate::tools::WHOLE_UP_TO as usize);
+    assert!(value.to_string().len() > text_reads::WHOLE_UP_TO as usize);
 }

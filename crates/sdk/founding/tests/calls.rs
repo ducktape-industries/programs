@@ -139,7 +139,7 @@ const SYSTEM: [&str; 10] = [
 /// The programs that may know another by name, each with what the two share that no trait holds.
 /// Everything else a program asks of another goes by a trait (docs/roles.md, "Traits"), so that
 /// either can be replaced: a pair is added here only where one without the other is no use.
-const PAIRS: [(&str, &str, &str); 17] = [
+const PAIRS: [(&str, &str, &str); 14] = [
     (
         "compute",
         "forge-ci",
@@ -185,16 +185,9 @@ const PAIRS: [(&str, &str, &str); 17] = [
     (
         "harness",
         "conversations",
-        "agents' tools, and the names places were kept under",
+        "what an agent posts itself, and the names places were kept under",
     ),
-    (
-        "harness",
-        "chat",
-        "agents' tools, and settings that name rooms by chat's ids",
-    ),
-    ("harness", "files", "agents' tools"),
-    ("harness", "forge", "agents' tools"),
-    ("harness", "activity", "agents' tools"),
+    ("harness", "chat", "settings that name rooms by chat's ids"),
     ("harness", "approvals", "ops an agent writes itself"),
     (
         "harness",

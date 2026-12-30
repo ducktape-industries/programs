@@ -1,0 +1,71 @@
+description = "Search the text of the network's files for literal strings, in path order. It reads files and nothing else: a search of the whole network, where you have one, looks for words wherever they were written, documents, messages and tasks too. mode picks the answer: files (the default) each path holding a hit, once; count each such path with its number of hits; lines each matching line with its path and line number, one longer than 500 bytes cut to the 500 from its first match, line_bytes then naming its length. A page holds at most limit answers (20 if omitted). Give pattern, or patterns to find several in one read (each line then names the ones it holds), and ignore_case to match ASCII letters in either case. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans. It reads the files under prefix, at most 1 MiB of them a page, so a page may hold few answers or none and still have next: go on with cursor while next is there. A file a page ends inside is counted on each page that reads part of it. A narrow prefix reads less."
+name = "files_grep"
+doing = "searching files"
+icon = "search"
+
+[input.cursor]
+description = "the `next` of the previous page, to read the page after it"
+optional = true
+type = "string"
+
+[input.ignore_case]
+description = "match ASCII letters in either case, A-Z as a-z; every other character matches only as written; false if omitted"
+optional = true
+type = "boolean"
+
+[input.limit]
+description = "at most this many answers a page: paths in files and count, lines in lines; 20 if omitted"
+optional = true
+type = "integer"
+
+[input.limit.schema]
+minimum = 1
+
+[input.mode]
+description = "files: each path holding a hit, once (the default); count: each such path with its number of hits; lines: each matching line with its path and line number, one longer than 500 bytes cut to the 500 from its first match, line_bytes then naming its length"
+optional = true
+type = "string"
+
+[input.mode.schema]
+enum = ["files", "count", "lines"]
+
+[input.pattern]
+description = "the literal text to find; a newline in it matches across lines"
+optional = true
+type = "string"
+
+[input.patterns]
+description = "instead of pattern or beside it: several literal texts to find in one read; each hit then names the ones its line holds"
+optional = true
+type = "array"
+
+[input.patterns.schema.items]
+type = "string"
+
+[input.prefix]
+description = "search only paths starting with this; / if omitted"
+optional = true
+type = "string"
+
+[input.snapshot]
+description = "a snapshot id (64 hex digits) to read at; omitted, the newest"
+optional = true
+type = "string"
+
+[returns]
+json = "$files.tool.json"
+elsewhere = "$files.tool.found_nothing"
+
+[[step]]
+as = "files"
+query = "ducktape-industries/files"
+
+[step.body.tool.grep]
+cursor = "$cursor"
+ignore_case = "$ignore_case"
+limit = "$limit"
+mode = "$mode"
+pattern = "$pattern"
+patterns = "$patterns"
+prefix = "$prefix"
+snapshot = "$snapshot"

@@ -25,6 +25,9 @@ conversations-contract = { path = "../conversations/contract" }
 files-trait = { path = "../../traits/files" }
 describe = { path = "../../sdk/describe" }
 mls-groups = { path = "../../lib/mls-groups" }
+# what the chat_* tools answer
+tool-answers = { path = "../../lib/tool-answers" }
+serde_json = { workspace = true }
 # a room text two people write at once, put into one
 both-edits = { path = "../../lib/both-edits" }
 # the crosspond/messaging wire chat speaks to linked networks, and the entry it takes it by

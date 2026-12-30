@@ -215,7 +215,7 @@ fn a_png_a_message_carries_reaches_the_model_beside_its_text_which_tells_of_anot
         words[1],
         format!(
             "shot.png (files {SHOT} at snapshot {at}): image/png, {}, 640×480 px",
-            crate::pictures::amount(bytes.len() as u64)
+            heard_text::amount(bytes.len() as u64)
         )
     );
     assert_eq!(content[2], *image, "the image follows the line naming it");
@@ -887,7 +887,7 @@ fn a_pdf_longer_than_the_window_is_left_out_before_a_longer_message() {
 
 #[test]
 fn image_view_hands_the_model_a_pdf_whole_and_a_refusal_over_it_leaves_words() {
-    let world = world();
+    let world = super::schedule::schemed();
     let chain = &world.chain;
     let bytes = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n1 0 obj\n";
     let report = "/shared/qa/report.pdf";

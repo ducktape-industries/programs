@@ -12,8 +12,9 @@ use crate::paths::{Keeper, Roots, change_path};
 use crate::tables::Standing;
 
 #[allow(deprecated)]
-pub(crate) fn needs(op: &Op) -> Vec<Need> {
-    match op {
+pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
+    Ok(match op {
+        Op::Tool(tool) => crate::tool_answer::needs(ctx, tool)?,
         Op::Commit { changes, .. } | Op::SealedCommit { changes, .. } => commit_needs(changes),
         Op::SealPersonal { path, .. } | Op::SealProgramPersonal { path, .. } => {
             vec![Need::write(path.clone())]
@@ -40,7 +41,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::OpenLanes
         | Op::SweepRemoved
         | Op::CarryOn => Vec::new(),
-    }
+    })
 }
 
 pub(crate) fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {

@@ -1,0 +1,210 @@
+{
+  "declaration": "(Op, Query, Reply)",
+  "definitions": [
+    [
+      "(Op, Query, Reply)",
+      {
+        "tuple": {
+          "elements": [
+            "Op",
+            "Query",
+            "Reply"
+          ]
+        }
+      }
+    ],
+    [
+      "Lineage",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Unknown",
+              "Lineage__Unknown"
+            ],
+            [
+              1,
+              "Unheld",
+              "Lineage__Unheld"
+            ],
+            [
+              2,
+              "Descends",
+              "Lineage__Descends"
+            ],
+            [
+              3,
+              "Precedes",
+              "Lineage__Precedes"
+            ],
+            [
+              4,
+              "Apart",
+              "Lineage__Apart"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Lineage__Apart",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Lineage__Descends",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Lineage__Precedes",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Lineage__Unheld",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Lineage__Unknown",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Nothing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": []
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Nothing"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Lineage",
+              "Query__Lineage"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Lineage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repos",
+                "Vec<String>"
+              ],
+              [
+                "live",
+                "String"
+              ],
+              [
+                "next",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Lineage",
+              "Reply__Lineage"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Lineage",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Lineage"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

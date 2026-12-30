@@ -209,11 +209,7 @@ pub(crate) fn guard(ctx: &ExecCtx, path: String) -> Result<(), Error> {
     let by = ctx.env().sender.as_ref().and_then(|by| by.account());
     crate::homes::record_those_made_before(ctx, &roots)?;
     crate::homes::settle(ctx, &roots, &segments, by)?;
-    let owner = resource(ctx, &path)?.owner.ok_or_else(|| {
-        not_found(format!(
-            "nothing owns {path}: nothing is there yet. {NO_PATH_OF_FILES}"
-        ))
-    })?;
+    let owner = (resource(ctx, &path)?.owner).ok_or_else(|| nothing_owns(&path))?;
     let env = ctx.env();
     let theirs = match &owner {
         Party::Account(number) => env.sender.as_ref().and_then(|by| by.account()) == Some(*number),
@@ -233,6 +229,12 @@ pub(crate) fn guard(ctx: &ExecCtx, path: String) -> Result<(), Error> {
         GUARDED.put(ctx, &path, &PathGuard { rev: 0 });
     }
     Ok(())
+}
+
+pub(crate) fn nothing_owns(path: &str) -> Error {
+    not_found(format!(
+        "nothing owns {path}: nothing is there yet. {NO_PATH_OF_FILES}"
+    ))
 }
 
 pub(crate) fn unguard(ctx: &ExecCtx, path: String) -> Result<(), Error> {

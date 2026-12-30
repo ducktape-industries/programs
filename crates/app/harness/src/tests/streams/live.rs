@@ -136,7 +136,7 @@ fn a_call_runs_once_its_block_is_whole_and_its_result_rides_the_ask_after_its_tu
     let events = [
         vec![
             began(),
-            calls(0, "toolu_c", "chat_channels"),
+            calls(0, "toolu_c", "network_accounts"),
             input(0, "{}"),
             stops(0),
         ],
@@ -192,7 +192,7 @@ fn a_call_still_running_when_the_turn_ends_is_receipted_and_asks_nothing_until_a
     let events = [
         vec![
             began(),
-            calls(0, "toolu_c", "chat_channels"),
+            calls(0, "toolu_c", "network_accounts"),
             input(0, "{}"),
             stops(0),
         ],
@@ -234,7 +234,7 @@ fn a_call_still_running_when_the_turn_ends_is_receipted_and_asks_nothing_until_a
 fn two_calls() -> Vec<Vec<u8>> {
     let call = |index: u64, id: &str| {
         [
-            calls(index, id, "chat_channels"),
+            calls(index, id, "network_accounts"),
             input(index, "{}"),
             stops(index),
         ]
@@ -384,7 +384,7 @@ fn a_streamed_post_lands_once_whole_and_is_never_edited_while_the_draft_shows_it
 
 #[test]
 fn a_call_after_a_skipped_block_is_placed_once_its_input_is_whole() {
-    let world = world();
+    let world = crate::tests::schedule::schemed();
     let chain = &world.chain;
     world.post(BO, "general", "b1", "ship it");
     let (thread, request) = asked(&world);
@@ -422,7 +422,7 @@ fn a_call_after_a_skipped_block_is_placed_once_its_input_is_whole() {
 
 #[test]
 fn a_reaction_is_added_once_its_input_is_whole_and_never_twice() {
-    let world = world();
+    let world = crate::tests::schedule::schemed();
     let chain = &world.chain;
     world.post(BO, "general", "b1", "ship it");
     let (thread, request) = asked(&world);
@@ -1004,7 +1004,7 @@ fn a_light_agents_text_is_drafted_as_it_is_written_until_its_post_lands() {
 #[test]
 fn what_a_light_agent_says_beside_a_call_is_drafted_no_more() {
     let world = world();
-    super::super::light::starts_light(&world, &["chat_channels"]);
+    super::super::light::starts_light(&world, &["network_accounts"]);
     super::super::public_activity::bind(&world);
     let chain = &world.chain;
     world.opened_owing("m1", "when is lunch?", Some(WINDOW));
@@ -1014,7 +1014,7 @@ fn what_a_light_agent_says_beside_a_call_is_drafted_no_more() {
         began(),
         writes(0, "Let me look."),
         stops(0),
-        calls(1, "toolu_c", "chat_channels"),
+        calls(1, "toolu_c", "network_accounts"),
     ];
     through(chain, &request, &events, 3);
     assert_eq!(placed(chain), [(Some(1), "Let me look.".into())]);
@@ -1033,7 +1033,7 @@ fn a_turn_that_posts_nothing_drafts_nothing() {
             began(),
             writes(0, "Looking"),
             stops(0),
-            calls(1, "toolu_c", "chat_channels"),
+            calls(1, "toolu_c", "network_accounts"),
             input(1, "{}"),
             stops(1),
         ],
@@ -1148,7 +1148,7 @@ fn a_turn_waiting_to_ask_its_model_again_drafts_nothing() {
 
 #[test]
 fn a_mention_heard_while_a_call_waits_to_run_reaches_its_conversation_once() {
-    let world = world();
+    let world = crate::tests::schedule::schemed();
     let chain = &world.chain;
     world.post(BO, "general", "b1", "ship it");
     let (thread, request) = asked(&world);
@@ -1367,7 +1367,7 @@ fn restarted_post_order_uses_tool_position_within_one_turn() {
 
 #[test]
 fn a_read_whose_reply_starts_over_while_it_reads_is_held_on_no_line() {
-    let world = world();
+    let world = crate::tests::schedule::schemed();
     let chain = &world.chain;
     let (thread, request) = asked(&world);
     let events = [

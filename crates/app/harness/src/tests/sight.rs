@@ -156,7 +156,7 @@ fn latest(world: &World, reader: &[u8], thread: u64) -> String {
 
 #[test]
 fn what_a_person_asks_an_agent_alone_is_read_by_those_two_in_every_answer_about_its_work() {
-    let world = world();
+    let world = super::schedule::schemed();
     let chain = &world.chain;
     let room = alone(&world);
     world.post(ADA, &room, "ask", ASK);

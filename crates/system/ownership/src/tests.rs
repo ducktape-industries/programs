@@ -665,16 +665,14 @@ fn a_program_records_owners_once_and_by_the_rule_it_names() {
     );
 }
 
-#[test]
-fn an_accounts_op_the_program_relays_in_its_own_name_pages_and_records_nothing_as_it() {
+fn an_agent_run_by(chain: &MockChain, number: AccountNumber, program: &str) {
     use identity_contract::{Category, Kind, Profile, Script, Standing};
-    let chain = adopting();
     chain.profile(Profile {
-        number: 103,
+        number,
         name: "relayed agent".into(),
         kind: Kind::Program {
             script: Some(Script {
-                calls: "adopter".into(),
+                calls: program.into(),
                 config: String::new(),
             }),
             manager: 1,
@@ -682,6 +680,12 @@ fn an_accounts_op_the_program_relays_in_its_own_name_pages_and_records_nothing_a
             standing: Standing::Active,
         },
     });
+}
+
+#[test]
+fn an_accounts_op_the_program_relays_in_its_own_name_pages_and_records_nothing_as_it() {
+    let chain = adopting();
+    an_agent_run_by(&chain, 103, "adopter");
     send(&chain, &Adopting::Relay(103, "n/relayed".into())).unwrap();
     assert_eq!(
         adopted(&chain, "n/relayed").0.owner,

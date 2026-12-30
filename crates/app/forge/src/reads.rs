@@ -9,7 +9,8 @@ use crate::state::{
 };
 use crate::*;
 use ::program::Error;
-use ::program::{QueryCtx, invalid, not_found};
+use ::program::{QueryCtx, code, invalid, not_found};
+use forge_trait::Lineage;
 use gitcore::{Commit, Hash, Kind, Link, Mode, Objects, Oid, Signature, Tree};
 use store::Listing;
 
@@ -498,6 +499,45 @@ pub(crate) fn counted(
     let from = r.commit_id(resolve(ctx, name, from, r.hash)?)?;
     let apart = r.apart(into, &[from])?.into_iter().next().flatten();
     stands(from, into, apart)
+}
+
+/// How `next` stands to `live` in the first of `repos` that holds `live`.
+pub(crate) fn lineage(
+    ctx: &QueryCtx,
+    bounds: &Bounds,
+    repos: &[String],
+    live: &str,
+    next: &str,
+) -> Result<Lineage, Error> {
+    let of = |r: &Reading<'_>, hex: &str| r.commit_id(parse_oid(r.hash, hex)?);
+    for name in repos {
+        let held =
+            reading(ctx, name, bounds, compare_reads(bounds)).and_then(|r| Ok((of(&r, live)?, r)));
+        let Some((live, r)) = unless_missing(held)? else {
+            continue;
+        };
+        let Some(next) = unless_missing(of(&r, next))? else {
+            return Ok(Lineage::Unheld);
+        };
+        let apart = r.apart(next, &[live])?.into_iter().next().flatten();
+        return Ok(match stands(live, next, apart)?.mergeability {
+            Mergeability::UpToDate => Lineage::Descends,
+            Mergeability::FastForward => Lineage::Precedes,
+            Mergeability::Diverged | Mergeability::Unrelated => Lineage::Apart,
+        });
+    }
+    Ok(Lineage::Unknown)
+}
+
+// a repository, or a commit in one, that is not there, or an id that names none in it
+fn unless_missing<T>(read: Result<T, Error>) -> Result<Option<T>, Error> {
+    match read {
+        Ok(found) => Ok(Some(found)),
+        Err(refused) if [code::NOT_FOUND, code::INVALID_INPUT].contains(&refused.code.as_str()) => {
+            Ok(None)
+        }
+        Err(refused) => Err(refused),
+    }
 }
 
 fn stands(from: Oid, into: Oid, apart: Option<Apart>) -> Result<Comparison, Error> {

@@ -25,6 +25,7 @@ impl Program for Files {
     const ENDS: &'static str = Op::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
+    const TOOL_FILES: ::program::tools::ToolFiles = &crate::tool_answer::FILES;
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
 
@@ -167,6 +168,11 @@ impl Program for Files {
                 message,
                 changes,
             } => crate::sealed::sealed_commit(ctx, writer, folder, epoch, base, message, changes),
+            Op::Tool(tool) => {
+                let json = crate::tool_answer::run(ctx, tool)?.to_string();
+                ctx.set_return_data(::program::abi::encode(&crate::tool::ToolSaid { json }));
+                Ok(())
+            }
         }
     }
 
@@ -183,8 +189,8 @@ impl Program for Files {
         Ok(())
     }
 
-    fn access(_: &QueryCtx, op: &Op) -> Result<Vec<::program::Need>, Error> {
-        Ok(crate::gate::needs(op))
+    fn access(ctx: &QueryCtx, op: &Op) -> Result<Vec<::program::Need>, Error> {
+        crate::gate::needs(ctx, op)
     }
 
     fn access_by_trait(
@@ -456,6 +462,7 @@ impl Program for Files {
                 let snapshot = crate::state::HEAD.get(ctx)?.map(|head| head.id);
                 Ok(Reply::Listing { snapshot, entries })
             }
+            Query::Tool(tool) => crate::tool_answer::answer(ctx, tool),
         }
     }
 }

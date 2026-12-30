@@ -1,0 +1,29 @@
+answer = "nil"
+description = "React to a chat message with one emoji, as yourself: a fully-qualified Unicode emoji, like 👍, or a custom emoji the network holds, written :name: (conversations' Emojis lists them, and its AddEmoji makes one of a picture). Anything else is refused."
+name = "chat_react"
+doing = "reacting"
+icon = "face-slightly-smiling"
+
+[input.channel]
+description = "a channel id, as chat_channels lists them"
+type = "string"
+
+[input.emoji]
+type = "string"
+
+[input.seq]
+type = "integer"
+
+[[step]]
+as = "said"
+op = "ducktape-industries/conversations"
+
+[step.body.react]
+emoji = "$emoji"
+on = true
+seq = "$seq"
+
+[step.body.react.resource]
+id = "$channel"
+kind = "room"
+program = "ducktape-industries/chat"

@@ -428,10 +428,14 @@ fn a_reference_is_read_for_its_first_bytes_alone() {
     let [(id, open)] = &reads[..] else {
         panic!("{} reads are open of one reference", reads.len());
     };
-    let files::Query::Read { offset, len, .. } = abi::decode(&open.query).unwrap() else {
-        panic!("the reference is read");
+    let asked = ::program::implements::Called::opened::<files_trait::Op, _>(&open.query);
+    let Some(files_trait::Query::Begins { path, len, .. }) = asked else {
+        panic!("what the reference begins with is read");
     };
-    assert_eq!((offset, len), (0, model_wire::picture::FORMAT_BYTES));
+    assert_eq!(
+        (path.as_str(), len),
+        (duck, model_wire::picture::FORMAT_BYTES)
+    );
     answered_and_held(chain, *id);
     let row = the_open_ask(chain, thread);
     assert_eq!(row.ask.head.target, model_wire::LISTED);

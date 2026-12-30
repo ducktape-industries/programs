@@ -4,6 +4,7 @@
 use crate::common;
 use common::*;
 use forge::{Compared, Revision, Tally};
+use forge_trait::Lineage;
 
 // main: c1 ← … ← c5; `near` one commit past c5; `far` one commit past c1, four behind main.
 fn branches(bounds: Bounds) -> MemorySandbox {
@@ -88,6 +89,33 @@ fn compares_answers_each_branch_in_order_as_compare_does() {
     };
     assert_eq!((far.ahead, far.behind), (1, 4));
     assert_eq!(far.mergeability, forge::Mergeability::Diverged);
+}
+
+#[test]
+fn a_commit_descends_from_precedes_or_stands_apart_from_another() {
+    let sandbox = branches(bounds());
+    let near = compare(&sandbox, "near").unwrap();
+    let far = compare(&sandbox, "far").unwrap().from;
+    let (main, near) = (near.into, near.from);
+    let nowhere = "f".repeat(40);
+    for (live, next, stands) in [
+        (&main, &near, Lineage::Descends),
+        (&main, &main, Lineage::Descends),
+        (&near, &main, Lineage::Precedes),
+        (&near, &far, Lineage::Apart),
+        (&main, &nowhere, Lineage::Unheld),
+        (&nowhere, &main, Lineage::Unknown),
+        (&"main".to_owned(), &main, Lineage::Unknown),
+    ] {
+        let repos = ["gone", "project"].map(str::to_owned);
+        let said =
+            <Forge as forge_trait::Forge>::lineage(&sandbox.reads(2), &repos, live, next).unwrap();
+        assert_eq!(said, stands, "{next} to {live}");
+    }
+    let nowhere_to_look = ["gone".to_owned()];
+    let said =
+        <Forge as forge_trait::Forge>::lineage(&sandbox.reads(2), &nowhere_to_look, &main, &near);
+    assert_eq!(said.unwrap(), Lineage::Unknown);
 }
 
 #[test]

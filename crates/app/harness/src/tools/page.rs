@@ -82,12 +82,18 @@ fn page_in<'v>(schema: &dyn Types, declaration: &str, value: &'v Value) -> Optio
     }
 }
 
-/// The texts a search looks for, where its fields are called what such fields mostly are.
-pub(super) fn sought(query: &Value) -> Vec<&str> {
-    let named = query.as_object().into_iter().flat_map(Map::values);
-    let fields = named.filter_map(Value::as_object).flatten();
-    let texts = fields.filter(|(name, _)| ["text", "name", "pattern"].contains(&name.as_str()));
-    texts.filter_map(|(_, text)| text.as_str()).collect()
+/// The texts a search looks for, where the fields it is asked with are called what such fields
+/// mostly are.
+pub(super) fn sought(fields: &Map<String, Value>) -> Vec<&str> {
+    let one = (["text", "name", "pattern"].into_iter()).filter_map(|name| fields.get(name));
+    let several = (["texts", "patterns"].into_iter())
+        .filter_map(|name| fields.get(name)?.as_array())
+        .flatten();
+    one.chain(several).filter_map(Value::as_str).collect()
+}
+
+pub(super) fn asked_with(query: &Value) -> Option<&Map<String, Value>> {
+    query.as_object()?.values().next()?.as_object()
 }
 
 fn asked(query: &Value) -> Option<(String, Map<String, Value>)> {

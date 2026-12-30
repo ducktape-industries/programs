@@ -5,6 +5,7 @@ use ::program::{Error, ProgramId, QueryCtx};
 
 use crate::moved::Moved;
 use crate::state::NAMES;
+use crate::tool::ToolQuery;
 use crate::{Address, MsgRow, Op, Query, Reply, Resource};
 
 pub(crate) fn stored(ctx: &QueryCtx, program: &str) -> Result<ProgramId, Error> {
@@ -253,6 +254,11 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::PoolUploads { program, .. }
         | Query::LeafKeys { program, .. }
         | Query::TextSearchAmong { program, .. } => names.program(program),
+        Query::Tool(tool) => match tool {
+            ToolQuery::Messages(args) => names.resource(&mut args.resource),
+            ToolQuery::Thread(args) => names.resource(&mut args.resource),
+            ToolQuery::Search(args) => names.program(&mut args.program),
+        },
         Query::MessageById { .. }
         | Query::Refused { .. }
         | Query::Listening { .. }
@@ -385,6 +391,8 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::Started(_)
         | Reply::Reread { .. }
         | Reply::Words(_)
-        | Reply::Drawn(_) => Ok(()),
+        | Reply::Drawn(_)
+        // its text names each place by the program's name of now already
+        | Reply::Tool { .. } => Ok(()),
     }
 }

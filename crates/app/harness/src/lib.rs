@@ -39,7 +39,6 @@ mod gather;
 mod gists;
 mod given;
 mod heard_live;
-mod heard_text;
 mod hearing;
 mod idle_compaction;
 mod kept;

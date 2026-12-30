@@ -61,7 +61,7 @@ pub struct Repo {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Where this network's code lives, is reviewed and is merged: its git host. Reach for it whenever somebody speaks of a repository, a project's code, a bug in it, a branch, a pull request (a change here), a review, a release tag, or who may push. A project they name in passing is most often a repository here: look for the name with forge_repos before you ask what it is. Everyone on the network reads every repository, so code only some may see goes into a sealed folder of files instead. forge runs no tests: the program in the role ci does (forge-ci, where it runs), and forge shows how each came out. Code is mended with forge_commit on a branch of its own, then forge_change_open; the op merge_ask merges a change once it is reviewed, and the query merge_standing says why one does not merge. Its guide goes through the ordinary days: ## Fix something in a repository, ## Review a change, ## Hold a branch to reviews and checks, and, for whoever wants a repository on their own machine, ## A repository on a person's computer. Outside the forge_ tools, names of branches, refs and paths are bytes, written {\"utf8\": \"refs/heads/main\"}, commit ids are full, and a field that takes a Revision is {\"ref\": <such a name>} or {\"oid\": \"<commit id>\"}."
+    "Where this network's code lives, is reviewed and is merged: its git host. Reach for it whenever somebody speaks of a repository, a project's code, a bug in it, a branch, a pull request (a change here), a review, a release tag, or who may push. A project they name in passing is most often a repository here: look for the name with forge_repos before you ask what it is. Everyone on the network reads every repository, so code only some may see goes into a sealed folder of files instead. forge runs no tests: the program in the role ci does (forge-ci, where it runs), and forge shows how each came out. Code is mended with forge_commit on a branch of its own, then forge_change_open; the op merge_ask merges a change once it is reviewed, and the query merge_standing says why one does not merge. Cite code as duck://<network>/@ducktape-industries/forge/<repo>/blob/<commit>/<path>/L<first>-L<last>, with the full commit id a read here answered. Its guide goes through the ordinary days: ## Fix something in a repository, ## Review a change, ## Hold a branch to reviews and checks, and, for whoever wants a repository on their own machine, ## A repository on a person's computer. Outside the forge_ tools, names of branches, refs and paths are bytes, written {\"utf8\": \"refs/heads/main\"}, commit ids are full, and a field that takes a Revision is {\"ref\": <such a name>} or {\"oid\": \"<commit id>\"}."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -1711,7 +1711,7 @@ impl MergeTested {
     }
 }
 
-pub const PACK_KIND: &str = "pack";
+pub const PACK_KIND: &str = forge_trait::PACK;
 
 pub const REPO_NAME_RULE: &str = "A repository name is letters, digits, dots, underscores or hyphens, not starting with a dot or ending in .git, alone or after the space ~<account>/ of an account the identity role holds.";
 

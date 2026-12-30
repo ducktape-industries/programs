@@ -482,7 +482,7 @@ fn a_fork_leaves_out_a_turn_whose_calls_have_not_all_come_back() {
     chain.at(3, 0);
     model_says(
         chain,
-        json!([tool_use("toolu_1", "files_list", json!({ "path": "/" }))]),
+        json!([tool_use("toolu_1", "network_accounts", json!({}))]),
         "tool_use",
     );
     let fork = renewed(chain, ADA, &Op::ForkThread { agent: world.agent }).unwrap();
@@ -742,7 +742,7 @@ fn two_bound_conversations_run_at_once_and_keep_their_inputs_calls_and_context_a
     );
 
     chain.at(4, 0);
-    let call = tool_use("toolu_a", "files_list", json!({ "path": "/" }));
+    let call = tool_use("toolu_a", "network_accounts", json!({}));
     answer(
         chain,
         &to_a,

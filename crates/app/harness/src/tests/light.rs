@@ -83,14 +83,14 @@ fn open_calls(chain: &MockChain) -> usize {
 fn it_opens_with_its_words_who_it_is_and_the_tools_it_names_alone() {
     let world = world();
     let chain = &world.chain;
-    starts_light(&world, &["files_read", "no_such_tool"]);
+    starts_light(&world, &["network_accounts", "no_such_tool"]);
     world.opened_owing("m1", LUNCH, Some(WINDOW));
     chain.at(3, 0);
     let (request, _) = open_request(chain);
     let asked = provider_body(chain, &request);
     let tools = asked["tools"].as_array().unwrap().iter();
     let names: Vec<&str> = tools.map(|tool| tool["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["files_read"]);
+    assert_eq!(names, ["network_accounts"]);
     let system = asked["system"].to_string();
     let number = world.agent;
     for told in [
@@ -113,13 +113,13 @@ fn it_opens_with_its_words_who_it_is_and_the_tools_it_names_alone() {
 #[test]
 fn its_tools_are_answered_as_the_ones_it_names() {
     let world = world();
-    starts_light(&world, &["files_read", "no_such_tool"]);
+    starts_light(&world, &["network_accounts", "no_such_tool"]);
     let asked = Query::AgentTools { agent: world.agent };
     let Reply::AgentTools(tools) = world.chain.query(&harness(), &asked).unwrap() else {
         panic!()
     };
     let names: Vec<&str> = tools.tools.iter().map(|tool| tool.name.as_str()).collect();
-    assert_eq!(names, ["files_read"]);
+    assert_eq!(names, ["network_accounts"]);
     assert_eq!(
         tools.problems,
         ["tool no_such_tool: nothing here has that name"]
@@ -401,9 +401,9 @@ fn a_tool_its_file_does_not_name_is_refused_and_what_it_says_beside_a_call_is_no
     starts_light(&world, &["thread_topic"]);
     let thread = world.opened_owing("m1", LUNCH, Some(WINDOW));
     chain.at(3, 0);
-    let remove = tool_use("t1", "files_remove", json!({ "path": CONFIG }));
-    model_says(chain, json!([remove]), "tool_use");
-    let refused = "you have no tool named files_remove: yours are thread_topic";
+    let other = tool_use("t1", "network_accounts", json!({}));
+    model_says(chain, json!([other]), "tool_use");
+    let refused = "you have no tool named network_accounts: yours are thread_topic";
     assert_eq!(result_of(chain, thread, "t1"), (refused.to_owned(), true));
     chain.at(4, 0);
     let topic = tool_use("t2", "thread_topic", json!({ "topic": "lunch" }));

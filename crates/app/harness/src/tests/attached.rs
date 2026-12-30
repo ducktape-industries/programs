@@ -45,7 +45,7 @@ fn a_file_a_message_brings_is_heard_with_where_to_open_it() {
 
 #[test]
 fn the_chat_tools_read_each_file_with_where_to_open_it_or_that_files_does_not_show_it() {
-    let world = world();
+    let world = super::schedule::schemed();
     let chain = &world.chain;
     let (sheet, sheet_told) = sheet(chain);
     let picture = png(2, 2);

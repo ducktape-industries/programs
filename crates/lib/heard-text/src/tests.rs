@@ -1,4 +1,4 @@
-use ::conversations::{Block, Mark, Span};
+use messaging_trait::{Block, Mark, Span};
 
 use super::heard_text;
 
@@ -35,7 +35,7 @@ fn a_link_reads_as_markdown_and_the_rest_as_conversations_flattens_it() {
     ];
     assert_eq!(
         heard_text(&unlinked),
-        ::conversations::plain_text(&unlinked)
+        messaging_trait::plain_text(&unlinked)
     );
 }
 

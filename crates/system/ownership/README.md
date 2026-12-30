@@ -169,6 +169,14 @@ from a table. A program that moves such a row keeps its records under the key th
 two people change from what each read a moment before both stands. A sender names in `like` the policy it saw say
 what the item is to say (policy-view `link::Act`); one that changed or was retired since is passed over.
 
+`SetItem` is the other one: it says whole who may write an item, in place of whoever its policy lets write, and leaves
+the policy and its other items alone. The item's owner sends it, and so does the program whose key the item is, for the
+owner that program has heard: files sets a path's guard and its writers in one op of its own that way, all or none, and
+the owner signs that one op. The program sends it in its own message, as its own account: an op it carries for somebody
+else, as connect and crosspond carry other accounts' ops, is that account's, who must own the item. Ownership can't see
+whom a program heard, so a program that sends it checks its sender against the item's owner first, as access has the
+program of a key do for its list.
+
 A change that is already so applies and writes nothing, no revision either. A retired policy still governs the items
 on it and still takes a change. Whoever may not make a change is told so before they are sent to its owner, with whom
 the list does name, and nobody is asked to sign a change that takes out nobody (the contract's `absent`, whose words

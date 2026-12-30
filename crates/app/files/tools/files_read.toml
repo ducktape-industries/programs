@@ -1,0 +1,68 @@
+description = "Read a file of the network's filesystem as text: from an offset, as much as files answers in one read; some of its lines; or the section under a markdown heading. Asked with none of these, a file longer than files answers whole comes back as its size, line count and outline (a markdown file's headings or a Rust file's items, each with its lines), the answer naming the bound; whole: true reads it whole. `eof` says whether the file goes on, and a read by lines or heading names the lines it answered and how many the file has. The answer names the snapshot it read, which an edit can pass as its base."
+name = "files_read"
+doing = "reading a file"
+icon = "file-text"
+
+[input.heading]
+description = 'instead of offset and length, or lines: a markdown heading line of the file, like "## Step 2"; reads from it to the next heading of its level or a higher one, fenced code skipped'
+optional = true
+type = "string"
+
+[input.length]
+description = "how many bytes; the rest of the file if omitted"
+optional = true
+type = "integer"
+
+[input.length.schema]
+minimum = 1
+
+[input.lines]
+description = "instead of offset and length: [from, to], counted from 1, both included; replies under 4096 bytes cut long slices at UTF-8 boundaries and report slice_bytes, line_bytes and next_offset for a byte-range continuation"
+optional = true
+type = "array"
+
+[input.lines.schema]
+maxItems = 2
+minItems = 2
+
+[input.lines.schema.items]
+minimum = 1
+type = "integer"
+
+[input.offset]
+description = "the first byte to read; 0 if omitted"
+optional = true
+type = "integer"
+
+[input.offset.schema]
+minimum = 0
+
+[input.path]
+description = "an absolute file path"
+type = "string"
+
+[input.snapshot]
+description = "a snapshot id (64 hex digits) to read at; omitted, the newest"
+optional = true
+type = "string"
+
+[input.whole]
+description = "read a long file whole rather than its outline; alone, without lines, a heading or a byte range"
+optional = true
+type = "boolean"
+
+[returns]
+json = "$files.tool.json"
+
+[[step]]
+as = "files"
+query = "ducktape-industries/files"
+
+[step.body.tool.read]
+heading = "$heading"
+length = "$length"
+lines = "$lines"
+offset = "$offset"
+path = "$path"
+snapshot = "$snapshot"
+whole = "$whole"

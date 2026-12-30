@@ -314,11 +314,9 @@ fn runs(chain: &MockChain, call: &str) {
     let_call_run(chain, call);
 }
 
-const A_LIST: &str = "files_list";
-
-fn lists() -> Value {
-    json!({ "path": "/home/Ada/agents" })
-}
+const A_LIST: &str = "network_accounts";
+/// What the list says of Scout, and nothing else it is told does.
+const LISTED: &str = "an agent managed by";
 
 #[test]
 fn a_thread_is_one_talk_that_is_told_only_what_is_new_there() {
@@ -506,13 +504,13 @@ fn a_call_runs_while_the_turn_goes_on_and_its_result_is_handed_to_it_once() {
     mentions(&world, "m1", "who works here?");
     let first = turn(chain);
     begins(chain, &first);
-    says(chain, &first, 1, a_call("c1", A_LIST, lists()));
+    says(chain, &first, 1, a_call("c1", A_LIST, json!({})));
     assert_eq!(returned(chain, &first, "c1"), None);
     runs(chain, "c1");
     let result = returned(chain, &first, "c1").expect("the turn has the result");
     assert_eq!(result["call"], "c1");
     assert_eq!(result["failed"], false);
-    assert!(result.to_string().contains("scout.md"), "{result}");
+    assert!(result.to_string().contains(LISTED), "{result}");
     has(chain, &first, "c1");
     assert_eq!(turns_open(chain), [first.id], "the same turn goes on");
     says(chain, &first, 2, text("Scout does."));
@@ -523,7 +521,7 @@ fn a_call_runs_while_the_turn_goes_on_and_its_result_is_handed_to_it_once() {
     assert!(turns_open(chain).is_empty());
     in_thread(&world, "m2", 1, "and who else?");
     let second = turn(chain);
-    assert!(!second.told().contains("scout.md"), "{}", second.told());
+    assert!(!second.told().contains(LISTED), "{}", second.told());
 }
 
 /// A turn ends while a call of it is under way, whose result is there by then.
@@ -532,7 +530,7 @@ fn ends_with_a_call_under_way(world: &World) {
     mentions(world, "m1", "who works here?");
     let first = turn(chain);
     begins(chain, &first);
-    says(chain, &first, 1, a_call("c1", A_LIST, lists()));
+    says(chain, &first, 1, a_call("c1", A_LIST, json!({})));
     let under_way = acp::Op::UnderWay {
         id: first.id,
         call: "c1".into(),
@@ -551,7 +549,7 @@ fn a_result_the_turn_waits_no_longer_for_is_told_with_the_next() {
     let chain = &world.chain;
     ends_with_a_call_under_way(&world);
     let second = turn(chain);
-    assert!(second.told().contains("scout.md"), "{}", second.told());
+    assert!(second.told().contains(LISTED), "{}", second.told());
 }
 
 #[test]
@@ -685,11 +683,11 @@ fn what_its_agent_never_took_is_told_with_the_next_turn_a_post_too() {
     let chain = &world.chain;
     mentions(&world, "m1", "who works here?");
     let first = turn(chain);
-    assert_eq!(first.tools(), [A_LIST, "post"]);
+    assert_eq!(first.tools(), ["post", A_LIST]);
     let offered = first.asked["tools"].to_string();
     assert!(!offered.contains("ends_turn"), "its own loop ends its turn");
     begins(chain, &first);
-    says(chain, &first, 1, a_call("c1", A_LIST, lists()));
+    says(chain, &first, 1, a_call("c1", A_LIST, json!({})));
     let room = json!({ "program": chat::PROGRAM, "kind": "room", "id": ROOM });
     let post = json!({ "at": { "resource": room }, "reply_to": 1, "text": "I look." });
     says(chain, &first, 2, a_call("c2", "post", post));
@@ -700,7 +698,7 @@ fn what_its_agent_never_took_is_told_with_the_next_turn_a_post_too() {
     }
     ends(chain, &first);
     let second = turn(chain);
-    assert!(second.told().contains("scout.md"), "{}", second.told());
+    assert!(second.told().contains(LISTED), "{}", second.told());
     assert!(second.told().contains("c2"), "{}", second.told());
 }
 
@@ -823,7 +821,7 @@ fn a_persons_message_waits_until_the_agent_took_what_came_of_its_call() {
     mentions(&world, "m1", "who works here?");
     let first = turn(chain);
     begins(chain, &first);
-    says(chain, &first, 1, a_call("c1", A_LIST, lists()));
+    says(chain, &first, 1, a_call("c1", A_LIST, json!({})));
     in_thread(&world, "m2", 1, "only the gardeners");
     runs(chain, "c1");
     assert!(returned(chain, &first, "c1").is_some());
@@ -832,23 +830,23 @@ fn a_persons_message_waits_until_the_agent_took_what_came_of_its_call() {
     let second = turn(chain);
     assert_ne!(second.id, first.id);
     assert!(second.told().contains("only the gardeners"));
-    assert!(!second.told().contains("scout.md"), "{}", second.told());
+    assert!(!second.told().contains(LISTED), "{}", second.told());
 }
 
 #[test]
 fn a_tool_its_settings_do_not_name_is_refused() {
     let world = brought(&[A_LIST]);
     let chain = &world.chain;
-    mentions(&world, "m1", "remove my settings");
+    mentions(&world, "m1", "name what we talk about");
     let first = turn(chain);
     begins(chain, &first);
-    let remove = a_call("c1", "files_remove", json!({ "path": CONFIG }));
-    says(chain, &first, 1, remove);
+    let topic = a_call("c1", "thread_topic", json!({ "topic": "lunch" }));
+    says(chain, &first, 1, topic);
     next_block(chain);
     let result = returned(chain, &first, "c1").expect("the turn is told");
     assert_eq!(result["failed"], true);
-    let why = "you have no tool named files_remove: yours are files_list";
-    assert!(result.to_string().contains(why), "{result}");
+    let why = format!("you have no tool named thread_topic: yours are {A_LIST}");
+    assert!(result.to_string().contains(&why), "{result}");
 }
 
 fn refused(world: &World, target: &str, op: Vec<u8>) -> Option<String> {

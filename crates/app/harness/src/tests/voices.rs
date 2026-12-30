@@ -171,7 +171,7 @@ fn where_nothing_writes_voices_down_the_model_is_asked_at_once_and_told_it_canno
 
 #[test]
 fn the_chat_tools_read_a_voice_as_its_words() {
-    let world = world_writing_voices_down();
+    let mut world = world_writing_voices_down();
     let chain = &world.chain;
     let sent = ::conversations::Op::Post {
         at: ::conversations::Address::in_thread(chat::room("general"), None),
@@ -183,6 +183,8 @@ fn the_chat_tools_read_a_voice_as_its_words() {
         .submit(signed(BO), ::conversations::PROGRAM, &sent)
         .unwrap();
     becomes(chain, Said::Words(HEARD.into()));
+    super::forge_commit::tool_files(&mut world);
+    let chain = &world.chain;
     let thread = world.opened("m1", "find the voice", Some(WINDOW));
     chain.at(3, 0);
     let calls = json!([

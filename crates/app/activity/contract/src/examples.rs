@@ -1,12 +1,23 @@
 //! A working value of each activity op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{PageRequest, Query};
+use crate::tool::ToolOp;
+use crate::{Op, PageRequest, Query};
 
 fn page() -> PageRequest {
     PageRequest {
         after: None,
         limit: Some(20),
     }
+}
+
+pub(crate) fn tool_op() -> Op {
+    Op::Tool(ToolOp::Did {
+        account: 7,
+        limit: Some(20),
+        cursor: None,
+        height: None,
+        position: None,
+    })
 }
 
 pub(crate) fn acted() -> Query {

@@ -13,6 +13,8 @@ path = "tests/main.rs"
 notifier-trait = { path = "../../traits/notifier" }
 notifications-trait = { path = "../../traits/notifications" }
 forge-contract = { path = "contract" }
+# what the network's other programs ask of the commits forge holds
+forge-trait = { path = "../../traits/forge" }
 # the role a required status that names forge itself stands for
 forge-ci-contract = { path = "../forge-ci/contract" }
 programs-contract = { path = "../../system/programs/contract" }
@@ -32,6 +34,7 @@ serde_json = { workspace = true }
 files-trait = { path = "../../traits/files" }
 serde = { workspace = true }
 text-reads = { path = "../../lib/text-reads" }
+tool-answers = { path = "../../lib/tool-answers" }
 # what links_found and links_inside find: words kept of names, and contents told to be text by theirs
 words = { path = "../../lib/words" }
 file-type = { path = "../../lib/file-type" }

@@ -335,7 +335,7 @@ impl Reading<'_> {
 
     fn take(&self, said: &Message, into: &mut Vec<Line>) {
         let is_told_apart = self.left_out.contains(&said.seq);
-        let text = crate::attached::text_read_alone(self.ctx, &said.blocks);
+        let text = heard_text::text_read_alone(self.ctx, &said.blocks);
         let says_nothing = said.deleted || text.trim().is_empty();
         if is_told_apart || says_nothing {
             return;

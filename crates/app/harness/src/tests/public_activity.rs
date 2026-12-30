@@ -107,7 +107,7 @@ fn a_duplicate_call_does_not_replace_the_running_call() {
     let world = bound_world();
     let thread = world.opened("m1", "hello", Some(WINDOW));
     world.chain.at(3, 0);
-    let call = json!({ "type": "tool_use", "id": "read", "name": "chat_channels", "input": {} });
+    let call = json!({ "type": "tool_use", "id": "read", "name": "network_accounts", "input": {} });
     model_says(&world.chain, json!([call.clone(), call]), "tool_use");
     let work = posted_work(&world.chain).items;
     assert_eq!(work[0].activity.tools.items.len(), 1);
@@ -523,7 +523,7 @@ fn reviewer750_wait_batch_retains_still_running_tools() {
     model_says(
         &world.chain,
         json!([
-            {"type":"tool_use","id":"read","name":"chat_channels","input":{}},
+            {"type":"tool_use","id":"read","name":"network_accounts","input":{}},
             {"type":"tool_use","id":"wait","name":"network_call","input":super::under_way::lay("Ark")}
         ]),
         "tool_use",
@@ -700,7 +700,7 @@ fn successful_post_tracks_same_turn_then_clears_before_next_turn() {
                 "post",
                 json!({"at":room_at("general"),"text":"working"}),
             ),
-            ("look", "chat_channels", json!({})),
+            ("look", "network_accounts", json!({})),
         ],
     );
     let work = posted_work(&world.chain);
@@ -713,12 +713,15 @@ fn successful_post_tracks_same_turn_then_clears_before_next_turn() {
     world.chain.at(5, 0);
     model_says(
         &world.chain,
-        json!([{"type":"tool_use","id":"read","name":"chat_channels","input":{}}]),
+        json!([{"type":"tool_use","id":"read","name":"network_accounts","input":{}}]),
         "tool_use",
     );
     let work = posted_work(&world.chain);
     assert!(work.items[0].message.is_some());
-    assert_eq!(work.items[0].activity.tools.items[0].name, "chat_channels");
+    assert_eq!(
+        work.items[0].activity.tools.items[0].name,
+        "network_accounts"
+    );
     world.chain.at(6, 0);
     let_call_run(&world.chain, "read");
     world.chain.at(7, 0);
@@ -790,7 +793,7 @@ fn a_later_successful_post_replaces_only_its_conversations_attachment_and_close_
                 "post",
                 json!({"at":room_at("general"),"text":"first"}),
             ),
-            ("look-1", "chat_channels", json!({})),
+            ("look-1", "network_accounts", json!({})),
         ],
     );
     assert_eq!(
@@ -806,7 +809,7 @@ fn a_later_successful_post_replaces_only_its_conversations_attachment_and_close_
                 "post",
                 json!({"at":room_at("general"),"text":"second"}),
             ),
-            ("look-2", "chat_channels", json!({})),
+            ("look-2", "network_accounts", json!({})),
         ],
     );
     assert_eq!(
@@ -1022,7 +1025,7 @@ fn held_private_input_cannot_retarget_or_keep_public_tool_activity() {
     model_says(
         &world.chain,
         json!([
-            {"type":"tool_use","id":"read","name":"chat_channels","input":{}}
+            {"type":"tool_use","id":"read","name":"network_accounts","input":{}}
         ]),
         "tool_use",
     );
@@ -1094,7 +1097,7 @@ fn a_held_lifecycle_wake_cannot_restore_public_scope_after_private_input() {
     );
     model_says(
         &world.chain,
-        json!([{ "type":"tool_use", "id":"held-read", "name":"chat_channels", "input":{} }]),
+        json!([{ "type":"tool_use", "id":"held-read", "name":"network_accounts", "input":{} }]),
         "tool_use",
     );
     assert!(posted_work(&world.chain).items.is_empty());
@@ -1121,14 +1124,14 @@ fn a_turn_counts_its_tool_calls_and_says_what_the_last_does_until_it_closes() {
     model_says(
         &world.chain,
         json!([
-            {"type":"tool_use","id":"a","name":"chat_channels","input":{}},
-            {"type":"tool_use","id":"b","name":"chat_messages","input":{}}
+            {"type":"tool_use","id":"a","name":"network_accounts","input":{}},
+            {"type":"tool_use","id":"b","name":"network_accounts","input":{}}
         ]),
         "tool_use",
     );
     assert_eq!(
         turns(&world.chain),
-        [(thread, 2, "reading chat".to_owned())]
+        [(thread, 2, "looking up accounts".to_owned())]
     );
     world
         .chain
@@ -1153,7 +1156,7 @@ fn kind_of(calls: serde_json::Value) -> Option<ToolKind> {
 
 #[test]
 fn a_turn_says_what_kind_of_act_its_last_call_is_and_a_gathers_is_none() {
-    let reads = json!({"type":"tool_use","id":"a","name":"chat_channels","input":{}});
+    let reads = json!({"type":"tool_use","id":"a","name":"network_accounts","input":{}});
     let topic =
         json!({"type":"tool_use","id":"b","name":"thread_topic","input":{"topic":"Reading"}});
     let gathers = json!({"type":"tool_use","id":"c","name":"gather","input":{"calls":[]}});

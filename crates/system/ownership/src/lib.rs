@@ -145,6 +145,21 @@ pub fn describe(op: &Op) -> describe::Description {
             fields.extend(like.iter().map(policy));
             (format!("Change who may write · {program}"), fields)
         }
+        Op::SetItem {
+            program,
+            key,
+            name,
+            write,
+            like,
+        } => {
+            let mut fields = vec![
+                field("key", named(key)),
+                field("write", writers(write)),
+                field("new policy's name", Value::text(name)),
+            ];
+            fields.extend(like.iter().map(policy));
+            (format!("Set who may write · {program}"), fields)
+        }
         Op::Retire { policy: id } => ("Remove policy".into(), vec![policy(id)]),
         Op::Switch { from, to } => (
             "Switch a policy's items".into(),

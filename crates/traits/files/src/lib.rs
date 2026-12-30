@@ -165,6 +165,40 @@ pub enum Query {
     /// path's way changed. Whoever keeps the question standing is answered again as that way changes,
     /// and never for a commit elsewhere, which `Stat` tells by the snapshot it names.
     Stands { path: String } = 6,
+    /// What an op, as the program itself takes it, leaves at which paths, so that whoever sends one
+    /// for somebody sees first what it writes. Nothing for an op that writes no file, that the
+    /// program would refuse, or that it does not read.
+    Leaves { op: Vec<u8> } = 7,
+    /// Whether a query, as the program itself takes it, asks what files hold, so that an op asks it
+    /// outside the block. Not so for one the program does not read.
+    ReadsContents { query: Vec<u8> } = 8,
+    /// The folder that is an account's own, whatever the account is called later. None where the
+    /// tree keeps no such folders, or for no such account.
+    Home { account: AccountNumber } = 9,
+    /// What a file begins with, `len` bytes at most, such as those its format is told by. Refused in a
+    /// block.
+    Begins {
+        path: String,
+        at: Option<Snapshot>,
+        len: u64,
+    } = 10,
+}
+
+/// What an op leaves at a path, past any link it writes through.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Left {
+    pub path: String,
+    pub what: What,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum What {
+    /// All of the file, where the op itself carries its text.
+    Text(String) = 0,
+    /// The blobs that hold it, which the op names.
+    Blobs(Vec<BlobId>) = 1,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -201,6 +235,22 @@ impl Held {
     pub fn blobs(&self) -> Vec<BlobId> {
         self.pieces.iter().map(|piece| piece.blob).collect()
     }
+
+    /// Whether `bytes` are what the file holds, told by the ids of its blobs.
+    pub fn is_of(&self, ctx: &QueryCtx, bytes: &[u8]) -> Result<bool, Error> {
+        let pieces = bytes.chunks(BLOB_SIZE as usize);
+        let as_long = self.size == bytes.len() as u64 && self.pieces.len() == pieces.len();
+        if !as_long {
+            return Ok(false);
+        }
+        for (kept, piece) in self.pieces.iter().zip(pieces) {
+            let framed = blob::frame(BLOB_KIND, piece).map_err(program::kernel::error_from)?;
+            if kept.blob != BlobId::Sha256(ctx.sha256(framed)) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -214,6 +264,9 @@ pub enum Reply {
     Changed(Option<Snapshot>) = 4,
     /// None where a file may be any length.
     Limit(Option<u64>) = 5,
+    Leaves(Vec<Left>) = 6,
+    ReadsContents(bool) = 7,
+    Home(Option<String>) = 8,
 }
 
 pub trait Files {
@@ -249,6 +302,12 @@ pub trait Files {
     fn limit(_: &QueryCtx) -> Result<Option<u64>, Error> {
         Ok(None)
     }
+
+    fn leaves(ctx: &QueryCtx, op: &[u8]) -> Result<Vec<Left>, Error>;
+
+    fn reads_contents(ctx: &QueryCtx, query: &[u8]) -> Result<bool, Error>;
+
+    fn home(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<String>, Error>;
 }
 
 pub fn take<F: Files>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -273,6 +332,16 @@ pub fn answer<F: Files>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         }
         Query::Limit => F::limit(ctx).map(Reply::Limit),
         Query::Stands { path } => F::stands(ctx, &path).map(Reply::Stood),
+        Query::Leaves { op } => F::leaves(ctx, &op).map(Reply::Leaves),
+        Query::ReadsContents { query } => F::reads_contents(ctx, &query).map(Reply::ReadsContents),
+        Query::Home { account } => F::home(ctx, account).map(Reply::Home),
+        Query::Begins { path, at, len } => {
+            let mut contents = F::read(ctx, &path, at, 0)?;
+            let len = usize::try_from(len).unwrap_or(usize::MAX);
+            contents.ends &= contents.bytes.len() <= len;
+            contents.bytes.truncate(len);
+            Ok(Reply::Contents(contents))
+        }
     }
 }
 
@@ -413,6 +482,29 @@ pub fn limit(ctx: &QueryCtx) -> Result<Option<u64>, Error> {
     }
 }
 
+pub fn leaves(ctx: &QueryCtx, op: &[u8]) -> Result<Vec<Left>, Error> {
+    let op = op.to_vec();
+    match ask::<Op>(ctx, &Query::Leaves { op })? {
+        Reply::Leaves(left) => Ok(left),
+        other => Err(unread(ctx, "Leaves", &other)),
+    }
+}
+
+pub fn reads_contents(ctx: &QueryCtx, query: &[u8]) -> Result<bool, Error> {
+    let query = query.to_vec();
+    match ask::<Op>(ctx, &Query::ReadsContents { query })? {
+        Reply::ReadsContents(reads) => Ok(reads),
+        other => Err(unread(ctx, "ReadsContents", &other)),
+    }
+}
+
+pub fn home(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<String>, Error> {
+    match ask::<Op>(ctx, &Query::Home { account })? {
+        Reply::Home(home) => Ok(home),
+        other => Err(unread(ctx, "Home", &other)),
+    }
+}
+
 pub fn listed(ctx: &QueryCtx, which: Which, at: Option<Snapshot>) -> Result<Vec<EntryInfo>, Error> {
     let mut entries = Vec::new();
     let mut page = PageRequest::every();
@@ -433,23 +525,10 @@ pub fn listed(ctx: &QueryCtx, which: Which, at: Option<Snapshot>) -> Result<Vec<
     }
 }
 
-// Whether `bytes` are a file's, told by the ids of its blobs.
 fn is_file(ctx: &QueryCtx, file: BlobId, bytes: &[u8]) -> Result<bool, Error> {
-    let Some(held) = held(ctx, file)? else {
-        return Err(not_found("the network holds no such file"));
-    };
-    let pieces = bytes.chunks(BLOB_SIZE as usize);
-    let as_long = held.size == bytes.len() as u64 && held.pieces.len() == pieces.len();
-    if !as_long {
-        return Ok(false);
-    }
-    for (kept, piece) in held.pieces.iter().zip(pieces) {
-        let framed = blob::frame(BLOB_KIND, piece).map_err(program::kernel::error_from)?;
-        if kept.blob != BlobId::Sha256(ctx.sha256(framed)) {
-            return Ok(false);
-        }
-    }
-    Ok(true)
+    let held = held(ctx, file)?;
+    let held = held.ok_or_else(|| not_found("the network holds no such file"))?;
+    held.is_of(ctx, bytes)
 }
 
 // adds what was answered of a file to `bytes`, and says whether that was its end

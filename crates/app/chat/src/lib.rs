@@ -27,6 +27,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 mod things;
+mod tool_answer;
 mod upgrade;
 mod whose;
 mod workspace;

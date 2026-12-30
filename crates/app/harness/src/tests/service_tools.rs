@@ -1111,7 +1111,7 @@ fn a_plain_jpeg_a_workspace_names_is_shown_with_no_member_reading_it() {
     let wired = asked_with_no_member_reading(chain, &bytes);
     let said = format!(
         "image/jpeg, {}, 64×40 px",
-        crate::pictures::amount(bytes.len() as u64)
+        heard_text::amount(bytes.len() as u64)
     );
     assert!(wired.contains(&said), "{wired}");
     let blobs = super::pictures::chunk_names(&bytes);

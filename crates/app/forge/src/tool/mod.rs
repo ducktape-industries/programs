@@ -1,6 +1,5 @@
 //! The forge_* tools reads, answered by forge itself: repositories, history, trees and files
 //! read, found and searched, and changes listed and read, each as the JSON the tool shows.
-mod answers;
 mod changes;
 mod commit;
 mod reviews;
@@ -48,15 +47,17 @@ use crate::objects::ObjectStore;
 use crate::reads::{Reading, entry_kind, reading};
 use crate::state::{holds_ref, load_bounds, load_repo};
 use crate::{ChangeFilter, ChangeState, Content, EntryKind, Query, Reply, Revision};
-use ::program::{Error, QueryCtx, invalid, not_found};
+use ::program::{Error, Principal, QueryCtx, invalid, not_found};
 use forge_ci_contract::WORKFLOWS;
 use gitcore::Oid;
 use serde_json::{Value, json};
 use store::{PageRequest, PageResponse};
 
 use ::program::unexpected_reply;
-use answers::{LISTED, lines, next, page, principal, symbols};
+use store::LISTED;
 use text_reads::sought::{Mode, Sought, answers, matched, sought};
+use text_reads::{WHOLE_UP_TO, lines, symbols};
+use tool_answers::{next, page};
 
 fn range(offset: Option<u64>, length: Option<u64>) -> Result<Option<crate::ByteRange>, Error> {
     match (offset, length) {
@@ -68,6 +69,13 @@ fn range(offset: Option<u64>, length: Option<u64>) -> Result<Option<crate::ByteR
         (Some(_), None) => Err(invalid(
             "give a length beside the offset: how many bytes to read from there",
         )),
+    }
+}
+
+fn principal(principal: &Principal) -> Value {
+    match principal {
+        Principal::Account(number) => json!(format!("account {number}")),
+        Principal::Root => json!("the network"),
     }
 }
 
@@ -481,7 +489,7 @@ impl Read {
         match ask(ctx, asked)? {
             Reply::Blob { blob, .. } => {
                 let is_text = matches!(blob.content, Content::Text | Content::Oversize);
-                let outlined = !ranged && !whole && is_text && blob.size > answers::WHOLE_UP_TO;
+                let outlined = !ranged && !whole && is_text && blob.size > WHOLE_UP_TO;
                 if outlined {
                     let served_whole = blob.content == Content::Text;
                     let text = if served_whole {

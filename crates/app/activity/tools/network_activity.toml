@@ -1,0 +1,46 @@
+description = "What an account did on the network, newest first, one page at a time: each op it sent, by its block, its place there, its time in UTC and the program it went to, and whether it applied. It tells programs and blocks, not what was said or made there: what people and agents are at, in words, is with the programs that keep it (tasks, rooms, changes, files), and the newest act of every account in one list is the subscriptions program's newest. With height and position (of an op it listed), why that one did not apply instead: its code and message, or null where it applied or the node kept no reason for it; the nodes alone know that, so it is answered only where one is open as egress's service node. It lists what an account signed itself, so an agent's list is empty: what an agent's calls did, and why one was refused, is in its conversations' frames (harness Frames)."
+name = "network_activity"
+doing = "reading what was done"
+icon = "rotate-ccw-clock"
+kind = "looks"
+
+[input.account]
+description = "the account's number: network_accounts finds it by the name someone says"
+type = "integer"
+
+[input.cursor]
+description = "the `next` of the previous page, to read the page after it"
+optional = true
+type = "string"
+
+[input.height]
+description = "with position: the block of an op to say why it did not apply"
+optional = true
+type = "integer"
+
+[input.limit]
+description = "at most this many ops; the normal tool page if omitted"
+optional = true
+type = "integer"
+
+[input.limit.schema]
+minimum = 1
+
+[input.position]
+description = "with height: the op's place in its block"
+optional = true
+type = "integer"
+
+[returns]
+json = "$said.json"
+
+[[step]]
+as = "said"
+op = "ducktape-industries/activity"
+
+[step.body.tool.did]
+account = "$account"
+cursor = "$cursor"
+height = "$height"
+limit = "$limit"
+position = "$position"

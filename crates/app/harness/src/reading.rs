@@ -26,7 +26,6 @@ fn seat_of<'c>(ctx: &QueryCtx, thread: u64, call: &'c str) -> Result<Seat<'c>, E
         thread,
         agent: owner.agent,
         call,
-        shown: None,
     })
 }
 

@@ -448,6 +448,37 @@
       }
     ],
     [
+      "DiffArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "from",
+                "String"
+              ],
+              [
+                "to",
+                "String"
+              ],
+              [
+                "lines",
+                "Option<(u64, u64)>"
+              ],
+              [
+                "whole",
+                "Option<bool>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "DiffEntry",
       {
         "struct": {
@@ -512,6 +543,72 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "EditArg",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "replace",
+                "Option<String>"
+              ],
+              [
+                "with",
+                "Option<String>"
+              ],
+              [
+                "after",
+                "Option<String>"
+              ],
+              [
+                "before",
+                "Option<String>"
+              ],
+              [
+                "insert",
+                "Option<String>"
+              ],
+              [
+                "append",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "EditArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "edits",
+                "Vec<EditArg>"
+              ],
+              [
+                "held",
+                "Vec<u8>"
+              ],
+              [
+                "base",
+                "Option<String>"
+              ],
+              [
+                "message",
+                "Option<String>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -645,6 +742,37 @@
               [
                 "until",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "FindArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "prefix",
+                "Option<String>"
+              ],
+              [
+                "extension",
+                "Option<String>"
+              ],
+              [
+                "snapshot",
+                "Option<String>"
+              ],
+              [
+                "cursor",
+                "Option<String>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
               ]
             ]
           }
@@ -834,6 +962,49 @@
       }
     ],
     [
+      "GrepArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "pattern",
+                "Option<String>"
+              ],
+              [
+                "patterns",
+                "Option<Vec<String>>"
+              ],
+              [
+                "ignore_case",
+                "Option<bool>"
+              ],
+              [
+                "prefix",
+                "Option<String>"
+              ],
+              [
+                "snapshot",
+                "Option<String>"
+              ],
+              [
+                "mode",
+                "Option<Mode>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ],
+              [
+                "cursor",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Group",
       {
         "struct": {
@@ -896,6 +1067,29 @@
               [
                 "more",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HistoryArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "Option<String>"
+              ],
+              [
+                "cursor",
+                "Option<String>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
               ]
             ]
           }
@@ -1252,6 +1446,33 @@
       }
     ],
     [
+      "ListArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "snapshot",
+                "Option<String>"
+              ],
+              [
+                "cursor",
+                "Option<String>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Matched",
       {
         "struct": {
@@ -1264,6 +1485,82 @@
               [
                 "hits",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Mode",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Files",
+              "Mode__Files"
+            ],
+            [
+              1,
+              "Count",
+              "Mode__Count"
+            ],
+            [
+              2,
+              "Lines",
+              "Mode__Lines"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Mode__Count",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Mode__Files",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Mode__Lines",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "MoveArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "String"
+              ],
+              [
+                "to",
+                "String"
+              ],
+              [
+                "base",
+                "Option<String>"
+              ],
+              [
+                "message",
+                "Option<String>"
               ]
             ]
           }
@@ -1635,6 +1932,11 @@
               31,
               "DropWatch",
               "Op__DropWatch"
+            ],
+            [
+              32,
+              "Tool",
+              "Op__Tool"
             ],
             [
               255,
@@ -2084,6 +2386,18 @@
       }
     ],
     [
+      "Op__Tool",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "ToolOp"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Unguard",
       {
         "struct": {
@@ -2201,6 +2515,26 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<(u64, u64)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(u64, u64)"
+            ]
+          ]
         }
       }
     ],
@@ -2345,6 +2679,26 @@
       }
     ],
     [
+      "Option<Mode>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Mode"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Open<SealedTo>>",
       {
         "enum": {
@@ -2419,6 +2773,26 @@
               1,
               "Some",
               "Ownership"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Parties>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Parties"
             ]
           ]
         }
@@ -2585,6 +2959,46 @@
       }
     ],
     [
+      "Option<Vec<String>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<String>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u64>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u64>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Vec<u8>>",
       {
         "enum": {
@@ -2599,6 +3013,46 @@
               1,
               "Some",
               "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<WriteList>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "WriteList"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<bool>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "bool"
             ]
           ]
         }
@@ -3072,6 +3526,29 @@
               [
                 "next",
                 "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Parties",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "accounts",
+                "Option<Vec<u64>>"
+              ],
+              [
+                "programs",
+                "Option<Vec<String>>"
+              ],
+              [
+                "groups",
+                "Option<Vec<u64>>"
               ]
             ]
           }
@@ -3746,6 +4223,11 @@
               60,
               "LinksInside",
               "Query__LinksInside"
+            ],
+            [
+              61,
+              "Tool",
+              "Query__Tool"
             ]
           ]
         }
@@ -4785,6 +5267,18 @@
       }
     ],
     [
+      "Query__Tool",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "ToolQuery"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__WithExtension",
       {
         "struct": {
@@ -4804,6 +5298,45 @@
       }
     ],
     [
+      "ReadArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "snapshot",
+                "Option<String>"
+              ],
+              [
+                "offset",
+                "Option<u64>"
+              ],
+              [
+                "length",
+                "Option<u64>"
+              ],
+              [
+                "lines",
+                "Option<(u64, u64)>"
+              ],
+              [
+                "heading",
+                "Option<String>"
+              ],
+              [
+                "whole",
+                "Option<bool>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Recipient",
       {
         "struct": {
@@ -4816,6 +5349,29 @@
               [
                 "public_key",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RemoveArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "base",
+                "Option<String>"
+              ],
+              [
+                "message",
+                "Option<String>"
               ]
             ]
           }
@@ -5072,6 +5628,11 @@
               52,
               "LinksInside",
               "Reply__LinksInside"
+            ],
+            [
+              53,
+              "Tool",
+              "Reply__Tool"
             ]
           ]
         }
@@ -5689,6 +6250,25 @@
       }
     ],
     [
+      "Reply__Tool",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "json",
+                "String"
+              ],
+              [
+                "found_nothing",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Welcome",
       {
         "struct": {
@@ -5776,6 +6356,10 @@
               [
                 "SealPersonalBeside",
                 "BlobId"
+              ],
+              [
+                "Tool",
+                "ToolSaid"
               ]
             ]
           }
@@ -5904,6 +6488,33 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "SetListArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "write",
+                "Option<WriteList>"
+              ],
+              [
+                "add",
+                "Option<Parties>"
+              ],
+              [
+                "remove",
+                "Option<Parties>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -6451,6 +7062,228 @@
       }
     ],
     [
+      "ToolOp",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Write",
+              "ToolOp__Write"
+            ],
+            [
+              1,
+              "Edit",
+              "ToolOp__Edit"
+            ],
+            [
+              2,
+              "SetList",
+              "ToolOp__SetList"
+            ],
+            [
+              3,
+              "Remove",
+              "ToolOp__Remove"
+            ],
+            [
+              4,
+              "Move",
+              "ToolOp__Move"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "ToolOp__Edit",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "EditArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolOp__Move",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "MoveArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolOp__Remove",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "RemoveArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolOp__SetList",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "SetListArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolOp__Write",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "WriteArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolQuery",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "List",
+              "ToolQuery__List"
+            ],
+            [
+              1,
+              "Read",
+              "ToolQuery__Read"
+            ],
+            [
+              2,
+              "Find",
+              "ToolQuery__Find"
+            ],
+            [
+              3,
+              "Grep",
+              "ToolQuery__Grep"
+            ],
+            [
+              4,
+              "History",
+              "ToolQuery__History"
+            ],
+            [
+              5,
+              "Diff",
+              "ToolQuery__Diff"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "ToolQuery__Diff",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "DiffArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolQuery__Find",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "FindArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolQuery__Grep",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "GrepArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolQuery__History",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "HistoryArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolQuery__List",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "ListArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolQuery__Read",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "ReadArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolSaid",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "json",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "TraitsByName",
       {
         "enum": {
@@ -6574,6 +7407,19 @@
       {
         "sequence": {
           "elements": "DiffEntry",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<EditArg>",
+      {
+        "sequence": {
+          "elements": "EditArg",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -7035,6 +7881,134 @@
               [
                 "what stands at each path",
                 "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Who",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "OwnerWritesEveryoneReads",
+              "Who__OwnerWritesEveryoneReads"
+            ],
+            [
+              1,
+              "ListedWriteEveryoneReads",
+              "Who__ListedWriteEveryoneReads"
+            ],
+            [
+              2,
+              "EveryoneWrites",
+              "Who__EveryoneWrites"
+            ],
+            [
+              3,
+              "Private",
+              "Who__Private"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Who__EveryoneWrites",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Who__ListedWriteEveryoneReads",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Who__OwnerWritesEveryoneReads",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Who__Private",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WriteArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "content",
+                "Option<String>"
+              ],
+              [
+                "link_to",
+                "Option<String>"
+              ],
+              [
+                "executable",
+                "Option<bool>"
+              ],
+              [
+                "write",
+                "Option<WriteList>"
+              ],
+              [
+                "base",
+                "Option<String>"
+              ],
+              [
+                "message",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WriteList",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "who",
+                "Who"
+              ],
+              [
+                "accounts",
+                "Option<Vec<u64>>"
+              ],
+              [
+                "programs",
+                "Option<Vec<String>>"
+              ],
+              [
+                "groups",
+                "Option<Vec<u64>>"
               ]
             ]
           }

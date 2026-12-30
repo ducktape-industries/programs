@@ -9,6 +9,7 @@ use store::PageRequest;
 use crate::{Activity, Day, Frame, PROGRAM, Query, Reply, Sent, Used};
 
 mod frames;
+mod tool;
 mod view;
 
 const ADA: &[u8] = &[1; 32];

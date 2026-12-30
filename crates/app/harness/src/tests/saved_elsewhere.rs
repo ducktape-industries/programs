@@ -12,7 +12,7 @@ fn a_file_saved_elsewhere_moves_nothing_that_an_agents_setup_or_steps_were_read_
     chain.at(3, 0);
     model_says(
         chain,
-        json!([tool_use("first", "chat_channels", json!({}))]),
+        json!([tool_use("first", "network_accounts", json!({}))]),
         "tool_use",
     );
     chain.at(4, 0);

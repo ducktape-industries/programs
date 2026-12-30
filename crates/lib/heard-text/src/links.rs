@@ -2,7 +2,7 @@
 //! Markdown `[text](url)` and a bare link as its address.
 use ::messaging_trait::{Block, Mark, Span};
 
-pub(crate) fn heard_text(blocks: &[Block]) -> String {
+pub fn heard_text(blocks: &[Block]) -> String {
     let linked: Vec<Block> = (blocks.iter().cloned())
         .map(|block| block.respanned(&mut |spans| linked_spans(spans)))
         .collect();
@@ -43,6 +43,3 @@ fn markdown_link(url: &str, run: &[Span]) -> Span {
         false => Span::plain(format!("[{text}]({url})")),
     }
 }
-
-#[cfg(test)]
-mod tests;

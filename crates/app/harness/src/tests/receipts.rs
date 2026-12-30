@@ -35,7 +35,7 @@ fn all_calls_are_receipted_before_any_runs_and_only_their_results_ask_the_model(
     chain.at(3, 0);
     let calls = json!([
         tool_use("n1", "network_call", pods_get("/v1/pods")),
-        tool_use("l1", "files_list", json!({ "path": "/shared" })),
+        tool_use("l1", "network_accounts", json!({})),
     ]);
     model_says(chain, calls, "tool_use");
     assert!(
@@ -120,7 +120,7 @@ fn another_reply_can_start_calls_while_an_earlier_result_is_still_pending() {
     chain.at(5, 0);
     model_says(
         chain,
-        json!([tool_use("l2", "files_list", json!({"path":"/shared"}))]),
+        json!([tool_use("l2", "network_accounts", json!({}))]),
         "tool_use",
     );
     assert!(called(chain).is_empty(), "the second receipt asks nothing");

@@ -38,7 +38,6 @@ program = { path = "../../sdk/program" }
 # `#[derive(program::Ask)]`: each query asked alone, typed by its reply
 # with what programs find by a text, as `network_search` asks it over their schemas
 store = { path = "../../sdk/store", features = ["json"] }
-activity-contract = { path = "../activity/contract" }
 # the approvals role's interface: a refusal ends with the request that asks for the signature
 approvals-contract = { path = "../approvals/contract" }
 # the notifications role's interface: the changes its program hands harness about an agent
@@ -55,17 +54,13 @@ subscriptions-trait = { path = "../../traits/subscriptions" }
 json-render-spec = { path = "../../sdk/json-render-spec" }
 ducklink = { workspace = true }
 files-trait = { path = "../../traits/files" }
-files-contract = { path = "../files/contract" }
-forge-contract = { path = "../forge/contract" }
-# files_diff's unified patch
-gitcore = { workspace = true }
-# line ranges, outlines, Rust items and literal search as tools read them
-text-reads = { path = "../../lib/text-reads" }
+# whether code an agent sets descends from the code that runs
+forge-trait = { path = "../../traits/forge" }
 # network_query and network_call: JSON to a program's borsh and back
 borsh-json = { workspace = true }
 model-wire = { path = "../../lib/model-wire" }
-# an email address somebody wrote bare is heard bare, though its link leads to `mailto:`
-typed-link = { path = "../../lib/typed-link" }
+heard-text = { path = "../../lib/heard-text" }
+tool-answers = { path = "../../lib/tool-answers" }
 # an image with more pixels than the model looks at is shown scaled to them, as a JPEG
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 # a time a run is booked for, as a model writes it
@@ -77,6 +72,8 @@ toml = { workspace = true }
 [dev-dependencies]
 # a second program in the `messaging` role, which knows nothing of the conversations program
 other-messaging = { path = "../../lib/other-messaging" }
+# how long a text may be before a tool answers its outline
+text-reads = { path = "../../lib/text-reads" }
 # a picture's bytes in the body a provider is sent
 base64 = { workspace = true }
 egress = { path = "../egress" }
@@ -106,6 +103,8 @@ protocol = { path = "../../sdk/protocol" }
 conversations = { path = "../conversations" }
 files = { path = "../files" }
 forge = { path = "../forge" }
+# the objects a push to forge carries
+gitcore = { workspace = true }
 # a program that keeps each talk to two people, as an agent's runner meets it
 quickchat = { path = "../quickchat" }
 sha2 = { workspace = true }

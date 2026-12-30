@@ -4,7 +4,7 @@ use programs::Programs;
 
 use super::schedule::{refused, turn};
 use super::*;
-use crate::schema::tests::{listed, packed};
+use crate::schema::tests::{listed, packed, tooled};
 
 const SETTINGS: &str = "/shared/pip.md";
 const SILENT: &str = "/shared/silent.md";
@@ -17,7 +17,7 @@ fn a_script_on_settings_that_do_not_read_is_refused_before_it_is_sent_or_asked_f
     world.chain.seat::<Programs>(programs::PROGRAM);
     let codes = [
         (approvals::PROGRAM, packed::<approvals::Approvals>()),
-        (files::PROGRAM, packed::<files::Files>()),
+        (files::PROGRAM, tooled::<files::Files>()),
         (identity::PROGRAM, packed::<identity::Identity>()),
         (PROGRAM, packed::<Harness>()),
     ];

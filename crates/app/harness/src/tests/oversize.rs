@@ -31,7 +31,7 @@ fn a_request_too_large_for_the_service_leaves_its_largest_result_out_and_asks_ag
     let chain = &world.chain;
     let thread = world.opened("m1", "read it", Some(WINDOW));
     chain.at(3, 0);
-    let call = tool_use("toolu_l", "files_list", json!({ "path": "/" }));
+    let call = tool_use("toolu_l", "network_accounts", json!({}));
     model_says(chain, json!([call]), "tool_use");
     chain.at(4, 0);
     let_call_run(chain, "toolu_l");
@@ -81,7 +81,7 @@ fn a_request_too_large_for_the_service_leaves_its_largest_result_out_and_asks_ag
     let told = notices(chain, thread);
     assert!(
         told.last().unwrap().starts_with(
-            "the result of files_list call toolu_l makes the request larger than the model's service takes (the model answered 413"
+            "the result of network_accounts call toolu_l makes the request larger than the model's service takes (the model answered 413"
         ),
         "{told:?}"
     );
@@ -133,7 +133,7 @@ fn a_huge_result_a_give_up_already_moved_past_is_the_one_left_out_not_the_new_in
     let chain = &world.chain;
     let thread = world.opened("m1", "read it", Some(WINDOW));
     chain.at(3, 0);
-    let call = tool_use("toolu_l", "files_list", json!({ "path": "/" }));
+    let call = tool_use("toolu_l", "network_accounts", json!({}));
     model_says(chain, json!([call]), "tool_use");
     chain.at(4, 0);
     let_call_run(chain, "toolu_l");
@@ -205,7 +205,7 @@ fn a_huge_result_already_sealed_is_left_out_of_its_sealed_part_too() {
     let chain = &world.chain;
     let thread = world.opened("m1", "read it", Some(WINDOW));
     chain.at(3, 0);
-    let call = tool_use("toolu_l", "files_list", json!({ "path": "/" }));
+    let call = tool_use("toolu_l", "network_accounts", json!({}));
     model_says(chain, json!([call]), "tool_use");
     chain.at(4, 0);
     let_call_run(chain, "toolu_l");

@@ -1,6 +1,6 @@
 use super::forge_tools::{answered, head, refusal, seeded, turn, world};
 use super::*;
-use crate::schema::tests::{code_with, forge_code, module, packed};
+use crate::schema::tests::{code_with, module, packed, tooled};
 use ::program::schema::interface;
 use ::program::source::{SECTION, Source};
 
@@ -30,24 +30,6 @@ impl ::program::Program for Validators {
     }
 }
 
-struct NoForge;
-
-impl ::program::Program for NoForge {
-    const NAME: &'static str = forge::PROGRAM;
-    type Op = forge::Op;
-    type Query = forge::Query;
-    type Reply = forge::Reply;
-    const TABLES: &'static [::program::schema::Table] = &[];
-
-    fn execute(_: &::program::ExecCtx, _: Self::Op) -> Result<(), ::program::Error> {
-        Err(::program::Error::new(code::UNKNOWN_PROGRAM, forge::PROGRAM))
-    }
-
-    fn query(_: &::program::QueryCtx, _: Self::Query) -> Result<Self::Reply, ::program::Error> {
-        Err(::program::Error::new(code::UNKNOWN_PROGRAM, forge::PROGRAM))
-    }
-}
-
 fn stamped(chain: &MockChain, repo: &str, commit: &str) -> BlobId {
     let source = abi::encode(&Source {
         repo: repo.into(),
@@ -61,7 +43,15 @@ fn stamped(chain: &MockChain, repo: &str, commit: &str) -> BlobId {
         .unwrap()
 }
 
-fn fixture() -> (World, u64, String, String, String, BlobId) {
+type Fixture = (World, u64, String, String, String, BlobId);
+
+fn fixture() -> Fixture {
+    let mut fixture = with_no_forge_role();
+    fixture.0.chain.give_role(forge_trait::NAME, forge::PROGRAM);
+    fixture
+}
+
+fn with_no_forge_role() -> Fixture {
     let mut world = world();
     world.chain.seat::<programs::Programs>(programs::PROGRAM);
     world.chain.seat::<Validators>("valset");
@@ -70,7 +60,7 @@ fn fixture() -> (World, u64, String, String, String, BlobId) {
         (chat::PROGRAM, packed::<chat::Chat>()),
         (files::PROGRAM, packed::<files::Files>()),
         (PROGRAM, packed::<Harness>()),
-        (forge::PROGRAM, forge_code()),
+        (forge::PROGRAM, tooled::<forge::Forge>()),
         (egress::PROGRAM, packed::<Egress>()),
         ("worker", module(&[])),
         ("valset", code_with(&interface::<Validators>())),
@@ -440,10 +430,9 @@ fn a_live_commit_this_forge_does_not_hold_is_left_to_the_vote_whatever_is_named_
 }
 
 #[test]
-fn a_network_that_runs_no_forge_leaves_the_lineage_to_the_vote() {
-    let (mut world, thread, _, _, next, expected) = fixture();
-    world.chain.seat::<NoForge>(forge::PROGRAM);
-    let candidate = stamped(&world.chain, "elsewhere", &next);
+fn a_network_whose_forge_role_nobody_fills_leaves_the_lineage_to_the_vote() {
+    let (world, thread, older, _, _, expected) = with_no_forge_role();
+    let candidate = stamped(&world.chain, "notes", &older);
     turn(
         &world.chain,
         11,

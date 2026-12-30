@@ -155,6 +155,11 @@
               3,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              4,
+              "Tool",
+              "Op__Tool"
             ]
           ]
         }
@@ -165,6 +170,18 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__Tool",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "ToolOp"
+            ]
+          }
         }
       }
     ],
@@ -215,6 +232,26 @@
       }
     ],
     [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Vec<u8>>",
       {
         "enum": {
@@ -229,6 +266,26 @@
               1,
               "Some",
               "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u32>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u32"
             ]
           ]
         }
@@ -754,7 +811,12 @@
       {
         "struct": {
           "fields": {
-            "named_fields": []
+            "named_fields": [
+              [
+                "Tool",
+                "ToolSaid"
+              ]
+            ]
           }
         }
       }
@@ -907,6 +969,67 @@
               [
                 "moves_considered",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolOp",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Did",
+              "ToolOp__Did"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "ToolOp__Did",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ],
+              [
+                "cursor",
+                "Option<String>"
+              ],
+              [
+                "height",
+                "Option<u64>"
+              ],
+              [
+                "position",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolSaid",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "json",
+                "String"
               ]
             ]
           }

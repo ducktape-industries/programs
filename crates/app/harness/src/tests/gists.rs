@@ -101,7 +101,7 @@ fn an_ask_says_who_said_it_and_where_and_a_turn_says_each_call_in_its_tools_word
         thread,
         vec![turn(vec![
             words,
-            uses("a", "chat_messages", json!({ "channel": "general" })),
+            uses("a", "thread_search", json!({ "pattern": "heron" })),
             uses("b", "network_query", json!({ "program": "x/pages" })),
             uses("c", "network_call", json!({ "program": "x/pages" })),
             uses("d", "weather_read", json!({})),
@@ -112,7 +112,7 @@ fn an_ask_says_who_said_it_and_where_and_a_turn_says_each_call_in_its_tools_word
     assert_eq!(
         told(chain, thread, from),
         [vec![
-            called("a", 0, "reading chat", looks),
+            called("a", 0, "searching its own record", looks),
             called("b", 0, "reading pages", looks),
             called("c", 0, "making a change in pages", Some(ToolKind::Writes)),
             called("d", 0, "weather read", None),
@@ -130,12 +130,12 @@ fn a_gather_is_the_calls_it_holds_and_the_parts_of_it_that_failed_are_named() {
     let at = json!({ "resource": { "program": "chat", "kind": "room", "id": "general" } });
     let calls = json!({ "calls": [
         { "tool": "functions.post", "input": { "at": at, "text": "One." } },
-        { "tool": "files_write", "input": { "path": "/a" } },
+        { "tool": "blob_put", "input": { "kind": "part", "content": "a" } },
     ] });
     let link = "duck://t-00000000/files/a";
     let results = json!({ "results": [
         { "tool": "post", "text": "no such room", "failed": true },
-        { "tool": "files_write", "text": format!("{{\"link\":\"{link}\",\"n\":1}}"), "failed": false },
+        { "tool": "blob_put", "text": format!("{{\"link\":\"{link}\",\"n\":1}}"), "failed": false },
     ] });
     kept(
         chain,
@@ -162,7 +162,12 @@ fn a_gather_is_the_calls_it_holds_and_the_parts_of_it_that_failed_are_named() {
     assert_eq!(*message, format!("harness-{thread}-g-gather-0"));
     assert_eq!(
         rest,
-        [called("g", 1, "writing a file", Some(ToolKind::Writes))]
+        [called(
+            "g",
+            1,
+            "putting bytes on the network",
+            Some(ToolKind::Writes)
+        )]
     );
     assert_eq!(
         told[1],
@@ -196,8 +201,8 @@ fn a_link_a_call_answered_is_told_once_under_the_id_its_program_runs_under_now()
         chain,
         thread,
         vec![
-            turn(vec![uses("t", "files_write", json!({}))]),
-            back("t", "files_write", wrote, false),
+            turn(vec![uses("t", "blob_put", json!({}))]),
+            back("t", "blob_put", wrote, false),
         ],
     );
     let links = [link(here, files::PROGRAM), link(there, FORMER_FILES)];
@@ -248,7 +253,7 @@ fn a_call_refused_whole_names_no_part() {
     let from = frames(chain, thread).len() as u64 + 1;
     let refused = Body::Refused {
         call: "a".into(),
-        tool: "files_write".into(),
+        tool: "blob_put".into(),
         problem: "unauthorized: not yours".into(),
     };
     kept(chain, thread, vec![refused]);
@@ -296,7 +301,7 @@ fn a_turn_ends_where_nothing_it_called_brings_an_answer_back() {
     };
     let gather = |calls: Value| uses("g", "gather", json!({ "calls": calls }));
     let topic = || uses("t", "thread_topic", json!({ "topic": "reading" }));
-    let read = || uses("r", "files_read", json!({ "path": "/a" }));
+    let read = || uses("r", "thread_read", json!({ "frame": 1 }));
     assert_eq!(ended(vec![words()]), Some(Some("Nothing is left.".into())));
     let ends = [
         vec![words(), post()],
@@ -318,7 +323,7 @@ fn a_turn_ends_where_nothing_it_called_brings_an_answer_back() {
         vec![post(), start(true)],
         vec![gather(json!([
             { "tool": "bash", "input": { "command": "cargo test" } },
-            { "tool": "files_read", "input": { "path": "/a" } },
+            { "tool": "thread_read", "input": { "frame": 1 } },
         ]))],
         vec![gather(json!([]))],
     ];
@@ -521,18 +526,18 @@ fn a_post_the_conversation_did_not_make_leads_nowhere_and_the_rest_still_answer(
 /// frame that holds it.
 fn posted_beside_calls(world: &World, thread: u64) -> u64 {
     let chain = &world.chain;
-    let wrote = json!({ "path": "/shared/a.md", "content": "a" });
+    let wrote = json!({ "kind": "part", "content": "a" });
     let gathered = json!({ "calls": [
-        { "tool": "files_write", "input": wrote },
-        { "tool": "files_write", "input": wrote },
+        { "tool": "blob_put", "input": wrote },
+        { "tool": "blob_put", "input": wrote },
     ] });
     kept(
         chain,
         thread,
         vec![turn(vec![
-            uses("t", "files_write", wrote.clone()),
+            uses("t", "blob_put", wrote.clone()),
             uses("g", "gather", gathered),
-            uses("q", "files_write", wrote),
+            uses("q", "blob_put", wrote),
             uses(
                 "b",
                 "post",
@@ -548,7 +553,7 @@ fn posted_beside_calls(world: &World, thread: u64) -> u64 {
     let quiet = crate::CallRow {
         thread,
         id: "q".into(),
-        tool: "files_write".into(),
+        tool: "blob_put".into(),
         input: String::new(),
         made: 1,
         state: crate::CallState::Done {
@@ -593,22 +598,22 @@ fn a_call_made_beside_a_post_tells_how_it_ended_though_that_was_said_after_it() 
     kept(
         chain,
         thread,
-        vec![back("t", "files_write", json!({ "page": page }), false)],
+        vec![back("t", "blob_put", json!({ "page": page }), false)],
     );
     let wrote = came_back("t", &[page]);
     assert_eq!(ends_told(chain, led()), [wrote.clone(), quiet.clone()]);
 
     let results = json!({ "results": [
-        { "tool": "files_write", "text": page, "failed": false },
-        { "tool": "files_write", "text": "refused", "failed": true },
+        { "tool": "blob_put", "text": page, "failed": false },
+        { "tool": "blob_put", "text": "refused", "failed": true },
     ] });
     kept(
         chain,
         thread,
         vec![
-            turn(vec![uses("later", "files_write", json!({}))]),
+            turn(vec![uses("later", "blob_put", json!({}))]),
             back("g", "gather", results, true),
-            back("later", "files_write", json!({}), false),
+            back("later", "blob_put", json!({}), false),
         ],
     );
     let gathered = came_back("g", &[page]);

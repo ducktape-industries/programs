@@ -34,8 +34,7 @@ pub struct Forge;
 impl Program for Forge {
     const NAME: &'static str = crate::PROGRAM;
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Forge: notifier_trait, resource_trait));
-    const FILLS: &'static [&'static str] = &[forge_contract::ROLE];
+        Some(::program::implements!(Forge: forge_trait, notifier_trait, resource_trait));
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

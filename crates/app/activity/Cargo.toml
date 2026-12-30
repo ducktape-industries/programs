@@ -8,8 +8,11 @@ license.workspace = true
 activity-contract = { path = "contract" }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
+# the egress role's interface: a node says why an op did not apply
+egress-trait = { path = "../../traits/egress" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
+pending-trait = { path = "../../traits/pending" }
 program = { path = "../../sdk/program" }
 # an upgrade asks it for the renames that landed before activity kept its own table of them
 programs-contract = { path = "../../system/programs/contract" }
@@ -17,3 +20,9 @@ programs-contract = { path = "../../system/programs/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 # `#[derive(program::Ask)]`: each query asked alone, typed by its reply
 store = { path = "../../sdk/store" }
+# what the network_activity tool answers
+tool-answers = { path = "../../lib/tool-answers" }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+identity-contract = { path = "../../system/identity/contract" }

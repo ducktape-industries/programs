@@ -1,6 +1,6 @@
 //! The program: every frame the kernel tells it of, and every query, each handed to its rule.
 
-use ::program::{Error, ExecCtx, Program, QueryCtx, hook};
+use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, hook};
 
 use crate::rules::{NAMES, acted, days, keep, sent, sent_at, sent_to, used, used_by};
 use crate::{Op, PROGRAM, Query, Reply};
@@ -17,6 +17,10 @@ impl Program for Activity {
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
+
+    const TOOL_FILES: ::program::tools::ToolFiles = &crate::tool_answer::FILES;
+
+    const ASKS: ::program::implements::Traits = ::program::asks!();
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -35,13 +39,6 @@ impl Program for Activity {
         let ctx = upgrade.ctx();
         moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from)?;
         moves::land(ctx, &[], &Op::CarryOn, crate::upgrade::carry_on)
-    }
-
-    fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
-        ctx.signed_by_an_account()?;
-        match op {
-            Op::CarryOn => crate::upgrade::carry_on(ctx),
-        }
     }
 
     fn hook(ctx: &ExecCtx, record: hook::Record) -> Result<(), Error> {
@@ -70,5 +67,19 @@ impl Program for Activity {
             Query::UsedBy { accounts } => Reply::UsedBy(used_by(ctx, &accounts)?),
             Query::Days { account, page } => Reply::Days(days(ctx, account, &page)?),
         })
+    }
+}
+
+impl Awaiting for Activity {
+    async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        ctx.signed_by_an_account()?;
+        match op {
+            Op::CarryOn => crate::upgrade::carry_on(&ctx),
+            Op::Tool(tool) => {
+                let said = crate::tool_answer::run(&ctx, tool).await?;
+                ctx.set_return_data(::program::abi::encode(&said));
+                Ok(())
+            }
+        }
     }
 }

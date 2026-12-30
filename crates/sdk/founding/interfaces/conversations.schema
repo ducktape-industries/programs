@@ -2074,6 +2074,29 @@
       }
     ],
     [
+      "MessagesArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ],
+              [
+                "cursor",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "MlsRow",
       {
         "struct": {
@@ -7229,6 +7252,11 @@
               118,
               "TextSearchAmong",
               "Query__TextSearchAmong"
+            ],
+            [
+              119,
+              "Tool",
+              "Query__Tool"
             ]
           ]
         }
@@ -9168,6 +9196,18 @@
       }
     ],
     [
+      "Query__Tool",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "ToolQuery"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Unread",
       {
         "struct": {
@@ -9988,6 +10028,11 @@
               98,
               "SealedOnly",
               "Reply__SealedOnly"
+            ],
+            [
+              99,
+              "Tool",
+              "Reply__Tool"
             ]
           ]
         }
@@ -10970,6 +11015,25 @@
       }
     ],
     [
+      "Reply__Tool",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "json",
+                "String"
+              ],
+              [
+                "found_nothing",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Unread",
       {
         "struct": {
@@ -11666,6 +11730,49 @@
               [
                 "news",
                 "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SearchArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "Option<String>"
+              ],
+              [
+                "called",
+                "String"
+              ],
+              [
+                "around",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ],
+              [
+                "cursor",
+                "Option<String>"
               ]
             ]
           }
@@ -12449,6 +12556,90 @@
                 "reply",
                 "u8"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ThreadArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "root",
+                "u64"
+              ],
+              [
+                "cursor",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolQuery",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Messages",
+              "ToolQuery__Messages"
+            ],
+            [
+              1,
+              "Thread",
+              "ToolQuery__Thread"
+            ],
+            [
+              2,
+              "Search",
+              "ToolQuery__Search"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "ToolQuery__Messages",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "MessagesArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolQuery__Search",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "SearchArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolQuery__Thread",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "ThreadArgs"
             ]
           }
         }

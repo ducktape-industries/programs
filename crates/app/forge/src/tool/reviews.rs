@@ -5,7 +5,8 @@ use serde_json::{Value, json};
 use store::PageRequest;
 
 use super::ChangeArgs;
-use super::answers::{WHOLE_UP_TO, page, unhex};
+use text_reads::WHOLE_UP_TO;
+use tool_answers::page;
 
 #[derive(Clone, Deserialize, Serialize)]
 pub(super) struct Window {
@@ -29,7 +30,7 @@ impl Window {
                 offset: 0,
             });
         };
-        let bytes = unhex(cursor).ok_or_else(|| invalid("invalid review cursor"))?;
+        let bytes = abi::unhex(cursor).ok_or_else(|| invalid("invalid review cursor"))?;
         let window: Self =
             serde_json::from_slice(&bytes).map_err(|_| invalid("invalid review cursor"))?;
         let matches_change = window.repo == args.repo && window.number == args.number;

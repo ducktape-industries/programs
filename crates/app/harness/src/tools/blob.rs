@@ -127,7 +127,7 @@ impl Tool for Put {
             Bytes::Content(content) => put(ctx, &kind, hash, content.into_bytes()),
             Bytes::Source { path, at } => {
                 let at = snapshot(&at)?;
-                with_file(ctx, seat.agent, path, at, move |ctx, _, body| {
+                with_file(ctx, seat.agent, path, at, move |ctx, body| {
                     put(ctx, &kind, hash, body)
                 })
             }

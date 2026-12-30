@@ -3,8 +3,9 @@
 use std::collections::BTreeMap;
 
 use ::program::{Error, ExecCtx, QueryCtx, invalid};
-use chrono::{DateTime, FixedOffset, SecondsFormat, TimeDelta, TimeZone, Utc};
+use chrono::{DateTime, FixedOffset, SecondsFormat, TimeDelta};
 use serde_json::Value;
+pub(crate) use tool_answers::{there, utc};
 
 const DAY: i64 = 86_400_000;
 
@@ -15,23 +16,6 @@ const COUNTS_MILLISECONDS: u64 = 1_000_000_000_000;
 
 // a page of rows has so many that saying each again would drown them
 const SAID_AGAIN: usize = 12;
-
-pub(crate) fn utc(time: u64) -> String {
-    there(time, Utc)
-}
-
-pub(crate) fn there<Zone: TimeZone>(time: u64, zone: Zone) -> String {
-    i64::try_from(time)
-        .ok()
-        .and_then(DateTime::from_timestamp_millis)
-        .map_or_else(
-            || format!("{time} ms"),
-            |moment| {
-                let there = moment.with_timezone(&zone);
-                there.to_rfc3339_opts(SecondsFormat::Secs, true)
-            },
-        )
-}
 
 /// The moments a reply answers as milliseconds, by that number, for a model to read: it gets the hour
 /// wrong when it works one out itself. No shape says which number is a moment, so one within a year

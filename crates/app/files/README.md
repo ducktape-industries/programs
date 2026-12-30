@@ -353,13 +353,22 @@ parties listed, each a `Party::Account` by number or a `Party::Program` by id; `
 but on what an account put beneath a program's root, its creator's and the program's its meta names to take it
 out, and the owner of a folder above a path may also remove it.
 
-With no program in that role those lists decide nothing. harness's `files_set_list` guards the path and, where
-the role is filled, sets its list, or lets in and takes off the writers it names and leaves the others as they
-are. An account matches a policy or a list by its number; a program matches when the write is its message
-(`Origin::Program`), whatever account it acts as, so one naming harness allows every agent's write through
-harness. A commit by an account at the namespace roots themselves, `/home`, `/shared` and each `/home/<name>`,
-is refused; the chain's own writes are never checked. Either only controls writing: every member holds every
-file.
+With no program in that role those lists decide nothing. An account matches a policy or a list by its number; a
+program matches when the write is its message (`Origin::Program`), whatever account it acts as, so one naming
+harness allows every agent's write through harness. A commit by an account at the namespace roots themselves,
+`/home`, `/shared` and each `/home/<name>`, is refused; the chain's own writes are never checked. Either only
+controls writing: every member holds every file.
+
+`Tool(SetList)`, which `files_set_list` sends and `files_write` with `write` runs beside its commit, sets both in
+one act (`src/tool_answer/lists.rs`): it guards the path, has ownership keep the list as a policy of the path's owner's
+(`SetItem`), and where the access role is filled sends its program the same list whole (`Set`), the owner named
+in it. A change (`add`, `remove`) is worked out from the policy as it stands, so both always hold one list. Only
+the path's owner sets it or takes it away: the owner of its policy where it keeps a guard, else whoever `Owner`
+answers, and nobody where nothing is there, since the access role's program may still hold a list for it. ownership
+and the access program see files as the sender, so files says so itself before it sends either anything. Both
+hear it once files' own run ends, since the guard it made is on record only then, and a refusal of either
+refuses the whole act: no file is left written with its list unset. A write whose list is not the writer's to
+set is refused before anything is written, with the list alone written out for the owner to sign.
 
 ## Bytes and what holds them
 
@@ -378,7 +387,7 @@ installed its final path holds, it releases temporary custody in the same atomic
 is copied or rehashed. files says that no block of its reads a chunk (`blob_unread`), so where the network
 lists a storage (the blobs program) chunks move there, validators let go of theirs and a query still reads
 them; every other object stays with the validators. So a program reads what a file holds by a query or through
-`$reads`: an op that asks `Read`, `Grep`, `GrepAny`, `GrepFiles`, `LinkPreview` or `PersonalContents` itself
+`$reads`: an op that asks `Read`, `Grep`, `GrepAny`, `GrepFiles`, `LinkPreview`, `PersonalContents` or a `Tool` that shows a file's text itself
 (`Query::reads_contents`) is refused `wrong_state` from then on, and one that asks `Stat`, `List` or `Spans`
 is answered as ever. A program reads this way before there is a storage too, since one whose op asks them
 itself keeps the network from listing its first (the blobs program's `Readers`):
@@ -528,6 +537,47 @@ chunks. `LinkContents { path, offset, len }` says the same of a link path (the l
 names is a `FileObj` (kind `file`), which `ducktape blob read` decodes with no query, so its form is wire and
 only grows by a kind beside it.
 
+## The files_* tools
+
+files answers the files_* agent tools itself. Their tool files are `crates/app/files/tools/*.toml`
+(`tool_answer::FILES`, its `Program::TOOL_FILES`): they come with its code, so harness offers them to every agent and
+follows them as they change, with no word of files in harness.
+
+- `Query::Tool(ToolQuery)`: list, read, find, grep, history and diff, with the tool's arguments as text (a
+  snapshot as 64 hex digits, a page's `next` as `cursor`). `Reply::Tool { json, found_nothing }` is the JSON text
+  the tool shows, and whether a search found nothing at all: grep's tool file hands that on as `elsewhere`, and
+  harness then names the other programs a word may be kept by, which files does not know.
+- `Op::Tool(ToolOp)`: write, edit, set_list, remove and move, each one act as whoever sends it, answering
+  `ToolSaid { json }`. A write carries its text, and files puts the blobs itself, on the lines its commit lets go
+  of.
+- **An edit is two steps.** No block reads what a file holds, so the tool file reads the file first and hands the
+  bytes to the op as `held`. What a query outside a block answers comes from one computer and nothing vouches for
+  it, so the op tells by the ids of the file's blobs whether `held` is what the path holds as it runs. If not, it
+  is refused as stale and nothing is written.
+- **What another account left takes a base.** Written over, removed or moved without one, it is refused, and the
+  refusal names the snapshot to read first (`src/tool_answer/writes.rs`). files' own `Commit` takes a base for each of
+  these always; the tools give the newest for what is the sender's own. Over a folder `files_write` writes nothing
+  at all, with a base or without: files' own `Put` would take the place of everything in it.
+- **A page is twenty unless a `limit` says otherwise.** That is the tools' default (`tool_answers::LISTED`), not a
+  bound on files' queries, whose page with no limit means every row.
+- **A long text is cut to what a model can read.** A file over 4096 bytes asked for with no slice answers its
+  outline, and `whole` reads it whole. Some lines, or the section under a heading, answer under 4096 bytes of
+  JSON (`crates/lib/text-reads`, which forge's `forge_read` shares): a clipped slice says `slice_bytes` for the
+  text asked for, `line_bytes` for its last shown line, and `next_offset`, where a read by `offset` and `length`
+  goes on, at the snapshot the answer names. The cut falls between two characters.
+- **`files_history` of a path answers null where files recorded no change of it**, since its `LastChange` then
+  names the oldest commit it can vouch for, which changed something else.
+- **A list says what it does not do.** It answers the paths beneath that keep one of their own (`unchanged`), the
+  folder around a file that stays open to everyone (`still_open`), whom it was to take off and does not name
+  (`not_listed`), and that everybody reads (`read_by`): a small model asked for a note nobody else may read wrote
+  it where everyone does and said only its person could. So `private` stands among the writers as the choice such
+  a request looks for, and taking it writes nothing and answers where such a thing is kept.
+
+Whoever sends an op for somebody asks first what it would leave, by the files trait's `Leaves`: each path, past
+any link, with the text where the op carries it and else the blobs it names. harness asks it before an agent's
+write, so that no agent writes itself settings that stop it. `ReadsContents` says of a query whether an op may
+only ask it through `$reads`.
+
 ## Its view
 
 `files-view` browses it: a folder at the head, a file by the blobs its `Spans` name (which never change; its
@@ -544,7 +594,7 @@ Preview and Code to show what it is written as, a page's code whole however long
 of which files knows the zip alone, by its link, for the host to open), the history, who writes a path (the
 policy of its nearest guard, `Guarded`), and the writes the reader may make there (a new folder or a new text
 file, an edit, a rename or move, a removal), each one commit with a message, and where none is given the
-message says what the change does (`Change::says`, which harness's file tools use too, so History reads as
+message says what the change does (`Change::says`, which the files_* tools use too, so History reads as
 words whoever wrote); a new folder or file may be narrowed to the writers its maker names: files-view sends
 its guard with the commit in one bulk, so the path is never there without it.
 

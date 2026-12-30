@@ -36,7 +36,7 @@ fn stacked_with(chain: &MockChain, files: usize, needle: &str) {
 }
 
 fn recording_work(files: usize) -> (Work, Work) {
-    let world = world();
+    let world = super::schedule::schemed();
     let chain = &world.chain;
     stacked(chain, files);
     let thread = world.opened("m1", "find the needle", Some(WINDOW));
@@ -140,7 +140,7 @@ fn sends(row: &Called, blob: &BlobId) -> bool {
 
 #[test]
 fn a_read_result_goes_to_the_model_as_its_own_blob_after_the_height_it_was_read_at() {
-    let world = world();
+    let world = super::schedule::schemed();
     let chain = &world.chain;
     let thread = grepped(&world);
     let (blob, _, at) = read_of(chain, thread);
@@ -174,7 +174,7 @@ fn a_read_result_goes_to_the_model_as_its_own_blob_after_the_height_it_was_read_
 
 #[test]
 fn thread_read_reads_a_read_results_words_from_its_blob() {
-    let world = world();
+    let world = super::schedule::schemed();
     let chain = &world.chain;
     let thread = grepped(&world);
     let (_, _, at) = read_of(chain, thread);
@@ -197,7 +197,7 @@ fn thread_read_reads_a_read_results_words_from_its_blob() {
 
 #[test]
 fn a_read_result_a_request_is_too_large_with_is_left_out_as_a_note_and_its_blob_goes_no_more() {
-    let world = world();
+    let world = super::schedule::schemed();
     let chain = &world.chain;
     let thread = grepped(&world);
     let (blob, len, _) = read_of(chain, thread);
@@ -226,7 +226,7 @@ fn a_read_result_a_request_is_too_large_with_is_left_out_as_a_note_and_its_blob_
 
 #[test]
 fn with_no_member_serving_reads_a_read_tool_fails_at_once_saying_so() {
-    let world = world();
+    let world = super::schedule::schemed();
     let chain = &world.chain;
     let thread = world.opened("m1", "find the needle", Some(WINDOW));
     chain.serve_reads(false);
@@ -241,7 +241,7 @@ fn with_no_member_serving_reads_a_read_tool_fails_at_once_saying_so() {
 
 #[test]
 fn a_read_result_is_held_by_its_frame_and_reads_the_same_once_its_conversation_lets_go() {
-    let world = world();
+    let world = super::schedule::schemed();
     let chain = &world.chain;
     let thread = grepped(&world);
     let (blob, _, _) = read_of(chain, thread);
@@ -265,7 +265,7 @@ fn a_read_result_is_held_by_its_frame_and_reads_the_same_once_its_conversation_l
 
 #[test]
 fn a_read_that_lands_after_its_conversation_closed_is_held_on_no_line() {
-    let world = world();
+    let world = super::schedule::schemed();
     let chain = &world.chain;
     let thread = world.opened("m1", "find the needle", Some(WINDOW));
     chain.at(3, 0);
@@ -291,7 +291,7 @@ fn a_read_that_lands_after_its_conversation_closed_is_held_on_no_line() {
 
 #[test]
 fn thread_search_finds_words_only_a_read_results_blob_holds() {
-    let world = world();
+    let world = super::schedule::schemed();
     let chain = &world.chain;
     let thread = grepped(&world);
     chain.at(5, 0);
@@ -313,14 +313,14 @@ fn thread_search_finds_words_only_a_read_results_blob_holds() {
 
 #[test]
 fn a_window_too_small_leaves_out_the_read_whose_blob_is_largest_though_its_frame_says_little() {
-    let world = world();
+    let world = super::schedule::schemed();
     let chain = &world.chain;
     stacked_with(chain, 12, &NEEDLE.repeat(2000));
     let thread = world.opened("m1", "find the needles", Some(WINDOW));
     chain.at(3, 0);
     let grep = json!({ "pattern": "needle", "prefix": "/shared/stack/", "mode": "lines", "limit": 100000 });
     let grep = tool_use("toolu_g", "files_grep", grep);
-    let list = tool_use("toolu_l", "files_list", json!({ "path": "/shared/stack" }));
+    let list = tool_use("toolu_l", "network_accounts", json!({}));
     model_says(chain, json!([grep, list]), "tool_use");
     let_call_run(chain, "toolu_g");
     chain.at(4, 0);
@@ -450,7 +450,7 @@ fn a_receipted_read_arrives_as_blob_backed_new_input_not_a_second_tool_result() 
 
 #[test]
 fn a_group_sealed_before_its_reads_were_checked_is_sealed_again_once_and_names_a_bad_part() {
-    let world = world();
+    let world = super::schedule::schemed();
     let chain = &world.chain;
     let thread = grepped(&world);
     chain.at(5, 0);

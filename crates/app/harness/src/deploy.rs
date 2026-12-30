@@ -1,7 +1,8 @@
 //! Agent Sets, direct or as the validators' vote, preserve the source ancestry of the code running
 //! under their name, whatever repository each names, unless an explicit rollback names an ancestor
-//! of it. Whoever may Set decides alone where the live code's commit isn't in this network's forge.
-use ::program::{Error, QueryCtx, code, section, source, unexpected_reply};
+//! of it. Whoever may Set decides alone where the network holds no history the live code's commit is in.
+use ::program::{Error, QueryCtx, code, section, source};
+use forge_trait::Lineage;
 use valset_contract::{Motion, Op as Validators};
 
 pub(crate) fn validate(
@@ -71,74 +72,30 @@ fn descends(
     let Some(live_source) = live_source else {
         return Ok(());
     };
-    let (live, next) = (&live_source.commit, &candidate_source.commit);
-    let mut named = vec![live_source.repo.as_str(), candidate_source.repo.as_str()];
-    named.dedup();
-    let Some(repo) = repository_holding(ctx, live, named)? else {
-        return Ok(());
+    let source::Source { repo, commit: live } = live_source;
+    let next = candidate_source.commit;
+    let mut repos = vec![repo, candidate_source.repo];
+    repos.dedup();
+    let why = match forge_trait::lineage(ctx, repos, live.clone(), next.clone())? {
+        Lineage::Unknown | Lineage::Descends => return Ok(()),
+        Lineage::Precedes if rollback => return Ok(()),
+        Lineage::Unheld => format!(
+            "this network holds the live commit {live} but not the candidate's {next}, so it cannot tell whether one descends from the other; push {next} to a repository here, then send this again"
+        ),
+        Lineage::Precedes => format!(
+            "candidate {next} does not descend from live Sources {live}, which was built on it; to go back to it, send this with rollback"
+        ),
+        Lineage::Apart if rollback => format!(
+            "rollback candidate {next} is no ancestor of live Sources {live}; a rollback goes to a commit {live} was built on"
+        ),
+        Lineage::Apart => format!(
+            "candidate {next} does not descend from live Sources {live}; merge {live} into its branch, build that and send it"
+        ),
     };
-    let refused = |why: String| {
-        let sentence = format!("Set {} refused: {why}", candidate.program);
-        Error::new(code::WRONG_STATE, sentence)
-    };
-    let comparison = compared(ctx, repo, live, next).map_err(|failed| match failed.code.as_str() {
-        code::NOT_FOUND => refused(format!(
-            "this network's forge holds the live commit {live} but not the candidate's {next}, so it cannot tell whether one descends from the other; push {next} to a repository here, then send this again"
-        )),
-        _ => failed,
-    })?;
-    let (from, into) = (comparison.from.as_str(), comparison.into.as_str());
-    let base = comparison.base.as_deref();
-    if base == Some(from) {
-        return Ok(());
-    }
-    let ancestor = base == Some(into);
-    match (rollback, ancestor) {
-        (true, true) => Ok(()),
-        (true, false) => Err(refused(format!(
-            "rollback candidate {into} is no ancestor of live Sources {from}; a rollback goes to a commit {from} was built on"
-        ))),
-        (false, true) => Err(refused(format!(
-            "candidate {into} does not descend from live Sources {from}, which was built on it; to go back to it, send this with rollback"
-        ))),
-        (false, false) => Err(refused(format!(
-            "candidate {into} does not descend from live Sources {from}; merge {from} into its branch, build that and send it"
-        ))),
-    }
-}
-
-fn repository_holding<'a>(
-    ctx: &QueryCtx,
-    commit: &str,
-    named: Vec<&'a str>,
-) -> Result<Option<&'a str>, Error> {
-    for repo in named {
-        match compared(ctx, repo, commit, commit) {
-            Ok(_) => return Ok(Some(repo)),
-            Err(failed) => match failed.code.as_str() {
-                code::NOT_FOUND | code::INVALID_INPUT | code::UNKNOWN_PROGRAM => {}
-                _ => return Err(failed),
-            },
-        }
-    }
-    Ok(None)
-}
-
-fn compared(
-    ctx: &QueryCtx,
-    repo: &str,
-    from: &str,
-    into: &str,
-) -> Result<forge_contract::Comparison, Error> {
-    let asked = forge_contract::Query::Compare {
-        repo: repo.to_owned(),
-        from: forge_contract::Revision::Oid(from.to_owned()),
-        into: forge_contract::Revision::Oid(into.to_owned()),
-    };
-    match ctx.query(forge_contract::PROGRAM, &asked)? {
-        forge_contract::Reply::Compare { comparison, .. } => Ok(comparison),
-        other => Err(unexpected_reply(forge_contract::PROGRAM, "Compare", &other)),
-    }
+    Err(Error::new(
+        code::WRONG_STATE,
+        format!("Set {} refused: {why}", candidate.program),
+    ))
 }
 
 fn scheduled(

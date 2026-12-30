@@ -1,36 +1,7 @@
-//! Files and forge slice replies stay small and preserve byte-range access to omitted text.
+//! Slices a brought tool reads stay small in what the model is given, with byte-range access to the
+//! omitted text.
 use super::forge_tools::{answered, turn, world};
 use super::*;
-
-fn stored(chain: &MockChain, text: &str) {
-    let files::Reply::Head(head) = chain.query(files::PROGRAM, &files::Query::Head).unwrap() else {
-        panic!()
-    };
-    let chunks = text
-        .as_bytes()
-        .chunks(files::CHUNK_SIZE as usize)
-        .map(|bytes| chain.put_blob(files::CHUNK, bytes.to_vec()).unwrap())
-        .collect();
-    chain
-        .submit(
-            signed(ADA),
-            files::PROGRAM,
-            &files::Op::Commit {
-                base: head.map(|row| row.id),
-                message: "slice fixture".into(),
-                changes: vec![files::Change::Put {
-                    path: "/shared/slices.md".into(),
-                    exec: false,
-                    meta: Default::default(),
-                    content: files::Content::Chunks {
-                        size: text.len() as u64,
-                        chunks,
-                    },
-                }],
-            },
-        )
-        .unwrap();
-}
 
 fn check(chain: &MockChain, thread: u64, call: &str, selected: &str, start: usize) -> Value {
     let (raw, failed) = result_of(chain, thread, call);
@@ -45,43 +16,6 @@ fn check(chain: &MockChain, thread: u64, call: &str, selected: &str, start: usiz
     assert_eq!(value["next_offset"], json!(start + shown.len()));
     assert!(value["line_bytes"].as_u64().unwrap() > shown.len() as u64);
     value
-}
-
-#[test]
-fn files_line_slices_clip_long_utf8_lines_without_leaking_outside_the_slice() {
-    let world = world();
-    let chain = &world.chain;
-    let selected = format!("{}\n", "é\"\\\t".repeat(1800));
-    let text = format!("outside before\n{selected}outside after\n");
-    stored(chain, &text);
-    let thread = world.opened("m1", "files slices", Some(WINDOW));
-    turn(
-        chain,
-        3,
-        &[(
-            "long",
-            "files_read",
-            json!({"path":"/shared/slices.md","lines":[2,2]}),
-        )],
-    );
-    let reply = check(chain, thread, "long", &selected, "outside before\n".len());
-    assert_eq!(reply["lines"], json!([2, 2]));
-    assert_eq!(reply["eof"], json!(false));
-    let offset = reply["next_offset"].as_u64().unwrap();
-    turn(
-        chain,
-        5,
-        &[(
-            "more",
-            "files_read",
-            json!({"path":"/shared/slices.md","offset":offset,"length":64,"snapshot":reply["snapshot"]}),
-        )],
-    );
-    let remainder = answered(chain, thread, "more");
-    assert!(
-        text.as_bytes()[offset as usize..]
-            .starts_with(remainder["text"].as_str().unwrap().as_bytes())
-    );
 }
 
 #[test]
@@ -142,7 +76,6 @@ fn many_lines_headings_and_items_share_the_budget_but_whole_reads_remain_explici
     let body = "short line\n".repeat(900);
     let notes = format!("before\n## Read\n{body}## After\nafter\n");
     let rust = format!("fn selected() {{\n{} }}\n", "    call();\n".repeat(900));
-    stored(chain, &notes);
     turn(
         chain,
         3,
@@ -159,16 +92,11 @@ fn many_lines_headings_and_items_share_the_budget_but_whole_reads_remain_explici
         &[
             (
                 "many",
-                "files_read",
-                json!({"path":"/shared/slices.md","lines":[3,902]}),
+                "forge_read",
+                json!({"repo":"notes","path":"NOTES.md","lines":[3,902]}),
             ),
             (
                 "heading",
-                "files_read",
-                json!({"path":"/shared/slices.md","heading":"## Read"}),
-            ),
-            (
-                "forge_heading",
                 "forge_read",
                 json!({"repo":"notes","path":"NOTES.md","heading":"## Read"}),
             ),
@@ -179,8 +107,8 @@ fn many_lines_headings_and_items_share_the_budget_but_whole_reads_remain_explici
             ),
             (
                 "whole",
-                "files_read",
-                json!({"path":"/shared/slices.md","whole":true}),
+                "forge_read",
+                json!({"repo":"notes","path":"NOTES.md","whole":true}),
             ),
             (
                 "empty",
@@ -193,12 +121,6 @@ fn many_lines_headings_and_items_share_the_budget_but_whole_reads_remain_explici
         ("many", body.as_str(), 3, "before\n## Read\n".len()),
         (
             "heading",
-            &notes["before\n".len()..notes.find("## After").unwrap()],
-            2,
-            "before\n".len(),
-        ),
-        (
-            "forge_heading",
             &notes["before\n".len()..notes.find("## After").unwrap()],
             2,
             "before\n".len(),

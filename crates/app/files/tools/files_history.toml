@@ -1,0 +1,34 @@
+description = "Who changed files, and when. With path: as `last_change`, the commit that last changed or removed what is there, something below it or a folder above it; null where files recorded none; a refused change is not among them. Without it: every commit to the network's filesystem, newest first, whatever file it touched, as `snapshots`, limit of them a page (20 if omitted), and `next` reads on. Each names who committed it, when, and its message."
+name = "files_history"
+doing = "browsing files"
+icon = "folder-open"
+
+[input.cursor]
+description = "the `next` of the previous page, to read the page after it"
+optional = true
+type = "string"
+
+[input.limit]
+description = "at most this many snapshots; 20 if omitted"
+optional = true
+type = "integer"
+
+[input.limit.schema]
+minimum = 1
+
+[input.path]
+description = "a file or folder, to ask who changed it last; every commit if omitted"
+optional = true
+type = "string"
+
+[returns]
+json = "$files.tool.json"
+
+[[step]]
+as = "files"
+query = "ducktape-industries/files"
+
+[step.body.tool.history]
+cursor = "$cursor"
+limit = "$limit"
+path = "$path"

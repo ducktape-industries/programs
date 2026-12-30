@@ -3,13 +3,13 @@
 use ::program::implements::Called;
 use ::program::within::read;
 use ::program::{BlobId, Error, ExecCtx, Need, QueryCtx};
-use files_trait::{Commit, Contents, Held, Piece, Snapshot, Stood, Which};
+use files_trait::{Commit, Contents, Held, Left, Piece, Snapshot, Stood, Which};
 use store::{PageRequest, PageResponse};
 
 use crate::commit::{ReadBy, commit};
 use crate::program::Files;
 use crate::sealed::WRAP;
-use crate::{Change, Content, EntryInfo, queries};
+use crate::{AccountNumber, Change, Content, EntryInfo, Op, Query, queries};
 
 fn own(change: files_trait::Change) -> Change {
     match change {
@@ -114,5 +114,22 @@ impl files_trait::Files for Files {
 
     fn limit(ctx: &QueryCtx) -> Result<Option<u64>, Error> {
         crate::state::FILE_LIMIT.get(ctx)
+    }
+
+    fn leaves(ctx: &QueryCtx, op: &[u8]) -> Result<Vec<Left>, Error> {
+        let asked = ::program::abi::decode::<Op>(op).ok();
+        Ok(asked.map_or_else(Vec::new, |op| crate::tool_answer::leaves(ctx, op)))
+    }
+
+    fn reads_contents(_: &QueryCtx, query: &[u8]) -> Result<bool, Error> {
+        let asked = ::program::abi::decode::<Query>(query);
+        Ok(asked.is_ok_and(|query| query.reads_contents()))
+    }
+
+    fn home(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<String>, Error> {
+        Ok(crate::homes::homes(ctx, vec![account])?
+            .into_iter()
+            .next()
+            .flatten())
     }
 }

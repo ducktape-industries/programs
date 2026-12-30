@@ -19,7 +19,10 @@ pub(super) fn listed_world() -> World {
 
 fn codes(build: &[u8]) -> [(&'static str, Vec<u8>); 4] {
     [
-        (files::PROGRAM, module(&[])),
+        (
+            files::PROGRAM,
+            crate::schema::tests::tooled::<files::Files>(),
+        ),
         (PROGRAM, module(&[("ducktape.build", build)])),
         (egress::PROGRAM, packed::<Egress>()),
         ("valset", module(&[])),
@@ -997,10 +1000,10 @@ fn a_closed_idle_conversation_s_call_an_update_cut_off_is_settled_after_the_whol
     let chain = &world.chain;
     let stuck = world.opened("m1", "read it later", Some(WINDOW));
     chain.at(3, 0);
-    let input = json!({ "path": "/shared/notes.md", "detach": true });
+    let input = json!({ "frame": 99, "detach": true });
     model_says(
         chain,
-        json!([tool_use("r1", "files_read", input)]),
+        json!([tool_use("r1", "thread_read", input)]),
         "tool_use",
     );
     assert!(called(chain).is_empty(), "the receipt asks nothing");

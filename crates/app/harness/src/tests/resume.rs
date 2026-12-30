@@ -201,9 +201,9 @@ fn a_call_a_swap_cut_off_that_ends_with_no_reply_moves_its_conversation_on() {
 
 fn read_tool() -> Vec<Vec<u8>> {
     let fixture = TOOL_USE
-        .replace("get_balance", "files_read")
-        .replace("asset", "path")
-        .replace("USDC", "/x");
+        .replace("get_balance", "thread_search")
+        .replace("asset", "pattern")
+        .replace("USDC", "heron");
     events(&fixture)
 }
 

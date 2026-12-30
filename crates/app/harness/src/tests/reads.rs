@@ -282,7 +282,7 @@ fn frames_from_reads_a_span_from_a_seq_on_and_a_call_reads_alone() {
     let chain = &world.chain;
     let thread = world.opened("m1", "look", Some(WINDOW));
     chain.at(3, 0);
-    let call = tool_use("toolu_l", "files_list", json!({ "path": "/" }));
+    let call = tool_use("toolu_l", "network_accounts", json!({}));
     model_says(chain, json!([call]), "tool_use");
     chain.at(4, 0);
     let_call_run(chain, "toolu_l");

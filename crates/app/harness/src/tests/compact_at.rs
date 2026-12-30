@@ -69,7 +69,7 @@ fn with_no_compact_at_anywhere_a_thread_compacts_only_when_the_window_is_full() 
 
 #[test]
 fn a_thread_due_to_compact_summarizes_through_the_reads_its_tools_answered() {
-    let world = world();
+    let world = super::schedule::schemed();
     let chain = &world.chain;
     configured(chain, Some(1000));
     super::read_tools::stacked(chain, 3);
@@ -142,7 +142,7 @@ fn deferral_notices(chain: &MockChain, thread: u64) -> usize {
 
 #[test]
 fn a_thread_an_open_call_keeps_from_compacting_says_so_only_once() {
-    let world = world();
+    let world = super::schedule::schemed();
     let chain = &world.chain;
     configured(chain, Some(200));
     super::read_tools::stacked(chain, 3);

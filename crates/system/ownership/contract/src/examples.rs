@@ -64,6 +64,16 @@ pub(crate) fn amend_item() -> Op {
     }
 }
 
+pub(crate) fn set_item() -> Op {
+    Op::SetItem {
+        program: files(),
+        key: key(),
+        name: "notes.md".into(),
+        write: Writers::Listed(vec![Party::Account(56)]),
+        like: None,
+    }
+}
+
 pub(crate) fn retire() -> Op {
     Op::Retire { policy: POLICY }
 }
