@@ -93,6 +93,32 @@ fn a_guide_has_each_heading_a_prompt_sends_its_agent_to() {
     assert!(sent > 0);
 }
 
+/// Chief sends it as it stands there, without reading the op's shape first, since whoever asked waits
+/// for as long as it reads.
+#[test]
+fn the_op_chiefs_prompt_spells_out_opens_a_task_for_tech_under_a_message() {
+    let prompt = include_str!("../agents/chief.md");
+    let spelled = prompt.split_once("```json\n").unwrap().1;
+    let spelled = spelled.split_once("```").unwrap().0;
+    let filled = spelled
+        .replace("<the account of whoever asked>", "7")
+        .replace("<tech's account>", "8");
+    let op: serde_json::Value = serde_json::from_str(&filled).unwrap();
+    let schema = borsh::schema_container_of::<task::Op>();
+    let bytes = borsh_json::encode(&schema, schema.declaration(), "op", &op).unwrap();
+    let task::Op::OpenUnder {
+        requester,
+        owner,
+        parent,
+        ..
+    } = borsh::from_slice(&bytes).unwrap()
+    else {
+        panic!("{op} opens no task under a message");
+    };
+    assert_eq!((requester, owner), (Some(7), Some(8)));
+    assert!(parent.starts_with(&format!("@{}/", chat::PROGRAM)));
+}
+
 #[test]
 fn every_workspace_tool_names_a_workspace_tool_and_leaves_the_node_to_the_founding() {
     let onboarding = onboarding();

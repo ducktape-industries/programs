@@ -471,6 +471,6 @@ fn the_words_name_the_team_and_the_rooms_as_they_are() {
     assert_eq!(rooms, ["founders", "qa"]);
     assert_eq!(super::super::team::room(), "founders");
     let mut members = ONBOARDING.members.iter();
-    let tech = members.find(|member| member.name == "tech").unwrap();
-    assert!(rooms.iter().all(|room| tech.listen.contains(room)));
+    let chief = members.find(|member| member.name == "chief").unwrap();
+    assert_eq!(chief.listen, rooms);
 }

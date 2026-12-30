@@ -156,8 +156,10 @@ fn every_file_of_the_team_is_chiefs_to_write() {
     assert_eq!(linked, guarded.map(|key| (key, TEAM)).collect::<Vec<_>>());
 }
 
+// harness reads `listen` as a turn of the agent begins, so a room is heard from its first message on
+// only by the one the founding greets
 #[test]
-fn the_first_rooms_reach_tech_and_chief_hears_only_what_is_said_to_it() {
+fn the_first_rooms_reach_chief_and_nobody_else_listens() {
     let plan = planned();
     let listens = |name: &str| {
         let path = configuration_path(name);
@@ -167,8 +169,8 @@ fn the_first_rooms_reach_tech_and_chief_hears_only_what_is_said_to_it() {
         };
         config.listen
     };
-    assert_eq!(listens("tech"), rooms().collect::<Vec<_>>());
-    assert!(listens("chief").is_empty());
+    assert_eq!(listens("chief"), rooms().collect::<Vec<_>>());
+    assert!(listens("tech").is_empty());
     assert!(listens("reviewer").is_empty());
 }
 

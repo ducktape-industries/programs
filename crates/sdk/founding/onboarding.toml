@@ -12,17 +12,17 @@ max_tokens = 32000
 
 [[members]]
 name = "chief"
-about = "Welcomes you, keeps the work in scope and closes it once it is done."
+about = "The one you talk to: answers your questions, gives tech what is to be built and sees it through."
 prompt = "agents/chief.md"
 face = "agents/chief"
+listen = ["founders", "qa"]
 single_conversation = true
 
 [[members]]
 name = "tech"
-about = "The one you talk to: answers your questions, does the work and opens each change."
+about = "Builds what you ask for, opens each change and puts it live."
 prompt = "agents/tech.md"
 face = "agents/tech"
-listen = ["founders", "qa"]
 woken = true
 
 [[members]]
