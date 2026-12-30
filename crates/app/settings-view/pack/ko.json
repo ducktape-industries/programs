@@ -164,12 +164,12 @@
     "{check}로 승인"
   ],
   "approving_takes_your_check": [
-    "Approving, voting and adding a device each take your {check}.",
-    "승인, 투표, 기기 추가를 할 때마다 {check}로 본인인지 확인합니다."
+    "Approving and adding a device each take your {check}.",
+    "승인하거나 기기를 추가할 때마다 {check}로 본인인지 확인합니다."
   ],
   "approving_would_take_your_check": [
-    "Approving, voting and adding a device would each take your {check}. Nobody could do them as you with your device unlocked, or with a copy of its key.",
-    "승인, 투표, 기기 추가를 할 때마다 {check}로 본인인지 확인하게 됩니다. 잠금이 풀린 기기나 복사한 키로는 아무도 내 이름으로 할 수 없습니다."
+    "Approving and adding a device would each take your {check}. Nobody could do either as you with your device unlocked, or with a copy of its key.",
+    "승인하거나 기기를 추가할 때마다 {check}로 본인인지 확인하게 됩니다. 잠금이 풀린 기기나 복사한 키로는 아무도 내 이름으로 할 수 없습니다."
   ],
   "arrow_keys_move_picture": [
     "The arrow keys move the picture.",
@@ -928,8 +928,8 @@
     "이 기기는 빼는 데 동의했습니다 · {needed}대 중 {agreed}대"
   ],
   "this_device_cant_approve_yet": [
-    "Approving, voting and adding a device take your face, fingerprint or passkey, and this device can't give it yet.",
-    "승인, 투표, 기기 추가에는 얼굴, 지문이나 패스키 확인이 필요한데, 이 기기에서는 아직 할 수 없습니다."
+    "Approving and adding a device take your face, fingerprint or passkey, and this device can't give it yet.",
+    "승인과 기기 추가에는 얼굴, 지문이나 패스키 확인이 필요한데, 이 기기에서는 아직 할 수 없습니다."
   ],
   "this_device_makes_no_invites": [
     "This device can’t make invites. Make one in the Ducktape app on another phone or computer of yours.",
