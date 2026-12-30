@@ -223,6 +223,31 @@ fn a_request_tells_each_kind_of_change_apart_whatever_its_note_says() {
 }
 
 #[test]
+fn a_vote_on_one_op_of_a_role_says_in_its_first_line_what_the_op_does() {
+    let chain = beside_programs();
+    for (part, does) in [
+        (sets(&chain, &[APP]), format!("update the program {APP}")),
+        (
+            sets(&chain, &[APP, "acme/other"]),
+            "update 2 programs".to_owned(),
+        ),
+        (
+            grant("one", &[]),
+            "change a setting of the halo program".to_owned(),
+        ),
+    ] {
+        let motion = part.motion();
+        asks(&chain, &motion);
+        let why = request(&chain, ADA).why;
+        let headline = why.lines().next().unwrap();
+        assert_eq!(headline, format!("account 10 asks for your vote to {does}"));
+        both_approve(&chain);
+        let (label, _) = super::passed::link(&chain, &motion);
+        assert_eq!(label, Some(format!("One vote to {does}")));
+    }
+}
+
+#[test]
 fn a_vote_that_passed_brings_its_code_however_soon_whoever_brought_it_let_go() {
     let chain = beside_programs();
     let code = chain.put_blob("program", APP.as_bytes().to_vec()).unwrap();

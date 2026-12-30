@@ -110,7 +110,7 @@ fn id(chain: &MockChain, motion: &Motion) -> Vec<u8> {
 }
 
 /// The label of the vote's link and the word it stands under.
-fn link(chain: &MockChain, motion: &Motion) -> (Option<String>, String) {
+pub(super) fn link(chain: &MockChain, motion: &Motion) -> (Option<String>, String) {
     let paths = vec![vec![OBJECT.to_owned(), abi::hex(&id(chain, motion))]];
     let page = PageRequest::default();
     let labels = Query::LinkPreviews(LinkPreviews {

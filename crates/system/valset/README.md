@@ -485,6 +485,8 @@ its vote.
   by its name and the genesis valset keeps of its founding (`START`), since an op's env carries the name alone.
 - What the vote is for is one phrase (`notices::proposed`) that stands after "asks for your vote for", after
   "proposes" and alone as the link's label, so it names a thing or a doing and never begins with "that".
+  A vote on one op of a role says what the op does (`notices::sent_out`), as a vote of several parts does:
+  "asks for your vote to update 8 programs". That is what a network that follows another one's releases reads.
 - A motion asked for sends no notice of its own ("Who is told that a vote waits"): its request is the notice.
 
 `Asked` lists what is asked for, whom each waits on and who declined, each row `Open`, as `Waiting`'s are, so

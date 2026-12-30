@@ -243,7 +243,7 @@ pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Erro
         Motion::Door { open: false } => called("letting computers join by invite only"),
         Motion::Role { role, op } => match taken_out(role, op) {
             Some(key) => (removing(ctx, &key)?, None),
-            None => (format!("a change the {role} program makes"), None),
+            None => (format!("one vote to {}", sent_out(role, op)), None),
         },
         Motion::Queries { policy } => called(match policy {
             QueryPolicy::Signed => "letting anyone with a key read this network",
@@ -289,6 +289,14 @@ pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Erro
         }
     };
     Ok(Proposed { called, instead })
+}
+
+pub(crate) fn sent_out(role: &str, op: &[u8]) -> String {
+    carried_out(&[Part::Role {
+        role: role.to_owned(),
+        op: op.to_vec(),
+        with: Vec::new(),
+    }])
 }
 
 /// What a motion of several parts does, as `update the web app and remove the program acme/app`. Anyone

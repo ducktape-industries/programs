@@ -13,14 +13,14 @@ use store::{Map, PageRequest, Set};
 use valset_contract::request_key;
 
 use crate::entrusted;
-use crate::notices::{carried_out, proposed, stops, tell_apart, voters_of};
+use crate::notices::{carried_out, proposed, sent_out, stops, tell_apart, voters_of};
 use crate::protocol::START;
 use crate::rules::{self, MOVED, VOTES, named, quorum, validators};
 use crate::schedule;
 use crate::seating::{self, WaitsFor};
 use crate::stands::{Stands, stands, stands_whole};
 use crate::together::{RULES, code_brought, takes_the_place_of, things};
-use crate::{Asked, CoreUpdate, Motion, OBJECT, Op, Open, Part};
+use crate::{Asked, CoreUpdate, Motion, OBJECT, Op, Open, Part, taken_out};
 
 pub(crate) const ASKED: Map<Vec<u8>, Asked> = Map::new("asked/");
 /// Every motion people are asked for, under each thing it changes (`things`).
@@ -665,6 +665,11 @@ fn words(ctx: &QueryCtx, motion: &Motion, asked: &Asked) -> Result<String, Error
                 true => RESTARTS.to_owned(),
                 false => "Each then changes over by itself.".to_owned(),
             },
+            "If you decline, nothing changes.",
+        ),
+        Motion::Role { role, op } if taken_out(role, op).is_none() => (
+            format!("to {}", sent_out(role, op)),
+            String::new(),
             "If you decline, nothing changes.",
         ),
         Motion::Begin(_) => (
