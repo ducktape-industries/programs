@@ -198,7 +198,7 @@
     "this_network_names_no_server": "A link is looked up at a server that introduces devices to each other, and this network names none. Ask for one in Invites.",
     "this_page_is_from_before": "This page is from before this request, so it cannot say what it does. Update Operations in Software before you approve it.",
     "title_with_more": "{title}, with {more}",
-    "turning_automatic_on_starts_vote": "Turning Automatic on has to be approved, since what comes is then installed with nobody here looking.",
+    "turning_automatic_on_starts_vote": "Turning Automatic on has to be approved, since what waits now and what comes later is then installed with nobody here looking.",
     "unfollow": "Unfollow",
     "unfollow_network": "Unfollow {network}",
     "update_updated": "update {updated}",

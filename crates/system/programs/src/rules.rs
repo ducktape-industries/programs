@@ -345,6 +345,10 @@ pub(crate) fn let_update(ctx: &ExecCtx, account: AccountNumber, may: bool) -> Re
             }
             no_account_changes_its_program(ctx, account)?;
             UPDATERS.put(ctx, &account, &true);
+            let is_new = was_let == Some(false);
+            if is_new {
+                announced::let_update(ctx, account);
+            }
             Ok(())
         }
         (true, _, false) => {

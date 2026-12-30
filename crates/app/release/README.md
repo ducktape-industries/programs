@@ -48,12 +48,13 @@ validators' people asked for the rest, once, with valset `ask`:
   `## Add an app`).
 
 Before they say yes, a person should know what they give: from then on whoever publishes on that network changes the
-apps here with nobody looking first. What still waits for them is the part that can go wrong or gives somebody a power. That is
-the nodes' own core and the web app, a version that would misread what the app has kept, one that changes the app's settings or fills
-a role nobody fills yet, an app that is new here because a new version leaves its work to it, and one that may be older than what
-runs. Code put up here by hand, or by an older founding, counts as that last kind the
-first time, so bring the network's apps up to date first. Where one of these and another app each need the other's new version,
-both go into that vote. So do all apps that need each other while the network's rules are older than version 22.
+apps here with nobody looking first, and what waits for their vote as they say it goes in as well. What still waits
+for them is the part that can go wrong or gives somebody a power. That is the nodes' own core and the web app, a
+version that would misread what the app has kept, one that changes the app's settings or fills a role nobody fills
+yet, an app that is new here because a new version leaves its work to it, and one that may be older than what runs.
+Code put up here by hand, or by an older founding, counts as that last kind the first time, so bring the network's
+apps up to date first. Where one of these and another app each need the other's new version, both go into that vote.
+So do all apps that need each other while the network's rules are older than version 22.
 
 With `auto` false in the same request each batch is asked for in one vote as it comes, and what may be older than what runs in a
 second vote, which says so. `ring` is told once of each other version that a person has to choose. Off again: `settings_edit` with `auto`
@@ -305,9 +306,15 @@ it off.
   release's name: that account could follow a network of its own by the right given for another. It
   may turn one off, change `ring` and unfollow. For the same reason programs leaves release's own code
   to the vote while release has the right. A channel set `auto` before the vote had to turn it on
-  reads as off until it does. A release that waited when `auto` was turned on waits on: `auto` is about
-  the ones that arrive after it. One that release held for review itself is judged for the vote as `auto` is
-  turned off, and stays with what waits as the channel is unfollowed, for whoever follows it anew by hand.
+  reads as off until it does. What waits for the vote as `auto` is turned on is judged once more in the next
+  block, as if it came then (`judge_what_waited`): whoever turned it on said yes to what this network
+  publishes, and would otherwise be asked for the batch that had them do it. So the right given in the same
+  bulk holds for it too. What may be older than what runs stays with the vote it was asked for in, and what
+  needs the vote goes back to it with nobody asked again. Where the right comes later, in a vote of its own,
+  what waited is with the vote by then and is judged again as programs announces that right
+  (`LET_UPDATE_KIND`), and so it is as new code of release's own lands (`judge_what_each_waited_for`). One
+  that release held for review itself is judged for the vote as `auto` is turned off, and stays with what
+  waits as the channel is unfollowed, for whoever follows it anew by hand.
 
 Each arrived release is walked through one state machine:
 
@@ -330,7 +337,7 @@ stateDiagram-v2
     Review --> SetRefused: it could not be judged again
     ReadyToSet --> Scheduled: the vote passed, or a person Set it
     Requesting --> Held: Go, while only what it replaces is still to be heard
-    ReadyToSet --> Held: Go, where release may Set the name itself
+    ReadyToSet --> Held: Go, where release may Set the name itself, or auto is on and it may from now on
     Review --> Scheduled: Go, unless it needs newer rules
     Review --> Held: auto on or a go said, and its callee moved or newer rules began
     Review --> ReadyToSet: it is judged for the vote, and nothing holds it back
@@ -580,7 +587,8 @@ stateDiagram-v2
   and names each app with the reason (`Asks::note`). Each of the two is judged to fit whether or not the
   other passes.
 - Where the channel is followed by hand and a vote holds an app that an automatic one would have put in, its
-  note ends with that option and where it is turned on (`how_to_be_asked_no_more`): a guide is opened by
+  note ends with that option, where it is turned on and that these go in with it
+  (`how_to_be_asked_no_more`): a guide is opened by
   whoever looks for something, and the request is read by everybody who is asked each time.
 - What a person has to choose is told and not asked for, since one press on a vote would put in code that
   can't read the app's rows, or that somebody took out: a release that was taken back here, breaks the

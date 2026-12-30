@@ -47,6 +47,19 @@ pub(crate) fn is_waiting(ctx: &QueryCtx, arrived: &Arrival) -> Result<bool, Erro
     Ok(coming.waiting.contains(&arrived.n))
 }
 
+pub(crate) fn waiting(ctx: &QueryCtx, key: &Channel) -> Result<BTreeSet<u64>, Error> {
+    Ok(kept(ctx, key)?.waiting)
+}
+
+/// `held` is judged by itself from now on, not with what its channel asks for next.
+pub(crate) fn leaves_what_waits(ctx: &ExecCtx, held: &Arrival) -> Result<(), Error> {
+    let key = came_from(held);
+    let mut coming = kept(ctx, &key)?;
+    coming.waiting.remove(&held.n);
+    COMING.put(ctx, &key, &coming);
+    Ok(())
+}
+
 /// The releases that wait for the vote and whose code takes on `role`, which nobody fills yet.
 pub(crate) fn waits_to_fill(codes: &Codes<'_>, role: &str) -> Result<Vec<Arrival>, Error> {
     let mut fills = Vec::new();
@@ -419,7 +432,7 @@ fn how_to_be_asked_no_more(
     let called = crosspond_trait::called(ctx, key.0)?;
     let from = called.unwrap_or_else(|| "that network".to_owned());
     Ok(Some(format!(
-        "This request is for these versions alone. Later versions of apps from {from} can go in by themselves, so that nobody here is asked each time: turn that on in Network settings, under Updates from, or have an agent here ask for it. What could go wrong or gives somebody a power still waits for a yes."
+        "This request is for these versions alone. Later versions of apps from {from} can go in by themselves, so that nobody here is asked each time: turn that on in Network settings, under Updates from, or have an agent here ask for it. These then go in too. What could go wrong or gives somebody a power still waits for a yes."
     )))
 }
 

@@ -724,8 +724,8 @@
     "다시 시도"
   ],
   "turning_automatic_on_starts_vote": [
-    "Turning Automatic on has to be approved, since what comes is then installed with nobody here looking.",
-    "‘자동’을 켜려면 승인을 받아야 합니다. 켜면 여기 있는 사람이 보지 않아도 오는 것이 설치되기 때문입니다."
+    "Turning Automatic on has to be approved, since what waits now and what comes later is then installed with nobody here looking.",
+    "‘자동’을 켜려면 승인을 받아야 합니다. 켜면 지금 기다리는 업데이트와 앞으로 오는 업데이트가 여기 있는 사람이 보지 않아도 설치되기 때문입니다."
   ],
   "under_way": [
     "Under way",

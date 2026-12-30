@@ -653,6 +653,8 @@ change's `Pending` as its event, and as kind `ended` with `ChangeEnded { height,
 So a program that follows a name subscribes there and hears of every change to it, whoever made it.
 `ended` settles, so `LinkEnds { paths, page }` answers `Comes` for each such address and null for any other
 path (the link_ends contract, `store::ends`).
+As the vote lets an account update what runs that could not before, programs announces it at its own
+address as kind `let_update`, with the account's number as its event.
 A call that schedules a change ends once that change landed, was refused as it landed or was taken
 back, with one sentence that says which, at the address of the name it changes
 (`awaits_contract::Ends`).

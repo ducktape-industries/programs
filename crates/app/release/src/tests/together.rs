@@ -562,6 +562,120 @@ fn installs_by_itself() -> MockHost {
     host
 }
 
+fn set_by_release(sent: &[Emitted]) -> Vec<Change> {
+    let ops = sent_to(sent, "programs").into_iter();
+    ops.filter_map(|(_, op)| match decoded(&op).unwrap() {
+        programs::Op::ScheduleAfter { scheduled, .. } => Some(scheduled.change),
+        _ => None,
+    })
+    .collect()
+}
+
+#[test]
+fn what_waits_for_the_vote_goes_in_by_itself_as_its_channel_turns_automatic() {
+    let follows_it = Op::Follow {
+        link: LINK,
+        channel: STABLE.into(),
+        auto: true,
+        ring: Some(RING),
+    };
+    for turns_it_on in [settings(true, RING), follows_it] {
+        let host = follows();
+        arrives(&host, 1, chat(NEW, Params::Kept), NEW);
+        arrives(&host, 2, web(WEB_APP), WEB_APP);
+        hears_they_go_together(&host, "Rooms open faster.");
+        assert!(matches!(the_one_ask(&host).0, Motion::Together(_)));
+        MAY_UPDATE.set(true);
+        run(&host, by_the_vote(), turns_it_on).unwrap();
+        let sent = host.take_emitted();
+        assert_eq!(set_by_release(&sent), [sets(CHAT, NEW)]);
+        assert_eq!(
+            sent_to(&sent, "valset"),
+            [],
+            "the web app is asked for already"
+        );
+        assert_eq!(stands(&host, 2), State::ReadyToSet);
+    }
+}
+
+#[test]
+fn what_waits_stays_with_the_vote_on_an_automatic_channel_until_release_may_set_it() {
+    let host = follows();
+    arrives(&host, 1, board(NEW), NEW);
+    hears_they_go_together(&host, "Rooms open faster.");
+    the_one_ask(&host);
+    run(&host, by_the_vote(), settings(true, RING)).unwrap();
+    let sent = host.take_emitted();
+    assert_eq!(set_by_release(&sent), []);
+    assert_eq!(told(&sent_to(&sent, ATTRIBUTION)), []);
+    let asks_to_be_let = sent_to(&sent, "valset");
+    assert_eq!(asks_to_be_let.len(), 1, "board is asked for already");
+    assert_eq!(stands(&host, 1), State::ReadyToSet);
+
+    MAY_UPDATE.set(true);
+    let its_right = [(HOLDER, vec![]), (OWN, vec![sets(BOARD, NEW)])];
+    for (account, goes_in) in its_right {
+        let lets = announced(
+            programs::PROGRAM.to_owned(),
+            LET_UPDATE_KIND,
+            abi::encode(&account),
+        );
+        release_hears(&host, lets);
+        let sent = host.take_emitted();
+        assert_eq!(set_by_release(&sent), goes_in, "account {account}");
+        assert_eq!(sent_to(&sent, "valset"), []);
+    }
+}
+
+#[test]
+fn what_an_automatic_channel_left_to_the_vote_goes_in_as_new_code_of_release_lands() {
+    let each = [(false, vec![]), (true, vec![sets(CHAT, NEW)])];
+    for (is_automatic, goes_in) in each {
+        let host = follows();
+        MAY_UPDATE.set(true);
+        arrives(&host, 1, chat(NEW, Params::Kept), NEW);
+        hears_they_go_together(&host, "Rooms open faster.");
+        the_one_ask(&host);
+        if is_automatic {
+            crate::state::AUTO.insert(&host.exec(base()), &(LINK, STABLE.to_owned()));
+        }
+        new_code_of_release_lands(&host);
+        let sent = host.take_emitted();
+        assert_eq!(set_by_release(&sent), goes_in);
+        assert_eq!(sent_to(&sent, "valset"), []);
+    }
+}
+
+#[test]
+fn what_may_be_older_stays_with_its_vote_as_its_channel_turns_automatic() {
+    let host = follows();
+    asks_for_what_may_be_older(&host);
+    MAY_UPDATE.set(true);
+    run(&host, by_the_vote(), settings(true, RING)).unwrap();
+    let sent = host.take_emitted();
+    assert_eq!(set_by_release(&sent), []);
+    assert_eq!(told(&sent_to(&sent, ATTRIBUTION)), []);
+    assert_eq!(sent_to(&sent, "valset"), []);
+    assert_eq!(stands(&host, 2), State::ReadyToSet);
+    chat_is_scheduled(&host, NEW, HOLDER);
+    let needs_chats = set_by_release(&host.take_emitted());
+    assert_eq!(needs_chats, [sets(BOARD, CALLS_THIS_CHAT)]);
+}
+
+#[test]
+fn what_a_person_was_told_of_is_told_once_though_its_channel_turns_automatic() {
+    let host = follows();
+    UNDONE.set(Some(NEW));
+    arrives(&host, 1, chat(NEW, Params::Kept), NEW);
+    hears_they_go_together(&host, "");
+    assert_eq!(told_and_not_asked(&host), [(RING, Some(Strength::Alert))]);
+    MAY_UPDATE.set(true);
+    run(&host, by_the_vote(), settings(true, RING)).unwrap();
+    assert_eq!(told_and_not_asked(&host), []);
+    assert!(matches!(stands(&host, 1), State::Review { .. }));
+    assert!(coming(&host).waiting.is_empty());
+}
+
 #[test]
 fn a_release_that_waits_for_one_nobody_could_be_asked_for_is_told_of() {
     let host = automatic();
@@ -1605,6 +1719,7 @@ fn a_vote_for_apps_of_a_channel_by_hand_ends_with_how_to_be_asked_no_more() {
     assert!(offers.starts_with(BEGINS_THE_OFFER), "{offers}");
     let from = format!("apps from upstream-{LINK} can go in by themselves");
     assert!(offers.contains(&from), "{offers}");
+    assert!(offers.contains("These then go in too."), "{offers}");
 }
 
 #[test]

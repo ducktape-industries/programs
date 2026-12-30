@@ -10581,6 +10581,7 @@ dependencies = [
  "borsh",
  "chat",
  "conformance",
+ "ducklink",
  "egress",
  "files",
  "forge",

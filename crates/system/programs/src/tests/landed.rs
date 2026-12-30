@@ -541,7 +541,7 @@ fn an_earlier_change_that_would_undo_a_waiting_one_is_refused() {
 
 const LISTENER: &str = "acme/subscriptions";
 
-fn with_a_listener(env: Env) -> Env {
+pub(super) fn with_a_listener(env: Env) -> Env {
     Env {
         roles: MockHost::roles_with(subscriptions_trait::NAME, LISTENER),
         ..env
@@ -649,7 +649,7 @@ fn a_program_that_scheduled_a_change_hears_how_it_ended() {
     heard(Some(Why::Cancelled { by: None }), 30);
 }
 
-fn announced(store: &MockHost) -> Vec<subscriptions_trait::Announced> {
+pub(super) fn announced(store: &MockHost) -> Vec<subscriptions_trait::Announced> {
     let told = told_apart(store).into_iter();
     let announced = told.filter(|(target, _)| target == LISTENER);
     let opened = |payload: &[u8]| Called::opened::<subscriptions_trait::Op, _>(payload);

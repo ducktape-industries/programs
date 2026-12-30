@@ -12,6 +12,7 @@ identity-contract = { path = "../identity/contract" }
 valset-contract = { path = "../valset/contract" }
 abi = { workspace = true }
 blob = { workspace = true }
+ducklink = { workspace = true }
 ownership-contract = { path = "../ownership/contract" }
 access-contract = { path = "../access/contract" }
 borsh = { workspace = true }

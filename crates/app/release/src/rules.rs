@@ -19,8 +19,8 @@ use identity_contract::RequireAccount as _;
 use notifications_trait::{Noted, Report, Strength};
 use notifier_trait::{Actor, Change as Told, Filed, Object, Reason, Words};
 use programs_contract::{
-    Before, Change, ChangeEnded, ENDED_KIND, Entry, Holder, NOTICE, Pending as Due, SCHEDULED_KIND,
-    Scheduled, Standing, Step, View, Why, name_at,
+    Before, Change, ChangeEnded, ENDED_KIND, Entry, Holder, LET_UPDATE_KIND, NOTICE,
+    Pending as Due, SCHEDULED_KIND, Scheduled, Standing, Step, View, Why, name_at,
 };
 use protocol::Peer;
 use release_protocol::{Answer, Arrival as Taken, Code, Issued, Params, Released, What};
@@ -391,9 +391,14 @@ pub(crate) fn begin_to_follow(ctx: &ExecCtx, following: Subscribing) -> Result<(
 
 fn keep_follow(ctx: &ExecCtx, follow: &Follow) -> Result<(), Error> {
     let key = (follow.link, follow.channel.clone());
+    let was_automatic = AUTO.has(ctx, &key);
     keep_automatic(ctx, &AUTO, &key, follow.auto)?;
     FOLLOWS.put(ctx, &key, follow);
-    Ok(())
+    match (was_automatic, follow.auto) {
+        (false, true) => judge_what_waited(ctx, &key),
+        (true, false) => judge_what_it_held(ctx, &key),
+        _ => Ok(()),
+    }
 }
 
 /// Keeps whether a channel of `channels`, the followed ones (`AUTO`) or those still wanted
@@ -462,7 +467,7 @@ fn by_the_vote_alone(ctx: &QueryCtx) -> Result<(), Error> {
     let second = match is_let(ctx)? {
         true => "",
         false => {
-            " It installs once a second vote lets release update what runs, which release itself asks of whoever votes as this one counts."
+            " It installs once a second vote lets release update what runs, which release itself asks of whoever votes as this one counts. To have both asked at once, send the one request this program's guide has under ## Turning updates on."
         }
     };
     Err(unauthorized(format!(
@@ -600,14 +605,48 @@ pub(crate) fn settings(
         by_the_vote_alone(ctx)?;
     }
     release_holder(ctx, "sets how a followed channel applies")?;
-    let turns_off = follow.auto && !auto;
     follow.auto = auto;
     follow.ring = ring;
-    keep_follow(ctx, &follow)?;
-    match turns_off {
-        true => judge_what_it_held(ctx, &key),
-        false => Ok(()),
+    keep_follow(ctx, &follow)
+}
+
+/// What waits for the vote is release's to Set once the channel is automatic, but for what may be older
+/// than what runs: that is asked for in a vote of its own, and stays there.
+fn judge_what_waited(ctx: &ExecCtx, channel: &(LinkId, String)) -> Result<(), Error> {
+    for n in coming::waiting(ctx, channel)? {
+        let arrived = arrival(ctx, n)?;
+        let is_held = matches!(arrived.state, State::Review { .. });
+        if is_held {
+            coming::leaves_what_waits(ctx, &arrived)?;
+            judge_next_block(ctx, n)?;
+            continue;
+        }
+        let stays =
+            is_the_votes(&arrived.released.what) || may_be_older_than_what_runs(ctx, &arrived)?;
+        if !stays {
+            held(ctx, arrived)?;
+        }
     }
+    Ok(())
+}
+
+/// What each automatic channel left to the vote may be release's to Set now: the vote let it, or its own
+/// code takes more than the one before.
+fn judge_what_each_waited_for(ctx: &ExecCtx) -> Result<(), Error> {
+    for channel in AUTO.all(ctx)? {
+        judge_what_waited(ctx, &channel)?;
+    }
+    Ok(())
+}
+
+fn may_be_older_than_what_runs(ctx: &QueryCtx, arrived: &Arrival) -> Result<bool, Error> {
+    let what = &arrived.released.what;
+    let standing = standing_of(ctx, what, where_a_set_lands(ctx))?;
+    let Some(over) = code_under(ctx, what, standing.as_ref())? else {
+        return Ok(false);
+    };
+    let origin = origin_of(ctx, arrived.link, over)?;
+    Ok(origin.is_some_and(|origin| may_be_older(arrived, origin).is_some()))
 }
 
 /// What release held while it was to Set it is the vote's to put in once the channel is by hand.
@@ -1346,10 +1385,18 @@ fn change_moved(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Error> {
     match activity.kind.as_str() {
         SCHEDULED_KIND => change_scheduled(ctx, &event_of(activity)?)?,
         ENDED_KIND => change_ended(ctx, &event_of(activity)?)?,
+        LET_UPDATE_KIND => return may_update_now(ctx, event_of(activity)?),
         _ => return Ok(()),
     }
     let addresses = activity.addresses.iter();
     judge_callers(ctx, addresses.filter_map(|address| name_at(address)))
+}
+
+fn may_update_now(ctx: &ExecCtx, account: AccountNumber) -> Result<(), Error> {
+    match account == own_account(ctx)? {
+        true => judge_what_each_waited_for(ctx),
+        false => Ok(()),
+    }
 }
 
 fn change_scheduled(ctx: &ExecCtx, due: &Due) -> Result<(), Error> {
@@ -1588,6 +1635,7 @@ pub(crate) fn judge_what_waits(
         }
     }
     if newest.next.is_none() {
+        judge_what_each_waited_for(ctx)?;
         coming::ask_of_each_channel(ctx)?;
     }
     Ok(newest.next)

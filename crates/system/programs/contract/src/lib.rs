@@ -142,6 +142,10 @@ pub const SCHEDULED_KIND: &str = "scheduled";
 
 pub const ENDED_KIND: &str = "ended";
 
+// Announced at the program's own address as the vote lets an account update what runs: its event is
+// that account's number.
+pub const LET_UPDATE_KIND: &str = "let_update";
+
 const NAMED: &str = "program";
 
 // Where the program that fills the programs role announces what becomes of a name: each part of the

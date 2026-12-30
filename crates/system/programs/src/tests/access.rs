@@ -6,9 +6,10 @@ use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 use identity_contract::mock::HostIdentity;
 use identity_contract::{Kind, Profile};
 
+use super::landed::{announced, with_a_listener};
 use super::*;
 use crate::rules::{BY, OWNERS};
-use crate::{Holder, NOTICE, Pending};
+use crate::{Holder, LET_UPDATE_KIND, NOTICE, Pending};
 
 mod two_writers;
 
@@ -948,6 +949,26 @@ fn only_the_vote_lets_an_account_update_what_runs_and_the_account_gives_it_back(
 fn let_updates(store: &MockHost, account: AccountNumber) {
     run(store, by(account), let_update(account, true)).unwrap();
     run(store, vote(), let_update(account, true)).unwrap();
+}
+
+#[test]
+fn that_the_vote_let_an_account_update_what_runs_is_announced_once_at_programs_own_address() {
+    let (store, _) = seated();
+    store.take_emissions();
+    let told = |by: Env, may| {
+        run(&store, with_a_listener(by), let_update(DAN, may)).unwrap();
+        announced(&store)
+    };
+    assert_eq!(told(by(DAN), true), [], "it only asked");
+    let lets = told(vote(), true);
+    let [said] = lets.as_slice() else {
+        panic!("one announcement: {lets:?}");
+    };
+    assert_eq!(said.addresses, [crate::PROGRAM]);
+    assert_eq!(said.kind, LET_UPDATE_KIND);
+    assert_eq!(said.event, abi::encode(&DAN));
+    assert_eq!(told(vote(), true), [], "it may already");
+    assert_eq!(told(vote(), false), []);
 }
 
 #[test]

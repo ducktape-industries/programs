@@ -20,7 +20,7 @@ use identity_contract::mock::{HostIdentity, Roster};
 use identity_contract::{Kind, Profile};
 use notifications_trait::Strength;
 use notifier_trait::{Object, Words};
-use programs::{Change, ENDED_KIND, Entry, SCHEDULED_KIND, Why};
+use programs::{Change, ENDED_KIND, Entry, LET_UPDATE_KIND, SCHEDULED_KIND, Why};
 use protocol::{Peer, Protocol};
 use release_protocol::{Answer, Arrival as Taken, Issued};
 use subscriber_trait::Announcement;
