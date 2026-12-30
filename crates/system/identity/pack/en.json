@@ -2,6 +2,7 @@
   "a_network_may_word": {},
   "no_network_may_word": {
     "anyone_can_see_whom_you_block": "Anyone here can see whom you block.",
+    "it_answers_anyone_until": "It answers anyone here until you decide otherwise.",
     "it_works_once": "It works once.",
     "its_settings": "Its settings",
     "makes_an_agent_called_name": "Makes an agent called {name}",
@@ -11,6 +12,7 @@
     "the_invite_lets_nobody_in": "The invite lets nobody in any more",
     "the_link_opens_nothing": "The link opens nothing any more",
     "the_new_account": "the new account",
+    "the_new_account_first": "The new account",
     "they_alone_decide_over_it": "They alone rename it, pause it, end it or hand it on.",
     "they_need_no_account": "They need no account, they can pass the link on, and nobody here sees who reads it.",
     "what_it_opens": "What it opens",

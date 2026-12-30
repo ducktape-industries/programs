@@ -164,22 +164,30 @@ struct Version {
 
 impl Version {
     fn now(&self, next: &Version) -> String {
-        self.said(Some(next), None)
+        self.said(self.day(), Some(next))
     }
 
     /// In place of `now`, where something runs: code that never did here is said to be that.
     fn next(&self, now: Option<&Version>) -> String {
-        self.said(now, now.map(|_| say!(no_record_of_it_here)))
+        let since = match self.ran {
+            Some(Since::BeforeAnyKept) => Some(say!(ran_here_before_day_unknown).to_owned()),
+            Some(_) => self.day(),
+            None => now.map(|_| say!(no_record_of_it_here).to_owned()),
+        };
+        self.said(since, now)
+    }
+
+    /// The day it came the last time, where one was kept.
+    fn day(&self) -> Option<String> {
+        match self.ran? {
+            Since::BeforeAnyKept => None,
+            Since::TheFounding => Some(say!(from_the_start).to_owned()),
+            Since::At(time) => Some(utc_day(time)),
+        }
     }
 
     /// A repository is named only where it isn't also that of the version `beside` it.
-    fn said(&self, beside: Option<&Version>, unrecorded: Option<&str>) -> String {
-        let since = self.ran.map(|since| match since {
-            Since::BeforeAnyKept => say!(from_before_days_were_kept).to_owned(),
-            Since::TheFounding => say!(from_the_start).to_owned(),
-            Since::At(time) => utc_day(time),
-        });
-        let since = since.or(unrecorded.map(str::to_owned));
+    fn said(&self, since: Option<String>, beside: Option<&Version>) -> String {
         let built_from = match &self.source {
             Provenance::Commit(Source { repo, commit }) => {
                 let commit = commit.get(..COMMIT_DIGITS).unwrap_or(commit);

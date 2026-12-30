@@ -124,10 +124,14 @@ fn only_the_founding_says_from_the_start_and_an_unknown_day_is_said_to_be_that()
             RAN.remove(&ctx, &place);
         }
     }
-    lands_on(&store, 7, NEW_YEARS_EVE, set_with(APP, before, 0));
+    lands_on(&store, 7, NEW_YEARS_EVE, Change::SetHook(APP.into()));
+    let words = said(&store, &now(set_with(APP, before, 0)), "en");
+    let still = ("Runs now", "bbbbbbb");
+    assert_eq!(rows(&words)[1], still, "it never stopped running");
+    lands_on(&store, 8, NEW_YEARS_EVE, set_with(APP, before, 0));
     let words = said(&store, &now(set_with(APP, runs, 0)), "en");
     assert_eq!(words.title, "Pages goes back to an earlier version");
-    let unknown = ("Would run", "from before days were kept, bbbbbbb");
+    let unknown = ("Would run", "ran here before, day unknown, bbbbbbb");
     assert_eq!(rows(&words)[2], unknown);
     let founded = said(&store, &now(Change::Set(entry("boot", runs))), "en");
     let (label, runs_now) = rows(&founded)[1];

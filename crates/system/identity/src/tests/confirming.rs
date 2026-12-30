@@ -37,6 +37,12 @@ fn an_account_still_to_be_made_is_the_new_one_whatever_number_stands_for_it() {
     let words = words.unwrap();
     assert_eq!(words.title, "acme/runner runs the new account from now on");
     assert_eq!(words.facts[0].value, "/agents/porter.md");
+    let alone = Op::SetOwnership {
+        account: 0,
+        ownership: Ownership::Owner,
+    };
+    let said_first = title(&store, &alone);
+    assert_eq!(said_first, "The new account answers its manager alone");
     let korean = said(&store, &runs(0), "ko").unwrap().title;
     assert_eq!(korean, "앞으로 acme/runner가 새 계정을 움직입니다");
 }
@@ -49,8 +55,13 @@ fn whom_an_agent_answers_is_said_by_name() {
     let make = Op::CreateAgent {
         name: "Porter".into(),
     };
-    assert_eq!(title(&store, &make), "Makes an agent called Porter");
+    let made = said(&store, &make, "en").unwrap();
+    assert_eq!(made.title, "Makes an agent called Porter");
     let account = run(&store, &signed(&store, b"ada"), make).unwrap();
+    let now = store.query(env(Origin::Root, None, 100));
+    let answers = crate::rules::answers(&now, account).unwrap();
+    assert_eq!(answers, Some(Ownership::Anyone));
+    assert!(made.follows[1].starts_with("It answers anyone here"));
     let answers = |ownership| Op::SetOwnership { account, ownership };
     let these = Ownership::Listed(vec![Party::Account(ada), Party::Account(bob)]);
     for (op, said) in [

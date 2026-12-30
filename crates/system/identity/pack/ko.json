@@ -3,6 +3,10 @@
     "Anyone here can see whom you block.",
     "누구를 차단했는지는 여기 있는 누구나 볼 수 있습니다."
   ],
+  "it_answers_anyone_until": [
+    "It answers anyone here until you decide otherwise.",
+    "따로 정하기 전에는 여기 있는 누구에게나 답합니다."
+  ],
   "it_works_once": [
     "It works once.",
     "한 번만 쓸 수 있습니다."
@@ -37,6 +41,10 @@
   ],
   "the_new_account": [
     "the new account",
+    "새 계정"
+  ],
+  "the_new_account_first": [
+    "The new account",
     "새 계정"
   ],
   "they_alone_decide_over_it": [

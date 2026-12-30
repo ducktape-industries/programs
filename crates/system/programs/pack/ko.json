@@ -31,10 +31,6 @@
     "{commit} of {repo}",
     "{repo}의 {commit}"
   ],
-  "from_before_days_were_kept": [
-    "from before days were kept",
-    "날짜를 남기기 전"
-  ],
   "from_the_start": [
     "from the start",
     "처음부터"
@@ -94,6 +90,10 @@
   "one_that_cannot_change_is_left_out": [
     "An app that can't be changed by then is left out with any that comes after it, and the rest change.",
     "그때 바꿀 수 없는 앱과 그 앱 다음에 바뀔 앱은 빠지고 나머지만 바뀝니다."
+  ],
+  "ran_here_before_day_unknown": [
+    "ran here before, day unknown",
+    "전에 돌던 버전, 날짜 기록 없음"
   ],
   "renamed_from_to": [
     "renamed from {from} to {to}",

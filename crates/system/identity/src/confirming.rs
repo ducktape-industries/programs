@@ -18,12 +18,14 @@ impl Confirming for Identity {
         };
         Ok(match &op {
             Op::CreateAgent { name } => in_each(&PACK, || {
-                Words::of(say!(makes_an_agent_called_name, name)).follows(say!(you_manage_it))
+                Words::of(say!(makes_an_agent_called_name, name))
+                    .follows(say!(you_manage_it))
+                    .follows(say!(it_answers_anyone_until))
             }),
             Op::SetName { account, name } => {
                 let who = Who::of(ctx, *account)?;
                 in_each(&PACK, || {
-                    Words::of(say!(who_goes_by_name, who = who.said(), name))
+                    Words::of(say!(who_goes_by_name, who = who.first(), name))
                 })
             }
             Op::SetScript {
@@ -46,7 +48,7 @@ impl Confirming for Identity {
                     Ownership::Owner | Ownership::Anyone => Vec::new(),
                 };
                 in_each(&PACK, || {
-                    let who = who.said();
+                    let who = who.first();
                     let heard: Vec<String> = heard.iter().map(Who::said).collect();
                     Words::of(match (ownership, heard.as_slice()) {
                         (Ownership::Anyone, _) => say!(who_answers_anyone, who),
@@ -58,7 +60,7 @@ impl Confirming for Identity {
             Op::NarrowTo { account, party } => {
                 let (who, party) = (Who::of(ctx, *account)?, Who::party(ctx, party)?);
                 in_each(&PACK, || {
-                    let (who, these) = (who.said(), party.said());
+                    let (who, these) = (who.first(), party.said());
                     Words::of(say!(who_answers_these_alone, who, these))
                         .follows(say!(whom_it_was_told_before_stay))
                 })
@@ -70,7 +72,7 @@ impl Confirming for Identity {
             } => {
                 let (who, party) = (Who::of(ctx, *account)?, Who::party(ctx, party)?);
                 in_each(&PACK, || {
-                    let (who, party) = (who.said(), party.said());
+                    let (who, party) = (who.first(), party.said());
                     Words::of(match answered {
                         true => say!(who_answers_party_too, who, party),
                         false => say!(who_answers_party_no_longer, who, party),
@@ -80,7 +82,7 @@ impl Confirming for Identity {
             Op::SetManager { account, manager } => {
                 let (who, manager) = (Who::of(ctx, *account)?, Who::of(ctx, *manager)?);
                 in_each(&PACK, || {
-                    let (who, manager) = (who.said(), manager.said());
+                    let (who, manager) = (who.said(), manager.first());
                     Words::of(say!(manager_manages_who, manager, who))
                         .follows(say!(they_alone_decide_over_it))
                 })
@@ -88,13 +90,13 @@ impl Confirming for Identity {
             Op::Resume { account } => {
                 let who = Who::of(ctx, *account)?;
                 in_each(&PACK, || {
-                    Words::of(say!(who_goes_on_again, who = who.said()))
+                    Words::of(say!(who_goes_on_again, who = who.first()))
                 })
             }
             Op::Block { account, blocked } => {
                 let who = Who::of(ctx, *account)?;
                 in_each(&PACK, || {
-                    let who = who.said();
+                    let who = who.first();
                     match blocked {
                         true => Words::of(say!(who_reaches_you_no_longer, who))
                             .follows(say!(anyone_can_see_whom_you_block)),
@@ -165,6 +167,14 @@ impl Who {
         match &self.0 {
             Some(name) => name.clone(),
             None => say!(the_new_account).to_owned(),
+        }
+    }
+
+    /// Where a sentence begins with it.
+    fn first(&self) -> String {
+        match self.0 {
+            Some(_) => self.said(),
+            None => say!(the_new_account_first).to_owned(),
         }
     }
 }
