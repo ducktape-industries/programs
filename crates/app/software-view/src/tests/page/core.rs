@@ -131,6 +131,19 @@ fn a_version_whose_files_did_not_all_come_is_not_asked_for() {
 }
 
 #[test]
+fn why_no_vote_started_is_said_on_the_halos_page_as_on_the_cores() {
+    let mut cx = network(on(offers_the_newest()));
+    let why = "the release server is away";
+    cx.host()
+        .ends::<OpPut>(move |_| Err(Error::new("node_failed", why)));
+    press(&mut cx, ASK);
+    assert!(says(&cx, why), "{:?}", cx.texts());
+    press(&mut cx, "the-halo");
+    assert!(cx.find(ASK).is_some(), "{:?}", cx.texts());
+    assert!(says(&cx, why), "{:?}", cx.texts());
+}
+
+#[test]
 fn the_core_goes_in_the_one_vote_for_all_unless_it_is_unticked() {
     let what = "The node and what runs the apps' work on it";
     let mut cx = network(on(offers_the_newest()));

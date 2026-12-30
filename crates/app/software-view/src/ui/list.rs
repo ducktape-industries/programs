@@ -73,12 +73,15 @@ fn head(on: On, cx: &mut Context<Software>) -> Div {
         shelf
             .follows_nothing()
             .then_some(say!(this_network_takes_new_versions)),
+        shelf
+            .awaits_a_link()
+            .then_some(say!(this_network_takes_new_versions_from)),
         are_the_nodes.then_some(say!(these_updates_come_with_ducktape)),
     ];
     let notes = notes.into_iter().flatten().map(str::to_owned);
     let notes = coming(on).into_iter().chain(notes);
-    let follows_nothing = shelf.follows_nothing();
-    let settings = follows_nothing.then(|| to_network_settings("apps-follow", on));
+    let is_sent_nothing = shelf.follows_nothing() || shelf.awaits_a_link();
+    let settings = is_sent_nothing.then(|| to_network_settings("apps-follow", on));
     div()
         .flex()
         .flex_col()

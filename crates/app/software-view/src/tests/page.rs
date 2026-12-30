@@ -391,6 +391,7 @@ struct Releases {
     /// The name release runs by here.
     program: &'static str,
     follows: Vec<release::Follow>,
+    wanted: Vec<release::Wanted>,
     may_update: bool,
     arrivals: Vec<release::Arrival>,
     coming: Vec<release::Coming>,
@@ -914,6 +915,7 @@ fn release_answer(releases: &Releases, query: release::Query) -> Result<release:
         release::Query::Follows { .. } => {
             release::Reply::Follows(one_page(releases.follows.clone()))
         }
+        release::Query::Wanted { .. } => release::Reply::Wanted(one_page(releases.wanted.clone())),
         release::Query::Coming { .. } => release::Reply::Coming(one_page(releases.coming.clone())),
         release::Query::Origins { codes, .. } => match &releases.origins {
             Some(said) => {

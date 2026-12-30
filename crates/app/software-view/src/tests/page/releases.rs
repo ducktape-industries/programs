@@ -15,6 +15,7 @@ impl Default for Releases {
         Self {
             program: release::PROGRAM,
             follows: vec![by_hand()],
+            wanted: Vec::new(),
             may_update: false,
             arrivals: Vec::new(),
             coming: Vec::new(),
@@ -558,6 +559,25 @@ fn a_network_that_follows_none_is_offered_nothing_new_by_its_nodes_pack() {
     press(&mut cx, "app-identity");
     reads(&cx, &["Running"]);
     has_none(&cx, &["apps-update", "apps-update-all"]);
+}
+
+#[test]
+fn a_network_not_linked_yet_with_the_one_it_follows_is_not_said_to_follow_none() {
+    let mut cx = network(on_release(Releases {
+        follows: Vec::new(),
+        wanted: vec![release::Wanted {
+            network: [7; 32],
+            channel: release::STABLE.to_owned(),
+            auto: true,
+            ring: None,
+        }],
+        ..Releases::default()
+    }));
+    let not_yet = "This network takes new versions of its apps from a network it follows, but isn't linked with it yet.";
+    reads(&cx, &[not_yet]);
+    assert!(!says(&cx, "it follows none yet"), "{:?}", cx.texts());
+    let settings = "duck://duckpond-725bcad1/valset/settings";
+    assert_eq!(opens(&mut cx, "apps-follow"), settings);
 }
 
 #[test]

@@ -177,7 +177,7 @@ most people never press anything here. Where that ask was refused, the line says
 release is told nothing of a vote. It hears from programs and valset what became of what it brought. The
 view knows release by the role and never by a name (crates/sdk/releaser), so a network may run a release of
 its own. Whom the network follows, and whether what they send installs by itself, is a setting of the
-whole network, and the line that says it follows none leads there.
+whole network, and the line that says it follows none, or isn't linked yet with the one it follows, leads there.
 
 ### Which of two codes is the newer
 
@@ -485,7 +485,7 @@ The page is put together from these reads (`lib.rs`, `shelf.rs`):
   of `node_wire::tells`;
 - what runs and what ran before it (programs `Roster`, `Before`, `Renames`, `Filled`, and
   `Roles` where its programs is from before that);
-- what others sent (release `Latest`, `Follows`), and the roles its code fills where it is here;
+- what others sent (release `Latest`, `Follows`, `Wanted`), and the roles its code fills where it is here;
 - what is planned over those three: what is scheduled and in which order, the open votes (valset `Waiting`,
   `Asked`), what release says of the codes that run (`Origins`), the protocol, the clock;
 - the networks whose updates come here, by name (`senders.rs`), and what is still coming (`Coming`);

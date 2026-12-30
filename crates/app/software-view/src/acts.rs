@@ -93,7 +93,8 @@ impl Software {
 
     fn went(&self, acts: &[Busy]) -> Option<&Went> {
         let place = self.place();
-        let is_shown = |said: &&Said| acts.contains(&said.act) && said.place == place;
+        let is_shown =
+            |said: &&Said| acts.contains(&said.act) && said.place.shares_its_vote_with(&place);
         Some(&self.said.as_ref().filter(is_shown)?.went)
     }
 

@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use futures::future::join_all;
 use program::requires;
-use release_contract::{Arrival, Follow, LinkId, Origin, Params, State, What};
+use release_contract::{Arrival, Follow, LinkId, Origin, Params, State, Wanted, What};
 use releaser::Releaser;
 use schedule_view::Offered;
 use serde::{Deserialize, Serialize};
@@ -21,6 +21,7 @@ pub struct Sent {
     pub releaser: Releaser,
     pub latest: Vec<release_contract::Newest>,
     pub follows: Vec<Follow>,
+    pub wanted: Vec<Wanted>,
     pub fills: BTreeMap<String, Vec<String>>,
 }
 
@@ -28,6 +29,8 @@ pub struct Sent {
 pub struct Channels {
     pub releaser: Releaser,
     pub follows: bool,
+    #[serde(default)]
+    pub awaits_a_link: bool,
     pub updates: Vec<Update>,
     pub releases: BTreeMap<String, Release>,
 }
@@ -166,10 +169,13 @@ pub async fn read(host: Host, account: Option<u64>) -> Result<Option<Sent>, Erro
     let latest = releaser.all(&host, |page| release_contract::ask::Latest { page, asker });
     let latest = latest.await?;
     let follows = releaser.all(&host, |page| release_contract::ask::Follows { page });
+    let wanted = releaser.all_where_known(&host, |page| release_contract::ask::Wanted { page });
+    let (follows, wanted) = futures::try_join!(follows, wanted)?;
     Ok(Some(Sent {
         fills: roles_filled(&host, &latest).await,
         latest,
-        follows: follows.await?,
+        follows,
+        wanted: wanted.unwrap_or_default(),
         releaser,
     }))
 }
@@ -189,6 +195,7 @@ impl Sent {
             releaser,
             latest: Vec::new(),
             follows: Vec::new(),
+            wanted: Vec::new(),
             fills: BTreeMap::new(),
         }
     }
@@ -235,6 +242,7 @@ impl Sent {
             releaser,
             mut latest,
             follows,
+            wanted,
             fills,
         } = self;
         latest.retain(|newest| {
@@ -255,7 +263,8 @@ impl Sent {
         Brought {
             channels: Channels {
                 releaser,
-                follows: !follows.is_empty(),
+                follows: !follows.is_empty() || !wanted.is_empty(),
+                awaits_a_link: follows.is_empty() && !wanted.is_empty(),
                 updates: updates.collect(),
                 releases,
             },

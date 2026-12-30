@@ -38,6 +38,11 @@ impl Place {
         }
     }
 
+    pub fn shares_its_vote_with(&self, other: &Self) -> bool {
+        let is_the_core = |place: &Self| matches!(place, Self::Core | Self::Halo);
+        self == other || (is_the_core(self) && is_the_core(other))
+    }
+
     pub fn app(&self) -> Option<&str> {
         match self {
             Self::App(app) => Some(app),

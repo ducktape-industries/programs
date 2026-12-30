@@ -178,12 +178,19 @@ impl Shelf {
         [nodes].into_iter().chain(apps.map(of)).collect()
     }
 
+    fn channels_read(&self) -> Option<&Channels> {
+        let channels = self.channels.as_ref();
+        channels.filter(|_| self.sent_unread.is_none())
+    }
+
     pub fn follows_nothing(&self) -> bool {
-        let channels = self
-            .channels
-            .as_ref()
-            .filter(|_| self.sent_unread.is_none());
+        let channels = self.channels_read();
         channels.is_some_and(|channels| !channels.follows)
+    }
+
+    pub fn awaits_a_link(&self) -> bool {
+        let channels = self.channels_read();
+        channels.is_some_and(|channels| channels.awaits_a_link)
     }
 
     pub fn runs(&self, id: &str) -> bool {

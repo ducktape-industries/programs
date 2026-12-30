@@ -200,6 +200,7 @@
     "this_network_runs_it_as": "This network runs it as {app}, and this node's pack names it {in_the_pack}. It cannot be updated here until both names are the same.",
     "this_network_runs_newest_version": "This network runs the newest version, but its new rules have not begun. Some of what the version brings works only once they do. Until then the network keeps the rules it has and can still go back to the version before.",
     "this_network_takes_new_versions": "This network takes new versions of its apps from networks it follows, and it follows none yet.",
+    "this_network_takes_new_versions_from": "This network takes new versions of its apps from a network it follows, but isn't linked with it yet.",
     "this_node_does_not_say_what_it_offers": "This node does not say what apps it offers.",
     "this_node_does_not_say_whether_newest": "This node does not say whether this is the newest version.",
     "this_node_holds_no_code": "this node holds no code {code}",
