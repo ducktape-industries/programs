@@ -7,7 +7,7 @@ use view::prelude::*;
 
 use crate::composer::Waiting;
 use crate::threads_open::ListFit;
-use crate::{Conversation, Pane};
+use crate::{Conversation, Pane, words};
 
 pub(crate) struct Away {
     room: String,
@@ -54,13 +54,19 @@ impl Conversation {
 
     /// Whether `post` waits on this device for its network, to go out by itself once it is back.
     pub(crate) fn waits_for_the_network(&self, post: &Waiting) -> bool {
-        self.network_is_away && (post.is_held() || post.waits_to_leave())
+        self.network_away.is_some() && (post.is_held() || post.waits_to_leave())
+    }
+
+    pub(crate) fn says_what_it_waits_for(&self, post: &Waiting) -> Option<String> {
+        let away = (self.network_away.as_ref()).filter(|_| self.waits_for_the_network(post))?;
+        Some(words::waits_for(&self.session.chain_id, &away.title))
     }
 
     pub(crate) fn follow_the_network(&mut self, cx: &mut Context<Self>) {
         cx.follow::<HostNetworkAway>((), |chat, away, cx| {
-            let is_away = away.is_ok_and(|away| away.is_some());
-            if std::mem::replace(&mut chat.network_is_away, is_away) != is_away {
+            let away = away.ok().flatten();
+            if chat.network_away != away {
+                chat.network_away = away;
                 chat.project(cx);
             }
         })

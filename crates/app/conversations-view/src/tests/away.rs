@@ -10,7 +10,7 @@ use view::host::Error;
 use view::methods::{ChainHeads, FrameAsk, Head, HostNetworkAway, NetworkAway, refusal};
 
 const TITLE: &str = "Can't connect to testnet right now";
-const GOES_OUT: &str = "Goes out once testnet opens again";
+const GOES_OUT: &str = "Goes out once testnet opens again. testnet's computer doesn't answer";
 
 struct Away {
     cx: TestAppContext,
@@ -148,6 +148,32 @@ fn a_post_written_while_the_network_is_away_says_when_it_goes_out_until_the_netw
         network(&mut cx, true);
         assert_eq!(times_said(&cx), once_under_a_name);
         assert!(!is_sending(&cx));
+    }
+}
+
+#[test]
+fn a_post_that_waits_says_what_the_app_finds_out_of_the_silence_meanwhile() {
+    for touch in [false, true] {
+        let mut away = opened_while(refusal::RPC_CLIENT, touch);
+        network(&mut away.cx, true);
+        away.cx
+            .host()
+            .never::<Submit<::conversations::Conversations>>();
+        let view = away.view.clone();
+        post_at(&mut away.cx, &view, &place(), None, "see you at nine");
+        assert_eq!(times_said(&away.cx), 1, "{:?}", away.cx.texts());
+        let since = "No reply since 9:41 AM from the computer “press”";
+        away.cx
+            .host()
+            .stream::<HostNetworkAway>()
+            .send(Some(NetworkAway {
+                title: since.into(),
+                note: "Once it is back, testnet opens by itself.".into(),
+            }));
+        away.cx.run_until_parked();
+        let says = format!("Goes out once testnet opens again. {since}");
+        assert!(away.cx.has_text(&says), "{:?}", away.cx.texts());
+        assert_eq!(times_said(&away.cx), 0, "touch {touch}");
     }
 }
 

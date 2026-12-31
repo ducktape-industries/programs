@@ -516,8 +516,8 @@
     "새 메시지 {new}개로 가기"
   ],
   "goes_out_once_network_opens": [
-    "Goes out once {network} opens again",
-    "{network}에 다시 연결되면 전송됩니다"
+    "Goes out once {network} opens again. {why}",
+    "{network}에 다시 연결되면 전송됩니다. {why}"
   ],
   "hide": [
     "Hide",

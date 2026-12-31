@@ -52,7 +52,7 @@ pub(crate) struct RowDeps {
 
 #[derive(PartialEq)]
 pub(crate) struct Seen {
-    delivery: Option<(crate::delivery::Stage, bool)>,
+    delivery: Option<(crate::delivery::Stage, Option<String>)>,
     has_the_menu: bool,
     ranged: bool,
     saved: bool,
@@ -134,7 +134,7 @@ impl Seen {
         };
         Self {
             delivery: pending_delivery(chat, message)
-                .map(|post| (post.stage.clone(), chat.waits_for_the_network(&post))),
+                .map(|post| (post.stage.clone(), chat.says_what_it_waits_for(&post))),
             has_the_menu: chat.has_the_menu((pane, seq)),
             ranged: chat.copy.is_some_and(|range| range.holds(pane, seq)),
             saved: chat.is_saved(seq),
@@ -1923,7 +1923,7 @@ pub(crate) fn delivery(
     }
     let post = pending_delivery(chat, message)?;
     let narrow = chat.layout.narrow();
-    if chat.waits_for_the_network(&post) {
+    if let Some(said) = chat.says_what_it_waits_for(&post) {
         let waits = div()
             .id(format!("delivery-{}-waits", message.id))
             .role(view::Role::Label)
@@ -1931,7 +1931,7 @@ pub(crate) fn delivery(
             .when(!narrow, |waits| waits.truncate())
             .text_type(ladder.secondary)
             .text_color(theme.muted)
-            .child(words::waits_for(&chat.session.chain_id));
+            .child(said);
         return Some(waits.into_any_element());
     }
     let (said, why, whole) = match &post.stage {

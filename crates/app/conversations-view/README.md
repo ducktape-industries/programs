@@ -31,8 +31,8 @@ post is under way (sent, its files uploading, or its outcome still being checked
 three dots (`design::dots`, someone's work under way that holds nothing of the reader's) sit beside its time, or in the face column of a post
 that continues its author's run, where an embedder's own delivery mark sits. While the app says that
 the network is away (`host.network_away`), a post under way says there instead that it goes out once
-the network opens again, in a sealed place too, whether the app has it already or it still waits to
-leave the view (`Waiting::waits_to_leave`). After a restart the app says once which writes it holds
+the network opens again, and in the app's own words why it is away, in a sealed place too, whether
+the app has it already or it still waits to leave the view (`Waiting::waits_to_leave`). After a restart the app says once which writes it holds
 (`op.held`), most often before the place's draft is read, so the view keeps that word (`Outbox`) and a post
 read later goes on by it (`Draft::goes_on_by`). The first post that waits opens a run of its own
 (`mark_message_groups`), so those words have the line a time stands on. In a sealed place a

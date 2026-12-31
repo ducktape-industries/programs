@@ -254,9 +254,8 @@ pub struct Conversation {
     pub(crate) host_draws_ranges: bool,
     #[serde(skip)]
     pub(crate) host_selects_where_only_read: bool,
-    /// The app reaches no node of this network now, and keeps what is sent until it does.
     #[serde(skip)]
-    pub(crate) network_is_away: bool,
+    pub(crate) network_away: Option<view::methods::NetworkAway>,
     #[serde(skip)]
     pub(crate) voices: crate::voice::Voices,
     #[serde(skip)]
