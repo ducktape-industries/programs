@@ -18,9 +18,6 @@ view = { path = "../../sdk/view" }
 feeds-contract = { path = "../feeds/contract" }
 # who owns this network, and so may change or end any feed
 ownership-role = { path = "../../roles/ownership" }
-# the conversation about a thing outside, drawn under it
-messaging-trait = { path = "../../traits/messaging" }
-conversation = { path = "../../lib/conversation" }
 ducklink = { workspace = true }
 serde.workspace = true
 

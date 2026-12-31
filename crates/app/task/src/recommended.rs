@@ -5,8 +5,7 @@ use ::program::{Error, ExecCtx, QueryCtx, invalid, stale, wrong_state};
 use abi::open::Open;
 
 use crate::heard::{hears_an_answer, is_its_own_talk};
-use crate::outside::address;
-use crate::rules::{stamp, stored};
+use crate::rules::{address, stamp, stored};
 use crate::state::{RECOMMENDED, WaitRow};
 use crate::waits::all;
 use crate::{AnswerPart, PageRequest, PageResponse, Recommendation, Recommended, TaskId};
@@ -77,7 +76,7 @@ pub(crate) fn recommend(
     over: Option<Recommended>,
 ) -> Result<(), Error> {
     stored(ctx, id)?;
-    let link = address(ctx, id, &to)?;
+    let link = address(ctx, to)?;
     let recommended = recommended.map(whole).transpose()?;
     if recommended.is_some() {
         asks_someone(ctx, id, &link)?;
@@ -137,7 +136,7 @@ pub(crate) fn answer(
 ) -> Result<(), Error> {
     identity_role::in_person(ctx)?;
     stored(ctx, id)?;
-    let link = address(ctx, id, &to)?;
+    let link = address(ctx, to)?;
     let account = ctx.sender_account()?;
     let waits = all(ctx, id)?.into_iter();
     let asked = waits

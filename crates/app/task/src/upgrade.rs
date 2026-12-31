@@ -114,15 +114,12 @@ pub(crate) fn renamed(ctx: &ExecCtx) -> Result<(), Error> {
 }
 
 /// A rename stands though the scheduler books no run for its walks: the next `CarryOn` or upgrade
-/// walks them. A link stands though whoever keeps what is outside takes no word of it. What any other
-/// program refuses undoes the op that asked it.
+/// walks them. What any other program refuses undoes the op that asked it.
 pub(crate) fn answered(ctx: &ExecCtx, outcome: &Outcome) -> Result<(), Error> {
     let answered_by = ctx.env().sending_program()?;
-    let roles = &ctx.env().roles;
-    let undoes_nothing = [abi::role::SCHEDULER, outside_trait::NAME];
-    let undoes = !(undoes_nothing.iter()).any(|role| roles.get(role) == Some(&answered_by));
+    let is_of_a_booking = ctx.env().roles.get(abi::role::SCHEDULER) == Some(&answered_by);
     match outcome {
-        Outcome::Rejected(refusal) if undoes => Err(refusal.clone()),
+        Outcome::Rejected(refusal) if !is_of_a_booking => Err(refusal.clone()),
         Outcome::Rejected(_) | Outcome::Applied { .. } => Ok(()),
     }
 }

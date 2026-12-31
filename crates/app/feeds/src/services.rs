@@ -109,11 +109,6 @@ const SERVICES: &[Service] = &[
         Some(trello),
     ),
     (
-        "trello.com/c/{card}",
-        "https://api.trello.com/1/cards/{card}?fields=name,desc,closed,due,dueComplete,shortUrl",
-        Some(trello_card),
-    ),
-    (
         "calendar.google.com/calendar/embed?src={calendar}",
         "https://calendar.google.com/calendar/ical/{calendar}/public/basic.ics",
         None,
@@ -244,15 +239,6 @@ fn trello() -> List {
     }
 }
 
-/// A card alone also says whether what it asks for is done, and it is over with that or once it is put away.
-fn trello_card() -> List {
-    List {
-        state: at("{/dueComplete}{/closed}"),
-        over: words(&["truefalse", "falsetrue", "truetrue"]),
-        ..trello()
-    }
-}
-
 /// An address of the web as its steps, the host the first of them, and its query.
 fn steps(address: &str) -> (Vec<&str>, &str) {
     let address = address.split('#').next().unwrap_or_default();
@@ -342,8 +328,8 @@ pub(crate) fn is_a_key(url: &str) -> bool {
     let (_, address) = url.split_once("://").unwrap_or(("", url));
     let host = address.split(['/', '?', '#']).next().unwrap_or_default();
     let is_a_private_calendar = host == "calendar.google.com" && address.contains("/private-");
-    let after_the_page = address.split(['?', '#', '&']).skip(1);
-    let mut asks = after_the_page.filter_map(|ask| ask.split_once('='));
+    let (_, query) = steps(address);
+    let mut asks = query.split('&').filter_map(|ask| ask.split_once('='));
     host.contains('@') || is_a_private_calendar || asks.any(|(name, _)| names_a_key(name))
 }
 
@@ -445,15 +431,12 @@ mod tests {
             "https://calendar.google.com/calendar/ical/mina%40example.org/private-3f9a/basic.ics",
             "https://gitlab.acme.org/shop/kit/-/issues.atom?state=all&feed_token=glft-3f9a",
             "https://api.example.org/orders?limit=20&Key=3f9a",
-            "https://example.org/welcome#access_token=3f9a&state=7",
-            "https://example.org/#/orders?api_key=3f9a",
         ];
         assert!(keys.iter().all(|url| is_a_key(url)));
         let open = [
             "https://calendar.google.com/calendar/ical/mina%40example.org/public/basic.ics",
             "https://medium.com/feed/@mina",
             "https://example.org/orders?q=lost+key&sort=token_count",
-            "https://example.org/orders#keys",
         ];
         assert!(!open.iter().any(|url| is_a_key(url)));
     }

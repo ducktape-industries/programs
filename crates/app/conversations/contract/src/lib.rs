@@ -358,7 +358,7 @@ pub enum Op {
         note = "only a program whose watch is kept from before the subscriptions role sends it"
     )]
     DropWatches = 73,
-    #[tool_op(ends = at_once, description = "Show, under a message you wrote, what a web page it links says of itself: its title, and where the page gives them its description and its picture. Nobody does it for an agent: the app reads the pages a person links, and an agent's link shows none until it sends this. address is an https:// link the message writes as it is, not behind other words. The picture is a JPEG put first as a blob of kind web-picture, with its size in pixels. A page shown before is replaced, null takes it off, and an edit that takes the link out takes the page off too. In a conversation that everyone reads, the page stands on the card of the thing that address is on this network, wherever that is linked, for as long as something links it. From the message's author, or whom its author lets write it, while they may post there; refused on a deleted message and in a sealed conversation.", example = examples::show_web_page)]
+    #[tool_op(ends = at_once, description = "Show, under a message you wrote, what a web page it links says of itself: its title, and where the page gives them its description and its picture. Nobody does it for an agent: the app reads the pages a person links, and an agent's link shows none until it sends this. address is an https:// link the message writes as it is, not behind other words. The picture is a JPEG put first as a blob of kind web-picture, with its size in pixels. A page shown before is replaced, null takes it off, and an edit that takes the link out takes the page off too. From the message's author, or whom its author lets write it, while they may post there; refused on a deleted message and in a sealed conversation.", example = examples::show_web_page)]
     ShowWebPage {
         resource: Resource,
         seq: u64,
@@ -950,7 +950,7 @@ pub enum Query {
         account: AccountNumber,
     } = 113,
     #[ask(Reply::WebPages(Vec<Open<LinkedPage>>))]
-    #[tool_query(description = "The web pages these messages of a resource link that say something of themselves: for each the seq of its message, the address as the message writes it, and the page's title, with what it is about and its picture where it has them. What a page says is what the app of whoever wrote the message read there (ShowWebPage), and nobody checked it. Where everyone reads the conversation, the program that keeps what stands outside this network has the pages instead (its thing).", example = examples::web_pages)]
+    #[tool_query(description = "The web pages these messages of a resource link that say something of themselves: for each the seq of its message, the address as the message writes it, and the page's title, with what it is about and its picture where it has them. What a page says is what the app of whoever wrote the message read there (ShowWebPage), and nobody checked it.", example = examples::web_pages)]
     WebPages { resource: Resource, seqs: Vec<u64> } = 114,
     #[ask(Reply::Following(PageResponse<Resource>))]
     #[tool_query(description = "The resources whose conversations an account follows: each its program made it follow, as chat does for a room it seats an account in, and each it chose to follow. Whether it follows one of them, and which threads there, is Followed.", example = examples::following)]

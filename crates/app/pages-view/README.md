@@ -142,20 +142,6 @@ writes on nobody's `Home` page and reads no page kept in a Personal Workspace. W
 the reader there is no offer. So the app's New and the phone's + make a `Shared` page, which people
 and agents write together, and a `Home` page is made with the + beside Mine.
 
-## A link out of the network
-
-Where a program fills the role `outside`, an `https://` address pasted alone into an empty paragraph becomes the
-card of the thing it is here (`things.rs`): a Figma file or a GitHub issue shows as one card wherever it is
-linked. The paste lands as a line first, and the line turns once `Tails` has answered with the thing's link, if
-it still says the address and nothing else. So nothing that was pasted is lost while the answer comes, or where
-none does, and one undo brings the line back. Embed in the `/` menu makes the same card of a line that is an
-address, and says why where there can be none. The page holds the link of the thing, as its program does, and the edits
-that go to the program say the address in its place (`Things::as_given`): the program tells the thing of it, whose card
-opens the very place it was copied at. An address too long for a link stands in it as a hash, so on a page kept
-to some readers, which tells nobody of its links, it stays a line. Once an edit that has addresses is in, on a card or
-in the words, the app reads what their pages say of themselves (`outside_view::show`). A card of a thing says under
-its title how the thing stands where it is (`outside_view::under`, from `link_standings`).
-
 ## Where nobody can write
 
 Where no key opens on this device at all (`Pages::only_reads`, from the host's `WatchKey`) the page is

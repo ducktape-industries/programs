@@ -23,7 +23,6 @@ use crate::open_page::Picture;
 use crate::page_lines;
 use crate::pictures::{Held, To, look_at};
 use crate::pointer::{Pointer, Selection};
-use crate::things::Wants;
 use crate::unsent::Key;
 use crate::{Menu, MenuKind, Pages, Side, words};
 
@@ -449,9 +448,6 @@ impl Pages {
             let asks = commands.into_iter().map(|command| (caret.row, command));
             self.open_page.pending.extend(asks);
             self.open_page.pending_focus = Some(Place::Block(caret.row));
-            if outside_view::is_typed(text) {
-                self.makes_a_card(caret.row, text.trim(), Wants::Pasted, cx);
-            }
         }
         cx.notify();
     }
@@ -485,10 +481,7 @@ impl Pages {
         let typed = menu.sign_and_search(text, row.selection().start);
         let before = text.get(..typed.start).unwrap_or_default();
         let after = text.get(typed.end..).unwrap_or_default();
-        let line = format!("{before}{after}");
-        let outside = Some(line.trim()).filter(|line| outside_view::is_typed(line));
-        let outside = outside.filter(|_| self.keeps_things());
-        embed_link(&line).or_else(|| outside.map(str::to_owned))
+        embed_link(&format!("{before}{after}"))
     }
 
     pub(crate) fn settle_menu(&mut self, cx: &mut Context<Self>) {
@@ -595,16 +588,6 @@ impl Pages {
                     window.dispatch(ask);
                 }
                 self.focus_words(set_down.unwrap_or(Place::Block(menu.row)), window);
-            }
-            Choice::Embed(address) if outside_view::is_typed(&address) => {
-                joined.append(&tail);
-                let at = joined.text.len();
-                let row = doc.row_mut(menu.row).expect("the menu's row");
-                let ask = row
-                    .hand()
-                    .put(joined, taken(typed.start, typed.end), Some(at));
-                self.land(Caret { row: menu.row, at }, Vec::from_iter(ask), window);
-                self.makes_a_card(menu.row, &address, Wants::Asked, cx);
             }
             Choice::Embed(link) => {
                 let show = pages_contract::Show::Live;

@@ -314,9 +314,6 @@ impl FakeHost {
                 programs_role::Query::Names { names, .. } => {
                     return Ok(programs_role::mock::held(names, None));
                 }
-                programs_role::Query::Renames(_) => {
-                    return Ok(programs_role::Reply::Renames(Vec::new()));
-                }
                 _ => panic!("only whether a program runs is known here: {asked:?}"),
             };
             let entry = runs.contains(&program).then(|| programs_role::Entry {

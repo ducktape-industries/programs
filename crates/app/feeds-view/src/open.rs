@@ -1,19 +1,14 @@
 //! What is open: the feeds at the path the page names, what is still to come and what came of the one
-//! that is the page's, and the entry it shows; or a thing outside and the places here that link it. Opening
-//! another path drops it whole.
+//! that is the page's, and the entry it shows. Opening another path drops it whole.
 use abi::open::Open as Told;
-use feeds_contract::{Entry, Feed, Headline, LinkedAt, PageRequest, PageResponse, Thing, ask};
+use feeds_contract::{Entry, Feed, Headline, PageRequest, PageResponse, ask};
 use view::Paged;
-use view::labels::Glances;
 use view::prelude::*;
 
 use crate::{Feeds, PAGE, Route};
 
 /// How much of what is still to come stands above what came, until more is asked for.
 const NEXT: u64 = 5;
-/// How many places that link a thing stand above what is said of it, until more are asked for.
-const PLACES: u64 = 5;
-const LINKS_TO_A_QUESTION: u64 = 20;
 
 type Headlines = Paged<Headline, Feeds>;
 
@@ -24,10 +19,6 @@ pub(crate) struct Open {
     pub(crate) ahead: Option<Headlines>,
     pub(crate) came: Option<Headlines>,
     pub(crate) entry: Reread<Option<Entry>>,
-    pub(crate) thing: Reread<Option<Thing>>,
-    pub(crate) linked: Option<Paged<LinkedAt, Feeds>>,
-    /// What each place that links it says of itself now.
-    glances: Glances,
     /// Where the reader stands in the list of the page: what came, or the feeds below a path.
     pub(crate) stand: design::Stand,
     pub(crate) stand_ahead: design::Stand,
@@ -72,9 +63,6 @@ impl Feeds {
     }
 
     pub(crate) fn read_open(&mut self, cx: &mut Context<Self>) {
-        if self.route.is_a_thing() {
-            return self.read_thing(cx);
-        }
         let Some(name) = self.route.name().map(str::to_owned) else {
             return;
         };
@@ -99,68 +87,10 @@ impl Feeds {
         }
     }
 
-    /// A thing is asked for by its link, which stands for an address too long for one as well.
-    fn read_thing(&mut self, cx: &mut Context<Self>) {
-        let Some(address) = self.link_to(&self.route) else {
-            return;
-        };
-        if self.open.linked.is_none() {
-            self.open.linked = Some(Self::where_linked(address.clone(), cx));
-        }
-        cx.stand(
-            self,
-            |view| &mut view.open.thing,
-            ask::Thing { address },
-            |thing| thing.and_then(|thing| thing.read()),
-            |_, _| {},
-        );
-    }
-
-    fn where_linked(address: String, cx: &mut Context<Self>) -> Paged<LinkedAt, Feeds> {
-        let linked = Paged::new(
-            move |reading, after| {
-                let page = PageRequest::resume(after, PLACES);
-                let address = address.clone();
-                let linked = reading.host().query(ask::Linked { address, page });
-                async move {
-                    let linked = linked.await?;
-                    let read = linked.items.iter().filter_map(|place| place.read());
-                    Ok((read.collect(), linked.next))
-                }
-            },
-            |view: &mut Self| view.open.linked.as_mut(),
-            cx,
-        );
-        linked.on_moved(Self::read_glances)
-    }
-
-    fn read_glances(&mut self, cx: &mut Context<Self>) {
-        let Some(chain) = self.chain.clone() else {
-            return;
-        };
-        let linked = self.open.linked.iter().flat_map(Paged::rows);
-        let places: Vec<String> = linked
-            .filter_map(|linked| self.link_here(&linked.place))
-            .collect();
-        (self.open.glances).show(&chain, places, LINKS_TO_A_QUESTION, cx, |view| {
-            &mut view.open.glances
-        });
-    }
-
-    /// What a place that links the thing says of itself now, such as when an event takes place.
-    pub(crate) fn glance_at(&self, linked: &LinkedAt) -> Option<&str> {
-        let place = self.link_here(&linked.place)?;
-        let glance = self.open.glances.answer(&place)?;
-        Some(glance.words.as_str())
-    }
-
-    /// What is open once more, where it did not read.
+    /// The feeds of the page once more, where they did not read.
     pub(crate) fn reread_open(&mut self, cx: &mut Context<Self>) {
         if let Some(feeds) = &mut self.open.feeds {
             feeds.reread(cx);
-        }
-        if let Some(linked) = &mut self.open.linked {
-            linked.reread(cx);
         }
         self.read_open(cx);
     }

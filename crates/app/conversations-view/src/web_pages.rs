@@ -1,15 +1,14 @@
 //! The web pages messages link. As a message is sent the host reads each page it links
 //! (`link.page`), and once the network holds the message what the page says of itself is shown
 //! under it (`ShowWebPage`), so no message waits for a site. The pages under the messages on screen
-//! are read from the network (`WebPages`), and give way to the thing an address is here (`things`). A
-//! sealed room has none: what it links is its own.
+//! are read from the network (`WebPages`). A sealed room has none: what it links is its own.
 use std::collections::{BTreeMap, BTreeSet};
 
-use conversations_contract::{Op, PagePicture, Resource, WebPage, web_links};
+use conversations_contract::{Op, PagePicture, Resource, WEB_PICTURE, WebPage, web_links};
 use futures::channel::oneshot;
 use futures::future::{LocalBoxFuture, join_all};
 use view::Host;
-use view::methods::{self, LinkPage, Submit};
+use view::methods::{self, BlobBody, LinkPage, NewBlob, PutBlobs, Submit};
 use view::prelude::*;
 
 use crate::Conversation;
@@ -186,20 +185,30 @@ pub(crate) async fn show(host: Host, resource: Resource, seq: u64, pages: Vec<Re
 }
 
 async fn held(host: &Host, page: methods::LinkedPage) -> WebPage {
-    let page = outside_view::held(host, page).await;
+    let picture = match page.picture {
+        Some(picture) => put(host, picture).await,
+        None => None,
+    };
     WebPage {
         title: page.title,
-        description: page.about,
-        picture: page.picture.map(as_kept),
+        description: page.description,
+        picture,
     }
 }
 
-pub(crate) fn as_kept(picture: outside_trait::Picture) -> PagePicture {
-    PagePicture {
-        blob: picture.blob,
-        width: picture.width,
-        height: picture.height,
-    }
+async fn put(host: &Host, picture: methods::PagePicture) -> Option<PagePicture> {
+    let (width, height) = (picture.width, picture.height);
+    let blob = NewBlob {
+        kind: WEB_PICTURE.into(),
+        body: BlobBody::Bytes(picture.jpeg),
+    };
+    let held = host.put(PutBlobs { blobs: vec![blob] }).await;
+    let digest = held.ok()?.first().copied()?;
+    Some(PagePicture {
+        blob: conversations_contract::BlobId::Sha256(digest),
+        width,
+        height,
+    })
 }
 
 pub(crate) fn links_a_page(row: &conversations_contract::MsgRow) -> bool {

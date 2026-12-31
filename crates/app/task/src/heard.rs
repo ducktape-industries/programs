@@ -424,7 +424,7 @@ pub(crate) fn own_address(ctx: &QueryCtx, task: TaskId) -> Option<String> {
     ducklink::path(&ctx.env().program, &[number.as_str()])
 }
 
-pub(crate) fn is_kept(ctx: &QueryCtx, task: TaskId) -> Result<bool, Error> {
+fn is_kept(ctx: &QueryCtx, task: TaskId) -> Result<bool, Error> {
     Ok(crate::kept::readers(ctx, task)?.is_some())
 }
 

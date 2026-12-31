@@ -147,7 +147,6 @@ pub(crate) fn kept_for(
     if let Some(page) = KEEPERS.told(ctx, rest, owner) {
         crate::discussed::retell(ctx, page);
         crate::people::refresh(ctx, page)?;
-        crate::outside::read_by_others(ctx, page, owner)?;
     }
     Ok(())
 }

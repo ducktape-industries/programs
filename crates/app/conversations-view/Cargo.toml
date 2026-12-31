@@ -22,10 +22,6 @@ vote-view = { path = "../../sdk/vote-view" }
 hurdle-view = { path = "../../sdk/hurdle-view" }
 scene-view = { path = "../../sdk/scene-view" }
 view = { path = "../../sdk/view" }
-# a linked page's picture put up, as every view does that a link is typed in
-outside-view = { path = "../../sdk/outside-view" }
-# the things outside that messages link
-outside-trait = { path = "../../traits/outside" }
 futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true

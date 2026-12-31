@@ -1,11 +1,9 @@
 //! Feeds: the pages outside this network that are looked at by themselves, how each is read, what came
-//! of it, and the way to follow another or to change one. And each thing outside that something here links,
-//! on a page of its own that no list of feeds leads to.
+//! of it, and the way to follow another or to change one.
 #[macro_use(say)]
 extern crate view as _;
 
 mod act;
-mod card;
 mod open;
 #[cfg(test)]
 mod tests;
@@ -13,7 +11,7 @@ mod ui;
 mod when;
 mod words;
 
-use feeds_contract::{Feed, PROGRAM, PageRequest, Path, ask, web};
+use feeds_contract::{Feed, PROGRAM, PageRequest, ask};
 use ownership_role::ask::GroupWith;
 use ownership_role::{WhichGroup, lists_any};
 use serde::{Deserialize, Serialize};
@@ -35,8 +33,6 @@ pub(crate) enum Route {
     Feed(String),
     /// An entry of a feed, by its number.
     Entry(String, u64),
-    /// What stands outside the network and is linked here, by the path of its link.
-    Thing(String),
 }
 
 impl Route {
@@ -45,55 +41,43 @@ impl Route {
             Route::List => String::new(),
             Route::Feed(name) => name.clone(),
             Route::Entry(name, n) => format!("{name}/{n}"),
-            Route::Thing(path) => path.clone(),
         }
     }
 
     pub(crate) fn depth(&self) -> usize {
         match self {
             Route::List => 0,
-            Route::Feed(_) | Route::Thing(_) => 1,
+            Route::Feed(_) => 1,
             Route::Entry(..) => 2,
         }
     }
 
     pub(crate) fn name(&self) -> Option<&str> {
         match self {
-            Route::List | Route::Thing(_) => None,
+            Route::List => None,
             Route::Feed(name) | Route::Entry(name, _) => Some(name),
-        }
-    }
-
-    pub(crate) fn is_a_thing(&self) -> bool {
-        matches!(self, Route::Thing(_))
-    }
-
-    /// Whether what is open for one page serves the other.
-    fn is_of_what(&self, other: &Route) -> bool {
-        match (self, other) {
-            (Route::Thing(path), Route::Thing(other)) => path == other,
-            _ => self.name() == other.name() && self.is_a_thing() == other.is_a_thing(),
         }
     }
 
     /// The page this one was opened from.
     pub(crate) fn under(&self) -> Route {
         match self {
-            Route::List | Route::Feed(_) | Route::Thing(_) => Route::List,
+            Route::List | Route::Feed(_) => Route::List,
             Route::Entry(name, _) => Route::Feed(name.clone()),
         }
     }
 }
 
-/// The page a path opens.
+/// The page a path opens. No step of a feed's name is a number, so one that is names an entry.
 pub(crate) fn route_of(path: &str) -> Option<Route> {
     let steps: Vec<&str> = path.split('/').filter(|step| !step.is_empty()).collect();
-    match Path::read(&steps) {
-        Path::Feeds => Some(Route::List),
-        Path::Thing(path) => Some(Route::Thing(path)),
-        Path::Feed(name) => Some(Route::Feed(name)),
-        Path::Entry { feed, .. } if feed.is_empty() => None,
-        Path::Entry { feed, n } => Some(Route::Entry(feed, n)),
+    match steps.split_last() {
+        None => Some(Route::List),
+        Some((last, name)) => match ducklink::number(last) {
+            None => Some(Route::Feed(steps.join("/"))),
+            Some(_) if name.is_empty() => None,
+            Some(n) => Some(Route::Entry(name.join("/"), n)),
+        },
     }
 }
 
@@ -128,13 +112,6 @@ pub struct Feeds {
     out: Option<Task<()>>,
     #[serde(skip)]
     refused: Option<String>,
-    /// What keeps this network's conversations.
-    talks: view::Seat,
-    card: view::CardOpens,
-    #[serde(skip)]
-    in_a_card: bool,
-    #[serde(skip)]
-    framing_heard: bool,
 }
 
 impl View for Feeds {
@@ -149,8 +126,6 @@ impl View for Feeds {
         Capability::Op,
         // an entry opened where it was published
         Capability::Link,
-        // the picture a page outside has for itself
-        Capability::Blob,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
@@ -173,18 +148,8 @@ impl View for Feeds {
             Err(refused) => cx.log_refused("the chain's heads", &refused),
         })
         .detach();
-        cx.follow_seat(
-            self,
-            messaging_trait::NAME,
-            |view| &mut view.talks,
-            |_, _| {},
-        );
-        self.hear_what_frames_it(cx);
-        cx.observe_self(|view, _, cx| {
-            view.read_whether_it_owns(cx);
-            view.settle_card(cx);
-        })
-        .detach();
+        cx.observe_self(|view, _, cx| view.read_whether_it_owns(cx))
+            .detach();
         self.feeds = Some(Self::feeds_under(None, |view| view.feeds.as_mut(), cx));
         self.read_open(cx);
     }
@@ -237,7 +202,6 @@ impl Feeds {
         self.runs_as = session.runs_as(PROGRAM).to_owned();
         self.chain = Some(session.chain_id);
         self.account = session.account;
-        self.read_open(cx);
         cx.notify();
     }
 
@@ -245,7 +209,7 @@ impl Feeds {
         if let Some(name) = route.name() {
             self.stand = self.stand.goes_to(name.to_owned(), self.stand.at());
         }
-        if !route.is_of_what(&self.route) {
+        if route.name() != self.route.name() {
             self.open = Open::default();
         }
         self.form = None;
@@ -292,17 +256,6 @@ impl Feeds {
         let path = route.path();
         let tail: Vec<&str> = path.split('/').filter(|step| !step.is_empty()).collect();
         ducklink::mint(self.chain.as_ref()?, &self.runs_as, &tail)
-    }
-
-    /// Where people talk about a thing.
-    pub(crate) fn talk_link(&self, talk: &str) -> Option<String> {
-        let at = messaging_trait::Address::of(web(&self.runs_as, talk));
-        view::talk::link_to(self.chain.as_ref()?, self.talks.program()?, &at, None)
-    }
-
-    /// The link of an address of this network, which names none.
-    pub(crate) fn link_here(&self, address: &str) -> Option<String> {
-        ducklink::on_chain(self.chain.as_ref()?, address)
     }
 
     pub(crate) fn named(&self, account: u64) -> String {

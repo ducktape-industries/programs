@@ -1,6 +1,5 @@
 //! How feeds is announced: at a feed's address, that entries came and that nobody follows it any more, and
-//! at an entry's and at a thing's outside, that it stands otherwise than before and that nothing more is
-//! heard of it.
+//! at an entry's, that it stands otherwise than before and that nothing more is heard of it.
 //! Each goes out in a run of its own, so what whoever hears of it spends never undoes what was read.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use scheduler_role::run_apart;
@@ -12,12 +11,7 @@ use crate::{CAME, ENDED, MOVED};
 const TITLES_TOLD: usize = 5;
 
 pub(crate) fn address(ctx: &QueryCtx, row: &FeedRow) -> Option<String> {
-    at(ctx, &row.name)
-}
-
-/// The address of what has this name, a feed or a thing outside.
-pub(crate) fn at(ctx: &QueryCtx, name: &str) -> Option<String> {
-    let steps: Vec<&str> = name.split('/').collect();
+    let steps: Vec<&str> = row.name.split('/').collect();
     ducklink::path(&ctx.env().program, &steps)
 }
 
@@ -132,18 +126,17 @@ fn tell_moved(ctx: &ExecCtx, row: &FeedRow, told: &[Moved]) {
 /// Tells whoever waits at an entry that was still open, if anybody does, that its feed is no longer read
 /// from where it came.
 pub(crate) fn heard_no_more(ctx: &ExecCtx, name: &str, n: u64) -> Result<(), Error> {
-    let why = format!("Nothing more is heard of entry {n} of {name}");
-    ends_what_waits(ctx, entry_address(ctx, name, n), why)
-}
-
-fn ends_what_waits(ctx: &ExecCtx, address: Option<String>, why: String) -> Result<(), Error> {
-    let Some(address) = address else {
+    let Some(address) = entry_address(ctx, name, n) else {
         return Ok(());
     };
     if subscriptions_trait::is_heard(ctx, address.clone(), None)? {
         let said = Announced {
             closed: true,
-            ..of(ENDED, None, why)
+            ..of(
+                ENDED,
+                None,
+                format!("Nothing more is heard of entry {n} of {name}"),
+            )
         };
         announce_at(ctx, vec![address], said);
     }
@@ -157,31 +150,4 @@ pub(crate) fn ended(ctx: &ExecCtx, row: &FeedRow, by: AccountNumber) {
         ..of(ENDED, Some(by), text)
     };
     announce(ctx, row, said);
-}
-
-/// How a thing outside stands now.
-pub(crate) struct Otherwise {
-    pub said: String,
-    pub is_over: bool,
-}
-
-/// `by` is whoever said so, and nobody where it was read at the thing's service.
-pub(crate) fn stands_otherwise(
-    ctx: &ExecCtx,
-    path: &str,
-    by: Option<AccountNumber>,
-    otherwise: Otherwise,
-) {
-    let Otherwise { said, is_over } = otherwise;
-    let said = Announced {
-        settles: is_over,
-        closed: is_over,
-        ..of(MOVED, by, said)
-    };
-    announce_at(ctx, at(ctx, path).into_iter().collect(), said);
-}
-
-/// Tells whoever waits at a thing outside, if anybody does, why nothing will come of it.
-pub(crate) fn gone(ctx: &ExecCtx, path: &str, why: String) -> Result<(), Error> {
-    ends_what_waits(ctx, at(ctx, path), why)
 }

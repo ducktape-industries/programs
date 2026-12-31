@@ -220,7 +220,6 @@ pub(crate) fn kept_for(
         if let Some(row) = TASKS.get(ctx, &task)? {
             crate::heard::announce_moved(ctx, &row)?;
             crate::heard::announce_asked(ctx, &row)?;
-            crate::outside::read_by_others(ctx, &row, owner)?;
         }
     }
     Ok(())

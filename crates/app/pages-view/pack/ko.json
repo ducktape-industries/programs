@@ -19,10 +19,6 @@
     "Added, then removed",
     "추가 후 지워짐"
   ],
-  "address_cant_be_a_card": [
-    "This address can't be a card here: {why}",
-    "이 주소는 여기서 카드가 될 수 없습니다: {why}"
-  ],
   "also_here_names": [
     "Also here: {names}",
     "함께 보는 사람: {names}"
@@ -247,10 +243,6 @@
     "In your own words",
     "요청 내용 직접 쓰기"
   ],
-  "it_is_too_long_for_a": [
-    "it is too long for a page that only you read. Most services have a shorter address to share",
-    "나만 읽는 페이지에 두기에는 주소가 너무 깁니다. 서비스 대부분은 공유용으로 더 짧은 주소를 줍니다"
-  ],
   "it_was_deleted_or_its": [
     "It was deleted, or its link is wrong.",
     "페이지가 지워졌거나 링크가 잘못됐습니다."
@@ -258,10 +250,6 @@
   "italic": [
     "Italic",
     "기울임"
-  ],
-  "items_under_title": [
-    "Items under {title}",
-    "{title} 아래 항목"
   ],
   "keep_this_page_as_board": [
     "Keep this page as the board for our next release: what is left to do, who has it and what is stuck, as lists that read the network live where they can, then a checklist I can tick and a draft of the release notes. Keep it current as work lands. Ask me here which release it is.",
@@ -474,6 +462,10 @@
   "pages_to_link": [
     "Pages to link",
     "연결할 페이지"
+  ],
+  "items_under_title": [
+    "Items under {title}",
+    "{title} 아래 항목"
   ],
   "people": [
     "People",

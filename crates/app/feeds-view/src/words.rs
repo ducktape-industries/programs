@@ -1,6 +1,5 @@
-//! What the feeds view says of a feed, of what came of one and of a thing outside, beside the sentences of its
-//! `pack/`.
-use feeds_contract::{Feed, Headline, LinkedAt, REMOVED, Stands, Thing, Why, behind_from};
+//! What the feeds view says of a feed and of what came of one, beside the sentences of its `pack/`.
+use feeds_contract::{Feed, Headline, REMOVED, Stands, Why, behind_from};
 use view::design;
 
 use crate::when;
@@ -12,7 +11,7 @@ pub(crate) struct Said {
     pub(crate) is_bad: bool,
 }
 
-pub(crate) fn quiet(said: String) -> Said {
+fn quiet(said: String) -> Said {
     Said {
         said,
         is_bad: false,
@@ -88,15 +87,7 @@ pub(crate) fn offered(minutes: u32) -> &'static str {
 
 /// Why the last look came to nothing, and that nothing more is done about it.
 pub(crate) fn trouble(feed: &Feed, now: u64) -> Option<String> {
-    let why = came_to_nothing(&feed.trouble.as_ref()?.why, now);
-    Some(match is_given_up(feed) {
-        true => format!("{why} {}", say!(looked_at_no_more)),
-        false => why,
-    })
-}
-
-fn came_to_nothing(why: &Why, now: u64) -> String {
-    match why {
+    let why = match &feed.trouble.as_ref()?.why {
         Why::Unfetched { said } => say!(no_answer_came, why = design::clause(said)),
         Why::Status { status } => say!(server_answered, status = status.to_string()),
         Why::AskedToWait { until } => {
@@ -106,7 +97,11 @@ fn came_to_nothing(why: &Why, now: u64) -> String {
         Why::TooLong => say!(page_is_too_long).to_owned(),
         Why::Unanswered => say!(no_answer_before_next_look).to_owned(),
         Why::BrokeOff { said } => say!(reading_broke_off, why = design::clause(said)),
-    }
+    };
+    Some(match is_given_up(feed) {
+        true => format!("{why} {}", say!(looked_at_no_more)),
+        false => why,
+    })
 }
 
 /// That more may have come than was read, which is no fault of the feed's.
@@ -155,51 +150,6 @@ fn in_a_line(parts: impl IntoIterator<Item = Option<String>>) -> Option<String> 
 pub(crate) fn how_it_stands(head: &Headline, now: u64) -> Option<String> {
     let stands = head.stands.0.as_ref()?;
     in_a_line([state(stands), changed(stands, now)])
-}
-
-/// Where a thing outside is, who brought it here and when: `Figma, Kiri added it 28 Dec 2026 9:14 AM`.
-pub(crate) fn brought_in(thing: &Thing, who: &str, now: u64) -> String {
-    let when = design::moment(thing.since, now);
-    say!(brought_in_by, site = &thing.site, who, when)
-}
-
-/// What the button says that opens a thing where it is: in a service that has a name, on any other site.
-pub(crate) fn open_at(site: &str) -> String {
-    match site.contains('.') {
-        true => say!(open_on_host, host = site),
-        false => say!(open_in_site, site),
-    }
-}
-
-/// Whether feeds reads how it stands at its service, so that it can be asked to look again.
-pub(crate) fn is_read_where_it_is(thing: &Thing) -> bool {
-    thing.read.is_some() || thing.next.is_some() || thing.trouble.is_some()
-}
-
-/// What is known of how a thing stands, a line each: how, until when, in the word of `who` where an account
-/// said it, and what is in the way of reading it.
-pub(crate) fn of_a_thing(thing: &Thing, who: &str, now: u64) -> Vec<Said> {
-    let stands = thing.stands.as_ref();
-    let how = stands.and_then(|stands| in_a_line([state(stands), changed(stands, now)]));
-    let due = stands.and_then(|stands| stands.at.as_ref());
-    let due = due.map(|at| say!(due_at, when = when::takes_place(at, now)));
-    let called = thing.called.as_ref().filter(|_| thing.read.is_none());
-    let whose = called.map(|called| {
-        let when = design::moment(called.at, now);
-        say!(in_the_word_of, who, when)
-    });
-    let trouble = thing.trouble.as_ref().map(|trouble| match trouble.why {
-        Why::Status { status: 404 | 410 } => say!(service_has_no_such_thing, site = &thing.site),
-        ref why => came_to_nothing(why, now),
-    });
-    let said = [how, due, whose].into_iter().flatten().map(quiet);
-    said.chain(trouble.map(bad)).collect()
-}
-
-/// Who linked a thing in a place, and when.
-pub(crate) fn linked_by(linked: &LinkedAt, who: &str, now: u64) -> String {
-    let when = design::moment(linked.when, now);
-    say!(linked_by, who, when)
 }
 
 /// An entry in a line: how it stands, and when it takes place, or else whose words it is and since when.

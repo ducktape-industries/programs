@@ -14,8 +14,6 @@ doctest = false
 
 [dependencies]
 view = { path = "../../sdk/view" }
-# an address of the web typed as a link, and the card of the thing it is here
-outside-view = { path = "../../sdk/outside-view" }
 abi.workspace = true
 # the stage a linked code change stands at, in the store's own shape
 store = { path = "../../sdk/store" }
@@ -50,7 +48,6 @@ sentences = { path = "../../sdk/sentences" }
 [dev-dependencies]
 view = { path = "../../sdk/view", features = ["laid"] }
 task = { path = "../task" }
-outside-trait = { path = "../../traits/outside" }
 forge = { path = "../forge" }
 # the fake host answers which blobs hold a picture's file
 files-trait = { path = "../../traits/files" }

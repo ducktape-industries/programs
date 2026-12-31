@@ -1,6 +1,5 @@
-//! What the opened task links: its pages, its files and the things outside a card each, read in place,
-//! its code changes in one line that says how many are merged, and everything else in another, each
-//! opening onto its cards.
+//! What the opened task links: its pages and files a card each, read in place, its code changes in one
+//! line that says how many are merged, and everything else in another, each opening onto its cards.
 use store::standings::{Stage, Tone};
 use view::design::{LinkCard, LinkShows, space};
 use view::prelude::*;
@@ -33,7 +32,6 @@ fn sorted(links: &[(String, Option<String>)], kinds: &Kinds) -> Sorted {
         let change = named.as_ref().and_then(|link| kinds.change(link));
         let is_a_change = change.is_some_and(|change| change.message.is_none());
         match kind {
-            _ if outside_view::is_of_a_thing(link) => sorted.seen.push(linked),
             Some(Kind::Page | Kind::File) => sorted.seen.push(linked),
             Some(Kind::Code) if is_a_change => sorted.changes.push(linked),
             _ => sorted.others.push(linked),
@@ -197,13 +195,7 @@ fn card(
     let paned = link.clone();
     let open =
         cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_beside(&paned));
-    let under = match outside_view::is_of_a_thing(link) {
-        true => outside_view::under(
-            view.open.labels.under(link),
-            view.open.standings.answer(link),
-        ),
-        false => view.open.labels.under(link),
-    };
+    let under = view.open.labels.under(link);
     let title = view.open.labels.title(link);
     let card = LinkCard {
         link,
@@ -236,7 +228,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_page_and_a_thing_outside_stand_alone_and_changes_and_the_rest_together() {
+    fn a_page_stands_alone_and_changes_and_the_rest_stand_together() {
         let at = "duck://duckpond-725bcad1/@ducktape-industries";
         let links = [
             "pages/1",
@@ -244,12 +236,11 @@ mod tests {
             "forge/app",
             "chat/qa/9",
             "task/4",
-            "feeds/https%3A/github.com/acme/shop/issues/7",
         ];
         let links = links.map(|tail| (format!("{at}/{tail}"), None));
         let sorted = sorted(&links, &crate::tests::kinds());
         let of = |linked: &[Linked]| linked.iter().map(|(at, ..)| *at).collect::<Vec<_>>();
-        assert_eq!(of(&sorted.seen), [0, 5]);
+        assert_eq!(of(&sorted.seen), [0]);
         assert_eq!(of(&sorted.changes), [1]);
         assert_eq!(of(&sorted.others), [2, 3, 4]);
     }

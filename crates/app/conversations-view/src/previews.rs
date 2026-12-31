@@ -89,7 +89,6 @@ impl Conversation {
         );
         self.settle_link_reads(links.read, cx);
         self.settle_web_pages(links.linking_pages, cx);
-        self.settle_things(links.outside, cx);
         self.settle_linked(links.embedded, cx);
         self.settle_rooms();
         self.settle_quote_previews();

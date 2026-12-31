@@ -1,17 +1,16 @@
 //! The feeds view against a fake host: each feed says how it is read and why it is not, a path above
 //! several lists them, an entry shows what it says, how it stands and where it was published, a feed is
 //! followed, changed and ended by whoever may, and anyone says of one that was described that it reads right.
-//! A thing outside says how it stands, which places link it and what people say of it.
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use abi::open::Later;
 use feeds_contract::{
-    Contract, Entry, Found, HandedIn, Headline, How, LinkedAt, Op, PageResponse, Query as Asks,
-    REMOVED, Reply, Said, Stands, Thing, Trouble, When, Why,
+    Contract, Entry, Found, HandedIn, Headline, How, Op, PageResponse, Query as Asks, REMOVED,
+    Reply, Stands, Trouble, When, Why,
 };
 use view::methods::{ChainHeads, Head, HostNavigate, HostRoute, HostSession, LinkVisit};
-use view::methods::{Framing, FramingGiven, Navigation, Session};
+use view::methods::{Navigation, Session};
 use view::prelude::{Query as Asked, Submit};
 use view::testing::{TestAppContext, applied};
 
@@ -31,17 +30,9 @@ const PRICES: &str = "supplier-prices";
 const ORDERS: &str = "shop-orders";
 const PAGE_OF_RUST: &str = "https://example.org/holes.atom";
 
-/// The path of the link of a thing outside, and the address that opens it.
-const ISSUE: &str = "https:/github.com/acme/shop/issues/7";
-const ISSUE_OPENS: &str = "https://github.com/acme/shop/issues/7#issuecomment-2";
-const TASK: &str = "tasks/12";
-const TALKS: &str = "ducktape-industries/conversations";
-
 struct World {
     feeds: Vec<Feed>,
     entries: Vec<Entry>,
-    thing: Option<Thing>,
-    linked: Vec<LinkedAt>,
 }
 
 type Shared = Rc<RefCell<World>>;
@@ -136,60 +127,7 @@ fn a_world(feeds: Vec<Feed>) -> World {
             ),
             an_entry(1, "A hole in till", "duck://elsewhere-00000000/till"),
         ],
-        thing: None,
-        linked: Vec::new(),
     }
-}
-
-/// What a link of an issue came to, which its service said is open.
-fn an_issue() -> Thing {
-    let stands = Stands {
-        state: "open".into(),
-        at: Some(at("2027-01-07", "")),
-        ..Stands::default()
-    };
-    Thing {
-        link: "@ducktape-industries/feeds/https%3A/github.com/acme/shop/issues/7".into(),
-        opens: ISSUE_OPENS.into(),
-        site: "GitHub".into(),
-        title: "The till counts twice".into(),
-        stands: Some(stands.clone()),
-        by: ADA,
-        since: NOW - 3 * HOUR,
-        talk: "3f9a".into(),
-        read: Some(Said {
-            title: "The till counts twice".into(),
-            stands: Some(stands),
-            by: None,
-            at: NOW - HOUR,
-        }),
-        called: None,
-        shown: None,
-        next: Some(NOW + HOUR),
-        trouble: None,
-    }
-}
-
-fn in_a_task() -> LinkedAt {
-    LinkedAt {
-        place: TASK.into(),
-        title: "Mend the till".into(),
-        at: TASK.into(),
-        by: CY,
-        when: NOW - 2 * HOUR,
-    }
-}
-
-fn with(thing: Thing, linked: Vec<LinkedAt>) -> World {
-    World {
-        thing: Some(thing),
-        linked,
-        ..a_world(vec![rust()])
-    }
-}
-
-fn is_the_issue(address: &str) -> bool {
-    address.ends_with("/https%3A/github.com/acme/shop/issues/7")
 }
 
 fn called(account: u64) -> String {
@@ -239,17 +177,6 @@ fn answer(world: &World, asked: Asks) -> Reply {
             let entry = entries.find(|entry| entry.head.n == n).cloned();
             Reply::Entry(entry.map(From::from))
         }
-        Asks::Thing { address } => {
-            let thing = world.thing.clone().filter(|_| is_the_issue(&address));
-            Reply::Thing(thing.map(From::from))
-        }
-        Asks::Linked { address, .. } => {
-            let places = match is_the_issue(&address) {
-                true => world.linked.clone(),
-                false => Vec::new(),
-            };
-            Reply::Linked(page(places).map(From::from))
-        }
         other => panic!("the view asks feeds {other:?}"),
     }
 }
@@ -268,8 +195,6 @@ fn seated(account: Option<u64>, world: World) -> (TestAppContext, Shared) {
         Ok(answer.unwrap_or_else(|| panic!("the view asks identity {asked:?}")))
     });
     host.handle::<Submit<Contract>>(|_| Ok(applied(Vec::new())));
-    host.fills(messaging_trait::NAME, Some(TALKS));
-    host.runs(&[]);
     cx.open::<Feeds>();
     cx.host().stream::<HostSession>().send(Session {
         account,
@@ -327,7 +252,6 @@ fn a_route_names_the_page_it_opens() {
         Route::Feed(RUST.into()),
         Route::Feed(kit.clone()),
         Route::Entry(kit, 14),
-        Route::Thing(ISSUE.into()),
     ] {
         assert_eq!(route_of(&route.path()), Some(route));
     }
@@ -654,115 +578,4 @@ fn a_link_to_nothing_here_says_so_until_another_is_opened() {
     cx.simulate_link_to_nothing("14");
     press(&mut cx, RUST);
     assert!(cx.find(design::OPENS_NOTHING).is_none());
-}
-
-fn a_thing(world: World) -> TestAppContext {
-    let (mut cx, _) = seated(Some(CY), world);
-    cx.host().stream::<HostRoute>().send(ISSUE.into());
-    cx.run_until_parked();
-    cx
-}
-
-#[test]
-fn a_thing_outside_says_how_it_stands_and_opens_where_it_is_as_it_was_given() {
-    let mut cx = a_thing(with(an_issue(), vec![in_a_task()]));
-    for said in [
-        "The till counts twice",
-        "GitHub, ada added it 9:00 AM",
-        "open",
-        "Due 7 Jan 2027",
-        "Mend the till",
-        "By cy, 10:00 AM",
-    ] {
-        says(&cx, said);
-    }
-    assert!(!shows(&cx, RUST), "it is no feed, so none stand beside it");
-    press(&mut cx, "thing-open");
-    press(&mut cx, &format!("linked-{TASK}"));
-    let opened = cx.host().requests::<LinkVisit>();
-    assert_eq!(opened[0].link, ISSUE_OPENS);
-    assert_eq!(opened[1].link, "duck://example-0a1b2c3d/tasks/12");
-    press(&mut cx, "thing-again");
-    let address = ISSUE_OPENS.to_owned();
-    assert_eq!(sent(&cx), [Op::LookAgain { address }]);
-}
-
-/// Two may link one thing and mean to talk of it: they meet on its page.
-#[test]
-fn what_people_say_of_a_thing_stands_under_it() {
-    let cx = a_thing(with(an_issue(), vec![in_a_task()]));
-    let talk = cx.find("thing-talk");
-    assert!(talk.is_some(), "{:?}", cx.texts());
-}
-
-#[test]
-fn a_thing_says_in_whose_word_it_stands_and_what_keeps_its_service_from_saying_so() {
-    let mut called = an_issue();
-    called.called = called.read.take().map(|said| Said {
-        by: Some(CY),
-        ..said
-    });
-    called.next = None;
-    let cx = a_thing(with(called.clone(), Vec::new()));
-    says(&cx, "cy said so, 11:00 AM");
-    says(&cx, say!(nothing_links_it_now));
-    assert!(cx.find("thing-again").is_none(), "nothing reads it");
-
-    let nobody_sees_it = Thing {
-        called: None,
-        stands: None,
-        trouble: Some(Trouble {
-            since: NOW - HOUR,
-            why: Why::Status { status: 404 },
-        }),
-        ..called
-    };
-    let cx = a_thing(with(nobody_sees_it, Vec::new()));
-    says(&cx, "GitHub says there is no such thing");
-    assert!(cx.find("thing-again").is_some());
-}
-
-#[test]
-fn a_thing_nothing_links_says_so() {
-    let cx = a_thing(a_world(vec![rust()]));
-    says(&cx, say!(nothing_here_links_it));
-    says(&cx, say!(it_is_here_while_linked));
-}
-
-/// The card's own lines say what it is called and where it is, and its press opens the page.
-#[test]
-fn in_the_card_of_its_link_a_thing_shows_what_links_it_and_nothing_twice() {
-    let of = |world: World| {
-        let (mut cx, _) = seated(Some(CY), world);
-        let given = view::Given {
-            inline: true,
-            titled: true,
-            ..view::Given::default()
-        };
-        cx.host().stream::<HostRoute>().send(ISSUE.into());
-        cx.host().stream::<FramingGiven>().send(Framing {
-            given: given.to_bytes(),
-            ..Framing::default()
-        });
-        cx.run_until_parked();
-        cx
-    };
-    let cx = of(with(an_issue(), vec![in_a_task()]));
-    says(&cx, "Mend the till");
-    assert!(!shows(&cx, "The till counts twice"), "{:?}", cx.texts());
-    for part in ["thing-open", "thing-talk", "thing-again", "feeds-new"] {
-        assert!(cx.find(part).is_none(), "{part} is on the thing's page");
-    }
-    let cx = of(a_world(vec![rust()]));
-    assert_eq!(cx.texts(), [say!(nothing_here_links_it)]);
-}
-
-#[test]
-fn on_a_phone_a_thing_stands_under_no_list_of_feeds() {
-    let (mut cx, _) = seated(Some(CY), with(an_issue(), Vec::new()));
-    cx.simulate_touch(true);
-    cx.host().stream::<HostRoute>().send(ISSUE.into());
-    cx.run_until_parked();
-    says(&cx, "The till counts twice");
-    assert!(!shows(&cx, say!(feeds)), "{:?}", cx.texts());
 }

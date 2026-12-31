@@ -15,20 +15,18 @@ const ADA: &[u8] = b"ada";
 const ROOM: &str = "general";
 const ASKED: &str = "ada-asked";
 
-pub(crate) fn ada() -> Origin {
+fn ada() -> Origin {
     Origin::Signed(ADA.to_vec())
 }
 
 /// Which program keeps the conversations.
-pub(crate) enum Talks {
+enum Talks {
     Conversations,
     Another,
 }
 
-pub(crate) fn chain(talks: Talks) -> MockChain {
-    let roles = MockHost::roles_with(abi::role::CROSSPOND, CROSSPOND);
-    let roles = MockHost::roles_and(roles, outside_trait::NAME, feeds::PROGRAM);
-    let mut chain = MockChain::founded(roles);
+fn chain(talks: Talks) -> MockChain {
+    let mut chain = MockChain::founded(MockHost::roles_with(abi::role::CROSSPOND, CROSSPOND));
     identity_role::mock::answer_identity(&chain);
     chain.seat::<access::Access>(access::PROGRAM);
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
@@ -38,16 +36,14 @@ pub(crate) fn chain(talks: Talks) -> MockChain {
         Talks::Conversations => chain.seat::<conversations::Conversations>(TALKS),
         Talks::Another => chain.seat::<other_messaging::Board>(TALKS),
     };
-    chain.seat_awaiting::<feeds::Feeds>(feeds::PROGRAM);
     chain.seat::<Task>(PROGRAM);
     chain.register(access::PROGRAM, 903);
     chain.register(scheduler::PROGRAM, 904);
     chain.register(TALKS, 905);
     chain.register(chat::PROGRAM, 906);
     chain.register(PROGRAM, 907);
-    chain.register(feeds::PROGRAM, 908);
     chain.hold(ADA, 1);
-    for asker in [TALKS, PROGRAM, feeds::PROGRAM] {
+    for asker in [TALKS, PROGRAM] {
         let answers = Box::new(crosspond_answers);
         let mut host = chain.host(asker).borrow_mut();
         host.siblings.insert(CROSSPOND.into(), answers);

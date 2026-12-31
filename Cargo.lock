@@ -2983,7 +2983,6 @@ dependencies = [
  "moves",
  "notifications-trait",
  "notifier-trait",
- "outside-trait",
  "ownership",
  "ownership-role",
  "program",
@@ -3113,8 +3112,6 @@ dependencies = [
  "messaging-trait",
  "model-wire",
  "notifications-trait",
- "outside-trait",
- "outside-view",
  "ownership",
  "ownership-role",
  "policy-view",
@@ -4816,15 +4813,12 @@ dependencies = [
  "identity",
  "identity-role",
  "jiff 1.1.1",
- "messaging-trait",
  "moves",
- "outside-trait",
  "ownership",
  "ownership-role",
  "pending-trait",
  "program",
  "quick-xml",
- "resource-trait",
  "scheduler",
  "scheduler-role",
  "sentence",
@@ -4834,7 +4828,6 @@ dependencies = [
  "subscriber-trait",
  "subscriptions",
  "subscriptions-trait",
- "words",
 ]
 
 [[package]]
@@ -4844,8 +4837,6 @@ dependencies = [
  "abi",
  "borsh",
  "describe",
- "ducklink",
- "outside-trait",
  "program",
  "scheduler-role",
  "store",
@@ -4872,11 +4863,9 @@ name = "feeds-view"
 version = "0.1.0"
 dependencies = [
  "abi",
- "conversation",
  "ducklink",
  "feeds-contract",
  "identity-role",
- "messaging-trait",
  "ownership-role",
  "sentences",
  "serde",
@@ -10186,33 +10175,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "outside-trait"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "crosspond-trait",
- "ducklink",
- "pack",
- "program",
- "records",
- "resource-trait",
-]
-
-[[package]]
-name = "outside-view"
-version = "0.1.0"
-dependencies = [
- "abi",
- "ducklink",
- "futures",
- "outside-trait",
- "serde",
- "store",
- "view",
-]
-
-[[package]]
 name = "owned_ttf_parser"
 version = "0.25.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10381,7 +10343,6 @@ dependencies = [
  "notifications-trait",
  "notifier-trait",
  "other-hierarchy",
- "outside-trait",
  "pages-contract",
  "pages-trait",
  "personal-trait",
@@ -10449,7 +10410,6 @@ dependencies = [
  "canvas-files",
  "chat",
  "conversation",
- "crosspond-trait",
  "ducklink",
  "ed25519-dalek",
  "fence-view",
@@ -10463,8 +10423,6 @@ dependencies = [
  "markdown",
  "mention-view",
  "messaging-trait",
- "outside-trait",
- "outside-view",
  "ownership-role",
  "pages",
  "pages-contract",
@@ -14597,7 +14555,6 @@ dependencies = [
  "crosspond-trait",
  "describe",
  "ducklink",
- "feeds",
  "figures-trait",
  "forge",
  "hierarchy-trait",
@@ -14607,7 +14564,6 @@ dependencies = [
  "notifications-trait",
  "notifier-trait",
  "other-messaging",
- "outside-trait",
  "personal-trait",
  "program",
  "programs",
@@ -14674,8 +14630,6 @@ dependencies = [
  "identity-role",
  "markdown",
  "messaging-trait",
- "outside-trait",
- "outside-view",
  "program",
  "programs-role",
  "resource-trait",

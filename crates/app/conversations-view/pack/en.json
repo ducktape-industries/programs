@@ -24,8 +24,6 @@
     "ask_name": "Ask {name}…",
     "asked_ago_ago": "asked {ago} ago",
     "asked_when": "asked {when}",
-    "at_a_site_added_by": "{site}, {who} added it",
-    "at_a_site_and_stands": "{site}, {state}",
     "attach_again": "Attach again",
     "attach_files": "Attach files",
     "attach_files_again_as_seal_changed": "Whether this conversation is sealed changed. Attach the files again.",

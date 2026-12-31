@@ -17,8 +17,6 @@ const SUBSCRIPTIONS: &str = "subscriptions";
 const ORTHORY: u64 = 15;
 const TECH: u64 = 21;
 const KEPT_TASK: &str = "@ducktape-industries/task/1";
-const KEEPS_OUTSIDE: &str = "keeps-outside";
-const SITE: &str = "https://example.org/bread";
 
 fn key(account: u64) -> Vec<u8> {
     vec![account as u8; 32]
@@ -61,15 +59,6 @@ fn host() -> MockHost {
     host.borrow_mut()
         .siblings
         .insert("crosspond".into(), crosspond);
-    let outside: Sibling = Box::new(|_, asked| {
-        match Called::opened::<outside_trait::Op, outside_trait::Query>(asked) {
-            Some(_) => Ok(outside_trait::mock::answers(asked, &[])),
-            None => crate::tests::described(KEEPS_OUTSIDE, asked),
-        }
-    });
-    host.borrow_mut()
-        .siblings
-        .insert(KEEPS_OUTSIDE.into(), outside);
     host
 }
 
@@ -87,7 +76,6 @@ fn host_that_links() -> MockHost {
 fn that_links(env: Env) -> Env {
     let env = with_workspace(env);
     let roles = MockHost::roles_and(env.roles.clone(), abi::role::CROSSPOND, "crosspond");
-    let roles = MockHost::roles_and(roles, outside_trait::NAME, KEEPS_OUTSIDE);
     Env { roles, ..env }
 }
 
@@ -788,114 +776,4 @@ fn whoever_opened_a_task_ends_it_with_its_folder_and_what_others_opened_goes_on(
     for tail in [&["1"][..], &["3"], &["a task"], &["2", "4"], &[]] {
         assert_eq!(taken_away(&host, ORTHORY, tail), None);
     }
-}
-
-/// What whoever keeps outside things was told since the last look: the task, who linked there, and what.
-fn told_outside(host: &MockHost) -> Vec<(String, u64, Vec<String>)> {
-    let sent = host.take_emitted().into_iter();
-    let sent = sent.filter(|emitted| emitted.message.target == KEEPS_OUTSIDE);
-    let told = sent.map(|emitted| outside_trait::mock::told(&emitted.message.payload));
-    told.map(|told| match told {
-        outside_trait::Op::Links { at, by, links } => (at.resource.id, by, links),
-        other => panic!("task tells what it links: {other:?}"),
-    })
-    .collect()
-}
-
-fn linking_site(owner: u64, parent: &str) -> Op {
-    Op::OpenUnder {
-        title: "Order the flour".into(),
-        owner: Some(owner),
-        requester: Some(ORTHORY),
-        now: String::new(),
-        links: vec![SITE.into()],
-        brief: String::new(),
-        parent: parent.into(),
-    }
-}
-
-#[test]
-fn what_a_kept_task_links_outside_is_told_once_everyone_reads_it() {
-    let host = host_that_links();
-    send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
-    let linked = |link: String| Op::Link { task: 1, link };
-    send(&host, ORTHORY, linked(SITE.into())).unwrap();
-    assert_eq!(told_outside(&host), []);
-    let long = format!("{SITE}/{}", "a".repeat(300));
-    let refused = send(&host, ORTHORY, linked(long)).unwrap_err();
-    assert!(refused.message.contains("too long"), "{refused:?}");
-    let awaits = Op::Await {
-        task: 1,
-        link: SITE.into(),
-        awaited: None,
-    };
-    let refused = send(&host, ORTHORY, awaits).unwrap_err();
-    assert_eq!(refused.code, ::program::code::WRONG_STATE, "{refused:?}");
-
-    let kept_for = |owner: Option<u64>| {
-        let env = that_links(MockHost::env(PROGRAM).from_program(WORKSPACE, None));
-        let told = host.attempt(|| crate::kept::kept_for(&host.exec(env), "1", owner));
-        told.unwrap();
-    };
-    let its_link = format!("duck://net-725bcad1/{KEEPS_OUTSIDE}/https%3A/example.org/bread");
-    let of_task_one = |links: Vec<String>| [("1".to_owned(), ORTHORY, links)];
-    kept_for(None);
-    assert_eq!(told_outside(&host), of_task_one(vec![its_link]));
-    kept_for(Some(ORTHORY));
-    assert_eq!(told_outside(&host), of_task_one(Vec::new()));
-}
-
-#[test]
-fn a_task_opened_where_its_opener_alone_reads_tells_nothing_of_what_it_links_outside() {
-    let host = host_that_links();
-    send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
-    send(&host, ORTHORY, linking_site(ORTHORY, KEPT_TASK)).unwrap();
-    assert_eq!(told_outside(&host), []);
-    send(&host, ORTHORY, linking_site(TECH, KEPT_TASK)).unwrap();
-    let told = ("3".to_owned(), ORTHORY, vec![SITE.to_owned()]);
-    assert_eq!(told_outside(&host), [told]);
-}
-
-/// Everything that everyone read and that linked the site is gone, so its row stands and nobody looks.
-#[test]
-fn a_kept_task_waits_at_no_thing_outside_that_nobody_looks_at_any_more() {
-    let host = host_that_links();
-    let left: Sibling = Box::new(|_, asked| {
-        let left = |address: &str| {
-            Some(outside_trait::Thing {
-                is_left: true,
-                ..outside_trait::mock::thing(address)
-            })
-        };
-        Ok(outside_trait::mock::answers_with(asked, left))
-    });
-    host.borrow_mut()
-        .siblings
-        .insert(KEEPS_OUTSIDE.into(), left);
-    send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
-    let awaits = Op::Await {
-        task: 1,
-        link: SITE.into(),
-        awaited: None,
-    };
-    let refused = send(&host, ORTHORY, awaits).unwrap_err();
-    assert_eq!(refused.code, ::program::code::WRONG_STATE, "{refused:?}");
-    let until = Op::KeepOpen {
-        task: 1,
-        until: Some(SITE.into()),
-    };
-    let refused = send(&host, ORTHORY, until).unwrap_err();
-    assert_eq!(refused.code, ::program::code::WRONG_STATE, "{refused:?}");
-}
-
-#[test]
-fn a_link_stands_though_whoever_keeps_outside_things_refuses_what_it_is_told() {
-    let host = host_that_links();
-    let env = that_links(MockHost::env(PROGRAM).from_program(KEEPS_OUTSIDE, None));
-    let told = ::program::MessageId {
-        program: PROGRAM.into(),
-        seq: 1,
-    };
-    let refused = ::program::Outcome::Rejected(::program::invalid("not now"));
-    assert_eq!(Task::reply(&host.exec(env), &told, &refused), Ok(()));
 }

@@ -9,8 +9,7 @@ use crate::state::{
     numbered,
 };
 use crate::{
-    HandedIn, How, LEAST_EVERY, NAME_AT_MOST, OUTSIDE, Why, looking, reading, services, telling,
-    upgrade,
+    HandedIn, How, LEAST_EVERY, NAME_AT_MOST, Why, looking, reading, services, telling, upgrade,
 };
 
 pub(crate) fn follow(
@@ -226,11 +225,6 @@ fn may_be_named(ctx: &QueryCtx, name: &str) -> Result<(), Error> {
         )));
     }
     let steps: Vec<&str> = name.split('/').collect();
-    if steps[0] == OUTSIDE {
-        return Err(invalid(format!(
-            "`{name}` is a thing outside by its address, and no name for a feed: call it by what it is, like library-releases/wasmtime"
-        )));
-    }
     if ducklink::path(&ctx.env().program, &steps).is_none() {
         return Err(invalid(format!(
             "`{name}` is no name for a feed: it is one or more steps with a slash between, like library-releases/wasmtime, and none of them empty, . or .."

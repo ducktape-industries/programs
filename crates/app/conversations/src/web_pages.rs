@@ -1,7 +1,5 @@
-//! The web pages messages link, each as the app of whoever wrote the message read it. Where everyone reads the
-//! conversation and the network has a program for what stands outside it, that program is shown the page, and
-//! it stands on the thing's card wherever the address is linked. Elsewhere it is kept beside the message, its
-//! picture held on a line of it, for as long as the message links the page.
+//! The web pages messages link, each as the app of whoever wrote the message read it: kept beside the
+//! message, its picture held on a line of it, for as long as the message links the page.
 use ::program::{BlobId, Error, ExecCtx, Principal, QueryCtx, invalid};
 use abi::open::Open;
 use store::Map;
@@ -39,7 +37,7 @@ pub(crate) fn show(
     rules::standing(&row)?;
     crate::ops::touch_message_for_author_policy(ctx, &row)?;
     let is_linked = web_links(&row.blocks).contains(&address.as_str());
-    let at = (row.root_key.clone(), seq, address);
+    let at = (row.root_key, seq, address);
     let Some(page) = page else {
         return forget(ctx, &at);
     };
@@ -52,27 +50,7 @@ pub(crate) fn show(
             at.2
         )));
     }
-    match (crate::outside::is_told(ctx, &at.0)?, row.author.account()) {
-        (true, Some(author)) => {
-            forget(ctx, &at)?;
-            outside_trait::show(ctx, at.2, of_a_thing(page), author);
-            Ok(())
-        }
-        _ => keep(ctx, &at, &page),
-    }
-}
-
-fn of_a_thing(page: WebPage) -> outside_trait::Page {
-    let picture = page.picture.map(|picture| outside_trait::Picture {
-        blob: picture.blob,
-        width: picture.width,
-        height: picture.height,
-    });
-    outside_trait::Page {
-        title: page.title,
-        about: page.description,
-        picture,
-    }
+    keep(ctx, &at, &page)
 }
 
 fn keep(ctx: &ExecCtx, at: &At, page: &WebPage) -> Result<(), Error> {

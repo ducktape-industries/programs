@@ -223,12 +223,6 @@ impl Conversation {
             |chat| &mut chat.chat,
             Self::rooms_kept,
         );
-        cx.follow_seat(
-            self,
-            outside_trait::NAME,
-            |chat| &mut chat.outside,
-            |_, _| {},
-        );
         self.rooms_kept(cx);
     }
 

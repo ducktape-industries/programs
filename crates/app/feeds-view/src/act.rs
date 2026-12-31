@@ -105,10 +105,6 @@ impl Feeds {
         self.act(again, cx);
     }
 
-    pub(crate) fn look_at_a_thing_again(&mut self, address: String, cx: &mut Context<Self>) {
-        self.act(Op::LookAgain { address }, cx);
-    }
-
     pub(crate) fn reads_right(&mut self, name: String, cx: &mut Context<Self>) {
         self.act(Op::Confirm { name }, cx);
     }
@@ -161,10 +157,6 @@ impl Feeds {
     fn is_where_it_was_asked(&self, op: &Op) -> bool {
         match (op, &self.form) {
             (Op::Follow { .. }, form) => form.as_ref().is_some_and(|form| form.of.is_none()),
-            (Op::LookAgain { address }, _) => {
-                let thing = self.open.thing.ready().and_then(Option::as_ref);
-                thing.is_some_and(|thing| thing.opens == *address)
-            }
             (_, Some(form)) => form.of.as_deref() == named(op),
             (_, None) => self.route.name() == named(op),
         }
@@ -181,14 +173,13 @@ impl Feeds {
     }
 }
 
-/// The feed something was asked of, or the address of a thing.
+/// The feed something was asked of.
 fn named(op: &Op) -> Option<&str> {
     match op {
         Op::Follow { name, .. }
         | Op::Change { name, .. }
         | Op::Unfollow { name }
         | Op::Confirm { name } => Some(name),
-        Op::LookAgain { address } => Some(address),
         _ => None,
     }
 }

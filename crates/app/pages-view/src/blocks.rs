@@ -85,15 +85,7 @@ fn words_of(kind: &Kind, text: &str, marks: &[Marked]) -> Inline {
     }
 }
 
-/// What a paste reads as a node. An address outside is a line in it: the link its card shows is not known yet.
 pub(crate) fn block_of_node(node: &Node) -> Block {
-    let outside = match &node.kind {
-        Kind::Embed { link, .. } => Some(link).filter(|link| outside_view::is_typed(link)),
-        _ => None,
-    };
-    if let Some(address) = outside {
-        return Block::new(Kind::Paragraph, line_of(address));
-    }
     let kind = standing_kind(&node.kind);
     let mut block = Block::new(kind.clone(), words_of(&kind, &node.text, &node.marks));
     block.checked = node.checked;
@@ -110,15 +102,6 @@ pub(crate) fn block_of_node(node: &Node) -> Block {
         _ => block.children = node.children.iter().map(block_of_node).collect(),
     }
     block
-}
-
-fn line_of(address: &str) -> Inline {
-    let mut line = Inline::plain(address);
-    line.marks.push(TextMark {
-        range: TextRange::from(0..address.len()),
-        mark: Mark::Link(address.to_owned()),
-    });
-    line
 }
 
 pub(crate) fn node_of(block: &Block) -> Node {

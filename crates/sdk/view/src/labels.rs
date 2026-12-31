@@ -337,12 +337,8 @@ pub fn place(chain: &str, link: &str) -> String {
     }
 }
 
-/// The first step of a path that spells an address outside the network, one slash in place of two.
-const OF_THE_WEB: &str = "https:";
-
 /// Where a link leads, by what the view of its program calls itself and its screens, or by the program's
-/// own name where no view was read: another network's never is. A link whose path spells an address of the
-/// web leads there, whichever program keeps it.
+/// own name where no view was read: another network's never is.
 struct Led<'a> {
     link: ducklink::Link,
     is_elsewhere: bool,
@@ -374,32 +370,18 @@ impl Led<'_> {
     fn called(&self) -> String {
         let last = self.link.tail.last().map(String::as_str);
         let file = last.filter(|part| is_a_files_name(part));
-        let named = self.screen().or(file).map(str::to_owned);
-        let address = || self.address().map(|address| self.within(address));
-        named.or_else(address).unwrap_or_else(|| self.app())
-    }
-
-    /// The address outside the network that a path spells: a site and where in it.
-    fn address(&self) -> Option<&[String]> {
-        let (first, address) = self.link.tail.split_first()?;
-        (first == OF_THE_WEB && !address.is_empty()).then_some(address)
+        let named = self.screen().or(file);
+        named.map_or_else(|| self.app(), str::to_owned)
     }
 
     fn place(&self) -> String {
-        match (self.screen(), self.address()) {
-            (Some(screen), _) => self.said([screen]),
-            (None, Some(address)) => self.said([&self.within(address)]),
-            (None, None) => self.said([&self.app(), &self.within(&self.link.tail)]),
+        match self.screen() {
+            Some(screen) => self.said([screen]),
+            None => self.said([&self.app(), &self.within(&self.link.tail)]),
         }
     }
 
     fn under(&self, title: &str) -> String {
-        if let Some(address) = self.address() {
-            return match self.within(unsaid(address, title)).as_str() {
-                "" => self.said([&address[0]]),
-                within => self.said([within]),
-            };
-        }
         let app = self.app();
         let within = match self.screen() {
             Some(_) => String::new(),
@@ -421,8 +403,7 @@ impl Led<'_> {
     /// the app's name.
     fn within(&self, path: &[String]) -> String {
         let told = path.iter().map(String::as_str);
-        let is_made_up = |part: &str| crate::design::is_made_up(part.trim_start_matches('#'));
-        let told = told.filter(|part| !is_made_up(part));
+        let told = told.filter(|part| !crate::design::is_made_up(part));
         let told = told.collect::<Vec<_>>().join("/");
         let is_the_app = match self.screens {
             Some(screens) => told.eq_ignore_ascii_case(screens.name_in_english()),

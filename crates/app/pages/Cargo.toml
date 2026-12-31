@@ -27,8 +27,6 @@ personal-trait = { path = "../../traits/personal" }
 ducklink = { workspace = true }
 # the name a markdown mention shows: the mentioned account's card
 identity-role = { path = "../../roles/identity" }
-# what stands outside the network, which an embed holds as a link of this one
-outside-trait = { path = "../../traits/outside" }
 # which fence is a screen, whose source no search shows
 json-render-spec = { path = "../../sdk/json-render-spec" }
 # an upgrade brings the rows earlier builds kept to what this one reads

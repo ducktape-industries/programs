@@ -85,7 +85,7 @@
     "in_last_24_hours": "in the last 24 hours",
     "just_now": "just now",
     "last_active_last": "last active {last}",
-    "link_to_page_file_code": "A link to a page, a file, a message or a web page",
+    "link_to_page_file_code": "A link to a page, a file, a code change or a message",
     "links": "Links",
     "links_in_text": "links",
     "making_task": "Making the task",
@@ -191,10 +191,10 @@
   },
   "no_network_may_word": {
     "cancel_task": "Cancel task",
-    "cant_be_undone": "Can’t be undone",
-    "clear": "Clear",
-    "name_via_agent": "{name} via {agent}",
-    "no_one": "no one"
+      "cant_be_undone": "Can’t be undone",
+      "clear": "Clear",
+      "name_via_agent": "{name} via {agent}",
+      "no_one": "no one"
   },
   "the_manifest_says": {
     "task": "Task",

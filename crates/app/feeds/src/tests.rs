@@ -22,7 +22,6 @@ use crate::*;
 mod followed;
 mod handed_in;
 mod looked;
-mod outside;
 mod pages;
 mod read_by_description;
 mod services;
@@ -31,7 +30,6 @@ mod stands;
 const WEB: &str = "acme/web";
 const ROOM: &str = "acme/room";
 const CALLER: &str = "acme/caller";
-const BOARDS: &str = "acme/boards";
 const OWNER: &[u8] = b"owner-key";
 const MINA: &[u8] = b"mina-key";
 const OTHER: &[u8] = b"other-key";
@@ -250,7 +248,6 @@ fn made(output: Result<Vec<u8>, Error>) -> u64 {
 fn world() -> World {
     let roles = MockHost::roles_with(subscriptions_trait::NAME, subscriptions::PROGRAM);
     let roles = MockHost::roles_and(roles, egress_trait::NAME, WEB);
-    let roles = MockHost::roles_and(roles, outside_trait::NAME, PROGRAM);
     let filled = roles
         .iter()
         .filter(|(role, _)| *role != abi::role::ACCESS)
@@ -262,7 +259,6 @@ fn world() -> World {
     chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     chain.seat::<subscriptions::Subscriptions>(subscriptions::PROGRAM);
     chain.seat::<Room>(ROOM);
-    chain.seat::<outside::Boards>(BOARDS);
     chain.seat_awaiting::<Web>(WEB);
     chain.seat_awaiting::<Caller>(CALLER);
     chain.seat_awaiting::<Feeds>(PROGRAM);
@@ -281,7 +277,6 @@ fn world() -> World {
         WEB,
         ROOM,
         CALLER,
-        BOARDS,
         PROGRAM,
         subscriptions::PROGRAM,
         scheduler::PROGRAM,

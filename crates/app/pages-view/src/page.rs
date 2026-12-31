@@ -183,18 +183,6 @@ impl Pages {
             links.extend(markdown::labels::bare_links(&viewed.blocks));
         }
         let chain = self.chain.clone();
-        let outside = links
-            .iter()
-            .filter(|link| outside_view::is_of_a_thing(link));
-        let outside: Vec<String> = outside.cloned().collect();
-        let one_read_for_every_thing = outside.len() as u64;
-        self.standings.show(
-            &chain,
-            outside,
-            one_read_for_every_thing,
-            cx,
-            |pages: &mut Pages| &mut pages.standings,
-        );
         let one_read_for_every_link = links.len() as u64;
         self.labels.show(
             &chain,
@@ -585,7 +573,6 @@ mod tests {
     mod pictures;
     mod removed;
     mod sub_page;
-    mod things;
     mod ticks;
     mod tree_keys;
     mod tree_steps;

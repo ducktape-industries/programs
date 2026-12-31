@@ -33,7 +33,6 @@ mod opened;
 mod ops;
 mod order;
 mod origin;
-mod outside;
 mod parent;
 mod previews;
 mod program;

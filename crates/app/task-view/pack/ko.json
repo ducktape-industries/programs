@@ -352,8 +352,8 @@
     "마지막 활동: {last}"
   ],
   "link_to_page_file_code": [
-    "A link to a page, a file, a message or a web page",
-    "페이지, 파일, 메시지나 웹페이지의 링크"
+    "A link to a page, a file, a code change or a message",
+    "페이지·파일·변경안·메시지 링크"
   ],
   "links": [
     "Links",

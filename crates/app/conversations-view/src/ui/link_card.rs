@@ -1,8 +1,7 @@
-//! What a bare link holds, under its message: a thing outside as it stands (`things`), or a web page as
-//! it says of itself (`web_pages`), unfolded until the reader folds it; a `duck://` link where no embed
-//! draws it (an older host, a foreign author) as `link.read` read it, a picture fitted, text as a
-//! snippet, else its size.
-use conversations_contract::PagePicture;
+//! What a bare link holds, under its message: a web page as it says of itself (`web_pages`), unfolded
+//! until the reader folds it; a `duck://` link where no embed draws it (an older host, a foreign
+//! author) as `link.read` read it, a picture fitted, text as a snippet, else its size.
+use conversations_contract::{PagePicture, WebPage};
 use view::design::{Ladder, LinkCard, LinkShows, space};
 use view::picture::in_its_shape;
 use view::prelude::*;
@@ -13,7 +12,7 @@ use crate::in_place::toggles;
 use crate::message::ChatMessage;
 use crate::pressed_on::{Holder, opens_the_menu_of};
 use crate::previews::LinkShown;
-use crate::{Conversation, Pane, web_pages, words};
+use crate::{Conversation, Pane, words};
 
 pub(crate) fn cards(
     chat: &Conversation,
@@ -31,8 +30,8 @@ pub(crate) fn cards(
         .enumerate()
         .filter_map(|(at, link)| {
             let id = format!("chat-message-{}-link-{at}", message.id);
-            let card = match Shown::of(chat, message.seq, link) {
-                Some(shown) => web_card(chat, id, (link, menu_of), &shown, cx, theme, ladder),
+            let card = match chat.web_page(message.seq, link) {
+                Some(page) => web_card(chat, id, (link, menu_of), page, cx, theme, ladder),
                 None => {
                     let shown = chat.link_shown(link).filter(|_| !embeds)?;
                     card(id, last_part(link), shown, theme, ladder)
@@ -43,46 +42,11 @@ pub(crate) fn cards(
         .collect()
 }
 
-/// What stands at an address of the web, as the network knows it as one thing, or as its page says of itself.
-struct Shown {
-    opens: String,
-    /// Whether that is a page of this network, which opens beside the conversation as another link's card does.
-    is_here: bool,
-    title: String,
-    caption: String,
-    about: Option<String>,
-    picture: Option<PagePicture>,
-}
-
-impl Shown {
-    fn of(chat: &Conversation, seq: u64, address: &str) -> Option<Shown> {
-        if let Some(thing) = chat.thing_card(address) {
-            return Some(Shown {
-                opens: thing.link,
-                is_here: true,
-                title: thing.title,
-                caption: thing.caption,
-                about: thing.about,
-                picture: thing.picture.map(web_pages::as_kept),
-            });
-        }
-        let page = chat.web_page(seq, address)?.clone();
-        Some(Shown {
-            opens: address.to_owned(),
-            is_here: false,
-            title: page.title,
-            caption: web_pages::web_host(address).to_owned(),
-            about: page.description,
-            picture: page.picture,
-        })
-    }
-}
-
 fn web_card(
     chat: &Conversation,
     id: String,
     (link, menu_of): (&str, Option<Holder>),
-    shown: &Shown,
+    page: &WebPage,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -90,17 +54,14 @@ fn web_card(
     let folded = format!("{id}-folded");
     let unfolded = !chat.opened(&folded);
     let toggle = toggles(move |chat, cx| !chat.toggle_opened(&folded, cx), cx);
-    let (opened, is_here) = (shown.opens.clone(), shown.is_here);
-    let open = cx.listener(
-        move |chat: &mut Conversation, _: &ClickEvent, _, cx| match is_here {
-            true => chat.open_in_pane(opened.clone(), cx),
-            false => chat.open_link(opened.clone(), cx),
-        },
-    );
+    let opened = link.to_owned();
+    let open = cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, cx| {
+        chat.open_link(opened.clone(), cx)
+    });
     let slim = chat.full_width;
-    let says_more = shown.about.is_some() || shown.picture.is_some();
+    let says_more = page.description.is_some() || page.picture.is_some();
     let drawn = says_more.then(|| {
-        let about = shown.about.clone().map(|said| {
+        let description = page.description.clone().map(|said| {
             div()
                 .text_type(match slim {
                     true => ladder.caption,
@@ -115,26 +76,25 @@ fn web_card(
             .flex()
             .flex_col()
             .gap(space::SM)
-            .children(about)
+            .children(description)
             .children(
-                shown
-                    .picture
+                page.picture
                     .as_ref()
                     .map(|picture| pictured(picture, theme)),
             )
             .into_any_element()
     });
     let card = LinkCard {
-        link: &shown.opens,
-        label: Some(&shown.title),
-        caption: Some(&shown.caption),
+        link,
+        label: Some(&page.title),
+        caption: Some(crate::web_pages::web_host(link)),
         standing: None,
         unfolded,
         shows: LinkShows::Drawn(drawn),
         arriving: false,
         slim,
     };
-    let has_its_menu = |card| opens_the_menu_of(card, link, menu_of, cx);
+    let has_its_menu = |shown| opens_the_menu_of(shown, link, menu_of, cx);
     design::link_card_hearing(&id, card, ladder, theme, toggle, open, has_its_menu)
         .max_w(design::widths::DETAIL)
         .bg(theme.background)

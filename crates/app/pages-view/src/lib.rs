@@ -50,7 +50,6 @@ mod splices;
 mod store;
 mod sub_page;
 mod sync;
-mod things;
 mod todos;
 mod tree;
 mod ui;
@@ -210,8 +209,6 @@ pub struct Pages {
     pub(crate) talks: view::Seat,
     #[serde(default)]
     pub(crate) agents: view::Seat,
-    #[serde(default)]
-    pub(crate) things: things::Things,
     #[serde(skip)]
     pub(crate) is_on_screen: bool,
     #[serde(skip)]
@@ -262,9 +259,6 @@ pub struct Pages {
     pub(crate) aloud: aloud::Aloud,
     #[serde(skip)]
     pub(crate) labels: view::labels::Labels,
-    /// How each thing outside that the page shows stands where it is.
-    #[serde(skip)]
-    pub(crate) standings: view::labels::Standings,
     #[serde(skip)]
     pub(crate) embeds: BTreeMap<(pages_contract::PageId, u64), bool>,
     #[serde(skip)]
@@ -317,7 +311,6 @@ impl Default for Pages {
             files: Default::default(),
             talks: Default::default(),
             agents: Default::default(),
-            things: Default::default(),
             is_on_screen: false,
             slots: Default::default(),
             outbox: None,
@@ -341,7 +334,6 @@ impl Default for Pages {
             says_unsaved: None,
             aloud: Default::default(),
             labels: view::labels::Labels::default(),
-            standings: view::labels::Standings::default(),
             embeds: BTreeMap::new(),
             toggles: BTreeMap::new(),
             fences: Default::default(),
@@ -424,12 +416,6 @@ impl Pages {
             |_, _| {},
         );
         cx.follow_seat(self, agents_trait::NAME, |view| &mut view.agents, |_, _| {});
-        cx.follow_seat(
-            self,
-            outside_trait::NAME,
-            |view| &mut view.things.keeper,
-            |_, _| {},
-        );
         cx.follow_seat(
             self,
             files_trait::NAME,

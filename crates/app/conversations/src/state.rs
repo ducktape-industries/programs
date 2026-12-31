@@ -298,7 +298,6 @@ pub(crate) fn put_message(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
     };
     crate::attached::rewrite(ctx, before.as_deref(), row)?;
     crate::web_pages::rewrite(ctx, before.as_deref(), row)?;
-    crate::outside::rewrite(ctx, before.as_deref(), row)?;
     crate::thread_links::rewrite(ctx, before.as_deref(), row);
     crate::writers::rewrite(ctx, row);
     crate::repliers::note(ctx, row)?;

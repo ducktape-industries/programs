@@ -96,8 +96,7 @@ pub enum Kind {
     Image { url: String },
     /// Markdown kept as it is: HTML, front matter, definitions.
     Raw,
-    /// What a duck:// link names, drawn in place as `show` says. An address of the web is kept as the
-    /// link of the thing it is here.
+    /// What a duck:// link names, drawn in place as `show` says.
     Embed { link: String, show: Show },
     /// A table whose columns were sized: its rows are its children, each column's alignment and
     /// its width in hundredths of a rem here.
@@ -507,7 +506,7 @@ pub enum Op {
     #[deprecated(note = "pages holds no comments: whoever keeps its conversations has them all")]
     #[tool_op(ends = at_once, description = "Changes nothing: it told pages which of the comments it once kept itself had been taken over.")]
     Handed { through: Vec<u8> } = 14,
-    #[tool_op(ends = at_once, description = "Write markdown into a page as new blocks after the block after, which stands right under parent (parent null: the page itself; after null: first there), all or none. It changes and replaces nothing that stands. It reads headings, lists (a sub-list under the item it is indented under), to-dos (- [x] lands ticked), quotes, callouts (> [!NOTE]), <details> toggles, tables, dividers, raw HTML and fenced code, of which mermaid and json-render are drawn; ![name](/path/in/files.png) is a picture that lies in files, and <duck://...> or <https://...> alone on a line a card of what it names. In the words, **strong**, *emphasis*, `code`, ~~strikethrough~~, [title](url), bare https:// and duck:// links, and <@N>, which shows account N's name and tells them. The page's title is not among it: a leading # is a heading. Answers the new blocks' numbers in the order they stand, a table's or a toggle's before those inside it: the next part goes after the last one that stands right under parent. tag is any number of yours, given back on the page's feed. Whoever may edit the page.", returns = Vec<u64>, example = crate::examples::write_markdown)]
+    #[tool_op(ends = at_once, description = "Write markdown into a page as new blocks after the block after, which stands right under parent (parent null: the page itself; after null: first there), all or none. It changes and replaces nothing that stands. It reads headings, lists (a sub-list under the item it is indented under), to-dos (- [x] lands ticked), quotes, callouts (> [!NOTE]), <details> toggles, tables, dividers, raw HTML and fenced code, of which mermaid and json-render are drawn; ![name](/path/in/files.png) is a picture that lies in files, and <duck://...> alone on a line a card of what it names. In the words, **strong**, *emphasis*, `code`, ~~strikethrough~~, [title](url), bare https:// and duck:// links, and <@N>, which shows account N's name and tells them. The page's title is not among it: a leading # is a heading. Answers the new blocks' numbers in the order they stand, a table's or a toggle's before those inside it: the next part goes after the last one that stands right under parent. tag is any number of yours, given back on the page's feed. Whoever may edit the page.", returns = Vec<u64>, example = crate::examples::write_markdown)]
     WriteMarkdown {
         page: PageId,
         parent: Option<BlockId>,

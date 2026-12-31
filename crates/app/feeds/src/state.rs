@@ -6,7 +6,6 @@ use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map, Set};
 
-use crate::outside::kept::{TABLES as OUTSIDE, is_a_thing};
 use crate::{AccountNumber, Entry, Found, HandedIn, Headline, How, Stands, Trouble, behind_from};
 
 /// A feed's rows are under its number and not its name, so what is taken away of one that ended is
@@ -32,7 +31,6 @@ pub struct Look {
     pub asked: Option<u64>,
 }
 
-/// What looks work on: a feed, or a thing outside, whose path is its name here.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct FeedRow {
     pub id: FeedId,
@@ -176,18 +174,6 @@ pub const TABLES: &[Table] = &[
     moves::TABLES[2],
     moves::TABLES[3],
     moves::TABLES[4],
-    OUTSIDE[0],
-    OUTSIDE[1],
-    OUTSIDE[2],
-    OUTSIDE[3],
-    OUTSIDE[4],
-    OUTSIDE[5],
-    OUTSIDE[6],
-    OUTSIDE[7],
-    OUTSIDE[8],
-    OUTSIDE[9],
-    OUTSIDE[10],
-    OUTSIDE[11],
 ];
 
 pub(crate) fn numbered(ctx: &ExecCtx) -> Result<FeedId, Error> {
@@ -219,11 +205,7 @@ pub(crate) fn quiet_since(ctx: &QueryCtx, row: &FeedRow) -> Result<Option<u64>, 
     })
 }
 
-/// A thing outside is no feed, so none of those who follow feeds is told that it is behind.
 fn late(ctx: &QueryCtx, row: &FeedRow) -> Result<Option<u64>, Error> {
-    if is_a_thing(&row.name) {
-        return Ok(None);
-    }
     let since = quiet_since(ctx, row)?;
     Ok(since.map(|since| behind_from(since, row.every)))
 }
@@ -255,11 +237,6 @@ pub(crate) fn forget(ctx: &ExecCtx, row: &FeedRow) -> Result<(), Error> {
     ENDED.insert(ctx, &row.id);
     CALLED.put(ctx, &row.id, &row.name);
     Ok(())
-}
-
-/// Takes away the row a look at a thing outside worked on.
-pub(crate) fn forget_a_look(ctx: &ExecCtx, id: FeedId) {
-    FEEDS.remove(ctx, &id);
 }
 
 fn late_no_more(ctx: &ExecCtx, id: FeedId) -> Result<(), Error> {
