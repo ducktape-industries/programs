@@ -182,6 +182,8 @@ one width from its name to its last hour, including where a drag measures it. Wh
 hours so even a long list of deadlines leaves the hours in reach. The height of a meeting and the type on this
 screen decide how many full lines fit. A title scrolls with its event and the days to move it to, so even the
 longest leaves every choice in reach. The last row of a list can be scrolled to the middle of the screen.
+A week on a phone is a list of the seven days from the one looked at. The clock, the icon and the faces of a row
+stand level with the first line of its name, which takes three lines at the most.
 
 ## What is kept
 

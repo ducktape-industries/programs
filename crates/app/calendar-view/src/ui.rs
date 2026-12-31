@@ -13,7 +13,7 @@ mod side;
 mod week;
 
 pub(crate) use side::{comes, everyone_in};
-pub(crate) use week::HOUR_H;
+pub(crate) use week::top_of_name;
 
 use view::design::{self, Ladder, SidePane, space};
 use view::prelude::*;

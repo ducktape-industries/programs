@@ -11,8 +11,8 @@ use crate::drawn::{Drawn, Lead, Tone};
 use crate::held::Of;
 use crate::{Calendar, Route, words};
 
-/// How many faces stand in one thing before they are counted.
-const FACES: usize = 4;
+/// How many faces stand in one thing before they are counted, where nothing stands beside them.
+pub(super) const FACES: usize = 4;
 
 /// What a thing is drawn in.
 pub(super) struct Colours {
@@ -68,15 +68,21 @@ pub(super) fn face(view: &Calendar, account: AccountNumber, look: Look) -> Div {
 }
 
 /// The first of them side by side, and how many more there are.
-pub(super) fn faces(view: &Calendar, who: &[AccountNumber], of: usize, look: Look) -> Option<Div> {
+pub(super) fn faces(
+    view: &Calendar,
+    who: &[AccountNumber],
+    of: usize,
+    most: usize,
+    look: Look,
+) -> Option<Div> {
     if who.is_empty() {
         return None;
     }
     let shown = who
         .iter()
-        .take(FACES)
+        .take(most)
         .map(|account| face(view, *account, look));
-    let more = of.saturating_sub(who.len().min(FACES));
+    let more = of.saturating_sub(who.len().min(most));
     let more = (more > 0).then(|| design::quiet(format!("+{more}"), look.theme));
     Some(
         div()

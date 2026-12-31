@@ -253,6 +253,7 @@ fn unfolds(
         .items_center()
         .gap(space::SM)
         .px(space::SM)
+        .py(space::XXS)
         .border_1()
         .border_color(theme.border_strong)
         .hover(move |style| style.bg(hover))
@@ -539,7 +540,7 @@ fn repeats(view: &Calendar, form: &Form, look: Look, cx: &Context<Calendar>) -> 
     let until = is_again.then(|| {
         let words = match form.last {
             Some(last) => last.said(view.today),
-            None => say!(until_somebody_stops_it).to_owned(),
+            None => say!(until_never).to_owned(),
         };
         unfolds(
             "calendar-form-until-day",
@@ -593,7 +594,7 @@ fn repeats(view: &Calendar, form: &Form, look: Look, cx: &Context<Calendar>) -> 
                 form.last = None;
                 form.opens = None;
             });
-            let words = say!(until_somebody_stops_it);
+            let words = say!(until_never);
             let never = design::button("calendar-form-no-end", words, ladder, theme, never)
                 .kind(design::Kind::Quiet)
                 .small()

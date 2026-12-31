@@ -5,7 +5,7 @@ use conversation::frame::{self, Given};
 use view::design::{self, space};
 use view::prelude::*;
 use view::wire::TextChange;
-use view::{Hsla, fitted};
+use view::{Div, Hsla, fitted};
 
 use super::{Look, block};
 use crate::days::At;
@@ -17,6 +17,18 @@ use crate::{Calendar, Route, words};
 
 /// How much of the page the conversation keeps at least, under all that stands over it.
 const TALK_KEEPS: f32 = 0.5;
+const LEAD_W: f64 = 24.;
+
+/// What leads a line, in a column of one width, so that the words of every line begin at one edge.
+fn led(by: Option<impl IntoElement>) -> Div {
+    div()
+        .flex_none()
+        .w(design::rem(LEAD_W))
+        .flex()
+        .items_center()
+        .justify_center()
+        .children(by)
+}
 
 pub(super) fn page(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyElement {
     let depth = view.route.depth();
@@ -87,17 +99,17 @@ fn pane_head(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyElement 
         theme,
         closes,
     );
-    let title = design::heading("calendar-side-title", view.open_title(), 2, theme);
-    let icon = view.open.whole().map(|whole| {
-        let icon = design::icon(leads(&whole.shown), ladder.icon);
-        div().flex_none().child(icon)
-    });
+    let line = ladder.heading.line_h();
+    let title = design::heading("calendar-side-title", view.open_title(), 2, theme)
+        .text_type(ladder.heading);
+    let icon = view.open.whole().map(|whole| leads(&whole.shown));
+    let icon = led(icon.map(|icon| design::icon(icon, ladder.icon))).h(line);
     div()
         .flex_none()
         .flex()
         .items_start()
         .gap(space::SM)
-        .min_h(ladder.header)
+        .pt(space::SM)
         .pl(space::MD)
         .pr(space::SM)
         .child(
@@ -107,14 +119,16 @@ fn pane_head(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyElement 
                 .flex()
                 .items_start()
                 .gap(space::SM)
-                .py(space::XS)
-                .children(icon)
+                .py((ladder.control - line) / 2.)
+                .child(icon)
                 .child(title.flex_1().min_w_0().whitespace_normal()),
         )
         .child(
             div()
                 .flex_none()
+                .h(ladder.control)
                 .flex()
+                .items_center()
                 .children(menu(view, look, cx))
                 .child(close),
         )
@@ -169,6 +183,7 @@ fn details(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyElement {
     let mut parts = Vec::new();
     if look.alone {
         let title = design::heading("calendar-event-title", view.open_title(), 2, theme)
+            .text_type(ladder.heading)
             .whitespace_normal()
             .px(space::MD)
             .pt(space::MD);
@@ -261,18 +276,17 @@ fn when(view: &Calendar, whole: &Whole, look: Look) -> AnyElement {
         .child(div().text_type(ladder.body).child(when))
         .children(lines);
     // beside the days the icon stands before the title
-    let icon = look.alone.then(|| {
-        let icon = design::icon(leads(shown), ladder.icon).text_color(theme.muted);
-        div().flex_none().w(design::rem(24.)).child(icon)
-    });
+    let icon = look
+        .alone
+        .then(|| design::icon(leads(shown), ladder.icon).text_color(theme.muted));
     div()
         .flex()
+        .items_start()
         .gap(space::SM)
-        .pl(if look.alone { space::MD } else { space::XL })
-        .pr(space::MD)
-        .pt(if look.alone { space::SM } else { space::XXS })
+        .px(space::MD)
+        .pt(if look.alone { space::SM } else { space::HAIR })
         .pb(space::SM)
-        .children(icon)
+        .child(led(icon).h(ladder.body.line_h()))
         .child(words)
         .into_any_element()
 }
@@ -287,7 +301,7 @@ fn about(view: &Calendar, whole: &Whole, look: Look) -> Option<AnyElement> {
             .flex()
             .items_center()
             .gap(space::SM)
-            .child(div().flex_none().w(design::rem(24.)).child(icon))
+            .child(led(Some(icon)))
             .child(design::beside(div().child(place.to_owned())))
     });
     let about = (!words.about.trim().is_empty()).then(|| div().child(words.about.clone()));
@@ -400,6 +414,11 @@ fn line(
         true => line.name.clone(),
         false => format!("{}, {}", line.name, line.told),
     };
+    let row_h = match (look.alone, line.told.is_empty()) {
+        (true, true) => ladder.row,
+        (true, false) => ladder.row_tall,
+        (false, _) => design::rem(28.),
+    };
     let told = (!line.told.is_empty()).then(|| {
         div()
             .min_w_0()
@@ -424,24 +443,14 @@ fn line(
         .on_click(press)
         .w_full()
         .flex_none()
-        .min_h(if look.alone {
-            ladder.row_tall
-        } else {
-            design::rem(28.)
-        })
+        .min_h(row_h)
         .flex()
         .items_center()
         .gap(space::SM)
         .px(space::MD)
+        .py(space::XXS)
         .hover(move |style| style.bg(hover))
-        .child(
-            div()
-                .flex_none()
-                .w(design::rem(24.))
-                .flex()
-                .justify_center()
-                .child(line.lead),
-        )
+        .child(led(Some(line.lead)))
         .child(words);
     let row = design::focus_shown(row, theme, |style| style);
     design::pressed_row(row, ladder).into_any_element()
@@ -611,7 +620,7 @@ pub(crate) fn everyone_in(
         alone: false,
     };
     let accounts: Vec<u64> = people.iter().map(|there| there.account).collect();
-    let faces = block::faces(view, &accounts, of, look)?;
+    let faces = block::faces(view, &accounts, of, block::FACES, look)?;
     let words = div()
         .text_type(ladder.secondary)
         .child(view.who_comes(people, of));

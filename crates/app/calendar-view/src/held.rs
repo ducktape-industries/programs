@@ -6,11 +6,11 @@ use calendar_contract::{
 };
 use view::prelude::*;
 use view::wire::gpui::point;
-use view::{Paged, ScrollHandle, design};
+use view::{Paged, ScrollHandle};
 
 use crate::days::{At, Day, HOUR, Minute, WEEK, date, monday, month_grid};
 use crate::sends::ActId;
-use crate::ui::HOUR_H;
+use crate::ui::top_of_name;
 use crate::whom::{Everybody, Whom};
 use crate::{Calendar, Route, laid};
 
@@ -19,8 +19,7 @@ const ITEMS_AT_ONCE: u64 = 200;
 const LISTS_AT_ONCE: u64 = 100;
 const LINKS_AT_ONCE: u64 = 200;
 
-/// How many days a phone's list shows, and how many a plan does.
-const LISTED_DAYS: Day = 14;
+/// How many days a plan shows.
 const PLANNED_DAYS: Day = 6 * WEEK;
 
 const KEPT: &str = "kept";
@@ -36,11 +35,11 @@ pub(crate) enum Span {
 }
 
 impl Span {
-    /// The first and the last of the days that are shown. A list on a phone begins with the day
-    /// itself.
+    /// The first and the last of the days that are shown. A list on a phone is a week that begins
+    /// with the day itself.
     pub(crate) fn window(self, day: Day, is_listed: bool) -> (Day, Day) {
         match self {
-            Span::Day | Span::Week if is_listed => (day, day + LISTED_DAYS - 1),
+            Span::Day | Span::Week if is_listed => (day, day + WEEK - 1),
             Span::Day => (day, day),
             Span::Week => (monday(day), monday(day) + WEEK - 1),
             Span::Month => (month_grid(day), month_grid(day) + 6 * WEEK - 1),
@@ -52,9 +51,8 @@ impl Span {
     pub(crate) fn turned(self, day: Day, ahead: bool, is_listed: bool) -> Day {
         let way = if ahead { 1 } else { -1 };
         match self {
-            Span::Day | Span::Week if is_listed => day + way * LISTED_DAYS,
-            Span::Day => day + way,
-            Span::Week => day + way * WEEK,
+            Span::Day if !is_listed => day + way,
+            Span::Day | Span::Week => day + way * WEEK,
             Span::Month => date(day).months_later(way).number(),
             Span::Plan => day + way * 4 * WEEK,
         }
@@ -429,8 +427,7 @@ impl Calendar {
     }
 
     fn scrolls_to(&self, minute: Minute, cx: &Context<Self>) {
-        let hours = minute as f32 / HOUR as f32;
-        let down = design::rem(HOUR_H).to_pixels(cx.rem_size()) * hours;
+        let down = top_of_name(minute).to_pixels(cx.rem_size()).max(px(0.));
         self.held.hours.set_offset(point(px(0.), -down));
     }
 

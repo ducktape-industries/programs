@@ -2,7 +2,7 @@
 //! clock stands in them, to be pressed, taken elsewhere or drawn out by hand.
 use view::design::{self, space};
 use view::prelude::*;
-use view::{Bounds, CursorStyle, Pixels, relative};
+use view::{Bounds, CursorStyle, Pixels, Rems, relative};
 
 use super::{Look, block};
 use crate::days::{At, Day, FULL, HOUR, Minute, date, is_weekend};
@@ -13,7 +13,7 @@ use crate::moves::{Drag, Ground, Went, dragged};
 use crate::{Calendar, words};
 
 /// How high an hour is drawn.
-pub(crate) const HOUR_H: f64 = 56.;
+const HOUR_H: f64 = 56.;
 const CLOCKS_W: f64 = 56.;
 const HEAD_H: f64 = 36.;
 const OVER_H: f64 = 24.;
@@ -40,8 +40,14 @@ fn place(shares: &[f32], first: usize, last: usize) -> (f32, f32) {
     (before / all, wide / all)
 }
 
-fn height(minutes: Minute) -> view::Rems {
+fn height(minutes: Minute) -> Rems {
     design::rem(f64::from(minutes) / f64::from(HOUR) * HOUR_H)
+}
+
+/// The upper edge of an hour's name, whose middle stands on the hour. The hours are scrolled to it
+/// too, so that the first name in sight is read whole.
+pub(crate) fn top_of_name(hour: Minute) -> Rems {
+    height(hour) - design::text::SECONDARY.line_h() / 2.
 }
 
 pub(super) fn hours(view: &Calendar, look: Look, cx: &mut Context<Calendar>) -> AnyElement {
@@ -268,13 +274,14 @@ fn in_the_hours(
     look: Look,
     cx: &Context<Calendar>,
 ) -> impl IntoElement + use<> {
-    let Look { ladder, theme, .. } = look;
+    let theme = look.theme;
     let clocks = (1..24).map(|hour| {
         div()
             .absolute()
-            .top(design::rem(f64::from(hour) * HOUR_H - 8.))
+            .top(top_of_name(hour * HOUR))
             .right(space::XS)
-            .text_type(ladder.secondary)
+            .text_type(design::text::SECONDARY)
+            .figures()
             .text_color(theme.muted)
             .child(words::clock(hour * HOUR))
     });
@@ -535,7 +542,7 @@ fn content(view: &Calendar, drawn: &Drawn, long: Minute, shared: bool, look: Loo
     let is_open = block::is_open(view, &drawn.of);
     let edge = if is_open { space::HAIR.0 } else { 0. };
     let room = height(long).0 - space::HAIR.0 - edge - 2. * space::HAIR.0;
-    let two = ladder.body.line_h().0 + ladder.secondary.line_h().0;
+    let line = ladder.secondary.line_h().0;
     let clocks = drawn.starts.minute.zip(drawn.ends.minute);
     let clocks = clocks.filter(|(from, to)| from != to);
     let clocks = clocks.map(|(from, to)| words::clocks(from, to));
@@ -545,15 +552,18 @@ fn content(view: &Calendar, drawn: &Drawn, long: Minute, shared: bool, look: Loo
         true => drawn.line.clone().or(clocks),
         false => clocks.or(drawn.line.clone()),
     };
-    let second = second.filter(|_| (room >= two) & !shared).map(|second| {
+    let second = second.filter(|_| (room >= 2. * line) & !shared);
+    let lines = if second.is_some() { 2. } else { 1. };
+    let second = second.map(|second| {
         div()
             .truncate()
             .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(second)
     });
-    let under = (!shared && room >= two + ladder.avatar_inline.side.0 + space::XS.0)
-        .then(|| block::faces(view, &drawn.who, drawn.who.len(), look))
+    let faces = ladder.avatar_inline.side.0.max(line) + space::XS.0;
+    let under = (!shared && room >= lines * line + faces)
+        .then(|| block::faces(view, &drawn.who, drawn.who.len(), block::FACES, look))
         .flatten()
         .map(|faces| {
             div()

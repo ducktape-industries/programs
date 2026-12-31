@@ -1,4 +1,7 @@
 //! The days on a computer, the event beside them and the form over them.
+use view::design;
+use view::wire::WidgetCommand;
+
 use super::made::{FIRST, due, joined, repeating, shift, shown, step, whole, with};
 use super::*;
 
@@ -162,6 +165,42 @@ fn the_empty_hours_are_one_stop_that_the_arrows_walk() {
     assert_eq!(when.starts, "2027-02-04 13:00");
 }
 
+/// How far down the hours were last asked to stand.
+fn scrolled_to(cx: &TestAppContext) -> f32 {
+    let asked = cx.host().requests::<view::methods::HostWidget>();
+    let mut to = asked.into_iter().filter_map(|command| match command {
+        WidgetCommand::ScrollTo { y, .. } => Some(y),
+        _ => None,
+    });
+    to.next_back().expect("the hours are scrolled")
+}
+
+/// The hour whose name is the first thing in sight, from its upper edge.
+fn is_topped_by(cx: &TestAppContext, hour: f64) {
+    let line = f64::from(design::text::SECONDARY.line_h().0) * design::ROOT;
+    let top = design::rem(hour * 56. - line / 2.).to_pixels(cx.rem_size());
+    let (top, to) = (f32::from(top), scrolled_to(cx));
+    assert!((to - top).abs() < 0.1, "scrolled to {to}, not {top}");
+}
+
+#[test]
+fn the_hours_are_scrolled_to_the_whole_name_of_an_hour() {
+    let mut cx = opened(Net::of(plan()), "");
+    is_topped_by(&cx, 8.);
+    let hours = "calendar-empty-hours";
+    cx.simulate_focus(hours);
+    cx.simulate_key_down(hours, "down");
+    cx.run_until_parked();
+    is_topped_by(&cx, 10.);
+}
+
+#[test]
+fn hours_that_begin_at_midnight_are_scrolled_to_their_beginning() {
+    let night = shown("Night bake", "2027-02-03 00:30", "2027-02-03 05:00");
+    let cx = opened(Net::of(vec![night]), "");
+    assert_eq!(scrolled_to(&cx).abs(), 0.);
+}
+
 #[test]
 fn the_longest_title_scrolls_with_the_event_and_the_days_it_can_move_to() {
     fn holds(root: &view::wire::Node, one: &view::wire::Node) -> bool {
@@ -195,9 +234,17 @@ fn short_meetings_show_the_name_and_the_clock_only_where_both_fit() {
     let mut items = plan();
     let short = shown("Check the proofs", "2027-02-05 08:00", "2027-02-05 08:45");
     items.push(with(short, &[MINA]));
+    let under = shown("Open the shop", "2027-02-05 07:00", "2027-02-05 07:48");
+    items.push(joined(under, 5, &[]));
+    let over = shown("Taste the batch", "2027-02-05 09:00", "2027-02-05 09:49");
+    items.push(joined(over, 6, &[]));
     let cx = opened(Net::of(items), "");
     says(&cx, "Check the proofs");
     says_no(&cx, "8:00 – 8:45 AM");
+    // two lines and the room around them take a little more than 48 minutes
+    says(&cx, "Open the shop");
+    says_no(&cx, "7:00 – 7:48 AM");
+    says(&cx, "9:00 – 9:49 AM");
     says(&cx, "10:00 – 11:00 AM");
 }
 

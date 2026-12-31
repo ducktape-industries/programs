@@ -1,6 +1,7 @@
 //! The days under each other, each with what it holds: how a phone shows them.
 use view::design::{self, space};
 use view::prelude::*;
+use view::{Div, Hsla};
 
 use super::{Look, block, week};
 use crate::Calendar;
@@ -10,6 +11,10 @@ use crate::laid::on_day;
 use crate::words;
 
 const CLOCK_W: f64 = 64.;
+/// How many faces stand beside a name before they are counted.
+const FACES: usize = 3;
+/// How many lines a name takes at the most. The event's own page has it whole.
+const NAME_LINES: usize = 3;
 
 pub(super) fn list(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyElement {
     let Look { ladder, theme, .. } = look;
@@ -78,6 +83,15 @@ fn head(view: &Calendar, day: Day, look: Look) -> impl IntoElement + use<> {
         .children(near)
 }
 
+/// What stands beside a name, level with the first of its lines.
+fn beside_the_name(look: Look) -> Div {
+    div()
+        .flex_none()
+        .h(look.ladder.body.line_h())
+        .flex()
+        .items_center()
+}
+
 fn row(
     view: &Calendar,
     at: usize,
@@ -92,18 +106,22 @@ fn row(
         .minute
         .filter(|_| drawn.starts.day == day)
         .map(words::clock);
-    let clock = div()
-        .flex_none()
+    let clock = clock.map(|clock| {
+        let clock = div()
+            .text_type(ladder.secondary)
+            .figures()
+            .text_color(theme.muted)
+            .child(clock);
+        design::on_baseline(clock, ladder.secondary.size, ladder.body.size)
+    });
+    let clock = beside_the_name(look)
         .w(design::rem(CLOCK_W))
-        .flex()
         .justify_end()
-        .text_type(ladder.secondary)
-        .text_color(theme.muted)
         .children(clock);
     let name = block::colours(&drawn, theme).name;
     let title = div()
         .min_w_0()
-        .whitespace_normal()
+        .line_clamp(NAME_LINES)
         .text_type(ladder.body)
         .text_color(name)
         .when(drawn.is_due, |title| title.font_weight(theme.strong))
@@ -120,7 +138,7 @@ fn row(
         Thing::Event(shown) => {
             let of = shown.in_it as usize;
             let of = of.saturating_sub(usize::from(shown.people.len() > drawn.who.len()));
-            block::faces(view, &drawn.who, of, look)
+            block::faces(view, &drawn.who, of, FACES, look)
         }
         Thing::Listed(_) => None,
     };
@@ -131,36 +149,43 @@ fn row(
         .flex_col()
         .gap(space::HAIR)
         .child(title)
-        .children(line)
-        .children(faces);
+        .children(line);
+    let lead = block::lead(view, &drawn, name, look).map(|lead| {
+        beside_the_name(look)
+            .w(ladder.avatar_inline.side)
+            .justify_center()
+            .child(lead)
+    });
     let is_marked = drawn.is_due & !drawn.is_over;
-    let inside = div()
+    let clear = Hsla::transparent_black();
+    let level = |part: Div| {
+        part.flex()
+            .items_start()
+            .py(space::SM)
+            .border_1()
+            .border_color(clear)
+    };
+    let inside = level(div())
         .flex_1()
         .min_w_0()
-        .flex()
-        .items_center()
         .gap(space::SM)
         .px(space::SM)
-        .py(space::SM)
-        .border_1()
-        .border_color(if is_marked {
-            theme.border_strong
-        } else {
-            theme.background
-        })
-        .children(block::lead(view, &drawn, name, look))
-        .child(words);
+        .when(is_marked, |inside| inside.border_color(theme.border_strong))
+        .children(lead)
+        .child(words)
+        .children(faces.map(|faces| beside_the_name(look).child(faces)));
     // one thing may last over many days, and is a row in each
     let row = div()
         .id(SharedString::from(format!("{}-on-{day}", drawn.of.id())))
         .w_full()
         .flex_none()
         .flex()
-        .items_center()
+        .items_start()
         .gap(space::XS)
         .pl(space::SM)
         .pr(space::MD)
         .py(space::XXS);
     let row = block::opens_row(row, view, &drawn, look, cx);
+    let clock = level(div()).flex_none().child(clock);
     Some(row.child(clock).child(inside).into_any_element())
 }

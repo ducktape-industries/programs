@@ -41,6 +41,30 @@ fn a_phone_lists_the_days_that_hold_something() {
 }
 
 #[test]
+fn a_week_on_a_phone_is_seven_days_from_the_one_looked_at() {
+    let items = vec![
+        shown("Stocktaking", "2027-02-09 09:00", "2027-02-09 10:00"),
+        joined(due("Tax return", "2027-02-10"), 2, &[]),
+    ];
+    let mut cx = on_a_phone(Net::of(items), "");
+    says(&cx, "Stocktaking");
+    says_no(&cx, "Tax return");
+    press(&mut cx, "calendar-ahead");
+    says_no(&cx, "Stocktaking");
+    says(&cx, "Tax return");
+}
+
+#[test]
+fn a_clock_stands_on_the_first_line_of_a_name() {
+    let cx = on_a_phone(Net::of(week()), "");
+    let from_the_top = div().items_start().style().align_items;
+    assert_eq!(
+        cx.style("calendar-1-1-1-on-20852").align_items,
+        from_the_top
+    );
+}
+
+#[test]
 fn agenda_and_plan_can_lift_the_last_line_clear_of_the_bottom_corner() {
     let mut cx = on_a_phone(Net::of(week()), "");
     let end = Some(view::relative(0.5).into());

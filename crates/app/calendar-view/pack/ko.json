@@ -92,7 +92,7 @@
     "{day}까지"
   ],
   "by_the_clock_of": [
-    "By the clock of {place}",
+    "{place} time",
     "{place} 시각 기준"
   ],
   "calendar": [
@@ -136,8 +136,8 @@
     "일정 고치기"
   ],
   "clock_of": [
-    "The hours are those of {place}",
-    "{place} 시각입니다"
+    "{place} time",
+    "{place} 시각"
   ],
   "clocks_of_one_half": [
     "{hour}:{minute} – {last}:{last_minute} {half}",
@@ -280,7 +280,7 @@
     "그때까지 끝나야 하는 일"
   ],
   "havent_said": [
-    "{names} {n, plural, one {hasn’t} other {haven’t}} said",
+    "{names} {n, plural, one {hasn’t} other {haven’t}} answered",
     "{names} 답 없음"
   ],
   "hour_half": [
@@ -863,9 +863,9 @@
     "Until {day}",
     "{day}까지"
   ],
-  "until_somebody_stops_it": [
-    "Until somebody stops it",
-    "누군가 멈출 때까지"
+  "until_never": [
+    "With no end",
+    "끝나는 날 없음"
   ],
   "waits": [
     "Waits",
@@ -908,7 +908,7 @@
     "모두의 날짜를 한곳에서 봅니다. 회의, 에이전트가 스스로 하는 일, 언제까지 끝나야 하는 일, 다른 앱에 있는 날짜가 함께 있습니다."
   ],
   "what_it_is_called": [
-    "What it is called",
+    "Event name",
     "일정 이름"
   ],
   "what_its_about": [
@@ -916,8 +916,8 @@
     "관련된 것"
   ],
   "what_makes_a_plan": [
-    "Say of an event that it has to be done by its day, or let one come after another, and they stand here together.",
-    "일정에 그날까지 끝나야 한다고 정하거나 한 일정을 다른 일정 다음에 오게 하면 여기 함께 보입니다."
+    "Events that have to be done by a day, and events that come after one another, show up here.",
+    "그날까지 끝나야 하는 일정과 다른 일정 다음에 오는 일정이 여기에 모입니다."
   ],
   "what_others_see_of_my_clock": [
     "They then see what an event’s time is for you. Everybody here can read it, and it says about where you live.",
@@ -948,7 +948,7 @@
     "학교 휴일이나 팀 경기 일정처럼 공개된 캘린더, 다른 앱의 캘린더(.ics), 새 버전을 알리는 페이지의 주소를 붙여 넣으세요. 가져온 내용은 이곳의 모두가 읽을 수 있습니다."
   ],
   "which_clock": [
-    "Which clock do you go by?",
+    "Which city’s time do you use?",
     "어느 곳의 시각을 쓰시나요?"
   ],
   "which_day": [
