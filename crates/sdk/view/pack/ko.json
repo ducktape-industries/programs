@@ -253,7 +253,7 @@
   ],
   "moving_called_onto_enter_puts": [
     "Moving {called}. {onto}. Enter puts it there, Escape leaves it",
-    "{called} 옮기는 중. {onto}. Enter로 이 위치에 놓고, Escape로 이동을 취소합니다"
+    "{called} 이동 중. {onto}. Enter를 누르면 이 위치에 놓고 Esc를 누르면 취소합니다"
   ],
   "n1_match_more": [
     "1 match{more}",
@@ -285,7 +285,7 @@
   ],
   "no_other_place_for_row": [
     "No other place for {row} that way",
-    "그쪽에는 {row, particle, 을/를} 놓을 다른 자리가 없습니다"
+    "이 방향에는 {row, particle, 을/를} 옮길 다른 위치가 없습니다"
   ],
   "none_loaded_enter_searches_further": [
     "None loaded · Enter searches further",
@@ -301,7 +301,7 @@
   ],
   "not_sent_that_press_is_spent": [
     "Not sent: it took too long to get ready. Press once more.",
-    "준비하는 데 시간이 너무 걸려 보내지 못했습니다. 한 번 더 누르세요."
+    "준비 시간이 초과돼 보내지 못했습니다. 다시 누르세요."
   ],
   "not_sent_why": [
     "Not sent: {why}",
@@ -313,11 +313,11 @@
   ],
   "nothing_was_done_app_couldnt": [
     "Nothing was done: the app couldn’t ask you to approve it. Answer what it asks first, then try again.",
-    "승인을 요청하지 못해 아무것도 바뀌지 않았습니다. 앱이 먼저 묻는 것에 답한 뒤 다시 시도하세요."
+    "승인을 요청하지 못해 변경되지 않았습니다. 앱의 기존 요청에 먼저 답한 뒤 다시 시도하세요."
   ],
   "nothing_was_done_it_wasnt": [
     "Nothing was done: it wasn’t approved.",
-    "승인하지 않아 아무것도 바뀌지 않았습니다."
+    "승인하지 않아 변경되지 않았습니다."
   ],
   "november_day": [
     "{day} Nov",
@@ -433,7 +433,7 @@
   ],
   "that_didnt_go_through_network": [
     "That didn’t go through: the network didn’t take it in time. Try again.",
-    "반영되지 않았습니다. 네트워크가 제때 받지 못했습니다. 다시 시도하세요."
+    "네트워크에서 제때 받지 못해 반영되지 않았습니다. 다시 시도하세요."
   ],
   "that_didnt_go_through_why": [
     "That didn’t go through: {why}",
@@ -441,7 +441,7 @@
   ],
   "this_act_is_no_longer": [
     "this act is no longer offered",
-    "이제 할 수 없는 동작입니다"
+    "더 이상 사용할 수 없는 동작입니다"
   ],
   "this_act_takes_wants_values": [
     "this act takes {wants} values, in order",
@@ -449,7 +449,7 @@
   ],
   "this_app_is_older_than": [
     "This app is older than this view. Update the app to see everything.",
-    "앱이 이 화면보다 오래됐습니다. 모두 보려면 앱을 업데이트하세요."
+    "현재 앱 버전에서는 이 화면의 일부만 표시됩니다. 전체를 보려면 앱을 업데이트하세요."
   ],
   "this_devices_key_could_not": [
     "This device's key could not be opened",
@@ -469,11 +469,11 @@
   ],
   "this_needs_vote_of_networks": [
     "Whoever approves changes in this network has to approve this.",
-    "이 네트워크의 변경을 승인하는 사람이 승인해야 합니다."
+    "네트워크 변경 승인자의 승인이 필요합니다."
   ],
   "this_network_cant_take_these": [
     "This network can’t take these changes as one yet. It can from protocol {began}, once that is approved here.",
-    "이 네트워크는 아직 변경 사항을 한 번에 처리할 수 없습니다. 프로토콜 버전 {began} 이상이 여기서 승인되면 가능합니다."
+    "이 네트워크는 아직 여러 변경 사항을 한 번에 처리할 수 없습니다. 프로토콜 버전 {began} 이상이 승인되면 가능합니다."
   ],
   "this_network_runs_no_program": [
     "This network runs no program called {id}.",

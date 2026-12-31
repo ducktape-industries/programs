@@ -53,7 +53,7 @@
   ],
   "before_new_code_of_app": [
     "Before new code of an app starts here, the validators’ computers prepare it. This is the most memory one may take for that. Code that needs more never starts, and the app stays as it is.",
-    "앱의 새 코드가 여기서 돌기 전에 검증인의 컴퓨터가 그 코드를 준비합니다. 이 값은 그때 코드 하나가 쓸 수 있는 최대 메모리입니다. 더 필요한 코드는 돌지 못하고, 앱은 그대로 남습니다."
+    "검증인 컴퓨터에서 앱의 새 코드를 실행하기 전에 준비할 때 쓸 수 있는 코드당 최대 메모리입니다. 이 한도를 넘는 코드는 실행되지 않고 앱은 기존 상태를 유지합니다."
   ],
   "block_time": [
     "Save interval",
@@ -69,7 +69,7 @@
   ],
   "by_invite_each_new_computer": [
     "By invite, each new computer needs one from a validator. Open to anyone, any computer joins without asking. A new computer approves nothing until the validators make it one of them.",
-    "‘초대로만’이면 새 컴퓨터마다 검증인의 초대가 필요합니다. ‘누구에게나 열림’이면 어떤 컴퓨터든 묻지 않고 들어옵니다. 새 컴퓨터는 검증인들이 검증인으로 받아들일 때까지 아무것도 승인하지 못합니다."
+    "‘초대로만’을 선택하면 컴퓨터를 추가할 때마다 검증인의 초대가 필요합니다. ‘누구에게나 열림’을 선택하면 초대 없이도 컴퓨터를 추가할 수 있습니다. 새 컴퓨터는 기존 검증인들이 검증인으로 승인한 뒤에만 변경을 승인할 수 있습니다."
   ],
   "bytes_mb": [
     "{bytes, number} MB",
@@ -117,7 +117,7 @@
   ],
   "each_new_computer_needs_invite": [
     "Each new computer needs an invite from a validator, because only people here read this network. A new computer approves nothing until the validators make it one of them.",
-    "여기 있는 사람만 이 네트워크를 읽으므로, 새 컴퓨터마다 검증인의 초대가 필요합니다. 새 컴퓨터는 검증인들이 검증인으로 받아들일 때까지 아무것도 승인하지 못합니다."
+    "이 네트워크는 구성원만 읽을 수 있어 컴퓨터를 추가할 때마다 검증인의 초대가 필요합니다. 새 컴퓨터는 기존 검증인들이 검증인으로 승인한 뒤에만 변경을 승인할 수 있습니다."
   ],
   "enter_time_in_seconds_like": [
     "Enter a time in seconds, like 2 or 0.5.",
@@ -153,7 +153,7 @@
   ],
   "how_it_runs": [
     "How it runs",
-    "돌아가는 방식"
+    "작동 방식"
   ],
   "how_often_it_saves_what": [
     "How often it saves what happened",
@@ -161,19 +161,19 @@
   ],
   "how_often_this_network_saves": [
     "How often this network saves what happened. A shorter time feels quicker. A longer one asks less of each computer’s disk and connection.",
-    "이 네트워크가 있었던 일을 저장하는 간격입니다. 짧을수록 빠르게 느껴지고, 길수록 각 컴퓨터의 디스크와 연결에 부담이 적습니다."
+    "네트워크에 변경 내역을 저장하는 간격입니다. 짧을수록 변경 사항이 빨리 반영되고, 길수록 각 컴퓨터의 디스크와 통신 부담이 줄어듭니다."
   ],
   "how_one_joins_this_network": [
     "How one joins this network",
-    "이 네트워크에 들어오는 방법"
+    "네트워크 참여 방법"
   ],
   "how_others_recognize_this_network": [
     "How others recognize this network",
-    "다른 사람이 이 네트워크를 알아보는 모습"
+    "네트워크 표시 방식"
   ],
   "how_this_network_began_is": [
     "How this network began is recorded",
-    "이 네트워크가 어떻게 시작했는지 기록됩니다"
+    "네트워크 생성 기록"
   ],
   "in_vote": [
     "Waiting for approval",
@@ -181,11 +181,11 @@
   ],
   "it_changes_for_everyone_at": [
     "It changes for everyone at once, {at} at the earliest.",
-    "빨라도 {at}에 모두에게 한꺼번에 바뀝니다."
+    "빠르면 {at}에 모든 사용자에게 동시에 적용됩니다."
   ],
   "it_keeps_what_it_runs": [
     "It keeps what it runs now.",
-    "지금 돌리는 것을 그대로 둡니다."
+    "현재 버전을 유지합니다."
   ],
   "it_passed_on_at_at": [
     "It was approved on {at} at {passed}.",
@@ -197,11 +197,11 @@
   ],
   "it_stays_as_it_was": [
     "It stays as it was set when this network began. Changing it needs the newer rules that Core in Software begins.",
-    "이 네트워크가 시작할 때 정한 그대로입니다. 바꾸려면 ‘소프트웨어’의 Core에서 시작하는 더 새로운 규칙이 필요합니다."
+    "네트워크를 만들 때 정한 설정입니다. 변경하려면 ‘소프트웨어’의 Core에서 새 규칙을 시작해야 합니다."
   ],
   "it_stays_in_network_as": [
     "It stays in the network as an ordinary computer.",
-    "보통 컴퓨터로 네트워크에 남습니다."
+    "검증을 맡지 않는 일반 컴퓨터로 네트워크에 남습니다."
   ],
   "it_then_votes_with_others": [
     "It then approves changes with the others.",
@@ -217,7 +217,7 @@
   ],
   "let_only_people_here_read": [
     "Let only people here read",
-    "여기 있는 사람만 읽게 하기"
+    "구성원만 읽도록 제한"
   ],
   "logo": [
     "Logo",
@@ -233,11 +233,11 @@
   ],
   "memory_in_one_run": [
     "Memory in one run",
-    "실행 한 번의 메모리"
+    "실행당 메모리"
   ],
   "memory_in_one_run_in": [
     "Memory in one run, in MB",
-    "실행 한 번의 메모리(MB)"
+    "실행당 메모리(MB)"
   ],
   "monitor": [
     "Monitor",
@@ -245,23 +245,23 @@
   ],
   "most_computers_this_network_takes": [
     "The most computers this network takes in, validators among them. A computer that asks to join beyond that is turned away.",
-    "검증인을 포함해 이 네트워크가 받아들이는 최대 컴퓨터 수입니다. 그보다 많아지면 새로 들어오려는 컴퓨터를 돌려보냅니다."
+    "검증인을 포함해 네트워크에 참여할 수 있는 최대 컴퓨터 수입니다. 한도에 도달하면 새 컴퓨터의 참여 요청이 거부됩니다."
   ],
   "most_memory_one_may_take": [
     "The most memory one may take",
-    "하나가 쓸 수 있는 최대 메모리"
+    "개별 메모리 한도"
   ],
   "most_one_run_may_use": [
     "The most one run may use",
-    "실행 한 번이 쓸 수 있는 최대치"
+    "실행당 한도"
   ],
   "most_this_network_takes_in": [
     "The most this network takes in",
-    "이 네트워크가 받아들이는 최대 수"
+    "네트워크 허용 한도"
   ],
   "most_work_and_memory_one": [
     "The most work and memory one run of an app may use, and the most work the network takes on for one save. Without limits, one long run can hold everyone up.",
-    "앱이 한 번 실행될 때 쓸 수 있는 최대 연산과 메모리, 그리고 네트워크가 저장 한 번에 담을 수 있는 최대 연산입니다. 한도가 없으면 긴 실행 하나가 모두를 멈춰 세울 수 있습니다."
+    "앱을 한 번 실행할 때 쓸 수 있는 연산량과 메모리, 네트워크에 한 번에 저장할 수 있는 연산량의 한도입니다. 한도가 없으면 앱 하나의 실행이 길어져 네트워크 전체가 멈출 수 있습니다."
   ],
   "name_fills_no_role": [
     "{name} fills no role",
@@ -297,11 +297,11 @@
   ],
   "name_may_install_new_versions": [
     "{name} may install new versions here by itself",
-    "{name, particle, 이/가} 여기에 스스로 새 버전을 설치할 수 있습니다"
+    "{name, particle, 이/가} 이 네트워크에 새 버전을 자동 설치할 수 있습니다"
   ],
   "name_may_no_longer_install": [
     "{name} may no longer install new versions here by itself",
-    "{name, particle, 이/가} 더는 여기에 스스로 새 버전을 설치할 수 없습니다"
+    "{name, particle, 이/가} 더 이상 이 네트워크에 새 버전을 자동 설치할 수 없습니다"
   ],
   "name_says": [
     "{name} says",
@@ -309,7 +309,7 @@
   ],
   "name_takes_whole_number_least_shown": [
     "{name} takes a whole number, {least_shown} or more.",
-    "{name, particle, 은/는} {least_shown} 이상의 정수입니다."
+    "{name, particle, 은/는} {least_shown} 이상의 정수로 입력하세요."
   ],
   "needed_of_validators_validators_agree": [
     "{needed, number} of the {validators, number} validators agree",
@@ -357,7 +357,7 @@
   ],
   "no_reason_was_given": [
     "No reason was given",
-    "이유는 적혀 있지 않습니다"
+    "사유가 기록되지 않았습니다"
   ],
   "no_vote_is_open": [
     "Nothing is waiting for approval",
@@ -365,7 +365,7 @@
   ],
   "nobody_is_asked_for_this": [
     "Nobody is asked for this one: a validator can agree only from its own computer, once that computer runs the new version. Run this command there.",
-    "이 요청은 아무에게도 묻지 않습니다. 검증인은 자기 컴퓨터에서만, 그 컴퓨터가 새 버전을 돌린 뒤에 동의할 수 있습니다. 그 컴퓨터에서 이 명령을 실행하세요."
+    "별도 승인 요청은 발송되지 않습니다. 검증인은 본인의 컴퓨터에서 새 버전을 실행한 뒤 해당 컴퓨터에서만 승인할 수 있습니다. 그 컴퓨터에서 이 명령을 실행하세요."
   ],
   "nobody_to_ask": [
     "Nobody to ask",
@@ -389,7 +389,7 @@
   ],
   "nothing_changes_until_until_leaving": [
     "Nothing changes until {until}. Leaving it alone keeps the network as it is.",
-    "{until} 때까지 아무것도 바뀌지 않습니다. 그대로 두면 네트워크도 그대로입니다."
+    "{until}까지 변경 사항이 적용되지 않습니다. 별도로 조치하지 않으면 현재 상태가 유지됩니다."
   ],
   "nothing_done": [
     "Nothing done",
@@ -405,15 +405,15 @@
   ],
   "only_people_here": [
     "Only people here",
-    "여기 있는 사람만"
+    "구성원만"
   ],
   "open_it_in_any_browser_by_invite": [
     "Open it in any browser, or type it into Ducktape. It lets nobody in by itself: people new here need an invite.",
-    "어느 브라우저에서나 열리고, Ducktape에 적어도 됩니다. 주소만으로는 아무도 들어오지 못합니다. 새로 오는 사람은 초대가 있어야 합니다."
+    "브라우저에서 열거나 Ducktape에 입력할 수 있습니다. 주소만으로는 참여할 수 없으며 초대가 필요합니다."
   ],
   "open_it_in_any_browser_where_anyone_joins": [
     "Open it in any browser, or type it into Ducktape. Anyone can make an account here.",
-    "어느 브라우저에서나 열리고, Ducktape에 적어도 됩니다. 이곳에서는 누구나 계정을 만들 수 있습니다."
+    "브라우저에서 열거나 Ducktape에 입력할 수 있습니다. 누구나 계정을 만들 수 있습니다."
   ],
   "open_software": [
     "Open Software",
@@ -433,7 +433,7 @@
   ],
   "part_of_this_network_that": [
     "The part of this network that counts approvals is from before this could be changed. Update Operations in Software first.",
-    "이 네트워크에서 승인을 세는 부분이 이것을 바꿀 수 있기 전의 것입니다. 먼저 ‘소프트웨어’에서 ‘운영’을 업데이트하세요."
+    "현재 버전에서는 이 변경을 지원하지 않습니다. 먼저 ‘소프트웨어’에서 ‘운영’을 업데이트하세요."
   ],
   "passed": [
     "Approved",
@@ -449,11 +449,11 @@
   ],
   "people_with_account_here_and": [
     "People with an account here and this network’s computers read what is here. New people and new computers come in by invite only.",
-    "여기에 계정이 있는 사람과 이 네트워크의 컴퓨터가 읽습니다. 새 사람과 새 컴퓨터는 초대로만 들어옵니다."
+    "이 네트워크에 계정이 있는 사람과 네트워크에 참여한 컴퓨터만 읽을 수 있습니다. 새 사용자와 컴퓨터는 초대가 있어야 참여할 수 있습니다."
   ],
   "people_with_account_here_and_this": [
     "People with an account here and this network’s computers read. New people and new computers come in by invite only, and guests from linked networks stop reading here.",
-    "여기에 계정이 있는 사람과 이 네트워크의 컴퓨터가 읽습니다. 새 사람과 새 컴퓨터는 초대로만 들어오고, 연결된 네트워크의 손님은 더는 여기를 읽지 못합니다."
+    "이 네트워크에 계정이 있는 사람과 네트워크에 참여한 컴퓨터만 읽을 수 있습니다. 새 사용자와 컴퓨터는 초대가 있어야 참여할 수 있고, 연결된 네트워크의 게스트는 더 이상 읽을 수 없습니다."
   ],
   "preparing_updates": [
     "Preparing updates",
@@ -497,7 +497,7 @@
   ],
   "someone_with_account_can_still": [
     "Someone with an account can still read a private room or a personal page by asking this network’s computers directly. Only what is sealed stays hidden from them.",
-    "계정이 있는 사람은 이 네트워크의 컴퓨터에 직접 물어 비공개 방이나 개인 페이지를 읽을 수 있습니다. 봉인한 것만 보이지 않습니다."
+    "계정이 있는 사람은 네트워크의 컴퓨터에 직접 요청해 비공개 대화방과 개인 페이지도 읽을 수 있습니다. 봉인된 내용만 읽을 수 없습니다."
   ],
   "start_vote": [
     "Ask",
@@ -509,19 +509,19 @@
   ],
   "start_vote_to_join_by": [
     "Ask to join by invite only",
-    "초대로만 들어오게 요청"
+    "초대받은 사람만 참여하도록 요청"
   ],
   "start_vote_to_let_anyone": [
     "Ask to let anyone join",
-    "누구나 들어오게 요청"
+    "누구나 참여할 수 있도록 요청"
   ],
   "start_vote_to_let_anyone_read": [
     "Ask to let anyone read",
-    "누구나 읽게 요청"
+    "누구나 읽을 수 있도록 요청"
   ],
   "start_vote_to_let_only": [
     "Ask to let only people here read",
-    "여기 있는 사람만 읽게 요청"
+    "구성원만 읽을 수 있도록 요청"
   ],
   "started_by": [
     "Started by",
@@ -529,7 +529,7 @@
   ],
   "still_open_to_people_here": [
     "Still open to people here",
-    "여기 있는 사람에게는 여전히 열려 있습니다"
+    "구성원은 계속 이용할 수 있습니다"
   ],
   "still_reading": [
     "Reading…",
@@ -553,11 +553,11 @@
   ],
   "this_page_cannot_say_what": [
     "This page cannot say what it is.",
-    "이 화면은 이것이 무엇인지 말할 수 없습니다."
+    "이 화면에서는 내용을 확인할 수 없습니다."
   ],
   "this_page_is_from_before": [
     "This page is from before this request, so it cannot say what it does. Update Operations in Software before you approve it.",
-    "이 화면은 이 요청보다 먼저 나온 것이라 무엇을 하는 요청인지 말할 수 없습니다. 승인하기 전에 ‘소프트웨어’에서 ‘운영’을 업데이트하세요."
+    "현재 버전에서는 요청 내용을 확인할 수 없습니다. 승인하기 전에 ‘소프트웨어’에서 ‘운영’을 업데이트하세요."
   ],
   "this_vote_is_over": [
     "This request is over",
@@ -569,11 +569,11 @@
   ],
   "type_it_on_any_phone": [
     "Type it on any phone or computer to reach this network. It lets nobody in by itself: people new here need an invite.",
-    "어느 휴대폰이나 컴퓨터에서든 이 링크를 적으면 이 네트워크에 닿습니다. 링크만으로는 아무도 들어오지 못합니다. 새로 오는 사람은 초대가 있어야 합니다."
+    "휴대폰이나 컴퓨터에서 이 링크를 입력하면 네트워크에 연결됩니다. 참여하려면 별도의 초대가 필요합니다."
   ],
   "type_it_on_any_phone_where_anyone_joins": [
     "Type it on any phone or computer to reach this network. Anyone can make an account here.",
-    "어느 휴대폰이나 컴퓨터에서든 이 링크를 적으면 이 네트워크에 닿습니다. 이곳에서는 누구나 계정을 만들 수 있습니다."
+    "휴대폰이나 컴퓨터에서 이 링크를 입력하면 네트워크에 연결됩니다. 누구나 계정을 만들 수 있습니다."
   ],
   "under_way": [
     "Under way",
@@ -585,7 +585,7 @@
   ],
   "updates_from": [
     "Updates from",
-    "업데이트를 받는 곳"
+    "업데이트 출처"
   ],
   "validators": [
     "Validators",
@@ -593,15 +593,15 @@
   ],
   "validators_agreed_it_changes_for": [
     "The validators agreed. It changes for everyone at once.",
-    "검증인들이 동의했습니다. 모두에게 한꺼번에 바뀝니다."
+    "검증인이 승인했습니다. 모든 사용자에게 동시에 적용됩니다."
   ],
   "validators_are_asked_once_enough": [
     "The validators are asked once enough of their computers run a version that knows these rules.",
-    "이 규칙을 아는 버전을 쓰는 검증인 컴퓨터가 충분해지면 검증인에게 묻습니다."
+    "새 규칙을 지원하는 버전을 실행 중인 검증인 컴퓨터가 필요한 수만큼 모이면 승인을 요청합니다."
   ],
   "validators_are_asked_once_networks": [
     "The validators are asked once the network's new rules begin.",
-    "네트워크의 새 규칙이 시작되면 검증인에게 묻습니다."
+    "새 네트워크 규칙이 시작되면 검증인에게 승인을 요청합니다."
   ],
   "version_version_starts_from_block": [
     "Version {version} starts from height {requested, number}. {import}",
@@ -617,7 +617,7 @@
   ],
   "vote_this_page_cannot_read": [
     "A request this page cannot read",
-    "이 화면이 읽을 수 없는 요청"
+    "현재 버전에서 읽을 수 없는 요청"
   ],
   "web_access": [
     "Web access",
@@ -633,23 +633,23 @@
   ],
   "what_it_changes": [
     "What it changes",
-    "바뀌는 것"
+    "변경 사항"
   ],
   "what_it_is": [
     "What is waiting for approval on this network, what each request would change and who approved it, and the settings that have one value for the whole of it.",
-    "승인을 기다리는 요청이 무엇을 바꾸고 누가 승인했는지 확인합니다. 네트워크 전체에 공통으로 적용되는 설정도 볼 수 있습니다."
+    "승인 대기 중인 요청의 변경 사항과 승인한 사람을 확인합니다. 네트워크 공통 설정도 볼 수 있습니다."
   ],
   "what_it_was_for": [
     "What it was for",
-    "무엇을 위한 요청이었는지"
+    "요청 목적"
   ],
   "what_this_network_runs_and": [
     "What this network runs, and how it is set, changes once its validators approve it. Anyone here can ask: for new versions in Software, for the rest in Network settings.",
-    "이 네트워크가 무엇을 돌리고 어떻게 설정하는지는 검증인이 승인해야 바뀝니다. 요청은 여기 있는 누구나 할 수 있습니다. 새 버전은 ‘소프트웨어’에서, 나머지는 ‘네트워크 설정’에서 요청합니다."
+    "네트워크에서 실행하는 소프트웨어나 설정을 변경하려면 검증인의 승인이 필요합니다. 구성원 누구나 요청할 수 있습니다. 새 버전은 ‘소프트웨어’에서, 그 밖의 변경은 ‘네트워크 설정’에서 요청하세요."
   ],
   "what_was_left_out": [
     "What was left out",
-    "빠진 것"
+    "제외된 항목"
   ],
   "where_new_versions_come_from": [
     "Where new versions come from",
@@ -657,7 +657,7 @@
   ],
   "whether_agents_open_web_pages": [
     "Whether agents open web pages",
-    "에이전트가 웹 페이지를 열지"
+    "에이전트의 웹 페이지 접근 여부"
   ],
   "who_becomes_validator": [
     "{who} becomes a validator",
@@ -665,7 +665,7 @@
   ],
   "who_can_read_what_is": [
     "Who can read what is here",
-    "여기 있는 것을 읽을 수 있는 사람"
+    "네트워크 읽기 권한"
   ],
   "who_is_removed_from_network": [
     "{who} is removed from the network",
@@ -673,7 +673,7 @@
   ],
   "who_joins_and_reads": [
     "Who joins and reads",
-    "들어오고 읽는 사람"
+    "참여 및 읽기 권한"
   ],
   "who_stops_being_validator": [
     "{who} stops being a validator",
@@ -685,15 +685,15 @@
   ],
   "whoever_can_reach_this_network": [
     "Whoever can reach this network reads what is not sealed, and anyone can make an account here.",
-    "이 네트워크에 닿는 누구나 봉인하지 않은 것을 읽고, 누구나 여기서 계정을 만들 수 있습니다."
+    "이 네트워크에 접속할 수 있는 사람은 누구나 봉인되지 않은 내용을 읽을 수 있습니다. 계정도 누구나 만들 수 있습니다."
   ],
   "whoever_can_reach_this_network_then": [
     "Whoever can reach this network then reads what is not sealed, and anyone can make an account. Reading takes a key, which the app makes by itself.",
-    "그러면 이 네트워크에 닿는 누구나 봉인하지 않은 것을 읽고, 누구나 계정을 만들 수 있습니다. 읽는 데 필요한 키는 앱이 알아서 만듭니다."
+    "변경하면 이 네트워크에 접속할 수 있는 사람은 누구나 봉인되지 않은 내용을 읽을 수 있습니다. 읽기에 필요한 키는 앱에서 자동으로 만듭니다. 계정도 누구나 만들 수 있습니다."
   ],
   "whoever_runs_it_decides": [
     "Whoever runs {network}’s computers decides whether it has a link.",
-    "링크를 켜고 끄는 것은 {network}의 컴퓨터를 운영하는 사람들이 정합니다."
+    "링크 사용 여부는 {network}의 컴퓨터 운영자가 결정합니다."
   ],
   "whole_decimals_seconds": [
     "{whole}.{decimals} seconds",
@@ -701,23 +701,23 @@
   ],
   "with_a_link_it_is_found": [
     "With a link, {network} is found by its name from anywhere. Whoever runs its computers decides.",
-    "링크가 있으면 어디서든 이름으로 {network, particle, 을/를} 찾을 수 있습니다. 컴퓨터를 운영하는 사람들이 정합니다."
+    "링크를 사용하면 어디서든 이름으로 {network, particle, 을/를} 찾을 수 있습니다. 사용 여부는 컴퓨터 운영자가 결정합니다."
   ],
   "work_in_one_block": [
     "Work for one save",
-    "저장 한 번의 연산"
+    "저장당 연산량"
   ],
   "work_in_one_block_in": [
     "Work for one save, in millions of steps",
-    "저장 한 번의 연산(백만 단계)"
+    "저장당 연산량(백만 단계)"
   ],
   "work_in_one_run": [
     "Work in one run",
-    "실행 한 번의 연산"
+    "실행당 연산량"
   ],
   "work_in_one_run_in": [
     "Work in one run, in millions of steps",
-    "실행 한 번의 연산(백만 단계)"
+    "실행당 연산량(백만 단계)"
   ],
   "work_limits": [
     "Work limits",
@@ -729,7 +729,7 @@
   ],
   "you_hold_its_vote": [
     "you approve its changes",
-    "변경은 내가 승인함"
+    "직접 변경 승인"
   ],
   "you_hold_validator_vote": [
     "you are one of those who approve changes",
@@ -741,6 +741,6 @@
   ],
   "yours_and_invited_still_get_in": [
     "A device of yours and people you invite still get in.",
-    "그래도 내 기기와 초대한 사람은 들어올 수 있습니다."
+    "본인의 기기와 초대한 사람은 계속 참여할 수 있습니다."
   ]
 }

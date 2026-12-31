@@ -13,11 +13,11 @@
   ],
   "adds_storage_name": [
     "Add storage {name}, which gets a copy of every file here",
-    "스토리지 {name, particle, 을/를} 추가해 여기 있는 모든 파일의 사본을 하나 더 둡니다"
+    "스토리지 {name, particle, 을/를} 추가해 이 네트워크의 모든 파일을 한 부 더 보관합니다"
   ],
   "app_runs_and_keeps_nothing": [
     "{app} runs on {computers} and keeps no files there. It can be stopped in Nodes.",
-    "{app, particle, 이/가} {computers}에서 돌고 있지만 거기에 맡은 파일은 없습니다. ‘노드’에서 멈출 수 있습니다."
+    "{app, particle, 이/가} {computers}에서 실행 중이지만 보관 중인 파일은 없습니다. ‘노드’에서 중지할 수 있습니다."
   ],
   "ask_again": [
     "Ask again",
@@ -29,7 +29,7 @@
   ],
   "blobs_answered_another_question": [
     "blobs answered another question",
-    "blobs가 다른 질문에 답했습니다"
+    "blobs의 응답이 요청과 일치하지 않습니다"
   ],
   "bring_back": [
     "Bring back",
@@ -61,15 +61,15 @@
   ],
   "declined_storage_lost_its_name": [
     "It was declined, and another storage here has the name {name} by now, so this one can't be asked for again. Add it anew under another name.",
-    "거절되었고, 그 사이 다른 스토리지가 {name, particle, 이라는/라는} 이름을 쓰게 되어 다시 요청할 수 없습니다. 다른 이름으로 새로 추가하세요."
+    "요청이 거절됐습니다. 다른 스토리지가 이미 {name, particle, 이라는/라는} 이름을 사용 중이므로 다른 이름으로 추가하세요."
   ],
   "deleting_stays_as_copies_now": [
     "This doesn't change when validators delete a file. As of this request, that is once {copies, plural, one {# storage has} other {# storages have}} it.",
-    "이 요청으로 검증인이 파일을 지우는 때가 바뀌지는 않습니다. 요청한 시점의 규칙은 스토리지 {copies}곳이 가졌을 때 지우는 것입니다."
+    "검증인의 파일 삭제 기준은 바뀌지 않습니다. 요청 시점에는 스토리지 {copies}곳에 파일이 저장되면 검증인이 해당 파일을 삭제합니다."
   ],
   "deleting_stays_as_none_now": [
     "This doesn't change when validators delete a file. As of this request they keep every one, and letting them delete any takes a request of its own.",
-    "이 요청으로 검증인이 파일을 지우는 때가 바뀌지는 않습니다. 요청한 시점에 검증인은 모든 파일을 보관하며, 지우게 하려면 따로 요청해야 합니다."
+    "검증인의 파일 삭제 기준은 바뀌지 않습니다. 요청 시점에는 검증인이 모든 파일을 보관하며 삭제하려면 별도로 요청해야 합니다."
   ],
   "dont_add_it": [
     "Don't add it",
@@ -77,11 +77,11 @@
   ],
   "each_validator_fetches_back": [
     "Each validator fetches back the files it let go of.",
-    "검증인마다 내보낸 파일을 스토리지에서 다시 가져옵니다."
+    "각 검증인이 스토리지로 옮긴 파일을 다시 가져옵니다."
   ],
   "each_validator_fetches_files_it": [
     "Each validator fetches the files it let go of from the storage, {back} for this node.",
-    "검증인마다 내보낸 파일을 스토리지에서 다시 가져옵니다. 이 노드는 {back}입니다."
+    "각 검증인이 스토리지로 옮긴 파일을 다시 가져옵니다. 이 노드에서 가져올 용량은 {back}입니다."
   ],
   "everything_works_as_usual_meanwhile": [
     "Everything works as usual meanwhile.",
@@ -93,7 +93,7 @@
   ],
   "files_open_as_usual_meanwhile": [
     "Files open as usual meanwhile, and the storage can be taken out once all of them are back.",
-    "그동안 파일은 평소처럼 열리고, 모두 되돌아오면 스토리지를 뺄 수 있습니다."
+    "파일은 계속 열 수 있습니다. 모두 가져오면 스토리지를 제거할 수 있습니다."
   ],
   "give_it_name": [
     "Give it a name.",
@@ -101,11 +101,11 @@
   ],
   "giving_files_back": [
     "Giving files back",
-    "파일을 돌려주는 중"
+    "파일 복원 중"
   ],
   "has": [
     "Has",
-    "가진 것"
+    "보관 중"
   ],
   "has_every_file": [
     "Has every file",
@@ -125,7 +125,7 @@
   ],
   "host_random_answered_too_few": [
     "host.random answered too few bytes",
-    "host.random이 준 바이트가 모자랍니다"
+    "host.random에서 받은 바이트 수가 부족합니다"
   ],
   "in_storage": [
     "In storage",
@@ -133,11 +133,11 @@
   ],
   "it_runs_on_your_node": [
     "It runs on your node. You are asked first.",
-    "내 노드에서 실행됩니다. 먼저 묻습니다."
+    "본인의 노드에서 실행하기 전에 허가를 요청합니다."
   ],
   "keep_every_file_on_validators": [
     "Keep every file on validators again?",
-    "모든 파일을 다시 검증인에게 둘까요?"
+    "모든 파일을 다시 검증인에 보관할까요?"
   ],
   "kind": [
     "Kind",
@@ -145,15 +145,15 @@
   ],
   "kind_is_run_by_computer": [
     "Its kind is {kind}, and it is run by {computer}. Whoever runs it can read those files, except encrypted ones.",
-    "종류는 {kind}이고 {computer, particle, 이/가} 돌립니다. 돌리는 사람은 암호화된 것을 뺀 모든 파일을 읽을 수 있습니다."
+    "{computer, particle, 이/가} 실행하는 {kind} 스토리지입니다. 운영자는 암호화되지 않은 모든 파일을 읽을 수 있습니다."
   ],
   "kind_run_by_node": [
     "{kind}, run by {node}",
-    "{kind}, {node, particle, 이/가} 돌림"
+    "{kind} · {node, particle, 이/가} 실행"
   ],
   "lacks": [
     "Lacks",
-    "없는 것"
+    "미보관"
   ],
   "monitor": [
     "Monitor",
@@ -181,7 +181,7 @@
   ],
   "names_still_reads_files_in": [
     "{count, plural, one {{names} still reads files in a way that stops working once a storage keeps them. Update it in Software, then add the storage.} other {{names} still read files in a way that stops working once a storage keeps them. Update them in Software, then add the storage.}}",
-    "{names, particle, 은/는} 스토리지가 파일을 맡으면 작동하지 않는 방식으로 파일을 읽고 있습니다. ‘소프트웨어’에서 업데이트한 뒤 스토리지를 추가하세요."
+    "{names, particle, 은/는} 스토리지로 옮긴 파일을 읽을 수 없습니다. ‘소프트웨어’에서 업데이트한 뒤 스토리지를 추가하세요."
   ],
   "network_has_yet_to_let_app": [
     "This network has yet to let {app} do what it needs on a computer. Update it in Software first, then come back.",
@@ -189,11 +189,11 @@
   ],
   "network_keeps_running_and_new": [
     "The network keeps running and new files still upload. They stay on validators until this works again. {older}",
-    "네트워크는 계속 돌고 새 파일도 올라갑니다. 다시 작동할 때까지 파일은 검증인에 남습니다. {older}"
+    "네트워크는 정상 작동하며 새 파일도 업로드할 수 있습니다. 복구될 때까지 검증인이 파일을 보관합니다. {older}"
   ],
   "network_keeps_running_with_free": [
     "The network keeps running and new files still upload. They stay on validators until this works again, and this node has {free} free. {older}",
-    "네트워크는 계속 돌고 새 파일도 올라갑니다. 다시 작동할 때까지 파일은 검증인에 남으며, 이 노드의 빈 공간은 {free}입니다. {older}"
+    "네트워크는 정상 작동하며 새 파일도 업로드할 수 있습니다. 복구될 때까지 검증인이 파일을 보관합니다. 이 노드의 여유 공간은 {free}입니다. {older}"
   ],
   "never_validators_keep_every_file": [
     "Never, validators keep every file",
@@ -201,7 +201,7 @@
   ],
   "no_app_here_runs_storage": [
     "No app here runs a storage yet. Add one in Software, then come back.",
-    "여기에는 아직 스토리지를 돌리는 앱이 없습니다. ‘소프트웨어’에서 하나를 추가한 뒤 돌아오세요."
+    "스토리지를 실행할 앱이 없습니다. 먼저 ‘소프트웨어’에서 추가하세요."
   ],
   "no_storage_has_that_name": [
     "No storage here is called {name}.",
@@ -213,7 +213,7 @@
   ],
   "node_found_something_this_page": [
     "The node found something this page is too old to read. Update Storage in Software, then try again.",
-    "노드가 찾은 것을 이 화면은 오래돼서 읽을 수 없습니다. ‘소프트웨어’에서 ‘저장 공간’을 업데이트한 뒤 다시 시도하세요."
+    "현재 버전에서는 노드의 응답을 읽을 수 없습니다. ‘소프트웨어’에서 ‘저장 공간’을 업데이트한 뒤 다시 시도하세요."
   ],
   "node_is_trying_it_it": [
     "The node is trying it: it writes, reads and deletes one file there.",
@@ -233,7 +233,7 @@
   ],
   "none_of_your_nodes_can": [
     "None of your nodes can run it. A storage runs on a node you own, one of each kind on a node.",
-    "내 노드 가운데 이것을 돌릴 수 있는 노드가 없습니다. 스토리지는 내가 가진 노드에서 돌고, 노드 하나에 종류마다 하나씩만 둘 수 있습니다."
+    "본인의 노드 중에서 실행할 수 있는 노드가 없습니다. 스토리지는 본인의 노드에서만 실행할 수 있고 노드당 종류별로 하나만 등록할 수 있습니다."
   ],
   "not_moved_yet": [
     "Not moved yet",
@@ -285,11 +285,11 @@
   ],
   "program_does_not_answer_as": [
     "{program} does not answer as a storage does",
-    "{program, particle, 은/는} 스토리지답게 답하지 않습니다"
+    "{program, particle, 은/는} 스토리지 응답 형식을 따르지 않습니다"
   ],
   "running_it_there_lets_it": [
     "Running it on your node lets it {asks} there. You are asked first.",
-    "내 노드에서 실행하면 거기서 이런 일을 할 수 있게 됩니다: {asks}. 먼저 묻습니다."
+    "본인의 노드에서 실행하려면 다음 권한이 필요합니다: {asks}. 실행 전에 허가를 요청합니다."
   ],
   "runs_on": [
     "Runs on",
@@ -329,7 +329,7 @@
   ],
   "storage_is_added_by_validators": [
     "A storage is added once the people who approve changes here agree, and this network has no way to ask them yet.",
-    "스토리지는 이 네트워크의 변경을 승인하는 사람이 동의해야 추가됩니다. 이 네트워크에서는 아직 그 사람에게 요청할 방법이 없습니다."
+    "스토리지를 추가하려면 네트워크 변경 승인자의 동의가 필요합니다. 이 네트워크에서는 아직 승인을 요청할 수 없습니다."
   ],
   "storage_keeps_contents_of_files": [
     "A storage keeps the contents of files, so a validator needs only a small disk. It can be a bucket such as R2 or S3, a folder on another computer, or any other kind someone has made.",
@@ -341,7 +341,7 @@
   ],
   "storage_runs_on_your_computer": [
     "A storage runs on a computer of yours, and you have none here yet. Add a computer first, then come back.",
-    "스토리지는 내 컴퓨터에서 돌아가는데, 여기에는 아직 내 컴퓨터가 없습니다. 컴퓨터를 먼저 추가한 뒤 돌아오세요."
+    "스토리지를 실행할 본인의 컴퓨터가 없습니다. 먼저 컴퓨터를 추가하세요."
   ],
   "take_out": [
     "Take out",
@@ -381,7 +381,7 @@
   ],
   "this_one_takes_disk_of": [
     "This one takes the disk of a validator, so that validator frees none of it.",
-    "이 스토리지는 검증인의 디스크를 쓰므로, 그 검증인의 디스크는 비지 않습니다."
+    "이 스토리지는 검증인의 디스크를 사용하므로 해당 검증인의 여유 공간은 늘어나지 않습니다."
   ],
   "title_is_not_filled_in": [
     "{title} is not filled in.",
@@ -401,11 +401,11 @@
   ],
   "up_to_alone_of_what": [
     "Up to {alone} of what is in it is nowhere else. Those files stop opening until {name} is added again.",
-    "여기 있는 것 중 최대 {alone, particle, 은/는} 다른 곳에 없습니다. {name, particle, 을/를} 다시 추가할 때까지 그 파일들은 열리지 않습니다."
+    "최대 {alone, particle, 은/는} 이 스토리지에만 저장돼 있습니다. {name, particle, 을/를} 다시 추가할 때까지 해당 파일을 열 수 없습니다."
   ],
   "validators_delete_file_once": [
     "{copies, plural, one {Validators delete a file once # storage has it} other {Validators delete a file once # storages have it}}",
-    "스토리지 {copies}곳이 파일을 가지면 검증인은 그 파일을 지웁니다"
+    "스토리지 {copies}곳에 파일이 저장되면 검증인이 해당 파일을 삭제합니다"
   ],
   "validators_keep_every_file": [
     "Validators keep every file",
@@ -417,7 +417,7 @@
   ],
   "validators_will_delete_file_once": [
     "Validators will delete a file once {left, plural, one {# storage has it} other {# storages have it}}, instead of {now}.",
-    "검증인이 파일을 지우는 때가 바뀝니다: 스토리지 {now}곳이 가졌을 때 → {left}곳이 가졌을 때."
+    "검증인이 파일을 삭제하기 전에 사본을 보관해야 하는 스토리지 수가 {now}곳에서 {left}곳으로 바뀝니다."
   ],
   "vote_gathering": [
     "Waiting for approval",
@@ -425,7 +425,7 @@
   ],
   "what_it_has_stays_there": [
     "What it has stays there as it is.",
-    "그 안에 있는 것은 그대로 남습니다."
+    "저장된 파일은 그대로 남습니다."
   ],
   "what_it_is": [
     "Keep what this network’s files hold in a bucket or on another computer, so that a validator needs only a small disk.",
@@ -433,7 +433,7 @@
   ],
   "when_validators_delete_file": [
     "When validators delete a file",
-    "검증인이 파일을 지우는 때"
+    "검증인의 파일 삭제 기준"
   ],
   "who_declined_storage": [
     "{who} declined it, so no file goes there.",
@@ -441,10 +441,10 @@
   ],
   "who_has_every_file_so": [
     "{who} has every file, so nothing is lost and every file still opens.",
-    "{who, particle, 이/가} 모든 파일을 가지고 있으므로, 잃는 것 없이 모든 파일이 계속 열립니다."
+    "{who, particle, 이/가} 모든 파일을 보관 중이므로 누락 없이 계속 열 수 있습니다."
   ],
   "with_one_storage_losing_it": [
     "With one storage, losing it loses the older files. You can add a second later.",
-    "스토리지가 하나뿐이면, 그것을 잃을 때 오래된 파일도 잃습니다. 나중에 하나를 더 추가할 수 있습니다."
+    "스토리지가 한 곳뿐이면 이 스토리지를 잃을 경우 이전 파일도 잃게 됩니다. 나중에 한 곳 더 추가할 수 있습니다."
   ]
 }

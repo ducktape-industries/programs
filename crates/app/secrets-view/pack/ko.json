@@ -17,7 +17,7 @@
   ],
   "agent_and_who_else": [
     "Agent. Whoever runs its computer or manages it can see this too",
-    "에이전트입니다. 그 컴퓨터를 쓰는 사람과 에이전트를 관리하는 사람도 볼 수 있습니다"
+    "에이전트입니다. 실행 중인 컴퓨터의 운영자와 에이전트 관리자도 이 값을 볼 수 있습니다"
   ],
   "another_device_has_the_same_key": [
     "Another device may have the same key as this one, as after copying a computer or restoring a backup. Your secrets open only on the one that opened Secrets last.",
@@ -45,7 +45,7 @@
   ],
   "consider_rotating": [
     "Consider rotating this key. {reason}",
-    "이 키를 새것으로 바꾸는 것이 좋습니다. {reason}"
+    "새 키로 교체하는 것이 좋습니다. {reason}"
   ],
   "copied": [
     "Copied",
@@ -109,7 +109,7 @@
   ],
   "from_another_network": [
     "From another network, can't open it here",
-    "다른 네트워크의 계정이라 여기서 열 수 없습니다"
+    "다른 네트워크의 계정이므로 열 수 없습니다"
   ],
   "from_owner": [
     "From {owner}",
@@ -137,7 +137,7 @@
   ],
   "it_was_stored_unencrypted": [
     "It was once stored unencrypted.",
-    "한때 암호화 없이 저장되었습니다."
+    "이전에 암호화하지 않은 상태로 저장된 적이 있습니다."
   ],
   "loading": [
     "Loading",
@@ -153,7 +153,7 @@
   ],
   "moving_to_your_devices": [
     "Moving to your devices. This happens by itself.",
-    "내 기기로 옮기는 중입니다. 저절로 끝납니다."
+    "본인의 기기로 자동 전송 중입니다."
   ],
   "name_deleted": [
     "{name} deleted",
@@ -189,7 +189,7 @@
   ],
   "not_saved_open_elsewhere_first": [
     "Not saved. Open Secrets on another of your devices first, then try again here.",
-    "저장하지 못했습니다. 먼저 내 다른 기기에서 ‘비밀 정보’를 연 다음 여기서 다시 저장하세요."
+    "저장하지 못했습니다. 본인의 다른 기기에서 ‘비밀 정보’를 연 뒤 이 기기에서 다시 저장하세요."
   ],
   "only_you": [
     "Only you",
@@ -201,7 +201,7 @@
   ],
   "open_secrets_on_another": [
     "Open Secrets on another of your devices, and it will show up here.",
-    "내 다른 기기에서 ‘비밀 정보’를 열면 여기에도 표시됩니다."
+    "본인의 다른 기기에서 ‘비밀 정보’를 열면 이 기기에도 표시됩니다."
   ],
   "owner_has_not_added_one": [
     "No value yet. {owner} hasn't added one.",
@@ -265,7 +265,7 @@
   ],
   "store_a_password_or_key": [
     "Store a password or key. Only you and the people you share it with can see it.",
-    "비밀번호나 키를 저장하세요. 나와 내가 공유한 사람만 볼 수 있습니다."
+    "비밀번호나 키를 저장하세요. 본인과 직접 공유한 사람만 볼 수 있습니다."
   ],
   "they_find_it_in_secrets": [
     "They'll find it in Secrets, under Shared with you.",
@@ -289,7 +289,7 @@
   ],
   "value_is_not_text": [
     "This value isn't text, so it can't be shown here",
-    "값이 글자가 아니라서 여기에 표시할 수 없습니다"
+    "텍스트가 아닌 값은 이 화면에서 표시할 수 없습니다"
   ],
   "value_is_ready": [
     "The value is ready to show",
@@ -301,11 +301,11 @@
   ],
   "waiting_for_owners_device": [
     "Waiting for {owner}'s device to share it. This happens by itself.",
-    "{owner}의 기기가 공유하기를 기다리는 중입니다. 저절로 끝납니다."
+    "{owner}의 기기에서 자동으로 공유할 때까지 기다리고 있습니다."
   ],
   "what_it_is": [
     "Passwords and API keys, encrypted so that only you and the people you share them with can see them.",
-    "비밀번호와 API 키를 암호화해 보관합니다. 나와 내가 공유한 사람만 볼 수 있습니다."
+    "비밀번호와 API 키를 암호화해 보관합니다. 본인과 직접 공유한 사람만 볼 수 있습니다."
   ],
   "who_has_access": [
     "Who has access",
@@ -313,15 +313,15 @@
   ],
   "who_is_agent": [
     "{who} is an agent. Whoever runs its computer can see this too.",
-    "{who, particle, 은/는} 에이전트입니다. 그 컴퓨터를 쓰는 사람도 이 값을 볼 수 있습니다."
+    "{who, particle, 은/는} 에이전트입니다. 에이전트를 실행하는 컴퓨터의 운영자도 이 값을 볼 수 있습니다."
   ],
   "who_is_agent_on": [
     "{who} is an agent on {computers}. Whoever runs that computer can see this too.",
-    "{who, particle, 은/는} {computers}에서 일하는 에이전트입니다. 그 컴퓨터를 쓰는 사람도 이 값을 볼 수 있습니다."
+    "{who, particle, 은/는} {computers}에서 실행되는 에이전트입니다. 해당 컴퓨터의 운영자도 이 값을 볼 수 있습니다."
   ],
   "who_loses_access": [
     "{who} loses access now, but may have already seen it. To be safe, get a new key and replace this one.",
-    "{who, particle, 은/는} 더 이상 볼 수 없게 되지만 이미 봤을 수 있습니다. 안전하게 하려면 새 키를 발급받아 이 값을 바꾸세요."
+    "{who, particle, 은/는} 더 이상 이 값을 볼 수 없지만 이미 확인했을 수도 있습니다. 안전을 위해 새 키를 발급받아 교체하세요."
   ],
   "who_no_longer_has_access": [
     "{who} no longer has access.",

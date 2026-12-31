@@ -57,7 +57,7 @@
   ],
   "check_what_came": [
     "Somebody described where each part stands on this page, so it was read once and waits. Compare the entries below with the page itself: their titles, their dates and which are over. Once somebody says that they read right, it is read from then on.",
-    "페이지의 어디에 무엇이 있는지 누군가 적어 준 피드라, 한 번만 읽고 기다립니다. 아래 소식의 제목과 날짜, 끝났는지가 실제 페이지와 같은지 비교해 주세요. 맞다고 하면 그때부터 계속 읽습니다."
+    "페이지 구성을 직접 지정한 피드라 처음 한 번만 읽고 확인을 기다립니다. 아래 소식의 제목, 날짜, 종료 여부가 실제 페이지와 일치하는지 확인하세요. 맞다고 확인하면 정기적으로 읽기 시작합니다."
   ],
   "coming_up": [
     "Coming up",
@@ -129,11 +129,11 @@
   ],
   "it_is_here_while_linked": [
     "A thing outside is here for as long as a room, a task or a page links it.",
-    "바깥의 것은 방, 작업, 페이지 중 어딘가에 링크되어 있는 동안 여기 있습니다."
+    "외부 항목은 대화방, 할 일, 페이지 중 한 곳에라도 링크가 있으면 표시됩니다."
   ],
   "it_is_no_longer_kept": [
     "It is no longer kept, or never came.",
-    "더는 보관하지 않거나 들어온 적이 없습니다."
+    "저장된 적이 없거나 보관이 종료됐습니다."
   ],
   "it_is_over": [
     "over",
@@ -169,7 +169,7 @@
   ],
   "more_may_have_come": [
     "At {when} more may have come than its page held.",
-    "{when}에는 페이지에 담긴 것보다 더 왔을 수 있습니다."
+    "{when}에 페이지에 표시된 것보다 더 많은 소식이 있었을 수 있습니다."
   ],
   "name": [
     "Name",
@@ -177,7 +177,7 @@
   ],
   "name_is_a_path": [
     "A path groups it with others, like library-holes/rust: whoever hears library-holes hears all of them.",
-    "library-holes/rust처럼 경로로 적으면 함께 묶입니다. library-holes를 듣는 이는 그 아래를 모두 듣습니다."
+    "library-holes/rust처럼 경로를 입력하면 그룹으로 묶입니다. library-holes를 구독하면 하위 경로의 소식도 모두 받습니다."
   ],
   "no_answer_before_next_look": [
     "No answer came before the next look was due.",
@@ -189,7 +189,7 @@
   ],
   "no_feed_is_here": [
     "No feed is here",
-    "없는 피드입니다"
+    "피드를 찾을 수 없습니다"
   ],
   "nobody_follows_one": [
     "Nobody follows one of this name.",
@@ -209,7 +209,7 @@
   ],
   "nothing_handed_in_since": [
     "Nothing was handed in since {when}",
-    "{when}부터 전해진 것이 없음"
+    "{when} 이후 전달된 페이지가 없습니다"
   ],
   "nothing_here_links_it": [
     "Nothing here links it",
@@ -217,7 +217,7 @@
   ],
   "nothing_is_followed_yet": [
     "Nothing is followed yet",
-    "아직 팔로우하는 것이 없습니다"
+    "아직 팔로우하는 피드가 없습니다"
   ],
   "nothing_is_here": [
     "Nothing is here",
@@ -313,11 +313,11 @@
   ],
   "what_came_goes_with_it": [
     "What came of it goes with it, for everyone here.",
-    "들어온 소식도 모두에게서 함께 사라집니다."
+    "모든 사용자의 목록에서 기존 소식도 함께 삭제됩니다."
   ],
   "what_came_is_no_feed": [
     "What came is no feed: {why}.",
-    "온 것이 피드가 아닙니다: {why}."
+    "받은 데이터가 피드 형식이 아닙니다: {why}."
   ],
   "what_came_shows_here": [
     "What came of it shows here.",
@@ -325,15 +325,15 @@
   ],
   "what_can_be_followed": [
     "Issues and releases of a repository, calendars, status pages, blogs: follow the address you know, and what happens there comes here by itself. For a list of any other service, ask an agent.",
-    "저장소의 이슈와 릴리스, 캘린더, 상태 페이지, 블로그를 평소 여는 주소로 팔로우하면 그곳의 소식이 스스로 들어옵니다. 다른 서비스의 목록은 에이전트에게 부탁하세요."
+    "평소 사용하는 주소로 저장소의 이슈와 릴리스, 캘린더, 상태 페이지, 블로그를 팔로우하면 새 소식을 자동으로 받습니다. 다른 서비스의 목록을 추가하려면 에이전트에게 요청하세요."
   ],
   "what_it_is": [
     "What happens at services outside this network, followed from here: issues, releases, calendars, status pages, blogs. What came of each, how each is read, and a way to follow another by its address.",
-    "이 네트워크 밖의 이슈, 릴리스, 캘린더, 상태 페이지, 블로그를 여기서 팔로우합니다. 저마다 들어온 소식과 어떻게 읽히는지를 보고, 주소로 하나 더 팔로우합니다."
+    "외부 이슈, 릴리스, 캘린더, 상태 페이지, 블로그를 팔로우합니다. 피드별 소식과 수집 상태를 확인하고 주소로 새 피드를 추가할 수 있습니다."
   ],
   "what_stands_there_is_no_news": [
     "What stands there now is kept. What comes later is news.",
-    "지금 있는 것은 보관만 합니다. 나중에 오는 것부터 새 소식입니다."
+    "기존 항목은 보관만 합니다. 이후 추가된 항목부터 새 소식으로 표시됩니다."
   ],
   "where_it_is_linked": [
     "Where it’s linked",

@@ -37,7 +37,7 @@
   ],
   "crosspond_did_not_read_message": [
     "Crosspond did not read: {message}",
-    "Crosspond를 읽을 수 없습니다: {message}"
+    "Crosspond 정보를 불러오지 못했습니다: {message}"
   ],
   "days_and_hours": [
     "{days} d {hours} h",
@@ -57,7 +57,7 @@
   ],
   "done_refused_there_sentence": [
     "done, refused there: {sentence}",
-    "완료, 상대 쪽에서 거부함: {sentence}"
+    "완료 · 상대 네트워크에서 거부함: {sentence}"
   ],
   "each_open_port_and_links": [
     "each open port and the links it takes from",
@@ -89,7 +89,7 @@
   ],
   "its_run_has_not_replied": [
     "its run has not replied",
-    "아직 답이 없음"
+    "아직 응답 없음"
   ],
   "letters_do_not_get_through": [
     "Letters do not get through: {refused}",
@@ -125,7 +125,7 @@
   ],
   "more_links_did_not_read": [
     "More links did not read: {message}",
-    "나머지 연결을 읽을 수 없습니다: {message}"
+    "나머지 연결 정보를 불러오지 못했습니다: {message}"
   ],
   "more_more": [
     "{more} more",
@@ -141,7 +141,7 @@
   ],
   "name_to_port_sent_at": [
     "{name} to {port}, sent at {sent}, account {from}",
-    "{name}, {port} 포트로, {sent}에 보냄, 계정 {from}"
+    "{name} · 포트 {port} · {sent} 전송 · 계정 {from}"
   ],
   "network": [
     "Network",
@@ -153,7 +153,7 @@
   ],
   "newest_block_whose_header_link": [
     "the newest one the link holds",
-    "이 연결이 보관한 것 중 가장 새로운 헤더"
+    "이 연결에 저장된 최신 헤더"
   ],
   "next_in": [
     "Next in",
@@ -189,7 +189,7 @@
   ],
   "nothing_owed": [
     "nothing owed",
-    "밀린 것 없음"
+    "미처리 항목 없음"
   ],
   "oldest_seq_seq_age": [
     "oldest seq {seq}{age}",
@@ -237,7 +237,7 @@
   ],
   "packet_seq_left_queue": [
     "Packet {seq} left the queue.",
-    "패킷 {seq}번은 대기열에서 빠졌습니다."
+    "패킷 {seq}번이 대기열에서 제외됐습니다."
   ],
   "packets_taken_from_from": [
     "packets taken from {from}",

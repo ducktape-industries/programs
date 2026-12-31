@@ -57,19 +57,19 @@
   ],
   "enter_https_address_that_leads": [
     "Enter an https address that leads to this computer.",
-    "이 컴퓨터로 이어지는 https 주소를 넣으세요."
+    "이 컴퓨터로 연결되는 HTTPS 주소를 입력하세요."
   ],
   "enter_https_address_that_leads_to": [
     "Enter an https address that leads to your computer.",
-    "내 컴퓨터로 이어지는 https 주소를 넣으세요."
+    "본인의 컴퓨터로 연결되는 HTTPS 주소를 입력하세요."
   ],
   "enter_https_address_with_no": [
     "Enter an https address with no port number that leads to your computer.",
-    "내 컴퓨터로 이어지는, 포트 번호 없는 https 주소를 넣으세요."
+    "본인의 컴퓨터로 연결되는 HTTPS 주소를 포트 번호 없이 입력하세요."
   ],
   "enter_https_and_name_alone": [
     "Enter https:// and the name alone, with nothing after it.",
-    "https://와 이름만 넣으세요. 그 뒤에는 아무것도 붙이지 않습니다."
+    "https:// 뒤에 도메인 이름만 입력하세요."
   ],
   "failed": [
     "Failed",
@@ -89,19 +89,19 @@
   ],
   "if_you_have_none_open": [
     "If you have none, open this page on that computer to see how to make one.",
-    "주소가 없으면 그 컴퓨터에서 이 화면을 열어 만드는 법을 보세요."
+    "주소가 없으면 해당 컴퓨터에서 이 화면을 열어 주소를 만드는 방법을 확인하세요."
   ],
   "internet_cant_reach_this_address": [
     "The internet can’t reach this address.",
-    "인터넷에서는 닿지 않는 주소입니다."
+    "인터넷에서 접속할 수 없는 주소입니다."
   ],
   "it_connects_only_to_https": [
     "It connects only to an https address with no port number.",
-    "포트 번호가 붙지 않은 https 주소에만 연결됩니다."
+    "포트 번호가 없는 HTTPS 주소만 사용할 수 있습니다."
   ],
   "it_is_still_connected_press": [
     "It is still connected. Press Disconnect again.",
-    "끊지 못했습니다. 다시 눌러 주세요."
+    "연결을 끊지 못했습니다. 다시 눌러 주세요."
   ],
   "it_works_while_this_app": [
     "It works while this app is open.",
@@ -121,7 +121,7 @@
   ],
   "once_before_first_one_let": [
     "Once, before the first one: let outside products in through this computer.",
-    "처음 한 번, 외부 제품이 이 컴퓨터를 거쳐 들어오도록 허용해야 합니다."
+    "처음 한 번은 외부 제품이 이 컴퓨터를 통해 접속하도록 허용해야 합니다."
   ],
   "only_address_that_starts_with": [
     "Only an address that starts with https:// works.",
@@ -137,7 +137,7 @@
   ],
   "paste_it_in_terminal_your": [
     "Paste it in a terminal. Your browser opens, and you finish there.",
-    "터미널에 붙여 넣으면 브라우저가 열리고, 거기서 연결을 마칩니다."
+    "터미널에 붙여 넣은 뒤 브라우저가 열리면 연결을 완료하세요."
   ],
   "reading": [
     "Reading",
@@ -149,7 +149,7 @@
   ],
   "these_run_in_terminal_open": [
     "These run in a terminal. Open this page on your computer to connect them.",
-    "터미널에서 쓰는 제품이라, 컴퓨터에서 이 화면을 열어 연결하세요."
+    "터미널에서 사용하는 제품입니다. 컴퓨터에서 이 화면을 열어 연결하세요."
   ],
   "this_cant_be_read_right": [
     "This can’t be read right now.",
@@ -157,7 +157,7 @@
   ],
   "to_connect_one_open_this": [
     "To connect one, open this page in the app on a computer of yours that is on this network. Nodes shows which ones are.",
-    "이 네트워크에 들어와 있는 내 컴퓨터의 앱에서 이 화면을 열어 연결하세요. ‘노드’에서 해당 컴퓨터를 확인할 수 있습니다."
+    "이 네트워크에 참여 중인 본인의 컴퓨터에서 앱을 열고 이 화면에서 연결하세요. 해당 컴퓨터는 ‘노드’에서 확인할 수 있습니다."
   ],
   "try_again": [
     "Try again",
@@ -169,15 +169,15 @@
   ],
   "what_it_is": [
     "Connects an agent product you already use, such as Claude, ChatGPT, Claude Code or Codex, to this network as an agent account of yours, and disconnects it.",
-    "평소 쓰는 Claude, ChatGPT, Claude Code, Codex를 이 네트워크에 연결하거나 연결을 끊습니다. 연결한 제품은 내가 관리하는 에이전트 계정으로 일합니다."
+    "Claude, ChatGPT, Claude Code, Codex 등 외부 제품을 이 네트워크에 연결하거나 연결을 끊습니다. 연결한 제품은 본인이 관리하는 에이전트 계정으로 작업합니다."
   ],
   "where_this_address_leads_has": [
     "Where this address leads has not been checked. Once connected, it shows below.",
-    "이 주소가 어디로 이어지는지는 확인하지 않았습니다. 연결되면 아래에 나타납니다."
+    "주소의 연결 대상은 확인하지 않았습니다. 연결이 완료되면 아래에 표시됩니다."
   ],
   "whoever_runs_this_network_has": [
     "Whoever runs this network has to allow this first. Ask them to open this page and press Allow.",
-    "이 네트워크를 운영하는 사람이 먼저 허용해야 합니다. 이 화면에서 허용을 눌러 달라고 하세요."
+    "네트워크 운영자의 허용이 필요합니다. 운영자에게 이 화면에서 ‘허용’을 눌러 달라고 요청하세요."
   ],
   "you_can_connect_one_here": [
     "You can connect one here once this network is updated.",
@@ -185,10 +185,10 @@
   ],
   "you_can_connect_one_once": [
     "You can connect one once a computer of yours is on this network.",
-    "이 네트워크에 내 컴퓨터가 들어와 있어야 연결할 수 있습니다."
+    "연결하려면 먼저 본인의 컴퓨터가 이 네트워크에 참여해야 합니다."
   ],
   "yours_is_in_others_who": [
     "Yours is in. The others who run this network have to allow it too.",
-    "내 허용은 들어갔습니다. 네트워크를 함께 운영하는 사람도 허용해야 합니다."
+    "본인은 허용했습니다. 함께 네트워크를 운영하는 사람들도 허용해야 합니다."
   ]
 }

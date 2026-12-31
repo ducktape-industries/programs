@@ -13,7 +13,7 @@
   ],
   "ended_means": [
     "How many of the things asked of each program were done or answered. A no and a failed test count too, since whoever asked has an answer.",
-    "각 프로그램이 요청받은 일 가운데 해냈거나 답한 수입니다. 거절이나 실패한 테스트도 답이므로 여기에 셉니다."
+    "프로그램별로 처리했거나 응답한 요청 수입니다. 거절이나 테스트 실패도 응답에 포함됩니다."
   ],
   "errored": [
     "Could not be done",

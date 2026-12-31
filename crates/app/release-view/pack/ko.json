@@ -9,15 +9,15 @@
   ],
   "follow": [
     "Follow",
-    "따라가기"
+    "업데이트 받기"
   ],
   "follow_network": [
     "Follow {network}",
-    "{network} 따라가기"
+    "{network}의 업데이트 받기"
   ],
   "followed_as_soon_as_two": [
     "Followed as soon as the two networks are linked",
-    "두 네트워크가 이어지는 대로 따라갑니다"
+    "두 네트워크가 연결되면 업데이트를 받습니다"
   ],
   "in_vote": [
     "Waiting for approval",
@@ -33,7 +33,7 @@
   ],
   "it_does_not_send_its": [
     "It does not send its updates here: {why}",
-    "업데이트를 여기로 보내지 않습니다: {why}"
+    "업데이트를 보내지 않습니다: {why}"
   ],
   "link_link": [
     "link {link}",
@@ -41,7 +41,7 @@
   ],
   "link_with_network": [
     "Link with {network}",
-    "{network, particle, 과/와} 잇기"
+    "{network, particle, 과/와} 연결"
   ],
   "network_network": [
     "network {network}",
@@ -49,23 +49,23 @@
   ],
   "new_versions_of_this_networks": [
     "New versions of this network’s software and apps come from the networks it follows, and wait for approval in Software. An automatic one installs new versions of apps that fit by itself.",
-    "이 네트워크의 소프트웨어와 앱의 새 버전은 따라가는 네트워크에서 오며, ‘소프트웨어’에서 승인을 기다립니다. ‘자동’으로 둔 곳은 여기에 맞는 앱의 새 버전을 스스로 설치합니다."
+    "다른 네트워크에서 받은 소프트웨어와 앱 업데이트는 ‘소프트웨어’에서 승인할 수 있습니다. ‘자동’을 선택한 네트워크에서 받은 앱 업데이트는 호환되는 경우 자동으로 설치됩니다."
   ],
   "no_longer_linked_so_nothing": [
     "No longer linked, so nothing comes from here",
-    "더는 연결되어 있지 않아 여기로 오는 것이 없습니다"
+    "연결이 끊겨 업데이트를 받을 수 없습니다"
   ],
   "not_followed": [
     "Not followed",
-    "따라가지 않음"
+    "업데이트 받지 않음"
   ],
   "not_linked_yet_no_egress": [
     "Not linked yet: no computer here runs Egress for this network, which reaches the other one over the internet. Run it on yours from its page in Software, then try again.",
-    "아직 이어지지 않았습니다. 상대 네트워크에는 Egress가 인터넷으로 닿는데, 이 네트워크를 위해 Egress를 돌리는 컴퓨터가 여기 없습니다. ‘소프트웨어’의 Egress 화면에서 내 노드에 실행한 다음 다시 시도하세요."
+    "다른 네트워크에 연결하려면 인터넷에 접속할 수 있는 Egress가 필요합니다. 이 네트워크에서 Egress를 실행하는 컴퓨터가 없습니다. ‘소프트웨어’의 Egress 화면에서 본인의 노드에 Egress를 실행한 뒤 다시 시도하세요."
   ],
   "not_linked_yet_why": [
     "Not linked yet. The last try failed: {why}",
-    "아직 이어지지 않았습니다. 지난번 시도가 실패한 까닭: {why}"
+    "아직 연결되지 않았습니다. 이전 연결 실패 사유: {why}"
   ],
   "open_egress_in_software": [
     "Open Egress in Software",
@@ -93,30 +93,30 @@
   ],
   "turning_automatic_on_starts_vote": [
     "Turning Automatic on has to be approved, since what waits now and what comes later is then installed with nobody here looking.",
-    "‘자동’을 켜려면 승인을 받아야 합니다. 켜면 지금 기다리는 업데이트와 앞으로 오는 업데이트가 여기 있는 사람이 보지 않아도 설치되기 때문입니다."
+    "‘자동’을 켜려면 승인이 필요합니다. 켜면 현재 대기 중인 업데이트와 앞으로 받을 업데이트가 별도 확인 없이 설치됩니다."
   ],
   "unfollow": [
     "Unfollow",
-    "따라가기 그만두기"
+    "업데이트 수신 중단"
   ],
   "unfollow_network": [
     "Unfollow {network}",
-    "{network} 따라가기 그만두기"
+    "{network}의 업데이트 수신 중단"
   ],
   "updates_from": [
     "Updates from",
-    "업데이트를 받는 곳"
+    "업데이트 출처"
   ],
   "updates_may_install_by_themselves": [
     "New versions may install here by themselves",
-    "새 버전이 여기에 저절로 설치될 수 있습니다"
+    "새 버전을 자동으로 설치할 수 있습니다"
   ],
   "updates_may_no_longer_install": [
     "New versions may no longer install here by themselves",
-    "새 버전이 더는 여기에 저절로 설치될 수 없습니다"
+    "새 버전을 더 이상 자동으로 설치할 수 없습니다"
   ],
   "what_it_is": [
     "Choose whose new versions this network takes, and whether they install by themselves.",
-    "이 네트워크가 누구의 새 버전을 받을지, 저절로 설치할지 고릅니다."
+    "업데이트를 받을 네트워크와 자동 설치 여부를 선택합니다."
   ]
 }

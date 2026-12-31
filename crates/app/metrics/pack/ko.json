@@ -25,19 +25,19 @@
   ],
   "blobs_to_free": [
     "Kept but unused",
-    "안 쓰는데 남은 것"
+    "미사용 데이터 용량"
   ],
   "blobs_to_free_means": [
     "What contents nobody uses any more still take on a computer.",
-    "아무도 안 쓰게 된 내용이 컴퓨터에서 아직 차지하는 크기입니다."
+    "더 이상 사용하지 않는 데이터가 컴퓨터에 남아 차지하는 용량입니다."
   ],
   "block_time": [
     "Time by program",
-    "프로그램이 쓴 시간"
+    "프로그램별 소요 시간"
   ],
   "block_time_means": [
     "How long the network worked on each program. The more one takes, the longer everything else waits.",
-    "네트워크가 프로그램마다 쓴 시간입니다. 하나가 많이 쓸수록 나머지가 오래 기다립니다."
+    "네트워크에서 프로그램별로 사용한 시간입니다. 한 프로그램의 처리 시간이 길수록 나머지 프로그램의 대기 시간이 늘어납니다."
   ],
   "blocks_a_minute": [
     "Saves a minute",
@@ -45,7 +45,7 @@
   ],
   "blocks_a_minute_means": [
     "How many times the network saved what happened each minute, by the clock of one of its computers. Everything people and agents do waits for the next one.",
-    "네트워크가 있었던 일을 1분에 몇 번 저장했는지입니다. 한 컴퓨터의 시계로 잽니다. 사람과 에이전트가 하는 모든 일이 다음 저장을 기다립니다."
+    "컴퓨터 한 대의 시계를 기준으로 네트워크가 1분에 몇 번 기록을 저장했는지 측정합니다. 사람과 에이전트가 요청한 작업은 다음 저장 시점에 반영됩니다."
   ],
   "bytes_received": [
     "Received over connections",
@@ -89,7 +89,7 @@
   ],
   "halo_behind_means": [
     "How long ago the newest state was saved that a computer's halo, which runs programs there, knew as it told its numbers. It grows while the halo lags behind the network.",
-    "컴퓨터에서 프로그램을 실행하는 halo가 숫자를 보낼 때 알고 있던 가장 새 상태가 얼마나 전에 저장된 것인지입니다. halo가 네트워크를 따라가지 못하면 늘어납니다."
+    "컴퓨터에서 프로그램을 실행하는 Halo가 측정값을 보낼 때 마지막으로 확인한 네트워크 상태가 저장된 지 얼마나 지났는지 나타냅니다. Halo의 동기화가 늦어지면 늘어납니다."
   ],
   "halo_started": [
     "Since its program host started",
@@ -109,7 +109,7 @@
   ],
   "links_broken_means": [
     "How many of its connections neither side closed: the other computer fell silent or started over, or the relay between them broke off.",
-    "어느 쪽도 닫지 않았는데 끝난 연결의 수입니다. 상대 컴퓨터가 조용해졌거나 다시 시작했거나, 둘 사이의 중계가 끊긴 경우입니다."
+    "양쪽 모두 종료하지 않았는데 끊긴 연결 수입니다. 상대 컴퓨터의 응답이 멈추거나 컴퓨터가 재시작됐을 때, 또는 중계가 끊겼을 때 발생합니다."
   ],
   "links_lost": [
     "Connections ended",
@@ -125,19 +125,19 @@
   ],
   "links_relayed": [
     "Relayed connections",
-    "돌아가는 연결"
+    "중계 연결"
   ],
   "links_relayed_means": [
     "How many of those it reaches only through another computer.",
-    "그 가운데 다른 컴퓨터를 거쳐야만 닿는 연결의 수입니다."
+    "다른 컴퓨터를 거쳐야만 연결할 수 있는 경우의 수입니다."
   ],
   "memory": [
     "Most memory",
-    "가장 많이 쓴 메모리"
+    "최대 메모리 사용량"
   ],
   "memory_means": [
     "The most memory one run of a program held since the computer that counts it started.",
-    "세는 컴퓨터가 켜진 뒤로 프로그램이 한 번 실행되며 가장 많이 쓴 메모리입니다."
+    "측정하는 컴퓨터가 시작된 이후 프로그램 한 번의 실행에 사용한 최대 메모리입니다."
   ],
   "op_time": [
     "Time for one op",
@@ -193,7 +193,7 @@
   ],
   "placed_ask_longest_means": [
     "How long the one that waits longest had waited when it was counted. A server that fell silent in the middle of its answer shows here as http.next. What waits for something to happen, such as a lock or a message, may wait for as long as it likes.",
-    "가장 오래 기다린 요청이 셀 때까지 기다린 시간입니다. 답하던 중에 조용해진 서버는 http.next로 여기에 나타납니다. 잠금이나 메시지처럼 일이 생기기를 기다리는 요청은 오래 기다려도 이상한 것이 아닙니다."
+    "측정 시점에 가장 오래 대기한 요청의 대기 시간입니다. 서버가 응답 도중 멈춘 경우 http.next로 표시됩니다. 잠금이나 메시지를 기다리는 요청은 대기 시간이 길어도 정상일 수 있습니다."
   ],
   "placed_ask_time": [
     "Time until answered",
@@ -201,7 +201,7 @@
   ],
   "placed_ask_time_means": [
     "How long one of those took to be answered. http.connect is the computer's own way out to a server, http.open and http.while the wait until the server began to answer, http.next the wait for each next piece of its answer.",
-    "그 요청 하나가 답을 받기까지 걸린 시간입니다. http.connect는 컴퓨터가 서버에 연결하는 시간, http.open과 http.while은 서버가 답을 시작할 때까지, http.next는 답의 다음 조각을 기다린 시간입니다."
+    "요청별 응답 시간입니다. http.connect는 서버 연결 시간, http.open과 http.while은 응답이 시작될 때까지 걸린 시간, http.next는 다음 응답 조각을 기다린 시간입니다."
   ],
   "placed_asks": [
     "Asked of computers",
@@ -209,7 +209,7 @@
   ],
   "placed_asks_means": [
     "How many times a program's own code asked something of the computer it runs on and was answered, by what it asked and by computer: a server's answer, a write to the network, a file.",
-    "프로그램 코드가 실행 중인 컴퓨터에 무언가를 요청해 답을 받은 횟수입니다. 요청한 일과 컴퓨터별로 나눕니다. 서버의 답, 네트워크에 쓰기, 파일 같은 것입니다."
+    "프로그램이 실행 중인 컴퓨터에 요청하고 응답을 받은 횟수입니다. 컴퓨터별로 서버 응답, 네트워크 쓰기, 파일 등 요청 종류에 따라 집계합니다."
   ],
   "placed_asks_refused": [
     "Asked and refused",
@@ -217,7 +217,7 @@
   ],
   "placed_asks_refused_means": [
     "How many of those were answered with a refusal. One that a program had no right to ask is not among them.",
-    "그 가운데 거절로 답한 횟수입니다. 프로그램에 권한이 없어 받지도 않은 요청은 여기에 없습니다."
+    "거부 응답을 받은 횟수입니다. 권한이 없어 접수되지 않은 요청은 제외합니다."
   ],
   "placed_asks_waiting": [
     "Waiting for an answer",
@@ -225,7 +225,7 @@
   ],
   "placed_asks_waiting_means": [
     "How many of what a program asked of a computer had no answer yet when it was counted.",
-    "프로그램이 컴퓨터에 요청한 것 가운데 셀 때 아직 답이 없던 것의 수입니다."
+    "프로그램이 컴퓨터에 보낸 요청 중 측정 시점까지 응답을 받지 못한 요청 수입니다."
   ],
   "placed_runs": [
     "Runs on computers",
@@ -233,7 +233,7 @@
   ],
   "placed_runs_means": [
     "How many times a program's own code ran on the member computers of the network it is placed on. Nobody counts what it did on any other computer.",
-    "프로그램이 놓인 멤버 컴퓨터에서 그 코드가 실행된 횟수입니다. 멤버가 아닌 컴퓨터에서 실행된 것은 세지 않습니다."
+    "프로그램이 배치된 멤버 컴퓨터에서 실행된 횟수입니다. 멤버가 아닌 컴퓨터에서 실행된 횟수는 제외합니다."
   ],
   "placed_runs_refused": [
     "Runs refused",
@@ -241,15 +241,15 @@
   ],
   "placed_runs_refused_means": [
     "How many of those runs ended refused. Work that ends so is mostly handed out again at once, and some programs end a run so on purpose for just that, so a steady number need not be a fault.",
-    "그 가운데 거절로 끝난 횟수입니다. 그렇게 끝난 일은 대개 곧바로 다시 맡겨집니다. 바로 그러려고 일부러 거절로 끝내는 프로그램도 있어서, 늘 비슷한 수가 나온다면 고장이 아닐 수 있습니다."
+    "실행이 거부된 횟수입니다. 거부된 작업은 대부분 즉시 재배정됩니다. 재배정을 위해 일부러 거부하는 프로그램도 있어 수치가 일정하면 정상일 수 있습니다."
   ],
   "queries": [
     "Questions answered",
-    "답한 질문"
+    "응답한 조회"
   ],
   "queries_by_name": [
     "Each question answered",
-    "질문마다 답한 횟수"
+    "조회별 응답 횟수"
   ],
   "queries_by_name_means": [
     "How many times each query of a program was answered, whoever asked it.",
@@ -257,11 +257,11 @@
   ],
   "queries_cut_off": [
     "Questions cut off",
-    "중간에 끊긴 질문"
+    "중단된 조회"
   ],
   "queries_cut_off_means": [
     "Queries that used up all the work one may take, and got no answer.",
-    "한 번에 할 수 있는 일을 다 써서 답을 못 받은 질문입니다."
+    "한 번에 사용할 수 있는 연산량을 모두 소진해 응답을 받지 못한 조회입니다."
   ],
   "queries_means": [
     "How many queries of people, agents and computers a program answered.",
@@ -269,15 +269,15 @@
   ],
   "query_time": [
     "Time for one question",
-    "질문 하나에 걸린 시간"
+    "조회당 소요 시간"
   ],
   "query_time_means": [
     "How long a program takes to answer one query.",
-    "프로그램이 질문 하나에 답하는 데 걸리는 시간입니다."
+    "프로그램이 조회 한 건에 응답하는 데 걸리는 시간입니다."
   ],
   "query_work": [
     "Work for one question",
-    "질문 하나에 든 일"
+    "조회당 연산량"
   ],
   "query_work_means": [
     "How much work one answer to each query takes, counted in steps, so a busy computer doesn't change it.",
@@ -289,7 +289,7 @@
   ],
   "round_trip_means": [
     "How long a word takes there and back between a computer and the member of the network it goes through.",
-    "컴퓨터와, 그 컴퓨터가 네트워크로 들어가는 멤버 사이를 신호가 한 번 다녀오는 시간입니다."
+    "컴퓨터와 네트워크 접속을 중계하는 멤버 간 신호 왕복 시간입니다."
   ],
   "rows": [
     "Rows",
@@ -301,7 +301,7 @@
   ],
   "rows_added_means": [
     "Rows of each table that were not there before: new orders, new messages, new members.",
-    "테이블마다 새로 생긴 행입니다. 새 주문, 새 메시지, 새 멤버 같은 것입니다."
+    "테이블별로 추가된 행 수입니다. 새 주문, 새 메시지, 새 멤버 등이 해당합니다."
   ],
   "rows_deleted": [
     "Rows deleted",
@@ -321,7 +321,7 @@
   ],
   "rows_written_means": [
     "Rows of each table written, new or changed.",
-    "테이블마다 쓴 행입니다. 새로 생긴 것과 바뀐 것을 모두 셉니다."
+    "테이블별로 추가하거나 수정한 행 수입니다."
   ],
   "signed_behind": [
     "Signatures behind",
@@ -333,11 +333,11 @@
   ],
   "silent_for": [
     "Time since last heard from",
-    "마지막으로 알려 온 뒤 지난 시간"
+    "마지막 보고 후 경과 시간"
   ],
   "silent_for_means": [
     "How long ago each computer of the network last told what it counts, leaving out any time the network stood still. Five minutes is as it should be.",
-    "컴퓨터마다 자기가 센 것을 마지막으로 보낸 뒤 지난 시간입니다. 네트워크가 멈춰 있던 시간은 뺍니다. 5분이면 정상입니다."
+    "컴퓨터별로 마지막 측정값을 보낸 뒤 지난 시간입니다. 네트워크 중단 시간은 제외합니다. 5분이면 정상입니다."
   ],
   "speed": [
     "Speed",
@@ -357,7 +357,7 @@
   ],
   "stood_still_means": [
     "How long the network saved nothing once a round was due. More than a few seconds says that the network stood: its computers were off, asleep or stuck.",
-    "다음 숫자를 읽을 때가 됐는데도 네트워크가 저장하지 않은 시간입니다. 몇 초를 넘으면 네트워크가 멈춰 있던 것입니다. 컴퓨터가 꺼졌거나, 잠들었거나, 막혔을 때 그렇습니다."
+    "측정 예정 시각이 지난 뒤에도 네트워크에서 저장이 이뤄지지 않은 시간입니다. 몇 초를 넘으면 네트워크가 멈춘 상태입니다. 컴퓨터가 꺼지거나 절전 상태 또는 응답 불가 상태일 때 발생합니다."
   ],
   "stored": [
     "Kept in rows",
@@ -373,7 +373,7 @@
   ],
   "unread_for_means": [
     "How long ago each figure read out of a program's answer was last read, leaving out any time the network stood still. Five minutes is as it should be.",
-    "프로그램의 답에서 읽는 숫자마다 마지막으로 읽은 뒤 지난 시간입니다. 네트워크가 멈춰 있던 시간은 뺍니다. 5분이면 정상입니다."
+    "프로그램 응답에서 가져오는 각 지표의 마지막 측정 후 경과 시간입니다. 네트워크 중단 시간은 제외합니다. 5분이면 정상입니다."
   ],
   "work_a_block": [
     "Work on a save",
@@ -385,10 +385,10 @@
   ],
   "write_time": [
     "Time until written",
-    "써질 때까지 걸린 시간"
+    "저장 확인 소요 시간"
   ],
   "write_time_means": [
     "How long what a program on a computer sent, and waited for, took to come back saved.",
-    "컴퓨터의 프로그램이 보내고 기다린 것이 저장되어 돌아올 때까지 걸린 시간입니다."
+    "컴퓨터에서 실행 중인 프로그램이 요청을 보낸 뒤 저장 결과를 받기까지 걸린 시간입니다."
   ]
 }

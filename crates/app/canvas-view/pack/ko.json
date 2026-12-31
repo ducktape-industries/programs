@@ -25,7 +25,7 @@
   ],
   "changes_not_saved_no_canvas": [
     "Your changes aren't saved. {file} holds something that is no canvas.",
-    "변경 사항이 저장되지 않았습니다. {file} 파일에 캔버스가 아닌 것이 들어 있습니다."
+    "변경 사항이 저장되지 않았습니다. {file} 파일이 캔버스 형식이 아닙니다."
   ],
   "count_frames": [
     "{count} frames",
@@ -49,15 +49,15 @@
   ],
   "file_holds_something_that_is": [
     "{file} holds something that is no canvas.",
-    "{file} 파일에 캔버스가 아닌 것이 들어 있습니다."
+    "{file} 파일이 캔버스 형식이 아닙니다."
   ],
   "file_is_not_in_files": [
     "{file} is not in files",
-    "{file} 파일이 files에 없습니다"
+    "‘파일’에서 {file} 파일을 찾을 수 없습니다"
   ],
   "file_made_in_files": [
     "A .{extension} file made in files shows here, newest first.",
-    "files에 .{extension} 파일을 만들면 여기에 최신순으로 나타납니다."
+    "‘파일’에서 .{extension} 파일을 만들면 최신순으로 표시됩니다."
   ],
   "file_was_moved_renamed_or": [
     "{file} was moved, renamed or removed.",

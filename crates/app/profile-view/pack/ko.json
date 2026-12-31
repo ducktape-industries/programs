@@ -33,11 +33,11 @@
   ],
   "everyone_on_this_network_sees": [
     "Everyone on this network sees this logo.",
-    "이 네트워크의 모두가 이 로고를 봅니다."
+    "로고는 이 네트워크의 모든 사람에게 표시됩니다."
   ],
   "everyone_will_see_letter": [
     "Everyone on this network will see the letter {letter} in its place.",
-    "이 네트워크의 모두에게 그 자리에 글자 {letter, particle, 이/가} 보입니다."
+    "이 네트워크의 모든 사람에게 로고 대신 {letter, particle, 이/가} 표시됩니다."
   ],
   "keep": [
     "Keep",
@@ -61,7 +61,7 @@
   ],
   "name_has_no_logo_and": [
     "{name} has no logo, and the letter {letter} stands for it",
-    "{name}에는 로고가 없어 글자 {letter, particle, 이/가} 대신합니다"
+    "{name}에 로고가 없어 대신 {letter, particle, 이/가} 표시됩니다"
   ],
   "network_logo": [
     "Network logo",
@@ -73,7 +73,7 @@
   ],
   "nobody_may_change_logo_yet": [
     "Nobody may change the logo yet: this network has named no owners. Whoever approves changes here can name them.",
-    "아직 아무도 로고를 바꿀 수 없습니다. 이 네트워크에 정해진 소유자가 없습니다. 이 네트워크의 변경을 승인하는 사람이 정할 수 있습니다."
+    "네트워크 소유자가 없어 로고를 변경할 수 없습니다. 네트워크 변경 승인자가 소유자를 지정할 수 있습니다."
   ],
   "only_networks_owners_can_change": [
     "Only the network’s owners can change the logo.",
@@ -101,7 +101,7 @@
   ],
   "upload_did_not_return_one": [
     "The upload did not return one image.",
-    "올린 결과가 이미지 하나가 아닙니다."
+    "업로드 결과가 단일 이미지가 아닙니다."
   ],
   "uploading": [
     "Uploading",
@@ -109,6 +109,6 @@
   ],
   "what_it_is": [
     "See this network’s logo. Owners can change or remove it.",
-    "이 네트워크의 로고를 봅니다. 소유자는 로고를 바꾸거나 지울 수 있습니다."
+    "네트워크 로고를 확인합니다. 소유자는 로고를 바꾸거나 지울 수 있습니다."
   ]
 }

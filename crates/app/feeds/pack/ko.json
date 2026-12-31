@@ -9,6 +9,6 @@
   ],
   "looks_behind_means": [
     "How many looks' worth of time went by since a feed that should be read more often was last read whole. A feed that is read as often as it should be has no value.",
-    "피드를 마지막으로 끝까지 읽은 뒤로 몇 번은 더 읽었어야 할 만큼 시간이 지났는지입니다. 제때 읽히는 피드에는 값이 없습니다."
+    "피드를 마지막으로 끝까지 읽은 뒤 예정된 조회 시각이 몇 번 지났는지 나타냅니다. 제때 읽은 피드에는 값이 없습니다."
   ]
 }

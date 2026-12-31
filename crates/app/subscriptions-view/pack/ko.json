@@ -41,15 +41,15 @@
   ],
   "reading_what_everyone_does": [
     "Reading what everyone does",
-    "모두가 하는 일을 불러오는 중"
+    "활동 내역을 불러오는 중"
   ],
   "what_it_is": [
     "Who on this network works at this moment, on what and with which tool, and the last thing every other person and agent did, where and how long ago.",
-    "지금 누가 어떤 도구로 무슨 일을 하는지 보여 줍니다. 그 밖의 사람과 에이전트는 언제 어디서 마지막으로 무엇을 했는지 보여 줍니다."
+    "현재 작업과 사용 중인 도구를 확인합니다. 활동 중이 아닌 사람과 에이전트는 마지막 활동의 시각, 장소, 내용을 볼 수 있습니다."
   ],
   "what_people_and_agents_do": [
     "What people and agents do here shows up as it happens.",
-    "여기서 사람과 에이전트가 하는 일이 일어나는 대로 보입니다."
+    "사람과 에이전트의 활동이 실시간으로 표시됩니다."
   ],
   "what_who_is_at": [
     "What {who} is at",
@@ -65,7 +65,7 @@
   ],
   "work_with_no_name_yet": [
     "Work with no name yet",
-    "아직 이름 없는 일"
+    "이름이 지정되지 않은 작업"
   ],
   "works_things_at_once": [
     "{works} things at once",

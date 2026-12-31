@@ -5,7 +5,7 @@
   ],
   "all_of_these_people_have": [
     "All of these people have to approve it",
-    "이 모두의 승인이 필요합니다"
+    "명단에 있는 모든 사람의 승인이 필요합니다"
   ],
   "ask_for_approval": [
     "Ask for approval",
@@ -13,15 +13,15 @@
   ],
   "enough_of_these_people_have": [
     "Enough of these people have to approve it",
-    "이 가운데 충분한 수의 승인이 필요합니다"
+    "승인에 필요한 인원을 채워야 합니다"
   ],
   "it_happens_at_once_since": [
     "It happens at once, since {names} already agreed to what you ask.",
-    "{names, particle, 이/가} 내 요청을 미리 승인해 두어서, 누르면 바로 이루어집니다."
+    "{names, particle, 이/가} 미리 승인한 요청이므로 즉시 실행됩니다."
   ],
   "it_happens_by_itself_once": [
     "It happens by itself once enough have approved.",
-    "승인이 충분히 모이면 저절로 이루어집니다."
+    "필요한 승인이 모두 모이면 자동으로 실행됩니다."
   ],
   "it_needs_approval": [
     "It needs approval",
@@ -33,7 +33,7 @@
   ],
   "name_gets_request_in_approvals": [
     "{name} gets a request in Approvals.",
-    "{name}에게 ‘승인’ 요청이 갑니다."
+    "{name}에게 승인 요청을 보냅니다."
   ],
   "name_has_to_approve_it": [
     "{name} has to approve it",
@@ -41,11 +41,11 @@
   ],
   "names_already_agreed_to_it": [
     "{names} already agreed to what you ask",
-    "{names, particle, 이/가} 내 요청을 미리 승인해 두었습니다"
+    "{names, particle, 이/가} 요청을 미리 승인했습니다"
   ],
   "names_each_get_request_in": [
     "{names} each get a request in Approvals.",
-    "{names} 각자에게 ‘승인’ 요청이 갑니다."
+    "{names} 각각에게 승인 요청을 보냅니다."
   ],
   "needed_of_these_have_to": [
     "{needed, plural, one {# of these {count} has} other {# of these {count} have}} to approve it",
@@ -53,23 +53,23 @@
   ],
   "nobody_is_asked_for_vote": [
     "Nobody is asked to approve for {one}: that computer is on no account. Whoever runs it can take that on in Nodes.",
-    "{one}의 승인은 아무에게도 묻지 않습니다. 그 컴퓨터가 어느 계정에도 없습니다. 그 컴퓨터를 돌리는 사람이 ‘노드’에서 승인을 맡을 수 있습니다."
+    "{one}에 연결된 계정이 없어 승인 요청을 보낼 대상이 없습니다. 컴퓨터 운영자가 ‘노드’에서 승인을 맡을 수 있습니다."
   ],
   "nobody_is_asked_for_votes": [
     "Nobody is asked to approve for {several}: those computers are on no account. Whoever runs one can take that on in Nodes.",
-    "{several}의 승인은 아무에게도 묻지 않습니다. 그 컴퓨터들이 어느 계정에도 없습니다. 그 컴퓨터를 돌리는 사람이 ‘노드’에서 승인을 맡을 수 있습니다."
+    "{several}에 연결된 계정이 없어 승인 요청을 보낼 대상이 없습니다. 각 컴퓨터 운영자가 ‘노드’에서 승인을 맡을 수 있습니다."
   ],
   "nothing_changes_yet": [
     "Nothing changes yet.",
-    "아직 바뀌는 것은 없습니다."
+    "아직 변경 사항은 없습니다."
   ],
   "once_approved_it_happens_by": [
     "Once it is approved, it happens by itself.",
-    "승인되면 저절로 이루어집니다."
+    "승인되면 자동으로 실행됩니다."
   ],
   "only_someone_with_account_here": [
     "Only someone with an account here can ask for this.",
-    "여기에 계정이 있는 사람만 요청할 수 있습니다."
+    "이 네트워크에 계정이 있어야 요청할 수 있습니다."
   ],
   "open_approvals": [
     "Open Approvals",
@@ -85,11 +85,11 @@
   ],
   "this_waits_for_your_approval": [
     "This waits for your approval.",
-    "내 승인을 기다립니다."
+    "직접 승인해야 합니다."
   ],
   "vote_counted_votes_of_needed": [
     "Approved, {votes} of {needed} so far",
-    "승인했습니다. 지금까지 {needed}곳 중 {votes}곳"
+    "승인했습니다. 승인 수: {votes}/{needed}"
   ],
   "vote_passed_change_applied": [
     "Approved, change applied",
@@ -97,7 +97,7 @@
   ],
   "vote_passed_change_follows": [
     "Approved, the change follows by itself",
-    "승인됨, 변경은 곧 저절로 적용됨"
+    "승인됨 · 곧 자동 적용"
   ],
   "vote_passed_change_refused_error": [
     "Approved, change refused: {error}",
@@ -105,11 +105,11 @@
   ],
   "vote_passed_this_change_follows": [
     "This is approved. It follows by itself once the change of validators before it has taken effect. A computer that leaves goes on working for the network for a little while after that, so don't turn it off at once.",
-    "승인됐습니다. 바로 앞의 검증인 변경이 네트워크에 반영되면 이 변경도 저절로 이루어집니다. 빠지는 컴퓨터는 그 뒤에도 잠시 네트워크의 일을 하니 바로 끄지 마세요."
+    "승인됐습니다. 앞서 요청한 검증인 변경이 반영되면 이번 변경도 자동으로 적용됩니다. 제외되는 컴퓨터는 그 뒤에도 잠시 네트워크 작업을 처리하므로 바로 끄지 마세요."
   ],
   "vote_passed_this_computer_becomes": [
     "This is approved. This computer becomes a validator once it is on and has caught up. Until then the network runs as it does now.",
-    "승인됐습니다. 이 컴퓨터는 켜져서 최신 상태까지 따라오면 검증인이 됩니다. 그때까지 네트워크는 지금처럼 돕니다."
+    "승인됐습니다. 이 컴퓨터를 켜고 동기화가 끝나면 검증인으로 참여합니다. 그전까지 네트워크는 현재 구성으로 작동합니다."
   ],
   "vote_refused_error": [
     "Your approval was refused: {error}",
@@ -133,15 +133,15 @@
   ],
   "whoever_votes_here_gets_request": [
     "Whoever approves changes here gets a request in Approvals.",
-    "이 네트워크의 변경을 승인하는 사람에게 ‘승인’ 요청이 갑니다."
+    "네트워크 변경 승인자에게 승인 요청을 보냅니다."
   ],
   "with_validators_network_goes_on": [
     "With {validators} validators the network goes on with one of them off, until {spare, plural, one {# is} other {# are}} lost for good and taken out: then the {left} left all have to be on. With {enough} it goes on with one off, even after two are lost for good and taken out.",
-    "검증인이 {validators}개면 하나가 꺼져도 네트워크가 계속됩니다. 그러나 {spare}개를 영영 잃고 빼고 나면 남은 {left}개가 모두 켜져 있어야 합니다. {enough}개면 두 개를 영영 잃고 뺀 뒤에도 하나가 꺼진 채로 계속됩니다."
+    "검증인 컴퓨터가 {validators}대이면 한 대가 꺼져도 네트워크가 작동합니다. 하지만 복구할 수 없는 컴퓨터 {spare}대를 제외하면 남은 {left}대가 모두 켜져 있어야 합니다. {enough}대로 구성하면 두 대를 영구 제외한 뒤에도 한 대까지는 꺼져도 됩니다."
   ],
   "with_validators_network_stops": [
     "With {validators} validators the network stops whenever one of them is off or can't be reached. With {enough} it goes on with one off, even after two are lost for good and taken out.",
-    "검증인이 {validators}개면 하나만 꺼지거나 연결되지 않아도 네트워크가 멈춥니다. {enough}개면 두 개를 영영 잃고 뺀 뒤에도 하나가 꺼진 채로 계속됩니다."
+    "검증인 컴퓨터가 {validators}대이면 한 대만 꺼지거나 연결이 끊겨도 네트워크가 멈춥니다. {enough}대로 구성하면 두 대를 영구 제외한 뒤에도 한 대까지는 꺼져도 됩니다."
   ],
   "you": [
     "You",
@@ -149,10 +149,10 @@
   ],
   "you_approve_it_yourself": [
     "You approve it yourself",
-    "내가 승인합니다"
+    "직접 승인"
   ],
   "you_get_request_in_approvals": [
     "You get a request in Approvals.",
-    "나에게 ‘승인’ 요청이 옵니다."
+    "본인에게 승인 요청이 옵니다."
   ]
 }

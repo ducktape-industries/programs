@@ -13,7 +13,7 @@
   ],
   "add_one_like_support_example": [
     "Add one, like support@example.org. Its mail comes here, sealed to the people you pick.",
-    "support@example.org 같은 주소를 추가하세요. 그 주소로 온 메일은 고른 사람만 읽을 수 있게 봉인되어 여기로 옵니다."
+    "support@example.org 같은 주소를 추가하세요. 이 주소로 받은 메일은 지정한 사람만 읽을 수 있도록 봉인됩니다."
   ],
   "add_picture": [
     "Add a picture",
@@ -41,7 +41,7 @@
   ],
   "address_isnt_yours_to_read": [
     "{address} isn't yours to read",
-    "{address, particle, 은/는} 내가 읽을 수 있는 주소가 아닙니다"
+    "{address, particle, 은/는} 읽기 권한이 없는 주소입니다"
   ],
   "addresses_and_more": [
     "{addresses} and {count} more",
@@ -85,7 +85,7 @@
   ],
   "ask_agent_here_to_connect": [
     "Ask an agent here to connect one: it needs the domain and its mail server, once. Then you add addresses on it.",
-    "이곳의 에이전트에게 연결해 달라고 하세요. 도메인과 메일 서버가 한 번 필요합니다. 그다음부터는 그 도메인에 주소를 추가하면 됩니다."
+    "이 네트워크의 에이전트에게 연결을 요청하세요. 도메인과 메일 서버는 한 번만 설정하면 됩니다. 이후에는 해당 도메인에 주소를 추가하세요."
   ],
   "attach_files": [
     "Attach files",
@@ -93,7 +93,7 @@
   ],
   "can_say_who_reads_too": [
     "Can say who reads this mail and close the address too.",
-    "이 메일을 읽을 사람을 정하고 주소를 닫는 일을 함께 할 수 있습니다."
+    "메일을 읽을 사람을 지정하거나 주소를 닫는 권한도 부여됩니다."
   ],
   "cancel": [
     "Cancel",
@@ -129,7 +129,7 @@
   ],
   "computer_that_carried_it_stopped": [
     "The computer that carried it stopped before it answered. Sent again, {who} may get it twice.",
-    "메일을 나르던 컴퓨터가 답하기 전에 멈췄습니다. 다시 보내면 {who}에게 두 번 갈 수 있습니다."
+    "메일 전송을 담당한 컴퓨터가 응답하기 전에 멈췄습니다. 다시 보내면 {who}에게 두 번 전송될 수 있습니다."
   ],
   "connected_domains_did_not_read": [
     "The connected domains did not read",
@@ -153,7 +153,7 @@
   ],
   "delete_this_mail_for_everyone": [
     "Delete this mail for everyone?",
-    "이 메일을 모두에게서 지울까요?"
+    "이 메일을 모든 사람의 메일함에서 삭제할까요?"
   ],
   "draft": [
     "Draft",
@@ -169,7 +169,7 @@
   ],
   "ending_takes_mail_to_every": [
     "An address like {ending} takes mail to every address that ends in it, each in an inbox of its own.",
-    "{ending} 같은 주소는 그것으로 끝나는 모든 주소의 메일을 받고, 주소마다 받은편지함을 따로 만듭니다."
+    "{ending}처럼 끝부분을 지정하면 그 부분으로 끝나는 모든 주소의 메일을 받습니다. 주소마다 별도의 받은편지함이 생깁니다."
   ],
   "every_address_of_this_network": [
     "Every address on this network. Open one to see who decides and who reads.",
@@ -177,15 +177,15 @@
   ],
   "everyone_loses_all_mail_and_it": [
     "Everyone loses all the mail at this address, and no more comes in. This can't be undone.",
-    "이 주소의 메일이 모두에게서 영구히 지워지고, 새 메일도 들어오지 않습니다. 되돌릴 수 없습니다."
+    "이 주소의 메일이 모든 사람의 메일함에서 삭제되며 새 메일도 받지 않습니다. 되돌릴 수 없습니다."
   ],
   "everyone_loses_all_mail_at_every": [
     "Everyone loses all the mail at every address that ends in it, and no more comes in. This can't be undone.",
-    "이것으로 끝나는 모든 주소의 메일이 모두에게서 영구히 지워지고, 새 메일도 들어오지 않습니다. 되돌릴 수 없습니다."
+    "이렇게 끝나는 모든 주소의 메일이 모든 사람의 메일함에서 삭제되며 새 메일도 받지 않습니다. 되돌릴 수 없습니다."
   ],
   "everyone_loses_all_mail_until": [
     "Everyone loses all the mail at this address, and this can't be undone. New mail to it opens it again, empty.",
-    "이 주소의 메일이 모두에게서 영구히 지워지며, 되돌릴 수 없습니다. 새 메일이 오면 주소는 빈 채로 다시 열립니다."
+    "이 주소의 메일이 모든 사람의 메일함에서 삭제됩니다. 되돌릴 수 없습니다. 새 메일이 오면 기존 메일이 없는 상태로 주소가 다시 열립니다."
   ],
   "find_address": [
     "Find an address",
@@ -201,11 +201,11 @@
   ],
   "from_then_on_who_says": [
     "From then on {who} says who reads this address, and can hand it on or close it. You can't take it back, but whoever approves changes in this network can.",
-    "이 주소는 {who}에게 넘어갑니다. 읽을 사람을 정하고 주소를 넘기거나 닫는 일은 그때부터 새 소유자가 합니다. 넘긴 뒤에 직접 되돌릴 수는 없고, 이 네트워크의 변경을 승인하는 사람만 되돌릴 수 있습니다."
+    "주소 소유권을 {who}에게 이전합니다. 이후에는 새 소유자가 읽기 권한을 설정하고 주소를 이전하거나 닫을 수 있습니다. 직접 취소할 수 없으며 네트워크 변경 승인자만 되돌릴 수 있습니다."
   ],
   "from_then_on_you_say": [
     "From then on you say who reads this address, and can hand it on or close it. Nobody else who decides now can take it back, but whoever approves changes in this network can.",
-    "이 주소는 내 것이 됩니다. 읽을 사람을 정하고 주소를 넘기거나 닫는 일은 그때부터 내가 합니다. 지금 함께 정하는 사람들은 되돌릴 수 없고, 이 네트워크의 변경을 승인하는 사람만 되돌릴 수 있습니다."
+    "본인이 주소 소유자가 됩니다. 이후에는 직접 읽기 권한을 설정하고 주소를 이전하거나 닫을 수 있습니다. 기존 공동 관리자는 이전을 취소할 수 없으며 네트워크 변경 승인자만 되돌릴 수 있습니다."
   ],
   "goes_out_from_address": [
     "Goes out from {address}",
@@ -245,15 +245,15 @@
   ],
   "it_could_not_be_sealed": [
     "It could not be sealed, so nothing left this device.",
-    "봉인하지 못해서 이 기기에서 아무것도 나가지 않았습니다."
+    "메일을 봉인하지 못해 이 기기에서 전송하지 않았습니다."
   ],
   "it_opens_here_with_everything": [
     "It opens here, with everything that was answered.",
-    "주고받은 답장과 함께 여기에 열립니다."
+    "선택한 메일과 주고받은 답장이 함께 표시됩니다."
   ],
   "it_was_closed_or_you": [
     "It was closed, or you aren't one of its readers.",
-    "닫힌 주소이거나 내가 읽는 주소가 아닙니다."
+    "닫힌 주소이거나 읽기 권한이 없습니다."
   ],
   "its_details_say_who_decides": [
     "Its details say who decides about it and who reads it.",
@@ -289,7 +289,7 @@
   ],
   "mail_comes_in_once_that": [
     "Mail comes in once that is done.",
-    "다 되면 메일이 들어옵니다."
+    "준비가 끝나면 메일을 받습니다."
   ],
   "mail_in_address": [
     "a mail in {address}",
@@ -297,11 +297,11 @@
   ],
   "mail_server_outside_could_not": [
     "The mail server outside could not be reached or could not open it. Nothing went out.",
-    "바깥 메일 서버에 연결하지 못했거나 서버가 메일을 열지 못했습니다. 아무것도 나가지 않았습니다."
+    "외부 메일 서버에 연결하지 못했거나 서버에서 메일을 열지 못해 전송되지 않았습니다."
   ],
   "mail_to_any_address_ending_in": [
     "Mail to any address that ends in {ending} comes here, each address in an inbox of its own.",
-    "{ending, particle, 으로/로} 끝나는 주소로 온 메일은 모두 여기로 오고, 주소마다 받은편지함이 따로 생깁니다."
+    "{ending, particle, 으로/로} 끝나는 모든 주소의 메일을 받습니다. 주소마다 별도의 받은편지함이 생깁니다."
   ],
   "mail_you_are_answering_is": [
     "The mail you are answering is still opening.",
@@ -341,7 +341,7 @@
   ],
   "network_took_it_and_named": [
     "The network took it and named no number for it.",
-    "네트워크가 받았지만 번호를 알려 주지 않았습니다."
+    "네트워크에서 접수했지만 응답에 번호가 없습니다."
   ],
   "new_mail": [
     "New mail",
@@ -349,7 +349,7 @@
   ],
   "new_mail_is_waiting_outside": [
     "New mail is waiting outside",
-    "새 메일이 바깥에서 기다리고 있습니다"
+    "새 메일이 외부에서 대기 중입니다"
   ],
   "new_owner": [
     "New owner",
@@ -365,7 +365,7 @@
   ],
   "no_answer_came_back": [
     "no answer came back",
-    "답이 돌아오지 않았습니다"
+    "응답이 없습니다"
   ],
   "no_domain_is_connected_yet": [
     "No domain is connected yet",
@@ -385,7 +385,7 @@
   ],
   "nobody_said_it_went": [
     "No answer came on whether this letter went. Send it again as it is, and it goes out once.",
-    "이 편지가 갔는지 아직 답을 받지 못했습니다. 이대로 다시 보내도 한 통만 갑니다."
+    "전송 여부를 확인하지 못했습니다. 내용을 바꾸지 않고 다시 보내면 한 통만 전송됩니다."
   ],
   "not_sent": [
     "Not sent",
@@ -393,7 +393,7 @@
   ],
   "nothing_carries_mail_for_domain": [
     "Nothing carries mail for {domain}, so it can't go out.",
-    "{domain}의 메일을 나르는 곳이 없어서 보낼 수 없습니다."
+    "{domain}의 메일 전송을 담당하는 컴퓨터가 없어 보낼 수 없습니다."
   ],
   "nothing_in_archive": [
     "Nothing in the archive",
@@ -409,11 +409,11 @@
   ],
   "open_app_where_it_is_read": [
     "Open the app on the device you have been reading this mail on, or have another reader open it on theirs, and it opens here by itself.",
-    "지금까지 이 메일을 읽던 내 기기에서 앱을 한 번 열면 여기서도 저절로 열립니다. 이 주소를 함께 읽는 사람이 자기 기기에서 앱을 열어도 됩니다."
+    "이 메일을 읽었던 기기에서 앱을 열면 이 기기에서도 자동으로 열립니다. 같은 주소를 사용하는 다른 사람이 앱을 열어도 됩니다."
   ],
   "open_app_where_you_read": [
     "Open the app on the device you have been reading your mail on, and it opens here by itself. If that device is gone, remove it from your account. Mail that comes from then on opens here.",
-    "지금까지 메일을 읽던 내 기기에서 앱을 한 번 열면 여기서도 저절로 열립니다. 그 기기가 이제 없다면 계정에서 빼 주세요. 그 뒤에 오는 메일은 여기서 열립니다."
+    "메일을 읽었던 기기에서 앱을 열면 이 기기에서도 자동으로 열립니다. 이전 기기가 없으면 계정에서 삭제하세요. 이후에 받은 메일은 이 기기에서 열 수 있습니다."
   ],
   "others": [
     "Others",
@@ -425,7 +425,7 @@
   ],
   "people_who_own_this_network": [
     "The people who own this network add an address and say who reads it.",
-    "주소를 추가하고 누가 읽을지 정하는 것은 이 네트워크의 소유자들입니다."
+    "이 네트워크의 소유자가 주소를 추가하고 읽기 권한을 설정합니다."
   ],
   "pick_another_inbox_than": [
     "{list}, pick another inbox",
@@ -497,7 +497,7 @@
   ],
   "sealed_only_people_here_open": [
     "Sealed. Only the people here open its mail, each on their own devices.",
-    "봉인되어 있습니다. 여기 있는 사람만 각자의 기기에서 메일을 엽니다."
+    "봉인된 메일입니다. 목록에 있는 사람만 각자의 기기에서 열 수 있습니다."
   ],
   "search_mail": [
     "Search mail",
@@ -541,7 +541,7 @@
   ],
   "someone_left_this_address_so": [
     "Someone left this address, so its lock is being changed. Mail comes in again by itself once that is done.",
-    "이 주소에서 나간 사람이 있어 잠금을 바꾸는 중입니다. 다 되면 메일이 저절로 다시 들어옵니다."
+    "이 주소에서 제외된 사람이 있어 암호화 키를 변경하는 중입니다. 완료되면 자동으로 메일 수신을 재개합니다."
   ],
   "someone_who_reads_this_address": [
     "Someone who reads this address deleted it.",
@@ -573,23 +573,23 @@
   ],
   "they_open_nothing_that_comes": [
     "They open nothing that comes from now on. New mail waits outside until one of you who stays opens Email.",
-    "이제부터 오는 메일은 열지 못합니다. 남은 사람 중 한 명이 이메일 화면을 열 때까지 새 메일은 바깥에서 기다립니다."
+    "제외된 사람은 앞으로 수신하는 메일을 열 수 없습니다. 남은 사람 중 한 명이 ‘이메일’을 열 때까지 새 메일은 외부에서 대기합니다."
   ],
   "they_will_read_everything_that": [
     "They will read everything that came before, too.",
-    "전에 온 메일도 모두 읽게 됩니다."
+    "이전에 받은 메일도 모두 읽을 수 있습니다."
   ],
   "this_address_has_no_lock": [
     "This address has no lock yet. Try again once mail comes in.",
-    "이 주소에는 아직 잠금이 없습니다. 메일이 들어온 뒤 다시 시도하세요."
+    "이 주소에는 아직 암호화 키가 없습니다. 메일을 받은 뒤 다시 시도하세요."
   ],
   "this_address_may_not_be": [
     "This address may not be the one that wrote this. Don't act on it alone.",
-    "이 주소에서 쓴 메일이 아닐 수 있습니다. 이 메일만 믿고 움직이지 마세요."
+    "실제 발신자 주소가 다를 수 있습니다. 조치하기 전에 다른 방법으로도 확인하세요."
   ],
   "this_addresss_lock_did_not": [
     "This address's lock did not read",
-    "이 주소의 잠금을 읽을 수 없습니다"
+    "이 주소의 암호화 키 정보를 읽을 수 없습니다"
   ],
   "this_app_cant_open_sealed": [
     "This app can't open sealed mail. Update it to read this address.",
@@ -613,7 +613,7 @@
   ],
   "this_device_waits_for_another": [
     "This device waits for another one of yours to let it open this address.",
-    "내 다른 기기에서 이 주소를 열게 해 주기를 기다리는 중입니다."
+    "본인의 다른 기기에서 이 기기에 읽기 권한을 부여하기를 기다리고 있습니다."
   ],
   "this_letter_is_on_its": [
     "This letter is on its way, or went out already.",
@@ -665,11 +665,11 @@
   ],
   "we_cant_tell_if_this": [
     "We can't tell if this went out",
-    "나갔는지 알 수 없습니다"
+    "전송 여부를 확인할 수 없습니다"
   ],
   "what_came_is_not_written": [
     "What came is not written as a mail.",
-    "온 것이 메일 형식이 아닙니다."
+    "수신한 데이터가 메일 형식이 아닙니다."
   ],
   "what_it_is": [
     "Mail at the network's own addresses, such as support@example.org, read and answered by the people of each.",
@@ -705,7 +705,7 @@
   ],
   "who_decides_did_not_read": [
     "Who decides did not read",
-    "관리자를 읽을 수 없습니다"
+    "관리자 정보를 불러오지 못했습니다"
   ],
   "who_reads_mail": [
     "Who reads mail",
@@ -721,7 +721,7 @@
   ],
   "whole_thread_goes_for_everyone": [
     "The whole thread goes, for everyone who reads this address, and can't be brought back.",
-    "주고받은 메일이 이 주소를 읽는 모두에게서 지워지고, 되돌릴 수 없습니다."
+    "이 주소를 사용하는 모든 사람의 메일함에서 대화 전체가 삭제됩니다. 되돌릴 수 없습니다."
   ],
   "write_answer": [
     "Write an answer",
@@ -753,7 +753,7 @@
   ],
   "you_read_it_first_add": [
     "You read it first. Add the others who answer it on the next page.",
-    "처음에는 내가 읽습니다. 함께 답할 사람은 다음 화면에서 추가하세요."
+    "처음에는 본인만 읽을 수 있습니다. 함께 답할 사람은 다음 화면에서 추가하세요."
   ],
   "you_wrote": [
     "You wrote",

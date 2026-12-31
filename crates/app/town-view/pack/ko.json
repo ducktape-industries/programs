@@ -45,11 +45,11 @@
   ],
   "incomplete_or_inconsistent_resident_read": [
     "Incomplete or inconsistent resident read",
-    "주민 정보가 덜 읽혔거나 서로 맞지 않습니다"
+    "주민 정보가 불완전하거나 일치하지 않습니다"
   ],
   "input_not_queued": [
     "Input not queued: {why}",
-    "입력이 줄에 들어가지 못했습니다: {why}"
+    "입력을 대기열에 추가하지 못했습니다: {why}"
   ],
   "input_refused": [
     "Input refused: {why}",
@@ -57,7 +57,7 @@
   ],
   "it_opens_here_by_itself": [
     "It opens here by itself.",
-    "여기서 저절로 열립니다."
+    "준비되면 자동으로 열립니다."
   ],
   "joining_town": [
     "Joining Town…",
@@ -89,7 +89,7 @@
   ],
   "resident_ancestors_must_be_real": [
     "Resident ancestors must be real directories, not links",
-    "주민의 상위 폴더는 링크가 아닌 진짜 폴더여야 합니다"
+    "주민 정보의 상위 폴더는 링크가 아닌 실제 폴더여야 합니다"
   ],
   "resident_file_is_executable_or": [
     "Resident file is executable or too large",
@@ -97,11 +97,11 @@
   ],
   "resident_guard_is_outside_this": [
     "Resident guard is outside this account's home",
-    "주민의 보호 설정이 이 계정의 집 밖에 있습니다"
+    "주민 정보 보호 설정이 이 계정의 홈 폴더 밖에 있습니다"
   ],
   "resident_is_not_file": [
     "Resident is not a file",
-    "주민이 파일이 아닙니다"
+    "주민 정보가 파일이 아닙니다"
   ],
   "resident_is_unguarded_owner_guard": [
     "Resident is unguarded; owner-guard the Town folder before saving",
@@ -113,7 +113,7 @@
   ],
   "resident_owner_mismatch": [
     "Resident owner mismatch",
-    "주민의 소유자가 맞지 않습니다"
+    "주민 정보의 소유자가 일치하지 않습니다"
   ],
   "resident_path_is_symlink": [
     "Resident path is a symlink",
@@ -121,7 +121,7 @@
   ],
   "resident_requires_active_owner_only": [
     "Resident requires an active owner-only guard",
-    "주민에게는 소유자만 고칠 수 있는 보호 설정이 켜져 있어야 합니다"
+    "주민 정보는 소유자만 수정할 수 있도록 설정해야 합니다"
   ],
   "talk": [
     "Talk",
@@ -133,11 +133,11 @@
   ],
   "this_host_cannot_timestamp_town": [
     "This host cannot timestamp Town controls yet.",
-    "이 앱은 아직 타운 조종에 시각을 찍을 수 없습니다."
+    "현재 앱은 타운 조작 시각 기록을 지원하지 않습니다."
   ],
   "this_network_does_not_hold": [
     "this network does not hold it yet. Create an account, and Town puts it there.",
-    "이 네트워크에는 아직 없습니다. 계정을 만들면 타운이 넣습니다."
+    "아직 이 네트워크에 없습니다. 계정을 만들면 타운에서 추가합니다."
   ],
   "this_network_no_longer_holds": [
     "This network no longer holds Town's code",

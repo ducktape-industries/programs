@@ -13,7 +13,7 @@
   ],
   "anyone_with_the_link_finds_it": [
     "Anyone who has the link can look this up there.",
-    "링크를 가진 사람은 누구나 거기서 이 내용을 찾아볼 수 있습니다."
+    "링크가 있는 사람은 누구나 이 정보를 조회할 수 있습니다."
   ],
   "computer": [
     "Computer",
@@ -21,7 +21,7 @@
   ],
   "do_what_has_no_name_yet": [
     "do something this app has no name for yet",
-    "이 앱이 아직 이름 붙이지 못한 일"
+    "이 버전의 앱에서 확인할 수 없는 작업"
   ],
   "external": [
     "external",
@@ -41,7 +41,7 @@
   ],
   "kept_until_voted_off_or_unseen": [
     "It is deleted once turning it off is approved, or once none of those computers has been connected there for {days} days.",
-    "끄는 것이 승인되거나, 그 컴퓨터들이 {days}일 동안 한 번도 연결되지 않으면 지워집니다."
+    "사용 중단이 승인되거나 해당 컴퓨터가 모두 {days}일 동안 연결되지 않으면 삭제됩니다."
   ],
   "linked_network_link_link": [
     "Linked network · link {link}",
@@ -49,7 +49,7 @@
   ],
   "move_the_mouse_and_type": [
     "move the mouse and type",
-    "마우스를 움직이고 키보드 치기"
+    "마우스와 키보드 조작"
   ],
   "name_group": [
     "{name} (group)",
@@ -65,7 +65,7 @@
   ],
   "public_links_show_the_address": [
     "While it is on, whoever opens a public link to a page or a file here can see the internet address of the computer this network runs on. That includes links made before.",
-    "켜져 있는 동안 이곳의 페이지나 파일을 공개 링크로 여는 사람은 이 네트워크가 돌아가는 컴퓨터의 인터넷 주소를 볼 수 있습니다. 전에 만든 링크도 마찬가지입니다."
+    "사용 중에는 페이지나 파일의 공개 링크를 여는 사람에게 이 네트워크를 실행하는 컴퓨터의 인터넷 주소가 공개됩니다. 기존 링크도 마찬가지입니다."
   ],
   "resource": [
     "Resource",
@@ -85,7 +85,7 @@
   ],
   "see_what_other_apps_ask_there": [
     "see what the other apps there ask of that computer, and how often",
-    "다른 앱들이 그 컴퓨터에 무엇을 몇 번 부탁하는지 보기"
+    "다른 앱이 해당 컴퓨터에 보낸 요청의 종류와 횟수 확인"
   ],
   "see_your_screen": [
     "see your screen",
@@ -93,7 +93,7 @@
   ],
   "servers_keep_name_and_keys": [
     "{count, plural, one {While it is on, {servers} keeps this network’s name, a fingerprint of its founding, and the public keys of the computers that run it, with each change of them. It keeps none of their addresses.} other {While it is on, {servers} keep this network’s name, a fingerprint of its founding, and the public keys of the computers that run it, with each change of them. They keep none of their addresses.}}",
-    "켜져 있는 동안 {servers}에 이 네트워크의 이름, 네트워크를 만든 기록의 지문, 네트워크를 돌리는 컴퓨터들의 공개 키와 그 변화가 보관됩니다. 컴퓨터의 주소는 보관되지 않습니다."
+    "사용 중에는 {servers}에 네트워크 이름, 네트워크 생성 기록의 지문, 네트워크를 실행하는 컴퓨터의 공개 키와 변경 내역이 저장됩니다. 컴퓨터 주소는 저장되지 않습니다."
   ],
   "start_commands_you_approve": [
     "start commands you approve",
@@ -129,6 +129,6 @@
   ],
   "write_to_the_network_as_it": [
     "write to the network as that computer",
-    "그 컴퓨터 이름으로 네트워크에 쓰기"
+    "해당 컴퓨터 명의로 네트워크에 쓰기"
   ]
 }

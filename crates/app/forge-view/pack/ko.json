@@ -25,7 +25,7 @@
   ],
   "add_readme_md_at_root": [
     "Add a README.md at the root of {ref_}.",
-    "{ref_}의 맨 위 폴더에 README.md를 추가하세요."
+    "{ref_}의 최상위 폴더에 README.md를 추가하세요."
   ],
   "add_reviewer": [
     "Add a reviewer",
@@ -65,7 +65,7 @@
   ],
   "ahead_ahead_fast_forward": [
     "{ahead} ahead · fast-forward",
-    "{ahead}개 앞섬 · 바로 이어짐"
+    "{ahead}개 앞섬 · 패스트포워드 가능"
   ],
   "ahead_ahead_of_this_change": [
     "{ahead} ahead of this change",
@@ -109,7 +109,7 @@
   ],
   "approved_outdated": [
     "approved, outdated",
-    "승인함, 이전 커밋"
+    "이전 커밋 승인"
   ],
   "archived": [
     "Archived",
@@ -137,7 +137,7 @@
   ],
   "authored_by_me": [
     "Authored by me",
-    "내가 만든 것"
+    "내가 작성한 변경"
   ],
   "back": [
     "Back",
@@ -149,7 +149,7 @@
   ],
   "before_goes_account_as_in": [
     "Before the / goes an account, as in ~21/app.",
-    "/ 앞에는 계정이 들어갑니다. 예: ~21/app."
+    "~21/app처럼 / 앞에 계정을 입력하세요."
   ],
   "behind_behind_merged": [
     "{behind} behind · merged",
@@ -161,7 +161,7 @@
   ],
   "binary_file_no_lines_to": [
     "Binary file — no lines to show",
-    "바이너리 파일이라 보여 줄 줄이 없습니다"
+    "바이너리 파일은 줄 단위로 표시할 수 없습니다"
   ],
   "blank": [
     "blank",
@@ -253,7 +253,7 @@
   ],
   "change_from_it_into_browsed": [
     "A change from it into {browsed} opens for review.",
-    "이 브랜치에서 {browsed, particle, 으로/로} 가는 변경을 열어 리뷰를 받습니다."
+    "이 브랜치를 {browsed, particle, 으로/로} 병합하는 변경을 열고 리뷰를 요청합니다."
   ],
   "change_n": [
     "change #{n}",
@@ -285,11 +285,11 @@
   ],
   "changes_outdated": [
     "changes, outdated",
-    "변경 요청, 이전 커밋"
+    "이전 커밋에 수정 요청"
   ],
   "changes_that_involve_you_show": [
     "The changes that involve you show here once it is.",
-    "확인되면 나와 관련된 변경이 여기에 나타납니다."
+    "계정이 확인되면 관련 변경이 표시됩니다."
   ],
   "checks": [
     "Checks",
@@ -301,7 +301,7 @@
   ],
   "checks_of_this_change_have_not": [
     "The checks of this change have not run. Anyone who can push here can start them.",
-    "이 변경의 검사가 아직 실행되지 않았습니다. 이 저장소에 푸시할 수 있는 사람이면 누구나 시작할 수 있습니다."
+    "아직 검사를 실행하지 않았습니다. 이 저장소에 푸시할 수 있는 사람이면 누구나 검사를 시작할 수 있습니다."
   ],
   "checks_on_default_branches": [
     "Checks on default branches",
@@ -417,7 +417,7 @@
   ],
   "commented_outdated": [
     "commented, outdated",
-    "댓글을 남김, 이전 커밋"
+    "이전 커밋에 댓글 작성"
   ],
   "comments": [
     "{count, plural, one {# comment} other {# comments}}",
@@ -645,7 +645,7 @@
   ],
   "fast_forward": [
     "fast-forward",
-    "바로 이어짐"
+    "패스트포워드 가능"
   ],
   "feedback_without_verdict": [
     "Feedback without a verdict.",
@@ -741,15 +741,15 @@
   ],
   "forge_answered_another_listing": [
     "forge answered another listing",
-    "forge가 다른 목록으로 응답했습니다"
+    "요청한 목록과 다른 목록을 받았습니다"
   ],
   "forge_answered_no_page": [
     "forge answered no page",
-    "forge가 보낸 페이지가 없습니다"
+    "Forge에서 페이지를 받지 못했습니다"
   ],
   "forge_answered_tree_read_with": [
     "forge answered a tree read with something else",
-    "forge가 트리가 아닌 것을 보냈습니다"
+    "Forge에서 요청한 트리 대신 다른 응답을 보냈습니다"
   ],
   "forge_changes": [
     "{forge} · Changes",
@@ -769,15 +769,15 @@
   ],
   "from_closed_beside_into": [
     "{from} closed beside {into}",
-    "{from, particle, 이/가} {into} 옆에서 닫혔습니다"
+    "{from, particle, 이/가} {into}에 병합되지 않고 닫혔습니다"
   ],
   "from_goes_into": [
     "{from} goes into {into}",
-    "{from, particle, 이/가} {into, particle, 으로/로} 들어갑니다"
+    "{from, particle, 이/가} {into, particle, 으로/로} 병합되는 변경입니다"
   ],
   "from_went_into": [
     "{from} went into {into}",
-    "{from, particle, 이/가} {into, particle, 으로/로} 들어갔습니다"
+    "{from, particle, 이/가} {into, particle, 으로/로} 병합됐습니다"
   ],
   "give_repository_name": [
     "Give the repository a name.",
@@ -837,7 +837,7 @@
   ],
   "largest_file_shown": [
     "Largest file shown",
-    "화면에 보여 주는 가장 큰 파일"
+    "표시 가능한 최대 파일 크기"
   ],
   "last_active": [
     "Last active",
@@ -845,11 +845,11 @@
   ],
   "let_writers_delete_branches_and": [
     "Let writers delete branches and tags.",
-    "쓸 수 있는 사람이 브랜치와 태그를 삭제할 수 있게 합니다."
+    "쓰기 권한이 있는 사람에게 브랜치와 태그 삭제를 허용합니다."
   ],
   "let_writers_rewrite_branchs_history": [
     "Let writers rewrite a branch's history.",
-    "쓸 수 있는 사람이 브랜치 기록을 다시 쓸 수 있게 합니다."
+    "쓰기 권한이 있는 사람에게 브랜치 기록 덮어쓰기를 허용합니다."
   ],
   "letters_digits_dot_dash_underscore": [
     "letters, digits, dot, dash, underscore",
@@ -1009,7 +1009,7 @@
   ],
   "needs_my_judgment": [
     "Needs my judgment",
-    "내 판단이 필요한 것"
+    "내 리뷰 요청"
   ],
   "needs_work_before_it_merges": [
     "Needs work before it merges.",
@@ -1033,7 +1033,7 @@
   ],
   "new_change_opens_one": [
     "New change opens one, here or beside a branch in Refs.",
-    "여기나 참조 탭의 브랜치 옆에서 새 변경을 누르면 변경을 열 수 있습니다."
+    "‘새 변경’을 누르세요. ‘참조’ 탭에서도 브랜치 옆의 ‘새 변경’을 누를 수 있습니다."
   ],
   "new_repository": [
     "New repository",
@@ -1049,7 +1049,7 @@
   ],
   "next_to_merge": [
     "Next to merge",
-    "다음에 병합될 차례"
+    "다음 병합 대상"
   ],
   "no_account": [
     "No account",
@@ -1065,7 +1065,7 @@
   ],
   "no_change_asks_for_your": [
     "No change asks for your review.",
-    "내 리뷰를 요청한 변경이 없습니다."
+    "받은 리뷰 요청이 없습니다."
   ],
   "no_change_found": [
     "No change found",
@@ -1073,7 +1073,7 @@
   ],
   "no_changes": [
     "No changes",
-    "바뀐 것이 없습니다"
+    "변경 사항이 없습니다"
   ],
   "no_changes_here": [
     "No changes here",
@@ -1097,7 +1097,7 @@
   ],
   "no_file_here_matches": [
     "No file here matches. It may be in one of the folders.",
-    "여기에는 맞는 파일이 없습니다. 폴더 안에 있을 수 있습니다."
+    "현재 폴더에 일치하는 파일이 없습니다. 하위 폴더를 확인하세요."
   ],
   "no_file_here_matches_what": [
     "No file here matches what is selected.",
@@ -1137,7 +1137,7 @@
   ],
   "no_replies_yet_this_changes": [
     "No replies yet. This change's channel is quiet.",
-    "아직 답글이 없습니다. 이 변경의 채널에 온 메시지가 없습니다."
+    "아직 답글이 없습니다. 이 변경의 채널에 메시지가 없습니다."
   ],
   "no_repositories_yet": [
     "No repositories yet",
@@ -1145,7 +1145,7 @@
   ],
   "no_repository_here_has_this": [
     "No repository here has this in its name.",
-    "이름에 이 글자가 든 저장소가 없습니다."
+    "이름에 검색어가 포함된 저장소가 없습니다."
   ],
   "no_repository_named_name": [
     "No repository named {name}",
@@ -1173,7 +1173,7 @@
   ],
   "no_title_under_under_matches": [
     "No title under {under} matches. Only titles are searched.",
-    "{under}에 맞는 제목이 없습니다. 제목에서만 찾습니다."
+    "{under}에서 일치하는 제목을 찾지 못했습니다. 제목만 검색합니다."
   ],
   "nobody_has_reviewed_this_change": [
     "Nobody has reviewed this change yet.",
@@ -1181,7 +1181,7 @@
   ],
   "nobody_has_written_on_line": [
     "Nobody has written on a line of this change yet.",
-    "아직 이 변경의 줄에 댓글을 단 사람이 없습니다."
+    "아직 줄에 달린 댓글이 없습니다."
   ],
   "not_answered_yet_check_whether": [
     "Not answered yet: check whether it landed before you send it again",
@@ -1213,7 +1213,7 @@
   ],
   "nothing_waits_on_you": [
     "Nothing waits on you",
-    "기다리는 일이 없습니다"
+    "처리할 요청이 없습니다"
   ],
   "object_format": [
     "Object format",
@@ -1237,7 +1237,7 @@
   ],
   "only_writers_merge_its_changes": [
     "Only people who can write to this repository merge its changes.",
-    "이 저장소에 쓸 수 있는 사람만 변경을 병합할 수 있습니다."
+    "이 저장소에 쓰기 권한이 있는 사람만 변경을 병합할 수 있습니다."
   ],
   "open": [
     "Open",
@@ -1265,7 +1265,7 @@
   ],
   "open_folder_in_tree_to": [
     "Open a folder in the tree to see what it holds; press a file to read it here.",
-    "트리에서 폴더를 열면 안의 파일이 보입니다. 파일을 누르면 여기서 읽을 수 있습니다."
+    "트리에서 폴더를 열고 파일을 선택하면 내용을 볼 수 있습니다."
   ],
   "open_in_text": [
     "open",
@@ -1385,7 +1385,7 @@
   ],
   "pick_member_they_can_push": [
     "Pick a member. They can push and merge here.",
-    "멤버를 고르세요. 이 저장소에 푸시하고 병합할 수 있게 됩니다."
+    "멤버를 선택하세요. 해당 멤버에게 이 저장소에 푸시하고 병합할 권한을 부여합니다."
   ],
   "pick_ref": [
     "Pick a ref",
@@ -1489,7 +1489,7 @@
   ],
   "reading_who_may_write": [
     "Reading who may write",
-    "쓸 수 있는 사람을 불러오는 중"
+    "쓰기 권한이 있는 사람을 불러오는 중"
   ],
   "ready_to_merge_as_it": [
     "Ready to merge as it is.",
@@ -1533,7 +1533,7 @@
   ],
   "repo_has_no_owner_on": [
     "{repo} has no owner on record to set who writes it",
-    "{repo}에 쓸 수 있는 사람을 정할 소유자 기록이 없습니다"
+    "{repo}의 소유자 기록이 없어 쓰기 권한을 설정할 수 없습니다"
   ],
   "repo_writers": [
     "{repo} writers",
@@ -1669,7 +1669,7 @@
   ],
   "size_bytes_above_this_networks": [
     "{size} bytes, above this network's inline blob bound. Fetch the repository to read it.",
-    "{size}바이트로, 이 네트워크에서 바로 읽을 수 있는 크기를 넘습니다. 저장소를 받아서 읽으세요."
+    "파일 크기({size}바이트)가 이 네트워크에서 바로 읽을 수 있는 한도를 초과합니다. 저장소를 복제해 확인하세요."
   ],
   "size_bytes_nothing_here_reads": [
     "{size} bytes. Nothing here reads as text.",
@@ -1797,15 +1797,15 @@
   ],
   "these_endpoints_hold_same_tree": [
     "These endpoints hold the same tree.",
-    "두 끝의 내용이 같습니다."
+    "비교 대상의 파일 트리가 같습니다."
   ],
   "they_can_write_here_already": [
     "They can write here already",
-    "이미 이 저장소에 쓸 수 있습니다"
+    "이미 이 저장소에 쓰기 권한이 있습니다"
   ],
   "this_changes_channel_is_quiet": [
     "This change's channel is quiet.",
-    "이 변경의 채널에 온 메시지가 없습니다."
+    "이 변경의 채널에 메시지가 없습니다."
   ],
   "this_entry_points_at_another": [
     "This entry points at another repository.",
@@ -1825,11 +1825,11 @@
   ],
   "this_ref_carries_no_readme": [
     "This ref carries no README at its root. The Code tab has its files.",
-    "이 참조의 맨 위 폴더에 README가 없습니다. 파일은 코드 탭에 있습니다."
+    "이 참조의 최상위 폴더에 README가 없습니다. 파일은 ‘코드’ 탭에서 확인하세요."
   ],
   "this_repository_merges_in_way": [
     "This repository merges in a way this version of the app does not know: update it to merge here",
-    "앱의 현재 버전이 모르는 방식으로 병합하는 저장소입니다. 여기서 병합하려면 업데이트하세요"
+    "현재 앱 버전에서 지원하지 않는 병합 방식입니다. 이 저장소에서 병합하려면 앱을 업데이트하세요"
   ],
   "this_tree_holds_no_file": [
     "This tree holds no file the filter keeps.",
@@ -1933,11 +1933,11 @@
   ],
   "what_clone_checks_out_and": [
     "What a clone checks out and where changes point by default.",
-    "복제하면 받게 되고 변경이 기본으로 향하는 브랜치입니다."
+    "저장소를 복제하면 처음 열리는 브랜치이자 변경을 병합할 기본 대상입니다."
   ],
   "what_it_is": [
     "Repositories, code, commits and the changes waiting on your judgment.",
-    "저장소의 코드와 커밋을 살펴보고 내 검토를 기다리는 변경 사항을 확인합니다."
+    "저장소의 코드와 커밋을 살펴보고 받은 리뷰 요청을 확인합니다."
   ],
   "what_should_change_here": [
     "What should change here?",
@@ -1969,7 +1969,7 @@
   ],
   "with_account_changes_that_involve": [
     "With an account, the changes that involve you show here.",
-    "계정이 있으면 나와 관련된 변경이 여기에 나옵니다."
+    "계정을 만들면 관련 변경이 표시됩니다."
   ],
   "without_it_there_is_nothing": [
     "Without it there is nothing to compare.",
@@ -1997,7 +1997,7 @@
   ],
   "your_account_isnt_known_yet": [
     "Your account isn’t known yet",
-    "아직 내 계정을 알 수 없습니다"
+    "아직 계정을 확인하지 못했습니다"
   ],
   "your_pending_comment": [
     "Your pending comment",

@@ -1,19 +1,19 @@
 {
   "another_copy_gets_your_key": [
     "Another copy of the app gets your encryption key",
-    "이 앱의 다른 사본이 암호화 열쇠를 받고 있습니다"
+    "암호화 키는 이 앱의 다른 사본이 받고 있습니다"
   ],
   "another_copy_has_the_key": [
     "Another copy of the app has the key",
-    "이 앱의 다른 사본에 열쇠가 있습니다"
+    "이 앱의 다른 사본에 키가 있습니다"
   ],
   "ask_make_a_new_key": [
     "Make a new encryption key?",
-    "새 암호화 열쇠를 만들까요?"
+    "새 암호화 키를 만들까요?"
   ],
   "ask_use_this_copy": [
     "Use this copy of the app?",
-    "이 앱에서 열쇠를 받을까요?"
+    "이 앱에서 키를 받을까요?"
   ],
   "cancel": [
     "Cancel",
@@ -21,11 +21,11 @@
   ],
   "comes_by_itself_once_a": [
     "It comes by itself once one of your devices that has the key is on.",
-    "열쇠가 있는 내 기기가 켜지면 저절로 옵니다."
+    "키가 있는 기기를 켜면 자동으로 전송됩니다."
   ],
   "copied_or_put_back": [
     "It was copied to another computer or put back from a backup, so it won't get your next encryption key.",
-    "앱을 다른 컴퓨터로 복사했거나 백업에서 되돌려서, 다음 암호화 열쇠를 받지 못합니다."
+    "앱을 다른 컴퓨터에 복사했거나 백업에서 복원한 경우 다음 암호화 키를 받을 수 없습니다."
   ],
   "device_index": [
     "Device {index}",
@@ -33,27 +33,27 @@
   ],
   "encryption_key": [
     "Encryption key",
-    "암호화 열쇠"
+    "암호화 키"
   ],
   "gets_key_after_opening_app": [
     "Gets the key after opening the app once",
-    "앱을 한 번 열면 열쇠를 받습니다"
+    "앱을 열면 키를 받습니다"
   ],
   "has_fallen_behind": [
     "Has fallen behind",
-    "뒤처져 있습니다"
+    "키 업데이트 필요"
   ],
   "has_the_key": [
     "Has the key",
-    "열쇠가 있습니다"
+    "키 보유"
   ],
   "make_a_new_key": [
     "Make a new key",
-    "새 열쇠 만들기"
+    "새 키 만들기"
   ],
   "opens_until_the_next_key": [
     "What is encrypted for you opens here. One of your other devices still has to let this one in before your key changes.",
-    "내 앞으로 암호화된 것은 여기서 열립니다. 열쇠가 바뀌기 전에 다른 내 기기가 켜져서 이 기기를 들여보내야 합니다."
+    "이 기기에서 암호화된 내용을 열 수 있습니다. 키가 바뀌기 전에 본인의 다른 기기에서 이 기기의 참여를 허용해야 합니다."
   ],
   "reading": [
     "Reading",
@@ -61,11 +61,11 @@
   ],
   "the_other_copy_stops": [
     "The other copy stops getting the key. This one gets it once another of your devices that has the key is on.",
-    "다른 사본은 더 이상 열쇠를 받지 못합니다. 이 앱은 열쇠가 있는 다른 내 기기가 켜지면 받습니다."
+    "다른 사본에서는 더 이상 키를 받지 못합니다. 키가 있는 본인의 다른 기기를 켜면 이 앱으로 키가 전송됩니다."
   ],
   "this_app_has_fallen_behind": [
     "This app has fallen behind",
-    "이 앱은 뒤처져 있습니다"
+    "이 앱의 키를 업데이트해야 합니다"
   ],
   "this_device": [
     "This device",
@@ -73,19 +73,19 @@
   ],
   "this_device_has_your_key": [
     "This device has your encryption key",
-    "이 기기에 암호화 열쇠가 있습니다"
+    "이 기기에 암호화 키가 있습니다"
   ],
   "this_device_waits_for_your": [
     "This device waits for your encryption key",
-    "이 기기는 암호화 열쇠를 기다립니다"
+    "이 기기에서 암호화 키를 기다리고 있습니다"
   ],
   "two_copies_are_signed_in": [
     "Two copies are signed in as this device, and only one of them can get the key.",
-    "두 사본이 같은 기기로 로그인해 있어서, 그중 하나만 열쇠를 받을 수 있습니다."
+    "앱 사본 두 개에 같은 기기로 로그인했습니다. 한 사본에서만 키를 받을 수 있습니다."
   ],
   "update_the_app_to_get": [
     "Update the app to get your encryption key here.",
-    "여기서 암호화 열쇠를 받으려면 앱을 업데이트하세요."
+    "이 기기에서 암호화 키를 받으려면 앱을 업데이트하세요."
   ],
   "use_this_copy": [
     "Use this copy",
@@ -93,23 +93,23 @@
   ],
   "waits_for_a_device_that": [
     "Waits for a device that has the key",
-    "열쇠가 있는 기기를 기다립니다"
+    "키가 있는 기기의 연결 대기 중"
   ],
   "what_comes_from_now_on": [
     "What is encrypted for you from now on opens here. What came before opens here once a device that has the old key is on, and your other devices get the new key then.",
-    "이제부터 내 앞으로 암호화되는 것은 여기서 열립니다. 전에 온 것은 예전 열쇠가 있는 기기가 켜지면 여기서도 열리고, 그때 다른 기기들도 새 열쇠를 받습니다."
+    "앞으로 암호화되는 내용은 이 기기에서 열 수 있습니다. 이전 키가 있는 기기를 켜면 기존 내용도 열 수 있고 다른 기기에도 새 키가 전송됩니다."
   ],
   "what_is_encrypted_for_you": [
     "What is encrypted for you opens here.",
-    "내 앞으로 암호화된 것은 여기서 열립니다."
+    "본인에게 암호화해 보낸 내용을 이 기기에서 열 수 있습니다."
   ],
   "what_it_is": [
     "The key that opens what is encrypted for you, and which of your devices have it.",
-    "내 앞으로 암호화된 것을 여는 열쇠와, 그 열쇠가 어느 기기에 있는지 보여 줍니다."
+    "본인에게 암호화해 보낸 내용을 여는 데 필요한 키와 그 키가 있는 기기를 확인합니다."
   ],
   "which_devices_have_your_key": [
     "which of your devices have your encryption key",
-    "어느 기기에 암호화 열쇠가 있는지"
+    "암호화 키가 있는 기기"
   ],
   "your_devices": [
     "Your devices",
@@ -117,10 +117,10 @@
   ],
   "your_devices_did_not_read": [
     "Your devices did not read",
-    "내 기기를 읽지 못했습니다"
+    "기기 목록을 불러오지 못했습니다"
   ],
   "your_encryption_key_did_not": [
     "Your encryption key did not reach this device",
-    "이 기기에 암호화 열쇠가 오지 못했습니다"
+    "이 기기에서 암호화 키를 받지 못했습니다"
   ]
 }

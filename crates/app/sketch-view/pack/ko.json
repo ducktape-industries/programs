@@ -129,7 +129,7 @@
   ],
   "deleted_since_gone_of_these": [
     "Deleted since: {gone} of these {named}",
-    "그 뒤로 지워짐: {named}개 중 {gone}개"
+    "이후 삭제된 항목: {named}개 중 {gone}개"
   ],
   "diamond": [
     "Diamond",
@@ -189,15 +189,15 @@
   ],
   "enter_chooses_one_shift_and": [
     "Enter chooses one, Shift and Enter one more",
-    "Enter로 하나를, Shift와 Enter로 하나 더 고릅니다"
+    "Enter로 선택하고 Shift+Enter로 선택 항목을 추가합니다"
   ],
   "enter_finds_object_or_edits": [
     "Enter finds an object, or edits the chosen one",
-    "Enter로 개체를 찾거나, 고른 개체를 고칩니다"
+    "Enter로 개체를 찾거나 선택한 개체를 수정합니다"
   ],
   "enter_places_it": [
     "Enter places it",
-    "Enter를 누르면 놓입니다"
+    "Enter로 배치합니다"
   ],
   "eraser": [
     "Eraser",
@@ -313,7 +313,7 @@
   ],
   "no_such_change": [
     "No such change",
-    "그런 변경이 없습니다"
+    "해당 변경 사항이 없습니다"
   ],
   "note": [
     "Note",
@@ -321,7 +321,7 @@
   ],
   "nothing_chosen": [
     "Nothing chosen",
-    "고른 것 없음"
+    "선택한 항목 없음"
   ],
   "number_id": [
     "Number {id}",
@@ -433,7 +433,7 @@
   ],
   "selection_wasnt_saved_select_objects": [
     "The selection wasn't saved. Select the objects again; your question is still here.",
-    "선택이 저장되지 않았습니다. 개체를 다시 고르세요. 질문은 그대로 있습니다."
+    "선택 항목을 저장하지 못했습니다. 개체를 다시 선택하세요. 입력한 질문은 유지됩니다."
   ],
   "semi_fill": [
     "Semi fill",
@@ -493,19 +493,19 @@
   ],
   "there_is_nothing_earlier_of": [
     "There is nothing earlier of yours to undo on this board.",
-    "이 보드에는 더 되돌릴 내 변경이 없습니다."
+    "이 보드에서 더 이상 실행 취소할 작업이 없습니다."
   ],
   "this_change_cant_be_redone": [
     "This change can't be redone, because someone has since changed the same part of the board.",
-    "그 뒤에 누군가 보드의 같은 곳을 바꿔서 이 변경을 다시 실행할 수 없습니다."
+    "이후 다른 사람이 같은 부분을 수정해 이 변경을 다시 실행할 수 없습니다."
   ],
   "this_change_cant_be_undone": [
     "This change can't be undone, because someone has since changed the same part of the board. Undo again to take back the one before it.",
-    "그 뒤에 누군가 보드의 같은 곳을 바꿔서 이 변경을 되돌릴 수 없습니다. 한 번 더 실행 취소하면 그 앞의 변경을 되돌립니다."
+    "이후 다른 사람이 같은 부분을 수정해 이 변경은 취소할 수 없습니다. ‘실행 취소’를 한 번 더 누르면 이전 변경이 취소됩니다."
   ],
   "this_change_didnt_reach_network": [
     "This change didn't reach the network, so nothing was saved.",
-    "이 변경이 네트워크에 닿지 않아 아무것도 저장되지 않았습니다."
+    "변경 사항이 네트워크에 전달되지 않아 저장되지 않았습니다."
   ],
   "undid_undone": [
     "Undid #{undone}",
@@ -569,6 +569,6 @@
   ],
   "zoom_to_selection": [
     "Zoom to selection",
-    "선택한 것에 맞춤"
+    "선택 항목에 맞춤"
   ]
 }

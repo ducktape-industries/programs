@@ -5,7 +5,7 @@
   ],
   "cpu_time_means": [
     "How much CPU time this network used on each computer that takes runs: two CPUs at work for an hour are two hours. Read while a run goes on there.",
-    "빌드와 테스트를 맡는 컴퓨터마다 이 네트워크가 쓴 CPU 시간입니다. CPU 두 개가 한 시간 일하면 두 시간입니다. 실행이 돌고 있을 때 읽습니다."
+    "이 네트워크에서 빌드와 테스트에 사용한 컴퓨터별 CPU 시간입니다. CPU 두 개를 한 시간 사용하면 두 시간으로 계산합니다. 작업 실행 중에 측정합니다."
   ],
   "disk_free": [
     "Free disk on the building computers",
@@ -13,7 +13,7 @@
   ],
   "disk_free_means": [
     "How much is free on the disk of each computer that takes runs, as it last stood while a run went on there or as one ended.",
-    "빌드와 테스트를 맡는 컴퓨터마다 디스크에 남은 용량이며, 실행이 돌고 있거나 막 끝났을 때 마지막으로 읽은 값입니다."
+    "빌드와 테스트를 맡는 컴퓨터별 디스크 여유 공간입니다. 작업 실행 중이나 종료 직후의 마지막 측정값입니다."
   ],
   "disk_room": [
     "Disk a build can still get",
@@ -21,7 +21,7 @@
   ],
   "disk_room_means": [
     "How much a build could still write on each computer that takes runs, within what its owner lets the network use. Old build files that would give way count as room.",
-    "빌드와 테스트를 맡는 컴퓨터마다 빌드가 앞으로 더 쓸 수 있는 용량이며, 주인이 네트워크에 허락한 범위 안에서 셉니다. 비울 수 있는 예전 빌드 파일도 남은 자리로 칩니다."
+    "소유자가 네트워크에 허용한 한도 내에서 빌드에 추가로 사용할 수 있는 컴퓨터별 용량입니다. 삭제 가능한 이전 빌드 파일의 용량도 포함됩니다."
   ],
   "disk_used": [
     "Disk used by build caches",
@@ -37,7 +37,7 @@
   ],
   "memory_used_means": [
     "How much memory this network holds on each computer that takes runs, without the files read into it, as it last stood while a run went on there or as one ended.",
-    "빌드와 테스트를 맡는 컴퓨터마다 이 네트워크가 붙들고 있는 메모리입니다. 읽어 둔 파일은 빼고 셉니다. 실행이 돌고 있거나 막 끝났을 때 마지막으로 읽은 값입니다."
+    "빌드와 테스트를 맡는 컴퓨터별로 이 네트워크가 사용 중인 메모리입니다. 파일 캐시를 제외하고 작업 실행 중이나 종료 직후의 마지막 측정값을 표시합니다."
   ],
   "runs_waiting": [
     "Runs that wait",

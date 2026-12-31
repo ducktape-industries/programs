@@ -9,11 +9,11 @@
   ],
   "at_the_first_reading": [
     "At the first reading that says so.",
-    "한 번이라도 그렇게 읽히면 걸립니다."
+    "측정값이 한 번이라도 조건을 충족하면 작동합니다."
   ],
   "back_since": [
     "Back since {when}",
-    "{when}에 돌아옴"
+    "{when} 정상 범위로 복귀"
   ],
   "but_not": [
     "{about}, but not {things}",
@@ -33,11 +33,11 @@
   ],
   "each_one_there_is": [
     "Each one there is, by itself",
-    "있는 것마다 각각 따로"
+    "모든 항목을 개별 확인"
   ],
   "each_time_it_was_met": [
     "Each time it was met",
-    "걸렸던 때"
+    "작동 기록"
   ],
   "end_this_trigger": [
     "End this trigger",
@@ -49,15 +49,15 @@
   ],
   "everything_is_back": [
     "{when}, everything is back",
-    "{when}, 모두 돌아옴"
+    "{when} 모두 정상 범위로 복귀"
   ],
   "figure_of_id": [
     "Figure {id}",
-    "{id}번 숫자"
+    "지표 {id}번"
   ],
   "for_readings_in_a_row": [
     "For {readings, plural, one {# reading} other {# readings}} in a row, five minutes apart.",
-    "5분 간격으로 {readings, plural, other {#번}} 이어서 그렇게 읽히면 걸립니다."
+    "5분 간격으로 {readings, plural, other {#번}} 연속 조건을 충족하면 작동합니다."
   ],
   "hours": [
     "{amount} h",
@@ -65,35 +65,35 @@
   ],
   "how_it_stands_shows_here": [
     "How it stands shows here.",
-    "지금 어떤지 여기에 보입니다."
+    "현재 상태를 확인할 수 있습니다."
   ],
   "it_was_never_met": [
     "It was never met.",
-    "아직 걸린 적이 없습니다."
+    "아직 작동한 적이 없습니다."
   ],
   "its_figure_ended": [
     "{figure} ended, so nothing is judged by it any more. Set the trigger anew on another figure.",
-    "{figure, particle, 이/가} 끝나서 더는 볼 수 없습니다. 다른 숫자로 트리거를 새로 거세요."
+    "{figure, particle, 이/가} 종료돼 확인할 수 없습니다. 다른 지표로 트리거를 설정하세요."
   ],
   "its_figure_is_not_read": [
     "{figure} is not read now, so nothing is judged by it: {why}.",
-    "{figure, particle, 이/가} 지금 읽히지 않아 살필 수 없습니다: {why}."
+    "{figure, particle, 이/가} 조회되지 않아 확인할 수 없습니다: {why}."
   ],
   "its_judging_is_refused": [
     "Its judging is refused: {why}.",
-    "살피는 일이 거절됩니다: {why}."
+    "확인 요청이 거절됐습니다: {why}."
   ],
   "its_trigger_ended": [
     "{when}, when the trigger was ended",
-    "{when}, 트리거를 끝내 함께 끝남"
+    "{when} 트리거 종료로 해제"
   ],
   "judged_from_the_next_reading": [
     "Judged from the next reading on",
-    "다음에 읽을 때부터 봄"
+    "다음 측정부터 확인"
   ],
   "judged_last": [
     "Judged last {when}",
-    "마지막으로 살핌: {when}"
+    "마지막 확인: {when}"
   ],
   "leave_it_as_it_is": [
     "Leave it as it is",
@@ -101,11 +101,11 @@
   ],
   "met_since_who": [
     "Since {since}, {who} is on it",
-    "{since}부터 걸림, {who, particle, 이/가} 맡음"
+    "{since}부터 작동 중 · {who, particle, 이/가} 담당"
   ],
   "met_when": [
     "Met when",
-    "이럴 때 걸립니다"
+    "작동 조건"
   ],
   "milliseconds": [
     "{amount} ms",
@@ -121,23 +121,23 @@
   ],
   "nobody_wrote_down_what_it_was": [
     "Nobody wrote down what it was",
-    "무엇이었는지 적은 이가 없음"
+    "기록된 원인 없음"
   ],
   "not_judged_since": [
     "Not judged since {since}",
-    "{since}부터 살피지 못함"
+    "{since}부터 확인 불가"
   ],
   "nothing_has_this_number": [
     "Nothing has this number.",
-    "이 번호로 된 것이 없습니다."
+    "해당 번호의 트리거가 없습니다."
   ],
   "nothing_is_here": [
     "Nothing is here",
-    "여기에는 아무것도 없습니다"
+    "표시할 항목이 없습니다"
   ],
   "nothing_is_watched_yet": [
     "No trigger is set yet",
-    "아직 걸어 둔 트리거가 없습니다"
+    "설정된 트리거가 없습니다"
   ],
   "open_conversation": [
     "Open the conversation",
@@ -177,11 +177,11 @@
   ],
   "see_what_replaced_it": [
     "See what replaced it",
-    "대신 걸린 것 보기"
+    "대체 트리거 보기"
   ],
   "set_by": [
     "Set by {who}, {when}",
-    "{who, particle, 이/가} 걺, {when}"
+    "{who, particle, 이/가} 설정 · {when}"
   ],
   "share_of_a_week_before": [
     "{share} of a week before",
@@ -201,7 +201,7 @@
   ],
   "tell_an_agent_to_notice": [
     "Tell an agent what it should notice by itself. It picks the figure and the limit and sets it here.",
-    "스스로 알아차렸으면 하는 것을 에이전트에게 말하면, 볼 숫자와 한도를 정해 여기에 겁니다."
+    "자동으로 감지할 상황을 에이전트에게 알려 주세요. 에이전트가 지표와 기준값을 정해 트리거를 설정합니다."
   ],
   "the_whole_network": [
     "The whole network",
@@ -213,7 +213,7 @@
   ],
   "time_it_was_met": [
     "Time it was met",
-    "걸린 때"
+    "작동 시점"
   ],
   "trigger": [
     "Trigger",
@@ -233,27 +233,27 @@
   ],
   "watching": [
     "Watching",
-    "지켜보는 중"
+    "확인 중"
   ],
   "watching_last_met": [
     "Watching, last met {when}",
-    "지켜보는 중, 마지막은 {when}"
+    "확인 중 · 마지막 작동 {when}"
   ],
   "what_crossed": [
     "What crossed",
-    "넘은 것"
+    "기준을 벗어난 항목"
   ],
   "what_ending_takes": [
     "It wakes nobody any more. Each time it was met stays here.",
-    "더는 아무도 깨우지 않습니다. 걸렸던 때는 여기에 남습니다."
+    "더 이상 에이전트를 호출하지 않습니다. 작동 기록은 남습니다."
   ],
   "what_it_is": [
     "The limits set on this network's figures: how each stands, whom it wakes, and what it was each time one was met.",
-    "이 네트워크의 숫자에 걸어 둔 한도입니다. 지금 어떤지, 누구를 깨우는지, 걸릴 때마다 무엇이었는지 보여 줍니다."
+    "네트워크 지표에 설정한 기준값입니다. 현재 상태와 호출할 에이전트, 작동할 때마다 기록된 원인을 확인합니다."
   ],
   "what_it_was": [
     "What it was",
-    "무엇이었나"
+    "원인"
   ],
   "who_is_on_it": [
     "{who} is on it",
@@ -261,11 +261,11 @@
   ],
   "who_writes_it_down": [
     "{who} writes it down once it is known.",
-    "알게 되면 {who, particle, 이/가} 여기에 적습니다."
+    "{who, particle, 이/가} 원인을 확인하면 여기에 기록합니다."
   ],
   "whom_it_wakes": [
     "Whom it wakes",
-    "깨우는 이"
+    "호출 대상"
   ],
   "written_by": [
     "Written by {who}, {when}",

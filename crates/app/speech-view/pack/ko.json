@@ -57,7 +57,7 @@
   ],
   "ask_may_not_have_reached": [
     "an ask may not have reached the agent",
-    "질문이 에이전트에게 닿지 않았을 수 있습니다"
+    "질문이 에이전트에게 전달되지 않았을 수 있습니다"
   ],
   "asked": [
     "Asked",
@@ -69,7 +69,7 @@
   ],
   "asks_and_answers_arent_encrypted": [
     "What the agent is asked in a call, and what it answers, isn't encrypted. Anyone who reads this network can read it.",
-    "통화에서 에이전트가 받은 질문과 그 답은 암호화되지 않습니다. 이 네트워크를 읽을 수 있는 사람은 누구나 읽을 수 있습니다."
+    "통화 중 에이전트에게 전달된 질문과 답변은 암호화되지 않습니다. 이 네트워크에 읽기 권한이 있는 사람은 누구나 볼 수 있습니다."
   ],
   "auto": [
     "Auto",
@@ -105,15 +105,15 @@
   ],
   "call_never_reached_network": [
     "the call never reached the network",
-    "전화가 네트워크에 닿지 않았습니다"
+    "통화 요청이 네트워크에 전달되지 않았습니다"
   ],
   "call_was_closed": [
     "the call was closed",
-    "통화가 닫혔습니다"
+    "통화가 종료됐습니다"
   ],
   "call_was_opened_before_answers": [
     "the call was opened before answers were sealed",
-    "답을 봉인하기 전에 열린 통화입니다"
+    "답변 봉인 기능이 적용되기 전에 시작된 통화입니다"
   ],
   "calling": [
     "Calling",
@@ -125,7 +125,7 @@
   ],
   "calls_ending_may_not_be": [
     "the call's ending may not be posted",
-    "통화가 끝났다는 글이 게시되지 않을 수 있습니다"
+    "통화 종료 메시지가 게시되지 않을 수 있습니다"
   ],
   "calls_offer": [
     "the call's offer",
@@ -141,7 +141,7 @@
   ],
   "calls_thread_wasnt_posted_so": [
     "the call's thread wasn't posted, so no ask reaches the agent",
-    "통화 스레드가 게시되지 않아 질문이 에이전트에게 닿지 않습니다"
+    "통화 스레드가 게시되지 않아 질문이 에이전트에게 전달되지 않습니다"
   ],
   "cancel": [
     "Cancel",
@@ -153,7 +153,7 @@
   ],
   "chat_has_no_such_message": [
     "chat has no such message",
-    "채팅에 그런 메시지가 없습니다"
+    "채팅에서 해당 메시지를 찾을 수 없습니다"
   ],
   "closing": [
     "Closing",
@@ -177,11 +177,11 @@
   ],
   "couldnt_read_who_may_post": [
     "Couldn't read who may post in this room: {why}",
-    "이 방에 누가 쓸 수 있는지 읽을 수 없습니다: {why}"
+    "이 대화방의 쓰기 권한을 확인할 수 없습니다: {why}"
   ],
   "couldnt_read_who_these_rooms": [
     "Couldn't read who these rooms are with: {why}",
-    "이 방들에 누가 있는지 읽을 수 없습니다: {why}"
+    "대화방별 멤버 목록을 불러올 수 없습니다: {why}"
   ],
   "counts_calls_made_in_voice": [
     "Counts calls made in voice only, at $0.05 a minute of audio.",
@@ -229,7 +229,7 @@
   ],
   "last_calls_asks_may_not": [
     "the last call's asks may not have reached the agent: {why}",
-    "지난 통화의 질문이 에이전트에게 닿지 않았을 수 있습니다: {why}"
+    "지난 통화의 질문이 에이전트에게 전달되지 않았을 수 있습니다: {why}"
   ],
   "left": [
     "Left",
@@ -277,7 +277,7 @@
   ],
   "no_agents_to_call_yet": [
     "No agents to call yet: write to an agent first, then call them here.",
-    "아직 부를 에이전트가 없습니다. 먼저 에이전트에게 글을 쓴 뒤 여기서 부르세요."
+    "아직 통화할 에이전트가 없습니다. 먼저 에이전트에게 메시지를 보낸 뒤 통화를 시작하세요."
   ],
   "no_answer_came_back_so": [
     "no answer came back, so it may or may not have gone through",
@@ -293,7 +293,7 @@
   ],
   "only_this_rooms_members_post": [
     "only this room's members post here, and its owner hasn't seated the agent",
-    "이 방에는 멤버만 쓸 수 있는데, 소유자가 이 에이전트를 넣지 않았습니다"
+    "멤버만 글을 쓸 수 있는 대화방입니다. 소유자가 이 에이전트를 멤버로 추가하지 않았습니다"
   ],
   "open_in_thread": [
     "Open in thread",
@@ -341,7 +341,7 @@
   ],
   "room_no_longer_reads_this": [
     "the room no longer reads this call",
-    "방이 이 통화를 더는 읽지 않습니다"
+    "대화방에서 더 이상 이 통화 정보를 읽지 않습니다"
   ],
   "safety_filter_stopped_it": [
     "The safety filter stopped it",
@@ -369,7 +369,7 @@
   ],
   "session_reached_its_time_limit": [
     "The session reached its time limit",
-    "세션의 시간 제한에 닿았습니다"
+    "세션 제한 시간에 도달했습니다"
   ],
   "sessions_answer": [
     "the session's answer",
@@ -457,7 +457,7 @@
   ],
   "typed_is_not_amount_in": [
     "“{typed}” is not an amount in dollars, like 10 or 12.50",
-    "“{typed}”은 10이나 12.50 같은 달러 금액이 아닙니다"
+    "입력한 금액이 올바르지 않습니다(“{typed}”). 10, 12.50처럼 달러 단위로 입력하세요"
   ],
   "unmute": [
     "Unmute",

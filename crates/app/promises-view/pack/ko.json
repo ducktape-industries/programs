@@ -5,27 +5,27 @@
   ],
   "again_at_the_next_done": [
     "Kept again at the next that is done in time",
-    "다음 하나가 제때 끝나면 다시 지켜집니다"
+    "다음 건을 기한 안에 완료하면 다시 약속을 지킨 것으로 봅니다"
   ],
   "again_at_the_next_in_time": [
     "Kept again at the next that is in time",
-    "다음 하나가 제때 오면 다시 지켜집니다"
+    "다음 건이 기한 안에 도착하면 다시 약속을 지킨 것으로 봅니다"
   ],
   "again_at_the_next_told": [
     "Kept again at the next that is kept",
-    "다음 하나가 지켜지면 다시 지켜집니다"
+    "다음 건이 조건을 충족하면 다시 약속을 지킨 것으로 봅니다"
   ],
   "again_once_done": [
     "Kept again once {kept} of the last {of} that came since are done in time. So far {so_far}.",
-    "그 뒤로 온 마지막 {of}개 가운데 {kept}개가 제때 끝나면 다시 지켜집니다. 지금까지 {so_far}개입니다."
+    "위반 이후 최근 {of}건 중 {kept}건을 기한 안에 완료하면 다시 약속을 지킨 것으로 봅니다. 현재 {so_far}건입니다."
   ],
   "again_once_in_time": [
     "Kept again once {kept} of the last {of} that came since are in time. So far {so_far}.",
-    "그 뒤로 온 마지막 {of}개 가운데 {kept}개가 제때 오면 다시 지켜집니다. 지금까지 {so_far}개입니다."
+    "위반 이후 최근 {of}건 중 {kept}건이 기한 안에 도착하면 다시 약속을 지킨 것으로 봅니다. 현재 {so_far}건입니다."
   ],
   "again_once_told": [
     "Kept again once {kept} of the last {of} that came since are kept. So far {so_far}.",
-    "그 뒤로 온 마지막 {of}개 가운데 {kept}개가 지켜지면 다시 지켜집니다. 지금까지 {so_far}개입니다."
+    "위반 이후 최근 {of}건 중 {kept}건이 조건을 충족하면 다시 약속을 지킨 것으로 봅니다. 현재 {so_far}건입니다."
   ],
   "agree": [
     "Agree",
@@ -61,15 +61,15 @@
   ],
   "counted_did_not_read": [
     "What was counted did not read: {why}.",
-    "센 것을 읽을 수 없습니다: {why}."
+    "집계 결과를 불러오지 못했습니다: {why}."
   ],
   "counted_once_agreed": [
     "Counted once an owner agrees",
-    "소유자가 동의하면 세기 시작"
+    "소유자 동의 후 집계 시작"
   ],
   "counted_since": [
     "Counted since {since}",
-    "{since}부터 셈"
+    "{since}부터 집계"
   ],
   "create_an_account_to_propose": [
     "Create an account to propose a promise",
@@ -85,7 +85,7 @@
   ],
   "drop_it": [
     "Drop it",
-    "제안 거두기"
+    "제안 철회"
   ],
   "drop_takes": [
     "It is counted no more and leaves the list.",
@@ -113,7 +113,7 @@
   ],
   "how_it_stands_shows_here": [
     "How it stands shows here.",
-    "잘 지켜지는지 여기에 보입니다."
+    "약속 이행 여부를 확인할 수 있습니다."
   ],
   "how_should_it_be": [
     "How should it be?",
@@ -125,11 +125,11 @@
   ],
   "in_place_of": [
     "In place of: {words}",
-    "이것을 대신함: {words}"
+    "대체할 약속: {words}"
   ],
   "in_your_own_words": [
     "In your own words. {who} works out how to measure it and proposes it here.",
-    "편한 말로 적으세요. {who, particle, 이/가} 재는 방법을 찾아 여기에 제안합니다."
+    "평소 쓰는 말로 적어 주세요. {who, particle, 이/가} 측정 방법을 찾아 제안합니다."
   ],
   "it_broke_times": [
     "{times, plural, one {It broke once} other {It broke # times}}",
@@ -161,7 +161,7 @@
   ],
   "last_one_came": [
     "The last one came {when}",
-    "마지막으로 온 때: {when}"
+    "최근 도착: {when}"
   ],
   "late_by": [
     "Late by {how_long}",
@@ -169,11 +169,11 @@
   ],
   "late_still_waiting": [
     "Late, still waiting",
-    "늦었고, 아직 기다리는 중"
+    "기한 초과 · 대기 중"
   ],
   "late_then_called_off": [
     "Late, then called off",
-    "늦었고, 그 뒤 취소됨"
+    "기한 초과 후 취소됨"
   ],
   "leave_it_as_it_is": [
     "Leave it as it is",
@@ -189,7 +189,7 @@
   ],
   "no_agent_here_answers_you": [
     "No agent here answers you yet.",
-    "아직 여기에는 나에게 답하는 에이전트가 없습니다."
+    "아직 요청할 수 있는 에이전트가 없습니다."
   ],
   "no_program_keeps_tasks_here": [
     "No program keeps this network's tasks, so nobody is told of it.",
@@ -201,7 +201,7 @@
   ],
   "nobody_can_agree_yet": [
     "Nobody can agree yet: this network has not named its owners.",
-    "아직 아무도 동의할 수 없습니다. 이 네트워크가 소유자를 정하지 않았습니다."
+    "네트워크 소유자가 지정되지 않아 아직 동의할 수 없습니다."
   ],
   "nobody_is_on_it": [
     "Nobody is on it",
@@ -221,11 +221,11 @@
   ],
   "nothing_came_to_count_yet": [
     "Nothing came to count yet, so it is neither kept nor broken.",
-    "아직 셀 것이 오지 않아, 지켜지지도 깨지지도 않았습니다."
+    "아직 집계할 항목이 없어 이행 여부를 판단할 수 없습니다."
   ],
   "nothing_counted_yet": [
     "Nothing counted yet",
-    "아직 센 것 없음"
+    "집계 내역 없음"
   ],
   "nothing_is_promised_yet": [
     "Nothing is promised yet",
@@ -261,7 +261,7 @@
   ],
   "opens_work_once_agreed": [
     "It opens work by itself once agreed.",
-    "동의하면, 깨질 때 저절로 작업이 열립니다."
+    "동의하면 약속을 지키지 못할 때 자동으로 할 일이 생성됩니다."
   ],
   "others_or_last": [
     "{others} or {last}",
@@ -273,7 +273,7 @@
   ],
   "passed_over": [
     "{times, plural, one {One was} other {# were}} passed over, since counting was refused: {why}.",
-    "세는 것이 거부되어 {times}개를 건너뛰었습니다: {why}."
+    "집계 요청이 거부돼 {times}건을 건너뛰었습니다: {why}."
   ],
   "pick_promise": [
     "Pick a promise",
@@ -317,7 +317,7 @@
   ],
   "say_what_should_stay_true": [
     "Say what should stay true. Once an owner agrees, it opens work by itself when it breaks.",
-    "앞으로도 지켜져야 할 일을 적어 주세요. 소유자가 동의하면 그때부터는 깨질 때 저절로 작업이 열립니다."
+    "계속 지켜야 할 약속을 적어 주세요. 소유자가 동의한 뒤부터는 약속을 지키지 못하면 자동으로 할 일이 생성됩니다."
   ],
   "search_agents": [
     "Search agents",
@@ -353,7 +353,7 @@
   ],
   "stop_takes": [
     "It leaves the list and opens no more work, for everyone here. What it counted stays.",
-    "여기 모두의 목록에서 빠지고 더는 작업을 열지 않습니다. 센 것은 남습니다."
+    "모든 사람의 목록에서 사라지고 더 이상 할 일이 생성되지 않습니다. 기존 집계 기록은 남습니다."
   ],
   "take_it": [
     "Take it",
@@ -365,11 +365,11 @@
   ],
   "tell_it_what_should_stay_true": [
     "Tell it what should stay true and to propose it here. Quickchat, which asks from this page, does not run on this network.",
-    "앞으로도 지켜져야 할 일을 말하고, 여기에 제안해 달라고 하세요. 이 화면에서 바로 부탁하는 퀵챗이 이 네트워크에서는 실행되지 않습니다."
+    "대화방에서 에이전트에게 지켜야 할 약속을 알려 주고 제안을 요청하세요. 이 네트워크에서는 이 화면에서 바로 요청할 수 있는 퀵챗을 사용할 수 없습니다."
   ],
   "the_last_ones": [
     "The last ones",
-    "최근 것"
+    "최근 기록"
   ],
   "then_next": [
     "{before}, then {next}",
@@ -389,34 +389,34 @@
   ],
   "while_each_done": [
     "Kept while each one is done in time",
-    "하나하나 제때 끝나는 동안 지켜집니다"
+    "매번 기한 내 완료"
   ],
   "while_each_in_time": [
     "Kept while each one is in time",
-    "하나하나 제때 오는 동안 지켜집니다"
+    "매번 기한 내 도착"
   ],
   "while_each_told": [
     "Kept while each one is kept",
-    "하나하나 지켜지는 동안 지켜집니다"
+    "매번 조건 충족"
   ],
   "while_share_done": [
     "Kept while {kept} of the last {of} are done in time",
-    "마지막 {of}개 가운데 {kept}개가 제때 끝나는 동안 지켜집니다"
+    "최근 {of}건 중 {kept}건 기한 내 완료"
   ],
   "while_share_in_time": [
     "Kept while {kept} of the last {of} are in time",
-    "마지막 {of}개 가운데 {kept}개가 제때 오는 동안 지켜집니다"
+    "최근 {of}건 중 {kept}건 기한 내 도착"
   ],
   "while_share_told": [
     "Kept while {kept} of the last {of} are kept",
-    "마지막 {of}개 가운데 {kept}개가 지켜지는 동안 지켜집니다"
+    "최근 {of}건 중 {kept}건 조건 충족"
   ],
   "who_is_working_on_it": [
     "{who} is working on it",
-    "{who, particle, 이/가} 하고 있습니다"
+    "{who, particle, 이/가} 처리 중입니다"
   ],
   "why": [
     "Why",
-    "까닭"
+    "사유"
   ]
 }

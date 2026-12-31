@@ -45,7 +45,7 @@
   ],
   "amount_the_day_before": [
     "{amount} the day before",
-    "그 전날 {amount}"
+    "전날 {amount}"
   ],
   "cancel": [
     "Cancel",
@@ -113,7 +113,7 @@
   ],
   "first_counts_come_in_five_minutes": [
     "The first counts come within five minutes.",
-    "5분 안에 처음 센 값이 들어옵니다."
+    "5분 안에 첫 측정값이 표시됩니다."
   ],
   "four_hours": [
     "4 hours",
@@ -129,11 +129,11 @@
   ],
   "it_goes_with_its_charts": [
     "{dashboard} goes with the charts chosen for it and cannot be brought back. Their figures stay.",
-    "{dashboard} 대시보드와 거기 고른 차트가 없어지고, 되돌릴 수 없습니다. 차트에 쓰인 숫자는 그대로 남습니다."
+    "{dashboard} 대시보드와 대시보드에 추가한 차트가 삭제됩니다. 되돌릴 수 없지만 측정값은 그대로 남습니다."
   ],
   "it_shows_once_there_is_one": [
     "Each shows here once there is one.",
-    "생기면 여기에 하나씩 나옵니다."
+    "새 항목이 생기면 여기에 표시됩니다."
   ],
   "it_was_ended": [
     "Somebody ended it, or there never was one by this number.",
@@ -197,11 +197,11 @@
   ],
   "no_such_dashboard": [
     "No such dashboard",
-    "없는 대시보드입니다"
+    "대시보드를 찾을 수 없습니다"
   ],
   "no_such_figure": [
     "No such figure",
-    "없는 숫자입니다"
+    "지표를 찾을 수 없습니다"
   ],
   "not_read_since_why": [
     "Not read since {when}: {why}.",
@@ -209,31 +209,31 @@
   ],
   "nothing_found": [
     "Nothing found",
-    "찾은 것이 없습니다"
+    "검색 결과가 없습니다"
   ],
   "nothing_is_counted_yet": [
     "Nothing is counted yet",
-    "아직 센 것이 없습니다"
+    "아직 측정값이 없습니다"
   ],
   "nothing_is_known_of_it": [
     "Nothing is known of it",
-    "아는 것이 없습니다"
+    "확인할 수 있는 정보가 없습니다"
   ],
   "nothing_is_there_now": [
     "Nothing is there now",
-    "지금은 아무것도 없습니다"
+    "현재 항목이 없습니다"
   ],
   "nothing_moved_far": [
     "Nothing moved far",
-    "크게 달라진 것이 없습니다"
+    "큰 변화가 없습니다"
   ],
   "nothing_to_compare_yet": [
     "Nothing to compare yet",
-    "아직 견줄 것이 없습니다"
+    "아직 비교할 데이터가 없습니다"
   ],
   "nothing_was_far_from_to": [
     "Nothing was far from both the day before and the week before, from {from} to {to}.",
-    "{from}부터 {to}까지, 그 전날과도 일주일 전과도 크게 다른 것이 없었습니다."
+    "{from}부터 {to}까지 전날이나 일주일 전과 비교해 큰 변화가 없었습니다."
   ],
   "nothing_was_read_in_that_time": [
     "Nothing was read in that time.",
@@ -281,7 +281,7 @@
   ],
   "program_has_figures_once_it_runs": [
     "A program has figures from its first five minutes on.",
-    "프로그램이 돌기 시작하고 5분이 지나면 숫자가 생깁니다."
+    "프로그램 실행을 시작하면 5분 뒤에 측정값이 표시됩니다."
   ],
   "program_says_it": [
     "{program} says it of itself.",
@@ -349,11 +349,11 @@
   ],
   "what_it_answers": [
     "What it answers",
-    "이 프로그램이 답한 것"
+    "프로그램 응답"
   ],
   "what_it_is": [
     "How the network, its programs and its computers are doing now, and how they did before: how much they do, how long it takes and what they keep, read every five minutes.",
-    "네트워크와 프로그램과 컴퓨터가 지금 어떤지, 전에는 어땠는지 봅니다. 얼마나 많은 일을 했는지, 얼마나 걸렸는지, 무엇을 쌓아 두었는지를 5분마다 읽어 둡니다."
+    "네트워크, 프로그램, 컴퓨터의 현재 상태와 이전 기록을 비교합니다. 작업량, 소요 시간, 저장량을 5분마다 측정합니다."
   ],
   "what_it_is_called": [
     "What it is called",
@@ -361,11 +361,11 @@
   ],
   "what_moved_most_from_to": [
     "What was furthest from the day before and the week before, from {from} to {to}.",
-    "{from}부터 {to}까지, 그 전날과 일주일 전에서 가장 멀어진 것부터입니다."
+    "{from}부터 {to}까지 전날 및 일주일 전과 비교해 차이가 큰 순서입니다."
   ],
   "what_moved_shows_after_two_days": [
     "What was far from the day before shows here, once there are two whole days.",
-    "온전한 이틀이 쌓이면, 전날과 크게 다른 것이 여기에 나옵니다."
+    "이틀 치 기록이 모두 모이면 전날 대비 변화가 큰 항목이 표시됩니다."
   ],
   "what_the_list_is_of": [
     "What the list is of",

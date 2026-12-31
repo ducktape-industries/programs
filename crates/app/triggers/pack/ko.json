@@ -5,6 +5,6 @@
   ],
   "unjudged_for_means": [
     "How long ago the trigger that waited the longest was judged. A few minutes is as it should be. One that goes on growing means that some trigger watches nothing: its figure ended or is not read, or its judging is refused. The query longest_unjudged of triggers names it, and trigger says why.",
-    "가장 오래 기다린 트리거를 마지막으로 살핀 지 얼마나 됐는지입니다. 몇 분이면 정상입니다. 계속 늘어나면 어떤 트리거가 아무것도 지켜보지 못하고 있습니다. 보던 숫자가 끝났거나 읽히지 않거나, 살피는 일이 거절된 것입니다. 어느 트리거인지는 triggers의 longest_unjudged가, 그 이유는 trigger가 답합니다."
+    "확인한 지 가장 오래된 트리거의 경과 시간입니다. 몇 분이면 정상입니다. 계속 늘어나면 지표가 종료됐거나 측정값을 읽을 수 없거나 확인 요청이 거절된 경우입니다. triggers의 longest_unjudged에서 해당 트리거를, trigger에서 원인을 확인할 수 있습니다."
   ]
 }

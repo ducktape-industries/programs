@@ -1,7 +1,7 @@
 {
   "a_notice_leads_here": [
     "You get a notice once it is approved. Open it to copy the link here. Nothing opens before that.",
-    "승인되면 알림이 옵니다. 알림을 누르면 이 창이 열리고, 여기서 링크를 복사할 수 있습니다. 그 전에는 아무것도 열리지 않습니다."
+    "승인 알림을 누르면 이 창에서 링크를 복사할 수 있습니다. 승인 전에는 공개되지 않습니다."
   ],
   "anyone_with_link_sees_this": [
     "Anyone with the link sees this, with no account.",
@@ -17,7 +17,7 @@
   ],
   "checking_access": [
     "Checking for active public links…",
-    "열려 있는 공개 링크를 확인하는 중…"
+    "사용 중인 공개 링크 확인 중…"
   ],
   "clear_link": [
     "Clear",
@@ -37,27 +37,27 @@
   ],
   "could_not_check_access": [
     "Could not check whether any public links are active.",
-    "열려 있는 공개 링크가 있는지 확인하지 못했습니다."
+    "사용 중인 공개 링크를 확인하지 못했습니다."
   ],
   "end_link": [
     "End",
-    "끝내기"
+    "종료"
   ],
   "end_this_link": [
     "End this link? It opens nothing from then on.",
-    "이 링크를 끝낼까요? 그 뒤로는 아무것도 열리지 않습니다."
+    "이 링크를 종료할까요? 종료하면 이 링크로는 내용을 볼 수 없습니다."
   ],
   "ended_on": [
     "Ended {day}",
-    "{day}에 끝남"
+    "{day} 종료"
   ],
   "ending": [
     "Ending",
-    "끝내는 중"
+    "종료 중"
   ],
   "ends_link": [
     "End a link",
-    "링크 끝내기"
+    "링크 종료"
   ],
   "for_days": [
     "{days, plural, one {# day} other {# days}}",
@@ -65,15 +65,15 @@
   ],
   "it_opens_at_once": [
     "It opens at once, and you copy the link here.",
-    "바로 열리고, 여기서 링크를 복사할 수 있습니다."
+    "즉시 공개됩니다. 이 창에서 링크를 복사할 수 있습니다."
   ],
   "link_stays_open_ask_again": [
     "The link stays open. You can ask again.",
-    "링크는 그대로 열려 있습니다. 다시 요청할 수 있습니다."
+    "링크는 계속 유효합니다. 다시 요청할 수 있습니다."
   ],
   "link_stays_open_until_then": [
     "The link stays open until it is approved.",
-    "승인될 때까지 링크는 열려 있습니다."
+    "승인될 때까지 링크는 유효합니다."
   ],
   "make_another_link": [
     "Make another link",
@@ -85,11 +85,11 @@
   ],
   "name_asked_for_link_until": [
     "{name} asked for a link until {day}.",
-    "{name, particle, 이/가} {day}까지 여는 링크를 요청했습니다."
+    "{name, particle, 이/가} {day}까지 유효한 링크를 요청했습니다."
   ],
   "name_asked_to_end_link": [
     "{name} asked to end a link.",
-    "{name, particle, 이/가} 링크를 끝내 달라고 요청했습니다."
+    "{name, particle, 이/가} 링크 종료를 요청했습니다."
   ],
   "names_declined_it": [
     "{names} declined it",
@@ -101,7 +101,7 @@
   ],
   "no_active_links": [
     "No public links are active.",
-    "지금 열려 있는 공개 링크가 없습니다."
+    "사용 중인 공개 링크가 없습니다."
   ],
   "no_new_links": [
     "You can’t make new public links on this network yet.",
@@ -113,11 +113,11 @@
   ],
   "note_declined": [
     "If you decline, nothing opens. An operator of the network can end the link before its day.",
-    "거절하면 아무것도 열리지 않습니다. 연 뒤에도 네트워크 운영자가 그 전에 끝낼 수 있습니다."
+    "거절하면 공개되지 않습니다. 승인 후에도 네트워크 운영자가 만료일 전에 링크를 종료할 수 있습니다."
   ],
   "note_ends": [
     "The link that shows {name} to people outside opens nothing from now on.",
-    "외부에 {name, particle, 을/를} 보여 주던 링크가 이제 아무것도 열지 않습니다."
+    "{name, particle, 을/를} 외부에 공유하던 링크가 종료됐습니다."
   ],
   "note_opens": [
     "Anyone who has the link can read {name}, with no account.",
@@ -125,15 +125,15 @@
   ],
   "note_shows": [
     "They see it as it stands then, with what is changed later, and nothing else here.",
-    "그 뒤에 고친 내용까지 그대로 보이고, 이 네트워크의 다른 것은 보이지 않습니다."
+    "현재 내용과 이후 수정한 내용도 공개됩니다. 이 네트워크의 다른 항목은 보이지 않습니다."
   ],
   "nothing_opened_ask_again": [
     "Nothing was opened. You can ask again.",
-    "아무것도 열리지 않았습니다. 다시 요청할 수 있습니다."
+    "공개되지 않았습니다. 다시 요청할 수 있습니다."
   ],
   "nothing_opens_without_approval": [
     "On {network} nothing opens to people outside without approval.",
-    "{network}에서는 승인 없이 외부에 열리는 것이 없습니다."
+    "{network}에서는 외부에 공개하려면 승인이 필요합니다."
   ],
   "only_its_maker_copies_it": [
     "Only whoever made a link can copy it again.",
@@ -141,31 +141,31 @@
   ],
   "open_for": [
     "Open for",
-    "여는 기간"
+    "공개 기간"
   ],
   "open_until": [
     "Open until {day}",
-    "{day}까지 열려 있음"
+    "{day}까지 유효"
   ],
   "opened_by": [
     "Opened by {name}",
-    "연 사람: {name}"
+    "공개한 사람: {name}"
   ],
   "opened_by_account": [
     "Opened by account {account}",
-    "연 사람: 계정 {account}"
+    "공개한 사람: 계정 {account}"
   ],
   "opened_with_approval": [
     "Opened with approval",
-    "승인을 받아 열린 링크"
+    "승인된 공개 링크"
   ],
   "opens_link_until": [
     "Open a link until {day}",
-    "{day}까지 링크 열기"
+    "{day}까지 공개"
   ],
   "opens_nothing_now": [
     "Opens nothing now",
-    "지금은 열리지 않음"
+    "현재 사용할 수 없는 링크"
   ],
   "public_link": [
     "Public link",
@@ -173,7 +173,7 @@
   ],
   "reading_what_link_takes": [
     "Reading what a link takes here",
-    "링크를 만들 수 있는지 읽는 중"
+    "링크 생성 조건 확인 중"
   ],
   "see_links": [
     "See links",
@@ -181,11 +181,11 @@
   ],
   "shared_by_link": [
     "Shared by public link. To stop sharing, end all active links or ask a network operator to end them.",
-    "링크로 공개 중입니다. 공개를 멈추려면 열려 있는 링크를 모두 끝내거나 네트워크 운영자에게 끝내 달라고 하세요."
+    "링크로 공개 중입니다. 공개를 중단하려면 모든 공개 링크를 종료하거나 네트워크 운영자에게 종료를 요청하세요."
   ],
   "sharing_a_link": [
     "If you share a link, anyone with it can read this in a browser without an app or account. They’ll see later changes too, but nothing else on {network}.",
-    "링크를 공유하면 받은 사람은 누구나 앱이나 계정 없이 웹 브라우저에서 볼 수 있습니다. 나중에 고친 내용도 보이고, {network}의 다른 것은 보이지 않습니다."
+    "링크를 받은 사람은 누구나 앱이나 계정 없이 웹 브라우저에서 볼 수 있습니다. 수정한 내용도 공개되지만 {network}의 다른 항목은 보이지 않습니다."
   ],
   "show_more": [
     "Show more",
@@ -197,15 +197,15 @@
   ],
   "slide_to_end": [
     "Slide to end",
-    "밀어서 끝내기"
+    "밀어서 종료"
   ],
   "they_see_its_address": [
     "Their browser connects to the computer {network} runs on, so they can see its internet address.",
-    "링크를 여는 브라우저가 {network, particle, 이/가} 돌아가는 컴퓨터에 바로 연결되므로, 그 사람은 이 컴퓨터의 인터넷 주소도 볼 수 있습니다."
+    "링크를 열면 브라우저가 {network, particle, 이/가} 실행되는 컴퓨터에 직접 연결됩니다. 링크를 연 사람에게 이 컴퓨터의 인터넷 주소도 공개됩니다."
   ],
   "until_day_counted_from_now": [
     "Until {day}, counted from now.",
-    "지금부터 세어 {day}까지 엽니다."
+    "지금부터 {day}까지 유효합니다."
   ],
   "waiting_for_approval": [
     "Waiting for approval",
@@ -221,15 +221,15 @@
   ],
   "what_was_read_stays": [
     "What somebody read or copied stays with them.",
-    "이미 읽거나 복사한 내용은 그 사람에게 남습니다."
+    "이미 읽거나 복사한 내용은 회수할 수 없습니다."
   ],
   "you_asked_for_link_until": [
     "You asked for a link until {day}.",
-    "{day}까지 여는 링크를 내가 요청했습니다."
+    "{day}까지 유효한 링크를 요청했습니다."
   ],
   "you_asked_to_end_link": [
     "You asked to end a link.",
-    "링크를 끝내 달라고 내가 요청했습니다."
+    "링크 종료를 요청했습니다."
   ],
   "you_declined_it": [
     "You declined it",

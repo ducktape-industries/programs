@@ -84,12 +84,23 @@ fn undo_in_korean_names_the_version_before_the_last_update_in_the_request() {
             touch,
             ..accounts_ran(IDENTITY, LIVE)
         };
-        let (mut cx, _chain) = open_in(network, cx);
+        let (mut cx, chain) = open_in(network, cx);
         press(&mut cx, "app-identity");
         press(&mut cx, "apps-undo");
         let note = "Accounts 앱을 마지막 업데이트 직전 버전으로 되돌립니다.";
         let back = vote(vec![over(IDENTITY, LIVE)]);
         assert_eq!(started(&cx), [(back, note.to_owned())]);
+        reads(&cx, &["이전 버전으로 되돌려 달라는 요청입니다."]);
+        agreed(&mut cx, &chain);
+        reads(&cx, &["그전까지는 현재 버전으로 실행됩니다."]);
+        comes(&mut cx, &chain, LANDS);
+        reads(
+            &cx,
+            &[
+                "마지막 업데이트를 되돌려 이전 버전을 사용 중입니다. 되돌린 업데이트는 다시 제공되지 않지만 다음 업데이트는 받을 수 있습니다.",
+            ],
+        );
+        has_none(&cx, &["apps-undo", "apps-update"]);
     }
 }
 

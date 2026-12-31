@@ -45,7 +45,7 @@
   ],
   "ask_again_or_come_back": [
     "Ask again, or come back later.",
-    "다시 묻거나 나중에 돌아오세요."
+    "다시 요청하거나 나중에 시도하세요."
   ],
   "ask_to_join": [
     "Ask to join",
@@ -69,7 +69,7 @@
   ],
   "call_cant_be_reached_through": [
     "The call can't be reached through your node yet. Still trying",
-    "아직 내 노드로 통화에 닿을 수 없습니다. 계속 시도하는 중"
+    "아직 내 노드를 통해 통화에 연결할 수 없습니다. 다시 연결하는 중"
   ],
   "call_did_not_go_through": [
     "The call did not go through: {why}",
@@ -125,7 +125,7 @@
   ],
   "camera_went_away": [
     "The camera went away",
-    "카메라가 사라졌습니다"
+    "카메라 연결이 끊겼습니다"
   ],
   "cancel": [
     "Cancel",
@@ -169,7 +169,7 @@
   ],
   "close_it_browser_tab_zoom": [
     "Close it (a browser tab, Zoom, OBS), then try again.",
-    "그 앱(브라우저 탭, Zoom, OBS)을 닫은 뒤 다시 시도하세요."
+    "카메라나 마이크를 사용 중인 앱(브라우저 탭, Zoom, OBS 등)을 닫고 다시 시도하세요."
   ],
   "close_it_then_try_again": [
     "Close it, then try again.",
@@ -245,11 +245,11 @@
   ],
   "front_camera_only_back_camera": [
     "Front camera only; the back camera is never mirrored.",
-    "앞쪽 카메라만 반전됩니다. 뒤쪽 카메라는 반전되지 않습니다."
+    "전면 카메라만 반전됩니다. 후면 카메라는 반전되지 않습니다."
   ],
   "hear_how_you_sound_to": [
     "Hear how you sound to others.",
-    "남에게 내 소리가 어떻게 들리는지 들어 보세요."
+    "상대방에게 내 목소리가 어떻게 들리는지 확인해 보세요."
   ],
   "hear_myself_live": [
     "Hear myself live",
@@ -305,11 +305,11 @@
   ],
   "it_was_unplugged_or_its": [
     "It was unplugged or its driver stopped. The last picture is gone; plug it back in and try again.",
-    "뽑혔거나 드라이버가 멈췄습니다. 마지막 화면은 사라졌습니다. 다시 꽂은 뒤 시도하세요."
+    "장치 연결이 끊겼거나 드라이버가 중단됐습니다. 마지막 화면은 지워졌습니다. 장치를 다시 연결하고 시도하세요."
   ],
   "it_was_unplugged_or_its_driver": [
     "It was unplugged or its driver stopped; plug it back in and try again.",
-    "뽑혔거나 드라이버가 멈췄습니다. 다시 꽂은 뒤 시도하세요."
+    "장치 연결이 끊겼거나 드라이버가 중단됐습니다. 장치를 다시 연결하고 시도하세요."
   ],
   "join": [
     "Join",
@@ -429,7 +429,7 @@
   ],
   "microphone_went_away": [
     "The microphone went away",
-    "마이크가 사라졌습니다"
+    "마이크 연결이 끊겼습니다"
   ],
   "minus": [
     "Minus",
@@ -461,7 +461,7 @@
   ],
   "name_joined_people": [
     "{name} joined, {people}",
-    "{name, particle, 이/가} 들어왔습니다, {people}"
+    "{name, particle, 이/가} 참여했습니다 · {people}"
   ],
   "name_left_only_you_are": [
     "{name} left, only you are here",
@@ -473,7 +473,7 @@
   ],
   "name_let_in": [
     "{name} let in",
-    "{name, particle, 을/를} 들였습니다"
+    "{name, particle, 을/를} 통화에 참여시켰습니다"
   ],
   "name_not_connected": [
     "{name}, not connected",
@@ -489,11 +489,11 @@
   ],
   "name_turned_away": [
     "{name} turned away",
-    "{name, particle, 을/를} 돌려보냈습니다"
+    "{name, particle, 을/를} 통화에 참여시키지 않았습니다"
   ],
   "names_are_asking_to_join": [
     "{names} are asking to join",
-    "{names, particle, 이/가} 들어오려고 합니다"
+    "{names, particle, 이/가} 참여를 요청했습니다"
   ],
   "needs_headphones_speaker_would_howl": [
     "Needs headphones: the speaker would howl.",
@@ -521,7 +521,7 @@
   ],
   "no_camera_or_microphone_in": [
     "No camera or microphone in this build",
-    "이 빌드에는 카메라와 마이크가 없습니다"
+    "이 버전에서는 카메라와 마이크를 지원하지 않습니다"
   ],
   "no_microphone_found": [
     "No microphone found",
@@ -789,7 +789,7 @@
   ],
   "this_copy_of_ducktape_was": [
     "This copy of Ducktape was built without camera and microphone support, so a huddle has nothing to carry. Install a full build.",
-    "이 Ducktape는 카메라와 마이크 없이 빌드되어 허들로 전할 것이 없습니다. 전체 빌드를 설치하세요."
+    "설치된 Ducktape에서 카메라와 마이크를 지원하지 않아 허들에서 영상이나 음성을 전송할 수 없습니다. 모든 기능을 지원하는 버전을 설치하세요."
   ],
   "this_device_cant_share_its": [
     "This device can't share its screen yet",
@@ -821,11 +821,11 @@
   ],
   "turn_away": [
     "Turn away",
-    "돌려보내기"
+    "참여 거절"
   ],
   "turn_away_name": [
     "Turn away {name}",
-    "{name} 돌려보내기"
+    "{name} 참여 거절"
   ],
   "turns_your_camera_on_and": [
     "turns your camera on and off",
@@ -845,7 +845,7 @@
   ],
   "waiting_for_someone_to_let": [
     "Waiting for someone to let you in",
-    "누군가 들여보내 주기를 기다리는 중"
+    "통화 참여 승인 대기 중"
   ],
   "wayland_no_keep_on_top": [
     "Wayland: no keep-on-top here.",
@@ -877,11 +877,11 @@
   ],
   "you_were_not_asked_in": [
     "You were not asked in. Ask to join, and someone in the call can let you in.",
-    "초대받지 않은 통화입니다. 참여를 요청하면 통화 중인 사람이 들여보내 줄 수 있습니다."
+    "초대받지 않은 통화입니다. 참여를 요청하면 통화 중인 사람이 허용할 수 있습니다."
   ],
   "you_were_not_let_in": [
     "You were not let in.",
-    "들어가지 못했습니다."
+    "통화에 참여하지 못했습니다."
   ],
   "your_active_huddles": [
     "Your active huddles",

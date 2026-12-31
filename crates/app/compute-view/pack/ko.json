@@ -17,11 +17,11 @@
   ],
   "builds_and_checks_run_on": [
     "Builds and checks run on a Linux computer or a Mac.",
-    "빌드와 검사는 Linux 컴퓨터나 Mac에서 돌아갑니다."
+    "빌드와 검사는 Linux 컴퓨터나 Mac에서 실행합니다."
   ],
   "builds_and_checks_run_on_linux": [
     "Builds and checks run on a Linux computer or a Mac. One shows here once it takes builds.",
-    "빌드와 검사는 Linux 컴퓨터나 Mac에서 돌아갑니다. 빌드를 맡는 컴퓨터가 생기면 여기에 나타납니다."
+    "빌드와 검사는 Linux 컴퓨터나 Mac에서 실행합니다. 빌드를 맡을 컴퓨터가 등록되면 여기에 표시됩니다."
   ],
   "cancelled": [
     "Cancelled",
@@ -217,7 +217,7 @@
   ],
   "memory_ran_out_on_its_computer": [
     "Memory ran out on its computer and a part of the run was stopped. That says nothing about the code.",
-    "컴퓨터의 메모리가 모자라 실행의 일부가 멈췄습니다. 코드가 잘못됐다는 뜻은 아닙니다."
+    "컴퓨터의 메모리가 부족해 작업 일부가 중단됐습니다. 코드 문제는 아닐 수 있습니다."
   ],
   "monitor": [
     "Monitor",
@@ -225,7 +225,7 @@
   ],
   "more_holds_files_it_read": [
     "{gb} more holds files it has read, and is given back when a build needs it.",
-    "읽은 파일을 담아 둔 {gb}가 더 있고, 빌드에 필요해지면 내줍니다."
+    "파일 캐시에 사용 중인 {gb}도 빌드에 필요하면 확보할 수 있습니다."
   ],
   "most_at_when": [
     "Most {amount}, {when}",
@@ -241,7 +241,7 @@
   ],
   "no_compute_offered": [
     "No compute offered",
-    "제공된 컴퓨팅이 없습니다"
+    "작업을 맡을 컴퓨터가 없습니다"
   ],
   "no_label": [
     "no label",
@@ -273,11 +273,11 @@
   ],
   "not_measured_on_it": [
     "Not measured on this computer: {kinds}.",
-    "이 컴퓨터에서는 재지 않는 것: {kinds}."
+    "이 컴퓨터의 미측정 항목: {kinds}."
   ],
   "nothing_outside_its_run": [
     "nothing outside its run",
-    "실행 밖의 것은 읽지 않음"
+    "작업 범위 밖은 읽지 않음"
   ],
   "nothing_running": [
     "nothing running",
@@ -285,7 +285,7 @@
   ],
   "nothing_was_measured_on_it": [
     "Nothing was measured on this computer yet.",
-    "이 컴퓨터에서는 아직 잰 것이 없습니다."
+    "이 컴퓨터에는 아직 측정값이 없습니다."
   ],
   "nothing_was_measured_where_it_breaks": [
     "Where a line breaks, nothing was measured.",
@@ -413,7 +413,7 @@
   ],
   "used": [
     "Used",
-    "쓴 양"
+    "사용량"
   ],
   "using_now": [
     "Using now",
@@ -433,7 +433,7 @@
   ],
   "what_it_is": [
     "Each computer that takes the network's runs, how much of it the network uses now and went on using, its runs and those that wait, with what each runs and who asked.",
-    "네트워크의 작업을 맡는 컴퓨터마다 지금까지 얼마나 쓰고 있는지 보여 줍니다. 실행 중이거나 끝났거나 아직 맡을 컴퓨터가 없는 작업의 내용과 요청자도 확인할 수 있습니다."
+    "컴퓨터별 네트워크 작업의 자원 사용량을 확인합니다. 실행 중이거나 완료된 작업, 배정을 기다리는 작업의 내용과 요청자도 볼 수 있습니다."
   ],
   "what_it_ran": [
     "What it ran",

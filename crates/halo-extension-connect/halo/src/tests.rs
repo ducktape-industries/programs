@@ -109,7 +109,7 @@ fn a_page_speaks_the_language_the_browser_wants_most() {
     };
     let korean = page("en;q=0.4,ko-KR,ko;q=0.9");
     assert!(korean.contains("<h1>Claude &lt;Code&gt; 연결<small>claude.ai</small></h1>"));
-    assert!(korean.contains("여기서 쓸 이름") && !korean.contains("Its name here"));
+    assert!(korean.contains("사용할 이름") && !korean.contains("Its name here"));
     assert!(korean.contains("name=\"state\" value=\"s&quot;1\""));
     assert!(page("fr").contains("<h1>Connect Claude &lt;Code&gt;<small>"));
 }

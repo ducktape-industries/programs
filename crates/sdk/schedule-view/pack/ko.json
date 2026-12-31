@@ -1,10 +1,10 @@
 {
   "it_was_taken_back_before": [
     "It was taken back before it went in",
-    "들어가기 전에 거둬들였습니다"
+    "적용 전에 취소됐습니다"
   ],
   "later_vote_changed_same_program": [
     "Another change of the same program was approved later",
-    "같은 프로그램의 다른 변경이 나중에 승인됐습니다"
+    "이후 같은 프로그램에 대한 다른 변경이 승인됐습니다"
   ]
 }

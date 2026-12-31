@@ -464,7 +464,11 @@ fn on_ones_own_computer_claude_is_given_its_line_from_the_https_address_a_person
     );
     assert!(ordered(
         &cx,
-        &["이 컴퓨터로 이어지는 https 주소를 넣으세요.", &tunnel, DOOR]
+        &[
+            "이 컴퓨터로 연결되는 HTTPS 주소를 입력하세요.",
+            &tunnel,
+            DOOR
+        ]
     ));
     copied(&mut cx);
     assert_eq!(cx.host().requests::<ClipboardWrite>(), [DOOR]);
@@ -473,8 +477,7 @@ fn on_ones_own_computer_claude_is_given_its_line_from_the_https_address_a_person
     cx.simulate_input("connect-address", "https://duet.example.org/");
     assert!(!cx.has_text(&tunnel), "{:?}", cx.texts());
     assert!(cx.answers().is_empty());
-    let unchecked =
-        "이 주소가 어디로 이어지는지는 확인하지 않았습니다. 연결되면 아래에 나타납니다.";
+    let unchecked = "주소의 연결 대상은 확인하지 않았습니다. 연결이 완료되면 아래에 표시됩니다.";
     let line = format!("https://duet.example.org{MCP}");
     assert!(ordered(&cx, &[unchecked, &line]), "{:?}", cx.texts());
     copied(&mut cx);
@@ -502,15 +505,15 @@ fn an_address_that_cannot_work_says_what_is_wrong_and_gives_no_line() {
         ),
         (
             "https://duet.example.org/sign-in",
-            "https://와 이름만 넣으세요. 그 뒤에는 아무것도 붙이지 않습니다.",
+            "https:// 뒤에 도메인 이름만 입력하세요.",
         ),
         (
             "https://192.168.0.4:8844",
-            "인터넷에서는 닿지 않는 주소입니다.",
+            "인터넷에서 접속할 수 없는 주소입니다.",
         ),
         (
             "https://duet.example.org:8443",
-            "포트 번호가 붙지 않은 https 주소에만 연결됩니다.",
+            "포트 번호가 없는 HTTPS 주소만 사용할 수 있습니다.",
         ),
     ];
     for (address, says) in wrong {
@@ -529,7 +532,7 @@ fn at_an_address_with_a_port_claude_alone_asks_for_another() {
     assert!(ordered(&cx, &["ChatGPT", "Claude Code", "Claude"]));
     cx.simulate_click("connect-claude");
     assert!(
-        cx.has_text("내 컴퓨터로 이어지는, 포트 번호 없는 https 주소를 넣으세요."),
+        cx.has_text("본인의 컴퓨터로 연결되는 HTTPS 주소를 포트 번호 없이 입력하세요."),
         "{:?}",
         cx.texts()
     );
@@ -550,9 +553,9 @@ fn away_from_the_computer_connect_stands_on_a_typed_address_still_connects() {
             &["Claude", "ChatGPT", "다른 제품", "Claude Code, Codex"]
         ));
         let terminal = match touch {
-            true => "터미널에서 쓰는 제품이라, 컴퓨터에서 이 화면을 열어 연결하세요.",
+            true => "터미널에서 사용하는 제품입니다. 컴퓨터에서 이 화면을 열어 연결하세요.",
             false => {
-                "이 네트워크에 들어와 있는 내 컴퓨터의 앱에서 이 화면을 열어 연결하세요. ‘노드’에서 해당 컴퓨터를 확인할 수 있습니다."
+                "이 네트워크에 참여 중인 본인의 컴퓨터에서 앱을 열고 이 화면에서 연결하세요. 해당 컴퓨터는 ‘노드’에서 확인할 수 있습니다."
             }
         };
         assert!(cx.has_text(terminal), "{:?}", cx.texts());
@@ -560,8 +563,8 @@ fn away_from_the_computer_connect_stands_on_a_typed_address_still_connects() {
         assert!(ordered(
             &cx,
             &[
-                "내 컴퓨터로 이어지는 https 주소를 넣으세요.",
-                "주소가 없으면 그 컴퓨터에서 이 화면을 열어 만드는 법을 보세요.",
+                "본인의 컴퓨터로 연결되는 HTTPS 주소를 입력하세요.",
+                "주소가 없으면 해당 컴퓨터에서 이 화면을 열어 주소를 만드는 방법을 확인하세요.",
             ]
         ));
         cx.simulate_input("connect-address", "duet.example.org");
@@ -596,7 +599,7 @@ fn where_connect_stands_on_no_computer_a_phone_is_sent_to_one() {
         ..Scene::at(FAR)
     };
     let cx = opened(scene, true, "ko-KR");
-    assert!(cx.has_text("이 네트워크에 들어와 있는 내 컴퓨터의 앱에서 이 화면을 열어 연결하세요. ‘노드’에서 해당 컴퓨터를 확인할 수 있습니다."));
+    assert!(cx.has_text("이 네트워크에 참여 중인 본인의 컴퓨터에서 앱을 열고 이 화면에서 연결하세요. 해당 컴퓨터는 ‘노드’에서 확인할 수 있습니다."));
     assert!(cx.find("connect-claude").is_none(), "{:?}", cx.texts());
 }
 
@@ -617,7 +620,7 @@ fn the_first_time_a_product_leads_to_where_connect_is_put_on_a_computer_and_its_
         cx.simulate_click("connect-codex");
         assert!(!gives_a_line(&cx), "{:?}", cx.texts());
         assert!(
-            cx.has_text("처음 한 번, 외부 제품이 이 컴퓨터를 거쳐 들어오도록 허용해야 합니다.")
+            cx.has_text("처음 한 번은 외부 제품이 이 컴퓨터를 통해 접속하도록 허용해야 합니다.")
         );
         cx.simulate_click("connect-nodes");
         assert_eq!(cx.host().visited(LinkPlace::Here), [leads_to]);
@@ -691,7 +694,7 @@ fn a_disconnect_that_does_not_land_says_it_is_still_connected() {
     cx.simulate_click("connect-leave-42");
     cx.simulate_click("connect-disconnect-42");
     cx.run_until_parked();
-    assert!(cx.has_text("끊지 못했습니다. 다시 눌러 주세요."));
+    assert!(cx.has_text("연결을 끊지 못했습니다. 다시 눌러 주세요."));
     let said = cx.texts();
     assert!(!said.iter().any(|text| text.contains("the person said no")));
 }
@@ -707,7 +710,7 @@ fn what_the_vote_has_yet_to_allow_is_asked_of_who_votes_and_the_products_follow(
     };
     let cx = opened(unvoted(false, 1), false, "ko-KR");
     assert!(cx.has_text(
-        "이 네트워크를 운영하는 사람이 먼저 허용해야 합니다. 이 화면에서 허용을 눌러 달라고 하세요."
+        "네트워크 운영자의 허용이 필요합니다. 운영자에게 이 화면에서 ‘허용’을 눌러 달라고 요청하세요."
     ));
     assert!(cx.find("connect-allow").is_none());
 
@@ -729,7 +732,7 @@ fn what_the_vote_has_yet_to_allow_is_asked_of_who_votes_and_the_products_follow(
     cx.run_until_parked();
     networks.validators.moved();
     cx.run_until_parked();
-    let counted = "내 허용은 들어갔습니다. 네트워크를 함께 운영하는 사람도 허용해야 합니다.";
+    let counted = "본인은 허용했습니다. 함께 네트워크를 운영하는 사람들도 허용해야 합니다.";
     assert!(cx.has_text(counted), "{:?}", cx.texts());
     for gone in [anyone, "허용", "허용하지 못했습니다. 다시 눌러 주세요."] {
         assert!(!cx.has_text(gone), "{gone}");
@@ -838,7 +841,7 @@ fn where_nothing_connects_one_line_says_why() {
     };
     says(
         nothing(none),
-        "이 네트워크에 내 컴퓨터가 들어와 있어야 연결할 수 있습니다.",
+        "연결하려면 먼저 본인의 컴퓨터가 이 네트워크에 참여해야 합니다.",
     );
     let elsewhere = Scene {
         halo: Some(THEIRS),
@@ -847,7 +850,7 @@ fn where_nothing_connects_one_line_says_why() {
     };
     says(
         nothing(elsewhere),
-        "이 네트워크에 들어와 있는 내 컴퓨터의 앱에서 이 화면을 열어 연결하세요. ‘노드’에서 해당 컴퓨터를 확인할 수 있습니다.",
+        "이 네트워크에 참여 중인 본인의 컴퓨터에서 앱을 열고 이 화면에서 연결하세요. 해당 컴퓨터는 ‘노드’에서 확인할 수 있습니다.",
     );
     let old = Scene {
         halo: None,
@@ -892,7 +895,7 @@ fn a_reader_with_no_computer_here_is_told_before_any_door_is_asked() {
         ..Scene::at(NEAR)
     };
     let cx = opened(scene, false, "ko-KR");
-    assert!(cx.has_text("이 네트워크에 내 컴퓨터가 들어와 있어야 연결할 수 있습니다."));
+    assert!(cx.has_text("연결하려면 먼저 본인의 컴퓨터가 이 네트워크에 참여해야 합니다."));
     assert!(cx.host().requests::<ChainDoor>().is_empty());
 }
 
@@ -906,7 +909,7 @@ fn a_disconnect_that_does_not_land_is_said_of_its_own_account_whichever_is_asked
         ..Scene::at(NEAR)
     };
     let mut cx = opened(scene, false, "ko-KR");
-    let still_connected = "끊지 못했습니다. 다시 눌러 주세요.";
+    let still_connected = "연결을 끊지 못했습니다. 다시 눌러 주세요.";
     cx.host().never::<Submit<Connect>>();
     cx.simulate_click("connect-leave-42");
     cx.simulate_click("connect-disconnect-42");
@@ -943,7 +946,7 @@ fn what_was_said_waits_for_its_account_to_be_told_again_and_is_never_told_to_ano
             ..Default::default()
         });
         cx.run_until_parked();
-        let says = cx.has_text("끊지 못했습니다. 다시 눌러 주세요.");
+        let says = cx.has_text("연결을 끊지 못했습니다. 다시 눌러 주세요.");
         assert_eq!(says, is_told, "{account:?}: {:?}", cx.texts());
     }
 }

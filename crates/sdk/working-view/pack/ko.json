@@ -29,7 +29,7 @@
   ],
   "many_things_wait_on_you": [
     "{many} things wait on you",
-    "내 답을 기다리는 일 {many}개"
+    "답할 요청 {many}건"
   ],
   "minutes": [
     "{minutes, plural, one {# minute} other {# minutes}}",
@@ -37,7 +37,7 @@
   ],
   "n1_thing_waits_on_you": [
     "1 thing waits on you",
-    "내 답을 기다리는 일 1개"
+    "답할 요청 1건"
   ],
   "nothing_at_clock": [
     "Nothing at {clock}",
@@ -45,7 +45,7 @@
   ],
   "nothing_says_what_this_waits": [
     "Nothing says what this waits on.",
-    "무엇을 기다리는지 알 수 없습니다."
+    "대기 사유를 확인할 수 없습니다."
   ],
   "on_what": [
     "on {what}",
@@ -121,7 +121,7 @@
   ],
   "what_waits_on_you": [
     "What waits on you",
-    "내 답을 기다리는 일"
+    "답할 요청"
   ],
   "working": [
     "Working",

@@ -5,11 +5,11 @@
   ],
   "as_of_perhaps_used_since": [
     "As of {at} · may have been used since",
-    "{at} 기준 · 그 뒤에 썼을 수 있음"
+    "{at} 기준 · 이후 사용했을 수 있음"
   ],
   "as_of_used_since": [
     "As of {at} · used since",
-    "{at} 기준 · 그 뒤에 썼음"
+    "{at} 기준 · 이후 사용 기록 있음"
   ],
   "days": [
     "{days, plural, one {# day} other {# days}}",
@@ -25,7 +25,7 @@
   ],
   "limit_was_used_and_reset": [
     "{limit}: {used}, reset {at}, not read since",
-    "{limit}: {used}, {at}에 초기화됨, 그 뒤로 읽지 않음"
+    "{limit}: {used} · {at} 초기화 후 미확인"
   ],
   "minutes": [
     "{minutes, plural, one {# minute} other {# minutes}}",
@@ -41,7 +41,7 @@
   ],
   "reset_time_not_told": [
     "Reset time not told",
-    "초기화되는 때를 알 수 없음"
+    "초기화 시각 미제공"
   ],
   "resets_at": [
     "Resets {at}",

@@ -177,11 +177,11 @@
   ],
   "changes_by_account_wait_blocks": [
     "changes by an account wait {blocks} blocks",
-    "계정이 한 변경은 블록 {blocks}개를 기다립니다"
+    "계정에서 요청한 변경의 대기 기간: 블록 {blocks}개"
   ],
   "changes_by_account_wait_blocks_and_minutes": [
     "changes by an account wait {blocks} blocks (about {minutes} min)",
-    "계정이 한 변경은 블록 {blocks}개(약 {minutes}분)를 기다립니다"
+    "계정에서 요청한 변경의 대기 기간: 블록 {blocks}개(약 {minutes}분)"
   ],
   "close": [
     "Close",
@@ -397,7 +397,7 @@
   ],
   "name_no_longer_runs_here": [
     "{name} no longer runs here.",
-    "{name, particle, 은/는} 이제 여기서 실행되지 않습니다."
+    "{name, particle, 은/는} 이 네트워크에서 더 이상 실행되지 않습니다."
   ],
   "name_program": [
     "Name the program.",
@@ -485,7 +485,7 @@
   ],
   "nothing_here_is_called_query": [
     "Nothing here is called “{query}”.",
-    "“{query}”라는 이름은 여기 없습니다."
+    "“{query}”에 해당하는 이름이 없습니다."
   ],
   "nothing_is_scheduled_against_programs": [
     "Nothing is scheduled against the programs role.",
@@ -497,7 +497,7 @@
   ],
   "nothing_runs_as_program": [
     "Nothing runs as {program}.",
-    "{program} 이름으로 실행되는 것이 없습니다."
+    "{program} 이름으로 실행 중인 프로그램이 없습니다."
   ],
   "nothing_to_show": [
     "Nothing to show",
@@ -613,7 +613,7 @@
   ],
   "programs_role_of_this_network": [
     "The programs role of this network runs nothing yet.",
-    "이 네트워크의 programs 역할이 아직 아무것도 실행하지 않습니다."
+    "이 네트워크의 programs 역할로 실행 중인 프로그램이 아직 없습니다."
   ],
   "programs_role_runs_and_lists": [
     "The programs role runs and lists nothing by this name.",
@@ -869,7 +869,7 @@
   ],
   "this_program_draws_nothing_no": [
     "This program draws nothing: no view, so nothing is asked of the host.",
-    "뷰가 없어 화면을 그리지 않는 프로그램이라 호스트에 아무것도 요청하지 않습니다."
+    "화면을 표시하는 뷰가 없어 호스트에 요청하는 권한도 없습니다."
   ],
   "this_reads_as_neither_json": [
     "This reads as neither JSON, hex nor base64.",
@@ -1021,7 +1021,7 @@
   ],
   "whoever_row_names_changes_its": [
     "Whoever a program's row names changes its code. A program that fills a role is taken out only once whoever approves changes here agrees.",
-    "프로그램의 코드는 그 줄에 적힌 쪽이 바꿉니다. 역할을 맡은 프로그램은 이 네트워크의 변경을 승인하는 사람이 승인해야만 뺄 수 있습니다."
+    "각 행에 표시된 주체가 해당 프로그램의 코드를 변경할 수 있습니다. 역할을 맡은 프로그램을 제거하려면 네트워크 변경 승인자의 동의가 필요합니다."
   ],
   "wire": [
     "Wire",

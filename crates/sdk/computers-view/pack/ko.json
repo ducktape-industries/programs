@@ -5,7 +5,7 @@
   ],
   "it_asks_for_something_this": [
     "It asks for something this page is too old to name, so it is neither allowed nor run from here.",
-    "이 화면이 오래되어 이름을 모르는 것을 요구합니다. 그래서 여기서는 허용하지도 실행하지도 않습니다."
+    "현재 버전에서 확인할 수 없는 권한을 요청했습니다. 이 화면에서는 권한을 허용하거나 실행할 수 없습니다."
   ],
   "run_there": [
     "Run there",
