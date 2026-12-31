@@ -179,15 +179,13 @@ fn every_person_and_every_place_continue_the_agents_canonical_conversation() {
             .any(|text| text.starts_with("heard owed=") && text.contains(&bo)),
         "{waiting:?}"
     );
-    let manual = provider_body(chain, &request)["system"][1]["text"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let asked = provider_body(chain, &request);
+    let (conversation, _) = system_parts(&asked);
     assert!(
-        manual.contains(&format!(
+        conversation.starts_with(&format!(
             "- Conversation: conversation {thread}. It is your canonical conversation: every message to you arrives here"
         )),
-        "{manual}"
+        "{conversation}"
     );
     assert!(bound(chain, world.agent).is_empty());
 }
@@ -540,6 +538,11 @@ fn topic(chain: &MockChain, thread: u64) -> Option<String> {
     topic
 }
 
+fn system_parts(asked: &Value) -> (&str, &[Value]) {
+    let (last, shared) = asked["system"].as_array().unwrap().split_last().unwrap();
+    (last["text"].as_str().unwrap(), shared)
+}
+
 fn manual(chain: &MockChain) -> String {
     let (request, _) = open_request(chain);
     provider_body(chain, &request)["system"][1]["text"]
@@ -721,21 +724,33 @@ fn two_bound_conversations_run_at_once_and_keep_their_inputs_calls_and_context_a
     say_in(&world, "j-b", "b1", "say hi");
     assert_eq!(called(chain).len(), 2, "both conversations ask at once");
     let (to_a, to_b) = (asked_for(chain, a), asked_for(chain, b));
-    let manual = provider_body(chain, &to_a)["system"][1]["text"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    assert!(
-        manual.contains(&format!(
-            "- Conversation: conversation {a}, bound to chat channel j-a. It is one of several conversations you hold at once"
-        )),
-        "{manual}"
+    let asked_a = provider_body(chain, &to_a);
+    let asked_b = provider_body(chain, &to_b);
+    assert_eq!(asked_a["tools"], asked_b["tools"]);
+    let (here_a, shared_a) = system_parts(&asked_a);
+    let (here_b, shared_b) = system_parts(&asked_b);
+    assert_eq!(
+        shared_a, shared_b,
+        "everything before the last block is shared"
     );
-    assert!(
-        manual.contains(r#"Answer there: post at {"#) && manual.contains(r#""id":"j-a""#),
-        "{manual}"
+    assert_eq!(
+        shared_a.last().unwrap()["cache_control"]["type"],
+        "ephemeral"
     );
-    let to_b_said = texts(provider_body(chain, &to_b)["messages"].as_array().unwrap());
+    for (here, thread, room) in [(here_a, a, "j-a"), (here_b, b, "j-b")] {
+        assert!(
+            here.starts_with(&format!(
+                "- Conversation: conversation {thread}, bound to chat channel {room}. It is one of several conversations you hold at once"
+            )),
+            "{here}"
+        );
+        assert!(
+            here.contains(r#"Answer there: post at {"#)
+                && here.contains(&format!(r#""id":"{room}""#)),
+            "{here}"
+        );
+    }
+    let to_b_said = texts(asked_b["messages"].as_array().unwrap());
     assert!(
         to_b_said.iter().all(|text| !text.contains("list the root")),
         "{to_b_said:?}"
@@ -1656,7 +1671,9 @@ fn a_conversation_bound_to_two_places_hears_both_and_its_renew_and_close_take_bo
     assert_eq!(thread_at(chain, world.agent, "chat/j-b"), Some(a));
     chain.at(2, 0);
     learn(chain, Some(WINDOW));
-    let told = manual(chain);
+    let (request, _) = open_request(chain);
+    let asked = provider_body(chain, &request);
+    let (told, _) = system_parts(&asked);
     assert!(
         told.contains(
             "bound to chat channel j-a and chat channel j-b: only messages from these places"

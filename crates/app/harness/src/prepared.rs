@@ -9,7 +9,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use harness_provider_trait::Reads;
 use store::Map;
 
-use crate::agents::{Agent, Answers, manual, opening_files};
+use crate::agents::{Agent, Answers, conversation_words, manual, opening_files};
 use crate::calls::refusal;
 use crate::config::{Config, Pin, ServerTool};
 use crate::copies::{self, Unread};
@@ -201,9 +201,14 @@ pub(crate) fn opening(
         Some(_) => Answers::InWholeTurns,
         None => Answers::ByReplies,
     };
-    let mut system = system(ctx, &sources, pin, answers);
-    system.extend(programs);
-    system.extend(file::left_out(&written.problems));
+    let system = system(
+        ctx,
+        &sources,
+        pin,
+        answers,
+        programs,
+        file::left_out(&written.problems),
+    );
     let system = kept_system::planned(ctx, thread, system)?;
     let mut offers = crate::tools::offers(&sources.rooms, &written.tools);
     offers.retain(|offer| crate::light::has(named.as_deref(), &offer.name));
@@ -234,29 +239,37 @@ pub(crate) fn opening(
     }))
 }
 
-fn system(ctx: &ExecCtx, sources: &Sources, pin: &Pin, answers: Answers) -> Vec<String> {
+fn system(
+    ctx: &ExecCtx,
+    sources: &Sources,
+    pin: &Pin,
+    answers: Answers,
+    programs: Option<String>,
+    left_out: Option<String>,
+) -> Vec<String> {
+    let bound = sources.bound.as_ref();
+    let (manual, conversation) = match &pin.light {
+        Some(light) => (
+            crate::light::manual(&sources.agent, &sources.network, light),
+            crate::light::conversation_words(bound, &sources.also),
+        ),
+        None => (
+            manual(&sources.agent, &sources.network, &sources.rooms, answers),
+            conversation_words(
+                &sources.title,
+                bound,
+                &sources.also,
+                &sources.rooms,
+                answers,
+            ),
+        ),
+    };
     let mut system = opening_files(ctx, &pin.opens_with);
     system.extend(crate::settings::paragraphs(ctx, &sources.agent.path));
-    let bound = sources.bound.as_ref();
-    if let Some(light) = &pin.light {
-        system.push(crate::light::manual(
-            &sources.agent,
-            bound,
-            &sources.also,
-            &sources.network,
-            light,
-        ));
-        return system;
-    }
-    system.push(manual(
-        &sources.agent,
-        &sources.title,
-        bound,
-        &sources.also,
-        &sources.network,
-        &sources.rooms,
-        answers,
-    ));
+    system.push(manual);
+    system.extend(programs);
+    system.extend(left_out);
+    system.push(conversation);
     system
 }
 

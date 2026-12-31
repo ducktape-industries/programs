@@ -91,7 +91,14 @@ fn it_opens_with_its_words_who_it_is_and_the_tools_it_names_alone() {
     let tools = asked["tools"].as_array().unwrap().iter();
     let names: Vec<&str> = tools.map(|tool| tool["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["network_accounts"]);
-    let system = asked["system"].to_string();
+    let (here, shared) = asked["system"].as_array().unwrap().split_last().unwrap();
+    assert!(
+        here["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Messages from every place")
+    );
+    let system = serde_json::to_string(shared).unwrap();
     let number = world.agent;
     for told in [
         "Keep notes in /shared.".to_owned(),
@@ -107,7 +114,8 @@ fn it_opens_with_its_words_who_it_is_and_the_tools_it_names_alone() {
     ] {
         assert!(!system.contains(untold), "{untold}: {system}");
     }
-    assert!(system.len() < 4_000, "{} bytes: {system}", system.len());
+    let bytes = asked["system"].to_string().len();
+    assert!(bytes < 4_000, "{bytes} bytes: {system}");
 }
 
 #[test]

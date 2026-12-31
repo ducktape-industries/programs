@@ -569,7 +569,7 @@ pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     Ok(())
 }
 
-fn conversation_words(
+pub(crate) fn conversation_words(
     title: &str,
     bound: Option<&Place>,
     also: &[Place],
@@ -777,9 +777,6 @@ impl Answers {
 
 pub(crate) fn manual(
     agent: &Agent,
-    title: &str,
-    bound: Option<&Place>,
-    also: &[Place],
     network: &Result<String, String>,
     rooms: &str,
     answers: Answers,
@@ -825,7 +822,6 @@ pub(crate) fn manual(
          computers, under ## When a computer is in trouble (network_schema with that heading). Ask a \
          person only for what they alone can sign, as a request, or do with their hands, and then name \
          the computer and the one thing to do there; never give them a command to type.\n\
-         {conversation}\n\
          - Topic: thread_topic sets one line on what this conversation is about and where it \
          stands, which people read beside its name; set it again when that changes.\n\
          - Work: open_work opens a work conversation of yours bound to a place (a chat \
@@ -900,7 +896,6 @@ pub(crate) fn manual(
         number = agent.number,
         manager = agent.manager,
         path = agent.path,
-        conversation = conversation_words(title, bound, also, rooms, answers),
         links = links(network, rooms),
         words = answers.words(),
         tools = answers.tools(agent),

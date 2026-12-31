@@ -22,6 +22,20 @@ A login's requests open with the line that names the program it was given to (`w
 a key's never do, whichever the prompt opened with. Its usage, and whose it is, are asked at two addresses
 of the same server that take a login alone.
 
+## Prompt cache
+
+For both a turn and its summary, `wire::body` asks for up to four one-hour cache breakpoints:
+the last tool, the last two nonblank system blocks and the end of the last message. The earlier
+system mark lets another conversation reuse everything up to the last block, where harness puts
+the conversation's own words. The later mark lets the same conversation reuse those too.
+
+The words Anthropic itself gives a tool stand in the cached prefix too, and those of web search hold
+today's date. So with web search on, the first request after midnight UTC reads nothing from the cache,
+not even the tools, though harness sent the same header as before midnight; an agent without it goes on
+reading its own (seen on 31 December 2026, task 3398). The request names only the tool's type and name,
+and none of its [parameters](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool)
+sets that date, so a conversation that can search is stored anew once a day.
+
 ## Thinking
 
 A thinking level goes out as adaptive thinking at that effort. Unless a request says otherwise, a newer model

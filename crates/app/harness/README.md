@@ -796,7 +796,13 @@ part of its own, so the list of programs and the tools, which are most of a requ
 blob for every conversation told the same. What moved since the last summary is told as a frame, so
 the frames ahead of an answer say the rest of what its agent knew.
 
-Every model request's system prompt carries the network's program list after the
+A conversation's own words come last in the system prompt, in one block (`src/prepared.rs`):
+its title, where it is held and how to answer there, or just where it is held for a light agent.
+Two conversations of one agent with the same settings, tools and network can then share a cached
+prefix through the last block before that one. The topic itself stays out. Network context comes
+as input, not in that prefix: what each conversation has been told of it can differ.
+
+Except for a light agent the system prompt carries the network's program list after the
 resource manual: each program the programs role runs, what its code's `ducktape.tools`
 section says it is for (`tool_about`), and the names of its ops and queries from its
 schema, or why its declaration does not read. The text is kept with the roster (each
@@ -1047,7 +1053,7 @@ conversation keeps its model. A model call then sends each paragraph of the syst
 own system block, in order,
 then harness's own block, the ducktape resource manual: the agent's account and its
 manager, that a message's `from=` is whom its "me" means, that what a message asks is done by calls
-and not by a post that promises it, the conversation, the agent's own settings file, how a rule is
+and not by a post that promises it, the agent's own settings file, how a rule is
 written, how writes, tool calls and chat replies work, and that nothing wakes it later but what it set up. Harness reads the file at the head at each model call. No block reads what a file holds (files' README), so
 harness goes by its own copy (`copies.rs`), of this file and of every other it runs an agent by (the
 files that open the prompt, the network's context, a room's rules, tool files): the turn waits while
@@ -1065,8 +1071,8 @@ Where harness has no copy yet of a file that hearing reads, `HearOnceRead` takes
 update cuts off there the new code hears. A refusal after a wait undoes only what came after it, so a
 run that waits with such a row kept refuses nothing.
 Each turn harness records names the files snapshot it read. A conversation keeps the system blocks
-(opening files, prompt, manual, program list, tool-file notes) and the tools (harness's own and the tool
-files') its first call after each summary sent, so its cached context stays valid. When the blocks read
+(opening files, prompt, manual, program list, tool-file notes, conversation) and the tools its first
+call after each summary sent, so its cached context stays valid. When the blocks read
 differently at a later call, harness adds a post from the network naming the lines changed since the
 last such post, of a long line only what changed with a little around it (`src/kept_system.rs`); when the tools do, it adds the ones defined anew or differently
 and the names of the ones withdrawn since it last told (`src/kept_tools.rs`), beside an input alone,

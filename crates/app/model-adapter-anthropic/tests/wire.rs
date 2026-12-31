@@ -301,6 +301,24 @@ fn an_overflow_mid_reply_fails_as_overflow() {
 }
 
 #[test]
+fn only_the_last_two_nonblank_system_blocks_hold_breakpoints() {
+    let mut asked = request(vec![user()]);
+    asked.system = ["Opening", "Manual", "Programs", " ", "Conversation", "\n"]
+        .map(String::from)
+        .into();
+    for ask in [Ask::Turn, Ask::Summary] {
+        let sent = anthropic::body(&asked, ask);
+        let blocks = sent["system"].as_array().unwrap();
+        let marked: Vec<_> = blocks
+            .iter()
+            .filter(|block| block.get("cache_control").is_some())
+            .map(|block| block["text"].as_str().unwrap())
+            .collect();
+        assert_eq!(marked, ["Programs", "Conversation"]);
+    }
+}
+
+#[test]
 fn a_summary_asks_for_the_same_prompt_its_turn_cached() {
     let asked = request(vec![assistant(lane(), said()), user()]);
     let turn = anthropic::body(&asked, Ask::Turn);
@@ -465,7 +483,7 @@ fn a_turn_goes_out_as_harness_writes_it_today() {
             "cache_control": { "type": "ephemeral", "ttl": "1h" },
         }],
         "system": [
-            { "type": "text", "text": "You keep notes." },
+            { "type": "text", "text": "You keep notes.", "cache_control": { "type": "ephemeral", "ttl": "1h" } },
             { "type": "text", "text": "You are tech.", "cache_control": { "type": "ephemeral", "ttl": "1h" } },
         ],
         "messages": [

@@ -637,29 +637,26 @@ pub(crate) fn refuses(ctx: &QueryCtx, thread: u64, tool: &str) -> Result<Option<
     }))
 }
 
-pub(crate) fn manual(
-    agent: &Agent,
-    bound: Option<&Place>,
-    also: &[Place],
-    network: &Result<String, String>,
-    light: &Light,
-) -> String {
-    let network = match network {
-        Ok(network) => format!("the ducktape network {network}"),
-        Err(_) => "this ducktape network".to_owned(),
-    };
+pub(crate) fn conversation_words(bound: Option<&Place>, also: &[Place]) -> String {
     let mut places: Vec<&Place> = bound.into_iter().collect();
     places.extend(also.iter().filter(|place| Some(*place) != bound));
-    let here = match places.is_empty() {
+    match places.is_empty() {
         true => {
             "Messages from every place reach this one conversation, and each says where it was \
                  said."
                 .to_owned()
         }
         false => format!("This conversation is held at {}.", listed(&places)),
+    }
+}
+
+pub(crate) fn manual(agent: &Agent, network: &Result<String, String>, light: &Light) -> String {
+    let network = match network {
+        Ok(network) => format!("the ducktape network {network}"),
+        Err(_) => "this ducktape network".to_owned(),
     };
     let mut manual = format!(
-        "- You are {name}, account {number} on {network}, managed by account {manager}. {here}\n\
+        "- You are {name}, account {number} on {network}, managed by account {manager}.\n\
          - What stands under a line that opens with `heard` is said to you by the account its \
          from=\"<name> (account <n>)\" names: \"you\" in it is you, \"I\" and \"my\" are that account.\n\
          - Answer by writing: the text you end on is posted for you, as it stands, where the newest \

@@ -1462,7 +1462,7 @@ fn a_mention_by_its_manager_asks_the_model_in_the_agents_conversation() {
     let sent = provider_body(chain, &request);
     assert_eq!(sent["model"], "claude-test");
     let system = sent["system"].as_array().unwrap();
-    assert_eq!(system.len(), 3, "{system:?}");
+    assert_eq!(system.len(), 4, "{system:?}");
     assert_eq!(system[0]["text"], "Keep notes in /shared.");
     assert!(system[0].get("cache_control").is_none(), "{system:?}");
     let manual = system[1]["text"].as_str().unwrap();

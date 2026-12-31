@@ -225,7 +225,9 @@ pub fn body(request: &Request, ask: Ask) -> Value {
         .iter()
         .filter_map(|text| text_block(text))
         .collect();
-    mark(system.last_mut());
+    let mut end = system.iter_mut().rev();
+    mark(end.next());
+    mark(end.next());
     if !system.is_empty() {
         body.insert("system".into(), Value::Array(system));
     }
