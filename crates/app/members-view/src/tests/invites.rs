@@ -1,6 +1,6 @@
 //! The device invite: a link stands as a code and is copied as it is, whatever it opens; an older host's text stands as
 //! itself, and the code goes once identity keeps the invite no more, never for a withdraw of its own, or once its time
-//! is over. Those made before are listed under it, each with its end and withdrawn by its key.
+//! is over. The others nobody used are listed under it, each with its end and withdrawn by its key.
 use super::own::*;
 use super::*;
 use abi::open::Open;
@@ -90,6 +90,15 @@ fn is_listed(cx: &TestAppContext, first: u8) -> bool {
     cx.find(&format!("invites/unused/{shown}")).is_some()
 }
 
+fn named(cx: &TestAppContext, id: &str) -> String {
+    let label = cx.interactivity(id).aria.label.clone();
+    label.map(|label| label.to_string()).unwrap_or_default()
+}
+
+fn place_of(cx: &TestAppContext, words: &str) -> Option<usize> {
+    cx.texts().iter().position(|text| text == words)
+}
+
 fn shows(cx: &TestAppContext, id: &str) -> bool {
     cx.find(&format!("invites/device/{id}")).is_some()
 }
@@ -100,7 +109,7 @@ fn an_invite_link_stands_as_a_code_and_is_copied_as_the_link() {
         let (mut cx, _) = made(link);
         assert!(shows(&cx, "code"), "{:?}", cx.texts());
         assert!(!shows(&cx, "text"));
-        assert!(cx.has_text("Scan with a phone"), "{:?}", cx.texts());
+        assert!(!cx.has_text(LINK) && !cx.has_text(OLDER_LINK));
         cx.host().handle::<ClipboardWrite>(move |text| {
             assert_eq!(text, link);
             Ok(())
@@ -108,6 +117,44 @@ fn an_invite_link_stands_as_a_code_and_is_copied_as_the_link() {
         cx.simulate_click("invites/device/copy");
         cx.run_until_parked();
         assert_eq!(cx.answers(), [(1, "Copied")]);
+    }
+}
+
+#[test]
+fn the_invite_just_made_says_until_when_then_whom_it_lets_in_then_how_to_send_it() {
+    for touch in [false, true] {
+        let mut cx = opened("invites", touch, |cx| drop(made_by_maya(cx, LINK)));
+        let make = "invites/device/button";
+        assert_eq!(named(&cx, make), "Make invite");
+        tap(&mut cx, make);
+        assert_eq!(named(&cx, make), "Make another invite");
+        assert_eq!(named(&cx, "invites/device/copy"), "Copy invite link");
+        assert_eq!(named(&cx, "invites/device/withdraw"), "Withdraw invite");
+        let in_order = [
+            "Works until 3 Jan 2027 1:10 AM · one device, once",
+            say!(whoever_uses_it_first_comes_in),
+            say!(copy_invite_link),
+            say!(scan_code_or_send_link),
+            "Other unused invites",
+            "Add a computer for agents",
+        ];
+        let places = in_order.map(|words| place_of(&cx, words));
+        assert!(places.iter().all(Option::is_some), "{:?}", cx.texts());
+        assert!(places.is_sorted(), "{places:?}: {:?}", cx.texts());
+    }
+}
+
+#[test]
+fn an_end_says_its_year_only_where_that_is_another() {
+    let mut cx = opened("7", false, |cx| drop(made_by_maya(cx, LINK)));
+    for (now, says) in [
+        (NOW, "Until 3 Jan 2027"),
+        (NOW + 24 * 60 * MINUTE, "Until 3 Jan"),
+    ] {
+        time_is(&mut cx, now);
+        goes_to(&mut cx, "invites");
+        assert!(cx.has_text(says), "{says}: {:?}", cx.texts());
+        goes_to(&mut cx, "7");
     }
 }
 
@@ -120,7 +167,7 @@ fn a_device_that_makes_no_invites_says_so_and_offers_no_button() {
                 .refuse::<InviteDevice>(unsupported, "A browser can't make an invite.");
         });
         assert!(!shows(&cx, "button"), "{:?}", cx.texts());
-        let says = "This device can’t make invites. Make one in the Ducktape app on another phone or computer of yours.";
+        let says = "Make invites in the Ducktape app on a phone or a computer.";
         assert!(cx.has_text(says), "{:?}", cx.texts());
         assert!(cx.has_text("Unused invites"), "{:?}", cx.texts());
     }
@@ -131,7 +178,7 @@ fn an_older_hosts_text_stands_as_itself() {
     let (cx, _) = made("duck-device-invite:example");
     assert!(shows(&cx, "text") && !shows(&cx, "code"));
     assert!(cx.has_text("duck-device-invite:example"));
-    assert!(!cx.has_text("Scan with a phone"));
+    assert_eq!(named(&cx, "invites/device/copy"), "Copy invite");
 }
 
 #[test]
@@ -141,6 +188,7 @@ fn an_invite_used_up_takes_its_code_away_and_the_next_one_shows_its_own() {
     identity_moves(&mut cx);
     assert!(!shows(&cx, "code") && !shows(&cx, "copy"));
     assert!(cx.has_text("This invite is used up"), "{:?}", cx.texts());
+    assert!(cx.has_text("Unused invites"), "{:?}", cx.texts());
     is_unused.set(true);
     cx.simulate_click("invites/device/button");
     cx.run_until_parked();
@@ -161,10 +209,9 @@ fn an_invite_works_for_three_days_unless_its_maker_chose_less() {
     let mut cx = opened("7", false, |cx| drop(made_by_maya(cx, LINK)));
     time_is(&mut cx, NOW);
     goes_to(&mut cx, "invites");
-    let first = "Whoever uses it first comes in, so show it only to the person you invite.";
     let chosen = [
         (None, LONGEST, "3 Jan 2027 1:10 AM"),
-        (Some("invites/device/lasts-0"), 60, "2:10 AM"),
+        (Some("invites/device/lasts-0"), 60, "today 2:10 AM"),
         (
             Some("invites/device/lasts-1"),
             24 * 60,
@@ -180,7 +227,7 @@ fn an_invite_works_for_three_days_unless_its_maker_chose_less() {
         let key = KEY.to_vec();
         let kept = identity::Op::InviteFor { key, minutes };
         assert_eq!(sent.last(), Some(&kept));
-        let says = format!("Works until {until}, once, for one device. {first}");
+        let says = format!("Works until {until} · one device, once");
         assert!(cx.has_text(&says), "{says}: {:?}", cx.texts());
     }
 }
@@ -194,7 +241,10 @@ fn an_invite_nobody_used_in_time_takes_its_code_away_and_says_that_it_ran_out() 
         "{:?}",
         cx.texts()
     );
-    assert!(cx.has_text("Until 1:10 AM"), "{:?}", cx.texts());
+    for says in ["Until 3 Jan", "Until today"] {
+        assert_eq!(cx.has_text(says), says == "Until today", "{:?}", cx.texts());
+    }
+    assert!(cx.has_text("1:10 AM"), "{:?}", cx.texts());
     time_is(&mut cx, ends(LONGEST));
     for _ in 0..2 {
         assert!(!shows(&cx, "code") && !shows(&cx, "copy") && !shows(&cx, "used"));
@@ -202,7 +252,7 @@ fn an_invite_nobody_used_in_time_takes_its_code_away_and_says_that_it_ran_out() 
         assert!(!is_listed(&cx, 0x5a));
         identity_moves(&mut cx);
     }
-    let none = "No other invite of yours stands unused.";
+    let none = "No unused invites.";
     assert!(cx.has_text(none), "{:?}", cx.texts());
 }
 
@@ -214,6 +264,8 @@ fn a_withdraw_of_ones_own_never_says_the_invite_was_used() {
     is_unused.set(false);
     identity_moves(&mut cx);
     assert!(shows(&cx, "code") && !shows(&cx, "used"));
+    let copy = &cx.interactivity("invites/device/copy").aria;
+    assert_eq!(copy.disabled, Some(true), "nobody sends one that ends");
 }
 
 #[test]
@@ -243,9 +295,6 @@ fn the_invite_shown_as_a_code_is_no_row_and_a_withdraw_turns_only_where_it_was_p
     let (mut cx, _) = made(LINK);
     assert!(!is_listed(&cx, 0x6b));
     let withdraw = "invites/unused/5a5a5a5a5a5a/withdraw";
-    let texts = cx.texts();
-    let at = |words: &str| texts.iter().position(|text| text == words);
-    assert!(at("Unused invites") > at("Add a computer"), "{texts:?}");
     cx.host().never::<Submit<Identity>>();
     cx.simulate_click(withdraw);
     cx.run_until_parked();
@@ -281,7 +330,8 @@ fn invites_are(first: u8, next: Option<Vec<u8>>) -> Option<Result<identity::Repl
 #[test]
 fn a_computer_is_added_in_nodes() {
     let mut cx = opened("invites", false, |_| {});
-    assert!(cx.has_text("Add a computer"), "{:?}", cx.texts());
+    let last = "Add a computer for agents";
+    assert!(place_of(&cx, last) > place_of(&cx, "Unused invites"));
     tap(&mut cx, "invites/computer/add");
     let opened = cx.host().requests::<view::methods::LinkVisit>();
     let links: Vec<&str> = opened.iter().map(|visit| visit.link.as_str()).collect();
@@ -294,12 +344,13 @@ fn an_invite_made_before_is_withdrawn_by_its_key() {
         made_by_maya(cx, LINK).set(false);
     });
     assert!(cx.has_text("Unused invites"), "{:?}", cx.texts());
-    assert!(cx.has_text("Until 3 Jan 2027 1:10 AM"), "{:?}", cx.texts());
-    tap(&mut cx, "invites/unused/5a5a5a5a5a5a/withdraw");
+    assert!(cx.has_text("Until 3 Jan 2027"), "{:?}", cx.texts());
+    let withdraw = "invites/unused/5a5a5a5a5a5a/withdraw";
+    tap(&mut cx, withdraw);
     let key = OLDER.to_vec();
     let sent = cx.host().requests::<Submit<Identity>>();
     assert_eq!(sent, [identity::Op::WithdrawInvite { key }]);
-    let none = "No invite of yours stands unused.";
+    let none = "No unused invites.";
     assert!(cx.has_text(none), "{:?}", cx.texts());
 }
 

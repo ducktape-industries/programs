@@ -222,7 +222,7 @@ fn sweep() {
         goes_to(cx, "approvals");
         assert!(cx.find("approvals/auto").is_some(), "{:?}", cx.texts());
         goes_to(cx, "invites");
-        for words in ["Invite a person or a device", "Add a computer"] {
+        for words in ["Invite a person or a device", "Add a computer for agents"] {
             assert!(cx.has_text(words), "{:?}", cx.texts());
         }
         tap(cx, "invites/device/button");

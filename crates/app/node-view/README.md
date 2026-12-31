@@ -156,9 +156,9 @@ node's invite (`invite.create`), by which the network takes it as a member; its 
 one, so a full node is one of the reader's computers too. Only an app beside a validator's node is given
 one, which no view can tell before the press, so the words over it say so; it is asked for first, and a
 refusal leaves no invite behind. An app that makes none (`invite_unsupported`) makes none on another try
-either, so the page then says where to add the full node, with the app's own reason, and offers no Try
-again. Any other refusal does. An older app says that code of a failure that may pass too: its reason, which
-stands there, names the failure, and the same way in asks anew.
+either, so the page then says where to add the full node and offers no Try again. Any other refusal gives
+its reason and does. An older app says that code of a failure that may pass too, and the same way in asks
+anew.
 
 ### What a press sends
 

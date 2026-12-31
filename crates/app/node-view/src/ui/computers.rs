@@ -282,14 +282,14 @@ fn no_line(
     }
 }
 
-/// The line as it is shown, the press that copies it whole and the wait for its computer.
+/// The line as it is shown, how often it works, the press that copies it whole and the wait for its computer.
 fn made(
     view: &Nodes,
     line: String,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Nodes>,
-) -> [AnyElement; 3] {
+) -> [AnyElement; 4] {
     let shown = div()
         .id("nodes-line")
         .p(design::space::MD)
@@ -309,6 +309,7 @@ fn made(
     };
     [
         shown.into_any_element(),
+        design::quiet(say!(line_works_once_for_3_days), theme).into_any_element(),
         verbs([copy.into_any_element()]).into_any_element(),
         design::under_way("nodes-line-waiting", comes, theme).into_any_element(),
     ]
@@ -384,11 +385,10 @@ fn line_page(
             let needs_none = needs_none.map(|words| design::section(theme).child(words));
             return page.child(lead.child(refused)).children(needs_none);
         }
-        Line::Elsewhere { why } => {
-            let goes = say!(this_app_cant_make_its_line);
+        Line::Elsewhere => {
+            let goes = say!(full_node_is_added_beside_a_validator);
             let goes = toned("nodes-line-elsewhere", goes, theme.foreground, ladder);
-            let lead = lead.child(design::announced(goes));
-            return page.child(lead.child(design::quiet(why.clone(), theme)));
+            return page.child(lead.child(design::announced(goes)));
         }
         Line::InTheApp => {
             let words = words::line_is_made_in_the_app(network);
@@ -414,7 +414,7 @@ fn line_page(
         .children(notes.iter().map(|note| design::quiet(note.clone(), theme)));
     let notes = design::section(theme)
         .child(quiet(say!(nothing_runs_on_that_computer)))
-        .child(quiet(words::works_once(asks)))
+        .child(quiet(words::whose_it_becomes(asks)))
         .children(needs_none);
     let above = match one_page {
         true => "nodes-picked-back",

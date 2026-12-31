@@ -187,6 +187,10 @@
     "{computer}, suspended",
     "{computer}, 정지됨"
   ],
+  "computer_that_runs_it_asks": [
+    "The computer that runs it then asks here to be yours. Say yes only if the key it shows here is the one on its own terminal.",
+    "실행하면 이 화면에 컴퓨터 등록 요청이 표시됩니다. 표시된 키가 해당 컴퓨터의 터미널에 나온 키와 같을 때만 수락하세요."
+  ],
   "computer_with_the_app_needs_none": [
     "A computer that has the Ducktape app needs no line. Open Ducktape on it and turn on its switch in Settings, Networks.",
     "Ducktape 앱이 설치된 컴퓨터에서는 명령어가 필요 없습니다. 해당 컴퓨터에서 Ducktape를 열고 ‘설정’의 ‘네트워크’에서 스위치를 켜세요."
@@ -347,6 +351,10 @@
     "First",
     "처음"
   ],
+  "first_computer_that_runs_it": [
+    "The first computer that runs it becomes yours, so give it to nobody else.",
+    "처음 실행한 컴퓨터가 본인의 컴퓨터로 등록되므로 다른 사람에게 보내지 마세요."
+  ],
   "first_namespaces": [
     "First namespaces",
     "처음 네임스페이스"
@@ -382,6 +390,10 @@
   "full_in_lasts_at_that": [
     "full in {lasts} at that rate",
     "이 속도면 {lasts} 뒤 가득 참"
+  ],
+  "full_node_is_added_beside_a_validator": [
+    "On a computer that runs one of the network's validators, open Nodes in the Ducktape app, press Add a computer, then Make it a full node instead.",
+    "이 네트워크의 검증인 컴퓨터에서 Ducktape 앱의 ‘노드’를 열고 ‘컴퓨터 추가’를 누른 다음 ‘대신 풀 노드로 만들기’를 누르세요."
   ],
   "full_node_keeps_copy_of_everything": [
     "A full node keeps a copy of everything in {network}, and can help run the network.",
@@ -611,13 +623,9 @@
     "{network} names no server yet, so a browser can't make this line. Make it in the Ducktape app.",
     "{network}에 지정된 서버가 없어 브라우저에서는 이 명령어를 만들 수 없습니다. Ducktape 앱에서 만드세요."
   ],
-  "line_works_once_and_asks": [
-    "The line works once, within 3 days of being made. The computer that runs it then asks here to be yours. Say yes only if the key it shows here is the one on its own terminal.",
-    "만든 뒤 3일 안에 한 번만 사용할 수 있는 명령어입니다. 실행하면 이 화면에 컴퓨터 등록 요청이 표시됩니다. 표시된 키가 해당 컴퓨터의 터미널에 나온 키와 같을 때만 수락하세요."
-  ],
-  "line_works_once_first_computer": [
-    "The line works once, within 3 days of being made. The first computer that runs it becomes yours, so give it to nobody else.",
-    "만든 뒤 3일 안에 한 번만 사용할 수 있는 명령어입니다. 처음 실행한 컴퓨터가 본인의 컴퓨터로 등록되므로 다른 사람에게 보내지 마세요."
+  "line_works_once_for_3_days": [
+    "This line works once, within 3 days of being made.",
+    "만든 뒤 3일 안에 한 번만 사용할 수 있습니다."
   ],
   "link_is_kept_elsewhere": [
     "{link} is kept at {servers}. This app looks links up at another server, so it does not open this network by it. Add a new phone from another device, and bring newcomers in by an invite.",
@@ -1358,10 +1366,6 @@
   "take_on_its_votes": [
     "Approve for it from now on",
     "승인 맡기"
-  ],
-  "this_app_cant_make_its_line": [
-    "This app can't make its line. Open Nodes in the app on a computer that runs one of the network's validators, and add the full node there.",
-    "이 앱에서는 추가 명령어를 만들 수 없습니다. 이 네트워크의 검증인 컴퓨터에서 앱을 열고 ‘노드’에서 풀 노드를 추가하세요."
   ],
   "this_command": [
     "this command",

@@ -48,6 +48,23 @@ pub(super) fn moment(time: u64, cx: &App) -> String {
     read.unwrap_or_else(|| design::moment(time, 0))
 }
 
+/// The day a moment is on, today or its date, with its year where that is another, and its clock.
+pub(super) fn day(time: u64, cx: &App) -> (String, String) {
+    let year = |time: u64| design::first_day_of_its_year(design::local(time) / DAY);
+    let read = cx.timed(move |now| {
+        let is_today = design::day(time) == design::day(now);
+        match (is_today, year(time) == year(now)) {
+            (true, _) => say!(today).to_owned(),
+            (false, true) => design::day_and_month(time),
+            (false, false) => design::day(time),
+        }
+    });
+    let day = read.unwrap_or_else(|| design::day(time));
+    (day, design::clock(time))
+}
+
+const DAY: u64 = 86_400_000;
+
 pub(super) fn said(line: String, ladder: &Ladder, theme: &Theme) -> Div {
     div()
         .min_w_0()

@@ -1009,8 +1009,9 @@ fn says_nothing_of_a_line(cx: &TestAppContext) -> bool {
         say!(open_terminal_on_computer_you),
         say!(paste_this_line_on_computer_that),
         say!(nothing_runs_on_that_computer),
-        words::works_once(false),
-        words::works_once(true),
+        say!(line_works_once_for_3_days),
+        words::whose_it_becomes(false),
+        words::whose_it_becomes(true),
     ];
     !of_a_line.iter().any(|words| shows(cx, words))
 }
@@ -1029,8 +1030,14 @@ fn until_the_line_is_there_nothing_says_to_paste_it_or_whose_its_computer_become
     invites_a_device(&cx);
     cx.host().answer_held::<InviteDevice>();
     cx.run_until_parked();
-    assert!(shows(&cx, say!(open_terminal_on_computer_you)));
-    assert!(shows(&cx, say!(line_works_once_first_computer)));
+    let texts = cx.texts();
+    let at = |words: &str| texts.iter().position(|text| text == words);
+    assert!(at(say!(open_terminal_on_computer_you)).is_some());
+    assert!(
+        at(say!(line_works_once_for_3_days)) < at(say!(copy_line)),
+        "{texts:?}"
+    );
+    assert!(at(say!(copy_line)) < at(say!(first_computer_that_runs_it)));
     assert!(cx.find("nodes-full").is_some());
 }
 
@@ -1061,8 +1068,8 @@ fn where_the_app_can_make_no_invite_the_network_makes_the_line_and_its_computer_
     the_network_makes_the_line(&cx);
     click(&mut cx, "nodes-add-computer");
     assert!(!shows(&cx, BROWSER), "{:?}", cx.texts());
-    assert!(shows(&cx, say!(line_works_once_and_asks)));
-    assert!(!shows(&cx, say!(line_works_once_first_computer)));
+    assert!(shows(&cx, say!(computer_that_runs_it_asks)));
+    assert!(!shows(&cx, say!(first_computer_that_runs_it)));
     click(&mut cx, "nodes-line-copy");
     assert_eq!(copied(&cx).as_deref(), Some(LINE));
     world.borrow_mut().machines.push(studio());
@@ -1176,7 +1183,7 @@ fn a_full_nodes_line_brings_both_invites_and_its_computer_is_the_readers_too() {
         "A full node keeps a copy of everything in Workshop"
     ));
     assert!(shows(&cx, say!(paste_this_line_on_computer_that)));
-    assert!(shows(&cx, say!(line_works_once_first_computer)));
+    assert!(shows(&cx, say!(first_computer_that_runs_it)));
     click(&mut cx, "nodes-line-copy");
     assert_eq!(copied(&cx), Some(format!("{LINE} 'NODE-INVITE'")));
     world.borrow_mut().machines.push(shed());
@@ -1192,8 +1199,8 @@ fn a_full_nodes_line_the_network_makes_says_that_its_computer_asks() {
     invites_a_node(&cx);
     click(&mut cx, "nodes-add-computer");
     click(&mut cx, "nodes-full");
-    assert!(shows(&cx, say!(line_works_once_and_asks)));
-    assert!(!shows(&cx, say!(line_works_once_first_computer)));
+    assert!(shows(&cx, say!(computer_that_runs_it_asks)));
+    assert!(!shows(&cx, say!(first_computer_that_runs_it)));
     click(&mut cx, "nodes-line-copy");
     assert_eq!(copied(&cx), Some(format!("{LINE} 'NODE-INVITE'")));
 }
@@ -1211,8 +1218,8 @@ fn a_full_node_whose_line_this_app_cannot_make_says_where_to_add_it_and_not_to_p
         .len();
     assert!(shows(&cx, &words::full_node_keeps("Workshop")));
     click(&mut cx, "nodes-full");
-    assert!(shows(&cx, say!(this_app_cant_make_its_line)));
-    assert!(shows(&cx, here), "{:?}", cx.texts());
+    assert!(shows(&cx, say!(full_node_is_added_beside_a_validator)));
+    assert!(!shows(&cx, here), "{:?}", cx.texts());
     assert!(says_nothing_of_a_line(&cx), "{:?}", cx.texts());
     assert!(cx.find("nodes-line-retry").is_none(), "it can't succeed");
     let after = cx

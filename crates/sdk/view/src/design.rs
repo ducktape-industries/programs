@@ -3580,6 +3580,9 @@ pub fn segmented(
 
 const SEGMENT_HEIGHT: Rems = rem(::design::height::touch::SEGMENTED - 2.);
 
+/// So wide that a finger on one choice, however short its word, is on no other.
+const SEGMENT_LEAST: Rems = rem(::design::height::touch::ROW);
+
 fn side_by_side<E: Styled>(choices: E, ladder: &Ladder) -> E {
     match ladder.narrow {
         true => choices.flex().flex_wrap().items_stretch(),
@@ -3599,7 +3602,7 @@ fn seat(selected: bool, ladder: &Ladder) -> Div {
         .px(space::MD)
         .border_l_1();
     match ladder.touch {
-        true => tall(seat.min_w_0(), SEGMENT_HEIGHT, ladder)
+        true => tall(seat.min_w(SEGMENT_LEAST), SEGMENT_HEIGHT, ladder)
             .text_type(ladder.secondary)
             .when(selected, |seat| seat.font_weight(FontWeight::MEDIUM)),
         false => tall(seat, ladder.row, ladder)

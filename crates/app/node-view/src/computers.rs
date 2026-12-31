@@ -82,10 +82,8 @@ pub(crate) enum Line {
         full: bool,
         why: String,
     },
-    /// A full node's line, which this app has no way to make, and why in the app's own words.
-    Elsewhere {
-        why: String,
-    },
+    /// A full node's line, which this app has no way to make.
+    Elsewhere,
     /// A line that has to say where a computer of the network is, as only an app can, since no server leads there.
     InTheApp,
 }
@@ -159,7 +157,7 @@ impl Line {
     pub(crate) fn is_full(&self) -> bool {
         match self {
             Line::None | Line::InTheApp => false,
-            Line::Elsewhere { .. } => true,
+            Line::Elsewhere => true,
             Line::Waits { full }
             | Line::Making { full, .. }
             | Line::Made { full, .. }
@@ -365,16 +363,15 @@ struct Made {
 
 enum Unmade {
     Refused(String),
-    Elsewhere(String),
+    Elsewhere,
     InTheApp,
 }
 
 /// An app that is not beside a validator's node makes no node's invite, however often it is asked.
 fn no_node_invite(refused: Error) -> Unmade {
-    let why = design::sentence(&refused);
     match refused.code == refusal::INVITE_UNSUPPORTED {
-        true => Unmade::Elsewhere(why),
-        false => Unmade::Refused(why),
+        true => Unmade::Elsewhere,
+        false => Unmade::Refused(design::sentence(&refused)),
     }
 }
 
@@ -463,7 +460,7 @@ impl Nodes {
             Line::None
             | Line::Waits { .. }
             | Line::Refused { .. }
-            | Line::Elsewhere { .. }
+            | Line::Elsewhere
             | Line::InTheApp => false,
         };
         match stands {
@@ -505,7 +502,7 @@ impl Nodes {
             | Line::Waits { .. }
             | Line::Making { .. }
             | Line::Made { .. }
-            | Line::Elsewhere { .. }
+            | Line::Elsewhere
             | Line::InTheApp => None,
         };
         let names_no_server = self.owned.meeting.names_no_server();
@@ -523,7 +520,7 @@ impl Nodes {
                     before,
                 },
                 Err(Unmade::Refused(why)) => Line::Refused { full, why },
-                Err(Unmade::Elsewhere(why)) => Line::Elsewhere { why },
+                Err(Unmade::Elsewhere) => Line::Elsewhere,
                 Err(Unmade::InTheApp) => Line::InTheApp,
             };
             cx.notify();

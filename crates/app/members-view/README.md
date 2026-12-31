@@ -79,8 +79,11 @@ key has no approvals, and a key on no account makes no invite.
 
 Invites makes a device's invite (the host's `invite.device`, stood on chain by identity's `InviteFor`,
 for as long as the reader chose there, three days at most). It is a link: it is shown as a QR code
-(`design::Qr`) for a phone's camera and copied for a message, with the moment it ends, which identity
-answered as it kept it. The code goes once identity's `UnusedInvite` query answers none, which is a
+(`design::Qr`) for a phone's camera and copied for a message. Over the code stands until when it works, which
+identity answered as it kept it, and that whoever uses it first comes in; under it, or beside it where there
+is room, the one filled button copies the link, and the press that makes another is quiet meanwhile. The
+press that ends it comes last and says so by name, and the link is not copied while it is on its way. The
+code goes once identity's `UnusedInvite` query answers none, which is a
 device having come in with it or a withdraw elsewhere, or once the chain's time (`ChainHeads`) is past
 its end: identity goes on answering one that ran out, so the card never says of it that somebody came in.
 A host whose text is no link shows the text alone. Where the network names no server that leads a device
@@ -91,12 +94,13 @@ that stands from before one was named says it on its own card, since it still br
 invite made on such a network that says nowhere where a computer is, as an app or a node from before
 makes it, would bring nobody: it is not kept, and the page says what to update. Which of the unused
 invites are such ones from before cannot be told, since identity keeps no more of an invite than its key
-and its end. A computer that runs with no app on it joins by a line of its own, which Nodes makes for
-whoever has an account: Invites links there (`duck://<chain>/halo/add`).
+and its end.
 
 Unused invites, below, are the device invites that still stand (`UnusedInvites`), each with its end, read
-while the page is open and drawn last, since they come after the page stands. One leaves as its time is
-over. The one shown as a code is no row of theirs. One write is out at a time: the button that sent it
+while the page is open. One leaves as its time is over. The one shown as a code is no row of theirs, and
+the rest are called the other ones beside it. A computer that runs with no app on it joins by a line of its
+own, which Nodes makes for whoever has an account: the last row leads there (`duck://<chain>/halo/add`), and
+stands only once the unused invites are read, or they would push it down. One write is out at a time: the button that sent it
 turns, the others wait, and a refusal is said where it was pressed.
 
 Approvals is what a person's yes takes, and what is done as them without one, so an agent's account has none. Its first
