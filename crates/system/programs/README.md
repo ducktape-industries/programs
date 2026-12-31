@@ -3096,10 +3096,19 @@ awaits' README has the whole of it.
 the frame:
 
 ```rust
-use abi::role::reads::{self, Op, Read};
-let asked = Op::Read { target: "files".into(), query: abi::encode(&query) };
-let read: Read = ctx.call(reads::PROGRAM, &asked).await?;
+let reply: Reply = ctx.query_outside("files", &query).await?;
+
+// several: held unopened until the last is in
+let asked = queries.iter().map(|query| ctx.unopened("files", abi::encode(query)));
+for answered in all(asked).await {
+    let reply: Reply = answered?.read()?;
+}
 ```
+
+A run is written down whole each time it waits, with all it holds, and read back for each answer. One
+that opens an answer while it still waits for others has those bytes written and read again every time:
+twelve answers of 8 MiB, opened as they came, held up a network's blocks for over a minute. Wait first,
+and open last.
 
 The call parks your frame. The member node the epoch assigns runs the query
 off the block, as your program (`Origin::Program`), on its newest state (at
@@ -3109,8 +3118,12 @@ Once the blobs role holds it, the kernel holds it for your program on line
 `Read { entry, at }`: `entry` names the blob (`id`, its framed `len`,
 `kind`) and `at` is the height the member read at. The resume costs the
 same whatever the reply's size, and the frame reads the bytes only if it
-asks for them (`ctx.blob_get`). Let go of the hold with
-`ctx.blob_release(entry.id)`, of one read's line alone with
+asks for them (`Unopened::open`), which lets go of the hold, as dropping the answer does. A run that
+ends refused or cut off lets go of nothing it held: that stays on every validator until your
+program's new code takes over, when the SDK lets go of every read's line. So refuse whatever you can
+before you ask, and judge it again once the answers are in, since the state moves while you wait. A
+program that asks `reads::PROGRAM` itself with `ctx.call_raw`, to keep the reply's blob rather than
+read it, lets go of the hold with `ctx.blob_release(entry.id)`, of one read's line alone with
 `ctx.blob_release_lines(program::kernel::read_line(ticket))`,
 or of every read's with `ctx.blob_release_lines("read/")`. The ticket is the
 one `call.ticket()` answers on the `Call` that `ctx.call_raw` gives: it sends

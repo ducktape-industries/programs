@@ -33,8 +33,10 @@ pub fn refusal_from(error: Error) -> abi::Refusal {
     abi::Refusal::new(error.code, error.message)
 }
 
+pub const READ_LINES: &[u8] = b"read/";
+
 pub fn read_line(ticket: Ticket) -> Vec<u8> {
-    [b"read/".as_slice(), &ticket.to_be_bytes()].concat()
+    [READ_LINES, &ticket.to_be_bytes()].concat()
 }
 
 /// Who called: a signed transaction (the signer's key), another program, or

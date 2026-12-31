@@ -10,7 +10,6 @@ use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
 use abi::role::halo::{Event, Heads};
-use abi::role::reads;
 use abi::{HostOp, HostReply};
 
 use crate::since::{Ask, ask};
@@ -18,9 +17,10 @@ use borsh::{BorshDeserialize, BorshSerialize};
 
 use crate::ctx::Frame;
 use crate::implements::Called;
+use crate::kernel::READ_LINES;
 use crate::program::replied_or_delivered;
 use crate::{
-    AccountNumber, Env, Error, ExecCtx, Program, ProgramId, Ticket, features, wrong_state,
+    AccountNumber, Env, Error, ExecCtx, Program, ProgramId, Ticket, Upgrade, features, wrong_state,
 };
 
 pub type Answer = Result<Vec<u8>, Error>;
@@ -117,41 +117,6 @@ impl Ctx {
     ) -> Result<R, Error> {
         let answer = self.call_raw_as(account, target, abi::encode(op)).await?;
         abi::decode(&answer).map_err(crate::kernel::error_from)
-    }
-
-    // `query`, answered by one validator outside the block, through `$reads`, where a query reads
-    // what no block may: check an answer that must be true against what the chain keeps.
-    pub async fn query_outside<Q: BorshSerialize, R: BorshDeserialize>(
-        &self,
-        target: impl Into<ProgramId>,
-        query: &Q,
-    ) -> Result<R, Error> {
-        let answer = self.query_outside_raw(target, abi::encode(query)).await?;
-        abi::decode(&answer).map_err(crate::kernel::error_from)
-    }
-
-    pub async fn query_outside_raw(
-        &self,
-        target: impl Into<ProgramId>,
-        query: impl Into<Vec<u8>>,
-    ) -> Answer {
-        let asked = reads::Op::Read {
-            target: target.into(),
-            query: query.into(),
-        };
-        let mut reading = self.call_raw(reads::PROGRAM, abi::encode(&asked));
-        let ticket = reading.ticket()?;
-        let answered = reading.await?;
-        let read: reads::Read = abi::decode(&answered).map_err(crate::kernel::error_from)?;
-        let reply = self.blob_get(read.entry.id);
-        self.blob_release_lines(crate::kernel::read_line(ticket));
-        let reply = reply.ok_or_else(|| {
-            Error::new(
-                crate::code::NOT_FOUND,
-                "the answer read outside the block is no longer held",
-            )
-        })?;
-        Ok(reply.body)
     }
 }
 
@@ -308,6 +273,11 @@ pub(crate) fn at_once<P: Program>(exec: &ExecCtx, called: &Called) -> Result<(),
     }
 }
 
+pub fn upgraded<A: Awaiting>(upgrade: Upgrade) -> Result<(), Error> {
+    upgrade.may_wait().blob_release_lines(READ_LINES);
+    A::upgraded(upgrade)
+}
+
 pub fn resume(suspended: Suspended, env: Env, ticket: Ticket, answer: Answer) -> Step {
     suspended.frame.move_to(env);
     suspended.answers.borrow_mut().insert(ticket, answer);
@@ -328,7 +298,7 @@ pub mod exports {
 
     use abi::{Invocation, ProgramCall, ProgramReply, Refusal, reason};
 
-    use super::{Awaiting, Step, Suspended, resume, start};
+    use super::{Awaiting, Step, Suspended, resume, start, upgraded};
     use crate::{
         Error, ExecCtx, QueryCtx, Upgrade, access, carried, carried_access, code, hook, hooks,
         kernel_answered, query, resource,
@@ -371,7 +341,7 @@ pub mod exports {
             ProgramCall::Hooks(records) => hooks::<A>(&ExecCtx::new(env), records),
             ProgramCall::Session(call) => A::session(&ExecCtx::new(env), call),
             ProgramCall::Renamed { from, to } => A::renamed(&ExecCtx::new(env), &from, &to),
-            ProgramCall::Upgraded { from } => A::upgraded(Upgrade::new(ExecCtx::new(env), from)),
+            ProgramCall::Upgraded { from } => upgraded::<A>(Upgrade::new(ExecCtx::new(env), from)),
             ProgramCall::Carrier(act) => A::carrier(&ExecCtx::new(env), act),
             ProgramCall::Read(read) => carried::<A>(&QueryCtx::new(env), read),
             ProgramCall::CarrierAccess(act) => carried_access::<A>(&QueryCtx::new(env), &act),

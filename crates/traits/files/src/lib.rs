@@ -8,10 +8,10 @@ use std::collections::BTreeMap;
 use std::str::FromStr;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use program::within::{ask, ask_outside, filled_by, filler, wait, wait_as, wanted_of};
+use program::within::{ask, filled_by, filler, unopened, wait, wait_as, wanted_of};
 use program::{
-    AccountNumber, Ctx, Error, ExecCtx, HashKind, MessageId, ProgramId, QueryCtx, code, corrupt,
-    invalid, not_found, stale, unexpected_reply, wrong_state,
+    AccountNumber, Ctx, Error, ExecCtx, HashKind, MessageId, ProgramId, QueryCtx, all, code,
+    corrupt, invalid, not_found, stale, unexpected_reply, wrong_state,
 };
 pub use store::{PageRequest, PageResponse};
 
@@ -539,11 +539,13 @@ pub fn held(ctx: &QueryCtx, file: BlobId) -> Result<Option<Held>, Error> {
     }
 }
 
+fn known(ctx: &QueryCtx, file: BlobId) -> Result<Held, Error> {
+    held(ctx, file)?.ok_or_else(|| not_found("the network holds no such file"))
+}
+
 /// The blobs of a file the caller knows to be there.
 pub fn blobs(ctx: &QueryCtx, file: BlobId) -> Result<Vec<BlobId>, Error> {
-    let held = held(ctx, file)?;
-    let held = held.ok_or_else(|| not_found("the network holds no such file"))?;
-    Ok(held.blobs())
+    Ok(known(ctx, file)?.blobs())
 }
 
 /// The most bytes a new file holds on this network, which a file kept outside the tree keeps to as
@@ -598,12 +600,6 @@ pub fn listed(ctx: &QueryCtx, which: Which, at: Option<Snapshot>) -> Result<Vec<
     }
 }
 
-fn is_file(ctx: &QueryCtx, file: BlobId, bytes: &[u8]) -> Result<bool, Error> {
-    let held = held(ctx, file)?;
-    let held = held.ok_or_else(|| not_found("the network holds no such file"))?;
-    held.is_of(ctx, bytes)
-}
-
 // adds what was answered of a file to `bytes`, and says whether that was its end
 fn ended(
     ctx: &QueryCtx,
@@ -626,23 +622,18 @@ fn ended(
     Ok((contents.snapshot, contents.ends))
 }
 
-fn read_from(path: &str, at: Option<Snapshot>, offset: usize) -> Query {
+fn read_from(path: &str, at: Option<Snapshot>, offset: u64) -> Query {
     Query::Read {
         path: path.to_owned(),
         at,
-        offset: offset as u64,
+        offset,
     }
 }
 
 /// What the file at a path held in a snapshot from an offset, as much as one answer carries, for a
 /// query that passes a file on part by part.
 pub fn read_part(ctx: &QueryCtx, path: &str, at: Snapshot, offset: u64) -> Result<Contents, Error> {
-    let read = Query::Read {
-        path: path.to_owned(),
-        at: Some(at),
-        offset,
-    };
-    match ask::<Op>(ctx, &read)? {
+    match ask::<Op>(ctx, &read_from(path, Some(at), offset))? {
         Reply::Contents(contents) => Ok(contents),
         reply => Err(unread(ctx, "Read", &reply)),
     }
@@ -664,7 +655,7 @@ pub fn read_here(
     let mut bytes = Vec::new();
     let mut at = at;
     loop {
-        let answered = ask::<Op>(ctx, &read_from(path, at, bytes.len()))?;
+        let answered = ask::<Op>(ctx, &read_from(path, at, bytes.len() as u64))?;
         let (snapshot, whole) = ended(ctx, path, &mut bytes, answered)?;
         if whole {
             return Ok((snapshot, bytes));
@@ -684,7 +675,7 @@ pub struct Newest {
 pub async fn read_newest(ctx: &Ctx, path: &str) -> Result<Option<Newest>, Error> {
     let mut named = file_at(ctx, path, None)?;
     while let Some(found) = named {
-        let bytes = read_outside(ctx, path, found).await;
+        let bytes = read_found(ctx, path, found).await;
         named = file_at(ctx, path, None)?;
         let still_named = named.is_some_and(|now| now.file == found.file);
         if still_named {
@@ -714,10 +705,69 @@ pub async fn read_all(
     Ok((found.snapshot, bytes))
 }
 
-/// What a file holds whose place is known already, as a list says it.
-pub async fn read_found(ctx: &Ctx, path: &str, found: Found) -> Result<Vec<u8>, Error> {
-    let read = read_outside(ctx, path, found).await;
-    read.map_err(|error| moved(ctx, path, found.file, error))
+async fn read_found(ctx: &Ctx, path: &str, found: Found) -> Result<Vec<u8>, Error> {
+    asked_whole(ctx, path, found).await?.open(ctx)
+}
+
+/// A file whose every byte was answered outside the block, and none opened yet. An op that waits for several
+/// files holds each like this, as `program::Unopened` says why, and opens them once it waits for nothing.
+pub struct Unopened {
+    path: String,
+    file: BlobId,
+    held: Held,
+    parts: Vec<program::Unopened>,
+}
+
+impl Unopened {
+    pub fn open(self, ctx: &QueryCtx) -> Result<Vec<u8>, Error> {
+        let (path, file) = (self.path.clone(), self.file);
+        let read = self.joined(ctx);
+        read.map_err(|error| moved(ctx, &path, file, error))
+    }
+
+    fn joined(self, ctx: &QueryCtx) -> Result<Vec<u8>, Error> {
+        let Unopened {
+            path,
+            file,
+            held,
+            parts,
+        } = self;
+        let mut bytes = Vec::with_capacity(held.size as usize);
+        for part in parts {
+            let mut part = match part.read::<Reply>()? {
+                Reply::Contents(contents) => contents.bytes,
+                other => return Err(unread(ctx, "Read", &other)),
+            };
+            part.truncate(PART as usize);
+            bytes.append(&mut part);
+        }
+        match held.is_of(ctx, &bytes)? {
+            true => Ok(bytes),
+            false => Err(corrupt(
+                "file",
+                file.digest(),
+                format!("the bytes answered for {path} are not this file's"),
+            )),
+        }
+    }
+}
+
+pub async fn asked_whole(ctx: &Ctx, path: &str, found: Found) -> Result<Unopened, Error> {
+    let Found { snapshot, file } = found;
+    let failed = |error| moved(ctx, path, file, error);
+    let held = known(ctx, file).map_err(failed)?;
+    let offsets = (0..held.size).step_by(PART as usize);
+    let asked = offsets.map(|offset| {
+        let query = read_from(path, Some(snapshot), offset);
+        async move { unopened::<Op>(ctx, &query).await }
+    });
+    let answered: Result<Vec<_>, Error> = all(asked).await.into_iter().collect();
+    Ok(Unopened {
+        path: path.to_owned(),
+        file,
+        held,
+        parts: answered.map_err(failed)?,
+    })
 }
 
 // why a file of a snapshot did not read: its bytes may go once its path changes
@@ -727,29 +777,6 @@ fn moved(ctx: &QueryCtx, path: &str, file: BlobId, error: Error) -> Error {
             "{path} changed while it was read, and only what a path holds now is kept: read it again"
         )),
         _ => error,
-    }
-}
-
-// every byte of a file at a path of a snapshot, as one validator answers them outside the block:
-// refused where they are not the file's
-async fn read_outside(ctx: &Ctx, path: &str, found: Found) -> Result<Vec<u8>, Error> {
-    let Found { snapshot, file } = found;
-    let mut bytes = Vec::new();
-    loop {
-        let query = read_from(path, Some(snapshot), bytes.len());
-        let answered = ask_outside::<Op>(ctx, &query).await?;
-        let (_, whole) = ended(ctx, path, &mut bytes, answered)?;
-        if whole {
-            break;
-        }
-    }
-    match is_file(ctx, file, &bytes)? {
-        true => Ok(bytes),
-        false => Err(corrupt(
-            "file",
-            file.digest(),
-            format!("the bytes answered for {path} are not this file's"),
-        )),
     }
 }
 

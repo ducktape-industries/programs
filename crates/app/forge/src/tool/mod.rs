@@ -44,14 +44,14 @@ use std::cmp::Ordering;
 use std::collections::VecDeque;
 
 use crate::objects::ObjectStore;
-use crate::reads::{Reading, entry_kind, reading};
-use crate::state::{LIVES_AT, holds_ref, load_bounds, load_repo};
+use crate::reads::{Reading, by_hash, entry_kind, reading};
+use crate::state::{LIVES_AT, holds_ref, load_bounds, load_repo, repo_hash};
 use crate::{ChangeFilter, ChangeState, Content, EntryKind, Query, Reply, Revision};
 use ::program::{Error, Principal, QueryCtx, invalid, not_found};
 use forge_ci_contract::WORKFLOWS;
-use gitcore::Oid;
+use gitcore::{Hash, Oid};
 use serde_json::{Value, json};
-use store::{PageRequest, PageResponse};
+use store::PageRequest;
 
 use ::program::unexpected_reply;
 use store::LISTED;
@@ -156,24 +156,6 @@ fn commit_of(ctx: &QueryCtx, repo: &str, rev: Revision) -> Result<String, Error>
     }
 }
 
-fn every<T>(
-    mut listed: impl FnMut(PageRequest) -> Result<PageResponse<T>, Error>,
-) -> Result<Vec<T>, Error> {
-    let mut items = Vec::new();
-    let mut page = PageRequest::every();
-    loop {
-        let answered = listed(page)?;
-        items.extend(answered.items);
-        let Some(after) = answered.next else {
-            return Ok(items);
-        };
-        page = PageRequest {
-            after: Some(after),
-            ..PageRequest::every()
-        };
-    }
-}
-
 fn reference(name: &str) -> Vec<u8> {
     match name.starts_with("refs/") {
         true => name.as_bytes().to_vec(),
@@ -219,50 +201,30 @@ fn entry_at(
         .map(|(_, kind, id)| (kind, id.to_hex())))
 }
 
-fn blob_of(
-    ctx: &QueryCtx,
-    repo: &str,
-    id: &str,
-    range: Option<crate::ByteRange>,
-) -> Result<crate::BlobView, Error> {
-    let asked = Query::Blob {
-        repo: repo.into(),
-        oid: id.into(),
-        range,
-    };
-    match ask(ctx, asked)? {
-        Reply::Blob { blob, .. } => Ok(blob),
-        other => Err(unexpected_reply(crate::PROGRAM, "Blob", &other)),
-    }
-}
-
-fn served(ctx: &QueryCtx, repo: &str) -> Result<u64, Error> {
-    match ask(ctx, Query::Repo { repo: repo.into() })? {
-        Reply::Repo { bounds, .. } => Ok(bounds.blob_bytes),
-        other => Err(unexpected_reply(crate::PROGRAM, "Repo", &other)),
-    }
-}
-
 fn text_of(
     ctx: &QueryCtx,
-    repo: &str,
+    hash: Hash,
     id: &str,
     path: &str,
     advice: &str,
 ) -> Result<String, Error> {
-    let blob = blob_of(ctx, repo, id, None)?;
+    let bounds = load_bounds(ctx)?;
+    let read = |range: Option<crate::ByteRange>| {
+        let held = by_hash(ctx, hash, &bounds, bounds.tree_walk);
+        held.blob(&held.oid(id)?, range)
+    };
+    let blob = read(None)?;
     let bytes = match blob.content {
         Content::Text => blob.bytes,
         Content::Oversize => {
-            let most = served(ctx, repo)?;
             let mut bytes = Vec::new();
             while (bytes.len() as u64) < blob.size {
                 let at = bytes.len() as u64;
                 let range = crate::ByteRange {
                     offset: at,
-                    len: most,
+                    len: bounds.blob_bytes,
                 };
-                let part = blob_of(ctx, repo, id, Some(range))?;
+                let part = read(Some(range))?;
                 if part.content != Content::Text || part.bytes.is_empty() {
                     let end = at + part.range.len;
                     return Err(invalid(format!(
@@ -450,7 +412,10 @@ impl Read {
             )));
         }
         let advice = "read the bytes as a blob or choose a text range";
-        let text = || text_of(ctx, &args.repo, &id, &shown, advice);
+        let text = || {
+            let hash = repo_hash(&load_repo(ctx, &args.repo)?);
+            text_of(ctx, hash, &id, &shown, advice)
+        };
         if outline {
             let text = text()?;
             let listed: Vec<Value> = symbols::items(&text)

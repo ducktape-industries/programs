@@ -27,6 +27,7 @@ pub struct EditArg {
     pub append: Option<String>,
 }
 
+#[derive(Clone)]
 pub enum Step {
     Replace {
         span: String,

@@ -213,11 +213,20 @@ pub(crate) fn reading<'a>(
     reads: u64,
 ) -> Result<Reading<'a>, Error> {
     let hash = repo_hash(&load_repo(ctx, name)?);
-    Ok(Reading {
+    Ok(by_hash(ctx, hash, bounds, reads))
+}
+
+pub(crate) fn by_hash<'a>(
+    ctx: &'a QueryCtx,
+    hash: Hash,
+    bounds: &'a Bounds,
+    reads: u64,
+) -> Reading<'a> {
+    Reading {
         store: ObjectStore::querying(ctx, bounds, reads),
         hash,
         bounds,
-    })
+    }
 }
 
 /// A page of the history below `from`, less what `exclude` reaches.

@@ -394,8 +394,14 @@ impl MockChain {
     }
 
     pub fn seat_awaiting<A: Awaiting>(&mut self, program: impl Into<ProgramId>) -> MockHost {
+        let program = program.into();
         let execute = Rc::new(|ctx, payload: &[u8]| awaiting::start::<A>(ctx, payload));
-        self.seat_with::<A>(program.into(), execute)
+        let host = self.seat_with::<A>(program.clone(), execute);
+        if let Some(seat) = self.seats.get_mut(&program) {
+            seat.upgraded =
+                Rc::new(|ctx, from| awaiting::upgraded::<A>(crate::Upgrade::new(ctx, from)));
+        }
+        host
     }
 
     /// Puts `body` as a blob of `kind` the way the node's blob upload does,
@@ -602,14 +608,20 @@ impl MockChain {
             let Some(parked) = self.parked.borrow_mut().remove(&id) else {
                 continue;
             };
+            let Parked {
+                suspended: runs_no_more,
+                env,
+                waiter,
+            } = parked;
+            std::mem::forget(runs_no_more);
             let env = Env {
                 height,
                 time,
-                ..parked.env
+                ..env
             };
             let start = Start {
                 frame: Some(id),
-                waiter: parked.waiter,
+                waiter,
                 checkpoint: self.checkpoint(),
             };
             let cancelled = crate::kernel::error_from(awaits::cancelled(program));

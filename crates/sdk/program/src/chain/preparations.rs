@@ -101,7 +101,7 @@ impl MockChain {
         if !self.awaited(id) {
             return Ok(());
         }
-        let line = [b"read/".as_slice(), &id.to_be_bytes()].concat();
+        let line = crate::kernel::read_line(id);
         let requester = self.seated(&open.requester)?;
         requester
             .host

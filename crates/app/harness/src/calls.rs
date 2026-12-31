@@ -3,8 +3,8 @@
 //! a nil tool's only on failure. A tool may show partial input and take it back if the reply restarts.
 use ::program::implements::Called;
 use ::program::{
-    AccountNumber, BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, Ticket, all, unauthorized,
-    wrong_state,
+    AccountNumber, BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, Ticket, Unopened, all,
+    unauthorized, wrong_state,
 };
 use abi::role::reads;
 use files_trait::Snapshot;
@@ -1294,8 +1294,10 @@ async fn performed(
                 crate::resume::awaiting(ctx, id, call);
                 let asked = asks
                     .into_iter()
-                    .map(|(target, query)| ctx.query_outside_raw(target, query));
-                next = then(ctx, all(asked).await);
+                    .map(|(target, query)| ctx.unopened(target, query));
+                let answered = all(asked).await.into_iter();
+                let answers = answered.map(|answer| answer.and_then(Unopened::open));
+                next = then(ctx, answers.collect());
                 continue;
             }
             Ok(Run::Streamed { request, about }) => {

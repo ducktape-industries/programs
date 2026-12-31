@@ -6,6 +6,7 @@ use store::PageRequest;
 
 use super::commit::Commit;
 use super::{ask, reference, revision};
+use crate::state::{load_repo, repo_hash};
 use crate::{LineComment, Op, OpReply, Query, Reply, ReviewDraft, Side, Verdict};
 use ::program::unexpected_reply;
 use forge_contract::tool::{CommentArgs, CommitArgs, ToolOp, ToolSaid};
@@ -155,7 +156,8 @@ fn line_of(ctx: &QueryCtx, repo: &str, at: &str, path: &str, line: &str) -> Resu
         ))
     };
     let (_, id) = super::entry_at(ctx, repo, at, path)?.ok_or_else(gone)?;
-    let text = super::text_of(ctx, repo, &id, path, "comment on the change as a whole")?;
+    let hash = repo_hash(&load_repo(ctx, repo)?);
+    let text = super::text_of(ctx, hash, &id, path, "comment on the change as a whole")?;
     let line = line.trim_matches('\n');
     if line.trim().is_empty() {
         return Err(::program::invalid(

@@ -27,6 +27,11 @@ fn execute(ctx: Ctx, op)` whose `ctx.call(target, &op).await` waits, parked betw
 blocks when it must, for the target's answer, and which sets its own answer after its last
 wait, since what it set before one is lost; `Call::ticket` starts that same call and
 returns its ticket so its caller can release a ticket-scoped reply line;
+a run is written down whole, with all its memory, each time it waits, so an op waits with little in hand:
+`Ctx::unopened` (by a trait, `within::unopened`) asks a query outside the block and answers an `Unopened`, which
+only names the answer's blob, and an op that asks several opens them once `all` are in. Opened as they come, the
+first is written down again for each later one, and the network's blocks stand still by the square of the length;
+what a run cut off or refused still held, `awaiting::upgraded` lets go of as the program's new code takes over;
 `ctx.carry_raw_as(account, target, payload)` carries an op of an account the program runs,
 whose target sees that account as its sender and no program as its origin), `defer` and `resolve` (how a called program answers later), `Error` and
 its constructors and `decoded` and `MockHost`, the native host the same contexts run

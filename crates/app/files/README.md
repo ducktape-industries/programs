@@ -395,9 +395,11 @@ them; every other object stays with the validators. So a program reads what a fi
 (`Query::reads_contents`) is refused `wrong_state` from then on, and one that asks `Stat`, `List` or `Spans`
 is answered as ever. A program reads this way before there is a storage too, since one whose op asks them
 itself keeps the network from listing its first (the blobs program's `Readers`):
-`files_trait::read_all` is an op's read of a whole file, and `read_here` a query's. Either asks until the file
-ends: one answer by the trait, as one to whoever holds a file's link, carries `files_trait::PART` of it at most,
-so that files holds no more of a file at once however long it is.
+`files_trait::read_all` is an op's read of a whole file, and `read_here` a query's. One answer by the trait, as
+one to whoever holds a file's link, carries `files_trait::PART` of it at most, so that files holds no more of a
+file at once however long it is. A query asks for one part after the other. An op asks for all of them at once
+and opens them once the last is in, and one that reads several files asks for each with `asked_whole` and opens
+none before all are: a run is kept whole each time it waits (`program::Unopened`).
 
 What leaves a path lets go of that path's holds (Letting go, below), not another path, program or upload
 bundle's custody; existing upload bundles are not retired by Files. files keeps the newest contents of each

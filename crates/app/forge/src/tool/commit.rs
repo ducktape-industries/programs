@@ -9,13 +9,15 @@ use crate::objects::{ObjectStore, ObjectWriter};
 use crate::one_run::{self, Brings, File};
 use crate::ops::refusal_of;
 use crate::stages::Upload;
-use crate::state::load_bounds;
-use crate::{Bounds, EntryKind, Principal, Query, Reply, Repo};
+use crate::state::{load_bounds, load_ref};
+use crate::{Bounds, Principal, Query, Reply, Repo, reads};
 use ::program::{
     Ctx, Error, ExecCtx, HashKind, QueryCtx, all, capacity, code, invalid, not_found, stale,
     unauthorized, wrong_state,
 };
-use files_trait::{EntryInfo, Found, Node, Snapshot, Which, listed, read_found, resolved, stat};
+use files_trait::{
+    EntryInfo, Found, Node, Snapshot, Unopened, Which, asked_whole, listed, resolved, stat,
+};
 use forge_ci_contract::WORKFLOWS;
 use gitcore::merge::{Base, Clash, Conflict};
 use gitcore::walk::merge_bases;
@@ -24,7 +26,7 @@ use gitcore::{Hash, Kind, Link, Mode, Object, Oid, Signature, Tree, TreeEntry};
 use identity_role::{AccountNumber, CallsAccount as _};
 use serde_json::{Value, json};
 
-use super::{ask, commit_of, every, named, revision};
+use super::{ask, commit_of, named, revision};
 use ::program::unexpected_reply;
 use text_reads::edits::{applied, steps};
 
@@ -53,68 +55,30 @@ pub(crate) fn found(ctx: &ExecCtx, name: &str) -> Result<Option<(Repo, Bounds)>,
     }
 }
 
-fn mode(kind: EntryKind) -> Mode {
-    match kind {
-        EntryKind::File => Mode::Regular,
-        EntryKind::Executable => Mode::Executable,
-        EntryKind::Symlink => Mode::Symlink,
-        EntryKind::Directory => Mode::Directory,
-        EntryKind::Gitlink => Mode::Gitlink,
-    }
-}
-
 type Entries = BTreeMap<Vec<u8>, (Mode, Oid)>;
 
 struct Reading<'a> {
     ctx: &'a ExecCtx,
     repo: &'a str,
     hash: Hash,
+    bounds: &'a Bounds,
     made: &'a Objects,
 }
 
 impl Reading<'_> {
-    fn heads<const N: usize>(&self, names: [&[u8]; N]) -> Result<[Option<Oid>; N], Error> {
-        let asked = Query::RefsNamed {
-            repo: self.repo.into(),
-            names: names.map(<[u8]>::to_vec).to_vec(),
-        };
-        let found = match ask(self.ctx, asked)? {
-            Reply::RefsNamed(found) => found,
-            other => return Err(unexpected_reply(crate::PROGRAM, "RefsNamed", &other)),
-        };
-        let mut heads = [None; N];
-        for (name, head) in names.iter().zip(&mut heads) {
-            let named = found.iter().find(|held| held.name == *name);
-            *head = named.map(|held| oid(self.hash, &held.target)).transpose()?;
-        }
-        Ok(heads)
-    }
-
     fn entries(&self, at: Oid) -> Result<Entries, Error> {
-        if let Some(made) = self.made.get(&at) {
-            let tree = Tree::parse(&made.body, self.hash).map_err(git_refusal)?;
-            return Ok(tree
-                .entries
-                .into_iter()
-                .map(|entry| (entry.name, (entry.mode, entry.id)))
-                .collect());
-        }
-        let entries = every(|page| {
-            let asked = Query::Tree {
-                repo: self.repo.into(),
-                at: at.to_hex(),
-                path: Vec::new(),
-                page,
-            };
-            match ask(self.ctx, asked)? {
-                Reply::Tree { page, .. } => Ok(page),
-                other => Err(unexpected_reply(crate::PROGRAM, "Tree", &other)),
+        let tree = match self.made.get(&at) {
+            Some(made) => Tree::parse(&made.body, self.hash).map_err(git_refusal)?,
+            None => {
+                let held = reads::by_hash(self.ctx, self.hash, self.bounds, self.bounds.tree_walk);
+                held.tree(&held.tree_id(&at.to_hex())?)?
             }
-        })?;
-        entries
+        };
+        Ok(tree
+            .entries
             .into_iter()
-            .map(|entry| Ok((entry.name, (mode(entry.kind), oid(self.hash, &entry.oid)?))))
-            .collect()
+            .map(|entry| (entry.name, (entry.mode, entry.id)))
+            .collect())
     }
 
     fn entry(&self, at: Oid, path: &str) -> Result<Option<(Mode, Oid)>, Error> {
@@ -143,7 +107,7 @@ impl Reading<'_> {
             return String::from_utf8(made.body.clone())
                 .map_err(|_| invalid(format!("{path} is not UTF-8 text: {advice}")));
         }
-        super::text_of(self.ctx, self.repo, &id.to_hex(), path, advice)
+        super::text_of(self.ctx, self.hash, &id.to_hex(), path, advice)
     }
 }
 
@@ -336,12 +300,14 @@ pub(crate) fn branch_ref(
     Ok(reference)
 }
 
+#[derive(Clone)]
 struct Put {
     path: String,
     mode: Mode,
     body: Body,
 }
 
+#[derive(Clone)]
 enum Body {
     Bytes(Vec<u8>),
     Held(Oid),
@@ -361,7 +327,9 @@ fn under(dir: &str, inside: &str) -> String {
     }
 }
 
-/// A file of files, whose bytes are still to be read.
+/// A file of files, whose bytes are still to be read. Until they are, what the commit would come to has it
+/// under the id of nothing: only its path and mode are asked there.
+#[derive(Clone)]
 struct Unread {
     path: String,
     mode: Mode,
@@ -406,21 +374,25 @@ fn sourced(
     Ok(())
 }
 
+#[derive(Clone)]
 struct Edited {
     path: String,
     steps: Vec<text_reads::edits::Step>,
 }
 
+#[derive(Clone)]
 struct Copied {
     path: String,
     named: Named,
 }
 
+#[derive(Clone)]
 enum Named {
     Copy(CopyArg),
     Blob { id: String, executable: bool },
 }
 
+#[derive(Clone)]
 struct Gathered {
     puts: Vec<Put>,
     unread: Vec<Unread>,
@@ -484,18 +456,18 @@ impl Gathered {
     }
 
     async fn read(&mut self, ctx: &Ctx) -> Result<(), Error> {
-        let reads = std::mem::take(&mut self.unread)
-            .into_iter()
-            .map(|file| async move {
-                let bytes = read_found(ctx, &file.source, file.found).await?;
-                Ok(Put {
-                    path: file.path,
-                    mode: file.mode,
-                    body: Body::Bytes(bytes),
-                })
+        let unread = std::mem::take(&mut self.unread);
+        let asked = unread
+            .iter()
+            .map(|file| asked_whole(ctx, &file.source, file.found));
+        let answered: Result<Vec<Unopened>, Error> = all(asked).await.into_iter().collect();
+        for (file, answered) in unread.into_iter().zip(answered?) {
+            self.puts.push(Put {
+                path: file.path,
+                mode: file.mode,
+                body: Body::Bytes(answered.open(ctx)?),
             });
-        let read: Result<Vec<Put>, Error> = all(reads).await.into_iter().collect();
-        self.puts.extend(read?);
+        }
         Ok(())
     }
 }
@@ -619,6 +591,7 @@ fn copied_from<'a>(
                 ctx,
                 repo: target.repo,
                 hash: target.hash,
+                bounds: target.bounds,
                 made: target.made,
             };
             Ok((reading, at))
@@ -647,6 +620,7 @@ fn copied_from<'a>(
                     ctx,
                     repo,
                     hash,
+                    bounds: target.bounds,
                     made,
                 },
                 at,
@@ -726,8 +700,8 @@ fn tree_of(store: &ObjectStore, id: &Oid) -> Result<Oid, Error> {
 
 fn takes_a_commit_of(ctx: &ExecCtx, name: &str, repo: &Repo) -> Result<(), Error> {
     let sender = ctx.sender_account()?;
-    let says_so_itself = crate::state::archived(ctx, name);
-    if says_so_itself || crate::admits::admits(ctx, name, sender, crate::Right::Push)? {
+    crate::ops::unarchived(ctx, name)?;
+    if crate::admits::admits(ctx, name, sender, crate::Right::Push)? {
         return Ok(());
     }
     if let Some(says) = crate::copies::lives_elsewhere(ctx, name)? {
@@ -749,7 +723,7 @@ fn takes_a_commit_of(ctx: &ExecCtx, name: &str, repo: &Repo) -> Result<(), Error
 const MADE_WITH_IT: &str =
     "the repository, which is yours: you alone push to it, and everyone on this network reads it";
 
-fn begun(ctx: &ExecCtx, name: &str, from: Option<&str>) -> Result<(Repo, Bounds), Error> {
+fn begun(ctx: &ExecCtx, name: &str, from: Option<&str>) -> Result<Repo, Error> {
     let sha256 = Hash::Sha256.zero().to_hex().len();
     let hash = match from.map(|from| (from, revision(from))) {
         Some((from, crate::Revision::Ref(_))) => {
@@ -760,12 +734,29 @@ fn begun(ctx: &ExecCtx, name: &str, from: Option<&str>) -> Result<(Repo, Bounds)
         Some((_, crate::Revision::Oid(commit))) if commit.len() == sha256 => HashKind::Sha256,
         _ => HashKind::Sha1,
     };
-    let create = crate::Op::Create {
-        repo: name.to_owned(),
-        hash,
-    };
-    crate::program::ran(ctx, create)?;
-    Ok(found(ctx, name)?.expect("a repository just created is there"))
+    let owner = Principal::Account(ctx.sender_account()?);
+    crate::ops::begun(ctx, &owner, name, hash)
+}
+
+fn moves_by_a_commit(
+    ctx: &ExecCtx,
+    name: &str,
+    repo: &Repo,
+    branch: &[u8],
+    head: Option<Oid>,
+) -> Result<(), Error> {
+    if head.is_none() {
+        let nested = crate::ops::nested_with(ctx, name, branch)?;
+        return nested.map_or(Ok(()), |why| Err(wrong_state(why)));
+    }
+    let only_merges = crate::line::moved_only_by_merges(ctx, name, repo, &[branch.to_vec()])?;
+    if only_merges.is_empty() {
+        return Ok(());
+    }
+    Err(wrong_state(format!(
+        "{} of {name} is a protected branch, which only its merge line moves: commit to a branch of its own, and open a change into this one",
+        String::from_utf8_lossy(branch)
+    )))
 }
 
 fn merging(
@@ -963,18 +954,202 @@ fn bounded(bounds: &Bounds, objects: &Objects) -> Result<(), Error> {
     }
 }
 
+/// What a commit comes to, short of its message. It is worked out before the files it takes from files are
+/// read, so that what their bytes don't decide is refused with nothing read, and once more when they are in,
+/// since rights and branches move while a run waits.
+struct Composed {
+    repo: Repo,
+    is_new: bool,
+    bounds: Bounds,
+    branch: Vec<u8>,
+    head: Option<Oid>,
+    parent: Option<Oid>,
+    merged: Option<Merged>,
+    objects: Objects,
+    tree: Oid,
+    brings_a_workflow: bool,
+}
+
+fn composed(ctx: &ExecCtx, args: &CommitArgs, gathered: Gathered) -> Result<Composed, Error> {
+    let Gathered {
+        mut puts,
+        unread,
+        edited,
+        copied,
+    } = gathered;
+    let remove = args.remove.as_deref().unwrap_or_default();
+    let there = found(ctx, &args.repo)?;
+    let is_new = there.is_none();
+    let (repo, bounds) = match there {
+        Some(held) => {
+            takes_a_commit_of(ctx, &args.repo, &held.0)?;
+            held
+        }
+        None => {
+            let begun = begun(ctx, &args.repo, args.from.as_deref())?;
+            (begun, load_bounds(ctx)?)
+        }
+    };
+    let hash = crate::hash_of(repo.hash);
+    let none = Objects::new();
+    let reading = Reading {
+        ctx,
+        repo: &args.repo,
+        hash,
+        bounds: &bounds,
+        made: &none,
+    };
+    let default = &repo.settings.head;
+    let branch = branch_ref(&args.repo, args.branch.as_deref(), default)?;
+    let head = load_ref(ctx, &args.repo, &branch, hash)?;
+    let base = args.base.as_deref().map(|base| oid(hash, base));
+    let moved_off = base.transpose()?.filter(|base| Some(*base) != head);
+    if let Some(base) = moved_off {
+        let at = head.map_or("no commit".to_owned(), |head| head.to_hex());
+        return Err(stale(format!(
+            "{} is at {at}, not at base {base}: read it again and commit on top",
+            String::from_utf8_lossy(&branch)
+        )));
+    }
+    let parent = match (&args.from, head) {
+        (None, Some(head)) => Some(head),
+        (None, None) => load_ref(ctx, &args.repo, default, hash)?,
+        (Some(_), Some(head)) => {
+            return Err(invalid(format!(
+                "{} exists, at {head}; from only starts a new branch: omit from to commit on the existing branch or choose a new branch",
+                String::from_utf8_lossy(&branch)
+            )));
+        }
+        (Some(from), None) => {
+            let at = commit_of(ctx, &args.repo, named(ctx, &args.repo, from)?)?;
+            Some(oid(hash, &at)?)
+        }
+    };
+    moves_by_a_commit(ctx, &args.repo, &repo, &branch, head)?;
+    let merged = match &args.merge {
+        Some(rev) => {
+            let into = (parent, branch.as_slice());
+            Some(merging(ctx, &args.repo, hash, &bounds, into, rev)?)
+        }
+        None => None,
+    };
+    let reading = Reading {
+        made: merged.as_ref().map_or(&none, |merged| &merged.objects),
+        ..reading
+    };
+    let base_tree = match &merged {
+        Some(merged) => Some(merged.tree),
+        None => parent,
+    };
+    puts.extend(unread.into_iter().map(|file| Put {
+        path: file.path,
+        mode: file.mode,
+        body: Body::Held(hash.zero()),
+    }));
+    for Edited { path, steps } in edited {
+        let Some(at) = base_tree else {
+            return Err(not_found(format!("there is no file at {path} to edit")));
+        };
+        let (mode, blob) = reading.file(at, &path)?;
+        let text = applied(reading.text(blob, &path)?, steps, &path)?;
+        puts.push(Put {
+            path,
+            mode,
+            body: Body::Bytes(text.into_bytes()),
+        });
+    }
+    let mut whole = None;
+    for Copied { path, named } in copied {
+        let (mode, id) = match named {
+            Named::Copy(copy) if is_the_root(&path) => {
+                let is_not_alone = whole.is_some() || merged.is_some();
+                if is_not_alone {
+                    return Err(invalid(
+                        "a copy onto the root puts the whole branch as it is there: give one, and no merge with it",
+                    ));
+                }
+                whole = Some(copied_whole(ctx, &reading, parent, &copy)?);
+                continue;
+            }
+            Named::Copy(copy) => copied_entry(ctx, &reading, parent, &copy)?,
+            Named::Blob { id, executable } => (file_mode(executable), held_blob(ctx, hash, &id)?),
+        };
+        puts.push(Put {
+            path,
+            mode,
+            body: Body::Held(id),
+        });
+    }
+    if let Some(merged) = &merged {
+        settled(merged, &puts, remove)?;
+        unmarked(ctx, merged, &puts)?;
+    }
+    let brings_a_workflow = puts.iter().any(|put| {
+        let inside = put.path.trim_start_matches('/').strip_prefix(WORKFLOWS);
+        inside.is_some_and(|name| name.starts_with('/'))
+    });
+    let mut objects = Objects::new();
+    let mut edits = Edits::default();
+    for Put { path, mode, body } in puts {
+        let (dirs, name) = split(&path)?;
+        let blob = match body {
+            Body::Bytes(bytes) => kept(&mut objects, hash, Kind::Blob, bytes)?,
+            Body::Held(id) => id,
+        };
+        if edits
+            .at(&dirs)
+            .put
+            .insert(name.into(), (mode, blob))
+            .is_some()
+        {
+            return Err(invalid(format!(
+                "{path} is written twice: combine its changes into one file entry"
+            )));
+        }
+    }
+    for path in remove {
+        if gone_by_the_merge(merged.as_ref(), &reading, base_tree, path)? {
+            continue;
+        }
+        let (dirs, name) = split(path)?;
+        edits.at(&dirs).removed.insert(name.into());
+    }
+    let root = match (whole, base_tree) {
+        (Some(copied), _) => copied,
+        (None, Some(tree)) => reading.entries(tree)?,
+        (None, None) => Entries::new(),
+    };
+    let tree = match rebuilt(&reading, "", root, edits, &mut objects)? {
+        Some(tree) => tree,
+        None => kept(&mut objects, hash, Kind::Tree, Vec::new())?,
+    };
+    Ok(Composed {
+        repo,
+        is_new,
+        bounds,
+        branch,
+        head,
+        parent,
+        merged,
+        objects,
+        tree,
+        brings_a_workflow,
+    })
+}
+
 pub(crate) struct Commit;
 
 impl Commit {
-    pub(crate) async fn run(ctx: &Ctx, args: CommitArgs) -> Result<Value, Error> {
-        let remove = args.remove.clone().unwrap_or_default();
-        let changes_nothing = args.merge.is_none() && args.files.is_empty() && remove.is_empty();
+    pub(crate) async fn run(ctx: &Ctx, mut args: CommitArgs) -> Result<Value, Error> {
+        let files = std::mem::take(&mut args.files);
+        let remove = args.remove.as_deref().unwrap_or_default();
+        let changes_nothing = args.merge.is_none() && files.is_empty() && remove.is_empty();
         if changes_nothing {
             return Err(invalid(
                 "a commit writes or removes at least one file, or merges another commit",
             ));
         }
-        let mut gathered = gathered(ctx, args.files, &args.snapshot)?;
+        let mut gathered = gathered(ctx, files, &args.snapshot)?;
         let sources_change_nothing =
             args.merge.is_none() && gathered.holds_nothing() && remove.is_empty();
         if sources_change_nothing {
@@ -982,153 +1157,24 @@ impl Commit {
                 "the sources hold no files and nothing is removed, so the commit changes nothing",
             ));
         }
-        gathered.admitted(ctx, &remove)?;
-        gathered.read(ctx).await?;
-        let Gathered {
-            mut puts,
-            edited,
-            copied,
-            ..
-        } = gathered;
-        let there = found(ctx, &args.repo)?;
-        let is_new = there.is_none();
-        let (repo, bounds) = match there {
-            Some(held) => {
-                takes_a_commit_of(ctx, &args.repo, &held.0)?;
-                held
-            }
-            None => begun(ctx, &args.repo, args.from.as_deref())?,
-        };
-        let default = repo.settings.head;
+        gathered.admitted(ctx, remove)?;
+        if !gathered.unread.is_empty() {
+            composed(ctx, &args, gathered.clone())?;
+            gathered.read(ctx).await?;
+        }
+        let Composed {
+            repo,
+            is_new,
+            bounds,
+            branch,
+            head,
+            parent,
+            merged,
+            mut objects,
+            tree,
+            brings_a_workflow,
+        } = composed(ctx, &args, gathered)?;
         let hash = crate::hash_of(repo.hash);
-        let none = Objects::new();
-        let reading = Reading {
-            ctx,
-            repo: &args.repo,
-            hash,
-            made: &none,
-        };
-        let branch = branch_ref(&args.repo, args.branch.as_deref(), &default)?;
-        let [head, default_head] = reading.heads([&branch, &default])?;
-        if let Some(base) = &args.base
-            && Some(oid(hash, base)?) != head
-        {
-            let at = head.map_or("no commit".to_owned(), |head| head.to_hex());
-            return Err(stale(format!(
-                "{} is at {at}, not at base {base}: read it again and commit on top",
-                String::from_utf8_lossy(&branch)
-            )));
-        }
-        let parent = match (&args.from, head) {
-            (None, _) => head.or(default_head),
-            (Some(_), Some(head)) => {
-                return Err(invalid(format!(
-                    "{} exists, at {head}; from only starts a new branch: omit from to commit on the existing branch or choose a new branch",
-                    String::from_utf8_lossy(&branch)
-                )));
-            }
-            (Some(from), None) => {
-                let at = commit_of(ctx, &args.repo, named(ctx, &args.repo, from)?)?;
-                Some(oid(hash, &at)?)
-            }
-        };
-        let merged = match &args.merge {
-            Some(rev) => {
-                let into = (parent, branch.as_slice());
-                Some(merging(ctx, &args.repo, hash, &bounds, into, rev)?)
-            }
-            None => None,
-        };
-        let reading = Reading {
-            made: merged.as_ref().map_or(&none, |merged| &merged.objects),
-            ..reading
-        };
-        let base_tree = match &merged {
-            Some(merged) => Some(merged.tree),
-            None => parent,
-        };
-        for Edited { path, steps } in edited {
-            let Some(at) = base_tree else {
-                return Err(not_found(format!("there is no file at {path} to edit")));
-            };
-            let (mode, blob) = reading.file(at, &path)?;
-            let text = applied(reading.text(blob, &path)?, steps, &path)?;
-            puts.push(Put {
-                path,
-                mode,
-                body: Body::Bytes(text.into_bytes()),
-            });
-        }
-        let mut whole = None;
-        for Copied { path, named } in copied {
-            if let Named::Copy(copy) = &named
-                && is_the_root(&path)
-            {
-                let is_not_alone = whole.is_some() || merged.is_some();
-                if is_not_alone {
-                    return Err(invalid(
-                        "a copy onto the root puts the whole branch as it is there: give one, and no merge with it",
-                    ));
-                }
-                whole = Some(copied_whole(ctx, &reading, parent, copy)?);
-                continue;
-            }
-            let (mode, id) = match named {
-                Named::Copy(copy) => copied_entry(ctx, &reading, parent, &copy)?,
-                Named::Blob { id, executable } => {
-                    (file_mode(executable), held_blob(ctx, hash, &id)?)
-                }
-            };
-            puts.push(Put {
-                path,
-                mode,
-                body: Body::Held(id),
-            });
-        }
-        if let Some(merged) = &merged {
-            settled(merged, &puts, &remove)?;
-            unmarked(ctx, merged, &puts)?;
-        }
-        let brings_a_workflow = puts.iter().any(|put| {
-            let inside = put.path.trim_start_matches('/').strip_prefix(WORKFLOWS);
-            inside.is_some_and(|name| name.starts_with('/'))
-        });
-
-        let mut objects = Objects::new();
-        let mut edits = Edits::default();
-        for Put { path, mode, body } in puts {
-            let (dirs, name) = split(&path)?;
-            let blob = match body {
-                Body::Bytes(bytes) => kept(&mut objects, hash, Kind::Blob, bytes)?,
-                Body::Held(id) => id,
-            };
-            if edits
-                .at(&dirs)
-                .put
-                .insert(name.into(), (mode, blob))
-                .is_some()
-            {
-                return Err(invalid(format!(
-                    "{path} is written twice: combine its changes into one file entry"
-                )));
-            }
-        }
-        for path in &remove {
-            if gone_by_the_merge(merged.as_ref(), &reading, base_tree, path)? {
-                continue;
-            }
-            let (dirs, name) = split(path)?;
-            edits.at(&dirs).removed.insert(name.into());
-        }
-        let root = match (whole, base_tree) {
-            (Some(copied), _) => copied,
-            (None, Some(tree)) => reading.entries(tree)?,
-            (None, None) => Entries::new(),
-        };
-        let tree = match rebuilt(&reading, "", root, edits, &mut objects)? {
-            Some(tree) => tree,
-            None => kept(&mut objects, hash, Kind::Tree, Vec::new())?,
-        };
         let makes_nothing_else = merged.is_none() && !is_new;
         if let Some(parent) = parent.filter(|_| makes_nothing_else) {
             let new_branch = head.is_none().then_some(branch.as_slice());
@@ -1155,6 +1201,13 @@ impl Commit {
         let commit = kept(&mut objects, hash, Kind::Commit, commit.serialize())?;
         bounded(&bounds, &objects)?;
 
+        if is_new {
+            let create = crate::Op::Create {
+                repo: args.repo.clone(),
+                hash: repo.hash,
+            };
+            crate::program::ran(ctx, create)?;
+        }
         let mut written = ObjectWriter::new(ctx, hash);
         written.make(objects).map_err(refusal_of)?;
         let by = &Principal::Account(ctx.sender_account()?);

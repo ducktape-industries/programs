@@ -5,7 +5,8 @@ use crate::asks;
 use crate::crosspond::Version;
 use crate::implements::Called;
 use crate::{
-    AccountNumber, Ctx, Error, ExecCtx, MessageId, ProgramId, QueryCtx, Reply as Wanted, code,
+    AccountNumber, Ctx, Error, ExecCtx, MessageId, ProgramId, QueryCtx, Reply as Wanted, Unopened,
+    code,
 };
 use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -389,12 +390,9 @@ pub async fn wait_as<W: Within>(
 
 /// Asks what no block may read: one validator answers it outside the block, so the caller checks
 /// an answer that must be true against what the chain keeps.
-pub async fn ask_outside<W: Within>(ctx: &Ctx, query: &W::Query) -> Result<W::Reply, Error> {
+pub async fn unopened<W: Within>(ctx: &Ctx, query: &W::Query) -> Result<Unopened, Error> {
     let program = filler::<W>(ctx)?;
-    let answer = ctx
-        .query_outside_raw(program, Called::sealed(W::NAME, query))
-        .await?;
-    abi::decode(&answer).map_err(crate::kernel::error_from)
+    ctx.unopened(program, Called::sealed(W::NAME, query)).await
 }
 
 pub fn ask<W: Within>(ctx: &QueryCtx, query: &W::Query) -> Result<W::Reply, Error> {

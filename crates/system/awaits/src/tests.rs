@@ -187,6 +187,35 @@ impl Program for Shelf {
     }
 }
 
+/// Reads the shelves it is given outside the block, and opens them once it waits for none.
+struct Reader;
+
+impl Program for Reader {
+    const NAME: &'static str = "reader";
+    type Op = Vec<String>;
+    type Query = ();
+    type Reply = Option<Vec<Vec<u8>>>;
+
+    fn query(ctx: &QueryCtx, (): ()) -> Result<Option<Vec<Vec<u8>>>, Error> {
+        ctx.record("read")
+    }
+}
+
+impl Awaiting for Reader {
+    async fn execute(ctx: Ctx, shelves: Vec<String>) -> Result<(), Error> {
+        let asked = shelves
+            .into_iter()
+            .map(|shelf| ctx.unopened(shelf, abi::encode(&())));
+        let mut read = Vec::new();
+        for answered in program::all(asked).await {
+            let (shelved, _): (Vec<u8>, Origin) = answered?.read()?;
+            read.push(shelved);
+        }
+        ctx.put("read", &read);
+        Ok(())
+    }
+}
+
 struct WithoutTeller;
 
 impl Program for WithoutTeller {
@@ -684,6 +713,63 @@ fn a_read_parks_the_caller_until_the_reply_a_member_put_is_held_for_it() {
     let header = format!("{} {}\0", reads::KIND, reply.len());
     assert_eq!(read.entry.len, (header.len() + reply.len()) as u64);
     assert_eq!(host.lines.get(&line(*id)), Some(&read.entry.id));
+}
+
+const SHELVES: [&str; 3] = ["oak", "elm", "ash"];
+
+fn reading_every_shelf() -> (MockChain, Vec<Ticket>) {
+    let mut chain = chain();
+    chain.seat_awaiting::<Reader>("reader");
+    for shelf in SHELVES {
+        chain.seat::<Shelf>(shelf);
+        chain
+            .submit(ada(), shelf, &shelf.as_bytes().to_vec())
+            .unwrap();
+    }
+    let shelves = SHELVES.map(str::to_owned).to_vec();
+    chain.submit(ada(), "reader", &shelves).unwrap();
+    let asked = chain.reads().into_iter().map(|(id, _)| id).collect();
+    (chain, asked)
+}
+
+fn is_answered(chain: &MockChain, id: Ticket) {
+    chain.answer_read(id).unwrap();
+    chain.ready_read(id).unwrap();
+}
+
+fn opened_and_held(chain: &MockChain) -> (u64, usize) {
+    let reader = chain.host("reader").borrow();
+    (reader.work.blob_gets, reader.lines.len())
+}
+
+#[test]
+fn a_run_opens_what_it_read_once_the_last_answer_is_in_and_lets_go_of_each() {
+    let (chain, asked) = reading_every_shelf();
+    let [oak, elm, ash] = asked.as_slice() else {
+        panic!("open reads {asked:?}");
+    };
+    is_answered(&chain, *ash);
+    is_answered(&chain, *oak);
+    assert_eq!(opened_and_held(&chain), (0, 2));
+    is_answered(&chain, *elm);
+    assert_eq!(opened_and_held(&chain), (3, 0));
+    let read: Option<Vec<Vec<u8>>> = chain.query("reader", &()).unwrap();
+    assert_eq!(
+        read.unwrap(),
+        SHELVES.map(|shelf| shelf.as_bytes().to_vec())
+    );
+}
+
+#[test]
+fn what_was_answered_to_a_run_cut_off_goes_as_new_code_takes_over() {
+    let (chain, asked) = reading_every_shelf();
+    is_answered(&chain, asked[0]);
+    chain.cancel_parked("reader");
+    assert_eq!(opened_and_held(&chain), (0, 1));
+    chain
+        .upgrade("reader", programs_role::mock::ROSTERED)
+        .unwrap();
+    assert_eq!(opened_and_held(&chain), (0, 0));
 }
 
 #[test]

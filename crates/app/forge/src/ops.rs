@@ -54,12 +54,12 @@ pub(crate) fn touch(ctx: &ExecCtx, name: &str, height: u64) -> Result<(), Error>
     crate::state::wrote(ctx)
 }
 
-pub(crate) fn create(
+pub(crate) fn begun(
     ctx: &ExecCtx,
     actor: &Principal,
     name: &str,
     hash: HashKind,
-) -> Result<(), Error> {
+) -> Result<Repo, Error> {
     if !valid_repo_name(name) {
         return Err(invalid(format!(
             "{name:?} is not a repository name. {}",
@@ -75,13 +75,22 @@ pub(crate) fn create(
             "a repository named {name} exists: choose a new name or open the existing repository"
         )));
     }
-    let repo = Repo {
+    Ok(Repo {
         hash,
         owner: actor.clone(),
         settings: Settings::default(),
         refs_count: 0,
         last_activity: 0,
-    };
+    })
+}
+
+pub(crate) fn create(
+    ctx: &ExecCtx,
+    actor: &Principal,
+    name: &str,
+    hash: HashKind,
+) -> Result<(), Error> {
+    let repo = begun(ctx, actor, name, hash)?;
     let custody = crate::state::Custody {
         owner: actor.clone(),
         rev: 0,
@@ -164,10 +173,17 @@ pub(crate) fn archive(ctx: &ExecCtx, name: &str, archived: bool) -> Result<(), E
 pub(crate) fn writable(ctx: &QueryCtx, op: &Op) -> Result<(), Error> {
     let exempt = matches!(op, Op::Archive { .. } | Op::Create { .. });
     match op.repo() {
-        Some(name) if !exempt && crate::state::archived(ctx, name) => Err(wrong_state(format!(
+        Some(name) if !exempt => unarchived(ctx, name),
+        _ => Ok(()),
+    }
+}
+
+pub(crate) fn unarchived(ctx: &QueryCtx, name: &str) -> Result<(), Error> {
+    match crate::state::archived(ctx, name) {
+        true => Err(wrong_state(format!(
             "{name} is archived: un-archive it (Archive with archived: false) to write to it"
         ))),
-        _ => Ok(()),
+        false => Ok(()),
     }
 }
 
@@ -395,7 +411,11 @@ pub(crate) fn push(
     Ok(outcome.report)
 }
 
-fn nested_with(ctx: &QueryCtx, name: &str, reference: &[u8]) -> Result<Option<String>, Error> {
+pub(crate) fn nested_with(
+    ctx: &QueryCtx,
+    name: &str,
+    reference: &[u8],
+) -> Result<Option<String>, Error> {
     let slashes = reference
         .iter()
         .enumerate()
