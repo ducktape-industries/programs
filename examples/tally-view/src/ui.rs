@@ -52,7 +52,7 @@ pub(crate) fn render(view: &Tally, window: &mut Window, cx: &mut Context<Tally>)
         .flex_col()
         .bg(theme.background)
         .text_color(theme.foreground)
-        .text_type(design::text::BODY)
+        .text_type(ladder.body)
         .when(look.alone & leads_back, |root| root.on_back(back))
         .child(body)
 }
