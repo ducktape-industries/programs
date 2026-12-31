@@ -249,6 +249,7 @@ pub(crate) fn line(
                 ladder,
                 theme,
             )
+            .when(!ladder.touch && !ladder.narrow, |row| row.pr(DESK_GAP))
         }
         Line::Folder {
             name,
@@ -572,21 +573,30 @@ pub(crate) enum Name<'a> {
     },
 }
 
-pub(crate) fn face<E: ParentElement>(
-    into: E,
+pub(crate) fn face(
+    into: Stateful<Div>,
     key: &str,
     icon: &Option<String>,
     name: Name<'_>,
     wears: Wears,
     ladder: &Ladder,
     theme: &Theme,
-) -> E {
+) -> Stateful<Div> {
     let strong = wears.front | wears.unread;
-    let words = match name {
-        Name::Item(title) => named(title, strong, ladder, theme).flex_1(),
-        Name::Desk { folder, title } => desk_name(folder, key, title, strong, ladder, theme),
+    let lead = icon.as_ref().map(|icon| {
+        let drawn = view::svg()
+            .path(icon.clone())
+            .size(ladder.icon_row)
+            .flex_none();
+        design::sidebar_lead(drawn, strong, theme)
+    });
+    let into = match name {
+        Name::Item(title) => into
+            .children(lead)
+            .child(named(title, strong, ladder, theme).flex_1()),
+        Name::Desk { folder, title } => desk_lead(into, lead, ladder)
+            .child(desk_name(folder, key, title, strong, ladder, theme)),
     };
-    let into = iconed(into, icon, strong, ladder, theme).child(words);
     match wears.unread {
         true => {
             let dot = SharedString::from(format!("unread-{key}"));
@@ -596,21 +606,16 @@ pub(crate) fn face<E: ParentElement>(
     }
 }
 
-fn iconed<E: ParentElement>(
-    into: E,
-    icon: &Option<String>,
-    strong: bool,
+pub(crate) fn desk_lead<E: Styled + ParentElement>(
+    row: E,
+    lead: Option<Div>,
     ladder: &Ladder,
-    theme: &Theme,
 ) -> E {
-    let Some(icon) = icon else {
-        return into;
-    };
-    let drawn = view::svg()
-        .path(icon.clone())
-        .size(ladder.icon_row)
-        .flex_none();
-    into.child(design::sidebar_lead(drawn, strong, theme))
+    if ladder.narrow {
+        return row.gap(design::space::SM).children(lead);
+    }
+    row.gap(DESK_GAP)
+        .children(lead.map(|lead| lead.w(ladder.icon_row)))
 }
 
 fn named(title: Option<&str>, strong: bool, ladder: &Ladder, theme: &Theme) -> Div {
@@ -623,8 +628,33 @@ fn named(title: Option<&str>, strong: bool, ladder: &Ladder, theme: &Theme) -> D
     named.min_w_0()
 }
 
+pub(crate) const DESK_GAP: Rems = design::space::XXS;
+pub(crate) const DESK_SEPARATION: Rems = design::space::HAIR;
 const READABLE_PREFIX: Rems = design::rem(48.);
+const READABLE_TITLE: Rems = design::rem(120.);
 const PREFIX_YIELDS: f32 = 1000.;
+
+pub(crate) fn desk_actions(ladder: &Ladder) -> Rems {
+    let right = if ladder.narrow {
+        design::space::SM
+    } else {
+        DESK_GAP
+    };
+    ladder.hit * 2. + right
+}
+
+pub(crate) fn desk_folders(ladder: &Ladder, cx: &App) -> bool {
+    if ladder.narrow {
+        return true;
+    }
+    let lead = design::sidebar_indent(0) + ladder.icon_row + DESK_GAP;
+    let actions = DESK_SEPARATION + desk_actions(ladder);
+    let names = READABLE_PREFIX + DESK_SEPARATION + READABLE_TITLE;
+    let rem = cx.rem_size();
+    let least = lead.to_pixels(rem) + names.to_pixels(rem) + actions.to_pixels(rem);
+    let width = least + design::bar_room(ladder.touch);
+    cx.measure(move |pane| pane.width >= width)
+}
 
 /// The prefix column asks for the full name. Its one flexible child can shrink to zero;
 /// the zero-height measure supplies the minimum, the actual prefix capped at READABLE_PREFIX.
@@ -658,11 +688,12 @@ fn desk_name(
             .child(words("/".to_owned()).flex_none())
     };
     let place = prefix().id(SharedString::from(format!("place-{key}")));
-    let room = design::wraps(div().flex_1().min_w_0().flex(), ladder)
-        .items_center()
-        .gap_x(design::space::XS);
+    let room = design::wraps(div().flex_1().min_w_0().flex(), ladder).items_center();
     if ladder.narrow {
-        return room.child(place.flex_none().max_w_full()).child(named);
+        return room
+            .gap_x(design::space::XS)
+            .child(place.flex_none().max_w_full())
+            .child(named);
     }
     let least = prefix().invisible().h(view::px(0.)).max_w(READABLE_PREFIX);
     let full = div()
@@ -675,7 +706,7 @@ fn desk_name(
         .flex_shrink(PREFIX_YIELDS)
         .child(full)
         .child(least);
-    room.child(folder).child(named)
+    room.gap_x(DESK_SEPARATION).child(folder).child(named)
 }
 
 pub(crate) fn goes_once_read(

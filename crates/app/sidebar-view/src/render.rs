@@ -261,6 +261,7 @@ impl Sidebar {
         lines.truncate(shows);
         let came = self.came_on_desk(&lines, &kept, cx);
         let front = self.desk.rows.front(&self.slot.windows);
+        let folders = resources::desk_folders(ladder, cx);
         let (spots, gaps) = (desk_spots(&lines), desk_gaps(&lines));
         let at = self.active_at(&spots);
         let ids: Rc<[String]> = lines.iter().map(DeskLine::id).collect();
@@ -301,7 +302,7 @@ impl Sidebar {
                         address: self.item_link(row),
                         drawn: self.drawn(&row.program),
                         described: self.described(row, folder.as_deref()),
-                        beside: folder,
+                        beside: folder.filter(|_| folders),
                         mark: GlanceMark::Rests,
                         wears: self.wears(front.as_deref(), &row.program, &row.item),
                         stands: Stands {
@@ -730,7 +731,7 @@ impl Sidebar {
             true => Anchor::TopLeft,
             false => {
                 let rem = cx.rem_size();
-                let ends = ladder.hit.to_pixels(rem) * 2. + design::space::SM.to_pixels(rem);
+                let ends = resources::desk_actions(ladder).to_pixels(rem);
                 at.x -= ends;
                 Anchor::TopRight
             }

@@ -144,6 +144,10 @@ impl Sidebar {
             ladder,
             theme,
         )
+        .when(!ladder.narrow, |row| {
+            row.gap_x(resources::DESK_SEPARATION)
+                .pr(resources::DESK_GAP)
+        })
         .aria_selected(wears.front)
         .on_hover(hover)
         .when(!shown.hand_is_at, |row| row.on_mouse_move(hand))
@@ -151,8 +155,7 @@ impl Sidebar {
         let opens = design::beside(div())
             .id(SharedString::from(format!("open-{key}")))
             .flex()
-            .items_center()
-            .gap(design::space::SM);
+            .items_center();
         let opens = resources::face(
             opens,
             key,

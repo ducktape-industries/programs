@@ -134,10 +134,10 @@ fn row_to_come(ladder: &Ladder, theme: &Theme) -> Div {
                 .child(placeholder::bar(fill).size(ROW_TILE))
                 .child(design::row_words(title).child(caption))
         }
-        false => row
-            .gap(space::SM)
-            .child(design::lead(placeholder::bar(fill).size(ladder.icon_row)))
-            .child(title.flex_1().min_w_0()),
+        false => {
+            let lead = design::lead(placeholder::bar(fill).size(ladder.icon_row));
+            crate::resources::desk_lead(row, Some(lead), ladder).child(title.flex_1().min_w_0())
+        }
     }
 }
 
@@ -180,6 +180,12 @@ mod tests {
                 let entry = design::POINTER.row;
                 let one = f32::from(entry.to_pixels(cx.rem_size()));
                 assert_eq!(height, (count as f32 * one).round());
+                let row = &cx.node("desk-reading").children()[0].children()[0];
+                let lead = &row.children()[0];
+                let gap = cx.styles()[row.style().unwrap()].gap.width;
+                let width = cx.styles()[lead.style().unwrap()].size.width;
+                assert_eq!(gap, Some(space::XXS.into()));
+                assert_eq!(width, Some(design::POINTER.icon_row.into()));
             }
         }
         cx.update(&view, |sidebar, _, cx| {

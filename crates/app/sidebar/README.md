@@ -216,9 +216,13 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   and an app itself by the rail's name for it. A trail is handed once every name in it is read,
   and one of an item on Desk before any pane shows it, so a pane that turns to it changes its folders and its title at once. The view reads them, by the `hierarchy` trait's `Located`, for
   every item Desk or a pane shows, in one live read. On a computer Desk gives an item one
-  line. The nearest folder, muted in the secondary size, comes before the title. The folder
-  gives way first, down to 48 design pixels including the slash, or its own width if shorter.
-  The title takes the rest and is cut only where it still does not fit.
+  line. At the default width every row shows just its title. Desk adds the nearest folder
+  before each filed title when an ordinary row has room for 48 design pixels including
+  the slash, a 2 pixel gap and 120 for the title (268 pixels for the view at normal size,
+  including the scroll bar). An unread row in a group has 102 for the title at that width.
+  This is one decision for the whole list before layout,
+  independent of the titles. The muted folder gives way first, down to 48 or its own width
+  if shorter. The title takes the rest. A screen reader hears the folder at either width.
   In large type the names can wrap instead, both at body size. An Ungrouped item, or one filed at the top, shows its title alone. A host before it refuses it `unknown_request`, and its
   strips show titles alone.
 - `slot.creatables` (level 57): what the app's views make, a row per label their manifest's
@@ -698,7 +702,7 @@ none was kept. On a computer each shape takes one ordinary row, as does an item 
 Reading a folder later changes only the words on that line. A group break adds a gap, and in
 large type a name and the buttons can take more lines. The count is kept once Desk holds all it will (`desk_is_all_there`), and never before the session names an
 account: a Desk nobody was asked about yet is not an empty one.
-Beside that number stands the folder each row named, so a row names its folder as it comes. Nothing
+Beside that number stands the folder each row named, ready to show from the first frame where it fits. Nothing
 under Now is drawn before the store has told the sidebar's shape, so all the store keeps is asked for at once,
 never one value after another (`read_store` in `lib.rs`). New code that takes over a running sidebar, as at
 a Set, holds in its state what the host and the store told the code before it, so its first picture is the
