@@ -23,9 +23,17 @@
     "Clear",
     "목록에서 빼기"
   ],
+  "cleared": [
+    "Cleared",
+    "목록에서 뺐습니다"
+  ],
   "decline": [
     "Decline",
     "거절"
+  ],
+  "declined": [
+    "Declined",
+    "거절했습니다"
   ],
   "everyone_is_asleep": [
     "Everyone is asleep",

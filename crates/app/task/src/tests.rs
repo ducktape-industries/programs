@@ -215,14 +215,21 @@ fn question_said(at: Address, seq: u64) -> Option<messaging_trait::Message> {
             "The drawing is up.",
         ],
         (TASK, 5) => &["person 15: Shall I go ahead as drawn, and share it?"],
+        (TASK, 6) => &["Please draw a choice for me"],
+        (TASK, 7) => &["Have you read it?"],
         _ => return None,
+    };
+    let by = match seq {
+        6 => ORTHORY,
+        7 => REVIEWER,
+        _ => TECH,
     };
     let said = lines.iter().copied().map(messaging_trait::Block::paragraph);
     Some(messaging_trait::Message {
         at,
         seq,
         blocks: said.collect(),
-        ..messaging_trait::Message::by(::program::Principal::Account(TECH))
+        ..messaging_trait::Message::by(::program::Principal::Account(by))
     })
 }
 

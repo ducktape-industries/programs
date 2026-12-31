@@ -147,7 +147,14 @@ pub(crate) fn asks(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<PanelRow>, Error
     let reader = reader(ctx, of.account, &asked);
     let mut rows = Vec::new();
     for (task, wait) in asked.iter().take(of.rows.into()) {
-        let row = asking(ctx, task, wait, of.account, reader.as_deref())?;
+        let row = asking(
+            ctx,
+            task,
+            wait,
+            of.account,
+            reader.as_deref(),
+            List::Questions,
+        )?;
         let link = match crate::heard::is_its_own_talk(ctx, task.id, &wait.link)? {
             true => asked_at(wait),
             false => row.link.clone(),
@@ -180,12 +187,18 @@ fn reader(ctx: &QueryCtx, account: AccountNumber, asked: &[(TaskRow, WaitRow)]) 
     Some(identity_role::known(ctx, account).ok()??.called())
 }
 
+enum List {
+    Own,
+    Questions,
+}
+
 fn asking(
     ctx: &QueryCtx,
     task: &TaskRow,
     wait: &WaitRow,
     account: AccountNumber,
     reader: Option<&str>,
+    list: List,
 ) -> Result<PanelRow, Error> {
     let clear = crate::Op::Clear {
         task: task.id,
@@ -198,18 +211,35 @@ fn asking(
         op: abi::encode(&clear),
     };
     let mut row = row(ctx, task, PanelMark::Due);
-    let words = crate::said::words(ctx, task.id, &wait.link, account);
-    let lines = crate::question_lines(words, reader).collect::<Vec<_>>();
-    if !lines.is_empty() {
-        row.line = Later(lines.join(" "));
+    row.who = Some(wait.at.by);
+    row.at = Later(Some(wait.at.time));
+    row.clears = Later(Some(clears));
+    let Some(words) = crate::said::words(ctx, task.id, &wait.link, account) else {
+        return Ok(row);
+    };
+    if words.author == Some(account) {
+        row.mark = PanelMark::Waits;
+        return Ok(row);
     }
-    Ok(PanelRow {
-        who: Some(wait.at.by),
-        at: Later(Some(wait.at.time)),
-        press: Later(press(ctx, task.id, wait)?),
-        clears: Later(Some(clears)),
-        ..row
-    })
+    let lines: Vec<_> = crate::question_lines(words.lines, reader).collect();
+    let Some((question, rest)) = lines.split_first() else {
+        return Ok(row);
+    };
+    row.who = words.author.or(row.who);
+    match list {
+        List::Own => row.line = Later(lines.join(" ")),
+        List::Questions => {
+            let mut context = row.text;
+            for paragraph in rest {
+                context.push_str("\n\n");
+                context.push_str(paragraph);
+            }
+            row.text = question.clone();
+            row.line = Later(context);
+        }
+    }
+    row.press = Later(press(ctx, task.id, wait)?);
+    Ok(row)
 }
 
 fn asked_at(wait: &WaitRow) -> Option<String> {
@@ -243,7 +273,7 @@ fn own(ctx: &QueryCtx, of: PanelsFor) -> Result<Panel, Error> {
     let reader = reader(ctx, of.account, &asked);
     let asked = asked
         .iter()
-        .map(|(task, wait)| asking(ctx, task, wait, of.account, reader.as_deref()));
+        .map(|(task, wait)| asking(ctx, task, wait, of.account, reader.as_deref(), List::Own));
     let others = others.iter().map(|(task, mark)| Ok(row(ctx, task, *mark)));
     let rows = asked.chain(others).take(of.rows.into());
     let rows = rows.map(|row| row.map(Open::from));

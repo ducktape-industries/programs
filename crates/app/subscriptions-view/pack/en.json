@@ -27,7 +27,9 @@
   },
   "no_network_may_word": {
     "clear_unanswered": "Clear",
-    "decline": "Decline"
+    "cleared": "Cleared",
+    "decline": "Decline",
+    "declined": "Declined"
   },
   "the_manifest_says": {
     "now": "Now",

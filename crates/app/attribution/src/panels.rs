@@ -9,7 +9,7 @@ use store::Map;
 
 use crate::reader::Reader;
 use crate::state::{ASKS, NOTIFIERS, PANELS};
-use crate::{Panel, PanelAbout, PanelRow, PanelsAsk, PanelsFor};
+use crate::{Panel, PanelAbout, PanelMark, PanelRow, PanelsAsk, PanelsFor};
 
 type Registered = Map<ProgramId, PanelsAsk>;
 type ByTrait<T> = fn(&QueryCtx, &ProgramId, PanelsFor) -> Result<Vec<Open<T>>, Error>;
@@ -46,8 +46,10 @@ pub(crate) fn asks(
     of: PanelsFor,
 ) -> Result<Vec<(ProgramId, Open<PanelRow>)>, Error> {
     let mut waiting = gathered(ctx, ASKS, notifier_trait::asks, of)?;
-    let since = |row: &Open<PanelRow>| row.read().and_then(|row: PanelRow| row.at.0);
-    waiting.sort_by_cached_key(|(_, row)| Reverse(since(row)));
+    waiting.sort_by_cached_key(|(_, row)| match row.read() {
+        Some(row) => (row.mark != PanelMark::Due, Reverse(row.at.0)),
+        None => (true, Reverse(None)),
+    });
     Ok(waiting)
 }
 

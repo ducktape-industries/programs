@@ -24,12 +24,18 @@ pub(crate) fn message(ctx: &QueryCtx, link: &str) -> Option<Message> {
     Some(Message { at, seq: seq? })
 }
 
-/// What a message a task waits at says, a line for each block, as the account it asks reads it: nothing where it
-/// can't be read, and nothing of another task's conversation, whose own readers task alone knows.
-pub(crate) fn words(ctx: &QueryCtx, id: TaskId, link: &str, reader: AccountNumber) -> Vec<String> {
-    let Some(Message { at, seq }) = asked_in(ctx, id, link) else {
-        return Vec::new();
-    };
+pub(crate) struct Words {
+    pub author: Option<AccountNumber>,
+    pub lines: Vec<String>,
+}
+
+pub(crate) fn words(
+    ctx: &QueryCtx,
+    id: TaskId,
+    link: &str,
+    reader: AccountNumber,
+) -> Option<Words> {
+    let Message { at, seq } = asked_in(ctx, id, link)?;
     let resource = &at.resource;
     if resource.kind == TASK
         && resource.id != id.to_string()
@@ -37,22 +43,27 @@ pub(crate) fn words(ctx: &QueryCtx, id: TaskId, link: &str, reader: AccountNumbe
             .same_program(&resource.program, &ctx.env().program)
             .unwrap_or(true)
     {
-        return Vec::new();
+        return None;
     }
     let reader = ctx.reads_for().is_none().then_some(reader);
     let one = PageRequest::first(1);
     let Ok(read) = messaging_trait::messages(ctx, at, Some(seq), reader, one) else {
-        return Vec::new();
+        return None;
     };
-    let said = read.items.into_iter();
-    let said = said.filter(|message| message.seq == seq && !message.deleted);
-    let blocks: Vec<Block> = said.flat_map(|message| message.blocks).collect();
+    let message = read
+        .items
+        .into_iter()
+        .find(|message| message.seq == seq && !message.deleted)?;
+    let blocks = message.blocks;
     let named = messaging_trait::naming_mentions(ctx, &blocks).unwrap_or(blocks);
     let spoken = named
         .iter()
         .filter(|block| !matches!(block, Block::Attachment(_)));
     let line = |block: &Block| messaging_trait::plain_text(std::slice::from_ref(block));
-    spoken.map(line).collect()
+    Some(Words {
+        author: message.author.account(),
+        lines: spoken.map(line).collect(),
+    })
 }
 
 pub(crate) fn asked_in(ctx: &QueryCtx, id: TaskId, link: &str) -> Option<Message> {

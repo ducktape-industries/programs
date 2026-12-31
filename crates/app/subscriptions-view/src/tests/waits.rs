@@ -63,6 +63,10 @@ fn head(program: &str, n: u64) -> String {
     format!("{}-head", row(program, n))
 }
 
+fn action(program: &str, n: u64, what: &str) -> String {
+    format!("{}-{what}", row(program, n))
+}
+
 fn question(n: u64) -> String {
     format!("Question {n}, whole?")
 }
@@ -82,6 +86,9 @@ impl Waits {
     fn on(net: &Net, waiting: Vec<(String, PanelRow)>) -> Self {
         let cx = TestAppContext::new();
         net.serve(&cx);
+        Self::show(cx, waiting)
+    }
+    fn show(cx: TestAppContext, waiting: Vec<(String, PanelRow)>) -> Self {
         cx.host().fills(tasks_trait::NAME, None);
         let node = cx.host().stand::<notifications_trait::Asked>();
         let asks = Rc::new(RefCell::new(waiting));
@@ -136,13 +143,22 @@ impl Waits {
         self.cx.host().requests::<NamedSubmit>()
     }
 
-    /// Which of the questions 1 to 9 are told whole.
+    fn measure(&mut self, n: u64, height: f32) {
+        self.cx
+            .simulate_bounds(&action(TASK, n, "size"), (0., 0.), (300., height));
+        self.cx.run_until_parked();
+    }
+
     fn told(&self) -> Vec<u64> {
-        (1..10)
-            .filter(|n| {
-                self.stands("wait-said") && texts_in(&self.cx, "wait-said").contains(&question(*n))
-            })
-            .collect()
+        let Some(rows) = self.cx.find("waits-rows") else {
+            return vec![];
+        };
+        let keys = rows.children().iter().filter_map(|node| node.key());
+        let bodies = keys
+            .map(|key| format!("{key}-said"))
+            .filter(|key| self.stands(key));
+        let words: Vec<_> = bodies.flat_map(|key| texts_in(&self.cx, &key)).collect();
+        (1..10).filter(|n| words.contains(&question(*n))).collect()
     }
 }
 
@@ -170,7 +186,7 @@ fn every_request_shows_its_title_and_question_before_it_is_opened() {
             waits.press(&key);
             assert_eq!(waits.told(), [n]);
             waits.press(&key);
-            assert!(!waits.stands("wait-said"));
+            assert!(!waits.stands(&action(program, n, "said")));
         }
         waits.cx.simulate_locale(&["ko-KR"]);
         waits.cx.run_until_parked();
@@ -184,25 +200,28 @@ fn a_removed_question_cannot_be_sent_from_the_held_list() {
     waits.point(true);
     waits.press(&head(TASK, 1));
     waits.becomes(vec![a_task(2)]);
-    assert!(!waits.stands("wait-answer"));
-    assert!(!waits.stands("wait-clear"));
+    assert!(!waits.stands(&action(TASK, 1, "answer")));
+    assert!(!waits.stands(&action(TASK, 1, "clear")));
     assert!(!waits.stands(&head(TASK, 2)));
-    waits.press("wait-changed");
+    waits.press(&action(TASK, 1, "changed"));
     assert!(waits.sent().is_empty());
     waits.point(false);
     assert!(waits.stands(&head(TASK, 2)));
 }
 
 #[test]
-fn one_press_answers_in_the_words_on_it_and_the_next_is_told() {
+fn one_press_answers_in_the_words_on_it_and_does_not_move_the_next_question() {
     let mut waits = Waits::of(vec![a_task(1), a_task(2), a_task(3)]);
-    waits.press(&head(TASK, 2));
+    for n in 1..=3 {
+        waits.measure(n, 56.);
+        assert!(waits.stands(&action(TASK, n, "answer")));
+    }
     waits.point(true);
     waits
         .cx
         .host()
         .handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
-    waits.press(&format!("Answer “{YES}”"));
+    waits.press(&action(TASK, 2, "answer"));
     let answer = Call {
         target: TASK.into(),
         body: vec![2, YES.len() as u8],
@@ -214,13 +233,16 @@ fn one_press_answers_in_the_words_on_it_and_the_next_is_told() {
         waits.cx.texts()
     );
     assert!(waits.cx.has_text("2 things wait on you"));
-    assert_eq!(waits.told(), [3], "the one after it");
+    assert!(waits.told().is_empty());
+    assert!(waits.stands(&action(TASK, 2, "receipt")));
+    assert!(!waits.stands(&action(TASK, 2, "answer")));
+    assert!(waits.stands(&action(TASK, 3, "answer")));
 
     waits.becomes(vec![a_task(1), a_task(3)]);
     assert!(waits.stands(&row(TASK, 2)), "nothing goes under a hand");
     waits.point(false);
     assert!(!waits.stands(&row(TASK, 2)));
-    assert_eq!(waits.told(), [3]);
+    assert!(waits.told().is_empty());
 }
 
 #[test]
@@ -237,17 +259,19 @@ fn one_press_lets_one_go_unanswered_and_tells_no_other_where_it_stood() {
             .host()
             .handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
         assert!(waits.cx.has_text("Clear"));
-        waits.press("wait-clear");
+        waits.press(&action(TASK, 2, "clear"));
         assert_eq!(waits.sent(), [cleared(TASK, 2)]);
-        assert!(
-            !waits.stands(&row(TASK, 2)),
-            "gone under the hand that did it"
-        );
+        assert!(waits.stands(&action(TASK, 2, "receipt")));
+        assert!(waits.cx.has_text("Cleared"));
+        assert!(!waits.stands(&action(TASK, 2, "answer")));
         assert!(waits.cx.has_text("2 things wait on you"));
-        assert_eq!(waits.told(), [0; 0], "a second press answers nothing");
+        assert_eq!(waits.told(), [2], "nothing moved under the hand");
 
         if is_pointed {
             waits.point(false);
+        } else {
+            waits.cx.simulate_press(&head(TASK, 1));
+            waits.cx.run_until_parked();
         }
         waits.becomes(vec![a_task(1), a_task(2)]);
         assert!(!waits.stands(&row(TASK, 2)), "read from before it landed");
@@ -275,12 +299,38 @@ fn of_two_things_one_task_asked_at_once_letting_one_go_leaves_the_other() {
         .host()
         .handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
     waits.press(&head(TASK, 1));
-    waits.press("wait-clear");
+    waits.press(&action(TASK, 1, "clear"));
     waits.becomes(vec![(program, second)]);
     waits.press(&format!("wait-{TASK}/@{TASK}/1/{ASKED_AT}/0002-head"));
     assert!(waits.cx.has_text("1 thing waits on you"));
-    waits.press("wait-clear");
+    waits.press(&format!("wait-{TASK}/@{TASK}/1/{ASKED_AT}/0002-clear"));
     assert_eq!(waits.sent(), [cleared(TASK, 1), cleared(TASK, 2)]);
+}
+
+#[test]
+fn a_hand_on_the_questions_keeps_the_first_work_that_arrives_under_it() {
+    let net = ada_at_three_things();
+    let cx = TestAppContext::new();
+    net.serve(&cx);
+    cx.host().never::<Asked<agents_trait::Asked>>();
+    let mut waits = Waits::show(cx, vec![a_task(1)]);
+    assert!(waits.stands("now-reading"));
+    waits.point(true);
+    waits.becomes(vec![a_task(2), a_task(1)]);
+    assert!(!waits.stands(&head(TASK, 2)));
+
+    net.serve_agents(&waits.cx);
+    waits.cx.host().answer_held::<Asked<agents_trait::Asked>>();
+    waits.cx.run_until_parked();
+    assert_eq!(rows(&waits.cx)[0], [ADA]);
+    assert!(waits.stands("now-hand-11"));
+    net.begins(work(91, HAL, "A new room"));
+    work_moves(&mut waits.cx);
+    assert_eq!(rows(&waits.cx)[0], [ADA]);
+    assert!(!waits.stands(&head(TASK, 2)));
+    waits.point(false);
+    assert!(rows(&waits.cx)[0].contains(&HAL));
+    assert!(waits.stands(&head(TASK, 2)));
 }
 
 #[test]
@@ -316,7 +366,9 @@ fn clearing_the_last_request_without_a_tasks_program_leaves_room_for_the_next() 
         .cx
         .host()
         .handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
-    waits.press("wait-clear");
+    waits.press(&action(TASK, 1, "clear"));
+    assert!(waits.stands(&action(TASK, 1, "receipt")));
+    waits.point(false);
     assert!(!waits.stands("waits-head"));
     assert!(!waits.stands("now-panel"));
     waits.becomes(vec![a_task(2)]);
@@ -335,11 +387,13 @@ fn what_is_refused_unanswered_says_so_and_what_goes_only_by_its_answer_has_no_su
         .handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
     waits.press(&head(APPROVALS, 3));
     assert!(waits.cx.has_text("Decline"));
-    waits.press("wait-clear");
+    waits.press(&action(APPROVALS, 3, "clear"));
     assert_eq!(waits.sent(), [cleared(APPROVALS, 3)]);
     waits.press(&format!("wait-{APPROVALS}/@{APPROVALS}/4/{ASKED_AT}/-head"));
     assert_eq!(waits.told(), [4]);
-    assert!(!waits.stands("wait-clear"));
+    assert!(!waits.stands(&format!(
+        "wait-{APPROVALS}/@{APPROVALS}/4/{ASKED_AT}/-clear"
+    )));
 }
 
 #[test]
@@ -347,9 +401,13 @@ fn while_one_press_on_it_is_out_no_other_is_taken_and_one_refused_says_why() {
     let mut waits = Waits::of(vec![a_task(1), a_task(2)]);
     waits.press(&head(TASK, 1));
     waits.cx.host().never::<NamedSubmit>();
-    waits.press("wait-clear");
-    for press in ["wait-clear", "wait-answer"] {
-        let taken = waits.cx.interactivity(press).on_click.is_some();
+    waits.press(&action(TASK, 1, "clear"));
+    for press in ["clear", "answer"] {
+        let taken = waits
+            .cx
+            .interactivity(&action(TASK, 1, press))
+            .on_click
+            .is_some();
         assert!(!taken, "{press}");
     }
     waits.press(&head(TASK, 2));
@@ -360,9 +418,9 @@ fn while_one_press_on_it_is_out_no_other_is_taken_and_one_refused_says_why() {
             refusal: Error::new("stale", "it was asked anew"),
         })
     });
-    waits.press("wait-clear");
+    waits.press(&action(TASK, 2, "clear"));
     assert_eq!(waits.sent(), [cleared(TASK, 1), cleared(TASK, 2)]);
-    assert!(waits.stands("wait-refused"));
+    assert!(waits.stands(&action(TASK, 2, "refused")));
     assert_eq!(waits.told(), [2]);
 }
 
@@ -377,8 +435,11 @@ fn a_refused_answer_says_why_and_can_be_given_again() {
             refusal: Error::new("wrong_state", "it was answered elsewhere"),
         })
     });
-    waits.press("wait-answer");
-    let why = waits.cx.find("wait-refused").expect("why it was refused");
+    waits.press(&action(TASK, 1, "answer"));
+    let why = waits
+        .cx
+        .find(&action(TASK, 1, "refused"))
+        .expect("why it was refused");
     let why = format!("{why:?}");
     assert!(why.contains("was answered elsewhere"), "{why}");
     assert_eq!(waits.told(), [1]);
@@ -387,8 +448,8 @@ fn a_refused_answer_says_why_and_can_be_given_again() {
         .cx
         .host()
         .handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
-    waits.press("wait-answer");
-    assert!(!waits.stands("wait-refused"));
+    waits.press(&action(TASK, 1, "answer"));
+    assert!(!waits.stands(&action(TASK, 1, "refused")));
     assert!(waits.cx.has_text("Nothing waits on you now"));
 }
 
@@ -396,8 +457,8 @@ fn a_refused_answer_says_why_and_can_be_given_again() {
 fn what_is_read_first_is_only_opened_and_opens_where_it_is_answered() {
     let mut waits = Waits::of(vec![asks(APPROVALS, 3, None)]);
     waits.press(&head(APPROVALS, 3));
-    assert!(!waits.stands("wait-answer"));
-    waits.press("wait-open");
+    assert!(!waits.stands(&action(APPROVALS, 3, "answer")));
+    waits.press(&action(APPROVALS, 3, "open"));
     assert_eq!(
         waits.cx.host().visited(LinkPlace::Beside),
         ["duck://testnet-0a1b2c3d/@ducktape-industries/approvals/3"]
@@ -411,16 +472,16 @@ fn a_press_on_its_words_opens_it_as_open_does_and_neither_folds_nor_answers() {
     for mut waits in [Waits::of(waiting()), under_a_finger] {
         waits.cx.host().never::<NamedSubmit>();
         waits.press(&head(TASK, 1));
-        waits.press("wait-said");
+        waits.press(&action(TASK, 1, "said"));
         assert_eq!(waits.told(), [1]);
         assert!(waits.sent().is_empty());
 
-        waits.press("wait-answer");
-        waits.press("wait-said");
+        waits.press(&action(TASK, 1, "answer"));
+        waits.press(&action(TASK, 1, "said"));
         assert_eq!(waits.sent().len(), 1, "while its answer is on the way too");
 
         waits.press(&head(APPROVALS, 3));
-        waits.press("wait-said");
+        waits.press(&action(APPROVALS, 3, "said"));
         assert_eq!(waits.told(), [3]);
         let opened = [(TASK, 1), (TASK, 1), (APPROVALS, 3)]
             .map(|(program, n)| format!("duck://testnet-0a1b2c3d/@{program}/{n}"));
@@ -434,8 +495,14 @@ fn words_that_lead_nowhere_take_no_press() {
     let mut waits = Waits::of(vec![(program, PanelRow { link: None, ..row })]);
     waits.press(&format!("wait-{TASK}/Title 1/{ASKED_AT}/0001-head"));
     assert_eq!(waits.told(), [1]);
-    assert!(!waits.stands("wait-open"));
-    assert!(waits.cx.interactivity("wait-said").on_click.is_none());
+    assert!(!waits.stands(&format!("wait-{TASK}/Title 1/{ASKED_AT}/0001-open")));
+    assert!(
+        waits
+            .cx
+            .interactivity(&format!("wait-{TASK}/Title 1/{ASKED_AT}/0001-said"))
+            .on_click
+            .is_none()
+    );
 }
 #[test]
 fn an_answer_its_asker_changed_is_shown_before_a_press_gives_it() {
@@ -445,8 +512,8 @@ fn an_answer_its_asker_changed_is_shown_before_a_press_gives_it() {
         asks(TASK, 1, Some("No, leave it")),
         asks(TASK, 2, Some("No, leave it")),
     ]);
-    assert!(!waits.stands("wait-answer"));
-    waits.press("wait-changed");
+    assert!(!waits.stands(&action(TASK, 1, "answer")));
+    waits.press(&action(TASK, 1, "changed"));
     assert!(waits.cx.has_text("No, leave it"));
     assert!(waits.sent().is_empty());
 
@@ -454,13 +521,16 @@ fn an_answer_its_asker_changed_is_shown_before_a_press_gives_it() {
         .cx
         .host()
         .handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
-    waits.press("wait-answer");
+    waits.press(&action(TASK, 1, "answer"));
+    assert!(waits.stands(&action(TASK, 2, "changed")));
+    waits.press(&action(TASK, 2, "changed"));
+    assert_eq!(waits.told(), [2]);
     waits.press("Answer “No, leave it”");
     let bodies: Vec<_> = waits.sent().into_iter().map(|call| call.body).collect();
     assert_eq!(
         bodies,
         [vec![1, 12], vec![2, 12]],
-        "the one nobody was reading is told as it reads now"
+        "even a folded answer has to be read anew"
     );
 }
 
@@ -550,4 +620,97 @@ fn when_asks_are_refused_the_other_sections_stand_and_the_reader_can_ask_again()
     waits.answers();
     waits.press("waits-retry");
     assert!(waits.stands(&head(TASK, 1)));
+}
+
+#[test]
+fn the_whole_question_heads_the_row_and_only_a_whole_one_offers_an_answer() {
+    let (program, mut asked) = a_task(1);
+    asked.text = "Shall I share the drawing?".to_owned();
+    asked.line = Later("The design\n\nThe first paragraph.\n\nThe second paragraph.".to_owned());
+    let mut quiet = asks(TASK, 2, None);
+    quiet.1.mark = PanelMark::Waits;
+    let list = vec![(program, asked), quiet, asks(APPROVALS, 3, None)];
+    for mut waits in [Waits::of(list.clone()), Waits::under_a_finger(list)] {
+        let key = head(TASK, 1);
+        let button = action(TASK, 1, "answer");
+        let words = texts_in(&waits.cx, &key);
+        assert!(words.contains(&"?".to_owned()));
+        let at = |part: &str| words.iter().position(|word| word == part).unwrap();
+        assert!(at("Shall I share the drawing?") < at("The design"));
+        assert!(waits.cx.has_text("3 things wait on you"));
+        assert!(!texts_in(&waits.cx, &head(TASK, 2)).contains(&"?".to_owned()));
+        assert!(!waits.stands(&action(TASK, 2, "open")));
+        assert!(waits.stands(&action(APPROVALS, 3, "open")));
+        assert!(!waits.stands(&button));
+        waits.measure(1, 0.);
+        assert!(!waits.stands(&button));
+        waits.measure(1, 52.);
+        assert!(waits.stands(&button));
+        assert!(!waits.stands(&action(TASK, 1, "clear")));
+        waits.measure(1, 900.);
+        assert!(!waits.stands(&button));
+        waits.press(&key);
+        assert_eq!(
+            texts_in(&waits.cx, &action(TASK, 1, "said")),
+            ["The first paragraph.", "The second paragraph."]
+        );
+        assert!(waits.stands(&button));
+        assert!(waits.sent().is_empty());
+        waits.press(&head(TASK, 2));
+        assert!(waits.stands(&action(TASK, 2, "clear")));
+        assert!(!waits.stands(&button));
+    }
+}
+
+#[test]
+fn a_change_to_the_question_alone_stops_the_press_even_when_it_is_folded() {
+    let mut waits = Waits::under_a_finger(vec![a_task(1)]);
+    let button = action(TASK, 1, "answer");
+    waits.measure(1, 750.);
+    assert!(!waits.stands(&button));
+    waits.measure(1, 64.);
+    assert!(waits.stands(&button));
+    let mut changed = a_task(1);
+    changed.1.line.0 = "Shall I publish it too?".into();
+    waits.becomes(vec![changed]);
+    assert!(!waits.stands(&button));
+    assert!(waits.cx.has_text(&question(1)));
+    waits.press(&action(TASK, 1, "changed"));
+    assert!(waits.cx.has_text("Shall I publish it too?"));
+    assert!(waits.stands(&button));
+    waits.cx.simulate_clicks(&button, 2);
+    waits.cx.simulate_clicks(&action(TASK, 1, "clear"), 2);
+    waits.cx.run_until_parked();
+    assert!(waits.sent().is_empty());
+    waits.press(&head(TASK, 1));
+    assert!(!waits.stands(&button));
+    waits.measure(1, 64.);
+    assert!(waits.stands(&button));
+}
+
+#[test]
+fn a_reread_before_the_answer_returns_keeps_its_receipt_in_the_same_place() {
+    let mut waits = Waits::under_a_finger(vec![a_task(1), a_task(2)]);
+    waits.measure(1, 60.);
+    waits.measure(2, 60.);
+    let button = action(TASK, 1, "answer");
+    waits.cx.host().never::<NamedSubmit>();
+    waits.cx.simulate_press(&button);
+    waits.cx.run_until_parked();
+    waits.becomes(vec![a_task(2)]);
+    assert_eq!(waits.sent().len(), 1);
+    assert!(waits.stands(&button));
+    assert!(waits.cx.interactivity(&button).on_click.is_none());
+    waits
+        .cx
+        .host()
+        .handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
+    waits.cx.host().answer_held::<NamedSubmit>();
+    waits.cx.run_until_parked();
+    let rows = waits.cx.node("waits-rows").children();
+    assert_eq!(rows[0].key(), Some(row(TASK, 1).as_str()));
+    assert!(waits.stands(&action(TASK, 1, "receipt")));
+    assert!(waits.stands(&action(TASK, 2, "answer")));
+    assert!(waits.cx.has_text("1 thing waits on you"));
+    assert_eq!(waits.sent().len(), 1);
 }

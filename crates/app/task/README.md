@@ -495,11 +495,13 @@ clears it as well (`clears`, a `Clear`). `finished` (`finished.rs`) is what was 
 bar an hour, and is not there on a day nothing was.
 
 `Asks { account, rows }` is what waits on the account's answer and nothing else (attribution's "What waits on you"), the
-newest first: the task's title (`text`), the words of the message that asks (`line`), who asks and since when,
-the task itself as its link (at the very message, where the question stands in the task's own conversation),
-the press an answer recommended has and the one that clears it. A greeting to the reader such as “For Lee:” or
-“@Lee” is left off the beginning (`question_lines`), not out of the message. Only where there is no question the
-account can read, such as a review, does `line` say NOW instead. What waits on the reader is
+newest first. The first block of the message after the greeting is the question (`text`). The task title heads
+its explanation (`line`), a paragraph per block. The asker is the author of the message. The link opens the task
+at that message where it is in the task's own conversation, otherwise the task itself. A greeting such as “For Lee:” or “@Lee” is left off the beginning
+(`question_lines`), not out of the message. The home panel keeps the task title first and the words in `line`.
+A wait on the reader's own message is marked `Waits`, the others `Due`. Both that reader's own words and an act
+with no readable question, such as a review, give the title and NOW, with Clear but no answer. Only a readable
+question with a reversible recommendation in one piece in the task's own conversation offers a press. What waits on the reader is
 the tasks `AwaitedBy` lists, a row for each thing they wait on the account for, which `LinkGlances` counts too; what was
 answered or cleared has left it. The role asks both of task by the `notifier` trait, as of every
 program that reports to it, and task says that it is one as its code is upgraded, before it reports anything.

@@ -46,7 +46,11 @@ impl Program for Shows {
                 progress: Later(None),
                 drawn: Later(Vec::new()),
             })]),
-            Asked::Asks(_) => Answered::Asks(vec![asks("a later one", 30), asks("the first", 10)]),
+            Asked::Asks(_) => Answered::Asks(vec![
+                asks("a later one", 30, PanelMark::Due),
+                asks("the first", 10, PanelMark::Due),
+                asks("for information", 40, PanelMark::Waits),
+            ]),
         })
     }
 }
@@ -65,15 +69,18 @@ impl Program for ShowsToo {
     }
 
     fn query(_: &QueryCtx, _: Asked) -> Result<Answered, Error> {
-        Ok(Answered::Asks(vec![asks("one between them", 20)]))
+        Ok(Answered::Asks(vec![
+            asks("one between them", 20, PanelMark::Due),
+            asks("latest news", 50, PanelMark::Waits),
+        ]))
     }
 }
 
-fn asks(text: &str, at: u64) -> Open<PanelRow> {
+fn asks(text: &str, at: u64, mark: PanelMark) -> Open<PanelRow> {
     Open::from(PanelRow {
         who: Some(2),
         text: text.into(),
-        mark: PanelMark::Due,
+        mark,
         link: None,
         line: Later(String::new()),
         at: Later(Some(at)),
@@ -144,7 +151,7 @@ fn an_account_reads_the_panels_of_each_program_that_answers() {
 }
 
 #[test]
-fn what_waits_on_an_account_is_gathered_from_whoever_registered_it_the_newest_first() {
+fn what_the_reader_must_do_comes_first_then_what_only_needs_reading_each_newest_first() {
     let mut chain = chain();
     chain.seat::<Shows>(SHOWS);
     chain.register(SHOWS, 905);
@@ -174,6 +181,8 @@ fn what_waits_on_an_account_is_gathered_from_whoever_registered_it_the_newest_fi
         row(SHOWS, "a later one"),
         row(SHOWS_TOO, "one between them"),
         row(SHOWS, "the first"),
+        row(SHOWS_TOO, "latest news"),
+        row(SHOWS, "for information"),
     ];
     assert_eq!(waiting(&chain), all);
 

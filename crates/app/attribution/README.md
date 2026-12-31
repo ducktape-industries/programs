@@ -116,7 +116,10 @@ answers by the `notifier` trait (the `notifier-trait` crate), so it works wherev
    notice is read, so better words reach old notices too. Answer none where nothing is left to say.
 4. Where something in your program waits on a person's own answer, answer `Notifier::asks` with that list: it then
    stands over their Desk with the rest of what waits on them, with one press to answer it where you can give one.
-   `Notifier::panels` is the same for what they may want on a phone's home screen.
+   Mark what the reader must do `Due`. Put the whole question in `text`, never in `line`. Use `line` for
+   context: before the first blank line stands a short heading, which Now may cut to one line when an
+   explanation follows. Offer `press` only for an answer in one step the reader can take back.
+   `Notifier::panels` is for a phone's home screen.
 5. As your code is upgraded, say that you are there (`notifications_trait::introduce`), or what you hold already
    stays unseen until you next report something.
 
@@ -308,9 +311,12 @@ requests. Each answers its list to the role alone, as it does its panels (`Notif
 with `RegisterAsks`), and `Asks { of }` asks each. The sidebar shows them on one line over Desk, so a program that
 answers its list is there, and no list of programs is kept anywhere. It stands apart
 from `Panels` because a reader follows it all day: it moves only when something begins or ends to wait on the
-account. A row holds the question whole: `text` its title, `line` its words uncut, `who` asks, `at` since when, and
-`press` where one press can answer it. What an account ought to do some day, such as a task it owns, waits on it in
-no such list.
+account. What the reader must do (`Due`) comes before what only needs reading, each group newest first across
+senders. A row says `who` asks, `at` since when, and `press` where one press can answer it. Put the whole
+question in `text`, never in `line`. The context in `line` may be a single paragraph or a short heading,
+a blank line (`\n\n`), then the explanation. Now may cut that heading to one line and show only the start
+of the explanation until the reader opens the row. What an account ought to do some day, such as a task it
+owns, waits on it in no such list.
 
 ## Who is answered
 

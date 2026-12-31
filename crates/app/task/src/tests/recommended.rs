@@ -316,11 +316,12 @@ fn what_waits_on_an_account_is_each_question_whole_and_only_until_it_answered() 
         panic!("a task of its own asks it nothing: {waiting:?}");
     };
     assert_eq!(asked.who, Some(TECH));
-    assert_eq!(asked.text, task(&host, id).title);
+    assert_eq!(asked.text, "Shall I go ahead as drawn?");
     assert_eq!(
-        asked.line.0, "Shall I go ahead as drawn? The drawing is up.",
-        "and not NOW"
+        asked.line.0,
+        format!("{}\n\nThe drawing is up.", task(&host, id).title)
     );
+    assert_eq!(asked.mark, notifier_trait::PanelMark::Due);
     let link = "@ducktape-industries/task/1104/4";
     assert_eq!(asked.link.as_deref(), Some(link), "where it is answered");
     let press = asked.press.0.as_ref().unwrap();
@@ -340,4 +341,23 @@ fn what_waits_on_an_account_is_each_question_whole_and_only_until_it_answered() 
         "what its words say"
     );
     assert_eq!(elsewhere.press.0, None);
+}
+
+#[test]
+fn a_readers_own_words_or_missing_words_never_offer_an_answer() {
+    use notifier_trait::PanelMark;
+    for (seq, mark) in [(6, PanelMark::Waits), (8, PanelMark::Due)] {
+        let link = format!("duck://net-725bcad1/@ducktape-industries/task/1104/{seq}");
+        let (host, id) = asking(&link);
+        recommend(&host, TECH, (id, &link), Some(answer("Yes"))).unwrap();
+        let row = waiting_on(&host, ORTHORY).remove(0);
+        assert_eq!(row.mark, mark);
+        assert_eq!(row.text, task(&host, id).title);
+        assert_eq!(row.line.0, task(&host, id).now);
+        assert!(row.clears.0.is_some());
+        assert!(row.press.0.is_none());
+        assert!(rows(&host, ORTHORY, "own")[0].press.0.is_none());
+    }
+    let (host, _) = asking("duck://net-725bcad1/@ducktape-industries/task/1104/7");
+    assert_eq!(waiting_on(&host, ORTHORY)[0].who, Some(REVIEWER));
 }

@@ -91,12 +91,16 @@ pub(super) struct Attention {
 }
 
 struct Still {
-    who: Option<Vec<(u64, usize)>>,
+    who: Vec<(u64, usize)>,
     works: BTreeMap<u64, Vec<(Work, stage::Tool)>>,
 }
 
 impl Attention {
     pub(super) fn holds(&self) -> bool {
+        self.over | self.pressed
+    }
+
+    pub(super) fn holds_work(&self) -> bool {
         self.still.is_some()
     }
 }
@@ -104,6 +108,7 @@ impl Attention {
 impl Now {
     pub(super) fn let_go(&mut self, cx: &mut Context<Self>) {
         self.attention = Attention::default();
+        self.waits.leave_receipts();
         self.settle_waits(cx);
         if self.at_work.is_some() {
             self.work_moved(cx);
@@ -112,24 +117,26 @@ impl Now {
     }
 
     fn attend(&mut self, change: impl FnOnce(&mut Attention), cx: &mut Context<Self>) {
+        let was_held = self.attention.holds();
         change(&mut self.attention);
-        let held = self.attention.over | self.attention.pressed;
-        if held == self.attention.holds() {
+        if self.attention.holds() == was_held {
             return;
         }
-        if !held {
+        if was_held {
             self.let_go(cx);
             return;
         }
         self.seek_wait = false;
+        self.hold_work(cx);
+    }
+
+    pub(super) fn hold_work(&mut self, cx: &mut Context<Self>) {
         let work = self.work().get();
-        if !work.is_read() {
+        let Some(who) = work.who() else {
             return;
-        }
-        let who = work.who();
+        };
         let works = who
             .iter()
-            .flatten()
             .map(|(agent, _)| (*agent, stage::at_hand(&work, *agent)))
             .collect();
         drop(work);
@@ -212,7 +219,7 @@ impl Render for Now {
         }
         let sleepers = cx.measure(move |size| measures.sleepers(size.width, rem));
         let busy = match &self.attention.still {
-            Some(still) => still.who.clone(),
+            Some(still) => Some(still.who.clone()),
             None => self.work().tells(AtWork::who),
         };
         let counts = busy.iter().flatten().map(|(_, count)| *count);
@@ -423,7 +430,7 @@ impl Now {
             called: came.turned_before_the_reader.is_some(),
         };
         let shown = Rc::new(Works {
-            still: self.attention.holds(),
+            still: self.attention.holds_work(),
             agent,
             came,
             is_narrow: look.measures.is_narrow,

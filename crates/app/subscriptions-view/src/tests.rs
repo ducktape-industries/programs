@@ -68,6 +68,10 @@ impl Net {
         cx.host().handle::<Asked<notifications_trait::Asked>>(|_| {
             Ok(notifications_trait::Reply::Asks(Vec::new()))
         });
+        self.serve_agents(cx);
+    }
+
+    fn serve_agents(&self, cx: &TestAppContext) {
         let net = self.clone();
         cx.host()
             .handle::<Asked<agents_trait::Asked>>(move |asked| {

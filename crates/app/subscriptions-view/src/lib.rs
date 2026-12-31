@@ -159,7 +159,7 @@ impl Now {
 
     /// Each agent at work has a hand of its own, which its row alone is drawn by.
     fn work_moved(&mut self, cx: &mut Context<Self>) {
-        if self.attention.holds() {
+        if self.attention.holds_work() {
             return;
         }
         let who = self.work().get().who().unwrap_or_default();
@@ -171,6 +171,9 @@ impl Now {
             if count == 1 {
                 hands.update(cx, Hands::holds_one);
             }
+        }
+        if self.attention.holds() {
+            self.hold_work(cx);
         }
     }
 

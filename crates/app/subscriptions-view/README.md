@@ -45,18 +45,29 @@ only some may read it (a post in a direct room). Then the others see the last on
 - **Nobody at work** (`src/ui/asleep.rs`): `Everyone is asleep`, the sleeping faces of the agents who acted last, as
   many as half a window or a phone's width holds, and the last words of the one picked. The rest, and people, stay in the
   list. A network where nothing says who works leaves the list alone and calls nobody asleep.
-- **What needs an answer** (`src/waits.rs`). Now asks `Asks` of the notifications role for the reader, as
-  the sidebar does for its count. Each readable row has the words and age its program gave it. A press
-  unfolds the words in full. Open follows the link to answer there. Where the program offers an answer
-  (`press`), a button says what will be sent and sends that op to that program (`NamedSubmit`). A changed
-  answer must be seen before it can be sent. While a press is out the row takes no other; a refusal says why
-  and lets the reader try again. An answer leaves its words in the row and opens the next question. Clear or
-  Decline (`clears`) takes the row away without opening another, even if an earlier read still has the row.
+- **What needs an answer** (`src/waits.rs`, `src/waits/row.rs`). Now reads `Asks` for the reader, as the
+  sidebar does for its count, in the order notifications gives it. A `Due` row shows the asker's face with
+  the amber question mark, the question (`text`), its context (`line`) and age. A heading over further
+  paragraphs of context stands beside the name and age, with two lines of the explanation below. What
+  only wants reading has no mark and no button until opened.
+
+  The folded row has room for six lines of the question and one of who asks and when. Only after the
+  laid-out question fits does it show an offered answer (`press`). A single paragraph of context counts
+  towards that height too: a sender may have put the question there. Nothing being measured is clipped
+  while the answer stands. The answer itself wraps. A press on the head unfolds all the words and actions;
+  Open follows the link, also offered on a folded `Due` row with no answer of its own.
+
+  Each button sends its sender's op (`NamedSubmit`). If the words or op have changed, the reader sees
+  what changed first. The second tap of a double tap cannot answer or clear. A row takes no second
+  press until the first comes back, even if it leaves the list meanwhile. A refusal says why and
+  lets the reader try again. Answer, Clear and Decline leave a receipt in place of the buttons until the
+  hand leaves the panel or another press ends. None opens another row.
 - **Tasks** is the fitted body of the program in the `tasks` seat, at most a pane high, absent without a seat.
   That program draws and opens its own rows (`task-view`), so Now knows no private query or task status.
-  A pointer or press in this part of the page holds the agent rows above it and the list of requests
-  in place. The tasks view holds its own order under the pointer or press. Neither waits for keyboard
-  focus to leave. When the panel disappears the rows move again without waiting for the pointer.
+  A pointer or press here holds the requests in place at once. It holds the rows of agents above them
+  as soon as there is a list of working agents to hold, even if it first arrives under the pointer.
+  The tasks view holds its own order under the pointer or press. Neither waits for keyboard focus to
+  leave. When the panel disappears the rows move again without waiting for the pointer.
 - **An end and a call.** With recent activity open, one column holds the rows by account, so an agent can go
   to its place in the list and back. When the reader lets go the rows take their new places at once. A face lands as
   large as it was at work, its rim closes green on a check, it is glad for a moment and goes small, and until then its

@@ -75,8 +75,8 @@ fn one_question_takes_the_place_of_the_open_one_in_one_act_and_every_other_wait_
     let [asked] = listed.as_slice() else {
         panic!("one question: {listed:?}");
     };
-    assert_eq!(asked.text, task(&host, id).title);
-    assert_eq!(asked.line.0, "Shall I go ahead as drawn, and share it?");
+    assert_eq!(asked.text, "Shall I go ahead as drawn, and share it?");
+    assert_eq!(asked.line.0, task(&host, id).title);
     assert_eq!(waiting_on(&host, REVIEWER).len(), 1);
 }
 
@@ -147,7 +147,8 @@ fn what_waits_for_an_act_stands_beside_a_question_and_each_list_has_and_counts_b
     let all = [title.as_str(); 3];
     let listed = waiting_on(&host, ORTHORY);
     let texts: Vec<&str> = listed.iter().map(|row| row.text.as_str()).collect();
-    assert_eq!(texts, all);
+    assert_eq!(texts.iter().filter(|text| **text == title).count(), 2);
+    assert!(texts.contains(&"Shall I go ahead as drawn?"));
     let (count, lines) = panel(&host, ORTHORY, "own");
     assert_eq!(count.as_deref(), Some("3"));
     let texts: Vec<&str> = lines.iter().map(|(_, text, _)| text.as_str()).collect();
@@ -165,8 +166,8 @@ fn a_question_is_told_in_its_words_but_for_one_in_another_tasks_conversation() {
         "duck://net-725bcad1/@ducktape-industries/conversations/%40ducktape-industries/task/task";
     let (host, _) = asking(&format!("{talk}/1104/4"));
     assert_eq!(
-        waiting_on(&host, ORTHORY)[0].line.0,
-        "Shall I go ahead as drawn? The drawing is up."
+        waiting_on(&host, ORTHORY)[0].text,
+        "Shall I go ahead as drawn?"
     );
     let (host, id) = asking(FIRST);
     let elsewhere = format!("{talk}/1105/4");
