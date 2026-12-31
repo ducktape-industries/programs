@@ -46,6 +46,8 @@ fn whoever_can_mend_it_is_woken_once_with_all_there_is_to_know() {
     let (at, status, text) = world.said().remove(0);
     assert_eq!((at.as_str(), status), ("1-1", Status::Running));
     assert!(text.starts_with(&format!("<@{}> Orders pile up at a shop", world.ada)));
+    assert!(!text.contains("Earlier alerts"));
+    assert!(!text.contains("in common?"));
     for told in [
         "For 10 minutes now",
         "- Orders waiting of `Quay`: 23, over 20",
@@ -179,9 +181,67 @@ fn met_again_it_is_a_new_time_and_says_what_it_was_the_last() {
     world.readings(3);
     let (at, status, text) = world.said().pop().unwrap();
     assert_eq!((at.as_str(), status), ("1-2", Status::Running));
-    let last = "ago, and Mina wrote down what it was: The courier was ill, Mina called another.";
+    assert!(text.contains("happened 2 times"));
+    assert!(!text.contains("in common?"));
+    assert!(text.contains("ago"));
+    let last = ", Mina: The courier was ill, Mina called another.";
     assert!(text.contains(last), "nobody is called by it anew: {text}");
     assert!(!text.contains("set just before"), "it was within: {text}");
+}
+
+fn met_again(world: &World, firing: u64, what: String) -> String {
+    let found = Op::Found {
+        trigger: 1,
+        firing,
+        what,
+    };
+    world.submit(MAKER, &found).unwrap();
+    world.shop("Quay", 3, 100);
+    world.readings(3);
+    world.shop("Quay", 30, 100);
+    world.readings(3);
+    let (at, _, text) = world.said().pop().unwrap();
+    assert_eq!(at, format!("1-{}", firing + 1));
+    text
+}
+
+#[test]
+fn the_third_time_asks_what_the_last_two_had_in_common() {
+    let world = piled_up();
+    met_again(&world, 1, "The courier was ill.".into());
+    let text = met_again(&world, 2, "No driver on Sunday.".into());
+    let (before, after) = text
+        .split_once("What do these cases have in common?")
+        .unwrap();
+    assert!(before.contains("happened 3 times"));
+    let (_, older) = before.split_once(", Mina: No driver on Sunday.").unwrap();
+    assert!(older.contains(", Mina: The courier was ill."));
+    assert!(after.contains("open a separate task"));
+    assert!(after.contains("Record the fix or the task"));
+    assert!(after.contains(r#""found": {"trigger": 1, "firing": 3"#));
+}
+
+#[test]
+fn only_the_last_five_notes_are_quoted_and_a_long_one_leaves_room_for_the_others() {
+    let world = piled_up();
+    for n in 1..=5 {
+        met_again(&world, n, format!("Report {n}."));
+    }
+    let note = format!(
+        "<@{}> 배달이 늦었습니다.\n{}End.",
+        world.maker,
+        "늦음".repeat(500)
+    );
+    let text = met_again(&world, 6, note.clone());
+    assert_eq!(world.firing(1, 6).unwrap().found.unwrap().what, note);
+    assert!(text.contains("happened 7 times"));
+    assert!(text.contains("Mina: Mina 배달이 늦었습니다. 늦음"));
+    assert!(!text.contains(&format!("<@{}>", world.maker)));
+    assert!(text.contains('…'));
+    assert!(!text.contains("End."));
+    assert_eq!(text.matches("Report ").count(), 4);
+    assert!(text.contains("Report 2."));
+    assert!(!text.contains("Report 1."));
 }
 
 #[test]
@@ -200,6 +260,7 @@ fn what_crosses_before_anybody_wrote_what_it_was_is_the_same_time_still() {
     ] {
         assert!(text.contains(told), "{told} is not in: {text}");
     }
+    assert!(!text.contains("Earlier alerts"));
     let firing = world.firing(1, 1).unwrap();
     assert_eq!(firing.over, None);
     assert_eq!((firing.crossed, firing.still), (2, 1));

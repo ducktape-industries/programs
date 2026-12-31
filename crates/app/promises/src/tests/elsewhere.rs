@@ -189,7 +189,26 @@ fn a_task_opened_before_it_was_written_down_where_was_opened_at_tasks() {
     drop(ctx);
     world.chain.give_role(tasks_trait::NAME, ERRANDS);
     let at_tasks = format!("@{}/{task}", task_contract::PROGRAM);
-    assert_eq!(tasks_at(&world, promise, 2), [at_tasks]);
+    assert_eq!(
+        tasks_at(&world, promise, 2),
+        std::slice::from_ref(&at_tasks)
+    );
+    world.orders(3..5, true);
+    world.finishes(task, Status::Done).unwrap();
+    world.orders(5..7, false);
+    let first_errand = world.promise(promise).task.unwrap();
+    assert_eq!(first_errand, task);
+    world.orders(7..9, true);
+    world
+        .chain
+        .submit(signed(MAKER), ERRANDS, &first_errand)
+        .unwrap();
+    world.passes(0);
+    world.orders(9..11, false);
+    let work = errands(&world);
+    let brief = &work[1].work.brief;
+    assert!(brief.contains(&at_tasks));
+    assert!(brief.contains(&format!("@{ERRANDS}/{first_errand}")));
 }
 
 #[test]

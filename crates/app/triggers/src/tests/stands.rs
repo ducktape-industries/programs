@@ -165,8 +165,81 @@ fn one_set_in_place_of_another_goes_on_from_it() {
     world.readings(1);
     let (at, _, text) = world.said().pop().unwrap();
     assert_eq!(at, "2-1");
-    let last = "ago, and Mina wrote down what it was: A holiday.";
+    assert!(text.contains("happened 2 times"));
+    let last = ", Mina: A holiday.";
     assert!(text.contains(last), "{text}");
+}
+
+#[test]
+fn changing_the_limit_midway_keeps_the_notes_but_is_no_new_occurrence() {
+    let world = world();
+    world.sets(world.terms());
+    world.shop("Quay", 23, 100);
+    world.readings(3);
+    let found = Op::Found {
+        trigger: 1,
+        firing: 1,
+        what: "A holiday.".into(),
+    };
+    world.submit(MAKER, &found).unwrap();
+    for id in 1..=3 {
+        let set = Op::Set {
+            terms: world.terms(),
+            in_place_of: Some(id),
+        };
+        world.submit(MAKER, &set).unwrap();
+        if id != 1 {
+            world.readings(3);
+        }
+    }
+    let (at, _, text) = world.said().pop().unwrap();
+    assert_eq!(at, "4-1");
+    assert!(text.contains("one occurrence"), "{text}");
+    assert!(!text.contains("in common?"));
+    let (_, older) = text.split_once("nobody wrote down what it was.").unwrap();
+    assert!(older.contains(", Mina: A holiday."));
+    for n in 1..=2 {
+        let found = Op::Found {
+            trigger: 4,
+            firing: n,
+            what: format!("Report {n}."),
+        };
+        world.submit(MAKER, &found).unwrap();
+        world.shop("Quay", 3, 100);
+        world.readings(3);
+        world.shop("Quay", 23, 100);
+        world.readings(3);
+        let (_, _, text) = world.said().pop().unwrap();
+        assert!(
+            text.contains(&format!("happened {} times", n + 1)),
+            "{text}"
+        );
+        assert_eq!(text.contains("in common?"), n == 2);
+        assert!(text.contains(", Mina: A holiday."));
+    }
+}
+
+#[test]
+fn an_alert_that_was_back_before_the_limit_moved_is_an_earlier_occurrence() {
+    let world = world();
+    world.sets(world.terms());
+    for id in 1..=2 {
+        world.shop("Quay", 23, 100);
+        world.readings(3);
+        world.shop("Quay", 3, 100);
+        world.readings(3);
+        let set = Op::Set {
+            terms: world.terms(),
+            in_place_of: Some(id),
+        };
+        world.submit(MAKER, &set).unwrap();
+    }
+    world.shop("Quay", 23, 100);
+    world.readings(3);
+    let (at, _, text) = world.said().pop().unwrap();
+    assert_eq!(at, "3-1");
+    assert!(text.contains("happened 3 times"), "{text}");
+    assert!(text.contains("in common?"));
 }
 
 #[test]

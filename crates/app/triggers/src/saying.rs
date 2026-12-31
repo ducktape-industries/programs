@@ -1,5 +1,5 @@
 //! What whoever is woken is told: which things crossed which limits, who set them and why, how each went
-//! until then, what went live around that time, what else is met now, and what it was the last time. How
+//! until then, what went live around that time, what else is met now, and what was found before. How
 //! long ago something was is said in place of when, since no reader's clock is known here.
 use std::collections::BTreeMap;
 
@@ -13,14 +13,15 @@ use crate::state::{BEGAN, FIRINGS, TRIGGERS};
 use crate::talked::Words;
 use crate::{
     Crossing, Firing, Is, MILLION, Over, PageRequest, Part, Span, Stood, Terms, Than, Trigger,
-    telling,
+    TriggerId, telling,
 };
 
 const WEEK: u64 = 7 * DAY;
 /// As many things that crossed as one message names, and as it draws the course of.
 const NAMED: usize = 10;
 const DRAWN: usize = 3;
-/// How far back it looks for what else is met.
+const EARLIER: usize = 5;
+const EXCERPT_BYTES: usize = 256;
 const LOOKED_AT: u64 = 20;
 /// As many programs that went live as it reads, the last first.
 const WENT_LIVE: u64 = 200;
@@ -424,18 +425,104 @@ fn also_met(ctx: &QueryCtx, this: &Firing) -> Result<Option<String>, Error> {
     }))
 }
 
-/// The time it was met before this one, or the last of the trigger it stands in the place of.
-fn time_before(ctx: &QueryCtx, trigger: &Trigger, n: u64) -> Result<Option<Firing>, Error> {
-    if n > 1 {
-        return FIRINGS.get(ctx, &(trigger.id, n - 1));
-    }
-    let Some(before) = trigger.in_place_of else {
-        return Ok(None);
+fn excerpt(mut text: String) -> String {
+    let excess = text.len().saturating_sub(EXCERPT_BYTES);
+    store::progress::cut(&mut text, excess);
+    text
+}
+
+fn report(ctx: &QueryCtx, before: Firing) -> Result<String, Error> {
+    let age = lasting(ctx.env().time.saturating_sub(before.since));
+    let when = match telling::link(ctx, before.trigger, before.n) {
+        Some(link) => format!("[{age} ago]({link})"),
+        None => format!("{age} ago"),
     };
-    match TRIGGERS.get(ctx, &before)? {
-        Some(before) => FIRINGS.get(ctx, &(before.id, before.firings)),
-        None => Ok(None),
+    let Some(found) = before.found else {
+        return Ok(format!("{when}: nobody wrote down what it was."));
+    };
+    let who = excerpt(ctx.called(found.at.by)?).replace("<@", "< @");
+    let line = excerpt(found.what).replace(['\r', '\n'], " ");
+    let what = excerpt(quoted(ctx, &line)?.replace("<@", "< @"));
+    Ok(format!("{when}, {who}: {what}"))
+}
+
+fn at_first_reading(trigger: &Trigger, since: u64) -> bool {
+    since <= trigger.set.time + EVERY
+}
+
+fn met_from_the_start(ctx: &QueryCtx, trigger: &Trigger, last: &Firing) -> Result<bool, Error> {
+    if trigger.in_place_of.is_none() {
+        return Ok(false);
     }
+    if last.n == 1 {
+        return Ok(at_first_reading(trigger, last.since));
+    }
+    let first = FIRINGS.get(ctx, &(trigger.id, 1))?;
+    Ok(first.is_some_and(|first| at_first_reading(trigger, first.since)))
+}
+
+fn before_this(
+    ctx: &QueryCtx,
+    id: TriggerId,
+    number: u64,
+    reports: &mut Vec<String>,
+) -> Result<(), Error> {
+    let room = EARLIER - reports.len();
+    for n in (1..number).rev().take(room) {
+        if let Some(before) = FIRINGS.get(ctx, &(id, n))? {
+            reports.push(report(ctx, before)?);
+        }
+    }
+    Ok(())
+}
+
+fn earlier(
+    ctx: &QueryCtx,
+    trigger: &Trigger,
+    firing: &Firing,
+) -> Result<(u64, Option<String>), Error> {
+    let mut reports = Vec::new();
+    before_this(ctx, trigger.id, firing.n, &mut reports)?;
+    let mut times = firing.n;
+    let mut previous = trigger.in_place_of;
+    let mut at_start = met_from_the_start(ctx, trigger, firing)?;
+    for _ in 0..LOOKED_AT {
+        let Some(id) = previous else { break };
+        let Some(before) = TRIGGERS.get(ctx, &id)? else {
+            break;
+        };
+        previous = before.in_place_of;
+        if before.firings == 0 {
+            at_start &= before.judged == before.set.time;
+            continue;
+        }
+        let Some(last) = FIRINGS.get(ctx, &(id, before.firings))? else {
+            previous = Some(id);
+            break;
+        };
+        let same = at_start && matches!(last.over, Some(Over::Ended { .. }));
+        times += before.firings - u64::from(same);
+        at_start = met_from_the_start(ctx, &before, &last)?;
+        if reports.len() < EARLIER {
+            let lead = if same {
+                "Same occurrence, before the trigger was changed: "
+            } else {
+                ""
+            };
+            reports.push(format!("{lead}{}", report(ctx, last)?));
+            before_this(ctx, id, before.firings, &mut reports)?;
+        }
+    }
+    if reports.is_empty() {
+        return Ok((times, None));
+    }
+    let at_least = if previous.is_some() { "at least " } else { "" };
+    let count = match times {
+        1 => format!("This counts as {at_least}one occurrence."),
+        _ => format!("This has happened {at_least}{times} times, including this one."),
+    };
+    let history = format!("{count} Earlier alerts, newest first:\n{}", listed(reports));
+    Ok((times, Some(history)))
 }
 
 /// It had been over, and crosses again before anybody wrote down what it was.
@@ -449,25 +536,9 @@ fn again(was_over: Option<Over>, since: u64) -> Option<String> {
     }
 }
 
-fn last_time(ctx: &QueryCtx, trigger: &Trigger, n: u64) -> Result<Option<String>, Error> {
-    let Some(before) = time_before(ctx, trigger, n)? else {
-        return Ok(None);
-    };
-    let ago = lasting(ctx.env().time.saturating_sub(before.since));
-    Ok(Some(match before.found {
-        Some(found) => format!(
-            "The last time was {ago} ago, and {} wrote down what it was: {}",
-            ctx.called(found.at.by)?,
-            quoted(ctx, &found.what)?
-        ),
-        None => format!("The last time was {ago} ago, and nobody wrote down what it was."),
-    }))
-}
-
 /// Where it was so at the first reading after it was set, nothing says since when.
 fn from_the_start(trigger: &Trigger, since: u64) -> Option<String> {
-    let is_the_first_reading = since <= trigger.set.time + EVERY;
-    is_the_first_reading.then(|| {
+    at_first_reading(trigger, since).then(|| {
         "The trigger was set just before that, so it may have been so for longer, and what went live may have come after it began.".to_owned()
     })
 }
@@ -494,12 +565,19 @@ fn to_write_down(ctx: &QueryCtx, firing: &Firing) -> String {
     )
 }
 
-fn what_now(ctx: &QueryCtx, firing: &Firing) -> Result<String, Error> {
+fn what_now(ctx: &QueryCtx, firing: &Firing, times: u64) -> Result<String, Error> {
+    let first = if times >= 3 {
+        "What do these cases have in common? Find the cause of this one and fix any shared cause. If that is too much to do now, open a separate task for it. Record the fix or the task when you write down what you found. "
+    } else {
+        "Find what causes this and mend that. "
+    };
     if !ctx.is_an_agent(firing.holder)? {
-        return Ok("See what causes it. You are told here once it is back, and whoever is told of it the next time is told what you write down on its page.".to_owned());
+        return Ok(format!(
+            "{first}You are told here once it is back. Write down what you find on its page for the next person."
+        ));
     }
     Ok(format!(
-        "Find what causes this and mend that. Do unasked what your own account may, what can be undone and what costs nothing more; ask once for the rest, of whoever decides it, with the cause and what you recommend. You are told here once it is back, and again if it crosses before what it was is written down. Write that down when nothing is left for you to do about it, as the last thing here, for whoever is woken the next time: {}",
+        "{first}Do unasked what your own account may, what can be undone and what costs nothing more; ask once for the rest, of whoever decides it, with the cause and what you recommend. You are told here once it is back, and again if it crosses before what it was is written down. Write that down when nothing is left for you to do about it, as the last thing here, for whoever is woken the next time: {}",
         to_write_down(ctx, firing)
     ))
 }
@@ -532,6 +610,7 @@ pub(crate) fn asked(
         lasting(ctx.env().time.saturating_sub(since)),
         listed(crossed.iter().cloned())
     );
+    let (times, history) = earlier(ctx, trigger, firing)?;
     let paragraphs = [
         Some(opening),
         again(was_over, since),
@@ -542,8 +621,8 @@ pub(crate) fn asked(
         if_it_reads(read_otherwise(ctx, terms, &figures, since)),
         if_it_reads(went_live(ctx, terms, since)),
         if_it_reads(also_met(ctx, firing)),
-        last_time(ctx, trigger, firing.n)?,
-        Some(what_now(ctx, firing)?),
+        history,
+        Some(what_now(ctx, firing, times)?),
     ];
     let paragraphs: Vec<String> = paragraphs.into_iter().flatten().collect();
     Ok(Words {

@@ -100,14 +100,20 @@ A promise may be about promises: `@ducktape-industries/promises/*/break/*` with 
 
 ## When one breaks
 
-It opens a task, titled with the sentence, for the first taker who acts. If that is you:
+It opens a task, titled with the sentence, for the first taker who acts. If that task is still open when the
+promise breaks again, the break goes there too, and its holder is told there which time it is. The brief links
+up to five earlier tasks. Five breaks on the same task give one link, not five, and each link names the latest
+break worked on there.
 
-1. Read `breaks` and `counted` of the promise: since when, and which ones were not kept. `tasks` says where
-   the task of each earlier break is, with what was done then.
-2. Find what changed since the last one that was, and mend that. The next few are what bring the promise
-   back, once `share.kept` of the last `share.of` since it broke were kept.
-3. Say in the task what had broken it. You are told when the promise is back, and finish the task then:
-   until it is, nobody can.
+If the task is yours:
+
+1. Read `breaks` and `counted` of the promise: since when, and which ones were not kept. For older work, ask
+   `tasks` for the links by break number. Open the tasks to read what was done.
+2. From the third break on, ask first what the breaks have in common. Fix any shared cause. If that is too
+   much to do now, open a separate task for it. Find what changed this time and mend it too.
+   The promise is back once `share.kept` of the last `share.of` since it broke were kept.
+3. Record the cause and the fix or link the task you opened. You are told when the promise is back. Until
+   then nobody can finish this task.
 
 You can hand the task to somebody else. If you put it down, it stays open with nobody on it until someone
 takes it. Where its holder is suspended or revoked, it goes to the next taker by itself.
@@ -169,7 +175,7 @@ At one address the first clock of a beat starts with the promise itself, so one 
 - Held by an account that is suspended or revoked, or that stopped with one above it the network suspended, it goes to the next taker who acts. promises hears that at identity's addresses, and there too that an account above it is another now.
 - Put down by whoever held it, it stays open with nobody on it and is shown so, until somebody takes it. It is not handed out again by itself, since that would give it back to who put it down.
 - Back, its holder is told and finishes it, having said what had broken it. Where nobody holds it, it is done.
-- Broken again before that task is finished, it is the same task, held until the new break is over.
+- Broken again before that task is finished, it is the same task, held until the new break is over. `broken` tells its holder which time it is. The earlier tasks are in its brief already, since none was opened after it, and so is what to ask from the third time on.
 
 A task stays with the program it was opened at, and is known by that program and its number, since the number alone would be somebody else's task at another. While it is open `work-at/` names the program, so once the vote gives the role to another, promises goes on asking the first of that task and opens the next one at the other. `task-at/` keeps the address of each break's task for good, and `tasks` answers it, under the id its program has now, to whoever links to a task or reads who has it. A break with a task and no row there is from before promises asked by the trait, when every task was opened at `ducktape-industries/task`.
 
@@ -180,6 +186,8 @@ A promise never counts what is announced of itself.
 ## How what it says settles
 
 `agreed` and `ended` at `<promise>` settle, with the `Promise` as their event, and `ended` closes the address; `proposed` does neither. `broken` at `<promise>/break/<n>` asks, with the `Break`; `back` and `ended` there settle, ask and close.
+
+The text of each is one plain sentence that names the promise, for whoever listens: a room, another task, another promise. It is drawn as it stands, so it has no links in it and asks nobody for anything. What whoever holds the work is to know and do stands in the brief of its task.
 
 ## Its conversation
 

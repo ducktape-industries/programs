@@ -15,6 +15,7 @@ use crate::{
     hearing, telling,
 };
 
+const EARLIER_TASKS: usize = 5;
 const KEPT_EVERY_TASK_BEFORE_THE_TRAIT: &str = "ducktape-industries/task";
 
 pub(crate) fn tend_apart(ctx: &ExecCtx, promise: PromiseId, case: Work) {
@@ -95,6 +96,43 @@ pub(crate) fn task_at(ctx: &QueryCtx, of: BreakOf) -> Result<Option<String>, Err
         None => address(ctx, KEPT_EVERY_TASK_BEFORE_THE_TRAIT, task.into())?,
     };
     hearing::now(ctx, &at).map(Some)
+}
+
+pub(crate) fn earlier_tasks(
+    ctx: &QueryCtx,
+    promise: PromiseId,
+    n: u64,
+) -> Result<Vec<(u64, String)>, Error> {
+    let at = |n| task_at(ctx, BreakOf { promise, n });
+    let mut earlier = Vec::new();
+    let mut previous = n - 1;
+    for _ in 0..store::LISTED {
+        let enough = previous == 0 || earlier.len() == EARLIER_TASKS;
+        if enough {
+            break;
+        }
+        let Some(task) = at(previous)? else {
+            previous -= 1;
+            continue;
+        };
+        if !earlier.iter().any(|(_, seen)| seen == &task) {
+            earlier.push((previous, task));
+            previous -= 1;
+            continue;
+        }
+        let mut before = 0_u64;
+        let mut same = previous;
+        while same - before > 1 {
+            let middle = before.midpoint(same);
+            if at(middle)?.as_ref() == Some(&task) {
+                same = middle;
+            } else {
+                before = middle;
+            }
+        }
+        previous = before;
+    }
+    Ok(earlier)
 }
 
 /// Where the work on a promise is heard of: at its task, and at whoever holds it or may take it up,
@@ -235,7 +273,7 @@ async fn tend_a_break(ctx: &Ctx, as_it_broke: Promise) -> Result<(), Error> {
         Some(task) => task,
         None if is_nowhere_to_open(ctx) => return Ok(()),
         None => {
-            let brief = brief_of_a_break(&as_it_broke, n, &link);
+            let brief = brief_of_a_break(ctx, &as_it_broke, n, &link);
             let title = as_it_broke.terms.words.clone();
             let links = vec![link.clone()];
             open_and_listen(ctx, &as_it_broke, &None, title, links, brief).await?
@@ -370,25 +408,15 @@ fn why(promise: &Promise) -> String {
     }
 }
 
-fn brief_of_a_break(promise: &Promise, n: u64, link: &str) -> String {
+fn brief_of_a_break(ctx: &QueryCtx, promise: &Promise, n: u64, link: &str) -> String {
     format!(
-        "This network agreed to keep this: {}{}\n\nIt broke, for the {} time. [The promise]({link}) shows each one that counted against it, where, and since when. Find what changed and mend that, so that it holds again: this task can be finished once the promise itself is back, and not before. If it comes back by itself, say here what had broken it and what you did about that before you finish. If it can no longer be kept beside something else that was promised, look first for a way that keeps both; else propose it otherwise (promises Propose, with over {}) and say what that costs, and an owner of the network decides.",
+        "This network agreed to keep this: {}{}\n\n{} [The promise]({link}) shows each one that counted against it, where, and since when. Find what changed and mend that, so that it holds again: this task can be finished once the promise itself is back, and not before. {} If it comes back by itself, say here what had broken it and what you did about that before you finish. If it can no longer be kept beside something else that was promised, look first for a way that keeps both; else propose it otherwise (promises Propose, with over {}) and say what that costs, and an owner of the network decides.",
         promise.terms.words,
         why(promise),
-        nth(n),
+        telling::which_time(ctx, promise.id, n),
+        telling::what_they_share(n),
         promise.id
     )
-}
-
-fn nth(n: u64) -> String {
-    let ending = match (n % 100, n % 10) {
-        (11..=13, _) => "th",
-        (_, 1) => "st",
-        (_, 2) => "nd",
-        (_, 3) => "rd",
-        _ => "th",
-    };
-    format!("{n}{ending}")
 }
 
 fn brief_of_a_case(promise: &Promise, case: &Case, there: &str, link: &str) -> String {

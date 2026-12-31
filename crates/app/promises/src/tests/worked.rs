@@ -59,6 +59,141 @@ fn one_that_breaks_again_before_its_task_is_finished_goes_on_in_it() {
     assert_eq!(early.code, code::WRONG_STATE, "the second break holds it");
 }
 
+const FROM_THE_THIRD_ON: &str = "From the third time on, ask first what the breaks have in common.";
+
+fn brief(world: &World, task: TaskId) -> String {
+    let asked = task_contract::Query::Brief { task };
+    let Ok(task_contract::Reply::Brief(Some(brief))) =
+        world.chain.query(task_contract::PROGRAM, &asked)
+    else {
+        panic!("a task for a break has a brief");
+    };
+    brief.text
+}
+
+#[test]
+fn a_new_task_links_the_earlier_work_and_asks_about_a_shared_cause_from_the_third_break() {
+    let (world, promise) = broken();
+    let first = world.works(promise).id;
+    let text = brief(&world, first);
+    assert!(text.contains("It broke."));
+    assert!(!text.contains("Earlier work"));
+    assert!(!text.contains("in common?"));
+    assert!(text.contains(FROM_THE_THIRD_ON));
+    world.orders(3..5, true);
+    world.finishes(first, Status::Done).unwrap();
+    world.orders(5..7, false);
+    let second = world.works(promise).id;
+    let text = brief(&world, second);
+    let first_link = format!("/@{}/{first})", task_contract::PROGRAM);
+    assert!(text.contains("for the 2nd time"));
+    assert!(text.contains(&first_link));
+    assert!(!text.contains("in common?"));
+    world.orders(7..9, true);
+    world.finishes(second, Status::Done).unwrap();
+    world.orders(9..11, false);
+    let text = brief(&world, world.works(promise).id);
+    let second_link = format!("/@{}/{second})", task_contract::PROGRAM);
+    let (_, older) = text.split_once(&second_link).unwrap();
+    assert!(older.contains(&first_link));
+    assert!(text.contains("for the 3rd time"));
+    assert!(text.contains("What do these breaks have in common?"));
+    assert!(text.contains("open a separate task"));
+    assert!(text.contains("Ask this again each time it breaks while this task is open."));
+}
+
+/// A promise kept one time in one that broke 55 times: 33 in a task that is done, 22 in the open one.
+fn broke_55_times(world: &World) -> (PromiseId, TaskId, TaskId) {
+    use crate::state::{BREAKS, TASK_AT};
+
+    let mut terms = world.terms(sent_within(20));
+    terms.share = Share { kept: 1, of: 1 };
+    let promise = world.proposes(terms, None);
+    world.agrees(promise);
+    world.orders(1..2, false);
+    let first = world.works(promise).id;
+    world.orders(2..3, true);
+    world.finishes(first, Status::Done).unwrap();
+    world.orders(3..4, false);
+    let second = world.works(promise).id;
+    world.orders(4..5, true);
+    let ctx = world.chain.host(PROGRAM).exec(world.chain.env(PROGRAM));
+    for n in (2..=55).rev() {
+        let key = (promise, if n <= 33 { 1 } else { 2 });
+        let mut broke = BREAKS.get(&ctx, &key).unwrap().unwrap();
+        let task = TASK_AT.get(&ctx, &key).unwrap().unwrap();
+        broke.n = n;
+        BREAKS.put(&ctx, &(promise, n), &broke);
+        TASK_AT.put(&ctx, &(promise, n), &task);
+    }
+    let mut row = PROMISES.get(&ctx, &promise).unwrap().unwrap();
+    row.breaks = 55;
+    PROMISES.put(&ctx, &promise, &row);
+    drop(ctx);
+    (promise, first, second)
+}
+
+#[test]
+fn a_break_in_an_open_task_tells_its_holder_once_and_everyone_plainly_which_time_it_is() {
+    let mut world = world();
+    let (promise, first, second) = broke_55_times(&world);
+    let board = "acme/board";
+    world.chain.seat::<other_messaging::Board>(board);
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: board.into(),
+    };
+    world
+        .chain
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
+        .unwrap();
+    world.chain.give_role(messaging_trait::NAME, board);
+    world.orders(5..6, false);
+    assert_eq!(world.works(promise).id, second);
+    let posts = other_messaging::posts(&world.chain, board);
+    let mut told = posts.iter().filter_map(|post| {
+        let messaging_trait::Said::Notice {
+            notice,
+            text: Some(text),
+            ..
+        } = &post.said
+        else {
+            return None;
+        };
+        let here = &post.at.resource;
+        let is_the_holders = here.program == task_contract::PROGRAM
+            && here.id == second.to_string()
+            && text.starts_with(&format!("<@{}> ", world.ada));
+        is_the_holders.then_some((&notice.detail, text))
+    });
+    let (public, text) = told.next().expect("the holder hears it in the task");
+    assert_eq!(told.next(), None, "one break wakes them once");
+    assert_eq!(
+        public,
+        "A paid order is sent within 20 minutes: broken for the 56th time, only 0 of the last 1 were kept, and 1 of 1 have to be"
+    );
+    assert!(text.contains(public.as_str()));
+    assert!(text.contains("/break/56"));
+    let asked = brief(&world, second);
+    assert!(asked.contains(&format!("/@{}/{first})", task_contract::PROGRAM)));
+    assert!(asked.contains(FROM_THE_THIRD_ON));
+}
+
+#[test]
+fn a_new_task_after_many_breaks_in_each_of_two_tasks_links_each_once() {
+    let world = world();
+    let (promise, first, second) = broke_55_times(&world);
+    world.finishes(second, Status::Done).unwrap();
+    world.orders(5..6, false);
+    let text = brief(&world, world.works(promise).id);
+    assert!(text.contains("for the 56th time"));
+    assert!(text.contains("[break 55](duck://"));
+    assert!(text.contains("[break 33](duck://"));
+    for task in [first, second] {
+        let link = format!("/@{}/{task})", task_contract::PROGRAM);
+        assert_eq!(text.matches(&link).count(), 1, "{text}");
+    }
+}
+
 #[test]
 fn it_goes_to_the_next_who_acts_as_its_holder_stops_or_their_manager_does() {
     let (world, promise) = broken();

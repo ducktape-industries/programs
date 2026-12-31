@@ -11518,6 +11518,8 @@ dependencies = [
  "ducklink",
  "identity",
  "identity-role",
+ "messaging-trait",
+ "other-messaging",
  "ownership",
  "ownership-role",
  "program",

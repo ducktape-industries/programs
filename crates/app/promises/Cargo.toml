@@ -27,6 +27,8 @@ tasks-trait = { path = "../../traits/tasks" }
 [dev-dependencies]
 awaits = { path = "../../system/awaits" }
 identity = { path = "../../system/identity" }
+messaging-trait = { path = "../../traits/messaging" }
+other-messaging = { path = "../../lib/other-messaging" }
 ownership = { path = "../../system/ownership" }
 scheduler = { path = "../../system/scheduler" }
 subscriptions = { path = "../subscriptions" }

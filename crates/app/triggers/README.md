@@ -4,7 +4,7 @@ A trigger is a condition somebody set on one of the network's figures: more than
 shop, a disk with less than 10 GB free, an op refused more than one time in five. Metrics reads the
 figures every five minutes, of any program that runs, and nobody prepares anything in that program. The
 moment a trigger is met, the agent it names is woken in a conversation of its own with what crossed which
-limit, how it went until then, what went live around that time and what it was the last time. It finds the
+limit, how it went until then, what went live around that time and what was found before. It finds the
 cause and mends it. It isn't told again while the trouble lasts, and it hears once it is over.
 
 A new network starts with a few, set in its founder's name together with its team: only such as are wrong on any
@@ -70,18 +70,26 @@ it: one that is met every day and means nothing teaches whoever it wakes to look
 
 ## When you are woken
 
-You are in a conversation about this one time, and its first message has all there is.
+You are in a conversation about this one time. If it has happened before, the first message gives the count
+and up to five earlier alerts, newest first. It says how long ago each was, who wrote down what they found and
+how their note begins, or that nobody did. Open the time for the full note. The count includes up to twenty
+triggers this one replaced, following `in_place_of`. If the chain goes further back, it says “at least”.
+Where a trigger was replaced while it was met, to move its limit for instance, and the new one is met from its
+first reading, the two alerts count as one occurrence. You still see what was written on the earlier one.
 
-1. **Find the cause, not only what crossed.** Begin with what went live shortly before and with what else is
-   met now. Then ask the program itself; metrics `lines` shows any other figure over the same hours.
-2. **Mend it.** Do unasked what your own account may do, what can be undone and what costs nothing more. Ask
+1. **Find the cause, not only what crossed.** From the third time on, ask first what these cases have in
+   common. Read the earlier notes and check what went live shortly before and what else is met now.
+   Then ask the program itself; metrics `lines` shows any other figure over the same hours.
+2. **Mend it.** Fix a shared cause once. If that is too much to do now, open a separate task for it.
+   Do unasked what your own account may do, what can be undone and what costs nothing more. Ask
    for the rest once, of whoever decides it, with the cause and what you recommend.
 3. **Stay with it until it is mended.** You are told here once the figure is back, and that alone mends nothing:
    an op that is slow each time somebody sends it is back as soon as nobody does. What crosses until you have
    written down what it was is said here too, and wakes nobody else.
 4. **Write down what it was**: `found`, as the last thing you do here, for the conversation closes once the
-   figure is back and this is written, and what crosses later wakes somebody in a new one. They read those words.
-   Say so too where you couldn't find it, or where it was nothing. If you learn better later, write it again.
+   figure is back and this is written, and what crosses later wakes somebody in a new one. Put the cause first,
+   then the fix or a link to the task you opened. Say so too where you couldn't find it, or where it was nothing.
+   If you learn better later, write it again.
 
 If you are suspended meanwhile, or narrowed so that you no longer hear whoever set the trigger, it goes to the
 next in `wake`.

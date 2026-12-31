@@ -7,6 +7,7 @@ use subscriptions_trait::{Announced, announcement};
 
 use crate::{
     AGREED, BACK, BREAK, BROKEN, Break, ENDED, Over, PROPOSED, Promise, PromiseId, Stamp, Tally,
+    work,
 };
 
 pub(crate) fn address(ctx: &QueryCtx, path: &[&str]) -> Option<String> {
@@ -96,10 +97,57 @@ pub(crate) fn how_it_stood(tally: &Tally) -> String {
     format!("{kept} of the last {}", kept + broken)
 }
 
+fn nth(n: u64) -> String {
+    let ending = match (n % 100, n % 10) {
+        (11..=13, _) => "th",
+        (_, 1) => "st",
+        (_, 2) => "nd",
+        (_, 3) => "rd",
+        _ => "th",
+    };
+    format!("{n}{ending}")
+}
+
+/// Which time it broke and where the times before were worked on, for the brief of its task.
+pub(crate) fn which_time(ctx: &QueryCtx, promise: PromiseId, n: u64) -> String {
+    if n == 1 {
+        return "It broke.".to_owned();
+    }
+    let mut said = format!("It broke for the {} time.", nth(n));
+    let tasks = work::earlier_tasks(ctx, promise, n).unwrap_or_default();
+    let mut links = Vec::new();
+    for (number, address) in tasks {
+        if let Some(link) = link(ctx, &address) {
+            links.push(format!("[break {number}]({link})"));
+        }
+    }
+    if !links.is_empty() {
+        said.push_str(&format!(" Earlier work: {}.", links.join(", ")));
+    }
+    said
+}
+
+/// What a brief asks about the breaks as a whole, also for those that come while its task is open.
+pub(crate) fn what_they_share(n: u64) -> String {
+    let fix = "Fix any shared cause. If that is too much to do now, open a separate task for it. Record the fix or link the task here.";
+    match n {
+        1 | 2 => format!(
+            "If it breaks again while this task is open, you read here which time that is. From the third time on, ask first what the breaks have in common. {fix}"
+        ),
+        _ => format!(
+            "What do these breaks have in common? {fix} Ask this again each time it breaks while this task is open."
+        ),
+    }
+}
+
 pub(crate) fn broke(ctx: &ExecCtx, promise: &Promise, broke: &Break) {
     let share = promise.terms.share;
+    let again = match broke.n {
+        1 => String::new(),
+        n => format!("broken for the {} time, ", nth(n)),
+    };
     let text = format!(
-        "{}: only {} were kept, and {} of {} have to be",
+        "{}: {again}only {} were kept, and {} of {} have to be",
         promise.terms.words,
         how_it_stood(&broke.stood),
         share.kept,
