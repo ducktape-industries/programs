@@ -5,7 +5,7 @@
 use approvals_contract::Target;
 use confirming_trait::{Paper, Sending, Sheet, Words, in_language, sheet_in_language};
 use futures::future::join_all;
-use view::accounts::{Names, Principal};
+use view::accounts::{Holder, Names, Principal, Read};
 use view::methods::{Description, Field, ProgramDescribe, Value};
 use view::prelude::*;
 use view::sentence::spoken;
@@ -96,6 +96,30 @@ pub(crate) struct Fact {
 }
 
 impl Fact {
+    pub(crate) fn key(&self, names: &Names) -> Option<String> {
+        let Value::Key(key) = &self.value else {
+            return None;
+        };
+        let print = design::fingerprint(key);
+        let Holder::Account(number) = names.holder(key) else {
+            return Some(print);
+        };
+        let Read::Is(known) = names.read(number) else {
+            return Some(print);
+        };
+        match known.kind() {
+            Some(identity_role::Kind::Program {
+                category: identity_role::Category::Computer,
+                ..
+            }) if !known.revoked() => Some(format!("{print} · {}", known.called())),
+            _ => Some(print),
+        }
+    }
+
+    pub(crate) fn summary(&self, names: &Names) -> String {
+        self.key(names).unwrap_or_else(|| self.text(names))
+    }
+
     pub(crate) fn text(&self, names: &Names) -> String {
         shown(&self.value, &|account| names.spoken(account))
     }

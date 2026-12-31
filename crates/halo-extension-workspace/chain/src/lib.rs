@@ -723,50 +723,47 @@ pub fn describe(op: &Op) -> describe::Description {
             connect,
             disconnect,
         } => {
-            let paths =
-                |paths: Vec<&str>| Value::List(paths.into_iter().map(Value::text).collect());
-            let ports = |ports: &[u16]| {
-                Value::List(
-                    ports
-                        .iter()
-                        .map(|port| Value::count((*port).into()))
-                        .collect(),
-                )
-            };
-            (
-                format!(
-                    "Change how far account {agent} reaches on node {}",
-                    abi::hex(node)
-                ),
-                vec![
-                    field(
-                        "open",
-                        paths(open.iter().map(|open| open.path.as_str()).collect()),
-                    ),
-                    field("close", paths(close.iter().map(String::as_str).collect())),
-                    field("connect", ports(connect)),
-                    field("disconnect", ports(disconnect)),
-                ],
-            )
+            let mut fields = access(node, *agent);
+            fields.extend(
+                close
+                    .iter()
+                    .map(|path| field("Remove access", Value::text(path))),
+            );
+            fields.extend(
+                disconnect
+                    .iter()
+                    .map(|port| field("Remove TCP port", Value::text(port.to_string()))),
+            );
+            allow(&mut fields, open, connect);
+            ("Change the agent’s access".to_owned(), fields)
         }
         Op::Reach { node, agent, reach } => {
-            let said = match reach {
-                None => "confined, nothing opened".to_owned(),
-                Some(Reach::Confined { opened }) => format!("confined, {} opened", opened.len()),
-                Some(Reach::Unconfined) => "unconfined".to_owned(),
-                Some(Reach::Full { opened, connect }) => format!(
-                    "fully confined, {} opened, {} ports",
-                    opened.len(),
-                    connect.len()
+            let mut fields = access(node, *agent);
+            let (scope, paths, ports): (_, &[Opened], &[u16]) = match reach {
+                None => (
+                    "Default: own folder, system files and the computer’s network",
+                    &[],
+                    &[],
+                ),
+                Some(Reach::Confined { opened }) => (
+                    "Own folder, system files and the computer’s network",
+                    opened,
+                    &[],
+                ),
+                Some(Reach::Full { opened, connect }) => (
+                    "Own folder and system files. No other processes. Network limited to this node and any listed ports",
+                    opened,
+                    connect,
+                ),
+                Some(Reach::Unconfined) => (
+                    "Every file and command available to the user running Ducktape",
+                    &[],
+                    &[],
                 ),
             };
-            (
-                format!(
-                    "Set how far account {agent} reaches on node {}",
-                    abi::hex(node)
-                ),
-                vec![field("reach", Value::text(said))],
-            )
+            fields.push(field("Base access", Value::text(scope)));
+            allow(&mut fields, paths, ports);
+            ("Replace the agent’s access".to_owned(), fields)
         }
         Op::Withdraw { .. } => ("End the call delivered as named".to_owned(), Vec::new()),
         #[allow(deprecated)]
@@ -792,4 +789,28 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
     };
     describe::Description { title, fields }
+}
+
+fn access(node: &[u8], agent: AccountNumber) -> Vec<describe::Field> {
+    use describe::{Value, field};
+    vec![
+        field(&format!("Agent #{agent}"), Value::Account(agent)),
+        field("Computer", Value::Key(node.to_vec())),
+    ]
+}
+
+fn allow(fields: &mut Vec<describe::Field>, paths: &[Opened], ports: &[u16]) {
+    use describe::{Value, field};
+    fields.extend(paths.iter().map(|path| {
+        let mode = match path.writable {
+            true => "Allow read and write",
+            false => "Allow read only",
+        };
+        field(mode, Value::text(&path.path))
+    }));
+    fields.extend(
+        ports
+            .iter()
+            .map(|port| field("Allow TCP port", Value::text(port.to_string()))),
+    );
 }

@@ -151,7 +151,7 @@ pub fn line(names: &Names, told: &Told, but: Option<usize>) -> String {
     let mut said = told.title.clone();
     for (at, fact) in told.facts.iter().enumerate() {
         if Some(at) != but {
-            said.push_str(&format!(" · {} {}", fact.label, fact.text(names)));
+            said.push_str(&format!(" · {} {}", fact.label, fact.summary(names)));
         }
     }
     said

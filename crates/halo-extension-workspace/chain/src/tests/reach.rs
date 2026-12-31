@@ -338,3 +338,64 @@ fn a_reach_kept_before_owners_were_counts_and_becomes_its_nodes_present_owners()
     owned_by(chain, OTHER_KEY);
     assert_eq!(reach_of(chain), nothing_opened());
 }
+
+#[test]
+fn the_request_shows_each_permission_on_its_own_path_or_port() {
+    use describe::{Value, field};
+    let open = vec![
+        Opened {
+            path: "/work/invoices, paid".into(),
+            writable: true,
+        },
+        Opened {
+            path: "/work/archive".into(),
+            writable: false,
+        },
+    ];
+    let mut change = Op::ChangeReach {
+        node: NODE_A.to_vec(),
+        agent: AGENT,
+        open: open.clone(),
+        close: vec![],
+        connect: vec![],
+        disconnect: vec![],
+    };
+    let fields = describe(&change).fields;
+    assert_eq!(
+        fields,
+        [
+            field(&format!("Agent #{AGENT}"), Value::Account(AGENT)),
+            field("Computer", Value::Key(NODE_A.to_vec())),
+            field("Allow read and write", Value::text("/work/invoices, paid")),
+            field("Allow read only", Value::text("/work/archive")),
+        ]
+    );
+    let Op::ChangeReach {
+        close,
+        connect,
+        disconnect,
+        ..
+    } = &mut change
+    else {
+        unreachable!()
+    };
+    close.push("/work/old".into());
+    connect.push(5432);
+    disconnect.push(8080);
+    let mixed = describe(&change).fields;
+    assert_eq!(mixed[2], field("Remove access", Value::text("/work/old")));
+    assert_eq!(mixed[3], field("Remove TCP port", Value::text("8080")));
+    assert_eq!(mixed[4..6], fields[2..]);
+    assert_eq!(mixed[6], field("Allow TCP port", Value::text("5432")));
+    let replace = Op::Reach {
+        node: NODE_A.to_vec(),
+        agent: AGENT,
+        reach: Some(Reach::Full {
+            opened: open,
+            connect: vec![5432],
+        }),
+    };
+    let all = describe(&replace);
+    assert_ne!(all.title, describe(&change).title);
+    assert_eq!(all.fields[3..], mixed[4..]);
+}

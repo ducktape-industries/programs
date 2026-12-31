@@ -879,14 +879,26 @@ fn value(
     let link = fact.link(within.view.chain.as_deref());
     match (link, fact.is_to_copy()) {
         (Some(link), _) => opened(within, place, link, said, ladder, theme),
-        (None, true) => copied(
-            within,
-            place,
-            fact.label.to_lowercase(),
-            said,
-            ladder,
-            theme,
-        ),
+        (None, true) => {
+            let whole = copied(
+                within,
+                place,
+                fact.label.to_lowercase(),
+                said,
+                ladder,
+                theme,
+            );
+            match fact.key(within.view.names()) {
+                Some(key) => div()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(key)
+                    .child(whole)
+                    .into_any_element(),
+                None => whole,
+            }
+        }
         (None, false) => {
             let said = div().min_w_0().child(said);
             let said = within.view.once_named(said, fact.accounts());
@@ -1016,7 +1028,7 @@ fn several(
 
 pub(crate) fn varying_words(names: &Names, said: &Said, varies: usize) -> String {
     match said {
-        Said::Described(told) => told.facts[varies].text(names),
+        Said::Described(told) => told.facts[varies].summary(names),
         Said::Unread(raw) => raw.why.clone(),
     }
 }

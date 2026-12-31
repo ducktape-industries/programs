@@ -741,3 +741,25 @@ fn a_choice_asked_by_the_trait_is_the_askers_own_and_ends_as_it_says() {
     by_trait(&settled(Settled::TakenBack)).unwrap();
     assert_eq!(approval(&chain, again).state, State::Withdrawn);
 }
+
+#[test]
+fn recording_the_result_is_not_a_second_request_to_run_it() {
+    let plain = crate::describe(&Op::Ran { n: 2 });
+    assert_eq!(plain.title, "Mark request 2 as completed");
+    let empty = Op::RanAs {
+        n: 2,
+        called: vec![],
+    };
+    assert_eq!(crate::describe(&empty), plain);
+    let named = Op::RanAs {
+        n: 2,
+        called: vec![crate::Called {
+            program: abi::role::IDENTITY.into(),
+            path: vec!["9".into()],
+            name: "scout".into(),
+        }],
+    };
+    let said = crate::describe(&named);
+    assert_eq!(said.title, plain.title);
+    assert_eq!(said.fields[0].label, "Names shown");
+}

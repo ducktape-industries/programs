@@ -52,13 +52,14 @@ pub fn describe(op: &Op) -> describe::Description {
         }
         Op::Decline { n } => (format!("Decline request {n}"), Vec::new()),
         Op::Withdraw { n } => (format!("Withdraw request {n}"), Vec::new()),
-        Op::Ran { n } => (format!("Record that you ran request {n}"), Vec::new()),
+        Op::Ran { n } => (format!("Mark request {n} as completed"), Vec::new()),
         Op::RanAs { n, called } => {
             let names = called.iter().map(|thing| Value::text(&thing.name));
-            (
-                format!("Record that you ran request {n}"),
-                vec![field("called", Value::List(names.collect()))],
-            )
+            let mut fields = Vec::new();
+            if !called.is_empty() {
+                fields.push(field("Names shown", Value::List(names.collect())));
+            }
+            (format!("Mark request {n} as completed"), fields)
         }
         Op::PassOn { n, to } => {
             let to = to.iter().copied().map(Value::Account).collect();

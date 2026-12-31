@@ -26,6 +26,8 @@ and these hold for every screen that signs:
   description carries long bytes only as a preview; the op's arguments then stand beneath in full.
 - A key, a digest, whole bytes and the arguments in full are copied by a press on them
   (`design::value_to_copy`), so a signer can hold them against what another place shows.
+  Above a key the card shows its fingerprint, also used in summaries. Where identity knows the key
+  as a computer’s, its current name stands beside the fingerprint. Only the key itself is copied.
 - A thing a program keeps, such as a room, is called what that program calls it now (`src/items.rs`),
   and a press opens it beside the request: two rooms may go by one name, and only the room itself
   tells which it is. A title that ends in the op's own words for it, its id say, leaves them to that

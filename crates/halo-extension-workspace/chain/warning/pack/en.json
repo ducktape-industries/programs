@@ -2,10 +2,14 @@
   "a_network_may_word": {},
   "no_network_may_word": {
     "it_can_connect_to_port": "It can connect to port {port} of that computer.",
-    "it_can_do_all_you_can": "It can read and change every file you can, and run any command as you.",
-    "it_can_read": "It can read {path}.",
-    "it_can_read_and_change": "It can read and change {path}.",
+    "it_can_do_all_you_can": "Replace its access. It can read and change every file you can, and run any command as you.",
+    "it_can_read": "Allow read-only access to “{path}”.",
+    "it_can_read_and_change": "Allow reading and writing in “{path}”.",
     "let_agent_do_this": "Let {agent} do this on your computer?",
+    "remove_path": "Remove access to “{path}”.",
+    "remove_port": "Remove permission to connect to TCP port {port}.",
+    "replace_isolated": "Replace its access. Keep its own folder and system files, hide other processes and limit connections to this node and any ports listed here.",
+    "replace_with_network": "Replace its access. Keep its own folder, system files and access to the computer’s network.",
     "that_computer_is": "The computer is {computer}."
   }
 }

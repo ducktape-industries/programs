@@ -85,7 +85,7 @@ An agent that needs a folder of the person's asks for that folder, with what for
 {"change_reach": {"node": "<key>", "agent": 21, "open": [{"path": "/home/ada/invoices", "writable": false}], "close": [], "connect": [], "disconnect": []}}
 ```
 
-She signs it, as the computer's owner, and reads the folder on a card first. So nobody opens one as her with identity's `act_for`, whatever she entrusted; it closes one. Where she agreed ahead to whatever you ask (identity's guide, `## Have nobody ask me`), your request in approvals opens it at once. `writable` false is enough to read. The same op with the path in `close` takes it back once the work is done, and offering that yourself is why the next yes comes easily. `reaches` lists what an owner opened on a computer and to whom.
+Before she signs as the computer's owner, she sees the agent, the computer and the full path under Allow read only. `change_reach` lists only the permissions being added, set or removed, with a line per path or TCP port. `reach` replaces the whole set, so it also shows what the agent can do apart from those paths and ports. So nobody opens one as her with identity's `act_for`, whatever she entrusted; it closes one. Where she agreed ahead to whatever you ask (identity's guide, `## Have nobody ask me`), your request in approvals opens it at once. `writable` false is enough to read. The same op with the path in `close` takes it back once the work is done, and offering that yourself is why the next yes comes easily. `reaches` lists what an owner opened on a computer and to whom.
 
 | `reach` | what the agent's commands see |
 |---|---|

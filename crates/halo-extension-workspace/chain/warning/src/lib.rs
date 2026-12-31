@@ -19,18 +19,31 @@ describe::export!(Op, warning, counts = workspace_contract::counts);
 pub fn warning(op: &Op) -> Description {
     match op {
         Op::Reach { node, agent, reach } => match reach {
-            Some(Reach::Unconfined) => everything(node, *agent),
-            Some(Reach::Confined { opened }) => opens(node, *agent, opened, &[]),
-            Some(Reach::Full { opened, connect }) => opens(node, *agent, opened, connect),
+            Some(Reach::Unconfined) => asked(node, *agent, || {
+                vec![say!(it_can_do_all_you_can).to_owned()]
+            }),
+            Some(Reach::Confined { opened }) => opens(node, *agent, opened, &[], || {
+                vec![say!(replace_with_network).to_owned()]
+            }),
+            Some(Reach::Full { opened, connect }) => opens(node, *agent, opened, connect, || {
+                vec![say!(replace_isolated).to_owned()]
+            }),
             None => Description::default(),
         },
         Op::ChangeReach {
             node,
             agent,
             open,
+            close,
             connect,
-            ..
-        } => opens(node, *agent, open, connect),
+            disconnect,
+        } => opens(node, *agent, open, connect, || {
+            let folders = close.iter().map(|path| say!(remove_path, path));
+            let ports = disconnect.iter().map(u16::to_string);
+            folders
+                .chain(ports.map(|port| say!(remove_port, port)))
+                .collect()
+        }),
         #[allow(deprecated)]
         Op::Answer { .. }
         | Op::Events(_)
@@ -50,11 +63,13 @@ pub fn warning(op: &Op) -> Description {
     }
 }
 
-fn everything(node: &[u8], agent: AccountNumber) -> Description {
-    asked(node, agent, || vec![say!(it_can_do_all_you_can).to_owned()])
-}
-
-fn opens(node: &[u8], agent: AccountNumber, opened: &[Opened], ports: &[u16]) -> Description {
+fn opens(
+    node: &[u8],
+    agent: AccountNumber,
+    opened: &[Opened],
+    ports: &[u16],
+    before: impl Fn() -> Vec<String>,
+) -> Description {
     if opened.is_empty() && ports.is_empty() {
         return Description::default();
     }
@@ -65,7 +80,9 @@ fn opens(node: &[u8], agent: AccountNumber, opened: &[Opened], ports: &[u16]) ->
         });
         let ports = ports.iter().map(u16::to_string);
         let ports = ports.map(|port| say!(it_can_connect_to_port, port));
-        folders.chain(ports).collect()
+        let mut lines = before();
+        lines.extend(folders.chain(ports));
+        lines
     })
 }
 

@@ -138,7 +138,7 @@ handed it on to whom is kept beside it (`passed/`) and answered by `Numbered`. N
 it goes round in no circle.
 
 An op may rename the very thing it names, and a program says what a thing is called now and not what it
-was. So a signer may record their answer with the names they read, `RanAs { n, called }`: each by its
+was. The step “Mark request as completed” records an answer, not another execution of the requested op. A signer may include the names they read, `RanAs { n, called }`: each by its
 program and its path in it, as its link has them (an account's is `identity` and its number). The first
 signer's are kept beside the request (`called/`), and `Numbered` answers them. Those that come once a
 vote's op applied are not, since they may be the new ones.

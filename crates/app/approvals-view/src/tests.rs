@@ -985,6 +985,7 @@ fn what_is_signed_is_on_the_screen_whole_with_the_program_it_runs_on() {
     let texts = cx.texts();
     let on = format!("on {}", ::chat::PROGRAM);
     let (key, commit, short) = ("ab".repeat(32), "cd".repeat(20), "ef".repeat(32));
+    assert!(cx.has_text(&design::fingerprint(&[0xab; 32])));
     let until = "1 Jan 1970, 00:01:01.007";
     for said in [on.as_str(), &key, &commit, &short, until, "In full"] {
         assert!(cx.has_text(said), "{said}: {texts:?}");
@@ -1004,6 +1005,67 @@ fn what_is_signed_is_on_the_screen_whole_with_the_program_it_runs_on() {
     assert_eq!(answered, [say!(copied); 4]);
     for read_and_no_more in ["approval-copy-3-2", "approval-copy-3-4"] {
         assert!(!shows(&cx, read_and_no_more), "{read_and_no_more}");
+    }
+}
+
+#[test]
+fn a_computers_name_and_fingerprint_leave_the_key_whole_on_the_request() {
+    use identity_role::Reference;
+    let path = "/office/archive/accounts/team/invoices, paid";
+    for touch in [false, true] {
+        let book = builds();
+        let mut cx = hosting(&book);
+        let mut people = everyone("mina");
+        people.push(Known::from(Profile {
+            number: 88,
+            name: "studio".into(),
+            kind: Kind::Program {
+                script: None,
+                manager: ORTHORY,
+                category: Category::Computer,
+                standing: Standing::Active,
+            },
+        }));
+        cx.host().handle::<Identities>(move |mut query| {
+            if let Asked::ActsAs { .. } = &query {
+                return Ok(identity_role::Reply::MayActFor(Vec::new()));
+            }
+            if let Asked::Who { are } = &mut query {
+                for who in are {
+                    if *who == Reference::Key(vec![7; 32]) {
+                        *who = Reference::Account(88);
+                    }
+                }
+            }
+            Ok(identity_role::mock::found(&people, &query).expect("identity query"))
+        });
+        cx.host().handle::<ProgramDescribe>(move |_| {
+            Ok(Some(Description {
+                title: "Change access".into(),
+                fields: vec![
+                    field("Agent", Value::Account(CHIEF)),
+                    field("Computer", Value::Key(vec![7; 32])),
+                    field("Allow read and write", Value::text(path)),
+                ],
+            }))
+        });
+        cx.open::<Requests>();
+        cx.simulate_touch(touch);
+        cx.simulate_resize(if touch { 390. } else { 1200. }, 700.);
+        sign_in(&cx, ORTHORY);
+        cx.run_until_parked();
+        press(&mut cx, "approval-waiting-3");
+        let key = format!("{} · studio", design::fingerprint(&[7; 32]));
+        for said in ["chief", &key, "Allow read and write", path] {
+            assert!(cx.has_text(said), "{said}: {:?}", cx.texts());
+        }
+        cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+        press(&mut cx, "approval-copy-3-1");
+        assert_eq!(cx.host().requests::<ClipboardWrite>(), ["07".repeat(32)]);
+        press(&mut cx, "approval-verb-1");
+        assert!(cx.host().requests::<OpBulk>().is_empty());
+        let sent = cx.host().requests::<NamedSubmit>();
+        assert_eq!(sent[0].body, here(approvals::Op::Decline { n: 3 }).op);
     }
 }
 
@@ -1033,6 +1095,37 @@ fn several() -> (Book, Vec<ProgramOp>) {
     let target = Target::Ops(ops.clone());
     let request = asked(3, "Tidy the rooms", target);
     (Book::of(vec![request]), ops)
+}
+
+#[test]
+fn several_changes_show_the_key_and_path_of_each_beside_an_unrelated_op() {
+    let (book, _) = several();
+    let mut cx = hosting(&book);
+    cx.host().handle::<ProgramDescribe>(|(_, bytes)| {
+        for (room, key) in [("alpha", 3), ("beta", 4)] {
+            if bytes == archive(room, true).payload {
+                return Ok(Some(Description {
+                    title: "Change access".into(),
+                    fields: vec![
+                        field("Computer", Value::Key(vec![key; 32])),
+                        field("Allow read only", Value::text(format!("/office/{room}"))),
+                    ],
+                }));
+            }
+        }
+        Ok(described(&bytes))
+    });
+    cx.open::<Requests>();
+    cx.simulate_resize(390., 700.);
+    sign_in(&cx, ORTHORY);
+    cx.run_until_parked();
+    press(&mut cx, "approval-waiting-3");
+    for (room, key) in [("alpha", 3), ("beta", 4)] {
+        assert!(cx.has_text(&design::fingerprint(&[key; 32])));
+        assert!(cx.has_text(&abi::hex(&[key; 32])));
+        assert!(cx.has_text(&format!("/office/{room}")));
+    }
+    assert!(cx.has_text("delta"), "{:?}", cx.texts());
 }
 
 #[test]
