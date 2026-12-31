@@ -44,6 +44,7 @@ fn seat_validators(chain: &mut MockChain) {
 }
 
 fn chain() -> MockChain {
+    surplus::reset();
     let mut chain = MockChain::default();
     identity_role::mock::answer_identity(&chain);
     seat_validators(&mut chain);
@@ -104,6 +105,16 @@ impl ::program::Program for Roster {
         query: programs_role::Query,
     ) -> Result<programs_role::Reply, Error> {
         match query {
+            programs_role::Query::Scheduled { .. } => surplus::scheduled(ctx.env().height),
+            programs_role::Query::Changes {
+                of: programs_role::Which::Waiting,
+                ..
+            } => surplus::waiting(),
+            programs_role::Query::Changes {
+                of: programs_role::Which::Landed,
+                page,
+            } => surplus::history(page),
+            programs_role::Query::Names { names, .. } => Ok(programs_role::mock::held(names, None)),
             programs_role::Query::Program(program) => {
                 let program = RENAMED.with_borrow(|renamed| {
                     let moved = renamed.iter().find(|(from, _)| *from == program);
@@ -747,6 +758,7 @@ mod place;
 mod read;
 mod share;
 mod slots;
+mod surplus;
 mod two_writers;
 mod waiting;
 

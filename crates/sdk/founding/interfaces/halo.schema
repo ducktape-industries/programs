@@ -52,6 +52,17 @@
       }
     ],
     [
+      "(u64, String)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
       "Approved",
       {
         "struct": {
@@ -168,6 +179,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "BTreeSet<(u64, String)>",
+      {
+        "sequence": {
+          "elements": "(u64, String)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -5018,6 +5042,25 @@
       }
     ],
     [
+      "Seen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "through",
+                "u64"
+              ],
+              [
+                "ahead",
+                "BTreeSet<(u64, String)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Share",
       {
         "struct": {
@@ -5231,6 +5274,10 @@
               [
                 "r/",
                 "Grants"
+              ],
+              [
+                "changes-seen",
+                "Seen"
               ],
               [
                 "m/",
@@ -5493,6 +5540,16 @@
             [
               1525640432002046849,
               "notifier/query/Asks",
+              "()"
+            ],
+            [
+              7728696416041888801,
+              "subscriber",
+              "()"
+            ],
+            [
+              4493109722917200356,
+              "subscriber/op/Heard",
               "()"
             ]
           ]
@@ -5948,6 +6005,10 @@
               ],
               [
                 "programs told what the others did on a computer",
+                "()"
+              ],
+              [
+                "permissions still named in a program's code",
                 "()"
               ]
             ]

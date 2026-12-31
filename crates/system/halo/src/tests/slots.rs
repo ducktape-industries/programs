@@ -131,7 +131,7 @@ pub(super) fn serve(chain: &MockChain, by: u8, node: u8, program: &str) {
     enacted(chain, &Op::Terms { id, terms: None }).unwrap();
 }
 
-fn placed_on(chain: &MockChain, program: &str, node: u8) -> Option<PlacementId> {
+pub(super) fn placed_on(chain: &MockChain, program: &str, node: u8) -> Option<PlacementId> {
     let asked = Query::PlacedSlot {
         program: program.into(),
         node: key(node),
@@ -1316,7 +1316,7 @@ fn terms_take_a_want_whose_labels_they_carry_a_reserved_one_only_a_want_naming_s
     assert!(!owners.takes(&trusted_there, Some(PLACER)));
 }
 
-fn optional(chain: &MockChain, program: &str) -> Vec<Capability> {
+pub(super) fn optional(chain: &MockChain, program: &str) -> Vec<Capability> {
     let asked = Query::Optional {
         program: program.into(),
     };
@@ -1370,7 +1370,7 @@ fn an_optional_grant_is_handed_only_where_the_owner_allows_and_the_computer_name
     assert_eq!(optional(&chain, "egress"), Vec::new());
 }
 
-fn grants_of(chain: &MockChain, program: &str) -> Option<Grants> {
+pub(super) fn grants_of(chain: &MockChain, program: &str) -> Option<Grants> {
     let asked = Query::Grants {
         program: program.into(),
     };

@@ -125,18 +125,18 @@ fn registered(chain: &MockChain, program: &str) {
 }
 
 fn world() -> World {
-    founded(MockHost::roles())
+    world_on(MockChain::default())
 }
 
-fn founded(roles: ::program::Roles) -> World {
-    let mut chain = MockChain::founded(roles);
+fn world_on(mut chain: MockChain) -> World {
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
     chain.seat::<halo::Halo>(halo::PROGRAM);
     chain.seat::<HoldsEveryBlobAsCode>("blobs");
-    chain.seat::<programs::Programs>(programs::PROGRAM);
+    let roster = chain.seat::<programs::Programs>(programs::PROGRAM);
+    validators_role::mock::Network::of([]).sits_in(&roster);
     chain.seat_awaiting::<Compute>(PROGRAM);
     chain.seat_awaiting::<Caller>(CALLER);
     chain

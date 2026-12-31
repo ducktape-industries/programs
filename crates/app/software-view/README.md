@@ -495,10 +495,10 @@ and answered there for every app alike. It is left out for a running
 app the network allows nothing yet: the vote above it lists all the app asks for, and no node may run it before. A
 running app that the network lets run on computers and that none runs reads "Needs a node" in the list.
 
-What the network allows an app there only the validators' vote changes.
-Changing the code leaves it as it was, so code that needs more would land with that part of it not
-working. The page asks `computers_view::unvoted` what the vote has yet to say of the code an app is added with,
-the code an update brings and the code that runs. All of it is one op, `Permit`:
+Only the validators' vote gives an app more. Halo takes back what a new version stops naming, from
+both the network's grants and the computer owners' permissions. A later version has to ask again. The page asks `computers_view::unvoted` what the vote has yet to say of the code an app is added with,
+the code an update brings and the code that runs. On first install, optional powers reserved to the
+computer's owner, such as reaching local servers, stay out as at founding. The rest is one op, `Permit`:
 
 - for the first two it goes in the same vote, and the pane shows it above the button. Where the network lets
   computers run the app already, a new power over a computer (any grant but writing to the

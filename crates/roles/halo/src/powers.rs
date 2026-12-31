@@ -34,7 +34,8 @@ pub fn asks_to(grant: Capability) -> &'static str {
 }
 
 /// The op that lets `program` do on computers what its code states, over what it may do as things stand
-/// (`Query::Permits`); none where nothing is missing.
+/// (`Query::Permits`); none where nothing is missing. As at founding, the first vote leaves out
+/// optional powers only an owner can offer.
 pub fn lacking(program: &str, stated: StatedHalo, stands: Option<Permitted>) -> Option<Op> {
     let unlisted = stands.is_none();
     let stands = stands.unwrap_or_default();
@@ -45,7 +46,10 @@ pub fn lacking(program: &str, stated: StatedHalo, stands: Option<Permitted>) -> 
         grants: unheld(&row.grants, stated.grants),
         targets: unheld(&row.targets, stated.targets),
     };
-    let optional = unheld(&held, stated.optional);
+    let mut optional = unheld(&held, stated.optional);
+    if unlisted {
+        optional.retain(|power| !power.is_its_owners_alone());
+    }
     let has_all = add == Grants::default() && optional.is_empty();
     let lacks_some = unlisted || !has_all;
     lacks_some.then(|| Op::Permit {

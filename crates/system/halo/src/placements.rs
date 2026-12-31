@@ -74,6 +74,58 @@ pub(crate) fn seed(
     }
 }
 
+/// Narrow both copies during a rename. Keep required and optional as voted, even where the code
+/// changes one to the other: only a vote makes what was optional a condition of running.
+pub(crate) fn within(
+    ctx: &ExecCtx,
+    program: &String,
+    powers: &[Capability],
+    targets: &[String],
+) -> Result<(), Error> {
+    let before = running_with(ctx, program)?;
+    let following = FOLLOWING.get(ctx, program)?;
+    for id in std::iter::once(program).chain(following.as_ref()) {
+        if let Some(mut row) = GRANTS.get(ctx, id)? {
+            let was = (row.grants.len(), row.targets.len());
+            row.grants.retain(|power| powers.contains(power));
+            row.targets.retain(|target| targets.contains(target));
+            if was != (row.grants.len(), row.targets.len()) {
+                GRANTS.put(ctx, id, &row);
+            }
+        }
+        let mut offered = optional(ctx, id)?;
+        let was = offered.len();
+        offered.retain(|power| powers.contains(power));
+        if offered.len() != was {
+            write_optional(ctx, id, &offered);
+        }
+        may::within(ctx, id, powers)?;
+    }
+    told_of_less(ctx, program, before)
+}
+
+/// No new installation inherits even a slot or folder left under a previous name.
+pub(crate) fn uninstalled(ctx: &ExecCtx, program: &String) -> Result<(), Error> {
+    let following = FOLLOWING.get(ctx, program)?;
+    FOLLOWING.remove(ctx, program);
+    for id in std::iter::once(program).chain(following.as_ref()) {
+        for (node, slot) in slots_for(ctx, id)? {
+            take_slot(ctx, &node, slot, id)?;
+        }
+        forget_program(ctx, id);
+        may::ends(ctx, id)?;
+        folders::ends(ctx, id)?;
+    }
+    Ok(())
+}
+
+fn forget_program(ctx: &ExecCtx, program: &String) {
+    GRANTS.remove(ctx, program);
+    OPTIONAL.remove(ctx, program);
+    PLACERS_OF.remove(ctx, program);
+    HEARS.remove(ctx, program);
+}
+
 pub(crate) fn set_grants(
     ctx: &ExecCtx,
     program: String,
@@ -152,12 +204,16 @@ pub(crate) fn set_optional(
     grants.sort();
     grants.dedup();
     let before = running_with(ctx, &program)?;
-    match grants.is_empty() {
-        true => OPTIONAL.remove(ctx, &program),
-        false => OPTIONAL.put(ctx, &program, &grants),
-    }
+    write_optional(ctx, &program, &grants);
     may::said_yes_wherever_it_runs(ctx, &program)?;
     told_of_less(ctx, &program, before)
+}
+
+fn write_optional(ctx: &ExecCtx, program: &String, grants: &Vec<Capability>) {
+    match grants.is_empty() {
+        true => OPTIONAL.remove(ctx, program),
+        false => OPTIONAL.put(ctx, program, grants),
+    }
 }
 
 pub(crate) fn optional(ctx: &QueryCtx, program: &str) -> Result<Vec<Capability>, Error> {
@@ -1227,10 +1283,7 @@ pub(crate) fn follow(ctx: &ExecCtx, to: String) -> Result<(), Error> {
     if slots_left || may_left || folders_left {
         return again_next_block(ctx, &Op::Follow { program: to });
     }
-    GRANTS.remove(ctx, &from);
-    OPTIONAL.remove(ctx, &from);
-    PLACERS_OF.remove(ctx, &from);
-    HEARS.remove(ctx, &from);
+    forget_program(ctx, &from);
     FOLLOWING.remove(ctx, &to);
     Ok(())
 }

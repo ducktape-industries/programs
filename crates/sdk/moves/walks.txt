@@ -98,6 +98,7 @@ halo: whom each slot of its computer's owner answers
 halo: what each computer takes by its slots
 halo: what owners and the vote said beside placements
 halo: programs told what the others did on a computer
+halo: permissions still named in a program's code
 harness: calls shown before their input was whole
 harness: waits cleared
 harness: conversations apart by what moves them

@@ -249,7 +249,7 @@ impl Program for Model {
         halo: Some(Halo {
             grants: &[Grant::Lane, Grant::Submit],
             targets: &[],
-            optional: contract::HOLDS_A_KEY,
+            optional: &[Grant::Http, Grant::Secrets, Grant::Loopback],
         }),
     };
 

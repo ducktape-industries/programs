@@ -64,6 +64,10 @@ pub(crate) const MOVES: &[Move] = &[
         "programs told what the others did on a computer",
         |ctx, after| counts::named_where_read(ctx, moves::row(after), ONE_BY_ONE),
     ),
+    Move::new(
+        "permissions still named in a program's code",
+        |ctx, after| crate::surplus::of_earlier_code(ctx, moves::row(after), ONE_BY_ONE),
+    ),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

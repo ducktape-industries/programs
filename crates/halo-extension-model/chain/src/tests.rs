@@ -112,7 +112,8 @@ fn seated(chain: &mut MockChain) {
     chain.seat::<model_adapter_anthropic::ModelAdapterAnthropic>(model_adapter_anthropic::PROGRAM);
     chain.seat::<model_adapter_google::ModelAdapterGoogle>(model_adapter_google::PROGRAM);
     chain.seat::<model_adapter_openai::ModelAdapterOpenai>(model_adapter_openai::PROGRAM);
-    chain.seat::<Programs>(programs::PROGRAM);
+    let roster = chain.seat::<Programs>(programs::PROGRAM);
+    validators_role::mock::Network::of([]).sits_in(&roster);
     chain
         .init(halo::PROGRAM, &halo::Genesis::default())
         .unwrap();

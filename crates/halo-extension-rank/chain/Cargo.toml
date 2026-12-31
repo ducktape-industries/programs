@@ -34,3 +34,4 @@ halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
 ownership = { path = "../../system/ownership" }
 scheduler = { path = "../../system/scheduler" }
+validators-role = { path = "../../roles/validators" }

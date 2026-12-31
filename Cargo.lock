@@ -2797,6 +2797,7 @@ dependencies = [
  "serde_json",
  "store",
  "subscriptions-trait",
+ "validators-role",
 ]
 
 [[package]]
@@ -6232,6 +6233,8 @@ dependencies = [
  "programs-role",
  "scheduler-role",
  "store",
+ "subscriber-trait",
+ "subscriptions-trait",
  "validators-role",
  "valset",
 ]
@@ -9202,6 +9205,7 @@ dependencies = [
  "scheduler-role",
  "sentences",
  "store",
+ "validators-role",
 ]
 
 [[package]]
@@ -12206,6 +12210,7 @@ dependencies = [
  "scheduler",
  "scheduler-role",
  "store",
+ "validators-role",
 ]
 
 [[package]]
@@ -15578,6 +15583,7 @@ dependencies = [
  "scheduler",
  "store",
  "transcripts-trait",
+ "validators-role",
 ]
 
 [[package]]

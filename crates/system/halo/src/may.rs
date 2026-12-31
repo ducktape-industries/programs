@@ -307,12 +307,20 @@ pub(crate) fn forget(ctx: &ExecCtx, node: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-/// The vote took the program's row off, so whatever runs under that name later asks each owner anew.
-pub(crate) fn ends(ctx: &ExecCtx, program: &String) -> Result<(), Error> {
-    for (row, _) in MAY.scan(ctx, MAY.prefix_of(program))? {
-        keep(ctx, &row, Vec::new())?;
+/// End even permissions given before the vote or the first placement, including named commands.
+pub(crate) fn within(ctx: &ExecCtx, program: &String, powers: &[Capability]) -> Result<(), Error> {
+    for (row, mut yes) in MAY.scan(ctx, MAY.prefix_of(program))? {
+        let before = yes.len();
+        yes.retain(|power| powers.contains(power));
+        if yes.len() != before {
+            keep(ctx, &row, yes)?;
+        }
     }
     Ok(())
+}
+
+pub(crate) fn ends(ctx: &ExecCtx, program: &String) -> Result<(), Error> {
+    within(ctx, program, &[])
 }
 
 /// One page of what owners said yes to under the id a program had moves to the one it has now.

@@ -17,6 +17,7 @@ mod program;
 mod read;
 mod rules;
 mod share;
+mod surplus;
 mod tables;
 #[cfg(test)]
 mod tests;

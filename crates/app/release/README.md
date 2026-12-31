@@ -622,7 +622,8 @@ stateDiagram-v2
   own, since it reads through a view and handles adding and undoing as well; both rest on
   `program::schema::judge`.
 - Code that states a grant the halo program does not give it yet brings that grant into the same vote,
-  and the request says so in words, a line each. Where the program has a grants row already, so that a
+  and the request says so in words, a line each. As at founding, the first vote leaves out optional
+  powers reserved to a computer's owner, such as reaching local servers. Where the program has a grants row already, so that a
   computer may run it, a new power over a computer is left out with whatever else that code would newly do
   there (`halo_role::waits_for_owners`): each computer's owner says yes to it apart from any update, and
   Software shows the program as not allowed yet once the new code runs. A grant too new for this release to name leaves all of

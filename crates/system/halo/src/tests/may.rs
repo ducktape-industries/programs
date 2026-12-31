@@ -367,9 +367,13 @@ fn stated(needs: &[Capability], optional: &[Capability]) -> requires::StatedHalo
     }
 }
 
-fn code_that_states(chain: &MockChain, halo: requires::StatedHalo) -> [u8; 32] {
+pub(super) fn code_that_states(chain: &MockChain, halo: requires::StatedHalo) -> [u8; 32] {
+    with_declaration(chain, Some(halo))
+}
+
+pub(super) fn with_declaration(chain: &MockChain, halo: Option<requires::StatedHalo>) -> [u8; 32] {
     let states = requires::write(&requires::Stated {
-        halo: Some(halo),
+        halo,
         ..requires::Stated::default()
     });
     let name = requires::SECTION.as_bytes();
@@ -465,7 +469,10 @@ fn what_a_version_needing_this_still_asks_for(
     chain: &MockChain,
     needs: &[Capability],
 ) -> Option<halo_role::Op> {
-    COMPUTE_CODE.set(code_that_states(chain, stated(needs, &[])));
+    let height = chain.env(PROGRAM).height + 1;
+    super::surplus::set(chain, height, stated(needs, &[]));
+    chain.at(height + 1, 0);
+    super::surplus::heard(chain, height);
     let asked = Query::Permits {
         programs: vec![COMPUTE.to_owned()],
         node: None,
@@ -478,8 +485,8 @@ fn what_a_version_needing_this_still_asks_for(
 }
 
 #[test]
-fn a_power_its_code_stopped_naming_comes_back_unasked_while_that_road_is_open() {
-    let chain = owned();
+fn a_power_its_code_stopped_naming_needs_both_a_new_vote_and_the_owner_again() {
+    let chain = super::surplus::listening();
     let and_the_keys = [&BUILDS[..], &[Capability::Secrets]].concat();
     let once_asked = what_a_version_needing_this_still_asks_for(&chain, &and_the_keys)
         .expect("nobody said yes to the keys yet");
@@ -493,7 +500,8 @@ fn a_power_its_code_stopped_naming_comes_back_unasked_while_that_road_is_open() 
     let asked_again = what_a_version_needing_this_still_asks_for(&chain, &and_the_keys);
     let of_each = said(&chain).into_iter();
     let its_owner_said: Vec<Capability> = of_each.flat_map(|(_, may)| may).collect();
-    let got_through = asked_again.is_none() && its_owner_said.contains(&Capability::Secrets);
+    assert!(asked_again.is_some());
+    assert!(!its_owner_said.contains(&Capability::Secrets));
     let road = hostile::road(hostile::Of::Around, "a power its code no longer states");
-    assert_eq!(got_through, road.is_open(), "{asked_again:?}");
+    assert!(!road.is_open());
 }

@@ -467,6 +467,7 @@ impl ::program::Program for Roster {
     ) -> Result<programs_role::Reply, ::program::Error> {
         let height = ctx.env().height;
         match query {
+            programs_role::Query::Changes { .. } => Ok(programs_role::mock::no_changes()),
             programs_role::Query::Program(program) => {
                 let entry = runs_under(program);
                 Ok(programs_role::Reply::Program { height, entry })

@@ -37,7 +37,8 @@ impl Program for Halo {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const LANDS_AFTER: &'static [&'static str] = &["ducktape-industries/metrics"];
+    const LANDS_AFTER: &'static [&'static str] =
+        &["ducktape-industries/metrics", "ducktape-industries/model"];
     const ENDS: &'static str = crate::tools::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
@@ -45,8 +46,9 @@ impl Program for Halo {
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
 
     const ASKS: ::program::implements::Traits = ::program::asks!();
-    const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Halo: ahead_trait, followed_trait, notifier_trait));
+    const IMPLEMENTS: Option<::program::implements::Implements> = Some(
+        ::program::implements!(Halo: ahead_trait, followed_trait, notifier_trait, subscriber_trait),
+    );
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -72,6 +74,7 @@ impl Program for Halo {
         init(ctx, genesis)?;
         moves::founded(ctx, crate::upgrade::MOVES);
         counts::are_by_name(ctx);
+        crate::surplus::hear(ctx)?;
         match rest.is_empty() {
             true => Ok(()),
             false => found(ctx, decoded::<Coordinators>(PROGRAM, "Coordinators", rest)?),
@@ -88,6 +91,7 @@ impl Program for Halo {
 
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.may_wait();
+        crate::surplus::hear(ctx)?;
         moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from)?;
         moves::land(ctx, &[], &Op::CarryOn, crate::upgrade::carry_on)
     }
@@ -111,6 +115,7 @@ impl Program for Halo {
         if halo_contract::counts(&op) {
             identity_role::by_guard(ctx)?;
         }
+        crate::surplus::before(ctx, &op)?;
         match op {
             Op::Open { name, cap } => {
                 admit_lane_writer(ctx, &name)?;

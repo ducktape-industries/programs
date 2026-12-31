@@ -52,6 +52,7 @@ impl Program for Listed {
             params: Vec::new(),
         };
         Ok(match asked {
+            Asked::Changes { .. } => programs_role::mock::no_changes(),
             Asked::Program(program) => Told::Program {
                 height,
                 entry: named(&program).map(|(code, _)| entry(program, code)),

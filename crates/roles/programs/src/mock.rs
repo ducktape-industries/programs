@@ -70,6 +70,7 @@ impl Program for Renamer {
             None => Vec::new(),
         };
         match query {
+            Query::Changes { .. } => Ok(no_changes()),
             Query::Renames(_) => Ok(Reply::Renames(renames)),
             Query::Program(asked) => {
                 let now = renames.iter().fold(asked, |id, (from, to)| {
@@ -83,9 +84,7 @@ impl Program for Renamer {
             } => Ok(carried_by_all(ctx, programs, &sections)),
             other => Err(Error::new(
                 code::UNSUPPORTED,
-                format!(
-                    "the test's programs role answers only Program, Carries and Renames, not {other:?}"
-                ),
+                format!("the test's programs role does not answer {other:?}"),
             )),
         }
     }
@@ -123,6 +122,7 @@ impl Program for Rostered {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
+            Query::Changes { .. } => Ok(no_changes()),
             Query::Program(program) => Ok(rostered(ctx, program)),
             Query::Renames(_) => Ok(Reply::Renames(Vec::new())),
             Query::Carries {
@@ -130,10 +130,19 @@ impl Program for Rostered {
             } => Ok(carried_by_all(ctx, programs, &sections)),
             other => Err(Error::new(
                 code::UNSUPPORTED,
-                format!(
-                    "the test's roster answers only Program, Carries and Renames, not {other:?}"
-                ),
+                format!("the test's roster does not answer {other:?}"),
             )),
         }
+    }
+}
+
+/// A roster that has stood unchanged since founding.
+pub fn no_changes() -> Reply {
+    Reply::Changes {
+        as_one: true,
+        page: PageRows {
+            items: Vec::new(),
+            next: None,
+        },
     }
 }

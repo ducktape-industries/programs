@@ -37,3 +37,22 @@ fn a_program_asks_for_no_power_over_a_computer_that_is_not_listed() {
          person has said yes to that program and that power, both by name"
     );
 }
+
+#[test]
+fn local_models_are_named_before_unused_permissions_are_removed_but_not_given_at_install() {
+    let model = founding::name("model").unwrap();
+    let stated = founding::requires("model").unwrap().halo.unwrap();
+    let local = halo::Capability::Loopback;
+    assert!(stated.optional.contains(&local));
+    assert!(!stated.grants.contains(&local));
+    let after = founding::requires("halo").unwrap().lands_after;
+    assert!(after.iter().any(|name| name == model));
+    let Some(halo_role::Op::Permit { optional, .. }) = halo_role::lacking(model, stated, None)
+    else {
+        panic!("expected a vote for model's ordinary powers");
+    };
+    assert_eq!(
+        optional,
+        [halo::Capability::Http, halo::Capability::Secrets]
+    );
+}

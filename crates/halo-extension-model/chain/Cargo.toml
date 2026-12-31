@@ -67,3 +67,4 @@ model-adapter-openai = { path = "../../app/model-adapter-openai" }
 notifications-contract = { path = "../../app/attribution/contract" }
 programs = { path = "../../system/programs" }
 scheduler = { path = "../../system/scheduler" }
+validators-role = { path = "../../roles/validators" }

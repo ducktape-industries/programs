@@ -29,3 +29,4 @@ identity = { path = "../../system/identity" }
 ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
 scheduler = { path = "../../system/scheduler" }
+validators-role = { path = "../../roles/validators" }

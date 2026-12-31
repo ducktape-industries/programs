@@ -37,6 +37,11 @@ title = "Awaits"
 summary = "the calls a frame waits on"
 
 [[programs]]
+id = "ducktape-industries/subscriptions"
+title = "Subscriptions"
+summary = "lets one app hear what happens in another"
+
+[[programs]]
 id = "halo"
 title = "Halo"
 summary = "the lanes nodes talk over"
@@ -170,11 +175,6 @@ summary = "Claude, ChatGPT and other products read and write here as agents you 
 id = "ducktape-industries/forge-sync"
 title = "Repository mirrors"
 summary = "copies of a linked network's git repositories, brought up to date when somebody asks"
-
-[[programs]]
-id = "ducktape-industries/subscriptions"
-title = "Subscriptions"
-summary = "lets one app hear what happens in another"
 
 [[programs]]
 id = "ducktape-industries/mls"

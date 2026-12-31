@@ -189,6 +189,7 @@ impl Program for Roster {
     fn query(ctx: &QueryCtx, query: programs_role::Query) -> Result<programs_role::Reply, Error> {
         use programs_role::{Entry, Query, Reply};
         match query {
+            Query::Changes { .. } => Ok(programs_role::mock::no_changes()),
             Query::Program(program) => Ok(Reply::Program {
                 height: ctx.env().height,
                 entry: Some(Entry {

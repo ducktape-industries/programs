@@ -20,6 +20,8 @@ awaits-role = { path = "../../roles/awaits" }
 ownership-role = { path = "../../roles/ownership" }
 # a program is told that one of its computers takes less of its work
 placed-trait = { path = "../../traits/placed" }
+subscriber-trait = { path = "../../traits/subscriber" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
 programs-role = { path = "../../roles/programs" }
 scheduler-role = { path = "../../roles/scheduler" }
 abi = { workspace = true }

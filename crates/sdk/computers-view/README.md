@@ -7,7 +7,7 @@ It asks whichever program fills the role `halo`, by the role's own crate (`crate
 `row` answers both for one program, and `unvoted` only where the vote has yet to say something:
 
 - `Row::stands` is what the network lets the program do on computers (`Permits`), none where it may run on none;
-- `Row::lacks` is the one vote that adds what its code states and it may not yet (`Permit`): what its work waits for (`lacks_a_need`) and what it does its work without (`offers`). It names what is missing alone, so what another vote lets the program do meanwhile stays. A founding lets each program do what its code states then; one founded before the code stated it, or whose code asks for more since, lacks the rest.
+- `Row::lacks` is the one vote that adds what its code states and it may not yet (`Permit`): what its work waits for (`lacks_a_need`) and what it does its work without (`offers`). It names what is missing alone, so what another vote lets the program do meanwhile stays. On first install the vote leaves out optional powers reserved to the computer owner, such as reaching local servers. Once installed, a program can ask for those separately. Halo takes back grants and owners' permissions as the code stops naming them.
 
 `asks` says that in plain words, `vote` is what a page may send of it, and `standing` says how the votes stand: how many are in, and whether the reader's are. `vote` answers none where the vote would let the program do what this build has no word for, for which `unnamed` gives the words: nobody can agree to what is not said to them. And a row lacks nothing on a network whose computers' program leaves that vote out (the role's feature `permitting`): nobody could cast it.
 

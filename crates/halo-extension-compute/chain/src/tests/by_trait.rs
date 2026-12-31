@@ -88,7 +88,7 @@ fn told_as(n: u64) -> Vec<u8> {
 
 fn with_asker() -> MockChain {
     let roles = MockHost::roles_with(runner_trait::NAME, PROGRAM);
-    let World { mut chain, .. } = founded(roles);
+    let World { mut chain, .. } = world_on(MockChain::founded(roles));
     chain.seat_awaiting::<Asker>(ASKER);
     registered(&chain, ASKER);
     offered(&chain, OTHER_KEY, RESERVED, None).unwrap();

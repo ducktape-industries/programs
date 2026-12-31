@@ -184,6 +184,15 @@ fn founded(picked: &[&Offer]) -> MockChain {
 
 fn founded_with(
     picked: &[&Offer],
+    start: impl FnMut(&mut MockChain, &Offer, &[&Offer]),
+) -> MockChain {
+    let chain = at_genesis(picked, start);
+    chain.at(1, 1000);
+    chain
+}
+
+fn at_genesis(
+    picked: &[&Offer],
     mut start: impl FnMut(&mut MockChain, &Offer, &[&Offer]),
 ) -> MockChain {
     let mut chain = MockChain::founded(roles(picked));
@@ -201,7 +210,6 @@ fn founded_with(
         register(&chain, offer);
         start(&mut chain, offer, picked);
     }
-    chain.at(1, 1000);
     chain
 }
 
@@ -288,7 +296,14 @@ fn stands(chain: &MockChain, picked: &[&Offer]) {
 fn the_default_set_stands_from_its_first_block() {
     let offers = offers();
     let picked: Vec<&Offer> = offers.iter().filter(|offer| offer.founded).collect();
-    stands(&founded(&picked), &picked);
+    let chain = founded(&picked);
+    stands(&chain, &picked);
+    let hearing = subscriptions::ask::Subscribers {
+        address: programs_role::own_address(programs::PROGRAM).unwrap(),
+        page: subscriptions::PageRequest::default(),
+    };
+    let subscribed = asked(&chain, hearing).items;
+    assert!(subscribed.iter().any(|id| id == halo::PROGRAM));
 }
 
 #[test]
@@ -335,21 +350,22 @@ const SAID_ONCE_BY_A_FOUNDING: [(&str, &str); 4] = [
     (hierarchy::PROGRAM, "t/"),
 ];
 
-fn rows_of(chain: &MockChain, programs: &[String]) -> Vec<Rows> {
-    let kept = |program: &String| chain.host(program).borrow().state.clone();
+fn rows_of(chain: &MockChain, programs: &[String]) -> BTreeMap<String, Rows> {
+    let kept = |program: &String| (program.clone(), chain.host(program).borrow().state.clone());
     programs.iter().map(kept).collect()
 }
 
-fn puts_back(chain: &MockChain, programs: &[String], rows: &[Rows]) {
-    for (program, rows) in programs.iter().zip(rows) {
+fn puts_back(chain: &MockChain, rows: &BTreeMap<String, Rows>) {
+    for (program, rows) in rows {
         chain.host(program).borrow_mut().state = rows.clone();
     }
 }
 
-fn written(others: &[String], before: &[Rows], after: &[Rows]) -> Vec<(String, Vec<u8>, Vec<u8>)> {
+fn written(chain: &MockChain, before: &BTreeMap<String, Rows>) -> Vec<(String, Vec<u8>, Vec<u8>)> {
     let mut written = Vec::new();
-    for (other, (before, after)) in others.iter().zip(before.iter().zip(after)) {
-        for (key, row) in after {
+    for (other, before) in before {
+        let after = chain.host(other).borrow();
+        for (key, row) in &after.state {
             let is_said_once = SAID_ONCE_BY_A_FOUNDING
                 .iter()
                 .any(|(program, rows)| other == program && key.starts_with(rows.as_bytes()));
@@ -368,31 +384,42 @@ fn an_upgrade_tells_the_other_programs_all_that_its_founding_told_them() {
     let offers = offers();
     let every: Vec<&Offer> = offers.iter().collect();
     let older = program::blob_id(HashKind::Sha256, "program", b"an older build").unwrap();
-    let mut others = Vec::new();
+    let mut programs = Vec::new();
+    let mut cases = Vec::new();
+    let chain = at_genesis(&every, |chain, offer, picked| {
+        let mut before = rows_of(chain, &programs);
+        start(chain, offer, picked);
+        before.retain(|other, rows| *rows != chain.host(other).borrow().state);
+        let told = written(chain, &before);
+        if !told.is_empty() {
+            let own = chain.host(&offer.id).borrow().state.clone();
+            before.insert(offer.id.clone(), own);
+            cases.push((offer.id.clone(), before, told));
+        }
+        programs.push(offer.id.clone());
+    });
+
+    // An upgrade can call programs later in the catalog than its init. Replay each
+    // with those programs founded, but without what this init told its peers.
+    let founded = rows_of(&chain, &programs);
     let mut upgraded = BTreeSet::new();
     let mut left_out = Vec::new();
-    founded_with(&every, |chain, offer, picked| {
-        let before = rows_of(chain, &others);
-        start(chain, offer, picked);
-        let founded = rows_of(chain, &others);
-        let told = written(&others, &before, &founded);
-        if !told.is_empty() {
-            puts_back(chain, &others, &before);
-            chain
-                .upgrade(&offer.id, older)
-                .unwrap_or_else(|refusal| panic!("{} refuses to upgrade: {refusal:?}", offer.id));
-            for (other, key, row) in &told {
-                let is_told = chain.host(other).borrow().state.get(key) == Some(row);
-                if !is_told {
-                    let key = String::from_utf8_lossy(key);
-                    left_out.push(format!("{} at {other}: {key}", offer.id));
-                }
+    for (program, before, told) in cases {
+        puts_back(&chain, &before);
+        chain
+            .upgrade(&program, older)
+            .unwrap_or_else(|refusal| panic!("{program} refuses to upgrade: {refusal:?}"));
+        for (other, key, row) in &told {
+            let is_told = chain.host(other).borrow().state.get(key) == Some(row);
+            if !is_told {
+                let key = String::from_utf8_lossy(key);
+                left_out.push(format!("{program} at {other}: {key}"));
             }
-            puts_back(chain, &others, &founded);
-            upgraded.insert(offer.id.clone());
         }
-        others.push(offer.id.clone());
-    });
+        puts_back(&chain, &founded);
+        upgraded.insert(program);
+    }
+    assert!(upgraded.contains(halo::PROGRAM), "{upgraded:?}");
     assert!(upgraded.contains(harness::PROGRAM), "{upgraded:?}");
     assert!(
         left_out.is_empty(),

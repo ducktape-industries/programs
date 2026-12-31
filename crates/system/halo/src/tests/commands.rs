@@ -452,3 +452,26 @@ fn a_computer_that_follows_its_commands_hears_of_each_approved() {
         approves(&chain, OPERATOR_KEY, agy()).unwrap();
     });
 }
+
+#[test]
+fn when_code_stops_asking_to_run_commands_even_one_approved_before_placement_ends() {
+    let chain = offered();
+    approves(&chain, OPERATOR_KEY, agy()).unwrap();
+    assert_eq!(approved(&chain), agys(ACP, OPERATOR));
+    let asks = ::program::requires::StatedHalo {
+        grants: Vec::new(),
+        optional: Vec::new(),
+        targets: Vec::new(),
+    };
+    let code = abi::BlobId::Sha256(super::may::code_that_states(&chain, asks));
+    let entry = programs_role::Entry {
+        program: ACP.into(),
+        code,
+        params: Vec::new(),
+    };
+    super::surplus::lands(10, programs_role::Change::Set(entry), None);
+    chain.at(11, 0);
+    enacted(&chain, &super::may::beside(ACP, &[Capability::Http])).unwrap();
+    assert!(approved(&chain).is_empty());
+    assert!(said(&chain).is_empty());
+}

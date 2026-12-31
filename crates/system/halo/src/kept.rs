@@ -39,6 +39,7 @@ pub(crate) const TABLES: &[Table] = &[
     CODES.table(),
     OPTIONAL.table(),
     GRANTS.table(),
+    crate::surplus::SEEN.table(),
     ACCEPTS.table(),
     ACCEPTS_MIGRATED.table(),
     LACKS.table(),

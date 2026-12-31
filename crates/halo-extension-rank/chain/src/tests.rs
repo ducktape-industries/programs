@@ -85,7 +85,8 @@ fn founded(trust: bool) -> MockChain {
     chain.seat::<halo::Halo>(halo::PROGRAM);
     chain.seat::<HoldsEveryBlobAsCode>("blobs");
     chain.seat::<ownership::Ownership>(ownership::PROGRAM);
-    chain.seat::<programs::Programs>(programs::PROGRAM);
+    let roster = chain.seat::<programs::Programs>(programs::PROGRAM);
+    validators_role::mock::Network::of([]).sits_in(&roster);
     chain.seat_awaiting::<Rank>(PROGRAM);
     chain.seat_awaiting::<Asker>(ASKER);
     chain

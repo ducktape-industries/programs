@@ -9,7 +9,7 @@
 "ducktape-industries/egress" = ["http"]
 "ducktape-industries/files" = ["secrets"]
 "ducktape-industries/metrics" = ["counts"]
-"ducktape-industries/model" = ["http", "secrets"]
+"ducktape-industries/model" = ["http", "loopback", "secrets"]
 "ducktape-industries/push" = ["secrets"]
 "ducktape-industries/rank" = ["http", "secrets"]
 "ducktape-industries/secrets" = ["secrets"]

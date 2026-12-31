@@ -197,7 +197,7 @@ fn an_op_of_a_key_on_no_account_is_refused_or_named_here_with_what_it_leaves() {
             let named = format!("{} {op}", offer.id);
             if rows_of(&chain, &programs) != before {
                 left.insert(named.clone());
-                puts_back(&chain, &programs, &before);
+                puts_back(&chain, &before);
             }
             past.insert(named);
         }

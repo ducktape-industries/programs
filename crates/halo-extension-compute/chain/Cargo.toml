@@ -45,6 +45,7 @@ awaits = { path = "../../system/awaits" }
 halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
 scheduler = { path = "../../system/scheduler" }
+validators-role = { path = "../../roles/validators" }
 
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }

@@ -61,8 +61,10 @@ impl subscriptions_trait::Subscriptions for Listener {
 }
 
 fn a_run_handed() -> World {
-    let mut world = founded(MockHost::roles_with(subscriptions_trait::NAME, LISTENER));
-    world.chain.seat::<Listener>(LISTENER);
+    let roles = MockHost::roles_with(subscriptions_trait::NAME, LISTENER);
+    let mut chain = MockChain::founded(roles);
+    chain.seat::<Listener>(LISTENER);
+    let world = world_on(chain);
     offered(&world.chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
     run(&world.chain, world.agent, &[]);
     world.chain.at(2, 0);

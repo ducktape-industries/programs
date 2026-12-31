@@ -32,6 +32,10 @@ id = "awaits"
 code = "awaits.wasm"
 
 [[programs]]
+id = "ducktape-industries/subscriptions"
+code = "subscriptions.wasm"
+
+[[programs]]
 id = "halo"
 code = "halo.wasm"
 params = "halo.params"
@@ -144,10 +148,6 @@ code = "connect.wasm"
 [[programs]]
 id = "ducktape-industries/forge-sync"
 code = "forge-sync.wasm"
-
-[[programs]]
-id = "ducktape-industries/subscriptions"
-code = "subscriptions.wasm"
 
 [[programs]]
 id = "ducktape-industries/mls"
