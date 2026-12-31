@@ -202,7 +202,6 @@ pages: pages in the workspace
 pages: pages newest first
 pages: removed pages by who may bring them back
 quickchat: quickchats going with each agent
-rank: offers into the pool
 release: codes by channel
 release: what each channel brings
 release: notices of what waited

@@ -259,8 +259,6 @@ fn an_app_that_is_not_here_is_found_by_its_title_and_by_what_it_is_for() {
 fn an_app_that_is_not_here_is_found_by_the_words_people_ask_for_it_with() {
     let asked = [
         ("inbox", "email"),
-        ("lounge", "town"),
-        ("hangout", "town"),
         ("meeting recording", "transcripts"),
         ("transcription", "transcripts"),
         ("multiplayer game", "arena"),

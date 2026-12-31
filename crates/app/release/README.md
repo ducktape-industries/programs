@@ -414,8 +414,8 @@ stateDiagram-v2
     holds nothing. A callee that runs
     nowhere here, or a role nothing fills, holds the release only where
     its code needs it (`judge::Call::stops`): its `ducktape.requires` section names the programs and the
-    roles it cannot run without, so harness, which calls rank and does not need it, is Set on a
-    network without rank. Code from before that section named roles names the program that filled one,
+    roles it cannot run without. A missing optional program does not stop the update.
+    Code from before that section named roles names the program that filled one,
     so an unfilled role holds it too where one of the programs it names does not run here. Code that
     carries no `ducktape.requires` section is held for any callee absent,
     and code that carries no `ducktape.calls` section is held too, since what it calls is

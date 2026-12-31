@@ -1012,8 +1012,8 @@ pub(crate) fn follow_size() -> Op {
 pub(crate) fn set_extensions() -> Op {
     Op::SetExtensions {
         extensions: vec![crate::Extension {
-            program: "ducktape-industries/town".into(),
-            deliver: vec![3],
+            program: "ducktape-industries/task".into(),
+            deliver: vec![7],
         }],
     }
 }

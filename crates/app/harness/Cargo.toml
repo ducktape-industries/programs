@@ -84,7 +84,6 @@ text-reads = { path = "../../lib/text-reads" }
 base64 = { workspace = true }
 egress = { path = "../egress" }
 compute = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
-rank = { package = "halo-extension-rank-contract", path = "../../halo-extension-rank/contract" }
 workspace = { package = "halo-extension-workspace-contract", path = "../../halo-extension-workspace/contract" }
 model = { path = "../../halo-extension-model/chain" }
 # the program that does an agent's turns whole, and what the turn it hands a computer is read by

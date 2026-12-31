@@ -9,12 +9,12 @@ The room's own program opens it and says what happens in it. sessions keeps who 
 
 ## Nobody gets into a room
 
-`sessions` lists the rooms with their program and room, such as `ducktape-industries/town` and `field`. Then read `session`
+`sessions` lists each room with the program that opened it and the room's name. Then read `session`
 with the two:
 
 | what it answers | what it means, and what to do |
 |---|---|
-| null | Nobody opened it yet. Send the op of its program that does: arena's `open`, town's `prepare`. |
+| null | Nobody opened it yet. The room's own program has an op that opens it: send that one. |
 | a leader, and `ended` false | The room is open. What keeps one person out is on their side: signed out, offline, an app too old. |
 | the same, with people in it and no new commit | Its computer has stopped. Another takes the room once two commit periods (`commit_every` blocks each) have passed. |
 | no leader, and `failure` null | The computers take turns, one each commit period. Wait that long before you do anything. |

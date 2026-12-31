@@ -229,17 +229,12 @@ summary = "passwords and keys that only the people you choose can open"
 [[programs]]
 id = "ducktape-industries/sessions"
 title = "Live rooms"
-summary = "runs live games and shared places, such as Pulse Arena and Town, on one of your computers"
+summary = "runs live games and shared places on one of your computers"
 
 [[programs]]
 id = "ducktape-industries/arena"
 title = "Pulse Arena"
 summary = "a quick multiplayer game for a break: ships that dodge and shoot, first to ten points"
-
-[[programs]]
-id = "ducktape-industries/town"
-title = "Town"
-summary = "a hangout, like a lounge: people walk about a field together, meet there and go up to agents to talk"
 
 [[programs]]
 id = "ducktape-industries/task"
@@ -369,17 +364,9 @@ id = "ducktape-industries/languages"
 why = "every app colours code by itself; a network that wants more languages, or its own, adds it like any program"
 
 [[left_out]]
-id = "ducktape-industries/mash"
-why = "one look of picture, which a network takes up by choice; one that wants it adds it like any program"
-
-[[left_out]]
 id = "ducktape-industries/model-adapter-llamacpp"
 why = "it calls a model that runs on a computer of the network's own; a network that has one adds it like any program"
 
 [[left_out]]
 id = "ducktape-industries/model-adapter-vllm"
 why = "it calls a model that runs on a computer of the network's own; a network that has one adds it like any program"
-
-[[left_out]]
-id = "ducktape-industries/rank"
-why = "it answers nothing until somebody pays the one outside service it asks, Jev, for a key; a network that has one adds it like any program"

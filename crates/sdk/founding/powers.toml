@@ -11,7 +11,6 @@
 "ducktape-industries/metrics" = ["counts"]
 "ducktape-industries/model" = ["http", "loopback", "secrets"]
 "ducktape-industries/push" = ["secrets"]
-"ducktape-industries/rank" = ["http", "secrets"]
 "ducktape-industries/secrets" = ["secrets"]
 "ducktape-industries/speech" = ["http", "secrets"]
 "ducktape-industries/storage-bucket" = ["http", "secrets"]

@@ -824,6 +824,21 @@ fn a_network_that_calls_no_upgrade_learns_of_the_older_code_from_what_landed() {
 }
 
 #[test]
+fn a_program_outside_this_repository_keeps_its_own_list_of_walks() {
+    let host = with_rows(2);
+    let run = || at(&host, 2);
+    super::walked_with(run, MOVES, "ledger: new\nledger: seen\n");
+    assert_eq!(NEW.all(&run()).unwrap(), [(0, 0), (1, 10)]);
+}
+
+#[test]
+#[should_panic(expected = "ledger's moves are not the walks")]
+fn a_walk_missing_from_the_programs_own_list_stops_the_test() {
+    let host = with_rows(2);
+    super::walked_with(|| at(&host, 2), MOVES, "ledger: seen\n");
+}
+
+#[test]
 #[should_panic(expected = "walking again over rows already walked leaves \"count")]
 fn a_walk_that_counts_twice_fails_its_test() {
     const COUNT: Item<u64> = Item::new("count");

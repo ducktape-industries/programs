@@ -237,6 +237,12 @@ earlier build left them, and then every walk once more from its start. It fails 
 that makes, changes or removes a row someone owns, and where the second time leaves any row other than
 the first did.
 
+A program in another repository keeps its own `walks.txt` there, with one line per walk in the same
+order as its moves, for example `ledger: balances by account`. Its test calls
+`moves::walked_with(run, MOVES, include_str!("../walks.txt"))` from its source folder. It checks that
+list instead of the SDK's and runs the same pages twice. Keep the list with the code: a change of SDK
+version must not change which of a program's old rows its test expects to move.
+
 ## Rows handed to another program
 
 A walk that gives its rows to another program loses them for good where the other end does not take them

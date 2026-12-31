@@ -280,9 +280,18 @@ pub fn are_done(ctx: &ExecCtx, moves: &[Move]) -> Result<bool, Error> {
 const WALKS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/walks.txt");
 
 #[cfg(not(target_arch = "wasm32"))]
+fn walks() -> String {
+    std::fs::read_to_string(WALKS).expect("crates/sdk/moves/walks.txt reads")
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 pub fn listed(program: &str, moves: &[Move]) {
+    listed_in(program, moves, &walks());
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn listed_in(program: &str, moves: &[Move], walks: &str) {
     let program = program.rsplit('/').next().unwrap_or(program);
-    let walks = std::fs::read_to_string(WALKS).expect("crates/sdk/moves/walks.txt reads");
     let walks: Vec<&str> = (walks.lines())
         .filter(|line| !line.starts_with('#'))
         .filter_map(|line| line.split_once(": "))
@@ -292,15 +301,19 @@ pub fn listed(program: &str, moves: &[Move]) {
     let built: Vec<&str> = moves.iter().map(|each| each.name).collect();
     assert_eq!(
         built, walks,
-        "{program}'s moves are not the walks crates/sdk/moves/walks.txt lists: \
-         its first lines say when one may go"
+        "{program}'s moves are not the walks in its walks.txt"
     );
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub fn walked(mut run: impl FnMut() -> ExecCtx, moves: &[Move]) {
+pub fn walked(run: impl FnMut() -> ExecCtx, moves: &[Move]) {
+    walked_with(run, moves, &walks());
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn walked_with(mut run: impl FnMut() -> ExecCtx, moves: &[Move], walks: &str) {
     let ctx = run();
-    listed(&ctx.env().program, moves);
+    listed_in(&ctx.env().program, moves, walks);
     for (at, each) in moves.iter().enumerate() {
         let taken = moves[..at].iter().any(|other| other.name == each.name);
         assert!(!taken, "two moves are named {}", each.name);

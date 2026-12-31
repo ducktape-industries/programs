@@ -10,20 +10,17 @@ fn programs() -> Vec<toml::Value> {
     catalog["programs"].as_array().unwrap().clone()
 }
 
+const MOVED_OUT_THOUGH_NETWORKS_RUN_IT: &str = "ducktape-industries/rank";
+
 #[test]
-fn a_new_network_starts_with_every_offer_except_the_games() {
-    let games = [
-        "ducktape-industries/town",
-        "ducktape-industries/arena",
-        "ducktape-industries/arcade",
-    ];
+fn a_new_network_starts_with_every_offer_except_pulse_arena() {
     let catalog = programs();
     let founding: toml::Table = founding::FOUNDING.parse().unwrap();
     for (list, key, view) in [("programs", "id", false), ("blobs", "name", true)] {
         let expected: Vec<_> = catalog
             .iter()
             .filter(|entry| entry.get("view").is_some() == view)
-            .filter(|entry| !games.contains(&entry["id"].as_str().unwrap()))
+            .filter(|entry| entry["id"].as_str() != Some("ducktape-industries/arena"))
             .map(|entry| (&entry["id"], &entry["code"]))
             .collect();
         let installed: Vec<_> = founding[list]
@@ -193,8 +190,8 @@ fn the_shipped_catalog_offers_what_an_update_lands_before_a_programs_new_code_or
         }
         for id in &stated.lands_after {
             assert!(
-                offered(id).is_some() || is_left_out(id),
-                "{program} lands after {id}: neither offered nor left out"
+                offered(id).is_some() || is_left_out(id) || id == MOVED_OUT_THOUGH_NETWORKS_RUN_IT,
+                "{program} lands after {id}: neither offered, left out nor moved out"
             );
         }
     }

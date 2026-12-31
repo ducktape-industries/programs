@@ -49,7 +49,6 @@ hierarchy = { path = "../../app/hierarchy", optional = true }
 huddle = { path = "../../app/huddle", optional = true }
 identity = { path = "../../system/identity", optional = true }
 languages = { path = "../../app/languages", optional = true }
-mash = { path = "../../app/mash", optional = true }
 metrics = { path = "../../app/metrics", optional = true }
 mls = { path = "../../app/mls", optional = true }
 model = { path = "../../halo-extension-model/chain", optional = true }
@@ -65,7 +64,6 @@ programs = { path = "../../system/programs", optional = true }
 promises = { path = "../../app/promises", optional = true }
 push = { path = "../../app/push", optional = true }
 quickchat = { path = "../../app/quickchat", optional = true }
-rank = { path = "../../halo-extension-rank/chain", optional = true }
 release = { path = "../../app/release", optional = true }
 scheduler = { path = "../../system/scheduler", optional = true }
 secrets = { path = "../../app/secrets", optional = true }
@@ -78,7 +76,6 @@ storage-folder = { path = "../../halo-extension-storage-folder/chain", optional 
 subscriptions = { path = "../../app/subscriptions", optional = true }
 tables = { path = "../../app/tables", optional = true }
 task = { path = "../../app/task", optional = true }
-town = { path = "../../app/town", optional = true }
 transcripts = { path = "../../halo-extension-transcripts/chain", optional = true }
 triggers = { path = "../../app/triggers", optional = true }
 updates = { path = "../../app/updates", optional = true }

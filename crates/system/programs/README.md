@@ -824,7 +824,7 @@ follows a name asks this and never pages what waits for it.
 
 As a change is scheduled and as it ends, landed or not, programs announces it once at the
 subscriptions role, at the address of each name the change moves (`address_of`, such as
-`programs/program/ducktape-industries/rank`; a rename moves two): as kind `scheduled` with the
+`programs/program/ducktape-industries/chat`; a rename moves two): as kind `scheduled` with the
 change's `Pending` as its event, and as kind `ended` with `ChangeEnded { height, program, unlanded }`.
 So a program that follows a name subscribes there and hears of every change to it, whoever made it.
 `ended` settles, so `LinkEnds { paths, page }` answers `Comes` for each such address and null for any other

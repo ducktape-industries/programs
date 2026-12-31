@@ -369,7 +369,7 @@ the change and the pack fails, as `make wasm-program`'s does. So commit before p
 builds are `--locked`, so none of them writes the Cargo.lock it builds from.
 A program built here that a founder is not offered stands under the catalog's `[[left_out]]` with why,
 and the build refuses one that is in neither place.
-A new network starts with every offer except the games (Town, Pulse Arena and Arcade).
+A new network starts with every offer except Pulse Arena.
 `founding.toml` lists the programs under `[[programs]]` and the standalone views under `[[blobs]]`.
 Installing a program does not put it to work on a computer. The founding procedure does that separately.
 The programs stand in catalog order, each after what its `init` calls. The build refuses a missing

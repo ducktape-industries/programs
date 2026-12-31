@@ -83,7 +83,6 @@ hierarchy = { path = "../../app/hierarchy" }
 huddle = { path = "../../app/huddle" }
 identity = { path = "../../system/identity" }
 languages = { path = "../../app/languages" }
-mash = { path = "../../app/mash" }
 metrics = { path = "../../app/metrics" }
 mls = { path = "../../app/mls" }
 model = { path = "../../halo-extension-model/chain" }
@@ -99,7 +98,6 @@ programs = { path = "../../system/programs" }
 promises = { path = "../../app/promises" }
 push = { path = "../../app/push" }
 quickchat = { path = "../../app/quickchat" }
-rank = { path = "../../halo-extension-rank/chain" }
 release = { path = "../../app/release" }
 scheduler = { path = "../../system/scheduler" }
 secrets = { path = "../../app/secrets" }
@@ -113,7 +111,6 @@ subscriptions = { path = "../../app/subscriptions" }
 tables = { path = "../../app/tables" }
 task = { path = "../../app/task" }
 transcripts = { path = "../../halo-extension-transcripts/chain" }
-town = { path = "../../app/town" }
 triggers = { path = "../../app/triggers" }
 updates = { path = "../../app/updates" }
 valset = { path = "../../system/valset" }

@@ -29,15 +29,15 @@ fn told<T: borsh::BorshSerialize>(
     }
 }
 
-fn town() -> Session {
+fn stand_in() -> Session {
     Session {
-        program: "ducktape-industries/town".into(),
-        room: "field".into(),
+        program: "ducktape-industries/sessions".into(),
+        room: "lobby".into(),
     }
 }
 
 impl Described for Ops {
-    const ABOUT: &'static str = "Fast live rooms, such as a game or a shared place people walk around in, which one of the network's computers runs beside the chain. Come here to see which are live (sessions) and why somebody can't get into one (session, then failure). The room's own program opens it, and opens it again where no computer runs it: arena's open, town's prepare. There is no op to go in; people do that on the room's screen in the app. A room nobody is in stands still, which is no fault. Guide: ## Nobody gets into a room, ## A live room in a program of your own.";
+    const ABOUT: &'static str = "Fast live rooms, such as a game or a shared place people walk around in, which one of the network's computers runs beside the chain. Come here to see which are live (sessions) and why somebody can't get into one (session, then failure). The room's own program opens it, and opens it again where no computer runs it, each by an op of its own. There is no op to go in; people do that on the room's screen in the app. A room nobody is in stands still, which is no fault. Guide: ## Nobody gets into a room, ## A live room in a program of your own.";
 
     fn tools() -> Vec<Tool> {
         vec![
@@ -45,7 +45,7 @@ impl Described for Ops {
                 "Declare",
                 "Only a room's program sends it, as itself: open one of its rooms (tick length in microseconds, blocks between two commits, each above zero), or end it with null. Sent again it keeps the room as it stands. Where no computer runs the room and each has had its turn, it lets all of them try once more; before that it changes nothing.",
                 Op::Declare {
-                    room: "field".into(),
+                    room: "lobby".into(),
                     declared: Some(Declared {
                         tick_micros: 1000,
                         commit_every: 60,
@@ -56,14 +56,14 @@ impl Described for Ops {
             told(
                 "Claim",
                 "Only a computer of the network sends it, by its node key: run a room that no computer runs, or whose leader made no commit for two commit periods. Refused for a barred key and for a room that ended.",
-                Op::Claim(town()),
+                Op::Claim(stand_in()),
                 "",
             ),
             told(
                 "Commit",
                 "Only the computer that runs the room sends it: one period's log, with the code the room's program runs now, the ticks from..=to, the state they start from (its root is the session's tip) and each tick that took inputs, with its root after. Returns the commit's number.",
                 Op::Commit(Log {
-                    session: town(),
+                    session: stand_in(),
                     code: BlobId::Sha256([0; 32]),
                     from: 0,
                     to: 59,
@@ -83,14 +83,14 @@ impl Described for Ops {
             told(
                 "Release",
                 "Only the computer that runs the room sends it: stop, so that any other may take it at once.",
-                Op::Release(town()),
+                Op::Release(stand_in()),
                 "",
             ),
             told(
                 "Settle",
                 "Anyone may show that a commit was forged: that its tick at position, run from state, comes to another root than its node signed. The kernel runs the tick again. If it was forged, that commit and those after it are voided, to be made again, and the node may run no room until the vote lifts that; if not, the op is refused.",
                 Op::Settle {
-                    session: town(),
+                    session: stand_in(),
                     commit: 0,
                     position: 0,
                     state: Vec::new(),
@@ -101,7 +101,7 @@ impl Described for Ops {
                 "Unsigned",
                 "Anyone may show that an input was made up: that the one at input of a commit's tick at position carries a proof its key did not make. That commit and those after it are voided, to be made again, that one with only who came and left. The node that first wrote the input may run no room until the vote lifts that, never one that had to repeat it.",
                 Op::Unsigned {
-                    session: town(),
+                    session: stand_in(),
                     commit: 0,
                     position: 0,
                     input: 0,
@@ -118,7 +118,7 @@ impl Described for Ops {
                 "Fail",
                 "Only the computer that runs the room sends it: it can't, and says why: the code it was to run, a reason (code_missing, code_refused, commit_refused, history_missing, no_account, not_granted, not_started, too_large) and a sentence. Any other may still take the room. failure answers it until the next commit.",
                 Op::Fail {
-                    session: town(),
+                    session: stand_in(),
                     code: BlobId::Sha256([0; 32]),
                     reason: "code_missing".into(),
                     detail: "this network names no such blob".into(),
@@ -129,7 +129,7 @@ impl Described for Ops {
                 "Checked",
                 "Only a validator sends it: it disputes no commit of the session below commits. What more than two thirds of the validators say this of is settled for good, and its log and code are let go.",
                 Op::Checked {
-                    session: town(),
+                    session: stand_in(),
                     commits: 1,
                 },
                 "",
@@ -149,15 +149,15 @@ impl Described for Queries {
         vec![
             told(
                 "Session",
-                "One room, named by its program and its room; null if it was never opened. With a leader and not ended it is open, and people go in. An empty room stands still (tip, commits and since), however long, and that is no fault: only one with people in it owes a commit every commit_every blocks. Without a leader, failure says why. leader is a key of valset's members, and halo lists the same computer under another one, so not finding it there says nothing of the computer. redo names the voided commits still to be made again.",
-                Query::Session(town()),
+                "One room, named by its program and its room; null if it was never opened. With a leader and not ended it is open, and people go in. An empty room stands still (tip, commits and since), however long, and that is no fault: only one with people in it owes a commit every commit_every blocks. Without a leader, failure says why. leader is a key of valset's members, and halo lists the same computer under another one, so not finding it there says nothing of the computer. redo names the voided commits still to be made again. The example names a stand-in: take the program and the room from sessions.",
+                Query::Session(stand_in()),
                 "Session",
             ),
             told(
                 "Commits",
-                "Up to limit of a room's commits, from the one after after, each with its number and how it stands.",
+                "Up to limit of a room's commits, from the one after after, each with its number and how it stands. The example names a stand-in: take the program and the room from sessions.",
                 Query::Commits {
-                    session: town(),
+                    session: stand_in(),
                     after: None,
                     limit: 20,
                 },
@@ -183,8 +183,8 @@ impl Described for Queries {
             ),
             told(
                 "Failure",
-                "Why no computer runs a room: the reason, a sentence and the code it was to run, as the last one that tried said it; null while one runs it, and while none has failed. Send the op that opens the room, of the room's own program, and every computer tries again once each has had its turn.",
-                Query::Failure(town()),
+                "Why no computer runs a room: the reason, a sentence and the code it was to run, as the last one that tried said it; null while one runs it, and while none has failed. Send the op that opens the room, of the room's own program, and every computer tries again once each has had its turn. The example names a stand-in: take the program and the room from sessions.",
+                Query::Failure(stand_in()),
                 "Failure",
             ),
         ]

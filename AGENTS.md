@@ -2,6 +2,13 @@
 
 Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
 
+## What belongs here
+
+Would we fix the program for a network we have never met? A network can build from this repository,
+so shipping the code here commits us to maintaining it. Start experiments in `programs-lab`, which
+has no GitHub mirror. Running one ourselves does not make it official. Bring it here with its tests,
+documentation and interface records only when one of Ducktape's owners decides to support it.
+
 ## No Invented Restrictions (an invented limit is an invented cap)
 
 - An operation is refused only for a reason the user asked for or that

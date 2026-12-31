@@ -349,8 +349,6 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.arena-view]
 opt-level = 3
-[profile.release.package.town-view]
-opt-level = 3
 [profile.release.package.computers-view]
 opt-level = 3
 [profile.release.package.call-view]
