@@ -19,6 +19,7 @@ path = "examples/settings-live.rs"
 required-features = ["examples"]
 
 [dependencies]
+program = { path = "../../sdk/program" }
 abi.workspace = true
 view = { path = "../../sdk/view" }
 ownership-role = { path = "../../roles/ownership" }
@@ -47,7 +48,6 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
-program = { path = "../../sdk/program" }
 # an agent's card laid out as the app lays it
 view = { path = "../../sdk/view", features = ["laid"] }
 identity = { path = "../../system/identity" }

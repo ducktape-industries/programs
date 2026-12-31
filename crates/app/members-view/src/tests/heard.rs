@@ -131,7 +131,7 @@ fn an_invite_made_and_one_withdrawn_are_each_said() {
 fn a_refused_invite_is_said_as_it_comes() {
     let mut cx = own::opened("invites", false, |_| {});
     cx.host()
-        .refuse::<view::methods::InviteDevice>("unauthorized", "This key may invite nobody.");
+        .refuse::<Submit<Identity>>("unauthorized", "This key may invite nobody.");
     own::tap(&mut cx, "invites/device/button");
     let heard = cx.heard();
     assert!(

@@ -267,3 +267,18 @@ fn what_only_gives_a_power_up_counts_nowhere_and_what_gives_one_does() {
         assert!(!counts(&gives_up), "{gives_up:?}");
     }
 }
+
+#[test]
+fn the_older_spelling_of_act_as_takes_the_same_guard() {
+    let town = super::entrusted::town();
+    super::checks_proofs(town.chain.host(crate::PROGRAM));
+    town.signs(ALICE, &guard(town.alice, FACE)).unwrap();
+    let op = Op::DoAgreed {
+        account: town.bob,
+        by: town.alice,
+        ops: Vec::new(),
+    };
+    assert!(counts(&op));
+    let refused = town.signs(ALICE, &op).unwrap_err();
+    assert!(refused.message.contains("your face"), "{refused:?}");
+}

@@ -77,8 +77,12 @@ ops for it, or none: Approvals at `duck://<chain>/identity/approvals` and Invite
 to both, and Settings links to them. They are the reader's alone, and each says so to somebody it isn't for: an agent's
 key has no approvals, and a key on no account makes no invite.
 
-Invites makes a device's invite (the host's `invite.device`, stood on chain by identity's `InviteFor`,
-for as long as the reader chose there, three days at most). It is a link: it is shown as a QR code
+Invites reads which servers lead here and prepares a secret with the host's `invite.device`. It lets nobody in.
+If those servers change, the page drops the unsent link or the request for it and prepares another. The button
+waits for it, so that the press sends `InviteFor` straight to identity with the lifetime chosen then, at most
+three days. Ducktape asks before signing. A refusal to prepare can be tried again without making an invite.
+A decline leaves the last link alone. After either a decline or a send the page prepares a fresh secret, never
+another write. A link that identity kept is shown as a QR code
 (`design::Qr`) for a phone's camera and copied for a message. Over the code stands until when it works, which
 identity answered as it kept it, and that whoever uses it first comes in; under it, or beside it where there
 is room, the one filled button copies the link, and the press that makes another is quiet meanwhile. The

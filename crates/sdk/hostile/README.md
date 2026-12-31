@@ -44,8 +44,10 @@ tests of whoever stands on that road hold the list to what became of it:
 
 - identity's warning (`crates/system/identity/warning/src/tests.rs`): it warns of the roads said to be `asked`
   and of no other.
-- identity (`crates/system/identity/src/tests/hostile.rs`): it carries out each op, so nobody stands on that
-  road but the app that asks, or nobody at all.
+- identity (`crates/system/identity/src/tests/hostile.rs`): it carries out the ops for which the page needs
+  nothing else. `to_identity_between_strangers` also tries the warning for `AddKeyInvited`, `ActAs`, `ActFor`
+  and `DoAgreed` without a live invite or delegation. The app asks before it could know whether those would
+  work. Identity tests the grant itself with an invite or an entrusted op in its own tests.
 - halo (`crates/system/halo/src/tests/may.rs`): a power the code stopped naming comes back unasked, for as long as
   that road is open.
 

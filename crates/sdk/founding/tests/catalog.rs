@@ -174,3 +174,15 @@ fn the_shipped_catalog_offers_what_an_update_lands_before_a_programs_new_code_or
     }
     assert!(split_off > 0);
 }
+
+#[test]
+fn identity_asks_only_after_the_computer_and_agent_views_can_send_on_a_press() {
+    let identity = founding::requires("identity").unwrap();
+    let before = identity.new_since(&program::requires::Stated::default());
+    for view_in in ["halo", "programs"] {
+        assert!(before.newer_code_of.iter().any(|id| id == view_in));
+        let provider = founding::requires(view_in).unwrap();
+        assert!(!provider.lands_after.iter().any(|id| id == "identity"));
+    }
+    assert!(identity.new_since(&identity).newer_code_of.is_empty());
+}

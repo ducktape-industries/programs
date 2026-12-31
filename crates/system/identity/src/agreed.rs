@@ -239,6 +239,7 @@ pub(crate) fn is_signed_alone(person: AccountNumber, op: &Op) -> bool {
         | Op::AgreeAhead { .. }
         | Op::AgreeAheadTo { .. }
         | Op::ActAs { .. }
+        | Op::DoAgreed { .. }
         | Op::ActFor { .. } => true,
         // to want an agent somebody else made: from then on it counts as theirs (`acts_for`)
         Op::SetManager { manager, .. } => *manager == person,
@@ -283,7 +284,6 @@ pub(crate) fn is_signed_alone(person: AccountNumber, op: &Op) -> bool {
         | Op::NodeInvited { .. }
         | Op::ResourceAccount { .. }
         | Op::UseEntrusted { .. }
-        | Op::DoAgreed { .. }
         | Op::CarryOn => false,
     }
 }

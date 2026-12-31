@@ -531,12 +531,19 @@ fn people(
     let number = agent.number;
     let listed = agent.ownership.listed();
     let label = words::person_field(&agent.name);
+    let pending = answering.lookup.pending();
+    let changed = cx.listener(
+        move |v: &mut Settings, change: &view::wire::TextChange, _, cx| {
+            v.person_typed(number, change, cx)
+        },
+    );
     let input = name_input(
         format!("settings/agents/{number}/answers/name"),
         form,
         label.clone(),
         words::ADD_PERSON.prompt.said(),
-    );
+    )
+    .on_change(changed);
     let add = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
         v.submit_listed_person(number, cx)
     });
@@ -574,7 +581,7 @@ fn people(
                 .kind(ButtonKind::Outline)
                 .turns([words::ADD_PERSON.verb.said(), words::ADD_PERSON.busy.said()])
                 .busy(adds)
-                .enabled(!view.writing() | adds),
+                .enabled((!view.writing() | adds) & !pending),
             ),
         )
 }

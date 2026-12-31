@@ -1,6 +1,7 @@
 {
   "a_network_may_word": {},
   "no_network_may_word": {
+    "acts_as_who": "Act as {who}",
     "anyone_can_see_whom_you_block": "Anyone here can see whom you block.",
     "it_answers_anyone_until": "It answers anyone here until you decide otherwise.",
     "it_works_once_within_n_days": "It works once, within {n, plural, one {a day} other {# days}}.",
@@ -11,6 +12,8 @@
     "manager_manages_who": "{manager} manages {who} from now on",
     "open_until": "Open until",
     "program_runs_who": "{program} runs {who} from now on",
+    "sent_op_to_program": "{op} in {program}.",
+    "sent_to_program": "Request to {program}.",
     "the_invite_lets_nobody_in": "The invite lets nobody in any more",
     "the_link_opens_nothing": "The link opens nothing any more",
     "the_new_account": "the new account",

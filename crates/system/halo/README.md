@@ -102,7 +102,7 @@ It holds from the next blocks on, for what runs already too, and nothing starts 
 
 ## Bring a computer in
 
-Send the person [the page that adds a computer](duck://example-0a1b2c3d/halo/add). It shows the one line to paste in a terminal on the new computer, and since their own device made it, the computer is theirs the moment it arrives.
+Send the person [the page that adds a computer](duck://example-0a1b2c3d/halo/add). Opening it prepares the invite but lets no computer in. Have them press **Make invite** and confirm in Ducktape to get the line to paste in a terminal on the new computer. If their device made the secret, the first computer to use it becomes theirs at once. With a public line, as in a browser, they have to accept the computer too.
 
 Where they can't open the app, you can make the line: identity's guide, `## Add a computer`. A computer that comes by a line of yours, and one that asks from the app that runs on it, waits for its owner's yes: `asking` with their account lists it, their `claim` takes it, and `unlist` turns away one that isn't theirs.
 
@@ -137,7 +137,7 @@ What happens to the network itself when the computer that keeps it breaks, and w
 
 ## Links
 
-- `duck://example-0a1b2c3d/halo/add` opens Nodes at Add a computer, with the line to paste on the new one. Send it to anybody who wants to bring a computer in, rather than explain how.
+- `duck://example-0a1b2c3d/halo/add` opens Nodes at Add a computer. The reader gets the line to paste on the new one after pressing Make invite and confirming in Ducktape. Send it to anybody who wants to bring a computer in, rather than explain how.
 - `duck://example-0a1b2c3d/halo/this-computer` opens the reader's own computer that the app runs on, with a switch for each program and one that lets everyone in the network use it. Send it for "let my agents use this laptop".
 - `duck://example-0a1b2c3d/halo/node/<key hex>` opens one computer or member by its key: what runs there, what it lacks, and to its owner the switches, how much of it the network may use, and Remove. Send it when you name a computer.
 - `duck://example-0a1b2c3d/halo/meet` opens the servers that introduce devices to this network, with the vote that gives the network a link found from anywhere or takes it back. Send it to somebody who wants either.

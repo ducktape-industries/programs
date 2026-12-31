@@ -29,6 +29,7 @@ pub struct Identity;
 impl Program for Identity {
     const NAME: &'static str = crate::PROGRAM;
     const FILLS: &'static [&'static str] = &[::program::abi::role::IDENTITY];
+    const LANDS_AFTER: &'static [&'static str] = &["halo", "programs"];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -686,7 +687,6 @@ impl Awaiting for Identity {
         match op {
             Op::ActAs { account, by, what } => {
                 ctx.signed_by_an_account()?;
-                crate::guards::by_one(&ctx)?;
                 let acted = act_as(&ctx, account, by, what).await?;
                 ctx.set_return_data(abi::encode(&acted));
                 Ok(())
@@ -697,7 +697,6 @@ impl Awaiting for Identity {
                 op,
             } => {
                 ctx.signed_by_an_account()?;
-                crate::guards::by_one(&ctx)?;
                 let what = Doing::Ops(vec![WholeOp { program, op }]);
                 let acted = act_as(&ctx, account, None, what).await?;
                 let answer = acted.answers.into_iter().next().unwrap_or_default();

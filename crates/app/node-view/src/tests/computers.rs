@@ -919,10 +919,83 @@ fn on_a_phone_the_title_of_adding_a_computer_stands_level_with_back() {
     assert!(off < 2., "{off}");
 }
 
+fn make_line(cx: &mut TestAppContext) {
+    assert!(
+        cx.host()
+            .requests::<Submit<identity_role::Contract>>()
+            .is_empty()
+    );
+    click(cx, "nodes-line-make");
+}
+
+#[test]
+fn declining_the_validators_invite_never_asks_for_a_computer_invite() {
+    let (mut cx, _) = opens(&THIS, Vec::new());
+    let host = cx.host();
+    host.refuse::<InviteCreate>(refusal::CONSENT_REFUSED, "Declined");
+    click(&mut cx, "nodes-add-computer");
+    assert!(host.requests::<InviteCreate>().is_empty());
+    click(&mut cx, "nodes-full");
+    assert_eq!(host.requests::<InviteCreate>().len(), 1);
+    assert!(
+        host.requests::<Submit<identity_role::Contract>>()
+            .is_empty()
+    );
+    assert!(cx.find("nodes-full").is_some());
+    assert!(cx.find("nodes-line-copy").is_none());
+    assert!(!shows(&cx, "Declined"));
+}
+
+#[test]
+fn declining_the_second_invite_never_repeats_the_first() {
+    let (mut cx, _) = opens(&THIS, Vec::new());
+    let host = cx.host();
+    invites_a_node(&cx);
+    the_network_makes_the_line(&cx);
+    click(&mut cx, "nodes-add-computer");
+    click(&mut cx, "nodes-full");
+    host.refuse::<Submit<identity_role::Contract>>(refusal::CONSENT_REFUSED, "Declined");
+    make_line(&mut cx);
+    assert!(cx.find("nodes-line-copy").is_none());
+    assert_eq!(host.requests::<InviteCreate>().len(), 1);
+    the_network_makes_the_line(&cx);
+    click(&mut cx, "nodes-line-make");
+    assert_eq!(host.requests::<InviteCreate>().len(), 1);
+    assert_eq!(host.requests::<Submit<identity_role::Contract>>().len(), 2);
+    click(&mut cx, "nodes-line-copy");
+    assert_eq!(copied(&cx), Some(format!("{LINE} 'NODE-INVITE'")));
+}
+
+#[test]
+fn a_link_and_a_declined_card_make_no_usable_line() {
+    for touch in [false, true] {
+        let (mut cx, _) = opens(&THIS, Vec::new());
+        if touch {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 844.);
+        }
+        let host = cx.host();
+        host.stream::<HostRoute>().send(halo_role::link::ADD.into());
+        cx.run_until_parked();
+        assert!(host.requests::<InviteCreate>().is_empty());
+        assert!(
+            host.requests::<Submit<identity_role::Contract>>()
+                .is_empty()
+        );
+        host.refuse::<Submit<identity_role::Contract>>(refusal::CONSENT_REFUSED, "Declined");
+        click(&mut cx, "nodes-line-make");
+        assert_eq!(host.requests::<Submit<identity_role::Contract>>().len(), 1);
+        assert!(cx.find("nodes-line-make").is_some());
+        assert!(cx.find("nodes-line-copy").is_none());
+        assert!(!shows(&cx, "Declined"));
+    }
+}
+
 #[test]
 fn the_line_is_made_once_copied_whole_and_shown_with_its_secret_cut() {
     let (mut cx, _) = opens(&THIS, Vec::new());
     click(&mut cx, "nodes-add-computer");
+    make_line(&mut cx);
     assert_eq!(
         texts_of(&cx, "nodes-line"),
         ["curl -fsSL https://install.example/join | sh -s -- 'duck://#ABCDEFGHJK…6789'"],
@@ -946,9 +1019,10 @@ fn the_line_is_made_once_copied_whole_and_shown_with_its_secret_cut() {
 }
 
 #[test]
-fn a_line_that_brings_nothing_in_any_more_is_made_anew_as_its_page_is_opened_again() {
+fn a_line_that_brings_nothing_in_any_more_needs_another_press() {
     let (mut cx, _) = opens(&THIS, Vec::new());
     click(&mut cx, "nodes-add-computer");
+    make_line(&mut cx);
     cx.host()
         .handle::<Query<identity_role::Contract>>(|query| match query {
             identity_role::Query::NodeInvite { key } => {
@@ -960,6 +1034,14 @@ fn a_line_that_brings_nothing_in_any_more_is_made_anew_as_its_page_is_opened_aga
     click(&mut cx, "nodes-network");
     click(&mut cx, "nodes-add-computer");
     assert_eq!(cx.host().requests::<InviteDevice>().len(), 2);
+    assert!(cx.find("nodes-line-copy").is_none());
+    assert_eq!(
+        cx.host()
+            .requests::<Submit<identity_role::Contract>>()
+            .len(),
+        1
+    );
+    click(&mut cx, "nodes-line-make");
     assert!(cx.find("nodes-line-copy").is_some(), "{:?}", cx.texts());
 }
 
@@ -1017,7 +1099,7 @@ fn says_nothing_of_a_line(cx: &TestAppContext) -> bool {
 }
 
 #[test]
-fn until_the_line_is_there_nothing_says_to_paste_it_or_whose_its_computer_becomes() {
+fn the_choice_says_whose_the_computer_becomes_before_the_line_can_be_made() {
     let (mut cx, _) = opens(&THIS, Vec::new());
     cx.host().never::<InviteDevice>();
     click(&mut cx, "nodes-add-computer");
@@ -1030,6 +1112,11 @@ fn until_the_line_is_there_nothing_says_to_paste_it_or_whose_its_computer_become
     invites_a_device(&cx);
     cx.host().answer_held::<InviteDevice>();
     cx.run_until_parked();
+    assert!(shows(&cx, words::whose_it_becomes(false)));
+    assert!(!shows(&cx, say!(open_terminal_on_computer_you)));
+    cx.host().never::<InviteDevice>();
+    cx.host().never::<Query<Programs>>();
+    make_line(&mut cx);
     let texts = cx.texts();
     let at = |words: &str| texts.iter().position(|text| text == words);
     assert!(at(say!(open_terminal_on_computer_you)).is_some());
@@ -1058,6 +1145,7 @@ fn a_line_that_cannot_be_made_says_why_and_is_made_on_a_retry() {
     cx.host().answer_held::<InviteDevice>();
     cx.run_until_parked();
     assert!(!shows(&cx, REFUSED));
+    make_line(&mut cx);
     assert!(cx.find("nodes-line-copy").is_some());
 }
 
@@ -1070,6 +1158,7 @@ fn where_the_app_can_make_no_invite_the_network_makes_the_line_and_its_computer_
     assert!(!shows(&cx, BROWSER), "{:?}", cx.texts());
     assert!(shows(&cx, say!(computer_that_runs_it_asks)));
     assert!(!shows(&cx, say!(first_computer_that_runs_it)));
+    make_line(&mut cx);
     click(&mut cx, "nodes-line-copy");
     assert_eq!(copied(&cx).as_deref(), Some(LINE));
     world.borrow_mut().machines.push(studio());
@@ -1096,8 +1185,7 @@ fn names_a_server(cx: &mut TestAppContext, world: &Shared) {
     cx.run_until_parked();
 }
 
-#[test]
-fn where_no_server_leads_a_computer_here_the_line_says_where_it_has_to_run() {
+fn names_a_nearby_computer(cx: &TestAppContext) {
     let link = NetworkLink {
         network: "workshop-0a1b2c3d".parse().unwrap(),
         brings: Some(Brings {
@@ -1111,14 +1199,93 @@ fn where_no_server_leads_a_computer_here_the_line_says_where_it_has_to_run() {
             }],
         }),
     };
-    let (mut cx, world) = opens_with_no_server();
     cx.host().handle::<InviteDevice>(move |()| {
         Ok(DeviceInvite {
             key: vec![5; 32],
             text: link.to_string(),
         })
     });
+}
+
+#[test]
+fn naming_a_server_replaces_a_nearby_line_before_it_is_signed() {
+    for touch in [false, true] {
+        let (mut cx, world) = opens_with_no_server();
+        if touch {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 844.);
+        }
+        names_a_nearby_computer(&cx);
+        click(&mut cx, "nodes-add-computer");
+        invites_a_device(&cx);
+        names_a_server(&mut cx, &world);
+        make_line(&mut cx);
+        click(&mut cx, "nodes-line-copy");
+        assert_eq!(copied(&cx), Some(LINE.into()));
+        assert!(!shows(&cx, NEARBY));
+    }
+}
+
+#[test]
+fn a_new_server_replaces_only_the_device_part_of_a_full_nodes_line() {
+    let (mut cx, world) = opens(&THIS, Vec::new());
+    invites_a_node(&cx);
     click(&mut cx, "nodes-add-computer");
+    click(&mut cx, "nodes-full");
+    let host = cx.host();
+    host.handle::<InviteDevice>(|()| {
+        Ok(DeviceInvite {
+            key: vec![7; 32],
+            text: "duck://#AFTER".into(),
+        })
+    });
+    world.borrow_mut().servers[0].at = "next.example.org:9100".into();
+    host.landed();
+    cx.run_until_parked();
+    make_line(&mut cx);
+    assert_eq!(host.requests::<InviteCreate>().len(), 1);
+    let kept = identity_role::Op::InviteNode {
+        key: Some(vec![7; 32]),
+        owner: None,
+    };
+    assert_eq!(host.requests::<Submit<identity_role::Contract>>(), [kept]);
+    click(&mut cx, "nodes-line-copy");
+    assert_eq!(
+        copied(&cx),
+        Some(format!("{JOIN} 'duck://#AFTER' 'NODE-INVITE'"))
+    );
+}
+
+#[test]
+fn losing_the_last_server_during_preparation_keeps_the_validators_signature() {
+    let (mut cx, world) = opens(&THIS, Vec::new());
+    invites_a_node(&cx);
+    click(&mut cx, "nodes-add-computer");
+    let host = cx.host();
+    host.never::<InviteDevice>();
+    click(&mut cx, "nodes-full");
+    world.borrow_mut().servers.clear();
+    host.landed();
+    cx.run_until_parked();
+    assert!(shows(&cx, FULL_NEEDS_A_SERVER));
+    assert!(cx.find("nodes-line-make").is_none());
+    host.refuse::<InviteDevice>(refusal::NODE_FAILED, "The address is unavailable.");
+    names_a_server(&mut cx, &world);
+    assert!(shows(&cx, "The address is unavailable."));
+    invites_a_device(&cx);
+    click(&mut cx, "nodes-line-retry");
+    make_line(&mut cx);
+    assert_eq!(host.requests::<InviteCreate>().len(), 1);
+    click(&mut cx, "nodes-line-copy");
+    assert_eq!(copied(&cx), Some(format!("{LINE} 'NODE-INVITE'")));
+}
+
+#[test]
+fn where_no_server_leads_a_computer_here_the_line_says_where_it_has_to_run() {
+    let (mut cx, world) = opens_with_no_server();
+    names_a_nearby_computer(&cx);
+    click(&mut cx, "nodes-add-computer");
+    make_line(&mut cx);
     for said in [NEARBY, ELSEWHERE, FULL_NEEDS_A_SERVER] {
         assert!(shows(&cx, said), "{said}: {:?}", cx.texts());
     }
@@ -1148,12 +1315,13 @@ fn where_no_server_leads_a_computer_here_a_line_that_says_nowhere_is_not_shown()
     assert!(kept.is_empty(), "{kept:?}");
     names_a_server(&mut cx, &world);
     click(&mut cx, "nodes-line-retry");
+    make_line(&mut cx);
     assert!(cx.find("nodes-line-copy").is_some(), "{:?}", cx.texts());
     assert!(!shows(&cx, NEARBY));
 }
 
 #[test]
-fn where_no_server_leads_a_computer_here_a_browser_makes_the_line_once_one_does() {
+fn where_no_server_leads_a_computer_here_a_browser_offers_to_make_the_line_once_one_does() {
     let (mut cx, world) = opens_with_no_server();
     the_network_makes_the_line(&cx);
     click(&mut cx, "nodes-add-computer");
@@ -1163,6 +1331,7 @@ fn where_no_server_leads_a_computer_here_a_browser_makes_the_line_once_one_does(
     let sent = cx.host().requests::<Submit<identity_role::Contract>>();
     assert!(sent.is_empty(), "{sent:?}");
     names_a_server(&mut cx, &world);
+    make_line(&mut cx);
     assert!(cx.find("nodes-line-copy").is_some(), "{:?}", cx.texts());
     assert!(!shows(&cx, in_the_app));
 }
@@ -1182,6 +1351,9 @@ fn a_full_nodes_line_brings_both_invites_and_its_computer_is_the_readers_too() {
         &cx,
         "A full node keeps a copy of everything in Workshop"
     ));
+    assert_eq!(cx.host().requests::<InviteCreate>().len(), 1);
+    make_line(&mut cx);
+    assert_eq!(cx.host().requests::<InviteCreate>().len(), 1);
     assert!(shows(&cx, say!(paste_this_line_on_computer_that)));
     assert!(shows(&cx, say!(first_computer_that_runs_it)));
     click(&mut cx, "nodes-line-copy");
@@ -1199,6 +1371,7 @@ fn a_full_nodes_line_the_network_makes_says_that_its_computer_asks() {
     invites_a_node(&cx);
     click(&mut cx, "nodes-add-computer");
     click(&mut cx, "nodes-full");
+    make_line(&mut cx);
     assert!(shows(&cx, say!(computer_that_runs_it_asks)));
     assert!(!shows(&cx, say!(first_computer_that_runs_it)));
     click(&mut cx, "nodes-line-copy");
@@ -1241,6 +1414,7 @@ fn a_full_nodes_line_refused_for_what_may_pass_is_tried_again() {
     assert!(says_nothing_of_a_line(&cx), "{:?}", cx.texts());
     invites_a_node(&cx);
     click(&mut cx, "nodes-line-retry");
+    make_line(&mut cx);
     click(&mut cx, "nodes-line-copy");
     assert_eq!(copied(&cx), Some(format!("{LINE} 'NODE-INVITE'")));
 }
@@ -1250,6 +1424,7 @@ fn the_computer_that_runs_the_line_opens_by_itself_and_nothing_runs_on_it() {
     let (mut cx, world) = opens(&THIS, Vec::new());
     let halo = cx.host().stand::<Halo>();
     click(&mut cx, "nodes-add-computer");
+    make_line(&mut cx);
     assert!(
         shows(&cx, say!(nothing_runs_on_that_computer)),
         "{:?}",
@@ -1276,6 +1451,7 @@ fn a_computer_that_comes_with_something_on_is_said_to_do_it_already() {
     let (mut cx, world) = opens(&THIS, Vec::new());
     let halo = cx.host().stand::<Halo>();
     click(&mut cx, "nodes-add-computer");
+    make_line(&mut cx);
     let mut works = shed();
     works.lets(SHELL);
     works.slots = vec![slot(3, SHELL, Some(vec![READER, 20]))];
@@ -1293,6 +1469,7 @@ fn a_computer_that_comes_unable_to_do_it_is_not_said_to_do_it() {
     let (mut cx, world) = opens(&THIS, Vec::new());
     let halo = cx.host().stand::<Halo>();
     click(&mut cx, "nodes-add-computer");
+    make_line(&mut cx);
     let mut unable = shed();
     unable.lets(SHELL);
     unable.lacks = vec![(Capability::Shell, "bubblewrap is not installed".into())];

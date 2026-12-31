@@ -1,4 +1,8 @@
 {
+  "acts_as_who": [
+    "Act as {who}",
+    "{who}님을 대신해 요청합니다"
+  ],
   "anyone_can_see_whom_you_block": [
     "Anyone here can see whom you block.",
     "네트워크 구성원은 누구나 차단한 상대를 볼 수 있습니다."
@@ -38,6 +42,14 @@
   "program_runs_who": [
     "{program} runs {who} from now on",
     "앞으로 {program, particle, 이/가} {who, particle, 을/를} 대신해 작업을 실행하도록 할까요?"
+  ],
+  "sent_op_to_program": [
+    "{op} in {program}.",
+    "{program} 앱에 {op} 요청을 보냅니다."
+  ],
+  "sent_to_program": [
+    "Request to {program}.",
+    "{program} 앱에 요청을 보냅니다."
   ],
   "the_invite_lets_nobody_in": [
     "The invite lets nobody in any more",

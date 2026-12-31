@@ -50,6 +50,8 @@ impl Nodes {
     }
 
     fn follow_seats(&mut self, cx: &mut Context<Self>) {
+        let identity = abi::role::IDENTITY;
+        cx.follow_seat(self, identity, |view| &mut view.seats.identity, |_, _| {});
         let runner = runner_trait::NAME;
         cx.follow_seat(self, runner, |view| &mut view.seats.runner, |_, _| {});
         let software = software_trait::NAME;

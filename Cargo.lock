@@ -7537,6 +7537,7 @@ dependencies = [
  "describe",
  "hostile",
  "identity-contract",
+ "program",
  "sentence",
  "sentences",
  "validators-role",

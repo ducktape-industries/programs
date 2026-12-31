@@ -732,9 +732,8 @@ fn a_person_being_found_for_one_account_is_never_added_by_the_next() {
     let (mut cx, props) = seated("ready", false);
     cx.simulate_click("settings/nav/agents");
     cx.simulate_click("settings/agents/12/answers/specific");
-    cx.simulate_input("settings/agents/12/answers/name", "#9");
     cx.host().never::<Query<Identity>>();
-    cx.simulate_click("settings/agents/12/answers/add");
+    cx.simulate_input("settings/agents/12/answers/name", "#9");
     cx.run_until_parked();
     seat(&mut cx, &props, Some(12));
     cx.host().answer_held::<Query<Identity>>();
@@ -1476,12 +1475,14 @@ fn specific_people_are_added_by_name_or_number_and_removed() {
     assert!(answers_sent(&cx).is_empty(), "nobody is on the list yet");
 
     cx.simulate_input("settings/agents/12/answers/name", " bob ");
+    cx.run_until_parked();
     cx.simulate_click("settings/agents/12/answers/add");
     cx.run_until_parked();
     assert_eq!(*answers.borrow(), listed(&[8]));
     assert!(cx.has_text("account 8"), "{:?}", cx.texts());
 
     cx.simulate_input("settings/agents/12/answers/name", "Forge");
+    cx.run_until_parked();
     cx.simulate_click("settings/agents/12/answers/add");
     cx.run_until_parked();
     let forge = identity::Party::Program("forge".into());
@@ -1492,6 +1493,7 @@ fn specific_people_are_added_by_name_or_number_and_removed() {
     );
 
     cx.simulate_input("settings/agents/12/answers/name", "#9");
+    cx.run_until_parked();
     cx.simulate_submit("settings/agents/12/answers/name");
     cx.run_until_parked();
     assert_eq!(
@@ -1514,6 +1516,7 @@ fn specific_people_are_added_by_name_or_number_and_removed() {
         ("", "Enter a name, an account number or a program."),
     ] {
         cx.simulate_input("settings/agents/12/answers/name", typed);
+        cx.run_until_parked();
         cx.simulate_click("settings/agents/12/answers/add");
         cx.run_until_parked();
         assert!(cx.has_text(problem), "{typed}: {:?}", cx.texts());
@@ -1540,13 +1543,15 @@ fn an_agents_people_change_one_at_a_time_whoever_else_changed_them_meanwhile() {
     cx.simulate_click("settings/agents/12/answers/add");
     cx.host().never::<Query<Identity>>();
     cx.simulate_input("settings/agents/12/answers/name", "#9");
-    cx.simulate_click("settings/agents/12/answers/add");
     cx.run_until_parked();
     *answers.borrow_mut() = identity::Ownership::Owner;
     let sent = answers_sent(&cx);
     assert!(sent.is_empty(), "nobody is found yet");
     respond(&cx);
     cx.host().answer_held::<Query<Identity>>();
+    cx.run_until_parked();
+    assert!(answers_sent(&cx).is_empty(), "a reply is not a press");
+    cx.simulate_click("settings/agents/12/answers/add");
     cx.run_until_parked();
     assert_eq!(answers_sent(&cx), [scout_answers_to(9, true)]);
     assert_eq!(*answers.borrow(), listed(&[9]), "account 8 stays taken off");
@@ -1557,6 +1562,7 @@ fn naming_one_person_narrows_an_agent_that_answers_anyone() {
     let (mut cx, answers) = answering(identity::Ownership::Anyone);
     cx.simulate_click("settings/agents/12/answers/specific");
     cx.simulate_input("settings/agents/12/answers/name", "#9");
+    cx.run_until_parked();
     cx.simulate_click("settings/agents/12/answers/add");
     cx.run_until_parked();
     let nine = identity::Party::Account(9);
@@ -1633,6 +1639,7 @@ fn a_revoked_account_is_found_by_its_number_alone_and_reads_as_revoked_once_list
     cx.simulate_click("settings/agents/12/answers/specific");
     cx.run_until_parked();
     cx.simulate_input("settings/agents/12/answers/name", "Gone");
+    cx.run_until_parked();
     cx.simulate_click("settings/agents/12/answers/add");
     cx.run_until_parked();
     assert!(
@@ -1642,6 +1649,7 @@ fn a_revoked_account_is_found_by_its_number_alone_and_reads_as_revoked_once_list
     );
     assert!(answers_sent(&cx).is_empty());
     cx.simulate_input("settings/agents/12/answers/name", "#13");
+    cx.run_until_parked();
     cx.simulate_click("settings/agents/12/answers/add");
     cx.run_until_parked();
     assert_eq!(*answers.borrow(), listed(&[13]));

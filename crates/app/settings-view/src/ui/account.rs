@@ -680,6 +680,12 @@ fn people(
             let submitted = cx.listener(move |v: &mut Settings, _: &(), _, cx| {
                 v.submit_listed_person(number, cx)
             });
+            let pending = answering.lookup.pending();
+            let changed = cx.listener(
+                move |v: &mut Settings, change: &view::wire::TextChange, _, cx| {
+                    v.person_typed(number, change, cx)
+                },
+            );
             let input = field(
                 &format!("settings/agents/{number}/answers/name"),
                 &words::person_field(&agent.name),
@@ -687,6 +693,7 @@ fn people(
                 &answering.form,
                 theme,
             )
+            .on_change(changed)
             .disabled(busy);
             let input = match busy {
                 true => input.into_any_element(),
@@ -706,7 +713,7 @@ fn people(
                         theme,
                         add,
                     )
-                    .enabled(!busy | adds),
+                    .enabled((!busy | adds) & !pending),
                 )
         }
         None => div().flex().child(submit(

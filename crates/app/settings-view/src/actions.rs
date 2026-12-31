@@ -6,7 +6,7 @@ use view::host::Ended;
 use view::prelude::*;
 
 use crate::queries::{Deed, Found};
-use crate::state::{Answering, Choice, Form, Problem, Section, Sheet};
+use crate::state::{Answering, Choice, Form, Lookup, Problem, Section, Sheet};
 use crate::{Settings, queries, state, words};
 
 /// An op sent, and what to say once it landed.
@@ -14,6 +14,18 @@ type Sent = (Ended, SharedString);
 
 async fn saying(sent: impl Future<Output = Ended>, landed: impl Into<SharedString>) -> Sent {
     (sent.await, landed.into())
+}
+
+async fn change_agent(
+    host: Host,
+    identity: Option<String>,
+    op: impl program::Act<Program = identity_role::Contract>,
+) -> Ended {
+    let Some(identity) = identity else {
+        return Ended::Unsent(Error::new("identity_unread", say!(identity_unread)));
+    };
+    let sent = host.send_to(&identity, op);
+    host.ended(&identity, sent.await).await
 }
 
 impl Settings {
@@ -159,6 +171,7 @@ impl Settings {
                     answering.listing = false;
                     unsent(&mut answering.pick);
                     unsent(&mut answering.form);
+                    answering.lookup = Lookup::Idle;
                 }
             }
             Some(Sheet::CreateAgent) => {
@@ -392,6 +405,54 @@ impl Settings {
         );
     }
 
+    pub(crate) fn person_typed(
+        &mut self,
+        number: u64,
+        change: &view::wire::TextChange,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(answering) = self.answering.get_mut(&number) else {
+            return;
+        };
+        if change.preedit.is_some() {
+            answering.lookup = Lookup::Composing;
+            cx.notify();
+            return;
+        }
+        self.find_person(number, change.text.trim().to_owned(), cx);
+    }
+
+    fn find_person(&mut self, number: u64, typed: String, cx: &mut Context<Self>) {
+        let answering = self.answering.entry(number).or_default();
+        if answering.lookup.names(&typed) {
+            return;
+        }
+        answering.form.drops_its_problem();
+        if typed.is_empty() {
+            answering.lookup = Lookup::Idle;
+            cx.notify();
+            return;
+        }
+        let find = queries::find(cx.host(), typed.clone());
+        let read = cx.land(find, move |view, result, cx| {
+            let Some(answering) = view.answering.get_mut(&number) else {
+                return;
+            };
+            let Lookup::Finding { typed, .. } = std::mem::take(&mut answering.lookup) else {
+                return;
+            };
+            match result {
+                Ok(found) => answering.lookup = Lookup::Found { typed, found },
+                Err(error) => answering
+                    .form
+                    .stops(Problem::Refused(design::sentence(&error))),
+            }
+            cx.notify();
+        });
+        answering.lookup = Lookup::Finding { typed, _read: read };
+        cx.notify();
+    }
+
     pub(crate) fn submit_listed_person(&mut self, number: u64, cx: &mut Context<Self>) {
         let Some(answering) = self.answering.get_mut(&number) else {
             let opened = Answering {
@@ -402,7 +463,7 @@ impl Settings {
             cx.notify();
             return;
         };
-        if answering.busy() {
+        if answering.busy() | answering.lookup.pending() {
             return;
         }
         answering.pick.drops_its_problem();
@@ -413,44 +474,33 @@ impl Settings {
             cx.notify();
             return;
         }
-        let find = queries::find(cx.host(), typed);
-        let from = self.sheet;
-        let finding = cx.land(find, move |view, found, cx| {
-            view.found(number, from, found, cx)
-        });
-        form.sends(finding);
-        answering.asked = Some(state::Asked::Adds);
-        cx.notify();
-    }
-
-    fn found(
-        &mut self,
-        number: u64,
-        from: Option<Sheet>,
-        found: Result<Found, Error>,
-        cx: &mut Context<Self>,
-    ) {
+        let found = match &answering.lookup {
+            Lookup::Found { typed: read, found } if read == &typed => found,
+            _ => return self.find_person(number, typed, cx),
+        };
+        let party = match found {
+            Found::Party(party) => party.clone(),
+            Found::Nobody | Found::Several => {
+                let problem = if matches!(found, Found::Nobody) {
+                    Problem::NoSuchAccount
+                } else {
+                    Problem::SeveralAccounts
+                };
+                form.stops(problem);
+                cx.notify();
+                return;
+            }
+        };
         let answers_anyone =
             (self.agent(number)).is_some_and(|agent| matches!(agent.ownership, Ownership::Anyone));
-        let form = &mut self.answering.entry(number).or_default().form;
-        form.sending = None;
-        let problem = match found {
-            Ok(Found::Party(party)) => {
-                let adds = match answers_anyone {
-                    true => identity_role::Answering::NarrowedTo(party),
-                    false => identity_role::Answering::One {
-                        party,
-                        answered: true,
-                    },
-                };
-                return self.send_answers(state::Asked::Adds, adds, number, from, cx);
-            }
-            Ok(Found::Nobody) => Problem::NoSuchAccount,
-            Ok(Found::Several) => Problem::SeveralAccounts,
-            Err(refusal) => Problem::Refused(design::sentence(&refusal)),
+        let adds = match answers_anyone {
+            true => identity_role::Answering::NarrowedTo(party),
+            false => identity_role::Answering::One {
+                party,
+                answered: true,
+            },
         };
-        form.stops(problem);
-        cx.notify();
+        self.send_answers(state::Asked::Adds, adds, number, self.sheet, cx);
     }
 
     pub(crate) fn remove_listed_person(
@@ -492,10 +542,14 @@ impl Settings {
             }
             _ => say!(saved).to_owned(),
         };
-        let sent = cx.host().act(act::SetAccount {
-            account: number,
-            changes: vec![Change::Answers(answers)],
-        });
+        let sent = change_agent(
+            cx.host(),
+            self.knows.program().map(str::to_owned),
+            act::SetAccount {
+                account: number,
+                changes: vec![Change::Answers(answers)],
+            },
+        );
         let which: fn(&mut Answering) -> &mut Form = match &asked {
             state::Asked::Adds => |answering| &mut answering.form,
             state::Asked::Answers(_) | state::Asked::Removes(_) => |answering| &mut answering.pick,
@@ -511,12 +565,18 @@ impl Settings {
     }
 
     fn answers_landed(&mut self, number: u64, asked: state::Asked) {
+        if matches!(asked, state::Asked::Removes(_)) {
+            return;
+        }
+        if let Some(answering) = self.answering.get_mut(&number) {
+            answering.lookup = Lookup::Idle;
+            if matches!(asked, state::Asked::Answers(_)) {
+                answering.form.text.reset("");
+            }
+        }
         let state::Asked::Answers(chosen) = asked else {
             return;
         };
-        if let Some(answering) = self.answering.get_mut(&number) {
-            answering.form.text.reset("");
-        }
         if let Some(Some(queries::Seat::Account(account))) = self.account.ready_mut() {
             let agent = (account.agents.iter_mut()).find(|agent| agent.number == number);
             agent
@@ -600,7 +660,7 @@ impl Settings {
             cx.notify();
             return;
         };
-        let sent = cx.host().act(request);
+        let sent = change_agent(cx.host(), self.knows.program().map(str::to_owned), request);
         self.send(
             saying(sent, say!(key_added)),
             |v| &mut v.agent_key,
@@ -616,15 +676,16 @@ impl Settings {
             return;
         }
         let host = cx.host();
+        let identity = self.knows.program().map(str::to_owned);
         let sent = async move {
             match deed {
                 Deed::Suspend | Deed::Resume => {
                     let paused = deed == Deed::Suspend;
-                    host.act(act::Pause { account, paused }).await
+                    change_agent(host, identity, act::Pause { account, paused }).await
                 }
                 Deed::Revoke => {
                     let accounts = vec![account];
-                    host.act(act::RevokeMany { accounts }).await
+                    change_agent(host, identity, act::RevokeMany { accounts }).await
                 }
             }
         };

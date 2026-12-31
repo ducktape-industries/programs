@@ -35,7 +35,7 @@ fn lines_of(told: &Field) -> Vec<String> {
 }
 
 #[test]
-fn what_takes_a_key_or_an_agent_away_warns_in_each_language_and_the_rest_does_not() {
+fn what_takes_a_key_or_an_agent_away_warns_in_each_language_but_a_name_does_not() {
     let warned = [
         Op::RemoveKey {
             account: 7,
@@ -66,20 +66,11 @@ fn what_takes_a_key_or_an_agent_away_warns_in_each_language_and_the_rest_does_no
             );
         }
     }
-    let running = Script {
-        calls: "harness".into(),
-        config: "/home/ada/agent.toml".into(),
+    let named = Op::SetName {
+        account: 7,
+        name: "ada".into(),
     };
-    for op in [
-        script(Some(running)),
-        Op::Resume { account: 7 },
-        Op::SetName {
-            account: 7,
-            name: "ada".into(),
-        },
-    ] {
-        assert_eq!(warning(&op), Description::default(), "{op:?}");
-    }
+    assert_eq!(warning(&named), Description::default());
 }
 
 #[test]
@@ -180,22 +171,10 @@ fn an_op_that_took_the_place_of_others_warns_as_each_of_them_does() {
             Op::MakeAgent {
                 name: "scout".into(),
                 manager: Some(9),
-                changes: vec![Change::Script(Some(running.clone()))],
+                changes: vec![],
             },
             Op::CreateAgent {
                 name: "scout".into(),
-            },
-        ),
-        (
-            Op::ActAs {
-                account,
-                by: None,
-                what: Doing::Ops(Vec::new()),
-            },
-            Op::ActFor {
-                account,
-                program: "ducktape-industries/forge".into(),
-                op: Vec::new(),
             },
         ),
     ];
@@ -205,9 +184,12 @@ fn an_op_that_took_the_place_of_others_warns_as_each_of_them_does() {
     let several = |changes| Op::SetAccount { account, changes };
     let (stops, runs) = (Change::Script(None), Change::Script(Some(running)));
     let stops_last = several(vec![runs.clone(), stops.clone(), one(true)]);
-    assert_eq!(warning(&stops_last), warning(&script(None)));
+    for line in card(&stops_last) {
+        assert!(line.contains("#9"));
+        assert!(line.contains("#7"));
+    }
     let runs_last = several(vec![stops, runs]);
-    assert_eq!(warning(&runs_last), Description::default());
+    assert!(card(&runs_last).iter().all(|line| line.contains("harness")));
 }
 
 #[test]
@@ -407,6 +389,221 @@ fn who_turns_on_auto_approvals_reads_whose_requests_and_how_far_it_goes() {
     assert!(one_more[3].contains("This adds nobody else"));
     for same in [1, 2, 4] {
         assert_eq!(one_more[same], lines[same]);
+    }
+}
+
+fn card(op: &Op) -> Vec<String> {
+    let told = warning(op);
+    let languages = PACK.in_each(|| ());
+    assert_eq!(told.fields.len(), languages.len(), "{op:?}");
+    told.fields
+        .iter()
+        .zip(languages)
+        .map(|(field, (language, ()))| {
+            assert_eq!(field.label, language);
+            let lines = lines_of(field);
+            assert!(
+                lines.len() >= 2
+                    && lines
+                        .iter()
+                        .all(|line| !line.is_empty() && !line.contains(super::DRAWN)),
+                "{op:?}: {lines:?}"
+            );
+            lines.join(" ")
+        })
+        .collect()
+}
+
+#[test]
+fn a_view_giving_a_reader_key_is_asked_even_though_the_phones_own_key_needs_no_guard() {
+    for account in [7, 12] {
+        let op = Op::AddReaderKey {
+            account,
+            scheme: program::Scheme::Ed25519,
+            key: vec![3; 32],
+            label: Some("push server".into()),
+        };
+        assert!(!identity_contract::counts(&op));
+        for text in card(&op) {
+            assert!(text.contains(&format!("#{account}")) && text.contains("key 32"));
+            assert!(!text.contains("push server"));
+        }
+    }
+}
+
+#[test]
+fn every_way_of_inviting_a_person_or_computer_asks() {
+    let key = vec![3; 32];
+    for op in [
+        Op::Invite { key: key.clone() },
+        Op::InviteFor {
+            key: key.clone(),
+            minutes: 15,
+        },
+        Op::InviteNode {
+            key: Some(key),
+            owner: None,
+        },
+        Op::InviteNode {
+            key: None,
+            owner: Some(9),
+        },
+    ] {
+        for text in card(&op) {
+            if matches!(op, Op::InviteNode { owner: Some(9), .. }) {
+                assert!(text.contains("#9"));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_new_manager_and_the_agent_are_both_on_the_card() {
+    for manager in [7, 9] {
+        for text in card(&Op::SetManager {
+            account: 7,
+            manager,
+        }) {
+            assert!(text.contains("#7") && text.contains(&format!("#{manager}")));
+        }
+    }
+}
+
+#[test]
+fn a_key_that_signs_or_opens_a_recovery_copy_asks() {
+    let consent = identity_contract::Consent {
+        account: 7,
+        key: vec![8; 32],
+        expires_at: u64::MAX,
+        proof: vec![1; 64],
+    };
+    for op in [
+        Op::AddKey {
+            scheme: program::Scheme::Ed25519,
+            label: None,
+            consent: consent.clone(),
+        },
+        Op::AddKeyInvited {
+            scheme: program::Scheme::Ed25519,
+            label: None,
+            consent,
+            invite: vec![3; 32],
+            proof: vec![4; 64],
+        },
+    ] {
+        for text in card(&op) {
+            assert!(text.contains("#7"));
+        }
+    }
+    for text in card(&Op::PublishRecoveryKey {
+        scheme: "words".into(),
+        sealing_key: vec![2; 32],
+    }) {
+        assert!(text.contains("key 32"));
+    }
+}
+
+#[test]
+fn a_program_that_can_act_or_a_party_the_agent_will_answer_is_named() {
+    let running = Script {
+        calls: "harness".into(),
+        config: "/home/ada/agent.toml".into(),
+    };
+    let party = Party::Account(9);
+    let answers = Change::Answers(Answering::One {
+        party: party.clone(),
+        answered: true,
+    });
+    let changes = vec![
+        Change::Bio(None),
+        answers,
+        Change::Script(Some(running.clone())),
+    ];
+    let account = 7;
+    for op in [
+        script(Some(running)),
+        Op::MakeAgent {
+            name: "scout".into(),
+            manager: None,
+            changes: changes.clone(),
+        },
+        Op::SetAccount { account, changes },
+        Op::Resume { account },
+        Op::Pause {
+            account,
+            paused: false,
+        },
+        Op::NarrowTo {
+            account,
+            party: party.clone(),
+        },
+        Op::SetOwnership {
+            account,
+            ownership: Ownership::Anyone,
+        },
+        Op::AnswerParty {
+            account,
+            party,
+            answered: true,
+        },
+    ] {
+        for text in card(&op) {
+            if matches!(op, Op::SetAccount { .. } | Op::MakeAgent { .. }) {
+                assert!(text.contains("harness") && text.contains("#9"));
+            }
+        }
+    }
+    for op in [
+        Op::AnswerParty {
+            account,
+            party: Party::Account(9),
+            answered: false,
+        },
+        Op::SetAccount {
+            account,
+            changes: vec![Change::Bio(None)],
+        },
+        Op::CreateAgent { name: "ada".into() },
+        Op::SetStandIns { faces: vec![] },
+    ] {
+        assert_eq!(warning(&op), Description::default());
+    }
+}
+
+#[test]
+fn the_sender_and_every_target_of_a_carried_request_are_on_the_card() {
+    let one = identity_contract::WholeOp {
+        program: "orders".into(),
+        op: vec![1],
+    };
+    let two = identity_contract::WholeOp {
+        program: "stock".into(),
+        op: vec![2],
+    };
+    let ops = vec![one.clone(), two];
+    for op in [
+        Op::ActAs {
+            account: 7,
+            by: None,
+            what: Doing::Ops(ops.clone()),
+        },
+        Op::DoAgreed {
+            account: 7,
+            by: 9,
+            ops,
+        },
+        Op::ActFor {
+            account: 7,
+            program: one.program,
+            op: one.op,
+        },
+    ] {
+        for text in card(&op) {
+            assert!(text.contains("#7") && text.contains("orders"));
+            if !matches!(op, Op::ActFor { .. }) {
+                assert!(text.contains("stock"));
+            }
+        }
     }
 }
 

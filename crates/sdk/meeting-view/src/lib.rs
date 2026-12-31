@@ -5,7 +5,8 @@
 extern crate view as _;
 
 use ducklink::NetworkLink;
-use halo_role::ask;
+use halo_role::{Coordinators, ask};
+use std::rc::Rc;
 use view::Reread;
 use view::prelude::*;
 
@@ -13,13 +14,14 @@ use view::prelude::*;
 mod tests;
 pub mod ui;
 
-/// From where an invite leads a device here, which the program that keeps the network's computers says.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Way {
-    /// A server introduces a device to this network, or its halo is from before it could say.
-    Stands,
-    /// Nobody introduces one: a device finds this network only on the networks its computers are on.
-    Missing,
+/// The servers an unsent invite was prepared under, unknown on an older network.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Way(Option<Rc<Coordinators>>);
+
+impl Way {
+    pub fn names_no_server(&self) -> bool {
+        self.0.as_ref().is_some_and(|named| named.list.is_empty())
+    }
 }
 
 /// What a view that makes invites keeps of it: the way in, as read from who says it.
@@ -35,8 +37,12 @@ pub trait Meets: View {
 }
 
 impl Meeting {
+    pub fn way(&self) -> Way {
+        self.way.ready().cloned().unwrap_or_default()
+    }
+
     pub fn names_no_server(&self) -> bool {
-        matches!(self.way.ready(), Some(Way::Missing))
+        self.way().names_no_server()
     }
 
     pub fn is_reading(&self) -> bool {
@@ -58,11 +64,7 @@ pub fn read<V: Meets>(view: &mut V, cx: &mut Context<V>) {
         |view| &mut view.meeting().way,
         |_, reading| way(reading.host()),
         read,
-        |view, cx| {
-            if view.meeting().way.ready().is_some() {
-                view.way_was_read(cx);
-            }
-        },
+        V::way_was_read,
     );
 }
 
@@ -73,11 +75,7 @@ fn reads_way_anew<V: Meets>(view: &mut V, cx: &mut Context<V>) {
 
 async fn way(host: Host) -> Result<Way, Error> {
     let named = host.query_where_known(ask::Coordinators).await?;
-    let names_none = named.is_some_and(|named| named.list.is_empty());
-    Ok(match names_none {
-        true => Way::Missing,
-        false => Way::Stands,
-    })
+    Ok(Way(named.map(Rc::new)))
 }
 
 view::sentences!();

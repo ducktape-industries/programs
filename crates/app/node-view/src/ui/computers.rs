@@ -228,7 +228,7 @@ fn adds(
         picked.is_none().then_some("nodes-picked-back"),
         cx,
         |view, cx| {
-            view.add_computer(false, cx);
+            view.add_computer(cx);
         },
     );
     let row = design::row(list::ADD_ROW, ladder, theme)
@@ -367,7 +367,47 @@ fn line_page(
         let refused = no_line(why, read.is_tried(), again, ladder, theme);
         return page.child(lead.child(refused));
     }
+    let above = match one_page {
+        true => "nodes-picked-back",
+        false => list::ADD_ROW,
+    };
+    let instead = match view.owned.meeting.names_no_server() {
+        true => design::section(theme).child(design::quiet(
+            words::full_node_needs_a_server(network),
+            theme,
+        )),
+        false => {
+            let instead = moves(Some(above), cx, Nodes::invite_full_node);
+            design::section(theme).child(goes_on(
+                "nodes-full",
+                say!(make_it_full_node_instead).to_owned(),
+                words::full_node_keeps(network),
+                instead,
+                ladder,
+                theme,
+            ))
+        }
+    };
+    let instead = (!is_full).then_some(instead);
     let (line, asks, nearby, notes) = match &view.owned.line {
+        Line::Ready(prepared) if view.owned().is_some() => {
+            let make = moves(None, cx, Nodes::make_line);
+            let label = if is_full {
+                say!(make_computers_invite)
+            } else {
+                say!(make_invite)
+            };
+            let button = design::button("nodes-line-make", label, ladder, theme, make)
+                .kind(Kind::Primary)
+                .enabled(view.seats.identity.program().is_some());
+            let what = (!is_full).then(|| quiet(say!(invite_linux_or_mac)));
+            let lead = lead
+                .children(what)
+                .child(quiet(words::whose_it_becomes(prepared.asks())))
+                .child(verbs([button.into_any_element()]));
+            let notes = needs_none.map(|words| design::section(theme).child(words));
+            return page.child(lead).children(notes).children(instead);
+        }
         Line::Made {
             line,
             asks,
@@ -375,12 +415,21 @@ fn line_page(
             notes,
             ..
         } if view.owned().is_some() => (line.clone(), *asks, *nearby, notes),
+        Line::NeedsServer(_) => {
+            return page.child(lead.child(design::quiet(
+                words::full_node_needs_a_server(network),
+                theme,
+            )));
+        }
         Line::Refused { why, .. }
+        | Line::Preparing {
+            again: Some(why), ..
+        }
         | Line::Making {
             again: Some(why), ..
         } => {
-            let is_tried = matches!(view.owned.line, Line::Making { .. });
-            let again = moves(None, cx, move |view, cx| view.make_line(is_full, cx));
+            let is_tried = !matches!(view.owned.line, Line::Refused { .. });
+            let again = moves(None, cx, Nodes::try_line_again);
             let refused = no_line(why.clone(), is_tried, again, ladder, theme);
             let needs_none = needs_none.map(|words| design::section(theme).child(words));
             return page.child(lead.child(refused)).children(needs_none);
@@ -397,7 +446,12 @@ fn line_page(
             let lead = lead.child(design::announced(words));
             return page.child(lead).children(needs_none);
         }
-        Line::None | Line::Waits { .. } | Line::Making { .. } | Line::Made { .. } => {
+        Line::None
+        | Line::Waits
+        | Line::Preparing { .. }
+        | Line::Ready(_)
+        | Line::Making { .. }
+        | Line::Made { .. } => {
             let making = design::under_way("nodes-line-making", say!(making_line), theme);
             return page.child(lead.child(making));
         }
@@ -416,28 +470,6 @@ fn line_page(
         .child(quiet(say!(nothing_runs_on_that_computer)))
         .child(quiet(words::whose_it_becomes(asks)))
         .children(needs_none);
-    let above = match one_page {
-        true => "nodes-picked-back",
-        false => list::ADD_ROW,
-    };
-    let instead = match view.owned.meeting.names_no_server() {
-        true => design::section(theme).child(design::quiet(
-            words::full_node_needs_a_server(network),
-            theme,
-        )),
-        false => {
-            let instead = moves(Some(above), cx, |view, cx| view.add_computer(true, cx));
-            design::section(theme).child(goes_on(
-                "nodes-full",
-                say!(make_it_full_node_instead).to_owned(),
-                words::full_node_keeps(network),
-                instead,
-                ladder,
-                theme,
-            ))
-        }
-    };
-    let instead = (!is_full).then_some(instead);
     page.child(lead).child(notes).children(instead)
 }
 

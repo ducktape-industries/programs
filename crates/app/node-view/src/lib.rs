@@ -119,6 +119,7 @@ pub struct Nodes {
 pub(crate) struct Seats {
     /// What runs builds on a computer, where the use of one shows.
     pub(crate) runner: view::Seat,
+    pub(crate) identity: view::Seat,
     pub(crate) software: view::Seat,
     /// What counts the validators' votes, where what the whole network agrees on is set.
     pub(crate) votes: view::Seat,
@@ -515,7 +516,7 @@ impl Nodes {
         let pick = match self.led {
             Some(Led::Adding) if reads => {
                 self.visits.replaces();
-                return self.add_computer(false, cx);
+                return self.add_computer(cx);
             }
             Some(Led::ThisNode) => self.tip().this().map(|key| Pick::Member(key.to_vec())),
             Some(Led::ThisComputer) => {

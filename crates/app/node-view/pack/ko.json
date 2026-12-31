@@ -392,8 +392,8 @@
     "이 속도면 {lasts} 뒤 가득 참"
   ],
   "full_node_is_added_beside_a_validator": [
-    "On a computer that runs one of the network's validators, open Nodes in the Ducktape app, press Add a computer, then Make it a full node instead.",
-    "이 네트워크의 검증인 컴퓨터에서 Ducktape 앱의 ‘노드’를 열고 ‘컴퓨터 추가’를 누른 다음 ‘대신 풀 노드로 만들기’를 누르세요."
+    "On a computer that runs one of the network's validators, open Nodes in the Ducktape app, press Add a computer, then Make full node invite.",
+    "이 네트워크의 검증인 컴퓨터에서 Ducktape 앱의 ‘노드’를 열고 ‘컴퓨터 추가’를 누른 다음 ‘풀 노드 초대 만들기’를 누르세요."
   ],
   "full_node_keeps_copy_of_everything": [
     "A full node keeps a copy of everything in {network}, and can help run the network.",
@@ -512,8 +512,8 @@
     "켜져 있지만 아직 서버에 이 네트워크가 등록되지 않았습니다. 링크로 네트워크를 찾을 수 있는 서버와 검증인 컴퓨터의 최신 Core 및 Halo가 필요합니다. 조건을 모두 갖췄는데도 작동하지 않으면 검증인 컴퓨터에서 ducktape link 명령으로 원인을 확인하세요."
   ],
   "it_keeps_copy_of_everything": [
-    "It keeps a copy of everything in {network}, and can help run the network. Its line is made in the app on a computer that already runs one of the network's validators.",
-    "{network}의 전체 사본을 보관하며 네트워크 운영에 참여할 수 있습니다. 이미 이 네트워크의 검증인인 컴퓨터에서 앱을 열고 추가 명령어를 만드세요."
+    "A full node keeps a copy of everything in {network}. On a validator, make the full node invite first, then make the computer invite.",
+    "풀 노드는 {network}의 전체 사본을 보관합니다. 검증인 컴퓨터에서 먼저 풀 노드 초대를 만든 다음 컴퓨터 초대를 만드세요."
   ],
   "it_keeps_full_copy": [
     "It keeps a full copy of the network, and nothing more is needed of it.",
@@ -659,9 +659,21 @@
     "Live updates unavailable: {silent}",
     "실시간 소식을 받을 수 없습니다: {silent}"
   ],
+  "invite_linux_or_mac": [
+    "Make an invite for a Linux computer or a Mac without the Ducktape app.",
+    "Ducktape 앱이 없는 리눅스 컴퓨터나 Mac을 초대합니다."
+  ],
+  "make_invite": [
+    "Make invite",
+    "초대 만들기"
+  ],
+  "make_computers_invite": [
+    "Make computer invite",
+    "컴퓨터 초대 만들기"
+  ],
   "make_it_full_node_instead": [
-    "Make it a full node instead",
-    "대신 풀 노드로 만들기"
+    "Make full node invite",
+    "풀 노드 초대 만들기"
   ],
   "make_it_mine": [
     "Make it mine",

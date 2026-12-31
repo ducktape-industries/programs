@@ -2,6 +2,7 @@
 //! a device uses it or it is withdrawn), the reader's invites nobody used, and what leads a device
 //! here from elsewhere. It is read while its page is shown.
 use identity_contract::{AccountNumber, LONGEST_INVITE_MINUTES, Op, UnusedInvite, ask};
+use meeting_view::Way;
 use store::PageRequest;
 use view::prelude::*;
 use view::{Ended, Paged, Task};
@@ -14,6 +15,16 @@ pub(crate) const COPY: &str = "invites/device/copy";
 impl meeting_view::Meets for Members {
     fn meeting(&mut self) -> &mut meeting_view::Meeting {
         &mut self.meeting
+    }
+
+    fn way_was_read(&mut self, cx: &mut Context<Self>) {
+        match &self.device.next {
+            Next::None if self.device.prepares() => self.prepare_invite(cx),
+            Next::Preparing { way, .. } | Next::Ready { way, .. } if *way != self.meeting.way() => {
+                self.prepare_invite(cx)
+            }
+            _ => {}
+        }
     }
 }
 
@@ -56,13 +67,29 @@ pub(crate) struct DeviceInviting {
     pub(crate) lasts: Lasts,
     pub(crate) made: Option<MadeInvite>,
     pub(crate) standing: Option<Paged<UnusedInvite, Members>>,
-    pub(crate) makes_none: bool,
-    pub(crate) _asks: Option<Task<()>>,
+    pub(crate) next: Next,
     pub(crate) out: Option<InviteWrite>,
     pub(crate) withdrawn: Option<Vec<u8>>,
     pub(crate) problem: Option<InviteRefused>,
     pub(crate) uncopied: Option<String>,
     pub(crate) answers: design::Answers,
+}
+
+/// A local key, not an invitation until the person asks to keep it on identity.
+#[derive(Default)]
+pub(crate) enum Next {
+    #[default]
+    None,
+    Preparing {
+        way: Way,
+        _read: Task<()>,
+    },
+    Ready {
+        way: Way,
+        invite: DeviceInvite,
+    },
+    Unsupported,
+    Refused(String),
 }
 
 /// What an invite's write was refused for: the making of one, or the withdrawal of the one whose
@@ -86,6 +113,10 @@ pub(crate) struct InviteWrite {
 }
 
 impl DeviceInviting {
+    fn prepares(&self) -> bool {
+        self.maker.is_some() && !self.makes()
+    }
+
     pub(crate) fn makes(&self) -> bool {
         (self.out.as_ref()).is_some_and(|out| out.withdraws.is_none())
     }
@@ -130,11 +161,10 @@ pub(crate) struct MadeInvite {
 /// would bring nobody in, so none is kept.
 async fn device_invite(
     host: Host,
+    made: DeviceInvite,
     lasts: Lasts,
     stray: Option<String>,
-) -> Result<(DeviceInvite, u64), String> {
-    let made = host.ask::<InviteDevice>(()).await;
-    let made = made.map_err(|refusal| design::sentence(&refusal))?;
+) -> Result<Option<(DeviceInvite, u64)>, String> {
     if let Some(why) = stray.filter(|_| !meeting_view::says_where(&made.text)) {
         return Err(why);
     }
@@ -143,11 +173,14 @@ async fn device_invite(
         minutes: lasts.minutes(),
     };
     let ended = ended(host, keep).await;
+    if ended.is_declined() {
+        return Ok(None);
+    }
     let Ended::Applied(output) = &ended else {
         return Err(design::ended(&ended).unwrap_or_default());
     };
     let until = abi::decode(output).map_err(|fault| fault.sentence)?;
-    Ok((made, until))
+    Ok(Some((made, until)))
 }
 
 impl Members {
@@ -166,17 +199,28 @@ impl Members {
     }
 
     pub(crate) fn make_device_invite(&mut self, cx: &mut Context<Self>) {
-        if self.device.out.is_some() {
+        let busy = self.device.out.is_some() || self.meeting.is_reading();
+        if busy {
             return;
         }
+        let invite = match std::mem::take(&mut self.device.next) {
+            Next::Ready { invite, .. } => invite,
+            other => {
+                self.device.next = other;
+                return;
+            }
+        };
         let network = words::network(&self.chain);
         let names_no_server = self.meeting.names_no_server();
         let stray = names_no_server.then(|| meeting_view::ui::says_no_where(network));
-        let making = device_invite(cx.host(), self.device.lasts, stray);
+        let making = device_invite(cx.host(), invite, self.device.lasts, stray);
         let making = cx.hear(making, |view: &mut Self, made, cx| {
             view.device.out = None;
             match made {
-                Ok(made) => {
+                Ok(None) => {}
+                Ok(Some(made)) => {
+                    view.device.uncopied = None;
+                    view.device.answers.rest();
                     view.device.made = Some(Self::made_invite(made, cx));
                     view.results.say(say!(invite_made));
                 }
@@ -187,20 +231,13 @@ impl Members {
                     })
                 }
             }
-            cx.notify();
+            view.prepare_invite(cx);
         });
-        self.device = DeviceInviting {
-            maker: self.device.maker,
-            lasts: self.device.lasts,
-            standing: self.device.standing.take(),
-            makes_none: self.device.makes_none,
-            _asks: self.device._asks.take(),
-            out: Some(InviteWrite {
-                withdraws: None,
-                _sending: making,
-            }),
-            ..DeviceInviting::default()
-        };
+        self.device.problem = None;
+        self.device.out = Some(InviteWrite {
+            withdraws: None,
+            _sending: making,
+        });
         cx.notify();
     }
 
@@ -237,16 +274,29 @@ impl Members {
         }
     }
 
+    pub(crate) fn prepare_invite(&mut self, cx: &mut Context<Self>) {
+        self.device.next = if self.device.prepares() {
+            let way = self.meeting.way();
+            let under = way.clone();
+            let invite = cx.host().ask::<InviteDevice>(());
+            let read = cx.hear(invite, move |view: &mut Self, result, cx| {
+                view.device.next = match result {
+                    Ok(invite) => Next::Ready { way: under, invite },
+                    Err(error) if error.code == refusal::INVITE_UNSUPPORTED => Next::Unsupported,
+                    Err(error) => Next::Refused(design::sentence(&error)),
+                };
+                cx.notify();
+            });
+            Next::Preparing { way, _read: read }
+        } else {
+            Next::None
+        };
+        cx.notify();
+    }
+
     fn read_device_invites(&mut self, cx: &mut Context<Self>) {
         let maker = self.device.maker;
-        self.device._asks = maker.map(|_| {
-            let made = cx.host().ask::<InviteDevice>(());
-            cx.hear(made, |view: &mut Self, made, cx| {
-                let refused = made.err().map(|refusal| refusal.code);
-                view.device.makes_none = refused.as_deref() == Some(refusal::INVITE_UNSUPPORTED);
-                cx.notify();
-            })
-        });
+        self.device.next = Next::None;
         self.device.standing = maker.map(|maker| {
             Paged::new(
                 move |reading, after| {

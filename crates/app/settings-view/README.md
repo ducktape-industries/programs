@@ -34,6 +34,11 @@ picked beside the list, or under its own row where the window has no room for bo
 (`has_room_beside`), so a press always shows what it opened. One just made is not in the list yet, and
 until it is its own steps stay in place of another agent.
 
+To add somebody an agent will answer, the page looks up the name or number as the person types. Editing it drops
+the previous lookup. Clearing the field clears its error too. Add waits while the person composes a character or a
+lookup is out. The answer enables Add for that text and never sends an op. Add sends to the program the
+page already follows for identity, without a read between the press and the app asking to sign.
+
 Of the presses on whom an agent answers, the one that was made turns and the others wait
 (`Answering::asked`). A choice on its way stands as picked, and one that landed is what the agent has from
 then on, with no reading of it in between; one refused gives way to what is read again.

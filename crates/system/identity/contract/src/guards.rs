@@ -18,6 +18,7 @@ pub fn counts(op: &Op) -> bool {
         | Op::Entrust { .. }
         | Op::AgreeAhead { .. }
         | Op::AgreeAheadTo { .. }
+        | Op::DoAgreed { .. }
         | Op::ActFor { .. }
         | Op::ActAs { .. } => true,
         Op::SetAccount { changes, .. } | Op::MakeAgent { changes, .. } => {
@@ -75,7 +76,6 @@ pub fn counts(op: &Op) -> bool {
         | Op::NodeInvited { .. }
         | Op::ResourceAccount { .. }
         | Op::UseEntrusted { .. }
-        | Op::DoAgreed { .. }
         | Op::CarryOn => false,
     }
 }

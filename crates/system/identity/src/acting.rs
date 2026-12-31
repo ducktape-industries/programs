@@ -26,6 +26,7 @@ pub(crate) async fn act_as(
     by: Option<AccountNumber>,
     what: Doing,
 ) -> Result<Acted, Error> {
+    crate::guards::by_one(ctx)?;
     ctx.ending(Ending::Now)?;
     let sender = crate::rules::acting(ctx)?;
     let by = by.unwrap_or(sender);

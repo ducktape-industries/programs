@@ -122,8 +122,9 @@ each for when it works, waits or is stuck. `{"status": "Hauling out the Kestrel 
 
 A person brings somebody in themselves, since the invite works for whoever holds its secret, and what an agent writes
 everybody reads. Answer "invite Mina" with `duck://example-0a1b2c3d/identity/invites`: it opens the screen that makes
-the link and its QR code. They find it without you too: press their own name, then Invite someone…, and on a phone in
-Settings.
+the link and its QR code. They find it under their own name, then Invite someone…, and on a phone in Settings.
+Opening it lets nobody in. They choose how long the invite works, press to make it and confirm in Ducktape. The app
+asks even on this screen because any page could ask it to sign the same invite.
 
 One invite is for one person, on one device, once, and for 3 days at most: whoever makes it can choose less on that
 screen (`InviteFor`). One nobody used ends by itself then, and whoever opens it later is told to ask for a new one, so
@@ -200,8 +201,9 @@ ducktape is too old to answer a browser the page says so, and an update ends it 
 A computer joins to run things for the network or for its owner; a person who only wants to use the app needs
 `## Invites` instead.
 
-- **The owner is at the app**: `duck://example-0a1b2c3d/halo/add` makes the line there. The computer that runs it is
-  theirs at once, and nobody is asked.
+- **The owner is at the app**: `duck://example-0a1b2c3d/halo/add` opens Add a computer. Press Make invite and
+  confirm in Ducktape to get the line. With a secret made on this device the first computer to run it becomes
+  theirs without another check. With a public line, as in a browser, the owner has to accept the computer too.
 - **You make the line**: `{"invite_node": {"key": null, "owner": null}}` for the person above you, or with `owner` for
   somebody else. The answer's `line` is whole: give it to whoever sits at that computer to paste into its terminal.
   Everybody can read the line, so the computer waits until its owner says yes. The owner sees it on their Nodes screen
@@ -262,8 +264,8 @@ sent it:
 
 | What | Ops |
 |---|---|
-| which keys act for the person or for an agent they manage, and who runs that agent | here `AddGuard`, `SetGuards`, `AddKey`, `AddKeyInvited`, `RemoveKey`, `SetManager`, `SetAccount` and `MakeAgent` with a script that names a program |
-| who else may act for them, and acting for whoever entrusted them something | here `Entrust`, `AgreeAhead`, `AgreeAheadTo`, `ActAs` |
+| which keys act for the person or for an agent they manage, and who runs that agent | here `AddGuard`, `SetGuards`, `AddKey`, `AddKeyInvited`, `RemoveKey`, `SetManager`, and `SetScript`, `SetAccount` or `MakeAgent` with a script that names a program |
+| who else may act for them, and acting for whoever entrusted them something | here `Entrust`, `AgreeAhead`, `AgreeAheadTo`, `ActAs` and its older forms `ActFor` and `DoAgreed` |
 | a yes to a request | approvals' `Ran` and `RanAs`, connect's `Approve` |
 | a vote, and asking for one, which casts the votes others entrusted to them | valset's `Vote`, `VoteSince`, `Propose` |
 | what runs on a computer of theirs and who may use it there | halo's `Place`, `ApproveCommand`, `ApproveCommandThatReaches`, `OpenMachine` that opens one, `ChangeTerms` and `Terms` that let somebody in; workspace's `Reach` and `ChangeReach` that open something |
@@ -587,6 +589,27 @@ holder is suspended it doesn't count, and counts again after.
 - **An asker with a guard is agreed to only by its guard.** The yes given ahead is to that person's word, and a key
   somebody copied is not their word. approvals knows which key asked and keeps it (its README, "What a signer agreed to
   ahead").
+
+## What the app asks before signing for a page
+
+A page can draw a button that says one thing and send an op that does another. So the app asks outside the page,
+using the warning of the program that **takes** the op. It does this even for a page of a program in an office.
+`warning/src/lib.rs` gives it those words for what someone stands to lose or give away. A reader key,
+an invite, a new manager, a program put in charge of an agent and a person added to those it answers all ask. A
+change of name alone does not. `SetAccount` and `MakeAgent` are read for the changes inside them.
+
+For `ActAs`, `ActFor` and `DoAgreed` the warning names the account and the programs. `src/confirming.rs` adds each
+op in order, by the receiving program's schema, and what that program says it will do. Missing words leave the
+account and destination on the card. Identity never asks itself to describe a nested op. `UseEntrusted` and
+`Doing::Own` take the sending program's word for its own op: a page signing as a person has no such program.
+
+The card and the choice of signing key are separate. `AddReaderKey` and invites ask on the card but need no guard.
+When the app itself registers reader keys for notifications or to connect by link, no page asks it to sign and no
+card appears. Where the op does need a guard, the app asks once about the op, then uses a guard to sign.
+
+A page needs the press still in hand when it submits. The pages for Nodes and Settings therefore go out before this
+warning (`LANDS_AFTER` on identity, for the programs carrying those pages when both updates are offered). Members
+travels with identity itself. An older page that submits after a slow read may have to wait for its update.
 
 ## Guards
 

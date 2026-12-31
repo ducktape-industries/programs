@@ -9,7 +9,9 @@ mod tests;
 use std::collections::BTreeSet;
 
 use describe::{DRAWN, Description, Value, around};
-use identity_contract::{AccountNumber, Change, Holder, NamedOp, Op, Opening, Rights};
+use identity_contract::{
+    AccountNumber, Answering, Change, Doing, Holder, NamedOp, Op, Opening, Ownership, Party, Rights,
+};
 
 use validators_role::VOTE;
 
@@ -46,13 +48,130 @@ pub fn warning(op: &Op) -> Description {
                 vec![Value::text(say!(it_does_nothing_until_then))],
             ]
         }),
-        Op::SetScript {
+        Op::AddReaderKey { account, key, .. } => said(|| {
+            [
+                around(
+                    say!(a_key_reads_as_who, who = DRAWN),
+                    &[Value::Account(*account)],
+                ),
+                around(
+                    say!(reader_key_cannot_sign, key = DRAWN),
+                    &[Value::Key(key.clone())],
+                ),
+                vec![Value::text(say!(remove_it_to_stop_future_reads))],
+            ]
+        }),
+        Op::AddKey { consent, .. } | Op::AddKeyInvited { consent, .. } => said(|| {
+            [
+                around(
+                    say!(another_key_signs_as_who, who = DRAWN),
+                    &[Value::Account(consent.account)],
+                ),
+                around(
+                    say!(key_on_the_consent, key = DRAWN),
+                    &[Value::Key(consent.key.clone())],
+                ),
+                vec![Value::text(say!(remove_the_new_key))],
+            ]
+        }),
+        Op::PublishRecoveryKey { sealing_key, .. } => said(|| {
+            [
+                vec![Value::text(say!(a_key_can_open_recovery_copies))],
+                around(
+                    say!(stop_new_copies, key = DRAWN),
+                    &[Value::Key(sealing_key.clone())],
+                ),
+            ]
+        }),
+        Op::SetManager { account, manager } => said(|| {
+            [
+                around(
+                    say!(who_changes_hands, who = DRAWN),
+                    &[Value::Account(*account)],
+                ),
+                if account == manager {
+                    vec![Value::text(say!(only_a_vote_can_give_it_back))]
+                } else {
+                    around(
+                        say!(manager_can_give_it_back, manager = DRAWN),
+                        &[Value::Account(*manager)],
+                    )
+                },
+                vec![Value::text(say!(signing_keys_stay))],
+            ]
+        }),
+        Op::Invite { .. } | Op::InviteFor { .. } => said(|| {
+            [
+                vec![Value::text(say!(invite_lets_someone_in))],
+                vec![Value::text(say!(withdraw_the_unused_invite))],
+            ]
+        }),
+        Op::InviteNode { key, owner } => said(|| {
+            [
+                match owner {
+                    Some(owner) => around(
+                        say!(invite_a_computer_for_who, who = DRAWN),
+                        &[Value::Account(*owner)],
+                    ),
+                    None => vec![Value::text(say!(invite_a_computer))],
+                },
+                vec![Value::text(if key.is_some() {
+                    say!(your_computer_joins_at_once)
+                } else {
+                    say!(the_owner_must_accept)
+                })],
+                vec![Value::text(say!(withdraw_the_unused_invite))],
+            ]
+        }),
+        Op::ActAs {
             account,
-            script: None,
-        } => runs_no_more(*account),
-        Op::SetAccount { account, changes } if ends_without_a_script(changes) => {
-            runs_no_more(*account)
+            what: Doing::Ops(ops),
+            ..
         }
+        | Op::DoAgreed { account, ops, .. } => carried(
+            *account,
+            ops.iter().map(|op| Value::Program(op.program.clone())),
+        ),
+        Op::ActFor {
+            account, program, ..
+        } => carried(*account, std::iter::once(Value::Program(program.clone()))),
+        Op::Pause {
+            account,
+            paused: false,
+        }
+        | Op::Resume { account } => said(|| {
+            [
+                around(
+                    say!(who_acts_again, who = DRAWN),
+                    &[Value::Account(*account)],
+                ),
+                vec![Value::text(say!(pause_it_in_settings))],
+            ]
+        }),
+        Op::SetAccount { account, changes } => changing(Value::Account(*account), changes),
+        Op::MakeAgent { name, changes, .. } => changing(Value::text(name), changes),
+        Op::SetScript { account, script } => {
+            changing(Value::Account(*account), &[Change::Script(script.clone())])
+        }
+        Op::SetOwnership { account, ownership } => changing(
+            Value::Account(*account),
+            &[Change::Answers(Answering::Whole(ownership.clone()))],
+        ),
+        Op::AnswerParty {
+            account,
+            party,
+            answered,
+        } => changing(
+            Value::Account(*account),
+            &[Change::Answers(Answering::One {
+                party: party.clone(),
+                answered: *answered,
+            })],
+        ),
+        Op::NarrowTo { account, party } => changing(
+            Value::Account(*account),
+            &[Change::Answers(Answering::NarrowedTo(party.clone()))],
+        ),
         Op::SetEphemeralKey {
             opens: Some(Opening { rights, .. }),
             ..
@@ -93,28 +212,15 @@ pub fn warning(op: &Op) -> Description {
             agreed_ahead(others, || say!(any_other_agent_still_asks))
         }
         Op::AgreeAheadTo { by } => agreed_ahead(&[*by], || say!(this_adds_nobody_else)),
-        Op::SetScript {
-            script: Some(_), ..
-        }
-        | Op::Create { .. }
-        | Op::MakeAgent { .. }
+        Op::Create { .. }
         | Op::CreateAgent { .. }
-        | Op::AddKey { .. }
         | Op::SetName { .. }
-        | Op::SetAccount { .. }
         | Op::SetProfile { .. }
         | Op::SetAvatar { .. }
-        | Op::Pause { paused: false, .. }
-        | Op::Resume { .. }
-        | Op::SetOwnership { .. }
-        | Op::AnswerParty { .. }
         | Op::SetBio { .. }
-        | Op::NarrowTo { .. }
-        | Op::SetManager { .. }
         | Op::SetStatus { .. }
         | Op::SetLook { .. }
         | Op::SetStandIns { .. }
-        | Op::AddReaderKey { .. }
         | Op::Foreign { .. }
         | Op::PublishDeviceEntry { .. }
         | Op::RetireDeviceEntry { .. }
@@ -126,32 +232,28 @@ pub fn warning(op: &Op) -> Description {
         | Op::PublishDeviceKeyPackages { .. }
         | Op::SetAccountMlsKey { .. }
         | Op::ShareSecret { .. }
-        | Op::PublishRecoveryKey { .. }
         | Op::SealToRecoveryKey { .. }
         | Op::NodeAccount { .. }
         | Op::ResourceAccount { .. }
         | Op::SetComputer { .. }
         | Op::NodeInvited { .. }
-        | Op::Invite { .. }
-        | Op::InviteFor { .. }
-        | Op::InviteNode { .. }
         | Op::WithdrawInvite { .. }
         | Op::SetEphemeralKey { opens: None, .. }
         | Op::RemoveEphemeralKey { .. }
         | Op::CreateInvited { .. }
-        | Op::AddKeyInvited { .. }
         | Op::AskToJoin { .. }
         | Op::StopAsking { .. }
         | Op::AnswerAsking { .. }
         | Op::CarryOn
         | Op::TakeBack { .. }
         | Op::GiveBack { .. }
-        | Op::ActAs { .. }
-        | Op::ActFor { .. }
+        | Op::ActAs {
+            what: Doing::Own(_),
+            ..
+        }
         | Op::UseEntrusted { .. }
         | Op::AgreeAhead { .. }
         | Op::AskMeAgain
-        | Op::DoAgreed { .. }
         | Op::Block { .. } => Description::default(),
     }
 }
@@ -168,24 +270,77 @@ fn guards(keys: Vec<&Vec<u8>>) -> Description {
     })
 }
 
-/// Whether the last word these changes say of a script is that there is none.
-fn ends_without_a_script(changes: &[Change]) -> bool {
-    let mut scripts = changes.iter().filter_map(|change| match change {
+fn carried(account: AccountNumber, programs: impl Iterator<Item = Value>) -> Description {
+    let programs = one_by_one(programs);
+    said(|| {
+        [
+            around(say!(acting_as_who, who = DRAWN), &[Value::Account(account)]),
+            around(say!(sent_to_programs, programs = DRAWN), &programs),
+        ]
+    })
+}
+
+fn party(party: &Party) -> Value {
+    match party {
+        Party::Account(number) => Value::Account(*number),
+        Party::Program(name) => Value::Program(name.clone()),
+    }
+}
+
+fn changing(who: Value, changes: &[Change]) -> Description {
+    let script = changes.iter().rev().find_map(|change| match change {
         Change::Script(script) => Some(script),
         _ => None,
     });
-    scripts.next_back() == Some(&None)
-}
-
-fn runs_no_more(account: AccountNumber) -> Description {
+    let answers = changes
+        .iter()
+        .filter_map(|change| match change {
+            Change::Answers(Answering::Whole(Ownership::Anyone)) => Some(None),
+            Change::Answers(Answering::Whole(Ownership::Listed(list))) if !list.is_empty() => {
+                Some(Some(one_by_one(list.iter().map(party))))
+            }
+            Change::Answers(
+                Answering::One {
+                    party: p,
+                    answered: true,
+                }
+                | Answering::NarrowedTo(p),
+            ) => Some(Some(vec![party(p)])),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let grants_nothing = script.is_none() && answers.is_empty();
+    if grants_nothing {
+        return Description::default();
+    }
     said(|| {
-        [
-            around(
-                say!(who_stops_running, who = DRAWN),
-                &[Value::Account(account)],
-            ),
-            vec![Value::text(say!(no_program_acts_for_it))],
-        ]
+        let who = std::slice::from_ref(&who);
+        let mut lines = Vec::new();
+        match script {
+            Some(Some(script)) => {
+                lines.push(around(say!(who_runs_under_a_program, who = DRAWN), who));
+                lines.push(around(
+                    say!(program_can_act, program = DRAWN),
+                    &[Value::Program(script.calls.clone())],
+                ));
+            }
+            Some(None) => {
+                lines.push(around(say!(who_stops_running, who = DRAWN), who));
+                lines.push(vec![Value::text(say!(no_program_acts_for_it))]);
+            }
+            None => {}
+        }
+        if !answers.is_empty() {
+            lines.push(around(say!(who_takes_requests, who = DRAWN), who));
+            for parties in &answers {
+                lines.push(match parties {
+                    None => vec![Value::text(say!(anyone_can_ask))],
+                    Some(parties) => around(say!(these_can_ask, these = DRAWN), parties),
+                });
+            }
+            lines.push(vec![Value::text(say!(change_it_in_agent_settings))]);
+        }
+        lines
     })
 }
 

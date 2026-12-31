@@ -103,13 +103,14 @@ fn consent(pasted: &str, computer: &[u8], account: u64) -> Result<Consent, Strin
     })
 }
 
-async fn taken(host: Host, consent: Consent) -> Result<String, Undone> {
+async fn taken(host: Host, identity: String, consent: Consent) -> Result<String, Undone> {
     let add = act::AddKey {
         scheme: abi::Scheme::Ed25519,
         label: Some(LABEL.to_owned()),
         consent,
     };
-    let ended = host.act(add).await;
+    let sent = host.send_to(&identity, add);
+    let ended = host.ended(&identity, sent.await).await;
     match Undone::at_the_end(&ended) {
         Some(undone) => Err(undone),
         None => Ok(say!(you_vote_for_this_computer_now).to_owned()),
@@ -184,7 +185,10 @@ impl Nodes {
                 return;
             }
         };
-        let taken = taken(cx.host(), consent);
+        let Some(identity) = self.seats.identity.program() else {
+            return;
+        };
+        let taken = taken(cx.host(), identity.to_owned(), consent);
         taking.sending = Some(cx.hear(taken, |view, taken, cx| {
             match taken {
                 Ok(said) => {

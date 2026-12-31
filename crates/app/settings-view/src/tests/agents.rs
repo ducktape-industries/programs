@@ -98,10 +98,60 @@ fn an_agent_that_answers_itself_is_said_to_be_this_one() {
 }
 
 #[test]
+fn clearing_a_name_drops_its_problem_or_pending_lookup() {
+    for mut cx in answering_two() {
+        cx.simulate_click(ADD);
+        cx.simulate_input(NAME, "Sam");
+        cx.run_until_parked();
+        cx.simulate_click(ADD);
+        cx.run_until_parked();
+        let ambiguous = "More than one account has that name. Add it by its number.";
+        assert!(cx.has_text(ambiguous));
+        cx.simulate_input(NAME, "");
+        cx.run_until_parked();
+        assert!(!cx.has_text(ambiguous));
+
+        cx.host().never::<Query<Identity>>();
+        cx.simulate_input(NAME, "#10");
+        cx.run_until_parked();
+        assert!(!takes_a_press(&cx, ADD));
+        cx.simulate_input(NAME, "");
+        cx.run_until_parked();
+        assert!(takes_a_press(&cx, ADD));
+        assert!(answers_sent(&cx).is_empty());
+    }
+}
+
+#[test]
+fn only_a_press_after_the_last_name_is_found_can_give_it_the_agent() {
+    for mut cx in answering_two() {
+        cx.simulate_click(ADD);
+        cx.host().never::<Query<Identity>>();
+        cx.simulate_input(NAME, "#10");
+        cx.run_until_parked();
+        assert!(!takes_a_press(&cx, ADD));
+        cx.simulate_input(NAME, "#11");
+        cx.run_until_parked();
+        assert!(!takes_a_press(&cx, ADD));
+        standing(&cx, vec![person(10, "Sam"), person(11, "Sam")]);
+        cx.host().answer_held::<Query<Identity>>();
+        cx.run_until_parked();
+        assert!(answers_sent(&cx).is_empty());
+        assert!(takes_a_press(&cx, ADD));
+        cx.host().never::<Query<Identity>>();
+        cx.host().never::<Query<programs_role::Contract>>();
+        cx.simulate_click(ADD);
+        cx.run_until_parked();
+        assert_eq!(answers_sent(&cx), [scout_answers_to(11, true)]);
+    }
+}
+
+#[test]
 fn an_addition_turns_alone_and_the_presses_beside_it_wait() {
     for mut cx in answering_two() {
         cx.simulate_click(ADD);
         cx.simulate_input(NAME, "#10");
+        cx.run_until_parked();
         cx.host().never::<Submit<Identity>>();
         cx.simulate_click(ADD);
         cx.run_until_parked();

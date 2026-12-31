@@ -115,8 +115,8 @@ first.
 | `op.held` | What was sent and has no outcome yet, what waits for the network to come back included. |
 | `op.out` | Whether an op this view asked is on its way, or the person is still being asked. |
 | `op.farewell` | The one op the app sends for the view once it is gone. |
-| `invite.create` | An invite to the network. |
-| `invite.device` | An invite for another device of the person's. |
+| `invite.create` | A validator's signed invite for a full node. Ask on a press of its own, never on opening a page. |
+| `invite.device` | Prepare a secret and link. Only a separate press to keep the key with identity lets anyone in. |
 | `host.key` | This device's key for the network, and whether it can sign. |
 | `host.guard` | How this device checks that its person is there, and the key of its own that signs only then. |
 | `op.guard` | The op that gives the person's account such a key of this device, for the view to send. |

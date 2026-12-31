@@ -85,6 +85,7 @@ fn a_validators_votes_are_taken_on_in_two_presses_and_what_its_computer_prints()
     click(&mut cx, "nodes-take-on");
     assert_eq!(sent(&cx), [makes_its_account()]);
     assert!(cx.has_text(&command(MADE)), "{:?}", cx.texts());
+    cx.host().never::<Query<programs_role::Contract>>();
     pastes(&mut cx, PRINTED);
     assert_eq!(sent(&cx), [makes_its_account(), adds_its_key()]);
     assert_eq!(submitted(&cx), []);

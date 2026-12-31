@@ -392,6 +392,7 @@ fn whom_an_agent_answers_is_picked_in_its_sheet() {
     cx.simulate_click("settings/agents/12/answers/specific");
     assert!(cx.has_text("Add people by name or account number, or a program by its name."));
     cx.simulate_input("settings/agents/12/answers/name", "#9");
+    cx.run_until_parked();
     cx.simulate_click("settings/agents/12/answers/add");
     cx.run_until_parked();
     assert_eq!(*answers.borrow(), listed(&[9]));
@@ -662,6 +663,7 @@ fn a_person_add_landing_leaves_a_sheet_opened_meanwhile() {
     cx.simulate_click("settings/agents/12/answers/open");
     cx.simulate_click("settings/agents/12/answers/specific");
     cx.simulate_input("settings/agents/12/answers/name", "#9");
+    cx.run_until_parked();
     let add = press(&cx, "settings/agents/12/answers/add");
     let wire::Node::Sheet {
         on_dismiss: Some(dismiss),

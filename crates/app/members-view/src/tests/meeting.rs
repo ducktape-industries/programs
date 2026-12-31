@@ -6,7 +6,7 @@ use super::*;
 use abi::reason::INVALID_INPUT;
 use ducklink::{Brings, Computer, Lets, NetworkLink};
 use halo_role::{Contract as Halo, Coordinator, Coordinators};
-use view::methods::{DeviceInvite, InviteDevice, LinkVisit};
+use view::methods::{ClipboardWrite, DeviceInvite, InviteDevice, LinkVisit};
 
 pub(super) const RELAY: &str = "relay.example.org:9100";
 const ELSEWHERE: &str = "From anywhere else";
@@ -126,6 +126,30 @@ fn whom_an_invite_brings_in_and_what_brings_in_the_others_is_said_before_it_is_m
 }
 
 #[test]
+fn naming_a_server_before_the_first_press_replaces_the_unsent_link_only() {
+    for touch in [false, true] {
+        for before in [says_where(), "duck://#OLD".into()] {
+            let mut cx = invites_where(touch, |cx| makes_invites(cx, before));
+            let host = cx.host();
+            host.handle::<ClipboardWrite>(|_| Ok(()));
+            host.never::<InviteDevice>();
+            a_server_is_named(&mut cx);
+            assert_eq!(cx.interactivity(MAKE).aria.disabled, Some(true));
+            invites::makes(&cx, invites::LINK);
+            host.answer_held::<InviteDevice>();
+            cx.run_until_parked();
+            assert!(host.requests::<Submit<Identity>>().is_empty());
+            a_server_is_named(&mut cx);
+            assert_eq!(host.requests::<InviteDevice>().len(), 2);
+            tap(&mut cx, MAKE);
+            tap(&mut cx, "invites/device/copy");
+            assert_eq!(host.requests::<ClipboardWrite>(), [invites::LINK]);
+            assert_eq!(host.requests::<Submit<Identity>>().len(), 1);
+        }
+    }
+}
+
+#[test]
 fn an_invite_that_says_where_a_computer_is_stands_before_and_after_a_server_is_named() {
     let mut cx = invites_where(false, |_| {});
     tap(&mut cx, MAKE);
@@ -139,8 +163,7 @@ fn an_invite_that_says_where_a_computer_is_stands_before_and_after_a_server_is_n
 
 #[test]
 fn an_invite_that_says_nowhere_is_not_kept_and_the_page_says_what_to_do() {
-    let mut cx = invites_where(false, |_| {});
-    makes_invites(&cx, "duck://#B7K2Q9".into());
+    let mut cx = invites_where(false, |cx| makes_invites(cx, "duck://#B7K2Q9".into()));
     tap(&mut cx, MAKE);
     reads(&cx, &[STRAY]);
     assert!(cx.find(CODE).is_none());

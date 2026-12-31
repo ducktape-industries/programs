@@ -2,12 +2,14 @@
 //! to be the reader's, and taking one out (README).
 use computers_view::door;
 use identity_role::{ComputerInvite, Kind, Known, Nature, Reference, Standing, Which, act, ask};
-use meeting_view::{Meeting, Meets};
+use meeting_view::{Meeting, Meets, Way};
 use schedule_view::Reader;
 use view::Ended;
 use view::accounts::Found;
 use view::block_clock::BlockClock;
-use view::methods::{CreateInvite, HaloAt, InviteCreate, InviteDevice, refusal};
+use view::methods::{
+    CreateInvite, DeviceInvite, HaloAt, Invite, InviteCreate, InviteDevice, refusal,
+};
 use view::prelude::*;
 use vote_view::Undone;
 
@@ -58,9 +60,15 @@ pub(crate) enum Line {
     #[default]
     None,
     /// Not made until it is known whether a server leads its computer here.
-    Waits {
-        full: bool,
+    Waits,
+    NeedsServer(Invite),
+    Preparing {
+        way: Way,
+        node: Option<Invite>,
+        again: Option<String>,
+        _read: Task<()>,
     },
+    Ready(Prepared),
     Making {
         full: bool,
         /// Why it could not be made before, while a person has it tried again.
@@ -79,7 +87,7 @@ pub(crate) enum Line {
         before: Option<Vec<Vec<u8>>>,
     },
     Refused {
-        full: bool,
+        step: InviteStep,
         why: String,
     },
     /// A full node's line, which this app has no way to make.
@@ -156,12 +164,20 @@ type Done = Result<(), Undone>;
 impl Line {
     pub(crate) fn is_full(&self) -> bool {
         match self {
-            Line::None | Line::InTheApp => false,
-            Line::Elsewhere => true,
-            Line::Waits { full }
-            | Line::Making { full, .. }
-            | Line::Made { full, .. }
-            | Line::Refused { full, .. } => *full,
+            Line::None | Line::Waits | Line::InTheApp => false,
+            Line::Ready(prepared) => prepared.node.is_some(),
+            Line::Elsewhere
+            | Line::NeedsServer(_)
+            | Line::Refused {
+                step: InviteStep::Validator,
+                ..
+            } => true,
+            Line::Preparing { node, .. }
+            | Line::Refused {
+                step: InviteStep::Computer(node),
+                ..
+            } => node.is_some(),
+            Line::Making { full, .. } | Line::Made { full, .. } => *full,
         }
     }
 }
@@ -310,86 +326,94 @@ async fn names(host: &Host, keys: &[Vec<u8>]) -> Result<Vec<(Vec<u8>, String)>, 
     Ok(names.collect())
 }
 
-/// A line a computer joins by. Where this app can make no invite, as in a browser, the network makes
-/// the whole line: everyone can read that one, so whichever computer runs it asks first.
-struct Invite {
-    key: Vec<u8>,
-    line: String,
-    asks: bool,
+/// A failed computer invite keeps any signature the validator already gave.
+pub(crate) enum InviteStep {
+    Validator,
+    Computer(Option<Invite>),
+}
+
+/// What is in hand before the press that asks identity for a computer invite.
+pub(crate) struct Prepared {
+    way: Way,
+    device: Option<DeviceInvite>,
+    node: Option<Invite>,
     nearby: bool,
 }
 
-/// An invite brings somebody in where a server leads here or it says where a computer is. The network's own line, of an
-/// app that makes no invite, never says that.
-async fn invite(host: &Host, names_no_server: bool) -> Result<Invite, Unmade> {
-    let (key, text) = match host.ask::<InviteDevice>(()).await {
-        Ok(made) => (Some(made.key), Some(made.text)),
-        Err(refused) if refused.code == refusal::INVITE_UNSUPPORTED => (None, None),
-        Err(refused) => return Err(Unmade::Refused(design::sentence(&refused))),
-    };
-    let nearby = text.as_deref().is_some_and(meeting_view::says_where);
-    let brings_nobody = names_no_server & !nearby;
-    if brings_nobody {
-        let why = text.map(|_| meeting_view::ui::says_no_where(None));
-        return Err(why.map_or(Unmade::InTheApp, Unmade::Refused));
+impl Prepared {
+    pub(crate) fn asks(&self) -> bool {
+        self.device.is_none()
     }
-    let kept = kept(host, key).await.map_err(Unmade::Refused)?;
-    let asks = text.is_none();
-    let own = text.map(|text| format!("{} '{text}'", kept.join));
-    let line = own.or(kept.line).ok_or_else(|| {
-        let why = say!(network_answered_with_no_line);
-        Unmade::Refused(why.to_owned())
-    })?;
-    Ok(Invite {
-        key: kept.key,
-        line,
-        asks,
+
+    fn kept(self, ended: Ended, before: Option<Vec<Vec<u8>>>) -> Line {
+        if ended.is_declined() {
+            return Line::Ready(self);
+        }
+        let full = self.node.is_some();
+        let asks = self.asks();
+        let refused = |why| Line::Refused {
+            step: InviteStep::Computer(self.node.clone()),
+            why,
+        };
+        let Ended::Applied(output) = &ended else {
+            return refused(design::ended(&ended).unwrap_or_default());
+        };
+        let kept: ComputerInvite = match abi::decode(output) {
+            Ok(kept) => kept,
+            Err(fault) => return refused(fault.sentence),
+        };
+        let own = self
+            .device
+            .map(|device| format!("{} '{}'", kept.join, device.text));
+        let Some(mut line) = own.or(kept.line) else {
+            return refused(say!(network_answered_with_no_line).to_owned());
+        };
+        let mut notes = Vec::new();
+        if let Some(node) = self.node {
+            line = format!("{line} '{}'", node.invite);
+            notes = node.notes.iter().map(design::sentence).collect();
+        }
+        Line::Made {
+            full,
+            asks,
+            nearby: self.nearby,
+            key: kept.key,
+            line,
+            notes,
+            before,
+        }
+    }
+}
+
+fn prepared(way: Way, node: Option<Invite>, result: Result<DeviceInvite, Error>) -> Line {
+    let device = match result {
+        Ok(device) => Some(device),
+        Err(error) if error.code == refusal::INVITE_UNSUPPORTED => None,
+        Err(error) => {
+            return Line::Refused {
+                step: InviteStep::Computer(node),
+                why: design::sentence(&error),
+            };
+        }
+    };
+    let nearby = device
+        .as_ref()
+        .is_some_and(|made| meeting_view::says_where(&made.text));
+    if way.names_no_server() & !nearby {
+        return match device {
+            None => Line::InTheApp,
+            Some(_) => Line::Refused {
+                step: InviteStep::Computer(node),
+                why: meeting_view::ui::says_no_where(None),
+            },
+        };
+    }
+    Line::Ready(Prepared {
+        way,
+        device,
+        node,
         nearby,
     })
-}
-
-async fn kept(host: &Host, key: Option<Vec<u8>>) -> Result<ComputerInvite, String> {
-    let ended = host.act(act::InviteNode { key, owner: None }).await;
-    let Ended::Applied(output) = &ended else {
-        return Err(design::ended(&ended).unwrap_or_default());
-    };
-    abi::decode(output).map_err(|fault| fault.sentence)
-}
-
-struct Made {
-    invite: Invite,
-    notes: Vec<String>,
-}
-
-enum Unmade {
-    Refused(String),
-    Elsewhere,
-    InTheApp,
-}
-
-/// An app that is not beside a validator's node makes no node's invite, however often it is asked.
-fn no_node_invite(refused: Error) -> Unmade {
-    match refused.code == refusal::INVITE_UNSUPPORTED {
-        true => Unmade::Elsewhere,
-        false => Unmade::Refused(design::sentence(&refused)),
-    }
-}
-
-async fn line(host: Host, full: bool, names_no_server: bool) -> Result<Made, Unmade> {
-    if !full {
-        return Ok(Made {
-            invite: invite(&host, names_no_server).await?,
-            notes: Vec::new(),
-        });
-    }
-    let node = host.ask::<InviteCreate>(CreateInvite {
-        ttl_days: FULL_NODE_DAYS,
-    });
-    let node = node.await.map_err(no_node_invite)?;
-    let notes = node.notes.iter().map(design::sentence).collect();
-    let mut invite = invite(&host, names_no_server).await?;
-    invite.line = format!("{} '{}'", invite.line, node.invite);
-    Ok(Made { invite, notes })
 }
 
 impl Meets for Nodes {
@@ -398,12 +422,19 @@ impl Meets for Nodes {
     }
 
     fn way_was_read(&mut self, cx: &mut Context<Self>) {
-        let names_a_server = !self.owned.meeting.names_no_server();
-        match self.owned.line {
-            Line::Waits { full } => self.make_line(full, cx),
-            Line::InTheApp if names_a_server => self.make_line(false, cx),
-            _ => {}
-        }
+        let current = self.owned.meeting.way();
+        let node = match &self.owned.line {
+            Line::Waits => None,
+            Line::InTheApp if !current.names_no_server() => None,
+            Line::NeedsServer(node) if !current.names_no_server() => Some(node.clone()),
+            Line::Preparing { way, node, .. } | Line::Ready(Prepared { way, node, .. })
+                if *way != current =>
+            {
+                node.clone()
+            }
+            _ => return,
+        };
+        self.prepare_device(node, cx);
     }
 }
 
@@ -453,29 +484,20 @@ impl Nodes {
         self.owned.read.ready()
     }
 
-    pub(crate) fn add_computer(&mut self, full: bool, cx: &mut Context<Self>) {
+    pub(crate) fn add_computer(&mut self, cx: &mut Context<Self>) {
         self.choose(Pick::Adding, cx);
-        let stands = match &self.owned.line {
-            Line::Making { full: made, .. } | Line::Made { full: made, .. } => *made == full,
-            Line::None
-            | Line::Waits { .. }
-            | Line::Refused { .. }
-            | Line::Elsewhere
-            | Line::InTheApp => false,
-        };
-        match stands {
-            true => self.asks_whether_the_line_works(cx),
-            false => self.starts_a_line(full, cx),
+        match self.owned.line {
+            Line::Made { full: false, .. } => self.asks_whether_the_line_works(cx),
+            Line::Making { .. } | Line::Preparing { .. } => {}
+            _ => self.starts_a_line(cx),
         }
     }
 
-    fn starts_a_line(&mut self, full: bool, cx: &mut Context<Self>) {
-        self.owned.line = Line::Waits { full };
+    fn starts_a_line(&mut self, cx: &mut Context<Self>) {
+        self.owned.line = Line::Waits;
         meeting_view::read(self, cx);
     }
 
-    /// Nothing says of a line that it runs out, so one that stands from before is asked about, and made
-    /// anew where it brings no computer in any more.
     fn asks_whether_the_line_works(&mut self, cx: &mut Context<Self>) {
         let Line::Made { key, .. } = &self.owned.line else {
             return;
@@ -483,51 +505,111 @@ impl Nodes {
         let (key, asked) = (key.clone(), ask::NodeInvite { key: key.clone() });
         let works = cx.host().query(asked);
         let works = cx.hear(works, move |view, works, cx| {
-            let stands = match &view.owned.line {
-                Line::Made { full, key: of, .. } if *of == key => Some(*full),
-                _ => None,
-            };
-            if let (Ok(None), Some(full)) = (works, stands) {
-                view.starts_a_line(full, cx);
+            let same_line = matches!(&view.owned.line, Line::Made { key: of, .. } if *of == key);
+            if let (Ok(None), true) = (works, same_line) {
+                view.starts_a_line(cx);
             }
         });
         works.detach();
     }
 
-    pub(crate) fn make_line(&mut self, full: bool, cx: &mut Context<Self>) {
-        self.answers.rest();
-        let again = match &self.owned.line {
+    pub(crate) fn try_line_again(&mut self, cx: &mut Context<Self>) {
+        match &self.owned.line {
+            Line::Refused {
+                step: InviteStep::Validator,
+                ..
+            } => self.invite_full_node(cx),
+            Line::Refused {
+                step: InviteStep::Computer(node),
+                ..
+            } => self.prepare_device(node.clone(), cx),
+            _ => {}
+        }
+    }
+
+    fn trying_again(&self) -> Option<String> {
+        match &self.owned.line {
             Line::Refused { why, .. } => Some(why.clone()),
-            Line::None
-            | Line::Waits { .. }
-            | Line::Making { .. }
-            | Line::Made { .. }
-            | Line::Elsewhere
-            | Line::InTheApp => None,
+            Line::Making { again, .. } | Line::Preparing { again, .. } => again.clone(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn invite_full_node(&mut self, cx: &mut Context<Self>) {
+        self.answers.rest();
+        let create = CreateInvite {
+            ttl_days: FULL_NODE_DAYS,
         };
-        let names_no_server = self.owned.meeting.names_no_server();
-        let making = line(cx.host(), full, names_no_server);
-        let made = cx.hear(making, move |view, made, cx| {
-            let before = view.owned().map(Read::keys);
+        let making = cx.host().ask::<InviteCreate>(create);
+        let made = cx.hear(making, |view, made, cx| {
             view.owned.line = match made {
-                Ok(Made { invite, notes }) => Line::Made {
-                    full,
-                    asks: invite.asks,
-                    nearby: invite.nearby,
-                    key: invite.key,
-                    line: invite.line,
-                    notes,
-                    before,
+                Ok(node) => return view.prepare_device(Some(node), cx),
+                Err(error) if view::host::is_declined(&error) => return view.starts_a_line(cx),
+                Err(error) if error.code == refusal::INVITE_UNSUPPORTED => Line::Elsewhere,
+                Err(error) => Line::Refused {
+                    step: InviteStep::Validator,
+                    why: design::sentence(&error),
                 },
-                Err(Unmade::Refused(why)) => Line::Refused { full, why },
-                Err(Unmade::Elsewhere) => Line::Elsewhere,
-                Err(Unmade::InTheApp) => Line::InTheApp,
             };
             cx.notify();
         });
         self.owned.line = Line::Making {
+            full: true,
+            again: self.trying_again(),
+            _made: made,
+        };
+        cx.notify();
+    }
+
+    fn prepare_device(&mut self, node: Option<Invite>, cx: &mut Context<Self>) {
+        self.answers.rest();
+        let way = self.owned.meeting.way();
+        if let (Some(signed), true) = (&node, way.names_no_server()) {
+            self.owned.line = Line::NeedsServer(signed.clone());
+            cx.notify();
+            return;
+        }
+        let invite = cx.host().ask::<InviteDevice>(());
+        let read = cx.hear(invite, |view, result, cx| {
+            let Line::Preparing { way, node, .. } = std::mem::take(&mut view.owned.line) else {
+                return;
+            };
+            view.owned.line = prepared(way, node, result);
+            cx.notify();
+        });
+        self.owned.line = Line::Preparing {
+            way,
+            node,
+            again: self.trying_again(),
+            _read: read,
+        };
+        cx.notify();
+    }
+
+    pub(crate) fn make_line(&mut self, cx: &mut Context<Self>) {
+        let Some(identity) = self.seats.identity.program().map(str::to_owned) else {
+            return;
+        };
+        let prepared = match std::mem::take(&mut self.owned.line) {
+            Line::Ready(prepared) => prepared,
+            other => {
+                self.owned.line = other;
+                return;
+            }
+        };
+        let full = prepared.node.is_some();
+        let key = prepared.device.as_ref().map(|made| made.key.clone());
+        let host = cx.host();
+        let sent = host.send_to(&identity, act::InviteNode { key, owner: None });
+        let ends = async move { host.ended(&identity, sent.await).await };
+        let made = cx.hear(ends, move |view, ended, cx| {
+            view.owned.line = prepared.kept(ended, view.owned().map(Read::keys));
+            view.way_was_read(cx);
+            cx.notify();
+        });
+        self.owned.line = Line::Making {
             full,
-            again,
+            again: None,
             _made: made,
         };
         cx.notify();

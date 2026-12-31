@@ -99,9 +99,8 @@ any program in an office. No op of identity's is sent, so what identity warns of
 [[road]]
 of = "page"
 names = ["invite.device"]
-open_until = "identity warns of the op that keeps the key"
-why = """It makes a secret and the text that carries it, for the page of any program in an office. It lets a device \
-in once its key is kept by identity's Invite, InviteFor or InviteNode, which nobody is asked about."""
+why = """It prepares a secret and a link. Neither lets anyone in until identity keeps the key. The app asks \
+before signing any of the three ops that keep it: Invite, InviteFor and InviteNode."""
 
 [[road]]
 of = "page"
@@ -292,43 +291,43 @@ why = "They play a room of the page's own program, or a file the network keeps, 
 [[road]]
 of = "identity"
 names = ["AddReaderKey"]
-open_until = "identity warns of it, so that the app asks"
+asked = true
 why = "Whoever holds the key reads what the person, or their agent, may read, from any computer."
 
 [[road]]
 of = "identity"
 names = ["SetManager", "AddKey", "AddKeyInvited", "SetScript/runs", "SetAccount/runs", "MakeAgent/runs"]
-open_until = "identity warns of it, so that the app asks"
+asked = true
 why = "An agent of the person's goes to somebody else, signs by their key or runs their code."
 
 [[road]]
 of = "identity"
 names = ["SetOwnership", "AnswerParty", "NarrowTo", "SetAccount/answers"]
-open_until = "identity warns of it, so that the app asks"
+asked = true
 why = "An agent of the person's does what somebody else tells it."
 
 [[road]]
 of = "identity"
 names = ["Resume", "Pause/resumes"]
-open_until = "identity warns of it, so that the app asks"
+asked = true
 why = "An agent the person stopped acts again."
 
 [[road]]
 of = "identity"
 names = ["Invite", "InviteFor", "InviteNode"]
-open_until = "identity warns of it, so that the app asks"
+asked = true
 why = "Whoever holds the secret comes into the network, or brings a computer in."
 
 [[road]]
 of = "identity"
 names = ["ActAs", "ActFor", "DoAgreed"]
-open_until = "identity warns of it, so that the app asks"
+asked = true
 why = "Somebody who let the person act for them has an op done in their name."
 
 [[road]]
 of = "identity"
 names = ["PublishRecoveryKey"]
-open_until = "identity warns of it, so that the app asks"
+asked = true
 why = "What opens the account's sealed things is sealed to the key it names."
 
 [[road]]

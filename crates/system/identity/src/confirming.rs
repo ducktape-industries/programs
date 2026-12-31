@@ -2,7 +2,9 @@
 //! into what, by name. An op may name an account that an earlier step of the same press is about to make:
 //! no account has that number yet, so it reads as the new one.
 use ::program::{Error, QueryCtx};
-use confirming_trait::{Confirming, Said, Sending, Words, in_each, listed, utc_day};
+use confirming_trait::{
+    Confirming, Said, Sending, Words, in_each, in_language, listed, utc_day, words_of,
+};
 use identity_contract::LONGEST_INVITE_MINUTES;
 use resource_trait::What;
 
@@ -11,8 +13,8 @@ use crate::program::Identity;
 use crate::rules::kept;
 use crate::sentences::PACK;
 use crate::{
-    AccountNumber, Answering, Change, Op, Opening, Ownership, Party, ResourceAddress, Rights,
-    Script,
+    AccountNumber, Answering, Change, Doing, Op, Opening, Ownership, Party, ResourceAddress,
+    Rights, Script,
 };
 
 impl Confirming for Identity {
@@ -21,6 +23,22 @@ impl Confirming for Identity {
             return Ok(Vec::new());
         };
         Ok(match &op {
+            Op::ActFor {
+                account,
+                program,
+                op,
+            } => carried(ctx, &sending, *account, std::iter::once((program, op)))?,
+            Op::ActAs {
+                account,
+                what: Doing::Ops(ops),
+                ..
+            }
+            | Op::DoAgreed { account, ops, .. } => carried(
+                ctx,
+                &sending,
+                *account,
+                ops.iter().map(|one| (&one.program, &one.op)),
+            )?,
             Op::CreateAgent { name } => makes(ctx, &sending, name, None, &[])?,
             Op::MakeAgent {
                 name,
@@ -108,6 +126,54 @@ impl Confirming for Identity {
             _ => Vec::new(),
         })
     }
+}
+
+fn carried<'a>(
+    ctx: &QueryCtx,
+    sending: &Sending,
+    account: AccountNumber,
+    ops: impl Iterator<Item = (&'a String, &'a Vec<u8>)>,
+) -> Result<Vec<Said>, Error> {
+    let who = Who::of(ctx, account)?;
+    let mut lines = in_each(&PACK, || Words::of(say!(acts_as_who, who = who.said())));
+    for (program, op) in ops {
+        let named = crate::entrusted::named_op(ctx, program, op).ok();
+        let inner = if ctx.same_program(program, &ctx.env().program)? {
+            Vec::new()
+        } else {
+            words_of(
+                ctx,
+                program,
+                Sending {
+                    op: op.clone(),
+                    by: Some(account),
+                    once_approved: sending.once_approved,
+                    block_time: sending.block_time,
+                },
+            )
+        };
+        let what = in_each(&PACK, || match &named {
+            Some(named) => {
+                let (op, program) = named.spoken();
+                Words::of(say!(sent_op_to_program, op, program))
+            }
+            None => Words::of(say!(sent_to_program, program)).in_part(),
+        });
+        lines = lines
+            .into_iter()
+            .zip(what)
+            .map(|(mut line, step)| {
+                line.words.is_whole &= step.words.is_whole;
+                line.words.follows.push(step.words.title);
+                match in_language(&inner, &line.language) {
+                    Some(words) => line.words = then(line.words, words.clone()),
+                    None => line.words.is_whole = false,
+                }
+                line
+            })
+            .collect();
+    }
+    Ok(lines)
 }
 
 /// An invite says for how long whoever has it can come in, in the unit its maker chose it by.

@@ -6,7 +6,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Paged, Stateful};
 
 use super::lines::{day, head, row};
-use crate::invites::{COPY, DeviceInviting, InvitePart, Lasts, MadeInvite};
+use crate::invites::{COPY, DeviceInviting, InvitePart, Lasts, MadeInvite, Next};
 use crate::{Members, words};
 
 pub(crate) fn pane(
@@ -151,6 +151,8 @@ fn make_button(
         true => (say!(make_another_invite), design::Kind::Quiet),
         false => (say!(make_invite), design::Kind::Primary),
     };
+    let preparing = matches!(device.next, Next::Preparing { .. });
+    let ready = matches!(device.next, Next::Ready { .. });
     let shown = match device.makes() {
         true => say!(making),
         false => label,
@@ -158,8 +160,8 @@ fn make_button(
     design::button("invites/device/button", shown, ladder, theme, make)
         .kind(kind)
         .turns([label, say!(making)])
-        .busy(device.makes())
-        .enabled((device.out.is_none() & !view.meeting.is_reading()) | device.makes())
+        .busy(device.makes() || preparing)
+        .enabled((ready && device.out.is_none() && !view.meeting.is_reading()) || device.makes())
 }
 
 /// How long the next invite works. One made before keeps the end it was made with.
@@ -207,7 +209,8 @@ fn device_invite(
     let names = view.computers.mint(&view.chain, &[halo_role::link::MEET]);
     let elsewhere = meeting_view::ui::elsewhere(&view.meeting, (network, names), ladder, theme, cx)
         .map(|elsewhere| elsewhere.py(space::XL));
-    let row = match device.makes_none {
+    let unsupported = matches!(device.next, Next::Unsupported);
+    let row = match unsupported {
         true => design::setting_row(
             "invites/device/makes-none",
             say!(invite_person_or_device),
@@ -218,8 +221,17 @@ fn device_invite(
         ),
         false => invite_maker(view, cx, theme, ladder),
     };
+    let failed = match &device.next {
+        Next::Refused(why) => {
+            let retry = cx.listener(|v: &mut Members, _: &ClickEvent, _, cx| v.prepare_invite(cx));
+            Some(
+                design::refused("invites/device/prepare", why.clone(), ladder, theme, retry).px_0(),
+            )
+        }
+        _ => None,
+    };
     let problem = (device.refused(InvitePart::Made))
-        .filter(|_| !device.makes_none)
+        .filter(|_| !unsupported)
         .map(|said| refusal_line("device", said, theme).my(space::SM));
     let made = just_made(device, cx).map(|(made, stands)| {
         let is_said_above = view.meeting.names_no_server();
@@ -234,6 +246,7 @@ fn device_invite(
         .gap_0()
         .child(row)
         .children(problem)
+        .children(failed)
         .children(made)
         .children(elsewhere)
 }

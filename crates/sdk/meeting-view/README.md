@@ -9,9 +9,9 @@ pack, and no update writes it, so a network founded before the pack had one name
 This crate is what every page that makes invites says of that.
 
 Whether a server leads a device here is asked of the halo role alone: of a program from before the question
-nothing is known. Where that can't be read, the page says so with a way to read it again, and an invite is made
-all the same. Which server to name, and the vote for it, is the business of the screen of the program that keeps
-the list: every other page leads there (`halo_role::link::MEET`), and Nodes draws the same words over what the network could name.
+nothing is known. If the read fails, the page says so and offers to read again. Members still lets the reader
+make an invite. Nodes waits for the answer before offering a line. The program that keeps the list also shows
+which server to name and how to vote on it. Other pages lead there (`halo_role::link::MEET`).
 
 An app or a node from before invites said where a computer is makes one that says it nowhere, and on a
 network that names no server that one leads nobody. No page can ask how old either is, so it reads the
@@ -23,5 +23,9 @@ changes, says beside what makes an invite where a device has to be (`ui::nearby`
 `Meeting::names_no_server`, and draws `ui::elsewhere` below it, with the link to where a server is named. The
 answer is read again as halo changes it, so the page turns to its usual self once a server is named.
 `names_no_server` leaves out what is not known yet: a page keeps from making an invite while
-`is_reading`. One that makes an invite as it opens waits for `Meets::way_was_read`, which comes each time
-the way was read.
+`is_reading`. `Meets::way_was_read` runs when each read ends, including a refusal.
+
+`invite.device` puts the addresses it knows then in the text. Keep `Meeting::way()` with the unfinished
+request and its answer. It compares the full `Coordinators` answer, so a move from one server to another
+counts too. If it changes before the press, discard that request or text and prepare a new link. Preparing
+signs nothing. Never repeat a signature or replace an invite already made because the servers changed.

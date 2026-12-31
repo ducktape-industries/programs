@@ -100,11 +100,15 @@ fn root() -> Env {
 
 fn memory() -> MockHost {
     let host = MockHost::default();
+    checks_proofs(&host);
+    computers::has_computers(&host, &[], &[]);
+    host
+}
+
+fn checks_proofs(host: &MockHost) {
     host.borrow_mut().verifier = Some(Box::new(|_, key, namespace, message, signature| {
         signature == proof(namespace, message) && !key.is_empty()
     }));
-    computers::has_computers(&host, &[], &[]);
-    host
 }
 
 fn proof(namespace: &[u8], preimage: &[u8]) -> Vec<u8> {

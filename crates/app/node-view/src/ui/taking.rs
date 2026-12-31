@@ -76,6 +76,7 @@ fn steps(
         press,
     )
     .kind(Kind::Primary)
+    .enabled(view.seats.identity.program().is_some())
     .busy(taking.sends());
     vec![
         design::quiet(say!(run_this_on_that_computer), theme).into_any_element(),

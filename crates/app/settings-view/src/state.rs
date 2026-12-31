@@ -190,6 +190,36 @@ pub(crate) struct Answering {
     pub(crate) form: Form,
     #[serde(skip)]
     pub(crate) asked: Option<Asked>,
+    #[serde(skip)]
+    pub(crate) lookup: Lookup,
+}
+
+#[derive(Default)]
+pub(crate) enum Lookup {
+    #[default]
+    Idle,
+    Composing,
+    Finding {
+        typed: String,
+        _read: Task<()>,
+    },
+    Found {
+        typed: String,
+        found: crate::queries::Found,
+    },
+}
+
+impl Lookup {
+    pub(crate) fn pending(&self) -> bool {
+        matches!(self, Self::Finding { .. } | Self::Composing)
+    }
+
+    pub(crate) fn names(&self, name: &str) -> bool {
+        match self {
+            Self::Finding { typed, .. } | Self::Found { typed, .. } => typed == name,
+            Self::Idle | Self::Composing => false,
+        }
+    }
 }
 
 /// What was pressed last of whom an agent answers.

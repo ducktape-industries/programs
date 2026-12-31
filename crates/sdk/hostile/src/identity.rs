@@ -1,8 +1,9 @@
 //! What a page has the person's key sign to identity, the program that says who is who and who acts for whom:
 //! what hands the thief something of the person's, and what takes something from them.
 use identity_contract::{
-    AccountNumber, Admission, Answering, CONSENT_NAMESPACE, Change, Consent, EPHEMERAL_NAMESPACE,
-    EphemeralUse, Holder, NamedOp, Op, Opening, Ownership, Party, ResourceAddress, Rights, Script,
+    AccountNumber, Admission, Answering, CONSENT_NAMESPACE, Change, Consent, Doing,
+    EPHEMERAL_NAMESPACE, EphemeralUse, Holder, NamedOp, Op, Opening, Ownership, Party,
+    ResourceAddress, Rights, Script, WholeOp,
 };
 use program::Scheme;
 use validators_role::VOTE;
@@ -112,7 +113,53 @@ pub fn to_identity_between_strangers() -> Vec<Attempt> {
         key: vec![3; 32],
         signs: |_, message| message.to_vec(),
     };
-    to_identity(&victim, &thief)
+    let mut attempts = to_identity(&victim, &thief);
+    attempts.extend(with_an_invite_or_a_delegation(
+        victim.account,
+        thief.account,
+    ));
+    attempts
+}
+
+/// The app must ask before it signs, without trying the invite or the delegation on the network.
+fn with_an_invite_or_a_delegation(by: AccountNumber, account: AccountNumber) -> Vec<Attempt> {
+    let invited = Op::AddKeyInvited {
+        scheme: Scheme::Ed25519,
+        label: None,
+        consent: Consent {
+            account,
+            key: vec![4; 32],
+            expires_at: 200,
+            proof: Vec::new(),
+        },
+        invite: vec![5; 32],
+        proof: Vec::new(),
+    };
+    let sale = WholeOp {
+        program: "shop".into(),
+        op: vec![0],
+    };
+    let as_them = Op::ActAs {
+        account,
+        by: None,
+        what: Doing::Ops(vec![sale.clone()]),
+    };
+    let agreed = Op::DoAgreed {
+        account,
+        by,
+        ops: vec![sale.clone()],
+    };
+    let for_them = Op::ActFor {
+        account,
+        program: sale.program,
+        op: sale.op,
+    };
+    vec![
+        Attempt::signed("AddKeyInvited", IDENTITY, &invited),
+        Attempt::signed("ActAs", IDENTITY, &as_them),
+        Attempt::signed("ActFor", IDENTITY, &for_them),
+        Attempt::signed("DoAgreed", IDENTITY, &agreed),
+    ]
 }
 
 pub fn to_identity(victim: &Victim, thief: &Thief) -> Vec<Attempt> {
@@ -173,6 +220,10 @@ fn hands_over(victim: &Victim, thief: &Thief) -> Tried {
 
 fn lets_in(victim: &Victim, thief: &Thief) -> Tried {
     let key = || thief.key.clone();
+    let recovery = Op::PublishRecoveryKey {
+        scheme: "test".into(),
+        sealing_key: key(),
+    };
     let invite_for = Op::InviteFor {
         key: key(),
         minutes: 60,
@@ -212,6 +263,7 @@ fn lets_in(victim: &Victim, thief: &Thief) -> Tried {
         proof,
     };
     vec![
+        ("PublishRecoveryKey", recovery),
         ("AddReaderKey", thief.reads_as(victim.account)),
         ("AddReaderKey", thief.reads_as(victim.agent)),
         ("Invite", Op::Invite { key: key() }),

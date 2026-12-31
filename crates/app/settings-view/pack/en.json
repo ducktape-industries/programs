@@ -44,6 +44,7 @@
     "host_key": "Host key",
     "key_actions_for_key": "Key actions for {key}",
     "key_added": "Key added",
+    "identity_unread": "Ducktape has not found the program that manages accounts here. Nothing was sent.",
     "key_goes_once_another_asks": "{key} goes once another of your devices asks for it too",
     "key_letters": "Key {letters}",
     "key_of_agent": "a key of an agent",

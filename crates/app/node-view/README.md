@@ -129,36 +129,35 @@ starts anything there, and both pages say so: the computer's own page then stand
 
 Once Remove or Turn away is done the page closes. One whose computer left otherwise says so, as any key's does.
 
-Add a computer (`src/computers.rs`) makes one line to paste on the other computer. Until the line is there
-the page has only its title, for a full node what one is, and that the line is being made, or why it could
-not be and that a computer with the app needs none. What to do with the line, how often it works, whose the
-computer that
-runs it becomes and the way to a full node come with it: whose that computer becomes only the line's own
-answer says, and nothing that stands is pushed down. The line is an invite this
-device made (`invite.device`), kept on identity as one for a computer (`InviteNode`), so whichever
-computer runs the line first is the reader's at once and no person comes in by it. Nothing of it is this
-page's alone: `ducktape invite-computer` makes the same line, and whoever sends `InviteNode` with no key of
-their own, as an agent does, is answered a whole one, whose computer then asks its owner here. Where the app
-can make no invite (`invite_unsupported`), as in a browser, the page takes such a line itself, says that its
-computer will ask, and opens the one that does. The line holds the
-invite's secret, so it stays in this view's memory alone: reopened, the page shows the same line, or makes another
-where identity says that this one brings in no computer any more (`NodeInvite`), as it does 3 days after the invite was
-made. A restart forgets the line, though the invite stands among the reader's invites until it is used, withdrawn or
-runs out.
-On a network whose halo names no server that leads a computer to it, the line brings one in only from the same
-Wi-Fi or a private network, which the page says beside it, with the way to where one is named below (meeting-view).
-Only an app knows where a computer of the network is, so in a browser the page says there to make the line in one,
-and makes it itself once a server is named. An app or a node from before invites said that makes one that leads nobody:
-it is not submitted, and the page says what to update. A full node joins by no such line, so the page then says what
-that waits for in place of the way to one.
-The computer that comes while the page is open opens by itself. The line for a full node also carries a
-node's invite (`invite.create`), by which the network takes it as a member; its own halo uses the first
-one, so a full node is one of the reader's computers too. Only an app beside a validator's node is given
-one, which no view can tell before the press, so the words over it say so; it is asked for first, and a
-refusal leaves no invite behind. An app that makes none (`invite_unsupported`) makes none on another try
-either, so the page then says where to add the full node and offers no Try again. Any other refusal gives
-its reason and does. An older app says that code of a failure that may pass too, and the same way in asks
-anew.
+Add a computer (`src/computers.rs`) offers a line to paste on the other computer. Neither a link to this page nor
+opening it makes an invite. The page finds out where a computer can reach the network and asks `invite.device` for a
+secret. It says whose computer this will be before the reader presses Make invite. That press sends `InviteNode`
+straight to the program the page follows for identity. Ducktape asks before signing it. Only after it lands is there
+a line to copy. The first computer to use the secret becomes the reader's at once. No person can join by this line.
+
+`ducktape invite-computer` makes the same line. With no secret of their own, as when an agent sends `InviteNode`,
+identity answers a public line. A browser that answers `invite_unsupported` to `invite.device` uses that way too.
+The computer then asks its owner here. The page opens the computer that joins while it is open.
+
+With no server to lead a computer here the line works only on the same Wi-Fi or a private network. The page says so
+beside it, with the way to name a server below (meeting-view). A browser then points to the app instead, and offers
+Make invite once there is a server. An older app or node may give a line that leads nowhere: the page says what to
+update instead of submitting it. A full node needs a server.
+
+A full node needs two invites. Only the app beside a validator can make both. **Make full node invite** asks that
+validator to sign for membership (`invite.create`). **Make computer invite** then sends `InviteNode`. Each has its own
+press. Declining the first leaves nothing to copy. Declining the second leaves the first signature standing and the
+second button ready, without asking the validator again. Where the app cannot make the first (`invite_unsupported`),
+the page says where to go. Other failures give a reason and a way to try again, starting at the step that failed.
+
+If the servers change before the computer invite is sent, the page drops the unfinished `invite.device` request
+or its unsent link and prepares another. It keeps any signature the validator already gave. If the last server
+goes, a full node waits until one is named again. Neither a server change nor a decline replaces a line that
+identity already kept.
+
+The secret stays in this view's memory. Reopening shows the same line while identity's `NodeInvite` says it still
+works. Once it has been used, withdrawn or expired after three days, the reader can make a new one. A restart forgets
+the line but does not withdraw the invite. Nothing on this path signs a replacement by itself.
 
 ### What a press sends
 

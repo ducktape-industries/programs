@@ -232,14 +232,16 @@ assumes; chat's roster does this (`crates/app/chat/src/origin.rs`).
 A role is one of two things, and what a person is asked depends on which.
 
 An **office** is a role whose program people trust with more than its own rows: who acts as whom
-(identity), what code runs (programs), what leaves the network (egress). The app asks the person before
-it signs an op that the page of a program in no office sends to one, and an office's own page sends to
-the others unasked (the app's `crates/host/src/runtime/consent.rs`).
+(identity), what code runs (programs), what leaves the network (egress). The app normally asks before signing
+an op sent there by a page of a program in no office. It skips that question for a page of a program in an office.
 
 A **seat** is a role that is there so that programs can ask whoever fills it: `messaging`, `rooms`, `files`,
-`harness-provider`. It says nothing of trust. A post or a saved file that a page sends there is an ordinary act, and
-a person is asked only where the program itself says that the op takes something away
-(`describe::WARNING_SECTION`).
+`harness-provider`. It says nothing of trust.
+
+Neither dispenses with what the receiving program says the person must read before signing. Its warning
+(`describe::WARNING_SECTION`) can be for something they give away, such as a key to read as them, as well as
+something they lose. The app combines that warning, what the roles ask and the need for a guard on one card
+(the app's `crates/host/src/runtime/kernel/node/asking.rs`).
 
 `programs` tells the two apart by facts others state (`programs_role::is_office`). The running code of
 the program that fills a role names the traits it answers (`ducktape.protocols`). Core has a name for

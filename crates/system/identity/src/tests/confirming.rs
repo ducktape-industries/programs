@@ -295,3 +295,45 @@ fn an_op_with_no_words_of_its_own_leaves_the_card_to_its_fields() {
     let store = memory();
     assert_eq!(said(&store, &Op::CarryOn, "en"), None);
 }
+
+#[test]
+fn the_cards_body_names_every_op_even_where_the_other_program_has_no_words() {
+    use super::entrusted::{SHOP, Sale, every_program_runs_the_shop};
+    use crate::{Doing, WholeOp};
+    let store = memory();
+    every_program_runs_the_shop(&store);
+    let account = create(&store, ALICE, "Alice");
+    let step = |sale| WholeOp {
+        program: SHOP.into(),
+        op: abi::encode(&sale),
+    };
+    let first = step(Sale::SellOut);
+    let ops = vec![first.clone(), step(Sale::OrderIn)];
+    for op in [
+        Op::ActAs {
+            account,
+            by: None,
+            what: Doing::Ops(ops.clone()),
+        },
+        Op::DoAgreed {
+            account,
+            by: 3,
+            ops,
+        },
+        Op::ActFor {
+            account,
+            program: first.program,
+            op: first.op,
+        },
+    ] {
+        for lang in ["en", "ko"] {
+            let words = said(&store, &op, lang).unwrap();
+            let body = words.follows.join(" ");
+            assert!(body.contains("sell out"), "{words:?}");
+            if !matches!(op, Op::ActFor { .. }) {
+                assert!(body.contains("order in"), "{words:?}");
+            }
+            assert!(!words.is_whole);
+        }
+    }
+}

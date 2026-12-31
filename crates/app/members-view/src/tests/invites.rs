@@ -55,6 +55,72 @@ pub(super) fn makes(cx: &TestAppContext, text: &'static str) {
     });
 }
 
+#[test]
+fn only_the_press_sends_the_key_already_made_and_the_lifetime_chosen_then() {
+    for touch in [false, true] {
+        let mut cx = opened("invites", touch, |cx| {
+            drop(made_by_maya(cx, LINK));
+            cx.host().never::<InviteDevice>();
+        });
+        let button = "invites/device/button";
+        assert_eq!(cx.interactivity(button).aria.disabled, Some(true));
+        makes(&cx, LINK);
+        cx.host().answer_held::<InviteDevice>();
+        cx.run_until_parked();
+        assert!(cx.host().requests::<Submit<Identity>>().is_empty());
+        cx.host().never::<InviteDevice>();
+        tap(&mut cx, "invites/device/lasts-0");
+        tap(&mut cx, button);
+        let kept = identity::Op::InviteFor {
+            key: KEY.to_vec(),
+            minutes: 60,
+        };
+        assert_eq!(cx.host().requests::<Submit<Identity>>(), [kept]);
+        assert!(shows(&cx, "code"));
+        assert_eq!(cx.interactivity(button).aria.disabled, Some(true));
+    }
+}
+
+#[test]
+fn trying_the_address_again_does_not_send_an_invite() {
+    let mut cx = opened("invites", false, |cx| {
+        cx.host()
+            .refuse::<InviteDevice>("unavailable", "The address is not available.");
+    });
+    assert!(cx.find("invites/device/prepare-refused").is_some());
+    makes(&cx, LINK);
+    tap(&mut cx, "invites/device/prepare-retry");
+    assert!(cx.find("invites/device/prepare-refused").is_none());
+    assert!(cx.host().requests::<Submit<Identity>>().is_empty());
+    assert_ne!(
+        cx.interactivity("invites/device/button").aria.disabled,
+        Some(true)
+    );
+}
+
+#[test]
+fn declining_makes_no_invite_and_the_next_press_uses_a_fresh_key() {
+    let mut cx = opened("invites", false, |_| {});
+    let host = cx.host();
+    host.refuse::<Submit<Identity>>(view::methods::refusal::CONSENT_REFUSED, "Declined");
+    host.handle::<InviteDevice>(|_| {
+        Ok(DeviceInvite {
+            key: OLDER.to_vec(),
+            text: OLDER_LINK.into(),
+        })
+    });
+    tap(&mut cx, "invites/device/button");
+    assert!(!shows(&cx, "code"));
+    assert!(!cx.texts().iter().any(|text| text.contains("Declined")));
+    host.never::<Submit<Identity>>();
+    tap(&mut cx, "invites/device/button");
+    let keys = [KEY, OLDER].map(|key| identity::Op::InviteFor {
+        key: key.to_vec(),
+        minutes: LONGEST,
+    });
+    assert_eq!(host.requests::<Submit<Identity>>(), keys);
+}
+
 /// Maya made an older invite, and the one this makes, which is unused for as long as the cell says.
 pub(super) fn made_by_maya(cx: &TestAppContext, text: &'static str) -> Rc<Cell<bool>> {
     let is_unused = Rc::new(Cell::new(true));
