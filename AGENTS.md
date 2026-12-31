@@ -9,6 +9,11 @@ so shipping the code here commits us to maintaining it. Start experiments in `pr
 has no GitHub mirror. Running one ourselves does not make it official. Bring it here with its tests,
 documentation and interface records only when one of Ducktape's owners decides to support it.
 
+Programs and views here are written in Rust. We put no JavaScript, Python or other dynamic runtime
+inside a wasm, and no language or runtime that is experimental or has no stable release yet on a
+network people use, not even as a trial: such engines cover their language only partly and nobody
+has verified them, and people rely on what we put up.
+
 ## No Invented Restrictions (an invented limit is an invented cap)
 
 - An operation is refused only for a reason the user asked for or that
