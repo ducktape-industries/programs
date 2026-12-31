@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use conversations_contract::AttachedIn;
 use conversations_contract::message::Attachment;
-use view::design::{Further, Ladder};
+use view::design::{Further, Ladder, placeholder};
 use view::prelude::*;
 use view::{Anchor, AnchoredPositionMode, Div, Edges, Point, Rems, Stateful, Toggled};
 
@@ -28,7 +28,6 @@ const DETENTS: [f32; 2] = [0.6, 1.0];
 const TAKEN: Rems = design::rem(20.);
 const TAKEN_MARK: Rems = design::rem(13.);
 const NAMED: Rems = design::rem(22.);
-const COMING: usize = 1;
 const COMING_ON_A_PHONE: usize = 6;
 
 #[derive(Clone, Copy)]
@@ -36,7 +35,6 @@ struct Fit {
     across: usize,
     side: Pixels,
     gap: Pixels,
-    coming: usize,
 }
 
 fn across(room: f32, side: f32, gap: f32, most: usize) -> usize {
@@ -81,7 +79,6 @@ fn card(
         across,
         side: px(side),
         gap: px(gap),
-        coming: COMING,
     };
     let grid = grid(chat, picking, &fit, cx, theme, ladder)
         .px(design::space::SM)
@@ -163,7 +160,6 @@ pub(super) fn sheet(
         across,
         side: px(((room - gaps) / across as f32).floor()),
         gap: px(gap),
-        coming: COMING_ON_A_PHONE,
     };
     let device = design::sheet_row(
         DEVICE,
@@ -224,24 +220,29 @@ fn grid(
     let files = files(chat, picking, &contents, *fit, cx, theme, ladder);
     let listed = &picking.kept;
     let further = super::further(listed);
-    let nothing = contents.is_empty() & !listed.goes_on() & !listed.is_loading();
-    let said = |words: String| {
-        div()
-            .id("chat-attach-said")
-            .text_type(ladder.secondary)
-            .text_color(theme.muted)
-            .child(words)
-    };
-    let said = match listed.is_loading() {
-        true => Some(
-            design::coming("chat-attach-said", words::OPENING, ladder, theme)
+    let id = "chat-attach-said";
+    let line = ladder.secondary;
+    let said = match (listed.is_loading(), contents.is_empty(), further) {
+        (true, ..) if ladder.touch => Some(
+            design::coming(id, words::OPENING, ladder, theme)
                 .inset()
-                .names(design::Lead::Icon, fit.coming)
+                .names(design::Lead::Icon, COMING_ON_A_PHONE)
                 .build(),
         ),
-        false => {
-            (nothing & (further == Further::Ended)).then(|| said(words::NO_FILES_HERE.to_owned()))
+        (true, ..) => {
+            let bar = placeholder::line(line, placeholder::CAPTION, theme.surface_raised);
+            let opening = placeholder::region(id, words::OPENING, bar);
+            Some(design::announced(opening).aria_value(words::OPENING))
         }
+        (false, true, Further::Ended) => Some(
+            div()
+                .id(id)
+                .min_h(line.line_h())
+                .text_type(line)
+                .text_color(theme.muted)
+                .child(words::NO_FILES_HERE),
+        ),
+        _ => None,
     };
     let more = cx.listener(|chat, _: &ClickEvent, _, cx| chat.more_to_attach(cx));
     let is_offered = !matches!(further, Further::Refused(_));

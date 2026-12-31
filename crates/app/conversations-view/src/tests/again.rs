@@ -133,6 +133,14 @@ fn opens_the_picker(cx: &mut TestAppContext, target: &Target) {
     clicks(cx, &format!("{}/attach", target.key()));
 }
 
+fn answer_files(cx: &mut TestAppContext, talk: Talk) {
+    cx.host()
+        .handle::<Ask<::conversations::Conversations>>(move |query| Ok(talk.answer(query)));
+    cx.host()
+        .answer_held::<Ask<::conversations::Conversations>>();
+    cx.run_until_parked();
+}
+
 fn tile(file: &Attachment) -> String {
     let snapshot = abi::hex(&file.snapshot);
     format!("chat-attach-kept/{snapshot}/{}", file.path)
@@ -344,11 +352,7 @@ fn the_files_here_are_offered_a_page_at_a_time_and_the_same_bytes_once() {
         cx.host().never::<Ask<::conversations::Conversations>>();
         clicks(&mut cx, MORE);
         assert!(cx.interactivity(MORE).aria.busy, "the next page is coming");
-        cx.host()
-            .handle::<Ask<::conversations::Conversations>>(move |query| Ok(talk.answer(query)));
-        cx.host()
-            .answer_held::<Ask<::conversations::Conversations>>();
-        cx.run_until_parked();
+        answer_files(&mut cx, talk);
         first[20] = true;
         assert_eq!(offered(&cx), first);
         assert!(cx.find(MORE).is_none());
@@ -517,8 +521,14 @@ fn a_file_files_does_not_take_again_says_so_on_the_draft_and_is_not_posted() {
 #[test]
 fn a_conversation_with_no_files_says_so_and_one_not_read_is_read_again_by_a_press() {
     for touch in [false, true] {
-        let (mut cx, view, _) = opened_on((Talk::new(), Kept::default()), touch);
+        let (mut cx, view, talk) = opened_on((Talk::new(), Kept::default()), touch);
+        cx.host().never::<Ask<::conversations::Conversations>>();
         opens_the_picker(&mut cx, &under(&view, None));
+        assert!(cx.is_reading(&words::OPENING));
+        assert!(!cx.has_text(&words::NO_FILES_HERE));
+        assert!(cx.find(DEVICE).is_some());
+        assert_eq!(cx.find("chat-attach-card").is_none(), touch);
+        answer_files(&mut cx, talk);
         assert!(cx.has_text(&words::NO_FILES_HERE), "{:?}", cx.texts());
         assert!(cx.find(DEVICE).is_some());
 
@@ -536,20 +546,45 @@ fn a_conversation_with_no_files_says_so_and_one_not_read_is_read_again_by_a_pres
     }
 }
 
-/// The card stands on its foot over the button, so what is read into it moves all that is above.
+fn above_the_button(cx: &TestAppContext, title: &str) -> (f32, f32) {
+    let card = cx.find("chat-attach-card").expect("the card is open");
+    let card = laid(card, cx.styles(), 400.);
+    let place = |key: &str| card.place(key).expect(key);
+    let bottom = place("chat-attach-card").bottom;
+    let device = place(DEVICE);
+    assert!(place("chat-attach-kept").bottom <= device.top);
+    assert_eq!(bottom - device.bottom, 9.);
+    let lines = card.said();
+    let heading = lines.iter().find(|line| line.says == title).unwrap();
+    (bottom - heading.drawn.top, bottom - device.top)
+}
+
 #[test]
-fn under_a_pointer_the_way_to_this_device_stands_under_what_the_card_reads() {
-    let tape = (picture(4, "tape.png"), FIRST);
-    let nothing = (Talk::new(), Kept::default());
-    for (at, talk) in [nothing, carrying(&[tape])].into_iter().enumerate() {
-        let (mut cx, view, _) = opened_on(talk, false);
-        opens_the_picker(&mut cx, &under(&view, None));
-        let card = cx.find("chat-attach-card").expect("the card is open");
-        let card = laid(card, cx.styles(), 400.);
-        let place = |key: &str| card.place(key).expect(key);
-        assert!(place("chat-attach-kept").bottom <= place(DEVICE).top);
-        let under_it = place("chat-attach-card").bottom - place(DEVICE).bottom;
-        assert_eq!(under_it, 9., "{at} files");
+fn the_attachment_card_grows_above_the_device_only_when_files_arrive() {
+    for (language, title, empty) in [
+        ("en-GB", "Already in this conversation", "No files here yet"),
+        ("ko-KR", "이 대화에 있는 파일", "아직 파일이 없습니다"),
+    ] {
+        let tape = (picture(4, "tape.png"), FIRST);
+        let nothing = (Talk::new(), Kept::default());
+        for (at, room) in [nothing, carrying(&[tape])].into_iter().enumerate() {
+            let (mut cx, view, talk) = opened_on(room, false);
+            super::korean::read_in(&mut cx, language);
+            cx.host().never::<Ask<::conversations::Conversations>>();
+            opens_the_picker(&mut cx, &under(&view, None));
+            assert!(cx.interactivity("chat-attach-said").aria.busy);
+            assert!(!cx.has_text(empty));
+            let (title_before, device_before) = above_the_button(&cx, title);
+            answer_files(&mut cx, talk);
+            let (title_after, device_after) = above_the_button(&cx, title);
+            assert_eq!(device_before, device_after);
+            assert_eq!(cx.has_text(empty), at == 0);
+            if at == 0 {
+                assert_eq!(title_before, title_after);
+            } else {
+                assert!(title_after > title_before);
+            }
+        }
     }
 }
 
