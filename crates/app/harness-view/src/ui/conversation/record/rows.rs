@@ -191,7 +191,7 @@ impl Teller<'_> {
     /// Where the last message before this one was said.
     fn last_place<'a>(&self, mut entries: impl Iterator<Item = &'a Entry>) -> Option<Resource> {
         let last = entries.find_map(|entry| match entry {
-            Entry::Heard(heard) if heard.program().is_none() => {
+            Entry::Heard(heard) if heard.program(&self.talk.renames).is_none() => {
                 Some(heard.at.as_ref()?.resource.clone())
             }
             Entry::Posted(post) => post.at.as_ref().map(Place::resource),
@@ -291,7 +291,7 @@ impl Teller<'_> {
     }
 
     fn heard(&self, heard: &Heard, nth: usize, entries: &[Entry]) -> Vec<What> {
-        if let Some(program) = heard.program() {
+        if let Some(program) = heard.program(&self.talk.renames) {
             return vec![What::Told(Box::new(self.told_by(program, heard, nth)))];
         }
         let (wearer, name) = asker(self.view, heard.by, heard.name.as_ref());

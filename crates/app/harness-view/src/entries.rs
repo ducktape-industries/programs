@@ -10,6 +10,7 @@ use harness_contract::{
 };
 use model_wire::OwnStep;
 use serde_json::Value;
+use view::renamed::Renames;
 
 use crate::news::News;
 use crate::spoken::Words;
@@ -52,10 +53,13 @@ impl Heard {
             .is_some_and(|heard| heard.why == HeardWhy::Notice)
     }
 
-    /// Where a notice names the program that owns its place, it speaks as that program.
-    pub(crate) fn program(&self) -> Option<&str> {
+    /// Where a notice names the program that owns its place, it speaks as that program. A place keeps
+    /// the id the program ran under when it was written, so both are read by the id it runs under now.
+    pub(crate) fn program<'a>(&'a self, renames: &'a Renames) -> Option<&'a str> {
         let name = self.name.as_deref().filter(|_| self.is_a_notice())?;
-        (name == self.at.as_ref()?.resource.program).then_some(name)
+        let name = renames.now(name);
+        let of = renames.now(&self.at.as_ref()?.resource.program);
+        (name == of).then_some(name)
     }
 }
 

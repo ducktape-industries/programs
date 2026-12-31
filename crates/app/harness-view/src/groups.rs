@@ -5,6 +5,7 @@
 use std::rc::Rc;
 
 use harness_contract::{Moment, Work};
+use view::renamed::Renames;
 
 use crate::entries::{Entry, Heard, Posted, Share, of_a_moment};
 use crate::news::News;
@@ -40,31 +41,32 @@ pub(crate) enum Line {
 /// The network, the program under its full name and the path within it.
 type Thing = (String, String, Vec<String>);
 
-fn linked(link: &str) -> Option<Thing> {
+fn linked(renames: &Renames, link: &str) -> Option<Thing> {
     let link = ducklink::Link::parse(link).ok()?;
-    Some((link.chain.authority(), link.program, link.tail))
+    let program = renames.now(&link.program).to_owned();
+    Some((link.chain.authority(), program, link.tail))
 }
 
 /// Who told an entry, and of what: none where it was not told by a program of a thing of its own.
-fn news_of<'a>(chain: &str, entry: &'a Entry) -> Option<(&'a str, Vec<Thing>)> {
+fn news_of<'a>(
+    chain: &str,
+    renames: &'a Renames,
+    entry: &'a Entry,
+) -> Option<(&'a str, Vec<Thing>)> {
     match entry {
         Entry::News(News { link, words, .. }) => {
             let bare = words.iter().flat_map(|words| words.bare.iter());
-            let things = link.iter().chain(bare).filter_map(|link| linked(link));
+            let things = link.iter().chain(bare);
+            let things = things.filter_map(|link| linked(renames, link));
             Some(("", things.collect()))
         }
         Entry::Heard(heard) => {
-            let name = heard.program()?;
+            let name = heard.program(renames)?;
             let at = heard.at.as_ref()?;
             let label = at.label.iter();
-            let label = label.map(|label| {
-                (
-                    chain.to_owned(),
-                    at.resource.program.clone(),
-                    label.path.clone(),
-                )
-            });
-            let bare = heard.words.bare.iter().filter_map(|link| linked(link));
+            let label = label.map(|label| (chain.to_owned(), name.to_owned(), label.path.clone()));
+            let bare = heard.words.bare.iter();
+            let bare = bare.filter_map(|link| linked(renames, link));
             Some((name, label.chain(bare).collect()))
         }
         _ => None,
@@ -73,9 +75,9 @@ fn news_of<'a>(chain: &str, entry: &'a Entry) -> Option<(&'a str, Vec<Thing>)> {
 
 impl Told {
     /// The one thing it tells of, where it is news and nothing else.
-    fn news(&self, chain: &str) -> Option<(&str, Vec<Thing>)> {
+    fn news<'a>(&'a self, chain: &str, renames: &'a Renames) -> Option<(&'a str, Vec<Thing>)> {
         match self.entries.as_slice() {
-            [entry] => news_of(chain, entry),
+            [entry] => news_of(chain, renames, entry),
             _ => None,
         }
     }
@@ -121,15 +123,15 @@ impl Group {
         self.work.is_some_and(|work| !work.is_none())
     }
 
-    fn takes_in(&self, chain: &str, next: &Group) -> bool {
+    fn takes_in(&self, chain: &str, renames: &Renames, next: &Group) -> bool {
         if self.did_something() {
             return false;
         }
-        let Some((by, mut things)) = next.told[0].news(chain) else {
+        let Some((by, mut things)) = next.told[0].news(chain, renames) else {
             return false;
         };
         for told in &self.told {
-            let Some((other, of)) = told.news(chain) else {
+            let Some((other, of)) = told.news(chain, renames) else {
                 return false;
             };
             if by == other {
@@ -149,12 +151,16 @@ impl Group {
 }
 
 /// The groups in order, from the first moment held to the last.
-pub(crate) fn grouped(chain: &str, moments: impl Iterator<Item = Group>) -> Vec<Group> {
+pub(crate) fn grouped(
+    chain: &str,
+    renames: &Renames,
+    moments: impl Iterator<Item = Group>,
+) -> Vec<Group> {
     let mut groups: Vec<Group> = Vec::new();
     for next in moments {
         match groups
             .last_mut()
-            .filter(|above| above.takes_in(chain, &next))
+            .filter(|above| above.takes_in(chain, renames, &next))
         {
             Some(above) => {
                 above.told.extend(next.told);
@@ -365,7 +371,7 @@ mod tests {
 
     fn groups(moments: &[Moment]) -> Vec<Group> {
         let groups = moments.iter().map(Group::of);
-        grouped("example-0a1b2c3d", groups)
+        grouped("example-0a1b2c3d", &Renames::default(), groups)
     }
 
     #[test]
@@ -388,9 +394,31 @@ mod tests {
         let again = moment(6, told_by("ada/forge", "reopened"), some());
         assert_eq!(groups(&[forge.clone(), first, again]).len(), 2);
         let elsewhere = CHANGE.replace("example-0a1b2c3d", "another-1a2b3c4d");
-        assert_ne!(linked(CHANGE), linked(&elsewhere));
+        let renames = Renames::default();
+        assert_ne!(linked(&renames, CHANGE), linked(&renames, &elsewhere));
         let worked = moment(4, told_by("ada/forge", "merged"), some());
         assert_eq!(groups(&[worked, ended]).len(), 2, "it worked between them");
+    }
+
+    #[test]
+    fn a_place_kept_under_a_programs_earlier_id_is_still_told_by_that_program() {
+        let renames: Renames = [("forge".to_owned(), "ada/forge".to_owned())]
+            .into_iter()
+            .collect();
+        let at_the_earlier_id = |program: &str| {
+            let GistTold::Asked(mut told) = told_by(program, "merged") else {
+                unreachable!()
+            };
+            told.at.as_mut().expect("a place").resource.program = "forge".to_owned();
+            moment(4, GistTold::Asked(told), Work::default())
+        };
+        let rows = |program: &str| {
+            let moments = [at_the_earlier_id(program), moment(5, work_ended(), some())];
+            let groups = moments.iter().map(Group::of);
+            grouped("example-0a1b2c3d", &renames, groups).len()
+        };
+        assert_eq!(rows("ada/forge"), 1);
+        assert_eq!(rows("bert/forge"), 2);
     }
 
     #[test]

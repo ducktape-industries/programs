@@ -1748,6 +1748,7 @@ fn seated_in(
                     }),
                 },
                 programs_role::Query::Names { .. } => programs_role::Reply::Names(Vec::new()),
+                programs_role::Query::Renames(_) => programs_role::Reply::Renames(Vec::new()),
                 query => panic!("unexpected programs query: {query:?}"),
             })
         });

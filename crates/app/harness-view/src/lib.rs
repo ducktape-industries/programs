@@ -67,6 +67,7 @@ use view::faces::Faces;
 use view::labels::Standings;
 use view::methods::ClipboardWrite;
 use view::prelude::*;
+use view::renamed::Renames;
 
 use create::{Draft, EDIT_PLACE, NEW_PLACE};
 use detail::Detailed;
@@ -175,6 +176,9 @@ pub struct Agents {
     /// What each program keeps, by the roles filled here.
     #[serde(skip)]
     kinds: Reread<Kinds>,
+    /// Each id a program ran under before, for places that keep one.
+    #[serde(skip)]
+    renames: Reread<Rc<Renames>>,
     #[serde(skip)]
     detail: Told<Detailed>,
     #[serde(default)]
@@ -546,6 +550,7 @@ impl View for Agents {
             Self::settle_front,
         );
         Kinds::follow(self, |view| &mut view.kinds, cx, Self::settle_front);
+        self.read_renames(cx);
         view::unsent::Records::follow(cx);
         self.visits = view::Visits::follow(
             cx,
@@ -835,9 +840,34 @@ impl Agents {
         }
     }
 
+    fn read_renames(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |view| &mut view.renames,
+            |_, reading| {
+                let read = Renames::read(reading.host());
+                async move { read.await.map(Rc::new) }
+            },
+            Self::read_renames,
+            Self::tell_renames,
+        );
+    }
+
+    fn renames(&self) -> Rc<Renames> {
+        self.renames.ready().cloned().unwrap_or_default()
+    }
+
+    fn tell_renames(&mut self, cx: &mut Context<Self>) {
+        let renames = self.renames();
+        if let Some(talk) = &self.talk {
+            talk.update(cx, |talk, cx| talk.renamed(renames, cx));
+        }
+    }
+
     fn begin_talk(&self, thread: u64, cx: &mut Context<Self>) -> Entity<Talk> {
         let (rooms, chain) = (self.rooms.clone(), self.chain.clone());
-        let talk = cx.new(|cx| Talk::of(thread, rooms, chain, cx));
+        let renames = self.renames();
+        let talk = cx.new(|cx| Talk::of(thread, rooms, chain, renames, cx));
         cx.observe(&talk, |view, _, cx| view.settle_soon(cx))
             .detach();
         talk.update(cx, Talk::read);

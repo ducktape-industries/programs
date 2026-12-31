@@ -5,12 +5,14 @@
 //! as it goes on, a frame is read before it is laid, and takes the place of the words it was written
 //! with in the same draw (`Talk::goes_on`).
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use harness_contract::{Asking, BlobId, Body, Frame, Gist, MomentKind, Serving, ServingOf};
 use view::Paged;
 use view::design::wanted::Wanted;
 use view::labels::Labels;
 use view::prelude::*;
+use view::renamed::Renames;
 use view::{ListOffset, ListScrollEvent};
 
 use crate::entries::{Call, CameBack, Entry, Share};
@@ -98,6 +100,7 @@ pub(crate) struct Talk {
     /// What the links it tells of are called.
     pub(crate) labels: Labels,
     chain: String,
+    pub(crate) renames: Rc<Renames>,
     noted: Wanted<BTreeSet<u64>>,
     following: Option<Task<()>>,
     reading_frames: Option<Task<()>>,
@@ -137,7 +140,13 @@ fn alike(held: &[Line], now: &[Line]) -> (usize, usize) {
 }
 
 impl Talk {
-    pub(crate) fn of(id: u64, rooms: Rooms, chain: String, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn of(
+        id: u64,
+        rooms: Rooms,
+        chain: String,
+        renames: Rc<Renames>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let noted = Wanted::default();
         let heeding = cx.heed(&noted, |talk: &mut Self, drawn, cx| {
             talk.frames.drew(drawn);
@@ -172,6 +181,7 @@ impl Talk {
             rooms,
             labels: Labels::default(),
             chain,
+            renames,
             noted,
             following: None,
             reading_frames: None,
@@ -179,6 +189,16 @@ impl Talk {
             is_behind: false,
             _heeding: heeding,
         }
+    }
+
+    /// Which program a place names is read anew, and with it who tells and what is one row.
+    pub(crate) fn renamed(&mut self, renames: Rc<Renames>, cx: &mut Context<Self>) {
+        if self.renames == renames {
+            return;
+        }
+        self.renames = renames;
+        self.lay(cx);
+        cx.notify();
     }
 
     /// Another part of the record is read, from its end.
@@ -244,7 +264,7 @@ impl Talk {
         let groups = noted(moments.rows())
             .rev()
             .filter(|group| group.seq() <= through);
-        self.groups = grouped(&self.chain, groups.cloned());
+        self.groups = grouped(&self.chain, &self.renames, groups.cloned());
     }
 
     /// Whether what is drawn first is the first there is to draw.
