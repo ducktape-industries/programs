@@ -2154,6 +2154,81 @@ fn a_folder_that_cannot_be_read_has_its_own_page_say_why() {
     assert_eq!(page(&cx).as_deref(), Some("home/dev/docs"));
 }
 
+/// Answers nothing that says what protects a path, and tells of every question.
+fn holds_what_protects(cx: &TestAppContext, net: &Network) -> Rc<RefCell<Vec<files::Query>>> {
+    let (chain, asked) = (net.clone(), Rc::<RefCell<Vec<_>>>::default());
+    let asks = asked.clone();
+    cx.host()
+        .handle_or_hold::<Ask<files::Files>>(move |query: files::Query| {
+            asks.borrow_mut().push(query.clone());
+            match &query {
+                files::Query::PersonalOf { .. }
+                | files::Query::PersonalBefore { .. }
+                | files::Query::SealedTo { .. } => None,
+                _ => Some(chain.query(files::PROGRAM, &query)),
+            }
+        });
+    asked
+}
+
+/// Far from the node, each question that waits for the answer to another is a wait of its own.
+fn is_read_beside_what_protects_it(cx: &mut TestAppContext, net: &Network, row: &str, path: &str) {
+    let asked = holds_what_protects(cx, net);
+    cx.simulate_click(row);
+    cx.run_until_parked();
+    let asked = asked.borrow();
+    let is_asked = |is: &dyn Fn(&files::Query) -> bool| asked.iter().any(is);
+    assert!(
+        is_asked(&|query| matches!(query, files::Query::SealedTo { paths } if paths == &[path])),
+        "{asked:?}"
+    );
+    assert!(
+        is_asked(&|query| matches!(query, files::Query::Listing { path: of, .. } if of == path)),
+        "{asked:?}"
+    );
+}
+
+#[test]
+fn a_folder_a_list_shows_unsealed_is_read_beside_what_protects_it() {
+    let net = seeded();
+    let beside = vec![put(&net, "/home/dev/drafts/one.md", b"# One")];
+    commit(&net, net.me(), "Start a draft", beside);
+    let mut cx = desktop(&net);
+    open_home(&mut cx);
+    is_read_beside_what_protects_it(&mut cx, &net, "files/entry/docs", "/home/dev/docs");
+    assert!(!cx.has_text("plan.md"), "what protects it is not known yet");
+}
+
+#[test]
+fn a_place_is_read_beside_what_protects_it() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    is_read_beside_what_protects_it(&mut cx, &net, "files/place/shared", "/shared");
+    assert!(
+        !cx.has_text("readme.txt"),
+        "what protects it is not known yet"
+    );
+}
+
+#[test]
+fn a_path_no_list_showed_is_named_only_once_the_readers_own_folders_are_known() {
+    let net = seeded();
+    let mut cx = linked(&net);
+    let routes = cx.host().stream::<HostRoute>();
+    let asked = holds_what_protects(&cx, &net);
+    routes.send("home/dev/docs".into());
+    cx.run_until_parked();
+    let asked = asked.borrow();
+    let mut own = asked.iter();
+    assert!(
+        own.any(|query| matches!(query, files::Query::PersonalOf { .. })),
+        "{asked:?}"
+    );
+    let told = asked.iter().map(|query| format!("{query:?}"));
+    let named: Vec<String> = told.filter(|query| query.contains("dev/docs")).collect();
+    assert!(named.is_empty(), "{named:?}");
+}
+
 pub(super) fn holds_the_rows_of_shared(cx: &TestAppContext, net: &Network, reads_files: bool) {
     let chain = net.clone();
     let answers = move |query: files::Query| match &query {

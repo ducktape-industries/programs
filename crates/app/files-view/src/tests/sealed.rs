@@ -941,6 +941,24 @@ fn a_link_to_a_folder_below_a_seal_opens_it_and_tells_the_node_no_name() {
     assert!(!asked[asked_before..].contains("layoffs"), "{asked}");
 }
 
+/// From inside a seal the folder it seals has a name in the open too, though it isn't one shown unsealed.
+#[test]
+fn going_up_to_a_sealed_folder_asks_for_none_of_its_envelopes_list() {
+    let net = seeded();
+    let mut cx = sealed_finance(&net);
+    press(&mut cx, "files/begin/new-folder");
+    cx.simulate_input("files/write/name", "layoffs");
+    press(&mut cx, "files/write/submit");
+    press(&mut cx, "files/entry/layoffs");
+    let before = cx.host().requests::<Ask<files::Files>>().len();
+    press(&mut cx, &format!("files/crumb:{FOLDER}"));
+    assert!(cx.has_text("layoffs"), "{:?}", cx.texts());
+    let asked = cx.host().requests::<Ask<files::Files>>();
+    let lists = |query: &&Query| matches!(query, Query::Listing { path, .. } if path == FOLDER);
+    let listed: Vec<&Query> = asked[before..].iter().filter(lists).collect();
+    assert!(listed.is_empty(), "{listed:?}");
+}
+
 #[test]
 fn a_sealed_page_is_never_handed_to_the_host_by_its_path() {
     let net = seeded();

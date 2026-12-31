@@ -18,10 +18,11 @@ use view::prelude::*;
 use view::{Div, Ended, Stateful, Whose};
 
 use crate::out::Sent;
+use crate::queries::Shown;
 use crate::sealed::{self, Named, Protection, Source};
 use crate::searching::Searching;
 use crate::standing::{self, Held, Names, Went};
-use crate::state::{Drawn, Note, PREVIEW, ROOT, Route, name_of, parent_of};
+use crate::state::{Drawn, Note, PREVIEW, Place, ROOT, Route, name_of, parent_of};
 use crate::write::Write;
 use crate::{Cx, Files, words};
 
@@ -493,6 +494,11 @@ impl Files {
     }
 
     pub(crate) fn clear_to(&self, path: &str) -> String {
+        self.as_shown(path).clear
+    }
+
+    /// How the places, the folder and the file on the screen show `path`, which a read of it goes by.
+    pub(crate) fn as_shown(&self, path: &str) -> Shown {
         let folder = self.folder_shown().ready();
         let file = self.file_shown().ready();
         let seals = [
@@ -501,16 +507,35 @@ impl Files {
         ];
         let over = seals.into_iter().flatten().map(|seal| &seal.folder);
         if let Some(seal) = over.into_iter().find(|seal| sealed::inside(seal, path)) {
-            return seal.clone();
+            return Shown {
+                clear: seal.clone(),
+                unsealed: false,
+            };
         }
         let open = folder.filter(|folder| folder.sealed.is_none());
-        let is_listed_open = open.is_some_and(|folder| {
-            sealed::inside(path, &folder.path) | (parent_of(path) == folder.path)
+        let leads_to_it = open.is_some_and(|folder| sealed::inside(path, &folder.path));
+        let is_in_it = open.is_some_and(|folder| parent_of(path) == folder.path);
+        let has_a_row = open.is_some_and(|folder| {
+            let mut rows = folder.entries.iter();
+            rows.any(|row| row.path == path)
         });
-        match is_listed_open {
-            true => path.to_owned(),
-            false => ROOT.to_owned(),
+        let has_a_sealed_row =
+            open.is_some_and(|folder| folder.sealed_folders_in_it.contains(path));
+        let is_a_place = self.is_a_place(path);
+        let clear = match leads_to_it || is_in_it || is_a_place {
+            true => path,
+            false => ROOT,
+        };
+        Shown {
+            clear: clear.to_owned(),
+            unsealed: (leads_to_it || has_a_row || is_a_place) && !has_a_sealed_row,
         }
+    }
+
+    /// A place's name is in this code or came from files (`queries::home`), so no question gives it away.
+    fn is_a_place(&self, path: &str) -> bool {
+        let is_home = self.reader.home().is_ok_and(|home| home == path);
+        is_home || Place::ALL.iter().any(|place| place.path() == path)
     }
 
     pub(crate) fn sealed_shut(&self, path: &str) -> bool {

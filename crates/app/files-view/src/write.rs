@@ -658,7 +658,7 @@ impl Files {
         let base = self.read_at(write.on());
         let began = matches!(write, Write::Edit { .. }).then(|| Began {
             text: text.clone(),
-            clear: self.clear_to(write.on()),
+            shown: self.as_shown(write.on()),
             chain: self.chain.clone(),
             shows: self.shows,
         });

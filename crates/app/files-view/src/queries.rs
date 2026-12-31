@@ -18,33 +18,71 @@ use crate::zips;
 use view::file_preview::Shows;
 use view::host::malformed;
 
+/// What a path holds, and how.
+enum Holds<T> {
+    InTheOpen(T),
+    Under(Protection),
+}
+
+/// How the screen shows a path: how far down it is known to lie in the open, and whether it is shown unsealed.
+#[derive(Clone)]
+pub(crate) struct Shown {
+    pub clear: String,
+    pub unsealed: bool,
+}
+
+/// What `open` reads of `path`, unless it is sealed. A path shown unsealed is read beside the question
+/// of what protects it, any other once that says nothing does.
+async fn holds<T>(
+    host: &Host,
+    reader: Option<u64>,
+    path: &str,
+    shown: &Shown,
+    open: impl Future<Output = Result<T, Error>>,
+) -> Result<Holds<T>, Error> {
+    if shown.unsealed {
+        let (sealed, read) = futures::join!(Protection::at_once(host, reader, path), open);
+        return match sealed? {
+            Some(sealed) => Ok(Holds::Under(sealed)),
+            None => read.map(Holds::InTheOpen),
+        };
+    }
+    match Protection::at(host, reader, path, &shown.clear).await? {
+        Some(sealed) => Ok(Holds::Under(sealed)),
+        None => open.await.map(Holds::InTheOpen),
+    }
+}
+
 pub(crate) async fn folder(
     host: Host,
     path: String,
-    clear: String,
+    shown: Shown,
     reader: Option<u64>,
     device: Option<Device>,
     pages: usize,
 ) -> Result<Folder, Error> {
-    if let Some(sealed) = Protection::at(&host, reader, &path, &clear).await? {
-        let read = futures::try_join!(
-            crate::sealing::folder(&host, device.as_ref(), &sealed, &path),
-            guard(&host, sealed.folder(), reader),
-        );
-        let (listed, guard) = read?;
-        return Ok(Folder {
-            path,
-            base: listed.base,
-            entries: Arc::new(listed.entries),
-            pages,
-            goes_on: false,
-            guard,
-            sealed: Some(listed.seal),
-            sealed_folders_in_it: Default::default(),
-        });
-    }
-    let read = futures::try_join!(listed(&host, &path, pages), guard(&host, &path, reader));
-    let (listed, guard) = read?;
+    let open =
+        async { futures::try_join!(listed(&host, &path, pages), guard(&host, &path, reader)) };
+    let (listed, guard) = match holds(&host, reader, &path, &shown, open).await? {
+        Holds::InTheOpen(read) => read,
+        Holds::Under(sealed) => {
+            let read = futures::try_join!(
+                crate::sealing::folder(&host, device.as_ref(), &sealed, &path),
+                guard(&host, sealed.folder(), reader),
+            );
+            let (listed, guard) = read?;
+            return Ok(Folder {
+                path,
+                base: listed.base,
+                entries: Arc::new(listed.entries),
+                pages,
+                goes_on: false,
+                guard,
+                sealed: Some(listed.seal),
+                sealed_folders_in_it: Default::default(),
+            });
+        }
+    };
     Ok(Folder {
         path,
         base: listed.base,
@@ -195,7 +233,7 @@ pub(crate) async fn base(host: &Host, stored: &str) -> Result<Option<BlobId>, Er
 /// its code is on the screen.
 pub(crate) struct Ask {
     pub path: String,
-    pub clear: String,
+    pub shown: Shown,
     pub chain: String,
     pub reader: Option<u64>,
     pub device: Option<Device>,
@@ -205,11 +243,11 @@ pub(crate) struct Ask {
 }
 
 pub(crate) async fn file(host: Host, ask: Ask) -> Result<Opened, Error> {
-    let Ask { path, clear, .. } = &ask;
-    if let Some(sealed) = Protection::at(&host, ask.reader, path, clear).await? {
-        return sealed_file(&host, ask, &sealed).await;
+    let open = open_file(&host, &ask);
+    match holds(&host, ask.reader, &ask.path, &ask.shown, open).await? {
+        Holds::InTheOpen(opened) => Ok(opened),
+        Holds::Under(sealed) => sealed_file(&host, ask, &sealed).await,
     }
-    open_file(&host, ask).await
 }
 
 async fn sealed_file(host: &Host, ask: Ask, sealed: &Protection) -> Result<Opened, Error> {
@@ -247,7 +285,7 @@ async fn sealed_file(host: &Host, ask: Ask, sealed: &Protection) -> Result<Opene
     Ok(opened)
 }
 
-async fn open_file(host: &Host, ask: Ask) -> Result<Opened, Error> {
+async fn open_file(host: &Host, ask: &Ask) -> Result<Opened, Error> {
     let path = ask.path.as_str();
     let base = base(host, path).await?;
     let entry = open_entry(host, path.to_owned()).await?;
@@ -259,12 +297,12 @@ async fn open_file(host: &Host, ask: Ask) -> Result<Opened, Error> {
         return file_in_a_zip(host, ask, zip, holds).await;
     }
     let read = futures::try_join!(
-        content(host, &ask, entry.as_ref()),
+        content(host, ask, entry.as_ref()),
         guard_of(host, path, entry.as_ref(), ask.reader),
     );
     let ((bytes, whole, drawn, chunks), guard) = read?;
     let mut opened = Opened {
-        path: ask.path,
+        path: ask.path.clone(),
         base,
         entry,
         bytes,
@@ -280,7 +318,12 @@ async fn open_file(host: &Host, ask: Ask) -> Result<Opened, Error> {
     Ok(opened)
 }
 
-async fn file_in_a_zip(host: &Host, ask: Ask, zip: String, holds: BlobId) -> Result<Opened, Error> {
+async fn file_in_a_zip(
+    host: &Host,
+    ask: &Ask,
+    zip: String,
+    holds: BlobId,
+) -> Result<Opened, Error> {
     let link = crate::actions::link(&ask.chain, &ask.path)
         .ok_or_else(|| malformed(say!(which_network_this_is_has).to_owned()))?;
     let first = zips::read(host, &link, 0, PREVIEW).await?;
@@ -297,8 +340,8 @@ async fn file_in_a_zip(host: &Host, ask: Ask, zip: String, holds: BlobId) -> Res
     let whole = bytes.len() as u64 == size;
     let held = Held::InAZip(&link);
     let mut opened = Opened {
-        drawn: drawn_of(host, &ask, &holds, &held, (&bytes, whole)).await?,
-        path: ask.path,
+        drawn: drawn_of(host, ask, &holds, &held, (&bytes, whole)).await?,
+        path: ask.path.clone(),
         base: None,
         entry,
         bytes,

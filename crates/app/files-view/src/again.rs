@@ -7,7 +7,7 @@ use view::Ended;
 use view::file_preview::Shows;
 use view::prelude::*;
 
-use crate::queries;
+use crate::queries::{self, Shown};
 use crate::state::Opened;
 use crate::write::{Form, Write};
 
@@ -15,7 +15,7 @@ use crate::write::{Form, Write};
 #[derive(Clone)]
 pub(crate) struct Began {
     pub(crate) text: String,
-    pub(crate) clear: String,
+    pub(crate) shown: Shown,
     pub(crate) chain: String,
     pub(crate) shows: Shows,
 }
@@ -28,7 +28,7 @@ impl Form {
         let device = self.below.as_ref().and_then(|below| below.device.clone());
         let ask = queries::Ask {
             path: self.write.on().to_owned(),
-            clear: began.clear,
+            shown: began.shown,
             chain: began.chain,
             reader: self.whose.account(),
             device,

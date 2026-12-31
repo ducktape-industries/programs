@@ -8,6 +8,7 @@ use view::{Paged, Reading};
 use files_contract::BlobId;
 
 use crate::finding::asked_in;
+use crate::queries::Shown;
 use crate::state::{FOLDER_PAGE, Folder, Opened, Route, parent_of};
 use crate::{Files, queries};
 
@@ -79,13 +80,13 @@ impl Files {
             Route::Places | Route::History | Route::Found(_) => {}
             Route::Folder(path) => self.read_folder(path, !all, cx),
             Route::File(path) => {
-                let clear = self.clear_to(&path);
+                let shown = self.as_shown(&path);
                 let folder = parent_of(&path);
                 let is_due = all || !self.has_the_folder(folder);
                 if is_due {
                     self.read_folder(folder.to_owned(), !all, cx);
                 }
-                self.read_file(path, clear, !all, cx);
+                self.read_file(path, shown, !all, cx);
             }
             Route::Snapshot(id) => self.read_snapshot(id, cx),
             Route::Linked(path) => self.read_linked(path, cx),
@@ -119,7 +120,7 @@ impl Files {
     }
 
     fn read_folder(&mut self, path: String, moved: bool, cx: &mut Context<Self>) {
-        let clear = self.clear_to(&path);
+        let shown = self.as_shown(&path);
         let is_another = match self.folder.ready() {
             Some(shown) => shown.path != path,
             None => moved || self.listed.0 != path,
@@ -150,7 +151,7 @@ impl Files {
             |view, reading| {
                 view.out.begins_a_read(&path);
                 let (reader, device) = (view.reader.account, view.device());
-                queries::folder(reading.host(), path, clear, reader, device, pages)
+                queries::folder(reading.host(), path, shown, reader, device, pages)
             },
             Self::reread_folder,
             move |view, cx| view.has_read_the_folder(&read, cx),
@@ -184,7 +185,7 @@ impl Files {
         }
     }
 
-    fn read_file(&mut self, path: String, clear: String, moved: bool, cx: &mut Context<Self>) {
+    fn read_file(&mut self, path: String, shown: Shown, moved: bool, cx: &mut Context<Self>) {
         let is_another = match self.file.ready() {
             Some(shown) => shown.path != path,
             None => moved,
@@ -212,7 +213,7 @@ impl Files {
                     shows: view.shows,
                     code: view.shows_source(&path),
                     path,
-                    clear,
+                    shown,
                 };
                 queries::file(reading.host(), ask)
             },
@@ -230,8 +231,8 @@ impl Files {
 
     pub(crate) fn reread_file(&mut self, cx: &mut Context<Self>) {
         if let Route::File(path) = self.pages.top().clone() {
-            let clear = self.clear_to(&path);
-            self.read_file(path, clear, false, cx);
+            let shown = self.as_shown(&path);
+            self.read_file(path, shown, false, cx);
         }
     }
 

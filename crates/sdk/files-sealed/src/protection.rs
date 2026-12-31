@@ -1,6 +1,7 @@
 //! What protects a path, found before any name below a seal is sent: the folder the account keeps now
 //! and those set aside before it by their rows, any other asked from the top down, from `clear`, the
-//! part of the path known to lie in the open. Only a group uses a published MLS member.
+//! part of the path known to lie in the open. A path everyone may name gives none away, so there all
+//! of it is asked at once (`Protection::at_once`). Only a group uses a published MLS member.
 use std::rc::Rc;
 
 use error::Error;
@@ -95,27 +96,56 @@ impl Protection {
         if path == "/" {
             return Ok(None);
         }
-        if let Some(account) = reader {
-            let now = host.query(ask::PersonalOf { account });
-            let (now, before) = futures::try_join!(now, before(host, account))?;
-            let newer = now.as_ref().map(|state| state.folder.clone());
-            if let Some(state) = now.filter(|state| inside(&state.folder, path)) {
-                return Ok(Some(Self::Personal(state)));
-            }
-            let mut before = before.into_iter();
-            if let Some(state) = before.find(|state| inside(&state.folder, path)) {
-                return Ok(Some(Self::Earlier(state, newer)));
-            }
+        if let Some(own) = Self::own(host, reader, path).await? {
+            return Ok(Some(own));
         }
-        match over(host, path, clear).await? {
-            None => Ok(None),
-            Some(Over::Group(state)) => Ok(Some(Self::Group(state))),
-            Some(Over::Account { folder, account }) => {
+        let over = over(host, path, clear).await?;
+        Ok(over.map(|over| Self::others(over, reader)))
+    }
+
+    /// What protects a path whose every name is known to lie in the open: a seal on it, or put on since.
+    pub async fn at_once<H: SecretHost>(
+        host: &H,
+        reader: Option<u64>,
+        path: &str,
+    ) -> Result<Option<Self>, Error> {
+        if path == "/" {
+            return Ok(None);
+        }
+        let own = Self::own(host, reader, path);
+        let (own, over) = futures::try_join!(own, over(host, path, path))?;
+        Ok(own.or(over.map(|over| Self::others(over, reader))))
+    }
+
+    /// The folder `reader` keeps now, or set aside before it, where `path` is in it.
+    async fn own<H: SecretHost>(
+        host: &H,
+        reader: Option<u64>,
+        path: &str,
+    ) -> Result<Option<Self>, Error> {
+        let Some(account) = reader else {
+            return Ok(None);
+        };
+        let now = host.query(ask::PersonalOf { account });
+        let (now, before) = futures::try_join!(now, before(host, account))?;
+        let newer = now.as_ref().map(|state| state.folder.clone());
+        if let Some(state) = now.filter(|state| inside(&state.folder, path)) {
+            return Ok(Some(Self::Personal(state)));
+        }
+        let mut before = before.into_iter();
+        let set_aside = before.find(|state| inside(&state.folder, path));
+        Ok(set_aside.map(|state| Self::Earlier(state, newer)))
+    }
+
+    fn others(over: Over, reader: Option<u64>) -> Self {
+        match over {
+            Over::Group(state) => Self::Group(state),
+            Over::Account { folder, account } => {
                 let stands = match reader == Some(account) {
                     true => Stands::Settings,
                     false => Stands::Anothers,
                 };
-                Ok(Some(Self::Account(folder, stands)))
+                Self::Account(folder, stands)
             }
         }
     }
