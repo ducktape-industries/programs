@@ -99,6 +99,20 @@ pub fn account_of(ctx: &QueryCtx, program: &ProgramId) -> Result<Option<AccountN
     account_read_for(ctx, itself)
 }
 
+/// Whether an account acts now by this program, as an agent does by the one that runs it.
+pub fn is_run_by(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    program: &ProgramId,
+) -> Result<bool, Error> {
+    let program = program.clone();
+    let as_it = Asker::Program {
+        program,
+        account: Some(account),
+    };
+    Ok(account_read_for(ctx, as_it)? == Some(account))
+}
+
 /// Who asks this run for something: the account it is sent as, or the one of its own that the program
 /// has which asks by itself. It is whom a computer's owner lets in there, or doesn't.
 pub fn asker(ctx: &QueryCtx) -> Result<Option<AccountNumber>, Error> {

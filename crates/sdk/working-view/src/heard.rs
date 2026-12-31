@@ -2,15 +2,25 @@
 //! says where each is said (`Now`), in one question that stands for all the conversations a view
 //! follows, and the view hears it there (`lane.follow`) for as long as it names that place. A
 //! host that follows no lane hears none, and every reply is then seen as the chain comes to have it.
+//! An encrypted one is heard by a view that shows the place it is written in and has its key opened there.
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
-use agents_trait::{Followed, LiveFeed, LiveReply, Now};
-use view::Whence;
-use view::methods::{FollowLane, HostMethods, LaneFollow, LaneHeard, Method};
+use agents_trait::{Address, Followed, LiveFeed, LiveReply, Now};
+use futures::future::LocalBoxFuture;
+use sealed_words::feed::{self, Begun, Key};
+use view::host::is_away;
+use view::methods::{FollowLane, HostMethods, LaneFollow, LaneHeard, Method, refusal};
 use view::prelude::*;
+use view::{AskAgain, Whence};
 
 use crate::Doing;
+
+mod encrypted;
+use encrypted::Encrypted;
+
+/// The key of an encrypted reply, as whoever has the key of its place opens it.
+pub type Opening = LocalBoxFuture<'static, Result<Key, Error>>;
 
 #[derive(Default)]
 pub struct Heard {
@@ -36,8 +46,18 @@ struct Hearing {
     reply: LiveReply,
     heard: usize,
     came: usize,
+    says: Says,
+    /// Whether the computer that says it can't be reached now.
+    is_away: bool,
     /// None once the place is named no more. The reply stays, for the chain to settle.
     stream: Option<Task<()>>,
+}
+
+/// How a feed says its words, which its first bytes tell.
+enum Says {
+    Unknown(Vec<u8>),
+    Openly,
+    Encrypted(Encrypted),
 }
 
 /// What hears replies, a view or an entity it draws, and where it keeps them.
@@ -47,6 +67,13 @@ pub trait Hears: Sized + 'static {
     fn went_on(&mut self, conversation: u64, cx: &mut Context<Self>);
     /// The place of a reply is named no more: it landed, or broke off.
     fn went_silent(&mut self, _: &mut Context<Self>) {}
+    /// The computer that says a reply can't be reached now (`Heard::away`), or is again.
+    fn reach_moved(&mut self, _: &mut Context<Self>) {}
+    /// The place an encrypted reply is written in, and its key. None for a view that does not show that
+    /// place, which hears that the agent is at work and none of its words.
+    fn opens(&mut self, _: &Begun, _: &mut Context<Self>) -> Option<(Address, Opening)> {
+        None
+    }
 }
 
 impl Hearing {
@@ -56,7 +83,20 @@ impl Hearing {
             feed,
             heard: 0,
             came: 0,
+            says: Says::Unknown(Vec::new()),
+            is_away: false,
             stream: None,
+        }
+    }
+
+    /// The stream begins from the first byte again. What an encrypted one said until now may have been
+    /// said by a computer that was told the words before, so it is read anew, and what was heard stands
+    /// until it is.
+    fn begins_again(&mut self) {
+        self.came = 0;
+        if let Says::Encrypted(_) = self.says {
+            self.says = Says::Unknown(Vec::new());
+            self.heard = 0;
         }
     }
 
@@ -65,8 +105,58 @@ impl Hearing {
         let new = &bytes[again..];
         self.came += bytes.len();
         self.heard += new.len();
-        self.reply.hear(new);
-        !new.is_empty()
+        if let Says::Unknown(begun) = &mut self.says {
+            begun.extend_from_slice(new);
+            let begun = std::mem::take(begun);
+            return match feed::is_encrypted(&begun) {
+                None => {
+                    self.says = Says::Unknown(begun);
+                    false
+                }
+                Some(true) => {
+                    self.says = Says::Encrypted(Encrypted::default());
+                    self.reads(&begun)
+                }
+                Some(false) => {
+                    self.says = Says::Openly;
+                    self.reads(&begun)
+                }
+            };
+        }
+        self.reads(new)
+    }
+
+    /// Whether its words went on by the bytes.
+    fn reads(&mut self, new: &[u8]) -> bool {
+        match &mut self.says {
+            Says::Unknown(_) => false,
+            Says::Openly => {
+                self.reply.hear(new);
+                !new.is_empty()
+            }
+            Says::Encrypted(encrypted) => {
+                let words = encrypted.take(new);
+                words.iter().for_each(|words| self.reply.hear(words));
+                !words.is_empty()
+            }
+        }
+    }
+
+    fn opened(&mut self, key: &Key, call: String, at: Address) {
+        let Says::Encrypted(encrypted) = &mut self.says else {
+            return;
+        };
+        self.reply = LiveReply::answering(&self.feed, call, at);
+        for words in encrypted.opened(key) {
+            self.reply.hear(&words);
+        }
+    }
+
+    fn unasked(&self) -> Option<Begun> {
+        match &self.says {
+            Says::Encrypted(encrypted) => encrypted.unasked().cloned(),
+            Says::Unknown(_) | Says::Openly => None,
+        }
     }
 
     fn doing(&self) -> Doing {
@@ -87,6 +177,13 @@ impl Heard {
     pub fn feed(&self, conversation: u64) -> Option<&LiveFeed> {
         let hearing = self.hearings.get(&conversation)?;
         Some(&hearing.feed)
+    }
+
+    /// The conversations whose reply is to be said by a computer that can't be reached now, and where.
+    pub fn away(&self) -> impl Iterator<Item = (u64, &LiveFeed)> {
+        let named = self.hearings.iter().filter(|(_, one)| one.stream.is_some());
+        let away = named.filter(|(_, one)| one.is_away);
+        away.map(|(conversation, one)| (*conversation, &one.feed))
     }
 
     /// The conversations whose reply is being said, some of it heard, and what their agents do by it.
@@ -182,20 +279,39 @@ fn follow<V: Hears>(view: &mut V, feed: LiveFeed, cx: &mut Context<V>) {
         None => Hearing::of(feed),
     };
     if hearing.stream.is_none() {
-        let asked = LaneFollow {
-            lane: hearing.feed.lane.clone(),
-            node: hearing.feed.node.clone(),
-            ask: hearing.feed.ask.clone(),
-        };
-        let stream = cx.follow::<FollowLane>(asked, move |view, item, cx| {
-            take(view, conversation, item, cx);
-        });
-        hearing.stream = Some(stream);
+        hearing.stream = Some(opens(&hearing.feed, cx));
     }
     hearings.insert(conversation, hearing);
     if replaces {
         view.went_on(conversation, cx);
     }
+}
+
+fn opens<V: Hears>(feed: &LiveFeed, cx: &mut Context<V>) -> Task<()> {
+    let conversation = feed.conversation;
+    let asked = LaneFollow {
+        lane: feed.lane.clone(),
+        node: feed.node.clone(),
+        ask: feed.ask.clone(),
+    };
+    cx.follow::<FollowLane>(asked, move |view, item, cx| {
+        take(view, conversation, item, cx);
+    })
+}
+
+/// Opens a feed again at the next block.
+fn opens_later<V: Hears>(conversation: u64, cx: &mut Context<V>) -> Task<()> {
+    let mut again = AskAgain::new(cx.host());
+    cx.spawn(async move |view, cx| {
+        let is_due = again.due().await;
+        let _ = view.update(cx, |view: &mut V, cx| {
+            let hearings = &mut view.replies_heard().hearings;
+            let hearing = hearings.get_mut(&conversation).filter(|_| is_due);
+            if let Some(hearing) = hearing {
+                hearing.stream = Some(opens(&hearing.feed, cx));
+            }
+        });
+    })
 }
 
 fn take<V: Hears>(
@@ -208,14 +324,74 @@ fn take<V: Hears>(
         return;
     };
     match item {
-        Ok(LaneHeard::Opened) => hearing.came = 0,
+        Ok(LaneHeard::Opened) => {
+            hearing.begins_again();
+            let was_away = std::mem::take(&mut hearing.is_away);
+            if was_away {
+                view.reach_moved(cx);
+            }
+        }
         Ok(LaneHeard::Bytes(bytes)) => {
-            if hearing.take(&bytes) {
+            let went_on = hearing.take(&bytes);
+            let unasked = hearing.unasked();
+            if went_on {
                 view.went_on(conversation, cx);
+            }
+            if let Some(begun) = unasked {
+                ask_key(view, conversation, &begun, cx);
             }
         }
         Ok(LaneHeard::Finished) => {}
-        Err(refused) => log_refused(&cx.host(), "a reply being written", &refused),
+        Err(refused) => broke_off(view, conversation, &refused, cx),
+    }
+}
+
+/// A computer that is away may be there at any later block, and a round that broke off with its stream may
+/// be answered at the same place again, so the feed is opened anew for as long as its place is named.
+fn broke_off<V: Hears>(view: &mut V, conversation: u64, refused: &Error, cx: &mut Context<V>) {
+    let is_away = is_away(refused);
+    let may_be_said = is_away | (refused.code == refusal::LANE_BROKEN);
+    let hearings = &mut view.replies_heard().hearings;
+    let Some(hearing) = hearings.get_mut(&conversation) else {
+        return;
+    };
+    let was_away = std::mem::replace(&mut hearing.is_away, is_away);
+    if may_be_said {
+        hearing.stream = Some(opens_later(conversation, cx));
+    }
+    if is_away & was_away {
+        return;
+    }
+    log_refused(&cx.host(), "a reply being written", refused);
+    if is_away != was_away {
+        view.reach_moved(cx);
+    }
+}
+
+fn ask_key<V: Hears>(view: &mut V, conversation: u64, begun: &Begun, cx: &mut Context<V>) {
+    let Some(call) = encrypted::call_of(begun) else {
+        return;
+    };
+    let Some((at, key)) = view.opens(begun, cx) else {
+        return;
+    };
+    let asked = cx.land(key, move |view: &mut V, key, cx| {
+        let key = match key {
+            Ok(key) => key,
+            Err(refused) => {
+                return log_refused(&cx.host(), "the key of a reply being written", &refused);
+            }
+        };
+        let hearings = &mut view.replies_heard().hearings;
+        if let Some(hearing) = hearings.get_mut(&conversation) {
+            hearing.opened(&key, call, at);
+            view.went_on(conversation, cx);
+        }
+    });
+    let hearings = &mut view.replies_heard().hearings;
+    let hearing = hearings.get_mut(&conversation);
+    if let Some(Says::Encrypted(encrypted)) = hearing.map(|hearing| &mut hearing.says) {
+        encrypted.asked = Some(asked);
     }
 }
 

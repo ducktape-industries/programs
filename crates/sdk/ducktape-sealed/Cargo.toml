@@ -5,12 +5,14 @@ version.workspace = true
 license.workspace = true
 publish = false
 
-# A person's encrypted rooms, folders, mail and secrets from a terminal, with no app: one more device
+# A person's encrypted conversations, folders, mail and secrets from a terminal, with no app: one more device
 # of their account, on the workspace's wallet key, which reads and writes by the libraries the views
 # use (chat-sealed, files-sealed, email-sealed, encryption-client, secrets-sealed, mls-client). core's release
 # ships it beside `ducktape`.
 [dependencies]
 abi.workspace = true
+# how an agent stands in its encrypted conversation, and what its person asks for there
+agents-trait = { path = "../../traits/agents" }
 blob.workspace = true
 borsh.workspace = true
 borsh-json.workspace = true
@@ -74,9 +76,11 @@ encryption = { path = "../../app/encryption" }
 files = { path = "../../app/files" }
 halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
+messaging-trait = { path = "../../traits/messaging" }
 mls = { path = "../../app/mls" }
 ownership = { path = "../../system/ownership" }
 scheduler = { path = "../../system/scheduler" }
+sealed-words = { path = "../../lib/sealed-words" }
 secrets = { path = "../../app/secrets" }
 subscriptions = { path = "../../app/subscriptions" }
 subscriptions-trait = { path = "../../traits/subscriptions" }

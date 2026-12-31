@@ -58,10 +58,10 @@ pub(crate) fn controls(chat: &Conversation, message: &ChatMessage, pane: Pane) -
             controls.extend((lock.filter(|lock| lock.opens)).map(|_| Control::Proof));
             controls.extend(accessory(Slot::Byline));
         }
-        false => match lock {
-            Some(lock) => controls.extend(lock.opens.then_some(Control::Proof)),
-            None => controls.extend(accessory(Slot::Gutter)),
-        },
+        false => {
+            controls.extend((lock.filter(|lock| lock.opens)).map(|_| Control::Proof));
+            controls.extend(accessory(Slot::Gutter));
+        }
     }
     controls.extend(crate::ui::story::controls(chat, message));
     let post = message.system.as_ref();

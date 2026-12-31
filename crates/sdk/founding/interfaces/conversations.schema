@@ -469,6 +469,60 @@
       }
     ],
     [
+      "AgentWord",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "author",
+                "Principal"
+              ],
+              [
+                "words",
+                "Kept"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "AgentWords",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "person",
+                "u64"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "said",
+                "Vec<AgentWord>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ArchiveRow",
       {
         "struct": {
@@ -1585,6 +1639,31 @@
       }
     ],
     [
+      "Kept",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sealed",
+              "Kept__Sealed"
+            ],
+            [
+              1,
+              "Clear",
+              "Kept__Clear"
+            ],
+            [
+              2,
+              "Deleted",
+              "Kept__Deleted"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "KeptDraft",
       {
         "struct": {
@@ -1598,6 +1677,38 @@
                 "sealed",
                 "Vec<u8>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kept__Clear",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kept__Deleted",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Kept__Sealed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
             ]
           }
         }
@@ -3480,6 +3591,11 @@
               "Op__DropFile"
             ],
             [
+              78,
+              "PostSealed",
+              "Op__PostSealed"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -4082,6 +4198,33 @@
               [
                 "generation_id",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "files",
+                "Vec<PostedFile>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__PostSealed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "words",
+                "String"
               ],
               [
                 "files",
@@ -4717,6 +4860,19 @@
     ],
     [
       "Open<Across>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<AgentWords>",
       {
         "sequence": {
           "elements": "u8",
@@ -5472,6 +5628,26 @@
               1,
               "Some",
               "Open<Across>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<AgentWords>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<AgentWords>"
             ]
           ]
         }
@@ -7280,6 +7456,11 @@
               119,
               "Tool",
               "Query__Tool"
+            ],
+            [
+              120,
+              "AgentWords",
+              "Query__AgentWords"
             ]
           ]
         }
@@ -7374,6 +7555,29 @@
               [
                 "resource",
                 "Resource"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__AgentWords",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "after",
+                "u64"
+              ],
+              [
+                "limit",
+                "u32"
               ]
             ]
           }
@@ -10056,6 +10260,11 @@
               99,
               "Tool",
               "Reply__Tool"
+            ],
+            [
+              100,
+              "AgentWords",
+              "Reply__AgentWords"
             ]
           ]
         }
@@ -10116,6 +10325,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Open<Across>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__AgentWords",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<AgentWords>>"
             ]
           }
         }
@@ -12317,6 +12538,14 @@
                 "Vec<u8>"
               ],
               [
+                "agent-words/",
+                "String"
+              ],
+              [
+                "agent-talk/",
+                "u64"
+              ],
+              [
                 "archive/",
                 "(u64, u64, Vec<u8>)"
               ],
@@ -12730,6 +12959,11 @@
               "()"
             ],
             [
+              3920830895557102107,
+              "messaging/op/AnswerSealed",
+              "()"
+            ],
+            [
               3680065981755995160,
               "messaging/query/Message",
               "()"
@@ -12762,6 +12996,11 @@
             [
               7918784532868190484,
               "messaging/query/Attached",
+              "()"
+            ],
+            [
+              6566683531180338599,
+              "messaging/query/AgentWords",
               "()"
             ],
             [
@@ -13156,6 +13395,19 @@
       {
         "sequence": {
           "elements": "AccountSeat",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<AgentWord>",
+      {
+        "sequence": {
+          "elements": "AgentWord",
           "length_range": {
             "end": 4294967295,
             "start": 0

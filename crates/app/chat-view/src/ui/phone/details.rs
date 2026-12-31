@@ -145,7 +145,9 @@ fn details_head(
     });
     let about = div().w_full().flex().flex_col();
     let about = match dm {
-        true => about.children(person(chat, cx, theme, ladder)),
+        true => about
+            .children(person(chat, cx, theme, ladder))
+            .children(crate::ui::seal::readers(chat, cx, theme, ladder)),
         false => about
             .child(head(chat, info, theme, ladder))
             .children(crate::policies::room_row(chat, ladder, theme))

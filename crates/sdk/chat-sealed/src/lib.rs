@@ -1,6 +1,7 @@
 //! chat's sealed rooms on any device: which rooms seal and who reads them (`Rooms`), what one stands
-//! at (`read_room`), its posts opened (`shown`), and the order a post is sent in (`send`). What holds
-//! the device's member and sends its ops is the client's own (conversations-sealed's `Holder`).
+//! at (`read_room`), its posts opened (`shown`), and the order a post is sent in (`send`), and a room
+//! with an agent, which has a key of its own in place of a group (`talk`). What holds the device's
+//! member and sends its ops is the client's own (conversations-sealed's `Holder`).
 use std::marker::PhantomData;
 
 use chat_contract::PageRequest;
@@ -12,6 +13,7 @@ use mls_view::Device;
 mod opening;
 mod reading;
 mod sending;
+pub mod talk;
 
 #[cfg(test)]
 mod tests;

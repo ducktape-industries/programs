@@ -9,25 +9,32 @@
 //! Where a call of a tool has landed the chain says whether the asker has had enough, and the answer
 //! ends there. What came since that call is neither said nor landed until the chain has said so: words
 //! somebody reads are never taken back, and what has begun is always finished.
+//!
+//! An answer whose words are encrypted (`talking`) is whole at once, and what of it is still to be
+//! encrypted goes to the apps that hear it, one of which has it landed.
 use std::collections::{BTreeSet, VecDeque};
 use std::future::{Future, poll_fn};
 use std::pin::{Pin, pin};
 use std::task::Poll;
 
 use abi::role::halo::http::Response;
+use contract::talk::{Answered, PURPOSE, Signed};
 use contract::{Answer, Attempt, End, Event, Evidence, Op, Report, Use};
 use model_wire::forming::{self, Forming, Hears, Lands};
 use model_wire::{Block, sse};
-use program::{Ctx, Error};
+use program::{Ctx, Error, wrong_state};
 
 use crate::hosted;
 use crate::speaking::Speaking;
+use crate::words::{self, Words};
 
 type Landing = Pin<Box<dyn Future<Output = Result<Vec<u8>, Error>>>>;
 
 pub(crate) struct Replying {
     pub(crate) attempt: Attempt,
     pub(crate) evidence: Evidence,
+    /// The words of the request, where they stand encrypted.
+    pub(crate) words: Option<Words>,
     streamed: bool,
     seq: u64,
     landed: u64,
@@ -105,6 +112,7 @@ impl Replying {
         Replying {
             attempt,
             evidence: Evidence::default(),
+            words: None,
             streamed,
             seq: 0,
             landed: 0,
@@ -120,7 +128,16 @@ impl Replying {
         }
     }
 
+    /// The request says its words encrypted: these, and what of the answer is said as it comes.
+    pub(crate) fn tells(&mut self, words: Words, speaking: Speaking) {
+        self.words = Some(words);
+        self.speaking = Some(speaking);
+    }
+
     pub(crate) fn forms(&mut self, forming: Forming) {
+        if self.words.is_some() {
+            return;
+        }
         self.holding = (forming.lands == Lands::Whole).then(Holding::default);
         self.speaking = (forming.hears != Hears::Nobody).then(|| Speaking::new(&self.attempt));
     }
@@ -135,6 +152,12 @@ impl Replying {
     fn goes_out(&mut self, event: model_wire::Event) {
         if let Some(speaking) = &mut self.speaking {
             speaking.heard(&event);
+        }
+        if let Some(words) = &mut self.words {
+            if let Some(event) = words.event(event) {
+                self.event(&sse(&event));
+            }
+            return;
         }
         let ends_a_call = self.calls.ends_one(&event);
         let due = match &mut self.holding {
@@ -214,6 +237,10 @@ impl Replying {
     }
 
     pub(crate) fn report(&self, report: Report) -> Op {
+        let report = match self.words {
+            Some(_) => words::unsaid(report),
+            None => report,
+        };
         Op::Report {
             attempt: self.attempt.clone(),
             report,
@@ -343,8 +370,7 @@ impl Replying {
         self.holds_no_more(Holding::last);
         if !self.streamed {
             let answer = Answer::Output(abi::encode(&self.whole(response)));
-            let whole = self.report(Report::Answer(answer, self.evidence.clone()));
-            return hosted::land(ctx, &whole).await.map(drop);
+            return self.answered(ctx, answer).await;
         }
         let (before, end) = self.completed(&response);
         let mut landings: Vec<(Landing, u64)> = self.landing.take().into_iter().collect();
@@ -355,6 +381,24 @@ impl Replying {
         let (landings, through): (Vec<Landing>, Vec<u64>) = landings.into_iter().unzip();
         let landed = program::all(landings).await;
         self.landed_in_order(landed.into_iter().zip(through))
+    }
+
+    /// Lands `answer`. One with parts that are still blank is signed and said to the apps that hear it.
+    pub(crate) async fn answered(&mut self, ctx: &Ctx, answer: Answer) -> Result<(), Error> {
+        let report = Report::Answer(answer, self.evidence.clone());
+        let texts = self.words.as_mut().map(Words::blank).unwrap_or_default();
+        if texts.is_empty() {
+            return hosted::land(ctx, &self.report(report)).await.map(drop);
+        }
+        let report = abi::encode(&report);
+        let message = Signed::message(&self.attempt, &report);
+        let signature = hosted::signed(ctx, PURPOSE, message).await?;
+        let signed = Signed { report, signature };
+        let Some(speaking) = &mut self.speaking else {
+            return Err(wrong_state("nobody hears this answer any more"));
+        };
+        let answered = abi::encode(&Answered { signed, texts });
+        speaking.answers(ctx, answered).await
     }
 
     pub(crate) async fn failed(&mut self, ctx: &Ctx, reason: String) -> Result<(), Error> {

@@ -6,6 +6,7 @@ use view::methods::KeyState;
 use view::nobody::Nobody;
 use view::prelude::*;
 
+use crate::composer::Target;
 use crate::queries;
 use crate::{Conversation, Pane};
 
@@ -19,6 +20,8 @@ pub(crate) enum Gate {
     /// its program takes no more posts
     Closed,
     Sealed,
+    /// a thread from before the place sealed what is written to an agent
+    NoThreads,
 }
 
 impl Gate {
@@ -26,7 +29,7 @@ impl Gate {
     pub(crate) fn way(&self, cx: &App) -> Option<&'static str> {
         match self {
             Gate::Nobody(nobody) => nobody.way(cx),
-            Gate::Opening | Gate::Closed | Gate::Sealed => None,
+            Gate::Opening | Gate::Closed | Gate::Sealed | Gate::NoThreads => None,
         }
     }
 
@@ -179,7 +182,10 @@ impl Conversation {
         self.accounts = Accounts::follow_then(
             cx,
             |chat| &mut chat.accounts,
-            |chat, cx| chat.dress_screens(cx),
+            |chat, cx| {
+                chat.dress_screens(cx);
+                chat.tell_heard(cx);
+            },
         );
         self.people = Found::who_answer();
     }
@@ -272,6 +278,16 @@ impl Conversation {
         }
         let access = room.access.ready()?.as_ref()?;
         (access.posting == conversations_contract::Posting::Closed).then_some(Gate::Closed)
+    }
+
+    /// Why the reader may not write `target`; none when they may.
+    pub(crate) fn write_gate_to(&self, target: &Target) -> Option<Gate> {
+        let Target::Post { channel, thread } = target else {
+            return self.write_gate();
+        };
+        let has_no_threads = thread.is_some() & self.seals_to_an_agent(channel);
+        let of_the_thread = || has_no_threads.then_some(Gate::NoThreads);
+        self.write_gate().or_else(of_the_thread)
     }
 
     pub(crate) fn may_write(&self) -> bool {

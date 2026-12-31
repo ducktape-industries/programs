@@ -89,6 +89,7 @@ pub struct OnNet {
     net: Network,
     account: AccountNumber,
     lacks: Rc<RefCell<BTreeSet<u32>>>,
+    gone: Rc<RefCell<BTreeSet<u32>>>,
     drawn: Cell<u8>,
 }
 
@@ -147,6 +148,7 @@ impl Device {
             net: net.clone(),
             account,
             lacks: Rc::default(),
+            gone: Rc::default(),
             drawn: Cell::default(),
         };
         Device {
@@ -161,6 +163,12 @@ impl Device {
             true => lacks.remove(&version),
             false => lacks.insert(version),
         };
+    }
+
+    /// The account's devices went on without a version that this one lacks.
+    pub fn goes_on_without(&self, version: u32) {
+        self.has(version, false);
+        self.opener.client().gone.borrow_mut().insert(version);
     }
 
     pub fn pays(&self) {
@@ -242,12 +250,21 @@ impl Device {
         });
         let device = self.clone();
         host.handle_or_hold::<WaitDevice>(move |asked| {
-            let ask = decode(&asked.body);
-            let Ok(mls_role::Ask::Wait { version }) = ask else {
-                panic!("only a wait is waited for: {ask:?}")
+            let ask = decode(&asked.body).expect("mls's code knows what it is asked");
+            let (version, goes_without) = match ask {
+                mls_role::Ask::Wait { version } => (version, false),
+                mls_role::Ask::Comes { version } => (version, true),
+                mls_role::Ask::Open { .. } => panic!("only a wait is waited for: {ask:?}"),
             };
-            let is_here = !device.opener.client().lacks.borrow().contains(&version);
-            is_here.then(|| Ok(encode(&Answer::Ready)))
+            let client = device.opener.client();
+            let is_here = !client.lacks.borrow().contains(&version);
+            let is_gone = goes_without & client.gone.borrow().contains(&version);
+            let answer = match (is_here, is_gone) {
+                (true, _) => Answer::Ready,
+                (false, true) => Answer::Gone,
+                (false, false) => return None,
+            };
+            Some(Ok(encode(&answer)))
         });
     }
 }

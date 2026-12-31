@@ -316,7 +316,7 @@ impl Conversation {
         let lay = self.laid_out(pane);
         let around = Around {
             under: self.hangs_under(pane),
-            restarts: (self.room.as_ref()).map_or_else(Vec::new, |room| room.restarts.clone()),
+            starts: (self.room.as_ref()).map_or_else(Default::default, |room| room.starts.clone()),
             unfolded: self.unfolded(pane),
         };
         let (zone, spoken) = (zone(), sentence::spoken());

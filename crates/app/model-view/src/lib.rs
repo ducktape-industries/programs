@@ -2,7 +2,8 @@
 //! them: each one's standing, the usage its provider told and what happened since, and its place
 //! in its provider's order. `accounts` reads them, `at_work` which of them answer now, `sifted` picks and
 //! sorts those shown, `form` writes them, `linked` opens the form a link names, `login` asks which login
-//! one is, `ui` draws.
+//! one is, `ui` draws. With no page open, `notifier` tells the words of what this person's agents ask in
+//! their encrypted talks (`talks`).
 
 #[macro_use(say)]
 extern crate view as _;
@@ -12,7 +13,9 @@ mod at_work;
 mod form;
 mod linked;
 mod login;
+mod notifier;
 mod sifted;
+mod talks;
 #[cfg(test)]
 mod tests;
 mod ui;
@@ -259,6 +262,7 @@ impl View for Models {
 }
 
 export_view!(Models);
+view::export_notifier!(notifier::TellsTalks);
 
 impl Models {
     /// Follows what moves on its own only while somebody can see it move.

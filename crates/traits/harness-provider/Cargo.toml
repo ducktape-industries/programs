@@ -10,6 +10,8 @@ borsh = { workspace = true }
 # how the ids of a provider's models tell the newest of a family
 model-wire = { path = "../../lib/model-wire" }
 pending-trait = { path = "../pending" }
+# what the words of a request were said in
+resource-trait = { path = "../resource" }
 program = { path = "../../sdk/program" }
 
 [build-dependencies]

@@ -147,7 +147,7 @@ pub(super) fn forgotten(ctx: &ExecCtx, call: u64) -> Result<(), Error> {
     REQUIREMENTS.remove(ctx, &call);
     ASKERS.remove(ctx, &call);
     UNSENT.remove(ctx, &call);
-    Ok(())
+    own::forgotten(ctx, call)
 }
 
 pub(super) fn passed(ctx: &QueryCtx, call: u64, returner: &str) -> Result<Vec<String>, Error> {
@@ -215,6 +215,9 @@ pub(super) async fn report(ctx: &Ctx, attempt: Attempt, report: Report) -> Resul
         return Ok(());
     }
     let ask = this_nodes_call(ctx, id)?;
+    if let Some(OwnAsk { own, .. }) = &ask.own.0 {
+        own::may_land(ctx, own, &report)?;
+    }
     let settles_a_waiting_end = matches!(
         report,
         Report::Events(_)

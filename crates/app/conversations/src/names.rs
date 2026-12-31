@@ -115,7 +115,8 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::AskKeys { resource }
         | Op::TakeNews { resource, .. }
         | Op::NewsRefused { resource, .. }
-        | Op::ArchiveThere { resource, .. } => names.resource(resource),
+        | Op::ArchiveThere { resource, .. }
+        | Op::PostSealed { resource, .. } => names.resource(resource),
         Op::PublishKeyPackages { program, .. }
         | Op::PublishAccountKeyPackages { program, .. }
         | Op::AnswerAsks { program, .. }
@@ -182,6 +183,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Commits { resource, .. }
         | Query::Welcome { resource, .. }
         | Query::MlsSealed { resource, .. }
+        | Query::AgentWords { resource, .. }
         | Query::Label { resource }
         | Query::Parts { resource, .. }
         | Query::PartHeads { resource, .. }
@@ -338,6 +340,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::Welcome(_)
         | Reply::KeyPackages(_)
         | Reply::MlsSealed(_)
+        | Reply::AgentWords(_)
         | Reply::NewReports(_)
         | Reply::KeptDrafts(_)
         | Reply::Linking(_)

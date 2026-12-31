@@ -54,19 +54,23 @@ fn length(ctx: &QueryCtx, chunk: [u8; 32]) -> Result<u64, Error> {
 }
 
 fn fit<'a>(ctx: &QueryCtx, files: impl IntoIterator<Item = &'a Chunks>) -> Result<(), Error> {
-    let most = files_trait::limit(ctx)?;
+    let mut largest = None;
     for chunks in files {
         let mut size = 0;
         for chunk in chunks {
             size += length(ctx, *chunk)?;
         }
-        if let Some(most) = most.filter(|most| size > *most) {
-            return Err(capacity(format!(
-                "a file attached here is {size} bytes, and a new file holds at most {most} bytes on this network"
-            )));
-        }
+        largest = largest.max(Some(size));
     }
-    Ok(())
+    let Some(size) = largest else {
+        return Ok(());
+    };
+    match files_trait::limit(ctx)?.filter(|most| size > *most) {
+        Some(most) => Err(capacity(format!(
+            "a file attached here is {size} bytes, and a new file holds at most {most} bytes on this network"
+        ))),
+        None => Ok(()),
+    }
 }
 
 pub(crate) fn keep(ctx: &ExecCtx, kept_as: &str, chunks: &Chunks) -> Result<(), Error> {

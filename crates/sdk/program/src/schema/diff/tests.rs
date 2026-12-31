@@ -395,3 +395,24 @@ fn an_enum_made_words_moves_no_byte() {
         "{made:?}"
     );
 }
+
+#[derive(BorshSchema)]
+struct Untold(crate::within::Nothing);
+
+#[derive(BorshSchema)]
+struct Told(u64);
+
+#[derive(BorshSchema)]
+enum First {
+    Asks { at: u64 },
+}
+
+#[test]
+fn the_first_op_of_a_trait_that_had_none_is_an_append_and_one_in_place_of_a_value_breaks() {
+    let changed = |was| {
+        let found = protocol(&was, &of::<First>()).into_iter();
+        found.map(|found| found.change).collect::<Vec<_>>()
+    };
+    assert_eq!(changed(of::<Untold>()), [Change::Appended]);
+    assert_eq!(changed(of::<Told>()), [Change::Breaking]);
+}

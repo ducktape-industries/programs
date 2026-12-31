@@ -1,6 +1,7 @@
 //! An ask on the sign-in lane, answered on its stream: what was sealed to this node opened, a key made
 //! into its account or a plan sign-in's code traded at the plan's token address from here, and the
 //! account sealed back to this node for model; anything else is answered with why.
+use abi::BLOCK_BYTES;
 use abi::open::Open;
 use abi::role::halo::{LaneAsk, StreamId};
 use base64::Engine as _;
@@ -308,7 +309,7 @@ async fn sealed_here(ctx: &Ctx, node: &[u8], owned: &Owned) -> Result<Vec<u8>, E
 }
 
 async fn given(ctx: &Ctx, stream: StreamId) -> Result<Given, Error> {
-    let asked = hosted::lane_read(ctx, stream).await?;
+    let asked = hosted::lane_read(ctx, stream, BLOCK_BYTES).await?;
     let request = abi::decode::<Request>(&asked)
         .map_err(program::kernel::error_from)
         .map_err(|why| invalid(format!("this is no sign-in ask: {}", why.message)))?;

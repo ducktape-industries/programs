@@ -1,6 +1,7 @@
 //! Sealed conversations: a peers-only one, or one its program keeps to the members it follows, whose
 //! posts are MLS (RFC 9420) application messages to its group, one leaf per reader's device. This
-//! checks the framing and the leaf table (mls-check); `across` has another network's group.
+//! checks the framing and the leaf table (mls-check); `across` has another network's group, and
+//! `agent_words` what is said to an agent, which holds no leaf.
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, invalid, unauthorized, wrong_state};
@@ -26,7 +27,14 @@ pub(crate) const PEOPLE: Admits = Admits::People;
 enum Takes<'a> {
     Any,
     Emoji(&'a str),
+    Words(Clear<'a>),
     Never,
+}
+
+/// Words written in the clear, which in an encrypted conversation with an agent it alone writes.
+enum Clear<'a> {
+    Post(&'a crate::Address),
+    Edit(u64),
 }
 
 #[allow(deprecated)]
@@ -59,22 +67,25 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
             resource,
             on: false,
             ..
-        } => (resource, Takes::Any),
+        }
+        | Op::PostSealed { resource, .. } => (resource, Takes::Any),
         Op::PostMls { at, .. } | Op::PostAccountMls { at, .. } | Op::PostMlsFiles { at, .. } => {
             (&at.resource, Takes::Any)
         }
         Op::React {
             resource, emoji, ..
         } => (resource, Takes::Emoji(emoji)),
-        Op::Post { at, .. } | Op::PostText { at, .. } | Op::Notify { at, .. } => {
-            (&at.resource, Takes::Never)
+        Op::Post { at, .. } | Op::PostText { at, .. } => {
+            (&at.resource, Takes::Words(Clear::Post(at)))
         }
+        Op::Notify { at, .. } => (&at.resource, Takes::Never),
         Op::Relay {
             resource, write, ..
         } => (resource, carried(write)),
-        Op::Edit { resource, .. }
-        | Op::EditOver { resource, .. }
-        | Op::ShowWebPage { resource, .. } => (resource, Takes::Never),
+        Op::Edit { resource, seq, .. } | Op::EditOver { resource, seq, .. } => {
+            (resource, Takes::Words(Clear::Edit(*seq)))
+        }
+        Op::ShowWebPage { resource, .. } => (resource, Takes::Never),
         Op::DropWatches
         | Op::PublishKeyPackages { .. }
         | Op::PublishAccountKeyPackages { .. }
@@ -114,7 +125,33 @@ fn carried(write: &Carried) -> Takes<'_> {
     }
 }
 
-pub(crate) fn admitted(ctx: &QueryCtx, op: &Op) -> Result<(), Error> {
+fn nothing_in_the_clear(root_key: &str) -> Error {
+    wrong_state(format!(
+        "{root_key} takes sealed posts and ops that carry no text, so nothing is said there in the clear: its people write from their own apps, and an agent says it in a place that isn't sealed"
+    ))
+}
+
+fn in_the_clear(
+    ctx: &QueryCtx,
+    sender: &Principal,
+    root_key: &str,
+    clear: &Clear<'_>,
+) -> Result<(), Error> {
+    if !crate::agent_words::is_its_agent(ctx, root_key, sender)? {
+        return Err(nothing_in_the_clear(root_key));
+    }
+    match clear {
+        Clear::Post(at) if !at.anchor.is_empty() => Err(wrong_state(format!(
+            "{root_key} is encrypted and has no threads: post at its top level, where everyone on the network can read it"
+        ))),
+        Clear::Edit(seq) if holds(ctx, root_key, *seq) => Err(wrong_state(format!(
+            "message {seq} of {root_key} is encrypted, and an edit would put it in the clear: say what is new in your next answer"
+        ))),
+        Clear::Post(_) | Clear::Edit(_) => Ok(()),
+    }
+}
+
+pub(crate) fn admitted(ctx: &QueryCtx, sender: &Principal, op: &Op) -> Result<(), Error> {
     let Some((resource, takes)) = in_conversation(op) else {
         return Ok(());
     };
@@ -132,17 +169,24 @@ pub(crate) fn admitted(ctx: &QueryCtx, op: &Op) -> Result<(), Error> {
                 "a reaction in a sealed room is one fully-qualified emoji",
             )),
         },
-        Takes::Never => Err(wrong_state(format!(
-            "{root_key} takes sealed posts and ops that carry no text, so nothing is said there in the clear: its people write from their own apps, and an agent says it in a place that isn't sealed"
-        ))),
+        Takes::Words(clear) => in_the_clear(ctx, sender, &root_key, &clear),
+        Takes::Never => Err(nothing_in_the_clear(&root_key)),
     }
 }
 
 pub(crate) fn holds(ctx: &QueryCtx, root_key: &str, seq: u64) -> bool {
     let at = (root_key.to_owned(), seq);
-    MLS_BODIES.has(ctx, &at) || SEALED_BODIES.has(ctx, &at)
+    let is_an_mls_post = MLS_BODIES.has(ctx, &at) || SEALED_BODIES.has(ctx, &at);
+    is_an_mls_post || crate::agent_words::AGENT_WORDS.has(ctx, &at)
 }
 
+/// Whether its people say nothing there in the clear any more: to a group of their own devices, or to an
+/// agent.
+pub(crate) fn keeps_words_sealed(ctx: &QueryCtx, root_key: &str) -> bool {
+    is_sealed(ctx, root_key) || crate::agent_words::is_encrypted(ctx, root_key)
+}
+
+/// Whether it has a group of its people's devices, whose messages alone say what is said there.
 pub(crate) fn is_sealed(ctx: &QueryCtx, root_key: &str) -> bool {
     let id = root_key.to_owned();
     let there = crate::across::there(root_key);
@@ -150,7 +194,7 @@ pub(crate) fn is_sealed(ctx: &QueryCtx, root_key: &str) -> bool {
 }
 
 pub(crate) fn takes_sealed_alone(ctx: &QueryCtx, root_key: &str) -> Result<bool, Error> {
-    Ok(is_sealed(ctx, root_key) || crate::opened::takes_sealed_alone(ctx, root_key)?)
+    Ok(keeps_words_sealed(ctx, root_key) || crate::opened::takes_sealed_alone(ctx, root_key)?)
 }
 
 pub(crate) fn stays_with_its_readers(
@@ -158,7 +202,7 @@ pub(crate) fn stays_with_its_readers(
     root_key: &str,
     next: &Access,
 ) -> Result<(), Error> {
-    if !is_sealed(ctx, root_key) {
+    if !keeps_words_sealed(ctx, root_key) {
         return Ok(());
     }
     let named_a_group =

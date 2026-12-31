@@ -3,16 +3,16 @@
 //! restart left is lost, a streamed one writes what its provider says and never its silence, and is
 //! cut where one event goes on past what a block carries, and a picture a call names by its blobs is
 //! read on this node and sent whole. A turn whose asker wants only what it acts on lands so, and is
-//! said on its attempt's feed as it forms, to the listeners model admits. One the chain ended meanwhile
-//! is answered by nobody.
+//! said on its attempt's feed as it forms, to the listeners model admits. A round whose words an app tells
+//! is answered over the lane it told them on. One the chain ended meanwhile is answered by nobody.
 use std::cell::Cell;
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
 
-use abi::open::Open;
+use abi::open::{Later, Open};
 use abi::role::halo::http::{self, Head, Method, Opened};
 use abi::role::halo::{self, BlobsRead, Event, LaneAsk, QueryHere, SecretAsk, Seeding};
-use abi::{BLOCK_BYTES, Blob, BlobId};
+use abi::{BLOCK_BYTES, Blob, BlobId, Scheme};
 use contract::{Answer, Ask, Attempt, Call, Delivery, End, Evidence, Op, Report, Use};
 use model_wire::pace::Pace;
 use program::awaiting::{Step, resume, start};
@@ -26,6 +26,7 @@ use crate::{ModelHalo, RESTARTED, adapters_here};
 mod adapting;
 mod forming;
 mod hearing;
+mod talking;
 
 const NODE: [u8; 32] = [7; 32];
 const CALLS: Map<u64, (Call, u64)> = Map::new("queue/call/");
@@ -52,6 +53,7 @@ fn call() -> Call {
             headers: Vec::new(),
         },
         body: Vec::new(),
+        own: Later(None),
     };
     Call {
         id: 1,
@@ -111,6 +113,7 @@ struct Node {
     landed: Vec<Op>,
     /// The landing the chain refuses, by how many landed before it.
     refuses: Option<usize>,
+    refusal: Error,
     /// The landing the chain answers that whoever asked has had enough, by how many landed before it.
     enough: Option<usize>,
     /// How many pieces of the answer come before a landing is answered.
@@ -122,6 +125,8 @@ struct Node {
     open: Rc<Cell<bool>>,
     /// The program whose code answers nothing here.
     fails: Option<&'static str>,
+    /// The app that asks over the talk lane.
+    app: Option<talking::App>,
 }
 
 impl Node {
@@ -141,6 +146,7 @@ impl Node {
             asked: Vec::new(),
             landed: Vec::new(),
             refuses: None,
+            refusal: Error::new(code::WRONG_STATE, "the report is refused"),
             enough: None,
             lands_after: 0,
             lane: Vec::new(),
@@ -148,6 +154,7 @@ impl Node {
             over_after: None,
             open: Rc::new(Cell::new(true)),
             fails: None,
+            app: None,
         }
     }
 
@@ -170,6 +177,7 @@ impl Node {
                 headers: Vec::new(),
             },
             body: vec![BODY],
+            own: Later(None),
         };
         Node {
             attempt: Attempt {
@@ -214,6 +222,11 @@ impl Node {
             }
         }
         if let Some(answer) = adapters_here::answered(asked) {
+            return answer;
+        }
+        if let Some(app) = &mut self.app
+            && let Some(answer) = app.answered((&self.call, &self.attempt), asked)
+        {
             return answer;
         }
         match asked.target.as_str() {
@@ -268,7 +281,7 @@ impl Node {
             halo::LAND => {
                 let refused = self.refuses.take_if(|before| *before == self.landed.len());
                 if refused.is_some() {
-                    return Err(Error::new(code::WRONG_STATE, "the report is refused"));
+                    return Err(self.refusal.clone());
                 }
                 let (_, op): (String, Vec<u8>) = abi::decode(&asked.payload).unwrap();
                 let enough = self.enough == Some(self.landed.len());
@@ -306,6 +319,7 @@ impl Node {
         host.borrow_mut()
             .siblings
             .insert(contract::PROGRAM.into(), rows);
+        host.borrow_mut().verifier = Some(Box::new(talking::verifies));
         let env = || program::Env {
             height: 10,
             time: NOW,

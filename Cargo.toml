@@ -43,6 +43,9 @@
 #                   thing-keys (the keys of a thing that several accounts
 #                   open, and what is encrypted under them),
 #                   file-type (the media type a file goes out with),
+#                   sealed-words (what a person and an agent say to each other, encrypted part by
+#                   part inside a text), picture-fit (a picture as a model takes and looks at
+#                   it, for harness and for model's halo),
 #                   storage-words (what a program speaks to be a kind of storage)
 #                   and storage-kind (such a program less what is its own)
 #

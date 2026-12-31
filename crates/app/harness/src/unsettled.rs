@@ -302,8 +302,12 @@ pub(crate) fn written_now(ctx: &QueryCtx, conversation: u64) -> Result<Option<Un
     Ok(words.filter(|words| words.stands == Stands::Last))
 }
 
-/// Whether somebody may have read the words written now.
+/// Whether somebody may have read the words written now. An encrypted talk's always were: it is answered
+/// past the chain, by way of an app of its person's that shows them as they come.
 pub(crate) fn are_read(ctx: &QueryCtx, conversation: u64) -> Result<bool, Error> {
+    if crate::talks::is_talk(ctx, conversation) {
+        return Ok(true);
+    }
     let words = written_now(ctx, conversation)?;
     Ok(words.is_some_and(|words| words.from < ctx.env().height))
 }

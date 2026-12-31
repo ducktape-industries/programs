@@ -3,7 +3,7 @@
 //! ask for a streamed reply, acknowledge its calls, and keep asking while tools run independently.
 use ::program::{BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, Range, not_found, wrong_state};
 use abi::role::halo::http;
-use harness_provider_trait::Answering;
+use harness_provider_trait::{Answering, Own};
 use pending_trait::Delivery;
 use std::collections::BTreeSet;
 use std::future::{Future, poll_fn};
@@ -27,6 +27,7 @@ use crate::state::{
     PAIRED_WITH_SETTLED_RECEIPTS, PASSES, READ_LATER, RETRIES, Requested, SEALED, SEALED_PARTS,
     SHOWN, SPLICES_CHECKED, THREADS, WITHHELD,
 };
+use crate::talks;
 use crate::tallies;
 use crate::tools::turn_end::{self, After, ByTool, ends_turn};
 use crate::voices::{self, Unwritten};
@@ -46,6 +47,8 @@ struct Asked {
     thread: u64,
     talk: String,
     config: BlobId,
+    /// Whose words the request holds encrypted, where the conversation is a talk.
+    own: Option<Box<Own>>,
 }
 
 impl Asked {
@@ -445,7 +448,8 @@ async fn call_model(
         delivery,
     };
     let started = ctx.env().time;
-    let answer = asked_of_its_program(ctx, asked.thread, request).await;
+    let own = asked.own.as_deref().filter(|_| prompted).cloned();
+    let answer = asked_of_its_program(ctx, asked.thread, request, own).await;
     if let Some(purpose) = purpose {
         let clock = crate::threads::clock(ctx, asked.thread, purpose)
             .map_err(|error| Failure::unreached(&error))?;
@@ -468,10 +472,11 @@ async fn asked_of_its_program(
     ctx: &Ctx,
     id: u64,
     request: harness_provider_trait::Request,
+    own: Option<Own>,
 ) -> Result<Vec<u8>, Error> {
     let program = model_program::of(ctx, &request.provider)?;
     model_program::asks(ctx, id, &program);
-    model_program::asked(ctx, thread(ctx, id)?.agent, program, request).await
+    model_program::asked(ctx, thread(ctx, id)?.agent, program, request, own).await
 }
 
 async fn heard_answer(
@@ -687,7 +692,10 @@ pub(crate) fn shown(ctx: &QueryCtx, thread: u64, frame: Frame) -> Frame {
             None => frame,
         };
     }
-    let note = too_large(frame.seq, &frame.body);
+    let note = match talks::is_talk(ctx, thread) {
+        true => talks::TOO_MUCH.to_owned(),
+        false => too_large(frame.seq, &frame.body),
+    };
     leaving_out(frame, note)
 }
 
@@ -716,6 +724,8 @@ fn beside(ctx: &ExecCtx, thread: u64, frames: &[Frame], asked: &Asked) -> Result
     Ok(Beside {
         looks: pictures::looks(ctx, thread, asked.wire, frames)?,
         questions: crate::calls::questions(ctx, thread, frames)?,
+        of_others: talks::of_others(ctx, thread, frames)?,
+        files_left_out: talks::files_left_out(ctx, thread)?,
     })
 }
 
@@ -942,6 +952,7 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     crate::optional_compaction::cleared(ctx, thread.id);
     crate::unsummarized::closed(ctx, thread.id);
     crate::idle_compaction::ended(ctx, thread.id);
+    talks::closed(ctx, thread.id)?;
     crate::kept_system::let_go(ctx, thread.id);
     crate::kept_tools::let_go(ctx, thread.id);
     crate::prepared::let_go(ctx, thread.id);
@@ -1022,8 +1033,12 @@ fn last_parts(
 
 fn close_part(ctx: &ExecCtx, asked: &Asked) -> Result<BlobId, Error> {
     let target = asked.target();
-    let close = wire::close(&target);
-    put_constant(ctx, b"close", asked.wire, &target, close)
+    let sealing = talks::sealing(ctx, asked.thread)?;
+    let close = wire::close(&target, sealing.as_ref());
+    match sealing {
+        Some(_) => put_on(ctx, asked.thread, b"close", close),
+        None => put_constant(ctx, b"close", asked.wire, &target, close),
+    }
 }
 
 /// What came of a call, as the turn that made it and goes on is handed it.
@@ -1101,15 +1116,17 @@ fn summarize_parts(
     parts.extend(sealed_blobs(ctx, thread, &covered)?);
     let target = turn.asked.target();
     let instruction = crate::prompts::compaction_instruction(ctx, thread.agent)?;
-    let tail = match instruction.as_deref() {
-        Some(instruction) => {
-            let summarize = wire::summarize(&target, instruction);
-            put_on(ctx, thread.id, b"summary-tail", summarize)?
-        }
-        None => {
-            let summarize = wire::close(&target);
-            put_constant(ctx, b"summarize", wire, &target, summarize)?
-        }
+    let sealing = talks::sealing(ctx, thread.id)?;
+    let sealing = sealing.as_ref();
+    let instruction = instruction.as_deref();
+    let summarize = match instruction {
+        Some(instruction) => wire::summarize(&target, instruction, sealing),
+        None => wire::close(&target, sealing),
+    };
+    let is_the_same_for_all = instruction.is_none() && sealing.is_none();
+    let tail = match is_the_same_for_all {
+        true => put_constant(ctx, b"summarize", wire, &target, summarize)?,
+        false => put_on(ctx, thread.id, b"summary-tail", summarize)?,
     };
     parts.push(tail);
     Ok(Some((through, parts)))
@@ -1458,7 +1475,9 @@ fn plan(
 ) -> Result<Option<Step>, Error> {
     let (configured, pin, tool_continuation, compact_source) =
         crate::model_change::configured(ctx, thread, agent)?;
-    let awaiting_tools = tool_continuation == crate::config::ToolContinuation::Sync
+    let is_talk = talks::is_talk(ctx, thread.id);
+    let waits_for_all = is_talk | (tool_continuation == crate::config::ToolContinuation::Sync);
+    let awaiting_tools = waits_for_all
         && thread.open_calls > 0
         && crate::calls::waited_open(ctx, thread.id)?
         && !owes_an_unread_message(ctx, thread)?;
@@ -1490,6 +1509,12 @@ fn plan(
             return Ok(None);
         }
     };
+    let is_told_by_nobody =
+        is_talk && !model_program::answers_own(ctx, &model.provider, thread.agent)?;
+    if is_told_by_nobody {
+        give_up(ctx, thread, talks::TOLD_BY_NOBODY.to_owned())?;
+        return Ok(None);
+    }
     seed(ctx, thread, agent, &config.listen)?;
     let pick = match routes::pick(ctx, thread, &model)? {
         Picked::Chosen(pick) => pick,
@@ -1516,6 +1541,7 @@ fn plan(
         thread: thread.id,
         talk: whole_turns::name(ctx, thread, whole)?,
         config: copies::head(ctx)?.id(),
+        own: None,
     };
     let fits_what_it_is_told = whole.is_some() || model.window != Window::Unasked;
     if !fits_what_it_is_told {
@@ -1556,9 +1582,15 @@ fn plan(
         }
     };
     let threshold = config.compact_at;
-    let asks = crate::light::Asks {
-        tools: whole_turns::tools(&pin, whole),
-        text_answers: whole.is_some() || pin.light.is_some(),
+    let asks = match talks::tools(ctx, thread.id)? {
+        Some(tools) => crate::light::Asks {
+            tools: Some(tools),
+            text_answers: true,
+        },
+        None => crate::light::Asks {
+            tools: whole_turns::tools(&pin, whole),
+            text_answers: whole.is_some() || pin.light.is_some(),
+        },
     };
     let turn = Turn {
         asked,
@@ -1601,6 +1633,7 @@ fn plan_turn(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option
         thread.seen = thread.seen.max(thread.last_input);
         return Ok(None);
     }
+    talks::tell_notes(ctx, thread)?;
     prepared::delivered(ctx, thread, &turn.opening)?;
     let parts = match turn.whole {
         Some(known) => news_parts(ctx, thread, &turn, known)?,
@@ -1609,6 +1642,7 @@ fn plan_turn(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option
     let upto = thread.frames;
     thread.asking = Asking::Asked { upto };
     crate::light::asked(ctx, thread, turn.asks)?;
+    talks::asked(ctx, thread.id)?;
     crate::optional_compaction::cleared(ctx, thread.id);
     crate::replies::fresh(ctx, thread.id, &Partial::new(turn.asked.wire))?;
     PASSES.remove(ctx, &thread.id);
@@ -1617,8 +1651,9 @@ fn plan_turn(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option
         Some(level) => crate::state::ASKED_THINKING.put(ctx, &thread.id, &level),
         None => crate::state::ASKED_THINKING.remove(ctx, &thread.id),
     }
+    let own = talks::own_turn(ctx, thread)?.map(Box::new);
     Ok(Some(Step::Ask {
-        asked: turn.asked,
+        asked: Asked { own, ..turn.asked },
         upto,
         parts,
     }))
@@ -1679,10 +1714,12 @@ fn plan_summary(
             Context::Overflowed => plan_without_largest(ctx, thread, turn),
         };
     };
+    talks::asked(ctx, thread.id)?;
     crate::summaries::clear(ctx, thread.id);
     thread.asking = Asking::Compacting { through };
+    let own = talks::own_summary(ctx, thread)?.map(Box::new);
     Ok(Some(Step::Compact {
-        asked: turn.asked,
+        asked: Asked { own, ..turn.asked },
         through,
         parts,
     }))
@@ -1705,6 +1742,11 @@ fn plan_without_largest(
     thread: &mut ThreadRow,
     turn: Turn,
 ) -> Result<Option<Step>, Error> {
+    let too_large = format!("the request does not fit {}'s context window", turn.model);
+    let leaves_files_out = talks::is_talk(ctx, thread.id) && unpictured(ctx, thread, &too_large)?;
+    if leaves_files_out {
+        return plan_turn(ctx, thread, turn);
+    }
     let Some(largest) = largest_unseen(ctx, thread, turn.asked.wire)? else {
         let text = format!(
             "the conversation does not fit {}'s context window, even summarized and with everything new left out: start a new conversation or choose a model with a larger context window",
@@ -1868,9 +1910,7 @@ async fn compact(
 ) -> Result<(), Error> {
     crate::threads::model_called(ctx, id, "summary");
     let head = wire::summary_head();
-    let delivery = Delivery::Events {
-        deliver: streamed_as(id),
-    };
+    let delivery = summary_delivered(ctx, id);
     let answer = call_model(ctx, &asked, head, parts, delivery, Some("summary")).await;
     compacted(ctx, id, asked.wire, through, answer).await
 }
@@ -1941,6 +1981,7 @@ fn summarize(
         summary.usage,
     );
     let block = summary.block;
+    talks::tells_notes_anew(ctx, thread.id)?;
     append(ctx, thread, Body::Compaction { wire, block })?;
     routes::answered(ctx, thread.id, thread.frames)?;
     tallies::summarized(ctx, thread.id)?;
@@ -1970,10 +2011,26 @@ pub(crate) fn goes_on_from(
     Ok(())
 }
 
-pub(crate) fn delivered(id: u64) -> Delivery {
-    Delivery::Batches {
-        deliver: crate::streamed_batch_as(id),
+/// How whatever a conversation asks for itself may be delivered.
+pub(crate) fn deliveries(ctx: &QueryCtx, id: u64) -> Vec<Delivery> {
+    match talks::delivered(ctx, id) {
+        Some(delivery) => vec![delivery],
+        None => crate::deliveries(id).into(),
     }
+}
+
+pub(crate) fn delivered(ctx: &QueryCtx, id: u64) -> Delivery {
+    let in_batches = || Delivery::Batches {
+        deliver: crate::streamed_batch_as(id),
+    };
+    talks::delivered(ctx, id).unwrap_or_else(in_batches)
+}
+
+pub(crate) fn summary_delivered(ctx: &QueryCtx, id: u64) -> Delivery {
+    let by_events = || Delivery::Events {
+        deliver: streamed_as(id),
+    };
+    talks::delivered(ctx, id).unwrap_or_else(by_events)
 }
 
 async fn ask(
@@ -1987,7 +2044,8 @@ async fn ask(
     let mut head = wire::turn_head();
     let forming = crate::heard_live::forming(ctx, id)?;
     head.headers.push(forming.header());
-    let answer = call_model(ctx, &asked, head, parts, delivered(id), Some("")).await;
+    let delivery = delivered(ctx, id);
+    let answer = call_model(ctx, &asked, head, parts, delivery, Some("")).await;
     answered_turn(ctx, id, upto, asked.config, answer).await
 }
 
@@ -1998,8 +2056,13 @@ async fn answered_turn(
     config: BlobId,
     answer: Result<http::Response, Failure>,
 ) -> Result<Calls, Error> {
-    let read =
-        |partial: Option<Partial>| answer.and_then(|response| read_answer(&response, partial));
+    let is_whole = talks::is_talk(ctx, id);
+    let read = |partial: Option<Partial>| {
+        answer.and_then(|response| match is_whole {
+            true => read_whole(&response),
+            false => read_answer(&response, partial),
+        })
+    };
     conclude(ctx, id, upto, config, read).await
 }
 
@@ -2025,6 +2088,15 @@ pub(crate) async fn conclude(
     retried(ctx, id, again).await?;
     crate::refusals::tell(ctx, id, told).await;
     Ok(calls)
+}
+
+/// A talk's answer lands whole.
+fn read_whole(response: &http::Response) -> Result<Answered, Failure> {
+    match wire::whole(response) {
+        Answered::Failed(text) if response.status == 200 => Err(Failure::broke(text)),
+        Answered::Failed(text) => Err(Failure::answered(text, response)),
+        answered => Ok(answered),
+    }
 }
 
 fn read_answer(response: &http::Response, partial: Option<Partial>) -> Result<Answered, Failure> {
@@ -2250,7 +2322,7 @@ fn unpictured(ctx: &ExecCtx, thread: &mut ThreadRow, text: &str) -> Result<bool,
     }
     unseal(thread);
     let text = format!(
-        "{text}: every image so far reaches the model as words from now on, and it is asked again"
+        "{text}: every image and file so far reaches the model as words from now on, and it is asked again"
     );
     append(ctx, thread, Body::Notice { text })?;
     Ok(true)
@@ -2389,6 +2461,10 @@ fn recorded_call(
         carries_on,
         was_had,
     } = made;
+    if let Some(body) = talks::answered_here(ctx, thread, [&call, &tool, &input])? {
+        append(ctx, thread, body)?;
+        return Ok((Recorded::Due, None));
+    }
     let acknowledged = match carries_on {
         true => Recorded::Due,
         false => Recorded::Settled,

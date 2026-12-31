@@ -126,6 +126,24 @@ async fn versions<C: Client>(host: &C, account: AccountNumber) -> Result<Vec<Ver
     every(host, |page| ask::Versions { account, page }).await
 }
 
+/// Whether a version of the account's key is handed on to whichever device has the newest: each holds the
+/// one before, but where a device that never had that made the next.
+pub async fn is_handed_on<C: Client>(
+    host: &C,
+    account: AccountNumber,
+    version: u32,
+) -> Result<bool, Error> {
+    let mut reached = BTreeSet::new();
+    for stands in versions(host, account).await? {
+        let is_newest = reached.is_empty();
+        let is_under_one = (stands.under.iter()).any(|under| reached.contains(&under.later));
+        if is_newest | is_under_one {
+            reached.insert(stands.key.version);
+        }
+    }
+    Ok(reached.contains(&version))
+}
+
 async fn words_to_seal<C: Client>(
     host: &C,
     account: AccountNumber,

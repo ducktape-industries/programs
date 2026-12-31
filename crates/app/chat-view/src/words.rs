@@ -1,6 +1,7 @@
 //! What chat says, once: every sentence, status word, title and label
 //! more than one place shows, in either tree. The model keeps the
 //! sentences only it says (`names.rs`, `room.rs`, `actions.rs`, `search.rs`).
+use agents_trait::NotAnswered;
 use chat_contract::ChannelRow;
 use chat_sealed::Awaits;
 use conversations_sealed::{Afar, PeerKeys};
@@ -429,7 +430,64 @@ pub(crate) fn awaits(awaits: &Awaits) -> String {
         Awaits::ThisDevice => DEVICE_NOT_LIVE.to_owned(),
         Awaits::TheirDevice => PEER_CANT_SEAL.to_owned(),
         Awaits::TheirNetwork(afar) => waits_for(afar),
+        Awaits::Key { .. } => KEY_NOT_MADE.to_owned(),
     }
+}
+
+pub(crate) const KEY_NOT_MADE: Words = crate::sentences::this_conversations_key_is_being;
+pub(crate) const KEY_NOT_HERE: Words = crate::sentences::this_device_cant_open_some;
+pub(crate) const NEXT_IS_SEALED: Words = crate::sentences::your_next_message_is_sealed;
+pub(crate) const SEALED_TALK: Words = crate::sentences::sealed_you_can_read_this;
+pub(crate) const TALK_NO_THREADS: Words = crate::sentences::sealed_conversation_with_agent_has;
+pub(crate) const WHO_CAN_READ: Words = crate::sentences::who_can_read_this;
+
+/// Why the newest message to an agent has no answer.
+pub(crate) fn has_no_answer(agent: &str, why: &NotAnswered) -> String {
+    match why {
+        NotAnswered::Failed(why) if why.is_empty() => say!(agent_didnt_answer, agent),
+        NotAnswered::Failed(why) => say!(agent_didnt_answer_why, agent, why),
+        NotAnswered::Refused => say!(agents_model_refused_your_message, agent),
+        NotAnswered::Paused => say!(agent_takes_no_messages_now, agent),
+        NotAnswered::Unheard => say!(agent_doesnt_answer_you_whoever, agent),
+        NotAnswered::Silent => say!(agent_read_your_last_message, agent),
+    }
+}
+
+pub(crate) const ASK_AGAIN: Words = crate::sentences::ask_again;
+pub(crate) const ASKED_AGAIN: Words = crate::sentences::asked_again;
+pub(crate) const YOU_READ: Words = crate::sentences::you_who_read;
+
+pub(crate) fn on_your_devices(agent: &str) -> String {
+    say!(on_your_devices_agent_hears, agent)
+}
+
+pub(crate) const COMPUTER_THAT_ANSWERS: Words = crate::sentences::computer_that_answers;
+pub(crate) const READS_WHILE_IT_ANSWERS: Words = crate::sentences::it_reads_this_conversation_while;
+pub(crate) const NO_COMPUTER_ANSWERS: Words = crate::sentences::none_can_answer_now;
+
+pub(crate) fn computer(owner: Option<&str>, name: &str) -> String {
+    match owner {
+        Some(owner) => say!(owners_computer_name, owner, name),
+        None => say!(the_computer_name, name),
+    }
+}
+
+pub(crate) fn runs_the_model(agent: &str) -> String {
+    say!(it_runs_agents_model, agent)
+}
+
+pub(crate) const EVERYONE_ELSE_SEES: Words = crate::sentences::everyone_else_on_this_network;
+
+pub(crate) fn everyone_still_reads(agent: &str) -> String {
+    say!(they_do_read_what_agent, agent)
+}
+
+pub(crate) const NOTES: Words = crate::sentences::notes;
+pub(crate) const CLEAR_NOTES: Words = crate::sentences::clear_notes;
+pub(crate) const NOTES_CLEARED: Words = crate::sentences::notes_cleared;
+
+pub(crate) fn notes_about(agent: &str) -> String {
+    say!(what_agent_keeps_for_this, agent)
 }
 
 pub(crate) const NOT_ENCRYPTED: Words = crate::sentences::not_encrypted;
@@ -476,7 +534,7 @@ pub(crate) fn press_not_to_send(why: &str) -> String {
     say!(why_press_to_stop_it, why)
 }
 
-pub(crate) const NEVER_SEALED: Words = crate::sentences::this_is_agent_and_conversation;
+pub(crate) const NEVER_SEALED: Words = crate::sentences::this_is_agent_and_this;
 pub(crate) const NO_FILES_ACROSS: Words = crate::sentences::files_cant_go_to_another_network;
 pub(crate) const SEALING: Words = crate::sentences::sealing;
 pub(crate) const SEAL_CHANNEL: Words = crate::sentences::seal_this_channel;

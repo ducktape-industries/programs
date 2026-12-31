@@ -1665,7 +1665,7 @@ An answer whose bytes differ only by the block it was read at says what it said 
   connected again. An answer that did not move is not told twice, so a standing question says nothing
   of a node that is back. `due` answers `false` once the host tells nothing more. Keep one `AskAgain`
   until something is answered, then let it go: it wakes the view at every block, and it needs
-  `Capability::Chain`.
+  `Capability::Chain`. A lane whose computer can't be reached now (`host::is_away`) is asked again by it too.
 - What a view reads of the network at each of the chain's heads it asks on `cx.host().at_heads()`. A
   network that does not know the question, or does not tell this reader, says so a second later too
   (`host::stands`), so such a refusal is given back with no request until the view is drawn again after

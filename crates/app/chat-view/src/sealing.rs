@@ -7,12 +7,14 @@ use std::rc::Rc;
 use chat_sealed::{Beside, Direct, Ended, RoomSeal};
 pub(crate) use conversations_sealed::Entering;
 use conversations_sealed::Lost;
+use encryption_role::Waits;
 use identity_role::{Known, Nature};
 use mls_view::ready;
 use view::prelude::*;
 
 use crate::Chat;
 use crate::member::{InApp, Rooms, Slot};
+use crate::talk::{Stood, Talk, stood};
 use crate::words;
 
 pub(crate) type Shared = chat_sealed::Shared<InApp>;
@@ -25,6 +27,12 @@ pub(crate) struct Seals {
     pub(crate) moved: BTreeMap<String, u64>,
     pub(crate) read: BTreeMap<String, u64>,
     pub(crate) direct: BTreeMap<String, Direct>,
+    // the direct rooms with an agent that answers there what is encrypted (`talk.rs`)
+    pub(crate) talks: BTreeMap<String, Talk>,
+    // the keys of those rooms that something shown is under and this device lacks
+    pub(crate) keys: Waits,
+    // the rooms whose posts wait for a key to go under
+    pub(crate) awaited: BTreeMap<String, Task<()>>,
     pub(crate) begun: BTreeSet<Vec<u8>>,
     pub(crate) following: BTreeMap<String, Task<()>>,
     // the one read out of a room no read follows: a newer one takes its place
@@ -127,6 +135,14 @@ pub(crate) fn header_line(chat: &Chat) -> Option<String> {
     let me = chat.my_account()?;
     let names = chat.names();
     let peer = crate::names::direct_peer_of(names, me, &room.id)?;
+    if let Some(talk) = chat.talk() {
+        let line = match chat.lacks_a_key(&room.id) {
+            true => words::KEY_NOT_HERE,
+            false if talk.begins_with_the_next_message() => words::NEXT_IS_SEALED,
+            false => return None,
+        };
+        return Some(line.to_owned());
+    }
     let direct = chat.seals.direct.get(&room.id);
     if direct.is_some_and(|direct| !direct.sealed_only) {
         let nature = names.face(&peer).and_then(Known::nature);
@@ -319,9 +335,9 @@ impl Chat {
         };
         let (host, slot, room) = (cx.host(), self.seals.slot.clone(), id.clone());
         let room_read = id.clone();
-        let read = async move { chat_sealed::read_room(&host, &slot, &room, me).await };
+        let read = stood(host, slot, room, me);
         let reading = cx.land(read, move |chat, read, cx| {
-            chat.seal_read(room_read, read, cx)
+            chat.room_stands(room_read, read, cx)
         });
         self.seals.reading.insert(id, reading);
     }
@@ -367,11 +383,8 @@ impl Chat {
         let slot = self.seals.slot.clone();
         let (room, landing) = (id.clone(), id.clone());
         let following = cx.keep(
-            move |_, reading| {
-                let (host, slot, room) = (reading.host(), slot.clone(), room.clone());
-                async move { chat_sealed::read_room(&host, &slot, &room, me).await }
-            },
-            move |chat, read, cx| chat.seal_read(landing.clone(), read, cx),
+            move |_, reading| stood(reading.host(), slot.clone(), room.clone(), me),
+            move |chat, read, cx| chat.room_stands(landing.clone(), read, cx),
         );
         self.seals.reading.remove(&id);
         self.seals.following.insert(id, following);
@@ -392,6 +405,26 @@ impl Chat {
             });
         })
         .detach();
+    }
+
+    fn room_stands(&mut self, id: String, stood: Result<Stood, Error>, cx: &mut Context<Self>) {
+        match stood {
+            Ok((read, Some(talk))) => {
+                if let Read::Open {
+                    direct: Some(direct),
+                    ..
+                } = read
+                {
+                    self.seals.direct.insert(id.clone(), direct);
+                }
+                self.talk_read(id, talk, cx);
+            }
+            Ok((read, None)) => {
+                self.seals.talks.remove(&id);
+                self.seal_read(id, Ok(read), cx);
+            }
+            Err(refusal) => self.seal_read(id, Err(refusal), cx),
+        }
     }
 
     pub(crate) fn seal_read(

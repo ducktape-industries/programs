@@ -115,6 +115,7 @@ mod streams;
 mod summary_seal;
 mod tags;
 mod taken;
+mod talks;
 mod thinking;
 mod tool_continuation;
 mod tool_totals;
@@ -605,6 +606,8 @@ fn world_seating_beside(
     let roles = ::program::MockHost::roles_and(roles, subscriptions_trait::NAME, seats);
     let roles = ::program::MockHost::roles_and(roles, harness_provider_trait::NAME, model::PROGRAM);
     let roles = ::program::MockHost::roles_and(roles, runner_trait::NAME, compute::PROGRAM);
+    let keys = talks::KEEPS_KEYS;
+    let roles = ::program::MockHost::roles_and(roles, encryption_role::ROLE, keys);
     let runs_commands = roles.get(workspace_trait::NAME).cloned();
     let runs_commands = runs_commands.unwrap_or_else(|| ::workspace::PROGRAM.to_owned());
     let roles = ::program::MockHost::roles_and(roles, workspace_trait::NAME, runs_commands);
@@ -626,6 +629,7 @@ fn world_seating_beside(
     chain.seat_awaiting::<Egress>(egress::PROGRAM);
     chain.seat::<halo::Halo>(halo::PROGRAM);
     chain.seat::<HoldsEveryBlobAsCode>("blobs");
+    chain.seat::<talks::Keys>(talks::KEEPS_KEYS);
     chain.seat_awaiting::<Model>(model::PROGRAM);
     chain.seat::<model_adapter_anthropic::ModelAdapterAnthropic>(model_adapter_anthropic::PROGRAM);
     chain.seat::<model_adapter_google::ModelAdapterGoogle>(model_adapter_google::PROGRAM);

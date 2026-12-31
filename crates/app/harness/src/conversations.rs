@@ -389,7 +389,7 @@ pub(crate) fn carry_to_heir(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
 
 pub(crate) fn retire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let mut row = thread(ctx, id)?;
-    if binding(ctx, &row)?.is_some() {
+    if is_bound(ctx, &row)? {
         return Ok(());
     }
     let superseded = CURRENT.get(ctx, &row.agent)? != Some(id);
@@ -477,10 +477,28 @@ fn bound_anew(ctx: &ExecCtx, agent: &Agent, place: Place) -> Result<ThreadRow, E
     if let Some(bound) = BOUND.get(ctx, &(agent.number, key.clone()))? {
         return Err(taken(agent.number, &bound));
     }
+    opened_at(ctx, agent, place)
+}
+
+fn opened_at(ctx: &ExecCtx, agent: &Agent, place: Place) -> Result<ThreadRow, Error> {
+    let key = place.key();
     let row = open(ctx, agent, key.clone(), &Opening::Bound(place))?;
     THREADS.put(ctx, &row.id, &row);
     PLACES.put(ctx, &(agent.number, key), &row.id);
     Ok(row)
+}
+
+/// A conversation for a place alone, also for an agent that keeps one, in the place of what was bound
+/// there: that one goes on at its other places, or closes as it next rests, and hands nothing on.
+pub(crate) fn opened_apart(ctx: &ExecCtx, agent: &Agent, place: Place) -> Result<ThreadRow, Error> {
+    let key = (agent.number, place.key());
+    if let Some(bound) = BOUND.get(ctx, &key)? {
+        let row = thread(ctx, bound.thread)?;
+        unbound(ctx, &row, &place)?;
+        retire(ctx, row.id)?;
+    }
+    VACATED.remove(ctx, &key);
+    opened_at(ctx, agent, place)
 }
 
 fn taken(agent: AccountNumber, bound: &Binding) -> Error {
@@ -906,6 +924,7 @@ fn unclosed(ctx: &QueryCtx, id: u64, place: &Place) -> Result<ThreadRow, Error> 
             place.words()
         )));
     }
+    crate::talks::stays(ctx, id)?;
     Ok(row)
 }
 
@@ -1023,11 +1042,16 @@ pub(crate) fn in_place(ctx: &QueryCtx, row: &ThreadRow, does: &[Deeds]) -> Resul
     let mut places: Vec<Place> = binding(ctx, row)?.into_iter().collect();
     places.extend(also(ctx, row.id)?);
     let mut also: Option<Vec<String>> = None;
+    let is_talk = crate::talks::is_talk(ctx, row.id);
     for does in does {
         let Some(at) = does.written_in() else {
             continue;
         };
-        let Err(elsewhere) = may_write(ctx, row, &places, &mut also, &at)? else {
+        let written = match is_talk {
+            true => written_from_a_talk(ctx, row, &places, &at)?,
+            false => may_write(ctx, row, &places, &mut also, &at)?,
+        };
+        let Err(elsewhere) = written else {
             continue;
         };
         if speaks_for_a_buried_thread(ctx, row, &places, &mut also, does)? {
@@ -1061,6 +1085,26 @@ fn may_write(
         true => Ok(()),
         false => written,
     })
+}
+
+/// An encrypted talk never posts in its own room, where the text its turn ends on answers. In any other it
+/// posts as the canonical conversation does.
+fn written_from_a_talk(
+    ctx: &QueryCtx,
+    row: &ThreadRow,
+    places: &[Place],
+    (channel, thread, posting): &(String, Option<u64>, bool),
+) -> Result<Result<(), Error>, Error> {
+    let is_its_own = places.iter().any(|place| place.room() == *channel);
+    match (*posting, is_its_own) {
+        (true, true) => Err(wrong_state(
+            "a post in this conversation would stand open for everybody to read: the text your turn ends on is your answer, and is posted encrypted",
+        )),
+        (true, false) if !crate::owed::owes_at(ctx, row.id, channel, *thread)? => {
+            Ok(held_elsewhere(ctx, row, channel, *thread))
+        }
+        _ => Ok(Ok(())),
+    }
 }
 
 fn written_at(
@@ -1209,6 +1253,8 @@ fn speaks_for_a_buried_thread(
     Ok(false)
 }
 
+/// Refuses a post where another conversation of the agent speaks. An encrypted talk speaks only while an
+/// app of its person's is open, so any may post beside it, in the clear, and it hears what they did.
 fn held_elsewhere(
     ctx: &QueryCtx,
     row: &ThreadRow,
@@ -1220,7 +1266,8 @@ fn held_elsewhere(
     let Some((bound, key)) = bound_at(ctx, row.agent, &keys)? else {
         return Ok(());
     };
-    if bound.id == row.id {
+    let is_free = bound.id == row.id || crate::talks::is_talk(ctx, bound.id);
+    if is_free {
         return Ok(());
     }
     let single = match crate::agents::running(ctx, row.agent)? {

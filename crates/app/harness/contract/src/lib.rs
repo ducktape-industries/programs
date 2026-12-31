@@ -23,6 +23,7 @@ mod public_activity;
 mod reading;
 mod replies;
 pub mod rooms;
+pub mod sealed_talk;
 mod sessions;
 mod state;
 mod under_way;
@@ -67,6 +68,7 @@ pub use public_activity::{
 pub use reading::{quoted, unescaped, unescaped as result_text};
 pub use replies::{PartialDelta, Piece, PieceAt, grown_partial, text, text_mut};
 pub use rooms::{address_of, of, thread_at};
+pub use sealed_talk::{NotAnswered, SealedTalk};
 pub use state::{CONVERSATIONS, Conversations};
 pub use store::{PageRequest, PageResponse, PageRows};
 pub use under_way::{UnderWay, UnderWayOf, Waiter};
@@ -400,6 +402,10 @@ pub mod op {
         Broke { began: u64, why: String },
         #[tool_op(ends = at_once, description = "As an agent: say no more what another conversation of yours wrote for you to say (heard as why=to-say), where it was said already or is of no use to anybody now. owed is the owed=<n> it was heard with, and only that one is closed. Nobody hears anything of it, the conversation that wrote it neither. Refused for a number that stands for no such words, as once they were said; a message somebody else wrote is Answered's to mark.", example = examples::leave_unsaid)]
         LeaveUnsaid { owed: u64 },
+        #[tool_op(ends = at_once, description = "Clear what an agent noted in the encrypted direct conversation of one person and it. The person alone. The agent hears at its next turn there that the notes are gone, and what it still writes in a turn under way is not kept.", example = examples::clear_notes)]
+        ClearNotes {
+            resource: ::resource_trait::Resource,
+        },
     }
 
     impl Op {
@@ -2147,6 +2153,20 @@ pub enum Query {
     #[ask(Reply::ToolTotals(PageRows<Open<ToolTotal>>))]
     #[tool_query(description = "All there has been of each tool agents here call since harness began to count it, by the tool's name, a page at a time: how many calls of it ended (ended), and how many of those failed (failed), be it that the tool is broken, that it was used wrong or that what it was asked for was refused. A call refused before it ran, of a tool there is none of or with an input that does not fit it, counts in neither. Each only grows, so what came between two times is the difference of two reads, which metrics keeps: ask its figures tool-calls and tool-failures for how a tool went, and lay one beside the other for the share that fails. A call that goes on after it answered, such as a command on a computer, counts by that first answer. Of a span you name, per agent, ask usage_stats. Anyone may.", example = examples::tool_totals)]
     ToolTotals { page: PageRequest },
+    #[ask(Reply::SealedTalk(Option<Open<SealedTalk>>))]
+    #[tool_query(description = "How an agent stands in the encrypted direct conversation of one person and it, before the first word too: provider, what people call the one whose model answers, and computers, the keys of those that may answer, since whichever does reads the conversation as it answers and keeps none of it; notes, what the agent noted there, encrypted as the conversation is; and stopped, why the newest message has no answer, null while nothing is wrong: failed, with what failed, after which its person has it asked again (AskAgain of the agents trait); refused, where the model refused that message for good and the next one is answered; paused, where the agent takes no turns now; unheard, where it answers others than this person; or silent, where it ended its turn on no words, asked once more too. The words stay as they were written: only the person's devices read them. Null where nothing is encrypted for the agent: no program here has keys made (the role encryption), harness does not run it, or the program that takes its turns answers only what stands on the chain, such as a coding agent on a computer of its person's. Null too to whoever may not read that conversation.", example = examples::sealed_talk)]
+    SealedTalk {
+        agent: AccountNumber,
+        resource: ::resource_trait::Resource,
+    },
+    #[ask(bytes)]
+    #[tool_query(description = "What an agent looks up in an encrypted direct conversation, for the computer that answers it: thread and call name the tool call, input is what the agent wrote into it, as an app of its person's told that computer, and step is how far it has come: a look-up that takes more than one read, like network_search, answers with the reads it needs, which that computer asks each by itself and goes on from with their answers. harness hands the program that takes the turns the start of this query with the look-up (harness-provider's LookUpOwn), and answers it with the bytes of that trait's LookupSaid, not with a Reply. The call's tool is read as the agent, and one that does more than read is refused. Only the computer the look-up is asked of may ask, by its own key, and only until the call ends; that key signs for every program placed on the computer, so each of them may.", example = examples::look_up)]
+    LookUp {
+        thread: u64,
+        call: String,
+        input: String,
+        step: harness_provider_trait::LookupStep,
+    },
 }
 
 /// What one read of a search asks one program: every text by links_found, the one at this place
@@ -2263,6 +2283,7 @@ pub enum Reply {
     AccountsOf(Option<String>),
     Serving(Option<Open<Serving>>),
     ToolTotals(PageRows<Open<ToolTotal>>),
+    SealedTalk(Option<Open<SealedTalk>>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2441,6 +2462,7 @@ fn op_variants_only_append() {
             "Own",
             "Broke",
             "LeaveUnsaid",
+            "ClearNotes",
         ]
     );
 }
@@ -2595,6 +2617,8 @@ fn query_variants_only_append() {
             "AccountsOf",
             "Serving",
             "ToolTotals",
+            "SealedTalk",
+            "LookUp",
         ]
     );
 }

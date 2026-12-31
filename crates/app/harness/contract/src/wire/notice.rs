@@ -238,10 +238,15 @@ fn parts(notice: &HarnessNotice) -> (Vec<String>, String) {
             let keys = to.chain(place_keys(Some(place))).collect();
             (keys, HANDED_ON.to_owned())
         }
+        HarnessNotice::Notes { text: Some(text) } => (Vec::new(), format!("{NOTES}\n{text}")),
+        HarnessNotice::Notes { text: None } => (vec!["cleared".to_owned()], CLEARED.to_owned()),
     }
 }
 
 const HANDED_ON: &str = "What you wrote for this place was not posted by you: whoever reads there talks with this other conversation of yours, which has your words now, whole and with their files. It says them there as its own and hears what is answered to them, so don't post or hand them on again. What only you can answer it asks you.";
+const NOTES: &str = "What your notes here say now:";
+const CLEARED: &str =
+    "The person cleared your notes here. Write none of them again unless they ask you to.";
 const WRITTEN_DOWN: &str = "You were asked while this was still being written down, and it is over now. Answer what it says where it was sent, unless you have already.";
 const WAITS_GONE: &str = "wait_for is gone: a call that starts work now brings how it ended back to the conversation that made it, by itself. The waits this conversation still had are over and wake nobody. How each stands now:";
 

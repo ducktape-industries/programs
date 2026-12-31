@@ -431,6 +431,10 @@
     "every agent in the room",
     "대화방의 모든 에이전트"
   ],
+  "everyone_can_read_this": [
+    "everyone can read this",
+    "누구나 읽을 수 있음"
+  ],
   "everyone_in_app_now_and": [
     "everyone in the app now, and every agent in the room",
     "지금 앱을 쓰는 멤버와 대화방의 모든 에이전트"
@@ -1239,6 +1243,14 @@
     "Say the first thing.",
     "첫 메시지를 남겨 보세요."
   ],
+  "sealed_from_here_on": [
+    "Sealed from here on",
+    "여기부터 봉인됨"
+  ],
+  "sealed_conversation_with_agent_has": [
+    "A sealed conversation with an agent has no threads. Write your message in the conversation itself.",
+    "에이전트와의 봉인된 대화에는 스레드가 없습니다. 메시지를 대화에 바로 쓰세요."
+  ],
   "sealed_messages_cant_be_edited": [
     "Sealed messages can't be edited",
     "봉인된 메시지는 수정할 수 없습니다"
@@ -1550,6 +1562,10 @@
   "what_people_report_on_network": [
     "What people report on {network} shows here, and you are told when it does.",
     "{network}에 새 신고가 들어오면 여기에 표시되고 알림이 옵니다."
+  ],
+  "what_stands_above_stays_readable": [
+    "What stands above stays readable by anyone who reads the network.",
+    "위에 있는 메시지는 네트워크를 읽을 수 있는 사람이면 누구나 계속 읽을 수 있습니다."
   ],
   "what_you_saved": [
     "what you saved",

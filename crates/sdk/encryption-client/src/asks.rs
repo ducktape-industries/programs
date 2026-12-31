@@ -21,6 +21,8 @@ pub enum Usable {
     With(BTreeSet<u32>),
     /// Once a device of somebody who opens the thing made or copied its key.
     Later,
+    /// As `Later`, where what was handed to this account does not open.
+    Broken,
 }
 
 fn why(code: &str, thing: &Resource, what: &str) -> Error {
@@ -70,6 +72,14 @@ impl<C: Client> Opener<C> {
             Ask::Brought { kind, id, name } => {
                 let keys = self.brought(&own(&kind, &id), &name).await?;
                 Ok(written(&keys))
+            }
+            Ask::Comes { kind, id, version } => {
+                let thing = own(&kind, &id);
+                match self.opens(&thing, version).await? {
+                    Usable::Now(_) => Ok(written(&true)),
+                    Usable::Broken => Ok(written(&false)),
+                    Usable::With(_) | Usable::Later => Err(no_key(&thing)),
+                }
             }
             Ask::Wait { kind, id, until } => {
                 let thing = own(&kind, &id);
@@ -222,7 +232,8 @@ impl<C: Client> Opener<C> {
         Ok(match self.reached(&of, version).await? {
             Ok(_) => Usable::Now(version),
             Err(Unopened::Lacks(versions)) => Usable::With(versions),
-            Err(Unopened::NoCopy | Unopened::Broken) => Usable::Later,
+            Err(Unopened::NoCopy) => Usable::Later,
+            Err(Unopened::Broken) => Usable::Broken,
         })
     }
 

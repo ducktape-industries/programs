@@ -7,7 +7,7 @@ use ::program::within::{Sealed, ask_of, filled_by, filler};
 use ::program::{AccountNumber, Ctx, Error, ExecCtx, ProgramId, QueryCtx, code, unexpected_reply};
 use abi::open::Open;
 use harness_provider_trait::{
-    Answering, Capability, Feed, Op, Provider, Query, Reads, Reply, Request, Returned, Turns,
+    Answering, Capability, Feed, Op, Own, Provider, Query, Reads, Reply, Request, Returned, Turns,
     Waits, in_the_role, through,
 };
 use pending_trait::Delivery;
@@ -51,11 +51,16 @@ pub(crate) async fn asked(
     agent: AccountNumber,
     program: ProgramId,
     request: Request,
+    own: Option<Own>,
 ) -> Result<Vec<u8>, Error> {
-    sent(ctx, agent, program, &Op::Request(request)).await
+    let op = match own {
+        Some(own) => Op::RequestOwn { request, own },
+        None => Op::Request(request),
+    };
+    sent(ctx, agent, program, &op).await
 }
 
-async fn sent(
+pub(crate) async fn sent(
     ctx: &Ctx,
     agent: AccountNumber,
     program: ProgramId,
@@ -202,11 +207,47 @@ fn known_to(
     provider: String,
     asker: Option<AccountNumber>,
 ) -> Result<Option<Provider>, Error> {
-    let asked = Query::Of { provider, asker };
-    match ask_of::<Op>(ctx, program.clone(), &asked)? {
+    provider_of(ctx, program, &Query::Of { provider, asker })
+}
+
+fn provider_of(
+    ctx: &QueryCtx,
+    program: ProgramId,
+    asked: &Query,
+) -> Result<Option<Provider>, Error> {
+    match ask_of::<Op>(ctx, program.clone(), asked)? {
         Reply::Provider(known) => Ok(known.as_ref().and_then(Open::read)),
         other => Err(unexpected_reply(&program, "Provider", &other)),
     }
+}
+
+/// Whether a request whose words are encrypted is answered under that name.
+pub(crate) fn answers_own(
+    ctx: &QueryCtx,
+    provider: &str,
+    agent: AccountNumber,
+) -> Result<bool, Error> {
+    let known = of(ctx, provider).and_then(|program| {
+        let asked = Query::Of {
+            provider: provider.to_owned(),
+            asker: Some(agent),
+        };
+        provider_of(ctx, program, &asked)
+    });
+    let known = spoken(known)?.flatten();
+    Ok(known.is_some_and(|known| known.answers_own.0))
+}
+
+/// The computers that may answer what `person` says to `agent` in an encrypted conversation.
+pub(crate) fn own_answered_on(
+    ctx: &QueryCtx,
+    provider: &str,
+    between: (AccountNumber, AccountNumber),
+) -> Result<Vec<Vec<u8>>, Error> {
+    let on = of(ctx, provider).and_then(|program| {
+        harness_provider_trait::own_answered_on(ctx, program, provider.to_owned(), between)
+    });
+    Ok(spoken(on)?.unwrap_or_default())
 }
 
 /// The word that a provider's prices, windows, models and usage are kept by, the same whichever way

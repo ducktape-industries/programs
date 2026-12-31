@@ -1,0 +1,12 @@
+[package]
+name = "picture-fit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# how many bytes a picture is, in the words of whoever tells of a file
+heard-text = { path = "../heard-text" }
+# an image with more pixels than a model looks at is sent scaled to them, as a JPEG
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+model-wire = { path = "../model-wire" }

@@ -2965,7 +2965,8 @@ methods! {
     /// far end's program judges who may hear. It comes over a link of the app's own to that node where
     /// one holds, else through the connected node, and once that way goes the stream is opened again
     /// ([`LaneHeard::Opened`]). One that breaks otherwise is refused [`refusal::LANE_BROKEN`], which is
-    /// its last item.
+    /// its last item. A node that can't be reached now, or does not take the lane yet, is refused
+    /// `wrong_state` before any stream opened, and may be there later.
     FollowLane, "lane.follow", 121, LaneFollow, LaneHeard;
     VoiceConnect, "voice.open", 9, VoiceOpen, VoiceItem;
     VoiceSendEvent, "voice.send", 9, VoiceSend, ();

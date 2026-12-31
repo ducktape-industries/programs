@@ -310,14 +310,7 @@ impl Sending {
 
     fn heard_by_whoever_has_it(&self, ctx: &ExecCtx, said: &Message) -> Result<(), Error> {
         let opened_for = opened_for(ctx, self.writer)?;
-        let mut threads = crate::posted::buried_threads(ctx, self.agent, said);
-        threads.push(crate::posted::beside(said));
-        let mut heard_by = BTreeSet::new();
-        for thread in threads {
-            let has = another_has(ctx, self.agent, self.writer, &thread)?;
-            let Some(mut has) = has.filter(|has| heard_by.insert(has.id)) else {
-                continue;
-            };
+        for (thread, mut has) in self.whose(ctx, said)? {
             let notice = HarnessNotice::SaidByAnother {
                 conversation: self.writer,
                 opened_for: opened_for.clone(),
@@ -329,5 +322,26 @@ impl Sending {
             THREADS.put(ctx, &has.id, &has);
         }
         Ok(())
+    }
+
+    /// The other conversations that have a thread the post is for. An encrypted talk has all of its place,
+    /// since what its person answers there goes to it alone.
+    fn whose(&self, ctx: &ExecCtx, said: &Message) -> Result<Vec<(Address, ThreadRow)>, Error> {
+        let resource = &said.at.resource;
+        if let Some(talk) = crate::talks::standing_at(ctx, self.agent, resource)? {
+            let talk = not_the_writers(ctx, self.writer, Some(talk))?;
+            let at = Address::of(resource.clone());
+            return Ok(talk.map(|talk| (at, talk)).into_iter().collect());
+        }
+        let mut threads = crate::posted::buried_threads(ctx, self.agent, said);
+        threads.push(crate::posted::beside(said));
+        let mut heard_by = BTreeSet::new();
+        let mut whose = Vec::new();
+        for thread in threads {
+            let has = another_has(ctx, self.agent, self.writer, &thread)?;
+            let has = has.filter(|has| heard_by.insert(has.id));
+            whose.extend(has.map(|has| (thread, has)));
+        }
+        Ok(whose)
     }
 }

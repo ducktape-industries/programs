@@ -10,7 +10,9 @@ use crate::post_input::{PostInput, posts};
 
 /// Where the reply a conversation is writing is heard: a lane, a node and what to ask it there, as a
 /// view's `lane.follow` takes them, and the reply's number, which grows with each. A post in it becomes
-/// the message whose id is `posts_as` and then the id of the call that writes it.
+/// the message whose id is `posts_as` and then the id of the call that writes it. The feed of an encrypted
+/// conversation is encrypted too (`sealed_words::feed`), under a key that goes by the agent, the
+/// conversation and the call that posts the text the reply ends on: `21/41/answer-12/heard`.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct LiveFeed {
     pub conversation: u64,
@@ -36,6 +38,31 @@ pub struct LivePost<'a> {
     pub at: Address,
     pub text: &'a str,
     pub is_over: bool,
+    /// Whether its agent may yet say something else in its place.
+    pub may_give_way: bool,
+}
+
+/// The text of a reply whose text is posted by itself: what it wrote last, whichever tool its provider ran
+/// before that.
+#[derive(Clone, Debug)]
+struct Answer {
+    call: String,
+    at: Address,
+    text: String,
+    is_parted: bool,
+}
+
+impl Answer {
+    fn grows(&mut self, text: &str) {
+        let is_next = self.is_parted && !text.trim().is_empty();
+        if is_next {
+            self.text.clear();
+            self.is_parted = false;
+        }
+        if !self.is_parted {
+            self.text.push_str(text);
+        }
+    }
 }
 
 /// One reply, `number` the one its feed names. A feed says it in the lines of
@@ -50,6 +77,7 @@ pub struct LiveReply {
     forming: Option<u64>,
     lines: Lines,
     posts: Vec<Written>,
+    answer: Option<Answer>,
 }
 
 impl LiveReply {
@@ -62,6 +90,21 @@ impl LiveReply {
             forming: None,
             lines: Lines::default(),
             posts: Vec::new(),
+            answer: None,
+        }
+    }
+
+    /// One whose text is its answer, which `call` posts `at` the place its conversation is held in.
+    pub fn answering(feed: &LiveFeed, call: String, at: Address) -> LiveReply {
+        let answer = Answer {
+            call,
+            at,
+            text: String::new(),
+            is_parted: false,
+        };
+        LiveReply {
+            answer: Some(answer),
+            ..LiveReply::of(feed)
         }
     }
 
@@ -86,24 +129,47 @@ impl LiveReply {
     /// Each post written in it so far that says where it goes, in order.
     pub fn posts(&self) -> impl Iterator<Item = LivePost<'_>> {
         let forming = self.forming.and_then(|_| self.said.len().checked_sub(1));
-        self.posts.iter().filter_map(move |written| {
+        let posts = self.posts.iter().filter_map(move |written| {
             Some(LivePost {
                 message: format!("{}{}", self.posts_as, written.call),
                 at: written.input.at()?,
                 text: written.input.text(),
                 is_over: forming != Some(written.block),
+                may_give_way: false,
             })
-        })
+        });
+        let is_written = forming.is_some() && matches!(self.said.last(), Some(Block::Text { .. }));
+        let answer = self.answer.iter().filter(|answer| !answer.text.is_empty());
+        posts.chain(answer.map(move |answer| LivePost {
+            message: format!("{}{}", self.posts_as, answer.call),
+            at: answer.at.clone(),
+            text: &answer.text,
+            is_over: !is_written,
+            may_give_way: true,
+        }))
     }
 
     fn take(&mut self, event: Event) {
         match event {
             Event::Block { index, block } => {
+                if let Some(answer) = &mut self.answer {
+                    match &block {
+                        Block::Text { text, .. } => answer.grows(text),
+                        Block::ServerToolUse { .. } | Block::ServerToolResult { .. } => {
+                            answer.is_parted = true;
+                        }
+                        _ => {}
+                    }
+                }
                 self.said.push(block);
                 self.forming = Some(index);
             }
             Event::Delta { index, text } if self.forming == Some(index) => {
-                if let Some(grown) = self.said.last_mut().and_then(text_of) {
+                let last = self.said.last_mut();
+                if let (Some(Block::Text { .. }), Some(answer)) = (&last, &mut self.answer) {
+                    answer.grows(&text);
+                }
+                if let Some(grown) = last.and_then(text_of) {
                     grown.push_str(&text);
                 }
             }

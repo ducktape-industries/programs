@@ -70,6 +70,22 @@ pub(crate) fn may_hear() -> Query {
     }
 }
 
+pub(crate) fn own_rounds() -> Query {
+    Query::OwnRounds {
+        person: 18,
+        page: page(),
+    }
+}
+
+pub(crate) fn may_tell() -> Query {
+    Query::MayTell {
+        call: 7,
+        turn: 1,
+        node: NODE.to_vec(),
+        key: vec![0xcd; 32],
+    }
+}
+
 pub(crate) fn usage() -> Query {
     Query::Usage { page: page() }
 }

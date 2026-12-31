@@ -52,6 +52,7 @@ pub(crate) fn leave_out(
     };
     LEFT_OUT.put(ctx, &thread.id, &left);
     crate::turns::goes_on_from(ctx, thread, through, 0)?;
+    crate::talks::tells_notes_anew(ctx, thread.id)?;
     let line = format!(
         "thread {} ({}, agent {}): {said}; read them with FramesFrom",
         thread.id, thread.title, thread.agent

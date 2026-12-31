@@ -4,8 +4,12 @@
 //! posted: it goes to that one whole, owed as an answer is (`owed::to_say`), which says it there as its
 //! own. So do words for a thread anywhere else that is another conversation's.
 //!
-//! An agent that keeps one conversation has one voice as it is. A room of agents alone (`audience.rs`)
-//! and one its settings name in `also_posts_in` take posts from each of them.
+//! An agent that keeps one conversation has one voice as it is, but for its encrypted talks (`talks`): what
+//! one of those writes for a room goes to the conversation that talks there as well, so nobody there waits
+//! for an app of its person, nor talks with one that knows what that person said. A room of agents alone (`audience.rs`)
+//! and one its settings name in `also_posts_in` take posts from each of them. So does the room of an
+//! encrypted talk, which says something only while an app of its person is open: what others
+//! say there would wait for that, and stands there in the clear at once.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, wrong_state};
 use messaging_trait::{
     Address, Block, Op as Asked, Resource, Said as Words, notice_text, typed_text,
@@ -107,12 +111,16 @@ fn for_another_at(
     at: Address,
     links: &[String],
 ) -> Result<Option<Address>, Error> {
-    if !speaks::keeps_many(ctx, agent)? {
+    let is_a_talks = crate::talks::is_talk(ctx, writer);
+    if !is_a_talks && !speaks::keeps_many(ctx, agent)? {
         return Ok(None);
     }
     if at.resource.kind != ROOM {
         let has = speaks::another_has(ctx, agent, writer, &at)?;
         return Ok(has.map(|_| at));
+    }
+    if crate::talks::standing_at(ctx, agent, &at.resource)?.is_some() {
+        return Ok(None);
     }
     if talks_at(ctx, agent, writer, &at)? || conversations::also_posts_in(ctx, agent, &at)? {
         return Ok(None);

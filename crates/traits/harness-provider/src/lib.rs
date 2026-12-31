@@ -3,6 +3,8 @@
 //! in the role knows, such as `anthropic`, is an older name for such an adapter, and as good. Whoever asks
 //! for a turn learns here which program takes it and what one request of it is, and asks that one. The
 //! words between the two are theirs, carried here as an HTTP request.
+mod own;
+
 use std::future::Future;
 
 use abi::BlobId;
@@ -10,6 +12,7 @@ use abi::open::{Later, Open};
 use abi::role::halo::http::Head;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use model_wire::naming::Naming;
+pub use own::{LookedUp, Lookup, LookupSaid, LookupStep, Own, answered_at, is_of, own_answered_on};
 pub use pending_trait::Delivery;
 use program::awaiting::Root;
 use program::within::{ByTrait, ask_of, filler};
@@ -129,6 +132,8 @@ pub struct Provider {
     pub accounts: Later<Option<Accounts>>,
     /// Why it answers nobody now. None where it does or will.
     pub standstill: Later<Option<Standstill>>,
+    /// Whether it answers a request whose words are encrypted (`Op::RequestOwn`).
+    pub answers_own: Later<bool>,
 }
 
 /// The files a provider's models read whole, such as a film or a sound, each as it is.
@@ -280,6 +285,21 @@ pub enum Op {
     Request(crate::Request) = 0,
     /// Taken as long as the turn goes on. Its asker brings one that came too late with the next request.
     Returned(crate::Returned) = 1,
+    /// `Request` for one whose words are encrypted ([`Own`]). It waits until an app of the person's tells
+    /// them to the computer that answers, and the answer lands encrypted, in parts named
+    /// `<own.item>/<n>`. Refused unless the asking program runs the agent.
+    RequestOwn {
+        request: crate::Request,
+        own: Own,
+    } = 2,
+    /// Has a computer that answers `provider`'s requests ask the asking program what an agent looks up
+    /// ([`Lookup`]), whose words are told and answered as `RequestOwn`'s. Answered with a [`LookedUp`].
+    LookUpOwn {
+        provider: String,
+        lookup: Lookup,
+        own: Own,
+        delivery: Delivery,
+    } = 3,
 }
 
 #[derive(
@@ -340,6 +360,18 @@ pub enum Query {
         needs: Option<Capability>,
         asker: Option<AccountNumber>,
     } = 7,
+    /// The computer that answers the asking program's request, delivered so. A look-up is answered to that
+    /// one alone.
+    #[ask(Reply::AnsweredAt(Option<Vec<u8>>))]
+    AnsweredAt { delivery: Delivery } = 8,
+    /// The computers that may answer a request whose words `person` said to `agent` and are encrypted: each
+    /// that does reads them.
+    #[ask(Reply::OwnAnsweredOn(Vec<Vec<u8>>))]
+    OwnAnsweredOn {
+        provider: String,
+        person: AccountNumber,
+        agent: AccountNumber,
+    } = 9,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -358,6 +390,9 @@ pub enum Reply {
     /// The model's name, or why it draws with none.
     Draws(Result<String, String>) = 6,
     Providers(Vec<Open<Provider>>) = 7,
+    /// None while nobody has it, or where no such request is open.
+    AnsweredAt(Option<Vec<u8>>) = 8,
+    OwnAnsweredOn(Vec<Vec<u8>>) = 9,
 }
 
 /// Turned down by a program that takes no turns itself.
@@ -385,6 +420,25 @@ pub trait HarnessProvider {
         _returned: Returned,
     ) -> impl Future<Output = Result<(), Error>> + 'static {
         std::future::ready(Err(takes_no_turns()))
+    }
+
+    /// `request` for one whose words are encrypted, from `own.agent`'s runner alone.
+    fn request_own(
+        _ctx: &Ctx,
+        _request: Request,
+        _own: Own,
+    ) -> impl Future<Output = Result<(), Error>> + 'static {
+        std::future::ready(Err(own::takes_no_own()))
+    }
+
+    fn look_up_own(
+        _ctx: &Ctx,
+        _provider: String,
+        _lookup: Lookup,
+        _own: Own,
+        _delivery: Delivery,
+    ) -> impl Future<Output = Result<(), Error>> + 'static {
+        std::future::ready(Err(own::takes_no_own()))
     }
 
     fn answering(
@@ -448,12 +502,37 @@ pub trait HarnessProvider {
     ) -> Result<Vec<Provider>, Error> {
         Ok(Vec::new())
     }
+
+    fn answered_at(
+        _ctx: &QueryCtx,
+        _asker: ProgramId,
+        _delivery: Delivery,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        Err(takes_no_turns())
+    }
+
+    /// None for a program that answers no such request.
+    fn own_answered_on(
+        _ctx: &QueryCtx,
+        _provider: String,
+        _person: AccountNumber,
+        _agent: AccountNumber,
+    ) -> Result<Vec<Vec<u8>>, Error> {
+        Ok(Vec::new())
+    }
 }
 
 pub fn take<T: HarnessProvider>(ctx: &Ctx, op: Op) -> Root {
     match op {
         Op::Request(request) => Box::pin(T::request(ctx, request)),
         Op::Returned(returned) => Box::pin(T::returned(ctx, returned)),
+        Op::RequestOwn { request, own } => Box::pin(T::request_own(ctx, request, own)),
+        Op::LookUpOwn {
+            provider,
+            lookup,
+            own,
+            delivery,
+        } => Box::pin(T::look_up_own(ctx, provider, lookup, own, delivery)),
     }
 }
 
@@ -493,6 +572,15 @@ pub fn answer<T: HarnessProvider>(ctx: &QueryCtx, query: Query) -> Result<Reply,
             let providers = T::providers(ctx, needs, asker)?;
             Ok(Reply::Providers(providers.iter().map(Open::of).collect()))
         }
+        Query::AnsweredAt { delivery } => {
+            let asker = ctx.env().sending_program()?.clone();
+            T::answered_at(ctx, asker, delivery).map(Reply::AnsweredAt)
+        }
+        Query::OwnAnsweredOn {
+            provider,
+            person,
+            agent,
+        } => T::own_answered_on(ctx, provider, person, agent).map(Reply::OwnAnsweredOn),
     }
 }
 

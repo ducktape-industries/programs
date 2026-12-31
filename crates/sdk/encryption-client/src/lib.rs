@@ -24,7 +24,7 @@ mod tests;
 
 pub use asks::Usable;
 #[cfg(feature = "view")]
-pub use in_view::{Lender, has_one_of, keeps_up, waits};
+pub use in_view::{Lender, comes, has_one_of, keeps_up, waits};
 pub use opening::Newest;
 
 const PAGE: u64 = 50;

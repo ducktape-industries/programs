@@ -6,6 +6,7 @@ use conversations_contract::{Block, Mark, MsgRow};
 use ducklink::{ChainId, Link};
 
 use crate::linking::Drawing;
+use crate::seals::Seal;
 use crate::{Conversation, Pane, links, markup, web_pages};
 
 #[derive(Default)]
@@ -61,13 +62,19 @@ fn bare_links_here<'a>(
 impl Conversation {
     pub(crate) fn links_shown(&self) -> LinksShown {
         let mut found = LinksShown::default();
-        let unsealed = self.room_unsealed();
+        let held = (self.room.as_ref()).map_or(Seal::Unknown, |room| self.seal_held(&room.id));
+        let unsealed = held == Seal::Open;
+        let stands_open = |row: &MsgRow| match held {
+            Seal::Open => true,
+            Seal::Sealed => row.seq > 0 && !row.is_sealed(),
+            Seal::Unknown => false,
+        };
         let shown = self.on_screen();
         for row in shown.iter().flat_map(|shown| shown.rows()) {
             let embeds = markup::embedded_in(self, &row.blocks, Some(&row.author));
             let named_now = embeds.iter().map(|link| self.as_named_now(link));
             found.drawing.of(row, named_now);
-            if unsealed {
+            if stands_open(row) {
                 self.links_of_a_row(row, embeds, &mut found);
             }
         }

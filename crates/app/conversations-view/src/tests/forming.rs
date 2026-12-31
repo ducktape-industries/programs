@@ -3,7 +3,9 @@
 //! whoever runs it says it is, which the chain is asked nothing of while it is written.
 use super::heard::line as named;
 use super::said_alone::{agent, holding, said_to, stands, work_of};
+use super::sealed;
 use super::standstill::{LINE, still};
+use super::threads::seals_to_an_agent;
 use super::working::at_end;
 use super::*;
 use crate::Pane;
@@ -15,7 +17,7 @@ use model_wire::forming::line;
 use model_wire::{Block as Written, Event};
 use std::cell::Cell;
 use std::collections::BTreeMap;
-use view::methods::{FollowLane, HostMethods, Hosted, LaneHeard};
+use view::methods::{ChainHeads, FollowLane, FrameAsk, Head, HostMethods, Hosted, LaneHeard};
 use view::wire::{Node, RichTextRuns};
 
 const ANSWER: &str = "harness-41-toolu_p";
@@ -366,6 +368,50 @@ fn an_answer_said_to_its_end_is_being_written_until_its_message_stands() {
 }
 
 #[test]
+fn an_agent_told_nothing_while_its_computer_is_off_says_that_it_waits_for_it() {
+    for is_encrypted in [true, false] {
+        let writer = Writer::heard(None);
+        let mut desk = person(30, "mina-desk");
+        desk.control = identity::Control::User {
+            keys: vec![identity::Key {
+                scheme: program::Scheme::Ed25519,
+                key: vec![7; 32],
+                label: None,
+                added_at: 0,
+            }],
+        };
+        let (mut cx, _view, _) = opened_with(|cx| {
+            writer.answers()(cx);
+            roster(cx, vec![person(7, "eddy"), person(8, "ada"), desk]);
+        });
+        if is_encrypted {
+            seals_to_an_agent(&mut cx);
+        }
+        let mark = at_end(&writer.mark());
+        assert_eq!(named(&cx, &mark), "ada · thinking");
+        let lane = cx.host().stream::<FollowLane>();
+        lane.end_refused(abi::reason::WRONG_STATE, "no member halo can reach");
+        let _ = cx.host().feeds::<FollowLane>();
+        cx.run_until_parked();
+        let waits = match is_encrypted {
+            true => "ada · waiting for its computer, mina-desk",
+            false => "ada · thinking",
+        };
+        assert_eq!(named(&cx, &mark), waits);
+        for height in [1, 2] {
+            cx.host().stream::<ChainHeads>().send(Head {
+                height,
+                ..Head::default()
+            });
+            cx.run_until_parked();
+        }
+        cx.host().stream::<FollowLane>().send(LaneHeard::Opened);
+        cx.run_until_parked();
+        assert_eq!(named(&cx, &mark), "ada · thinking");
+    }
+}
+
+#[test]
 fn the_words_that_stood_of_a_line_that_may_give_way_are_as_grey_as_its_newest() {
     let writer = on_its_way("I look ");
     let (mut cx, _view, _) = opened_with(writer.answers());
@@ -631,6 +677,41 @@ fn an_answer_heard_to_its_end_stands_until_its_message_is_read_however_late_that
         }
         moved(&mut cx);
         stands(&cx, "its message read");
+    }
+}
+
+#[test]
+fn an_answer_stands_until_the_encrypted_message_it_became_is_open_here() {
+    for touch in [false, true] {
+        let writer = Writer::heard(None);
+        let prepare = |cx: &mut TestAppContext| {
+            writer.answers()(cx);
+            sealed::opens(cx);
+        };
+        let (mut cx, view, talk) = sealed::on_a(touch, sealed::sealed_talk(), prepare);
+        let stands = |cx: &TestAppContext, when: &str| {
+            let listed = times_listed(&view, Pane::Timeline, ANSWER);
+            assert_eq!(listed, 1, "{when}, touch {touch}");
+            assert!(says(cx, "Two words"), "{when}: {:?}", cx.texts());
+            sealed::never_says_sealed(cx);
+        };
+        hears(&mut cx, writer.begins("Two words"));
+        hears(&mut cx, ends());
+        cx.host().never::<FrameAsk>();
+        talk.rows.borrow_mut().push(MsgRow {
+            message_id: ANSWER.into(),
+            ..sealed::sealed(3, 8)
+        });
+        writer.ends(&mut cx, PostFate::Posted);
+        stands(&cx, "posted, and its message not read yet");
+        moved(&mut cx);
+        stands(&cx, "its message read, and not open yet");
+        block_of_the_agents(&mut cx);
+        stands(&cx, "another block of the agents later");
+        sealed::answers_held(&mut cx);
+        assert_eq!(times_listed(&view, Pane::Timeline, ANSWER), 1);
+        assert!(cx.has_text(&sealed::words_of(3)), "{:?}", cx.texts());
+        assert!(!says(&cx, "Two words"), "{:?}", cx.texts());
     }
 }
 

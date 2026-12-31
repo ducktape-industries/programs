@@ -89,7 +89,9 @@ pub(crate) fn op(ctx: &QueryCtx, mut op: crate::Op) -> Result<crate::Op, Error> 
         | crate::Op::OpenWork { place, .. }
         | crate::Op::Bind { place, .. }
         | crate::Op::BindFor { place, .. } => *place = self::place(ctx, place.clone())?,
-        crate::Op::CloseBound { resource } | crate::Op::Tell { resource, .. } => {
+        crate::Op::CloseBound { resource }
+        | crate::Op::Tell { resource, .. }
+        | crate::Op::ClearNotes { resource } => {
             *resource = self::resource(ctx, resource.clone())?;
         }
         crate::Op::Answered { at, .. } => *at = address(ctx, at.clone())?,

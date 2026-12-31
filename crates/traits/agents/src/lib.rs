@@ -7,6 +7,7 @@ pub mod link;
 mod live_reply;
 mod now;
 pub mod post_input;
+mod sealed_talk;
 mod told;
 mod work;
 
@@ -14,24 +15,38 @@ pub use abi::AccountNumber;
 pub use live_reply::{LiveFeed, LivePost, LiveReply};
 pub use now::{ActivityState, Draft, Followed, Now, PostFate, PostHeld, Turn};
 pub use resource_trait::{Address, Resource};
+pub use sealed_talk::{NotAnswered, SealedTalk};
 pub use store::{PageRequest, PageRows};
 pub use told::{CallPart, Gist, Since, Stretch, Told, ToolKind};
 pub use work::{AskableAgent, AskedIn, Made, Stood, Which, Work, Wrote};
 
+use std::future::Future;
+
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use program::within::Nothing;
-use program::{Error, ExecCtx, QueryCtx};
+use program::awaiting::Root;
+use program::{Ctx, Error, QueryCtx};
 
 program::within!("agents");
 
 /// The trait as a view asks it.
 pub type Asked = program::within::ByTrait<Op>;
 
-/// Nothing is done to an agent by this trait: it is talked to where it is askable, and anything else
-/// is done on the screen of the program that runs it.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Op(pub Nothing);
+/// What a person does in their own encrypted direct conversation with an agent, which stands on the screen
+/// of the program that keeps it. Anywhere else an agent is only talked to, where it is askable, and what is
+/// done to one is done on the screen of the program that runs it.
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Act,
+)]
+#[act(Asked)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Op {
+    /// Has the agent try again to answer the newest message there, after an ask that failed.
+    AskAgain { resource: Resource } = 0,
+    /// Clears what the agent noted there.
+    ClearNotes { resource: Resource } = 1,
+}
 
 /// Which agents a list of those to ask holds.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -72,6 +87,14 @@ pub enum Query {
         stretches: Vec<Stretch>,
         page: PageRequest,
     } = 3,
+    /// How an agent stands in the encrypted direct conversation of one person and it, before the first word
+    /// too. None where it can answer nothing encrypted there, so that nobody encrypts for it, and to whoever
+    /// is none of the two.
+    #[ask(Reply::SealedTalk(Option<Open<crate::SealedTalk>>))]
+    SealedTalk {
+        agent: AccountNumber,
+        resource: Resource,
+    } = 4,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -82,9 +105,20 @@ pub enum Reply {
     At(PageRows<Open<Work>>) = 1,
     Now(Vec<Open<crate::Now>>) = 2,
     Told(PageRows<(u32, Open<Gist>)>) = 3,
+    SealedTalk(Option<Open<crate::SealedTalk>>) = 4,
 }
 
 pub trait Agents {
+    fn ask_again(
+        ctx: &Ctx,
+        resource: Resource,
+    ) -> impl Future<Output = Result<(), Error>> + 'static;
+
+    fn clear_notes(
+        ctx: &Ctx,
+        resource: Resource,
+    ) -> impl Future<Output = Result<(), Error>> + 'static;
+
     fn askable(
         ctx: &QueryCtx,
         account: AccountNumber,
@@ -101,10 +135,19 @@ pub trait Agents {
         stretches: Vec<Stretch>,
         page: PageRequest,
     ) -> Result<PageRows<(u32, Open<Gist>)>, Error>;
+
+    fn sealed_talk(
+        ctx: &QueryCtx,
+        agent: AccountNumber,
+        resource: Resource,
+    ) -> Result<Option<SealedTalk>, Error>;
 }
 
-pub fn take<A: Agents>(_: &ExecCtx, op: Op) -> Result<(), Error> {
-    match op.0 {}
+pub fn take<A: Agents>(ctx: &Ctx, op: Op) -> Root {
+    match op {
+        Op::AskAgain { resource } => Box::pin(A::ask_again(ctx, resource)),
+        Op::ClearNotes { resource } => Box::pin(A::clear_notes(ctx, resource)),
+    }
 }
 
 pub fn answer<A: Agents>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
@@ -113,6 +156,10 @@ pub fn answer<A: Agents>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Query::At { which, page } => Reply::At(A::at(ctx, which, page)?),
         Query::Now { of } => Reply::Now(A::now(ctx, of)?),
         Query::Told { stretches, page } => Reply::Told(A::told(ctx, stretches, page)?),
+        Query::SealedTalk { agent, resource } => {
+            let talk = A::sealed_talk(ctx, agent, resource)?;
+            Reply::SealedTalk(talk.as_ref().map(Open::of))
+        }
     })
 }
 

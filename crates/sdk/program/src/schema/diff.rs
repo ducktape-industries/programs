@@ -662,6 +662,11 @@ impl<'s> Walk<'s> {
                     self.variants(at, every(old_variants), every(new_variants));
                 }
             }
+            (Definition::Struct { fields }, Definition::Enum { variants, .. })
+                if has_no_value(self.old, fields) =>
+            {
+                self.variants(at, Vec::new(), every(variants));
+            }
             _ => self.note(at, Change::Breaking, differs()),
         }
     }
@@ -1031,6 +1036,16 @@ fn listed(fields: &Fields) -> Vec<Field<'_>> {
         Fields::UnnamedFields(unnamed) => unnamed.iter().map(|of| (None, of)).collect(),
         Fields::Empty => Vec::new(),
     }
+}
+
+/// Whether nobody ever wrote a struct of these fields, since one of them is an enum of no variants. The op of
+/// a trait that has none is such a one, and its first op reads every byte of it.
+fn has_no_value(schema: &BorshSchemaContainer, fields: &Fields) -> bool {
+    let mut fields = listed(fields).into_iter();
+    fields.any(|(_, of)| match schema.get_definition(of) {
+        Some(Definition::Enum { variants, .. }) => variants.is_empty(),
+        _ => false,
+    })
 }
 
 fn shape(definition: &Definition) -> &'static str {

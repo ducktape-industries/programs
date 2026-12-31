@@ -1,8 +1,8 @@
 //! A registrant's ask on the login lane, answered on its stream: the signer must be the account
 //! that added the registration this node holds, the provider's own answer names the login, and the
 //! name goes back sealed to the ask's one-time key; anything else is answered with why.
-use abi::Scheme;
 use abi::role::halo::{LaneAsk, StreamId};
+use abi::{BLOCK_BYTES, Scheme};
 use contract::Kind;
 use contract::login::{self, Answer, Drawn, Request};
 use model_adapter_trait::{Ask, Told};
@@ -132,7 +132,7 @@ async fn answer_to(ctx: &Ctx, node: &[u8], request: &Request) -> Result<Answer, 
 }
 
 async fn answered(ctx: &Ctx, node: &[u8], stream: StreamId) -> Result<Answer, Error> {
-    let asked = hosted::lane_read(ctx, stream).await?;
+    let asked = hosted::lane_read(ctx, stream, BLOCK_BYTES).await?;
     let request = abi::decode::<Request>(&asked)
         .map_err(program::kernel::error_from)
         .map_err(|why| invalid(format!("this is no login ask: {}", why.message)))?;

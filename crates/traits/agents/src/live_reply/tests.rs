@@ -110,3 +110,35 @@ fn a_reply_heard_in_pieces_cut_anywhere_is_the_one_heard_at_once() {
     assert_eq!(posts_of(&in_pieces), posts_of(&at_once));
     assert_eq!(in_pieces.said(), at_once.said());
 }
+
+/// The text a turn may end on is under one id from its first word, whatever its provider runs between.
+#[test]
+fn a_reply_whose_text_answers_holds_what_it_wrote_last_as_a_post() {
+    let hall = Address::of(crate::Resource::new("chat", "room", "hall"));
+    let mut reply = LiveReply::answering(&feed(), "answer-3".into(), hall.clone());
+    let shown = |reply: &LiveReply| {
+        let [post] = <[LivePost; 1]>::try_from(reply.posts().collect::<Vec<_>>()).unwrap();
+        assert_eq!(post.message, "harness-41-answer-3");
+        assert_eq!(post.at, hall);
+        assert!(post.may_give_way);
+        post.text.to_owned()
+    };
+    reply.hear(&said(&[words(0), grown(0, "I will look it up.")]));
+    assert_eq!(shown(&reply), "I will look it up.");
+    let ran = Block::ServerToolUse {
+        id: "s".into(),
+        name: "web_search".into(),
+        input: String::new(),
+    };
+    reply.hear(&said(&[
+        Event::End { index: 0 },
+        opened(1, ran),
+        grown(1, "{}"),
+        Event::End { index: 1 },
+        words(2),
+        grown(2, "\n"),
+    ]));
+    assert_eq!(shown(&reply), "I will look it up.");
+    reply.hear(&said(&[grown(2, "It opens at 9.")]));
+    assert_eq!(shown(&reply), "It opens at 9.");
+}

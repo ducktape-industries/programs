@@ -3,6 +3,7 @@
 //! message's strip carries Open thread for whoever may write, and for anyone else where there are
 //! replies to read.
 use super::*;
+use crate::composer::Target;
 use crate::threads_open::{KEPT_OF_THE_REPLIES, ListFit, Share, box_tallest};
 use conversations::Switch;
 
@@ -34,6 +35,59 @@ fn a_program_that_turned_threads_off_offers_no_reply_in_thread() {
     let (cx, view) = a_whole_page(talk);
     view.read(|chat| assert!(!chat.offered(Pane::Timeline, 1).thread));
     assert!(cx.find("chat-menu-reply").is_none());
+}
+
+#[test]
+fn a_place_whose_next_post_goes_to_an_agent_offers_no_reply_in_thread() {
+    let (mut cx, view) = a_whole_page(Talk::new());
+    seals_to_an_agent(&mut cx);
+    view.read(|chat| assert!(!chat.offered(Pane::Timeline, 1).thread));
+}
+
+pub(super) fn seals_to_an_agent(cx: &mut TestAppContext) {
+    let given = conversations::frame::Given {
+        seals: Some(conversations::frame::SealsHere {
+            place: at().resource,
+            next: conversations::frame::NextPost::ToAnAgent,
+        }),
+        ..Default::default()
+    };
+    let framing = view::methods::Framing {
+        given: conversations::frame::encode(&given),
+        hears: true,
+        ..Default::default()
+    };
+    (cx.host().stream::<view::methods::FramingGiven>()).send(framing);
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_thread_from_before_a_place_seals_to_an_agent_says_why_it_takes_no_reply() {
+    for touch in [false, true] {
+        let (mut cx, view) = a_whole_page(Talk::new());
+        cx.simulate_touch(touch);
+        cx.update(&view, |chat, _, cx| {
+            chat.toggle_thread(InThread::under(2), cx)
+        });
+        cx.run_until_parked();
+        let (reply, post) = view.read(|chat| {
+            let room = chat.room.as_ref().expect("the place is open");
+            (
+                Target::to(room, Some(2)).key(),
+                Target::to(room, None).key(),
+            )
+        });
+        cx.simulate_input(&format!("{reply}/editor"), "See you at noon");
+        cx.run_until_parked();
+        seals_to_an_agent(&mut cx);
+        assert!(cx.field_text(&format!("{reply}/editor")).is_none());
+        let why = "A sealed conversation with an agent has no threads. Write your message in the conversation itself.";
+        assert!(cx.has_text(why), "{:?}", cx.texts());
+        assert!(cx.has_text("See you at noon"), "{:?}", cx.texts());
+        assert!(cx.find(&format!("{reply}/copy-written")).is_some());
+        assert!(cx.find(&format!("{post}/copy-written")).is_none());
+        view.read(|chat| assert!(chat.may_write()));
+    }
 }
 
 #[test]

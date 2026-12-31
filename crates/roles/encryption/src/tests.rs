@@ -39,8 +39,18 @@ impl Encryption for Letters {
         }
     }
 
-    fn lets(&self, who: &str, thing: &Resource) -> bool {
-        (who == FRIEND) & (Named::of(thing).thing.id == "open")
+    async fn comes(&self, _: Resource, version: u32) -> Result<bool, Error> {
+        Ok(version > 1)
+    }
+
+    async fn lets(&self, who: &str, thing: &Resource) -> Result<bool, Error> {
+        match Named::of(thing).thing.id.as_str() {
+            "unread" => Err(Error::Failed(error::Error::new(
+                refusal::NOT_CONNECTED,
+                "no node",
+            ))),
+            id => Ok((who == FRIEND) & (id == "open")),
+        }
     }
 
     async fn called(&self, thing: &Resource) -> Option<String> {
@@ -102,10 +112,13 @@ fn what_the_role_is_asked_keeps_its_tags() {
 
 #[test]
 fn what_goes_between_two_programs_code_only_appends() {
-    assert_eq!(describe::variants::<Call>(), ["Encrypt", "Decrypt"]);
+    assert_eq!(
+        describe::variants::<Call>(),
+        ["Encrypt", "Decrypt", "Comes"]
+    );
     assert_eq!(
         describe::variants::<Ask>(),
-        ["Encrypt", "Decrypt", "Wait", "Bring", "Brought"]
+        ["Encrypt", "Decrypt", "Wait", "Bring", "Brought", "Comes"]
     );
     assert_eq!(describe::variants::<Until>(), ["Next", "Opens"]);
 }
@@ -142,6 +155,30 @@ fn nobody_is_asked_for_the_programs_own_code_nor_for_one_it_lets_in() {
     let elsewhere = letters.ask(FRIEND, &decrypt("7"));
     assert!(letters.answer(elsewhere).unwrap().is_err());
     assert_eq!(asked_the_person(&letters), ["letter 7"]);
+}
+
+#[test]
+fn a_person_is_asked_nothing_while_nobody_can_say_whom_the_program_lets_in() {
+    let mut letters = answering(true);
+    let ask = letters.ask(FRIEND, &decrypt("unread/1"));
+    let refused = letters.answer(ask).unwrap().unwrap_err();
+    assert_eq!(refused.code, refusal::NOT_CONNECTED);
+    assert!(asked_the_person(&letters).is_empty());
+}
+
+#[test]
+fn whether_a_key_comes_is_told_to_whoever_asks_with_no_card() {
+    let mut letters = answering(false);
+    for (version, comes) in [(1, false), (2, true)] {
+        let call = Call::Comes {
+            thing: letter("7"),
+            version,
+        };
+        let ask = letters.ask("acme/clock", &(TRAIT.to_owned(), call));
+        let answer = letters.answer(ask).unwrap().unwrap();
+        assert_eq!(view::methods::decode::<bool>(&answer), Ok(comes));
+    }
+    assert!(asked_the_person(&letters).is_empty());
 }
 
 #[test]

@@ -201,7 +201,7 @@ fn answered(answering: &Answering, addressees: &[u64], asker: Option<u64>) -> An
 
 impl Conversation {
     fn proposes_here(&self) -> bool {
-        self.room_unsealed()
+        self.unsealed(&self.room_id())
     }
 
     pub(crate) fn proposal(&self, message: &ChatMessage) -> Option<Card> {

@@ -4,7 +4,7 @@
 //! is to read goes in there first, or a change of it would reach no model.
 use std::collections::BTreeSet;
 
-use ::program::{BlobId, Error, ExecCtx, HashKind, ProgramId, QueryCtx};
+use ::program::{AccountNumber, BlobId, Error, ExecCtx, HashKind, ProgramId, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use harness_provider_trait::Reads;
 use store::Map;
@@ -123,6 +123,7 @@ impl Sources {
         opens_with: &[String],
     ) -> Result<Sources, Error> {
         let folders = or_why(file::folders(ctx, agent.number));
+        let programs = or_why(crate::schema::roster(ctx));
         let mut paths = vec![agent.path.clone()];
         paths.extend_from_slice(opens_with);
         paths.extend(file::looked_in(&folders));
@@ -133,7 +134,7 @@ impl Sources {
         Ok(Sources {
             agent: agent.clone(),
             files: files.collect(),
-            programs: or_why(crate::schema::roster(ctx)),
+            programs,
             title: thread.title.clone(),
             bound: crate::conversations::binding(ctx, thread)?,
             also: crate::conversations::also(ctx, thread.id)?,
@@ -197,16 +198,25 @@ pub(crate) fn opening(
         Some(named) => written.only(named),
         None => written,
     };
+    let person = crate::talks::person(ctx, thread.id)?;
     let answers = match whole {
         Some(_) => Answers::InWholeTurns,
         None => Answers::ByReplies,
     };
-    let mut system = system(ctx, &sources, pin, answers);
+    let mut system = system(ctx, &sources, pin, person, answers);
     system.extend(programs);
     system.extend(file::left_out(&written.problems));
     let system = kept_system::planned(ctx, thread, system)?;
-    let mut offers = crate::tools::offers(&sources.rooms, &written.tools);
-    offers.retain(|offer| crate::light::has(named.as_deref(), &offer.name));
+    let named = named.as_deref();
+    let offered_here = (sources.rooms.as_str(), written.tools.as_slice());
+    let mut offers = match person {
+        Some(_) => crate::talks::offers(ctx, (thread.id, agent.number), named, offered_here),
+        None => {
+            let mut offers = crate::tools::offers(&sources.rooms, &written.tools);
+            offers.retain(|offer| crate::light::has(named, &offer.name));
+            offers
+        }
+    };
     if whole.is_some() {
         offers.iter_mut().for_each(within_a_whole_turn);
     }
@@ -234,29 +244,28 @@ pub(crate) fn opening(
     }))
 }
 
-fn system(ctx: &ExecCtx, sources: &Sources, pin: &Pin, answers: Answers) -> Vec<String> {
+fn system(
+    ctx: &ExecCtx,
+    sources: &Sources,
+    pin: &Pin,
+    talks_with: Option<AccountNumber>,
+    answers: Answers,
+) -> Vec<String> {
+    let (agent, bound) = (&sources.agent, sources.bound.as_ref());
+    let (also, network, rooms) = (&sources.also, &sources.network, &sources.rooms);
+    let light = pin.light.as_ref();
+    let manual = match (talks_with, light) {
+        (Some(person), Some(light)) => crate::talks::light_manual(agent, person, light),
+        (Some(person), None) => crate::talks::manual(agent, person, bound),
+        (None, Some(light)) => crate::light::manual(agent, bound, also, network, light),
+        (None, None) => {
+            let title = &sources.title;
+            manual(agent, title, bound, also, network, rooms, answers)
+        }
+    };
     let mut system = opening_files(ctx, &pin.opens_with);
     system.extend(crate::settings::paragraphs(ctx, &sources.agent.path));
-    let bound = sources.bound.as_ref();
-    if let Some(light) = &pin.light {
-        system.push(crate::light::manual(
-            &sources.agent,
-            bound,
-            &sources.also,
-            &sources.network,
-            light,
-        ));
-        return system;
-    }
-    system.push(manual(
-        &sources.agent,
-        &sources.title,
-        bound,
-        &sources.also,
-        &sources.network,
-        &sources.rooms,
-        answers,
-    ));
+    system.push(manual);
     system
 }
 

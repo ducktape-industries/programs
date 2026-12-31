@@ -10,6 +10,7 @@ pub(crate) fn writes_words(op: &Op) -> bool {
         op,
         Op::Post { .. }
             | Op::PostText { .. }
+            | Op::PostSealed { .. }
             | Op::Notify { .. }
             | Op::Edit { .. }
             | Op::EditOver { .. }

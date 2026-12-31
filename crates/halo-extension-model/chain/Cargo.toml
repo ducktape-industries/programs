@@ -21,6 +21,8 @@ crosspond-trait = { path = "../../traits/crosspond" }
 design = { path = "../../sdk/design" }
 describe = { path = "../../sdk/describe" }
 ducklink = { workspace = true }
+# the key of what a request's words were said in, which what lands of its answer has to be under
+encryption-role = { path = "../../roles/encryption" }
 figures-trait = { path = "../../traits/figures" }
 halo-queue = { path = "../../lib/halo-queue" }
 harness-provider-trait = { path = "../../traits/harness-provider" }
@@ -41,6 +43,7 @@ pending-trait = { path = "../../traits/pending" }
 placed-trait = { path = "../../traits/placed" }
 program = { path = "../../sdk/program" }
 scheduler-role = { path = "../../roles/scheduler" }
+sealed-words = { path = "../../lib/sealed-words" }
 store = { path = "../../sdk/store" }
 
 [build-dependencies]

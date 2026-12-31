@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use super::inner_op::{Inner, Packed, held, packed, to_copy, unpacked};
 use super::turn_end::ENDS_TURN;
-use super::{ReadTool, Reading, Run, Seat, Tool, Write};
+use super::{Look, ReadTool, Reading, Run, Seat, Tool, Write};
 
 use crate::calls::refusal;
 use crate::codec::{Fault, spoken};
@@ -175,7 +175,7 @@ pub(crate) struct SchemaArgs {
 
 pub(crate) struct Schema;
 
-impl Tool for Schema {
+impl Look for Schema {
     const NAME: &'static str = discover::SCHEMA;
     const DOING: &'static str = "reading what a program does";
     const ICON: &'static str = "book-open";
@@ -186,7 +186,7 @@ impl Tool for Schema {
         discover::schema_input()
     }
 
-    fn run(ctx: &ExecCtx, _: &Seat, args: SchemaArgs) -> Result<Run, Error> {
+    fn look(ctx: &dyn Keeps, _: &Seat, args: SchemaArgs) -> Result<Value, Error> {
         // the programs' own words name an op as its code does (`CreateRoom`), and calls take it in
         // snake_case
         let named = |name: Option<String>| name.map(|name| spelled(&name));
@@ -200,7 +200,7 @@ impl Tool for Schema {
         )
         .map_err(invalid)?;
         let program = match &asked {
-            Ask::Roster => return Ok(Run::Done(roster(ctx)?)),
+            Ask::Roster => return roster(ctx.query_ctx()),
             Ask::Index(program)
             | Ask::Whole(program)
             | Ask::Op(program, _)
@@ -208,11 +208,14 @@ impl Tool for Schema {
             | Ask::Guide(program)
             | Ask::Heading(program, _) => program.clone(),
         };
-        let code = code_of(ctx, &program)?;
+        let code = code_of(ctx.query_ctx(), &program)?;
         let answer = match asked {
-            Ask::Guide(_) => discover::guide_headings(&program, guide_in(ctx, code)?.as_deref()),
+            Ask::Guide(_) => {
+                discover::guide_headings(&program, guide_in(ctx.query_ctx(), code)?.as_deref())
+            }
             Ask::Heading(_, heading) => {
-                discover::guide_section(&program, guide_in(ctx, code)?.as_deref(), &heading)
+                let guide = guide_in(ctx.query_ctx(), code)?;
+                discover::guide_section(&program, guide.as_deref(), &heading)
             }
             Ask::Whole(_) => {
                 let interface = schema_in(ctx, &program, code)?;
@@ -262,12 +265,12 @@ impl Tool for Schema {
             }
             Ask::Roster => unreachable!("the roster is answered above"),
         };
-        answer.map(Run::Done).map_err(declined)
+        answer.map_err(declined)
     }
 }
 
 // Every program that runs, each with what its code says it is for, or why that does not read.
-fn roster(ctx: &ExecCtx) -> Result<Value, Error> {
+fn roster(ctx: &QueryCtx) -> Result<Value, Error> {
     let told = running(ctx)?
         .into_iter()
         .map(|entry| {

@@ -5,12 +5,13 @@ use std::rc::Rc;
 
 use email_contract::{Envelope, Letter, Mail, MailId, MailboxId, Op, Person, ThreadId, Way};
 use email_sealed::{Answered, Held, Keys, Opens, Says};
+use encryption_role::Waits;
 use view::prelude::*;
 
 use crate::draft::Draft;
 use crate::opens::{self, Opened};
 use crate::send;
-use crate::waits::{Waits, lacked};
+use crate::waits::lacked;
 
 pub(crate) enum Body {
     /// Its parts are on their way.
@@ -111,9 +112,9 @@ impl Talk {
             return;
         };
         let mails = held.mails.iter().map(|mail| (&mail.sealed, &held.contents));
-        let (home, lacked) = (held.thread.home(), lacked(mails));
+        let (thing, lacked) = (email_sealed::thing(held.thread.home()), lacked(mails));
         self.waits
-            .wait(home, &lacked, |talk| &mut talk.waits, Self::read, cx);
+            .wait(&thing, &lacked, |talk| &mut talk.waits, Self::read, cx);
         let seen_to = self.decided.or(held.thread.seen);
         let mails = held.mails.iter();
         let fresh = mails.map(|mail| mail.id).filter(|id| Some(*id) > seen_to);

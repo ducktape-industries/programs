@@ -6,8 +6,9 @@ use abi::role::halo::http::{Head, Method, Response};
 use harness_contract::json_head;
 use std::collections::BTreeMap;
 
-use model_wire::{Block, Class, Event, Failure, Message, Shown, Tool, UserBlock};
-
+use model_wire::words::{of_block, of_user_block};
+use model_wire::{Block, Class, Event, Failure, Message, Sealing, Shown, Tool, UserBlock};
+use sealed_words::{is_sealed, shut, without_files};
 use serde_json::{Value, json};
 
 use super::{Answered, Beside, Header, Summarized, Summary};
@@ -18,18 +19,33 @@ use crate::{Body, Flow, Frame, HarnessNotice, Partial, Role, Said, ToolOffer, to
 
 pub(crate) type Lanes = BTreeMap<u64, model_wire::Lane>;
 
-pub(crate) fn close(target: &model_wire::Target) -> String {
+pub(crate) fn close(target: &model_wire::Target, sealing: Option<&Sealing>) -> String {
     let target = serde_json::to_string(target).expect("a target is JSON");
-    format!("],\"target\":{target}}}")
+    let tail = format!("\"target\":{target}");
+    closed(tail, sealing)
 }
 
-pub(crate) fn summarize(target: &model_wire::Target, instruction: &str) -> String {
+pub(crate) fn summarize(
+    target: &model_wire::Target,
+    instruction: &str,
+    sealing: Option<&Sealing>,
+) -> String {
     let tail = serde_json::json!({
         "target": target,
         "compaction_instruction": instruction,
     });
     let tail = tail.to_string();
-    format!("],{}", &tail[1..])
+    closed(tail[1..tail.len() - 1].to_owned(), sealing)
+}
+
+/// What closes a request's messages and comes after them.
+fn closed(mut tail: String, sealing: Option<&Sealing>) -> String {
+    if let Some(sealing) = sealing {
+        let sealing = serde_json::to_string(sealing).expect("a sealing is JSON");
+        tail.push_str(",\"sealed\":");
+        tail.push_str(&sealing);
+    }
+    format!("],{tail}}}")
 }
 
 pub(crate) fn turn_head() -> Head {
@@ -210,6 +226,43 @@ fn user_blocks(frame: &Frame, beside: &Beside) -> Vec<UserBlock> {
     }
 }
 
+/// A frame's blocks as an app of its talk's person is to decrypt them: an encrypted text that stands in
+/// what others wrote stays shut there, and files the model refused a request over are words.
+fn told(frame: &Frame, beside: &Beside) -> Vec<UserBlock> {
+    let mut blocks = user_blocks(frame, beside);
+    if beside.of_others.contains(&frame.seq) {
+        for block in &mut blocks {
+            of_user_block(block, &mut shut);
+        }
+    }
+    let left_out = beside.files_left_out.as_ref();
+    if let Some(left_out) = left_out.filter(|left_out| frame.seq <= left_out.through) {
+        let why = format!(
+            "\n(files not shown, as the model refused a request with them: {})",
+            left_out.why
+        );
+        for block in &mut blocks {
+            of_user_block(block, &mut |text| without_files(text, &why));
+        }
+    }
+    blocks
+}
+
+/// A turn's blocks, whose own texts each stand encrypted whole: what a tool was called with in the clear
+/// holds none.
+fn written(frame: &Frame, said: &[Said], beside: &Beside) -> Vec<Block> {
+    let mut blocks: Vec<Block> = said.iter().map(block).collect();
+    if beside.of_others.contains(&frame.seq) {
+        for block in &mut blocks {
+            of_block(block, &mut |text| match is_sealed(text) {
+                true => text.to_owned(),
+                false => shut(text),
+            });
+        }
+    }
+    blocks
+}
+
 /// The call a block of what a provider's own tool answered stands for.
 pub(crate) fn answers(block: &str) -> Option<String> {
     let value: Value = serde_json::from_str(block).ok()?;
@@ -290,7 +343,7 @@ pub(crate) fn message(
         Role::User => vec![Message::User {
             blocks: frames
                 .iter()
-                .flat_map(|frame| user_blocks(frame, beside))
+                .flat_map(|frame| told(frame, beside))
                 .collect(),
         }],
         Role::Assistant => frames
@@ -305,7 +358,7 @@ pub(crate) fn message(
                     .unwrap_or_else(|| model_wire::Lane::of(super::ASKED_BEFORE_LANES, model));
                 Some(Message::Assistant {
                     lane,
-                    blocks: said.iter().map(block).collect(),
+                    blocks: written(frame, said, beside),
                 })
             })
             .collect(),

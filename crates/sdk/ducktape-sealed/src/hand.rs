@@ -19,7 +19,9 @@ use mls_contract::{AccountNumber, Answer, BY_WORDS, ByWords};
 use mls_keys::{Kept, KeptAt, Names, Store};
 use mls_view::recovery::{self, Opened};
 use mls_view::{Device, Program};
-use program::{Ask, Interface};
+use program::implements::Called;
+use program::within::{self, Within};
+use program::{Ask, Interface, code};
 use secrets_sealed::{Secrets, Unlanded};
 use zeroize::Zeroizing;
 
@@ -51,7 +53,11 @@ pub async fn asked<A: Ask>(net: &impl Net, ask: A) -> Result<A::Reply, Error> {
 
 async fn asked_of<A: Ask>(net: &impl Net, program: &str, ask: A) -> Result<A::Reply, Error> {
     let query: <A::Program as Interface>::Query = ask.into();
-    let answer = net.ask(program, abi::encode(&query)).await?;
+    let asked = match <A::Program as Interface>::TRAIT {
+        Some(of) => Called::sealed(of, &query),
+        None => abi::encode(&query),
+    };
+    let answer = net.ask(program, asked).await?;
     let reply = abi::decode(&answer).map_err(program::kernel::error_from)?;
     let other = || program::wrong_state(format!("{program} answered another question"));
     A::answer(reply).ok_or_else(other)
@@ -103,6 +109,17 @@ impl<N: Net> Hand<N> {
     pub async fn filling(&self, role: &str) -> Result<Option<String>, Error> {
         let program = self.roles().await?.get(role);
         Ok(program.map(ToString::to_string))
+    }
+
+    /// Sends an op of a trait to whichever program fills the trait's role.
+    pub async fn act<W: Within>(&self, op: &W) -> Result<(), Error> {
+        let nobody = || {
+            let why = format!("no program here fills the role {}", W::NAME);
+            Error::new(code::UNSUPPORTED, why)
+        };
+        let program = self.filling(W::NAME).await?.ok_or_else(nobody)?;
+        let sent = (self.net).send(&program, within::Sealed::of::<W>(op).bytes());
+        sent.await.applied().map(drop)
     }
 
     fn name(&self, kind: &str, name: &str) -> String {

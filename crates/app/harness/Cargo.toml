@@ -45,6 +45,8 @@ approvals-trait = { path = "../../traits/approvals" }
 # the rooms agents talk in, and what an op an agent sends does there, whoever keeps them
 rooms-trait = { path = "../../traits/rooms" }
 deeds-trait = { path = "../../traits/deeds" }
+# the role whose program has the key of an encrypted conversation made
+encryption-role = { path = "../../roles/encryption" }
 # a voice's words, waited for before a request that shows them
 transcripts-trait = { path = "../../traits/transcripts" }
 # every post, as whoever keeps the conversations announces it at its own address
@@ -63,8 +65,10 @@ borsh-json = { workspace = true }
 model-wire = { path = "../../lib/model-wire" }
 heard-text = { path = "../../lib/heard-text" }
 tool-answers = { path = "../../lib/tool-answers" }
-# an image with more pixels than the model looks at is shown scaled to them, as a JPEG
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+# the words of an encrypted conversation, as whoever holds no key to them handles them
+sealed-words = { path = "../../lib/sealed-words" }
+# an image as the model takes it: whole, or a copy scaled to what it looks at
+picture-fit = { path = "../../lib/picture-fit" }
 # a time a run is booked for, as a model writes it
 chrono = { workspace = true }
 serde = { workspace = true }
@@ -72,6 +76,8 @@ serde_json = { workspace = true, features = ["raw_value"] }
 toml = { workspace = true }
 
 [dev-dependencies]
+# the pictures the tests show
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 # a second program in the `messaging` role, which knows nothing of the conversations program
 other-messaging = { path = "../../lib/other-messaging" }
 # and one in the `rooms` role, which knows nothing of chat

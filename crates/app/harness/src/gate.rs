@@ -240,6 +240,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Book { .. }
         | Op::BookAt { .. }
         | Op::NoteToSelf { .. }
+        | Op::ClearNotes { .. }
         | Op::Unbook { .. }
         | Op::RunBooked
         | Op::Resume { .. }

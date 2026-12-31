@@ -141,6 +141,18 @@ pub(crate) trait Tool {
     }
 }
 
+/// A tool that only reads, in the block its call runs in, where a `ReadTool` reads off its path.
+pub(crate) trait Look {
+    const NAME: &'static str;
+    const DOING: &'static str;
+    const ICON: &'static str;
+    const DESCRIPTION: &'static str;
+    const OWN_AFFAIR: bool = false;
+    type Args: DeserializeOwned;
+    fn schema() -> Value;
+    fn look(ctx: &dyn Keeps, seat: &Seat, args: Self::Args) -> Result<Value, Error>;
+}
+
 pub(crate) trait ReadTool {
     const NAME: &'static str;
     const DOING: &'static str;
@@ -155,11 +167,40 @@ pub(crate) type Runs = fn(&ExecCtx, &Seat, Value) -> Result<Run, Error>;
 
 pub(crate) type Renders = fn(&QueryCtx, &[u8]) -> Result<Value, Error>;
 
+pub(crate) type Looks = fn(&dyn Keeps, &Seat, Value) -> Result<Value, Error>;
+
 pub(crate) type Answers = fn(&QueryCtx, &Seat, Value) -> Result<Value, Error>;
+
+/// How far a look-up has come that takes more than one read has the fuel for: what to read, each by
+/// itself, and what goes on from their answers.
+pub(crate) enum Step {
+    Done(Value),
+    Reads {
+        reads: Vec<Vec<u8>>,
+        so_far: Vec<u8>,
+    },
+}
+
+pub(crate) type Begins = fn(&QueryCtx, &Seat, Value) -> Result<Step, Error>;
+
+pub(crate) type ReadsOne = fn(&QueryCtx, &Seat, Value, &[u8]) -> Result<Vec<u8>, Error>;
+
+pub(crate) type GoesOn = fn(&[u8], Vec<Result<Vec<u8>, Error>>) -> Result<Step, Error>;
+
+/// A look-up in steps, for the computer that looks up for a talk: it asks each as its own query.
+#[derive(Clone, Copy)]
+pub(crate) struct Steps {
+    pub begins: Begins,
+    pub reads: ReadsOne,
+    pub goes_on: GoesOn,
+}
 
 #[derive(Clone, Copy)]
 pub(crate) enum Act {
     Run(Runs),
+    /// As `Run`, and a talk's in these steps.
+    Steps(Runs, Steps),
+    Look(Looks),
     Read(Answers),
 }
 
@@ -187,6 +228,10 @@ impl Entry {
             icon: Some(self.icon.to_owned()),
         }
     }
+
+    pub fn looks(&self) -> bool {
+        !matches!(self.act, Act::Run(_))
+    }
 }
 
 fn fits<A: DeserializeOwned>(name: &str, input: &Value) -> Result<(), String> {
@@ -199,6 +244,10 @@ fn check<T: Tool>(input: &Value) -> Result<(), String> {
     fits::<T::Args>(T::NAME, input)
 }
 
+fn look_check<T: Look>(input: &Value) -> Result<(), String> {
+    fits::<T::Args>(T::NAME, input)
+}
+
 fn read_check<T: ReadTool>(input: &Value) -> Result<(), String> {
     fits::<T::Args>(T::NAME, input)
 }
@@ -206,6 +255,11 @@ fn read_check<T: ReadTool>(input: &Value) -> Result<(), String> {
 fn run<T: Tool>(ctx: &ExecCtx, seat: &Seat, input: Value) -> Result<Run, Error> {
     let args = serde_json::from_value(input).map_err(|error| invalid(error.to_string()))?;
     T::run(ctx, seat, args)
+}
+
+fn look_as<T: Look>(ctx: &dyn Keeps, seat: &Seat, input: Value) -> Result<Value, Error> {
+    let args = serde_json::from_value(input).map_err(|error| invalid(error.to_string()))?;
+    T::look(ctx, seat, args)
 }
 
 fn read_as<T: ReadTool>(ctx: &QueryCtx, seat: &Seat, input: Value) -> Result<Value, Error> {
@@ -228,6 +282,24 @@ const fn entry<T: Tool>() -> Entry {
         act: Act::Run(run::<T>),
         render: T::render,
         void: T::void,
+    }
+}
+
+const fn look_entry<T: Look>() -> Entry {
+    Entry {
+        name: T::NAME,
+        doing: T::DOING,
+        icon: T::ICON,
+        description: T::DESCRIPTION,
+        writes: false,
+        kind: Some(ToolKind::Looks),
+        own_affair: T::OWN_AFFAIR,
+        answer: Answer::Result,
+        schema: T::schema,
+        check: look_check::<T>,
+        act: Act::Look(look_as::<T>),
+        render: |_, output| acknowledged(output),
+        void: stays,
     }
 }
 
@@ -254,14 +326,14 @@ fn stays(_: &ExecCtx, _: &Seat) -> Result<Undo, Error> {
 }
 
 pub(crate) const CATALOG: &[Entry] = &[
-    entry::<search::Search>(),
+    search::ENTRY,
     entry::<image::View>(),
     entry::<image::Generate>(),
     entry::<post::Post>(),
     entry::<gather::Gather>(),
-    entry::<network::Accounts>(),
-    entry::<network::Account>(),
-    entry::<interface::Schema>(),
+    look_entry::<network::Accounts>(),
+    look_entry::<network::Account>(),
+    look_entry::<interface::Schema>(),
     read_entry::<interface::Query>(),
     entry::<interface::Call>(),
     read_entry::<interface::Encode>(),
@@ -271,12 +343,16 @@ pub(crate) const CATALOG: &[Entry] = &[
     entry::<thread::Topic>(),
     entry::<thread::Work>(),
     entry::<schedule::Book>(),
-    entry::<schedule::List>(),
+    look_entry::<schedule::List>(),
     entry::<schedule::Cancel>(),
 ];
 
+/// What an encrypted talk offers beside the catalog.
+pub(crate) const IN_A_TALK: &[Entry] = &[entry::<schedule::Wake>()];
+
 pub(crate) fn find(name: &str) -> Option<&'static Entry> {
-    CATALOG.iter().find(|entry| entry.name == name)
+    let mut entries = CATALOG.iter().chain(IN_A_TALK);
+    entries.find(|entry| entry.name == name)
 }
 
 #[derive(
@@ -321,6 +397,14 @@ pub(crate) fn offered(mut schema: Value, answer: Answer) -> Value {
             "detach".into(),
             json!({ "type": "boolean", "description": detach }),
         );
+    }
+    schema
+}
+
+/// `schema` without the `detach` harness gives a tool's calls.
+pub(crate) fn unoffered(mut schema: Value) -> Value {
+    if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
+        properties.remove("detach");
     }
     schema
 }
@@ -418,6 +502,55 @@ impl Resolved {
 
     pub fn does(&self, input: &Value) -> Does {
         self.known().does(input)
+    }
+
+    /// Whether a call of it reads what the network keeps and does nothing else.
+    pub fn looks(&self) -> bool {
+        match self {
+            Resolved::Native(entry) => entry.looks(),
+            Resolved::File(file) => file.reads(),
+        }
+    }
+
+    /// Whether it is read off the path of a block wherever it is called.
+    pub fn reads(&self) -> bool {
+        match self {
+            Resolved::Native(entry) => matches!(entry.act, Act::Read(_)),
+            Resolved::File(file) => file.reads(),
+        }
+    }
+
+    pub fn steps(&self) -> Option<Steps> {
+        match self {
+            Resolved::Native(entry) => match entry.act {
+                Act::Steps(_, steps) => Some(steps),
+                _ => None,
+            },
+            Resolved::File(_) => None,
+        }
+    }
+
+    /// What a call of a tool that only reads answers.
+    pub fn looked_up(self, ctx: &QueryCtx, seat: &Seat, input: Value) -> Result<Value, Error> {
+        match self {
+            Resolved::Native(entry) => match entry.act {
+                Act::Look(look) => look(ctx, seat, input),
+                Act::Read(read) => read(ctx, seat, input),
+                Act::Steps(..) => Err(invalid(format!(
+                    "{} is not looked up in one read",
+                    entry.name
+                ))),
+                Act::Run(_) => Err(invalid(format!("{} does more than read", entry.name))),
+            },
+            Resolved::File(file) => file::answer(ctx, seat, *file, input),
+        }
+    }
+
+    pub fn check(&self, input: &Value) -> Result<(), String> {
+        match self {
+            Resolved::Native(entry) => (entry.check)(input),
+            Resolved::File(file) => file.check(input),
+        }
     }
 }
 
@@ -535,7 +668,7 @@ pub(crate) fn untyped_read(tool: &str, input: &mut Value) {
 }
 
 // harness's own tools teach a room's address under the name its rows have for whoever keeps the rooms
-fn taught(words: &str, rooms: &str) -> String {
+pub(crate) fn taught(words: &str, rooms: &str) -> String {
     words.replace(ROWS, rooms)
 }
 

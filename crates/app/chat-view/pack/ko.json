@@ -27,9 +27,33 @@
     "Agent",
     "에이전트"
   ],
+  "agent_didnt_answer": [
+    "{agent} didn't answer.",
+    "{agent, particle, 이/가} 답하지 않았습니다."
+  ],
+  "agent_didnt_answer_why": [
+    "{agent} didn't answer: {why}",
+    "{agent, particle, 이/가} 답하지 않았습니다: {why}"
+  ],
+  "agent_doesnt_answer_you_whoever": [
+    "{agent} doesn't answer you. Whoever manages it says whom it answers.",
+    "{agent, particle, 은/는} 나에게 답하지 않습니다. 누구에게 답할지는 관리하는 사람이 정합니다."
+  ],
   "agent_instructions": [
     "Agent instructions",
     "에이전트 지침"
+  ],
+  "agent_read_your_last_message": [
+    "{agent} read your last message and wrote no answer. Write again if you need one.",
+    "{agent, particle, 이/가} 마지막 메시지를 읽고 답을 쓰지 않았습니다. 답이 필요하면 다시 쓰세요."
+  ],
+  "agent_takes_no_messages_now": [
+    "{agent} takes no messages now: it is paused, or nobody runs it any more.",
+    "{agent, particle, 은/는} 지금 메시지를 받지 않습니다. 잠시 멈춰 있거나, 운영하는 사람이 없습니다."
+  ],
+  "agents_model_refused_your_message": [
+    "{agent}'s model refused your last message, so no answer is coming. The next one is answered as usual.",
+    "{agent}의 모델이 마지막 메시지에는 답하지 않겠다고 해서 답이 오지 않습니다. 다음 메시지에는 평소처럼 답합니다."
   ],
   "agents_read_change_before_they": [
     "Agents read a change before they next answer in this channel.",
@@ -62,6 +86,14 @@
   "archived": [
     "Archived",
     "보관됨"
+  ],
+  "ask_again": [
+    "Ask again",
+    "다시 묻기"
+  ],
+  "asked_again": [
+    "Asked again",
+    "다시 물었습니다"
   ],
   "asking_program_why": [
     "Asking {program}: {why}",
@@ -127,6 +159,10 @@
     "Clear",
     "비우기"
   ],
+  "clear_notes": [
+    "Clear notes",
+    "메모 지우기"
+  ],
   "clear_search": [
     "Clear search",
     "검색어 지우기"
@@ -147,9 +183,17 @@
     "Comments",
     "댓글"
   ],
+  "computer_that_answers": [
+    "The computer that answers",
+    "답하는 컴퓨터"
+  ],
   "conversation_details": [
     "Conversation details",
     "대화 정보"
+  ],
+  "conversation_with_agent": [
+    "a conversation with {agent}",
+    "{agent, particle, 과/와} 나눈 대화"
   ],
   "copy_link": [
     "Copy link",
@@ -267,6 +311,10 @@
     "Every new message, in every thread too",
     "모든 새 메시지(모든 스레드 포함)"
   ],
+  "everyone_else_on_this_network": [
+    "Everyone else on this network sees when you two talked and how much. Never the words.",
+    "이 네트워크의 다른 사람에게는 언제 얼마나 대화했는지만 보이고, 내용은 보이지 않습니다."
+  ],
   "everyone_who_matches_is_member": [
     "Everyone who matches is a member already",
     "검색된 계정은 모두 멤버입니다"
@@ -342,6 +390,14 @@
   "invited_names": [
     "Invited: {names}",
     "초대함: {names}"
+  ],
+  "it_reads_this_conversation_while": [
+    "It reads this conversation while it answers, and keeps none of it.",
+    "답하는 동안에만 이 대화를 읽고, 남겨 두지 않습니다."
+  ],
+  "it_runs_agents_model": [
+    "It runs {agent}'s model, so it receives this conversation each time you write.",
+    "{agent}의 모델을 실행하므로, 메시지를 보낼 때마다 이 대화 내용을 받습니다."
   ],
   "it_takes_messages_again": [
     "It takes messages again",
@@ -567,6 +623,10 @@
     "Nobody matches that name or number",
     "일치하는 이름이나 번호가 없습니다"
   ],
+  "none_can_answer_now": [
+    "None can answer now, so none can read this conversation.",
+    "지금 답할 수 있는 컴퓨터가 없어, 이 대화를 읽을 수 있는 컴퓨터도 없습니다."
+  ],
   "not_connected": [
     "Not connected",
     "연결되지 않음"
@@ -607,6 +667,14 @@
     "🔓 Not sealed yet: waiting for {network} to answer. Nothing is sent until it does.",
     "🔓 아직 봉인되지 않았습니다. {network}에서 응답이 올 때까지 메시지를 전송하지 않습니다."
   ],
+  "notes": [
+    "Notes",
+    "메모"
+  ],
+  "notes_cleared": [
+    "Notes cleared",
+    "메모를 지웠습니다"
+  ],
   "nothing_at_path_yet": [
     "Nothing at {path} yet.",
     "{path}에 아직 아무것도 없습니다."
@@ -634,6 +702,10 @@
   "on": [
     "On",
     "켬"
+  ],
+  "on_your_devices_agent_hears": [
+    "On your devices. {agent} hears you through this app, so it answers while the app is open on one of them.",
+    "내 기기에서 읽습니다. {agent, particle, 은/는} 이 앱을 거쳐 대화를 듣기 때문에, 내 기기 중 하나에 앱이 열려 있는 동안 답합니다."
   ],
   "open": [
     "Open",
@@ -670,6 +742,10 @@
   "owner": [
     "owner",
     "소유자"
+  ],
+  "owners_computer_name": [
+    "{owner}'s computer {name}",
+    "{owner}의 컴퓨터 {name}"
   ],
   "path_is_not_list": [
     "`{path}` is not a list",
@@ -827,6 +903,14 @@
     "Seal this channel",
     "이 채널 봉인"
   ],
+  "sealed_conversation_with_agent_has": [
+    "A sealed conversation with an agent has no threads. Write your message in the conversation itself.",
+    "에이전트와의 봉인된 대화에는 스레드가 없습니다. 메시지를 대화에 바로 쓰세요."
+  ],
+  "sealed_you_can_read_this": [
+    "Sealed. You can read this, and the computer that answers can while it answers.",
+    "봉인된 대화입니다. 내 기기에서 읽을 수 있고, 답하는 컴퓨터는 답하는 동안만 읽을 수 있습니다."
+  ],
   "sealing": [
     "Sealing",
     "봉인"
@@ -863,6 +947,10 @@
     "Slide to seal",
     "밀어서 봉인하기"
   ],
+  "the_computer_name": [
+    "the computer {name}",
+    "컴퓨터 {name}"
+  ],
   "the_rooms": [
     "the rooms",
     "방"
@@ -879,6 +967,10 @@
     "There's nothing at this link.",
     "이 링크에 연결된 내용이 없습니다."
   ],
+  "they_do_read_what_agent": [
+    "They do read what {agent} does and posts elsewhere for you, what it writes here from other work, which is marked “everyone can read this”, and what was said here before the conversation was sealed.",
+    "다만 {agent, particle, 이/가} 다른 곳에서 한 일과 올린 글, 다른 일을 하다가 여기에 남긴 글(‘누구나 읽을 수 있음’ 표시가 붙습니다), 봉인되기 전에 나눈 대화는 누구나 읽을 수 있습니다."
+  ],
   "this_app_cant_seal_conversations": [
     "This app can't seal conversations yet: update it first",
     "이 버전에서는 대화를 봉인할 수 없습니다. 앱을 업데이트하세요."
@@ -890,6 +982,14 @@
   "this_conversation_doesnt_open_here": [
     "🔒 This conversation doesn't open here. Another device may have the same key as this one, as after copying a computer or restoring a backup. Send a message to open it here.",
     "🔒 이 기기에서 대화를 열 수 없습니다. 컴퓨터를 복사하거나 백업을 복원한 경우 다른 기기에서 같은 키를 쓰고 있을 수 있습니다. 대화를 열려면 메시지를 보내세요."
+  ],
+  "this_conversations_key_is_being": [
+    "This conversation's key is being made. Your message waits here and goes sealed once it is.",
+    "이 대화의 키를 만들고 있습니다. 메시지는 여기에서 대기하다가 키가 만들어지면 봉인되어 전송됩니다."
+  ],
+  "this_device_cant_open_some": [
+    "🔒 This device can't open some of this conversation yet. It opens once a device of yours that has the key is back.",
+    "🔒 이 기기에서는 아직 이 대화의 일부가 열리지 않습니다. 키가 있는 내 기기가 다시 연결되면 열립니다."
   ],
   "this_device_couldnt_join_your": [
     "🔒 This device couldn't join your sealed conversations. Sending a message tries again. {why}",
@@ -903,9 +1003,9 @@
     "This device's key isn't on the network yet. Your message waits here and goes sealed once it is.",
     "이 기기의 키가 아직 네트워크에 등록되지 않았습니다. 대기 중인 메시지는 키가 등록되면 봉인되어 전송됩니다."
   ],
-  "this_is_agent_and_conversation": [
-    "This is an agent, and a conversation with an agent isn't sealed, so your message wasn't sent. Send it again to send it unsealed.",
-    "상대방이 에이전트입니다. 에이전트와의 대화는 봉인되지 않아 메시지를 보내지 않았습니다. 다시 보내면 메시지가 봉인되지 않은 상태로 전송됩니다."
+  "this_is_agent_and_this": [
+    "This is an agent, and this conversation isn't sealed, so your message wasn't sent. Send it again to send it unsealed.",
+    "상대방이 에이전트이고 이 대화는 봉인되지 않아 메시지를 보내지 않았습니다. 다시 보내면 메시지가 봉인되지 않은 상태로 전송됩니다."
   ],
   "this_is_very_beginning_of": [
     "This is the very beginning of your conversation with {peer}.",
@@ -951,6 +1051,10 @@
     "Waiting for the other network to take this message",
     "상대 네트워크가 메시지를 받기를 기다리는 중"
   ],
+  "what_agent_keeps_for_this": [
+    "What {agent} keeps for this conversation, sealed the same way.",
+    "{agent, particle, 이/가} 이 대화에서 적어 둔 메모입니다. 대화와 똑같이 봉인됩니다."
+  ],
   "what_cleared": [
     "{what} cleared",
     "{what, particle, 을/를} 비웠습니다"
@@ -978,6 +1082,10 @@
   "what_your_agents_hear": [
     "What your agents hear",
     "내 에이전트가 받는 메시지"
+  ],
+  "who_can_read_this": [
+    "Who can read this",
+    "이 대화를 읽을 수 있는 곳"
   ],
   "who_may_post": [
     "Who may post",
@@ -1019,6 +1127,10 @@
     "You stopped it before it went",
     "전송 전에 취소했습니다"
   ],
+  "you_who_read": [
+    "You",
+    "나"
+  ],
   "your_agents": [
     "Your agents",
     "내 에이전트"
@@ -1034,6 +1146,10 @@
   "your_message_waits_here_and_goes": [
     "Your message waits here and goes sealed once {network} answers.",
     "대기 중인 메시지는 {network, particle, 이/가} 응답하면 봉인되어 전송됩니다."
+  ],
+  "your_next_message_is_sealed": [
+    "Anyone who reads this network can read what was said here so far. Your next message is sealed, and so is everything after it.",
+    "지금까지 여기서 나눈 대화는 이 네트워크를 읽을 수 있는 사람이면 누구나 읽을 수 있습니다. 다음 메시지부터는 봉인됩니다."
   ],
   "your_rooms": [
     "Your rooms",

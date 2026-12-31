@@ -24,6 +24,8 @@ pub(crate) type WrittenIn = (String, Option<u64>, bool);
 pub(crate) struct Deeds {
     deeds: Vec<Deed>,
     is_booked: bool,
+    /// Whether what it says is the encrypted answer of a talk.
+    answers_sealed: bool,
 }
 
 impl Deeds {
@@ -33,6 +35,7 @@ impl Deeds {
             return Ok(Deeds {
                 deeds,
                 is_booked: false,
+                answers_sealed: answers_sealed(payload),
             });
         }
         let op = abi::decode::<Op>(payload).ok();
@@ -43,6 +46,7 @@ impl Deeds {
         Ok(Deeds {
             deeds,
             is_booked: true,
+            answers_sealed: false,
         })
     }
 
@@ -84,7 +88,11 @@ impl Deeds {
         })
     }
 
+    /// Nowhere for an encrypted answer, which whoever keeps the messages takes only in a talk of its agent.
     pub(crate) fn written_in(&self) -> Option<WrittenIn> {
+        if self.answers_sealed {
+            return None;
+        }
         self.deeds.iter().find_map(|deed| match deed {
             Deed::Says { at, .. } | Deed::Rewords { thread: at } => {
                 Some((crate::timelines::of(at), at.thread(), true))
@@ -151,6 +159,13 @@ fn told(ctx: &QueryCtx, target: &str, payload: &[u8]) -> Result<Vec<Deed>, Error
     Ok(deeds)
 }
 
+fn answers_sealed(payload: &[u8]) -> bool {
+    matches!(
+        Called::opened::<Asked, Asked>(payload),
+        Some(Asked::AnswerSealed(_))
+    )
+}
+
 fn by_messaging(ctx: &QueryCtx, asked: Asked) -> Result<Vec<Deed>, Error> {
     Ok(match asked {
         Asked::Post(post) => {
@@ -166,6 +181,11 @@ fn by_messaging(ctx: &QueryCtx, asked: Asked) -> Result<Vec<Deed>, Error> {
                 links,
             }]
         }
+        Asked::AnswerSealed(answer) => vec![Deed::Says {
+            at: Address::of(answer.resource),
+            message_id: answer.message_id,
+            links: Vec::new(),
+        }],
         Asked::Delete { message_id } => {
             let said = messaging_trait::message(ctx, message_id, None)?;
             let of = |said: messaging_trait::Message| Deed::Rewords {

@@ -48,9 +48,8 @@ pub struct ChatMessage {
     /// The first served row of its day, so its separator is drawn above it
     /// ([`mark_message_groups`], [`new_day`]).
     pub opens_day: bool,
-    /// The first row posted since its sealed conversation started again, so that is said above it
-    /// ([`mark_message_groups`]).
-    pub starts_again: bool,
+    /// What began with it, which is said above it ([`mark_message_groups`]).
+    pub begins: Option<Begins>,
     /// What stands over it at the whole width ([`mark_message_groups`]).
     pub parting: Parting,
     /// The pane was opened on it, so it says who wrote it: the row that said so for its run may
@@ -82,6 +81,9 @@ pub struct ChatMessage {
     pub unlisted: Option<Unlisted>,
     /// The network holds it sealed, or it is on its way there sealed.
     pub sealed: bool,
+    /// It was written in the clear in a conversation sealed by then, as an agent does that posts there
+    /// from another of its conversations.
+    pub in_the_open: bool,
     /// The reader's own newest sealed message, with nothing after it.
     pub just_sealed: bool,
     pub(crate) led: Option<std::rc::Rc<crate::story::Led>>,
@@ -312,7 +314,7 @@ pub fn chat_message(
         show_author: true,
         newest_face: false,
         opens_day: time.is_some(),
-        starts_again: false,
+        begins: None,
         parting: Parting::default(),
         opened_on: false,
         took: Took::default(),
@@ -334,6 +336,7 @@ pub fn chat_message(
         sent_at: None,
         unlisted: None,
         sealed: false,
+        in_the_open: false,
         just_sealed: false,
         led: None,
     }
@@ -496,18 +499,35 @@ pub struct Around {
     /// The time of what the first stands under, where that is drawn outside the pane, as a thread's
     /// root is.
     pub under: Option<u64>,
-    /// The newest message before each start of a sealed conversation anew.
-    pub restarts: Vec<u64>,
+    pub starts: Starts,
     /// The messages whose thread is open below them: what others say stands between each and the
     /// next, which so says whose it is even where it goes on from there.
     pub unfolded: Vec<u64>,
 }
 
+/// Where a sealed conversation begins, each time by the newest message from before.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Starts {
+    /// Its first encrypted words, where it stood open until then: 0 where nothing was said before.
+    pub sealed: Option<u64>,
+    /// Each time it was started anew.
+    pub again: Vec<u64>,
+}
+
+impl Starts {
+    fn between(&self, above: &ChatMessage, this: &ChatMessage) -> Option<Begins> {
+        let between = above.seq.max(1)..this.seq;
+        let is_here = |newest: &u64| between.contains(newest);
+        let again = self.again.iter().any(is_here).then_some(Begins::Again);
+        again.or(self.sealed.filter(is_here).map(|_| Begins::Sealed))
+    }
+}
+
 /// Slack-style grouping: a message shows its author header only when it
 /// opens a run. Deleted messages, a post its delivery failed, the unread divider, the message the
 /// pane was opened on, another of an agent's conversations, and a quiet longer than [`GROUP_GAP_MS`]
-/// always break a run, as do a thread open below the message above and the start of a sealed
-/// conversation anew ([`Around`]).
+/// always break a run, as do a thread open below the message above and each start of a sealed
+/// conversation ([`Around`]).
 /// Laid at the whole width, one that stands bare opens a run too, unless it goes on from a bare one
 /// above ([`ChatMessage::goes_on`]), since a box of the reader's own words says no name; and `lay` says
 /// what parts the two.
@@ -530,14 +550,10 @@ pub fn mark_message_groups(
         let this = &messages[index];
         let day = this.time.map(day_of).or(today.filter(|_| !this.failed));
         let opens_day = day.is_some_and(|day| last_day.replace(day) != Some(day));
-        let starts_again = index.checked_sub(1).is_some_and(|i| {
-            let between = messages[i].seq..this.seq;
-            around
-                .restarts
-                .iter()
-                .any(|newest| between.contains(newest))
-        });
         let above = index.checked_sub(1).map(|i| &messages[i]);
+        let begins = above.and_then(|above| around.starts.between(above, this));
+        let in_the_open = (around.starts.sealed)
+            .is_some_and(|newest| !this.sealed & !this.deleted & (this.seq > newest));
         let opens = above.is_none_or(|above| {
             this.deleted
                 || above.deleted
@@ -548,7 +564,7 @@ pub fn mark_message_groups(
                 || above.conversation() != this.conversation()
                 || unread == Some(this.seq)
                 || opens_day
-                || starts_again
+                || begins.is_some()
                 || around.unfolded.contains(&above.seq)
                 || this.opened_on
                 || this.led.is_some()
@@ -567,7 +583,40 @@ pub fn mark_message_groups(
         if let Some(older) = older {
             messages[older].newest_face = false;
         }
-        messages[index].starts_again = starts_again;
+        messages[index].begins = begins;
+        messages[index].in_the_open = in_the_open;
+    }
+}
+
+/// What of a sealed conversation begins with a message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Begins {
+    /// Its seal: what stands above was written in the open.
+    Sealed,
+    /// The sealed conversation anew.
+    Again,
+}
+
+impl Begins {
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Begins::Sealed => "sealed-from",
+            Begins::Again => "again",
+        }
+    }
+
+    pub(crate) fn title(self) -> Words {
+        match self {
+            Begins::Sealed => words::SEALED_FROM_HERE,
+            Begins::Again => words::STARTED_AGAIN,
+        }
+    }
+
+    pub(crate) fn caption(self) -> Words {
+        match self {
+            Begins::Sealed => words::SEALED_FROM_HERE_CAPTION,
+            Begins::Again => words::STARTED_AGAIN_CAPTION,
+        }
     }
 }
 
@@ -631,7 +680,7 @@ impl Lay {
 pub struct Took {
     pub head: bool,
     pub day: bool,
-    pub again: bool,
+    pub begins: bool,
     pub unread: bool,
 }
 
@@ -642,7 +691,7 @@ impl ChatMessage {
         self.took = Took {
             head: was.took.head || (self.show_author && !was.show_author),
             day: was.took.day || (self.opens_day && !was.opens_day),
-            again: was.took.again || (self.starts_again && !was.starts_again),
+            begins: was.took.begins || (self.begins.is_some() && was.begins.is_none()),
             unread: was.took.unread || line_moved_here,
         };
         if !self.show_author {
@@ -1382,12 +1431,16 @@ mod tests {
     fn a_run_breaks_where_a_sealed_conversation_started_again() {
         let mut messages = vec![at(4, 0), at(7, 1), at(9, 2), at(0, 0)];
         let marked = |messages: &[ChatMessage]| -> Vec<(bool, bool)> {
-            let marks = messages.iter().map(|m| (m.starts_again, m.show_author));
+            let marks = messages.iter();
+            let marks = marks.map(|m| (m.begins == Some(Begins::Again), m.show_author));
             marks.collect()
         };
-        let around = |restarts: &[u64]| Around {
-            restarts: restarts.to_vec(),
-            ..Around::default()
+        let around = |again: &[u64]| {
+            let (sealed, again) = (None, again.to_vec());
+            Around {
+                starts: Starts { sealed, again },
+                ..Around::default()
+            }
         };
         let lay = Lay::BesideFaces;
         mark_message_groups(&mut messages, None, &around(&[3, 7, 9]), None, &lay);
@@ -1398,6 +1451,43 @@ mod tests {
         );
         mark_message_groups(&mut messages, None, &around(&[8]), None, &lay);
         assert_eq!(marked(&messages), marks);
+    }
+
+    #[test]
+    fn a_conversation_says_where_its_seal_begins_and_only_there() {
+        let sealed = |seq| ChatMessage {
+            sealed: true,
+            ..at(seq, seq)
+        };
+        let marked = |messages: &mut Vec<ChatMessage>, sealed: Option<u64>| {
+            let again = Vec::new();
+            let around = Around {
+                starts: Starts { sealed, again },
+                ..Around::default()
+            };
+            mark_message_groups(messages, None, &around, None, &Lay::BesideFaces);
+            let marks = messages.iter();
+            let marks = marks.map(|message| (message.begins.is_some(), message.in_the_open));
+            marks.collect::<Vec<_>>()
+        };
+        let (from_here, open, neither) = ((true, false), (false, true), (false, false));
+        let mut talk = vec![
+            at(1, 1),
+            at(2, 2),
+            sealed(3),
+            sealed(4),
+            at(5, 5),
+            sealed(6),
+        ];
+        assert_eq!(
+            marked(&mut talk, Some(2)),
+            [neither, neither, from_here, neither, open, neither]
+        );
+        let mut later = vec![sealed(4), at(5, 5)];
+        assert_eq!(marked(&mut later, Some(2)), [neither, open]);
+        assert_eq!(marked(&mut talk, None), [neither; 6]);
+        let mut from_the_start = vec![sealed(1), sealed(2)];
+        assert_eq!(marked(&mut from_the_start, Some(0)), [neither; 2]);
     }
 
     #[test]

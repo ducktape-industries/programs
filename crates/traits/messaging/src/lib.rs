@@ -3,6 +3,7 @@
 //! seals, searches or counts them is its own. It asks each resource's program who reads and writes
 //! there (`resource`), tells it each write there where it wants to be told (`written`), and announces
 //! each post at its own path (`heard`).
+mod agent_words;
 mod called;
 pub mod citations;
 pub mod foreign;
@@ -13,6 +14,7 @@ pub mod reasons;
 pub mod text;
 
 pub use abi::{AccountNumber, BlobId, FOREIGN};
+pub use agent_words::{AgentWord, AgentWords, AnswerSealed, Kept, agent_words};
 pub use called::{
     author_name, first_line, linked_message_label, message_label, message_preview, named_author,
     naming_mentions, notice_of, said_by, with_names,
@@ -161,6 +163,8 @@ pub enum Op {
         resource: Resource,
         level: Level,
     } = 6,
+    /// As the agent of an encrypted conversation with one person, whom the calling program runs.
+    AnswerSealed(crate::AnswerSealed) = 7,
 }
 
 #[derive(
@@ -209,6 +213,15 @@ pub enum Query {
     /// stands: its program has let go of that snapshot long before.
     #[ask(Reply::Attached(Option<BlobId>))]
     Attached { path: String, snapshot: [u8; 32] } = 6,
+    /// What was said after a seq in the encrypted conversation of one person and one agent, to those two;
+    /// none for any other conversation.
+    #[ask(Reply::AgentWords(Option<crate::AgentWords>))]
+    AgentWords {
+        resource: Resource,
+        after: u64,
+        limit: u32,
+        reader: Option<AccountNumber>,
+    } = 7,
 }
 
 /// Which conversations are searched, of those the asker may read.
@@ -416,6 +429,7 @@ pub enum Reply {
     Speakers(PageRows<Open<Speaker>>) = 4,
     Found(PageResponse<Message>) = 5,
     Attached(Option<BlobId>) = 6,
+    AgentWords(Option<crate::AgentWords>) = 7,
 }
 
 /// What a program does to keep a network's conversations.
@@ -480,6 +494,20 @@ pub trait Messaging {
     ) -> Result<PageResponse<Message>, Error>;
 
     fn attached(ctx: &QueryCtx, path: String, snapshot: [u8; 32]) -> Result<Option<BlobId>, Error>;
+
+    /// Left as it is by a program that keeps no conversation encrypted for an agent.
+    fn answer_sealed(ctx: &ExecCtx, _said: AnswerSealed) -> Result<(), Error> {
+        agent_words::unsealed(ctx)
+    }
+
+    fn agent_words(
+        _ctx: &QueryCtx,
+        _resource: Resource,
+        _from: (u64, u32),
+        _reader: Option<AccountNumber>,
+    ) -> Result<Option<AgentWords>, Error> {
+        Ok(None)
+    }
 }
 
 pub fn take<M: Messaging>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -502,6 +530,7 @@ pub fn take<M: Messaging>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             resource,
             level,
         } => M::hear(ctx, accounts, resource, level),
+        Op::AnswerSealed(said) => M::answer_sealed(ctx, said),
     }
 }
 
@@ -539,6 +568,12 @@ pub fn answer<M: Messaging>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error
         Query::Speakers { at, page } => Reply::Speakers(M::speakers(ctx, at, page)?),
         Query::Find { text, within, page } => Reply::Found(M::find(ctx, text, within, page)?),
         Query::Attached { path, snapshot } => Reply::Attached(M::attached(ctx, path, snapshot)?),
+        Query::AgentWords {
+            resource,
+            after,
+            limit,
+            reader,
+        } => Reply::AgentWords(M::agent_words(ctx, resource, (after, limit), reader)?),
     })
 }
 

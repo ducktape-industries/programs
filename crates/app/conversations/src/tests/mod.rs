@@ -14,6 +14,7 @@ use crate::{
 use rooms::{KIND, ROOMS, Rooms, RoomsOp, Row};
 
 mod access_watched;
+mod agent_words;
 mod attached_in;
 mod attachments;
 mod attributed;
@@ -131,6 +132,7 @@ struct Talk {
 }
 
 const SUBSCRIPTIONS: &str = "subscriptions";
+const KEEPS_KEYS: &str = "acme/keys";
 
 fn told_program(store: &MockHost, program: &str) -> Vec<Vec<u8>> {
     let sent = store.take_emissions().into_iter();
@@ -333,9 +335,10 @@ impl Talk {
 
     fn env(&self, origin: Origin, sender: Option<Principal>) -> Env {
         let notified = MockHost::roles_with(notifications_trait::NAME, attribution::PROGRAM);
+        let encrypting = MockHost::roles_and(notified, encryption_role::ROLE, KEEPS_KEYS);
         let announced = match self.announcing {
-            true => MockHost::roles_and(notified, subscriptions_trait::NAME, SUBSCRIPTIONS),
-            false => notified,
+            true => MockHost::roles_and(encrypting, subscriptions_trait::NAME, SUBSCRIPTIONS),
+            false => encrypting,
         };
         let roles = match self.transcribing {
             true => MockHost::roles_and(announced, transcripts_trait::NAME, voices::SCRIBE),

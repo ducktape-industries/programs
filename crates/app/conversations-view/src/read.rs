@@ -242,6 +242,7 @@ impl Conversation {
         self.writes_to = given.writes_to;
         self.hosted.given(given.rows);
         self.framing = Some(framing);
+        self.seal_told(given.seals, cx);
         self.sighted(false, cx);
         self.show_visit(given.visit, cx);
         self.tell_landing(cx);

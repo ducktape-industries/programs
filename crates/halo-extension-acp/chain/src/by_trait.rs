@@ -130,6 +130,7 @@ impl HarnessProvider for Acp {
             reads: Later(Some(reads)),
             accounts: Later(None),
             standstill: Later(None),
+            answers_own: Later(false),
         }))
     }
 

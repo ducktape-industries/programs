@@ -12,6 +12,7 @@ mod figures;
 mod in_short;
 mod lapses;
 mod letting_in;
+mod own;
 mod panels;
 mod readings;
 mod renewals;
@@ -33,7 +34,7 @@ use ::program::{
     invalid, not_found, unauthorized, unexpected_reply, wrong_state,
 };
 use abi::AccountNumber;
-use abi::open::Open;
+use abi::open::{Later, Open};
 use abi::role::halo::{Capability as Grant, MAX_PAGE, Placement, PlacementId};
 use adapters::Off;
 pub use attempts::{ASSIGNMENTS, Assignment, AttemptState};
@@ -280,8 +281,8 @@ impl Program for Model {
     });
 
     const TABLES: &'static [Table] = &joined::<
-        { OWN.len() + halo_queue::TABLES.len() + moves::TABLES.len() },
-    >(&[OWN, halo_queue::TABLES, moves::TABLES]);
+        { OWN.len() + own::TABLES.len() + halo_queue::TABLES.len() + moves::TABLES.len() },
+    >(&[OWN, own::TABLES, halo_queue::TABLES, moves::TABLES]);
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
 
@@ -379,6 +380,10 @@ impl Program for Model {
     LiveFeed(ctx, request) => feeds::live_feed(ctx, &request.requester, &request.delivery),
     MayHear(ctx, request) => {
         feeds::may_hear(ctx, request.call, request.turn, &request.node, request.key)
+    },
+    OwnRounds(ctx, request) => own::rounds(ctx, request.person, &request.page),
+    MayTell(ctx, request) => {
+        own::may_tell(ctx, (request.call, request.turn), &request.node, request.key)
     },
     SignIns(_ctx, _) => Err(invalid(contract::on_chain::GONE)),
     Login(_ctx, _) => Err(invalid(contract::on_chain::GONE)),
@@ -489,14 +494,20 @@ impl Awaiting for Model {
                 body,
                 delivery,
                 wait: _,
-            } => requested(&ctx, provider, None, head, body, delivery).await,
+            } => {
+                let ask = asked_of(provider, head, body);
+                requested(&ctx, ask, None, delivery).await
+            }
             Op::RequestFor {
                 provider,
                 capability,
                 head,
                 body,
                 delivery,
-            } => requested(&ctx, provider, Some(capability), head, body, delivery).await,
+            } => {
+                let ask = asked_of(provider, head, body);
+                requested(&ctx, ask, Some(capability), delivery).await
+            }
             Op::Report { attempt, report } => {
                 let call = attempt.call;
                 let says_more = matches!(report, Report::Events(_));
@@ -1032,15 +1043,24 @@ impl Destination {
 /// accounts on it. The list of the models an account reaches (`/models`) uses none of it, no more than
 /// reading how full it is does, so it is anybody's where no computer that holds an account takes the
 /// asker. Where one does, the list is asked there, since the asker's other calls go there too.
-/// Whether a provider answers, asked for nobody in particular, is anybody's as well.
+/// Whether a provider answers, asked for nobody in particular, is anybody's as well. What somebody told
+/// an agent that acts for them, in a talk nobody on the network reads, a computer of their own answers
+/// alone where one holds an account that can.
 #[derive(Clone, Copy)]
 enum Whose {
     Anybodys,
     Of(Option<AccountNumber>),
+    OnTheirOwn {
+        agent: AccountNumber,
+        person: AccountNumber,
+    },
 }
 
 impl Whose {
     fn of(ctx: &QueryCtx, ask: &Ask, asker: Option<AccountNumber>) -> Result<Self, Error> {
+        if let Some(OwnAsk { own, .. }) = &ask.own.0 {
+            return Whose::own(ctx, &ask.provider, (own.person, own.agent));
+        }
         let of_the_asker = Whose::Of(asker);
         let target = ask.head.target.split('?').next();
         let lists = target == Some(model_wire::LISTED);
@@ -1060,15 +1080,34 @@ impl Whose {
     }
 
     fn is_taken_somewhere(self, ctx: &QueryCtx, provider: &str) -> Result<bool, Error> {
+        Ok(!self.taken_on(ctx, provider)?.is_empty())
+    }
+
+    /// The computers that hold an account of the provider and take the call.
+    fn taken_on(self, ctx: &QueryCtx, provider: &str) -> Result<Vec<Vec<u8>>, Error> {
         let held = ordered(ctx, provider)?.into_iter();
         let nodes: BTreeSet<Vec<u8>> = held.map(|(_, kept)| kept.node).collect();
+        let mut takers = Vec::new();
         for node in nodes {
             let runs_there = halo_queue::placed_on(ctx, &node)?.is_some();
             if runs_there && takes_there(ctx, &node, self)? == Takes::It {
-                return Ok(true);
+                takers.push(node);
             }
         }
-        Ok(false)
+        Ok(takers)
+    }
+
+    /// Whose a request is that holds what `person` said to `agent` encrypted.
+    fn own(
+        ctx: &QueryCtx,
+        provider: &str,
+        (person, agent): (AccountNumber, AccountNumber),
+    ) -> Result<Self, Error> {
+        let on_their_own = Whose::OnTheirOwn { agent, person };
+        Ok(match on_their_own.is_taken_somewhere(ctx, provider)? {
+            true => on_their_own,
+            false => Whose::Of(Some(agent)),
+        })
     }
 }
 
@@ -1084,8 +1123,15 @@ enum Takes {
 /// Whether the slot model has on `node` takes a call. model picks the computer itself, by the
 /// account it holds, so each call names that computer where its slot asks for it.
 fn takes_there(ctx: &QueryCtx, node: &[u8], whose: Whose) -> Result<Takes, Error> {
-    let Whose::Of(asker) = whose else {
-        return Ok(Takes::It);
+    let asker = match whose {
+        Whose::Anybodys => return Ok(Takes::It),
+        Whose::Of(asker) => asker,
+        Whose::OnTheirOwn { agent, person } => {
+            if !steered::is_their_own(ctx, node, person, agent)? {
+                return Ok(Takes::Not);
+            }
+            Some(agent)
+        }
     };
     let Some(there) = halo_queue::slot_on(ctx, node)? else {
         return Ok(Takes::Not);
@@ -1480,7 +1526,9 @@ fn none_ready_for(provider: &str, need: Option<Capability>) -> String {
 
 fn none_open_to(ctx: &QueryCtx, provider: &str, whose: Whose) -> Result<String, Error> {
     let whose = match whose {
-        Whose::Of(Some(asker)) => name_and_number(&ctx.called(asker)?, asker),
+        Whose::Of(Some(asker)) | Whose::OnTheirOwn { agent: asker, .. } => {
+            name_and_number(&ctx.called(asker)?, asker)
+        }
         Whose::Of(None) => "one with no account".into(),
         Whose::Anybodys => "anybody".into(),
     };
@@ -1515,21 +1563,25 @@ fn another_may_take(
     Ok(others.checking || others.another(ctx, &[], whose)?.is_some())
 }
 
+/// A request in the clear, before an account takes it.
+fn asked_of(provider: String, head: Head, body: Vec<abi::BlobId>) -> Ask {
+    Ask {
+        account: String::new(),
+        provider,
+        head,
+        body,
+        own: Later(None),
+    }
+}
+
 async fn requested(
     ctx: &Ctx,
-    provider: String,
+    ask: Ask,
     need: Option<Capability>,
-    head: Head,
-    body: Vec<abi::BlobId>,
     delivery: Delivery,
 ) -> Result<(), Error> {
     let asker = identity_role::asker(ctx)?;
-    let ask = Ask {
-        account: String::new(),
-        provider: provider.clone(),
-        head,
-        body,
-    };
+    let provider = ask.provider.clone();
     let whose = Whose::of(ctx, &ask, asker)?;
     let pool = routed(ctx, &provider, need)?;
     let destination = pool.taken(ctx, whose)?;
@@ -1545,6 +1597,7 @@ async fn requested(
     if let Some(asker) = asker {
         ASKERS.put(ctx, &id, &asker);
     }
+    own::asked(ctx, id, &ask);
     match destination {
         Some(destination) => assigned(ctx, id, ask, destination).await,
         None => {

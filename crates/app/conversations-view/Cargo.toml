@@ -97,6 +97,10 @@ store = { path = "../../sdk/store" }
 valset = { path = "../../system/valset" }
 scheduler = { path = "../../system/scheduler" }
 rig = { path = "../../sdk/rig" }
+# a message to an agent as the network holds it, and whose key opens it
+encryption-role = { path = "../../roles/encryption" }
+mls-role = { path = "../../roles/mls" }
+sealed-words = { path = "../../lib/sealed-words" }
 chat = { path = "../chat" }
 conversations = { path = "../conversations", features = ["document"] }
 messaging-trait = { path = "../../traits/messaging" }

@@ -4927,6 +4927,7 @@ impl TidiersTurn {
                         reads: Later(None),
                         accounts: Later(None),
                         standstill: Later(Some(still)),
+                        answers_own: Later(false),
                     };
                     Ok(harness_provider_trait::Reply::Provider(Some(Open::of(
                         &said,
