@@ -64,6 +64,18 @@ pub struct Day<'a> {
     pub linked: Option<Recommended>,
     pub runs_push: bool,
     pub runs_updates: bool,
+    pub accounts_in_agents: bool,
+}
+
+/// A new procedure can found with a channel from before Agents had its AI accounts tab.
+pub(super) async fn accounts_in_agents(port: &impl Port) -> Result<bool, Refused> {
+    let asked = programs_contract::ask::CarriedBy {
+        program: HARNESS.into(),
+        sections: vec![program::view::MANIFEST_SECTION.into()],
+    };
+    let carried = call::asked_where_known(port, super::PROGRAMS, asked).await?;
+    let sections = carried.flatten().unwrap_or_default();
+    Ok(harness_contract::account_tab::declared(&sections))
 }
 
 struct Page {
@@ -115,7 +127,10 @@ impl Links {
             list: page(LIST)?,
             approving: page(tutorials::APPROVE)?,
             profile: to(identity_contract::PROGRAM, &[&day.founder.to_string()])?,
-            models: to(MODEL, &[])?,
+            models: match day.accounts_in_agents {
+                true => to(HARNESS, &[harness_contract::AI_ACCOUNTS])?,
+                false => to(MODEL, &[])?,
+            },
             agents: to(HARNESS, &[])?,
             software,
             settings: to(valset_contract::PROGRAM, &["settings"])?,

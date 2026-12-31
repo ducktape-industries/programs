@@ -15,6 +15,10 @@ doctest = false
 [dependencies]
 view = { path = "../../sdk/view" }
 model-contract = { package = "halo-extension-model-contract", path = "../../halo-extension-model/contract" }
+# where the agents that run on the accounts are, whose view has them as a tab
+agents-trait = { path = "../../traits/agents" }
+harness-contract = { path = "../harness/contract", features = ["account-tab"] }
+harness-provider-trait = { path = "../../traits/harness-provider" }
 # the nodes model is placed on, which an account is added to
 halo-role = { path = "../../roles/halo" }
 # which of those nodes is the one this app is on

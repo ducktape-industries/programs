@@ -27,6 +27,8 @@ serde.workspace = true
 serde_json.workspace = true
 ducklink = { workspace = true }
 agents-trait = { path = "../../traits/agents" }
+# only the link to the tab in Agents that frames the provider's form
+harness-contract = { path = "../harness/contract" }
 rooms-trait = { path = "../../traits/rooms" }
 conversations-contract = { path = "../conversations/contract", features = ["document"] }
 # what the network holds of a sealed message, and whose keys are in its conversation

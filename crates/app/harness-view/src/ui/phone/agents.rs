@@ -3,7 +3,7 @@
 //! The first team's page.
 use std::rc::Rc;
 
-use view::design::{Ladder, Orientation, Presses, Rows};
+use view::design::{Ladder, Presses, Rows};
 use view::prelude::*;
 use view::{Div, Memo, Stateful};
 
@@ -11,6 +11,7 @@ use super::parts::{glyph, opening_row, opens, section};
 use crate::lately::Listed;
 use crate::read::{Card, Groups};
 use crate::roll::Roll;
+use crate::ui::home::tabs;
 use crate::ui::list::{agent_words, heard};
 use crate::ui::{REVOKED, agents_to_come, fold, folded_head, listed_face, opened};
 use crate::walked::List;
@@ -26,7 +27,7 @@ pub(super) fn page(
     ladder: &Ladder,
 ) -> AnyElement {
     let body = vec![
-        tabs(view, cx, theme, ladder).into_any_element(),
+        tabs(view, cx, theme, ladder),
         listed(cx, theme, ladder).into_any_element(),
     ];
     let names = (PAGE, say!(agents));
@@ -51,55 +52,23 @@ pub(super) fn stats(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let body = vec![
-        tabs(view, cx, theme, ladder).into_any_element(),
-        crate::ui::stats::page(view),
-    ];
+    let body = vec![tabs(view, cx, theme, ladder), crate::ui::stats::page(view)];
     let names = ("agents-stats-page", say!(agents));
     super::first(names, "agents-stats-list", body, view, cx, theme, ladder)
 }
 
-type HomeTab = (Screen, Words, &'static str);
-
-const AGENTS: HomeTab = (Screen::List, crate::sentences::agents, "agents");
-const STATS: HomeTab = (Screen::Stats, crate::sentences::stats, "stats");
-
-const TABS: &[HomeTab] = &[AGENTS, STATS];
-
-fn tabs(
+pub(super) fn accounts(
     view: &Agents,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> impl IntoElement + use<> {
-    let shown = TABS;
-    let at = shown
-        .iter()
-        .position(|(screen, ..)| *screen == view.screen)
-        .unwrap_or(0);
-    let bar = design::composite("agents-tabs", Role::TabList, say!(agents))
-        .orientation(Orientation::Horizontal)
-        .active(at, shown.len())
-        .on_move(cx.processor(move |view: &mut Agents, index: usize, _, cx| {
-            view.go(shown[index].0, cx);
-        }));
-    let items = bar.items();
-    let tabs: Vec<_> = shown
-        .iter()
-        .copied()
-        .enumerate()
-        .map(|(index, (screen, label, key))| {
-            let click = items.click(index);
-            let picked = screen == view.screen;
-            let id = SharedString::from(format!("agents-tab-{key}"));
-            items.placed(
-                index,
-                design::tab(id, label, picked, ladder, theme, click),
-                Role::Tab,
-            )
-        })
-        .collect();
-    design::strip(bar.build().flex().children(tabs), ladder, theme)
+) -> AnyElement {
+    let body = vec![
+        tabs(view, cx, theme, ladder),
+        crate::ui::home::accounts(view, ladder),
+    ];
+    let names = ("agents-accounts-page", say!(agents));
+    super::first(names, "agents-accounts-list", body, view, cx, theme, ladder)
 }
 
 fn listed(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {

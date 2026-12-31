@@ -34,7 +34,7 @@ A phone shows the first words of the message on its lock screen, so put the reas
 each mention lights the phone again.
 
 > <@12> the invoices can't go out until our Claude account is back. Press here and sign in, it takes a minute:
-> duck://example-0a1b2c3d/@ducktape-industries/model/anthropic
+> duck://example-0a1b2c3d/@ducktape-industries/harness/accounts/anthropic
 
 That is how to bring a person to a screen, too. A press on the notice opens the message, and a press on its link
 opens the screen: here the form that adds an AI account, ready to sign in, on their phone or their computer. Every

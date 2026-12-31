@@ -115,7 +115,7 @@ When a program fails on one computer, its log there may say why. The program wri
 At that computer, `ducktape logs <program>` reads the lines without sending them anywhere. An agent here reads with `read_log`. **Every line it gets goes on the chain. Everyone on the network can read it and nobody can delete it.** Ask for only what you need.
 
 1. Ask `logs` with the computer's key. `programs` lists the logs it keeps, `readers` who may read them besides the owner. If `answers` is false the computer needs an update. For a program placed there before logs, its owner can press Keep a log on the computer's page or send `place_within` again. The refusal of `read_log` gives the op. Nothing brings back earlier lines.
-2. Tell the owner what you are looking for and send the call. For example, to read the newest 100 lines of Models:
+2. Tell the owner what you are looking for and send the call. For example, to read the newest 100 lines of the AI accounts log:
 
    ```json
    {"read_log": {"node": "<key>", "program": "ducktape-industries/model", "before": null, "lines": 100}}

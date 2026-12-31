@@ -6,7 +6,10 @@ use std::collections::BTreeMap;
 
 const SHOWN: [(&str, &[&str]); 11] = [
     ("app/approvals-view", &["Approve", "Decline"]),
-    ("app/harness-view", &["Agents", "Set up the team"]),
+    (
+        "app/harness-view",
+        &["Agents", "AI accounts", "Set up the team"],
+    ),
     (
         "app/members-view",
         &["Members", "Edit status", "Clear status", "Invite someone…"],

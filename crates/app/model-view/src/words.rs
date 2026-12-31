@@ -1,22 +1,24 @@
-//! What a Models row says of one account, worded as model's Status, Limits and Unreached are read, so
-//! both layouts say the same and a call it answers draws nothing: who it is, one standing word with the
-//! limit it hit or why a call was not sent, each usage item as its provider named it, and when read.
-//! Beside the words stand the few plain values the page is sorted by, and when the clock alone makes
-//! one of the words another.
+//! What the page says of the accounts, worded as model's Status, Limits and Unreached are read, so both
+//! layouts say the same and a call that is answered draws nothing: how many are ready, and of each who it is,
+//! one standing word with the limit it hit or why a call was not sent, how much is left of each limit as its
+//! provider named it, and when that was read. Beside the words stand the few plain values the accounts are
+//! sorted and drawn by, and when the clock alone makes one of the words another.
 
-use limits_view::{Limit as Used, Said, Since, moment};
-use model_contract::usage;
+use limits_view::{Said, Since, moment};
+use model_contract::usage::{self, FULL_IN_MILLIONTHS as FULL};
 use model_contract::{
-    Account, AccountStatus, Kind, Limit, Reading, SinceReading, State, Unreached,
+    Account, AccountStatus, Kind, Limit, Reading, SinceReading, State, Unreached, UsageWindow,
 };
 use serde::{Deserialize, Serialize};
 use view::accounts::{Names, Principal};
-use view::design::Tone;
+use view::design::{self, Tone};
 
 #[cfg(test)]
 mod tests;
 
 const MINUTE: u64 = 60_000;
+pub(crate) const ALL_OF_IT: u32 = FULL as u32;
+const ONE_PERCENT: u32 = ALL_OF_IT / 100;
 
 /// One account as its row says it, and nothing its Status tells beside.
 #[derive(Clone, Debug, PartialEq)]
@@ -25,7 +27,7 @@ pub(crate) struct Told {
     pub registration: Option<u64>,
     pub label: Option<String>,
     pub standing: Standing,
-    pub usage: Said,
+    pub usage: Usage,
     pub unread: String,
     pub is_read_again_by_asking: bool,
     pub left: Left,
@@ -135,35 +137,109 @@ impl Stand {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Left {
     /// When it takes calls again, where it is limited and its provider said until when.
-    pub back: Option<Back>,
+    pub back: Option<Time>,
     /// In millionths; none where that was never read.
     pub part: Option<u32>,
-    pub fills: Option<u64>,
+    pub fills: Option<Time>,
 }
 
+/// A time to come, and what is said of it: whole, and as short as fits under a tank.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Back {
+pub(crate) struct Time {
     pub at: u64,
     pub said: String,
+    pub short: String,
+}
+
+impl Time {
+    fn of(at: u64, now: u64) -> Time {
+        let is_today = design::day(at) == design::day(now);
+        Time {
+            at: at - at % MINUTE,
+            said: moment(at, now),
+            short: match is_today {
+                true => design::clock(at),
+                false => design::day_and_month(at),
+            },
+        }
+    }
+}
+
+/// One limit of an account.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct OneLimit {
+    pub called: String,
+    /// In millionths.
+    pub left: u32,
+    pub fills: Option<Time>,
+}
+
+impl OneLimit {
+    fn is_whole(&self) -> bool {
+        self.left == ALL_OF_IT
+    }
+
+    /// Which it is and when it is full again.
+    pub(crate) fn named(&self) -> String {
+        let limit = &self.called;
+        match &self.fills {
+            _ if self.is_whole() => limit.clone(),
+            Some(at) => say!(limit_resets_at, limit, at = at.said),
+            None => say!(limit_didnt_say_its_reset, limit),
+        }
+    }
+
+    pub(crate) fn told(&self) -> String {
+        let (limit, left) = (&self.called, part_left(self.left));
+        match &self.fills {
+            _ if self.is_whole() => say!(limit_has_left, limit, left),
+            Some(at) => say!(limit_has_left_and_resets, limit, left, at = at.said),
+            None => say!(limit_has_left, limit, left),
+        }
+    }
+}
+
+/// What was read of an account's limits.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Usage {
+    /// The one that stops all its calls first, which `Left` is of.
+    pub first: Option<OneLimit>,
+    pub others: Vec<OneLimit>,
+    /// Each that is full again since it was read, in a line of its own.
+    pub past: Vec<String>,
+    pub read_at: Option<String>,
+}
+
+impl Usage {
+    pub(crate) fn shows_reset(&self, back: &Time) -> bool {
+        let limits = self.first.iter().chain(&self.others);
+        let mut resets = limits.filter(|limit| !limit.is_whole());
+        resets.any(|limit| {
+            limit
+                .fills
+                .as_ref()
+                .is_some_and(|fills| fills.at == back.at)
+        })
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.first.is_none() && self.others.is_empty() && self.past.is_empty()
+    }
 }
 
 impl Left {
     fn of(status: &AccountStatus) -> Left {
         let now = status.as_of;
-        let minute = |at: u64| at - at % MINUTE;
         let is_ready = status.account.state == State::Ready;
         let limited_until = status.restricted_until.filter(|_| is_ready);
         let windows = status.observations.periods.iter().map(|seen| &seen.window);
         let left = usage::left(windows, limited_until, now);
         let fills = left.and_then(|left| left.fills);
-        let back = limited_until.and(fills).map(|at| Back {
-            at: minute(at),
-            said: moment(at, now),
-        });
+        let fills = fills.map(|at| Time::of(at, now));
         Left {
-            back,
+            back: limited_until.and(fills.clone()),
             part: left.map(|left| left.part),
-            fills: fills.map(minute),
+            fills,
         }
     }
 }
@@ -236,13 +312,6 @@ fn said(stand: Stand, note: Option<String>) -> Standing {
     Standing { stand, note }
 }
 
-fn on_a_bar(status: &AccountStatus, until: u64) -> bool {
-    let periods = status.observations.periods.iter();
-    periods
-        .map(|seen| seen.window.reset)
-        .any(|reset| reset == until)
-}
-
 fn reached(limit: Option<&Limit>) -> Option<String> {
     let item = limit?.item.as_deref()?;
     Some(say!(item_limit_reached, item = window(item)))
@@ -292,11 +361,7 @@ fn standing(
             let note = joined(reached, say!(its_provider_didnt_say_until).to_owned());
             said(Stand::Limited, Some(note))
         }
-        (State::Ready, Some(until)) if on_a_bar(status, until) => said(Stand::Limited, reached),
-        (State::Ready, Some(until)) => {
-            let until = say!(until_as_of, as_of = moment(until, status.as_of));
-            said(Stand::Limited, Some(joined(reached, until)))
-        }
+        (State::Ready, Some(_)) => said(Stand::Limited, reached),
         (State::Ready, None) => match unreached {
             Some(last) => said(Stand::NotReached, Some(unsent(status, last))),
             None => said(Stand::Ready, turned_away(status)),
@@ -328,15 +393,9 @@ fn of_a_part(name: &str) -> Option<String> {
 }
 
 /// Every item model holds of an account's usage, with when the newest of them was read.
-fn usage_of(status: &AccountStatus) -> Said {
+fn usage_of(status: &AccountStatus) -> Usage {
+    let now = status.as_of;
     let periods = &status.observations.periods;
-    let limits = periods.iter().map(|seen| Used {
-        id: seen.window.name.clone(),
-        called: window(&seen.window.name),
-        used: seen.window.used,
-        resets: (seen.window.reset != 0).then_some(seen.window.reset),
-    });
-    let limits: Vec<Used> = limits.collect();
     let newest = periods.iter().max_by_key(|seen| seen.at);
     let read = newest.map(|seen| {
         let since = match status.observations.since(seen.revision) {
@@ -346,7 +405,117 @@ fn usage_of(status: &AccountStatus) -> Said {
         };
         (seen.at, since)
     });
-    Said::of(&limits, read, status.as_of)
+    let windows = periods.iter().map(|seen| &seen.window);
+    let (past, mut stands): (Vec<_>, Vec<_>) =
+        windows.partition(|window| usage::has_reset(window, now));
+    let first = usage::fullest(stands.iter().copied(), now);
+    let first = first.and_then(|first| stands.iter().position(|one| std::ptr::eq(*one, first)));
+    let first = first.map(|at| stands.remove(at));
+    let past = past.iter().map(|past| {
+        let (limit, at) = (window(&past.name), moment(past.reset, now));
+        say!(limit_was_reset_and_not_read, limit, at)
+    });
+    Usage {
+        first: first.map(|window| one_limit(window, now)),
+        others: stands
+            .into_iter()
+            .map(|window| one_limit(window, now))
+            .collect(),
+        past: past.collect(),
+        read_at: Said::of(&[], read, now).read_at,
+    }
+}
+
+fn one_limit(seen: &UsageWindow, now: u64) -> OneLimit {
+    let left = FULL - seen.used.min(FULL);
+    OneLimit {
+        called: window(&seen.name),
+        left: u32::try_from(left).unwrap_or(ALL_OF_IT),
+        fills: (seen.reset != 0 && seen.reset != u64::MAX).then(|| Time::of(seen.reset, now)),
+    }
+}
+
+/// A part in millionths as a percentage: whatever is left is told as one percent at least.
+pub(crate) fn percent(part: u32) -> String {
+    say!(a_percent, percent = part.div_ceil(ONE_PERCENT))
+}
+
+pub(crate) fn part_left(part: u32) -> String {
+    say!(part_left, part = percent(part))
+}
+
+/// How an account stands in a few words, with what is left of it where that is known.
+pub(crate) fn how_full(told: &Told) -> String {
+    let stand = told.standing.stand;
+    match (told.left.part, &told.left.back) {
+        (Some(part), _) if stand.takes_calls() => part_left(part),
+        (_, Some(back)) => {
+            let back = say!(back_at, at = back.said);
+            format!("{}, {back}", stand.word())
+        }
+        _ => stand.word().to_owned(),
+    }
+}
+
+/// What the page says first, around the word it draws big, and the line under it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct First {
+    pub before: String,
+    pub big: String,
+    pub after: String,
+    pub under: Option<String>,
+}
+
+/// Stands in a sentence where the big word goes.
+const BIG: &str = "\u{1}";
+
+impl First {
+    /// Of several accounts how many are ready and when the next one is; of one alone how much is left.
+    pub(crate) fn of(held: &[Told]) -> First {
+        match held {
+            [only] => First::of_one(only),
+            several => First::of_several(several),
+        }
+    }
+
+    fn in_sentence(sentence: &str, big: String, under: Option<String>) -> First {
+        let (before, after) = sentence.split_once(BIG).unwrap_or(("", sentence));
+        First {
+            before: before.trim().to_owned(),
+            big,
+            after: after.trim().to_owned(),
+            under,
+        }
+    }
+
+    fn of_one(told: &Told) -> First {
+        let fills = told.left.fills.as_ref();
+        let under = fills.map(|fills| say!(fills_up_again_at, at = fills.said));
+        let stand = told.standing.stand;
+        match told.left.part.filter(|_| !stand.is_out_of_use()) {
+            Some(part) => {
+                let sentence = say!(part_left, part = BIG);
+                First::in_sentence(&sentence, percent(part), under)
+            }
+            None => First::in_sentence(BIG, stand.word().to_owned(), None),
+        }
+    }
+
+    fn of_several(held: &[Told]) -> First {
+        let sentence = say!(ready_of_all, ready = BIG, of = held.len());
+        let under = next_back(held).map(|back| say!(next_one_is_back_at, at = back.said));
+        First::in_sentence(&sentence, ready(held).to_string(), under)
+    }
+}
+
+pub(crate) fn ready(held: &[Told]) -> usize {
+    let stands = held.iter().map(|told| told.standing.stand);
+    stands.filter(|stand| *stand == Stand::Ready).count()
+}
+
+pub(crate) fn next_back(held: &[Told]) -> Option<&Time> {
+    let backs = held.iter().filter_map(|told| told.left.back.as_ref());
+    backs.min_by_key(|back| back.at)
 }
 
 /// Who can make an account that is out of use answer again, told to everyone else.

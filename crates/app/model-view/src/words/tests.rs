@@ -71,7 +71,7 @@ fn an_account_is_called_what_its_registrant_named_it_and_says_who_added_it_by_na
 #[test]
 fn usage_nobody_read_is_said_as_unread_and_draws_no_bar() {
     let mut held = status(State::Ready);
-    assert_eq!(usage_of(&held), Said::default());
+    assert_eq!(usage_of(&held), Usage::default());
     assert_eq!(unread(&held), "Not read yet.");
     held.checking = true;
     assert_eq!(unread(&held), "Reading it now.");
@@ -89,7 +89,7 @@ fn usage_nobody_read_is_said_as_unread_and_draws_no_bar() {
 }
 
 #[test]
-fn every_item_its_provider_reported_is_a_bar_named_as_the_provider_named_it() {
+fn every_item_its_provider_reported_is_named_with_how_much_is_left() {
     let mut held = status(State::Ready);
     held.observations.periods = vec![
         seen("five_hour", 370_000, 3),
@@ -99,8 +99,9 @@ fn every_item_its_provider_reported_is_a_bar_named_as_the_provider_named_it() {
         seen("code_review_rate_limit.seven_day", 10_000, 3),
         seen("extra_usage", 1_200_000, 3),
     ];
-    let drawn = usage_of(&held).bars;
-    let labels: Vec<&str> = drawn.iter().map(|bar| bar.label.as_str()).collect();
+    let usage = usage_of(&held);
+    let drawn: Vec<_> = usage.first.iter().chain(&usage.others).collect();
+    let labels: Vec<&str> = drawn.iter().map(|bar| bar.called.as_str()).collect();
     assert_eq!(
         labels,
         [
@@ -112,9 +113,10 @@ fn every_item_its_provider_reported_is_a_bar_named_as_the_provider_named_it() {
             "extra_usage"
         ]
     );
-    assert_eq!(drawn[0].reading, "37% used");
-    let resets = Some(format!("Resets {}", moment(NOON + HOUR, NOON)));
-    assert_eq!(drawn[0].note, resets);
+    let at = moment(NOON + HOUR, NOON);
+    assert_eq!(drawn[0].left, 630_000);
+    assert_eq!(drawn[0].named(), format!("5 hours · resets {at}"));
+    assert_eq!(drawn[0].told(), format!("5 hours · 63% left · resets {at}"));
     assert_eq!(window("10080_minutes"), "7 days");
     assert_eq!(window("1440_minutes"), "1 day");
     assert_eq!(window("90_minutes"), "90 minutes");
@@ -128,9 +130,11 @@ fn an_item_stands_as_of_the_time_its_account_was_told_and_one_model_has_no_reset
     assert!(usage_of(&held).past.is_empty());
     held.as_of = NOON + 2 * HOUR;
     let said = usage_of(&held);
-    let notes = said.bars.into_iter().map(|bar| (bar.label, bar.note));
-    let untold = Some("Reset time not told".to_owned());
-    assert!(notes.eq([("7 days".to_owned(), untold)]));
+    assert_eq!(
+        said.first.as_ref().map(OneLimit::named).as_deref(),
+        Some("7 days · reset time unknown")
+    );
+    assert!(said.others.is_empty());
     assert_eq!(said.past.len(), 1, "{:?}", said.past);
 }
 
@@ -141,7 +145,7 @@ fn what_is_left_is_told_by_the_item_an_account_runs_out_of_first() {
     held.observations.periods = vec![
         seen("five_hour", 370_000, 3),
         seen("seven_day", 120_000, 3),
-        seen("seven_day_fable", limits_view::FULL, 3),
+        seen("seven_day_fable", FULL, 3),
     ];
     let left = Left::of(&held);
     let whole_minute = |at: u64| at - at % MINUTE;
@@ -150,13 +154,16 @@ fn what_is_left_is_told_by_the_item_an_account_runs_out_of_first() {
         Some(630_000),
         "an item of one model is not the account's"
     );
-    assert_eq!(left.fills, Some(whole_minute(NOON + HOUR)));
+    assert_eq!(
+        left.fills.as_ref().map(|at| at.at),
+        Some(whole_minute(NOON + HOUR))
+    );
     assert_eq!(left.back, None);
     held.restricted_until = Some(NOON + 5 * HOUR);
     let left = Left::of(&held);
     let back = left.back.expect("when it is back");
     assert_eq!(back.at, whole_minute(NOON + 5 * HOUR));
-    assert_eq!(left.fills, Some(back.at));
+    assert_eq!(left.fills, Some(back));
     held.account.state = State::Lapsed("revoked".into());
     assert_eq!(Left::of(&held).back, None, "no time brings it back");
 }
@@ -219,15 +226,18 @@ fn a_standing_is_one_short_word_and_a_limits_end_is_said_once() {
     let limited = standing(&held, None, None);
     let said = (limited.stand.word(), limited.stand.tone());
     assert_eq!(said, ("Limited", Tone::Warning));
-    let until = format!("Until {}", design::moment(NOON + HOUR, NOON));
-    assert_eq!(limited.note, Some(until.clone()));
+    assert_eq!(limited.note, None);
+    assert_eq!(
+        Left::of(&held).back.unwrap().said,
+        moment(NOON + HOUR, NOON)
+    );
     let hit = Limit {
         item: Some("seven_day".into()),
         said: "the model answered 429, rate_limit_error: limited".into(),
     };
     let named = standing(&held, Some(&hit), None).note;
-    assert_eq!(named, Some(format!("7 days limit reached · {until}")));
-    held.observations.periods = vec![seen("seven_day", limits_view::FULL, 3)];
+    assert_eq!(named, Some("7 days limit reached".to_owned()));
+    held.observations.periods = vec![seen("seven_day", FULL, 3)];
     assert_eq!(standing(&held, None, None).note, None);
     let on_its_bar = standing(&held, Some(&hit), None).note;
     assert_eq!(on_its_bar.as_deref(), Some("7 days limit reached"));
@@ -260,4 +270,17 @@ fn a_node_is_called_by_whom_it_belongs_to_with_its_name_beside() {
         ("Your node".to_owned(), Some("4188 29D3".to_owned()))
     );
     assert_eq!(node(&key, None, false, false), (theirs, None));
+}
+
+#[test]
+fn reset_windows_still_say_when_but_no_longer_limit_the_account() {
+    let mut held = status(State::Ready);
+    held.observations.periods = vec![seen("five_hour", FULL, 3)];
+    held.as_of += 2 * HOUR;
+    let usage = usage_of(&held);
+    assert!(usage.first.is_none());
+    assert!(usage.past[0].ends_with("No reading since."));
+    let left = Left::of(&held);
+    assert_eq!(left.part, Some(ALL_OF_IT));
+    assert_eq!(left.fills, None);
 }

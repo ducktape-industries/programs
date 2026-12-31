@@ -1,8 +1,8 @@
-//! Models: the model accounts the network's nodes serve agents with, as model's Status tells
-//! them: each one's standing, the usage its provider told and what happened since, and its place
-//! in its provider's order. `accounts` reads them, `at_work` which of them answer now, `sifted` picks and
-//! sorts those shown, `form` writes them, `linked` opens the form a link names, `login` asks which login
-//! one is, `ui` draws.
+//! AI accounts: the accounts of AI providers the network's nodes serve agents with, as model's Status tells
+//! them: each one's standing, how much of it is left and its place in its provider's order. The view that keeps
+//! the agents frames it as a tab of its own, and a link opens it by itself (`layout`). `accounts` reads them,
+//! `at_work` which of them answer now, `sifted` picks and sorts those shown, `form` writes them, `linked` opens
+//! the form a link names, `login` asks which login one is, `ui` draws.
 
 #[macro_use(say)]
 extern crate view as _;
@@ -22,7 +22,7 @@ mod words;
 use serde::{Deserialize, Serialize};
 use view::Entity;
 use view::accounts::Accounts;
-use view::methods::{ChainHeads, HostRoute, Session};
+use view::methods::{ChainHeads, FrameLayout, HostRoute, Session};
 use view::prelude::*;
 
 use accounts::{Press, Served};
@@ -178,6 +178,16 @@ pub struct Models {
     /// Who runs the network's computers, on whose screen one is given to model.
     #[serde(skip)]
     computers: view::Seat,
+    /// Who keeps the network's agents, whose view has the accounts as one of its tabs.
+    #[serde(skip)]
+    agents: view::Seat,
+    #[serde(skip)]
+    provider: view::Seat,
+    #[serde(skip)]
+    account_tab: Reread<bool>,
+    /// How the frame this stands in is laid out: `Flow` in another view's page, `Fill` in a pane of its own.
+    #[serde(skip)]
+    layout: Option<FrameLayout>,
     #[serde(skip)]
     whose: view::Whose,
     #[serde(skip)]
@@ -219,11 +229,11 @@ pub(crate) fn key(account: &model_contract::Registered) -> String {
 }
 
 impl View for Models {
-    const NAME: &'static str = crate::sentences::models.english();
+    const NAME: &'static str = crate::sentences::ai_accounts.english();
     const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/gauge.svg";
-    const GROUP: &'static str = crate::sentences::monitor.english();
+    const DOORLESS: bool = true;
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Program,
         Capability::Op,
@@ -254,10 +264,27 @@ impl View for Models {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
+        cx.follow_framing(|view, framing, cx| {
+            let layout = match framing {
+                Ok(framing) => framing.layout,
+                Err(refusal) => {
+                    cx.log_refused("what frames it", &refusal);
+                    FrameLayout::Fill
+                }
+            };
+            view.layout = Some(layout);
+            view.follow_tab(cx);
+            cx.notify();
+        })
+        .detach();
         cx.observe_drawn(Self::watch).detach();
         self.watch(true, cx);
         let computers = abi::role::HALO;
         cx.follow_seat(self, computers, |view| &mut view.computers, |_, _| {});
+        let agents = agents_trait::NAME;
+        cx.follow_seat(self, agents, |view| &mut view.agents, Self::follow_tab);
+        let provider = harness_provider_trait::NAME;
+        cx.follow_seat(self, provider, |view| &mut view.provider, Self::follow_tab);
         self.read_accounts(cx);
     }
 }
@@ -265,6 +292,32 @@ impl View for Models {
 export_view!(Models);
 
 impl Models {
+    fn tab_path(&self) -> Option<Vec<&'static str>> {
+        harness_contract::in_ai_accounts(
+            self.agents.program(),
+            self.provider.program(),
+            model_contract::PROGRAM,
+            &[],
+        )
+    }
+
+    fn follow_tab(&mut self, cx: &mut Context<Self>) {
+        use harness_contract::account_tab;
+        let alone = self.layout == Some(FrameLayout::Fill);
+        let can_link = alone && self.tab_path().is_some();
+        if !can_link {
+            self.account_tab = Reread::default();
+            return;
+        }
+        cx.stand(
+            self,
+            |view| &mut view.account_tab,
+            account_tab::manifest(),
+            account_tab::offered,
+            |_, _| {},
+        );
+    }
+
     /// Follows what moves on its own only while somebody can see it move.
     fn watch(&mut self, is_drawn: bool, cx: &mut Context<Self>) {
         self.clock = is_drawn.then(|| {

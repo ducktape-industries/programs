@@ -1,6 +1,7 @@
 //! What model tells the notifications role: who added an account, while that account is out of use until
-//! that person acts, and the words of that notice, which opens the account on Models.
+//! that person acts, and the words of that notice, which opens the account on the AI accounts tab or, without it, directly.
 use super::*;
+use harness_contract::account_tab;
 use notifications_trait::{Noted, Report, Strength};
 use notifier_trait::{Actor, Change, Object, Reason, Words};
 
@@ -75,9 +76,28 @@ pub(super) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
         ),
     };
     let item = [key.0, key.1];
-    let words = Words::of(&ctx.env().program, &item, called, title, body);
-    Ok(Some(Words {
-        waits: true,
-        ..words
-    }))
+    let mut words = Words::of(&ctx.env().program, &item, called, title, body);
+    words.link = link(ctx, &[&item[0], &item[1]]);
+    words.waits = true;
+    Ok(Some(words))
+}
+
+/// The same destination for a sign-in notice and the phone's account panel.
+pub(super) fn link(ctx: &QueryCtx, path: &[&str]) -> Option<String> {
+    let env = ctx.env();
+    let holds = |role: &str| env.roles.get(role).map(String::as_str);
+    let route = harness_contract::in_ai_accounts(
+        holds(agents_trait::NAME),
+        holds(harness_provider_trait::NAME),
+        &env.program,
+        path,
+    );
+    let tab = route.filter(|_| {
+        ctx.ask_role(account_tab::manifest())
+            .is_ok_and(account_tab::offered)
+    });
+    match tab {
+        Some(route) => ducklink::path(harness_contract::PROGRAM, &route),
+        None => ducklink::path(&env.program, path),
+    }
 }

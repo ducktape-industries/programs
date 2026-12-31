@@ -211,7 +211,7 @@ impl Agents {
         let screen = self.active_screen();
         let (roll, stats) = (self.roll(), self.stats());
         let roster = roll.roster.ready().filter(|_| {
-            let is_home = matches!(screen, Screen::Stats);
+            let is_home = matches!(screen, Screen::Stats | Screen::Accounts);
             is_home || docked(self, cx)
         });
         let groups = roster.map(|roster| &roster.groups);
@@ -280,6 +280,6 @@ fn way_back(screen: Screen) -> Option<&'static str> {
         Screen::Usage(_) => Some("used-back"),
         Screen::Create => Some("create-back"),
         Screen::Team => Some("team-back"),
-        Screen::List | Screen::Stats => None,
+        Screen::List | Screen::Stats | Screen::Accounts => None,
     }
 }

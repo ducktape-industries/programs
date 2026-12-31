@@ -82,13 +82,6 @@ const APPS: &[(&str, &str, &str, view::Tint, &str)] = &[
         "Monitor",
     ),
     (
-        "model",
-        "Models",
-        "icons/gauge.svg",
-        view::Tint::None,
-        "Monitor",
-    ),
-    (
         "nodes",
         "Nodes",
         "icons/server.svg",
@@ -132,14 +125,13 @@ const APPS: &[(&str, &str, &str, view::Tint, &str)] = &[
     ),
 ];
 
-const OPENED: [&str; 4] = ["app-task", "app-harness", "app-model", "app-files"];
+const OPENED: [&str; 3] = ["app-task", "app-harness", "app-files"];
 
 fn said() -> Vec<(&'static str, Glance)> {
     let at_work: Vec<u64> = (1..=3).collect();
     vec![
         ("task", says("8 wait on you", GlanceMark::Due, &[])),
         ("harness", says("3 at work", GlanceMark::Works, &at_work)),
-        ("model", says("1 account signed out", GlanceMark::Due, &[])),
     ]
 }
 

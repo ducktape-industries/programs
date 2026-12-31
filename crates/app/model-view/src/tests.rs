@@ -1,4 +1,4 @@
-//! Models against a fake host: the accounts model's Status tells, drawn with their standing and
+//! AI accounts against a fake host: the accounts model's Status tells, drawn with their standing and
 //! the usage model holds; the menu's rename sent as model's Label; and a login's name asked of
 //! the node holding it and opened for the account that added it.
 use std::cell::RefCell;
@@ -233,6 +233,16 @@ fn seated(accounts: Vec<AccountStatus>) -> (TestAppContext, Sent) {
     (cx, sent)
 }
 
+fn frame(cx: &mut TestAppContext, layout: FrameLayout) {
+    cx.host()
+        .stream::<view::methods::FramingGiven>()
+        .send(view::methods::Framing {
+            layout,
+            ..Default::default()
+        });
+    cx.run_until_parked();
+}
+
 fn seat(cx: &mut TestAppContext) {
     cx.host().stream::<HostSession>().send(Session {
         account: Some(EDDY),
@@ -243,6 +253,10 @@ fn seat(cx: &mut TestAppContext) {
 }
 
 fn opened(accounts: Vec<AccountStatus>) -> (TestAppContext, Sent) {
+    opened_with_tab(accounts, true)
+}
+
+fn opened_with_tab(accounts: Vec<AccountStatus>, tab: bool) -> (TestAppContext, Sent) {
     let mut cx = TestAppContext::new();
     let sent = Sent::default();
     let ops = sent.clone();
@@ -256,6 +270,15 @@ fn opened(accounts: Vec<AccountStatus>) -> (TestAppContext, Sent) {
     });
     holding(&cx, accounts);
     cx.host().fills(abi::role::HALO, Some("halo"));
+    let lines = view::wire::manifest::LINES.map(|line| match line {
+        "places" if tab => "accounts icons/key-round.svg AI accounts,",
+        "places" => "stats icons/chart-column.svg Stats,",
+        _ => "",
+    });
+    cx.host().carries(
+        program::view::MANIFEST_SECTION,
+        &[(harness_contract::PROGRAM, lines.join("\n").as_bytes())],
+    );
     cx.host().handle::<Query<programs_role::Contract>>(|query| {
         Ok(match query {
             programs_role::Query::Program(_) => programs_role::Reply::Program {
@@ -291,7 +314,7 @@ fn opened(accounts: Vec<AccountStatus>) -> (TestAppContext, Sent) {
     in_the_owners_group(&cx, false);
     cx.host().handle::<ChainDoor>(|_| Ok(None));
     cx.open::<Models>();
-    cx.run_until_parked();
+    frame(&mut cx, FrameLayout::Fill);
     (cx, sent)
 }
 
@@ -339,13 +362,13 @@ fn each_account_shows_its_name_its_standing_and_the_usage_model_holds() {
     assert!(says("Added by you · claude-18-1"), "{shown:?}");
     assert!(says("Ready"), "{shown:?}");
     assert!(says("5 hours"), "{shown:?}");
-    assert!(says("37% used"), "{shown:?}");
+    assert!(says("63% left"), "{shown:?}");
     assert!(says("As of "), "{shown:?}");
     assert!(says("Signed out"), "{shown:?}");
     assert!(!says(why), "{shown:?}");
     assert!(says("Usage unknown"), "{shown:?}");
     assert!(says("Sign in again to read it."), "{shown:?}");
-    assert!(!says("0% used"), "{shown:?}");
+    assert!(cx.find("account-usage-anthropic-claude-18-2").is_none());
     assert!(cx.find("account-again-anthropic-claude-18-2").is_some());
     assert!(cx.find("account-again-anthropic-claude-18-1").is_none());
 }
@@ -395,7 +418,7 @@ fn a_call_an_account_answers_draws_nothing_until_a_word_of_its_row_changes() {
     let (draws, shown) = told(&named);
     assert_eq!(draws, 1);
     assert!(
-        shown.iter().any(|said| said.contains("38% used")),
+        shown.iter().any(|said| said.contains("62% left")),
         "{shown:?}"
     );
 }
@@ -671,17 +694,29 @@ fn an_email_told_once_is_kept_on_this_device_and_shown_without_a_press() {
 }
 
 #[test]
-fn a_limited_account_says_when_its_limit_ends_once() {
+fn a_row_says_when_its_limit_ends_once() {
     let mut limited = held("claude-18-1", None, State::Ready);
     limited.observations.periods = vec![seen("seven_day", 1_000_000)];
+    let at = limits_view::moment(NOON + HOUR, NOON);
+    for until in [NOON + HOUR, NOON + 2 * HOUR] {
+        limited.restricted_until = Some(until);
+        limited.refusal_until = Some(until);
+        let (cx, _) = seated(vec![limited.clone()]);
+        let back = limits_view::moment(until, NOON);
+        assert!(cx.has_text(&format!("Fills up again {back}")));
+        let account = cx.node(&format!("account-{ROW}"));
+        let row = view::testing::laid::laid(account, cx.styles(), 360.);
+        let words = row.said();
+        let times = |at: &str| words.iter().filter(|word| word.says.contains(at)).count();
+        assert_eq!(times(&at), 1, "{words:?}");
+        assert_eq!(times(&back), 1, "{words:?}");
+        assert!(cx.has_text("Limited"), "{words:?}");
+    }
+    limited.observations.periods.clear();
     limited.restricted_until = Some(NOON + HOUR);
-    limited.refusal_until = Some(NOON + HOUR);
+    limited.refusal_until = None;
     let (cx, _) = seated(vec![limited]);
-    let at = design::moment(NOON + HOUR, NOON);
-    let shown = cx.texts();
-    let times = shown.iter().filter(|said| said.contains(&at)).count();
-    assert_eq!(times, 1, "{shown:?}");
-    assert!(cx.has_text("Limited"), "{shown:?}");
+    assert!(cx.has_text(&format!("Back {at}")));
 }
 
 #[test]
@@ -877,7 +912,11 @@ fn a_usage_read_that_failed_is_asked_for_again_from_its_row() {
     holding(&cx, vec![unread]);
     tap(&mut cx, &again);
     assert!(matches!(sent.borrow().as_slice(), [model::Op::AskUsage]));
-    assert!(shows(&cx, "Reading it now."), "{:?}", cx.texts());
+    assert!(
+        shows(&cx, "Usage unknown · Reading it now."),
+        "{:?}",
+        cx.texts()
+    );
     assert!(cx.find(&again).is_none());
 }
 
@@ -887,7 +926,7 @@ fn the_accounts_that_could_not_be_read_are_read_again_by_a_press() {
     cx.host()
         .refuse::<Query<model::Model>>("unavailable", "The node is away.");
     cx.open::<Models>();
-    cx.run_until_parked();
+    frame(&mut cx, FrameLayout::Fill);
     assert!(shows(&cx, "The node is away."), "{:?}", cx.texts());
     holding(&cx, vec![held("claude-18-1", None, State::Ready)]);
     tap(&mut cx, "accounts-retry");
@@ -928,6 +967,7 @@ fn an_account_is_added_only_where_a_node_can_hold_it_and_the_form_says_what_to_d
     cx.host()
         .refuse::<Query<halo_role::Contract>>("unavailable", "The node is away.");
     cx.open::<Models>();
+    frame(&mut cx, FrameLayout::Fill);
     cx.host().stream::<HostSession>().send(Session {
         account: Some(EDDY),
         signer: "ab".repeat(32),
@@ -985,8 +1025,7 @@ fn a_login_its_provider_did_not_name_says_so_in_its_own_column_without_the_nodes
         "{shown:?}"
     );
     assert!(!said("1796208740990"), "{shown:?}");
-    let column = cx.style(&format!("account-who-{ROW}"));
-    assert_eq!(format!("{:?}", column.flex_direction), "Some(Column)");
+    assert!(cx.find(&format!("account-login-{ROW}")).is_some());
 }
 
 #[test]
@@ -1012,9 +1051,17 @@ fn under_a_finger_in_large_letters_a_rows_menu_goes_under_its_name() {
         cx.simulate_resize(width, 600.);
         cx.run_until_parked();
         let account = cx.find("account-anthropic-claude-18-1").expect("its row");
-        let head = account.children()[0].style().expect("its head");
-        let wraps = cx.styles()[head].flex_wrap;
+        let row = account.style().expect("its row");
+        let wraps = cx.styles()[row].flex_wrap;
         assert_eq!(wraps.is_some(), is_wrapped, "{width}");
+        let row = view::testing::laid::laid(account, cx.styles(), 200.);
+        let menu = row.place(&format!("account-more-{ROW}")).expect("its menu");
+        let name = row.place(&format!("account-who-{ROW}")).expect("its name");
+        assert_eq!(
+            menu.top >= name.bottom,
+            is_wrapped,
+            "{width}: {menu:?} {name:?}"
+        );
     }
 }
 

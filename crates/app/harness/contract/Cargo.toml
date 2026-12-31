@@ -4,7 +4,13 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+# Only a writer of a link needs the view manifest reader.
+account-tab = ["dep:programs-role", "dep:view-wire"]
+
 [dependencies]
+programs-role = { path = "../../../roles/programs", optional = true }
+view-wire = { path = "../../../sdk/view-wire", optional = true }
 agents-trait = { path = "../../../traits/agents" }
 scheduler-role = { path = "../../../roles/scheduler" }
 identity-role = { path = "../../../roles/identity" }

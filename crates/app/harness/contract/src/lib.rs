@@ -1,5 +1,7 @@
 //! The `harness` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
+#[cfg(feature = "account-tab")]
+pub mod account_tab;
 mod asked_with;
 mod channels;
 pub mod config;
@@ -86,6 +88,26 @@ pub use wire::{
 };
 
 pub const PROGRAM: &str = "ducktape-industries/harness";
+/// The tab under which the view shows the account provider's own paths.
+pub const AI_ACCOUNTS: &str = "accounts";
+
+/// The provider's path in the AI accounts tab. Only this view offers the tab, and it always frames
+/// the program in the provider seat. A provider elsewhere still opens its own path.
+pub fn in_ai_accounts<'a>(
+    agents: Option<&str>,
+    serving: Option<&str>,
+    provider: &str,
+    path: &[&'a str],
+) -> Option<Vec<&'a str>> {
+    match (agents, serving) {
+        (Some(PROGRAM), Some(shown)) if shown == provider => {
+            let mut route = vec![AI_ACCOUNTS];
+            route.extend_from_slice(path);
+            Some(route)
+        }
+        _ => None,
+    }
+}
 
 /// What a reader is told in place of the words of a conversation its place does not let them read.
 pub const SAID_PRIVATELY: &str =
@@ -2154,7 +2176,7 @@ pub enum Query {
     #[tool_query(description = "The provider whose accounts in model answer the agents whose settings name this one, by the word that model's Accounts and Standstill and this program's prices and usage have it by: anthropic, whether settings name it by that word or by the program that adapts it. null where the program named does the turns itself, or hands them to one that does, and no account is asked: a coding agent on a computer of its person's. Anyone may.", example = examples::accounts_of)]
     AccountsOf { provider: String },
     #[ask(Reply::Serving(Option<Open<Serving>>))]
-    #[tool_query(description = "Whether an agent would be answered if somebody asked it something new now, or one conversation if it were asked on, as the program that takes the turns says. Ask of a conversation by its own number, since one that began may go on where no new one does, and a provider chosen by hand stays even when the settings change. A coding agent otherwise takes the coding provider its settings name now. held is why nobody takes the turn, in that program's own words, which say what ends it, and null where somebody takes it or soon will by itself. lacks_an_account says whether what is missing is an account of the provider, to add or to put back in use on the Models screen: where it is false, held says what mends it. ready is how many may take it at once: the ready accounts of the provider that may answer this agent, 0 while each is at its limit, or 1 where a program does the turns itself, such as a coding agent on its person's computer, which waits for that computer and says nothing of whether it is on. accounts_of is what people call the provider whose accounts answer, null where none is asked. Why a conversation's last ask went unanswered is its FinalError. It moves with the accounts and approvals and never as the agent works. null for an account that is no agent harness runs, for one whose settings name no provider or do not read (Card says why), and for a conversation that is closed, that there is none of, or whose model is being changed. Anyone may.", example = examples::serving)]
+    #[tool_query(description = "Whether an agent would be answered if somebody asked it something new now, or one conversation if it were asked on, as the program that takes the turns says. Ask of a conversation by its own number, since one that began may go on where no new one does, and a provider chosen by hand stays even when the settings change. A coding agent otherwise takes the coding provider its settings name now. held is why nobody takes the turn, in that program's own words, which say what ends it, and null where somebody takes it or soon will by itself. lacks_an_account says whether what is missing is an account of the provider, to add or to put back in use in Agents under AI accounts: where it is false, held says what mends it. ready is how many may take it at once: the ready accounts of the provider that may answer this agent, 0 while each is at its limit, or 1 where a program does the turns itself, such as a coding agent on its person's computer, which waits for that computer and says nothing of whether it is on. accounts_of is what people call the provider whose accounts answer, null where none is asked. Why a conversation's last ask went unanswered is its FinalError. It moves with the accounts and approvals and never as the agent works. null for an account that is no agent harness runs, for one whose settings name no provider or do not read (Card says why), and for a conversation that is closed, that there is none of, or whose model is being changed. Anyone may.", example = examples::serving)]
     Serving { of: ServingOf },
     #[ask(Reply::ToolTotals(PageRows<Open<ToolTotal>>))]
     #[tool_query(description = "All there has been of each tool agents here call since harness began to count it, by the tool's name, a page at a time: how many calls of it ended (ended), and how many of those failed (failed), be it that the tool is broken, that it was used wrong or that what it was asked for was refused. A call refused before it ran, of a tool there is none of or with an input that does not fit it, counts in neither. Each only grows, so what came between two times is the difference of two reads, which metrics keeps: ask its figures tool-calls and tool-failures for how a tool went, and lay one beside the other for the share that fails. A call that goes on after it answered, such as a command on a computer, counts by that first answer. Of a span you name, per agent, ask usage_stats. Anyone may.", example = examples::tool_totals)]

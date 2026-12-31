@@ -30,6 +30,23 @@ pub struct Left {
     pub fills: Option<u64>,
 }
 
+fn used(window: &UsageWindow, now: u64) -> u64 {
+    match has_reset(window, now) {
+        true => 0,
+        false => window.used.min(FULL_IN_MILLIONTHS),
+    }
+}
+
+/// Which of these windows limits the account as a whole first.
+pub fn fullest<'a>(
+    windows: impl Iterator<Item = &'a UsageWindow>,
+    now: u64,
+) -> Option<&'a UsageWindow> {
+    windows
+        .filter(|window| account_wide(window))
+        .max_by_key(|window| (used(window, now), window.reset))
+}
+
 /// By the window it runs out of first, and nothing while it is refused `restricted_until`; none where no
 /// window that holds for all its calls was read.
 pub fn left<'a>(
@@ -37,13 +54,7 @@ pub fn left<'a>(
     restricted_until: Option<u64>,
     now: u64,
 ) -> Option<Left> {
-    let used = |window: &UsageWindow| match has_reset(window, now) {
-        true => 0,
-        false => window.used.min(FULL_IN_MILLIONTHS),
-    };
-    let fullest = windows
-        .filter(|window| account_wide(window))
-        .max_by_key(|window| (used(window), window.reset));
+    let fullest = fullest(windows, now);
     let known = |at: u64| Some(at).filter(|at| *at > now && *at < u64::MAX);
     match (restricted_until, fullest) {
         (Some(until), _) => Some(Left {
@@ -52,8 +63,8 @@ pub fn left<'a>(
         }),
         (None, None) => None,
         (None, Some(window)) => Some(Left {
-            part: u32::try_from(FULL_IN_MILLIONTHS - used(window)).unwrap_or_default(),
-            fills: known(window.reset).filter(|_| used(window) > 0),
+            part: u32::try_from(FULL_IN_MILLIONTHS - used(window, now)).unwrap_or_default(),
+            fills: known(window.reset).filter(|_| used(window, now) > 0),
         }),
     }
 }

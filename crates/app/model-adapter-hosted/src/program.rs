@@ -14,7 +14,7 @@ pub struct ModelAdapterHosted(&'static Service);
 model_adapter_trait::program!(
     ModelAdapterHosted,
     PROGRAM,
-    "Lets the network's agents use the models of one AI company, the one its own name says, by a key of that company's: it puts what model asks into the words the company's service takes and reads the answer back. It keeps nothing, holds no key and sends nothing itself: model asks it on the computer that holds the account. Add it to a network that runs model, and the company is offered on the Models screen.",
+    "Lets the network's agents use the models of one AI company, the one its own name says, by a key of that company's: it puts what model asks into the words the company's service takes and reads the answer back. It keeps nothing, holds no key and sends nothing itself: model asks it on the computer that holds the account. Add it to a network that runs model, and the company is offered in Agents under AI accounts.",
     of_many_names
 );
 

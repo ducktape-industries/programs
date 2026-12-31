@@ -3297,6 +3297,7 @@ dependencies = [
  "futures",
  "gallery-view",
  "gif",
+ "harness-contract",
  "harness-provider-trait",
  "hurdle-view",
  "identity",
@@ -5912,6 +5913,7 @@ dependencies = [
  "task-contract",
  "toml 0.9.12+spec-1.1.0",
  "valset-contract",
+ "view-wire",
  "workspace",
 ]
 
@@ -6917,6 +6919,7 @@ dependencies = [
  "ownership-role",
  "pending-trait",
  "program",
+ "programs-role",
  "resource-trait",
  "rooms-trait",
  "scheduler-role",
@@ -6925,6 +6928,7 @@ dependencies = [
  "store",
  "subscriber-trait",
  "toml 1.1.6+spec-1.1.0",
+ "view-wire",
  "workspace-trait",
 ]
 
@@ -9217,6 +9221,7 @@ dependencies = [
  "abi",
  "access",
  "adapter-rule",
+ "agents-trait",
  "approvals",
  "approvals-contract",
  "approvals-trait",
@@ -9235,6 +9240,7 @@ dependencies = [
  "halo-extension-model-contract",
  "halo-queue",
  "halo-role",
+ "harness-contract",
  "harness-provider-trait",
  "identity",
  "identity-role",
@@ -9256,11 +9262,13 @@ dependencies = [
  "placed-trait",
  "program",
  "programs",
+ "programs-role",
  "scheduler",
  "scheduler-role",
  "sentences",
  "store",
  "validators-role",
+ "view-wire",
 ]
 
 [[package]]
@@ -9545,6 +9553,7 @@ name = "model-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "agents-trait",
  "borsh",
  "computers-view",
  "ducklink",
@@ -9552,6 +9561,8 @@ dependencies = [
  "futures",
  "halo-extension-model-contract",
  "halo-role",
+ "harness-contract",
+ "harness-provider-trait",
  "identity-role",
  "limits-view",
  "model",

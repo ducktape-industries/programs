@@ -1,9 +1,9 @@
-//! What picks and sorts the accounts, and the menus: a tab for each standing there is one of, with how
-//! many, and beside them the order and who added them, each a button that says what is on. A menu opens
-//! under its button for a pointer and as a sheet under a finger.
-use view::design::{Ladder, space, width};
+//! What picks and sorts the accounts, and the menus: a choice of each standing there is one of, with how many,
+//! and beside them the order and who added them, each a button that says what is on. A menu opens under its
+//! button for a pointer and as a sheet under a finger.
+use view::design::{Ladder, space};
 use view::prelude::*;
-use view::{Div, FontWeight};
+use view::{Div, ElementId};
 
 use crate::sifted::Sort;
 use crate::words::{self, Stand};
@@ -14,42 +14,29 @@ pub(super) fn controls(
     cx: &mut Context<Models>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Option<AnyElement> {
-    let tabs = tabs(view, cx, theme, ladder);
+) -> Option<Div> {
+    let standings = standings(view, cx, theme, ladder);
     let choices = choices(view, cx, theme, ladder);
-    if tabs.is_none() && choices.is_empty() {
+    let empty = standings.is_none() && choices.is_empty();
+    if empty {
         return None;
     }
-    let bar = div().flex_none().flex();
     let choices = div().flex().flex_wrap().items_center().children(choices);
-    let bar = match ladder.touch {
-        true => bar
-            .flex_col()
-            .children(tabs)
-            .child(choices.px(space::XXS).pt(space::XS)),
-        false => {
-            let bar = bar.when(tabs.is_some(), |bar| {
-                bar.border_b_1().border_color(theme.border)
-            });
-            let tabs = tabs.map(|tabs| {
-                tabs.px_0()
-                    .border_b_0()
-                    .flex_1()
-                    .flex_basis(design::rem(width::SIDE))
-                    .min_w_0()
-            });
-            bar.flex_wrap().children(tabs).child(choices)
-        }
-    };
-    Some(bar.into_any_element())
+    let bar = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .justify_between()
+        .gap(space::SM);
+    Some(bar.children(standings).child(choices))
 }
 
-fn tabs(
+fn standings(
     view: &Models,
     cx: &mut Context<Models>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Option<view::Stateful<Div>> {
+) -> Option<Div> {
     let shown = view.sifted.stand;
     let standings = view.standings();
     let stand_apart = standings.len() > 2 || shown.is_some();
@@ -58,34 +45,23 @@ fn tabs(
     }
     let at = standings.iter().position(|(stand, _)| *stand == shown);
     let picks: Vec<Option<Stand>> = standings.iter().map(|(stand, _)| *stand).collect();
-    let moved = cx.processor(move |view: &mut Models, index: usize, _, cx| {
+    let picked = cx.processor(move |view: &mut Models, index: usize, _, cx| {
         if let Some(stand) = picks.get(index) {
             view.show_standing(*stand, cx);
         }
     });
-    let bar = design::composite("accounts-tabs", Role::TabList, say!(standing))
-        .orientation(design::Orientation::Horizontal)
-        .wrap()
-        .active(at.unwrap_or_default(), standings.len())
-        .on_move(moved);
-    let items = bar.items();
-    let mut bar = design::strip(bar.build(), ladder, theme);
-    for (index, (stand, count)) in standings.into_iter().enumerate() {
+    let choices = standings.into_iter().map(|(stand, count)| {
         let (slug, word) = match stand {
             Some(stand) => (stand.slug(), stand.word()),
             None => ("all", say!(all)),
         };
-        let id = SharedString::from(format!("accounts-tab-{slug}"));
-        let count = div()
-            .text_type(ladder.secondary)
-            .font_weight(FontWeight::NORMAL)
-            .text_color(theme.muted)
-            .child(design::grouped(count as u64));
-        let tab = design::tab(id, word, stand == shown, ladder, theme, items.click(index));
-        let tab = tab.flex_none().gap(space::XS).child(count);
-        bar = bar.child(items.placed(index, tab, Role::Tab));
-    }
-    Some(bar)
+        let id = ElementId::Name(format!("accounts-tab-{slug}").into());
+        let count = design::grouped(count as u64);
+        (id, SharedString::from(format!("{word} {count}")))
+    });
+    let label = say!(standing);
+    let choices = design::segmented("accounts-tabs", label, ladder, theme, at, choices, picked);
+    Some(div().max_w_full().child(choices))
 }
 
 /// The order, once there are two accounts to put in one, and who added them, once two did. One that is
@@ -180,6 +156,7 @@ fn popup(
 pub(super) fn over(
     view: &Models,
     screen: AnyElement,
+    is_a_tab: bool,
     cx: &mut Context<Models>,
     theme: &Theme,
     ladder: &Ladder,
@@ -189,6 +166,7 @@ pub(super) fn over(
     let label = view.menu.as_ref().map(|menu| menu.of.label());
     let label = label.unwrap_or(say!(account_actions));
     modal_overlay("account-menu-overlay", label, screen, menu)
+        .fit_base(is_a_tab)
         .on_dismiss(close)
         .into_any_element()
 }

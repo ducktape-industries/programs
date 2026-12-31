@@ -6,8 +6,7 @@ use view::testing::laid::{Laid, laid};
 use super::*;
 
 const PAGE_WIDTHS: [f32; 7] = [668., 796., 976., 1136., 1356., 1616., 2256.];
-const HAS_ROOM_FOR_THE_USAGE_BESIDE_THE_NAME: f32 = 796.;
-const WIDEST: f32 = 1620.;
+const WIDEST: f32 = 1080.;
 
 fn reads(name: &str, state: State, windows: &[&str]) -> AccountStatus {
     let mut account = held(name, None, state);
@@ -36,12 +35,8 @@ fn page(cx: &TestAppContext, width: f32) -> Laid {
 fn every_accounts_bars_are_as_long_at_any_width() {
     let cx = with_one_limit_with_two_and_signed_out();
     assert!(cx.find("account-again-anthropic-out").is_some());
-    let meters = [
-        "one-seven_day",
-        "two-seven_day",
-        "two-codex/secondary",
-        "out-seven_day",
-    ];
+    let meters = ["one", "two"];
+    assert!(cx.find("account-usage-anthropic-out").is_none());
     for width in PAGE_WIDTHS {
         let page = page(&cx, width);
         let ends = meters.map(|meter| {
@@ -62,19 +57,16 @@ fn the_page_ends_where_its_rows_do_and_grows_no_wider_than_they_read_well() {
         let row = end("account-anthropic-one");
         assert_eq!(row, width.min(WIDEST));
         assert_eq!(end("accounts-add"), row, "{width}");
-        assert_eq!(end("accounts-of-anthropic"), row, "{width}");
     }
 }
 
 #[test]
-fn the_usage_stands_beside_the_name_from_a_window_of_1100_on() {
+fn the_bar_stands_under_the_name_at_every_width() {
     let cx = with_one_limit_with_two_and_signed_out();
     for width in PAGE_WIDTHS {
         let page = page(&cx, width);
         let name = page.place("account-who-anthropic-one").expect("a name");
-        let meter = page.place("account-usage-anthropic-one-seven_day");
-        let is_beside = meter.expect("a meter").top < name.bottom;
-        let has_room = width >= HAS_ROOM_FOR_THE_USAGE_BESIDE_THE_NAME;
-        assert_eq!(is_beside, has_room, "{width}");
+        let meter = page.place("account-usage-anthropic-one").expect("a meter");
+        assert!(meter.top >= name.bottom, "{width}");
     }
 }

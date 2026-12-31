@@ -8,6 +8,7 @@ mod create;
 mod day;
 mod external;
 mod hiding;
+mod home;
 mod list;
 pub(crate) mod model_pick;
 mod pages;
@@ -135,7 +136,7 @@ fn split(list: AnyElement, side: UntilRead, docked: bool, theme: &Theme) -> AnyE
 }
 
 fn is_home(screen: Screen) -> bool {
-    screen == Screen::Stats
+    matches!(screen, Screen::Stats | Screen::Accounts)
 }
 
 fn has_panes(view: &Agents, cx: &App) -> bool {
@@ -207,15 +208,36 @@ fn side(
 }
 
 fn screen(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    let active = view.active_screen();
-    match active {
-        Screen::List | Screen::Stats => stats::page(view),
+    match view.active_screen() {
+        Screen::List | Screen::Stats | Screen::Accounts => tabbed(view, cx, theme, ladder),
         Screen::Subject | Screen::Thread(_) => conversation::page(cx, theme, ladder),
         Screen::Usage(_) => conversation::used::page(cx, theme, ladder).into_any_element(),
         Screen::Create => create::render(view, cx, theme, ladder),
         Screen::Team => team::render(view, cx, theme, ladder),
         Screen::Agent(agent) | Screen::Part(agent, _) => agent::render(agent, cx, theme, ladder),
     }
+}
+
+fn tabbed(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    let sizing = *ladder;
+    let tab = match view.active_screen() {
+        Screen::Accounts => crate::ACCOUNTS,
+        _ => "stats",
+    };
+    let shown = div().id("home-tab");
+    let shown = cx.until_read(shown, tab, view.is_tab_read(), move |view, _, _| {
+        div().child(match view.active_screen() {
+            Screen::Accounts => home::accounts(view, &sizing),
+            _ => stats::page(view),
+        })
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap(space::BLOCK)
+        .child(home::tabs(view, cx, theme, ladder))
+        .child(shown)
+        .into_any_element()
 }
 
 pub(crate) fn render(view: &Agents, ladder: &Ladder, cx: &mut Context<Agents>) -> AnyElement {
@@ -684,7 +706,7 @@ pub(crate) fn nobody_answers(
         .children(models.map(|models| div().flex().pt(space::XS).child(models)))
 }
 
-/// The way to Models where an agent goes unanswered for want of an account, which nothing else mends.
+/// The way to AI accounts where an agent goes unanswered for want of an account, which nothing else mends.
 pub(crate) fn mends(
     unserved: &Unserved,
     id: String,
@@ -707,7 +729,7 @@ pub(crate) fn opens(
     design::open_button(SharedString::from(id), words, link, ladder, theme)
 }
 
-/// The way to Models, where a provider's accounts are added and mended.
+/// The way to AI accounts, where a provider's accounts are added and mended.
 pub(crate) fn opens_models(
     id: String,
     view: &Agents,

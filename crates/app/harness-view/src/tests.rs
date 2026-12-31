@@ -1,3 +1,4 @@
+mod accounts;
 mod at_work;
 mod blocks;
 mod both_edits;
@@ -731,6 +732,7 @@ struct Net {
     /// The conversations whose ask of their model no account has taken.
     unanswered: Vec<u64>,
     runs_no_model: bool,
+    account_glance: Option<::store::glance::Glance>,
     harness_runs_as: &'static str,
     under_way: Vec<harness::UnderWay>,
     owed: fn(program: &str, number: &str) -> Option<u64>,
@@ -773,6 +775,8 @@ const TASK_CODE: [u8; 32] = [6; 32];
 const ADAPTER_CODE: [u8; 32] = [5; 32];
 
 // The one node model's accounts are held on.
+
+const PROVIDER_CODE: [u8; 32] = [0x23; 32];
 
 /// The program that fills the role `harness-provider` here.
 const ASKS_MODELS: &str = "acme/models";
@@ -916,6 +920,7 @@ impl Default for Net {
             fails_at_plans: false,
             hides_steps: None,
             runs_no_model: false,
+            account_glance: None,
             harness_runs_as: harness::PROGRAM,
         }
     }
@@ -1093,15 +1098,29 @@ fn standings(net: &Net, program: &str, paths: Vec<Vec<String>>) -> ::store::stan
     page(paths.into_iter().map(stands).collect())
 }
 
-fn forge_labels_its_changes(cx: &TestAppContext, net: &Shared) {
-    cx.host().handle::<BlobSection>(|_| {
-        let interface = program::schema::interface::<forge::Forge>();
+fn labels_and_glances(cx: &TestAppContext, net: &Shared) {
+    cx.host().handle::<BlobSection>(|ask| {
+        let interface = match ask.id.contains(&abi::hex(&PROVIDER_CODE)) {
+            true => program::schema::interface::<harness::Harness>(),
+            false => program::schema::interface::<forge::Forge>(),
+        };
         Ok(Some(Sectioned {
             section: Some(abi::encode(&interface)),
         }))
     });
     let net = net.clone();
     cx.host().handle::<NamedQuery>(move |call: Call| {
+        if call.target == ASKS_MODELS {
+            let Ok(harness::Query::LinkGlances(ask)) = abi::decode(&call.body) else {
+                panic!("only the provider's glance");
+            };
+            assert_eq!(ask.paths, [Vec::<String>::new()]);
+            let glance = net.borrow().account_glance.as_ref().map(Open::of);
+            return Ok(abi::encode(&harness::Reply::LinkGlances(page(vec![(
+                Vec::new(),
+                glance,
+            )]))));
+        }
         let ask = match abi::decode(&call.body).expect("a forge query") {
             forge::Query::LinkPreviews(ask) => ask,
             forge::Query::LinkStandings(ask) => {
@@ -1753,6 +1772,7 @@ fn seated_in(
                 programs_role::Query::Program(name) => programs_role::Reply::Program {
                     height: 1,
                     entry: match name.as_str() {
+                        ASKS_MODELS if net.account_glance.is_some() => Some(PROVIDER_CODE),
                         forge::PROGRAM => Some(FORGE_CODE),
                         task::PROGRAM if net.runs_task => Some(TASK_CODE),
                         TAKES_TURNS => Some(ADAPTER_CODE),
@@ -1914,7 +1934,7 @@ fn seated_in(
         });
     match net.borrow().runs_task {
         true => conversation::task_answers(&cx, &net),
-        false => forge_labels_its_changes(&cx, &net),
+        false => labels_and_glances(&cx, &net),
     }
     let status = NodeStatus {
         height: TIP.height,
@@ -3913,7 +3933,7 @@ fn a_head_redraws_the_usage_screen_when_a_last_use_reads_otherwise() {
     assert!(!cx.has_text("59m"), "{:?}", cx.texts());
 }
 
-const MODELS: &str = "duck://garage-0a1b2c3d/@acme/models";
+const MODELS: &str = "duck://garage-0a1b2c3d/@ducktape-industries/harness/accounts";
 /// A program whose agents' turns are taken on a person's own computer, and the one that takes them there.
 const TAKES_TURNS: &str = "ducktape-industries/acp-adapter-antigravity";
 const WORKS_THROUGH: &str = "ducktape-industries/acp";

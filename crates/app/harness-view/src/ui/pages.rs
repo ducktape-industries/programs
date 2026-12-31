@@ -16,7 +16,7 @@ fn is_settled<T>(slot: &Loadable<T>) -> bool {
 impl Agents {
     pub(super) fn page_that_stands(&self) -> String {
         match self.active_screen() {
-            Screen::List | Screen::Stats => "everyone".to_owned(),
+            Screen::List | Screen::Stats | Screen::Accounts => "everyone".to_owned(),
             Screen::Agent(agent) => format!("agent-{agent}"),
             Screen::Part(agent, part) => format!("agent-{agent}-{part:?}"),
             Screen::Thread(conversation) => format!("conversation-{conversation}"),
@@ -29,7 +29,7 @@ impl Agents {
 
     pub(super) fn is_page_read(&self) -> bool {
         match self.active_screen() {
-            Screen::List | Screen::Stats => self.is_stats_read(),
+            Screen::List | Screen::Stats | Screen::Accounts => self.is_tab_read(),
             Screen::Agent(agent) => {
                 self.is_agent_read() && (!self.has_record(agent) || self.is_agents_tab_read(agent))
             }
@@ -37,6 +37,13 @@ impl Agents {
             Screen::Thread(_) | Screen::Subject => self.is_conversations_tab_read(),
             Screen::Usage(_) => self.is_usage_read(),
             Screen::Create | Screen::Team => self.are_offers_read(),
+        }
+    }
+
+    pub(super) fn is_tab_read(&self) -> bool {
+        match self.active_screen() {
+            Screen::Accounts => true,
+            _ => self.is_stats_read(),
         }
     }
 

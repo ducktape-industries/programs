@@ -1417,7 +1417,7 @@ does not return, stays until its reset or a completed use. Local metadata and a 
 
 A turn carries nothing about the pool's accounts. Which account answers is model's alone, and
 model hands a limited account's calls to the next ready one, so no single account's usage tells an
-agent whether it can go on. People read usage in Models; an agent that needs it queries model's
+agent whether it can go on. People see how much is left in Agents under AI accounts; an agent that needs it queries model's
 `Status` or `Availability`. harness asks the program that fills the `harness-provider` role by its trait alone:
 `request`, and `answering`, whether a provider answers now, later or not at all.
 

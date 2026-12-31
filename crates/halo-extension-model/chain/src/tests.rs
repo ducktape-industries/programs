@@ -116,8 +116,20 @@ fn seated(chain: &mut MockChain) {
     validators_role::mock::Network::of([]).sits_in(&roster);
 }
 
+fn with_agents(roles: abi::Roles, tab: bool) -> MockChain {
+    let mut chain = MockChain::founded(roles);
+    seated(&mut chain);
+    holding(&chain, &[], Some(tab));
+    serve_nodes(&chain);
+    chain
+}
+
 fn founded_with(chain: &MockChain, others: &[&str]) {
-    holding(chain, others);
+    holding(chain, others, None);
+    serve_nodes(chain);
+}
+
+fn serve_nodes(chain: &MockChain) {
     chain
         .init(halo::PROGRAM, &halo::Genesis::default())
         .unwrap();
@@ -181,13 +193,42 @@ fn code() -> Vec<u8> {
     code
 }
 
-fn holding(chain: &MockChain, others: &[&str]) {
+fn agents_code(tab: bool) -> Vec<u8> {
+    let places = match tab {
+        false => "stats icons/chart-column.svg Stats,",
+        true => "accounts icons/key-round.svg AI accounts,",
+    };
+    let lines = view_wire::manifest::LINES.map(|line| match line {
+        "places" => places,
+        _ => "",
+    });
+    let name = ::program::view::MANIFEST_SECTION;
+    let mut body = vec![name.len() as u8];
+    body.extend(name.bytes());
+    body.extend(lines.join("\n").bytes());
+    assert!(body.len() < 128);
+    let mut wasm = code();
+    wasm.extend([CUSTOM, body.len() as u8]);
+    wasm.extend(body);
+    wasm
+}
+
+fn holding(chain: &MockChain, others: &[&str], agents: Option<bool>) {
     let entry = |program: &str| Entry {
         program: program.into(),
         code: chain.put_blob(programs::CODE_KIND, code()).unwrap(),
         params: Vec::new(),
     };
     let mut programs = vec![entry(PROGRAM)];
+    if let Some(tab) = agents {
+        programs.push(Entry {
+            program: harness_contract::PROGRAM.into(),
+            code: chain
+                .put_blob(programs::CODE_KIND, agents_code(tab))
+                .unwrap(),
+            params: Vec::new(),
+        });
+    }
     let always = [
         "valset",
         halo::PROGRAM,

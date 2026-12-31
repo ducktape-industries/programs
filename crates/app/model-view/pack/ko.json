@@ -1,4 +1,8 @@
 {
+  "a_percent": [
+    "{percent}%",
+    "{percent}%"
+  ],
   "account_actions": [
     "Account actions",
     "계정 메뉴"
@@ -10,6 +14,10 @@
   "account_is_held_by_node": [
     "An account is held by a node that lets Model call out to the web and keep keys, and none does yet. A node's owner allows that in Nodes.",
     "아직 계정을 관리할 노드가 없습니다. 노드 소유자가 ‘노드’에서 모델 앱에 인터넷 사용과 키 보관을 허용해야 합니다."
+  ],
+  "account_is_shared": [
+    "Agents this computer serves can use your account, including other people’s agents. Any charges go to your account.",
+    "이 컴퓨터에서 답하는 에이전트는 다른 사람의 에이전트라도 이 계정을 쓸 수 있습니다. 요금이 발생하면 이 계정에 청구됩니다."
   ],
   "account_removed": [
     "Account removed",
@@ -35,9 +43,9 @@
     "Add an account…",
     "계정 추가…"
   ],
-  "add_model_account": [
-    "Add a model account",
-    "모델 계정 추가"
+  "add_ai_account": [
+    "Add an AI account",
+    "AI 계정 추가"
   ],
   "added_by": [
     "Added by",
@@ -62,6 +70,18 @@
   "address_of_sign_in_page": [
     "the address of the sign-in page",
     "로그인 화면의 주소"
+  ],
+  "agents_answer_through_ai_account": [
+    "Agents use these accounts to answer you. Sign in with a subscription or add an API key.",
+    "에이전트는 여기에 추가한 계정으로 답합니다. 구독 중인 서비스에 로그인하거나 API 키를 추가하세요."
+  ],
+  "ai_account": [
+    "AI account",
+    "AI 계정"
+  ],
+  "ai_accounts": [
+    "AI accounts",
+    "AI 계정"
   ],
   "all": [
     "All",
@@ -90,6 +110,10 @@
   "asking_its_node_which_login": [
     "Asking its node which login this is",
     "노드에서 로그인 정보를 확인하는 중"
+  ],
+  "back_at": [
+    "Back {at}",
+    "{at}부터 사용 가능"
   ],
   "call_at_at_was_not": [
     "A call at {at} was not sent: {why}",
@@ -126,6 +150,10 @@
   "fill_this_in": [
     "Fill this in.",
     "이 칸을 채워 주세요."
+  ],
+  "fills_up_again_at": [
+    "Fills up again {at}",
+    "{at}에 한도가 초기화됩니다"
   ],
   "finish": [
     "Finish",
@@ -183,6 +211,26 @@
     "Key refused",
     "키 거부됨"
   ],
+  "limit_didnt_say_its_reset": [
+    "{limit} · reset time unknown",
+    "{limit} · 초기화 시각 미정"
+  ],
+  "limit_has_left": [
+    "{limit} · {left}",
+    "{limit} · {left}"
+  ],
+  "limit_has_left_and_resets": [
+    "{limit} · {left} · resets {at}",
+    "{limit} · {left} · {at} 초기화"
+  ],
+  "limit_resets_at": [
+    "{limit} · resets {at}",
+    "{limit} · {at} 초기화"
+  ],
+  "limit_was_reset_and_not_read": [
+    "{limit} reset {at}. No reading since.",
+    "{limit} 한도가 {at}에 초기화된 뒤 아직 사용량을 확인하지 못했습니다."
+  ],
   "limited": [
     "Limited",
     "한도 도달"
@@ -190,14 +238,6 @@
   "login_only_you_see_this": [
     "{login} · only you see this",
     "{login} · 본인만 볼 수 있음"
-  ],
-  "model_account": [
-    "Model account",
-    "모델 계정"
-  ],
-  "model_accounts_agents_run_on": [
-    "The model accounts agents run on. Agents see the same usage and limits as this page.",
-    "에이전트가 사용하는 모델 계정입니다. 에이전트도 이 화면에 표시되는 사용량과 한도를 확인할 수 있습니다."
   ],
   "model_offers_no_sign_in": [
     "Model offers no sign-in called {way}.",
@@ -210,14 +250,6 @@
   "model_stops_asking_this_account": [
     "Model stops asking this account.",
     "모델 앱에서 더 이상 이 계정으로 요청을 보내지 않습니다."
-  ],
-  "models": [
-    "Models",
-    "모델"
-  ],
-  "monitor": [
-    "Monitor",
-    "모니터링"
   ],
   "more_actions_told": [
     "More actions, {told}",
@@ -247,6 +279,10 @@
     "next back {at}",
     "다음 계정 사용 가능 시각: {at}"
   ],
+  "next_one_is_back_at": [
+    "The next one is back {at}",
+    "{at}부터 한 계정을 더 쓸 수 있습니다"
+  ],
   "next_reset_first": [
     "Next reset first",
     "사용 가능 시각순"
@@ -255,9 +291,9 @@
     "No account matches this filter.",
     "이 조건에 맞는 계정이 없습니다."
   ],
-  "no_model_account_yet": [
-    "No model account yet.",
-    "아직 모델 계정이 없습니다."
+  "no_ai_account_yet": [
+    "No AI account yet",
+    "아직 AI 계정이 없습니다"
   ],
   "no_node_runs_model_yet": [
     "No node runs model yet, so no account can be added.",
@@ -266,6 +302,10 @@
   "node_answered_no_sign_in": [
     "The node answered something that is no sign-in's answer.",
     "노드에서 유효한 로그인 응답을 받지 못했습니다."
+  ],
+  "node_keeps_login": [
+    "This computer keeps your sign-in or API key and sends requests to the provider.",
+    "이 컴퓨터가 로그인 정보나 API 키를 보관하고 공급자에게 요청을 보냅니다."
   ],
   "node_that_holds_it": [
     "Node that holds it",
@@ -286,6 +326,10 @@
   "not_running": [
     "Not running",
     "실행 중이 아님"
+  ],
+  "open_in_agents": [
+    "Open in Agents",
+    "에이전트에서 열기"
   ],
   "open_nodes": [
     "Open Nodes",
@@ -318,6 +362,10 @@
   "owner_s_node": [
     "{owner}'s node",
     "{owner}의 노드"
+  ],
+  "part_left": [
+    "{part} left",
+    "{part} 남음"
   ],
   "paste_api_key": [
     "Paste the API key.",
@@ -355,13 +403,13 @@
     "Read the usage again, {told}",
     "사용량 새로고침, {told}"
   ],
+  "reading_ai_accounts": [
+    "Reading the AI accounts",
+    "AI 계정을 불러오는 중"
+  ],
   "reading_it_now": [
     "Reading it now.",
     "확인 중입니다."
-  ],
-  "reading_model_accounts": [
-    "Reading the model accounts",
-    "AI 계정을 불러오는 중"
   ],
   "reading_nodes_that_run_model": [
     "Reading the nodes that run Model",
@@ -472,8 +520,8 @@
     "{title, particle, 은/는} 이제 {of}개 중 {at}번째입니다"
   ],
   "to_add_model_account_create": [
-    "To add a model account, create an account on this network first.",
-    "모델 계정을 추가하려면 먼저 이 네트워크에 계정을 만드세요."
+    "To add an AI account, create an account on this network first.",
+    "AI 계정을 추가하려면 먼저 이 네트워크에 계정을 만드세요."
   ],
   "to_see_which_login_create": [
     "To see which login this is, create an account on this network first.",
@@ -482,10 +530,6 @@
   "told_place_of_of": [
     "{told}, {place} of {of}",
     "{told}, {of}개 중 {place}번째"
-  ],
-  "until_as_of": [
-    "Until {as_of}",
-    "{as_of}까지"
   ],
   "usage_is_read_only_for": [
     "Usage is read only for subscription sign-ins.",
@@ -504,8 +548,8 @@
     "이 계정을 맡은 노드의 답을 기다리는 중입니다."
   ],
   "what_it_is": [
-    "The model accounts agents are served with: each one's limits, usage and order.",
-    "에이전트가 사용하는 모델 계정의 한도, 사용량, 사용 순서를 확인합니다."
+    "The AI accounts agents use, how much is left and in what order they answer.",
+    "에이전트가 쓰는 AI 계정과 계정별 잔여량, 사용 순서를 확인합니다."
   ],
   "your_node": [
     "Your node",

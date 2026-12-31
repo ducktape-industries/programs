@@ -36,8 +36,8 @@ For now model takes a key or a plan's sign-in alone. So `amazon-bedrock`, `azure
 ## Use one of these companies
 
 1. Have the network run the company's program beside model, if it does not yet: updates' `## Add an app`.
-2. The person whose account it is adds it on the Models screen: `duck://<network>/@ducktape-industries/model/<the word above>`. They paste the key there, or sign in, and fill in what the company tells its customers apart by. Never ask for a key in a message.
-3. An agent whose settings name the program as the provider (`ducktape-industries/model-adapter-openrouter`) and one of its models answers from then on. The Models screen and harness's list hold the models by the names the company gives them.
+2. The person whose account it is adds it in Agents under AI accounts: `duck://<network>/@ducktape-industries/harness/accounts/<the word above>`. They paste the key there, or sign in, and fill in what the company tells its customers apart by. Never ask for a key in a message.
+3. An agent whose settings name the program as the provider (`ducktape-industries/model-adapter-openrouter`) and one of its models answers from then on. The model picker in Agents lists the models by the names the company gives them.
 
 Three of them tell a person something first. Kimi Code is a plan for one person's own work, and the screen says so before a key is given. Azure asks for a model by the name of its deployment, which has to be the model's. And Hugging Face and NVIDIA show their list to anybody, so a wrong key is found out at an agent's first turn and not as it is added.
 

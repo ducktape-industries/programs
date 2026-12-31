@@ -15,7 +15,7 @@ pub struct ModelAdapterAnthropic;
 model_adapter_trait::program!(
     ModelAdapterAnthropic,
     PROGRAM,
-    "Lets the network's agents use Anthropic's models: it puts what model asks into Anthropic's own words (the Messages API) and reads the answer back, and says how a Claude plan or an API key is added. It keeps nothing, holds no key and sends nothing itself: model asks it on the computer that holds the account. Add it to a network that runs model, and Claude is offered on the Models screen."
+    "Lets the network's agents use Anthropic's models: it puts what model asks into Anthropic's own words (the Messages API) and reads the answer back, and says how a Claude plan or an API key is added. It keeps nothing, holds no key and sends nothing itself: model asks it on the computer that holds the account. Add it to a network that runs model, and Claude is offered in Agents under AI accounts."
 );
 
 fn get(target: Path) -> Call {

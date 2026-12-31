@@ -29,12 +29,20 @@ pub(crate) fn usage_target(route: &str) -> Option<(u64, Tab, Option<Span>)> {
     parts.next().is_none().then_some((agent, tab, span))
 }
 
+pub(crate) fn account_target(route: &str) -> Option<Vec<String>> {
+    let mut path = route.split('/');
+    (path.next()? == crate::ACCOUNTS).then(|| path.map(str::to_owned).collect())
+}
+
 pub(crate) fn work_target(route: &str) -> Option<&str> {
     route.strip_prefix(crate::work::ROUTE)?.strip_prefix('/')
 }
 
 /// The item a route belongs to: an agent's tab and range are the agent, a conversation its own.
 pub(crate) fn item_of(route: &str) -> String {
+    if account_target(route).is_some() {
+        return crate::ACCOUNTS.to_owned();
+    }
     let agent = usage_target(route).map(|(agent, ..)| agent.to_string());
     agent.unwrap_or_else(|| route.to_owned())
 }

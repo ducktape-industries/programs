@@ -1,6 +1,6 @@
 //! What an agent answers with, picked the one way wherever Agents asks for it (a new agent, an
 //! agent's setup, the first team): the provider whose accounts answer, one of its models, how hard
-//! it thinks. The accounts themselves are shown and changed in model's own view, Models.
+//! it thinks. The accounts themselves are shown and changed in the AI accounts tab, which frames model's own view.
 use harness_contract::Thinking;
 use model_wire::naming::{self, Naming};
 use view::FontWeight;

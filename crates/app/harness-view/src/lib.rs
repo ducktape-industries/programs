@@ -72,7 +72,7 @@ use view::renamed::Renames;
 use create::{Draft, EDIT_PLACE, NEW_PLACE};
 use detail::Detailed;
 use fence_view::Fences;
-use harness_contract::Asking;
+use harness_contract::{AI_ACCOUNTS as ACCOUNTS, Asking};
 use identity_role::Change;
 use identity_role::act::{Pause, RevokeMany, SetAccount, SetName};
 pub use look::Look;
@@ -177,6 +177,12 @@ pub struct Agents {
     /// The program that asks models for the network's agents, for the links to its accounts.
     #[serde(default)]
     models: view::Seat,
+    #[serde(skip)]
+    account_glance: view::labels::Glances,
+    #[serde(skip)]
+    account_path: Vec<String>,
+    #[serde(skip)]
+    account_visit: u64,
     /// What each program keeps, by the roles filled here.
     #[serde(skip)]
     kinds: Reread<Kinds>,
@@ -266,6 +272,7 @@ pub(crate) enum Screen {
     Usage(u64),
     Stats,
     Subject,
+    Accounts,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -316,13 +323,14 @@ impl Screen {
     }
 
     pub(crate) fn is_a_tab(self) -> bool {
-        matches!(self, Screen::List | Screen::Stats)
+        matches!(self, Screen::List | Screen::Stats | Screen::Accounts)
     }
 
     fn is_beside_the_agents(self) -> bool {
         matches!(
             self,
             Screen::Stats
+                | Screen::Accounts
                 | Screen::Subject
                 | Screen::Thread(_)
                 | Screen::Usage(_)
@@ -495,11 +503,18 @@ impl View for Agents {
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/bot.svg";
     const TINT: Tint = Tint::Violet;
-    const PLACES: &'static [view::Place] = &[view::Place {
-        route: stats::ROUTE,
-        icon: "icons/chart-column.svg",
-        name: crate::sentences::stats.english(),
-    }];
+    const PLACES: &'static [view::Place] = &[
+        view::Place {
+            route: stats::ROUTE,
+            icon: "icons/chart-column.svg",
+            name: crate::sentences::stats.english(),
+        },
+        view::Place {
+            route: ACCOUNTS,
+            icon: "icons/key-round.svg",
+            name: crate::sentences::ai_accounts.english(),
+        },
+    ];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Program,
         Capability::Op,
@@ -741,6 +756,7 @@ impl Agents {
         self.settle_title(cx);
         self.note_prompt(cx);
         self.settle_showing(cx);
+        self.settle_account_glance(cx);
         self.settle_policies(cx);
         self.settle_rooms(cx);
         self.settle_work(cx);
@@ -932,6 +948,9 @@ impl Agents {
         if screen.agent() != self.screen.agent() {
             self.setup_draft = SetupDraft::default();
         }
+        if screen != Screen::Accounts {
+            self.account_path.clear();
+        }
         self.opens_the_page(screen);
         if screen.thread() != self.screen.thread() {
             self.answers.rest();
@@ -962,7 +981,9 @@ impl Agents {
 
     pub(crate) fn parent(&self) -> Screen {
         match self.screen {
-            Screen::List | Screen::Agent(_) | Screen::Stats | Screen::Team => self.home,
+            Screen::List | Screen::Agent(_) | Screen::Stats | Screen::Team | Screen::Accounts => {
+                self.home
+            }
             Screen::Subject => {
                 let agent = self.opened_from.map(Screen::Agent);
                 agent.unwrap_or(Screen::List)
@@ -1027,6 +1048,7 @@ impl Agents {
                 name => name,
             },
             Screen::Stats => say!(stats).to_owned(),
+            Screen::Accounts => say!(ai_accounts).to_owned(),
             Screen::Subject | Screen::Thread(_) => say!(conversation).to_owned(),
             _ => say!(agents).to_owned(),
         }
@@ -1044,7 +1066,7 @@ impl Agents {
         let of_an_agent = usize::from(self.opened_from.is_some());
         match self.screen {
             _ if self.arriving.is_some() => 1,
-            Screen::List | Screen::Stats => 0,
+            Screen::List | Screen::Stats | Screen::Accounts => 0,
             Screen::Agent(_) | Screen::Team => 1,
             Screen::Subject => 1 + of_an_agent + of_a_stretch,
             Screen::Create => match self.draft.again {
@@ -1147,12 +1169,22 @@ impl Agents {
             }
             Screen::Part(agent, _) => agent.to_string(),
             Screen::Stats => stats::ROUTE.to_owned(),
+            Screen::Accounts => ACCOUNTS.to_owned(),
             Screen::Subject => match &self.subject {
                 Some(subject) => work::route(subject),
                 None => work::ROUTE.to_owned(),
             },
             _ => String::new(),
         }
+    }
+
+    fn settle_account_glance(&mut self, cx: &mut Context<Self>) {
+        let shows_tabs = (self.depth() == 0) & !self.shows_now() & !self.in_a_card;
+        let provider = self.models.mint(&self.chain, &[]).filter(|_| shows_tabs);
+        self.account_glance
+            .show(&self.chain, provider, 1, cx, |view| {
+                &mut view.account_glance
+            });
     }
 
     fn settle_showing(&mut self, cx: &mut Context<Self>) {
@@ -1204,6 +1236,11 @@ impl Agents {
         }
         if route == stats::ROUTE {
             return self.go(Screen::Stats, cx);
+        }
+        if let Some(tail) = links::account_target(route) {
+            self.account_path = tail;
+            self.account_visit = self.account_visit.wrapping_add(1);
+            return self.go(Screen::Accounts, cx);
         }
         if route == work::ROUTE {
             self.go(Screen::List, cx);
@@ -1689,6 +1726,7 @@ impl Agents {
             Screen::Create => self.draft.title(),
             Screen::Team => say!(set_up_team).to_owned(),
             Screen::Stats => say!(stats).to_owned(),
+            Screen::Accounts => say!(ai_accounts).to_owned(),
             Screen::Subject => self.page_title(),
             Screen::Agent(agent) | Screen::Part(agent, _) => self.agent_name(agent),
             Screen::Thread(_) | Screen::Usage(_) => self.page_title(),

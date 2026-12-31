@@ -528,7 +528,8 @@ pub(crate) fn file_link(chain: &str, files: Option<&str>, path: &str) -> Option<
 
 /// The screen where the network's accounts of its providers are added and mended.
 pub(crate) fn models_link(view: &Agents) -> Option<String> {
-    ducklink::mint(&view.chain, view.models.program()?, &[])
+    view.models.program()?;
+    crate::links::page_link(&view.chain, crate::ACCOUNTS)
 }
 
 pub(crate) fn prompt_words(configured: &Configured) -> String {

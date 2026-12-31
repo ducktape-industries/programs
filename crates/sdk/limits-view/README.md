@@ -1,8 +1,7 @@
 # limits-view
 
-How much of a limit is used, drawn: what Models says of the accounts the network holds and what Agents says of
-the plan a person's own coding agent runs on. Both read their limits from another program, and both hand them to
-this crate, so a limit has the same words and the same bar on either page.
+Agents draws how much of a coding agent’s plan is used with the words and bars here. The AI accounts tab
+shows how much is left instead. It draws its own bars and uses the same words for lengths and times.
 
 A view makes a `Limit` of each one: what it is called, how much of it is used, in millionths, and when it is full
 again. `Said::of` words them at one time of the network's:
@@ -21,4 +20,4 @@ under a finger the bars stand under their words. Two of them share a line there,
 needs all of it (`Drawn::a_line_each`).
 
 The words change with time alone, as a limit resets, so whoever draws them follows the network's time: Agents by
-`cx.timed`, and Models by reading its accounts again at the soonest of those times.
+`cx.timed`, and AI accounts by reading its accounts again at the soonest of those times.

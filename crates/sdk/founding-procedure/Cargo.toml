@@ -28,7 +28,7 @@ egress-contract = { path = "../../app/egress/contract" }
 files-contract = { path = "../../app/files/contract" }
 halo-contract = { path = "../../system/halo/contract" }
 halo-extension-workspace-contract = { path = "../../halo-extension-workspace/contract" }
-harness-contract = { path = "../../app/harness/contract" }
+harness-contract = { path = "../../app/harness/contract", features = ["account-tab"] }
 hierarchy-contract = { path = "../../app/hierarchy/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 metrics-contract = { path = "../../app/metrics/contract" }
@@ -49,6 +49,7 @@ task-contract = { path = "../../app/task/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 
 [dev-dependencies]
+view-wire = { path = "../view-wire" }
 chat = { path = "../../app/chat" }
 conversations = { path = "../../app/conversations" }
 egress = { path = "../../app/egress" }

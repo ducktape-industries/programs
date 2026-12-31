@@ -1,4 +1,4 @@
-//! What a link to Models names and the form it opens: `<provider>`, the form that adds an account of it;
+//! What a link to AI accounts names and the form it opens: `<provider>`, the form that adds an account of it;
 //! `<provider>/<name>`, that account's sign-in or key, for the reader who may put it back in use.
 use view::prelude::*;
 

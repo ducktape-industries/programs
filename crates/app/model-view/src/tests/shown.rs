@@ -85,6 +85,29 @@ fn the_people_sheet_keeps_its_height_but_sort_fits_its_fixed_choices() {
     cx.assert_steady_sheet("account-sheet");
 }
 
+fn head_of(cx: &TestAppContext) -> Option<String> {
+    cx.interactivity("accounts-ready")
+        .aria
+        .label
+        .as_ref()
+        .map(ToString::to_string)
+}
+
+#[test]
+fn the_next_refill_has_the_whole_line_below_the_add_button_in_a_narrow_pane() {
+    let shows = |cx: &mut TestAppContext, _: &Sent| {
+        let page = view::testing::laid::laid(cx.node("models-column"), cx.styles(), 358.);
+        let time = page
+            .place("accounts-next")
+            .expect("when the next one is back");
+        let add = page.place("accounts-add").expect("the add button");
+        let row = page.place("account-anthropic-one").expect("the first row");
+        assert!(time.top >= add.bottom);
+        assert_eq!((time.left, time.right), (row.left, row.right));
+    };
+    both(shows, three());
+}
+
 #[test]
 fn a_tab_for_each_standing_shows_the_accounts_that_stand_so() {
     let shows = |cx: &mut TestAppContext, _: &Sent| {
@@ -93,12 +116,15 @@ fn a_tab_for_each_standing_shows_the_accounts_that_stand_so() {
             assert!(cx.find(&format!("accounts-tab-{tab}")).is_some(), "{tab}");
         }
         assert!(cx.find("accounts-tab-waiting").is_none(), "none waits");
-        let at = design::moment(NOON + HOUR, NOON);
-        let head = format!("1 of 3 ready · next back {at}");
-        assert!(super::shows(cx, &head), "{:?}", cx.texts());
+        let at = limits_view::moment(NOON + HOUR, NOON);
+        let next = format!("The next one is back {at}");
+        assert_eq!(head_of(cx).as_deref(), Some("1 of 3 ready"));
+        assert!(super::shows(cx, &next), "{:?}", cx.texts());
         tap(cx, "accounts-tab-limited");
         assert_eq!(rows(cx, &THREE), ["two"]);
-        assert!(super::shows(cx, &head), "it is said of all there are");
+        assert_eq!(head_of(cx).as_deref(), Some("1 of 3 ready"));
+        assert!(cx.find("account-tank-anthropic-one").is_some());
+        assert!(super::shows(cx, &next), "it is said of all there are");
         tap(cx, "accounts-tab-all");
         assert_eq!(rows(cx, &THREE), THREE);
     };
@@ -201,6 +227,7 @@ fn what_was_picked_is_there_again_as_the_view_is() {
     choose(&mut cx, "accounts-sort", "reset");
     let saved = cx.snapshot().expect("the view is saved");
     cx.restore::<Models>(&saved).expect("and restored");
+    frame(&mut cx, FrameLayout::Fill);
     cx.run_until_parked();
     assert_eq!(rows(&cx, &THREE), ["two"]);
     assert!(shows(&cx, "Next reset first"), "{:?}", cx.texts());
@@ -243,15 +270,42 @@ fn an_account_at_work_says_how_many_answers_and_for_whom_until_they_end() {
 }
 
 #[test]
+fn several_faces_share_the_width_of_their_own_column_even_at_its_narrowest() {
+    let shows = |cx: &mut TestAppContext, _: &Sent| {
+        answering(cx, three(), &[("one", TECH), ("one", REVIEWER)]);
+        moved(cx);
+        let level = cx.node("account-level-anthropic-one");
+        for width in [34., 96.] {
+            let drawn = view::testing::laid::laid(level, cx.styles(), width);
+            let face = |who| drawn.place(&format!("asker-{who}")).expect("face");
+            let (one, two) = (face(TECH), face(REVIEWER));
+            assert!(one.left >= 0. && one.left < two.left, "{one:?} {two:?}");
+            assert!(two.right <= width, "{width}: {two:?}");
+            assert_eq!(one.width(), two.width());
+        }
+    };
+    both(shows, three());
+}
+
+#[test]
 fn a_call_that_ends_draws_the_mark_of_its_account_and_nothing_around_it() {
     let (mut cx, _) = seated(three());
-    answering(&cx, three(), &[("one", TECH), ("one", TECH)]);
+    let calls = [("one", REVIEWER), ("one", TECH), ("one", TECH)];
+    answering(&cx, three(), &calls);
     moved(&mut cx);
     cx.drawn_until_parked();
-    answering(&cx, three(), &[("one", TECH)]);
+    answering(&cx, three(), &calls[..2]);
     cx.host().stand::<model::Model>().moved();
     let drawn: Vec<String> = cx.drawn_until_parked().into_iter().collect();
     assert_eq!(drawn, ["account-at-work-anthropic-one"]);
+    answering(&cx, three(), &calls[..1]);
+    cx.host().stand::<model::Model>().moved();
+    let drawn: BTreeSet<String> = cx.drawn_until_parked().into_iter().collect();
+    let changed = [
+        "account-at-work-anthropic-one",
+        "account-level-anthropic-one",
+    ];
+    assert_eq!(drawn, BTreeSet::from(changed.map(str::to_owned)));
 }
 
 fn asked_what_is_under_way(cx: &TestAppContext) -> usize {
@@ -309,7 +363,7 @@ fn a_limit_that_ends_is_read_with_the_block_that_ends_it_and_marked_once() {
     }
     holding(&cx, ready);
     head(&mut cx, NOON + HOUR + 60_000);
-    assert!(shows(&cx, "2 of 3 ready"), "{:?}", cx.texts());
+    assert_eq!(head_of(&cx).as_deref(), Some("2 of 3 ready"));
     assert!(cx.find(&format!("{row}-1")).is_some(), "it is marked");
     assert!(cx.find("account-standing-anthropic-one-0").is_some());
     let read = accounts_read(&cx);

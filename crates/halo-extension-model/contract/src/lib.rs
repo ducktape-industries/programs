@@ -161,7 +161,7 @@ pub enum Registration {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "The network's AI accounts, the API keys and logins (Claude, ChatGPT, Gemini and others) that answer every agent here, in one pool. Reach for it when somebody wants to add theirs or to use a provider or a model server of their own that is not here yet, when agents fall silent all at once, or to see how much is left and when it fills up again. Standstill says why no account of a provider answers and what ends that, Usage how much of each window is used (in millionths: 130000 is 13%), Status whose each account is and how it stands. An account is added, and signed in again, only by the person whose it is, on their own screen: answer with the link duck://<network>/@ducktape-industries/model/<provider>, or .../<provider>/<name> for one out of use, and never ask for a key, a password or a code, since every message is public. Which model an agent uses is its settings' (harness). A program of its own calls each provider, its adapter, so a new provider needs no new model: Adapters lists them. The guide has ## Adding an account, ## See how much is left, ## When no account answers and ## Write an adapter."
+    "The network's AI accounts, the API keys and logins (Claude, ChatGPT, Gemini and others) that answer every agent here, in one pool. Reach for it when somebody wants to add theirs or to use a provider or a model server of their own that is not here yet, when agents fall silent all at once, or to see how much is left and when it fills up again. Standstill says why no account of a provider answers and what ends that, Usage how much of each window is used (in millionths: 130000 is 13%), Status whose each account is and how it stands. An account is added, and signed in again, only by the person whose it is, on their own screen: answer with the link duck://<network>/@ducktape-industries/harness/accounts/<provider>, or .../<provider>/<name> for one out of use, and never ask for a key, a password or a code, since every message is public. Which model an agent uses is its settings' (harness). A program of its own calls each provider, its adapter, so a new provider needs no new model: Adapters lists them. The guide has ## Adding an account, ## See how much is left, ## When no account answers and ## Write an adapter."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -274,9 +274,9 @@ pub enum Op {
         delivery: Delivery,
     },
     #[deprecated(
-        note = "a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo"
+        note = "a key is added, and a login signed in or in again, in Agents under AI accounts. The app hands it to its node over halo"
     )]
-    #[tool_op(ends = at_once, description = "Refused: the account holder adds a key, and signs a login in or in again, on the app's Models screen, which hands it to its computer without the chain. Send them the link in the guide's ## Adding an account.", returns = u64)]
+    #[tool_op(ends = at_once, description = "Refused: the account holder adds a key, and signs a login in or in again, in Agents under AI accounts. The app hands it to its computer without the chain. Send them the link in the guide's ## Adding an account.", returns = u64)]
     OpenSignIn {
         provider: String,
         account: on_chain::Joining,
@@ -284,22 +284,22 @@ pub enum Op {
         helper: Option<u64>,
     },
     #[deprecated(
-        note = "a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo"
+        note = "a key is added, and a login signed in or in again, in Agents under AI accounts. The app hands it to its node over halo"
     )]
-    #[tool_op(ends = at_once, description = "Refused: the account holder adds a key, and signs a login in or in again, on the app's Models screen, which hands it to its computer without the chain. Send them the link in the guide's ## Adding an account.")]
+    #[tool_op(ends = at_once, description = "Refused: the account holder adds a key, and signs a login in or in again, in Agents under AI accounts. The app hands it to its computer without the chain. Send them the link in the guide's ## Adding an account.")]
     FinishSignIn { number: u64, returned: String },
     #[deprecated(
-        note = "a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo"
+        note = "a key is added, and a login signed in or in again, in Agents under AI accounts. The app hands it to its node over halo"
     )]
-    #[tool_op(ends = at_once, description = "Refused: the account holder adds a key, and signs a login in or in again, on the app's Models screen, which hands it to its computer without the chain. Send them the link in the guide's ## Adding an account.")]
+    #[tool_op(ends = at_once, description = "Refused: the account holder adds a key, and signs a login in or in again, in Agents under AI accounts. The app hands it to its computer without the chain. Send them the link in the guide's ## Adding an account.")]
     ReportSignIn {
         number: u64,
         report: on_chain::SignInReport,
     },
     #[deprecated(
-        note = "a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo"
+        note = "a key is added, and a login signed in or in again, in Agents under AI accounts. The app hands it to its node over halo"
     )]
-    #[tool_op(ends = at_once, description = "Refused: the account holder adds a key, and signs a login in or in again, on the app's Models screen, which hands it to its computer without the chain. Send them the link in the guide's ## Adding an account.", returns = Registered)]
+    #[tool_op(ends = at_once, description = "Refused: the account holder adds a key, and signs a login in or in again, in Agents under AI accounts. The app hands it to its computer without the chain. Send them the link in the guide's ## Adding an account.", returns = Registered)]
     AddKey {
         provider: String,
         account: on_chain::Joining,
@@ -307,14 +307,14 @@ pub enum Op {
         sealed: Vec<u8>,
     },
     #[deprecated(
-        note = "a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo"
+        note = "a key is added, and a login signed in or in again, in Agents under AI accounts. The app hands it to its node over halo"
     )]
-    #[tool_op(ends = at_once, description = "Refused: the account holder adds a key, and signs a login in or in again, on the app's Models screen, which hands it to its computer without the chain. Send them the link in the guide's ## Adding an account.")]
+    #[tool_op(ends = at_once, description = "Refused: the account holder adds a key, and signs a login in or in again, in Agents under AI accounts. The app hands it to its computer without the chain. Send them the link in the guide's ## Adding an account.")]
     AskLogin { account: Registered, to: [u8; 32] },
     #[deprecated(
-        note = "a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo"
+        note = "a key is added, and a login signed in or in again, in Agents under AI accounts. The app hands it to its node over halo"
     )]
-    #[tool_op(ends = at_once, description = "Refused: the account holder adds a key, and signs a login in or in again, on the app's Models screen, which hands it to its computer without the chain. Send them the link in the guide's ## Adding an account.")]
+    #[tool_op(ends = at_once, description = "Refused: the account holder adds a key, and signs a login in or in again, in Agents under AI accounts. The app hands it to its computer without the chain. Send them the link in the guide's ## Adding an account.")]
     ReportLogin {
         account: Registered,
         to: [u8; 32],
@@ -473,7 +473,7 @@ pub enum Query {
         usage: UsageCheck,
     },
     #[ask(Reply::Ways(PageResponse<crate::sign_in::Offered>))]
-    #[tool_query(description = "How a person can give the network an account, by provider: a key the provider issues (plan false) or a subscription they sign in to (plan true, with the provider's terms where it names any). WaysToAdd has those too that ask for more than a key. The provider here is the one a Models link names. A page at a time.", example = crate::asks::ways)]
+    #[tool_query(description = "How a person can give the network an account, by provider: a key the provider issues (plan false) or a subscription they sign in to (plan true, with the provider's terms where it names any). WaysToAdd has those too that ask for more than a key. The provider here is the one an AI accounts link names. A page at a time.", example = crate::asks::ways)]
     Ways { page: PageRequest },
     #[ask(Reply::DeliveringCalls(PageResponse<halo_queue::OpenCall>))]
     #[tool_query(description = "For the program that asked: its calls with this streaming delivery that are still open, a page at a time, each with its id, the node it is named to (null while it waits in the queue) and the height it was named or began to wait at.", example = crate::asks::delivering_calls)]
@@ -503,18 +503,18 @@ pub enum Query {
     },
     #[ask(Reply::SignIns(Vec<crate::on_chain::SignIn>))]
     #[deprecated(
-        note = "a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo"
+        note = "a key is added, and a login signed in or in again, in Agents under AI accounts. The app hands it to its node over halo"
     )]
     #[tool_query(
-        description = "Refused: the account holder adds a key, and signs a login in or in again, on the app's Models screen, which hands it to its computer without the chain. Send them the link in the guide's ## Adding an account."
+        description = "Refused: the account holder adds a key, and signs a login in or in again, in Agents under AI accounts. The app hands it to its computer without the chain. Send them the link in the guide's ## Adding an account."
     )]
     SignIns { opener: u64 },
     #[ask(Reply::Login(Option<crate::on_chain::Login>))]
     #[deprecated(
-        note = "a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo"
+        note = "a key is added, and a login signed in or in again, in Agents under AI accounts. The app hands it to its node over halo"
     )]
     #[tool_query(
-        description = "Refused: the account holder adds a key, and signs a login in or in again, on the app's Models screen, which hands it to its computer without the chain. Send them the link in the guide's ## Adding an account."
+        description = "Refused: the account holder adds a key, and signs a login in or in again, in Agents under AI accounts. The app hands it to its computer without the chain. Send them the link in the guide's ## Adding an account."
     )]
     Login { provider: String, name: String },
     #[ask(Reply::Panels(Vec<abi::open::Open<notifier_trait::Panel>>))]
@@ -567,7 +567,7 @@ pub enum Query {
     #[tool_query(description = "The answers that are open right now, account by account and each one's oldest first: which account each is asked of, and the account it is for (asker), an agent most often. It says which accounts are at work and for whom; an account that is ready and not here has nothing to do. A list of models or a login's name is read by a call too, and is no answer. Calls that wait for an account are Queued's. Empty while no call is under way. A page at a time.", example = crate::asks::under_way)]
     UnderWay { page: PageRequest },
     #[ask(Reply::WaysToAdd(PageResponse<Open<crate::sign_in::WayToAdd>>))]
-    #[tool_query(description = "Every way a person can give the network an account, by provider, in the first of languages (tags such as ko-KR, most wanted first) that it is said in. gives is what they give: a key the provider issues, or a sign-in on its page, to a subscription or to an account there that makes a key. terms is what the provider holds whoever adds one to, said to them before they add it. blanks is what the way asks for beside the key, since that provider gives each customer an address of their own: each with what the provider's page calls it and an example. The provider here is the one a Models link names. A page at a time.", example = crate::asks::ways_to_add)]
+    #[tool_query(description = "Every way a person can give the network an account, by provider, in the first of languages (tags such as ko-KR, most wanted first) that it is said in. gives is what they give: a key the provider issues, or a sign-in on its page, to a subscription or to an account there that makes a key. terms is what the provider holds whoever adds one to, said to them before they add it. blanks is what the way asks for beside the key, since that provider gives each customer an address of their own: each with what the provider's page calls it and an example. The provider here is the one an AI accounts link names. A page at a time.", example = crate::asks::ways_to_add)]
     WaysToAdd {
         languages: Vec<String>,
         page: PageRequest,

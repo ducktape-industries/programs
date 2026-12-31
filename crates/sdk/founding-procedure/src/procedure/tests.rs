@@ -212,6 +212,7 @@ struct Fake {
     coordinators: Vec<halo::Coordinator>,
     public_links: Option<PublicLinks>,
     has_an_older_profile: bool,
+    has_an_older_agents_page: bool,
     /// From before a network was found by its link.
     has_an_older_halo: bool,
 }
@@ -714,8 +715,27 @@ impl Fake {
                 other => panic!("unexpected profile query {other:?}"),
             }),
             "programs" => {
-                let programs_contract::Query::Program(id) = decoded(query) else {
-                    panic!("programs is asked another query than Program");
+                let id = match decoded(query) {
+                    programs_contract::Query::Program(id) => id,
+                    programs_contract::Query::CarriedBy { program, sections } => {
+                        assert_eq!(program, harness::PROGRAM);
+                        assert_eq!(sections, [program::view::MANIFEST_SECTION]);
+                        let places = match self.has_an_older_agents_page {
+                            true => "stats icons/chart-column.svg Stats,",
+                            false => {
+                                "stats icons/chart-column.svg Stats,accounts icons/key-round.svg AI accounts,"
+                            }
+                        };
+                        let lines = view_wire::manifest::LINES.map(|line| match line {
+                            "places" => places,
+                            _ => "",
+                        });
+                        let manifest =
+                            programs_contract::Section::Read(lines.join("\n").into_bytes());
+                        let reply = programs_contract::Reply::CarriedBy(Some(vec![manifest]));
+                        return abi::encode(&reply);
+                    }
+                    other => panic!("unexpected programs query {other:?}"),
                 };
                 let found = self.found.borrow();
                 let runs = match &self.running {

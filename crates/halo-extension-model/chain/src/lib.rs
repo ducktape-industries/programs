@@ -277,7 +277,7 @@ impl Program for Model {
     ];
 
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
-        title: "Models",
+        title: "AI accounts",
         says: "Keeps the AI accounts and calls their models for the agents.",
         works_for: WorksFor::Named,
     });
@@ -1231,7 +1231,7 @@ impl Destinations {
         }
         let opened_by = match anothers {
             Some(node) => steered::chosen_by_the_network(ctx, node)?,
-            None => "its owner says in Nodes, under Models, whom it answers, and one the network sends no work to answers none but them and the agents they manage".into(),
+            None => "its owner says in Nodes, under AI accounts, whom it answers, and one the network sends no work to answers none but them and the agents they manage".into(),
         };
         let none_open_to = none_open_to(ctx, provider, whose)?;
         Ok(Outlook::Never(unauthorized(format!(

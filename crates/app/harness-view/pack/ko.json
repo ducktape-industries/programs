@@ -96,8 +96,8 @@
     "{agent}의 대화"
   ],
   "agent_thinks_with_model_account": [
-    "An agent thinks with a model account, and this network has none ready yet. Add one in Models, then set up the team here.",
-    "에이전트에 필요한 모델 계정이 아직 준비되지 않았습니다. ‘모델’에서 계정을 추가한 뒤 팀을 만드세요."
+    "No AI account is ready yet. Add one in AI accounts, then set up the team here.",
+    "아직 쓸 수 있는 AI 계정이 없습니다. AI 계정 탭에서 계정을 추가한 뒤 여기서 팀을 설정하세요."
   ],
   "agents": [
     "Agents",
@@ -114,6 +114,10 @@
   "agents_each_with_account_of": [
     "{names, plural, one {# agent} other {# agents}}, each with an account of its own. {lead} manages the accounts.",
     "에이전트 {names}명에게 각각 계정이 생깁니다. {lead, particle, 이/가} 이 계정들을 관리합니다."
+  ],
+  "ai_accounts": [
+    "AI accounts",
+    "AI 계정"
   ],
   "all": [
     "All",
@@ -1072,8 +1076,8 @@
     "기존 계정은 유지하고 실행은 이 네트워크에서 맡습니다."
   ],
   "its_accounts_answer_agent_models": [
-    "Its accounts answer the agent: Models lists them.",
-    "에이전트는 이 공급자의 계정을 사용합니다. 계정은 ‘모델’에서 확인하세요."
+    "The agent uses this provider’s accounts. See them in AI accounts.",
+    "에이전트가 이 공급자의 계정을 씁니다. AI 계정 탭에서 확인하세요."
   ],
   "its_last_count_model_asks": [
     "Its last {count} model asks got no answer: {text}",
@@ -1575,6 +1579,10 @@
     "No agents yet",
     "아직 에이전트가 없습니다"
   ],
+  "no_ai_accounts_here": [
+    "This network has no program to manage AI accounts.",
+    "이 네트워크에는 AI 계정을 관리하는 프로그램이 없습니다."
+  ],
   "no_answer": [
     "no answer",
     "답 없음"
@@ -1608,8 +1616,8 @@
     "{over} 모델 요청이 없습니다."
   ],
   "no_node_holds_model_account": [
-    "No node holds a model account yet: add one in Models.",
-    "모델 계정을 가진 노드가 아직 없습니다. ‘모델’에서 하나를 추가하세요."
+    "No computer holds an AI account yet. Add one in AI accounts.",
+    "아직 AI 계정을 보관하는 컴퓨터가 없습니다. AI 계정 탭에서 추가하세요."
   ],
   "no_node_holds_ready_provider": [
     "No node holds a ready {provider} account",
@@ -1852,8 +1860,8 @@
     "채팅에서 열기"
   ],
   "open_models": [
-    "Open Models",
-    "‘모델’ 열기"
+    "Open AI accounts",
+    "AI 계정 열기"
   ],
   "open_resource": [
     "Open {resource}",
@@ -1878,6 +1886,10 @@
   "open_why_it_was_refused": [
     "Open why it was refused",
     "거절 사유 보기"
+  ],
+  "opening_ai_accounts": [
+    "Opening AI accounts…",
+    "AI 계정을 여는 중입니다…"
   ],
   "other_agents": [
     "Other agents",
@@ -2712,8 +2724,8 @@
     "이 네트워크"
   ],
   "this_provider_lists_no_model": [
-    "This provider lists no model yet: look at its accounts in Models.",
-    "이 공급자가 제공하는 모델이 아직 없습니다. ‘모델’에서 계정을 확인하세요."
+    "This provider lists no model yet. Check its accounts in AI accounts.",
+    "이 공급자의 모델이 아직 없습니다. AI 계정 탭에서 계정을 확인하세요."
   ],
   "this_results_blob_holds_no": [
     "This result's blob holds no read result",

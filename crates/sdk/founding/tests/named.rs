@@ -102,6 +102,11 @@ const PAIRS: &[Pairs] = &[
         "what an older version left there is cleared once",
     ),
     (
+        &["conversations-view", "model", "model-view"],
+        &["harness"],
+        "the link to the provider's sign-in form in harness's AI accounts tab, which the agents seat does not promise",
+    ),
+    (
         &["harness-view"],
         &["programs"],
         "Account, carried by programs, has the only file picker for an agent's photo",

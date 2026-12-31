@@ -473,5 +473,5 @@ fn the_form_of_a_new_agent_opens_with_the_providers_it_offers() {
         .answer_held::<Query<harness_provider_trait::Asked>>();
     cx.run_until_parked();
     assert_eq!(pages_in(&cx, "agents-screen"), ["alone"]);
-    assert!(cx.has_text("No node holds a model account yet: add one in Models."));
+    assert!(cx.has_text("No computer holds an AI account yet. Add one in AI accounts."));
 }

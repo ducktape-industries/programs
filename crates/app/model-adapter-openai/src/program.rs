@@ -17,7 +17,7 @@ pub struct ModelAdapterOpenai;
 model_adapter_trait::program!(
     ModelAdapterOpenai,
     PROGRAM,
-    "Lets the network's agents use OpenAI's models: it puts what model asks into OpenAI's own words (the Responses API) and reads the answer back, and says how a ChatGPT plan or an API key is added. It keeps nothing, holds no key and sends nothing itself: model asks it on the computer that holds the account. Add it to a network that runs model, and ChatGPT is offered on the Models screen."
+    "Lets the network's agents use OpenAI's models: it puts what model asks into OpenAI's own words (the Responses API) and reads the answer back, and says how a ChatGPT plan or an API key is added. It keeps nothing, holds no key and sends nothing itself: model asks it on the computer that holds the account. Add it to a network that runs model, and ChatGPT is offered in Agents under AI accounts."
 );
 
 fn get(path: Path, headers: Vec<(String, String)>) -> Said {

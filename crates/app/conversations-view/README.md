@@ -1065,8 +1065,9 @@ While no AI account answers what is asked here, the mark says that it waits for 
 why and holds the one press that ends it (`standstill.rs`, `ui/standstill.rs`), from working-view's `standstill`.
 It names the reader's own account first, for nobody else can put it back in use; then the limit that ends by itself,
 with a time only where the provider gave one; then whose account it is; then that the network has none. The press
-opens Models beside the conversation, at that account's sign-in or key or at the form that adds one, so the answer is
-seen as it comes. The line stands once a provider however many questions wait: in the thread that fills its pane, else in
+opens that account's sign-in or key or the form that adds one beside the conversation, so the answer is
+seen as it comes. The path is the provider's own. Where harness holds the agents seat its **AI accounts** tab
+frames that path (`harness_contract::in_ai_accounts`); elsewhere the provider opens it directly. The line stands once a provider however many questions wait: in the thread that fills its pane, else in
 the room, whose line is in sight of a thread open below its message, and
 never in a card of one message.
 It is no message, so it keeps its room rather than lie over one, and it goes as an account answers: as the first

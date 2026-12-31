@@ -207,7 +207,7 @@ pub(crate) fn panels(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<Panel>, Error>
         title,
         room: PanelRoom::Square,
         rows: seen.iter().take(of.rows.into()).map(Seen::row).collect(),
-        link: ducklink::path(&ctx.env().program, &[]),
+        link: crate::told::link(ctx, &[]),
         titles: Later(titles),
         about: Later(Some(PanelAbout::Levels)),
         progress: Later(None),

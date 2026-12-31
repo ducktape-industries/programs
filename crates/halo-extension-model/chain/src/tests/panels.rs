@@ -34,12 +34,27 @@ fn drawn(panel: &Panel, frame: PanelFrame) -> Vec<PanelPiece> {
 }
 
 #[test]
+fn pressing_the_accounts_on_a_phone_opens_their_tab_in_agents() {
+    let roles = MockHost::roles_with(agents_trait::NAME, harness_contract::PROGRAM);
+    let roles = MockHost::roles_and(roles, harness_provider_trait::NAME, PROGRAM);
+    let tab = ducklink::path(harness_contract::PROGRAM, &["accounts"]);
+    let own = ducklink::path(PROGRAM, &[]);
+    for (offered, link) in [(true, tab), (false, own)] {
+        let chain = with_agents(roles.clone(), offered);
+        say(&chain, OWNER_KEY, NODE, "a");
+        let panel = panels(&chain).remove(0);
+        assert_eq!(panel.link, link);
+    }
+}
+
+#[test]
 fn what_is_left_is_drawn_for_every_size_and_an_empty_account_says_when_it_is_full() {
     let chain = chain();
     assert!(panels(&chain).is_empty());
     say(&chain, OWNER_KEY, NODE, "a");
     say(&chain, OWNER_KEY, OTHER, "b");
     let unread = panels(&chain).remove(0);
+    assert_eq!(unread.link, ducklink::path(PROGRAM, &[]));
     assert!(unread.drawn.0.is_empty(), "no provider has said yet");
     chain.at(2, 10);
     report(&chain, NODE, "a", vec![window("five_hour", 1_000_000, 30)]);

@@ -142,7 +142,7 @@ fn an_account_whose_node_runs_model_no_more_is_out_of_use_however_it_stood() {
         let [out] = still.out.try_into().expect("one account");
         assert!(matches!(out.account.state, State::Failed(_)), "{stood}");
         let listed = status_row(&chain).account;
-        assert_eq!(listed, out.account, "{stood}: Models says the same");
+        assert_eq!(listed, out.account, "{stood}: AI accounts says the same");
     }
 }
 
@@ -217,6 +217,32 @@ fn whoever_added_a_refused_key_is_told_once_until_it_is_added_again_or_removed()
         mend(&chain);
         reports_run(&chain);
         assert_eq!(worded(&chain, OWNER_KEY), None);
+    }
+}
+
+#[test]
+fn a_notice_opens_the_account_in_agents_only_when_the_tab_shows_these_accounts() {
+    let tab = ducklink::path(harness_contract::PROGRAM, &["accounts", "anthropic", "a"]);
+    let own = ducklink::path(PROGRAM, &["anthropic", "a"]);
+    for (agents, provider, offered, link) in [
+        (harness_contract::PROGRAM, PROGRAM, true, &tab),
+        (harness_contract::PROGRAM, PROGRAM, false, &own),
+        ("another/agents", PROGRAM, true, &own),
+        (harness_contract::PROGRAM, "another/provider", true, &own),
+    ] {
+        let roles = MockHost::roles_with(notifications_contract::ROLE, SEAT);
+        let roles = MockHost::roles_and(roles, agents_trait::NAME, agents);
+        let roles = MockHost::roles_and(roles, harness_provider_trait::NAME, provider);
+        let mut chain = with_agents(roles, offered);
+        chain.seat::<attribution::Attribution>(SEAT);
+        say(&chain, OWNER_KEY, NODE, "a");
+        ask(&chain, HARNESS, None);
+        chain.at(2, 0);
+        refused(&chain, NODE, 1);
+        reports_run(&chain);
+        let told = worded(&chain, OWNER_KEY).expect("the owner is told");
+        assert_eq!(&told.link, link);
+        assert_eq!(told.filed.unwrap().program, PROGRAM);
     }
 }
 

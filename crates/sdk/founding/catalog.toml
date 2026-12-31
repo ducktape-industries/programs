@@ -115,7 +115,7 @@ summary = "tests and checks that run by themselves on every change of a reposito
 
 [[programs]]
 id = "ducktape-industries/model"
-title = "Models"
+title = "AI accounts"
 summary = "the AI accounts and API keys that answer the agents here, and how much of each is left"
 
 [[programs]]

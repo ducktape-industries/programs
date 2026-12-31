@@ -53,9 +53,16 @@ impl Told {
         };
         let path = mends.map_or(&still.adds_at, |mine| &mine.mended_at);
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        let models = chat.models.program();
+        let link = chat.models.program().and_then(|provider| {
+            let agents = chat.agents.program();
+            let chain = &chat.session.chain_id;
+            match harness_contract::in_ai_accounts(agents, Some(provider), provider, &path) {
+                Some(route) => chat.agents.mint(chain, &route),
+                None => chat.models.mint(chain, &path),
+            }
+        });
         Told {
-            link: models.and_then(|models| ducklink::mint(&chat.session.chain_id, models, &path)),
+            link,
             provider: provider.clone(),
             step: step.to_owned(),
             said,

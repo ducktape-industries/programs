@@ -15,7 +15,7 @@ pub struct ModelAdapterGoogle;
 model_adapter_trait::program!(
     ModelAdapterGoogle,
     PROGRAM,
-    "Lets the network's agents use Google's models: it puts what model asks into the Gemini API's own words and reads the answer back, and says where a Gemini key is added. It keeps nothing, holds no key and sends nothing itself: model asks it on the computer that holds the account. Add it to a network that runs model, and Gemini is offered on the Models screen."
+    "Lets the network's agents use Google's models: it puts what model asks into the Gemini API's own words and reads the answer back, and says where a Gemini key is added. It keeps nothing, holds no key and sends nothing itself: model asks it on the computer that holds the account. Add it to a network that runs model, and Gemini is offered in Agents under AI accounts."
 );
 
 fn get(path: String) -> Said {

@@ -238,8 +238,8 @@ the steps so far, what it made, what was before and every press that writes or a
 
 A link names a conversation or a piece of work, or a place whose conversation is looked up first; one that
 leads to none says so in the card alone. Where the link led is the route's own to say (`Led`), never read
-from a notice, which an act or a copy sets too. A link to an agent or to Stats opens that screen
-(`PLACES` names Stats). A link to `work` frames Now (`now` on the program in the subscriptions role)
+from a notice, which an act or a copy sets too. A link to an agent, Stats or AI accounts opens that screen
+(`PLACES` names Stats and AI accounts). A link to `work` frames Now (`now` on the program in the subscriptions role)
 in the same pane. A link arriving from another view is not a gesture that can open a second link. With no such program Agents stays open and says the link leads nowhere. A link to
 `work/<subject>` still opens that work here. An older snapshot of the Work tab opens the list.
 A conversation opened from there has its own page, whose Back leads there. Until the host
@@ -254,7 +254,7 @@ phone the name and the reason an agent cannot answer each have the row's width t
 picture and the arrow that opens it (`src/ui/list.rs`). The state sits under the name, with a pause mark
 for a suspended agent. When it last moved, or the number of an account with no setup, sits outside the
 badge. Choosing an agent opens its details. Pressing the selected row in the docked list returns home.
-On phones the list and Stats have separate tabs. Back from an agent or a form returns to the tab it
+AI accounts stands beside Stats. On phones the list is a tab too. `src/ui/home.rs` draws the same strip on both. Back from an agent or a form returns to the tab it
 was opened from (`Agents::home`). Explicit links and restored details keep their destination.
 
 Below the activity the row says how many calls the agent made in the last seven days. With calls it
@@ -349,7 +349,7 @@ While harness runs no agent, the list offers "Set up the team":
 chief, tech and reviewer with the founding's own faces, files and rooms, each room it opens filed in
 the Workspace, sent as one bulk (`crates/sdk/starting-team`), then the notice that calls chief to
 greet, in the language of whoever pressed. It is offered where a model account is ready; else the
-page leads to Models. What the bulk rests on (`starting_team::Ground`: which programs run, which of the
+page leads to AI accounts. What the bulk rests on (`starting_team::Ground`: which programs run, which of the
 rooms stand) is read as the page opens and kept, and the button takes a press once it is there: a press
 lets the app ask its person for a few seconds only, and what a slow computer reads in between would
 spend it. A network that runs no bulk yet (`view::bulk`) makes no part of the team, and the
@@ -581,10 +581,21 @@ commits over the snapshot it read, so what another writer put in the file while 
 stays, and so do the file's mode and meta (`setup::Change`). A model and the provider that answers it
 are one choice. A save or a rename with nothing changed sends nothing.
 
-## Model accounts
+## AI accounts
 
 The accounts agents are served with are the `model` program's, and they are shown and changed
-in its own view, Models (`crates/app/model-view`). This view only reads them:
+in its own view (`crates/app/model-view`). The AI accounts tab frames the view of whoever holds the
+`harness-provider` seat. It takes the height of its contents and shares the pane for menus and forms.
+Sign-in goes straight from the framed view to its computer; no credential passes through Agents. Without
+that seat there is no tab and an `accounts` link says why. `accounts/<provider>[/<name>]` passes the rest
+of the path to that view. Each visit opens a fresh frame, even for the same link. Leaving the tab drops
+the path: Back can return to the accounts but doesn't ask someone to sign in a second time.
+
+While the tabs stand, `settle_account_glance` asks that program for its own `LinkGlances` at the empty
+path. A `Due` marks the AI accounts tab with an amber dot. The provider's own words are its description
+and hover text. No other glance marks it. The sidebar still says who is at work beside Agents.
+
+Outside that frame Agents only reads the accounts:
 `src/read.rs` counts each provider's accounts and how many are ready now and reads its name, and how the
 ids of its models tell which is the newest, by the `harness-provider` trait, and
 `src/ui/model_pick.rs` is the one picker of what an agent answers with, a provider, one of its
@@ -599,9 +610,9 @@ the Model field, which takes any name.
 
 An agent reads "Not configured" where its settings do not read or name no provider, and "Can't answer" where harness
 says why nobody takes its turns (`Unserved`, by `Serving`), which every state, notice and press goes by. Where harness
-says that an account is what it lacks, the way to Models stands beside those words (`ui::mends`): on the agent's page and
+says that an account is what it lacks, the way to AI accounts stands beside those words (`ui::mends`): on the agent's page and
 what its conversation uses. For any other reason the words are those of whoever would take the turn, which say what mends it, with no way to
-Models. So it is with a coding agent on its person's computer that nobody may start, and with an agent whose calls no computer
+AI accounts. So it is with a coding agent on its person's computer that nobody may start, and with an agent whose calls no computer
 that holds an account takes, though the same account answers others. The picker says of the provider its file names that it needs no account,
 where it says of any other that none is held.
 
@@ -611,18 +622,18 @@ new reads "Working" all the same while one of its conversations at work goes on 
 agent are those asked about one by one (`Roll::asks_about`). Its own page says meanwhile why nobody takes a new one.
 
 A revoked agent asks no model again (`words::asks_a_model`), so its pages ask nobody for one: no way to
-Models, no count of ready accounts, nothing about a file that does not read, no Edit and no Edit front
+AI accounts, no count of ready accounts, nothing about a file that does not read, no Edit and no Edit front
 matter. Its Setup keeps the model, the provider and the file as what it was set to.
 
 ## A person's own plan
 
-An agent that runs in a person's own coding agent uses up that person's plan with its maker, which no account in Models
+An agent that runs in a person's own coding agent uses up that person's plan with its maker, which no entry in AI accounts
 stands for. `read::done_whole` asks the program its settings name for its provider who takes its turns (`Through`, of the
 `harness-provider` trait) and asks that one of the provider for this agent (`Of`), whose answer names the plans. Nothing
 here knows which program or product that is. One that fails at it leaves the rest of the page.
 
-`src/ui/plans.rs` draws each over the tabs: whose plan it is, and its limits as Models draws an account's, by the same
-words and bars (`crates/sdk/limits-view`). The limits of one part of a plan stand together, the shortest first. A plan
+`src/ui/plans.rs` draws each over the tabs: whose plan it is, and how much of its limits was used
+(`crates/sdk/limits-view`). The AI accounts tab instead shows how much is left. The limits of one part of a plan stand together, the shortest first. A plan
 nobody could read, or whose product doesn't say what is used, is told as that and shows no figure. `src/tests/plans.rs`
 holds it.
 

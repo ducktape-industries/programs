@@ -179,6 +179,30 @@ fn the_line_says_why_nobody_answers_and_its_press_opens_what_ends_it() {
 }
 
 #[test]
+fn the_same_press_opens_the_providers_path_in_the_tab_when_harness_holds_the_agents_seat() {
+    for touch in [false, true] {
+        for case in cases() {
+            let works = waiting(&[2], case.still);
+            let serve = |cx: &mut TestAppContext| {
+                works.serve(cx);
+                cx.host()
+                    .fills(agents_trait::NAME, Some(harness_contract::PROGRAM));
+            };
+            let (mut cx, _view) = match touch {
+                true => drawn(false, page_wide(), Talk::new(), serve),
+                false => at_a_desk(false, Talk::new(), serve),
+            };
+            cx.simulate_click(STEP);
+            cx.run_until_parked();
+            let mut path = vec!["accounts"];
+            path.extend_from_slice(case.opens);
+            let link = ducklink::mint(&session().chain_id, harness_contract::PROGRAM, &path);
+            assert_eq!(cx.host().visited(LinkPlace::Beside), [link.unwrap()]);
+        }
+    }
+}
+
+#[test]
 fn the_line_is_korean_for_a_korean_reader() {
     for case in cases() {
         let works = waiting(&[2], case.still);

@@ -41,6 +41,7 @@ impl Sort {
     /// nobody read comes after what is known, and an account out of use last.
     fn place(self, told: &Told) -> (Rank, Reverse<Option<u32>>, u64) {
         let left = &told.left;
+        let fills = left.fills.as_ref().map(|fills| fills.at);
         let (rank, part, at) = match self {
             Sort::Use => (Rank::Known, None, 0),
             Sort::Left => match told.standing.stand {
@@ -55,7 +56,7 @@ impl Sort {
                     (Rank::OutOfUse, None, 0)
                 }
             },
-            Sort::Reset => match (told.standing.stand.is_out_of_use(), left.fills) {
+            Sort::Reset => match (told.standing.stand.is_out_of_use(), fills) {
                 (true, _) => (Rank::OutOfUse, None, 0),
                 (false, Some(at)) => (Rank::Known, None, at),
                 (false, None) => (Rank::Unknown, None, 0),

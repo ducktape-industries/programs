@@ -230,6 +230,7 @@ struct Runs {
     ownership: bool,
     rooms: bool,
     first_day: bool,
+    accounts_in_agents: bool,
     push: bool,
     updates: bool,
     team: bool,
@@ -283,7 +284,12 @@ async fn runs(port: &impl Port, started_before: bool) -> Result<Runs, Refused> {
     for program in first_day::TAKES {
         first_day &= entry(port, program).await?.is_some();
     }
+    let accounts_in_agents = match first_day {
+        true => first_day::accounts_in_agents(port).await?,
+        false => false,
+    };
     Ok(Runs {
+        accounts_in_agents,
         model: entry(port, MODEL).await?.is_some(),
         crosspond: entry(port, CROSSPOND).await?.is_some(),
         metrics: entry(port, METRICS).await?.is_some(),
@@ -373,6 +379,7 @@ pub(crate) async fn founding(
         linked: recommended,
         runs_push: runs.push,
         runs_updates: runs.updates,
+        accounts_in_agents: runs.accounts_in_agents,
     });
     if day.is_none() {
         stages.leaves_nothing_to_begin_with();

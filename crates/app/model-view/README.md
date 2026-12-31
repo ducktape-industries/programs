@@ -1,9 +1,13 @@
 # model-view
 
-Models: the view of the `model` program. It shows the model accounts the network's nodes serve
+AI accounts is a tab of Agents. The view still runs as part of `model`: it shows the accounts the network's nodes serve
 agents with, as model's `Status` query tells them, and writes them with model's own ops. It keeps
 no fact of model's: reading it sends no provider request and changes nothing on chain. Agents read
 the same usage and limits in each turn; this view is where a person looks at them.
+
+Agents opens this view in a frame that flows with its page. A direct link to the program still opens the
+same form in a pane of its own, with a link to **AI accounts** where harness holds the agents seat, its running view lists the tab and it frames this provider. This
+is a press, not navigation on the person's behalf. Neither screen sends a credential through Agents.
 
 ## What is shown, and in which order
 
@@ -25,16 +29,22 @@ The two buttons say what is on, so nobody takes the accounts a choice hides for 
 choices with its saved state. A row whose press is still answered stays in sight whatever is picked. A link to an
 account that is not shown, and an account just added, put the choice of standing and adder away.
 
-A provider's head says how many of its accounts are ready and when the next limited one is back. It is said of
-all of them, whichever are shown.
+The heading and the picture count all the accounts, whichever are shown below. With several, the heading
+says how many are ready and when the next one will be back. With one, it says how much is left and when
+it refills. Each column shows one account in order of use, grouped by provider. The level is the share left;
+a dash means it was not measured. A limited account names the day it returns, one out of use has a warning.
 
 ## What moves
 
 - **An account at work** says how many answers are on the way and shows the faces of whoever they are for (model's
   `UnderWay`, read by `at_work.rs`). A light goes over the words while there is one, and the number turns as calls
   begin and end. The faces stand in the order of their accounts' numbers, so a call that comes or goes
-  moves none that stays. This changes about once a second, so each row's mark is a part of its own
-  (`cx.part`), which alone is drawn, and nothing is asked while the app does not draw the page.
+  does not reorder those that stay. On a narrow column the faces overlap more rather than run into the next.
+  Each row's mark and each column's level are parts of their own (`cx.part`).
+  A change of count alone moves just the mark. A different set of faces or the start or end of work also
+  redraws that account's level. Learning a name for the first time is a separate change: the shared
+  account reader redraws the view when identity answers. No calls are followed while the page is hidden.
+
 - **An account that comes to stand another way** has its standing lit once in its new tone, and a row that gets
   another place slides there.
 - **Time** moves some words with nothing written: a limit ends, an item is reset. No answer of model's changes by
@@ -43,26 +53,12 @@ all of them, whichever are shown.
 
 ## What a row shows
 
-One row an account, grouped under its provider. Every word comes from
-`words.rs`, and those of its limits from `crates/sdk/limits-view`, which says and draws them on an agent's page too, so
-both layouts say the same, and the desktop's columns are as wide in one row as in the
-next, whatever stands in them, so they line up. The words are made as `Status` is read and are all the view keeps of an account
-(`words::Told`): Status also counts each call and says when it was asked, so it moves with every
-call an account answers, and the page draws again only when one of a row's words changed. Every word
-wraps inside its own column and never runs over the next: a text is stretched in a column, never a flex
-item of a row, whose least width would be its whole line. In the order calls use, a row begins with its
-number in it. Under a finger a row's head holds only
-its name and menu, and **Sign in again** or **Enter a new key** is a full-width
-button under the row. In large letters, where they have no room beside each other, the menu goes under the name.
-
-For a pointer the page is one column that stops growing at `ui::WIDEST`, past which a bar would only be
-longer and its row harder to follow, and in its rows only the usage grows, once the name has the 240 it
-takes at most. In a narrow pane the name gives way first, down to 160, so that the usage stands beside it
-from a window of 1100 on and under it only in a narrower one. An account's limits stand one under the other,
-each a meter in a line (`Meter::in_a_line`): the limit, its bar, how much is used, its reset, and after the
-last one when the account was read. Words that have no room on the line go under it. So every bar on the
-page is as long as the next, however many limits an account has and whatever it says of them. **Sign in
-again** or **Enter a new key** stands under the standing that asks for it and takes no room from a bar.
+One row an account, grouped under its provider. The person who added the account, its name and the
+menu lead the row. If they do not fit in large type, the menu wraps below. The number beside the
+name is its position in the order calls use. Under them the bar runs the width of the row, on a
+phone as on a computer. For a pointer the page stops growing at
+`ui::WIDEST`. The words are made as `Status` is read and are all the view keeps of an account
+(`words::Told`). Status also counts each call, but the view need not draw again for a new count alone.
 
 - **Name.** The public display name its registrant gave it (`Join`'s `label`, changed with
   `Label`), or the key it was added under when it has none; with a name, the key follows it.
@@ -75,16 +71,14 @@ again** or **Enter a new key** stands under the standing that asks for it and ta
   use says who can mend it. Not reached is an account whose node could not send its last call (model's
   `Unreached`), with when and why under it; calls still go to it, and the word leaves once its
   provider answers one.
-  The word never carries a time, so it fits its column. Under Limited, the limit its provider said
-  was hit (model's `Limits`, named as its meter is), then its end, unless a meter's reset already
-  says that time. Model's own reasons for a lapsed sign-in (the
+  Under Limited the row names the limit its provider said was hit. It says when the account returns
+  unless a limit in the row already gives that reset time. Model's own reasons for a lapsed sign-in (the
   provider's raw answer) are not shown; the row says the provider no longer takes the sign-in.
-- **Usage.** Every usage item model holds is a meter with its reset, whatever its provider, with
-  when it was read and whether the account was used since. An item that was reset since it was read is a line of
-  words in place of a meter: how much of it is used now nobody knows. Where the provider names no reset the row says
-  so, unless nothing of the item is used, which then has nothing to reset. The meters of an account that takes no calls
-  step back to grey, so a coloured bar is one that agents are using up. Where model holds no reading the row
-  says "Usage unknown" and why; it never draws 0%. Where the last read failed, **Read again** sends
+- **Usage.** The bar and the percentage show what remains in the most used account-wide period
+  still standing (`model_contract::usage::fullest`). The other limits have their own numbers and
+  reset times below. A period that reset since the reading says so instead of giving an old number.
+  A signed-out account has no live bar. Where model holds no reading the row says why instead of
+  showing zero. Where the last read failed, **Read again** sends
   `AskUsage`, and the row says "Reading it now" as model asks. An item is labelled from its own name as its
   provider gave it: a part that names a length is said as one (5 hours, 7 days), with what it holds for
   where the name goes on (`seven_day_fable`: 7 days, Fable), every other part
@@ -189,9 +183,9 @@ loads for the ones halo does not list yet.
 
 ## What draws
 
-The page is one part but for the mark of each account at work. It draws again when a word of a row, the nodes or
+The page is one part but for the marks and levels above. It draws again when a word of a row, the nodes or
 ways offered, a name it shows, what is picked or the form changed. Each read stands at the node, so a block
-that moves none of them draws nothing, and a call that begins or ends draws one row's mark.
+that moves none of them draws nothing, and a call that begins or ends changes only the parts that show the work.
 
 ## Files
 
@@ -204,8 +198,8 @@ that moves none of them draws nothing, and a call that begins or ends draws one 
 - `at_work.rs`: which accounts answer calls now, and for whom.
 - `form.rs`: the one form open (add, rename or remove), each write sent and where its end is said.
 - `login.rs`: the ask for a login's name.
-- `linked.rs`: what a link to Models names, and the form it opens.
-- `words.rs`: every word a row says but those of its limits, from one `AccountStatus`, and the values it is sorted by.
+- `linked.rs`: what a link to AI accounts names, and the form it opens.
+- `words.rs`: every word a row says, from one `AccountStatus`, and the values it is sorted by.
 - `unseen.rs`: what is told to a person who does not see the page.
 - `ui.rs`: the page and the forms, in both layouts; `ui/controls.rs` the tabs, the choices and every menu,
-  `ui/rows.rs` the accounts.
+  `ui/rows.rs` the accounts and `ui/tanks.rs` the picture above them.

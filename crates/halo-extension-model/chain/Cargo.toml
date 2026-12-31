@@ -11,6 +11,8 @@ license.workspace = true
 abi = { workspace = true }
 # which program may call a provider
 adapter-rule = { path = "../../lib/adapter-rule" }
+agents-trait = { path = "../../traits/agents" }
+harness-contract = { path = "../../app/harness/contract", features = ["account-tab"] }
 # a computer's owner is asked to let in an agent that no computer answers
 approvals-trait = { path = "../../traits/approvals" }
 asker-trait = { path = "../../traits/asker" }
@@ -40,6 +42,7 @@ ownership-role = { path = "../../roles/ownership" }
 pending-trait = { path = "../../traits/pending" }
 placed-trait = { path = "../../traits/placed" }
 program = { path = "../../sdk/program" }
+programs-role = { path = "../../roles/programs" }
 scheduler-role = { path = "../../roles/scheduler" }
 store = { path = "../../sdk/store" }
 
@@ -47,6 +50,7 @@ store = { path = "../../sdk/store" }
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
+view-wire = { path = "../../sdk/view-wire" }
 ownership = { path = "../../system/ownership" }
 blob = { workspace = true }
 access = { path = "../../system/access" }

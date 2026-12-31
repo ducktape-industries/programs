@@ -1,10 +1,12 @@
-//! Models drawn: the page and the forms that open over it as sheets. `controls` draws what picks and
-//! sorts the accounts and every menu, `rows` the accounts. Both layouts take their words from `words`.
+//! The accounts drawn, in the tab of the view that frames them or in a pane of their own, and the forms that
+//! open over them as sheets. `tanks` draws what there is at one look, `controls` what picks and sorts the
+//! accounts and every menu, `rows` the accounts. Both layouts take their words from `words`.
 use model_contract::sign_in::{Blank, WayToAdd};
 use view::accounts::Principal;
-use view::design::{Ladder, Nav, space, width};
+use view::design::{Ladder, Nav, space};
+use view::methods::FrameLayout;
 use view::prelude::*;
-use view::{Div, Entity, Rems};
+use view::{Div, Entity, FontWeight, Rems};
 
 use crate::accounts::{Adding, ModelNodes, Needed, Press, Problem};
 use crate::form::{Asks, Form, Sending};
@@ -13,8 +15,9 @@ use crate::{Models, Picked};
 
 mod controls;
 mod rows;
+mod tanks;
 
-const WIDEST: Rems = design::rem(1620.);
+const WIDEST: Rems = design::rem(1080.);
 
 fn pressing(
     press: Press,
@@ -91,17 +94,12 @@ fn framed(
         .into_any_element()
 }
 
-fn labelled(
-    label: &'static str,
-    control: AnyElement,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
+fn labelled(label: impl Into<SharedString>, control: AnyElement) -> AnyElement {
     div()
         .flex()
         .flex_col()
-        .gap(space::XS)
-        .child(caption(label, theme, ladder))
+        .gap(space::XXS)
+        .child(div().font_weight(FontWeight::MEDIUM).child(label.into()))
         .child(control)
         .into_any_element()
 }
@@ -141,7 +139,7 @@ fn trigger(
     .on_bounds(placed);
     let list = picker_list(view, draft, picked, cx, theme, ladder);
     let held = design::picker_with(control, list).children(waits.then_some(anchor));
-    labelled(label, held.into_any_element(), theme, ladder)
+    labelled(label, held.into_any_element())
 }
 
 fn ways(
@@ -175,12 +173,7 @@ fn ways(
         options,
         pick,
     );
-    Some(labelled(
-        say!(sign_in_with),
-        ways.into_any_element(),
-        theme,
-        ladder,
-    ))
+    Some(labelled(say!(sign_in_with), ways.into_any_element()))
 }
 
 fn node_choice(
@@ -194,15 +187,24 @@ fn node_choice(
     let placed = view.served.model_nodes.ready()?;
     let chosen = draft.chosen_node(&view.served)?;
     let words = node_words(view, placed, &chosen);
-    if view.served.nodes().len() > 1 {
-        let picker = trigger((view, draft), Picked::Node, label, words, cx, theme, ladder);
-        return Some(picker);
-    }
-    let (named, note) = words;
-    let note = note.map(|note| caption(note, theme, ladder));
-    let only = div().id("account-node-only").flex().flex_col().child(named);
-    let only = only.children(note).into_any_element();
-    Some(labelled(label, only, theme, ladder))
+    let control = if view.served.nodes().len() > 1 {
+        trigger((view, draft), Picked::Node, label, words, cx, theme, ladder)
+    } else {
+        let (named, note) = words;
+        let note = note.map(|note| caption(note, theme, ladder));
+        let only = div().id("account-node-only").flex().flex_col().child(named);
+        labelled(label, only.children(note).into_any_element())
+    };
+    let help = caption(say!(node_keeps_login), theme, ladder);
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap(space::XXS)
+            .child(control)
+            .child(help)
+            .into_any_element(),
+    )
 }
 
 /// What stands in place of the fields of an account to add while no node is known to hold one.
@@ -355,10 +357,8 @@ fn blanks(
         let input = Input::new(id, &typed, blank.label.clone()).placeholder(blank.example);
         let field = design::field(input, ladder, theme);
         let missed = missed(form, Needed::Blank(place), &typed);
-        let field = field
-            .label(blank.label)
-            .when_some(missed, design::Field::problem);
-        field.into_any_element()
+        let field = field.when_some(missed, design::Field::problem);
+        labelled(blank.label, field.into_any_element())
     };
     asked.map(field).collect()
 }
@@ -381,21 +381,22 @@ fn adding(
                 false => say!(new_key_named, named),
             }
         }
-        None => say!(add_model_account).to_owned(),
+        None => say!(add_ai_account).to_owned(),
     };
     let cancel = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| view.dismiss(cx));
     let cancel = design::button("account-cancel", say!(cancel), ladder, theme, cancel);
     let cancel = cancel.kind(design::Kind::Quiet);
+    let verbs = div().flex().flex_wrap().items_center().gap(space::SM);
     let instead = no_node_yet(view, cx, theme, ladder).filter(|_| draft.login.is_none());
     if let Some(instead) = instead {
         let has_none = view.served.model_nodes.ready().is_some();
         let open = open_nodes(view, theme, ladder).filter(|_| has_none);
-        let verbs = div().flex().flex_wrap().justify_end().gap(space::SM);
-        let verbs = verbs.child(cancel).children(open);
+        let verbs = verbs.children(open).child(cancel);
         let parts = vec![instead, verbs.into_any_element()];
         return framed("account-adding", title, parts, theme, ladder);
     }
-    let mut parts = Vec::new();
+    let help = caption(say!(account_is_shared), theme, ladder);
+    let mut parts = vec![help.into_any_element()];
     let terms = offered.and_then(|offered| offered.terms.clone());
     let terms = terms.map(|terms| caption(terms, theme, ladder).into_any_element());
     if draft.again.is_none() {
@@ -415,13 +416,12 @@ fn adding(
         parts.extend(terms);
         let input = Input::new("account-label", &draft.label, say!(name));
         let field = design::field(input, ladder, theme)
-            .label(say!(name))
             .caption(say!(everyone_on_network_sees_this))
             .when_some(
                 missed(form, Needed::Name, &draft.label),
                 design::Field::problem,
             );
-        parts.push(field.into_any_element());
+        parts.push(labelled(say!(name), field.into_any_element()));
     } else {
         parts.extend(terms);
     }
@@ -433,13 +433,11 @@ fn adding(
     );
     if !offered.is_some_and(WayToAdd::signs_in) {
         let input = Input::new("account-key", &draft.key, say!(api_key)).secure(true);
-        let field = design::field(input, ladder, theme)
-            .label(say!(api_key))
-            .when_some(
-                missed(form, Needed::Key, &draft.key),
-                design::Field::problem,
-            );
-        parts.push(field.into_any_element());
+        let field = design::field(input, ladder, theme).when_some(
+            missed(form, Needed::Key, &draft.key),
+            design::Field::problem,
+        );
+        parts.push(labelled(say!(api_key), field.into_any_element()));
     }
     let awaited = awaited(form);
     let awaited = awaited.map(|words| caption(words, theme, ladder).into_any_element());
@@ -463,19 +461,17 @@ fn adding(
                 .copies(&view.answers, |view| &mut view.answers, cx);
             parts.push(address.into_any_element());
             let input = Input::new("account-pasted", &draft.pasted, say!(code));
-            let field = design::field(input, ladder, theme)
-                .label(say!(code))
-                .when_some(
-                    missed(form, Needed::Code, &draft.pasted),
-                    design::Field::problem,
-                );
-            parts.push(field.into_any_element());
+            let field = design::field(input, ladder, theme).when_some(
+                missed(form, Needed::Code, &draft.pasted),
+                design::Field::problem,
+            );
+            parts.push(labelled(say!(code), field.into_any_element()));
             parts.extend(problem(form, theme));
             parts.extend(awaited);
             let finish = pressing(Press::Finish, cx);
             let finish = design::button("account-finish", say!(finish), ladder, theme, finish);
             let finish = finish.kind(design::Kind::Primary).busy(busy);
-            parts.push(design::form_verbs(cancel, finish).into_any_element());
+            parts.push(verbs.child(finish).child(cancel).into_any_element());
         }
         None => {
             parts.extend(problem(form, theme));
@@ -489,7 +485,7 @@ fn adding(
             };
             let add = design::button("account-add", word, ladder, theme, add);
             let add = add.kind(design::Kind::Primary).busy(busy);
-            parts.push(design::form_verbs(cancel, add).into_any_element());
+            parts.push(verbs.child(add).child(cancel).into_any_element());
         }
     }
     framed("account-adding", title, parts, theme, ladder)
@@ -579,7 +575,7 @@ fn sheet(
     };
     let dismiss = cx.listener(|view: &mut Models, _: &(), _, cx| view.dismiss(cx));
     let id = "account-form";
-    let label = say!(model_account);
+    let label = say!(ai_account);
     let sheet = match &form.asks {
         Asks::Add(_) => design::changing_sheet(id, label, ladder, theme),
         Asks::Rename(..) | Asks::Remove(_) => design::sheet(id, label, ladder, theme),
@@ -587,14 +583,116 @@ fn sheet(
     Some(sheet.on_dismiss(dismiss).child(body).into_any_element())
 }
 
+/// The accounts, or what stands for them while there are none or they are still to be read.
+fn accounts(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    let held = match &*view.served.held {
+        Loadable::Ready(held) | Loadable::Reloading(held, _) => &held.accounts,
+        Loadable::Failed(refusal) => {
+            let again = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| view.read_held(cx));
+            let refusal = design::sentence(refusal);
+            let line = design::refused("accounts", refusal, ladder, theme, again);
+            return line.into_any_element();
+        }
+        Loadable::Idle | Loadable::Loading(_) => {
+            let words = say!(reading_ai_accounts);
+            let accounts = design::coming("accounts-loading", words, ladder, theme).inset();
+            let accounts = accounts.rows(design::Lead::Face, design::placeholder::PAGE);
+            return accounts.build().into_any_element();
+        }
+    };
+    let add = view.me.map(|_| {
+        let open = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| {
+            view.open_form(Asks::Add(Box::default()), cx);
+        });
+        let kind = match held.is_empty() {
+            true => design::Kind::Primary,
+            false => design::Kind::Outline,
+        };
+        let add = design::button("accounts-add", say!(add_account), ladder, theme, open);
+        add.kind(kind).into_any_element()
+    });
+    if held.is_empty() {
+        return tanks::nobody(add, theme, ladder).into_any_element();
+    }
+    let first = tanks::first(held, add, theme, ladder);
+    let rule = div().h(px(1.)).w_full().bg(theme.border);
+    div()
+        .flex()
+        .flex_col()
+        .gap(space::MD)
+        .child(first)
+        .child(tanks::tanks(view, held, cx, theme, ladder))
+        .child(rule)
+        .children(controls::controls(view, cx, theme, ladder))
+        .child(rows::list(view, held, cx, theme, ladder))
+        .into_any_element()
+}
+
+fn in_agents(view: &Models, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
+    if view.account_tab.ready() != Some(&true) {
+        return None;
+    }
+    let path = view.tab_path()?;
+    let link = view.agents.mint(&view.chain, &path)?;
+    let open = design::open_button(
+        "accounts-in-agents",
+        say!(open_in_agents),
+        link,
+        ladder,
+        theme,
+    );
+    Some(open.kind(design::Kind::Quiet).into_any_element())
+}
+
+/// The accounts in a pane of their own, which a link to them opens.
+fn alone(
+    view: &Models,
+    nowhere: Option<AnyElement>,
+    problem: Option<AnyElement>,
+    accounts: Div,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let title = say!(ai_accounts);
+    let open = in_agents(view, theme, ladder);
+    let scroller = div()
+        .id("models-scroll")
+        .flex_1()
+        .min_h(px(0.))
+        .overflow_y_scroll()
+        .flex()
+        .flex_col();
+    if ladder.touch {
+        return design::page("models-page", title, Nav::Child, ladder, theme)
+            .children(nowhere)
+            .children(problem)
+            .children(open)
+            .child(scroller.child(accounts))
+            .into_any_element();
+    }
+    let heading = div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .pb(space::MD)
+        .child(design::heading("models-title", title, 1, theme))
+        .children(open);
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .children(nowhere)
+        .children(problem)
+        .child(scroller.p(space::BLOCK).child(heading).child(accounts))
+        .into_any_element()
+}
+
 pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let ladder = &window.ladder();
-    let add = view.me.map(|_| {
-        cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| {
-            view.open_form(Asks::Add(Box::default()), cx);
-        })
-    });
+    let Some(layout) = view.layout else {
+        return div().id("models-unframed").w_full().into_any_element();
+    };
     let problem = view.problem.as_ref();
     let problem = problem.or_else(|| view.refused_on_a_row_gone()).cloned();
     let problem = problem.map(|problem| {
@@ -604,106 +702,51 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
             .text_color(theme.danger);
         let dismiss = cx.listener(|view: &mut Models, _: &(), _, cx| view.dismiss_problem(cx));
         let (id, words) = ("accounts-problem", problem.clone());
-        design::goes_line(id, words, problem, line, ladder, &theme, dismiss)
+        design::goes_line(id, words, problem, line, ladder, &theme, dismiss).into_any_element()
     });
     let nowhere = view.nowhere.as_deref().map(|route| {
         let dismiss = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| {
             view.nowhere = None;
             cx.notify();
         });
-        design::opens_nothing(route, ladder, &theme, dismiss)
+        design::opens_nothing(route, ladder, &theme, dismiss).into_any_element()
     });
-    let controls = controls::controls(view, cx, &theme, ladder);
-    let list = rows::list(view, cx, &theme, ladder);
-    let page = match ladder.touch {
-        true => {
-            let scroller = div()
-                .id("models-scroll")
-                .flex_1()
-                .min_h(px(0.))
-                .overflow_y_scroll()
-                .flex()
-                .flex_col()
-                .pb(space::BLOCK)
-                .child(list);
-            let add = add.map(|add| {
-                let plus = design::icon("plus", ladder.icon);
-                let name = say!(add_account);
-                design::icon_button("accounts-add", plus, name, ladder, &theme, add)
-            });
-            design::page("models-page", say!(models), Nav::Child, ladder, &theme)
-                .when_some(add, design::Page::trailing)
-                .over_content(nowhere)
-                .children(problem)
-                .children(controls)
-                .child(scroller)
-                .into_any_element()
-        }
+    let accounts = div()
+        .id("models-column")
+        .flex_none()
+        .w_full()
+        .max_w(WIDEST)
+        .when(ladder.touch, |column| {
+            column.px(space::BLOCK).py(space::BLOCK)
+        })
+        .child(accounts(view, cx, &theme, ladder));
+    let root = div()
+        .id("models")
+        .relative()
+        .w_full()
+        .flex()
+        .flex_col()
+        .bg(theme.background)
+        .text_color(theme.foreground)
+        .text_type(ladder.body);
+    let is_a_tab = layout == FrameLayout::Flow;
+    let root = match is_a_tab {
+        true => root.children(nowhere).children(problem).child(accounts),
         false => {
-            let words = div()
-                .flex_1()
-                .flex_basis(design::rem(width::SIDE))
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .gap(space::HAIR)
-                .child(design::heading("models-title", say!(models), 1, &theme))
-                .child(caption(say!(model_accounts_agents_run_on), &theme, ladder));
-            let add = add.map(|add| {
-                design::button("accounts-add", say!(add_account), ladder, &theme, add)
-                    .kind(design::Kind::Outline)
-            });
-            let head = div()
-                .flex()
-                .flex_wrap()
-                .items_start()
-                .gap(space::LG)
-                .child(words)
-                .children(add);
-            let column = div()
-                .id("models-column")
-                .flex_none()
-                .w_full()
-                .max_w(WIDEST)
-                .flex()
-                .flex_col()
-                .gap(space::SM)
-                .child(head)
-                .children(controls)
-                .child(list);
-            let scroller = div()
-                .id("models-scroll")
-                .size_full()
-                .overflow_y_scroll()
-                .flex()
-                .flex_col()
-                .p(space::BLOCK)
-                .child(column);
-            let page = div().size_full().flex().flex_col();
-            page.children(nowhere)
-                .children(problem)
-                .child(scroller)
-                .into_any_element()
+            let accounts = div().child(accounts);
+            let page = alone(view, nowhere, problem, accounts, &theme, ladder);
+            root.h_full().child(page)
         }
     };
     let sheet = sheet(view, cx, &theme, ladder);
     let backs = sheet.is_some() && ladder.touch;
     let back = cx.listener(|view: &mut Models, _: &BackEvent, _, cx| view.dismiss(cx));
-    let root = div()
-        .id("models")
-        .relative()
-        .size_full()
-        .flex()
-        .flex_col()
-        .bg(theme.background)
-        .text_color(theme.foreground)
-        .text_type(ladder.body)
-        .child(page)
+    let root = root
         .children(sheet)
         .child(view.told.tells("models-told", view.tells(), cx))
         .when_some(backs.then_some(back), |root, back| root.on_back(back));
     match ladder.touch {
         true => root.into_any_element(),
-        false => controls::over(view, root.into_any_element(), cx, &theme, ladder),
+        false => controls::over(view, root.into_any_element(), is_a_tab, cx, &theme, ladder),
     }
 }

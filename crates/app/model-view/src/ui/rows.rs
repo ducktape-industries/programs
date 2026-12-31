@@ -1,31 +1,29 @@
-//! The accounts: one row each under its provider, in fixed columns for a pointer and stacked under a
-//! finger. A row that comes to stand another way is lit once, one that moves slides to its place, and
+//! The accounts: one row each under its provider, headed by the face of whoever added it, with how much of it
+//! is left on a bar. A row that comes to stand another way is lit once, one that moves slides to its place, and
 //! one at work says whom it answers in a part of its own, which alone is drawn as its calls come and go.
-use view::design::{Ladder, Tone, space, width};
+use view::design::{Face, Ladder, Tone, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Memo, Rems, Stateful};
+use view::{Div, FontWeight, Memo, Rems, Stateful, relative};
 
 use super::caption;
 use super::controls::opens;
+use super::tanks::ink;
 use crate::at_work::Working;
 use crate::login::Shown;
 use crate::sifted::{Sort, same_provider};
-use crate::words::{Stand, Told};
+use crate::words::{OneLimit, Stand, Told};
 use crate::{MenuOf, Models, key, login, registered, words};
 
 /// The faces of those answered that are shown; the rest are counted.
 const FACES: usize = 4;
 
-const NAME_AT_LEAST: Rems = design::rem(160.);
-const NAME_AT_MOST: Rems = design::rem(240.);
-
-/// Room for how many answers are on the way beside three faces.
-const STANDING: Rems = design::rem(200.);
+const FACE: Face = Face::of(28.);
+const BAR: Rems = design::rem(6.);
 
 fn identity(
     view: &Models,
     told: &Told,
-    ordinal: Option<Div>,
+    place: Option<usize>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
@@ -44,6 +42,7 @@ fn identity(
     };
     let said = div()
         .id(SharedString::from(format!("account-login-{slug}")))
+        .max_w_full()
         .text_type(ladder.secondary)
         .text_color(colour)
         .child(line.collect::<Vec<_>>().join(" · "));
@@ -51,112 +50,113 @@ fn identity(
         Some(Shown::Asking) => design::spinner_after(said, theme),
         _ => said,
     };
-    let title = words::title(told);
-    let name = div().font_weight(FontWeight::MEDIUM).child(title);
-    let name = match ordinal {
-        Some(ordinal) => {
-            let line = div().flex().gap(space::SM).child(ordinal);
-            line.child(name.flex_1().min_w_0())
-        }
-        None => name,
-    };
+    let place = place.map(|place| {
+        let place = div().child(place.to_string());
+        place.flex_none().text_color(theme.muted)
+    });
+    let title = div()
+        .min_w_0()
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(words::title(told));
+    let name = div().max_w_full().flex().gap(space::SM);
+    let name = name.children(place).child(title);
     let on_row = view.on_row(&account).map(|row| {
         let line = div()
             .id(SharedString::from(format!("account-said-{slug}")))
+            .w_full()
             .text_type(ladder.secondary);
         match &row.refused {
             Some(why) => line.text_color(theme.danger).child(why.clone()),
             None => design::spinner_after(line.text_color(theme.muted).child(say!(sending)), theme),
         }
     });
-    div()
+    let identity = div()
         .id(SharedString::from(format!("account-who-{slug}")))
         .flex()
-        .flex_col()
-        .gap(space::HAIR)
-        .min_w_0()
-        .child(name)
-        .child(said)
-        .children(on_row)
+        .min_w_0();
+    let identity = match ladder.touch {
+        true => identity.flex_col().gap(space::HAIR),
+        false => identity.flex_wrap().items_baseline().gap_x(space::MD),
+    };
+    identity.child(name).child(said).children(on_row)
 }
 
-fn state(
+/// How an account stands: whom it answers now, or one word with what goes with it.
+fn standing(
     view: &Models,
     told: &Told,
-    cx: &mut Context<Models>,
+    working: &Working,
+    cx: &App,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let slug = key(&registered(told));
     let stand = told.standing.stand;
-    let colour = match stand.tone() {
-        Tone::Quiet => theme.muted,
-        tone => tone.colour(theme),
-    };
+    let tone = stand.tone().colour(theme);
     let word = div()
         .id(SharedString::from(format!("account-state-{slug}")))
-        .text_color(colour)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(match stand.tone() {
+            Tone::Good | Tone::Quiet => theme.muted,
+            Tone::Warning | Tone::Danger => tone,
+        })
         .child(stand.word());
+    let is_told_by_its_work = stand == Stand::Ready && working.calls > 0;
+    let word = (!is_told_by_its_work).then_some(word);
+    let back = told
+        .left
+        .back
+        .as_ref()
+        .filter(|back| !told.usage.shows_reset(back));
+    let back = back.map(|back| div().child(say!(back_at, at = back.said)));
     let is_anothers_to_mend = stand.is_out_of_use() && !view.is_mine(told);
     let mended_by = words::mended_by(told, view.owners.names());
     let mended_by = mended_by.filter(|_| is_anothers_to_mend);
     let says_it_all = mended_by.is_some() && stand != Stand::NotRunning;
     let note = told.standing.note.clone().filter(|_| !says_it_all);
     let notes = note.into_iter().chain(mended_by);
-    let notes = notes.map(|note| caption(note, theme, ladder));
-    let line = div().flex().gap_x(space::SM).child(word);
-    let line = match ladder.touch {
-        true => line.flex_wrap().items_center().justify_between(),
-        false => line.flex_col(),
-    };
+    let notes = notes.map(|note| caption(note, theme, ladder).max_w_full());
     let cell = div()
-        .flex()
-        .flex_col()
-        .gap(space::HAIR)
         .min_w_0()
-        .child(line.children(at_work(view, told, cx)))
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_x(space::SM)
+        .text_type(ladder.secondary)
+        .children(at_work(view, working, theme, ladder))
+        .children(word)
+        .children(back)
         .children(notes);
     let moved = view.stood.row(slug.clone(), stand, cx);
     let times = moved.as_ref().map_or(0, |moved| moved.times);
     let id = SharedString::from(format!("account-standing-{slug}-{times}"));
     match moved {
-        Some(_) => design::lit(cell, id, colour, theme.foreground, design::LIT),
+        Some(_) => design::lit(cell, id, tone, theme.foreground, design::LIT),
         None => cell.id(id),
     }
 }
 
-fn at_work(view: &Models, told: &Told, cx: &mut Context<Models>) -> Option<Memo> {
-    let at_work = view.at_work.clone()?;
-    let account = registered(told);
-    let id = SharedString::from(format!("account-at-work-{}", key(&account)));
-    Some(cx.part(id.clone(), move |view, window, cx| {
-        let theme = *cx.global::<Theme>();
-        let ladder = window.ladder();
-        let account = account.clone();
-        let working = at_work.tells(move |at_work| at_work.of(&account.provider, &account.name));
-        at_work_mark(view, div().id(id.clone()), &working, &theme, &ladder)
-    }))
+fn answers(working: &Working) -> String {
+    say!(answers_on_the_way, calls = working.calls)
 }
 
 /// Whom an account answers and how many calls at once. The light over the words says that it goes on; the
 /// count turns as calls begin and end.
-fn at_work_mark(
-    view: &Models,
-    mark: Stateful<Div>,
-    working: &Working,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Stateful<Div> {
+fn at_work(view: &Models, working: &Working, theme: &Theme, ladder: &Ladder) -> Option<Div> {
     if working.calls == 0 {
-        return mark;
+        return None;
     }
-    let words = say!(answers_on_the_way, calls = working.calls);
+    let words = answers(working);
     let count = working.calls.to_string();
     let lit = |id: &'static str, words: &str| {
         let words = (!words.is_empty()).then(|| div().id(id).child(words.to_owned()));
-        words.map(|words| design::gleams(words, theme.foreground, theme))
+        words.map(|words| design::gleams(words, theme.highlight, theme))
     };
-    let said = div().flex().flex_none().text_type(ladder.secondary);
+    let said = div()
+        .flex()
+        .flex_none()
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme.highlight);
     let said = match words.split_once(&count) {
         Some((before, after)) => said
             .children(lit("before", before))
@@ -171,23 +171,98 @@ fn at_work_mark(
     let more = working.askers.len().saturating_sub(FACES);
     let more = (more > 0).then(|| caption(format!("+{more}"), theme, ladder));
     let faces = div().flex().items_center().gap(space::XXS).children(faces);
+    let line = div().flex().flex_wrap().items_center().gap_x(space::SM);
+    Some(line.child(faces.children(more)).child(said))
+}
+
+fn heard(view: &Models, working: &Working) -> String {
     let names = working.askers.iter().filter_map(|asker| {
         let asker = view::accounts::Principal::Account(*asker);
         view.owners.names().name(&asker).map(str::to_owned)
     });
-    let heard = std::iter::once(words.clone()).chain(names);
-    let heard: Vec<String> = heard.collect();
-    mark.role(Role::Group)
-        .aria_label(heard.join(", "))
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(space::XS)
-        .when(!ladder.touch, |mark| mark.pt(space::HAIR))
-        .child(said)
-        .child(faces.children(more))
+    let heard: Vec<String> = std::iter::once(answers(working)).chain(names).collect();
+    heard.join(", ")
 }
 
+/// What is known to be left of an account that somebody can still use.
+fn part_of(told: &Told) -> Option<u32> {
+    let part = told.left.part;
+    part.filter(|_| !told.standing.stand.is_out_of_use())
+}
+
+fn bar(told: &Told, part: u32, is_at_work: bool, theme: &Theme) -> Stateful<Div> {
+    let share = part as f32 / words::ALL_OF_IT as f32;
+    let slug = key(&registered(told));
+    let first = on_bar(told);
+    let label = first.map_or_else(|| words::title(told), |first| first.called.clone());
+    div()
+        .id(SharedString::from(format!("account-usage-{slug}")))
+        .role(Role::Meter)
+        .aria_label(label)
+        .aria_value(words::part_left(part))
+        .aria_numeric_value(f64::from(share))
+        .aria_min_numeric_value(0.)
+        .aria_max_numeric_value(1.)
+        .w_full()
+        .h(BAR)
+        .bg(theme.surface_raised)
+        .child(
+            div()
+                .id("fill")
+                .h_full()
+                .w(relative(share))
+                .bg(ink(told, is_at_work, theme))
+                .motion(design::changes()),
+        )
+}
+
+/// An account's bar and the line under it, which move with its calls.
+fn gauge(view: &Models, told: &Told, cx: &mut Context<Models>) -> Option<Memo> {
+    let at_work = view.at_work.clone()?;
+    let account = registered(told);
+    let id = SharedString::from(format!("account-at-work-{}", key(&account)));
+    Some(cx.part(id.clone(), move |view, window, cx| {
+        let theme = *cx.global::<Theme>();
+        let ladder = window.ladder();
+        let gauge = div().id(id.clone()).flex().flex_col().gap(space::XS);
+        let asked = account.clone();
+        let working = at_work.tells(move |at_work| at_work.of(&asked.provider, &asked.name));
+        let Some(told) = view.told(&account) else {
+            return gauge;
+        };
+        let is_at_work = working.calls > 0;
+        let heard = is_at_work.then(|| heard(view, &working));
+        let part = part_of(told);
+        let bar = part.map(|part| bar(told, part, is_at_work, &theme));
+        let first = on_bar(told);
+        let first = first.map(|first| caption(first.named(), &theme, &ladder));
+        let standing = standing(view, told, &working, cx, &theme, &ladder);
+        gauge
+            .when_some(heard, |gauge, heard| {
+                gauge.role(Role::Group).aria_label(heard)
+            })
+            .children(bar)
+            .child(two_ends(standing, first, &ladder))
+    }))
+}
+
+/// Two things said on one line, one at each end, and one under the other under a finger.
+fn two_ends(one: impl IntoElement, other: Option<impl IntoElement>, ladder: &Ladder) -> Div {
+    let line = div().flex();
+    let line = match ladder.touch {
+        true => line.flex_col(),
+        false => line.flex_wrap().justify_between().gap_x(space::LG),
+    };
+    line.child(one).children(other)
+}
+
+fn on_bar(told: &Told) -> Option<&OneLimit> {
+    let part = part_of(told)?;
+    let first = told.usage.first.as_ref()?;
+    (first.left == part).then_some(first)
+}
+
+/// What else was read of the account, or why nothing was.
 fn usage(
     view: &Models,
     told: &Told,
@@ -197,36 +272,52 @@ fn usage(
 ) -> Div {
     let account = registered(told);
     let slug = key(&account);
-    let asks_again = told.is_read_again_by_asking && view.me.is_some();
-    let again = asks_again.then(|| {
-        let again = cx.listener(move |view: &mut Models, _: &ClickEvent, _, cx| {
-            view.ask_usage(account.clone(), cx);
-        });
-        let id = SharedString::from(format!("account-reread-{slug}"));
-        design::button(id, say!(read_again), ladder, theme, again)
-            .named(say!(read_usage_again_told, told = words::title(told)))
-            .kind(design::Kind::Quiet)
-            .flush()
-    });
-    let is_unread = told.usage.is_empty();
-    let is_small_beside_the_name = !ladder.touch && !is_unread;
-    let unknown = is_unread.then(|| {
-        div()
-            .id(SharedString::from(format!("account-unread-{slug}")))
+    let read = &told.usage;
+    if read.is_empty() {
+        let asks_again = told.is_read_again_by_asking && view.me.is_some();
+        let again = asks_again.then(|| read_again(told, account, cx, theme, ladder));
+        let why = format!("{} · {}", say!(usage_unknown), told.unread);
+        let line =
+            caption(why, theme, ladder).id(SharedString::from(format!("account-unread-{slug}")));
+        return div()
             .flex()
-            .flex_col()
-            .child(say!(usage_unknown))
-            .child(caption(told.unread.clone(), theme, ladder))
-            .child(div().flex().children(again))
+            .flex_wrap()
+            .items_center()
+            .gap_x(space::SM)
+            .child(line.max_w_full())
+            .children(again);
+    }
+    let first = read.first.iter().filter(|_| on_bar(told).is_none());
+    let others = first.chain(&read.others).map(OneLimit::told);
+    let others: Vec<String> = others.collect();
+    let others = others.join(" · ");
+    let others = (!others.is_empty()).then(|| caption(others, theme, ladder).max_w_full());
+    let read_at = read.read_at.clone();
+    let read_at = read_at.map(|read_at| caption(read_at, theme, ladder).max_w_full());
+    let past = read.past.iter();
+    let past = past.map(|line| caption(line.clone(), theme, ladder));
+    div().flex().flex_col().children(past).child(two_ends(
+        div().max_w_full().children(others),
+        read_at,
+        ladder,
+    ))
+}
+
+fn read_again(
+    told: &Told,
+    account: model_contract::Registered,
+    cx: &mut Context<Models>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement + use<> {
+    let id = SharedString::from(format!("account-reread-{}", key(&account)));
+    let again = cx.listener(move |view: &mut Models, _: &ClickEvent, _, cx| {
+        view.ask_usage(account.clone(), cx);
     });
-    let drawn = limits_view::Drawn {
-        rests: !told.standing.stand.takes_calls(),
-        a_line_each: false,
-    };
-    let under = format!("account-usage-{slug}");
-    limits_view::meters(&told.usage, &under, drawn, ladder, theme)
-        .when(is_small_beside_the_name, |cell| cell.pt(space::HAIR))
-        .children(unknown)
+    design::button(id, say!(read_again), ladder, theme, again)
+        .named(say!(read_usage_again_told, told = words::title(told)))
+        .kind(design::Kind::Quiet)
+        .small()
 }
 
 fn sign_in_again(
@@ -294,89 +385,100 @@ fn row(
 ) -> Stateful<Div> {
     let slug = key(&registered(told));
     let is_numbered = view.sifted.sort == Sort::Use;
-    let ordinal = is_numbered.then(|| {
-        let ordinal = div().flex_none().text_color(theme.muted);
-        ordinal.child(place.to_string())
-    });
-    let state = state(view, told, cx, theme, ladder);
-    let usage = usage(view, told, cx, theme, ladder);
-    let again = sign_in_again(view, told, cx, theme, ladder);
-    let menu = menu(view, told, cx, theme, ladder);
     let title = words::title(told);
     let heard = match is_numbered {
         true => say!(told_place_of_of, told = title, place, of),
         false => title,
     };
-    let frame = div()
+    let size = match ladder.touch {
+        true => ladder.avatar,
+        false => FACE,
+    };
+    let owner = view.owners.faces().of(told.account.owner);
+    let left = part_of(told).map(|part| {
+        let left = div().id(SharedString::from(format!("account-left-{slug}")));
+        let is_empty = part == 0;
+        left.flex_none()
+            .font_weight(FontWeight::SEMIBOLD)
+            .when(is_empty, |left| left.text_color(theme.muted))
+            .child(words::part_left(part))
+    });
+    let again = sign_in_again(view, told, cx, theme, ladder);
+    let (beside, under) = match ladder.touch {
+        true => (None, again),
+        false => (again, None),
+    };
+    let identity = identity(view, told, is_numbered.then_some(place), theme, ladder);
+    let head = design::wraps(div().flex(), ladder)
+        .items_start()
+        .gap_x(space::LG)
+        .child(design::beside(identity))
+        .children(left)
+        .children(beside);
+    let body = div()
+        .flex()
+        .flex_col()
+        .gap(space::XS)
+        .child(head)
+        .children(gauge(view, told, cx))
+        .child(usage(view, told, cx, theme, ladder))
+        .children(under.map(|button| div().pt(space::XS).flex().flex_col().child(button)));
+    let menu = menu(view, told, cx, theme, ladder);
+    let row = div()
         .id(SharedString::from(format!("account-{slug}")))
         .role(Role::Group)
         .aria_label(heard)
         .motion(design::reorders())
-        .border_b_1()
-        .border_color(theme.border);
-    match ladder.touch {
-        true => {
-            let identity = identity(view, told, ordinal, theme, ladder);
-            let head = design::wraps(div().flex().gap(space::SM), ladder)
-                .items_start()
-                .child(design::beside(identity))
-                .children(menu.map(|menu| menu.flex_none()));
-            frame
-                .flex()
-                .flex_col()
-                .gap(space::SM)
-                .p(space::BLOCK)
-                .child(head)
-                .child(state)
-                .child(usage)
-                .children(again.map(|button| div().flex().flex_col().child(button)))
-        }
-        false => frame
-            .flex()
-            .flex_wrap()
-            .items_start()
-            .gap(space::LG)
-            .py(space::MD)
-            .children(ordinal.map(|ordinal| ordinal.w(space::XL)))
-            .child(
-                identity(view, told, None, theme, ladder)
-                    .flex_1()
-                    .flex_basis(NAME_AT_LEAST)
-                    .max_w(NAME_AT_MOST),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .w(STANDING)
-                    .flex()
-                    .flex_col()
-                    .gap(space::XS)
-                    .child(state)
-                    .children(again.map(|button| div().flex().child(button))),
-            )
-            .child(
-                usage
-                    .flex_1()
-                    .flex_basis(design::rem(width::SIDE))
-                    .min_w_0(),
-            )
-            .child(div().flex_none().ml_auto().min_w(ladder.hit).children(menu)),
-    }
+        .w_full()
+        .flex()
+        .items_start()
+        .gap_x(space::MD)
+        .py(space::MD);
+    design::wraps(row, ladder)
+        .child(div().flex_none().child(design::face(owner, size, theme)))
+        .child(design::beside(body))
+        .child(div().flex_none().min_w(ladder.hit).children(menu))
 }
 
-/// How many of one provider's accounts are ready, and when the next one is. It is said of all there are,
-/// whichever are shown, since what matters is whether that provider answers.
-fn how_they_stand(same: &[Told]) -> Option<String> {
+/// How many of one provider's accounts are ready and when the next one is, where the page's own first line
+/// counts others beside them. It is said of all there are, whichever are shown, since what matters is whether
+/// that provider answers.
+fn how_they_stand(same: &[Told], every: usize) -> Option<String> {
     let of = same.len();
-    let ready = same
-        .iter()
-        .filter(|told| told.standing.stand == Stand::Ready);
-    let ready = say!(ready_of_all, ready = ready.count(), of);
-    let backs = same.iter().filter_map(|told| told.left.back.as_ref());
-    let next = backs.min_by_key(|back| back.at);
+    let is_told_already = of == every || of < 2;
+    if is_told_already {
+        return None;
+    }
+    let ready = say!(ready_of_all, ready = words::ready(same), of);
+    let next = words::next_back(same);
     let next = next.map(|back| say!(next_back_at, at = back.said));
     let said: Vec<String> = std::iter::once(ready).chain(next).collect();
-    (of > 1).then(|| said.join(" · "))
+    Some(said.join(" · "))
+}
+
+fn provider(view: &Models, same: &[Told], every: usize, theme: &Theme, ladder: &Ladder) -> Div {
+    let provider = &same[0].account.provider;
+    let called = words::provider(provider, view.served.ways());
+    let name = div()
+        .id(SharedString::from(format!("accounts-of-{provider}")))
+        .role(Role::Heading)
+        .aria_level(2)
+        .text_type(ladder.title)
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(called);
+    let stand = how_they_stand(same, every);
+    div()
+        .flex()
+        .flex_wrap()
+        .items_baseline()
+        .justify_between()
+        .gap_x(space::LG)
+        .pt(space::LG)
+        .pb(space::XS)
+        .border_b_1()
+        .border_color(theme.border)
+        .child(name)
+        .children(stand.map(|stand| caption(stand, theme, ladder)))
 }
 
 fn none_shown(cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
@@ -390,6 +492,7 @@ fn none_shown(cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder) -> State
     );
     div()
         .id("accounts-none-shown")
+        .py(space::BLOCK)
         .flex()
         .flex_col()
         .items_start()
@@ -400,67 +503,20 @@ fn none_shown(cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder) -> State
 
 pub(super) fn list(
     view: &Models,
+    held: &[Told],
     cx: &mut Context<Models>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let message = |line: Stateful<Div>| {
-        let line = line.py(space::BLOCK);
-        line.when(ladder.touch, |line| line.px(space::BLOCK))
-            .into_any_element()
-    };
-    let held = match &*view.served.held {
-        Loadable::Ready(held) | Loadable::Reloading(held, _) => held,
-        Loadable::Failed(refusal) => {
-            let again = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| view.read_held(cx));
-            let refusal = design::sentence(refusal);
-            let line = design::refused("accounts", refusal, ladder, theme, again);
-            return line.into_any_element();
-        }
-        Loadable::Idle | Loadable::Loading(_) => {
-            let accounts = design::coming(
-                "accounts-loading",
-                say!(reading_model_accounts),
-                ladder,
-                theme,
-            );
-            let accounts = match ladder.touch {
-                true => accounts,
-                false => accounts.inset(),
-            };
-            let accounts = accounts.rows(design::Lead::Icon, design::placeholder::PAGE);
-            return accounts.build().into_any_element();
-        }
-    };
-    if held.accounts.is_empty() {
-        let about = caption(say!(model_accounts_agents_run_on), theme, ladder);
-        let nothing = div()
-            .id("accounts-empty")
-            .flex()
-            .flex_col()
-            .gap(space::XS)
-            .child(say!(no_model_account_yet))
-            .children(ladder.touch.then_some(about));
-        return message(nothing);
-    }
     let mut body = div().flex().flex_col();
     let mut is_any_shown = false;
-    for same in held.accounts.chunk_by(same_provider) {
+    for same in held.chunk_by(same_provider) {
         let shown = view.shown(same);
         if shown.is_empty() {
             continue;
         }
         is_any_shown = true;
-        let provider = &same[0].account.provider;
-        let id = SharedString::from(format!("accounts-of-{provider}"));
-        let head = design::section_head(
-            id,
-            words::provider(provider, view.served.ways()),
-            ladder,
-            theme,
-        );
-        let head = head.children(how_they_stand(same));
-        body = body.child(head.when(!ladder.touch, |head| head.px_0()));
+        body = body.child(provider(view, same, held.len(), theme, ladder));
         for told in shown {
             let place = same.iter().position(|one| std::ptr::eq(one, told));
             let place = place.map_or(0, |place| place + 1);
@@ -469,6 +525,6 @@ pub(super) fn list(
     }
     match is_any_shown {
         true => body.into_any_element(),
-        false => message(none_shown(cx, theme, ladder)),
+        false => none_shown(cx, theme, ladder).into_any_element(),
     }
 }

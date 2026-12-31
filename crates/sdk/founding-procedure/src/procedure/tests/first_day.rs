@@ -302,6 +302,22 @@ fn sent_by(spec: &Spec) -> Vec<(String, Value)> {
 }
 
 #[test]
+fn the_link_to_add_an_account_opens_the_tab_only_where_the_channel_has_it() {
+    for (older, destination) in [(false, "harness/accounts"), (true, "model")] {
+        let fake = Fake {
+            language: "en",
+            has_an_older_agents_page: older,
+            ..Fake::default()
+        };
+        recommending(None, &fake, new()).unwrap();
+        let desk = &fake.chain.borrow().desk;
+        let (_, list) = desk.page("Set up pond");
+        let link = format!("duck://{CHAIN}/@ducktape-industries/{destination}");
+        assert!(list.contains(&link), "{link}");
+    }
+}
+
+#[test]
 fn a_founder_finds_the_list_first_then_the_rooms_and_the_tutorials() {
     let fake = founded("en", Some(RECOMMENDED));
     let desk = &fake.chain.borrow().desk;

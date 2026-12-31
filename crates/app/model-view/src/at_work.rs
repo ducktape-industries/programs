@@ -1,6 +1,7 @@
 //! Which accounts answer calls right now and for whom, as model's UnderWay tells it. It stands apart from the
-//! accounts because it moves with every call: a row asks it for its own part, so a call that begins or
-//! ends draws that row's mark and nothing around it, and nothing is asked while the page is not drawn.
+//! accounts because it moves with every call: a tank and a row ask it each for a part of their own, so a call
+//! that begins or ends draws those of its account and nothing around them, and nothing is asked while the page
+//! is not drawn.
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
