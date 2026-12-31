@@ -7,6 +7,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::measures::OpenedLook;
+use crate::panes::Details;
 use crate::read::status_word;
 use crate::waits::{NOTHING_SAID, held, untold};
 use crate::words::{when_at, whole};
@@ -243,6 +244,12 @@ fn puts_on_a_day(view: &Tasks, look: &OpenedLook) -> Option<Div> {
 
 fn facts(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) -> Div {
     let OpenedLook { ladder, theme, .. } = look;
+    let no_title_in_sight = ladder.touch && view.details_stand(cx) == Details::InPlace;
+    let title = no_title_in_sight.then(|| {
+        design::heading("task-details-name", task.title.clone(), 2, theme)
+            .text_type(look.sizes.title)
+            .pt(space::BLOCK)
+    });
     let asked = match task.requester {
         Some(requester) => fact(say!(asked_by), look).child(who(view, requester, look)),
         None => fact(say!(opened_by), look).child(who(view, task.opened.by, look)),
@@ -271,6 +278,7 @@ fn facts(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) 
     div()
         .flex()
         .flex_col()
+        .children(title)
         .child(asked)
         .child(whom::row(view, task, look, cx))
         .children(people)

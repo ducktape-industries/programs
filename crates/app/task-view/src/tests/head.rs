@@ -1,4 +1,4 @@
-//! The opened task's head: it alone says the title, which opens the task separately where the task does
+//! The opened task's head and its title, which opens the task separately where the task does
 //! not fill the screen already, and it holds the way to the details. Under the title it says the task's NOW,
 //! which nothing else of the opened task says.
 use view::prelude::Role;
@@ -19,7 +19,18 @@ fn alone((width, height): (f32, f32), touch: bool) -> TestAppContext {
 }
 
 fn times_said(cx: &TestAppContext, words: &str) -> usize {
-    cx.texts().iter().filter(|text| *text == words).count()
+    fn visible(cx: &TestAppContext, node: &Node, words: &str) -> usize {
+        let display = node.style().and_then(|style| cx.styles()[style].display);
+        if display == Some(view::wire::gpui::Display::None) {
+            return 0;
+        }
+        match node {
+            Node::Text(text) => usize::from(text.content == words),
+            Node::RichText { text, .. } => usize::from(text == words),
+            _ => node.children().iter().map(|n| visible(cx, n, words)).sum(),
+        }
+    }
+    visible(cx, cx.root(), words)
 }
 
 #[test]
@@ -29,21 +40,53 @@ fn an_opened_task_says_its_title_once_whatever_stands_beside_it() {
         assert_eq!(times_said(&cx, TITLE), 1, "{:?}", cx.texts());
         details(&mut cx);
         path_to(&cx, "task-head", true);
-        assert_eq!(times_said(&cx, TITLE), 1, "{:?}", cx.texts());
+        assert_eq!(times_said(&cx, TITLE), usize::from(touch));
+        if !touch {
+            let tab = cx.host().requests::<HostTitle>().pop().unwrap();
+            assert!(tab.ends_with(TITLE), "{tab}");
+        }
     }
-    let mut cx = routed(false, "1111");
-    cx.simulate_resize(1600., 900.);
-    seat_as(&mut cx, 15);
-    let its_row_and_its_head = 2;
-    assert_eq!(times_said(&cx, TITLE), its_row_and_its_head);
+    for touch in [false, true] {
+        let mut cx = routed(touch, "1111");
+        cx.simulate_resize(1600., 900.);
+        seat_as(&mut cx, 15);
+        let its_row_and_its_head = 2;
+        assert_eq!(times_said(&cx, TITLE), its_row_and_its_head);
+        details(&mut cx);
+        assert!(cx.find("task-details-shut").is_some());
+        assert_eq!(times_said(&cx, TITLE), its_row_and_its_head);
+    }
+}
+
+#[test]
+fn on_a_phone_the_details_name_the_task_in_full_even_as_someone_renames_it() {
+    let mut cx = alone(PHONE, true);
+    let seat = talk_seat(&cx, false);
     details(&mut cx);
-    assert!(cx.find("task-details-shut").is_some());
-    assert_eq!(
-        times_said(&cx, TITLE),
-        its_row_and_its_head,
-        "{:?}",
-        cx.texts()
-    );
+    path_to(&cx, "task-details-name", false);
+    assert!(holds(cx.node("task-details-lines"), "task-details-name"));
+    let role = cx.interactivity("task-details-name").role;
+    assert_eq!(role, Some(Role::Heading));
+    reads_in_order(&cx, &["Details", TITLE, "Asked by"]);
+    let title = "Write down how the onboarding mail works for people joining on a new phone";
+    cx.host()
+        .handle::<Asked<::task::Task>>(move |query| match query {
+            Query::Task { task: 1111 } => {
+                let task = row(1111, title, Status::Active, SAID_NOW, 90 * DAY);
+                Ok(Reply::Task(Some(task)))
+            }
+            query => answer(query, false),
+        });
+    parts::a_block_moved_it(&mut cx);
+    reads_in_order(&cx, &["Details", title, "Asked by"]);
+    assert_eq!(times_said(&cx, TITLE), 0);
+    assert_eq!(times_said(&cx, title), 1);
+    let name = cx.node("task-details-name");
+    assert!(view::testing::cut(name, cx.styles()).is_empty());
+    press(&mut cx, "task-details-back");
+    assert_eq!(talk_seat(&cx, false), seat);
+    assert!(cx.find("task-details-name").is_none());
+    assert_eq!(times_said(&cx, title), 1);
 }
 
 #[test]
