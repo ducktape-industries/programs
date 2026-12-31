@@ -556,6 +556,7 @@ mod tests {
     mod another_page;
     mod beside;
     mod called;
+    mod calls;
     mod carded;
     mod carried;
     mod enter;

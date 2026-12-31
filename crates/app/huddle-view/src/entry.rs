@@ -2,8 +2,9 @@
 use std::collections::BTreeSet;
 
 use crate::call::Known;
+use crate::spot::Spot;
 use crate::{Huddle, Screen, words};
-use huddle_contract::{Place, PublicRoom, Which};
+use huddle_contract::{PublicRoom, Which};
 use view::Paged;
 use view::prelude::*;
 
@@ -87,15 +88,14 @@ pub(crate) enum Intent {
     Private,
     NewPublic,
     Join { id: String, held: Held },
-    Place(Place),
+    At(Spot),
 }
 
 /// How a huddle to join is held, by which its check names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Held {
     Public(PublicRoom),
-    Room,
-    Thread,
+    At(Spot),
     /// One this account started.
     By(u64),
 }
@@ -105,14 +105,14 @@ impl Held {
         match self {
             Self::By(caller) => Some(*caller),
             Self::Public(room) => Some(room.creator),
-            Self::Room | Self::Thread => None,
+            Self::At(_) => None,
         }
     }
 
-    pub(crate) fn at(place: &Place) -> Self {
-        match place.thread {
-            Some(_) => Self::Thread,
-            None => Self::Room,
+    fn spot(&self) -> Option<&Spot> {
+        match self {
+            Self::At(spot) => Some(spot),
+            Self::Public(_) | Self::By(_) => None,
         }
     }
 }
@@ -133,7 +133,7 @@ impl Huddle {
                     Self::who_is_inside,
                 ),
             }),
-            Intent::Private | Intent::NewPublic | Intent::Place(_) => None,
+            Intent::Private | Intent::NewPublic | Intent::At(_) => None,
         };
         self.entry.intent = Some(intent);
         self.turns_to_a_check(cx);
@@ -159,14 +159,14 @@ impl Huddle {
             Some(Intent::NewPublic) => self.start_public(cx),
             Some(Intent::Join { id, held }) => {
                 let known = Known {
+                    spot: held.spot().cloned(),
                     held: Some(held),
                     joined: inside.and_then(|inside| inside.joined),
-                    ..Known::default()
                 };
                 self.enter_call(id, known, cx);
                 self.join_row(cx);
             }
-            Some(Intent::Place(place)) => self.start_at(place, Vec::new(), cx),
+            Some(Intent::At(spot)) => self.start_at(spot, Vec::new(), cx),
             Some(Intent::Private) | None => {}
         }
     }
@@ -181,11 +181,10 @@ impl Huddle {
         match &self.entry.intent {
             None | Some(Intent::Private) => say!(start_private_huddle).to_owned(),
             Some(Intent::NewPublic) => say!(start_public_huddle).to_owned(),
-            Some(Intent::Place(place)) => words::start_in(place),
+            Some(Intent::At(spot)) => words::start_at(spot),
             Some(Intent::Join { held, .. }) => match held {
                 Held::Public(room) => words::join_room(&self.room_title(room)),
-                Held::Room => say!(join_huddle_in_room).to_owned(),
-                Held::Thread => say!(join_huddle_in_thread).to_owned(),
+                Held::At(spot) => words::join_at(spot),
                 Held::By(caller) => self.return_to(*caller),
             },
         }
@@ -206,7 +205,7 @@ impl Huddle {
     pub(crate) fn way_in_drawn(&self) -> String {
         let named = match &self.entry.intent {
             Some(Intent::Join { held, .. }) => held.named(),
-            Some(Intent::Private | Intent::NewPublic | Intent::Place(_)) | None => None,
+            Some(Intent::Private | Intent::NewPublic | Intent::At(_)) | None => None,
         };
         match named.is_some_and(|account| self.name_read(account).is_none()) {
             true => String::new(),
@@ -214,16 +213,20 @@ impl Huddle {
         }
     }
 
-    /// The huddle's title, or whose it is; none for one you started.
+    /// What the huddle is held on, its title, or whose it is; none for one you started on nothing.
     pub(crate) fn goes_by(&self) -> Option<String> {
-        let held = self.call.as_ref()?.held.as_ref()?;
+        let call = self.call.as_ref()?;
+        if let Some(thing) = call.spot.as_ref().and_then(Spot::title) {
+            return Some(thing.to_owned());
+        }
+        let held = call.held.as_ref()?;
         let someone = held
             .named()
             .filter(|who| Some(*who) != self.session.account)?;
         let name = self.name_read(someone)?;
         Some(match held {
             Held::Public(room) => words::room_title(room.title.as_deref(), &name),
-            Held::By(_) | Held::Room | Held::Thread => words::room_title(None, &name),
+            Held::By(_) | Held::At(_) => words::room_title(None, &name),
         })
     }
 
@@ -237,8 +240,28 @@ impl Huddle {
                 held: Held::Public(_),
                 ..
             }) => say!(join).to_owned(),
+            Some(Intent::Join {
+                held: Held::At(Spot::Thing { .. }),
+                ..
+            }) => say!(join).to_owned(),
+            Some(Intent::At(Spot::Thing { .. })) => say!(start_huddle).to_owned(),
             _ => self.way_in_drawn(),
         }
+    }
+
+    /// Who comes to know of a huddle about to start on something, said over the button that starts it.
+    pub(crate) fn who_will_know(&self) -> Option<&'static str> {
+        match &self.entry.intent {
+            Some(Intent::At(Spot::Thing { .. })) => Some(say!(no_one_is_rung)),
+            _ => None,
+        }
+    }
+
+    /// What the huddle is held on and the link that opens it: somebody rung has it open nowhere yet.
+    pub(crate) fn held_on(&self) -> Option<(String, String)> {
+        let spot = self.call.as_ref()?.spot.as_ref()?;
+        let link = spot.link(&self.session.chain_id)?;
+        Some((spot.title()?.to_owned(), link))
     }
 
     /// The huddles to browse are drawn: who reads is known, and no link is on its way into a call.

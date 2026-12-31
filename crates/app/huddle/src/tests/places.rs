@@ -284,15 +284,20 @@ fn where_no_program_keeps_rooms_any_more_no_call_begins_in_one_and_the_one_on_th
     let lobby = at(LOBBY, None);
     line.ok(ADA, start_in("c1", &lobby));
     line.rooms = None;
-    let places = vec![Address::of(rooms_trait::room(KEEPER, LOBBY))];
-    let held = <Huddle as calls_trait::Calls>::at(&line.reads(), places).unwrap();
-    assert!(held[0].is_none());
+    assert_eq!(in_place(&line, &lobby), None);
     assert_eq!(
         line.refused(BO, start_in("c2", &at(TEAM, None))),
         code::UNAUTHORIZED
     );
     line.ok(ADA, leave("c1"));
-    assert_eq!(in_place(&line, &lobby), None);
+    let places = vec![Address::of(rooms_trait::room(KEEPER, LOBBY))];
+    let held = <Huddle as calls_trait::Calls>::at(&line.reads(), places).unwrap();
+    let held = held[0].as_ref().and_then(|held| held.read());
+    assert_eq!(
+        held.map(|held| held.joined),
+        Some(vec![]),
+        "a thing like any other"
+    );
 }
 
 #[test]

@@ -32,6 +32,8 @@ forge-trait = { path = "../../traits/forge" }
 # the first line somebody wrote with a commit or a review
 resource-trait = { path = "../../traits/resource" }
 agents-trait = { path = "../../traits/agents" }
+# a call at the task shown
+call-view = { path = "../../sdk/call-view" }
 working-view = { path = "../../sdk/working-view" }
 # reads the pictures a question came with
 file-reads = { path = "../../lib/file-reads" }
@@ -46,6 +48,7 @@ serde.workspace = true
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
+calls-trait = { path = "../../traits/calls" }
 view = { path = "../../sdk/view", features = ["laid"] }
 task = { path = "../task" }
 forge = { path = "../forge" }

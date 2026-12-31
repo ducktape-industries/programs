@@ -319,14 +319,14 @@ fn invitation(
         view.decline(declined.clone(), cx);
     });
     let caller = view.name(listed.call.caller);
+    let about = Some(view.rung_about(listed)).filter(|about| !about.is_empty());
     let id = &listed.id;
     design::row(format!("huddle-ring-{id}"), ladder, theme)
         .min_h(ladder.row_tall)
-        .child(design::row_words(design::row_title(
-            words::calling(&caller),
-            ladder,
-            theme,
-        )))
+        .child(
+            design::row_words(design::row_title(words::calling(&caller), ladder, theme))
+                .children(about.map(|about| design::row_caption(about, ladder, theme))),
+        )
         .child(
             div()
                 .flex()

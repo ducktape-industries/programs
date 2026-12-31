@@ -5,8 +5,8 @@ people in it, and it is over when the last of them leaves. Ops say who may be in
 between the apps of those who are, and nothing of them is kept.
 
 There are three kinds, by who may come in. One that `Start` makes is for those it rings, and anyone else knocks. One
-held at a room (`StartIn`) is open to whoever may post there. A public one (`StartPublic`) is open to everyone on the
-network.
+held at a thing (`StartAt`), a page, a task or whatever else a program here keeps, is open to whoever may post there,
+and so is one held in a room (`StartIn`). A public one (`StartPublic`) is open to everyone on the network.
 
 A ring takes over a phone. It is the one thing here that interrupts whatever a person is doing, so ring for what
 can't wait, and write for everything else.
@@ -35,6 +35,17 @@ Sora says "get Minjun and me on a call about the outage, now". Both are in the r
 When it can wait until they are free, start nothing: post the room's own call link (below), and whoever comes first
 opens it.
 
+When what they talk about is a thing here, hold the call on it rather than in a room: whoever has it open sees the
+call and walks in, and nobody has to be told where. `on_at` says whether one is on there already, and `at` names the
+thing by the program that keeps it, its kind and its id, `anchor` empty for the whole of it:
+
+```json
+{"start_at": {"call": "invoice-31", "at": {"resource": {"program": "garage/orders", "kind": "order", "id": "482"}, "anchor": []}, "invited": []}}
+```
+
+With `invited` empty no phone rings, which is right for people who are there already. A ring names the thing to whoever
+may read it.
+
 For office hours or a call whose guests you can't name, `start_public` with a title lists it for everyone. It closes
 when the last person leaves, so it is better opened by whoever hosts it, in the app, than by an agent who will go.
 
@@ -43,8 +54,10 @@ when the last person leaves, so it is better opened by whoever hosts it, in the 
 - *"Nobody asked you into this call."* They send `Knock`, which the app does from the call's link, and somebody in the
   call lets them in. Someone in it can also `Invite` them.
 - *They were taken out.* Only the caller does that, and only somebody in the call lets them back.
-- *A call is on in this room already.* A room has one at a time: join that one. If everybody in it has gone and it
-  still stands, an app closed without a word. It says so as it next opens, or its caller ends the call.
+- *A call is on there already.* A room, a page, a task has one at a time: join that one. If everybody in it has gone
+  and it still stands, an app closed without a word. It says so as it next opens, or its caller ends the call.
+- *A page or a task offers no call.* Nobody may write there now, as once a task is done, or this person may not, as on a
+  page somebody else keeps for themselves. Whoever is in a call as a task is done stays in it.
 - *The ring never came.* attribution and push say why a phone stays quiet.
 
 ## Links
@@ -55,6 +68,8 @@ when the last person leaves, so it is better opened by whoever hosts it, in the 
 - `duck://example-0a1b2c3d/@ducktape-industries/huddle/place/ops` leads into the call on in that room, or, where none
   is, starts it with one press; `…/place/ops/176` is the same for a thread there. Send it with the invitation to a
   call later on: nobody is rung, and whoever presses first opens it.
+- `duck://example-0a1b2c3d/@ducktape-industries/huddle/at/@garage/orders/order/482` does the same for any other thing,
+  by the program that keeps it, its kind and its id.
 
 # Inside huddle
 
@@ -67,34 +82,48 @@ goes over those rows a page at a time and leaves out what nobody is in, 20 looke
 huddle-view reads neither public list while a Leave of its own is on its way: read before it lands, each still counts the
 person in the call they left. A public huddle they are in stands among their own there, and not among those to join.
 
-## Calls held at a place
+## Calls held at a thing
 
-A place is a room, by its id with whichever program fills the role `rooms`, or a thread in one. Who may post there is
-the room's to say: huddle asks its program by the `resource` trait (`Admits`) and does not keep the answer
-it had at Join. Where no program fills the role a call is held at no place, and the others go on. From the first call held in a room to the end of the last it
-subscribes at the subscriptions role to the room's conversation
-(`heard.rs`), where whatever fills the `messaging` role announces (kind `access`) when
-the room lets an account go, is archived or changes who may post; the role
-hands that to huddle as Announced, which nobody else may send. Everyone
-the change may concern who is in a call held there, its caller too, is then
-judged again, and who may no longer post is out: their live row is revoked,
-and the last one out ends the call. One who was asked in stays, since a
-person in the call asked them, not the room. On a network that seats no
-program at the role nobody is taken out this way, and a call that was held
-before huddle subscribed hears nothing until the room's next call.
+A call is held at a thing any program keeps, or at a part of one, by its address: the program, the thing's kind and
+id, and the part (`places.rs`). huddle knows no kind of thing. It asks the thing's own program by the `resource`
+trait, so one made tomorrow has calls once it answers that trait, and nothing here changes for it. A room, or a thread
+in one, is such a thing too. Rooms were here first and have a shorter name (`Place`: a room's id with whichever
+program fills the role `rooms`), which StartIn, InPlace, InChannels and HeldAt take, and each of them reads and writes
+the same rows by the address it stands for: `held/<call>` is where a call is held, `on/<thing>/<part>` the newest call
+there. An address is brought to the name its program runs under now, on its way in as on its way out, so a thing has
+one call by whichever link somebody came. A room's is not asked, since chat asks for its whole list of rooms at once.
 
-A view of any other program asks what is live at the places it shows by the `calls` trait (`crates/traits/calls`,
-`src/by_trait.rs`): `At` answers for each place the path its call opens at and who is in it.
-InPlace, InChannels and HeldAt read what is live where; LinkPreviews labels
-`call/<id>` links for chat, and LinkProgress answers how each stands, in the
-store crate's `progress` contract: a public room's title or Huddle, who
-called, the names of who is in it, since when it runs and one stage, On the
-call, whose icon and colour are a call's own, over the moment it ends, and, where
-one call alone is asked, its look on a card (`queries::look`). As someone joins or leaves and as it ends, huddle announces kind
-`progress` at the call's address, by nobody and settling nothing, so whoever
-shows a call hears it move and a task that links it gains no step. Each seat also publishes `voice/{account}`, the
-voice its holder called in, and `words/{account}`, that voice's transcript,
-which everyone seated reads, and `point/{account}`, what its holder points at.
+Who may start one is whoever may post there (`Admits`), asked each time and never kept. Who may be in it is the same,
+and once nobody may post there any more (`Posting::Closed`: a task is done, a room is archived) whoever takes part in
+the thing and reads it. So a call goes on over the end of what it was about, and only a new one can't begin. `TakePart`
+is asked beside reading because a members-only room is read by everyone. Where the thing's
+program refuses to answer, or fails at it, nobody comes in by it and the thing goes unnamed, and that is all: who calls
+whom and what is on are huddle's own to say, so a badly made app keeps nobody from the calls that ring them.
+
+From the first call held at a thing to the end of the last huddle subscribes at the subscriptions role to the thing's
+conversation (`heard.rs`), where whatever fills the `messaging` role announces (kind `access`) when the thing lets an
+account go, is over or changes who may post. A program says that of its own thing with the messaging trait's
+`changed`, as chat, pages and task do; one that never says it takes nobody out by itself. The role hands it to huddle
+as Announced, which nobody else may send. Everyone the change may concern who is in a call held there, its caller too,
+is then judged again, and who may no longer be in it is out: their live row is revoked, and the last one out ends the
+call. One who was asked in stays, since a person in the call asked them, not the thing. On a network that seats no
+program at the role nobody is taken out this way. A thing whose id holds a `/` has no address to hear at, and no link
+that opens a call there, so no call is held at it (`places::check`).
+
+A view of any other program asks what is live at the things it shows by the `calls` trait (`crates/traits/calls`,
+`src/by_trait.rs`): `At` answers for each the path its call opens at and who is in it, and none where no call is on
+and whoever asks may start none, so that no screen offers what is then refused. The `call-view` crate
+(`crates/sdk/call-view`) draws the button and the line from it, in any view. A room is answered for from huddle's own
+rows alone, and chat, which knows who posts in it, offers no call where they may not. OnAt and HeldOn answer the same with what the thing is called. A program that asks
+another is told whatever it asks, so huddle judges the reader itself (`places::shows`) before it passes on a thing's
+name, a call at it or the words of a ring. InPlace, InChannels and HeldAt read what is live in rooms; LinkPreviews
+labels `call/<id>` links for chat, and LinkProgress answers how each stands, in the store crate's `progress` contract:
+a public room's title or Huddle, who called, the names of who is in it, since when it runs and one stage, On the call,
+whose icon and colour are a call's own, over the moment it ends, and, where one call alone is asked, its look on a
+card (`queries::look`). As someone joins or leaves and as it ends, huddle announces kind `progress` at the call's
+address, by nobody and settling nothing, so whoever shows a call hears it move and a task that links it gains no step.
+Each seat also publishes `voice/{account}`, the voice its holder called in, and `words/{account}`, that voice's
+transcript, which everyone seated reads, and `point/{account}`, what its holder points at.
 
 `crates/traits/voice-agents` holds what a call and the agent that comes into it by voice say to each other, so neither view
 carries a copy and either program can be replaced: the role `voice-agents`, whose program the room is lent to, the place it
@@ -126,7 +155,7 @@ leaves as they are taken out is out all the same, whichever lands first.
 Whether an account can be rung is read off what identity's `Who` says of it, one read for all of them. An agent is rung, and so is a linked
 network's guest, who may be in a call as anyone is.
 
-A ring (Start, StartIn, Invite), a knock (Knock) and a let in (Admit) each
+A ring (Start, StartIn, StartAt, Invite), a knock (Knock) and a let in (Admit) each
 stand as one row, ask/<call>/<account>, from the op that asks until
 something ends it: a Join, a Decline, a Leave, an answer at the door, the
 call's end, or its run-out. The op that asks books a RunOut with the
@@ -174,7 +203,7 @@ host (`op.farewell`) before the op that puts you in the call, for as long as you
 the view's takes it over, so a call outlives huddle's Set. An app that died is
 heard as it next starts; until then its person stays in, unless they hang up on
 another device or the caller takes them out, and while such a call is held at a
-place, the next StartIn there waits for that.
+thing, the next one there waits for that.
 
 huddle-view counts and names everyone in `joined`, in the room as in the lists to browse, and draws a tile for
 each from the moment you are in: whoever called you is there before a sound of theirs is. They stand in the
@@ -248,10 +277,12 @@ call by who is told of it. On a network that seats no program at the role
 huddle reports nothing.
 
 Each notice's words are here too (`told::words`, answered to the role as `Notifier::words`): a ring
-is `<caller> is calling`, with how many are asked in when more than two, and carries the call's link,
-which answers it, and the link that leaves the call; a knock is `<knocker> is asking to join`; a let
-in is `You were let into <caller>'s call`. huddle-view draws the same words from the same functions
-and posts no notice: sidebar's notifier raises each on a desktop, and push wakes a phone for it.
+is `<caller> is calling`, with the thing the call is held at, where that is no room and whoever is
+rung reads it, and how many are asked in when more than two (`told::rung_about`), and carries the
+call's link, which answers it, and the link that leaves the call; a knock is `<knocker> is asking to
+join`; a let in is `You were let into <caller>'s call`. huddle-view draws the same words from the
+same functions and posts no notice: sidebar's notifier raises each on a desktop, and push wakes a
+phone for it.
 
 `Label` answers, for an ask that stands, what is asked (a ring as
 `Huddle with <n> people`, a knock as `Asking to join your Huddle`, a let in

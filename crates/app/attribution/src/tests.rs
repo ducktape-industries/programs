@@ -15,6 +15,7 @@ mod by_trait;
 mod followed;
 mod panels;
 mod quieted;
+mod rings;
 mod words;
 
 const ADA: &[u8] = b"ada-key";

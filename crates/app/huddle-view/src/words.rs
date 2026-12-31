@@ -2,9 +2,10 @@
 //! each one the desktop's tree shows too (the trouble a piece reports, the
 //! names of the toggles, what a device list and a picker say, the room's
 //! words). A sentence only the desktop says stays in its tree.
-pub(crate) use huddle_contract::told::{asking_to_join, calling, huddle_with};
+pub(crate) use huddle_contract::told::{asking_to_join, calling, rung_about};
 use view::prelude::*;
 
+use crate::spot::Spot;
 use crate::{DoorStage, Kind, RECORD_SECONDS, Which};
 
 /// Which piece a trouble line speaks of.
@@ -63,12 +64,24 @@ pub(crate) fn unheard(why: &str) -> String {
     say!(nothing_played_why, why)
 }
 
-pub(crate) fn start_in(place: &huddle_contract::Place) -> String {
-    match place.thread {
-        Some(_) => say!(start_huddle_in_thread).to_owned(),
-        None => say!(start_huddle_in_room).to_owned(),
+pub(crate) fn start_at(spot: &Spot) -> String {
+    match (spot.room(), spot.title()) {
+        (Some(place), _) if place.thread.is_some() => say!(start_huddle_in_thread).to_owned(),
+        (Some(_), _) => say!(start_huddle_in_room).to_owned(),
+        (None, Some(thing)) => say!(start_huddle_on_thing, thing),
+        (None, None) => say!(start_huddle).to_owned(),
     }
 }
+
+pub(crate) fn join_at(spot: &Spot) -> String {
+    match (spot.room(), spot.title()) {
+        (Some(place), _) if place.thread.is_some() => say!(join_huddle_in_thread).to_owned(),
+        (Some(_), _) => say!(join_huddle_in_room).to_owned(),
+        (None, Some(thing)) => say!(join_huddle_on_thing, thing),
+        (None, None) => say!(join_huddle).to_owned(),
+    }
+}
+
 pub(crate) fn return_to(caller: &str) -> String {
     say!(return_to_caller_s_huddle, caller)
 }

@@ -10,6 +10,7 @@ pub(crate) const BUTTON: &str = "pages-more";
 pub(crate) const ANCHOR: &str = "pages-more-anchor";
 pub(crate) const OVERLAY: &str = "pages-more-overlay";
 pub(crate) const MENU: &str = "pages-more-menu";
+pub(crate) const CALL_ITEM: &str = "pages-more-menu/call";
 pub(crate) const FIND_ITEM: &str = "pages-more-menu/find";
 pub(crate) const COPY_ITEM: &str = "pages-more-menu/copy-markdown";
 pub(crate) const PLACE_ITEM: &str = "pages-more-menu/my-place";

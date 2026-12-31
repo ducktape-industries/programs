@@ -96,10 +96,17 @@ fn over_the_bar(
         let row = div().flex_none().p(design::space::SM);
         row.flex().justify_center().child(line)
     });
-    let held = (agents.into_iter())
-        .chain(knocks)
-        .chain(mic_trouble)
+    let held_on = view.held_on().map(|(thing, link)| {
+        let opens = say!(open_thing, thing);
+        design::link("huddle-held-on", opens, link, ladder, theme)
+            .flex_none()
+            .px(design::space::BLOCK)
+    });
+    let held = (held_on.into_iter())
         .map(IntoElement::into_any_element)
+        .chain(agents.into_iter().map(IntoElement::into_any_element))
+        .chain(knocks.into_iter().map(IntoElement::into_any_element))
+        .chain(mic_trouble.into_iter().map(IntoElement::into_any_element))
         .chain(above.map(IntoElement::into_any_element))
         .chain([stage(view, over, cx, ladder, theme).into_any_element()]);
     if !ladder.narrow {

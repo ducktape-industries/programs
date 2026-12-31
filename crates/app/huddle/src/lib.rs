@@ -15,11 +15,14 @@
 //!   view names it by) and its dispatch: one match over every op and one
 //!   over every query
 //! - `rules.rs`: what each op checks and writes
-//! - `heard.rs`: what huddle hears of a room a call is held in
+//! - `places.rs`: the thing a call is held at, who may be there and what it is called
+//! - `heard.rs`: what huddle hears of that thing
+//! - `upgrade.rs`: the rows earlier builds kept, brought to what this one reads
 //! - `queries.rs`: one function per question
 //! - `tests.rs`: the program natively over `::program::MockHost`
 mod by_trait;
 mod heard;
+mod places;
 mod program;
 mod queries;
 mod rules;
@@ -27,6 +30,7 @@ pub mod state;
 #[cfg(test)]
 mod tests;
 pub mod told;
+mod upgrade;
 
 use ::program::Env;
 use ::program::live::Grant;
@@ -103,6 +107,17 @@ pub fn describe(op: &Op) -> describe::Description {
             fields.push(field("calling", accounts(invited)));
             ("Start a huddle in a room".to_owned(), fields)
         }
+        Op::StartAt { call, at, invited } => (
+            "Start a huddle on something".to_owned(),
+            vec![
+                field("call", Value::text(call)),
+                field(
+                    "at",
+                    Value::text(messaging_trait::link::path(at, None).join("/")),
+                ),
+                field("calling", accounts(invited)),
+            ],
+        ),
         Op::Start { call, invited } => (
             "Call people".to_owned(),
             vec![
@@ -183,6 +198,7 @@ pub fn describe(op: &Op) -> describe::Description {
             "Hear what happened where a call is held".to_owned(),
             vec![field("what", Value::text(activity.text.clone()))],
         ),
+        Op::CarryOn => ("Move the older rows of calls".to_owned(), Vec::new()),
     };
     describe::Description { title, fields }
 }

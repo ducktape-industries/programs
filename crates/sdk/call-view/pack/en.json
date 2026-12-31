@@ -1,0 +1,14 @@
+{
+  "a_network_may_word": {
+    "go_back": "Return",
+    "join": "Join",
+    "join_the_huddle": "Join the huddle",
+    "name_is_in_a_huddle_here": "{name} is in a huddle here",
+    "names_are_in_a_huddle_here": "{names} are in a huddle here",
+    "return_to_the_huddle": "Return to the huddle",
+    "start_a_huddle": "Start a huddle",
+    "you": "You",
+    "you_are_in_a_huddle_here": "You are in a huddle here"
+  },
+  "no_network_may_word": {}
+}

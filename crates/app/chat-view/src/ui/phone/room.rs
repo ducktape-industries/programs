@@ -72,7 +72,7 @@ pub(super) fn screen(
         theme,
     )
     .goes_on(super::name_key(&room.id));
-    let page = match chat.offers_huddle(chat.huddles.room.as_ref()) {
+    let page = match chat.offers_huddle(None) {
         true => page.trailing(huddle(chat, cx, theme, ladder)),
         false => page,
     };
@@ -91,7 +91,7 @@ pub(super) fn screen(
             None => page,
         },
     };
-    let live = chat.huddles.room.as_ref().map(|live| {
+    let live = chat.huddle(None).map(|live| {
         div()
             .id("chat-room-huddle-live")
             .px(design::space::BLOCK)
@@ -175,7 +175,7 @@ fn huddle(
     design::icon_button(
         "chat-room-huddle",
         design::icon("headphones", ladder.icon),
-        crate::huddles::label(chat.huddles.room.as_ref()),
+        crate::huddles::label(chat.huddle(None)),
         ladder,
         theme,
         open,

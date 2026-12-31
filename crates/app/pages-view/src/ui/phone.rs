@@ -95,6 +95,13 @@ fn page_menu(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
         view.copy_markdown_from(more::COPY_ITEM, cx)
     }));
     let copied = view.open_page.answers.of(more::COPY_ITEM, cx);
+    let call = view.call_offered().map(|offered| {
+        let opens: Press = Box::new(cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
+            view.put_page_menu_away(cx);
+            view.open_call(cx);
+        }));
+        row(more::CALL_ITEM, offered, call_view::ui::GLYPH, opens)
+    });
     let place = view.shows_my_place().map(|shown| {
         let turn: Press =
             Box::new(cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.turn_my_place(cx)));
@@ -122,6 +129,7 @@ fn page_menu(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
         .flex()
         .flex_col()
         .pb(space::BLOCK)
+        .children(call)
         .child(row(more::FIND_ITEM, words::FIND_IN_PAGE, "search", find))
         .child(row(
             more::HISTORY_ITEM,
@@ -255,6 +263,7 @@ fn page(view: &Pages, doc: &Doc, cx: Cx, k: &Kit) -> AnyElement {
     page.trailing(super::talk_line::button(view, k, discussion))
         .children(super::removing(view, cx, k))
         .children(view.outside_line(cx, k))
+        .children(view.call_line(cx, k))
         .children(super::nobody(view, cx, k))
         .children(super::find::bar(view, cx, k))
         .children(super::note(view, cx, k))

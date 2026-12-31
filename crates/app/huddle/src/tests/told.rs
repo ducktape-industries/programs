@@ -6,6 +6,7 @@ use attribution::Notice;
 use notifications_trait::Strength;
 use notifier_trait::{Object, Reason};
 
+use super::things::{GIFT, ORDERS, Orders, WINTER_TYRES, breaks_down, opens, start_at, the};
 use super::{ADA, BO, CALL, CY, DEE};
 use crate::told::{KNOCK, LET_IN, RING};
 use crate::{Call, Huddle, Op, PROGRAM, Query, RING_MS, Reply};
@@ -292,4 +293,33 @@ fn a_knock_reads_as_its_knocker_and_a_letting_in_as_the_call() {
         let_in.title,
         format!("You were let into account {ADA}'s call")
     );
+}
+
+#[test]
+fn a_ring_names_the_thing_the_call_is_held_at_to_who_reads_it() {
+    opens();
+    let mut chain = attributing();
+    chain.seat::<Orders>(ORDERS);
+    send(&chain, ADA, start_at(CALL, WINTER_TYRES, &[BO])).unwrap();
+    assert_eq!(worded(&chain, BO).body, "Winter tyres");
+    send(&chain, ADA, start_at("call-2", GIFT, &[CY, DEE])).unwrap();
+    let ring = worded(&chain, CY);
+    assert_eq!(ring.title, format!("account {ADA} is calling"));
+    assert_eq!(
+        ring.body, "Huddle with 3 people",
+        "the gift is kept from CY"
+    );
+    let asked = Query::HeldOn { call: CALL.into() };
+    let Reply::There(Some(there)) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("a call at a thing is held on it");
+    };
+    assert_eq!(there.at, the(WINTER_TYRES));
+    breaks_down();
+    let ring = worded(&chain, BO);
+    assert_eq!(
+        (ring.title, ring.body),
+        (format!("account {ADA} is calling"), String::new()),
+        "who calls is told whatever becomes of the thing's program"
+    );
+    assert!(ring.leave.is_some());
 }

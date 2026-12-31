@@ -45,6 +45,9 @@ than writing it twice.
 - `shareable-view`: "Public link" on a thing its program shows to somebody with no account (the trait `shareable`): the
   line that says a link opens it, and the sheet where one is made or asked for, copied and ended. Its
   [README](../crates/sdk/shareable-view/README.md) says what the view around it gives.
+- `call-view`: a call at a thing people look at together: the button that starts one there, and the line that says who is
+  in one and joins them, for any program whose things are talked about. Its [README](../crates/sdk/call-view/README.md)
+  says what the view around it gives.
 - `writing-view`: the field words are written in with their formatting, Chat's composer's and a letter's: its marks
   while they are written, the presses that format, and what Enter and a paste make of it. Its
   [README](../crates/sdk/writing-view/README.md) says what the view around it does.

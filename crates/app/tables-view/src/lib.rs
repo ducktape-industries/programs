@@ -9,6 +9,7 @@ mod arranged;
 mod asks;
 mod at;
 mod board;
+mod calls;
 mod card;
 mod carry;
 mod file;
@@ -161,6 +162,8 @@ pub struct Tables {
     #[serde(skip)]
     talks: view::Seat,
     #[serde(skip)]
+    calls: call_view::Calls,
+    #[serde(skip)]
     people: Found,
     #[serde(skip)]
     card: card::InItsCard,
@@ -235,6 +238,7 @@ impl View for Tables {
             view.begins_in_the_first_cell(window, cx);
             view.look_for_whom(window, cx);
             view.settle_card(cx);
+            view.settles_calls(cx);
             view.settles_lights();
             view.settles_who_writes(cx);
             view.holds_the_file_against_the_rows(cx);
@@ -416,6 +420,12 @@ impl Tables {
 
     /// The conversation about a table or one of its rows.
     pub(crate) fn talk_link(&self, table: u64, row: Option<u64>) -> Option<String> {
+        let place = self.talked_about_at(table, row);
+        view::talk::link_to(self.chain.as_ref()?, self.talks.program()?, &place, None)
+    }
+
+    /// Where people talk about a table or one of its rows.
+    fn talked_about_at(&self, table: u64, row: Option<u64>) -> messaging_trait::Address {
         use messaging_trait::{Address as Place, Part, Resource};
         let resource = Resource {
             program: self.runs_as.clone(),
@@ -427,7 +437,7 @@ impl Tables {
             kind: tables_contract::address::ROW.to_owned(),
             id: row.to_string(),
         }));
-        view::talk::link_to(self.chain.as_ref()?, self.talks.program()?, &place, None)
+        place
     }
 
     pub(crate) fn named(&self, account: u64) -> String {

@@ -25,6 +25,7 @@ mod people;
 mod pointing;
 mod sharing;
 mod shortcuts;
+mod spot;
 mod talk;
 mod ui;
 mod words;
@@ -238,7 +239,7 @@ pub struct Huddle {
     /// The calls ringing you, as the program lists them: the rings shown
     /// on the check.
     #[serde(skip)]
-    pub(crate) ringing: Reread<Vec<huddle_contract::Listed>>,
+    pub(crate) ringing: Reread<call::Rings>,
     #[serde(skip)]
     pub(crate) accounts: Accounts,
     #[serde(skip)]

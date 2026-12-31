@@ -2,7 +2,7 @@
 //! an embed (`frame.rs`); chat keeps the room list, the room's chrome and its facts: seats, seals,
 //! reads, rules, widgets and notices (`notifier.rs`, run by the host once per network).
 
-#[macro_use(as_is, say)]
+#[macro_use(say)]
 extern crate view as _;
 
 mod actions;
@@ -100,7 +100,6 @@ impl View for Chat {
         self.room_menu = None;
         self.watch(cx);
         self.follow_list_drawn(cx);
-        self.follow_huddle(cx);
         cx.follow_seat(
             self,
             messaging_trait::NAME,

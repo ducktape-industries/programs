@@ -10,9 +10,9 @@ use identity_role::CallsAccount as _;
 use notifications_trait::{Noted, Report, Strength};
 use notifier_trait::{Actor, Change, Object, Reason, Words};
 
-use crate::state::{ASKS, CALLS};
+use crate::state::{ASKS, CALLS, HELD};
 
-use crate::Asking;
+use crate::{Asking, places};
 
 const ACCOUNT_AFTER: char = ':';
 
@@ -111,6 +111,24 @@ pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label
     }))
 }
 
+/// What the thing a call is held at is called, for one who reads it. A room goes unnamed: in the one two
+/// people have to themselves its name only says the caller's again.
+fn held_on(ctx: &QueryCtx, call: &str, reader: u64) -> Result<Option<String>, Error> {
+    let Some(at) = HELD.get(ctx, &call.to_owned())? else {
+        return Ok(None);
+    };
+    let at = places::settled(ctx, at)?;
+    if places::place(ctx, &at).is_some() {
+        return Ok(None);
+    }
+    let access = places::access(ctx, &at.resource);
+    let reads = access.is_some_and(|access| access.readers.admit(reader));
+    if !reads {
+        return Ok(None);
+    }
+    Ok(places::label(ctx, &at.resource).map(|label| label.title))
+}
+
 pub fn let_into(caller: &str) -> String {
     format!("You were let into {caller}'s call")
 }
@@ -129,17 +147,22 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
     };
     let program = &ctx.env().program;
     let opens = ["call".to_owned(), id.to_owned()];
-    let with = huddle_with(call.people().count());
+    let people = call.people().count();
+    let with = huddle_with(people);
     let called = match with.is_empty() {
         true => "Huddle".to_owned(),
-        false => with.clone(),
+        false => with,
     };
     let words = |title, body| Words::of(program, &opens, called, title, body);
     Ok(match reason.as_str() {
-        RING => Some(Words {
-            leave: ducklink::path(program, &["call", id, "leave"]),
-            ..words(calling(&ctx.called(call.caller)?), with)
-        }),
+        RING => {
+            let on = held_on(ctx, id, change.recipient)?;
+            let caller = ctx.called(call.caller)?;
+            Some(Words {
+                leave: ducklink::path(program, &["call", id, "leave"]),
+                ..words(calling(&caller), rung_about(on.as_deref(), people))
+            })
+        }
         KNOCK => Some(words(asking_to_join(&ctx.called(asked)?), String::new())),
         LET_IN => Some(words(let_into(&ctx.called(call.caller)?), String::new())),
         _ => None,

@@ -67,10 +67,10 @@ pub fn thread(
     let close =
         cx.listener(|chat, _: &ClickEvent, window, cx| chat.shut(Beside::Thread, window, cx));
     let shown = chat.thread_beside(cx);
-    let offers = |root: &u64| chat.offers_huddle(chat.huddles.threads.get(root));
+    let offers = |root: &u64| chat.offers_huddle(Some(*root));
     let huddle = shown.filter(offers).map(|root| {
         let open = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_huddle(Some(root), cx));
-        let label = crate::huddles::label(chat.huddles.threads.get(&root));
+        let label = crate::huddles::label(chat.huddle(Some(root)));
         let named = words::in_this_thread(&label);
         button("chat-thread-huddle", label, ladder, theme, open).named(named)
     });

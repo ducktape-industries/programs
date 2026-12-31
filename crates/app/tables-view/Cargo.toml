@@ -23,6 +23,8 @@ json-render = { path = "../../sdk/json-render" }
 # the comments on a table and on each of its rows, drawn in its screen
 messaging-trait = { path = "../../traits/messaging" }
 conversation = { path = "../../lib/conversation" }
+# a call at the table that is open
+call-view = { path = "../../sdk/call-view" }
 # whose names a column of a file holds
 identity-role = { path = "../../roles/identity" }
 ducklink = { workspace = true }
@@ -33,6 +35,7 @@ serde.workspace = true
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
+calls-trait = { path = "../../traits/calls" }
 programs-role = { path = "../../roles/programs" }
 # the program itself answers the tests' screens
 program = { path = "../../sdk/program" }

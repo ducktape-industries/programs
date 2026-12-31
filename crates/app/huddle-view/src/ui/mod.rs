@@ -664,10 +664,15 @@ fn settings(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<
         .child(record(view, cx, &theme))
         .child(monitor(view, cx, &theme))
         .child(div().flex_1())
+        .children(who_will_know(view, &design::POINTER, &theme))
         .child(match view.before_joining() {
             Some(first) => entry::said(first, &design::POINTER, &theme).into_any_element(),
             None => join_button(view, cx, &theme).into_any_element(),
         })
+}
+
+fn who_will_know(view: &Huddle, ladder: &design::Ladder, theme: &Theme) -> Option<Div> {
+    (view.who_will_know()).map(|known| entry::said(known, ladder, theme))
 }
 
 fn field(label: &'static str, control: impl IntoElement, theme: &Theme) -> Div {
@@ -1524,6 +1529,28 @@ fn room_chip(view: &Huddle, speaking: bool) -> Div {
         })
 }
 
+/// What the room goes by. Of a huddle held on something it opens that.
+fn called(view: &Huddle, theme: &Theme) -> AnyElement {
+    let Some((thing, link)) = view.held_on() else {
+        return div()
+            .text_type(design::text::BODY)
+            .font_weight(FontWeight::MEDIUM)
+            .max_w(CALLED_MOST)
+            .truncate()
+            .child(view.room_called())
+            .into_any_element();
+    };
+    let opens = say!(open_thing, thing = &thing);
+    design::link("huddle-held-on", thing, link, &design::POINTER, theme)
+        .text_type(design::text::BODY)
+        .text_color(theme.foreground)
+        .font_weight(FontWeight::MEDIUM)
+        .max_w(CALLED_MOST)
+        .truncate()
+        .aria_label(opens)
+        .into_any_element()
+}
+
 /// The room's bar: its name and clock, the microphone and camera with
 /// their menus, Invite, Leave, and who is here. A microphone in trouble is
 /// tried again or kept off beside its control; a bar short of words leaves
@@ -1535,14 +1562,7 @@ fn bar(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor {
         .flex()
         .flex_col()
         .gap(px(2.))
-        .child(
-            div()
-                .text_type(design::text::BODY)
-                .font_weight(FontWeight::MEDIUM)
-                .max_w(CALLED_MOST)
-                .truncate()
-                .child(view.room_called()),
-        )
+        .child(called(view, theme))
         .child(
             div()
                 .id("huddle-clock")

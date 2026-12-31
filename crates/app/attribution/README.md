@@ -43,7 +43,8 @@ Nothing opens a screen on somebody's device by itself, and no notice carries a l
 Will it reach them? push's `Routed` answers null where this network reaches no phones yet, and its `Devices` says
 whether that person has a phone at all; without one they see it when they open the app. If neither explains a
 silence, the choice may be theirs: they turned that app's notices off, or that room's, or blocked who wrote. You
-can't read any of the three, so ask them.
+can't read any of the three, so ask them. And one program rings somebody 20 times an hour at most, whoever calls: a
+call past that makes no sound.
 
 ## Change what rings somebody's phone
 
@@ -106,7 +107,9 @@ answers by the `notifier` trait (the `notifier-trait` crate), so it works wherev
    act is meant for that person and they would want to be interrupted. Use `Ring` for nothing but somebody waiting
    this minute, and report the withdrawal the moment nobody is. Keep no switch for it yourself: from the first
    notice that rings or alerts anybody, your program stands by its view's name among those each person can turn
-   off, and one they turned off tells them nothing whatever strength you give.
+   off, and one they turned off tells them nothing whatever strength you give. One program rings one
+   account 20 times an hour at most: a ring past that is recorded as `Quiet`, so nobody hears it, and nothing
+   refuses it.
 3. Answer `Notifier::words` with the title, the body and the link the notice opens. It is asked each time a
    notice is read, so better words reach old notices too. Answer none where nothing is left to say.
 4. Where something in your program waits on a person's own answer, answer `Notifier::asks` with that list: it then
@@ -175,7 +178,7 @@ the account is then `quiet`. A relation with no strength, one the account made i
 blocks stay untold, a program that reports nothing of a place its reader turned off reports nothing to raise, and a
 notice made before the choice stays as it was. A choice stands after its program is renamed.
 
-Which programs an account turned off (`KeepQuiet`) is a row a program (`quieted/<account>/<program>`), read last:
+Which programs an account turned off (`KeepQuiet`) is a row a program (`quieted/<account>/<program>`), read after both:
 whatever a report names and `AlertMeOf` raised joins that account's notices as `quiet`, a ring and what only an open
 app shows too. So push, the app's banner, the list under the bell and Desk follow it as they follow any strength, and
 none knows of the choice. It takes no notice away: it is numbered and stands as any other, `LiveNotices` holds it, and
@@ -186,6 +189,14 @@ Which programs there are to turn off is noted as they tell: the first notice of 
 whomever, writes `loud/<program>`, with whether it ever rang, before anybody's choice lowers it. `Tellers` answers
 those and the ones the reader keeps quiet, and leaves out what runs no more. An upgrade notes those that told somebody
 before this was kept, off the notices they left (`src/upgrade.rs`).
+
+A ring takes over a phone, so one program rings one account only as often as people call each other: 20 times within
+an hour, which is a call every three minutes (`src/rings.rs`). A ring past that joins as `quiet` and wakes nothing,
+and the act that rang goes through as it would have. It is held here because every ring passes here, whichever
+program it comes from, and a phone is woken only for what this record holds. Each program is counted by itself, so
+that one that rings on and on uses up nobody else's rings. A ring that joins no notices counts for none, nor
+does one of a program the account keeps quiet.
+`rang/` keeps the times of those that rang, no more than 20 of them. An alert is held to no number.
 
 An upgrade fills the notices for changes recorded before attribution kept them (`src/upgrade.rs`): an addition
 another than its recipient made joins as `quiet` and stands among `LiveNotices` while its relation stands, and

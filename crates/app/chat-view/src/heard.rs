@@ -26,7 +26,7 @@ pub(crate) fn row(chat: &Chat, info: &ChannelInfo, name: String) -> String {
         Some(name),
         unread.map(|count| words::unread(&count)),
         is_members_only.then(|| words::MEMBERS_ONLY.to_owned()),
-        (chat.huddles.live.contains(id)).then(|| words::HUDDLE_LIVE.to_owned()),
+        chat.holds_huddle(id).then(|| words::HUDDLE_LIVE.to_owned()),
     ];
     said.into_iter().flatten().collect::<Vec<_>>().join(", ")
 }
@@ -51,7 +51,7 @@ pub(crate) fn told(chat: &Chat, place: &str, cx: &App) -> [Stateful<Div>; 6] {
     let refused = refused.map(Said::alert);
     let names = names_unread(chat).map(Said::polite);
     let again = (chat.shared.started_again()).then(|| Said::polite(words::SETTINGS_STARTED_AGAIN));
-    let huddle = (chat.huddles.room.is_some()).then(|| Said::polite(words::HUDDLE_LIVE));
+    let huddle = (chat.huddle(None).is_some()).then(|| Said::polite(words::HUDDLE_LIVE));
     let at = |what: &str| format!("chat-told-{what}/{place}");
     let huddle_in = at(&format!("huddle/{}", chat.room_id()));
     [

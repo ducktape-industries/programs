@@ -8,6 +8,7 @@ mod kept;
 mod panels;
 mod program;
 mod reader;
+mod rings;
 mod rules;
 mod state;
 #[cfg(test)]

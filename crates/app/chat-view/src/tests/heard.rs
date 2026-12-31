@@ -34,17 +34,18 @@ fn has_keys(cx: &TestAppContext, node: &str) -> bool {
 fn a_rooms_row_says_its_unread_and_who_may_write_beside_its_name() {
     let (mut cx, view) = opened();
     home(&mut cx, &view);
-    cx.update(&view, |chat, _, cx| {
+    view.read(|chat| {
         let info = channel("general", "General", 3);
         assert_eq!(crate::heard::row(chat, &info, "General".into()), "General");
+    });
+    huddles::live_in(&cx, "general".into());
+    cx.run_until_parked();
+    view.read(|chat| {
         let mut closed = channel("general", "General", 3);
         closed.channel.post_policy = PostPolicy::MembersOnly;
-        chat.huddles.live.insert("general".into());
         let said = crate::heard::row(chat, &closed, "General".into());
         assert_eq!(said, "General, Members only, Huddle live");
-        cx.notify();
     });
-    cx.run_until_parked();
     let said = label(&cx, "chat-sidebar-channel-general");
     assert!(said.starts_with("General"), "{said}");
     assert!(said.ends_with("Huddle live"), "{said}");

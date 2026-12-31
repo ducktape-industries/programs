@@ -1,5 +1,7 @@
 //! A working value of each huddle op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
+use resource_trait::{Address, Resource};
+
 use crate::{Op, PageRequest, Place, Query, Which};
 
 const CALL: &str = "call-7f3a";
@@ -20,6 +22,28 @@ fn place() -> Place {
         channel: "team".into(),
         thread: None,
     }
+}
+
+fn read_together() -> Address {
+    Address::of(Resource::new("ducktape-industries/pages", "page", "12"))
+}
+
+pub(crate) fn start_at() -> Op {
+    Op::StartAt {
+        call: call(),
+        at: read_together(),
+        invited: vec![],
+    }
+}
+
+pub(crate) fn on_at() -> Query {
+    Query::OnAt {
+        at: read_together(),
+    }
+}
+
+pub(crate) fn held_on() -> Query {
+    Query::HeldOn { call: call() }
 }
 
 pub(crate) fn start() -> Op {

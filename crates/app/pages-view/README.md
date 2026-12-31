@@ -162,6 +162,13 @@ page is blank, since there the offer of an agent stands, and on a page kept from
 would answer. Whoever cannot write is shown no line. A comment on the title would be one on the whole
 page, so the title's lane offers none.
 
+## A call at the page
+
+People who have a page open call each other from it (`src/calls.rs`, `call-view`): the headphones among the page's
+buttons start a call at the page, on a phone the first row of the menu its title opens, and while one is on, a line
+under the title says who is in it and joins them. It stands at the same address as Discussion, so whoever may post on
+the page may start one. A card shows none of it.
+
 ## Where nobody can write
 
 Where no key opens on this device at all (`Pages::only_reads`, from the host's `WatchKey`) the page is

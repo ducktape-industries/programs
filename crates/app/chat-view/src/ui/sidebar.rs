@@ -379,7 +379,7 @@ fn shown(chat: &Chat, info: &ChannelInfo) -> Shown {
         unread: chat.unread_count(info),
         has_its_menu_open: super::room_menu::is_open(chat, room),
         waits: super::room_menu::waits(chat, room),
-        has_huddle: chat.huddles.live.contains(room),
+        has_huddle: chat.holds_huddle(room),
     }
 }
 
@@ -523,7 +523,7 @@ fn channel_button(
         let mark = format!("chat-sidebar-channel-{}-unread", info.channel.id);
         row = row.child(design::sidebar_mark(mark, chat.unread_count(info), theme));
     }
-    if chat.huddles.live.contains(&info.channel.id) {
+    if chat.holds_huddle(&info.channel.id) {
         row = row.child(
             div()
                 .id(format!("chat-sidebar-channel-{}-huddle", info.channel.id))

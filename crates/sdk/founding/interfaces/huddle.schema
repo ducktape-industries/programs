@@ -83,6 +83,25 @@
       }
     ],
     [
+      "Address",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "anchor",
+                "Vec<Part>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Announcement",
       {
         "struct": {
@@ -517,6 +536,46 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "MoveReached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Cursor",
+              "MoveReached__Cursor"
+            ],
+            [
+              1,
+              "End",
+              "MoveReached__End"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "MoveReached__Cursor",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MoveReached__End",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1225,6 +1284,16 @@
               "Op__LeaveFrom"
             ],
             [
+              20,
+              "StartAt",
+              "Op__StartAt"
+            ],
+            [
+              21,
+              "CarryOn",
+              "Op__CarryOn"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -1261,6 +1330,14 @@
               "Announcement"
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__CarryOn",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1470,6 +1547,29 @@
               [
                 "call",
                 "String"
+              ],
+              [
+                "invited",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__StartAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "at",
+                "Address"
               ],
               [
                 "invited",
@@ -1914,6 +2014,26 @@
               1,
               "Some",
               "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<There>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "There"
             ]
           ]
         }
@@ -3115,6 +3235,25 @@
       }
     ],
     [
+      "Part",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Place",
       {
         "struct": {
@@ -3389,6 +3528,16 @@
               20,
               "StillRung",
               "Query__StillRung"
+            ],
+            [
+              21,
+              "OnAt",
+              "Query__OnAt"
+            ],
+            [
+              22,
+              "HeldOn",
+              "Query__HeldOn"
             ]
           ]
         }
@@ -3502,6 +3651,21 @@
     ],
     [
       "Query__HeldAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__HeldOn",
       {
         "struct": {
           "fields": {
@@ -3646,6 +3810,21 @@
               [
                 "account",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__OnAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
               ]
             ]
           }
@@ -3867,6 +4046,11 @@
               18,
               "StillRung",
               "Reply__StillRung"
+            ],
+            [
+              19,
+              "There",
+              "Reply__There"
             ]
           ]
         }
@@ -4089,12 +4273,47 @@
       }
     ],
     [
+      "Reply__There",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<There>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Words",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "Option<NoticeWords>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Resource",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
             ]
           }
         }
@@ -4229,6 +4448,10 @@
               [
                 "reads_for",
                 "u64"
+              ],
+              [
+                "walks",
+                "Walks<ducktape-industries/huddle>"
               ]
             ]
           }
@@ -4271,11 +4494,11 @@
                 "Option<String>"
               ],
               [
-                "place/",
-                "Place"
+                "held/",
+                "Address"
               ],
               [
-                "here/",
+                "on/",
                 "String"
               ],
               [
@@ -4305,6 +4528,65 @@
               [
                 "answered/",
                 "u64"
+              ],
+              [
+                "here/",
+                "String"
+              ],
+              [
+                "place/",
+                "Place"
+              ],
+              [
+                "moves/",
+                "MoveReached"
+              ],
+              [
+                "moves_booked",
+                "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_cleared/",
+                "Vec<u8>"
+              ],
+              [
+                "moves_considered",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "There",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "place",
+                "Option<Place>"
+              ],
+              [
+                "label",
+                "Option<Label>"
+              ],
+              [
+                "on",
+                "Option<Placed>"
+              ],
+              [
+                "lets_in",
+                "bool"
               ]
             ]
           }
@@ -4593,6 +4875,19 @@
       }
     ],
     [
+      "Vec<Part>",
+      {
+        "sequence": {
+          "elements": "Part",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<PublicRoom>",
       {
         "sequence": {
@@ -4693,6 +4988,25 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Walks<ducktape-industries/huddle>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "calls on now by address",
+                "()"
+              ],
+              [
+                "where calls were held by address",
+                "()"
+              ]
+            ]
+          }
         }
       }
     ],

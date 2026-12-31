@@ -323,7 +323,7 @@ fn header(
                 .child(line)
         });
     let seal_line = seal_line(chat, theme);
-    let huddle_line = chat.huddles.room.as_ref().map(|live| {
+    let huddle_line = chat.huddle(None).map(|live| {
         div()
             .id("chat-room-huddle-live")
             .text_type(design::text::SECONDARY)
@@ -359,9 +359,9 @@ fn header(
         .items_center()
         .gap(design::space::SM)
         .children(super::widget::side_button(chat, cx, theme, ladder))
-        .children(chat.offers_huddle(chat.huddles.room.as_ref()).then(|| {
+        .children(chat.offers_huddle(None).then(|| {
             let open = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.open_huddle(None, cx));
-            let label = crate::huddles::label(chat.huddles.room.as_ref());
+            let label = crate::huddles::label(chat.huddle(None));
             button("chat-room-huddle", label, ladder, theme, open).busy(chat.opens_huddles_room())
         }))
         .children((!chat.leads_nowhere()).then(|| {

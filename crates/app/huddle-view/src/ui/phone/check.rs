@@ -491,6 +491,7 @@ fn join(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme)
         .border_t_1()
         .border_color(theme.border)
         .children(note)
+        .children(super::super::who_will_know(view, ladder, theme))
         .child(match view.before_joining() {
             Some(first) => crate::ui::entry::said(first, ladder, theme).into_any_element(),
             None => design::button(

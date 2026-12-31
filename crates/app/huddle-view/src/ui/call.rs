@@ -267,7 +267,7 @@ pub(super) fn rings(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> O
     let cards = rings.into_iter().map(|listed| {
         let id = listed.id.clone();
         let caller = view.name(listed.call.caller);
-        let with = words::huddle_with(listed.call.people().count());
+        let with = view.rung_about(listed);
         let (answer, decline) = (listed.clone(), id.clone());
         let answer = cx.listener(move |view: &mut Huddle, _: &ClickEvent, window, cx| {
             view.answer(answer.clone(), Room::Floated, cx);

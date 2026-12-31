@@ -9,6 +9,7 @@ mod aloud;
 mod block;
 mod blocks;
 mod byline;
+mod calls;
 mod card;
 mod columns;
 mod discussion;
@@ -185,6 +186,8 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) outside: outside::Outside,
     #[serde(skip)]
+    pub(crate) calls: call_view::Calls,
+    #[serde(skip)]
     pub(crate) opening: Option<open_page::Opening>,
     #[serde(skip)]
     pub(crate) making: Option<Task<()>>,
@@ -302,6 +305,7 @@ impl Default for Pages {
             unmade: BTreeSet::new(),
             open_page: Default::default(),
             outside: Default::default(),
+            calls: Default::default(),
             opening: None,
             making: None,
             was_opened_to_make_a_page: false,
@@ -447,6 +451,7 @@ impl Pages {
         self.settle_access(cx);
         self.settle_jump(cx);
         self.settle_outside(cx);
+        self.settle_calls(cx);
         self.settle_gist(cx);
         self.settle_offer(cx);
         self.settle_fields(window);

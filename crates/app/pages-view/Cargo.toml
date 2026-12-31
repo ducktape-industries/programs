@@ -50,11 +50,14 @@ markdown = { path = "../../sdk/markdown" }
 # that keep their passwords
 shareable-view = { path = "../../sdk/shareable-view" }
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
+# a call at the page shown
+call-view = { path = "../../sdk/call-view" }
 
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
+calls-trait = { path = "../../traits/calls" }
 chat = { path = "../chat" }
 pages = { path = "../pages" }
 # the secret in a link, the web page the network names to open it, and the votes that open one on a closed

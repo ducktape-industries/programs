@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 
 use ::program::{Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, code};
-use messaging_trait::{ACCESS_KIND, AccessChanged, Address};
+use messaging_trait::{ACCESS_KIND, AccessChanged, Address, Resource};
 use programs_role::mock::Rostered;
 use store::progress::{LinkProgress, Progress};
 use subscriptions::{Announcement, Subscriptions};
@@ -38,7 +38,7 @@ impl Program for Showing {
     }
 }
 
-fn chain() -> MockChain {
+pub(super) fn chain() -> MockChain {
     SEATED.set(vec![BO, CY, DEE]);
     let roles = MockHost::roles_with(subscriptions_trait::NAME, subscriptions::PROGRAM);
     let roles = MockHost::roles_and(roles, rooms_trait::NAME, KEEPER);
@@ -58,16 +58,19 @@ fn chain() -> MockChain {
     chain
 }
 
-fn send(chain: &MockChain, who: u64, op: Op) -> Result<(), Error> {
+pub(super) fn send(chain: &MockChain, who: u64, op: Op) -> Result<(), Error> {
     let signed = Origin::Signed(who.to_be_bytes().to_vec());
     chain.submit(signed, PROGRAM, &op).map(drop)
 }
 
-fn address(channel: &str) -> String {
-    let room = Address::of(rooms_trait::room(KEEPER, channel));
-    let tail = messaging_trait::link::path(&room, None);
+fn said_at(resource: Resource) -> String {
+    let tail = messaging_trait::link::path(&Address::of(resource), None);
     let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
     ducklink::path(CONVERSATIONS, &tail).unwrap()
+}
+
+fn address(channel: &str) -> String {
+    said_at(rooms_trait::room(KEEPER, channel))
 }
 
 fn changed(channel: &str, account: Option<u64>) -> Vec<u8> {
@@ -75,9 +78,22 @@ fn changed(channel: &str, account: Option<u64>) -> Vec<u8> {
     abi::encode(&AccessChanged { resource, account })
 }
 
+pub(super) fn access_changed(chain: &MockChain, resource: &Resource) {
+    let changed = AccessChanged {
+        resource: resource.clone(),
+        account: None,
+    };
+    let at = said_at(resource.clone());
+    announce_at(chain, at, ACCESS_KIND, abi::encode(&changed));
+}
+
 fn announce(chain: &MockChain, channel: &str, kind: &str, event: Vec<u8>) {
+    announce_at(chain, address(channel), kind, event);
+}
+
+fn announce_at(chain: &MockChain, at: String, kind: &str, event: Vec<u8>) {
     let announced = subscriptions::Announced {
-        addresses: vec![address(channel)],
+        addresses: vec![at],
         kind: kind.into(),
         by: None,
         text: String::new(),
@@ -105,7 +121,7 @@ fn hears(chain: &MockChain, channel: &str) -> bool {
     !page.items.is_empty()
 }
 
-fn call(chain: &MockChain, id: &str) -> Call {
+pub(super) fn call(chain: &MockChain, id: &str) -> Call {
     let Reply::Call(Some(call)) = chain
         .query(PROGRAM, &Query::Call { id: id.into() })
         .unwrap()

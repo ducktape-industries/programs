@@ -3,15 +3,15 @@
 use ::program::{Error, QueryCtx, Range, corrupt};
 use abi::open::{Later, Open};
 use calls_trait::{Address, Held};
-use identity_role::CallsAccount as _;
+use identity_role::{CallsAccount as _, ReadingAccount as _};
 use store::drawn::PanelDrawn;
 use store::progress::{Over, Progress, StageMark, Tone};
 use store::{PageRequest, PageResponse, PageRows};
 
-use crate::heard::is_a_room;
-use crate::rules::{asking, knocks, standing, waiting};
-use crate::state::{CALLS, HERE, KNOCKS, MINE, PLACES, PUBLIC, spot};
-use crate::{Asking, Call, Door, Knocker, Knocking, Listed, Place, Placed, Standing, Which};
+use crate::places;
+use crate::rules::{asking, knocks, may_be_in, standing, waiting};
+use crate::state::{CALLS, HELD, KNOCKS, MINE, ON, PUBLIC, spot};
+use crate::{Asking, Call, Door, Knocker, Knocking, Listed, Place, Placed, Standing, There, Which};
 
 /// The most of an account's calls, newest first, a list reads.
 const NEWEST: u64 = 32;
@@ -212,40 +212,96 @@ fn public_entry(
     }))
 }
 
-fn on_at(ctx: &QueryCtx, place: &Place) -> Result<Option<Listed>, Error> {
-    let Some(id) = HERE.get(ctx, &spot(place))? else {
+fn on_there(ctx: &QueryCtx, at: &Address) -> Result<Option<Listed>, Error> {
+    let Some(id) = ON.get(ctx, &spot(at))? else {
         return Ok(None);
     };
     let call = CALLS
         .get(ctx, &id)?
-        .ok_or_else(|| corrupt(HERE.prefix(), id.as_bytes(), "a place with no call"))?;
+        .ok_or_else(|| corrupt(ON.prefix(), id.as_bytes(), "a thing with no call"))?;
     Ok((!call.over()).then_some(Listed { id, call }))
 }
 
+fn placed(on: Listed) -> Placed {
+    Placed {
+        call: on.id,
+        caller: on.call.caller,
+        joined: on.call.joined.len() as u64,
+        started: on.call.started,
+    }
+}
+
 pub(crate) fn in_place(ctx: &QueryCtx, place: &Place) -> Result<Option<Placed>, Error> {
-    let on = on_at(ctx, place)?;
-    Ok(on.map(|Listed { id, call }| Placed {
-        call: id,
-        caller: call.caller,
-        joined: call.joined.len() as u64,
-        started: call.started,
+    let Some(at) = places::address(ctx, place) else {
+        return Ok(None);
+    };
+    Ok(on_there(ctx, &at)?.map(placed))
+}
+
+/// The address, and the call on there, where one is on or whoever asks may start one. A room is answered
+/// from what huddle keeps alone, since a list of rooms asks for many at once.
+fn offered(ctx: &QueryCtx, at: Address) -> Result<Option<(Address, Option<Listed>)>, Error> {
+    if places::check(&at).is_err() {
+        return Ok(None);
+    }
+    let at = places::settled(ctx, at)?;
+    let on = on_there(ctx, &at)?;
+    if places::place(ctx, &at).is_some() {
+        return Ok(Some((at, on)));
+    }
+    let Some(access) = places::access(ctx, &at.resource) else {
+        return Ok(None);
+    };
+    if !places::shows(ctx, &access)? {
+        return Ok(None);
+    }
+    let is_held = on.is_some() || places::offers(ctx, &at, &access)?;
+    Ok(is_held.then_some((at, on)))
+}
+
+pub(crate) fn held(ctx: &QueryCtx, at: Address) -> Result<Option<Held>, Error> {
+    let offered = offered(ctx, at)?;
+    Ok(offered.map(|(at, on)| Held {
+        joined: on.map_or_else(Vec::new, |on| on.call.joined),
+        path: places::path(ctx, &at),
     }))
 }
 
-/// How a place stands for whoever shows it, none for one that is no room.
-pub(crate) fn held(ctx: &QueryCtx, at: Address) -> Result<Option<Held>, Error> {
-    if !is_a_room(ctx, &at.resource)? {
-        return Ok(None);
-    }
-    let place = Place {
-        thread: at.thread(),
-        channel: at.resource.id,
+fn there(ctx: &QueryCtx, at: Address, on: Option<Listed>) -> Result<There, Error> {
+    let is_shown = match places::access(ctx, &at.resource) {
+        Some(access) => places::shows(ctx, &access)?,
+        None => false,
     };
-    let on = on_at(ctx, &place)?;
-    Ok(Some(Held {
-        joined: on.map_or_else(Vec::new, |on| on.call.joined),
-        path: place.path(),
-    }))
+    let label = match is_shown {
+        true => places::label(ctx, &at.resource),
+        false => None,
+    };
+    let lets_in = match (ctx.reading()?.account(), &on) {
+        (None, _) => false,
+        (Some(account), Some(on)) => may_be_in(ctx, &on.id, &on.call, account)?,
+        (Some(account), None) => places::may_start(ctx, &at, account),
+    };
+    Ok(There {
+        place: places::place(ctx, &at),
+        at,
+        label,
+        on: on.map(placed),
+        lets_in,
+    })
+}
+
+pub(crate) fn on_at(ctx: &QueryCtx, at: Address) -> Result<Option<There>, Error> {
+    let offered = offered(ctx, at)?;
+    offered.map(|(at, on)| there(ctx, at, on)).transpose()
+}
+
+pub(crate) fn held_on(ctx: &QueryCtx, id: &str) -> Result<Option<There>, Error> {
+    let Some(at) = HELD.get(ctx, &id.to_owned())? else {
+        return Ok(None);
+    };
+    let at = places::settled(ctx, at)?;
+    let on = on_there(ctx, &at)?;
+    there(ctx, at, on).map(Some)
 }
 
 pub(crate) fn in_channels(ctx: &QueryCtx, channels: Vec<String>) -> Result<Vec<String>, Error> {
@@ -263,7 +319,10 @@ pub(crate) fn in_channels(ctx: &QueryCtx, channels: Vec<String>) -> Result<Vec<S
 }
 
 pub(crate) fn held_at(ctx: &QueryCtx, id: &str) -> Result<Option<Place>, Error> {
-    PLACES.get(ctx, &id.to_owned())
+    let Some(at) = HELD.get(ctx, &id.to_owned())? else {
+        return Ok(None);
+    };
+    Ok(places::place(ctx, &places::settled(ctx, at)?))
 }
 
 fn linked<'a>(ctx: &QueryCtx, path: &'a [String]) -> Result<Option<(&'a String, Call)>, Error> {

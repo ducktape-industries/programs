@@ -33,7 +33,7 @@ pub(super) fn screen(
     theme: &Theme,
 ) -> impl IntoElement {
     let caller = view.name(ring.call.caller);
-    let with = words::huddle_with(ring.call.people().count());
+    let with = view.rung_about(ring);
     let nav = super::super::entry::nav(cx);
     design::page("huddle-incoming", say!(huddle), nav, ladder, theme)
         .child(parts::centred(

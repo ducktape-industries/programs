@@ -8,20 +8,19 @@ use ::program::{
     wrong_state,
 };
 
-use ::program::Principal;
 use abi::open::Open;
 use identity_role::{AsksAccount as _, CallsAccount as _, Moderation as _, Nature, Reference};
-use resource_trait::To;
+use resource_trait::{Address, called};
 
 use crate::heard::announce_progress;
 use awaits_role::WorkEnd;
 
 use crate::state::{
-    ANSWERED, ANSWERS, ASKS, CALLS, DEVICES, HERE, KNOCKS, MINE, OUT, PLACES, PUBLIC, WINDOWS, spot,
+    ANSWERED, ANSWERS, ASKS, CALLS, DEVICES, HELD, KNOCKS, MINE, ON, OUT, PUBLIC, WINDOWS, spot,
 };
 use crate::{
     Answer, Ask, Asking, Call, Invitee, KNOCK_MS, Knock, Knocker, LET_IN_MS, MAX_CALL_ID,
-    MAX_PEOPLE, Op, Place, RING_MS, Standing, seat,
+    MAX_PEOPLE, Op, Place, RING_MS, Standing, places, seat,
 };
 
 pub(crate) fn start(
@@ -149,13 +148,30 @@ pub(crate) fn start_in(
     invited: Vec<u64>,
     now: u64,
 ) -> Result<(), Error> {
-    if !admitted_at(ctx, &place, me)? {
+    let Some(at) = places::address(ctx, &place) else {
+        return Err(unauthorized(
+            "a call is held in a room only where a program keeps rooms, and none does here",
+        ));
+    };
+    start_at(ctx, me, id, at, invited, now)
+}
+
+pub(crate) fn start_at(
+    ctx: &ExecCtx,
+    me: u64,
+    id: String,
+    at: Address,
+    invited: Vec<u64>,
+    now: u64,
+) -> Result<(), Error> {
+    let at = places::settled(ctx, at)?;
+    if !places::may_start(ctx, &at, me) {
         return Err(unauthorized(format!(
-            "a call is held only in a room you may post in, and {} is none: it is not there, it is archived, or its owner has not seated you",
-            place.channel
+            "a call is held only where you may post, and {} is no such place: it is not there, it is archived or over, or whoever keeps it has not let you write there",
+            called(&at.resource)
         )));
     }
-    if let Some(held) = HERE.get(ctx, &spot(&place))? {
+    if let Some(held) = ON.get(ctx, &spot(&at))? {
         let held_call = open(ctx, &held)?;
         if !held_call.over() {
             return Err(already_exists(format!(
@@ -164,10 +180,10 @@ pub(crate) fn start_in(
         }
     }
     let rung = started(ctx, me, id.clone(), invited, now)?;
-    PLACES.put(ctx, &id, &place);
-    HERE.put(ctx, &spot(&place), &id);
+    HELD.put(ctx, &id, &at);
+    ON.put(ctx, &spot(&at), &id);
     ends_once_answered(ctx, &id, &rung)?;
-    crate::heard::hear(ctx, &place.channel)
+    crate::heard::hear(ctx, &at.resource)
 }
 
 pub(crate) fn invite(
@@ -372,11 +388,8 @@ pub(crate) fn access_changed(
     changed: messaging_trait::AccessChanged,
     now: u64,
 ) -> Result<(), Error> {
-    let resource = changed.resource;
-    if !crate::heard::is_a_room(ctx, &resource)? {
-        return Ok(());
-    }
-    for (_, id) in HERE.scan(ctx, HERE.prefix_of(&resource.id))? {
+    let at = places::settled(ctx, Address::of(changed.resource))?;
+    for (_, id) in ON.scan(ctx, ON.prefix_of(&at.resource.key()))? {
         let mut call = open(ctx, &id)?;
         if call.over() {
             continue;
@@ -640,7 +653,12 @@ fn kept_out(ctx: &QueryCtx, id: &str, call: &Call, account: u64) -> Result<Error
     }))
 }
 
-fn may_be_in(ctx: &QueryCtx, id: &str, call: &Call, account: u64) -> Result<bool, Error> {
+pub(crate) fn may_be_in(
+    ctx: &QueryCtx,
+    id: &str,
+    call: &Call,
+    account: u64,
+) -> Result<bool, Error> {
     if OUT.has(ctx, &(id.to_owned(), account)) {
         return Ok(false);
     }
@@ -649,10 +667,10 @@ fn may_be_in(ctx: &QueryCtx, id: &str, call: &Call, account: u64) -> Result<bool
     if asked_in_or_public {
         return Ok(true);
     }
-    match PLACES.get(ctx, &id.to_owned())? {
-        Some(place) => admitted_at(ctx, &place, account),
-        None => Ok(call.caller == account),
-    }
+    Ok(match HELD.get(ctx, &id.to_owned())? {
+        Some(at) => places::may_be_in(ctx, &at, account),
+        None => call.caller == account,
+    })
 }
 
 fn go(ctx: &ExecCtx, id: &str, call: &mut Call, leaving: &[u64], now: u64) -> Result<(), Error> {
@@ -666,16 +684,6 @@ fn go(ctx: &ExecCtx, id: &str, call: &mut Call, leaving: &[u64], now: u64) -> Re
     CALLS.put(ctx, &id.to_owned(), call);
     announce_progress(ctx, id, call);
     tell_door(ctx, id, call)
-}
-
-/// Whether `account` may post at `place`, which is its room's to say.
-fn admitted_at(ctx: &QueryCtx, place: &Place, account: u64) -> Result<bool, Error> {
-    let Some(room) = crate::heard::room(ctx, &place.channel) else {
-        return Ok(false);
-    };
-    let who = vec![Principal::Account(account)];
-    let admitted = resource_trait::admits(ctx, &room, To::Post, who)?;
-    Ok(admitted.is_some_and(|admitted| !admitted.is_empty()))
 }
 
 /// Every knock at `id`'s door.
@@ -758,14 +766,14 @@ fn close(ctx: &ExecCtx, id: &str, call: &mut Call, now: u64) -> Result<(), Error
         OUT.remove(ctx, &out);
     }
     PUBLIC.remove(ctx, &id.to_owned());
-    if let Some(place) = PLACES.get(ctx, &id.to_owned())? {
-        let held_here = HERE.get(ctx, &spot(&place))?.is_some_and(|held| held == id);
-        if held_here {
-            HERE.remove(ctx, &spot(&place));
+    if let Some(at) = HELD.get(ctx, &id.to_owned())? {
+        let is_the_one_there = ON.get(ctx, &spot(&at))?.is_some_and(|on| on == id);
+        if is_the_one_there {
+            ON.remove(ctx, &spot(&at));
         }
-        let held_in_the_room = HERE.scan(ctx, HERE.prefix_of(&place.channel).limit(1))?;
-        if held_in_the_room.is_empty() {
-            crate::heard::hear_no_more(ctx, &place.channel);
+        let others = ON.prefix_of(&at.resource.key()).limit(1);
+        if ON.scan(ctx, others)?.is_empty() {
+            crate::heard::hear_no_more(ctx, &at.resource);
         }
     }
     Ok(())

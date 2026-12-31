@@ -32,7 +32,8 @@ ducklink = { workspace = true }
 chat-contract = { path = "../chat/contract" }
 messaging-trait = { path = "../../traits/messaging" }
 conversation = { path = "../../lib/conversation", features = ["document"] }
-calls-trait = { path = "../../traits/calls" }
+# the calls live in the rooms shown, and the window that joins one
+call-view = { path = "../../sdk/call-view" }
 file-reads = { path = "../../lib/file-reads" }
 # the closed folders and where threads open, sealed in the account's personal Files folder for chat
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
@@ -64,6 +65,7 @@ borsh-json = { workspace = true }
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
+calls-trait = { path = "../../traits/calls" }
 forge = { path = "../forge" }
 huddle = { path = "../huddle" }
 files = { path = "../files" }

@@ -349,6 +349,8 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.computers-view]
 opt-level = 3
+[profile.release.package.call-view]
+opt-level = 3
 [profile.release.package.example-view]
 opt-level = 3
 [profile.release.package.fence-view]

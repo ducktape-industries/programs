@@ -183,14 +183,14 @@ pub(crate) const MEMBERS_ONLY: Words = crate::sentences::members_only;
 /// A room's huddle control, the line under its name while one is live, and the mark beside a
 /// room in the list holding one.
 pub(crate) const HUDDLE: Words = crate::sentences::huddle;
-pub(crate) fn join_huddle(joined: u64) -> String {
+pub(crate) fn join_huddle(joined: usize) -> String {
     say!(join_huddle_joined, joined)
 }
 pub(crate) const RETURN_TO_HUDDLE: Words = crate::sentences::return_to_huddle;
-pub(crate) fn huddle_live(joined: u64) -> String {
+pub(crate) fn huddle_live(joined: usize) -> String {
     say!(huddle_is_live_joined_in, joined)
 }
-pub(crate) fn in_this_huddle(joined: u64) -> String {
+pub(crate) fn in_this_huddle(joined: usize) -> String {
     say!(youre_in_this_huddle_joined, joined)
 }
 pub(crate) fn in_this_thread(verb: &str) -> String {

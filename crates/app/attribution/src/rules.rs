@@ -12,6 +12,7 @@ use subscriptions_trait::Announced;
 
 use crate::alerts::{Strengths, as_asked};
 use crate::reader::Reader;
+use crate::rings;
 use crate::state::{
     ADDED, CHANGES, ENDS, FOLLOWS, LIVE_NOTICES, NOTICE_WALK, NOTICES, NOTICES_SINCE, NOTIFIERS,
     OBJECTS, OF, ObjectKey, READ_AT, READ_LAST, READS, RECEIVED, RECEIVED_ON, REGISTERED, SEQ,
@@ -418,7 +419,8 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Reported) -> Result<()
             Kind::Added | Kind::TransferredIn { .. } => {
                 added.insert((change.recipient, change.reason.clone()), seq);
                 if let Some(strength) = strength {
-                    NOTICES.put(ctx, &(change.recipient, seq), strength);
+                    let strength = rings::told(ctx, program, change.recipient, *strength)?;
+                    NOTICES.put(ctx, &(change.recipient, seq), &strength);
                     LIVE_NOTICES.insert(ctx, &(change.recipient, newest_first(seq)));
                 }
             }

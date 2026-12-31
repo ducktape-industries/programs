@@ -6,7 +6,7 @@ type Calls = view::methods::Query<calls_trait::Asked>;
 
 const ME: u64 = 7;
 
-fn live_in(cx: &TestAppContext, room: String) {
+pub(super) fn live_in(cx: &TestAppContext, room: String) {
     live_with(cx, room, vec![2, 3]);
 }
 

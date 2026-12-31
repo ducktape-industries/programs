@@ -17,6 +17,7 @@ use voice_agents_trait::words::Fragment;
 use crate::closer::Watched;
 use crate::entry::{Held, Intent};
 use crate::pointing::Pointing;
+use crate::spot::{OnThere, Spot};
 use crate::words::{self, Device};
 use crate::{DoorStage, Huddle, Screen, said};
 
@@ -24,7 +25,7 @@ use crate::{DoorStage, Huddle, Screen, said};
 pub(crate) struct StartRequest {
     session: Session,
     token: std::rc::Rc<()>,
-    pub(crate) place: Option<Place>,
+    pub(crate) spot: Option<Spot>,
 }
 
 impl StartRequest {
@@ -72,7 +73,14 @@ pub(crate) enum Room {
 pub(crate) enum Start {
     Ringing(Vec<u64>),
     Public,
-    At(Place, Vec<u64>),
+    At(Spot, Vec<u64>),
+}
+
+/// The calls ringing you, and by call what each is held on, where that is no room.
+#[derive(Default, PartialEq)]
+pub(crate) struct Rings {
+    calls: Vec<Listed>,
+    on: BTreeMap<String, String>,
 }
 
 /// The voice you called into a call: the room lent to it, where it stands,
@@ -145,7 +153,7 @@ pub(crate) struct Call {
     /// The last person whose voice turned to speaking: the main tile's
     /// next holder once the one holding it stops.
     last_spoke: Option<u64>,
-    pub(crate) place: Option<Place>,
+    pub(crate) spot: Option<Spot>,
     pub(crate) held: Option<Held>,
     pub(crate) voices: BTreeMap<u64, AgentVoice>,
     /// The transcript of each other person's voice, read off their words track.
@@ -209,7 +217,7 @@ pub(crate) struct AtTheDoor {
 /// What is known of a call as you go into it, before its room has read any of it.
 #[derive(Default)]
 pub(crate) struct Known {
-    pub(crate) place: Option<Place>,
+    pub(crate) spot: Option<Spot>,
     pub(crate) held: Option<Held>,
     pub(crate) joined: Option<Vec<u64>>,
 }
@@ -217,15 +225,15 @@ pub(crate) struct Known {
 impl Known {
     fn of(call: huddle_contract::Call) -> Self {
         Self {
-            place: None,
+            spot: None,
             held: Some(Held::By(call.caller)),
             joined: Some(call.joined),
         }
     }
 
-    fn started_at(place: Option<Place>) -> Self {
+    fn started_at(spot: Option<Spot>) -> Self {
         Self {
-            place,
+            spot,
             held: None,
             joined: Some(Vec::new()),
         }
@@ -305,7 +313,7 @@ impl Call {
             row_asked: false,
             speaker: None,
             last_spoke: None,
-            place: None,
+            spot: None,
             held: None,
             voices: BTreeMap::new(),
             words: BTreeMap::new(),
@@ -391,27 +399,17 @@ impl Huddle {
     /// link, or one shared) answers call `id` when you were asked in, else
     /// stands you at its door; `call/<id>/leave` (a ring's end link: the
     /// person ended the answered call from the system's call screen) leaves
-    /// it, and only it. Any other route opens nothing, which is said where you stand.
+    /// it, and only it; one to where a call is held ([`Spot::linked`]) goes into the call there or
+    /// starts one. Any other route opens nothing, which is said where you stand.
     fn opened(&mut self, route: &str, cx: &mut Context<Self>) {
         match route.split('/').collect::<Vec<_>>().as_slice() {
             [""] => {}
             ["call", id] => self.arrive((*id).to_owned(), cx),
             ["call", id, "leave"] => self.leave_call(id, cx),
-            ["place", channel] => {
-                let place = Place {
-                    channel: (*channel).to_owned(),
-                    thread: None,
-                };
-                self.arrive_at(place, cx);
-            }
-            ["place", channel, thread] if thread.parse::<u64>().is_ok() => {
-                let place = Place {
-                    channel: (*channel).to_owned(),
-                    thread: thread.parse().ok(),
-                };
-                self.arrive_at(place, cx);
-            }
-            _ => self.tell(design::nothing_opened(route), About::Press, cx),
+            to => match Spot::linked(to) {
+                Some(spot) => self.arrive_at(spot, cx),
+                None => self.tell(design::nothing_opened(route), About::Press, cx),
+            },
         }
     }
 
@@ -474,7 +472,7 @@ impl Huddle {
         let asked = id.clone();
         let open = async move {
             let public = host.query(huddle_contract::ask::PublicRoom { id: asked.clone() });
-            let held = host.query(huddle_contract::ask::HeldAt { call: asked });
+            let held = host.query(huddle_contract::ask::HeldOn { call: asked });
             Ok::<_, Error>((public.await?, held.await?))
         };
         let reading = cx.land(open, move |view, open, cx| {
@@ -485,11 +483,11 @@ impl Huddle {
                     view.prepare_entry(Intent::Join { id, held }, cx)
                 }
                 Ok(_) if call.asked(me) => view.answer(Listed { id, call }, Room::InPlace, cx),
-                Ok((None, Some(place))) => {
-                    let held = Held::at(&place);
+                Ok((None, Some(there))) if there.lets_in => {
+                    let held = Held::At(Spot::of(there));
                     view.prepare_entry(Intent::Join { id, held }, cx)
                 }
-                Ok((None, None)) => {
+                Ok((None, _)) => {
                     if view.screen == Screen::Room {
                         view.leave(cx);
                     }
@@ -513,21 +511,20 @@ impl Huddle {
         self.sets_out(arriving, reading, cx);
     }
 
-    /// At `place` by its link: the call live there arrived at as its own
+    /// At `spot` by its link: the call live there arrived at as its own
     /// link would be; with none, the check, to start one there. A later
     /// link is the one the person meant, whichever is read first.
-    fn arrive_at(&mut self, place: Place, cx: &mut Context<Self>) {
+    fn arrive_at(&mut self, spot: Spot, cx: &mut Context<Self>) {
         if self.session.account.is_none() {
             return;
         }
-        let asked = cx.host().query(huddle_contract::ask::InPlace {
-            place: place.clone(),
-        });
-        let reading = cx.land(asked, move |view, placed, cx| {
+        let asked = spot.read(cx.host());
+        let reading = cx.land(asked, move |view, there, cx| {
             view.comes_to_rest(cx);
-            match placed {
-                Ok(Some(placed)) => view.arrive(placed.call, cx),
-                Ok(None) => view.prepare_entry(Intent::Place(place), cx),
+            match there {
+                Ok(Some(OnThere { on: Some(on), .. })) => view.arrive(on.call, cx),
+                Ok(Some(OnThere { spot, on: None })) => view.prepare_entry(Intent::At(spot), cx),
+                Ok(None) => view.no_call_behind(say!(no_huddle_can_be_held), cx),
                 Err(refusal) => view.call_failed(&design::sentence(&refusal), cx),
             }
         });
@@ -564,7 +561,7 @@ impl Huddle {
                 }
                 match placed {
                     Ok(Some(placed)) => view.arrive(placed.call, cx),
-                    Ok(None) => view.start_at(place, vec![account], cx),
+                    Ok(None) => view.start_at(Spot::Room(place), vec![account], cx),
                     Err(refusal) => view.call_failed(&design::sentence(&refusal), cx),
                 }
             });
@@ -573,7 +570,8 @@ impl Huddle {
     }
 
     /// The call's start post at `place`: its link, under the id
-    /// `huddle-<call>`, so the room keeps one post and its thread for it.
+    /// `huddle-<call>`, so the room keeps one post and its thread for it. At anything else
+    /// nothing is posted: its own screen shows the call.
     fn post_start(&mut self, id: &str, place: Place, cx: &mut Context<Self>) {
         let Some(link) = ducklink::mint(
             &self.session.chain_id,
@@ -621,7 +619,7 @@ impl Huddle {
         let Some(call) = &self.call else {
             return;
         };
-        let Some(place) = call.place.clone() else {
+        let Some(place) = call.spot.as_ref().and_then(Spot::room).cloned() else {
             return;
         };
         let Some(voice) = self.speech.program().map(str::to_owned) else {
@@ -846,7 +844,7 @@ impl Huddle {
             let owned_activity = self.on_a_call()
                 || matches!(
                     self.entry.intent,
-                    Some(Intent::NewPublic | Intent::Join { .. } | Intent::Place(_))
+                    Some(Intent::NewPublic | Intent::Join { .. } | Intent::At(_))
                 );
             self.starting = None;
             self.comes_to_rest(cx);
@@ -884,7 +882,7 @@ impl Huddle {
         cx.reread(
             self,
             |view| &mut view.ringing,
-            move |_, reading| calls_of(reading.host(), account, Which::Ringing),
+            move |_, reading| ringing(reading.host(), account),
             Self::read_calls,
         );
     }
@@ -894,11 +892,17 @@ impl Huddle {
             return Vec::new();
         };
         let here = self.call.as_ref().map(|call| call.id.as_str());
-        ringing
-            .iter()
+        (ringing.calls.iter())
             .filter(|listed| Some(listed.id.as_str()) != here)
             .filter(|listed| self.name_read(listed.call.caller).is_some())
             .collect()
+    }
+
+    /// What a ring says under who calls: what the call is held on, and with how many.
+    pub(crate) fn rung_about(&self, ring: &Listed) -> String {
+        let ringing = self.ringing.ready();
+        let on = ringing.and_then(|ringing| ringing.on.get(&ring.id));
+        words::rung_about(on.map(String::as_str), ring.call.people().count())
     }
 
     /// Who waits at the room's door, as the program lists them at the
@@ -1147,20 +1151,20 @@ impl Huddle {
         self.start_with(Start::Public, cx);
     }
 
-    pub(crate) fn start_at(&mut self, place: Place, invited: Vec<u64>, cx: &mut Context<Self>) {
-        self.start_with(Start::At(place, invited), cx);
+    pub(crate) fn start_at(&mut self, spot: Spot, invited: Vec<u64>, cx: &mut Context<Self>) {
+        self.start_with(Start::At(spot, invited), cx);
     }
 
     fn start_with(&mut self, start: Start, cx: &mut Context<Self>) {
         self.comes_to_rest(cx);
-        let place = match &start {
-            Start::At(place, _) => Some(place.clone()),
+        let spot = match &start {
+            Start::At(spot, _) => Some(spot.clone()),
             Start::Ringing(_) | Start::Public => None,
         };
         let request = StartRequest {
             session: self.session.clone(),
             token: std::rc::Rc::new(()),
-            place,
+            spot,
         };
         self.starting = Some(request.clone());
         let (call, window) = (cx.host().fresh_id("call"), self.window_name(cx));
@@ -1216,11 +1220,7 @@ impl Huddle {
                 call: id.clone(),
                 invited,
             },
-            Start::At(place, invited) => Op::StartIn {
-                call: id.clone(),
-                place,
-                invited,
-            },
+            Start::At(spot, invited) => spot.start(id.clone(), invited),
         };
         let host = cx.host().unfelt();
         submit_on::<huddle_contract::Contract>(host, op, cx, move |view, started, cx| {
@@ -1245,20 +1245,20 @@ impl Huddle {
         );
         match refused(&started) {
             None if current => {
-                let known = Known::started_at(request.place.clone());
+                let known = Known::started_at(request.spot.clone());
                 self.enter_call(id.clone(), known, cx);
                 self.join_row(cx);
-                if let Some(place) = request.place.clone() {
-                    self.post_start(&id, place, cx);
+                if let Some(place) = request.spot.as_ref().and_then(Spot::room) {
+                    self.post_start(&id, place.clone(), cx);
                 }
             }
             None if request.same_principal(&self.session) => self.out_of(id, cx),
             Some(_)
                 if current
                     && taken
-                    && let Some(place) = request.place.clone() =>
+                    && let Some(spot) = request.spot.clone() =>
             {
-                self.arrive_at(place, cx)
+                self.arrive_at(spot, cx)
             }
             Some(why) if current => {
                 if started.did_not_go() {
@@ -1303,7 +1303,7 @@ impl Huddle {
     /// program on the next block.
     pub(crate) fn decline(&mut self, id: String, cx: &mut Context<Self>) {
         if let Some(ringing) = self.ringing.ready_mut() {
-            ringing.retain(|listed| listed.id != id);
+            ringing.calls.retain(|listed| listed.id != id);
         }
         self.telling.results.say(say!(declined));
         self.send(Op::Decline { call: id }, cx);
@@ -1381,8 +1381,8 @@ impl Huddle {
     /// Into call `id`: its tracks followed, its door read; the pieces
     /// publish from the next frame.
     pub(crate) fn enter_call(&mut self, id: String, known: Known, cx: &mut Context<Self>) {
-        if known.place.is_none() {
-            self.read_place(id.clone(), cx);
+        if known.spot.is_none() {
+            self.read_spot(id.clone(), cx);
         }
         let tracks = follow_tracks(id.clone(), cx);
         let door = cx.watch(
@@ -1398,7 +1398,7 @@ impl Huddle {
             Self::who_is_rung,
         );
         let mut call = Call::new(id, tracks, [door, roster, rung]);
-        call.place = known.place;
+        call.spot = known.spot;
         call.held = known.held;
         call.others_joined = known.joined.map(|joined| self.others_of(joined));
         self.call = Some(call);
@@ -1409,16 +1409,17 @@ impl Huddle {
         cx.notify();
     }
 
-    fn read_place(&mut self, id: String, cx: &mut Context<Self>) {
+    fn read_spot(&mut self, id: String, cx: &mut Context<Self>) {
         let held = cx
             .host()
-            .query(huddle_contract::ask::HeldAt { call: id.clone() });
+            .query(huddle_contract::ask::HeldOn { call: id.clone() });
         cx.land(held, move |view, held, cx| {
             let Some(call) = view.call.as_mut().filter(|call| call.id == id) else {
                 return;
             };
-            if let Ok(place) = held {
-                call.place = place;
+            if let Ok(there) = held {
+                call.spot = there.map(Spot::of);
+                view.titles_the_room(cx);
                 cx.notify();
             }
         })
@@ -1867,6 +1868,20 @@ pub(crate) async fn calls_of(host: Host, account: u64, which: Which) -> Result<V
         page,
     })
     .await
+}
+
+async fn ringing(host: Host, account: u64) -> Result<Rings, Error> {
+    let calls = calls_of(host.clone(), account, Which::Ringing).await?;
+    let mut on = BTreeMap::new();
+    for ring in &calls {
+        let held = huddle_contract::ask::HeldOn {
+            call: ring.id.clone(),
+        };
+        let spot = host.query(held).await?.map(Spot::of);
+        let named = spot.as_ref().and_then(Spot::title).map(str::to_owned);
+        on.extend(named.map(|named| (ring.id.clone(), named)));
+    }
+    Ok(Rings { calls, on })
 }
 
 fn follow_door(id: String, me: u64, cx: &mut Context<Huddle>) -> Task<()> {

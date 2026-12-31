@@ -13,6 +13,7 @@ use voice_agents_trait::words::Fragment;
 use crate::Huddle;
 use crate::call::{Lend, LendStage, Piece};
 use crate::look::{self, SPEAKING, black, glass, white};
+use crate::spot::Spot;
 use crate::ui::{STRIP_ROOM, f, keys_stay_in_room};
 use crate::words;
 
@@ -115,14 +116,12 @@ pub(crate) fn agents(
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
     let call = view.call.as_ref();
-    let is_at_a_place = match (call, &view.starting) {
-        (Some(call), _) => call.place.is_some(),
-        (None, Some(starting)) => starting.place.is_some(),
-        (None, None) => false,
+    let spot = match (call, &view.starting) {
+        (Some(call), _) => call.spot.as_ref(),
+        (None, Some(starting)) => starting.spot.as_ref(),
+        (None, None) => None,
     };
-    if !is_at_a_place {
-        return None;
-    }
+    spot.and_then(Spot::room)?;
     let voices = call.into_iter().flat_map(|call| {
         let words = &call.words;
         call.voices

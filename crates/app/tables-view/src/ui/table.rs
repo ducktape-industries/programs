@@ -21,8 +21,16 @@ pub(super) fn page(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyEl
         None if look.alone & view.open.asks.now.lists_rows() => phone::rows(view, look, cx),
         None => rows(view, look, cx),
     };
+    let line = view.call_line((look.ladder, look.theme), cx);
     if look.alone {
         let actions = actions(view, look, cx);
+        let body = div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .children(line)
+            .child(div().flex_1().min_h_0().child(body))
+            .into_any_element();
         let drops = view.open.table().map(|_| Menu::Table);
         return page_alone(view, (name(view), drops), actions, body, look, cx);
     }
@@ -31,6 +39,7 @@ pub(super) fn page(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyEl
         .flex()
         .flex_col()
         .child(head(view, look, cx))
+        .children(line)
         .child(div().flex_1().min_h_0().child(body))
         .into_any_element();
     let is_nowhere = matches!(view.open.head.ready(), Some(None));
@@ -147,7 +156,7 @@ fn head(view: &Tables, look: Look, cx: &Context<Tables>) -> impl IntoElement + u
         .children(actions(view, look, cx))
 }
 
-/// The comments on the table, and on a computer everything else done with the whole of it.
+/// A call at the table and the comments on it, and on a computer everything else done with the whole of it.
 fn actions(view: &Tables, look: Look, cx: &Context<Tables>) -> Vec<AnyElement> {
     let Look { ladder, theme, .. } = look;
     if view.open.table().is_none() {
@@ -165,8 +174,10 @@ fn actions(view: &Tables, look: Look, cx: &Context<Tables>) -> Vec<AnyElement> {
     let glyph = design::icon("message-square", ladder.icon);
     let talk = design::icon_button("table-talk", glyph, say!(comments), ladder, theme, talk);
     let talk = talk.toggled(is_talk).into_any_element();
+    let call = view.call_button((look.ladder, look.theme), cx);
+    let mut actions: Vec<AnyElement> = call.into_iter().chain([talk]).collect();
     if look.alone {
-        return vec![talk];
+        return actions;
     }
     let more = cx.listener(|view: &mut Tables, click: &ClickEvent, window, cx| {
         view.opens_menu(Menu::Table, click, window, cx);
@@ -174,7 +185,8 @@ fn actions(view: &Tables, look: Look, cx: &Context<Tables>) -> Vec<AnyElement> {
     let glyph = design::icon("ellipsis", ladder.icon);
     let more = design::icon_button("table-more", glyph, say!(more), ladder, theme, more);
     let more = more.drops(view.has_open(Menu::Table));
-    vec![talk, more.into_any_element()]
+    actions.push(more.into_any_element());
+    actions
 }
 
 fn rows(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyElement {

@@ -36,7 +36,8 @@ pub fn heard_at(seat: &ProgramId, account: AccountNumber) -> Option<String> {
 /// How strongly a relation is told to the account it concerns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Strength {
-    /// Someone is waiting for the recipient now: a reader rings, and stops when the withdrawal comes.
+    /// Someone is waiting for the recipient now: a reader rings, and stops when the withdrawal comes. A
+    /// program that rings an account more often than people call each other is told as `Quiet` instead.
     Ring,
     /// A reader may raise a banner or send a push.
     Alert,

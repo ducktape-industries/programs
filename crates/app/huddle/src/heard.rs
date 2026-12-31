@@ -1,8 +1,7 @@
-//! What huddle hears of a room a call is held in, and what it announces of a call: while one is held
-//! in a room it hears who may post there, and judges again whoever the room let in; who is in a call,
+//! What huddle hears of a thing a call is held at, and what it announces of a call: while one is held
+//! there it hears who may post there, and judges again whoever that let in; who is in a call,
 //! and its end, it announces at the call's own address.
-use ::program::within::filled_by;
-use ::program::{Error, ExecCtx, QueryCtx, invalid};
+use ::program::{Error, ExecCtx, invalid};
 use messaging_trait::{ACCESS_KIND, AccessChanged, Address, Resource};
 use subscriber_trait::Announcement;
 use subscriptions_trait::{Announced, Hears, Place, seated};
@@ -11,39 +10,20 @@ use crate::Call;
 
 const PROGRESS: &str = "progress";
 
-/// The room a place's `channel` names, one of whichever program keeps the rooms: none where none does.
-pub(crate) fn room(ctx: &QueryCtx, channel: &str) -> Option<Resource> {
-    let keeper = filled_by::<rooms_trait::Op>(ctx)?;
-    Some(rooms_trait::room(&keeper, channel))
+fn said_at(resource: &Resource) -> Place {
+    let tail = messaging_trait::link::path(&Address::of(resource.clone()), None);
+    Place::at_role::<messaging_trait::Op>(tail)
 }
 
-pub(crate) fn is_a_room(ctx: &QueryCtx, resource: &Resource) -> Result<bool, Error> {
-    let Some(keeper) = filled_by::<rooms_trait::Op>(ctx) else {
-        return Ok(false);
-    };
-    let is_the_keepers = ctx.same_program(&resource.program, &keeper)?;
-    Ok(is_the_keepers && resource.kind == rooms_trait::ROOM)
-}
-
-fn said_at(ctx: &QueryCtx, channel: &str) -> Option<Place> {
-    let tail = messaging_trait::link::path(&Address::of(room(ctx, channel)?), None);
-    Some(Place::at_role::<messaging_trait::Op>(tail))
-}
-
-pub(crate) fn hear(ctx: &ExecCtx, channel: &str) -> Result<(), Error> {
+pub(crate) fn hear(ctx: &ExecCtx, resource: &Resource) -> Result<(), Error> {
     if seated(ctx).is_none() {
         return Ok(());
     }
-    match said_at(ctx, channel) {
-        Some(said_there) => subscriptions_trait::subscribe(ctx, said_there, Hears::All).map(drop),
-        None => Ok(()),
-    }
+    subscriptions_trait::subscribe(ctx, said_at(resource), Hears::All).map(drop)
 }
 
-pub(crate) fn hear_no_more(ctx: &ExecCtx, channel: &str) {
-    if let Some(said_there) = said_at(ctx, channel) {
-        subscriptions_trait::unsubscribe(ctx, said_there);
-    }
+pub(crate) fn hear_no_more(ctx: &ExecCtx, resource: &Resource) {
+    subscriptions_trait::unsubscribe(ctx, said_at(resource));
 }
 
 pub(crate) fn announce_progress(ctx: &ExecCtx, id: &str, call: &Call) {

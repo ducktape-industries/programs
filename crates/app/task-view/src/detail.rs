@@ -132,7 +132,9 @@ fn titled(
     let row = div().flex().items_start().gap(space::MD).child(title);
     match is_a_phones {
         true => row,
-        false => row.child(details_word(view, look, cx)),
+        false => row
+            .children(view.call_button(look, cx))
+            .child(details_word(view, look, cx)),
     }
 }
 
@@ -297,6 +299,7 @@ fn column(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> AnyElemen
         .overflow_y_scroll()
         .child(head)
         .children(body)
+        .children(view.call_line(look, cx))
         .child(flow)
         .into_any_element()
 }
@@ -358,6 +361,7 @@ fn on_a_phone(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> AnyEl
         .child(design::back_arrow("task-page", back, ladder, theme))
         .child(div().flex_1())
         .children(list)
+        .children(view.call_button(look, cx))
         .child(details_word(view, look, cx));
     div()
         .id("task-page")

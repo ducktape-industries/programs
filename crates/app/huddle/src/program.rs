@@ -7,7 +7,8 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use crate::queries;
 use crate::rules::{
     admit, after_leaving, decline, end, invite, join, join_from, knock, leave, leave_from,
-    leave_here, run_out, start, start_in, start_public, still_rung, take_out, turn_away, waiting,
+    leave_here, run_out, start, start_at, start_in, start_public, still_rung, take_out, turn_away,
+    waiting,
 };
 use crate::{Ask, Op, PROGRAM, Query, Reply, seconds};
 
@@ -29,6 +30,8 @@ impl Program for Huddle {
         halo: None,
     };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
+    const WALKS: &'static [&'static str] =
+        &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -38,8 +41,15 @@ impl Program for Huddle {
         ::program::tools::Tools::of::<Op, Query>()
     }
 
-    fn init(_ctx: &ExecCtx, _: &[u8]) -> Result<(), Error> {
+    fn init(ctx: &ExecCtx, _: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, crate::upgrade::MOVES);
         Ok(())
+    }
+
+    fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
+        let ctx = upgrade.ctx();
+        moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from)?;
+        moves::land(ctx, &[], &Op::CarryOn, crate::upgrade::carry_on)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -83,6 +93,8 @@ impl Program for Huddle {
             Op::LeaveHere { call } => leave_here(ctx, me()?, call, now),
             Op::JoinFrom { call, node, window } => join_from(ctx, me()?, call, node, window),
             Op::LeaveFrom { call, window } => leave_from(ctx, me()?, call, window, now),
+            Op::StartAt { call, at, invited } => start_at(ctx, me()?, call, at, invited, now),
+            Op::CarryOn => crate::upgrade::carry_on(ctx),
         }
     }
 
@@ -118,6 +130,8 @@ impl Program for Huddle {
                 Reply::LiveChannels(queries::in_channels(ctx, channels)?)
             }
             Query::HeldAt { call } => Reply::HeldAt(queries::held_at(ctx, &call)?),
+            Query::OnAt { at } => Reply::There(queries::on_at(ctx, at)?),
+            Query::HeldOn { call } => Reply::There(queries::held_on(ctx, &call)?),
             Query::LinkPreviews(ask) => {
                 Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
                     queries::label(ctx, path)

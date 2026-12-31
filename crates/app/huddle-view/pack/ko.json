@@ -315,6 +315,10 @@
     "Join",
     "참여"
   ],
+  "join_huddle": [
+    "Join the huddle",
+    "허들 참여"
+  ],
   "join_huddle_in_room": [
     "Join the huddle in the room",
     "방의 허들 참여"
@@ -322,6 +326,10 @@
   "join_huddle_in_thread": [
     "Join the huddle in the thread",
     "스레드의 허들 참여"
+  ],
+  "join_huddle_on_thing": [
+    "Join the huddle on {thing}",
+    "{thing}의 허들 참여"
   ],
   "join_title": [
     "Join {title}",
@@ -523,6 +531,10 @@
     "No camera or microphone in this build",
     "이 버전에서는 카메라와 마이크를 지원하지 않습니다"
   ],
+  "no_huddle_can_be_held": [
+    "No huddle can be held there now.",
+    "지금은 거기서 허들을 할 수 없습니다."
+  ],
   "no_microphone_found": [
     "No microphone found",
     "마이크를 찾을 수 없습니다"
@@ -538,6 +550,10 @@
   "no_one_else_on_this": [
     "No one else on this network yet",
     "아직 이 네트워크에 다른 사람이 없습니다"
+  ],
+  "no_one_is_rung": [
+    "No one is rung. Whoever opens it sees the huddle and can join.",
+    "아무에게도 전화가 울리지 않습니다. 이것을 연 사람은 허들을 보고 참여할 수 있습니다."
   ],
   "no_other_public_huddles_right": [
     "No other public huddles right now.",
@@ -586,6 +602,10 @@
   "open_settings_for_microphone": [
     "Open Settings for the microphone",
     "마이크 설정 열기"
+  ],
+  "open_thing": [
+    "Open {thing}",
+    "{thing} 열기"
   ],
   "opening_huddle": [
     "Opening the huddle",
@@ -727,6 +747,10 @@
     "Start a call",
     "통화 시작"
   ],
+  "start_huddle": [
+    "Start huddle",
+    "허들 시작"
+  ],
   "start_huddle_in_room": [
     "Start a huddle in the room",
     "방에서 허들 시작"
@@ -734,6 +758,10 @@
   "start_huddle_in_thread": [
     "Start a huddle in the thread",
     "스레드에서 허들 시작"
+  ],
+  "start_huddle_on_thing": [
+    "Start a huddle on {thing}",
+    "{thing}에서 허들 시작"
   ],
   "start_or_join_huddle": [
     "start or join a huddle",

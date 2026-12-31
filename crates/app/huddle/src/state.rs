@@ -2,9 +2,10 @@
 //! rows of nodes (`live-nodes/<call>/<account>`) the rules write through
 //! `::program::live`.
 use awaits_role::Several;
+use resource_trait::Address;
 use store::{Map, Set};
 
-use crate::{Ask, Call, Knock, Place};
+use crate::{Ask, Call, Knock};
 
 /// Each call, by its id.
 pub const CALLS: Map<String, Call> = Map::new("call/");
@@ -26,13 +27,12 @@ pub const ANSWERED: Map<(String, u64), u64> = Map::new("answered/");
 
 pub const PUBLIC: Map<String, Option<String>> = Map::new("public/");
 
-/// Where each call started at a place is held, by its id; kept after it
-/// ends, as the call is.
-pub const PLACES: Map<String, Place> = Map::new("place/");
+/// Where each call started at a thing is held, by its id; kept after it ends, as the call is.
+pub const HELD: Map<String, Address> = Map::new("held/");
 
-/// The newest call started at each place, by [`spot`]: live until it is
-/// over, then the next StartIn there takes the row; its end takes it.
-pub const HERE: Map<(String, Option<u64>), String> = Map::new("here/");
+/// The newest call started at each address, by [`spot`]: live until it is over, then the next one started
+/// there takes the row; its end takes it. Every part of a thing is under the thing's own key.
+pub const ON: Map<(String, String), String> = Map::new("on/");
 
 pub const ASKS: Map<(String, u64), Ask> = Map::new("ask/");
 
@@ -47,17 +47,17 @@ type JoinedFrom = Vec<(Vec<u8>, String)>;
 
 pub const WINDOWS: Map<(String, u64), JoinedFrom> = Map::new("windows/");
 
-pub fn spot(place: &Place) -> (String, Option<u64>) {
-    (place.channel.clone(), place.thread)
+pub fn spot(at: &Address) -> (String, String) {
+    (at.resource.key(), at.anchor_key())
 }
 
-pub(crate) const TABLES: &[::program::schema::Table] = &[
+const OWN: &[::program::schema::Table] = &[
     CALLS.table(),
     MINE.table(),
     KNOCKS.table(),
     PUBLIC.table(),
-    PLACES.table(),
-    HERE.table(),
+    HELD.table(),
+    ON.table(),
     ASKS.table(),
     ANSWERS.left.table(),
     ANSWERS.waited.table(),
@@ -65,4 +65,9 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     DEVICES.table(),
     WINDOWS.table(),
     ANSWERED.table(),
+    crate::upgrade::HERE.table(),
+    crate::upgrade::PLACES.table(),
 ];
+
+pub(crate) const TABLES: &[::program::schema::Table] =
+    &::program::schema::joined::<{ OWN.len() + moves::TABLES.len() }>(&[OWN, moves::TABLES]);

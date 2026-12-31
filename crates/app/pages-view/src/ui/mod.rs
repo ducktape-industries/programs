@@ -134,6 +134,7 @@ pub(crate) fn render(view: &Pages, ladder: design::Ladder, cx: Cx) -> AnyElement
         .child(header(view, cx, k))
         .children(removing(view, cx, k))
         .children(view.outside_line(cx, k))
+        .children(view.call_line(cx, k))
         .children(nobody(view, cx, k))
         .children(find::bar(view, cx, k))
         .children(note(view, cx, k))
@@ -327,6 +328,7 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             Saving::Sending => design::under_way("pages-saving", state, &theme).into_any_element(),
             _ => design::quiet(state, &theme).into_any_element(),
         })
+        .when_some(view.call_button(cx, k), |head, call| head.action(call))
         .action(action(
             "pages-wide",
             "maximize",

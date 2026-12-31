@@ -48,6 +48,8 @@ pub const ALERTS: Set<(AccountNumber, ProgramId, Reason)> = Set::new("alerts/");
 pub const QUIETED: Set<(AccountNumber, ProgramId)> = Set::new("quieted/");
 pub const LOUD: Map<ProgramId, HasRung> = Map::new("loud/");
 pub type HasRung = bool;
+/// When each program rang an account of late, in Unix milliseconds: no more than one may ring it.
+pub const RANG: Map<(AccountNumber, ProgramId), Vec<u64>> = Map::new("rang/");
 pub const LIVE_NOTICES: Set<(AccountNumber, u64)> = Set::new("live-notice/");
 pub const NOTICES_SINCE: Item<u64> = Item::new("notices-since");
 pub const NOTICE_WALK: Item<Walk> = Item::new("notice-walk");

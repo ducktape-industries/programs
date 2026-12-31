@@ -6,6 +6,7 @@
 extern crate view as _;
 
 mod answering;
+mod calls;
 mod card;
 mod day;
 mod detail;
@@ -131,6 +132,8 @@ pub struct Tasks {
     #[serde(skip)]
     pub(crate) chain: Option<String>,
     pub(crate) talks: view::Seat,
+    #[serde(skip)]
+    calls: call_view::Calls,
     pub(crate) agents: view::Seat,
     #[serde(skip)]
     kinds: Reread<Kinds>,
@@ -496,6 +499,7 @@ impl Tasks {
         self.lay_the_record();
         self.show_linked(cx);
         self.settle_card(cx);
+        self.settle_calls(cx);
     }
 
     fn settle_spoken(&mut self, cx: &mut Context<Self>) {

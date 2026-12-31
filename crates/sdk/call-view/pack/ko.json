@@ -1,0 +1,38 @@
+{
+  "go_back": [
+    "Return",
+    "돌아가기"
+  ],
+  "join": [
+    "Join",
+    "참여"
+  ],
+  "join_the_huddle": [
+    "Join the huddle",
+    "허들 참여"
+  ],
+  "name_is_in_a_huddle_here": [
+    "{name} is in a huddle here",
+    "여기서 허들 중: {name}"
+  ],
+  "names_are_in_a_huddle_here": [
+    "{names} are in a huddle here",
+    "여기서 허들 중: {names}"
+  ],
+  "return_to_the_huddle": [
+    "Return to the huddle",
+    "허들로 돌아가기"
+  ],
+  "start_a_huddle": [
+    "Start a huddle",
+    "허들 시작"
+  ],
+  "you": [
+    "You",
+    "나"
+  ],
+  "you_are_in_a_huddle_here": [
+    "You are in a huddle here",
+    "여기서 허들에 참여 중입니다"
+  ]
+}

@@ -358,7 +358,8 @@ fn room_row(
     let is_open = id == chat.room_id();
     let title = design::sidebar_title(name, is_unread, ladder, theme)
         .when(is_open, |title| title.text_color(theme.sidebar_foreground));
-    let huddle = (chat.huddles.live.contains(id))
+    let huddle = chat
+        .holds_huddle(id)
         .then(|| design::icon("headphones", ladder.icon_row).text_color(theme.success));
     let address = links::channel_link(&chat.session.chain_id, id, None);
     design::sidebar_row(row_id, is_active, ladder, theme)

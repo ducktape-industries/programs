@@ -130,7 +130,7 @@ A formula works out a cell from the others of its row, as in Excel: `{Spent} / {
 - `duck://example-0a1b2c3d/@ducktape-industries/tables/7/view/3`: table 7 in its saved view 3.
 - `duck://example-0a1b2c3d/@ducktape-industries/tables/7/row/12`: row 12 of table 7, opened. In a message it stands as a card with the row's cells as they are when somebody reads it.
 
-People talk about a table, or about one row of it, right beside it. For an agent those places are `{"resource": {"program": "ducktape-industries/tables", "kind": "table", "id": "7"}, "anchor": []}`, and for row 12 `"anchor": [{"kind": "row", "id": "12"}]`. There are no threads in them: an answer stands under what it answers. Message 3 said about table 7 is `duck://example-0a1b2c3d/@ducktape-industries/conversations/%40ducktape-industries/tables/table/7/3`, and message 3 about its row 12 `duck://example-0a1b2c3d/@ducktape-industries/conversations/%40ducktape-industries/tables/table/7/row%3A12/3`.
+People talk about a table, or about one row of it, right beside it. For an agent those places are `{"resource": {"program": "ducktape-industries/tables", "kind": "table", "id": "7"}, "anchor": []}`, and for row 12 `"anchor": [{"kind": "row", "id": "12"}]`. There are no threads in them: an answer stands under what it answers. People who have a table open can call each other at it too, by the headphones among its buttons. Message 3 said about table 7 is `duck://example-0a1b2c3d/@ducktape-industries/conversations/%40ducktape-industries/tables/table/7/3`, and message 3 about its row 12 `duck://example-0a1b2c3d/@ducktape-industries/conversations/%40ducktape-industries/tables/table/7/row%3A12/3`.
 
 # Inside tables
 

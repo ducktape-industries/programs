@@ -7,6 +7,7 @@ pub mod pointing;
 pub mod told;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use resource_trait::{Address, Label};
 use store::{PageRequest, PageResponse, PageRows};
 
 pub const PROGRAM: &str = "ducktape-industries/huddle";
@@ -166,8 +167,8 @@ pub struct PublicRoom {
     pub participants: u64,
 }
 
-/// Where a call is held: a room, by its id with whichever program keeps the rooms (the role `rooms`), or
-/// the thread under one of its messages, by its root's seq.
+/// A room a call is held in, by its id with whichever program keeps the rooms (the role `rooms`), or the
+/// thread under one of its messages, by its root's seq.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Place {
     pub channel: String,
@@ -193,6 +194,21 @@ pub struct Placed {
     pub started: u64,
 }
 
+/// Something a call is held at, or can be: a room, a page, a task, whatever a program keeps for people to
+/// look at together.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct There {
+    pub at: Address,
+    /// The same as StartIn names it, where it is a room or a thread in one.
+    pub place: Option<Place>,
+    /// What it is called, and the rest of its program's link that opens it: none for whoever may not read it.
+    pub label: Option<Label>,
+    /// The call on there now.
+    pub on: Option<Placed>,
+    /// Whether whoever asks comes into that call with no knock, or may start one where none is on.
+    pub lets_in: bool,
+}
+
 /// Each link path asked, with its label or `None`, a page at a time.
 pub type Labels = ::store::labels::Labels;
 
@@ -200,7 +216,7 @@ pub type Labels = ::store::labels::Labels;
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Voice and video calls between people, in the app. Use it when somebody has to talk with somebody now: ring them, put people in a call with each other, start one in a room, open one anyone may walk into, or see who is talking and where (InPlace, Call). An agent can start and end a call and read who is in it, but hears and says nothing in one: a person who wants to talk with an agent by voice wants speech. Nothing said in a call is kept. The guide's ## Put people in a call has the order that works."
+    "Voice and video calls between people, in the app. Use it when somebody has to talk with somebody now: ring them, put people in a call with each other, start one in a room or on the page, the task or whatever else they are looking at, open one anyone may walk into, or see who is talking and where (OnAt, InPlace, Call). An agent can start and end a call and read who is in it, but hears and says nothing in one: a person who wants to talk with an agent by voice wants speech. Nothing said in a call is kept. The guide's ## Put people in a call has the order that works."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -254,6 +270,14 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "From an app, late or twice if need be: this window is gone. Its device is out of the call, unless it came in by another window since.", example = examples::leave_from)]
     LeaveFrom { call: String, window: String },
+    #[tool_op(ends = later, description = "Start a call held at something people here look at together, whichever program keeps it: a page, a task, an order in somebody's own app. `at` is its address, the program's id, the kind and the id, and `anchor` empty for the whole of it. Everyone who may post there walks in, rung or not, and whoever has it open sees the call on it. Leave `invited` empty and no phone rings. Else as StartIn, which is this for a room: one call at a time, refused while one is on, which OnAt answers. Once nobody may post there any more, as when a task is done, those in the call stay.", example = examples::start_at)]
+    StartAt {
+        call: String,
+        at: Address,
+        invited: Vec<u64>,
+    } = 20,
+    #[tool_op(ends = at_once, description = "For huddle itself after an upgrade: the next page of moving older rows. Nobody has to send it.")]
+    CarryOn,
 }
 
 /// A read. Each variant names the reply that answers it, so a view asks it
@@ -302,7 +326,7 @@ pub enum Query {
     #[tool_query(description = "Which of these rooms have a call on now, threads aside.", example = examples::in_channels)]
     InChannels { channels: Vec<String> },
     #[ask(Reply::HeldAt(Option<Place>))]
-    #[tool_query(description = "The room or thread a call is held at; null for one held nowhere.", example = examples::held_at)]
+    #[tool_query(description = "The room or thread a call is held at; null for one held nowhere, and for one held at anything else, which HeldOn answers.", example = examples::held_at)]
     HeldAt { call: String },
     #[ask(Reply::LinkPreviews(Labels))]
     #[tool_query(description = "For whoever shows a link to a call: on, with how many are in it, or over, with how long it was.", example = examples::link_previews)]
@@ -340,6 +364,12 @@ pub enum Query {
     #[ask(Reply::StillRung(Vec<u64>))]
     #[tool_query(description = "Whom one call rings now: asked in, and neither in it, declined nor rung out yet.", example = examples::still_rung)]
     StillRung { call: String },
+    #[ask(Reply::There(Option<There>))]
+    #[tool_query(description = "The call on now at something people look at together, a page, a task or whatever else a program keeps, by its address: `on` is null where none is, and `label` says what the thing is called and `lets_in` whether you come in without a knock. All of it is null where no call can be held: there is no such thing, you may not read it, or nobody may post there now. Ask it before StartAt.", example = examples::on_at)]
+    OnAt { at: Address },
+    #[ask(Reply::There(Option<There>))]
+    #[tool_query(description = "What a call is held at, a room or anything else, with what that is called and the call on there now; null for one held nowhere.", example = examples::held_on)]
+    HeldOn { call: String },
 }
 
 /// Which of an account's calls a list holds.
@@ -371,6 +401,7 @@ pub enum Reply {
     AtDoor(Vec<Knocker>),
     KnockOf(Option<Standing>),
     StillRung(Vec<u64>),
+    There(Option<There>),
 }
 
 /// A call's door as someone in it reads it: the call, and the knocks waiting at it.
@@ -406,7 +437,9 @@ fn op_variants_only_append() {
             "Announced",
             "LeaveHere",
             "JoinFrom",
-            "LeaveFrom"
+            "LeaveFrom",
+            "StartAt",
+            "CarryOn"
         ]
     );
 }

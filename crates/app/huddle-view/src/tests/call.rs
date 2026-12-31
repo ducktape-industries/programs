@@ -24,6 +24,7 @@ use crate::Huddle;
 
 mod closer;
 mod heard;
+mod held_on;
 mod opening;
 mod pointing;
 mod talk;
@@ -185,13 +186,18 @@ fn start_post(message_id: &str) -> Option<messaging_trait::Message> {
 
 const VOICE_RUNS_AS: &str = "ducktape-industries/voices";
 
-/// The view's questions answered as `chain` has it at `now`.
-fn answers(cx: &TestAppContext, chain: &MockHost, now: &Rc<Cell<u64>>) {
+/// The view's questions answered to `me` as `chain` has it at `now`.
+fn answers_to(me: u64, cx: &TestAppContext, chain: &MockHost, now: &Rc<Cell<u64>>) {
     let (asked, at) = (chain.clone(), now.clone());
     cx.host().handle::<Ask<Calls>>(move |query| {
-        Calls::query(&asked.query(env(at.get())), query)
+        let asks = env(at.get()).signed(me.to_be_bytes(), Some(me));
+        Calls::query(&asked.query(asks), query)
             .map_err(|refusal| view::host::Error::new(refusal.code, refusal.message))
     });
+}
+
+fn answers(cx: &TestAppContext, chain: &MockHost, now: &Rc<Cell<u64>>) {
+    answers_to(ME, cx, chain, now);
 }
 
 fn reads_as(account: u64, signer: &str) -> Session {
@@ -210,7 +216,12 @@ fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
     let (mut cx, ticks) = hosted();
     let sent = Rc::new(RefCell::new(Vec::new()));
     chain.sibling::<Rooms>(KEEPER, &MockHost::default());
-    chain.identity(Roster::users(1..=300));
+    chain.identity(Roster {
+        keys: (1..=300)
+            .map(|one: u64| (one.to_be_bytes().to_vec(), one))
+            .collect(),
+        ..Roster::users(1..=300)
+    });
     let posted = Rc::new(RefCell::new(Vec::new()));
     let wrote = posted.clone();
     cx.host().fills(rooms_trait::NAME, Some(KEEPER));
@@ -232,7 +243,7 @@ fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
             } => Ok(heads(places)),
             query => panic!("unexpected question of what was said: {query:?}"),
         });
-    answers(&cx, &chain, &now);
+    answers_to(me, &cx, &chain, &now);
     let (ran, at, log) = (chain.clone(), now.clone(), sent.clone());
     cx.host().handle::<Submit<Calls>>(move |op| {
         log.borrow_mut().push(op.clone());

@@ -217,7 +217,7 @@ fn list_row(
     let (theme, ladder) = (*theme, *ladder);
     let shown = |info: &ChannelInfo| {
         let room = &info.channel.id;
-        let has_huddle = chat.huddles.live.contains(room);
+        let has_huddle = chat.holds_huddle(room);
         (chat.unread_count(info), has_huddle, chat.laid.came(room))
     };
     match row {

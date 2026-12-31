@@ -1791,6 +1791,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
+name = "call-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "calls-trait",
+ "ducklink",
+ "identity-role",
+ "resource-trait",
+ "sentences",
+ "serde",
+ "view",
+]
+
+[[package]]
 name = "calls-trait"
 version = "0.1.0"
 dependencies = [
@@ -2055,6 +2069,7 @@ dependencies = [
  "abi",
  "borsh",
  "borsh-json",
+ "call-view",
  "calls-trait",
  "chat",
  "chat-contract",
@@ -7144,6 +7159,7 @@ dependencies = [
  "huddle-contract",
  "identity-role",
  "messaging-trait",
+ "moves",
  "notifications-trait",
  "notifier-trait",
  "program",
@@ -10471,6 +10487,8 @@ dependencies = [
  "agents-trait",
  "base64 0.22.1",
  "borsh",
+ "call-view",
+ "calls-trait",
  "canvas-files",
  "chat",
  "conversation",
@@ -14557,6 +14575,8 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "call-view",
+ "calls-trait",
  "conversation",
  "ducklink",
  "identity-role",
@@ -14683,6 +14703,8 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "agents-trait",
+ "call-view",
+ "calls-trait",
  "conversation",
  "ducklink",
  "error",

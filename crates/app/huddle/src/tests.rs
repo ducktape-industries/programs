@@ -18,6 +18,7 @@ mod lists;
 mod nobody;
 mod places;
 mod public;
+mod things;
 mod told;
 mod two_writers;
 
