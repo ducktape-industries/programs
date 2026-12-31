@@ -21,7 +21,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 GUIDE = ROOT / "crates/system/programs/README.md"
 BLOCK = re.compile(r"^```(sh|diff) run\n(.*?)^```$", re.M | re.S)
 NETWORK = "duckpond-725bcad1"
-BUILT = ((ROOT, ("pack", "release")), (ROOT / "examples", ("tally", "tally-program", "tally-describe", "tally-view")))
+# What is built here, and in the folder: the last names of each are what the page has the reader link beside.
+ASKS_AN_AGENT = ("agents-trait", "conversation", "messaging-trait", "other-messaging", "question-view", "questions-trait", "resource-trait")
+BUILT = ((ROOT, ("pack", "release", *ASKS_AN_AGENT)), (ROOT / "examples", ("tally", "tally-program", "tally-describe", "tally-view")))
 INTERFACES = pathlib.PurePosixPath("crates/sdk/founding/interfaces")
 PACKED = ("tally-1.wasm", "tally-2.wasm")
 PACK = "../programs/tools/pack.sh "

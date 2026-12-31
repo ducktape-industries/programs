@@ -34,6 +34,7 @@ Much of what people ask an app for needs none, and the rest of this table works 
 | other words in a screen | profile's `say` |
 | one thing kept in common that nobody may write past a rule: who may do what, what counts, what comes next | a program |
 | that thing seen and pressed by people | its view, which the same code carries |
+| an agent that answers in it, or sees to something of it by itself | `## Put an agent in an app`: often nothing at all |
 
 A program has no clock but the block's, no randomness and no way to the internet (egress goes there and answers in a
 later block), and everyone on the network can read what it keeps.
@@ -428,6 +429,835 @@ before.
 - **What takes something back never counts,** so that a person can stop a thing from whatever device is at hand.
 - **What nobody signs at that moment passes:** what an agent does as itself, what somebody agreed to ahead, what your own program
   sends.
+
+## Put an agent in an app
+
+An agent is asked in a conversation, and its answer is a message there, whoever asks it and from whatever screen. So one
+thing is to settle before you write anything: whose conversation that is. Take the first line that fits:
+
+| what the person wants | where the agent is asked | what you write |
+|---|---|---|
+| to tell an agent "book me in on Friday" and have it use the app | where they talk with it already | nothing: an agent reads your ops with their examples and sends them |
+| something seen to at a time, or once a figure crosses a limit: "every Monday, say what runs out" | in an event of calendar (`## Have an agent do something every week`), or by a trigger of triggers (`## Set one`) | nothing |
+| to go on with others, or another day, about one thing the app keeps: "the customer wants this chair in oak now" | at that thing, where everybody finds the conversation again | the trait `resource` and a frame: `## An agent at a thing the app keeps` |
+| what comes in looked at with nobody asking: "say so when an order can't be ready in time" | at that thing too, by the app itself | that, and a post in your op: `## An agent asked by the app itself` |
+| to press once, read the answer on that screen and be done: "sum up this month" | in a conversation of the two, which quickchat keeps and your app knows nothing of | a question in the view: `## An agent asked by a press` |
+
+Between a thing of the app's and a quickchat, ask whether anybody else reads the answer, or looks for it tomorrow. If so
+it belongs at the thing. An app can well have both.
+
+This holds for each of them:
+
+- **What the app is to keep comes back by an op.** Where the agent finds a value, such as a price, a label or a flag, give
+  the app an op for it and name that op in the question: "send `Flag` with the order's number". Never read a value out of
+  its words, which it puts otherwise tomorrow.
+- **The question says what it is about and what you want back.** The agent often knows nothing but that. Name the program
+  and the thing, and it reads your queries itself. Rows pasted into the question, what they say of people above all, stay
+  there once they are gone from the app. After a press it stands under the name of whoever pressed, so put it in words that
+  they could have said.
+- **No agent's number stands in your code,** since each network has its own agents. A view asks the trait `agents` who
+  answers whoever looks at it (`Askable`). A program keeps the agent it asks in a row that an op sets.
+- **Nothing waits for the answer.** It takes seconds or minutes, and does not come while the agent's plan is used up. Draw
+  the conversation itself: it shows the agent at work, what stopped it, the answer, and a field to ask on. A view that
+  reads the answer out of there to draw it itself has all of that to build.
+- **An agent answers whom its manager lets it.** Your program asks as itself, so an agent that answers only some has to be
+  let answer the program too (identity's guide, `## Choose whom an agent answers`).
+- **A small job that is always the same** wants an agent of its own that starts light, which answers sooner and costs less
+  (harness's guide, `## An agent that starts light`). Don't ask the program model yourself. It carries what whoever runs
+  the agents asks, and behind its answer stands nobody who has your tools, a manager or a limit.
+
+The three sections after this go on from the tally above. For the second alone, take from the first what draws a conversation:
+`talks.rs` and its field `talks`, the seat `messaging_trait::NAME` it follows, the session it follows with `opened_by`, and
+the crates `conversation` and `messaging-trait`. The third takes the conversation from the second.
+
+## An agent asked by a press
+
+The view asks through the crate `question-view`, in the name of whoever pressed. Only their own app can do that, so your
+program has no part in it. With `Talk::Aside` the question stays off their list of quickchats, since the answer stands on
+your screen. `Talk::Own` has them find it there again, and `Talk::Going` puts it in the talk they have going with that
+agent. Where the connection breaks off and nothing says that the question arrived, the next press sends that same one again
+(`again`), which never asks twice.
+
+```diff run
+--- a/tally-view/Cargo.toml
++++ b/tally-view/Cargo.toml
+@@ -13,6 +13,14 @@ rides = "tally"
+ crate-type = ["cdylib"]
+
+ [dependencies]
++agents-trait = { workspace = true }
++conversation = { workspace = true }
++messaging-trait = { workspace = true }
++question-view = { workspace = true }
++questions-trait = { workspace = true }
+ serde = { workspace = true }
+ tally-contract = { workspace = true }
+ view = { workspace = true }
++
++[dev-dependencies]
++borsh = { workspace = true }
+--- /dev/null
++++ b/tally-view/src/asking.rs
+@@ -0,0 +1,92 @@
++//! One press that asks an agent how much of the total is its reader's, with the answer under it. The
++//! question stands in a conversation of the two that this app keeps nothing of.
++use agents_trait::ask::Askable;
++use agents_trait::{AskableAgent, PageRequest, Whom};
++use conversation::frame::Given;
++use messaging_trait::Address;
++use question_view::{Asked, Asking, Opened, Talk};
++use serde::{Deserialize, Serialize};
++use view::Div;
++use view::design::{self, Ladder};
++use view::prelude::*;
++
++use crate::Counter;
++
++/// The question last asked, and whom the next one goes to.
++#[derive(Default, Serialize, Deserialize)]
++pub(crate) struct Question {
++    asking: Asking,
++    asked_at: Option<Opened>,
++    #[serde(skip)]
++    agents: Reread<Vec<AskableAgent>>,
++}
++
++fn asking(view: &mut Counter) -> Option<&mut Asking> {
++    Some(&mut view.question.asking)
++}
++
++fn landed(view: &mut Counter, _: &str, asked: Asked, cx: &mut Context<Counter>) {
++    match asked {
++        Asked::Opened(opened) => view.question.asked_at = Some(opened),
++        Asked::Refused(why) => view.failed = Some(why),
++        Asked::InDoubt => question_view::look(view, asking, landed, cx),
++    }
++}
++
++impl Counter {
++    /// Finds an agent that answers `account`, and a question that was on its way when the app closed.
++    pub(crate) fn finds_whom_to_ask(&mut self, account: u64, cx: &mut Context<Self>) {
++        question_view::look(self, asking, landed, cx);
++        let askable = Askable {
++            account,
++            of: Whom::Anyone,
++            page: PageRequest::first(1),
++        };
++        cx.stand(
++            self,
++            |view| &mut view.question.agents,
++            askable,
++            |agents| agents.items,
++            |_, _| {},
++        );
++    }
++
++    /// Puts the question. One that nobody knows to have arrived goes again as it was, which asks no
++    /// second time where it did.
++    fn ask(&mut self, agent: u64, cx: &mut Context<Self>) {
++        self.failed = None;
++        if self.question.asking.question().is_some() {
++            return question_view::again(self, asking, Talk::Aside, landed, cx);
++        }
++        let app = &self.talks.runs_as;
++        let words =
++            format!("How much of the total in {app} did I add? Say it in one short sentence.");
++        question_view::ask(self, asking, (agent, Talk::Aside), words, landed, cx);
++    }
++
++    /// The press, and under it what the agent last asked says. None where there is nobody to ask.
++    pub(crate) fn question(
++        &self,
++        ladder: &Ladder,
++        theme: &Theme,
++        cx: &mut Context<Self>,
++    ) -> Option<Div> {
++        self.talks.put_by.program()?;
++        let AskableAgent { agent, name } = self.question.agents.ready()?.first()?.clone();
++        let ask = cx.listener(move |view: &mut Self, _: &ClickEvent, _, cx| view.ask(agent, cx));
++        let press = format!("Ask {name} how much is mine");
++        let press = design::button("ask", press, ladder, theme, ask);
++        let press = press.busy(self.question.asking.sending());
++        let given = Given {
++            story: true,
++            writes_to: Some(name),
++            ..Given::default()
++        };
++        let asked_at = self.question.asked_at.clone();
++        let answer =
++            asked_at.and_then(|asked| (self.talks).frame("answer", &Address::of(asked.at), &given));
++        let answer = answer.map(|answer| answer.fits().max_h(design::rem(320.)));
++        let question = div().flex().flex_col().gap(design::space::MD);
++        Some(question.child(press).children(answer))
++    }
++}
+--- a/tally-view/src/lib.rs
++++ b/tally-view/src/lib.rs
+@@ -1,12 +1,22 @@
+ //! tally-view: the total tally keeps, followed while the view is open, and a button that adds one.
+ //! It links tally-contract, never tally itself.
++mod asking;
++mod talks;
++
+ use serde::{Deserialize, Serialize};
+ use tally_contract::{Contract as Tally, Op};
+ use view::prelude::*;
+
++use crate::asking::Question;
++use crate::talks::Talks;
++
+ #[derive(Default, Serialize, Deserialize)]
+ pub struct Counter {
+     total: Reread<u64>,
++    question: Question,
++    whose: view::Whose,
++    #[serde(skip)]
++    talks: Talks,
+     #[serde(skip)]
+     failed: Option<String>,
+     #[serde(skip)]
+@@ -21,10 +31,39 @@ impl View for Counter {
+
+     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+         self.read(cx);
++        cx.follow_seat(
++            self,
++            messaging_trait::NAME,
++            |view| &mut view.talks.kept_by,
++            |_, _| {},
++        );
++        cx.follow_seat(
++            self,
++            questions_trait::NAME,
++            |view| &mut view.talks.put_by,
++            |_, _| {},
++        );
++        cx.follow::<HostSession>((), |view, session, cx| match session {
++            Ok(session) => view.opened_by(session, cx),
++            Err(refused) => cx.log_refused("who opened the app", &refused),
++        })
++        .detach();
+     }
+ }
+
+ impl Counter {
++    fn opened_by(&mut self, session: Session, cx: &mut Context<Self>) {
++        if self.whose.changes(&session) {
++            self.question = Question::default();
++        }
++        self.talks.runs_as = session.runs_as(tally_contract::PROGRAM).to_owned();
++        self.talks.chain = session.chain_id;
++        if let Some(account) = session.account {
++            self.finds_whom_to_ask(account, cx);
++        }
++        cx.notify();
++    }
++
+     fn read(&mut self, cx: &mut Context<Self>) {
+         cx.reread(
+             self,
+@@ -87,7 +126,8 @@ impl Render for Counter {
+                 self.failed
+                     .clone()
+                     .map(|why| div().text_color(theme.danger).child(why)),
+-            );
++            )
++            .children(self.question(ladder, &theme, cx));
+         design::page("tally", Self::NAME, design::Nav::Child, ladder, &theme).child(body)
+     }
+ }
+--- /dev/null
++++ b/tally-view/src/talks.rs
+@@ -0,0 +1,24 @@
++//! A conversation drawn on this screen, by whatever program keeps the network's conversations.
++use conversation::frame::{Given, encode};
++use messaging_trait::Address;
++use view::prelude::*;
++use view::{Embed, Seat};
++
++#[derive(Default)]
++pub(crate) struct Talks {
++    pub(crate) kept_by: Seat,
++    /// Whoever puts a question to an agent in a conversation of the two.
++    pub(crate) put_by: Seat,
++    pub(crate) chain: String,
++    /// What this app is called on this network.
++    pub(crate) runs_as: String,
++}
++
++impl Talks {
++    /// None until it is known who keeps them, and where nobody does.
++    pub(crate) fn frame(&self, id: &'static str, at: &Address, given: &Given) -> Option<Embed> {
++        let link = view::talk::link_to(&self.chain, self.kept_by.program()?, at, None)?;
++        let frame = embed(id, link).body().given(encode(given));
++        Some(frame.w_full())
++    }
++}
+--- a/tally-view/src/tests.rs
++++ b/tally-view/src/tests.rs
+@@ -1,7 +1,12 @@
+-use view::testing::TestAppContext;
++use agents_trait::{AskableAgent, PageRows};
++use questions_trait::{Op as Put, Opened, Resource, Talk};
++use view::testing::{TestAppContext, applied};
++use view::wire::Node;
+
+ use super::*;
+
++type Questions = questions_trait::Asked;
++
+ fn seated(total: u64) -> TestAppContext {
+     let mut cx = TestAppContext::new();
+     cx.host().handle::<Query<Tally>>(move |query| match query {
+@@ -55,3 +60,49 @@ fn a_refused_read_offers_a_retry_that_reads_again() {
+     cx.run_until_parked();
+     assert!(cx.has_text("Total: 7"), "{:?}", cx.texts());
+ }
++
++#[test]
++fn a_press_asks_an_agent_aside_goes_again_as_it_was_and_draws_the_answer() {
++    let mut cx = seated(4);
++    let host = cx.host();
++    host.fills(messaging_trait::NAME, Some("acme/rooms"));
++    host.fills(questions_trait::NAME, Some("acme/talks"));
++    host.handle::<Query<agents_trait::Asked>>(|_| {
++        let name = "Ada".to_owned();
++        let items = vec![AskableAgent { agent: 9, name }];
++        Ok(agents_trait::Reply::Askable(PageRows { items, next: None }))
++    });
++    host.handle::<Query<messaging_trait::Asked>>(|_| Ok(messaging_trait::Reply::Message(None)));
++    host.handle::<HostRandom>(|len| Ok(vec![1; len as usize]));
++    let is_lost = std::cell::Cell::new(true);
++    host.handle::<Submit<Questions>>(move |_| {
++        if is_lost.replace(false) {
++            let (frame, until) = ([0; 32], 1);
++            return Ok(Submitted::InDoubt { frame, until });
++        }
++        let at = Resource::new("acme/talks", "talk", "12");
++        Ok(applied(borsh::to_vec(&Opened { at }).unwrap()))
++    });
++    host.stream::<HostSession>().send(Session {
++        account: Some(7),
++        chain_id: "example#0a1b2c3d".into(),
++        ..Session::default()
++    });
++    cx.run_until_parked();
++    for _ in 0..2 {
++        cx.simulate_click("ask");
++        cx.run_until_parked();
++    }
++    let asked = cx.host().requests::<Submit<Questions>>();
++    let [Put::Ask { agent, talk, .. }, again] = &asked[..] else {
++        panic!("the second press sends what the first one lost: {asked:?}");
++    };
++    assert_eq!((*agent, *talk), (9, Talk::Aside));
++    assert_eq!(again, &asked[0]);
++    let ids = cx.host().requests::<HostRandom>().len();
++    assert_eq!(ids, 1, "it goes again under its own id");
++    let Node::Embed { link, .. } = cx.node("answer") else {
++        panic!("the answer is a conversation's frame");
++    };
++    assert!(link.ends_with("/talks/talk/12"), "{link}");
++}
+```
+
+The frame is given what quickchat gives its own: `story` has the agent at work, or what stopped it, stand where its answer
+will be, and `writes_to` names the agent in the field under it. This asks the first agent that answers whoever looks. Where
+there are several, let them choose.
+
+```sh run
+cargo test --workspace
+git add --all
+git commit --quiet --message "tally: a press asks an agent how much is mine"
+```
+
+## An agent at a thing the app keeps
+
+Your program answers the trait `resource`: who reads and writes at a thing, who hears it, and what it is called. It keeps no
+message and registers nothing. The view draws the conversation at the thing's address. Here there is one thing, the count.
+An app with many of a kind, such as orders, reads the row by `id` and so has a conversation for each. It answers none where
+there is no such row, and where the id is written another way than its links write it: `07` beside `7` would be a second
+conversation about one order.
+
+```diff run
+--- a/tally-view/src/lib.rs
++++ b/tally-view/src/lib.rs
+@@ -127,7 +127,8 @@ impl Render for Counter {
+                     .clone()
+                     .map(|why| div().text_color(theme.danger).child(why)),
+             )
+-            .children(self.question(ladder, &theme, cx));
++            .children(self.question(ladder, &theme, cx))
++            .children(self.talk_about_the_count());
+         design::page("tally", Self::NAME, design::Nav::Child, ladder, &theme).child(body)
+     }
+ }
+--- a/tally-view/src/talks.rs
++++ b/tally-view/src/talks.rs
+@@ -1,9 +1,12 @@
+ //! A conversation drawn on this screen, by whatever program keeps the network's conversations.
+ use conversation::frame::{Given, encode};
+-use messaging_trait::Address;
++use messaging_trait::{Address, Resource};
++use tally_contract::{COUNT, THE_COUNT};
+ use view::prelude::*;
+ use view::{Embed, Seat};
+
++use crate::Counter;
++
+ #[derive(Default)]
+ pub(crate) struct Talks {
+     pub(crate) kept_by: Seat,
+@@ -22,3 +25,12 @@ impl Talks {
+         Some(frame.w_full())
+     }
+ }
++
++impl Counter {
++    /// What everyone and the agent say about the count, over the rest of the screen.
++    pub(crate) fn talk_about_the_count(&self) -> Option<Embed> {
++        let count = Resource::new(&self.talks.runs_as, COUNT, THE_COUNT);
++        let talk = (self.talks).frame("talk", &Address::of(count), &Given::default())?;
++        Some(talk.flex_1().min_h_0())
++    }
++}
+--- a/tally-view/src/tests.rs
++++ b/tally-view/src/tests.rs
+@@ -105,4 +105,8 @@ fn a_press_asks_an_agent_aside_goes_again_as_it_was_and_draws_the_answer() {
+         panic!("the answer is a conversation's frame");
+     };
+     assert!(link.ends_with("/talks/talk/12"), "{link}");
++    let Node::Embed { link, .. } = cx.node("talk") else {
++        panic!("what is said about the count is a conversation's frame");
++    };
++    assert!(link.ends_with("/count/total"), "{link}");
+ }
+--- a/tally/Cargo.toml
++++ b/tally/Cargo.toml
+@@ -8,6 +8,7 @@ publish = false
+ [dependencies]
+ identity-role = { workspace = true }
+ program = { workspace = true }
++resource-trait = { workspace = true }
+ store = { workspace = true }
+ tally-contract = { workspace = true }
+
+--- a/tally/README.md
++++ b/tally/README.md
+@@ -1,13 +1,18 @@
+ # tally
+
+ One count anyone adds to, kept in total and for each account. It is the smallest whole program:
+-its ops, two queries, two tables and the view that rides it (`tally-view`).
++its ops, three queries, three tables and the view that rides it (`tally-view`).
+
+ - `Add { by }` adds to the count as the account that signs, and returns the new total. An add that
+   would overflow is refused `invalid_input` and changes nothing. More than 100 takes the person's
+   face, fingerprint or passkey, where their account asks for it.
+ - `Take { by }` takes back what the signing account added, and returns the new total. More than it
+   added is refused `invalid_input` and changes nothing.
+-- `Total` answers the count; `Added { account }` answers what one account has added.
++- `SetAgent { agent }` says which agent hears what people write about the count, or none.
++- `Total` answers the count; `Added { account }` answers what one account has added; `Agent` answers
++  the agent that hears.
++
++What people write about the count stands at the resource `count` `total` of this program (`talked.rs`).
++The agent hears all of it with no tag, in a conversation it keeps for the count alone.
+
+ A query answers any reader.
+--- a/tally/contract/src/examples.rs
++++ b/tally/contract/src/examples.rs
+@@ -9,6 +9,10 @@ pub(crate) fn take() -> Op {
+     Op::Take { by: 1 }
+ }
+
++pub(crate) fn set_agent() -> Op {
++    Op::SetAgent { agent: Some(7) }
++}
++
+ pub(crate) fn total() -> Query {
+     Query::Total
+ }
+@@ -16,3 +20,7 @@ pub(crate) fn total() -> Query {
+ pub(crate) fn added() -> Query {
+     Query::Added { account: 1 }
+ }
++
++pub(crate) fn agent() -> Query {
++    Query::Agent
++}
+--- a/tally/contract/src/lib.rs
++++ b/tally/contract/src/lib.rs
+@@ -27,13 +27,23 @@ pub enum Op {
+         example = examples::take
+     )]
+     Take { by: u64 },
++    #[tool_op(
++        ends = at_once,
++        description = "Say which agent hears what people write about the count, or null for none. Any account may.",
++        example = examples::set_agent
++    )]
++    SetAgent { agent: Option<AccountNumber> },
+ }
+
++/// What people talk about here, as every other program names it: the count, of which there is one.
++pub const COUNT: &str = "count";
++pub const THE_COUNT: &str = "total";
++
+ /// Which ops an account that has a guard does only signed by it.
+ pub fn counts(op: &Op) -> bool {
+     match op {
+         Op::Add { by } => *by > 100,
+-        Op::Take { .. } => false,
++        Op::Take { .. } | Op::SetAgent { .. } => false,
+     }
+ }
+
+@@ -57,12 +67,16 @@ pub enum Query {
+     #[ask(Reply::Added(u64))]
+     #[tool_query(description = "What one account has added in all.", example = examples::added)]
+     Added { account: AccountNumber },
++    #[ask(Reply::Agent(Option<AccountNumber>))]
++    #[tool_query(description = "The agent that hears what people write about the count.", example = examples::agent)]
++    Agent,
+ }
+
+ #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+ pub enum Reply {
+     Total(u64),
+     Added(u64),
++    Agent(Option<AccountNumber>),
+ }
+
+ pub struct Contract;
+--- a/tally/src/lib.rs
++++ b/tally/src/lib.rs
+@@ -1,5 +1,6 @@
+ //! tally: one count anyone adds to, kept per account and in total. Its view, tally-view, reads and
+ //! writes it through tally-contract.
++mod talked;
+ #[cfg(test)]
+ mod tests;
+
+@@ -11,6 +12,7 @@ pub use tally_contract::*;
+
+ const TOTAL: Item<u64> = Item::new("total");
+ const ADDED: Map<AccountNumber, u64> = Map::new("added/");
++const AGENT: Item<AccountNumber> = Item::new("agent");
+
+ pub struct Tally;
+
+@@ -20,7 +22,10 @@ impl Program for Tally {
+     type Query = Query;
+     type Reply = Reply;
+     const ENDS: &'static str = Op::ENDS;
+-    const TABLES: &'static [Table] = &[TOTAL.table(), ADDED.table()];
++    const TABLES: &'static [Table] = &[TOTAL.table(), ADDED.table(), AGENT.table()];
++    const IMPLEMENTS: Option<program::implements::Implements> =
++        Some(program::implements!(Tally: resource_trait));
++    const ASKS: program::implements::Traits = program::asks!();
+     const ANSWERS: Option<program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
+
+     fn calls() -> Option<Calls> {
+@@ -39,6 +44,13 @@ impl Program for Tally {
+         match op {
+             Op::Add { by } => add(ctx, account, by),
+             Op::Take { by } => take(ctx, account, by),
++            Op::SetAgent { agent } => {
++                match agent {
++                    Some(agent) => AGENT.put(ctx, &agent),
++                    None => AGENT.remove(ctx),
++                }
++                Ok(())
++            }
+         }
+     }
+
+@@ -46,6 +58,7 @@ impl Program for Tally {
+         Ok(match query {
+             Query::Total => Reply::Total(TOTAL.get(ctx)?.unwrap_or(0)),
+             Query::Added { account } => Reply::Added(ADDED.get(ctx, &account)?.unwrap_or(0)),
++            Query::Agent => Reply::Agent(AGENT.get(ctx)?),
+         })
+     }
+ }
+--- /dev/null
++++ b/tally/src/talked.rs
+@@ -0,0 +1,49 @@
++//! What people and the agent say about the count: anyone reads it and writes there, and the agent hears
++//! it whole, in a conversation it keeps for the count alone.
++use program::{Error, QueryCtx};
++use resource_trait::{
++    Access, Address, Described, Hearing, Label, Level, Resource, Resources, What,
++};
++
++use crate::{AGENT, COUNT, THE_COUNT, Tally};
++
++pub(crate) fn the_count(ctx: &QueryCtx) -> Resource {
++    Resource::new(ctx.env().program.as_str(), COUNT, THE_COUNT)
++}
++
++impl Resources for Tally {
++    fn access(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Access>, Error> {
++        if (kind, id) != (COUNT, THE_COUNT) {
++            return Ok(None);
++        }
++        let hears = |agent| Hearing {
++            owner: Some(agent),
++            level: Level::All,
++        };
++        Ok(Some(Access {
++            hearing: AGENT.get(ctx)?.map(hears),
++            apart: true,
++            threads: false,
++            ..Access::OPEN
++        }))
++    }
++
++    fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, Error> {
++        let the_count = the_count(ctx);
++        let is_the_count = match what {
++            What::Object { kind, id, part } => {
++                part.is_empty() && (kind, id) == (the_count.kind.clone(), the_count.id.clone())
++            }
++            What::Link { tail } => tail.is_empty(),
++            What::Item { .. } => false,
++        };
++        Ok(is_the_count.then(|| Described {
++            at: Address::of(the_count),
++            seq: None,
++            label: Some(Label {
++                title: "The tally".to_owned(),
++                path: Vec::new(),
++            }),
++        }))
++    }
++}
+--- a/tally/src/tests.rs
++++ b/tally/src/tests.rs
+@@ -1,9 +1,10 @@
+ use program::{Error, MockChain, Origin, code};
+
+-use crate::{Op, PROGRAM, Query, Reply, Tally};
++use crate::{COUNT, Op, PROGRAM, Query, Reply, THE_COUNT, Tally};
+
+ const ADA: u64 = 1;
+ const BO: u64 = 2;
++const AGENT: u64 = 9;
+
+ fn key_of(account: u64) -> Vec<u8> {
+     vec![account as u8; 32]
+@@ -96,5 +97,35 @@ fn bytes_that_are_no_op_of_tally_are_refused() {
+
+ #[test]
+ fn op_variants_only_append() {
+-    assert_eq!(describe::variants::<Op>(), ["Add", "Take"]);
++    assert_eq!(describe::variants::<Op>(), ["Add", "Take", "SetAgent"]);
++}
++
++fn has_the_agent(chain: &MockChain) {
++    let agent = Some(AGENT);
++    let set = Op::SetAgent { agent };
++    chain
++        .submit(Origin::Signed(key_of(ADA)), PROGRAM, &set)
++        .unwrap();
++    assert_eq!(asked(chain, Query::Agent), Reply::Agent(agent));
++}
++
++#[test]
++fn whoever_keeps_conversations_is_told_who_hears_what_is_said_about_the_count() {
++    let chain = chain();
++    let access = |id: &str| {
++        let (kind, id) = (COUNT.to_owned(), id.to_owned());
++        let asked = resource_trait::Query::Access { kind, id };
++        let asked = program::within::Sealed::of::<resource_trait::Op>(&asked);
++        let answer: resource_trait::Reply = chain.query(PROGRAM, &asked).unwrap();
++        let resource_trait::Reply::Access(access) = answer else {
++            panic!("asked for the access");
++        };
++        access
++    };
++    assert_eq!(access("another"), None);
++    assert_eq!(access(THE_COUNT).unwrap().hearing, None);
++    has_the_agent(&chain);
++    let access = access(THE_COUNT).unwrap();
++    assert_eq!(access.hearing.unwrap().owner, Some(AGENT));
++    assert!(access.apart);
+ }
+```
+
+- **`hearing`** has the agent hear every message there. Without it, the agent hears those that tag it.
+- **`apart`** has the agent keep a conversation of its own for this thing alone: it knows what was said about it before
+  and mixes in no other. Leave it out where one that knows all of them serves better. An agent whose settings say
+  `single_conversation`, as those of a network's first agent often do, mixes them whatever you answer, so have another
+  one hear these.
+- **Whoever reads the thing reads what is said there.** `Access::OPEN` is everybody on the network. `readers` and
+  `posting` say otherwise.
+
+```sh run
+cargo test --workspace
+git add --all
+git commit --quiet --message "tally: people and an agent talk about the count"
+```
+
+## An agent asked by the app itself
+
+Your program posts at its own thing, as itself, and tags the agent. Whether that post lands never decides whether the op
+stands, so it goes out by `try_post`, and `reply` takes a refusal.
+
+```diff run
+--- a/tally/Cargo.toml
++++ b/tally/Cargo.toml
+@@ -7,6 +7,7 @@ publish = false
+
+ [dependencies]
+ identity-role = { workspace = true }
++messaging-trait = { workspace = true }
+ program = { workspace = true }
+ resource-trait = { workspace = true }
+ store = { workspace = true }
+@@ -14,4 +15,5 @@ tally-contract = { workspace = true }
+
+ [dev-dependencies]
+ describe = { workspace = true }
++other-messaging = { workspace = true }
+ parts = { workspace = true }
+--- a/tally/README.md
++++ b/tally/README.md
+@@ -13,6 +13,7 @@ its ops, three queries, three tables and the view that rides it (`tally-view`).
+   the agent that hears.
+
+ What people write about the count stands at the resource `count` `total` of this program (`talked.rs`).
+-The agent hears all of it with no tag, in a conversation it keeps for the count alone.
++The agent hears all of it with no tag, in a conversation it keeps for the count alone. An add of more
++than 1,000 is put to it there, and it says whether that looks like a slip.
+
+ A query answers any reader.
+--- a/tally/src/lib.rs
++++ b/tally/src/lib.rs
+@@ -6,7 +6,7 @@ mod tests;
+
+ use program::schema::{Calls, Table};
+ use program::tools::Tools;
+-use program::{AccountNumber, Error, ExecCtx, Program, QueryCtx, invalid};
++use program::{AccountNumber, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid};
+ use store::{Item, Map};
+ pub use tally_contract::*;
+
+@@ -54,6 +54,11 @@ impl Program for Tally {
+         }
+     }
+
++    /// An add stands, whatever became of the post that tells the agent of it.
++    fn reply(_: &ExecCtx, _: &MessageId, _: &Outcome) -> Result<(), Error> {
++        Ok(())
++    }
++
+     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
+         Ok(match query {
+             Query::Total => Reply::Total(TOTAL.get(ctx)?.unwrap_or(0)),
+@@ -78,7 +83,10 @@ fn add(ctx: &ExecCtx, account: AccountNumber, by: u64) -> Result<(), Error> {
+     TOTAL.put(ctx, &total);
+     ADDED.put(ctx, &account, &added);
+     ctx.set_return_data(program::abi::encode(&total));
+-    Ok(())
++    match by > talked::MANY {
++        true => talked::has_it_looked_at(ctx, account, by, total),
++        false => Ok(()),
++    }
+ }
+
+ fn take(ctx: &ExecCtx, account: AccountNumber, by: u64) -> Result<(), Error> {
+--- a/tally/src/talked.rs
++++ b/tally/src/talked.rs
+@@ -1,12 +1,41 @@
+ //! What people and the agent say about the count: anyone reads it and writes there, and the agent hears
+ //! it whole, in a conversation it keeps for the count alone.
+-use program::{Error, QueryCtx};
++use messaging_trait::{Post, Said, message_id};
++use program::{AccountNumber, Error, ExecCtx, QueryCtx};
+ use resource_trait::{
+     Access, Address, Described, Hearing, Label, Level, Resource, Resources, What,
+ };
+
+ use crate::{AGENT, COUNT, THE_COUNT, Tally};
+
++/// More than anyone adds at once, but by a slip.
++pub(crate) const MANY: u64 = 1_000;
++
++/// Has the agent look at a large add, in this program's own words, where the count is talked about.
++pub(crate) fn has_it_looked_at(
++    ctx: &ExecCtx,
++    account: AccountNumber,
++    by: u64,
++    total: u64,
++) -> Result<(), Error> {
++    let Some(agent) = AGENT.get(ctx)? else {
++        return Ok(());
++    };
++    let words = format!(
++        "<@{agent}> Account {account} just added {by}, and the total is {total}. Does that look like a \
++         slip? Say so here in one sentence. If it is one, whoever added it takes it back with `Take`."
++    );
++    let added = format!("added-{}-{account}-{total}", ctx.env().height);
++    let post = Post {
++        at: Address::of(the_count(ctx)),
++        message_id: message_id(&ctx.env().program, &added),
++        said: Said::typed(&words),
++        author: None,
++    };
++    messaging_trait::try_post(ctx, post);
++    Ok(())
++}
++
+ pub(crate) fn the_count(ctx: &QueryCtx) -> Resource {
+     Resource::new(ctx.env().program.as_str(), COUNT, THE_COUNT)
+ }
+--- a/tally/src/tests.rs
++++ b/tally/src/tests.rs
+@@ -129,3 +129,26 @@ fn whoever_keeps_conversations_is_told_who_hears_what_is_said_about_the_count()
+     assert_eq!(access.hearing.unwrap().owner, Some(AGENT));
+     assert!(access.apart);
+ }
++
++#[test]
++fn an_add_of_very_many_is_put_to_the_agent_and_stands_whatever_comes_of_it() {
++    let mut chain = chain();
++    let rooms = program::MockHost::role(messaging_trait::NAME);
++    chain.seat::<other_messaging::Board>(rooms.clone());
++    chain.register(PROGRAM, 40);
++    add(&chain, BO, 1_001).unwrap();
++    has_the_agent(&chain);
++    add(&chain, BO, 1_000).unwrap();
++    assert_eq!(other_messaging::posts(&chain, rooms.as_str()), []);
++    add(&chain, BO, 1_001).unwrap();
++    let posts = other_messaging::posts(&chain, rooms.as_str());
++    let [post] = &posts[..] else {
++        panic!("one add of very many is told once: {posts:?}");
++    };
++    assert_eq!(post.at.resource.id, THE_COUNT);
++    let messaging_trait::Said::Blocks(blocks) = &post.said else {
++        panic!("it is said in words");
++    };
++    assert!(messaging_trait::mentioned(blocks).eq([AGENT]));
++    assert_eq!(asked(&chain, Query::Total), Reply::Total(3_002));
++}
+```
+
+Post where there is something to decide or do, not at each op. Every post is a turn of the agent's, which somebody pays
+for. `Said::typed` reads its words as if a person had typed them, so a tag written into a customer's name would call somebody.
+Words that are not your own go in as a plain paragraph of their own (`Said::Blocks`, `Block::paragraph`).
+
+```sh run
+cargo test --workspace
+git add --all
+git commit --quiet --message "tally: an agent looks at an add of very many"
+REPO=mine ../programs/tools/pack.sh --view tally-view tally ../tally-4.wasm
+```
+
+Put an app with an agent in it up as any other, then try it as a person would: press and read the answer, write at the
+thing with no tag, do what is to be looked at. Where no answer comes, harness's guide has why, under `## An agent that does
+not answer`.
 
 ## Change an app that runs here
 

@@ -13,8 +13,16 @@ store = { path = "../crates/sdk/store" }
 describe = { path = "../crates/sdk/describe" }
 # whose account it is, and whether its person was checked: a program that asks it takes it from here
 identity-role = { path = "../crates/roles/identity" }
+# what an app with an agent in it asks the network by
+agents-trait = { path = "../crates/traits/agents" }
+messaging-trait = { path = "../crates/traits/messaging" }
+questions-trait = { path = "../crates/traits/questions" }
+resource-trait = { path = "../crates/traits/resource" }
 view = { path = "../crates/sdk/view" }
+question-view = { path = "../crates/sdk/question-view" }
+conversation = { path = "../crates/lib/conversation" }
 parts = { path = "../crates/sdk/parts" }
+other-messaging = { path = "../crates/lib/other-messaging" }
 tally = { path = "tally" }
 tally-contract = { path = "tally/contract" }
 borsh = { version = "1", default-features = false, features = ["derive", "std", "unstable__schema"] }

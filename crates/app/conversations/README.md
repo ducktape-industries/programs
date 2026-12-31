@@ -229,7 +229,9 @@ matters to a place you can read.
 
 A program that keeps things worth talking about, such as invoices or recipes, gets a conversation at each of them
 without storing a message and without registering anywhere. It implements the trait `resource`
-(the crate `resource-trait`), by which whoever keeps the conversations asks it:
+(the crate `resource-trait`), by which whoever keeps the conversations asks it. An agent takes part there as anyone does;
+whether an app has it answer at a thing or somewhere else, with code for each, is in programs' guide, `## Put an agent in
+an app`.
 
 1. `Access` answers who reads a thing and who posts there, or nothing for a thing that isn't there. That one answer is
    enough to begin. It also says who hears everything said there unless they choose otherwise, such as an invoice's

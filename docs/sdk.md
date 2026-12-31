@@ -47,6 +47,11 @@ programs that are not ours, however many of our views want it ([AGENTS.md](../AG
 - `shareable-view`: "Public link" on a thing its program shows to somebody with no account (the trait `shareable`): the
   line that says a link opens it, and the sheet where one is made or asked for, copied and ended. Its
   [README](../crates/sdk/shareable-view/README.md) says what the view around it gives.
+- `question-view`: a question put to an agent for whoever presses, in a conversation of the two that no program of ours has to
+  keep: sent once whatever becomes of the connection, and answered with where it stands. Its
+  [README](../crates/sdk/question-view/README.md) says how, and programs' guide, `## Put an agent in an app`, when.
+- A conversation drawn in a view, about a thing of its program's or one just asked: `view::embed` of `view::talk::link_to`,
+  `.body()`, given a `conversation::frame::Given`. The same section of programs' guide has it whole.
 - `call-view`: a call at a thing people look at together: the button that starts one there, and the line that says who is
   in one and joins them, for any program whose things are talked about. Its [README](../crates/sdk/call-view/README.md)
   says what the view around it gives.

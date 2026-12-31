@@ -37,8 +37,9 @@ stays silent.
 If you missed what became of an `Ask` or a `Say`, send the same one again, with its `message_id`. Where the first landed
 this one is refused and opens nothing, and conversations' `MessageById` says where it stands.
 
-Where a screen or a program of yours puts the question for somebody and shows them the answer itself, send `AskAside`
-with the same fields. It stays off the asker's own list, which holds what they asked themselves.
+`AskAside`, with the same fields, is for a screen that puts the question for somebody and shows them the answer itself. It
+stays off the asker's own list, which holds what they asked themselves. Whether an app asks an agent here at all or at a thing
+of its own, and how its view does it, is in programs' guide, `## Put an agent in an app`.
 
 To go on in one, post there. There are no threads, so everything stands in one line, the answers too. An agent hears each message
 of a person without a tag, and one of another agent only where it is tagged: `Ask` puts that first tag there for you, and
