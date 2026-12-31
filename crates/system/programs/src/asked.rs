@@ -23,14 +23,15 @@ pub(crate) fn names(
     names: Vec<ProgramId>,
     at_height: Option<u64>,
 ) -> Result<Vec<Open<UnderName>>, Error> {
-    let height = ctx.env().height;
-    let now = Untold::by(ctx, height)?;
-    let at_height = at_height.unwrap_or(height);
-    let by_then = Untold::by(ctx, at_height)?;
-    let hooks = hooks_at(ctx, at_height)?;
+    let now = Untold::now(ctx)?;
+    let then = at_height
+        .map(|height| Untold::at(ctx, Some(height)))
+        .transpose()?;
+    let by_then = then.as_ref().unwrap_or(&now);
+    let hooks = hooks_at(ctx, by_then.height())?;
     let name = |asked: ProgramId| -> Result<Open<UnderName>, Error> {
         let name = named_at(ctx, &now, asked.clone())?;
-        let standing = standing_under(ctx, asked, &by_then, &now)?;
+        let standing = standing_under(ctx, asked, by_then, &now)?;
         let hears = |name: &ProgramId| hooks.contains(name) && shown.reads(name);
         let hears_all = standing.names.first().is_some_and(hears);
         let holder = match shown.reads(&name) {
@@ -160,9 +161,9 @@ fn those_that_run(
     page: &PageRequest,
 ) -> Result<PageResponse<Running>, Error> {
     let listing = page.listing(ctx, PageRequest::scope_of(&programs))?;
-    let height = ctx.env().height;
     let runs = listing.slice(programs)?;
-    let runs = runs.try_map(|name| program_at(ctx, height, name))?;
+    let now = Untold::now(ctx)?;
+    let runs = runs.try_map(|name| program_at(ctx, &now, name))?;
     Ok(runs.filter_map(|entry| {
         entry.map(|entry| Running {
             program: entry.program,

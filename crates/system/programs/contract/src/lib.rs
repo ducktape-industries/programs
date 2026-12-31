@@ -209,8 +209,7 @@ pub enum Query {
     #[ask(Reply::Programs(Vec<Entry>))]
     #[tool_query(description = "The programs that run at block height, each with its code and params, among them those a scheduled change brings by then. 0 is genesis: for now ask programs, or program for one.", example = crate::examples::at)]
     At(u64),
-    // The changes still to land, in height order: those above the query's own height, and any at or
-    // below it that the kernel said it takes in at a later block.
+    /// The changes still to land, in height order, with the current roster's height.
     #[ask(Reply::Scheduled(PageResponse<Pending>))]
     #[tool_query(role = programs_role::Query)]
     Scheduled { page: PageRequest },
@@ -223,14 +222,11 @@ pub enum Query {
     #[ask(Reply::Hooks(Vec<ProgramId>))]
     #[tool_query(description = "The programs the network tells of every op once it ran, at block height.", example = crate::examples::hooks)]
     Hooks(u64),
-    /// What runs and what is listed now: the programs and the view-only
-    /// entries at the query's own height, by name, and that height. A change
-    /// that waits for nothing lands at its height whether or not an op has run here since.
+    /// The programs and view-only entries running now, by name, and the roster's height.
     #[ask(Reply::Roster { height: u64, programs: Vec<Entry>, views: Vec<View> })]
     #[tool_query(role = programs_role::Query)]
     Roster,
-    // What each program that runs now was built from, as its code says, and the query's own
-    // height.
+    /// What each running program was built from, and the roster's height.
     #[ask(Reply::Sources { height: u64, programs: Vec<Built> })]
     #[tool_query(role = programs_role::Query)]
     Sources,
@@ -239,13 +235,10 @@ pub enum Query {
     #[ask(Reply::Owner { height: u64, holder: Option<Holder> })]
     #[tool_query(description = "Who holds a name, and so changes what runs under it: an account, several accounts, an ownership group, the account a key acts as, or the validators' vote. own changes it. Null where nobody does, and then the first account that sets it holds it, unless its owner/ is held (namespace). A name a read list keeps from you answers null too.", example = crate::examples::owner)]
     Owner(ProgramId),
-    // The programs that run at block `at_height`, as the kernel's `At` answers: 0 is genesis, not
-    // now. `Roster` answers at the query's own height.
-    // The view-only entries listed at block `at_height`, by name.
+    /// The view-only entries listed at block `at_height`, by name.
     #[ask(Reply::Views(Vec<View>))]
     #[tool_query(description = "The screens listed with no program behind them at block at_height, by name.", example = crate::examples::views_at)]
     ViewsAt { at_height: u64 } = 10,
-    // The hooks at block `at_height`, as the kernel's `Hooks` answers.
     #[ask(Reply::Renames(Vec<(ProgramId, ProgramId)>))]
     #[tool_query(role = programs_role::Query)]
     Renames(u64) = 12,

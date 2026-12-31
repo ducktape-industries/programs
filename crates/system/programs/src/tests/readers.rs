@@ -3,6 +3,7 @@
 
 use ::program::{Error, ExecCtx, QueryCtx};
 
+use super::landed::{all_landed, founded_told, runs, tell, waiting, wanted};
 use super::*;
 
 const DESIGNER: u8 = 30;
@@ -55,6 +56,91 @@ fn shown(store: &MockHost, origin: Origin) -> Shown {
 
 fn names(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
+}
+
+#[test]
+fn the_client_gets_the_new_view_only_when_the_node_runs_its_code() {
+    const DUE: u64 = 10;
+    let (store, new) = founded_told();
+    store.sibling::<Lists>(MockHost::role(abi::role::ACCESS), &MockHost::default());
+    let old = runs(&store, DUE - 1, "boot").unwrap();
+    assert_ne!(new, old);
+    let change = Change::Set(entry("boot", new));
+    schedule(&store, DUE, change.clone()).unwrap();
+    let ask = |origin, query| Programs::query(&store.query(env(DUE, origin)), query).unwrap();
+    let client = |query| ask(Origin::Signed(vec![17]), query);
+    let boot = || Query::Program("boot".into());
+    let sees = |height, code| {
+        let page = PageRequest::default();
+        let Reply::Scheduled(page) = client(Query::Scheduled { page }) else {
+            panic!("expected the schedule");
+        };
+        assert_eq!(page.height, height);
+        let Reply::Roster {
+            height: listed,
+            programs,
+            ..
+        } = client(Query::Roster)
+        else {
+            panic!("expected the roster");
+        };
+        assert_eq!(listed, height);
+        let running = programs.into_iter().find(|entry| entry.program == "boot");
+        assert_eq!(running, Some(entry("boot", code)));
+        assert_eq!(
+            client(boot()),
+            Reply::Program {
+                height,
+                entry: running
+            }
+        );
+        page.items
+    };
+    let ahead = sees(DUE - 1, old);
+    assert_eq!(ahead.len(), 1);
+    assert_eq!(ahead[0].height, DUE);
+    assert_eq!(ahead[0].change, change);
+    let Reply::Programs(forecast) = client(Query::At(DUE)) else {
+        panic!("expected the programs at the block asked for");
+    };
+    assert!(forecast.contains(&entry("boot", new)));
+    assert_eq!(wanted(&store, DUE, "boot"), Some(new));
+    assert_eq!(
+        ask(Origin::Program("boot".into()), boot()),
+        Reply::Program {
+            height: DUE,
+            entry: Some(entry("boot", new))
+        }
+    );
+    tell(&store, DUE, all_landed());
+    assert!(sees(DUE, new).is_empty());
+}
+
+#[test]
+fn a_change_the_kernel_says_waits_stays_off_the_screen_until_it_lands() {
+    let (store, new) = founded_told();
+    store.sibling::<Lists>(MockHost::role(abi::role::ACCESS), &MockHost::default());
+    let old = runs(&store, 9, "boot").unwrap();
+    schedule(&store, 10, Change::Set(entry("boot", new))).unwrap();
+    let standing = |height, at_height| {
+        let ctx = store.query(env(height, Origin::Signed(Vec::new())));
+        let names = Query::Names {
+            names: vec!["boot".into()],
+            at_height,
+        };
+        let Reply::Names(names) = Programs::query(&ctx, names).unwrap() else {
+            panic!("expected the name");
+        };
+        let name = names[0].read().unwrap();
+        (name.program.unwrap().code, name.waits.len())
+    };
+    assert_eq!(standing(10, None), (old, 1));
+    assert_eq!(standing(10, Some(10)), (new, 1));
+    tell(&store, 10, waiting("boot"));
+    assert_eq!(standing(10, None), (old, 1));
+    assert_eq!(standing(11, None), (old, 1));
+    tell(&store, 11, all_landed());
+    assert_eq!(standing(11, None), (new, 0));
 }
 
 #[test]

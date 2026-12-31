@@ -584,8 +584,10 @@ A change that waits for nothing lands at its height whether or not an op runs on
 programs role after it: the kernel asks `Lands(height)` for the first height, at or after
 the next block, that needs its word on a scheduled change, and asks `At(height)` again
 for that block, after it starts, or once a block writes anything its last
-read read; a client (the app's rail, Explorer) asks `Roster`, the programs and views at
-the query's own height, with that height.
+read read. A client (the app's rail, Explorer) asks `Roster` for what runs now and the
+height that roster represents. A node can already be answering queries for the next block
+while it runs the previous block's code. In that case a change due next stays in `Scheduled`,
+ahead of the height it returns, so the client reads the roster again when the block arrives.
 
 The kernel reads the roster again after telling the programs role what landed. A change that
 still awaits its first telling is still due. `Lands` names the block the kernel is reading, even
@@ -922,7 +924,7 @@ it fails a founding or undoes a later admission; a refusal of
 The programs role's `At(height)` answers every program that runs at that height; one
 it leaves out is dropped. A client names the height it asks about: `At`,
 `Hooks` and `ViewsAt { at_height }` answer the lists at that block (0 is
-genesis, not now), and `Roster` answers at the query's own height. `At` and
+genesis, not now), and `Roster` answers what runs now. `At` and
 `Hooks` are the kernel's role queries too; `Views(height)` is retired: its tag
 answers no query, and `ViewsAt` lists the view-only entries. `Renames(height)` is the kernel's too, and a filler may
 refuse it: that reads as no renames. A refusal of validators' `Members` stops the node.

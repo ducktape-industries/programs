@@ -7,7 +7,7 @@ use std::ops::RangeInclusive;
 
 use ::program::crosspond;
 use ::program::requires::{self, Stated};
-use ::program::{AccountNumber, BlobId, Env, Principal, ProgramId, Roles};
+use ::program::{AccountNumber, BlobId, Env, Origin, Principal, ProgramId, Roles};
 use ::program::{
     Error, ExecCtx, QueryCtx, Reply as Wanted, already_exists, corrupt, decoded, invalid,
     not_found, unauthorized, wrong_state,
@@ -1708,7 +1708,7 @@ fn ended(
     let Some((hears, told)) = told else {
         return Ok(());
     };
-    let Some(runs) = program_at(ctx, ctx.env().height, hears)? else {
+    let Some(runs) = program_at(ctx, &Untold::now(ctx)?, hears)? else {
         return Ok(());
     };
     let payload = [told, abi::encode(&ended)].concat();
@@ -1767,7 +1767,7 @@ fn asked_under_another(
     };
     let landed = LANDED.get(ctx, &(newest_first(at.0), at.1.clone()))?;
     let is_new = landed.is_some_and(|landed| landed.before.is_none());
-    let found = program_at(ctx, ctx.env().height, id.clone())?;
+    let found = program_at(ctx, &Untold::now(ctx)?, id.clone())?;
     let here = found.is_some_and(|found| found.program == entry.program);
     Ok((is_new && !here).then_some(id))
 }
@@ -1833,8 +1833,7 @@ pub(crate) fn fold(ctx: &ExecCtx, height: u64) -> Result<(), Error> {
     if let Some(last) = due.before_tellings {
         take_in(ctx, last, None)?;
     }
-    let through = due.needs_word(height).map_or(height, |block| block - 1);
-    FOLDED.put(ctx, &through);
+    FOLDED.put(ctx, &due.through(height));
     Ok(())
 }
 
@@ -2587,15 +2586,15 @@ pub(crate) fn roles_at(ctx: &QueryCtx, height: u64) -> Result<Roles, Error> {
     Listed::at(ctx, height)?.roles(ctx)
 }
 
-pub(crate) fn offices_at(ctx: &QueryCtx, height: u64) -> Result<Roles, Error> {
-    let mut filled = filled_at(ctx, height)?;
+pub(crate) fn offices(ctx: &QueryCtx) -> Result<Roles, Error> {
+    let mut filled = filled(ctx)?;
     filled.retain(|filled| filled.office);
     Ok(every_role(filled))
 }
 
 /// Every role as it is filled. One whose program's code can't be read stays an office.
-pub(crate) fn filled_at(ctx: &QueryCtx, height: u64) -> Result<Vec<Filled>, Error> {
-    let listed = Listed::at(ctx, height)?;
+pub(crate) fn filled(ctx: &QueryCtx) -> Result<Vec<Filled>, Error> {
+    let (_, listed) = Listed::now(ctx)?;
     let runs = listed.programs(ctx)?.into_iter();
     let runs: BTreeMap<ProgramId, Entry> =
         runs.map(|entry| (entry.program.clone(), entry)).collect();
@@ -2646,12 +2645,15 @@ pub(crate) fn to_land(
 ) -> Result<PageResponse<(At, Change)>, Error> {
     let table = SCHEDULE.key(&());
     let listing = page.listing(ctx, table.clone())?;
-    let untold = Untold::by(ctx, ctx.env().height)?;
+    let untold = Untold::now(ctx)?;
     let left_out = untold.turn.as_ref().map_or(0, |turn| turn.len() as u64);
     let ahead = listing.limit().saturating_add(1 + left_out);
     let rows = SCHEDULE.scan(ctx, listing.scan(&table).limit(ahead))?;
     let to_come = rows.into_iter().filter(|(at, _)| !untold.landed(at));
-    Ok(listing.reply(to_come.map(|row| (SCHEDULE.key(&row.0), row))))
+    Ok(PageResponse {
+        height: untold.height(),
+        ..listing.reply(to_come.map(|row| (SCHEDULE.key(&row.0), row)))
+    })
 }
 
 pub(crate) fn taken_in(ctx: &QueryCtx) -> Result<u64, Error> {
@@ -2670,7 +2672,16 @@ pub(crate) struct Untold {
 }
 
 impl Untold {
-    pub(crate) fn by(ctx: &QueryCtx, height: u64) -> Result<Untold, Error> {
+    pub(crate) fn now(ctx: &QueryCtx) -> Result<Untold, Error> {
+        Self::at(ctx, None)
+    }
+
+    pub(crate) fn height(&self) -> u64 {
+        *self.heights.end()
+    }
+
+    pub(crate) fn at(ctx: &QueryCtx, at: Option<u64>) -> Result<Untold, Error> {
+        let height = at.unwrap_or(ctx.env().height);
         let is_to_come = height > ctx.env().height;
         if is_to_come {
             return Ok(Untold {
@@ -2681,7 +2692,12 @@ impl Untold {
         let taken = taken_in(ctx)?;
         let first = taken.saturating_add(1);
         let due = Due::since(ctx, taken, height, |from| first_due(ctx, from))?;
-        let some_are_due = due.before_tellings.is_some() || due.needs_word(height).is_some();
+        let client = !ctx.in_op() && matches!(ctx.env().origin, Origin::Signed(_));
+        let through = match at {
+            None if client => due.through(height),
+            _ => height,
+        };
+        let some_are_due = due.before_tellings.is_some() || due.needs_word(through).is_some();
         let turn = if some_are_due {
             turn(ctx, height, |mut turn| {
                 turn.next
@@ -2692,7 +2708,7 @@ impl Untold {
             None
         };
         Ok(Untold {
-            heights: first..=height,
+            heights: first..=through,
             turn,
         })
     }
@@ -2743,18 +2759,24 @@ impl Due {
         })
     }
 
+    fn through(&self, height: u64) -> u64 {
+        self.needs_word(height).map_or(height, |block| block - 1)
+    }
+
     fn needs_word(&self, height: u64) -> Option<u64> {
         self.next.filter(|block| *block <= height)
     }
 }
 
-fn due(ctx: &QueryCtx, height: u64) -> Result<Schedule, Error> {
+fn due(ctx: &QueryCtx, at: Option<u64>) -> Result<(u64, Schedule), Error> {
+    let height = at.unwrap_or(ctx.env().height);
     let mut due = scheduled_by(ctx, height)?;
-    if !due.is_empty() {
-        let untold = Untold::by(ctx, height)?;
-        due.retain(|at, _| untold.landed(at));
+    if due.is_empty() {
+        return Ok((height, due));
     }
-    Ok(due)
+    let untold = Untold::at(ctx, at)?;
+    due.retain(|at, _| untold.landed(at));
+    Ok((untold.height(), due))
 }
 
 pub(crate) fn lands(ctx: &QueryCtx, height: u64) -> Result<Option<u64>, Error> {
@@ -2778,9 +2800,9 @@ pub(crate) fn at(ctx: &QueryCtx, height: u64) -> Result<Vec<Entry>, Error> {
     Listed::at(ctx, height)?.programs(ctx)
 }
 
-pub(crate) fn sources(ctx: &QueryCtx, height: u64) -> Result<Vec<Built>, Error> {
+pub(crate) fn sources(ctx: &QueryCtx, listed: Listed) -> Result<Vec<Built>, Error> {
     let codes = Codes::of(ctx);
-    let built = at(ctx, height)?.into_iter().map(|entry| {
+    let built = listed.programs(ctx)?.into_iter().map(|entry| {
         Ok(Built {
             source: provenance(&codes, &entry.program, entry.code)?,
             program: entry.program,
@@ -2797,12 +2819,13 @@ pub(crate) fn provenance(codes: &Codes, program: &str, code: BlobId) -> Result<P
 
 pub(crate) fn sections(
     ctx: &QueryCtx,
-    height: u64,
     page: &PageRequest,
 ) -> Result<PageResponse<Sectioned>, Error> {
+    let (height, listed) = Listed::now(ctx)?;
     let listing = page.listing(ctx, b"sections".to_vec())?;
     let entries = listing.reply(
-        at(ctx, height)?
+        listed
+            .programs(ctx)?
             .into_iter()
             .map(|entry| (entry.program.as_bytes().to_vec(), entry)),
     );
@@ -2819,7 +2842,7 @@ pub(crate) fn sections(
         })
         .collect::<Result<_, Error>>()?;
     Ok(PageResponse {
-        height: entries.height,
+        height,
         items,
         next: entries.next,
     })
@@ -2947,7 +2970,8 @@ fn with(mut roster: Roster, changes: &Schedule) -> Roster {
 }
 
 pub(crate) fn roster(ctx: &QueryCtx, height: u64) -> Result<Roster, Error> {
-    Ok(with(stored(ctx)?, &due(ctx, height)?))
+    let (_, changes) = due(ctx, Some(height))?;
+    Ok(with(stored(ctx)?, &changes))
 }
 
 fn roster_of(ctx: &QueryCtx, name: &str, untold: &Untold) -> Result<Roster, Error> {
@@ -3076,8 +3100,14 @@ pub(crate) enum Listed {
 }
 
 impl Listed {
+    pub(crate) fn now(ctx: &QueryCtx) -> Result<(u64, Listed), Error> {
+        let (height, changes) = due(ctx, None)?;
+        Ok((height, Listed::with(ctx, changes)?))
+    }
+
     pub(crate) fn at(ctx: &QueryCtx, height: u64) -> Result<Listed, Error> {
-        Listed::with(ctx, due(ctx, height)?)
+        let (_, changes) = due(ctx, Some(height))?;
+        Listed::with(ctx, changes)
     }
 
     /// The roster the kernel is to bring about by a height: what waits is in it, and what comes
@@ -3242,8 +3272,8 @@ pub(crate) fn standing(
     names: Vec<ProgramId>,
     height: u64,
 ) -> Result<Vec<Standing>, Error> {
-    let by_then = Untold::by(ctx, height)?;
-    let now = Untold::by(ctx, ctx.env().height)?;
+    let by_then = Untold::at(ctx, Some(height))?;
+    let now = Untold::now(ctx)?;
     names
         .into_iter()
         .map(|name| standing_under(ctx, name, &by_then, &now))
@@ -3290,17 +3320,16 @@ pub(crate) fn name_label(
 
 pub(crate) fn program_at(
     ctx: &QueryCtx,
-    height: u64,
+    untold: &Untold,
     asked: ProgramId,
 ) -> Result<Option<Entry>, Error> {
-    let untold = Untold::by(ctx, height)?;
     let entry_of = |id: &ProgramId| -> Result<Option<Entry>, Error> {
-        Ok(roster_of(ctx, id, &untold)?.programs.remove(id))
+        Ok(roster_of(ctx, id, untold)?.programs.remove(id))
     };
     if let Some(entry) = entry_of(&asked)? {
         return Ok(Some(entry));
     }
-    entry_of(&runs_as(ctx, &untold, asked)?)
+    entry_of(&runs_as(ctx, untold, asked)?)
 }
 
 pub(crate) fn named_at(
@@ -3343,7 +3372,7 @@ pub(crate) fn under(
 }
 
 pub(crate) fn running(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Running>, Error> {
-    let listed = Listed::at(ctx, ctx.env().height)?;
+    let (_, listed) = Listed::now(ctx)?;
     let running = |entry: Entry| Running {
         program: entry.program,
         code: entry.code,
@@ -3362,7 +3391,8 @@ pub(crate) fn listed_views(
     ctx: &QueryCtx,
     page: &PageRequest,
 ) -> Result<PageResponse<View>, Error> {
-    match Listed::at(ctx, ctx.env().height)? {
+    let (_, listed) = Listed::now(ctx)?;
+    match listed {
         Listed::Stored => Ok(VIEWS.range(ctx, page)?.map(|(_, view)| view)),
         Listed::Applied { roster, .. } => {
             let listing = page.listing(ctx, VIEWS.key(&()))?;

@@ -386,7 +386,7 @@ impl<'a> Reads<'a> {
         Ok(Reads {
             ctx,
             codes: Codes::of(ctx),
-            untold: Untold::by(ctx, ctx.env().height)?,
+            untold: Untold::now(ctx)?,
         })
     }
 

@@ -136,11 +136,11 @@ impl Op {
 pub enum Query {
     /// What waits to land. An app goes on without: it then reads the roster again with every block.
     #[ask(Reply::Scheduled(PageResponse<Pending>))]
-    #[tool_query(description = "The changes still to land, in height order, a page at a time, each with who scheduled it (null for the vote). One stays here past its height while the validators prepare its code. changes says more of each, and of those no longer here.", example = crate::examples::scheduled)]
+    #[tool_query(description = "The changes still to land, in height order, a page at a time, each with who scheduled it (null for the vote). The page gives the same height as the current roster. A change above that height is still ahead: read the roster again when its block arrives. A change can stay here past its height while the validators prepare its code. changes says more of each, and of those no longer here.", example = crate::examples::scheduled)]
     Scheduled { page: PageRequest } = 1,
     /// What runs under one name now.
     #[ask(Reply::Program { height: u64, entry: Option<Entry> })]
-    #[tool_query(description = "One program that runs now, with its code and params, or null, and the query's height. Read it before you change the program: the code is what your change expects there and what takes it back, and a set gives the params back whole. An id a rename moved away from answers the program under the name it has now. Code that waits for its block or for the validators is not here yet.", example = crate::examples::program)]
+    #[tool_query(description = "One program that runs now, with its code and params, or null, and the height of the block this answer describes. That can be one block before the query's height while a change is due. Read it before you change the program: the code is what your change expects there and what takes it back, and a set gives the params back whole. An id a rename moved away from answers the program under the name it has now. Code that waits for its block or for the validators is not here yet.", example = crate::examples::program)]
     Program(ProgramId) = 2,
     /// The offices alone. Asked only of a program that does not know [`Query::Filled`].
     #[ask(Reply::Roles(abi::Roles))]
@@ -148,7 +148,7 @@ pub enum Query {
     Roles = 4,
     /// Everything that runs or is listed now.
     #[ask(Reply::Roster { height: u64, programs: Vec<Entry>, views: Vec<View> })]
-    #[tool_query(description = "Every program that runs, with its params, and every screen listed with none behind it, in one answer with the query's height. It is long: for a few names ask names.", example = crate::examples::roster)]
+    #[tool_query(description = "Every running program with its params, and every screen listed without a program. The height is the block this roster describes. That can be one block before the query's height while a change is due. It is long: for a few names ask names.", example = crate::examples::roster)]
     Roster = 6,
     /// The commit each program's code came from.
     #[ask(Reply::Sources { height: u64, programs: Vec<Built> })]

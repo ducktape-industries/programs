@@ -532,8 +532,8 @@ publishing a program with the roles it fills (`Change::Publish`). The kernel ask
 `Query::At(height)` and runs what it answers, and on a roster change the whole role table, each
 time it reads the roster again: after it starts, at the height `Query::Lands` names (the
 first block at or after the one asked that needs the kernel to say what landed), and after a block
-writes anything its last read read; a client asks `Query::Roster`, what runs and is listed at the query's
-own height. An update is a `Change::Set` of held code under a running id: the kernel
+writes anything its last read read. A client asks `Query::Roster` for the programs and views the node
+runs now and the height that roster represents. An update is a `Change::Set` of held code under a running id: the kernel
 swaps the code and keeps the program's state and account, and `init` does not run again.
 Each id, a program's or a view's, has at most one holder (`holder` of `Query::Names`): the
 validators' vote for every id genesis founds and every id that ran, was listed or had a
@@ -611,7 +611,7 @@ begins, and no putter may end its claim on one before.
 ## What a code carries
 
 `Query::Sections { page }` lists running programs' code ids and custom-section
-layouts at the query height. Its `PageResponse` is bounded by default and
+layouts at the roster height. Its `PageResponse` is bounded by default and
 resumes through `next`; `PageRequest::every()` explicitly requests all entries.
 `SectionLayout::Module` carries names and payload offsets and lengths in each
 code blob's body, `NoModule` means no module header or malformed section
@@ -690,9 +690,17 @@ block has room and what lands. It keeps no undelivered result: if it takes up a 
 and this program misses the result, for instance when room opens up, this program cannot tell
 that from a continued wait.
 
-Only in the block a change comes due in is it answered as landed before the kernel says so
-(`Untold`): a node answers for the block to come, and a program hears of its own new code before this
-one does. There, of what is due, what takes its turn counts as landed, and the rest still waits.
+A node can answer a query at the height of the next block while still running the previous
+block's code. From `Version::Told` on, `Untold` answers a client asking this program directly
+about what runs now only through the block before the first change still awaiting the kernel's
+word. `Scheduled` gives the same height, so the app sees the change ahead of it and reads the
+roster again when that block arrives. If the kernel says the change waits, it stays on the
+schedule and off the roster until it lands.
+
+A program can ask while its new code is already running in `upgraded`, before the kernel has
+told this program. Queries from programs still count the changes taking their turn in the due
+block as landed. Asking explicitly about a height also keeps that projection. Before
+`Version::Told` the kernel sends no word and the schedule alone decides.
 
 A change is judged as it is scheduled, by the rules of the code that runs then. When this program's own
 code changes, the new one judges what waits for a later block again as it comes (`judged_anew`), so no

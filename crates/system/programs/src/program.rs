@@ -11,12 +11,12 @@ use crate::laid::Codes;
 use crate::ran::upkeep;
 use crate::readers::Shown;
 use crate::rules::{
-    Listed, Untold, as_one, at, before, cancel, carried, filled_at, fold, held_namespace,
-    holder_of, hooks_at, init, landed_page, lands, let_update, lets_update, listed_views,
-    name_label, needs, offices_at, own, own_namespace, preparations, prepared, program_at,
-    renames_at, running, schedule, schedule_after, schedule_over, schedule_over_in,
-    schedule_together, schedule_told, scheduled_page, sections, signers, sources, standing, told,
-    unlanded_page, upgraded, version_at, views_at, waiting, written,
+    Listed, Untold, as_one, at, before, cancel, carried, filled, fold, held_namespace, holder_of,
+    hooks_at, init, landed_page, lands, let_update, lets_update, listed_views, name_label, needs,
+    offices, own, own_namespace, preparations, prepared, program_at, renames_at, running, schedule,
+    schedule_after, schedule_over, schedule_over_in, schedule_together, schedule_told,
+    scheduled_page, sections, signers, sources, standing, told, unlanded_page, upgraded,
+    version_at, views_at, waiting, written,
 };
 use crate::turns::land_as_one;
 use crate::{Entry, Genesis, Op, Open, PROGRAM, Query, Reply};
@@ -169,25 +169,31 @@ impl Program for Programs {
             Query::At(height) => Reply::Programs(at(ctx, height)?),
             Query::ViewsAt { at_height: height } => Reply::Views(views_at(ctx, height)?),
             Query::Scheduled { page } => Reply::Scheduled(scheduled_page(ctx, &page)?),
-            Query::Program(asked) => Reply::Program {
-                height,
-                entry: program_at(ctx, height, asked)?,
-            },
-            Query::Roles => Reply::Roles(offices_at(ctx, height)?),
-            Query::Filled => Reply::Filled(filled_at(ctx, height)?),
+            Query::Program(asked) => {
+                let now = Untold::now(ctx)?;
+                Reply::Program {
+                    height: now.height(),
+                    entry: program_at(ctx, &now, asked)?,
+                }
+            }
+            Query::Roles => Reply::Roles(offices(ctx)?),
+            Query::Filled => Reply::Filled(filled(ctx)?),
             Query::Hooks(height) => Reply::Hooks(hooks_at(ctx, height)?),
             Query::Roster => {
-                let listed = Listed::at(ctx, height)?;
+                let (height, listed) = Listed::now(ctx)?;
                 Reply::Roster {
                     height,
                     programs: listed.programs(ctx)?,
                     views: listed.views(ctx)?,
                 }
             }
-            Query::Sources => Reply::Sources {
-                height,
-                programs: sources(ctx, height)?,
-            },
+            Query::Sources => {
+                let (height, listed) = Listed::now(ctx)?;
+                Reply::Sources {
+                    height,
+                    programs: sources(ctx, listed)?,
+                }
+            }
             Query::Owner(program) => Reply::Owner {
                 height,
                 holder: match shown.reads(&program) {
@@ -196,7 +202,7 @@ impl Program for Programs {
                 },
             },
             Query::Renames(height) => Reply::Renames(renames_at(ctx, height)?),
-            Query::Sections { page } => Reply::Sections(sections(ctx, height, &page)?),
+            Query::Sections { page } => Reply::Sections(sections(ctx, &page)?),
             Query::Landed { page } => Reply::Landed(landed_page(ctx, &page)?),
             Query::Namespace(namespace) => Reply::Namespace {
                 height,
@@ -221,7 +227,7 @@ impl Program for Programs {
                 Reply::Carried(carried(ctx, &section, &page)?.into())
             }
             Query::CarriedBy { program, sections } => {
-                let entry = program_at(ctx, height, program)?;
+                let entry = program_at(ctx, &Untold::now(ctx)?, program)?;
                 let entry = entry.filter(|entry| shown.reads(&entry.program));
                 let codes = Codes::of(ctx);
                 let read = entry.map(|Entry { program, code, .. }| {
@@ -245,7 +251,7 @@ impl Program for Programs {
                 page,
             } => Reply::Carries(carries(ctx, &shown, &programs, &sections, &page)?),
             Query::LinkPreviews(ask) => {
-                let now = Untold::by(ctx, height)?;
+                let now = Untold::now(ctx)?;
                 Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
                     name_label(ctx, &shown, &now, path)
                 })?)
