@@ -44,7 +44,6 @@ pub fn render(
         ],
     };
     let joining = super::join::above(chat, cx, theme, ladder);
-    let joining = joining.map(|strip| div().px(design::space::BLOCK).child(strip));
     let is_room = crate::place::is_room(&room.id);
     let place_in_chat_s_pane = !is_room && !chat.framed;
     let pane = match (chat.titled, is_room) {

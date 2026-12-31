@@ -2,7 +2,6 @@
 //! have not joined. A conversation rests at its foot, and the first post there joins the room, so from
 //! above it the strip leaves without moving the post that has just come, nor the message box.
 use view::prelude::*;
-use view::{Div, Stateful};
 
 use crate::Chat;
 use crate::words;
@@ -18,20 +17,6 @@ pub(crate) fn above(
     reading_unjoined.then(|| reading(chat, cx, theme, ladder))
 }
 
-fn strip(id: &'static str, line: String, theme: &Theme) -> Stateful<Div> {
-    div()
-        .id(id)
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(design::space::SM)
-        .p(design::space::SM)
-        .bg(theme.surface)
-        .text_type(design::text::SECONDARY)
-        .text_color(theme.muted)
-        .child(div().flex_1().min_w_0().child(line))
-}
-
 fn room_name(chat: &Chat) -> String {
     (chat.room_info())
         .map(|info| info.channel.name.clone())
@@ -43,12 +28,28 @@ fn reading(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) 
         cx.notify();
         chat.join_room(true, cx)
     });
-    strip("chat-room-reading", words::reading(&room_name(chat)), theme)
-        .child(
-            design::button("chat-room-reading-join", words::JOIN, ladder, theme, join)
-                .kind(design::Kind::Primary)
-                .enabled(chat.session.connected)
-                .busy(chat.waits_for_its_seat(&chat.room_id())),
-        )
-        .into_any_element()
+    let button = design::button("chat-room-reading-join", words::JOIN, ladder, theme, join)
+        .kind(design::Kind::Primary)
+        .enabled(chat.session.connected)
+        .busy(chat.waits_for_its_seat(&chat.room_id()));
+    let line = words::reading(&room_name(chat));
+    let strip = div()
+        .id("chat-room-reading")
+        .flex()
+        .flex_none()
+        .gap(design::space::SM)
+        .p(design::space::SM)
+        .bg(theme.surface)
+        .text_type(ladder.secondary)
+        .text_color(theme.muted);
+    match ladder.narrow {
+        true => strip.flex_col().child(button).child(line),
+        false => strip
+            .mx(design::space::BLOCK)
+            .flex_wrap()
+            .items_center()
+            .child(design::beside(div()).child(line))
+            .child(button),
+    }
+    .into_any_element()
 }

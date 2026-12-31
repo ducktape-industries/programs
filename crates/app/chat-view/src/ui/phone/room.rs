@@ -124,12 +124,7 @@ fn under_the_title(
     });
     let sealed = crate::ui::seal::band(chat, cx, theme, ladder);
     let sealed = sealed.map(IntoElement::into_any_element);
-    let joining = crate::ui::join::above(chat, cx, theme, ladder).map(|strip| {
-        div()
-            .px(design::space::BLOCK)
-            .child(strip)
-            .into_any_element()
-    });
+    let joining = crate::ui::join::above(chat, cx, theme, ladder);
     let over = (live.into_iter())
         .chain(parts::session_unread(chat, theme, ladder))
         .chain(line)

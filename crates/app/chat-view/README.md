@@ -98,7 +98,9 @@ which is English whoever reads.
   all (`Chat::reads_only`) nobody joins or makes a room, so none of those is drawn, the line included.
   An open room the reader reads without having joined shows a strip with Join over
   its conversation (`ui/join.rs`), the one place it is offered: the first post joins the room, and a
-  strip that leaves from above moves neither that post nor the message box. `listed.rs` holds a room as chat answers it for the reader, its
+  strip that leaves from above moves neither that post nor the message box. In a narrow room Join
+  comes first, then the explanation across the strip, so even a long room name leaves Join in reach
+  at the start of the scrolling band. `listed.rs` holds a room as chat answers it for the reader, its
   seat with it: the list is chat's `Rooms`, and beside it `RoomsOf` answers the rooms the screen
   names by id, the open one, so it keeps its name as it is archived. Both stand on the node, so what is drawn stays while they are answered
   again. `Chat::lines` shows listed top-level rooms and folders together

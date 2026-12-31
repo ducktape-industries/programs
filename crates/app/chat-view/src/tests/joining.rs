@@ -46,6 +46,37 @@ fn join_stands_over_the_conversation() {
     }
 }
 
+#[test]
+fn the_largest_letters_leave_join_first_and_the_explanation_a_line_of_its_own() {
+    let (mut cx, _view) = super::phone::in_general();
+    cx.simulate_resize(125., 271.);
+    seats(&cx, &[]);
+    cx.host().stand::<::chat::Chat>().moved();
+    cx.run_until_parked();
+    let join = "chat-room-reading-join";
+    let page = cx.node("chat-room-page");
+    let laid = view::testing::laid::laid_within(page, cx.styles(), (125., 271.));
+    let band = laid.place("chat-room-over").unwrap();
+    let button = laid.place(join).unwrap();
+    let explanation = laid
+        .said()
+        .into_iter()
+        .find(|text| text.says.starts_with("You’re reading #"))
+        .unwrap();
+    let scroll = cx.style("chat-room-over").overflow.y;
+    assert_eq!(format!("{scroll:?}"), "Some(Scroll)");
+    assert!(button.top >= band.top && button.bottom <= band.bottom);
+    assert!(explanation.drawn.top >= button.bottom);
+    assert!(explanation.drawn.width() >= button.width());
+    assert!(explanation.drawn.right <= 125.);
+    cx.simulate_click(join);
+    cx.run_until_parked();
+    assert!(submitted(&cx).contains(&Op::Join {
+        channel_id: "general".into(),
+        joined: true,
+    }));
+}
+
 fn drawn_in_order(node: &view::wire::Node) -> Vec<String> {
     let own = match node.identity() {
         Some(view::wire::ElementIdWire::Name(id)) => Some(id.to_string()),
