@@ -68,6 +68,8 @@ These make that minute enough:
   different now.
 - **Nothing only you need.** Ids, block heights, file paths and names of runs are the notes of whoever did
   the work. A link stands where they may want to look for themselves.
+- **What they have to copy, by itself in a code block.** An invite, an address, a line to paste: one press
+  there takes all of it, also on a phone. A link they only have to press stays a link.
 - **By name, whoever is to do something.** In a room most people are told only of what names them (`<@30>`), so an
   invitation, a question or a job that names nobody waits until somebody happens to look. News for whoever comes
   by names no one.
