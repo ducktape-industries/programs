@@ -86,15 +86,17 @@ Only a person approves one: whoever owns the computer, or manages the agent that
 
 What programs start on a computer may take as much as it is set up to give them until its owner says otherwise, which costs nothing while nobody else needs it. When somebody says that their computer is slow while the network works on it, or wants to keep a part of it for themselves, its owner sets a limit; never set or propose one nobody missed.
 
+A nearly full disk on a computer that builds is no fault by itself. Without a limit on `disk`, builds keep what they made until a new one would lack room, and then the stalest goes. That makes room for the next build and not for the owner's own files, so an owner who wants some of the disk for themselves sets the limit.
+
 1. Read `lent` for the computer. `share` is the limit as it stands, null for each kind without one. `most` is what the computer can be held to and, for a kind without a limit, all that the network can take there: less than the computer has where its system holds the halo itself to less, as a service's `MemoryMax` does. A Mac has a limit on `disk` alone, and where `most` is null its release knows no limits yet and has to be updated first.
-2. Put the owner's words into numbers. `cpu` is in hundredths of a CPU, `memory` and `disk` are in bytes. "Leave me a fifth" on a computer whose `most` says `cpu` 2400 is 1920. Leave a kind they did not speak of as `share` has it, since the op sets all three.
+2. Put the owner's words into numbers. `cpu` is in hundredths of a CPU, `memory` and `disk` are in bytes. "Leave me a fifth" on a computer whose `most` says `cpu` 2400 is 1920. Leave a kind they did not speak of as `share` has it, since the op sets all three. For `disk`, start from what is to stay free: `most` is the whole disk the builds lie on, so take off that and everything else on it. "Keep 200 GB free" on a disk of 1000 GB with 150 GB of their own files is 650000000000. Don't go by how much builds keep now: that is counted as their files say, and a disk that compresses files, or lets them share what is the same, holds more of them than its size. A limit above that size may never empty anything.
 3. Their account alone sends it, so an agent asks for it in approvals:
 
    ```json
    {"limit_use": {"node": "<key>", "to": {"cpu": 1920, "memory": null, "disk": null}}}
    ```
 
-It holds from the next blocks on, for what runs already too, and nothing starts again for it. Tell them what they will notice: builds there take longer under `cpu`, and one that needs more than `memory` ends saying that memory ran out. Under `disk` builds keep less between runs and start from further back; a run may write past it until it ends. With all three null the limit is gone.
+It holds from the next blocks on, for what runs already too, and nothing starts again for it. Tell them what they will notice: builds there take longer under `cpu`, and one that needs more than `memory` ends saying that memory ran out. Under `disk` builds keep less between runs and start from further back; a run may write past it until it ends. Once a run has ended there, compute's `disks` says what is free: where that is less than they asked for, lower the number by what is missing. With all three null the limit is gone.
 
 ## Bring a computer in
 
