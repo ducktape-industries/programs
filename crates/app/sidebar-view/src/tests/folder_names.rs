@@ -50,39 +50,22 @@ fn together(folder: &Said, title: &Said) {
 }
 
 #[test]
-fn dragging_the_column_switches_folders_together_and_keeps_their_spoken_names() {
-    let mut cx = desk(LONG, ROOM);
+fn two_names_share_a_line_only_where_they_fit() {
+    let mut cx = desk("security", ROOM);
     let key = open_key("chat", "notes");
-    let id = format!("row-{key}");
-    for width in [
-        COLUMN, 267., 268., 289., 290., 292., 365., 268., 267., COLUMN,
-    ] {
+    for width in [COLUMN, 200., 290., 365., COLUMN] {
         let list = column(&mut cx, width);
+        let folder = name(&list, "security");
         let title = name(&list, ROOM);
         let loose = name(&list, "#general");
-        let row = list.place(&format!("row-{key}")).unwrap();
-        assert_eq!(row.height(), 26.);
-        assert_eq!(loose.within.left - row.left, 28.);
-        assert!(title.within.top >= row.top);
-        assert!(title.within.bottom <= row.bottom);
-        assert!(whole(&title), "{width}: {title:?}");
-        let spoken = cx.interactivity(&id).aria.description.as_deref().unwrap();
-        assert!(spoken.contains(LONG));
-        let place = list.place(&format!("place-{key}"));
-        if width < 268. {
-            assert!(place.is_none());
-            assert_eq!(title.within.left, loose.within.left);
-        } else {
-            let folder = name(&list, LONG);
+        assert!(whole(&folder), "{folder:?}");
+        assert_eq!(title.within.width(), title.whole.min(loose.within.width()));
+        if width >= 290. {
             together(&folder, &title);
-            assert_eq!(folder.within.left, loose.within.left);
-            assert!(!whole(&folder));
-            assert_eq!(
-                place.unwrap().width(),
-                loose.within.width() - 2. - title.whole
-            );
+        } else {
+            assert!(folder.within.bottom <= title.within.top);
+            assert_eq!(folder.within.left, title.within.left);
         }
-        assert_eq!(title.within.right, loose.within.right);
         let star = list.place(&format!("star-{key}")).unwrap();
         let remove = list.place(&format!("remove-{key}")).unwrap();
         assert!(title.within.right < star.left);
@@ -96,95 +79,89 @@ fn dragging_the_column_switches_folders_together_and_keeps_their_spoken_names() 
 #[test]
 fn short_names_are_whole_together_and_neither_long_name_squeezes_its_neighbour() {
     for (place, title) in [("App", "#qa"), ("스펙", "목록")] {
-        let mut cx = desk(place, title);
-        let slim = column(&mut cx, COLUMN);
-        let key = open_key("chat", "notes");
-        assert!(slim.place(&format!("place-{key}")).is_none());
-        assert!(whole(&name(&slim, title)));
-        let list = column(&mut cx, 290.);
+        let list = column(&mut desk(place, title), COLUMN);
         let (folder, title) = (name(&list, place), name(&list, title));
         assert!(whole(&folder) & whole(&title));
         together(&folder, &title);
     }
-    let list = column(&mut desk("security", ROOM), 340.);
-    assert!(whole(&name(&list, "security")));
-    assert!(whole(&name(&list, ROOM)));
-}
-
-#[test]
-fn even_a_short_folder_starts_at_the_icon_gap_and_takes_only_its_own_width() {
-    let mut cx = desk("tf", LONG);
-    for width in [268., 365.] {
-        let list = column(&mut cx, width);
-        let folder = name(&list, "tf");
-        let title = name(&list, LONG);
-        let loose = name(&list, "#general");
-        together(&folder, &title);
-        assert!(whole(&folder));
-        assert_eq!(folder.within.left, loose.within.left);
-        let slash = name(&list, "/");
-        assert_eq!(slash.within.left, folder.within.left + folder.whole + 4.);
-        assert_eq!(title.within.left, slash.within.right + 2.);
-        assert_eq!(title.within.right, loose.within.right);
+    for (place, title) in [("App", LONG), (LONG, "#everyone"), (LONG, ROOM)] {
+        let list = column(&mut desk(place, title), COLUMN);
+        let (folder, title) = (name(&list, place), name(&list, title));
+        assert!(folder.within.bottom <= title.within.top);
+        let room = name(&list, "#general").within.width();
+        let slash = name(&list, "/").within;
+        let left = room - (slash.right - folder.within.right);
+        assert_eq!(folder.within.width(), folder.whole.min(left));
+        assert_eq!(title.within.width(), title.whole.min(room));
     }
 }
 
 #[test]
-fn a_long_task_and_its_folder_share_one_row_even_under_the_pointer() {
-    let task = "⏳ T-1234 · A network decides how wide it is open to other networks";
-    let mut cx = desk("engineering", task);
-    let key = open_key("chat", "notes");
-    let id = format!("row-{key}");
+fn consecutive_tasks_keep_their_folders_closer_than_the_previous_title() {
+    let first = "⏳ T-1234 · A network decides how wide it is open to other networks";
+    let second = "📝 T-2345 · Every request says who needs to answer and why";
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, folder(1, "engineering"));
+    tree.put(Parent::Top, folder(2, "release"));
+    tree.put(Parent::Folder(1), filed("task/1234"));
+    tree.put(Parent::Folder(2), filed("task/2345"));
+    let mut cx = TestAppContext::new();
+    cx.simulate_resize(COLUMN, 800.);
+    workspace_host(&cx, &tree);
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let openings = seated(&mut cx);
+    rail.send(wearing(&[("task", "icons/list-checks.svg")]));
+    openings.send(opened(0, "task", "1234", first));
+    openings.send(opened(0, "task", "2345", second));
+    cx.run_until_parked();
     cx.host()
         .stream::<view::methods::WatchSlotWindows>()
-        .send(windows(1, 1, &[(1, "chat", "notes")]));
+        .send(windows(1, 1, &[(1, "task", "1234")]));
     cx.run_until_parked();
+    let key = open_key("task", "1234");
+    let id = format!("row-{key}");
     assert_eq!(cx.interactivity(&id).aria.selected, Some(true));
-    for width in [219., COLUMN, 267., 268., 289., 290., 292., 365.] {
+    for width in [COLUMN, 290., 365., COLUMN] {
         let before = column(&mut cx, width);
         cx.simulate_hover(&id, true);
-        let after = column(&mut cx, width);
+        let list = column(&mut cx, width);
         cx.simulate_hover(&id, false);
-        for part in ["row", "star", "remove"] {
-            let id = format!("{part}-{key}");
-            assert_eq!(before.place(&id).unwrap(), after.place(&id).unwrap());
+        let spoken = cx.interactivity(&id).aria.description.as_deref().unwrap();
+        assert!(spoken.contains("engineering"));
+        let title = name(&list, first).within;
+        let next = name(&list, "release").within;
+        assert!(next.top - title.bottom >= 8.);
+        for (number, folder, words) in [("1234", "engineering", first), ("2345", "release", second)]
+        {
+            let key = open_key("task", number);
+            for part in ["row", "star", "remove"] {
+                let id = format!("{part}-{key}");
+                assert_eq!(before.place(&id).unwrap(), list.place(&id).unwrap());
+            }
+            let row = list.place(&format!("row-{key}")).unwrap();
+            let place = name(&list, folder).within;
+            let title = name(&list, words).within;
+            assert_eq!(name(&before, words).within, title);
+            assert_eq!(row.height(), 38.);
+            assert_eq!(place.left - row.left, 28.);
+            assert_eq!(place.left, title.left);
+            assert_eq!(place.bottom, title.top);
+            assert_eq!(title.width(), width - 98.);
+            assert!(title.right < list.place(&format!("star-{key}")).unwrap().left);
         }
-        let list = &after;
-        assert_eq!(name(&before, task).within, name(list, task).within);
-        let loose = name(list, "#general");
-        if width < 268. {
-            assert!(list.place(&format!("place-{key}")).is_none());
-            assert_eq!(name(list, task).within.left, loose.within.left);
-            assert_eq!(name(list, task).within.width(), loose.within.width());
-            assert_eq!(loose.within.width(), width - 98.);
-            assert_eq!(list.place(&id).unwrap().height(), 26.);
-            continue;
-        }
-        let folder = name(list, "engineering");
-        let title = name(list, task);
-        together(&folder, &title);
-        let row = list.place(&id).unwrap();
-        assert_eq!(row.height(), 26.);
-        assert!(!whole(&title));
-        assert!(row.top <= folder.within.top);
-        assert!(folder.within.bottom <= row.bottom);
-        let place = list.place(&format!("place-{key}")).unwrap();
-        assert_eq!(place.width(), 48.);
-        assert_eq!(title.within.width(), loose.within.width() - 50.);
-        assert!(title.within.width() >= 120.);
-        assert!(title.within.right < list.place(&format!("star-{key}")).unwrap().left);
     }
 }
 
 #[test]
 fn a_folder_read_after_the_row_stands_moves_no_target() {
-    for width in [COLUMN, 365.] {
+    for (width, scale) in [(COLUMN, 1.), (365., 1.), (COLUMN, 1.4)] {
         let tree = Rc::new(Tree::default());
         let place_name = "Every meeting of the winter release team";
         tree.put(Parent::Top, folder(1, place_name));
         tree.put(Parent::Folder(1), filed("chat/notes"));
         let mut cx = TestAppContext::new();
         cx.simulate_resize(width, 800.);
+        cx.simulate_rem_size(view::design::ROOT as f32 * scale);
         workspace_host(&cx, &tree);
         let answering = tree.clone();
         cx.host()
@@ -205,11 +182,12 @@ fn a_folder_read_after_the_row_stands_moves_no_target() {
         answers_as(&cx, &tree);
         cx.host().answer_held::<Asked<Hierarchy>>();
         let after = column(&mut cx, width);
-        if width == COLUMN {
-            assert!(after.place(&place).is_none());
-            assert_eq!(name(&before, LONG).within, name(&after, LONG).within);
-        } else {
-            together(&name(&after, place_name), &name(&after, LONG));
+        assert!(after.place(&place).unwrap().bottom <= name(&after, LONG).within.top);
+        if scale > 1. {
+            assert!(!cx.cut().contains(&LONG.to_owned()));
+            let line = name(&after, "#general").drawn.height();
+            assert!(name(&after, LONG).drawn.height() > line);
+            assert_eq!(name(&after, place_name).drawn.height(), line);
         }
         for room in ["notes", "general"] {
             let key = open_key("chat", room);
@@ -224,8 +202,9 @@ fn a_folder_read_after_the_row_stands_moves_no_target() {
     }
 }
 
-fn grouped_unread(title: &str) -> TestAppContext {
-    let mut cx = desk("security", title);
+#[test]
+fn a_group_indents_both_names_not_the_buttons_even_as_the_type_grows() {
+    let mut cx = desk("security", ROOM);
     let key = open_key("chat", "notes");
     right_press(&mut cx, &format!("row-{key}"));
     cx.run_until_parked();
@@ -238,58 +217,25 @@ fn grouped_unread(title: &str) -> TestAppContext {
     cx.host()
         .stream::<WatchSlotUnread>()
         .send(unread(&[("chat", "notes", 3)]));
-    cx.run_until_parked();
-    cx
-}
-
-#[test]
-fn the_first_width_with_folders_reserves_a_title_even_beside_the_dot_inside_a_group() {
-    let mut cx = grouped_unread(LONG);
-    let key = open_key("chat", "notes");
-    let list = column(&mut cx, 268.);
-    let title = name(&list, LONG);
-    together(&name(&list, "security"), &title);
-    assert_eq!(title.within.width(), 102.);
-    let dot = list.place(&format!("unread-{key}")).unwrap();
-    assert!(title.within.right < dot.left);
-    let gear = list.place("desk-group-Release-gear").unwrap();
-    let star = list.place(&format!("star-{key}")).unwrap();
-    assert_eq!(gear.left, star.left);
-}
-
-#[test]
-fn a_group_indents_both_names_not_the_buttons_even_as_the_type_grows() {
-    let mut cx = grouped_unread(ROOM);
-    let key = open_key("chat", "notes");
-    for width in [267., 268., 273., 274., 290.] {
-        let list = column(&mut cx, width);
-        let title = name(&list, ROOM);
-        let has_folder = width >= 268.;
-        assert_eq!(list.place(&format!("place-{key}")).is_some(), has_folder);
-        let beside_prefix = 102. + (width - 268.);
-        assert_eq!(whole(&title), !has_folder || beside_prefix >= title.whole);
-        assert!(title.within.width() >= 102.);
-    }
-    cx.simulate_rem_size(view::design::ROOT as f32 * 1.25);
-    let place = format!("place-{key}");
-    assert!(column(&mut cx, 330.).place(&place).is_none());
-    assert!(column(&mut cx, 331.).place(&place).is_some());
-    assert!(column(&mut cx, 365.).place(&place).is_some());
-    for (width, scale) in [(365., 1.), (COLUMN, 1.4)] {
+    for scale in [1., 1.4] {
         cx.simulate_rem_size(view::design::ROOT as f32 * scale);
-        let list = column(&mut cx, width);
+        let list = column(&mut cx, COLUMN);
         let folder = name(&list, "security");
         let title = name(&list, ROOM);
-        if scale > 1. {
-            assert!(folder.within.bottom <= title.within.top);
-            assert!(!cx.cut().contains(&ROOM.to_owned()));
-        } else {
-            together(&folder, &title);
-            assert!(whole(&folder) & whole(&title));
-        }
+        assert!(whole(&folder));
+        assert!(folder.within.bottom <= title.within.top);
+        assert_eq!(folder.within.left, title.within.left);
         assert!(title.within.left > name(&list, "#general").within.left);
         let group = list.place("desk-group-Release").unwrap();
         let item = list.place(&format!("row-{key}")).unwrap();
+        if scale == 1. {
+            let gear = list.place("desk-group-Release-gear").unwrap();
+            let star = list.place(&format!("star-{key}")).unwrap();
+            assert_eq!(gear.left, star.left);
+            assert_eq!(group.height(), 36.);
+            assert_eq!(item.height(), 38.);
+            assert_eq!(title.within.width(), COLUMN - 116.);
+        }
         assert!(group.bottom <= item.top);
         assert!(item.top <= folder.within.top);
         assert!(title.within.bottom <= item.bottom);
@@ -300,10 +246,8 @@ fn a_group_indents_both_names_not_the_buttons_even_as_the_type_grows() {
         for button in ["star", "remove"] {
             let grouped = list.place(&format!("{button}-{key}")).unwrap();
             let loose = list.place(&format!("{button}-{other}")).unwrap();
-            if scale == 1. {
-                assert_eq!(grouped.left, loose.left);
-                assert_eq!(grouped.right, loose.right);
-            }
+            assert_eq!(grouped.left, loose.left);
+            assert_eq!(grouped.right, loose.right);
             assert!((dot.right <= grouped.left) | (dot.bottom <= grouped.top));
         }
     }

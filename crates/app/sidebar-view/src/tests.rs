@@ -1434,8 +1434,9 @@ fn pressing_the_line_under_desk_and_dragging_sets_the_same_height_past_half() {
     cx.simulate_bounds("sidebar-desk-head-drawn", (0., 8.), (300., 28.));
     cx.simulate_bounds("sidebar-modes-drawn", (0., 308.), (300., 40.));
     let ladder = view::design::POINTER;
-    let least = view::Rems(view::design::space::SM.0 + ladder.row.0 * 2.);
-    let row = f32::from(ladder.row.to_pixels(cx.rem_size()));
+    let entry = crate::resources::desk_entry(&ladder);
+    let least = view::design::space::SM + ladder.row + entry;
+    let row = f32::from(entry.to_pixels(cx.rem_size()));
     let height = |cx: &TestAppContext| cx.style("sidebar-desk-group").size.height;
     let hold = |cx: &TestAppContext| match cx.find("sidebar-desk-edge") {
         Some(view::wire::Node::ResizeHandle { hold, .. }) => *hold,

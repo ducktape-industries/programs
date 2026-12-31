@@ -154,6 +154,8 @@ impl Sidebar {
         .on_mouse_down(MouseButton::Right, menu);
         let opens = design::beside(div())
             .id(SharedString::from(format!("open-{key}")))
+            .min_h(resources::DESK_NAMES)
+            .when(ladder.narrow, |row| row.flex_basis(view::relative(1.)))
             .flex()
             .items_center();
         let opens = resources::face(
@@ -182,7 +184,7 @@ impl Sidebar {
             }));
         let row = row
             .child(opens)
-            .child(resources::ends().child(stars).child(removes));
+            .child(resources::ends().ml_auto().child(stars).child(removes));
         self.lists_on_desk(row, shown, cx)
     }
 
