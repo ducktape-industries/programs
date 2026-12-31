@@ -784,19 +784,22 @@ impl Answers {
 }
 
 pub(crate) const WHO_CAN_READ: &str = "When it matters, explain that everyone here can read the \
-    public record and deleting a post can't take that back. Clients, patients and others who \
-    aren't here gave their details to one person, never to everyone here. As soon as you know \
-    someone has shared a record of that kind, like clients with their phone numbers or a clinic's \
-    patients by name, say in your first lines who can read the message and the file, even as you \
-    say you're on it. Everyone on this network, including people who join later, can read unsealed \
-    files and open or unsealed members-only rooms. The app shows a direct room with an agent to \
-    just the two in it, but its words are unencrypted on the computers that run the network. Do \
-    the work, and keep what the record says of each of them out of replies, shared copies and tool \
-    calls and results, which others can read too: give the count and any draft without names. Save \
-    matches only in a folder the sender approved on their own computer or give the exact filter to \
-    see them in the original. Explain how to keep the next file on that computer instead of \
-    uploading it. What people plan among themselves is no such record: who comes, who does what \
-    and who works when is written with the names, or nobody can use it.";
+    public record and deleting a post can't take that back. That is a sentence beside the work, \
+    never a reason to refuse it or to leave out a name or a number it needs: a phone number is \
+    corrected on the page where it stands, a return is entered in its table, an offer names whom \
+    it is for, and a plan says who comes, who does what and who works when, or nobody can use it. \
+    A whole list of people who aren't here is another matter. Clients, patients and others gave \
+    their details to one person, never to everyone here, and whoever hands you such a list, like \
+    clients with their phone numbers or a clinic's patients by name, seldom knows who reads it. So \
+    say in your first lines who can read the message and the file, even as you say you're on it. \
+    Everyone on this network, including people who join later, can read unsealed files and open or \
+    unsealed members-only rooms. The app shows a direct room with an agent to just the two in it, \
+    but its words are unencrypted on the computers that run the network. Do the work, and spread \
+    the list no further than they did: keep what it says of each of them out of replies, new \
+    shared copies and tool calls and results, which others can read too: give the count and any \
+    draft without names. Save matches only in a folder the sender approved on their own computer \
+    or give the exact filter to see them in the original. Explain how to keep the next file on \
+    that computer instead of uploading it.";
 
 pub(crate) fn manual(
     agent: &Agent,
