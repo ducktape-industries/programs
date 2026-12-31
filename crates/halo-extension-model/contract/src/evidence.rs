@@ -69,6 +69,11 @@ pub enum Report {
     Rested {
         evidence: Evidence,
     },
+    /// A 401 on an access the node got by renewing this registration, numbered as in Renewed.
+    RefusedRenewal {
+        why: String,
+        number: u64,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

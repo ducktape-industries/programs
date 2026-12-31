@@ -111,22 +111,33 @@ enum Step {
 struct Node {
     lock: Lock,
     status: u16,
+    now: u64,
 }
 
 const FREE: Node = Node {
     lock: Lock::Taken,
     status: 200,
+    now: 0,
 };
 
 fn renewal(logins: &[Account], chain: Chain, node: Node) -> Vec<Step> {
+    with_secrets(logins, chain, node, &mut BTreeMap::new())
+}
+
+fn with_secrets(
+    logins: &[Account],
+    chain: Chain,
+    node: Node,
+    secrets: &mut BTreeMap<String, Vec<u8>>,
+) -> Vec<Step> {
     let host = MockHost::placed();
     chain.read_by(&host);
     let accounts = serde_json::to_vec(logins).unwrap();
-    let mut secrets = BTreeMap::from([(accounts::ACCOUNTS.to_owned(), accounts)]);
+    secrets.insert(accounts::ACCOUNTS.to_owned(), accounts);
     let tokens = br#"{"access_token":"new","expires_in":3600}"#.to_vec();
     let mut body = [Some(tokens), None].into_iter().cycle();
     let mut steps = Vec::new();
-    let (ran, _) = host.run_placed::<Renewing>(&(), |call| match call.target.as_str() {
+    let mut answer = |call: &program::Called| match call.target.as_str() {
         SECRETS => match abi::decode(&call.payload).unwrap() {
             SecretAsk::Get { name } => {
                 steps.push(Step::Read);
@@ -169,6 +180,10 @@ fn renewal(logins: &[Account], chain: Chain, node: Node) -> Vec<Step> {
             Ok(Vec::new())
         }
         other => panic!("{other}"),
+    };
+    let (ran, _) = host.run_placed_as_time_goes::<Renewing>(&(), |call, env| {
+        env.time = node.now;
+        answer(call)
     });
     ran.unwrap();
     steps
@@ -190,6 +205,124 @@ fn holds(login: &Account, ends: u64, renews_at: u64) -> Op {
     }
 }
 
+fn first_renewal(login: &Account) -> Op {
+    Op::Renewed {
+        account: login.registered(),
+        number: 1,
+        ends: RENEWED,
+        renews_at: RENEWED - 60_000,
+    }
+}
+
+fn early(login: &Account, ends: u64) -> Chain {
+    Chain::of(std::slice::from_ref(login), State::Lapsed(WHY.to_owned()))
+        .knows(login, ends, Some(ends - 60_000))
+        .lapsed_by(login, Lapse::Early(model::Access::Until(ends)))
+}
+
+#[test]
+fn a_refusal_renews_once_even_if_the_access_had_days_left_and_the_new_one_ends_sooner() {
+    for ends in [RENEWED, 8 * 24 * RENEWED] {
+        let logins = [login("a", ends)];
+        let login = &logins[0];
+        let mut secrets = BTreeMap::new();
+        let steps = with_secrets(&logins, early(login, ends), FREE, &mut secrets);
+        assert!(steps.contains(&Step::Asked));
+        assert_eq!(told(steps), [first_renewal(login)]);
+        let again = with_secrets(&logins, early(login, ends), FREE, &mut secrets);
+        assert!(
+            !again.contains(&Step::Asked),
+            "the announcement has not landed yet"
+        );
+        assert_eq!(told(again), [first_renewal(login)]);
+    }
+}
+
+#[test]
+fn an_early_renewal_belongs_to_the_run_that_holds_the_lock_and_its_refusal_lapses_the_login() {
+    let logins = [login("a", RENEWED)];
+    let login = &logins[0];
+    let busy = Node {
+        lock: Lock::Busy,
+        ..FREE
+    };
+    let steps = renewal(&logins, early(login, RENEWED), busy);
+    assert!(!steps.contains(&Step::Asked));
+    assert!(told(steps).is_empty());
+    let refused = Node {
+        status: 401,
+        ..FREE
+    };
+    let mut secrets = BTreeMap::new();
+    let steps = with_secrets(&logins, early(login, RENEWED), refused, &mut secrets);
+    let answer = told(steps);
+    assert!(
+        matches!(answer.as_slice(), [Op::Lapsed { account, .. }] if *account == login.registered())
+    );
+    let again = with_secrets(&logins, early(login, RENEWED), FREE, &mut secrets);
+    assert!(!again.contains(&Step::Asked));
+    assert_eq!(told(again), answer);
+}
+
+#[test]
+fn an_unanswered_early_renewal_is_reported_after_restart_without_asking_again() {
+    for number in [None, Some(2)] {
+        let mut held = login("a", RENEWED);
+        let Auth::Grant(grant) = &mut held.auth else {
+            unreachable!()
+        };
+        grant.renewal = number;
+        let access = grant.id();
+        let logins = [held];
+        let login = &logins[0];
+        let early = || early(login, RENEWED).lapsed_by(login, Lapse::Early(access));
+        let mut secrets = BTreeMap::new();
+        let unavailable = Node {
+            status: 503,
+            ..FREE
+        };
+        let steps = with_secrets(&logins, early(), unavailable, &mut secrets);
+        assert!(steps.contains(&Step::Asked));
+        let outcome = Op::Unrenewed {
+            account: login.registered(),
+            number,
+            ends: RENEWED,
+            renews_at: RENEWED - 60_000,
+        };
+        assert_eq!(told(steps).as_slice(), std::slice::from_ref(&outcome));
+        let again = with_secrets(&logins, early(), FREE, &mut secrets);
+        assert!(!again.contains(&Step::Asked));
+        assert_eq!(told(again), [outcome]);
+    }
+}
+
+#[test]
+fn the_ordinary_renewal_still_runs_after_an_unanswered_early_one() {
+    let logins = [login("a", RENEWED)];
+    let login = &logins[0];
+    let mut secrets = BTreeMap::new();
+    let unavailable = Node {
+        status: 429,
+        ..FREE
+    };
+    let steps = with_secrets(&logins, early(login, RENEWED), unavailable, &mut secrets);
+    assert!(matches!(told(steps).as_slice(), [Op::Unrenewed { .. }]));
+    let settled = || early(login, RENEWED).lapsed_by(login, Lapse::Access(RENEWED));
+    let again = with_secrets(&logins, settled(), FREE, &mut secrets);
+    assert!(!again.contains(&Step::Asked));
+    assert!(told(again).is_empty());
+    let ordinary = Node {
+        now: RENEWED - 60_000,
+        ..FREE
+    };
+    let due = with_secrets(&logins, settled(), ordinary, &mut secrets);
+    assert!(due.contains(&Step::Asked));
+    assert!(matches!(
+        told(due).as_slice(),
+        [Op::Renewed { number: 1, .. }]
+    ));
+}
+
 #[test]
 fn a_renewed_access_is_kept_before_any_other_login_is_read_and_told_with_when_it_ends() {
     let renewed = login("a", DUE);
@@ -209,7 +342,7 @@ fn a_renewed_access_is_kept_before_any_other_login_is_read_and_told_with_when_it
         Step::Unlocked,
     ];
     assert_eq!(after, kept_first, "the accounts, then this login's grant");
-    let known = holds(&renewed, RENEWED, RENEWED - 60_000);
+    let known = first_renewal(&renewed);
     assert_eq!(told(steps), [known]);
 }
 
@@ -267,7 +400,7 @@ fn a_login_lapsed_by_its_access_is_renewed_and_one_refused_itself_is_not() {
     let lapsed = || Chain::of(&logins, State::Lapsed(WHY.to_owned()));
     let by_its_access = lapsed().lapsed_by(&logins[0], Lapse::Access(DUE));
     let steps = renewal(&logins, by_its_access, FREE);
-    assert_eq!(told(steps), [holds(&logins[0], RENEWED, RENEWED - 60_000)]);
+    assert_eq!(told(steps), [first_renewal(&logins[0])]);
     let before_lapses_were_kept = renewal(&logins, lapsed(), FREE);
     assert!(before_lapses_were_kept.contains(&Step::Asked));
     let itself = lapsed().lapsed_by(&logins[0], Lapse::Account);
@@ -288,6 +421,15 @@ fn a_refused_login_names_its_access_and_every_other_refusal_is_of_the_account() 
     let held = login("a", DUE);
     assert_eq!(refusal(&held, 401, WHY.to_owned()), of_its_access);
     assert_eq!(refusal(&held, 403, WHY.to_owned()), of_the_account);
+    let mut replacement = held.clone();
+    if let Auth::Grant(grant) = &mut replacement.auth {
+        grant.renewal = Some(2);
+    }
+    let refused = Report::RefusedRenewal {
+        why: WHY.to_owned(),
+        number: 2,
+    };
+    assert_eq!(refusal(&replacement, 401, WHY.to_owned()), refused);
     let key = account("anthropic", "a");
     assert_eq!(refusal(&key, 401, WHY.to_owned()), of_the_account);
 }

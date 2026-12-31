@@ -222,7 +222,7 @@ pub enum Op {
     Label { account: Registered, label: String },
     #[tool_op(ends = at_once, description = "The node an account is on alone, by its key: up to a page of accounts it opened and checked against the provider, name and kind declared, each ready or failed. A replaced registration is ignored.", example = crate::examples::checked)]
     Checked(Vec<(Registered, State)>),
-    #[tool_op(ends = at_once, description = "The node a call was given to alone, by its key: one attempt's events, up to a page, or its outcome, with what it learned of the account. Only this attempt finishes the call, and only the same registration takes its evidence. Refused lapses the account until it is added again. RefusedAccess names the access of a login the provider refused, by when it ends: while the login is being renewed, or once its node holds a later access, the call waits or goes on; else the login lapses until its node holds a later one. Unsent says nothing was sent as this account, and why: the call goes to another ready account that has not said so of it, and fails with the reason when none is left; gone says the node holds the account no more, which fails the account until it is added again. Returns whether whoever asked has had enough of the answer, which only events say: its node then ends it after the call that landed last, by Rested.", returns = bool, example = crate::examples::report)]
+    #[tool_op(ends = at_once, description = "The node a call was given to alone, by its key: one attempt's events, up to a page, or its outcome, with what it learned of the account. Only this attempt finishes the call, and only the same registration takes its evidence. Refused lapses the account until it is added again. RefusedAccess names a login’s first access by when it ends, RefusedRenewal a replacement by its renewal number. Model asks for renewal at once on a refusal, unless already renewing or the provider has yet to accept the replacement. A refusal of a superseded access leaves the login alone and the call goes on. Unsent says nothing was sent as this account, and why: the call goes to another ready account that has not said so of it, and fails with the reason when none is left; gone says the node holds the account no more, which fails the account until it is added again. Returns whether whoever asked has had enough of the answer, which only events say: its node then ends it after the call that landed last, by Rested.", returns = bool, example = crate::examples::report)]
     Report { attempt: Attempt, report: Report },
     #[tool_op(ends = at_once, description = "A node model runs on alone, by its key, of its own accounts: up to a page of the readings model asked for, each with the registration and revision as given. An earlier reading never replaces a later one.", example = crate::examples::measured)]
     Measured(Vec<Measurement>),
@@ -239,11 +239,11 @@ pub enum Op {
     )]
     #[tool_op(ends = at_once, description = "Does nothing. Code of model on a computer from before halo told it of its computers sent this as it loaded.")]
     Hear = 30,
-    #[tool_op(ends = at_once, description = "Sent by itself: model's own scheduled run alone, which Holds books. It asks the login's node to check it, which renews its access and reads its usage.", example = crate::examples::renew)]
+    #[tool_op(ends = at_once, description = "Sent by itself: model's own scheduled run alone, which the login’s node books when it says what it holds. It asks the login's node to check it, which renews its access and reads its usage.", example = crate::examples::renew)]
     Renew { account: Registered, at: u64 } = 32,
     #[tool_op(ends = at_once, description = "The node a login is on alone, by its key: the provider refused to renew it, and why. The account is out of use at once until it is added again, and the calls that wait go to another. A replaced registration is ignored.", example = crate::examples::lapsed)]
     Lapsed { account: Registered, why: String },
-    #[tool_op(ends = at_once, description = "The node a login is on alone, by its key: which access of that login it holds, by when it ends, and when to renew it, both in Unix milliseconds. model asks it to check the login in the first block past that moment. A login that lapsed because its provider refused an earlier access is ready again. Said again, the later word stands; a replaced registration, or an account that lapsed until it is added again, is ignored.", example = crate::examples::holds)]
+    #[tool_op(ends = at_once, description = "The node a login is on alone, by its key: which access of that login it holds, by when it ends, and when to renew it, both in Unix milliseconds. model asks it to check the login in the first block past that moment. A login that lapsed because its provider refused an earlier access is ready again. Ignored once a numbered renewal stands, for a replaced registration or for an account that lapsed until added again.", example = crate::examples::holds)]
     Holds {
         account: Registered,
         ends: u64,
@@ -330,6 +330,20 @@ pub enum Op {
     Adapt {
         provider: String,
         chosen: Option<Chosen>,
+    },
+    #[tool_op(ends = at_once, description = "The node a login is on alone: which renewal it holds, numbered from one on this registration, when its access ends and when to renew it, both in Unix milliseconds. A newer renewal replaces the refused access even when it expires sooner. Older renewals and replaced registrations are ignored.", example = crate::examples::renewed)]
+    Renewed {
+        account: Registered,
+        number: u64,
+        ends: u64,
+        renews_at: u64,
+    },
+    #[tool_op(ends = at_once, description = "The node a login is on alone: its early renewal ended without a new access token or a refusal of the refresh token. Name the access still held by its renewal number (null before the first), its expiry and its ordinary renewal time in Unix milliseconds. Only the matching early refusal on this registration stands. The owner is told and calls refused on that access go to another account or fail. The ordinary renewal can still bring the login back.", example = crate::examples::unrenewed)]
+    Unrenewed {
+        account: Registered,
+        number: Option<u64>,
+        ends: u64,
+        renews_at: u64,
     },
 }
 

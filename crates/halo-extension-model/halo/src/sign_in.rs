@@ -197,6 +197,8 @@ pub(crate) fn granted(signed: Signed<'_>, tokens: Tokens, now_ms: u64) -> Result
         scopes: Vec::new(),
         form: plan.form,
         refused: None,
+        renewal: None,
+        tried_early: false,
     };
     Ok(Account {
         registration: None,

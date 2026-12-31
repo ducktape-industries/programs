@@ -1110,7 +1110,7 @@ pub(super) fn checking(chain: &MockChain) -> bool {
     !CHECKS.all(&ctx).unwrap().is_empty()
 }
 
-fn answer_the_check(chain: &MockChain) {
+pub(super) fn answer_the_check(chain: &MockChain) {
     let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
     let (_, check) = CHECKS.all(&ctx).unwrap().pop().unwrap();
     let measured = Measurement {

@@ -11,9 +11,7 @@ pub fn is_under_way(said: Option<u64>, now: u64) -> bool {
 
 fn said_by_its_node(ctx: &ExecCtx, account: &Registered) -> Result<Option<Kept>, Error> {
     let key = account.key();
-    let held = ACCOUNTS.get(ctx, &key)?;
-    let current = number(ctx, &key)? == account.number;
-    let Some(kept) = held.filter(|_| current) else {
+    let Some(kept) = lapses::current(ctx, account)? else {
         return Ok(None);
     };
     if ctx.env().signer()? != kept.node {
@@ -25,7 +23,18 @@ fn said_by_its_node(ctx: &ExecCtx, account: &Registered) -> Result<Option<Kept>,
     Ok(Some(kept))
 }
 
-pub(super) async fn said(ctx: &Ctx, account: Registered, ends: u64, at: u64) -> Result<(), Error> {
+pub(super) enum Announcement {
+    Held(Access),
+    Unrenewed(Access),
+}
+
+pub(super) async fn said(
+    ctx: &Ctx,
+    account: Registered,
+    announcement: Announcement,
+    ends: u64,
+    at: u64,
+) -> Result<(), Error> {
     let Some(kept) = said_by_its_node(ctx, &account)? else {
         return Ok(());
     };
@@ -33,8 +42,15 @@ pub(super) async fn said(ctx: &Ctx, account: Registered, ends: u64, at: u64) -> 
     if !lapses::is_renewed(ctx, &key, &kept)? {
         return Ok(());
     }
+    let access = match announcement {
+        Announcement::Held(access) => access,
+        Announcement::Unrenewed(access) if lapses::unrenewed(ctx, &key, access)? => access,
+        Announcement::Unrenewed(_) => return Ok(()),
+    };
     let had_lapsed = kept.state != State::Ready;
-    lapses::access_held(ctx, &key, kept, ends)?;
+    if !lapses::access_held(ctx, &key, kept, access, ends)? {
+        return Ok(());
+    }
     if RENEWALS.get(ctx, &key)? != Some(at) {
         RENEWALS.put(ctx, &key, &at);
         let program = ctx.env().program.clone();
@@ -59,12 +75,10 @@ pub(super) fn due(ctx: &ExecCtx, account: Registered, at: u64) -> Result<(), Err
     if RENEWALS.get(ctx, &key)? != Some(at) {
         return Ok(());
     }
-    RENEWALS.remove(ctx, &key);
-    let held = ACCOUNTS.get(ctx, &key)?;
-    let current = number(ctx, &key)? == account.number;
-    let Some(kept) = held.filter(|_| current) else {
+    let Some(kept) = lapses::current(ctx, &account)? else {
         return Ok(());
     };
+    RENEWALS.remove(ctx, &key);
     readings::request_begun_now(ctx, &key, &kept)
 }
 

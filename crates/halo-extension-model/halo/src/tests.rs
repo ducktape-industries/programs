@@ -48,6 +48,8 @@ fn grant(form: bool) -> Grant {
         scopes: vec!["a".to_owned(), "b".to_owned()],
         form,
         refused: None,
+        renewal: None,
+        tried_early: false,
     }
 }
 

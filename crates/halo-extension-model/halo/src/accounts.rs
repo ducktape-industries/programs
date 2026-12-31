@@ -94,6 +94,10 @@ pub(crate) struct Grant {
     pub form: bool,
     #[serde(default)]
     pub refused: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renewal: Option<u64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tried_early: bool,
 }
 
 #[derive(Deserialize)]
@@ -233,7 +237,14 @@ pub(crate) async fn rotated(ctx: &Ctx, secret: &str) -> Result<Option<Grant>, Er
 
 impl Grant {
     pub(crate) fn replaced_by(&self, rotated: &Grant) -> bool {
-        rotated.expires_at >= self.expires_at
+        rotated.id() >= self.id()
+    }
+
+    pub(crate) fn id(&self) -> model::Access {
+        match self.renewal {
+            Some(number) => model::Access::Renewal(number),
+            None => model::Access::Until(self.expires_at),
+        }
     }
 }
 
@@ -348,6 +359,14 @@ pub(crate) fn tokens(url: &str, answered: &[u8]) -> Result<Tokens, String> {
 pub(crate) fn renewed(grant: &Grant, answered: &[u8], now_ms: u64) -> Result<Grant, Error> {
     let tokens = tokens(&grant.token_url, answered).map_err(invalid)?;
     Ok(Grant {
+        renewal: Some(
+            grant
+                .renewal
+                .unwrap_or_default()
+                .checked_add(1)
+                .ok_or_else(|| invalid("no further renewal number remains"))?,
+        ),
+        tried_early: false,
         expires_at: tokens.expires_at(now_ms),
         refresh: tokens
             .refresh_token
@@ -433,22 +452,53 @@ pub(crate) fn still_held(current: &[(Registered, Grant)], id: &Registered, from:
         .any(|(registration, grant)| registration == id && grant == from)
 }
 
+enum Reason {
+    Scheduled,
+    Early,
+}
+
+fn reason(ctx: &QueryCtx, id: &Registered, grant: &Grant) -> Result<Option<Reason>, Error> {
+    if grant.refused.is_some() {
+        return Ok(None);
+    }
+    let key = id.key();
+    let program = &ctx.env().program;
+    let lapse = model::LAPSES.row_of(ctx, program, &key)?;
+    let early = !grant.tried_early && lapse == Some(model::Lapse::Early(grant.id()));
+    if early {
+        return Ok(Some(Reason::Early));
+    }
+    let scheduled = due(grant, ctx.env().time) && crate::taking::is_renewal_under_way(ctx, id)?;
+    if scheduled {
+        let known = model::RENEWED
+            .row_of(ctx, program, &key)?
+            .map(|held| held.number);
+        return Ok((known == grant.renewal).then_some(Reason::Scheduled));
+    }
+    Ok(None)
+}
+
 struct Renewed {
     id: Registered,
     from: Grant,
     to: Grant,
 }
 
-async fn renewed_by_its_provider(
-    ctx: &Ctx,
-    id: &Registered,
-    now_ms: u64,
-) -> Result<Option<Renewed>, Error> {
-    let still_due = grant_of(ctx, id).await?.filter(|grant| due(grant, now_ms));
-    let Some(from) = still_due else {
+async fn renewed_by_its_provider(ctx: &Ctx, id: &Registered) -> Result<Option<Renewed>, Error> {
+    let Some(from) = grant_of(ctx, id).await? else {
         return Ok(None);
     };
-    let to = refreshed(ctx, &from, now_ms).await?;
+    let Some(reason) = reason(ctx, id, &from)? else {
+        return Ok(None);
+    };
+    let to = match refreshed(ctx, &from, ctx.env().time).await {
+        Ok(to) => to,
+        Err(_) if matches!(reason, Reason::Early) => Grant {
+            tried_early: true,
+            ..from.clone()
+        },
+        Err(error) => return Err(error),
+    };
     let id = id.clone();
     Ok(Some(Renewed { id, from, to }))
 }
@@ -475,12 +525,9 @@ pub(crate) struct Renewal {
 }
 
 async fn renewed_here(ctx: &Ctx, renewal: &mut Renewal) -> Result<(), Error> {
-    let now_ms = ctx.env().time;
     let mut locked = Vec::new();
     for (id, grant) in granted(ctx).await? {
-        let renews_now = due(&grant, now_ms)
-            && crate::taking::renewable(ctx, &id)?
-            && crate::taking::is_renewal_under_way(ctx, &id)?;
+        let renews_now = reason(ctx, &id, &grant)?.is_some() && crate::taking::renewable(ctx, &id)?;
         if !renews_now {
             continue;
         }
@@ -489,9 +536,7 @@ async fn renewed_here(ctx: &Ctx, renewal: &mut Renewal) -> Result<(), Error> {
             Lock::Taken => locked.push(id),
         }
     }
-    let asked = locked
-        .iter()
-        .map(|id| renewed_by_its_provider(ctx, id, now_ms));
+    let asked = locked.iter().map(|id| renewed_by_its_provider(ctx, id));
     let mut renewed = Vec::new();
     for answered in program::all(asked).await {
         match answered {
@@ -536,14 +581,38 @@ pub(crate) async fn announced(ctx: &Ctx, renewal: &Renewal) -> Result<(), Error>
         }
         let key = account.key();
         let ends = grant.expires_at;
-        let is_said = model::ACCESS.row_of(ctx, program, &key)? == Some(ends)
+        let missed = grant.tried_early
+            && model::LAPSES.row_of(ctx, program, &key)? == Some(model::Lapse::Early(grant.id()));
+        if missed {
+            let outcome = Op::Unrenewed {
+                account,
+                number: grant.renewal,
+                ends,
+                renews_at: renews_at(&grant, ctx.env().time),
+            };
+            hosted::land(ctx, &outcome).await?;
+            continue;
+        }
+        let known = model::RENEWED
+            .row_of(ctx, program, &key)?
+            .map(|held| held.number);
+        let is_said = known == grant.renewal
+            && model::ACCESS.row_of(ctx, program, &key)? == Some(ends)
             && model::RENEWALS.row_of(ctx, program, &key)?.is_some();
         if !is_said {
             let renews_at = renews_at(&grant, ctx.env().time);
-            let holds = Op::Holds {
-                account,
-                ends,
-                renews_at,
+            let holds = match grant.renewal {
+                Some(number) => Op::Renewed {
+                    account,
+                    number,
+                    ends,
+                    renews_at,
+                },
+                None => Op::Holds {
+                    account,
+                    ends,
+                    renews_at,
+                },
             };
             hosted::land(ctx, &holds).await?;
         }

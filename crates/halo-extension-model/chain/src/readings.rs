@@ -71,6 +71,13 @@ fn advance(record: &mut Observations) -> Result<u64, Error> {
     Ok(record.revision)
 }
 
+pub(super) fn renewed(ctx: &ExecCtx, key: &Key) -> Result<u64, Error> {
+    let mut record = observations(ctx, key)?;
+    let revision = advance(&mut record)?;
+    rows::put(ctx, key, record);
+    Ok(revision)
+}
+
 pub(super) fn request(ctx: &ExecCtx, key: &Key, kept: &Kept) -> Result<(), Error> {
     if kept.kind != Kind::Grant {
         return Ok(());
@@ -338,6 +345,9 @@ pub(super) fn heard(
         Use::Completed => {
             count(ctx, &key, |counts| counts.answered += 1)?;
             record.successful_uses += 1;
+            if kept.kind == Kind::Grant {
+                lapses::accepted(ctx, &key, since)?;
+            }
             record.inherited_full_until = None;
             if record.refusal_revision.is_none_or(|rev| rev <= since) {
                 end_refusal(ctx, &key, &mut record);

@@ -89,6 +89,10 @@ async fn opened(
     let value = hosted::opened(ctx, sealed.sealed.clone()).await?;
     let mut account = checked(sealed, added.base(), &value).map_err(program::invalid)?;
     account.registration = id.number;
+    if let Auth::Grant(grant) = &mut account.auth {
+        grant.renewal = None;
+        grant.tried_early = false;
+    }
     verified(&account, id, added.kind())?;
     Ok(Some(account))
 }

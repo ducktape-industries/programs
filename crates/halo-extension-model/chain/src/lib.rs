@@ -43,8 +43,9 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
 use harness_provider_trait::Answering;
 use identity_role::{AsksAccount as _, CallsAccount as _, name_and_number};
-pub use lapses::{ACCESS, LAPSES, Lapse};
+pub use lapses::{ACCESS, Access, LAPSES, Lapse, RENEWED, Renewed};
 pub use readings::{CHECKS, Check};
+use renewals::Announcement;
 pub use renewals::{RENEWALS, is_under_way};
 use scheduler_role::{Schedule, run_apart};
 pub use status::{Generation, NUMBER, registered};
@@ -222,6 +223,7 @@ const OWN: &[Table] = &[
     RENEWALS.table(),
     LAPSES.table(),
     ACCESS.table(),
+    RENEWED.table(),
     UNSENT.table(),
     UNREACHED.table(),
     told::TOLD.table(),
@@ -530,7 +532,29 @@ impl Awaiting for Model {
                 account,
                 ends,
                 renews_at,
-            } => renewals::said(&ctx, account, ends, renews_at).await,
+            } => {
+                let held = Announcement::Held(Access::Until(ends));
+                renewals::said(&ctx, account, held, ends, renews_at).await
+            }
+            Op::Renewed {
+                account,
+                number,
+                ends,
+                renews_at,
+            } => {
+                let held = Announcement::Held(Access::Renewal(number));
+                renewals::said(&ctx, account, held, ends, renews_at).await
+            }
+            Op::Unrenewed {
+                account,
+                number,
+                ends,
+                renews_at,
+            } => {
+                let access = number.map_or(Access::Until(ends), Access::Renewal);
+                let missed = Announcement::Unrenewed(access);
+                renewals::said(&ctx, account, missed, ends, renews_at).await
+            }
             Op::Renew { account, at } => renewals::due(&ctx, account, at),
             Op::Lapsed { account, why } => renewals::refused(&ctx, account, why).await,
             Op::OpenSignIn { .. }
@@ -689,6 +713,7 @@ fn register(
         RENEWALS.remove(ctx, &key);
         LAPSES.remove(ctx, &key);
         ACCESS.remove(ctx, &key);
+        RENEWED.remove(ctx, &key);
         LIMITS.remove(ctx, &key);
         REASONS.remove(ctx, &key);
         UNREACHED.remove(ctx, &key);
@@ -778,6 +803,7 @@ fn let_go(ctx: &ExecCtx, key: Key, kept: Kept) -> Result<(), Error> {
     RENEWALS.remove(ctx, &key);
     LAPSES.remove(ctx, &key);
     ACCESS.remove(ctx, &key);
+    RENEWED.remove(ctx, &key);
     NUMBER.remove(ctx, &key);
     VERIFIED.remove(ctx, &key);
     LABELS.remove(ctx, &key);
@@ -1635,7 +1661,7 @@ async fn waited(ctx: &Ctx, id: u64, destination: Destination) -> Result<(), Erro
 async fn returned_undelivered(ctx: &Ctx, id: u64) -> Result<(), Error> {
     let ask = this_nodes_call(ctx, id)?;
     let need = REQUIREMENTS.get(ctx, &id)?;
-    attempts::returned(ctx, id)?;
+    attempts::returned(ctx, id, AttemptState::Returned)?;
     halo_queue::requeue_untold(ctx, id).await?;
     enqueue_arrived(ctx, ask.provider.clone(), need, id);
     unroutable(ctx, &ask.provider).await
@@ -1727,12 +1753,21 @@ impl Sweep {
         need: Option<Capability>,
         (account, id): (String, u64),
     ) -> Result<(), Error> {
-        let passed = attempts::passed(ctx, id, &account)?;
+        let renewing = matches!(ASSIGNMENTS.get(ctx, &id)?, Some(AttemptState::Renewing(_)));
+        let mut passed = UNSENT.get(ctx, &id)?.unwrap_or_default();
+        if !renewing {
+            passed.push(account.clone());
+        }
         match pool.another(ctx, &passed, Whose::waiting(ctx, id)?)? {
             Some(destination) => waited(ctx, id, destination).await?,
             None if pool.checking => return Ok(()),
             None => {
-                let why = none_other_for(provider, need, !pool.limited.is_empty());
+                let why = match renewing {
+                    true => format!(
+                        "{REFUSED}: {provider} refused access for account {account} and no replacement or other ready account is available"
+                    ),
+                    false => none_other_for(provider, need, !pool.limited.is_empty()),
+                };
                 waited_in_vain(ctx, id, why).await?;
             }
         }
@@ -1835,7 +1870,7 @@ async fn given_back(ctx: &Ctx, id: u64, ask: Ask, failing: String) -> Result<(),
     let need = REQUIREMENTS.get(ctx, &id)?;
     let whose = Whose::of(ctx, &ask, ASKERS.get(ctx, &id)?)?;
     let others = destinations(ctx, &ask.provider, Purpose::HandOn(&ask.account), need)?;
-    let passed = attempts::passed(ctx, id, &ask.account)?;
+    let passed = UNSENT.get(ctx, &id)?.unwrap_or_default();
     let next = match (others.another(ctx, &passed, whose)?, others.checking) {
         (None, false) => {
             attempts::forgotten(ctx, id)?;
@@ -1843,7 +1878,7 @@ async fn given_back(ctx: &Ctx, id: u64, ask: Ask, failing: String) -> Result<(),
         }
         (next, _) => next,
     };
-    attempts::returned(ctx, id)?;
+    attempts::returned(ctx, id, AttemptState::Returned)?;
     halo_queue::requeue_untold(ctx, id).await?;
     match next {
         Some(destination) => assigned(ctx, id, ask, destination).await,
@@ -1923,7 +1958,7 @@ async fn cleared(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<bool, Error> {
             }
         };
         if returns {
-            attempts::returned(ctx, call.id)?;
+            attempts::returned(ctx, call.id, AttemptState::Returned)?;
             halo_queue::put_back_untold(ctx, call.id).await?;
             enqueue_returned(ctx, ask.provider, need, ask.account, call.id);
             continue;
@@ -2304,8 +2339,12 @@ pub fn describe(op: &Op) -> describe::Description {
             "Wait again on the call delivered as named".to_owned(),
             Vec::new(),
         ),
-        Op::Holds { account, .. } => (
+        Op::Holds { account, .. } | Op::Renewed { account, .. } => (
             format!("Say which access login {} holds", account.name),
+            Vec::new(),
+        ),
+        Op::Unrenewed { account, .. } => (
+            format!("Say login {} got no replacement access token", account.name),
             Vec::new(),
         ),
         Op::Renew { account, .. } => (format!("Have login {} renewed", account.name), Vec::new()),

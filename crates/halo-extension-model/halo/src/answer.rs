@@ -227,12 +227,16 @@ pub(crate) async fn answer(
     }
     let first = sent(ctx, Some(row), &account, &call, now_ms).await?;
     let unauthorized = matches!(&first, Sent::Opened(opened) if opened.status == UNAUTHORIZED);
-    let since_renewed = match unauthorized {
-        true => accounts::named(ctx, id)
-            .await?
-            .filter(|renewed| *renewed != account),
-        false => None,
-    };
+    let since_renewed =
+        match unauthorized {
+            true => accounts::named(ctx, id).await?.filter(|renewed| {
+                match (&account.auth, &renewed.auth) {
+                    (Auth::Grant(before), Auth::Grant(after)) => before.access != after.access,
+                    _ => *renewed != account,
+                }
+            }),
+            false => None,
+        };
     let (account, sending) = match since_renewed {
         Some(renewed) => {
             let again = sent(ctx, Some(row), &renewed, &call, now_ms).await?;
@@ -304,9 +308,9 @@ pub(crate) fn limited_report(
 
 pub(crate) fn refusal(sent_as: &Account, status: u16, why: String) -> Report {
     match &sent_as.auth {
-        Auth::Grant(grant) if status == UNAUTHORIZED => Report::RefusedAccess {
-            why,
-            ends: grant.expires_at,
+        Auth::Grant(grant) if status == UNAUTHORIZED => match grant.id() {
+            model::Access::Until(ends) => Report::RefusedAccess { why, ends },
+            model::Access::Renewal(number) => Report::RefusedRenewal { why, number },
         },
         _ => Report::Refused { why },
     }

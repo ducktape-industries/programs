@@ -100,6 +100,7 @@ struct Node {
     blobs: BTreeMap<BlobId, Vec<u8>>,
     unreadable: Option<BlobId>,
     sent: Vec<u8>,
+    status: u16,
     says: Option<VecDeque<Vec<u8>>>,
     /// How many pieces of its answer came, a millisecond apart.
     came: u64,
@@ -132,6 +133,7 @@ impl Node {
             blobs: BTreeMap::new(),
             unreadable: None,
             sent: Vec::new(),
+            status: 200,
             says: None,
             came: 0,
             tells_pace: true,
@@ -246,7 +248,7 @@ impl Node {
             halo::HTTP_WHILE if self.says.is_some() => {
                 self.sent.clone_from(&asked.payload);
                 Ok(abi::encode(&Opened {
-                    status: 200,
+                    status: self.status,
                     headers: Vec::new(),
                     stream: 1,
                 }))
@@ -384,21 +386,49 @@ fn a_call_whose_account_this_node_may_not_read_is_given_back_unsent_and_its_acco
     assert!(!node.asked.iter().any(|asked| asked == halo::SECRETS));
 }
 
-#[test]
-fn a_call_whose_access_expired_is_given_back_unsent_and_its_account_stays() {
-    let expired = Grant {
+fn grant_until(expires_at: u64) -> Grant {
+    Grant {
         header: "authorization".into(),
         prefix: "Bearer ".into(),
         access: "old".into(),
-        expires_at: NOW,
+        expires_at,
         refresh: "r".into(),
         token_url: "https://auth.example/token".into(),
         client_id: "client".into(),
         scopes: Vec::new(),
         form: false,
         refused: None,
-    };
-    let mut node = Node::holding(vec![account(Auth::Grant(expired))]);
+        renewal: None,
+        tried_early: false,
+    }
+}
+
+#[test]
+fn a_chatgpt_turn_refused_days_before_expiry_names_the_access_and_leaves_renewal_to_the_login() {
+    let mut node = Node::streaming_a_turn_of_openai(&[]);
+    let expires = NOW + 8 * 86_400_000;
+    node.accounts[0].base = "https://chatgpt.com/backend-api/codex".into();
+    node.accounts[0].auth = Auth::Grant(grant_until(expires));
+    node.status = 401;
+    let expired = json!({"error": {
+        "code": "token_expired",
+        "message": "Your authentication token has expired. Please try refreshing it."
+    }});
+    node.says = Some(VecDeque::from([expired.to_string().into_bytes()]));
+    let report = node.reported(&assigned());
+    assert!(matches!(report, Report::RefusedAccess { ends, .. } if ends == expires));
+    assert_eq!(
+        node.asked
+            .iter()
+            .filter(|name| *name == halo::HTTP_WHILE)
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn a_call_whose_access_expired_is_given_back_unsent_and_its_account_stays() {
+    let mut node = Node::holding(vec![account(Auth::Grant(grant_until(NOW)))]);
     let report = node.reported(&assigned());
     assert!(matches!(report, Report::Unsent { gone: false, .. }));
     assert!(!node.asked.iter().any(|asked| asked == halo::HTTP_WHILE));

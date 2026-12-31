@@ -66,7 +66,8 @@ A summary is one more turn that asks for it, with no tools (model-adapter `summa
 what it cost only where the terminal event reported both the input and the output count; explicit zeros are
 a count.
 
-A 401 refuses the account itself. A 429 names in `Failure.limit` the full window, and its `reset` is that
+A 401 refuses the key or the login's access token. Model asks for a replacement token once, even before
+expiry. A 429 names in `Failure.limit` the full window, and its `reset` is that
 window's own, else `retry-after`. `invalid_prompt`, `moderation_blocked`, any error of type
 `image_generation_user_error`, and a 400 whose `param` is in `input` turn the words down (`refused`). Every
 window its headers tell of is kept, by its length, and one of another family under that family's name

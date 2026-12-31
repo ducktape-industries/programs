@@ -86,7 +86,8 @@ iteration is unavailable, not an all-zero record.
 
 ## Refusals and limits
 
-A 401, or a 403 that says the organization allows no OAuth login, refuses the account itself. A 429 names in
+A 401 refuses the key or the login's access token. Model asks for a replacement token once, even before
+expiry. A 403 that says the organization allows no OAuth login refuses the account itself. A 429 names in
 `Failure.limit` the window whose unified status is `rejected`, else its representative claim, and its
 `reset` is that window's own, else `retry-after`. An `invalid_request_error` that opens with the path of a
 message (`messages.3.content`), or names the content filtering policy, turns the words down (`refused`).

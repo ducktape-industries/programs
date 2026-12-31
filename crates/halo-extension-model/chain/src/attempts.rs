@@ -15,13 +15,15 @@ pub(super) const OPEN: Set<(Key, u64, u64)> = Set::new("open-answer/");
 pub enum AttemptState {
     Assigned(Assignment),
     Returned(u64),
+    /// Refused on the last access. The same login can take the call once it holds another.
+    Renewing(u64),
 }
 
 impl AttemptState {
     pub fn active(self) -> Option<Assignment> {
         match self {
             Self::Assigned(assignment) => Some(assignment),
-            Self::Returned(_) => None,
+            Self::Returned(_) | Self::Renewing(_) => None,
         }
     }
 }
@@ -43,7 +45,7 @@ pub(super) fn assign(ctx: &ExecCtx, call: u64, ask: &Ask) -> Result<(), Error> {
     let former = ASSIGNMENTS.get(ctx, &call)?;
     let previous = match former {
         None => 0,
-        Some(AttemptState::Returned(turn)) => turn,
+        Some(AttemptState::Returned(turn) | AttemptState::Renewing(turn)) => turn,
         Some(AttemptState::Assigned(_)) => return Err(wrong_state("call already assigned")),
     };
     let turn = previous
@@ -116,10 +118,14 @@ pub(super) fn open_since(ctx: &QueryCtx, key: &Key) -> Result<Option<u64>, Error
     Ok(oldest.map(|(_, asked, _)| asked))
 }
 
-pub(super) fn returned(ctx: &ExecCtx, call: u64) -> Result<(), Error> {
+pub(super) fn returned(
+    ctx: &ExecCtx,
+    call: u64,
+    as_state: fn(u64) -> AttemptState,
+) -> Result<(), Error> {
     if let Some(AttemptState::Assigned(last)) = ASSIGNMENTS.get(ctx, &call)? {
         open_no_more(ctx, &last);
-        ASSIGNMENTS.put(ctx, &call, &AttemptState::Returned(last.attempt.turn));
+        ASSIGNMENTS.put(ctx, &call, &as_state(last.attempt.turn));
     }
     Ok(())
 }
@@ -148,12 +154,6 @@ pub(super) fn forgotten(ctx: &ExecCtx, call: u64) -> Result<(), Error> {
     ASKERS.remove(ctx, &call);
     UNSENT.remove(ctx, &call);
     Ok(())
-}
-
-pub(super) fn passed(ctx: &QueryCtx, call: u64, returner: &str) -> Result<Vec<String>, Error> {
-    let mut passed = UNSENT.get(ctx, &call)?.unwrap_or_default();
-    passed.push(returner.to_owned());
-    Ok(passed)
 }
 
 fn unreached(ctx: &ExecCtx, account: &Registered, why: String) -> Result<(), Error> {
@@ -204,6 +204,27 @@ async fn ended(
 pub(super) fn had_enough(ctx: &QueryCtx, call: u64) -> Result<bool, Error> {
     let open = halo_queue::call_of(ctx, call)?;
     Ok(open.is_some_and(|call| asker_trait::enough(ctx, &call.requester, call.delivery)))
+}
+
+async fn refused_access(
+    ctx: &Ctx,
+    attempt: Attempt,
+    ask: Ask,
+    why: String,
+    access: Access,
+) -> Result<(), Error> {
+    match lapses::access_refused(ctx, &attempt.account, &why, access)? {
+        lapses::Refusal::Stands => refused(ctx, attempt.call, ask, why).await,
+        lapses::Refusal::RenewingEarly => {
+            let id = attempt.call;
+            let need = REQUIREMENTS.get(ctx, &id)?;
+            returned(ctx, id, AttemptState::Renewing)?;
+            halo_queue::requeue_untold(ctx, id).await?;
+            enqueue_returned(ctx, ask.provider.clone(), need, ask.account, id);
+            unroutable(ctx, &ask.provider).await
+        }
+        lapses::Refusal::IsPast => returned_undelivered(ctx, attempt.call).await,
+    }
 }
 
 pub(super) async fn report(ctx: &Ctx, attempt: Attempt, report: Report) -> Result<(), Error> {
@@ -288,11 +309,10 @@ pub(super) async fn report(ctx: &Ctx, attempt: Attempt, report: Report) -> Resul
             return refused(ctx, id, ask, why).await;
         }
         Report::RefusedAccess { why, ends } => {
-            let refusal = lapses::access_refused(ctx, &attempt.account, &why, ends)?;
-            return match refusal {
-                lapses::Refusal::Stands => refused(ctx, id, ask, why).await,
-                lapses::Refusal::IsPast => returned_undelivered(ctx, id).await,
-            };
+            return refused_access(ctx, attempt, ask, why, Access::Until(ends)).await;
+        }
+        Report::RefusedRenewal { why, number } => {
+            return refused_access(ctx, attempt, ask, why, Access::Renewal(number)).await;
         }
         Report::Unsent { why, gone } => {
             match gone {

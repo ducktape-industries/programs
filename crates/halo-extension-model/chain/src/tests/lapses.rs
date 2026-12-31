@@ -1,6 +1,6 @@
 //! A login whose provider refuses an access: what becomes of the login and of the refused call while
 //! the login is being renewed, once its node holds a later access, and when it holds no later one.
-use super::availability::{checking, login, registration, report, window};
+use super::availability::{answer_the_check, checking, login, registration, report, window};
 use super::*;
 
 const WHY: &str = "the model answered 401: OAuth access token has been revoked.";
@@ -31,6 +31,38 @@ pub(super) fn refuses(chain: &MockChain, call: u64, ends: u64) {
     let why = WHY.to_owned();
     let refusal = on_attempt(chain, call, Report::RefusedAccess { why, ends });
     node_says(chain, NODE, &refusal).unwrap();
+}
+
+pub(super) fn renewed(chain: &MockChain, number: u64, ends: u64, renews_at: u64) {
+    let said = Op::Renewed {
+        account: registration(chain),
+        number,
+        ends,
+        renews_at,
+    };
+    node_says(chain, NODE, &said).unwrap();
+}
+
+pub(super) fn refuses_renewal(chain: &MockChain, call: u64, number: u64) {
+    let refusal = Report::RefusedRenewal {
+        why: WHY.to_owned(),
+        number,
+    };
+    node_says(chain, NODE, &on_attempt(chain, call, refusal)).unwrap();
+}
+
+pub(super) fn unanswered_renewal(chain: &MockChain, number: Option<u64>) -> Op {
+    Op::Unrenewed {
+        account: registration(chain),
+        number,
+        ends: FIRST,
+        renews_at: RENEWED_AT,
+    }
+}
+
+fn completes(chain: &MockChain, call: u64) {
+    let answer = Report::Answer(Answer::Output(answered_with(200)), evidence(Use::Completed));
+    node_says(chain, NODE, &on_attempt(chain, call, answer)).unwrap();
 }
 
 pub(super) fn asked_of_a_login(calls: u64) -> MockChain {
@@ -71,6 +103,206 @@ fn on_the_login(calls: &[u64]) -> Vec<(u64, String)> {
 }
 
 #[test]
+fn parallel_early_refusals_start_one_check_and_the_replacement_takes_every_call() {
+    let chain = asked_of_a_login(2);
+    refuses(&chain, 1, FIRST);
+    assert!(checking(&chain));
+    refuses(&chain, 2, FIRST);
+    ask(&chain, HARNESS, None);
+    holds(&chain, FIRST, RENEWED_AT);
+    assert_eq!(state(&chain), State::Waiting);
+    assert_eq!(glance(&chain), None);
+    assert_eq!(queued(&chain), [1, 2, 3]);
+    assert!(answers(&chain, HARNESS).is_empty());
+    renewed(&chain, 1, FIRST, RENEWED_AT);
+    answer_the_check(&chain);
+    assert!(!checking(&chain), "one check covers both refusals");
+    assert_eq!(state(&chain), State::Ready);
+    assert_eq!(pending(&chain, NODE), on_the_login(&[1, 2, 3]));
+    chain.at(3, 0);
+    refuses_renewal(&chain, 1, 1);
+    assert_eq!(state(&chain), lapsed());
+    assert!(!checking(&chain), "no second early renewal");
+}
+
+#[test]
+fn an_early_refusal_beside_an_older_usage_check_still_wakes_its_node() {
+    let chain = asked_of_a_login(1);
+    node_says(&chain, NODE, &Op::AskUsage).unwrap();
+    refuses(&chain, 1, FIRST);
+    answer_the_check(&chain);
+    assert!(checking(&chain));
+    renewed(&chain, 1, FIRST - 1, RENEWED_AT - 1);
+    answer_the_check(&chain);
+    assert!(!checking(&chain));
+    assert_eq!(pending(&chain, NODE), on_the_login(&[1]));
+}
+
+#[test]
+fn only_a_call_assigned_after_a_renewal_can_prove_that_it_works() {
+    let chain = asked_of_a_login(2);
+    refuses(&chain, 1, FIRST);
+    renewed(&chain, 1, LATER, LATER);
+    chain.at(3, 0);
+    completes(&chain, 2);
+    refuses_renewal(&chain, 1, 1);
+    assert_eq!(state(&chain), lapsed(), "call 2 used the original");
+}
+
+#[test]
+fn an_access_that_worked_can_end_early_again_and_old_words_cannot_take_it_back() {
+    let chain = asked_of_a_login(3);
+    refuses(&chain, 1, FIRST);
+    renewed(&chain, 1, FIRST, RENEWED_AT);
+    chain.at(3, 0);
+    completes(&chain, 1);
+    refuses(&chain, 2, FIRST);
+    assert_eq!(state(&chain), State::Ready, "same date, old access");
+    renewed(&chain, 1, FIRST, RENEWED_AT);
+    chain.at(4, 0);
+    refuses_renewal(&chain, 2, 1);
+    assert_eq!(state(&chain), State::Waiting);
+    renewed(&chain, 2, FIRST - 1, RENEWED_AT - 1);
+    renewed(&chain, 1, FIRST, RENEWED_AT);
+    holds(&chain, LATER, LATER);
+    refuses_renewal(&chain, 3, 1);
+    assert_eq!(state(&chain), State::Ready);
+    assert_eq!(pending(&chain, NODE), on_the_login(&[2, 3]));
+}
+
+#[test]
+fn an_unanswered_renewal_ends_only_the_calls_refused_not_the_ones_just_arriving() {
+    let chain = asked_of_a_login(2);
+    refuses(&chain, 1, FIRST);
+    refuses(&chain, 2, FIRST);
+    ask(&chain, HARNESS, None);
+    answer_the_check(&chain);
+    let missed = unanswered_renewal(&chain, None);
+    assert!(node_says(&chain, OTHER, &missed).is_err());
+    assert_eq!(state(&chain), State::Waiting);
+    assert!(answers(&chain, HARNESS).is_empty());
+    node_says(&chain, NODE, &missed).unwrap();
+    node_says(&chain, NODE, &missed).unwrap();
+    assert_eq!(state(&chain), lapsed());
+    assert_eq!(glance(&chain).as_deref(), Some("1 account signed out"));
+    let ended = answers(&chain, HARNESS);
+    assert_eq!(ended.len(), 2);
+    for answer in ended {
+        let why = answer.unwrap_err().message;
+        assert!(why.contains(REFUSED) && why.contains("login"), "{why}");
+    }
+    assert_eq!(queued(&chain), [3]);
+    renewal_begins(&chain);
+    assert!(checking(&chain));
+    renewed(&chain, 1, LATER, LATER);
+    node_says(&chain, NODE, &missed).unwrap();
+    assert_eq!(state(&chain), State::Ready);
+    assert_eq!(pending(&chain, NODE), on_the_login(&[3]));
+}
+
+#[test]
+fn a_withdrawn_call_cannot_be_taken_by_the_replacement() {
+    let chain = asked_of_a_login(0);
+    ask_delivered(&chain, HARNESS, None, streamed());
+    chain.at(3, 0);
+    refuses(&chain, 1, FIRST);
+    assert_eq!(queued(&chain), [1]);
+    let withdraw = Fake::Call(Op::Withdraw {
+        delivery: streamed(),
+    });
+    chain
+        .submit(Origin::Signed(OWNER_KEY.to_vec()), HARNESS, &withdraw)
+        .unwrap();
+    renewed(&chain, 1, LATER, LATER);
+    assert!(queued(&chain).is_empty());
+    assert!(pending(&chain, NODE).is_empty());
+    let ended = answers(&chain, HARNESS);
+    assert!(
+        ended
+            .iter()
+            .any(|answer| matches!(answer, Err(error) if error.code.as_str() == WITHDRAWN))
+    );
+}
+
+#[test]
+fn an_unanswered_renewal_names_the_access_and_registration_that_wait_for_it() {
+    let chain = asked_of_a_login(1);
+    let original = unanswered_renewal(&chain, None);
+    refuses(&chain, 1, FIRST);
+    renewed(&chain, 1, FIRST, RENEWED_AT);
+    chain.at(3, 0);
+    completes(&chain, 1);
+    ask(&chain, HARNESS, None);
+    chain.at(4, 0);
+    refuses_renewal(&chain, 2, 1);
+    node_says(&chain, NODE, &original).unwrap();
+    assert_eq!(state(&chain), State::Waiting);
+    let missed = unanswered_renewal(&chain, Some(1));
+    node_says(&chain, NODE, &missed).unwrap();
+    assert_eq!(state(&chain), lapsed());
+    assert!(queued(&chain).is_empty());
+    login(&chain);
+    holds(&chain, FIRST, RENEWED_AT);
+    ask(&chain, HARNESS, None);
+    chain.at(5, 0);
+    refuses(&chain, 3, FIRST);
+    node_says(&chain, NODE, &original).unwrap();
+    assert_eq!(state(&chain), State::Waiting);
+    say(&chain, OWNER_KEY, OTHER, "b");
+    assert_eq!(pending(&chain, OTHER), [(3, "b".to_owned())]);
+    node_says(&chain, NODE, &unanswered_renewal(&chain, None)).unwrap();
+    assert_eq!(pending(&chain, OTHER), [(3, "b".to_owned())]);
+}
+
+#[test]
+fn the_ordinary_renewal_is_booked_even_when_the_refusal_preceded_the_first_holds() {
+    let chain = chain();
+    login(&chain);
+    report(&chain, NODE, "login", vec![window("five_hour", 10, 50)]);
+    ask(&chain, HARNESS, None);
+    chain.at(2, 0);
+    refuses(&chain, 1, FIRST);
+    node_says(&chain, NODE, &unanswered_renewal(&chain, None)).unwrap();
+    answer_the_check(&chain);
+    assert_eq!(state(&chain), lapsed());
+    assert!(!checking(&chain));
+    renewal_begins(&chain);
+    assert!(checking(&chain));
+    assert_eq!(state(&chain), State::Waiting);
+}
+
+#[test]
+fn a_new_registration_keeps_its_own_renewal_even_at_the_same_moment() {
+    let chain = asked_of_a_login(1);
+    let old = registration(&chain);
+    let late = Op::Renewed {
+        account: old,
+        number: 2,
+        ends: LATER,
+        renews_at: LATER,
+    };
+    renewed(&chain, 1, FIRST, RENEWED_AT);
+    refuses_renewal(&chain, 1, 1);
+    login(&chain);
+    report(&chain, NODE, "login", vec![window("five_hour", 10, 50)]);
+    holds(&chain, FIRST, RENEWED_AT);
+    node_says(&chain, NODE, &late).unwrap();
+    assert!(!checking(&chain));
+    renewal_begins(&chain);
+    assert!(checking(&chain));
+}
+
+#[test]
+fn a_refusal_of_a_replacement_can_arrive_before_its_announcement() {
+    let chain = asked_of_a_login(2);
+    refuses(&chain, 1, FIRST);
+    refuses_renewal(&chain, 2, 1);
+    renewed(&chain, 1, FIRST, RENEWED_AT);
+    assert_eq!(state(&chain), lapsed());
+    assert_eq!(glance(&chain).as_deref(), Some("1 account signed out"));
+}
+
+#[test]
 fn a_login_refused_while_it_is_renewed_waits_and_its_later_access_takes_the_calls() {
     let chain = asked_of_a_login(1);
     renewal_begins(&chain);
@@ -99,22 +331,23 @@ fn a_refusal_of_an_access_its_node_no_longer_holds_changes_no_login_and_its_call
 }
 
 #[test]
-fn a_refusal_of_the_access_a_login_holds_lapses_it_until_its_node_holds_a_later_one() {
+fn a_refusal_of_an_unproven_replacement_lapses_it_until_its_ordinary_renewal() {
     let chain = asked_of_a_login(1);
     say(&chain, OWNER_KEY, OTHER, "b");
     assert_eq!(glance(&chain), None, "every account may be used");
-    refuses(&chain, 1, FIRST);
+    renewed(&chain, 1, FIRST, RENEWED_AT);
+    refuses_renewal(&chain, 1, 1);
     assert_eq!(state(&chain), lapsed());
     assert_eq!(glance(&chain).as_deref(), Some("1 account signed out"));
     assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
-    holds(&chain, FIRST, RENEWED_AT);
+    renewed(&chain, 1, FIRST, RENEWED_AT);
     assert_eq!(state(&chain), lapsed(), "the refused access is no way back");
     assert!(!checking(&chain));
     renewal_begins(&chain);
     assert!(checking(&chain), "a login lapsed by its access is renewed");
     assert_eq!(state(&chain), State::Waiting);
     assert_eq!(glance(&chain), None, "nobody signs in what renews itself");
-    holds(&chain, LATER, LATER);
+    renewed(&chain, 2, LATER, LATER);
     assert_eq!(state(&chain), State::Ready);
 }
 
@@ -122,10 +355,11 @@ fn a_refusal_of_the_access_a_login_holds_lapses_it_until_its_node_holds_a_later_
 fn a_login_that_lapsed_and_came_back_leaves_the_calls_with_the_account_that_took_over() {
     let chain = asked_of_a_login(1);
     say(&chain, OWNER_KEY, OTHER, "b");
-    refuses(&chain, 1, FIRST);
+    renewed(&chain, 1, FIRST, RENEWED_AT);
+    refuses_renewal(&chain, 1, 1);
     assert_eq!(order(&chain), ["b", "login"]);
     renewal_begins(&chain);
-    holds(&chain, LATER, LATER);
+    renewed(&chain, 2, LATER, LATER);
     assert_eq!(state(&chain), State::Ready);
     ask(&chain, HARNESS, None);
     assert_eq!(

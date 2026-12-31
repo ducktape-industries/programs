@@ -213,6 +213,24 @@ pub(crate) fn holds() -> Op {
     }
 }
 
+pub(crate) fn renewed() -> Op {
+    Op::Renewed {
+        account: example_registration(),
+        number: 1,
+        ends: 1_796_290_060_000,
+        renews_at: 1_796_290_000_000,
+    }
+}
+
+pub(crate) fn unrenewed() -> Op {
+    Op::Unrenewed {
+        account: example_registration(),
+        number: None,
+        ends: 1_796_290_060_000,
+        renews_at: 1_796_290_000_000,
+    }
+}
+
 pub(crate) fn lapsed() -> Op {
     Op::Lapsed {
         account: example_registration(),

@@ -19,9 +19,11 @@ back into these.
 An answer that is no reply carries a `Failure` as its body, under the provider's own status, with the
 provider's own headers passed back as they came. An answer that refuses the account itself rather than
 the one request, which its adapter says (`Told::Refused`), is not passed back: the placed code tells model
-the account was refused, and model marks it lapsed and hands the call to another ready account. A login's
-401 refuses the access it was sent with, not the login: model marks the login lapsed only until its node
-holds a later access, and while the login is being renewed its calls wait for that.
+the account was refused. A key lapses, but a login's 401 refuses the access token the call used. Model
+asks the node to renew it once, even before expiry. Calls refused on that token go to another ready
+account or wait for the new token. If the early renewal yields no token or the provider refuses the
+replacement before it works, the owner is told and those calls fail if no other account can take them.
+Unless the provider refused the refresh token itself, the ordinary renewal can still restore the login.
 
 Every answer also names the account that gave it in `x-harness-account` (`budget::ACCOUNT`), and an ask names
 in the same header the account that still holds its conversation, where one does. What an

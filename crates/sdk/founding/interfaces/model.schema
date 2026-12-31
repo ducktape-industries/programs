@@ -85,6 +85,50 @@
       }
     ],
     [
+      "Access",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Until",
+              "Access__Until"
+            ],
+            [
+              1,
+              "Renewal",
+              "Access__Renewal"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Access__Renewal",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Access__Until",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Account",
       {
         "struct": {
@@ -526,6 +570,11 @@
               1,
               "Returned",
               "AttemptState__Returned"
+            ],
+            [
+              2,
+              "Renewing",
+              "AttemptState__Renewing"
             ]
           ]
         }
@@ -538,6 +587,18 @@
           "fields": {
             "unnamed_fields": [
               "Assignment"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "AttemptState__Renewing",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
             ]
           }
         }
@@ -1508,6 +1569,16 @@
               1,
               "Access",
               "Lapse__Access"
+            ],
+            [
+              2,
+              "Renewal",
+              "Lapse__Renewal"
+            ],
+            [
+              3,
+              "Early",
+              "Lapse__Early"
             ]
           ]
         }
@@ -1530,6 +1601,30 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Lapse__Early",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Access"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Lapse__Renewal",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
         }
       }
     ],
@@ -3040,6 +3135,16 @@
               "Op__Adapt"
             ],
             [
+              47,
+              "Renewed",
+              "Op__Renewed"
+            ],
+            [
+              48,
+              "Unrenewed",
+              "Op__Unrenewed"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -3565,6 +3670,33 @@
       }
     ],
     [
+      "Op__Renewed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "Registered"
+              ],
+              [
+                "number",
+                "u64"
+              ],
+              [
+                "ends",
+                "u64"
+              ],
+              [
+                "renews_at",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Report",
       {
         "struct": {
@@ -3685,6 +3817,33 @@
               [
                 "delivery",
                 "Delivery"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Unrenewed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "Registered"
+              ],
+              [
+                "number",
+                "Option<u64>"
+              ],
+              [
+                "ends",
+                "u64"
+              ],
+              [
+                "renews_at",
+                "u64"
               ]
             ]
           }
@@ -7134,6 +7293,25 @@
       }
     ],
     [
+      "Renewed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "number",
+                "u64"
+              ],
+              [
+                "unproven_since",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -7776,6 +7954,11 @@
               9,
               "Rested",
               "Report__Rested"
+            ],
+            [
+              10,
+              "RefusedRenewal",
+              "Report__RefusedRenewal"
             ]
           ]
         }
@@ -7925,6 +8108,25 @@
               ],
               [
                 "ends",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Report__RefusedRenewal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ],
+              [
+                "number",
                 "u64"
               ]
             ]
@@ -8800,6 +9002,10 @@
               [
                 "access/",
                 "u64"
+              ],
+              [
+                "renewed/",
+                "Renewed"
               ],
               [
                 "unsent/",

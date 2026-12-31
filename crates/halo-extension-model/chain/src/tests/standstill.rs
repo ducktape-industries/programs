@@ -6,7 +6,8 @@ use notifications_contract::{Notice, Strength};
 
 use super::availability::{report, status_row, window};
 use super::lapses::{
-    FIRST, LATER, RENEWED_AT, asked_of_a_login, asked_of_a_login_on, holds, refuses, renewal_begins,
+    FIRST, LATER, RENEWED_AT, asked_of_a_login, asked_of_a_login_on, holds, refuses,
+    refuses_renewal, renewal_begins, renewed, unanswered_renewal,
 };
 use super::*;
 
@@ -129,7 +130,8 @@ fn an_account_whose_node_runs_model_no_more_is_out_of_use_however_it_stood() {
         }),
         ("signed out", || {
             let chain = asked_of_a_login(1);
-            refuses(&chain, 1, FIRST);
+            renewed(&chain, 1, FIRST, RENEWED_AT);
+            refuses_renewal(&chain, 1, 1);
             chain
         }),
     ];
@@ -245,9 +247,53 @@ fn a_login_is_told_of_once_no_renewal_brings_it_back_and_no_more_once_one_does()
 }
 
 #[test]
+fn an_unanswered_early_renewal_shows_the_refusal_until_the_login_recovers() {
+    let chain = asked_of_a_login_on(attributing(), 1);
+    refuses(&chain, 1, FIRST);
+    reports_run(&chain);
+    assert_eq!(standstill(&chain), None);
+    assert_eq!(worded(&chain, OWNER_KEY), None);
+    let missed = unanswered_renewal(&chain, None);
+    node_says(&chain, NODE, &missed).unwrap();
+    node_says(&chain, NODE, &missed).unwrap();
+    reports_run(&chain);
+    assert_eq!(
+        out(&chain),
+        [("login".into(), account_of(&chain, OWNER_KEY))]
+    );
+    let notice = worded(&chain, OWNER_KEY).unwrap();
+    assert_eq!(notice.title, "Sign in to Anthropic again");
+    renewed(&chain, 1, LATER, LATER);
+    reports_run(&chain);
+    assert_eq!(worded(&chain, OWNER_KEY), None);
+    assert_eq!(standstill(&chain), None);
+}
+
+#[test]
+fn an_early_refusal_tells_the_owner_when_the_refresh_token_is_refused_too() {
+    let chain = asked_of_a_login_on(attributing(), 1);
+    refuses(&chain, 1, FIRST);
+    reports_run(&chain);
+    assert_eq!(worded(&chain, OWNER_KEY), None);
+    let refused = Op::Lapsed {
+        account: super::availability::registration(&chain),
+        why: "invalid_grant".into(),
+    };
+    node_says(&chain, NODE, &refused).unwrap();
+    reports_run(&chain);
+    let [ended] = answers(&chain, HARNESS).try_into().unwrap();
+    assert!(ended.unwrap_err().message.contains(REFUSED));
+    assert_eq!(
+        worded(&chain, OWNER_KEY).unwrap().title,
+        "Sign in to Anthropic again"
+    );
+}
+
+#[test]
 fn a_network_that_seats_no_notifications_loses_no_op_for_it() {
     let chain = asked_of_a_login(1);
-    refuses(&chain, 1, FIRST);
+    renewed(&chain, 1, FIRST, RENEWED_AT);
+    refuses_renewal(&chain, 1, 1);
     chain.at(3, RENEWED_AT - 1);
     assert_eq!(out(&chain).len(), 1);
 }
