@@ -310,21 +310,12 @@ fn rows(
                     },
                 };
             };
-            let marks = match pane {
-                _ if chat.floats => Vec::new(),
-                Pane::Timeline => {
+            let marks = match chat.floats {
+                true => Vec::new(),
+                false => {
                     let day = day_opened(&places, &messages, row, chat.today);
-                    marks(message, day, unread, &theme, &ladder)
+                    marks(chat, pane, message, day, unread, look)
                 }
-                Pane::Thread(_) if chat.hangs(pane) => {
-                    let day = day_opened(&places, &messages, row, chat.today).map(|day| {
-                        let day = crate::ui::below::day(chat, message, pane, day, &theme, &ladder);
-                        let (key, bare) = ((message.id.as_str(), "day"), (Rems(0.), Rems(0.)));
-                        crate::ui::message::taken(message.took.day, key, bare, day)
-                    });
-                    day.into_iter().collect()
-                }
-                Pane::Thread(_) => Vec::new(),
             };
             let over = match marks.is_empty() {
                 true => full::parting(chat, message, pane, &theme)
@@ -387,21 +378,33 @@ fn under_marks(marks: Vec<AnyElement>, row: AnyElement, count: Option<AnyElement
 }
 
 fn marks(
+    chat: &Conversation,
+    pane: Pane,
     message: &ChatMessage,
     day: Option<String>,
     unread: Option<u64>,
-    theme: &Theme,
-    ladder: &Ladder,
+    look: (&Theme, &Ladder),
 ) -> Vec<AnyElement> {
-    let day = day.map(|label| {
-        separator(
+    let (theme, ladder) = look;
+    let day = day.map(|label| match chat.hangs(pane) {
+        true => crate::ui::below::day(chat, message, pane, label, theme, ladder),
+        false => separator(
             format!("chat-day-{}", message.id),
             label,
             false,
             theme,
             ladder,
-        )
+        ),
     });
+    let took = message.took;
+    let mark = |took, part, mark| {
+        let bare = (Rems(0.), Rems(0.));
+        crate::ui::message::taken(took, (&message.id, part), bare, mark)
+    };
+    let day = day.map(|day| mark(took.day, "day", day));
+    if pane != Pane::Timeline {
+        return day.into_iter().collect();
+    }
     let again = message.starts_again.then(|| {
         let line = separator(
             format!("chat-again-line-{}", message.id),
@@ -430,12 +433,6 @@ fn marks(
             ladder,
         )
     });
-    let took = message.took;
-    let mark = |took, part, mark| {
-        let bare = (Rems(0.), Rems(0.));
-        crate::ui::message::taken(took, (&message.id, part), bare, mark)
-    };
-    let day = day.map(|day| mark(took.day, "day", day));
     let again = again.map(|again| mark(took.again, "again", again));
     let new = new.map(|new| mark(took.unread, "unread", new));
     day.into_iter().chain(again).chain(new).collect()

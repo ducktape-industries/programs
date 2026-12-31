@@ -1578,6 +1578,8 @@ any: most of what is long here is said in threads. A day is said among replies o
 another than the one above, the root's over the first, and with no rule across, which would read as
 the room's own. All of this is asked of `Conversation::hangs`: a thread shown alone, as beside its
 room, and replies in the flow of a place without threads are drawn as the room's own messages.
+On a phone as at a desk, a thread shown alone has the room's ruled date above its root and above
+only the first reply of each new day in the reader's time zone (`listing::day_opened`).
 
 The message after one whose replies are open, below it or in the flow, says whose it is and when even
 where it goes on from there, since what others say stands between the two (`Around`, `message.rs`).

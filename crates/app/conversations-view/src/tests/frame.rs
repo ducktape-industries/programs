@@ -86,6 +86,79 @@ fn a_place_read_whole_tells_each_loaded_roots_last_reply_read_at_its_foot() {
 }
 
 #[test]
+fn a_thread_opened_alone_marks_each_new_day_even_at_the_same_hour() {
+    use super::linked::{NOW, says};
+    use view::methods::{ChainHeads, Head};
+
+    const DAY: u64 = 86_400_000;
+    for (full_width, touch) in [(false, false), (false, true), (true, false), (true, true)] {
+        let room = super::arriving::general();
+        let talk = Talk::new();
+        talk.rows.replace(vec![MsgRow {
+            root_key: room.root_key(),
+            time: NOW - 2 * DAY,
+            ..row(2, 8, "Who owns onboarding?")
+        }]);
+        let reply = |seq, author, time, text| MsgRow {
+            root_key: room.root_key(),
+            thread: Some(2),
+            time,
+            ..row(seq, author, text)
+        };
+        talk.replies.replace(vec![
+            reply(3, 7, NOW - 2 * DAY, "I do"),
+            reply(4, 8, NOW - DAY, "Any news?"),
+            reply(5, 7, NOW - DAY, "Nearly there"),
+            reply(6, 8, NOW, "It is live"),
+        ]);
+        let (mut cx, _view, _) = open_on(talk, |_| {});
+        let _ = told(&mut cx);
+        let asked = thread_opened_by(&mut cx, ThreadOpened::Opened);
+        cx.simulate_touch(touch);
+        if touch {
+            cx.simulate_resize(390., 844.);
+        }
+        cx.host().stream::<ChainHeads>().send(Head {
+            time: NOW,
+            ..Head::default()
+        });
+        let given = Given {
+            full_width,
+            ..Given::default()
+        };
+        let route = conversations::link::path(&room, None).join("/");
+        cx.host().stream::<HostRoute>().send(route);
+        cx.host().stream::<FramingGiven>().send(Framing {
+            given: conversations::frame::encode(&given),
+            hears: true,
+            ..Framing::default()
+        });
+        cx.run_until_parked();
+        cx.simulate_click("chat-message-m2-replies");
+        cx.run_until_parked();
+        let open = &asked.borrow()[0];
+        let thread = crate::place::in_thread(&open.at.place_key(), Some(open.root));
+        let route = conversations::link::path(&thread, None).join("/");
+        cx.host().stream::<HostRoute>().send(route);
+        cx.run_until_parked();
+
+        assert!(cx.has_text("It is live"));
+        let days = [2, 3, 4, 5, 6].map(|seq| cx.find(&format!("chat-day-m{seq}")).is_some());
+        assert_eq!(
+            days,
+            [true, false, true, false, true],
+            "{full_width} {touch}"
+        );
+        assert_eq!(says(&cx, "chat-day-m4"), ["Yesterday"]);
+        assert_eq!(says(&cx, "chat-day-m6"), ["Today"]);
+        assert!(cx.find("chat-message-m4-parting").is_none());
+        if touch {
+            assert!(cx.find("chat-message-m2-reply-separator").is_some());
+        }
+    }
+}
+
+#[test]
 fn a_frame_at_a_thread_draws_that_thread_alone_and_tells_its_replies_read() {
     let mut told_to = None;
     let (mut cx, view, _) = open_on(one_reply_under_2(), |cx| told_to = Some(told(cx)));
