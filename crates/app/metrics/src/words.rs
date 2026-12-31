@@ -63,6 +63,8 @@ words! {
     PlacedAskTime placed_ask_time placed_ask_time_means
     PlacedAsksWaiting placed_asks_waiting placed_asks_waiting_means
     PlacedAskLongest placed_ask_longest placed_ask_longest_means
+    MemoryUsed memory_used memory_used_means
+    MemoryLeft memory_left memory_left_means
 }
 
 fn kind(name: &str, (title, also): (String, Vec<Named>)) -> Kind {

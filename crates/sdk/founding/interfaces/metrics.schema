@@ -546,6 +546,16 @@
               41,
               "PlacedAskLongest",
               "Counted__PlacedAskLongest"
+            ],
+            [
+              42,
+              "MemoryUsed",
+              "Counted__MemoryUsed"
+            ],
+            [
+              43,
+              "MemoryLeft",
+              "Counted__MemoryLeft"
             ]
           ]
         }
@@ -681,6 +691,22 @@
     ],
     [
       "Counted__Memory",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__MemoryLeft",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__MemoryUsed",
       {
         "struct": {
           "fields": "empty"

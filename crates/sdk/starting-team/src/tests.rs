@@ -330,6 +330,19 @@ fn a_network_that_reads_no_figures_gets_a_team_and_no_triggers() {
     assert_eq!(set_in(&[], &unwatched), []);
 }
 
+#[test]
+fn memory_is_watched_by_what_is_left_beside_what_is_used() {
+    let set = set_in(&[], &planned());
+    let mut parts = set.iter().flat_map(|terms| &terms.when);
+    let memory = parts.find(|part| part.figure == Counted::MemoryLeft.name());
+    let half_of_what_is_used = Than::ShareOf {
+        figure: Counted::MemoryUsed.name().to_owned(),
+        millionths: 500_000,
+    };
+    let under_it = Is::Under(half_of_what_is_used);
+    assert_eq!(memory.map(|part| &part.is), Some(&under_it));
+}
+
 /// A network on which harness runs under another name, and where a block comes and is to come this often.
 struct Renamed {
     now: Option<u64>,
@@ -379,12 +392,13 @@ fn limits(now: Option<u64>, next: Option<u64>) -> Vec<(String, u64)> {
     let watched = watched.unwrap();
     let each = PACK.speech(&[]).saying(|| watched.terms());
     let limit = |is: &Is| match is {
-        Is::Over(Than::Number(number)) | Is::Under(Than::Number(number)) => *number,
-        other => panic!("each limit is a number: {other:?}"),
+        Is::Over(Than::Number(number)) | Is::Under(Than::Number(number)) => Some(*number),
+        Is::Over(Than::ShareOf { .. }) | Is::Under(Than::ShareOf { .. }) => None,
+        other => panic!("nothing is held against a week before: {other:?}"),
     };
     let parts = each.iter().flat_map(|terms| &terms.when);
     parts
-        .map(|part| (part.figure.clone(), limit(&part.is)))
+        .filter_map(|part| Some((part.figure.clone(), limit(&part.is)?)))
         .collect()
 }
 

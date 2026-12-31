@@ -5,6 +5,8 @@
     "full_disk_why": "Less than 10 GB is left, and a full disk stops the computer and, where it is the only one, the network. metrics says what of this network grows there (stored, blobs-kept, blobs-to-free). Where it is something else on that computer, tell its owner how much is left.",
     "late_writes": "What a computer sends reaches the network late",
     "late_writes_why": "The network saves what happened every so often, and where all is well what a computer sends is in the next save or the one after. After more than five, every answer of a model and every command that goes through this computer comes that much later. Look at how the computer is linked with the one that saves, and at how busy it is. After the save interval was changed in Network settings, set this again by the new one.",
+    "little_memory": "A computer is nearly out of memory",
+    "little_memory_why": "Its halo, which runs programs there, can take less than half of what it has already. At the end of it the computer stops those programs, and where it is the only one that saves the network, the network. metrics shows over the days whether memory-used grew by itself. Look at what went live when it began to grow, and tell the computer's owner, who can restart it or let it have more.",
     "no_account_came_back_for": "No account came back for {member}.",
     "nobody_has_asked_yet": "Nobody has asked it for anything yet.",
     "pack_names_no_team": "The pack's onboarding names no team.",

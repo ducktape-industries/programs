@@ -224,8 +224,10 @@ fn a_halo_is_told_of_itself_and_of_what_is_placed_on_it() {
         Counted::BytesSent,
         Counted::RoundTrip,
         Counted::HeadsBegun,
+        Counted::MemoryUsed,
+        Counted::MemoryLeft,
     ];
-    assert_eq!(nothing_an_older_halo_counts.map(of), [None; 6]);
+    assert_eq!(nothing_an_older_halo_counts.map(of), [None; 8]);
     assert_eq!(told.len(), 2, "nor is anything told of what programs ask");
 }
 
@@ -253,6 +255,8 @@ fn what_a_program_asks_of_a_halo_is_told_by_what_it_asked_and_what_waits_with_it
         bytes_sent: Later(Some(30)),
         round_trip_us: Later(None),
         heads_begun: Later(Some(1)),
+        memory_used: Later(Some(6_000)),
+        memory_left: Later(Some(0)),
         landing_spread: spread_of(&[1_000]),
         ..HaloCounted::default()
     };
@@ -274,6 +278,12 @@ fn what_a_program_asks_of_a_halo_is_told_by_what_it_asked_and_what_waits_with_it
     assert_eq!(of(None, Counted::LinksBroken), Some((0, None)));
     assert_eq!(of(None, Counted::BytesReceived), Some((70, None)));
     assert_eq!(of(None, Counted::HeadsBegun), Some((1, None)));
+    assert_eq!(of(None, Counted::MemoryUsed), Some((6_000, None)));
+    assert_eq!(
+        of(None, Counted::MemoryLeft),
+        Some((0, None)),
+        "nothing left is told, unlike what was not measured"
+    );
     assert_eq!(
         of(None, Counted::RoundTrip),
         None,

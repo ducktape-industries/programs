@@ -248,6 +248,7 @@ For the network and its computers:
 | `signed-behind` | each validator | how many blocks its signature is behind the newest |
 | `work-a-block`, `behind-now` | each computer | how long its node works on a block, and how old its newest one is |
 | `blobs-kept`, `blobs-to-free`, `disk-free` | each computer | what files and code take there, what nobody uses any more, what is left |
+| `memory-used`, `memory-left` | each computer | what the halo there has in memory, with its node where the two run as one, and how much more that can take: up to the least of the limits set for it there, or what the computer has left. Both are null from an older core, and from a computer in an app |
 | `asks-open` | each computer | requests its node is answering |
 | `write-time` | each computer | how long what a program there sent, and waited for, took to come back in a block |
 | `halo-behind`, `halo-started` | each computer | how old the newest block is that its halo knew as it told, and how long ago the halo started |

@@ -25,6 +25,8 @@ pub(super) fn counted(halo: HaloCounted, head: u64) -> Tallied {
         (Counted::BytesSent, halo.bytes_sent.0),
         (Counted::RoundTrip, halo.round_trip_us.0),
         (Counted::HeadsBegun, halo.heads_begun.0),
+        (Counted::MemoryUsed, halo.memory_used.0),
+        (Counted::MemoryLeft, halo.memory_left.0),
     ];
     let where_known = where_known.into_iter();
     itself.extend(where_known.filter_map(|(of, total)| Some(count(of, total?))));

@@ -135,9 +135,25 @@
     "Most memory",
     "최대 메모리 사용량"
   ],
+  "memory_left": [
+    "Memory left",
+    "남은 메모리"
+  ],
+  "memory_left_means": [
+    "How much more memory a computer's halo, which runs programs there, can take. It ends at the limit set for it there, or where the computer has no more. Near nothing, the halo is about to stop, and its programs with it.",
+    "컴퓨터에서 프로그램을 실행하는 halo가 앞으로 더 쓸 수 있는 메모리입니다. 그 컴퓨터에서 halo에 정해 둔 한도까지, 한도가 없으면 컴퓨터에 남은 만큼입니다. 거의 남지 않으면 곧 halo와 거기서 도는 프로그램이 멈춥니다."
+  ],
   "memory_means": [
     "The most memory one run of a program held since the computer that counts it started.",
     "측정하는 컴퓨터가 시작된 이후 프로그램 한 번의 실행에 사용한 최대 메모리입니다."
+  ],
+  "memory_used": [
+    "Memory in use",
+    "사용 중인 메모리"
+  ],
+  "memory_used_means": [
+    "How much memory a computer's halo, which runs programs there, has in use, with its node where the two run as one. Builds and commands started there are not counted, nor is anything else on that computer.",
+    "컴퓨터에서 프로그램을 실행하는 halo가 쓰고 있는 메모리입니다. 노드가 함께 돌면 노드의 몫도 들어갑니다. 거기서 시작한 빌드나 명령, 그 컴퓨터의 다른 프로그램은 세지 않습니다."
   ],
   "op_time": [
     "Time for one op",

@@ -107,6 +107,8 @@ counted! {
     39 PlacedAskTime "placed-ask-time" Microseconds Spread Halo OnIt "How long one took to be answered."
     40 PlacedAsksWaiting "placed-asks-waiting" Count Standing Halo OnIt "How many wait for their answer now."
     41 PlacedAskLongest "placed-ask-longest" Microseconds Standing Halo OnIt "How long the one that waits longest has waited by now."
+    42 MemoryUsed "memory-used" Bytes Standing Halo Its "What its halo has in the computer's memory, its node too where both are one process. Builds and commands a program started there are others'."
+    43 MemoryLeft "memory-left" Bytes Standing Halo Its "How much more that can take before a limit set for it there, or the end of the computer's memory, stops it."
 }
 
 /// One count, as the computer has it: what stands, or all there has been since it began to count; for

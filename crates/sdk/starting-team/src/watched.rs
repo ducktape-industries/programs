@@ -19,6 +19,14 @@ fn under(number: u64) -> Is {
     Is::Under(Than::Number(number))
 }
 
+/// Under half of what another figure says of the same thing, which fits any size of computer.
+fn under_half_of(figure: Counted) -> Is {
+    Is::Under(Than::ShareOf {
+        figure: figure.name().to_owned(),
+        millionths: 500_000,
+    })
+}
+
 fn terms((words, why): (&str, &str), figure: String, is: Is, readings: u32) -> Terms {
     let span = Span::Reading;
     Terms {
@@ -109,6 +117,12 @@ impl Watched {
                 (say!(full_disk), say!(full_disk_why)),
                 Counted::DiskFree.name().to_owned(),
                 under(10 * GIGABYTE),
+                3,
+            ),
+            terms(
+                (say!(little_memory), say!(little_memory_why)),
+                Counted::MemoryLeft.name().to_owned(),
+                under_half_of(Counted::MemoryUsed),
                 3,
             ),
             terms(
