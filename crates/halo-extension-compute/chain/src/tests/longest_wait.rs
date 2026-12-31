@@ -1,5 +1,6 @@
 //! What a reading of the longest wait sees as runs join, leave and come back.
 use super::*;
+use crate::waiting::{BY_TIME, JOINED};
 
 fn waits(chain: &MockChain) -> Vec<LongestWait> {
     let Reply::LongestWaits(waits) = chain.query(PROGRAM, &Query::LongestWaits).unwrap() else {
@@ -93,4 +94,22 @@ fn a_wait_from_before_times_were_kept_neither_hides_a_timed_one_nor_gets_a_time(
     assert_eq!(state(&chain, 2), None);
     assert_eq!(waits(&chain)[2], wait("usual", None, 9100));
     assert!(waiting::JOINED.all(&ctx).unwrap().is_empty());
+}
+
+#[test]
+fn a_time_left_over_from_before_older_code_ran_is_dropped_as_this_code_is_taken_again() {
+    let World { chain, .. } = world();
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    JOINED.put(&ctx, &7, &400);
+    BY_TIME.insert(&ctx, &("first".to_owned(), 400, 7));
+    let older = ::program::BlobId::Sha256([0; 32]);
+    chain.upgrade(PROGRAM, older).unwrap();
+    for _ in 0..20 {
+        let anyone = Origin::Signed(OTHER_KEY.to_vec());
+        chain.submit(anyone, PROGRAM, &Op::CarryOn).unwrap();
+    }
+    assert!(moves::are_done(&ctx, crate::upgrade::MOVES).unwrap());
+    chain.at(2, 1000);
+    assert_eq!(waits(&chain)[0], wait("first", None, 1000));
+    assert_eq!(JOINED.get(&ctx, &7).unwrap(), None);
 }
