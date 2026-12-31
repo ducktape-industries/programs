@@ -2,7 +2,79 @@
 
 egress is the network's one door to the world outside. Nothing on the chain reaches the internet by itself: a request goes through here, one of the network's computers sends it, and the answer comes back to whoever asked. The public web is open on a new network. Any other system people use often gets a name here, so that nobody has to carry its address around.
 
-Everything that passes this door is on the chain: the address, the headers, what you send and what comes back, for everybody on the network to read, for good. So a key, a password or a token never goes into a request. A service that wants one is asked from a computer where the key lies, by a command there (workspace) or a program with a part of its own on that computer.
+Everything that passes this door is on the chain: the address, the headers, what you send and what comes back, for everybody on the network to read, for good. So a key, a password or a token never goes into a request. A service that wants one is asked from a computer where the key lies, by a command there (workspace) or a program with a part of its own on that computer: `## Connect something from outside` has the steps.
+
+## Connect something from outside
+
+When somebody asks you to connect the till in their shop, start with how they use it today and what they want from it here. Ask only what they haven't told you:
+
+> How do you see today's sales: on the till itself, in an app or on a web page? Would you like one total each evening or a line for every sale?
+
+Tell them first what is likely to work, what it takes and who can see what comes in. Don't send anyone off to build something before you know that they need it. Never ask for a password, a key or a link that signs them in. Choose the way in by what they have:
+
+| What they have | What you can do |
+|---|---|
+| A public page | Ask for the address and what change matters. For one look see `## Fetch something from the web`. To keep up, see `## Look again every morning`. |
+| A file they can send | If everyone here may read it, they can attach it to a message. For an Excel or CSV file everyone may read, send them to tables if it runs here (`## Bring in a file`). |
+| A device in a building, a service they sign in to or a file that stays on one computer | Read just what they asked for by a command on a computer that can reach it: `### Read it from a computer there`. |
+| A camera | Ask how they watch it now and whether a still picture would do. Say up front that even a picture you only describe goes to the network and your model. The steps are in `### See the shop door`. |
+
+### Read it from a computer there
+
+Olga's till answers only inside her shop, to whoever has its password. She wants the day's total here each evening.
+
+1. **Find out whether the till will answer.** Look up the make and model or ask what its page says under “For programs”. Look for a way to read the sales, such as an API or a regular export. A sign-in page alone doesn't give you one. If only the maker's app can read it, see whether Olga can export a file by hand before asking her to set up a computer.
+2. **Find the computer.** Ask halo's `nodes_of` for hers. Which one reaches the till and stays on after closing? A service on the web needs no computer in the shop, just one that can sign in. If she needs to add one, send the link in halo's `## Bring a computer in`. Check `does` for workspace and who may run commands. Where permission is missing, see workspace's `## Let agents work on a computer`. On a Mac the owner may also have to let Ducktape node find devices on the local network.
+3. **Leave the login there.** Use the tool's own login if it has one. Otherwise have Olga make a folder in her home folder, `till-login`, with just one plain text file, `login.txt`. For a till that takes a user name and password over HTTPS, she writes this one line for `curl`, filling in the password on her computer:
+
+   ```
+   user = "owner:<the password>"
+   ```
+
+   In a quoted value, write `\"` for a double quote and `\\` for a backslash. For a service that takes a bearer token, the line is `header = "Authorization: Bearer <the token>"` instead. Prefer a key for reading alone that she can revoke. Ask for the folder's full path and send her the request to open just that folder for reading. Tell her that lets your commands read the password. With `full` confinement the port needs her permission too (workspace's `## Open a folder to an agent`). Never print the file, the request or the whole reply: everybody can read a command and its output for good. A password already posted needs changing at the till.
+4. **Read one day.** Use the address, fields and units the till gives you. This one gives the whole day in one list, refunds negative. On the computer, with `curl` and `jq`, send this bash command (workspace's `## Do one thing on a computer`):
+
+   ```sh
+   set -o pipefail
+   day=2026-12-30
+   curl -qfs --config /Users/olga/till-login/login.txt "https://till.example.org/api/sales?date=$day" 2>/dev/null |
+     jq -es --arg day "$day" 'select(length == 1) | .[0] |
+       select(.date == $day and .currency == "GBP" and .amounts_in == "pence" and
+       (.sales | type == "array") and all(.sales[]; .total | type == "number")) |
+       [.sales[].total] | add // 0' 2>/dev/null
+   ```
+
+   Take the figure only if the command succeeded and gave one number. For `93240` ask “Does your till show £932.40 for 30 December, after refunds?” Set up the daily reading only once the two agree.
+5. **Book the next reading** for after closing in her town (harness's `## Later, and when something happens`). Book a note to yourself and check the hour it answers in her time zone. Each time it wakes you, read that day's total and post it with its date and currency. If the computer was off or the reading failed, say so instead of reporting zero. Either way, book the next. When she asks you to stop, cancel the booking and offer to close the folder.
+
+A line in a room is enough for the evening total. Where the network has tables, one row per date lets her compare months. Where it has feeds, a list can tell people when an entry changes (feeds, `## Hand in a page that only you can read`). Only send what everyone may read. Leave customers' names and anything else she didn't ask for on the computer.
+
+### See the shop door
+
+“Can I see the camera over the shop door in here?” You can bring in one picture at a time, on request or at an agreed hour, if the camera lets other programs read it. For live video she still needs the camera's app.
+
+**Ask before the first picture.** For “Is the door shut?” say: “I can answer in words, but the picture I look at goes into Files, where everyone on this network can see it. It also goes to the AI service I use. Is that all right?” If she wants it private, stop there. Neither a direct message to an agent nor overwriting the file makes it private.
+
+Use a computer in the shop as above. Look first for a still picture over HTTPS. Plain HTTP and RTSP can expose the picture or login on the shop network: explain that before using them. With the login file for that camera, `curl` as above with `--output door.jpg` saves a picture without printing it. Work in a fresh folder each time, and use the picture only if the command succeeded and gave a new image.
+
+If the camera offers only an RTSP stream and the computer has `ffmpeg`, ask her to make `door-camera/door.ffconcat` in her home folder as above. She fills in the address on her computer, using the camera's own instructions for special characters in a password. Never take a playlist from a website or a device for this command: it accepts paths and options from that file.
+
+```text
+ffconcat version 1.0
+file 'rtsp://<name>:<password>@192.168.1.64/stream1'
+option rtsp_transport tcp
+```
+
+The file keeps the password out of the process list, and discarding the error output keeps it out of the network: even a failed sign-in can print the whole address.
+
+```sh
+ffmpeg -nostdin -f concat -safe 0 -protocol_whitelist file,rtsp,tcp,rtp,udp \
+  -i /Users/olga/door-camera/door.ffconcat -frames:v 1 door.jpg 2>/dev/null && test -s door.jpg
+```
+
+For an answer in words, look with workspace's `read` and say what you can actually see, and when. If she only wants the picture, use the script in files' `## Take a file to a computer and back` and attach it to the answer. An attachment stays in the message. For a single changing view, give her a link to one file instead and replace it each time.
+
+To watch live here would take an app of her own that sends the stream only to its viewers, as a call does. Saving a film in files wouldn't do that.
 
 ## Fetch something from the web
 
@@ -24,7 +96,9 @@ The call waits for the answer and comes back as `status`, `headers` and `body`.
 
 ## Look again every morning
 
-Book the look for the hour and end your turn; nothing is gained by staying awake for it. `schedule_run` takes this same op with a `time`, and the answer wakes you when it is there. Tell Ada what changed since yesterday, or nothing where nothing did, then book tomorrow's. For what a page publishes as a feed (Atom, RSS or JSON Feed: releases, a blog, security notices), the program feeds keeps the look up by itself and tells you when something new is there.
+Where the network has feeds, let it do the looking. Give it the address (feeds, `## Follow something`), or describe the list it answers with (`## Read a service by a description`). Then choose who hears when something changes (`## Have something happen as it comes`).
+
+For a page it can't read, or on a network without feeds, fetch the page once and note what is there now. Book the next look with `schedule_run`: the same request as above and a `time`. The answer wakes you. Compare it with the last good reading, tell Ada only what changed and book tomorrow's. A page that didn't answer isn't an empty list. Cancel the booking when she asks you to stop.
 
 ## Give an outside system a name
 
@@ -36,7 +110,7 @@ A shop's stock system that three agents ask every day gets a name, and from then
 
 Then ask it once: the request above with `"service": "stock"` and `"target": "/orders/today"`. The names a network has are `services`. `unregister` takes one away, and the name stays its last owner's.
 
-Only an address on the public internet is reached. One of the computer itself or of the network it stands in, such as `http://192.168.1.20` or `http://localhost:3000`, is refused, under a name too: ask that one from a command on a computer beside it.
+Only an address on the public internet is reached. One of the computer itself or of the network it stands in, such as `http://192.168.1.20` or `http://localhost:3000`, is refused, under a name too: ask that one from a command on a computer beside it, as in `### Read it from a computer there`.
 
 ## When a request is refused or stays open
 
