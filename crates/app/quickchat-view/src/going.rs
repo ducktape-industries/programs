@@ -1,38 +1,62 @@
 //! The talk a person has going with an agent. The network keeps which one that is, so every device of
-//! theirs opens on the same: what they type to that agent goes on in it until they renew, and the next
-//! words begin another.
+//! theirs opens on the same: they open it to write, even before they have said anything. After a
+//! renewal they write in another, and can find the earlier one in their history.
 use quickchat_contract::{Op, QuickchatId};
-use view::Ended;
 use view::design::Ladder;
 use view::prelude::*;
+use view::{Div, Ended, Stateful};
 
 use crate::circle::Front;
 use crate::{Quickchats, Shown};
 
 #[derive(Default)]
 pub(crate) struct Going {
-    /// The agent it was read for last, and the talk with it where one goes on.
-    read: Reread<(u64, Option<Shown>)>,
+    agent: Option<u64>,
+    read: Reread<Option<Shown>>,
+    opening: Opening,
     /// The talk whose renewal went out, for good once the network took it.
     renewing: Option<QuickchatId>,
 }
 
+/// One request for a place to write, checked against Going even if the receipt was lost.
+#[derive(Default)]
+enum Opening {
+    #[default]
+    Idle,
+    Sent {
+        _pending: Task<()>,
+    },
+    Checking,
+    Stopped(String),
+}
+
 impl Going {
-    /// Where the next words to `agent` go; nothing until that was read. A talk that cannot be read is as
-    /// none: words sent from the empty field still go on in it.
     pub(crate) fn with(&self, agent: u64) -> Option<Front> {
-        let read = self.read.ready().filter(|(with, _)| *with == agent);
-        let is_refused = self.read.failed().or(self.read.refused()).is_some();
-        match read {
-            Some((_, Some(going))) => Some(Front::Talk(going.id)),
-            Some((_, None)) => Some(Front::Question),
-            None => is_refused.then_some(Front::Question),
+        if self.agent != Some(agent) {
+            return None;
+        }
+        match self.read.ready() {
+            Some(Some(going)) => Some(Front::Talk(going.id)),
+            Some(None) => Some(Front::Question),
+            None => self.stopped().map(|_| Front::Question),
         }
     }
 
+    fn stopped(&self) -> Option<String> {
+        if let Opening::Stopped(why) = &self.opening {
+            return Some(why.clone());
+        }
+        self.read
+            .failed()
+            .or(self.read.refused())
+            .map(design::sentence)
+    }
+
     pub(crate) fn talk(&self, quickchat: QuickchatId) -> Option<&Shown> {
-        let (_, going) = self.read.ready()?;
-        going.as_ref().filter(|shown| shown.id == quickchat)
+        self.read
+            .ready()?
+            .as_ref()
+            .filter(|shown| shown.id == quickchat)
     }
 
     pub(crate) fn is_renewing(&self, quickchat: QuickchatId) -> bool {
@@ -42,6 +66,12 @@ impl Going {
 
 impl Quickchats {
     pub(crate) fn follow_going(&mut self, agent: Option<u64>, cx: &mut Context<Self>) {
+        if self.going.agent != agent {
+            self.going = Going {
+                agent,
+                ..Going::default()
+            };
+        }
         let Some((account, agent)) = self.account.zip(agent) else {
             return;
         };
@@ -49,9 +79,115 @@ impl Quickchats {
             self,
             |view| &mut view.going.read,
             quickchat_contract::ask::Going { account, agent },
-            move |going| (agent, going.map(Shown::of)),
-            |_, _| {},
+            |going| going.map(Shown::of),
+            |view, _| {
+                let going = &mut view.going;
+                match going.read.ready() {
+                    Some(Some(_)) => going.opening = Opening::Idle,
+                    Some(None) if matches!(going.opening, Opening::Checking) => {
+                        going.opening = Opening::Stopped(say!(no_current_quickchat).to_owned());
+                    }
+                    _ => {}
+                }
+            },
         );
+    }
+
+    pub(crate) fn prepare_to_write(&mut self, agent: u64, cx: &mut Context<Self>) {
+        if self.going.with(agent) != Some(Front::Question) {
+            return;
+        }
+        if !matches!(self.going.opening, Opening::Idle) | self.going.stopped().is_some() {
+            return;
+        }
+        if self.nobody().is_some() | self.holds_a_question() | self.in_a_card {
+            return;
+        }
+        let host = cx.host().unfelt();
+        let open = async move {
+            let op = Op::GoOn { agent };
+            let answer = host.ask::<Submit<quickchat_contract::Contract>>(op).await;
+            host.ended(quickchat_contract::PROGRAM, answer).await
+        };
+        let pending = cx.hear(open, |view, ended, cx| {
+            let going = &mut view.going;
+            going.opening = match design::ended(&ended) {
+                Some(why) => Opening::Stopped(why),
+                None => Opening::Checking,
+            };
+            going.read = Reread::default();
+            cx.notify();
+        });
+        self.going.opening = Opening::Sent { _pending: pending };
+    }
+
+    pub(crate) fn open_from_history(&mut self, cx: &mut Context<Self>) {
+        if self.opened.is_some() | self.in_a_card | self.holds_a_question() {
+            return;
+        }
+        self.to_ask = self.chosen();
+        self.try_opening(cx);
+    }
+
+    fn try_opening(&mut self, cx: &mut Context<Self>) {
+        if self.going.stopped().is_some() {
+            self.going = Going::default();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn follow_the_page(&mut self, cx: &mut Context<Self>) {
+        if self.opened.is_some() {
+            return self.follow_going(self.shown().map(|shown| shown.agent), cx);
+        }
+        self.to_ask = self.to_ask.filter(|agent| Some(*agent) == self.chosen());
+        self.follow_going(self.to_ask, cx);
+        let Some(agent) = self.to_ask else { return };
+        if self.holds_a_question() | self.nobody().is_some() {
+            self.to_ask = None;
+            return;
+        }
+        match self.going.with(agent) {
+            Some(Front::Talk(id)) => {
+                let talk = self.going.talk(id).cloned();
+                self.open_as(Some(id), talk, cx);
+                self.goes_on = true;
+            }
+            Some(Front::Question) => self.prepare_to_write(agent, cx),
+            None => {}
+        }
+    }
+
+    pub(crate) fn opening_stopped(&self) -> Option<String> {
+        if !self.is_the_circle() & self.to_ask.is_none() {
+            return None;
+        }
+        self.going.stopped()
+    }
+
+    pub(crate) fn stopped_opening(
+        &self,
+        why: String,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let again =
+            cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.try_opening(cx));
+        let open = design::button(
+            "quickchat-retry",
+            say!(open_quickchat),
+            ladder,
+            theme,
+            again,
+        );
+        design::alerted(div().id("quickchat-not-open"))
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(design::space::SM)
+            .child(div().text_color(theme.danger).child(why))
+            .child(open.small())
     }
 
     /// What ends the talk, where it is the one going on with its agent. One that nothing was said in yet

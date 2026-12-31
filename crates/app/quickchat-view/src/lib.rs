@@ -1,8 +1,6 @@
-//! Quickchat: the circle that stands over every screen (`circle`), where words to an agent are written
-//! (`asking`) and the talk with it goes on until its reader renews it (`going`); the program's own
-//! screen, the talks there were (`history`) or one of them whole, its title over its conversation
-//! (`render`); and the notifier that tells the sidebar. Every conversation in it is drawn by
-//! conversations-view.
+//! Quickchat: the circle over every screen, the history or a talk whole on a page, and the notifier.
+//! The reader picks an agent (`asking`) and opens the talk going with it or begins one (`going`).
+//! Conversations-view draws every conversation.
 
 #[macro_use(say)]
 extern crate view as _;
@@ -101,8 +99,6 @@ impl Rename {
 #[serde(default)]
 pub struct Quickchats {
     opened: Option<u64>,
-    /// Whether the question that began it was asked here just now, so its conversation takes the
-    /// keyboard the question was typed with.
     #[serde(skip)]
     goes_on: bool,
     quickchat: Reread<Option<Shown>>,
@@ -142,6 +138,8 @@ pub struct Quickchats {
     offered: offered::Offered,
     #[serde(skip)]
     going: going::Going,
+    #[serde(skip)]
+    to_ask: Option<u64>,
     #[serde(skip)]
     picking: Option<asking::Picking>,
     #[serde(skip)]
@@ -248,7 +246,13 @@ impl Quickchats {
     }
 
     fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
-        if self.whose.changes(&session) {
+        let changed = self.whose.changes(&session);
+        if changed {
+            self.goes_on = false;
+            if self.opened.is_some() {
+                self.quickchat = Reread::default();
+                self.reread(cx);
+            }
             self.rename = None;
             self.told = None;
             cx.notify();
@@ -266,10 +270,12 @@ impl Quickchats {
         }
         self.follow_pick(&session, cx);
         let is_the_same = self.account == session.account;
-        if is_the_same & !is_the_first {
+        if is_the_same & !is_the_first & !changed {
             return;
         }
         self.account = session.account;
+        self.to_ask = None;
+        self.picking = None;
         self.going = going::Going::default();
         self.seat_the_circle(is_the_first, cx);
         self.read_history(cx);
@@ -289,6 +295,7 @@ impl Quickchats {
 
     /// Opens a quickchat under what is `known` of it here, while it is read as it stands now.
     fn open_as(&mut self, quickchat: Option<u64>, known: Option<Shown>, cx: &mut Context<Self>) {
+        self.to_ask = None;
         if self.opened != quickchat {
             self.opened = quickchat;
             self.goes_on = false;
@@ -459,7 +466,7 @@ impl Quickchats {
 
     fn posted(&mut self, account: u64, text: &str) {
         self.asking.remove(&account);
-        if self.draft.text().trim() == text {
+        if (self.whose.account() == Some(account)) & (self.draft.text().trim() == text) {
             self.draft.reset("");
         }
     }
@@ -581,6 +588,10 @@ impl Quickchats {
     }
 
     fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let erased = matches!(self.asking(), Asking::Refused(_)) & self.draft.is_blank();
+        if let Some(account) = self.account.filter(|_| erased) {
+            self.asking.remove(&account);
+        }
         match self.over_all {
             None => return,
             Some(OverAll::Here { .. }) => {
@@ -590,7 +601,7 @@ impl Quickchats {
             Some(OverAll::Elsewhere) => {}
             Some(OverAll::Nowhere) => {
                 self.follow_offered(cx);
-                self.follow_going(self.shown().map(|shown| shown.agent), cx);
+                self.follow_the_page(cx);
             }
         }
         self.follow_the_search(cx);

@@ -88,6 +88,7 @@ fn answer(held: &Held, query: Query) -> Result<Reply, view::prelude::Error> {
 fn named(cx: &TestAppContext) {
     let name = |account| match account {
         TECH => "tech".to_owned(),
+        17 => "chief".to_owned(),
         other => format!("account {other}"),
     };
     cx.host()
@@ -118,6 +119,18 @@ fn agents(cx: &TestAppContext, listed: &[(u64, &str)], kept: Option<u64>) {
     if let Some(kept) = kept {
         cx.host().keep(AGENT, &kept);
     }
+}
+
+fn previous_question(cx: TestAppContext) -> TestAppContext {
+    let draft = ("unfinished".to_owned(), None::<question_view::Question>);
+    let label = format!("unsent/{ORTHORY}/question");
+    cx.host().keep(&label, &view::methods::encode(&draft));
+    cx
+}
+
+fn recovering(held: &Held, route: &str) -> TestAppContext {
+    let previous = previous_question(TestAppContext::new());
+    routed_beside(held, route, &[(TECH, "tech"), (17, "chief")], &previous)
 }
 
 fn routed(held: &Held, route: &str) -> TestAppContext {
@@ -287,9 +300,9 @@ fn a_block_that_moved_the_list_shows_it_and_one_that_did_not_asks_nothing() {
 }
 
 #[test]
-fn the_composer_asks_the_app_s_quickchat_agent_and_opens_what_it_opened() {
+fn a_recovered_question_asks_the_picked_agent_and_opens_what_it_opened() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
-    let mut cx = routed(&held, "");
+    let mut cx = recovering(&held, "");
     asks_whom(&cx, "tech");
     cx.host()
         .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
@@ -361,7 +374,7 @@ fn put(cx: &TestAppContext, known: Option<Opened>) {
 }
 
 fn doubted(held: &Held) -> TestAppContext {
-    let mut cx = routed(held, "");
+    let mut cx = recovering(held, "");
     cx.host()
         .handle::<HostRandom>(|bytes| Ok(vec![2; bytes as usize]));
     cx.host().handle::<Submit<questions_trait::Asked>>(|_| {
@@ -445,7 +458,7 @@ fn a_draft_rewritten_after_a_lost_answer_stays_while_the_first_question_is_settl
 #[test]
 fn a_question_an_older_view_left_outlives_the_pane_it_was_opened_in_once() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
-    let mut older = routed(&held, "");
+    let mut older = recovering(&held, "");
     older.simulate_input("quickchat-draft", "why is it slow?");
     older.run_until_parked();
     let left = older.snapshot().expect("the view is saved");
@@ -463,7 +476,7 @@ fn a_question_an_older_view_left_outlives_the_pane_it_was_opened_in_once() {
 fn a_question_in_doubt_an_older_view_left_gives_way_to_the_one_written_since() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
     let left = doubted(&held).snapshot().expect("the view is saved");
-    let mut since = routed(&held, "");
+    let mut since = recovering(&held, "");
     since.simulate_input("quickchat-draft", "how much is left?");
     since.run_until_parked();
     let listed = [(TECH, "tech")];
@@ -530,7 +543,7 @@ fn a_question_in_doubt_outlives_its_view_and_is_never_sent_as_another_account() 
 fn a_question_not_asked_yet_outlives_the_app_and_goes_once_it_is_posted() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
     let listed = [(TECH, "tech")];
-    let mut cx = routed(&held, "");
+    let mut cx = recovering(&held, "");
     cx.simulate_input("quickchat-draft", "why is it");
     cx.run_until_parked();
 
@@ -545,7 +558,8 @@ fn a_question_not_asked_yet_outlives_the_app_and_goes_once_it_is_posted() {
     assert_eq!(asks(&cx), [ask_op(1, "why is it")]);
 
     let cx = routed_beside(&held, "", &listed, &cx);
-    assert_eq!(cx.field_text("quickchat-draft").as_deref(), Some(""));
+    assert!(cx.find("quickchat-draft").is_none());
+    assert!(cx.find("quickchat-begin").is_some());
 }
 
 #[test]
@@ -568,7 +582,7 @@ fn a_question_on_its_way_when_the_app_closed_is_asked_again_only_under_its_own_m
 #[test]
 fn a_question_refused_while_another_quickchat_is_open_says_so_there() {
     let held: Held = Rc::new(RefCell::new(vec![quickchat(7, Some("Slow release build"))]));
-    let mut cx = routed(&held, "");
+    let mut cx = recovering(&held, "");
     cx.host()
         .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
     cx.host().never::<Submit<questions_trait::Asked>>();
@@ -772,13 +786,26 @@ fn one_agent_alone_is_named_and_offers_no_choice() {
 fn a_long_name_gives_way_to_the_question_and_a_short_one_stands_whole() {
     let long = "the-reviewer-of-everything-we-build";
     let stands = |listed: &[(u64, &str)], touch: bool, width: f32| {
-        let mut cx = routed_as(&Held::default(), "", listed, None);
+        let mut cx = routed_beside(
+            &Held::default(),
+            "",
+            listed,
+            &previous_question(TestAppContext::new()),
+        );
         cx.simulate_touch(touch);
         cx.run_until_parked();
         laid(cx.node("quickchat-asking"), cx.styles(), width)
     };
     for (touch, width) in [(true, 296.), (false, 380.)] {
         for listed in [&[(TECH, long)][..], &[(TECH, long), (17, "chief")]] {
+            let mut cx = routed_as(&Held::default(), "", listed, None);
+            cx.simulate_touch(touch);
+            cx.run_until_parked();
+            let fresh = laid(cx.node("quickchat-asking"), cx.styles(), width);
+            let open = fresh
+                .place("quickchat-begin")
+                .expect("the way into the talk");
+            assert!(open.right <= width, "touch {touch}: {open:?}");
             let field = stands(listed, touch, width);
             let words = field.place("quickchat-draft").expect("it is written in");
             assert!(words.width() >= 15. * LETTER, "touch {touch}: {words:?}");
@@ -796,7 +823,7 @@ fn a_long_name_gives_way_to_the_question_and_a_short_one_stands_whole() {
 
 #[test]
 fn a_long_question_scrolls_in_its_field() {
-    let cx = routed(&Held::default(), "");
+    let cx = recovering(&Held::default(), "");
     let tallest = cx.style("quickchat-draft").max_size.height;
     assert!(tallest.is_some(), "it would grow over the screen");
 }
@@ -839,8 +866,8 @@ fn with_no_agent_to_ask_or_a_refused_list_nothing_is_sent() {
     cx.host().stream::<HostRoute>().send(String::new());
     cx.run_until_parked();
     assert!(cx.has_text("nobody runs agents here"), "{:?}", cx.texts());
-    cx.simulate_input("quickchat-draft", "hello");
-    let send = cx.interactivity("quickchat-send");
+    assert!(cx.find("quickchat-draft").is_none());
+    let send = cx.interactivity("quickchat-begin");
     assert_eq!(send.aria.disabled, Some(true));
 }
 
@@ -992,7 +1019,7 @@ fn a_quickchat_opened_from_the_list_stands_under_its_title_while_it_is_read_agai
 fn a_question_just_asked_stands_under_its_first_line_while_its_quickchat_is_read() {
     for touch in [false, true] {
         let held: Held = Rc::new(RefCell::new(Vec::new()));
-        let mut cx = routed(&held, "");
+        let mut cx = recovering(&held, "");
         cx.simulate_touch(touch);
         cx.run_until_parked();
         cx.host()
@@ -1169,7 +1196,7 @@ fn the_title_is_read_with_its_name_and_renamed_by_keys() {
 }
 
 #[test]
-fn the_agents_to_ask_take_the_keys_and_give_them_to_the_draft() {
+fn the_agents_to_ask_take_the_keys_and_give_them_to_the_button_that_opens_the_talk() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
     let mut cx = routed(&held, "");
     opens_the_agents(&mut cx);
@@ -1177,11 +1204,11 @@ fn the_agents_to_ask_take_the_keys_and_give_them_to_the_draft() {
     cx.simulate_field_key("quickchat-agent-search", "escape");
     cx.run_until_parked();
     assert!(cx.find("quickchat-agent-21").is_none());
-    assert!(has_keys(&cx, "quickchat-draft"));
+    assert!(has_keys(&cx, "quickchat-begin"));
     opens_the_agents(&mut cx);
     cx.simulate_click("quickchat-agent-17");
     cx.run_until_parked();
-    assert!(has_keys(&cx, "quickchat-draft"));
+    assert!(has_keys(&cx, "quickchat-begin"));
 }
 
 #[test]
@@ -1292,7 +1319,7 @@ fn an_app_with_no_place_for_a_circle_asks_here_and_is_not_called_older() {
     cx.open::<Quickchats>();
     cx.run_until_parked();
     comes_to(&mut cx, "");
-    assert!(cx.find("quickchat-draft").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("quickchat-begin").is_some(), "{:?}", cx.texts());
     assert!(cx.host().requests::<WatchOverAll>().is_empty());
     assert!(cx.find("older-host").is_none(), "{:?}", cx.texts());
 }
@@ -1464,7 +1491,7 @@ fn a_rename_refused_once_its_box_was_left_keeps_the_name_until_it_is_put_away() 
 #[test]
 fn a_question_answered_once_another_quickchat_is_open_takes_nobody_out_of_it() {
     let held = two_named();
-    let mut cx = routed(&held, "");
+    let mut cx = recovering(&held, "");
     cx.host()
         .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
     cx.host().never::<Submit<questions_trait::Asked>>();
@@ -1511,7 +1538,7 @@ fn with_no_account_here_the_page_says_why_and_asks_nothing() {
         assert!(cx.find("quickchat-account").is_some(), "{state:?}");
         assert!(cx.has_text(says), "{state:?}: {:?}", cx.texts());
         assert!(!cx.is_reading(say!(reading)), "{state:?}: {:?}", cx.texts());
-        for part in ["quickchat-draft", "quickchat-search"] {
+        for part in ["quickchat-begin", "quickchat-search"] {
             assert!(cx.find(part).is_none(), "{state:?}: {part}");
         }
     }
@@ -1522,7 +1549,7 @@ fn with_no_account_here_the_page_says_why_and_asks_nothing() {
     key.send(KeyState::Absent);
     cx.run_until_parked();
     assert!(cx.has_text(none), "{:?}", cx.texts());
-    for part in ["quickchat-draft", "quickchat-search", "quickchat-account"] {
+    for part in ["quickchat-begin", "quickchat-search", "quickchat-account"] {
         assert!(cx.find(part).is_none(), "{part}: no key opens here at all");
     }
 }
@@ -1590,7 +1617,7 @@ fn a_name_half_given_and_saved_is_there_again_for_its_account_alone() {
 #[test]
 fn a_question_posted_while_no_account_is_told_is_out_of_its_box_and_open() {
     let held: Held = Rc::default();
-    let mut cx = routed(&held, "");
+    let mut cx = recovering(&held, "");
     cx.host()
         .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
     cx.host().never::<Submit<questions_trait::Asked>>();
@@ -1613,7 +1640,8 @@ fn a_question_posted_while_no_account_is_told_is_out_of_its_box_and_open() {
     );
     cx.simulate_click("quickchat-open-back");
     cx.run_until_parked();
-    assert_eq!(cx.field_text("quickchat-draft").as_deref(), Some(""));
+    assert!(cx.find("quickchat-draft").is_none());
+    assert!(cx.find("quickchat-begin").is_some());
 }
 
 #[test]

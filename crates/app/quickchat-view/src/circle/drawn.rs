@@ -430,14 +430,23 @@ impl Quickchats {
         let theme = &afloat.theme;
         let says = div().id("quickchat-circle-says");
         let says = self.says_what_is_in_the_way(says, ladder, theme, cx);
+        let is_opening = self.has_whom_to_ask() & !self.holds_a_question() & says.is_none();
+        let stopped = self.opening_stopped().filter(|_| is_opening);
+        if is_opening & stopped.is_none() {
+            return self.coming(None, look).into();
+        }
         let around = Rems((px_of(ROW).0 - ladder.control.0) / 2.);
-        let (over, row, ends) = match self.has_whom_to_ask() {
-            true => {
+        let (over, row, ends) = match (stopped, self.has_whom_to_ask()) {
+            (Some(why), _) => {
+                let row = self.stopped_opening(why, ladder, theme, cx);
+                (None, row, (space::BLOCK, space::BLOCK))
+            }
+            (None, true) if self.holds_a_question() => {
                 let row = self.asked_in_a_row(around, ladder, theme, cx);
                 let over = says.map(|says| says.px(space::BLOCK).pb(space::MD));
                 (over, row, (space::BLOCK, around))
             }
-            false => {
+            (None, _) => {
                 let row = says.unwrap_or_else(|| div().id("quickchat-circle-says"));
                 (None, row, (space::BLOCK, space::BLOCK))
             }
@@ -464,8 +473,6 @@ impl Quickchats {
         coming.into_iter().chain(frame).collect()
     }
 
-    /// What stands in the shape until the conversation does: what was asked, and the hint of the field that
-    /// will stand there, but under a finger, where that begins further in.
     fn coming(&self, asked: Option<String>, look: &Look) -> [AnyElement; 2] {
         let asked = asked.map(|asked| {
             div()
@@ -490,9 +497,7 @@ impl Quickchats {
             .flex_col()
             .items_end()
             .children(asked);
-        let agent = self.agent_in_front().filter(|_| !look.ladder.touch);
-        let whom = agent.and_then(|agent| self.agent_named(agent));
-        let hint = whom.map(|name| div().min_w_0().truncate().child(words::ask(&name)));
+        let hint = div().id("quickchat-waiting").child(say!(reading));
         let field = div()
             .flex_none()
             .flex()
@@ -500,7 +505,7 @@ impl Quickchats {
             .border_t_1()
             .border_color(look.afloat.theme.border)
             .text_color(look.afloat.theme.muted)
-            .children(hint);
+            .child(hint);
         let field = look.stands.at_the_foot(field, (space::BLOCK, space::BLOCK));
         [words.into_any_element(), field.into_any_element()]
     }

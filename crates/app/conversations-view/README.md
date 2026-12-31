@@ -293,8 +293,8 @@ What the two say to each other is `conversation::frame` (`crates/lib/conversatio
   only covers a frame it still counts as open leaves this false, and the conversation stays live under
   the cover.
 - `Given { writes_to }`: whom the words written here go to, where the conversation is called something else (a
-  quickchat is called by its question and written to its agent, a direct room by both its people and written
-  to the other one). The field asks for a message to them, and for
+  quickchat has its own title and is written to its agent, a direct room names both people and is
+  written to the other one). The field asks for a message to them, and for
   nothing while the name is empty, which says the embedder is still reading it. Left out, the field names the
   conversation by its title.
 - `Given { full_width: true, .. }`: the embedder gives words the whole width (Words at their whole

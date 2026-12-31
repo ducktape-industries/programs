@@ -18,6 +18,7 @@ use super::seals::lands;
 use super::staged_pictures::{chips, stages, under};
 use super::voices::Kept;
 use super::*;
+use crate::attach::picking::DEVICE;
 use crate::composer::Target;
 
 const LOCKED: [u8; 32] = [8; 32];
@@ -372,4 +373,141 @@ fn a_message_given_up_on_leaves_nothing_in_files_unless_the_network_has_it_after
         let taken_out = Change::Remove { path: file.path };
         assert_eq!(changes(&here.cx).contains(&taken_out), !is_there);
     }
+}
+
+fn first_question(touch: bool, circle: bool) -> Composing {
+    let talk = Talk::new();
+    talk.rows.borrow_mut().clear();
+    let (mut cx, view, talk) = open_on(talk, |cx| {
+        Kept::default().serve(cx);
+        super::linked::Works::default().serve(cx);
+    });
+    if touch {
+        on_a_phone(&mut cx);
+    }
+    lands(&mut cx, &quickchat("9"));
+    let given = conversations::frame::Given {
+        writes_to: Some("chief".into()),
+        floats_on: circle.then_some(super::floating::STANDS),
+        story: !circle,
+        full_width: !circle & !touch,
+        ..Default::default()
+    };
+    super::full_width::framed(&mut cx, &given);
+    let target = under(&view, None);
+    Composing {
+        cx,
+        view,
+        talk,
+        target,
+        touch,
+    }
+}
+
+fn quickchat(id: &str) -> Address {
+    Address::of(conversations::Resource::new(
+        "ducktape-industries/quickchat",
+        "quickchat",
+        id,
+    ))
+}
+
+/// An open place offers its own files beside the device's, so the picker is one press further.
+fn picks_from_the_device(cx: &mut TestAppContext, attach: &str) {
+    clicks(cx, attach);
+    clicks(cx, DEVICE);
+}
+
+fn export() -> Picked {
+    Picked {
+        file: 3,
+        name: "next.csv".into(),
+        size: 3,
+    }
+}
+
+#[test]
+fn the_first_question_takes_a_file_alone_or_with_words_and_posts_it_once_where_it_was_written() {
+    use view::methods::FilePick;
+    for touch in [false, true] {
+        for circle in [false, true] {
+            for picker in [false, true] {
+                let mut here = first_question(touch, circle);
+                let key = here.target.key();
+                let attach = format!("{key}/attach");
+                here.cx.host().handle::<FilePick>(|_| Ok(Vec::new()));
+                picks_from_the_device(&mut here.cx, &attach);
+                assert_eq!(here.cx.host().requests::<FilePick>().len(), 1);
+                assert!(here.puts().is_empty());
+                assert!(chips(&here.view, &here.target).is_empty());
+                let words = if picker {
+                    here.cx.host().handle::<FilePick>(|_| Ok(vec![export()]));
+                    picks_from_the_device(&mut here.cx, &attach);
+                    here.cx
+                        .simulate_input(&format!("{key}/editor"), "Check these receipts");
+                    here.cx.run_until_parked();
+                    "Check these receipts"
+                } else {
+                    here.cx
+                        .simulate_file_drop(super::dropped::pane(touch), vec![export()]);
+                    here.cx.run_until_parked();
+                    ""
+                };
+                assert!(matches!(here.puts().as_slice(), [put] if is_locked(put)));
+                here.goes_up_as(LOCKED);
+                assert_eq!(chips(&here.view, &here.target).len(), 1);
+                assert!(
+                    here.ops()
+                        .iter()
+                        .any(|op| matches!(op, Op::KeepFile { .. }))
+                );
+                assert!(!here.ops().iter().any(|op| matches!(op, Op::Post { .. })));
+                assert!(changes(&here.cx).is_empty());
+                here.sends();
+                here.goes_up_as(OPEN);
+                assert_eq!(here.is_sent().name, "next.csv");
+                let posts: Vec<_> = here
+                    .ops()
+                    .into_iter()
+                    .filter_map(|op| match op {
+                        Op::Post { at, blocks, .. } => Some((at, super::voices::words_of(&blocks))),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(posts, [(quickchat("9"), words.to_owned())]);
+            }
+        }
+    }
+}
+
+#[test]
+fn four_files_dropped_over_an_empty_circle_stay_with_the_prior_talk_after_renewal() {
+    let mut here = first_question(false, true);
+    let names = [
+        "spring-menu.zip",
+        "december-receipts.zip",
+        "deliveries.ics",
+        "regulars.vcf",
+    ];
+    let files = names.into_iter().zip(3..).map(|(name, file)| Picked {
+        file,
+        name: name.into(),
+        size: 3,
+    });
+    here.cx
+        .simulate_file_drop(super::dropped::pane(false), files.collect());
+    here.cx.run_until_parked();
+    assert_eq!(chips(&here.view, &here.target).len(), names.len());
+    lands(&mut here.cx, &quickchat("10"));
+    let new = under(&here.view, None);
+    assert_ne!(here.target, new);
+    assert!(chips(&here.view, &new).is_empty());
+    lands(&mut here.cx, &quickchat("9"));
+    assert_eq!(
+        chips(&here.view, &under(&here.view, None)).len(),
+        names.len()
+    );
+    assert!(here.puts().iter().all(is_locked));
+    assert!(changes(&here.cx).is_empty());
+    assert!(!here.ops().iter().any(|op| matches!(op, Op::Post { .. })));
 }

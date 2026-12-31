@@ -33,7 +33,7 @@ fn on_a_page(talk: Talk, touch: bool) -> (TestAppContext, Entity<Conversation>) 
     (cx, view)
 }
 
-fn pane(touch: bool) -> &'static str {
+pub(super) fn pane(touch: bool) -> &'static str {
     match touch {
         true => "chat-room-place",
         false => "chat-room",

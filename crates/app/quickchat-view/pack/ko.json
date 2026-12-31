@@ -63,6 +63,10 @@
     "No agent answers you here yet. Set one up in Agents.",
     "아직 질문할 수 있는 에이전트가 없습니다. ‘에이전트’에서 새로 만드세요."
   ],
+  "no_current_quickchat": [
+    "No quickchat is open. Open it again to write.",
+    "열린 퀵챗이 없습니다. 다시 열어 주세요."
+  ],
   "no_quickchat_holds_these_words": [
     "No quickchat holds these words.",
     "검색어가 포함된 퀵챗이 없습니다."

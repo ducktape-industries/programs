@@ -207,7 +207,7 @@ fn posted(talk: &Talk) -> Vec<(String, Vec<conversations::message::Attachment>)>
         .collect()
 }
 
-fn words_of(blocks: &[conversations::Block]) -> String {
+pub(super) fn words_of(blocks: &[conversations::Block]) -> String {
     let spans = blocks.iter().filter_map(|block| match block {
         conversations::Block::Paragraph(spans) => Some(spans),
         _ => None,

@@ -1,7 +1,5 @@
-//! The field the next words to an agent are written in where no talk stands that has one: the words, the
-//! agent they go to and what is in their way. The circle draws it under that agent's name, and the page of
-//! a host that keeps no place for a circle beside a chip that says it. A press on either lists the other
-//! agents. The words go on in the talk going with the agent (`going`), and begin one where there is none.
+//! The agent to write to, in the circle or on the history page. The conversation takes the first
+//! question too. Only a question a previous view left without a conversation is still written here.
 use question_view::Asking;
 use view::design::{Face, Ladder, PickerList, space};
 use view::prelude::*;
@@ -56,7 +54,11 @@ impl Quickchats {
         }
         match self.circle.talk_in_front() {
             Some(_) => self.circle.hands_the_keys_to_the_talk(),
-            None => window.focus(DRAFT),
+            None if self.is_the_circle() & !self.holds_a_question() => {
+                self.circle.hands_the_keys_to_the_talk()
+            }
+            None if self.holds_a_question() => window.focus(DRAFT),
+            None => window.focus("quickchat-begin"),
         }
     }
 
@@ -94,6 +96,7 @@ impl Quickchats {
     /// the words, as when nobody is picked.
     fn choose(&mut self, agent: u64, window: &mut Window, cx: &mut Context<Self>) {
         self.put_the_agents_away(cx);
+        self.to_ask = None;
         self.pick(agent, cx);
         let is_the_circle = self.is_the_circle();
         if is_the_circle {
@@ -104,7 +107,8 @@ impl Quickchats {
         }
         match is_the_circle {
             true => self.circle.takes_up_the_keys(),
-            false => window.focus(DRAFT),
+            false if self.holds_a_question() => window.focus(DRAFT),
+            false => window.focus("quickchat-begin"),
         }
     }
 
@@ -338,32 +342,43 @@ impl Quickchats {
             .child(send)
     }
 
-    /// The words beside a chip that names whom they go to, and which a long name gives way to.
-    fn asked_beside_a_chip(
+    fn beside_the_agent(
         &self,
         ladder: &Ladder,
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let (words, send) = self.words_and_send(Some(say!(ask_anything)), ladder, theme, cx);
-        div()
+        let row = div()
             .id(ASKING)
             .relative()
             .w_full()
             .flex()
             .items_center()
             .gap(space::SM)
-            .p(match ladder.touch {
-                true => design::rem(5.),
-                false => space::XS,
-            })
             .children(self.anchor(cx))
-            .children(self.chip(ladder, theme, cx))
-            .child(words.pl(space::XS))
-            .child(send)
+            .children(self.chip(ladder, theme, cx));
+        if self.holds_a_question() {
+            let (words, send) = self.words_and_send(Some(say!(ask_anything)), ladder, theme, cx);
+            return row
+                .p(match ladder.touch {
+                    true => design::rem(5.),
+                    false => space::XS,
+                })
+                .border_1()
+                .border_color(theme.faint)
+                .bg(theme.background)
+                .child(words.pl(space::XS))
+                .child(send);
+        }
+        let open =
+            cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.open_from_history(cx));
+        let opens = design::button("quickchat-begin", say!(open_quickchat), ladder, theme, open)
+            .enabled(self.chosen().is_some())
+            .busy(self.to_ask.is_some() & self.opening_stopped().is_none());
+        row.child(div().flex_1())
+            .child(div().flex_none().child(opens))
     }
 
-    /// The field on a page, where a host keeps no place for a circle.
     pub(crate) fn asks_on_the_page(
         &self,
         ladder: &Ladder,
@@ -375,19 +390,21 @@ impl Quickchats {
             .text_type(ladder.secondary)
             .text_color(theme.muted);
         let says = self.says_what_is_in_the_way(says, ladder, theme, cx);
-        let field = self.has_whom_to_ask().then(|| {
-            let field = self.asked_beside_a_chip(ladder, theme, cx);
-            field
-                .border_1()
-                .border_color(theme.faint)
-                .bg(theme.background)
+        let refusal = self.opening_stopped().map(|why| {
+            design::alerted(div().id("quickchat-not-open"))
+                .text_color(theme.danger)
+                .child(why)
         });
+        let row = self
+            .has_whom_to_ask()
+            .then(|| self.beside_the_agent(ladder, theme, cx));
         div()
             .w_full()
             .flex()
             .flex_col()
             .gap(space::SM)
-            .children(field)
+            .children(row)
+            .children(refusal)
             .children(says)
     }
 

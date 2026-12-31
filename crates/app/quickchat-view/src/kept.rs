@@ -1,4 +1,4 @@
-//! The reader's question kept in the device's store until it is posted: its words, and once it went
+//! A question an earlier build kept on this device without a conversation: its words, and once it went
 //! out the message id it went under, so a question the app closed over is looked for and never asked
 //! twice.
 use std::collections::BTreeMap;

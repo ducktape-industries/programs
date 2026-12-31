@@ -16,6 +16,7 @@
     "name_choose_agent": "{name}, Choose an agent",
     "new_quickchat": "New quickchat",
     "no_agent_answers_you_here": "No agent answers you here yet. Set one up in Agents.",
+    "no_current_quickchat": "No quickchat is open. Open it again to write.",
     "no_quickchat_holds_these_words": "No quickchat holds these words.",
     "no_quickchats_yet": "No quickchats yet",
     "no_such_quickchat": "No such quickchat",

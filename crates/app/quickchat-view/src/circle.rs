@@ -1,8 +1,6 @@
-//! The circle that stands over every screen where the host keeps a place for one (`host.over_all`):
-//! an agent's face, what it opens, and the talks it still holds. It opens on the talk going with that
-//! agent (`going`), else on the field a question is written in, until the person turns to another. What
-//! they turned to, which talks it holds, where it was left, how large a person made what it opens and
-//! whether it is hidden are this device's; that it is open lasts as long as the window does.
+//! The circle over every screen opens the talk going with its agent, beginning one if needed.
+//! Which talks it holds, where it stands, its size and whether it is hidden are this device's.
+//! It stays open only for this window.
 mod drawn;
 mod edges;
 mod place;
@@ -32,7 +30,7 @@ type Kept = (Option<QuickchatId>, Vec<(QuickchatId, Option<u64>)>);
 /// What the circle opens on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Front {
-    /// The field a question that begins a talk is written in.
+    /// Coming to a talk, or recovering words a previous build kept without one.
     Question,
     Talk(QuickchatId),
 }
@@ -373,18 +371,18 @@ impl Quickchats {
         }
     }
 
-    fn holds_a_question(&self) -> bool {
+    pub(crate) fn holds_a_question(&self) -> bool {
         let is_out = self.asking().sending() | self.agent_asked().is_some();
         is_out | !self.draft.is_blank()
     }
 
-    /// Puts in front what belongs there by now. A talk that began elsewhere takes no field away that
-    /// words stand in.
     fn settle_the_front(&mut self, cx: &mut Context<Self>) {
         let goes_on = self.goes_on();
-        let is_written_in = (self.circle.front == Some(Front::Question)) & self.holds_a_question();
-        let field = is_written_in.then_some(Front::Question);
-        let turned_to = self.circle.turned_to.or(field);
+        let field = self.holds_a_question().then_some(Front::Question);
+        let turned_to = match self.circle.turned_to {
+            Some(Front::Talk(id)) => Some(Front::Talk(id)),
+            _ => field,
+        };
         self.circle.turned_to = turned_to.filter(|_| turned_to != goes_on);
         self.turns(self.circle.turned_to.or(goes_on), cx);
     }
@@ -631,10 +629,15 @@ impl Quickchats {
         self.follow_going(self.agent_in_front().or_else(|| self.asks_whom()), cx);
         self.settle_the_front(cx);
         let is_open = self.circle.is_open & self.circle.is_read;
-        self.circle.is_question_seen |= is_open & (self.circle.front == Some(Front::Question));
+        let is_asking = is_open & (self.circle.front == Some(Front::Question));
+        if let Some(agent) = self.chosen().filter(|_| is_asking) {
+            self.prepare_to_write(agent, cx);
+        }
+        self.circle.is_question_seen |= is_asking;
         let is_known = is_open & self.circle.front.is_some();
         let takes_the_keys = is_known && std::mem::take(&mut self.circle.takes_the_keys);
-        if takes_the_keys & !self.holds_a_talk() & self.has_whom_to_ask() {
+        if takes_the_keys & self.holds_a_question() & !self.holds_a_talk() & self.has_whom_to_ask()
+        {
             window.focus(asking::DRAFT);
         }
         let showing = self.circle.talk_in_front().filter(|_| is_open);

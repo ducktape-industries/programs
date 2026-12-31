@@ -1991,8 +1991,8 @@ one still reads as. One the view cannot read is left where it lies.
 
 `pages-view` (`crates/app/pages-view/src/records.rs`) and `sketch-view`
 (`crates/app/sketch-view/src/records.rs`) keep pages and boards in `Slots`; `forge-view`
-(`crates/app/forge-view/src/drafts.rs`), `harness-view`, `quickchat-view` and `chat-view` keep their
-forms, prompts and questions in `Records`, and `email-view` (`crates/app/email-view/src/letters.rs`)
+(`crates/app/forge-view/src/drafts.rs`), `harness-view` and `chat-view` keep their forms and prompts in `Records`,
+`quickchat-view` its older unsent questions there, and `email-view` (`crates/app/email-view/src/letters.rs`)
 its letters, sealed; `conversations-view` (`crates/app/conversations-view/src/kept_drafts.rs`) keeps
 each draft of a message in a record of its own making, since a post under way goes on in the pane that
 sends it while the others show it. A test for it types, sends, types again, leaves,
