@@ -586,6 +586,8 @@ pub fn a_computer_is_whose_it_asked_once_they_say_so<F: Fixture>(fixture: &F) {
         went_back: Later(None::<WentBack>),
         starts_again: Later(true),
         caught_up: Later(None),
+        keeps_logs: Later(false),
+        in_app: Later(false),
     });
     network.signs(SHED, Act::Runs(tells.clone()));
     let runs = network.computer(SHED).and_then(|listed| listed.runs);

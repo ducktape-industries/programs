@@ -9,6 +9,14 @@ halo-role = { path = "../../roles/halo" }
 validators-role = { path = "../../roles/validators" }
 identity-role = { path = "../../roles/identity" }
 halo-contract = { path = "contract" }
+# which ops wait for their sender's own signature, whomever that one agreed ahead to
+ahead-trait = { path = "../../traits/ahead" }
+# who may read a computer's logs is asked of its owner
+approvals-trait = { path = "../../traits/approvals" }
+# and on a computer that runs in its person's app they are told by a notice of halo's own
+notifications-trait = { path = "../../traits/notifications" }
+notifier-trait = { path = "../../traits/notifier" }
+awaits-role = { path = "../../roles/awaits" }
 ownership-role = { path = "../../roles/ownership" }
 # a program is told that one of its computers takes less of its work
 placed-trait = { path = "../../traits/placed" }
@@ -17,6 +25,7 @@ scheduler-role = { path = "../../roles/scheduler" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
+ducklink = { workspace = true }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 # what an answer is read from, for code on a computer that follows it
@@ -25,6 +34,7 @@ program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+approvals = { path = "../../app/approvals" }
 # the list of every road out of a program, which `tests/may.rs` holds one of
 hostile = { path = "../../sdk/hostile" }
 # `conformance::answers`: what the role is asked

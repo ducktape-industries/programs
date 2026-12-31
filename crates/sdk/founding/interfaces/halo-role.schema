@@ -610,6 +610,21 @@
       }
     ],
     [
+      "Feature<halo/logs>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op LogRead",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Feature<halo/owners>",
       {
         "struct": {
@@ -695,6 +710,10 @@
               [
                 "halo/lending",
                 "Feature<halo/lending>"
+              ],
+              [
+                "halo/logs",
+                "Feature<halo/logs>"
               ]
             ]
           }
@@ -854,6 +873,25 @@
       }
     ],
     [
+      "LogLines",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "older",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Node",
       {
         "struct": {
@@ -945,6 +983,11 @@
               49,
               "ApproveCommandThatReaches",
               "Op__ApproveCommandThatReaches"
+            ],
+            [
+              51,
+              "LogRead",
+              "Op__LogRead"
             ]
           ]
         }
@@ -1070,6 +1113,25 @@
               [
                 "most",
                 "Open<Share>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__LogRead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ask",
+                "u64"
+              ],
+              [
+                "read",
+                "Result<Open<LogLines>, String>"
               ]
             ]
           }
@@ -1211,6 +1273,19 @@
     ],
     [
       "Open<Lent>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<LogLines>",
       {
         "sequence": {
           "elements": "u8",
@@ -2083,6 +2158,26 @@
       }
     ],
     [
+      "Result<Open<LogLines>, String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Ok",
+              "Open<LogLines>"
+            ],
+            [
+              0,
+              "Err",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Returns<Op>",
       {
         "struct": {
@@ -2146,6 +2241,14 @@
               [
                 "caught_up",
                 "Later<Option<u64>>"
+              ],
+              [
+                "keeps_logs",
+                "Later<bool>"
+              ],
+              [
+                "in_app",
+                "Later<bool>"
               ]
             ]
           }

@@ -29,6 +29,8 @@ pub(super) fn says(caught_up: Option<u64>) -> Runs {
         went_back: Later(None),
         starts_again: Later(false),
         caught_up: Later(caught_up),
+        keeps_logs: Later(false),
+        in_app: Later(false),
     }
 }
 

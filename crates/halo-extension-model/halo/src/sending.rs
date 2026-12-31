@@ -4,7 +4,8 @@
 use abi::role::halo::http::{Head, Opened};
 use contract::address;
 use model_adapter_trait::{self as adapter, Answer, Ask, Call, Json, Path, Told, Writing, Written};
-use program::{Ctx, Error, code, invalid};
+use program::log::Text;
+use program::{Ctx, Error, code, invalid, log};
 
 use crate::accounts::{self, Account, Reached};
 use crate::adapting;
@@ -129,7 +130,25 @@ pub(crate) async fn sent(
     };
     let head = headed(account, call, shown).map_err(invalid)?;
     let opened = match row {
-        Some(row) => halo_queue::placed_http_open(ctx, &row.node, row.id, &head, &call.body).await,
+        Some(row) => {
+            log!(ctx, "asks the provider", call = row.id);
+            let opened =
+                halo_queue::placed_http_open(ctx, &row.node, row.id, &head, &call.body).await;
+            match &opened {
+                Ok(Opened { status, .. }) => {
+                    log!(ctx, "the provider answers", call = row.id, status = *status);
+                }
+                Err(error) => {
+                    log!(
+                        ctx,
+                        "the provider doesn't answer",
+                        call = row.id,
+                        code = Text(&error.code)
+                    );
+                }
+            }
+            opened
+        }
         None => ctx.http_open(&head, &call.body).await,
     };
     match opened {

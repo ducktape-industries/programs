@@ -6,7 +6,7 @@ use halo_role as role;
 
 use abi::open::Open;
 
-use crate::{Capability, Class, Coordinator, Grants, Op, Query, Share, Terms};
+use crate::{Capability, Class, Coordinator, Grants, LogSeen, Op, Query, Share, Terms};
 
 pub const ENDS: &str = "\
     Open at_once\nSet at_once\nClose at_once\nRegister at_once\nLeave at_once\n\
@@ -20,7 +20,8 @@ pub const ENDS: &str = "\
     RegisterInvited at_once\nAllowProgram at_once\nOpenByLink at_once\n\
     ApproveCommand at_once\nTakeBackCommand at_once\nLimitUse at_once\n\
     Lends at_once\nPlace at_once\nOpenMachine at_once\nSendWork at_once\n\
-    Permit at_once\nApproveCommandThatReaches at_once\n";
+    Permit at_once\nApproveCommandThatReaches at_once\nReadLog at_once\nLogRead at_once\n\
+    AnswerLogAsk at_once\nChangeLogReaders at_once\n";
 
 pub(crate) struct Ops;
 
@@ -286,6 +287,39 @@ impl Described for Ops {
                 "Have a computer start its halo again, with the node that runs it, when only a new start ends what ails it: node is its key. The computer's owner, or an account they let in by name to a program that has a shell there (Place), since that one can do anything there already. No person has to say yes first. Read its log before, since a new start empties it, and look for the cause: ## When a computer is in trouble in the guide says how, and how to see that it is back. What pauses for some seconds is the halo's own work: agents' answers, of which one it is in the middle of is asked again, new calls, and word of how its runs go. Commands and builds already running there go on, and it finds them again. Where the computer is the network's only validator (valset's Validators), no block comes until then. The op applies at once and the computer does it as it hears of that block, or, where its own node no longer follows the network, once the next epoch closes. It reaches no computer that is off, asleep or without a network, nor one whose halo is down. Refused for one whose release is from before this op: its person starts it there.",
                 Op::StartAgain { node: node_key() },
             ),
+            op(
+                "ReadLog",
+                "Read what a program logged on a computer, when it does something wrong there and what the network says of it doesn't tell why: what its own code says it did and what came of it, and why each run of it ended refused, which stands nowhere else. Read it before you guess, and before StartAgain. node is the computer's key and program the app (Logs says of which programs it keeps a log). lines is how many, the newest first asked for: begin with 100. The answer has text, oldest line first, each with its number, the time in UTC, the run it was said in and who said it, the program or halo; and older, which you send as before for the lines before these, null where there are none. At most 64 KiB come at once. What you read stands in the chain for everyone, and nobody can take it back, so read what you need. The computer's owner gets the lines at once, and an account they let read its logs too (ChangeLogReaders). For anybody else the owner is asked, and this call waits for their yes, which they give in person even where they agreed ahead to whatever you ask: just send it, and ask them nothing yourself. Where the network runs inside the app of the person at that computer (asks_each_time in Logs), what it logs is private to them: they are shown the lines of each reading first and let go those they saw, so you may get fewer than you asked for, at most 100 come at once, and none logged since. After permission, the call waits for the computer to answer. Refused, saying what to do, for a computer whose release keeps no logs yet, and for a program its owner put there before it could.",
+                Op::ReadLog {
+                    node: node_key(),
+                    program: "ducktape-industries/model".into(),
+                    before: None,
+                    lines: 100,
+                },
+            ),
+            of_role::<role::Op>("LogRead"),
+            op(
+                "AnswerLogAsk",
+                "Let go the lines of one reading that waits for you to see them (asks in Logs), or refuse it: the computer's owner alone, on the page that shows them the lines, so nobody has to write it. ask is the reading's number. lets says which lines they saw: before the number after the last of them, lines how many, sha256 of the exact text shown privately to the owner. If the owner allows it, the computer sends that very text or nothing. Every line sent is on the chain for everyone and cannot be deleted. With lets null it is refused, and whoever sent ReadLog takes their own reading back so. Refused for a reading that is over.",
+                Op::AnswerLogAsk {
+                    node: node_key(),
+                    ask: 12,
+                    lets: Some(LogSeen {
+                        before: 1193,
+                        lines: 6,
+                        sha256: [7; 32],
+                    }),
+                },
+            ),
+            op(
+                "ChangeLogReaders",
+                "Let accounts read the logs one computer keeps, of every app there, from now on, or no longer: the computer's owner alone. An agent that sends ReadLog has its owner asked for this by itself. Who is in remove reads nothing more from then on, and a reading of theirs under way ends refused; what they read before stays on the chain. The owner adds in person, whomever they agreed ahead to. Taking off works from any device of theirs, and through anybody they entrusted with this op. Refused, for add, on a computer where the network runs inside its person's app, who is asked for each reading.",
+                Op::ChangeLogReaders {
+                    node: node_key(),
+                    add: vec![21],
+                    remove: Vec::new(),
+                },
+            ),
             older(
                 "PlaceOn",
                 "",
@@ -535,6 +569,11 @@ impl Described for Queries {
                     after: None,
                     limit: Some(20),
                 },
+            ),
+            query(
+                "Logs",
+                "Which logs one computer keeps, by its key, and who reads them. programs are the apps whose log it keeps, each from when its owner put it there. readers are the accounts that read them with nobody asked, beside the computer's owner, who let each of them in (ChangeLogReaders), with since when in milliseconds since 1970. asks_each_time is true where the network runs inside the app of the person at that computer: every reading by someone else waits until the owner sees its lines, and readers is empty. asks are the readings that wait for that, oldest first, each with who asked, for which program and how many lines, and since when. answers is whether the computer's release keeps logs at all. ReadLog reads one. Null for an unlisted key.",
+                Query::Logs { node: node_key() },
             ),
             of_role::<role::Query>("Commands"),
             of_role::<role::Query>("Slots"),

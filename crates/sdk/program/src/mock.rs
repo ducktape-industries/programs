@@ -95,6 +95,7 @@ pub struct MockState {
     pub next_message: u64,
     pub events: Vec<Vec<u8>>,
     pub calls: Vec<Called>,
+    pub logged: Vec<String>,
     pub next_ticket: Ticket,
     pub deferred: bool,
     pub resumes: Vec<Resumed>,
@@ -879,6 +880,11 @@ impl MockHost {
             } => {
                 let ticket = mock.next_ticket;
                 mock.next_ticket += 1;
+                if target == abi::role::halo::LOG {
+                    let line = abi::decode::<abi::role::halo::LogLine>(&payload);
+                    mock.logged.push(line.expect("a line of a log").text);
+                    return HostReply::Ticket(ticket);
+                }
                 mock.calls.push(Called {
                     ticket,
                     target,
@@ -985,6 +991,10 @@ impl MockHost {
 
     pub fn take_calls(&self) -> Vec<Called> {
         std::mem::take(&mut self.borrow_mut().calls)
+    }
+
+    pub fn take_logged(&self) -> Vec<String> {
+        std::mem::take(&mut self.borrow_mut().logged)
     }
 
     pub fn take_deferred(&self) -> bool {

@@ -9,8 +9,8 @@ mod powers;
 pub use abi::carrier::Runs;
 pub use abi::open::{Later, Open};
 pub use abi::role::halo::{
-    Capability, Class, Coordinator, Coordinators, Grants, Lane, LaneId, MAX_NAME, MAX_PAGE,
-    Placement, PlacementId, Share, Slot,
+    Capability, Class, Coordinator, Coordinators, Grants, Lane, LaneId, LogLines, MAX_NAME,
+    MAX_PAGE, Placement, PlacementId, Share, Slot,
 };
 use abi::{AccountNumber, BlobId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -257,6 +257,30 @@ pub enum Op {
         command: Command,
         reaches: String,
     } = 49,
+    /// Ask for the newest lines before a cursor, subject to the computer owner's consent.
+    ReadLog {
+        node: Vec<u8>,
+        program: String,
+        before: Option<u64>,
+        lines: u32,
+    } = 50,
+    /// The signing computer's answer to an ask it found in its rows (`abi::role::halo::LOG_ASKS`).
+    LogRead {
+        ask: u64,
+        read: Result<Open<LogLines>, String>,
+    } = 51,
+    /// Release exactly the lines shown or decline; the caller may also withdraw.
+    AnswerLogAsk {
+        node: Vec<u8>,
+        ask: u64,
+        lets: Option<LogSeen>,
+    } = 52,
+    /// Add or remove standing readers of this computer's logs.
+    ChangeLogReaders {
+        node: Vec<u8>,
+        add: Vec<AccountNumber>,
+        remove: Vec<AccountNumber>,
+    } = 53,
 }
 
 /// What a node takes: `allowed`, what its owner placed its programs with, and `takes`, those of it that its
@@ -483,6 +507,49 @@ pub enum Query {
         after: Option<Vec<u8>>,
         limit: Option<u32>,
     } = 44,
+    /// Which logs `node`'s computer keeps and who reads them; none for an unlisted key.
+    #[ask(Reply::Logs(Option<Open<Logs>>))]
+    Logs { node: Vec<u8> } = 45,
+}
+
+/// What this computer keeps, who may read it and which readings await review.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Logs {
+    pub programs: Vec<String>,
+    pub readers: Vec<LogReader>,
+    pub asks_each_time: bool,
+    pub answers: bool,
+    pub asks: Vec<LogAsked>,
+}
+
+/// A reading whose lines the computer's owner is to see before they let them go (`Op::AnswerLogAsk`).
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct LogAsked {
+    pub ask: u64,
+    pub by: AccountNumber,
+    pub program: String,
+    pub before: Option<u64>,
+    pub lines: u32,
+    pub since_ms: u64,
+}
+
+pub const LOG_ASK: &str = "log-ask";
+
+pub const LINES_TO_SEE: u32 = 100;
+
+/// The count, exclusive upper bound and digest of the exact lines the owner saw.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct LogSeen {
+    pub before: u64,
+    pub lines: u32,
+    pub sha256: [u8; 32],
+}
+
+/// An account a computer's owner lets read the logs it keeps.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct LogReader {
+    pub account: AccountNumber,
+    pub since_ms: u64,
 }
 
 /// What a computer's owner lets one program do there.
@@ -636,6 +703,7 @@ pub enum Reply {
         computers: Vec<Open<Computer>>,
         next: Option<Vec<u8>>,
     } = 44,
+    Logs(Option<Open<Logs>>) = 45,
 }
 
 /// What one listed node's halo says it runs.
@@ -664,6 +732,7 @@ impl program::Interface for Contract {
         ::program::schema::returns::<Removed>("ApproveCommand"),
         ::program::schema::returns::<Placed>("Place"),
         ::program::schema::returns::<Removed>("ApproveCommandThatReaches"),
+        ::program::schema::returns::<Open<LogLines>>("ReadLog"),
     ];
 }
 
@@ -721,7 +790,11 @@ fn op_variants_only_append() {
             "OpenMachine",
             "SendWork",
             "Permit",
-            "ApproveCommandThatReaches"
+            "ApproveCommandThatReaches",
+            "ReadLog",
+            "LogRead",
+            "AnswerLogAsk",
+            "ChangeLogReaders"
         ]
     );
 }

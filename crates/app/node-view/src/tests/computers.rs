@@ -7,7 +7,7 @@ use std::rc::Rc;
 use abi::open::{Later, Open};
 use ducklink::{Brings, Lets, NetworkLink};
 use halo_contract as contract;
-use halo_contract::{Asking, Callers, Capability, Contract as Halo, Coordinator, Op, Share};
+use halo_contract::{Asking, Callers, Capability, Contract as Halo, Coordinator, Logs, Op, Share};
 use program::requires::{self, Stated, StatedHalo, StatedOnAComputer};
 use programs_role::{Contract as Programs, Entry, UnderName};
 use validators_role::{
@@ -24,7 +24,9 @@ use super::*;
 use crate::hosting::WorksFor;
 
 mod limits;
+mod logs;
 mod others;
+mod preview;
 mod runs;
 
 const READER: u64 = 1;
@@ -90,6 +92,7 @@ struct Machine {
     limit: Share,
     /// The most it says it can be held to, none before its release knows limits.
     most: Option<Share>,
+    logs: Option<Logs>,
 }
 
 #[derive(Clone, Default)]
@@ -175,6 +178,7 @@ fn shed() -> Machine {
         node: None,
         limit: Share::default(),
         most: Some(Share::default()),
+        logs: None,
     }
 }
 
@@ -395,6 +399,10 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
                 anyone: Later(machine.is_open),
             })
         })),
+        Query::Logs { node } => {
+            let logs = machine(&node).and_then(|machine| machine.logs);
+            Reply::Logs(logs.as_ref().map(Open::of))
+        }
         Query::Writes { key } => Reply::Writes(machine(&key).map(|machine| contract::Writes {
             account: machine.has_no_account.is_none().then_some(40),
             why: machine.has_no_account.map(str::to_owned),
@@ -464,6 +472,9 @@ fn halo_applies(world: &mut World, op: Op) -> Submitted {
             let machine = machines.iter_mut().find(|machine| machine.key == node);
             let machine = machine.unwrap();
             machine.says(&program, &does);
+            if let Some(logs) = &mut machine.logs {
+                logs.programs.push(program.clone());
+            }
             let may = machine.may(&program);
             assert!(needs(&program).iter().all(|need| may.contains(need)));
             let named = match callers {
@@ -531,6 +542,18 @@ fn halo_applies(world: &mut World, op: Op) -> Submitted {
         Op::LimitUse { node, to } => {
             let machine = machines.iter_mut().find(|machine| machine.key == node);
             machine.unwrap().limit = to.read().unwrap();
+        }
+        Op::AnswerLogAsk { node, ask, .. } => {
+            let machine = machines.iter_mut().find(|machine| machine.key == node);
+            let logs = machine.unwrap().logs.as_mut().unwrap();
+            logs.asks.retain(|pending| pending.ask != ask);
+        }
+        Op::ChangeLogReaders { node, add, remove } => {
+            assert!(add.is_empty(), "the page lets nobody in");
+            let machine = machines.iter_mut().find(|machine| machine.key == node);
+            let logs = machine.unwrap().logs.as_mut().unwrap();
+            logs.readers
+                .retain(|reader| !remove.contains(&reader.account));
         }
         other => panic!("not an op of the page: {other:?}"),
     }

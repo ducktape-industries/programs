@@ -102,7 +102,22 @@ stands as it stood. Nothing here says that they declined, whether it was a switc
 (`Undone::is_declined`). Why the network refused a press stands under the switch or the button it was
 (`Refused::switch`), so it says of itself what was refused.
 
-Under those switches stands how much of the computer the network may use (`src/ui/limits.rs`): the owner's word in
+Under those switches, Logs (`src/ui/logs.rs`) lists what the computer keeps and who may read it. A program
+placed before logs has a Keep a log button: `Place` again as it stands, with the owner's consent to use the
+disk. An older computer needs an update. On a standalone computer one approval puts a reader on this list,
+with the day beside the name. Take back sends `ChangeLogReaders` and leaves the row in place as Taken back.
+Even if the computer goes back to a release without logs, a grant can still be taken back.
+
+Where the computer runs inside its owner's app there are no standing readers. Review on a request or its
+notice opens `log-ask/<node hex>/<ask>`. `src/preview.rs` follows the computer's private logs lane as the owner
+using `log-preview` (halo's guide, “Show the lines to their owner”). Only this page holds the answer. Leaving
+it or changing account, signing key or network drops the stream and the lines. The page shows the requester,
+program and computer and lets the owner decline before any lines arrive. It wraps each line as plain text in
+one scrolling page. Only below the last line can the owner let those lines be read. `AnswerLogAsk` carries
+what identifies them, not the preview. The computer's matching answer becomes public to the network. A
+failed or empty preview offers another look, never Allow. A request another device answered is over.
+
+Then comes how much of the computer the network may use (`src/ui/limits.rs`): the owner's word in
 halo (`LimitUse`), which the computer's halo holds everything it starts there to, all of it together. Nothing is
 limited until they say so, and the page says that beside the most there is as the computer is set up (`Lent`'s
 `most`), which is less than the computer has where its system holds the halo to less. Set a limit asks in the

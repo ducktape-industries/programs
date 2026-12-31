@@ -40,6 +40,7 @@ const PAST_THE_FIRST_LINE: [Past; 5] = [
             "Lacks",
             "Leave",
             "Lends",
+            "LogRead",
             "Register",
             "RegisterInvited",
             "TakeOut",

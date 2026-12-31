@@ -6,7 +6,7 @@ use ::program::{Error, MockChain, code};
 use super::may::{beside, owned, said};
 use super::slots::{OPERATOR, OPERATOR_KEY, nobody_new, owners_terms};
 use super::{STRANGER, as_key, enacted, key};
-use crate::{Callers, Capability, Command, Op, PROGRAM, Share, Terms, counts};
+use crate::{Callers, Capability, Command, LogSeen, Op, PROGRAM, Share, Terms, counts};
 
 const NODE: u8 = 20;
 const FACE: u8 = 90;
@@ -77,6 +77,22 @@ fn lend(add: &[u64], remove: &[u64]) -> Op {
     }
 }
 
+fn log_readers(add: &[u64], remove: &[u64]) -> Op {
+    Op::ChangeLogReaders {
+        node: key(NODE),
+        add: add.to_vec(),
+        remove: remove.to_vec(),
+    }
+}
+
+fn answers_a_reading(lets: Option<LogSeen>) -> Op {
+    Op::AnswerLogAsk {
+        node: key(NODE),
+        ask: 1,
+        lets,
+    }
+}
+
 fn allow(add: &[Capability], remove: &[Capability]) -> Op {
     Op::AllowProgram {
         node: key(NODE),
@@ -144,6 +160,12 @@ fn a_program_or_a_person_comes_onto_a_computer_by_its_owners_guard_alone() {
         allow(&BUILDS, &[]),
         approve(),
         approve_reaching(),
+        log_readers(&[STRANGER], &[]),
+        answers_a_reading(Some(LogSeen {
+            before: 9,
+            lines: 8,
+            sha256: [7; 32],
+        })),
     ];
     for op in counted.iter().chain(&older) {
         assert!(counts(op), "{op:?}");
@@ -167,6 +189,7 @@ fn whatever_takes_it_back_goes_by_any_key_of_theirs() {
         change_terms(&[STRANGER], &[]),
         open(true),
         attach(true),
+        log_readers(&[STRANGER], &[]),
     ];
     for op in &by_the_guard {
         send(&chain, FACE, op).unwrap();
@@ -182,7 +205,9 @@ fn whatever_takes_it_back_goes_by_any_key_of_theirs() {
         attach(false),
         limit,
         allow(&[], &BUILDS),
+        log_readers(&[], &[STRANGER]),
     ];
+    assert!(!counts(&answers_a_reading(None)));
     for op in &taken_back {
         assert!(!counts(op), "{op:?}");
         send(&chain, OPERATOR_KEY, op).unwrap();

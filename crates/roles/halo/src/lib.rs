@@ -12,8 +12,8 @@ use abi::AccountNumber;
 pub use abi::carrier::Runs;
 pub use abi::open::{Later, Open};
 pub use abi::role::halo::{
-    Capability, Class, Coordinator, Coordinators, Grants, Lane, LaneId, MAX_NAME, MAX_PAGE,
-    Placement, PlacementId, Share, Slot,
+    Capability, Class, Coordinator, Coordinators, Grants, Lane, LaneId, LogLines, MAX_NAME,
+    MAX_PAGE, Placement, PlacementId, Share, Slot,
 };
 pub use asking::{
     claimed_owner, commands_asked, commands_of, computer, is_put_on, listed, open_lane,
@@ -102,6 +102,12 @@ pub enum Op {
         command: Command,
         reaches: String,
     } = 49,
+    /// The signing computer answers an ask that `abi::role::halo::LOG_ASKS` keeps for it.
+    #[tool_op(ends = at_once, description = "A computer's own halo sends it by its key, once it finds an ask there that it may answer: the lines of the log it keeps of one program, or why it has none to give. ask is the ask's number. Whoever asked gets them as the answer of their own call. Refused once nobody waits for that ask, as when the computer's owner took it back.", example = crate::examples::log_read)]
+    LogRead {
+        ask: u64,
+        read: Result<abi::open::Open<LogLines>, String>,
+    } = 51,
 }
 
 #[derive(
@@ -449,6 +455,11 @@ impl Interface for Contract {
             name: "lending",
             without: "a computer can't say how far it can hold the network to a limit",
             asked: &["op Lends"],
+        },
+        Feature {
+            name: "logs",
+            without: "nobody reads from here what a program logs on a computer",
+            asked: &["op LogRead"],
         },
     ];
 }

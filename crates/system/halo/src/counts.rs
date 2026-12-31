@@ -1,10 +1,9 @@
 //! `Capability::Counts` came after programs that read the counts: until it did, a computer told each program
 //! placed there what every other one did. So whoever placed one until then placed it with that, and it keeps
 //! it by name where its code says it reads them. From then on a computer tells it to no other.
-use ::program::requires::{self, SECTION};
-use ::program::{Error, ExecCtx, QueryCtx, section};
+use ::program::{Error, ExecCtx, QueryCtx};
 
-use crate::placements::{OPTIONAL, optional, rostered, slots_for};
+use crate::placements::{OPTIONAL, optional, slots_for, stated};
 use crate::tables::{COUNTS_BY_NAME, GRANTS};
 use crate::{Capability, may};
 
@@ -46,11 +45,6 @@ fn stands_with_them(ctx: &ExecCtx, program: &String) -> Result<(), Error> {
 }
 
 fn its_code_names_them(ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
-    let Some(code) = rostered(ctx, program)? else {
-        return Ok(false);
-    };
-    let states = section::read(ctx, code, SECTION).ok().flatten();
-    let states = states.and_then(|states| requires::read(&states).ok());
-    let halo = states.and_then(|states| states.halo);
+    let halo = stated(ctx, program)?.and_then(|states| states.halo);
     Ok(halo.is_some_and(|halo| halo.optional.contains(&Capability::Counts)))
 }

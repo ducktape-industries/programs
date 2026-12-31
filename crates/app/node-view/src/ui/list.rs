@@ -22,7 +22,7 @@ pub(super) fn row_key(view: &Nodes, pick: &Pick) -> String {
     let key = match pick {
         Pick::Network | Pick::Meet | Pick::Running(_) => return "nodes-network".to_owned(),
         Pick::Adding => return ADD_ROW.to_owned(),
-        Pick::Member(key) | Pick::Computer(key) => key,
+        Pick::Member(key) | Pick::Computer(key) | Pick::LogAsk(key, _) => key,
     };
     if let Some(own) = view.owned().and_then(|read| read.own(key)) {
         return computers::row_key(&own);

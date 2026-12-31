@@ -1,6 +1,9 @@
 {
   "a_network_may_word": {},
   "no_network_may_word": {
+    "computer_keeps_its_log": "The computer keeps what it logs there, up to 50 MB. Others read that only once you let them.",
+    "every_log_until_taken_back": "This goes for the log of every app there, until you take it back on the computer's page.",
+    "everyone_sees_what_was_read": "What is read is then there for everyone in this network to see, and can't be deleted.",
     "it_can_do_what_has_no_words": "It can do something this network has no words for yet.",
     "it_can_keep_files_in_folder": "It can keep files in a folder of its own.",
     "it_can_keep_keys_there": "It can keep keys and sign-ins there, sealed.",
@@ -21,6 +24,7 @@
     "let_everyone_use_a_program": "Let everyone in this network use the program in slot {slot} of your computer?",
     "let_everyone_use_computer": "Let everyone in this network use your computer?",
     "let_everyone_use_program": "Let everyone in this network use {program} on your computer?",
+    "let_people_read_logs_there": "Let {people} read the logs of the apps on your computer?",
     "let_people_use_a_program": "Let {people} use the program in slot {slot} of your computer?",
     "let_people_use_program": "Let {people} use {program} on your computer?",
     "let_people_use_your_computers": "Let {people}, and their agents, use every program that works for you on your computers?",

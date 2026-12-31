@@ -1439,6 +1439,8 @@ fn each_members_node_says_what_it_runs_and_the_row_leaves_with_the_member() {
             went_back: crate::Later(None),
             starts_again: crate::Later(false),
             caught_up: crate::Later(None),
+            keeps_logs: crate::Later(false),
+            in_app: crate::Later(false),
         })
     };
     let newer = |commit: u8| {

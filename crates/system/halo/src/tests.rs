@@ -740,6 +740,7 @@ mod commands;
 mod folders;
 mod followed;
 mod guards;
+mod logs;
 mod may;
 mod older;
 mod place;

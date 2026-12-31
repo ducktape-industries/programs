@@ -3,7 +3,7 @@
 use computers_view::statement;
 use futures::future::try_join_all;
 use halo_contract::{
-    Asking, Callers, Capability, Contract as Halo, Op, Open, Placement, PlacementId, Removed,
+    Asking, Callers, Capability, Contract as Halo, Logs, Op, Open, Placement, PlacementId, Removed,
     Share, Terms, ask, over_a_computer, unheld,
 };
 use program::requires::{StatedOnAComputer, WorksFor};
@@ -46,6 +46,7 @@ pub(crate) struct Computer {
     pub(crate) does: Vec<Does>,
     pub(crate) unsent: Option<Unsent>,
     pub(crate) limits: Limits,
+    pub(crate) logs: Option<Logs>,
     /// Why the network takes nothing the computer writes; none where it does.
     pub(crate) unheard: Option<String>,
 }
@@ -240,6 +241,14 @@ impl Computer {
 
     pub(crate) fn does(&self, program: &str) -> Option<&Does> {
         self.does.iter().find(|does| does.program == program)
+    }
+
+    pub(crate) fn unlogged(&self) -> Vec<&Does> {
+        let Some(logs) = self.logs.as_ref().filter(|logs| logs.answers) else {
+            return Vec::new();
+        };
+        let is_kept = |does: &&Does| logs.programs.contains(&does.program);
+        self.on().filter(|does| !is_kept(does)).collect()
     }
 
     /// The programs that answer everyone and get no work that names no computer.
@@ -584,8 +593,9 @@ async fn computer(
     let writes = host.query(ask::Writes { key: key.clone() });
     let can = host.query(ask::Machine { key: key.clone() });
     let lent = host.query(ask::Lent { node: key.clone() });
-    let (mut rows, node, writes, can, lent) =
-        futures::try_join!(does_on(host, &key), node, writes, can, lent)?;
+    let logs = host.query(ask::Logs { node: key.clone() });
+    let (mut rows, node, writes, can, lent, logs) =
+        futures::try_join!(does_on(host, &key), node, writes, can, lent, logs)?;
     let Some(lent) = lent else {
         return Ok(None);
     };
@@ -615,6 +625,7 @@ async fn computer(
         does,
         unsent: None,
         limits: lent.as_ref().map(Limits::from).unwrap_or_default(),
+        logs: logs.and_then(|logs| logs.read()),
         unheard: writes.and_then(|writes| writes.why),
         key,
     }))
@@ -811,6 +822,32 @@ fn beyond(these: &[u64], those: &[u64]) -> Vec<u64> {
 pub(crate) async fn limit_use(host: Host, node: Vec<u8>, to: Share) -> Result<(), Undone> {
     let to = Open::of(&to);
     sent(&host, Op::LimitUse { node, to }).await
+}
+
+pub(crate) async fn keep_logs(host: Host, computer: Computer) -> Result<(), Undone> {
+    let again = computer.unlogged().into_iter().map(|does| {
+        let nobody_new = Callers::Named(Vec::new());
+        place(&computer.key, &does.program, &does.said(), nobody_new)
+    });
+    in_one_act(&host, again.collect(), None).await
+}
+
+pub(crate) async fn answer_log(
+    host: Host,
+    node: Vec<u8>,
+    ask: u64,
+    lets: Option<halo_contract::LogSeen>,
+) -> Result<(), Undone> {
+    sent(&host, Op::AnswerLogAsk { node, ask, lets }).await
+}
+
+pub(crate) async fn read_no_more(host: Host, node: Vec<u8>, account: u64) -> Result<(), Undone> {
+    let readers = Op::ChangeLogReaders {
+        node,
+        add: Vec::new(),
+        remove: vec![account],
+    };
+    sent(&host, readers).await
 }
 
 pub(crate) async fn take(host: Host, node: Vec<u8>) -> Result<(), Undone> {

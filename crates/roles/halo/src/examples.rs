@@ -1,6 +1,7 @@
 //! A working value of each op and query, as its description shows it.
 use crate::{
-    Call, Callers, Capability, Class, Command, Grants, Op, Open, Query, Share, Which, node_label,
+    Call, Callers, Capability, Class, Command, Grants, LogLines, Op, Open, Query, Share, Which,
+    node_label,
 };
 
 const COMPUTE: &str = "ducktape-industries/compute";
@@ -47,6 +48,20 @@ pub fn lends() -> Op {
             disk: Some(900 << 30),
         }),
     }
+}
+
+pub fn log_read() -> Op {
+    Op::LogRead {
+        ask: 12,
+        read: Ok(log_lines()),
+    }
+}
+
+pub fn log_lines() -> Open<LogLines> {
+    Open::of(&LogLines {
+        text: "41 2026-12-31T03:12:07Z 9 program asked the provider: status 529\n42 2026-12-31T03:12:07Z 9 halo the run ended refused: overloaded\n".into(),
+        older: Some(41),
+    })
 }
 
 pub fn take_out() -> Op {

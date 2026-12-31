@@ -15,6 +15,8 @@ pub fn counts(op: &Op) -> bool {
         Op::AllowProgram { add, .. } => !add.is_empty(),
         Op::LendTo { add, .. } => !add.is_empty(),
         Op::ChangeTerms { add_callers, .. } => !add_callers.is_empty(),
+        Op::ChangeLogReaders { add, .. } => !add.is_empty(),
+        Op::AnswerLogAsk { lets, .. } => lets.is_some(),
         Op::Terms { terms, .. } => lets_somebody_in(terms.as_ref()),
         Op::Open { .. }
         | Op::Set { .. }
@@ -51,7 +53,9 @@ pub fn counts(op: &Op) -> bool {
         | Op::Lends { .. }
         | Op::CarryOn
         | Op::Follow { .. }
-        | Op::StartAgain { .. } => false,
+        | Op::StartAgain { .. }
+        | Op::ReadLog { .. }
+        | Op::LogRead { .. } => false,
     }
 }
 

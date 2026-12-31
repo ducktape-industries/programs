@@ -13,8 +13,9 @@ mod seen;
 mod tests;
 
 pub(crate) use computer::{
-    Able, Answers, AtWork, Computer, Computers, Does, Unsent, answer, ask_for_work, computers,
-    lets, limit_use, open_to_everyone, switch_off, switch_on, take, take_out, turn_away,
+    Able, Answers, AtWork, Computer, Computers, Does, Unsent, answer, answer_log, ask_for_work,
+    computers, keep_logs, lets, limit_use, open_to_everyone, read_no_more, switch_off, switch_on,
+    take, take_out, turn_away,
 };
 pub(crate) use network::{Says, motion};
 pub(crate) use seen::{Runs, Seen, listed, listed_beside, seen};

@@ -86,6 +86,15 @@ at its node, and where a request fails and `placed_still_mine` says false there 
 the network ended doesn't go on at the other server either. A halo from before this sends the request to its
 end.
 
+A placed program says what it does with `log!(ctx, "the provider answered", call = row.id, status = 429u16)`, a
+line in the log its computer keeps of it (core's `docs/reference.md`, "The log of a placed program"). It
+needs no grant and waits for nothing, and a halo from before logs lets it pass. Who may read one is the halo
+program's to say, and what an agent reads of it stands on the chain. So a line takes literals, numbers and
+truth values as they are, and anything else only as `Text(..)` (`src/log.rs`), by which its author says that
+no person's words, address or secret can be in it. Say what a run waits for before it waits, and what came
+after: what the halo itself writes there, such as why a run ended refused, needs no line. A test reads what
+was said with `MockHost::take_logged`, and `run_placed` neither shows nor answers it.
+
 `crosspond` is a program's door to other networks. `Program::CROSSPOND` (none by
 default) names the protocol roles (`crosspond/<name>`, `is_protocol_role`) the
 program speaks with their versions, and the entry a delivery runs: a frame the

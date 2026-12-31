@@ -7,7 +7,8 @@ use abi::{NetworkId, Refusal, reason};
 use crosspond::placed;
 use crosspond::walk::Sought;
 use crosspond_contract::{LinkId, Op, meeting_key, opened_key, reads_key};
-use program::{Ctx, Error};
+use program::log::Text;
+use program::{Ctx, Error, log};
 
 use crate::letters::Message;
 use crate::relay::{due_acks, due_deliveries, due_pictures, prove, relays_of};
@@ -20,6 +21,8 @@ pub(crate) async fn serve(
     from: &[u8],
     meta: &[u8],
 ) -> Result<(), Error> {
+    let halo = abi::hex(from);
+    log!(ctx, "a linked network's halo writes", halo = Text(&halo));
     match abi::decode::<Meta>(meta) {
         Ok(Meta::Link(link)) => served(ctx, stream, from, link).await,
         Ok(Meta::Pairing { network, peer }) => pairings(ctx, stream, from, network, peer).await,

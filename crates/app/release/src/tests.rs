@@ -2002,6 +2002,8 @@ fn validators_run(commits: &[Option<u8>], protocol: u64) {
             went_back: Later(None),
             starts_again: Later(false),
             caught_up: Later(None),
+            keeps_logs: Later(false),
+            in_app: Later(false),
         }))
     });
     RUNNING.set(told.collect());

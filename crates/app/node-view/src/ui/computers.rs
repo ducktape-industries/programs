@@ -5,7 +5,7 @@ use view::design::{Kind, Ladder, Tone};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful, Toggled};
 
-use super::{limits, list, parts, picking, taking};
+use super::{limits, list, logs, parts, picking, taking};
 use crate::computers::{Asked, Line, Read, Refused, Seat, Switch, short};
 use crate::hosting::{Able, Answers, AtWork, Computer, Does, Says, Unsent, WorksFor};
 use crate::whom::Whom;
@@ -584,6 +584,7 @@ pub(super) fn computer(
         .children(keeps_the_network(view, key, ladder, theme, cx))
         .child(for_everyone(view, read, computer, ladder, theme, cx))
         .child(runs(view, read, computer, ladder, theme, cx))
+        .children(logs::section(view, read, computer, ladder, theme, cx))
         .children(limits::section(view, read, computer, ladder, theme, cx))
         .child(removes(view, computer, ladder, theme, cx))
 }

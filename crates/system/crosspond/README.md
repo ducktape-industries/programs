@@ -116,6 +116,7 @@ Look in this order, and say what you found in plain words before you ask anybody
 3. **The other network is not reached:** its computers are down or moved. Ask its people. Once it is back, everything still owed goes by itself as this network's next epoch opens, about a minute where an epoch is 64 blocks of a second, since packets wait with no end unless they were given one.
 4. **Letters go, one thing does not:** `Status` of the packet, or, for a message, chat's `Deliveries` and `Untaken`. `unauthorized` or `unsupported` there means that the other side has to open the role or add the program.
 5. **The other network changed its validators all at once,** or this link has a `Period` that ran out (`Trust`): its proofs are taken no more. Get today's validators and epoch from its people, as in step 2 of linking, and send `Repin`. Everything else about the link stays.
+6. **None of these explains it:** the log that a computer which carries the link keeps of crosspond has a line for each time it looked at the link, with what came of that and why. halo's `read_log` reads it (`## Read what a program said on a computer` in halo's guide).
 
 `{"outbound": {"to": 3, "after": 0, "limit": 8}}` lists what is still owed.
 

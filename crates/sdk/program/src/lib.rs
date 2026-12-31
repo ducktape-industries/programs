@@ -14,10 +14,10 @@ pub mod features;
 pub mod followed;
 pub mod implements;
 pub mod kernel;
-pub mod lane_follow;
 #[cfg(feature = "light")]
 mod light;
 pub mod live;
+pub mod log;
 #[cfg(not(target_arch = "wasm32"))]
 mod mock;
 mod origin;
@@ -43,6 +43,7 @@ pub mod within;
 pub use abi;
 pub use abi::hook;
 pub use abi::kernel::access::{Action, Need, Ownership, Party, Resource};
+pub use abi::lane_follow;
 pub use abi::{
     Blob, BlobHeader, BlobId, CryptoOp, CryptoReply, Entry, HashKind, Message, Root, Scheme, is_id,
     is_name,

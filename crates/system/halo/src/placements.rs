@@ -4,9 +4,10 @@
 use std::collections::BTreeSet;
 
 use ::program::kernel::error_from;
+use ::program::requires::{self, SECTION, Stated};
 use ::program::{
     Error, ExecCtx, MessageId, Outcome, QueryCtx, Range, Scheme, already_exists, invalid,
-    not_found, unauthorized, unexpected_reply, wrong_state,
+    not_found, section, unauthorized, unexpected_reply, wrong_state,
 };
 
 use crate::tables::{ACCEPTS, GRANTS, OWNER_GRANTS, SHARES, STARTS_AGAIN, UNRUNNABLE};
@@ -29,7 +30,7 @@ use crate::{
     PLACED_FOR, Placement, PlacementId, ProgramGrants, ProgramPlacers, Removed, Running, Runs,
     Slot, TERMS, Unrunnable, Writes, over_a_computer,
 };
-use crate::{folders, may, open_slots, waiting};
+use crate::{folders, logs, may, open_slots, waiting};
 
 pub(crate) const SLOTS: Map<(Vec<u8>, PlacementId), Slot> = Map::new(abi::role::halo::SLOTS);
 pub(crate) const PLACED: Map<(Vec<u8>, PlacementId), Placement> = Map::new("p/");
@@ -202,6 +203,14 @@ pub(crate) fn rostered(ctx: &QueryCtx, program: &str) -> Result<Option<BlobId>, 
     }
 }
 
+pub(crate) fn stated(ctx: &QueryCtx, program: &str) -> Result<Option<Stated>, Error> {
+    let Some(code) = rostered(ctx, program)? else {
+        return Ok(None);
+    };
+    let stated = section::read(ctx, code, SECTION).ok().flatten();
+    Ok(stated.and_then(|stated| requires::read(&stated).ok()))
+}
+
 pub(crate) fn admitted(ctx: &QueryCtx, program: &str) -> Result<Grants, Error> {
     grants(ctx, program)?.ok_or_else(|| {
         not_found(format!(
@@ -363,7 +372,7 @@ pub(crate) fn owned_by_sender(ctx: &ExecCtx, key: &[u8]) -> Result<Node, Error> 
 
 pub(crate) fn its_owners(ctx: &ExecCtx, node: &Node, what: &str) -> Result<Error, Error> {
     Ok(unauthorized(format!(
-        "only node {}'s owner puts programs on it and takes them off, and says what each may do there, whom it answers and how much of the computer the network uses. {}",
+        "only node {}'s owner puts programs on it and takes them off, and says what each may do there, whom it answers, who reads what it logs and how much of the computer the network uses. {}",
         abi::hex(&node.key),
         ask_its_owner(ctx, node.owner, what)?
     )))
@@ -559,6 +568,7 @@ fn owned_by(ctx: &ExecCtx, node: Node, owner: AccountNumber) -> Result<(), Error
             remove(ctx, &node.key, slot.id, &slot.program)?;
         }
         may::forget(ctx, &node.key)?;
+        logs::forget(ctx, &node.key)?;
         allows_nothing_yet(ctx, &node.key);
         SHARES.remove(ctx, &node.key);
         if let Some(before) = node.owner {
@@ -672,7 +682,7 @@ pub(crate) fn writes(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Writes>, Error
 
 /// The account `key` acts as, none where no account holds it, refused where the one that does is
 /// stopped.
-fn account_of(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error> {
+pub(crate) fn account_of(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error> {
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     let asked = identity_role::Query::OfKey { key: key.to_vec() };
     match ctx.query(identity, &asked)? {
@@ -790,6 +800,9 @@ pub(crate) fn unrunnable(
 pub(crate) fn told_runs(ctx: &ExecCtx, told: Open<Runs>) -> Result<(), Error> {
     let key = claimed_signer(ctx)?;
     Runs::told(&told).map_err(error_from)?;
+    if told.read().is_some_and(|runs| runs.in_app.0) {
+        logs::shown_first(ctx, &key)?;
+    }
     RUNS.put(ctx, &key, &told);
     Ok(())
 }
@@ -978,6 +991,7 @@ pub(crate) fn forget(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     MOST_LENT.remove(ctx, &key);
     SHARES.remove(ctx, &key);
     may::forget(ctx, &key)?;
+    logs::forget(ctx, &key)?;
     folders::forget(ctx, &key)?;
     RUNS.remove(ctx, &key);
     STARTS_AGAIN.remove(ctx, &key);
@@ -1163,6 +1177,7 @@ fn take_slot(ctx: &ExecCtx, node: &[u8], id: PlacementId, program: &str) -> Resu
     SLOTS.remove(ctx, &at);
     UNRUNNABLE.remove(ctx, &at);
     open_slots::forget(ctx, program, id);
+    logs::ends_there(ctx, node, program)?;
     may::ends_there(ctx, node, program)
 }
 
@@ -1237,6 +1252,7 @@ fn follow_slot(
     };
     open_slots::forget(ctx, &from, id);
     open_slots::note(ctx, &to, id)?;
+    logs::follow(ctx, &node, &from, &to)?;
     let moved = Slot {
         program: to,
         folder: Some(slot.folder.clone().unwrap_or(from)),

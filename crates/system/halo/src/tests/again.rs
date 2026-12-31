@@ -29,6 +29,8 @@ fn runs(starts_again: bool) -> Runs {
         went_back: Later(None),
         starts_again: Later(starts_again),
         caught_up: Later(None),
+        keeps_logs: Later(false),
+        in_app: Later(false),
     }
 }
 

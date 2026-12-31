@@ -23,6 +23,14 @@
     "Address",
     "주소"
   ],
+  "agent_asks_for_each_log": [
+    "An agent that wants to read one asks you each time. What it reads is then there for everyone in {network} to see, and can't be deleted.",
+    "에이전트가 로그를 읽으려면 매번 허락을 받아야 합니다. 읽은 내용은 {network}의 모든 구성원이 볼 수 있고 삭제할 수 없습니다."
+  ],
+  "agent_let_in_reads_every_log": [
+    "An agent you let in reads the log of every app here. What it reads is then there for everyone in {network} to see, and can't be deleted.",
+    "허용한 에이전트는 이 컴퓨터에 있는 모든 앱의 로그를 읽을 수 있습니다. 읽은 내용은 {network}의 모든 구성원이 볼 수 있고 삭제할 수 없습니다."
+  ],
   "agent_you_leave_out_asks": [
     "An agent you leave out asks you when it needs this computer.",
     "제외한 에이전트는 이 컴퓨터가 필요할 때 사용 허가를 요청합니다."
@@ -30,6 +38,14 @@
   "all_lanes_out_bytes_sent_in": [
     "All lanes: out {bytes_sent} · in {bytes_received} · {total} failures · {datagrams_dropped, number} datagrams dropped",
     "모든 레인: 보냄 {bytes_sent} · 받음 {bytes_received} · 실패 {total}번 · 버린 데이터그램 {datagrams_dropped, number}개"
+  ],
+  "allow_log": [
+    "Allow {count, plural, one {this line} other {these # lines}}",
+    "이 {count}줄 허용"
+  ],
+  "allowed_since_day": [
+    "Allowed since {day}",
+    "{day}부터 허용"
   ],
   "another_computer_signed_this_key": [
     "Another computer signed this, {key}. Run the command on the one this page is about.",
@@ -74,6 +90,14 @@
   "ask_for_it": [
     "Ask for it",
     "요청하기"
+  ],
+  "asks_for_lines": [
+    "{agent} asks to read {count, plural, one {this line} other {these # lines}}",
+    "{agent}가 이 {count}줄을 읽으려고 합니다"
+  ],
+  "asks_for_log": [
+    "{agent} asks to read what {app} logged on {name}",
+    "{agent}가 {name}에서 {app}가 남긴 로그를 읽으려고 합니다"
   ],
   "asks_to_be_names": [
     "asks to be {name}'s",
@@ -267,6 +291,10 @@
     "{dead_bytes} dead · {framed_bytes} large",
     "폐기 {dead_bytes} · 큰 블롭 {framed_bytes}"
   ],
+  "decline_log": [
+    "Decline",
+    "거절"
+  ],
   "demote": [
     "Demote",
     "강등"
@@ -451,6 +479,10 @@
     "HTTP: {requests, number} requests, {client_errors, number} 4xx, {server_errors, number} 5xx",
     "HTTP: 요청 {requests, number}개, 4xx {client_errors, number}개, 5xx {server_errors, number}개"
   ],
+  "if_allowed_to_read": [
+    "If you allow it, {agent} gets only {count, plural, one {this line} other {these # lines}}, not anything logged since. Everyone in {network} can then see what you shared, and it can’t be deleted.",
+    "허용하면 이 {count}줄만 {agent}에게 전달되고, 그 뒤에 남은 로그는 전달되지 않습니다. 전달된 줄은 {network}의 모든 구성원이 볼 수 있고 삭제할 수 없습니다."
+  ],
   "in_": [
     "In",
     "받음"
@@ -567,6 +599,10 @@
     "joined {day}",
     "{day} 들어옴"
   ],
+  "keep_a_log": [
+    "Keep a log",
+    "보관하기"
+  ],
   "key": [
     "Key",
     "키"
@@ -659,6 +695,38 @@
     "Live updates unavailable: {silent}",
     "실시간 소식을 받을 수 없습니다: {silent}"
   ],
+  "log_allowed": [
+    "You allowed this request.",
+    "요청을 허용했습니다."
+  ],
+  "log_declined": [
+    "You declined this request.",
+    "요청을 거절했습니다."
+  ],
+  "log_request": [
+    "Request",
+    "요청"
+  ],
+  "log_request_over": [
+    "This request is over.",
+    "이미 끝난 요청입니다."
+  ],
+  "log_run": [
+    "run {run}",
+    "실행 {run}"
+  ],
+  "log_unavailable": [
+    "Couldn’t show the lines. You can decline now or try again when {name} is available.",
+    "로그를 불러오지 못했습니다. 지금 거절하거나 {name}에 연결할 수 있을 때 다시 볼 수 있습니다."
+  ],
+  "logs": [
+    "Logs",
+    "로그"
+  ],
+  "logs_stay_on_this_computer": [
+    "What each app here logs stays on this computer alone, up to 50 MB an app.",
+    "앱이 남기는 로그는 이 컴퓨터에만 앱마다 50 MB까지 보관됩니다."
+    ],
   "invite_linux_or_mac": [
     "Make an invite for a Linux computer or a Mac without the Ducktape app.",
     "Ducktape 앱이 없는 리눅스 컴퓨터나 Mac을 초대합니다."
@@ -754,6 +822,10 @@
   "name_is_yours_what_it": [
     "{name} is yours. What it still lacks stands below.",
     "{name, particle, 은/는} 본인의 컴퓨터로 등록됐습니다. 아직 충족되지 않은 조건은 아래에서 확인하세요."
+  ],
+  "name_keeps_no_logs_yet": [
+    "Ducktape on {name} keeps no logs yet. Update it there.",
+    "{name}에 설치된 Ducktape는 아직 로그를 보관하지 않습니다. 해당 컴퓨터에서 업데이트하세요."
   ],
   "name_ms_ms": [
     "{name}: {ms} ms",
@@ -855,6 +927,10 @@
     "Next {what}",
     "다음 {what}"
   ],
+  "no_agent_reads_the_logs": [
+    "No agent reads them. One that needs to asks you once.",
+    "읽을 수 있는 에이전트가 없습니다. 필요한 에이전트는 한 번 허락을 요청합니다."
+  ],
   "no_app_goes_by_this_name": [
     "This network runs no app called {name}.",
     "이 네트워크에 {name} 앱은 없습니다."
@@ -882,6 +958,14 @@
   "no_limit_but_what_name_is_set_up_for": [
     "You set no limit. As {name} is set up, what {network} runs here can use up to {most}.",
     "별도 한도를 설정하지 않았습니다. {name}의 현재 설정에서는 {network}의 작업에 최대 {most}까지 사용할 수 있습니다."
+  ],
+  "no_lines_here": [
+    "There are no lines to show for this request.",
+    "요청한 범위에 로그가 없습니다."
+  ],
+  "no_log_is_kept_of": [
+    "No log is kept of {titles} yet.",
+    "아직 로그를 보관하지 않는 앱: {titles}"
   ],
   "no_members": [
     "No members",
@@ -1014,6 +1098,10 @@
   "only_validator_stays": [
     "This is the only validator, so it can't be removed: the network would stop. Promote another computer first.",
     "유일한 검증인은 네트워크가 멈추기 때문에 제거할 수 없습니다. 먼저 다른 컴퓨터를 검증인으로 지정하세요."
+  ],
+  "only_you_see_the_log": [
+    "{app} logged this on {name}. So far only you can see it.",
+    "{name}에서 {app}가 남긴 로그입니다. 지금은 나에게만 보입니다."
   ],
   "open_each_to_vote": [
     "Some of them may be off now. Turn on all that are to be validators before the first request, then open each in the list to approve it, and keep them on until the last one is in: with two or three validators the network stops whenever one is off.",
@@ -1175,6 +1263,10 @@
     "Reading storage",
     "저장 공간 불러오는 중"
   ],
+  "reading_the_log": [
+    "Asking the computer to show you the lines…",
+    "컴퓨터에서 로그를 불러오는 중입니다…"
+  ],
   "reading_this_computer": [
     "Reading this computer",
     "이 컴퓨터를 불러오는 중"
@@ -1235,6 +1327,10 @@
     "Residents",
     "상주 노드"
   ],
+  "review_log": [
+    "Review",
+    "보기"
+  ],
   "run_this_on_that_computer": [
     "Run this on that computer, with the same --workspace its node runs with, if it has one. Then paste what it prints.",
     "해당 컴퓨터에서 실행하고 결과를 붙여 넣으세요. 노드 실행 시 --workspace를 지정했다면 같은 옵션과 값을 사용하세요."
@@ -1286,6 +1382,10 @@
   "share_in_use_available_bytes_available": [
     "{share}% in use · {available_bytes} available to the node",
     "{share}% 사용 중 · 노드가 쓸 수 있는 공간 {available_bytes}"
+  ],
+  "show_log_again": [
+    "Show again",
+    "다시 보기"
   ],
   "shown_and_more": [
     "{shown} and more",
@@ -1371,6 +1471,10 @@
     "{synced, number} of {validators, number} validators in sync",
     "검증인 {validators, number}개 중 {synced, number}개 맞춰짐"
   ],
+  "take_back": [
+    "Take back",
+    "거두기"
+  ],
   "take_back_my_vote": [
     "Take back my approval",
     "내 승인 취소"
@@ -1378,6 +1482,10 @@
   "take_on_its_votes": [
     "Approve for it from now on",
     "승인 맡기"
+  ],
+  "taken_back": [
+    "Taken back",
+    "거둠"
   ],
   "this_command": [
     "this command",
@@ -1502,6 +1610,10 @@
   "unmeasured": [
     "unmeasured",
     "재지 못함"
+  ],
+  "update_to_see_log": [
+    "Update Ducktape on this device to see the lines before you decide.",
+    "로그를 먼저 보려면 이 기기의 Ducktape를 업데이트해 주세요."
   ],
   "use_the_server_of": [
     "{count, plural, one {Use the server {networks} uses} other {Use the server {networks} use}}",

@@ -15,6 +15,7 @@ use crosspond_contract::{
     Taken, Way, cards_key, commitment_key, halos_key, low_key, max_landing, max_packet, opened_key,
     people_key, settled_key,
 };
+use program::log::Text;
 use program::{Ctx, Error, code};
 
 use crate::owed::Counted;
@@ -101,6 +102,7 @@ pub(crate) async fn alone(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(
         };
     }
     let went = relay(ctx, link, relays).await;
+    says(ctx, link, &went);
     let over = matches!(went, Ok(Went::Through | Went::Ended));
     let waits = waits_on_the_other_end(&went);
     let (kept, counted) = match went {
@@ -132,6 +134,28 @@ pub(crate) async fn alone(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(
     match settled {
         true => Ok(()),
         false => Err(owes()),
+    }
+}
+
+fn says(ctx: &Ctx, link: LinkId, went: &Result<Went, Failed>) {
+    let (said, code) = match went {
+        Ok(Went::Through) => ("the other end lacks nothing", None),
+        Ok(Went::Said) => ("spoke with the other end to pair", None),
+        Ok(Went::Wrote { unsaid: None, .. }) => ("wrote the other end a letter", None),
+        Ok(Went::Wrote {
+            unsaid: Some(_), ..
+        }) => ("wrote a letter but more remains", None),
+        Ok(Went::Nowhere) => ("waits for this network's next block", None),
+        Ok(Went::Told) => ("the other end was told all of it", None),
+        Ok(Went::Waits(_)) => ("waits for the other end", None),
+        Ok(Went::Ended) => ("the link is over", None),
+        Err(Failed::Ours(error)) => ("failed here", Some(&error.code)),
+        Err(Failed::Theirs(error)) => ("failed at the other end", Some(&error.code)),
+        Err(Failed::Away(error)) => ("the other end is away", Some(&error.code)),
+    };
+    match code {
+        Some(code) => ctx.log(said, &[("link", &link), ("code", &Text(code))]),
+        None => ctx.log(said, &[("link", &link)]),
     }
 }
 

@@ -391,8 +391,9 @@ nothing that you ask. They add you themselves; an agent may tell them where it i
 asks for it: the button comes of itself with one they have to answer anyway.
 
 Asked all the same are: this account's keys, devices and recovery words, ending or pausing it, `Entrust` and the list
-itself; taking on an agent somebody else made; words in the person's name; what a program asks on its own account; and
-what needs the person's device, such as a sealed file or a call.
+itself; taking on an agent somebody else made; words in the person's name; what a program asks on its own account; what
+a program takes in person only (its `ahead`), such as letting somebody read a computer's logs; and what needs the
+person's device, such as a sealed file or a call.
 
 `AskMeAgain` turns it off for all of them. To be asked again about one, the person sends `TakeBack` with that account
 and no ops, which also ends what they entrusted to it.

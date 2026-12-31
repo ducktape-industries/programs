@@ -868,6 +868,164 @@
       }
     ],
     [
+      "LogAsk",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "before",
+                "Option<u64>"
+              ],
+              [
+                "lines",
+                "u32"
+              ],
+              [
+                "exactly",
+                "Option<[u8; 32]>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LogAsked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ask",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "before",
+                "Option<u64>"
+              ],
+              [
+                "lines",
+                "u32"
+              ],
+              [
+                "since_ms",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LogLines",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "older",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LogReader",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "since_ms",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LogSeen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "before",
+                "u64"
+              ],
+              [
+                "lines",
+                "u32"
+              ],
+              [
+                "sha256",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Logs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "programs",
+                "Vec<String>"
+              ],
+              [
+                "readers",
+                "Vec<LogReader>"
+              ],
+              [
+                "asks_each_time",
+                "bool"
+              ],
+              [
+                "answers",
+                "bool"
+              ],
+              [
+                "asks",
+                "Vec<LogAsked>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "MoveReached",
       {
         "enum": {
@@ -1156,6 +1314,26 @@
               "Op__ApproveCommandThatReaches"
             ],
             [
+              50,
+              "ReadLog",
+              "Op__ReadLog"
+            ],
+            [
+              51,
+              "LogRead",
+              "Op__LogRead"
+            ],
+            [
+              52,
+              "AnswerLogAsk",
+              "Op__AnswerLogAsk"
+            ],
+            [
+              53,
+              "ChangeLogReaders",
+              "Op__ChangeLogReaders"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -1204,6 +1382,29 @@
               [
                 "remove",
                 "Vec<Capability>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AnswerLogAsk",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "ask",
+                "u64"
+              ],
+              [
+                "lets",
+                "Option<LogSeen>"
               ]
             ]
           }
@@ -1369,6 +1570,29 @@
               [
                 "remove",
                 "Grants"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ChangeLogReaders",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "add",
+                "Vec<u64>"
+              ],
+              [
+                "remove",
+                "Vec<u64>"
               ]
             ]
           }
@@ -1623,6 +1847,25 @@
       }
     ],
     [
+      "Op__LogRead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ask",
+                "u64"
+              ],
+              [
+                "read",
+                "Result<Open<LogLines>, String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Open",
       {
         "struct": {
@@ -1803,6 +2046,33 @@
               [
                 "policy",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ReadLog",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "before",
+                "Option<u64>"
+              ],
+              [
+                "lines",
+                "u32"
               ]
             ]
           }
@@ -2074,6 +2344,45 @@
       }
     ],
     [
+      "Open<LogAsk>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<LogLines>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Logs>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Permitted>",
       {
         "sequence": {
@@ -2246,6 +2555,26 @@
       }
     ],
     [
+      "Option<LogSeen>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "LogSeen"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Node>",
       {
         "enum": {
@@ -2300,6 +2629,26 @@
               1,
               "Some",
               "Open<Lent>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Logs>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Logs>"
             ]
           ]
         }
@@ -2981,6 +3330,11 @@
               44,
               "Computers",
               "Query__Computers"
+            ],
+            [
+              45,
+              "Logs",
+              "Query__Logs"
             ]
           ]
         }
@@ -3254,6 +3608,21 @@
               [
                 "limit",
                 "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Logs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
               ]
             ]
           }
@@ -3657,6 +4026,33 @@
       }
     ],
     [
+      "Reading",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ask",
+                "LogAsk"
+              ],
+              [
+                "ticket",
+                "u64"
+              ],
+              [
+                "waits_for",
+                "WaitsFor"
+              ],
+              [
+                "since",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ReadsALongerRow<Node>",
       {
         "struct": {
@@ -3884,6 +4280,11 @@
               44,
               "Computers",
               "Reply__Computers"
+            ],
+            [
+              45,
+              "Logs",
+              "Reply__Logs"
             ]
           ]
         }
@@ -4138,6 +4539,18 @@
                 "next",
                 "Option<u64>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Logs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Logs>>"
             ]
           }
         }
@@ -4468,6 +4881,26 @@
       }
     ],
     [
+      "Result<Open<LogLines>, String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Ok",
+              "Open<LogLines>"
+            ],
+            [
+              0,
+              "Err",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Returns<Op>",
       {
         "struct": {
@@ -4508,6 +4941,10 @@
               [
                 "ApproveCommandThatReaches",
                 "Removed"
+              ],
+              [
+                "ReadLog",
+                "Open<LogLines>"
               ]
             ]
           }
@@ -4566,6 +5003,14 @@
               [
                 "caught_up",
                 "Later<Option<u64>>"
+              ],
+              [
+                "keeps_logs",
+                "Later<bool>"
+              ],
+              [
+                "in_app",
+                "Later<bool>"
               ]
             ]
           }
@@ -4864,6 +5309,30 @@
                 "Vec<u64>"
               ],
               [
+                "log-kept/",
+                "()"
+              ],
+              [
+                "log-asks/",
+                "Open<LogAsk>"
+              ],
+              [
+                "log-readers/",
+                "u64"
+              ],
+              [
+                "log-readings/",
+                "Reading"
+              ],
+              [
+                "logs-to-see/",
+                "Vec<u8>"
+              ],
+              [
+                "next-log-reading",
+                "u64"
+              ],
+              [
                 "np",
                 "u64"
               ],
@@ -4982,6 +5451,21 @@
           "tag_width": 8,
           "variants": [
             [
+              652191733204241863,
+              "ahead",
+              "()"
+            ],
+            [
+              8199680312772977528,
+              "ahead/query/InPerson",
+              "()"
+            ],
+            [
+              7734946135381678358,
+              "ahead/query/AskedFor",
+              "()"
+            ],
+            [
               5301771535658750024,
               "followed",
               "()"
@@ -4989,6 +5473,26 @@
             [
               4062546616331707850,
               "followed/query/Ask",
+              "()"
+            ],
+            [
+              7656384791027928253,
+              "notifier",
+              "()"
+            ],
+            [
+              1613034451018116829,
+              "notifier/query/Words",
+              "()"
+            ],
+            [
+              130342276102796793,
+              "notifier/query/Panels",
+              "()"
+            ],
+            [
+              1525640432002046849,
+              "notifier/query/Asks",
               "()"
             ]
           ]
@@ -5079,6 +5583,32 @@
       {
         "sequence": {
           "elements": "Lane",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<LogAsked>",
+      {
+        "sequence": {
+          "elements": "LogAsked",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<LogReader>",
+      {
+        "sequence": {
+          "elements": "LogReader",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -5318,6 +5848,59 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "WaitsFor",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Computer",
+              "WaitsFor__Computer"
+            ],
+            [
+              1,
+              "AReader",
+              "WaitsFor__AReader"
+            ],
+            [
+              2,
+              "ToSee",
+              "WaitsFor__ToSee"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "WaitsFor__AReader",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WaitsFor__Computer",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WaitsFor__ToSee",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
         }
       }
     ],

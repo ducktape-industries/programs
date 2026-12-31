@@ -99,7 +99,7 @@ pub(crate) fn said_yes(ctx: &QueryCtx, node: &Node, program: &str) -> Result<(),
 }
 
 /// The placement that lets `program` do there all that it is handed, and answer nobody new.
-fn with_all_of_it(ctx: &QueryCtx, node: &[u8], program: &str) -> Result<String, Error> {
+pub(crate) fn with_all_of_it(ctx: &QueryCtx, node: &[u8], program: &str) -> Result<String, Error> {
     let does = handed(ctx, node, program)?;
     let nobody_new = Callers::Named(Vec::new());
     Ok(crate::placing(&abi::hex(node), program, &does, &nobody_new))

@@ -5,7 +5,8 @@ use abi::role::halo::http::{Head, Opened, Response};
 use egress_contract::{
     Answer, Delivery, Endpoint, Event, HTTP, Op, Request, RequestRow, StreamEnd,
 };
-use program::{Ctx, Error, EventSplitter};
+use program::log::Text;
+use program::{Ctx, Error, EventSplitter, log};
 
 use crate::submit;
 
@@ -116,6 +117,7 @@ pub(crate) fn parts(ctx: &Ctx, body: &[abi::BlobId]) -> Result<Vec<u8>, Error> {
 }
 
 async fn failed(ctx: &Ctx, id: u64, reason: String) -> Result<(), Error> {
+    log!(ctx, "nothing came of the request", request = id);
     let answer = Answer::Failed(reason);
     submit(ctx, &Op::Answer { id, answer }).await
 }
@@ -140,10 +142,18 @@ pub(crate) async fn answered(ctx: &Ctx, row: RequestRow) -> Result<(), Error> {
         Ok(prepared) => prepared,
         Err(reason) => return failed(ctx, row.id, reason).await,
     };
+    let service = Text(row.request.service());
+    log!(ctx, "sends a request", request = row.id, service = service);
     let opened = match opened(ctx, &row, &head, &body).await {
         Ok(opened) => opened,
         Err(error) => return broke(ctx, &row, error).await,
     };
+    log!(
+        ctx,
+        "the server answers",
+        request = row.id,
+        status = opened.status
+    );
     let events = opened.headers.iter().any(event_stream);
     match row.delivery {
         Delivery::Events { .. } | Delivery::Batches { .. } if events => {
@@ -159,7 +169,10 @@ pub(crate) async fn answered(ctx: &Ctx, row: RequestRow) -> Result<(), Error> {
 async fn broke(ctx: &Ctx, row: &RequestRow, error: Error) -> Result<(), Error> {
     match egress::placed_still_mine(ctx, row)? {
         true => failed(ctx, row.id, said(error)).await,
-        false => Ok(()),
+        false => {
+            log!(ctx, "the network ended the request", request = row.id);
+            Ok(())
+        }
     }
 }
 
@@ -233,6 +246,12 @@ async fn streamed(ctx: &Ctx, row: &RequestRow, opened: Opened) -> Result<(), Err
             break end;
         }
     };
+    log!(
+        ctx,
+        "the server's events are over",
+        request = id,
+        events = sent
+    );
     let ended = Op::EndStream {
         id,
         events: sent,

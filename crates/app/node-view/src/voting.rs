@@ -158,6 +158,7 @@ impl Nodes {
             self.lead.clone_from(&session.lead);
             cx.notify();
         }
+        let halo = session.runs_as(halo_contract::PROGRAM).to_owned();
         let chain = Some(session.chain_id).filter(|chain| !chain.is_empty());
         let is_another_network = self.chain != chain;
         if is_another_network {
@@ -165,7 +166,9 @@ impl Nodes {
             self.network_changed(cx);
         }
         let is_another_reader = self.reader != reader;
-        if is_another_network | is_another_reader {
+        let is_another_halo = self.halo != halo;
+        self.halo = halo;
+        if is_another_network | is_another_reader | is_another_halo {
             self.read_as(reader, cx);
         }
         self.opens_as_led(cx);
@@ -178,6 +181,7 @@ impl Nodes {
             self.owned = Owned::default();
             Keeps::forget(self);
         }
+        self.review = None;
         self.reader = reader;
         self.setting = Setting::of(self.chain.clone().unwrap_or_default(), self.reader.clone());
         self.voting.voices = None;

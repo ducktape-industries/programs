@@ -55,6 +55,8 @@ What waits goes on by itself as soon as one account can answer. Nobody has to as
 
 `unreached` names an account whose computer could not reach the provider, with why: mostly that computer's own internet.
 
+Where one call stands still, the log its computer keeps of model says how far it came: a line as the call is taken, as the provider is asked, as it answers with which status, and as the call is over. halo's `read_log` reads it (`## Read what a program said on a computer` in halo's guide).
+
 ## Take an account away
 
 `remove` with its provider and name, by the account that added it. The computer forgets the key and the pool goes on without it. The login itself lives on at the provider, so when a computer was sold or stolen, have its owner sign out or revoke the key there as well. When a computer leaves the network, the accounts it held go with it and are added again on another.

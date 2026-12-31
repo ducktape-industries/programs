@@ -14,8 +14,8 @@ use crate::placements::{
     remove, runs_there, seat, seated, stands, tell, unplaced, voted,
 };
 use crate::{
-    Callers, Capability, Node, Placed, PlacementId, Slot, TERMS, Terms, folders, may, node_label,
-    older, open_slots,
+    Callers, Capability, Node, Placed, PlacementId, Slot, TERMS, Terms, folders, logs, may,
+    node_label, older, open_slots,
 };
 
 /// The computers whose owner opened them to everyone in the network.
@@ -51,7 +51,8 @@ pub(crate) fn place(
     });
     let waits_for_vote = may::unasked(ctx, &program, &does)?;
     let ruled = Terms { callers, ..ruled };
-    let slot = stands_with(ctx, &listed, program, held, ruled)?;
+    let slot = stands_with(ctx, &listed, program.clone(), held, ruled)?;
+    logs::keeps(ctx, node, program)?;
     let placed = Placed {
         slot,
         waits_for_vote,

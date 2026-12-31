@@ -13,6 +13,7 @@ use crate::{Nodes, Pick, Screen, motions};
 mod computers;
 mod limits;
 mod list;
+mod logs;
 mod meet;
 mod network;
 mod node;
@@ -22,6 +23,7 @@ mod peer;
 mod picking;
 mod processing;
 mod pulse;
+mod review;
 mod running;
 mod seat;
 mod taking;
@@ -54,7 +56,7 @@ pub(crate) fn render(
             design::page(id, title(view, &pick), nav, ladder, &theme)
                 .when_some(subtitle(view, &pick), design::Page::caption)
                 .children(said)
-                .child(scroller("nodes-pane").child(pane(view, &pick, ladder, &theme, cx)))
+                .child(scroller(&pick).child(pane(view, &pick, ladder, &theme, cx)))
                 .into_any_element()
         }
         (true, Screen::Here) => {
@@ -162,14 +164,18 @@ fn state(view: &Nodes) -> String {
 
 fn desktop(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
     let left = list::render(ladder, theme, cx);
-    let right = scroller("nodes-pane")
+    let right = scroller(&view.pick)
         .flex_1()
         .min_w(px(0.))
         .child(pane(view, &view.pick, ladder, theme, cx));
     div().flex().flex_1().min_h(px(0.)).child(left).child(right)
 }
 
-fn scroller(id: &'static str) -> Stateful<Div> {
+fn scroller(pick: &Pick) -> Stateful<Div> {
+    let id = match pick {
+        Pick::LogAsk(_, ask) => ElementId::Name(format!("nodes-log-request-{ask}").into()),
+        _ => ElementId::Name("nodes-pane".into()),
+    };
     div()
         .id(id)
         .flex()
@@ -197,6 +203,7 @@ fn pane(
             let page = running::render(view, program, one_page, ladder, theme, cx);
             return page.into_any_element();
         }
+        Pick::LogAsk(..) => return review::render(view, ladder, theme, cx),
         Pick::Computer(key) => match view.is_the_readers(key) {
             Some(true) => {
                 let own = view.owned().and_then(|read| read.own(key));
@@ -255,6 +262,7 @@ fn title(view: &Nodes, pick: &Pick) -> String {
         Pick::Meet => meet::title().to_owned(),
         Pick::Running(program) => running::title(view, program),
         Pick::Member(key) => short(key),
+        Pick::LogAsk(..) => say!(log_request).to_owned(),
         Pick::Computer(key) => {
             let own = view
                 .owned()
@@ -283,6 +291,7 @@ fn subtitle(view: &Nodes, pick: &Pick) -> Option<String> {
             Some(format!("{whose} · {}", design::fingerprint(&own)))
         }
         Pick::Member(key) => role_of(view, key),
+        Pick::LogAsk(key, _) => view.owned().map(|read| read.name(key)),
     }
 }
 

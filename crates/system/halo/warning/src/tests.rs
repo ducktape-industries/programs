@@ -1,5 +1,5 @@
 use describe::Value;
-use halo_contract::{Callers, Capability, Command, Op, Terms, over_a_computer};
+use halo_contract::{Callers, Capability, Command, LogSeen, Op, Terms, over_a_computer};
 
 use super::{PACK, can, warning};
 
@@ -71,9 +71,46 @@ fn placing_a_program_asks_for_it_whom_it_answers_and_all_it_does_at_once() {
                 asks,
                 "It can use the internet.",
                 "It can run any command there, as you.",
+                "The computer keeps what it logs there, up to 50 MB. Others read that only once you let them.",
                 "The computer is key 2.",
             ]
         );
+    }
+}
+
+#[test]
+fn a_reader_of_every_log_is_let_in_by_name_and_lines_the_owner_saw_ask_nothing_more() {
+    let lines_seen = Op::AnswerLogAsk {
+        node: vec![7; 2],
+        ask: 12,
+        lets: Some(LogSeen {
+            before: 9,
+            lines: 8,
+            sha256: [7; 32],
+        }),
+    };
+    let readers = |add, remove| Op::ChangeLogReaders {
+        node: vec![7; 2],
+        add,
+        remove,
+    };
+    let everyone =
+        "What is read is then there for everyone in this network to see, and can't be deleted.";
+    assert_eq!(
+        in_english(
+            &readers(vec![21, 66], Vec::new()),
+            &[(0, "account 21, account 66"), (3, "key 2")]
+        ),
+        [
+            "Let account 21, account 66 read the logs of the apps on your computer?",
+            "This goes for the log of every app there, until you take it back on the computer's page.",
+            everyone,
+            "The computer is key 2.",
+        ]
+    );
+    let on_a_page_of_its_own = [lines_seen, readers(Vec::new(), vec![21])];
+    for op in on_a_page_of_its_own {
+        assert_eq!(lines(&op), [], "{op:?}");
     }
 }
 

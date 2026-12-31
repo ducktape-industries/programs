@@ -20,7 +20,8 @@ mod whom;
 use abi::role::halo::{Arrived, Event, Heads};
 use contract::{Ask, Call};
 use halo_queue::Assigned;
-use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
+use program::log::Text;
+use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx, log};
 
 use reply::Replying;
 
@@ -79,11 +80,33 @@ async fn handled(ctx: &Ctx, row: Call) -> Result<(), Error> {
             return replying.failed(ctx, why).await;
         }
     };
+    let (provider, account) = (Text(&ask.provider), Text(&ask.account));
+    log!(
+        ctx,
+        "takes a call",
+        call = row.id,
+        provider = provider,
+        account = account
+    );
     match answer::answer(ctx, &row, &ask, &mut replying).await {
-        Ok(()) => Ok(()),
+        Ok(()) => {
+            log!(ctx, "is done with the call", call = row.id);
+            Ok(())
+        }
         // the halo let the provider's answer go, and nobody is left to tell why it broke off
-        Err(_) if !halo_queue::placed_still_mine(ctx, row.id, row.assigned)? => Ok(()),
-        Err(error) => replying.failed(ctx, error.message).await,
+        Err(_) if !halo_queue::placed_still_mine(ctx, row.id, row.assigned)? => {
+            log!(ctx, "the network ended the call", call = row.id);
+            Ok(())
+        }
+        Err(error) => {
+            log!(
+                ctx,
+                "the call failed",
+                call = row.id,
+                code = Text(&error.code)
+            );
+            replying.failed(ctx, error.message).await
+        }
     }
 }
 

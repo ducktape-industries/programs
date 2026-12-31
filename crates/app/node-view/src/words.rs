@@ -470,6 +470,21 @@ pub(crate) fn keeps_no_limit(name: &str) -> String {
     say!(name_cannot_keep_limit_yet, name)
 }
 
+pub(crate) fn who_reads_the_logs(network: &str, asks_each_time: bool) -> String {
+    match asks_each_time {
+        true => say!(agent_asks_for_each_log, network),
+        false => say!(agent_let_in_reads_every_log, network),
+    }
+}
+
+pub(crate) fn keeps_no_logs(name: &str) -> String {
+    say!(name_keeps_no_logs_yet, name)
+}
+
+pub(crate) fn keeps_no_log_of(titles: &[String]) -> String {
+    say!(no_log_is_kept_of, titles = design::listed(titles))
+}
+
 pub(crate) fn cannot_be_limited(name: &str, kinds: &str) -> String {
     say!(kinds_cannot_be_limited_on_name, name, kinds)
 }
@@ -492,4 +507,12 @@ fn all_there_is(kind: Kind, most: u64) -> String {
 
 pub(crate) fn of_most(kind: Kind, most: u64) -> String {
     say!(of_most, most = all_there_is(kind, most))
+}
+
+pub(crate) fn asks_for_lines(agent: &str, count: u32) -> String {
+    say!(asks_for_lines, agent, count)
+}
+
+pub(crate) fn if_allowed(agent: &str, count: u32, network: &str) -> String {
+    say!(if_allowed_to_read, agent, count, network)
 }

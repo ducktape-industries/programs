@@ -123,7 +123,7 @@ Only an address on the public internet is reached. One of the computer itself or
 | `… has no public address outside this computer's own network` | a private address, above |
 | the site's own `403`, `429` or `503` | the site's answer, not a fault here: wait as its `retry-after` says, or ask for less |
 
-A request stays open for as long as the other side takes. It ends early when its computer stops running egress, and never because time passed, unless you named a `wait` in blocks. harness's `let_go` ends one of yours.
+A request stays open for as long as the other side takes. It ends early when its computer stops running egress, and never because time passed, unless you named a `wait` in blocks. harness's `let_go` ends one of yours. The log this computer keeps of egress says when the request went out and which status came back, not what the answer said. Read it with halo's `read_log` (`## Read what a program said on a computer` in halo's guide).
 
 ## Turn the web off and on
 

@@ -23,12 +23,18 @@ pub fn warning(op: &Op) -> Description {
             program,
             does,
             callers,
-        } => placed(node, program, does, callers),
+        } => placed(node, program, does, callers, Log::Kept),
         Op::PlaceFor {
             node,
             program,
             callers: Some(callers),
-        } => placed(node, program, &[], &Callers::Named(callers.clone())),
+        } => placed(
+            node,
+            program,
+            &[],
+            &Callers::Named(callers.clone()),
+            Log::NotKept,
+        ),
         Op::PlaceFor {
             node,
             program,
@@ -67,6 +73,7 @@ pub fn warning(op: &Op) -> Description {
             reaches,
             ..
         } => starts(node, program, command, Some(reaches)),
+        Op::ChangeLogReaders { node, add, .. } if !add.is_empty() => read_from_now_on(node, add),
         Op::Open { .. }
         | Op::Set { .. }
         | Op::Close { .. }
@@ -103,7 +110,11 @@ pub fn warning(op: &Op) -> Description {
         | Op::Lends { .. }
         | Op::CarryOn
         | Op::Follow { .. }
-        | Op::StartAgain { .. } => Description::default(),
+        | Op::StartAgain { .. }
+        | Op::ReadLog { .. }
+        | Op::LogRead { .. }
+        | Op::AnswerLogAsk { .. }
+        | Op::ChangeLogReaders { .. } => Description::default(),
     }
 }
 
@@ -124,7 +135,20 @@ fn listed(accounts: &[u64]) -> Vec<Value> {
     each.collect::<Vec<_>>().join(&[Value::text(", ")][..])
 }
 
-fn placed(node: &[u8], program: &str, does: &[Capability], callers: &Callers) -> Description {
+/// Whether the computer keeps what the program logs there from the op on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Log {
+    Kept,
+    NotKept,
+}
+
+fn placed(
+    node: &[u8],
+    program: &str,
+    does: &[Capability],
+    callers: &Callers,
+    log: Log,
+) -> Description {
     let computer = [Value::Key(node.to_vec())];
     let named = [Value::Program(program.to_owned())];
     Description::warning(PACK.in_each(|| {
@@ -144,8 +168,25 @@ fn placed(node: &[u8], program: &str, does: &[Capability], callers: &Callers) ->
         };
         let powers = does.iter().filter(|power| over_a_computer(**power));
         let each = powers.map(|power| vec![Value::text(can(*power))]);
+        let keeps = (log == Log::Kept).then(|| vec![Value::text(say!(computer_keeps_its_log))]);
         let ends = around(say!(that_computer_is, computer = DRAWN), &computer);
-        [ask].into_iter().chain(each).chain([ends]).collect()
+        let told = [ask].into_iter().chain(each).chain(keeps);
+        told.chain([ends]).collect()
+    }))
+}
+
+fn read_from_now_on(node: &[u8], people: &[u64]) -> Description {
+    let computer = [Value::Key(node.to_vec())];
+    Description::warning(PACK.in_each(|| {
+        vec![
+            around(
+                say!(let_people_read_logs_there, people = DRAWN),
+                &listed(people),
+            ),
+            vec![Value::text(say!(every_log_until_taken_back))],
+            vec![Value::text(say!(everyone_sees_what_was_read))],
+            around(say!(that_computer_is, computer = DRAWN), &computer),
+        ]
     }))
 }
 

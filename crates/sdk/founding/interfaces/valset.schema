@@ -5890,6 +5890,14 @@
               [
                 "caught_up",
                 "Later<Option<u64>>"
+              ],
+              [
+                "keeps_logs",
+                "Later<bool>"
+              ],
+              [
+                "in_app",
+                "Later<bool>"
               ]
             ]
           }

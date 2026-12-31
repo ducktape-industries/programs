@@ -6,6 +6,7 @@ extern crate view as _;
 
 use std::cell::Ref;
 
+use halo_contract::LOG_ASK;
 use halo_role::link::{ADD, MEET};
 use identity_role::{Kind, Standing};
 use schedule_view::Reader;
@@ -25,6 +26,7 @@ mod meet;
 mod motions;
 mod others;
 mod peers;
+mod preview;
 mod queries;
 mod row;
 mod running;
@@ -99,6 +101,10 @@ pub struct Nodes {
     #[serde(skip)]
     pub(crate) owned: computers::Owned,
     #[serde(skip)]
+    pub(crate) review: Option<preview::Review>,
+    #[serde(skip)]
+    halo: String,
+    #[serde(skip)]
     pub(crate) others: Others,
     #[serde(skip)]
     pub(crate) setting: Setting,
@@ -138,6 +144,8 @@ pub(crate) enum Pick {
     Adding,
     /// The computer a key is of, its node's or its halo's, whoever it belongs to.
     Computer(Vec<u8>),
+    /// A request for lines of a log on that computer, by its key and the reading's number.
+    LogAsk(Vec<u8>, u64),
     /// The servers the network's computers meet at, and its own link.
     Meet,
     /// The computers a program runs on, and running it on one of the reader's.
@@ -163,6 +171,7 @@ impl Pick {
             Self::Member(key) => format!("{MEMBER}/{}", abi::hex(key)),
             Self::Adding => ADD.to_owned(),
             Self::Computer(key) => format!("{COMPUTER}/{}", abi::hex(key)),
+            Self::LogAsk(key, ask) => format!("{LOG_ASK}/{}/{ask}", abi::hex(key)),
             Self::Meet => MEET.to_owned(),
             Self::Running(program) => computers_view::runs_at(program).join("/"),
         }
@@ -179,6 +188,10 @@ impl Pick {
         let runs = Self::Running(key.to_owned());
         if runs.address() == address {
             return Some(runs);
+        }
+        if whose == LOG_ASK {
+            let (key, ask) = key.split_once('/')?;
+            return Some(Self::LogAsk(design::unhex(key)?, ask.parse().ok()?));
         }
         let key = design::unhex(key)?;
         match whose {
@@ -246,6 +259,7 @@ impl View for Nodes {
         Capability::Link,
         Capability::Clipboard,
         Capability::Invite,
+        Capability::Lane,
     ];
     const PLACES: &'static [view::Place] = &[
         view::Place {
@@ -419,7 +433,7 @@ impl Nodes {
     /// Whether the page picked is that of the computer whose keys are told by `is_its`.
     pub(crate) fn picks(&self, is_its: impl Fn(&[u8]) -> bool) -> bool {
         match &self.pick {
-            Pick::Member(key) | Pick::Computer(key) => is_its(key),
+            Pick::Member(key) | Pick::Computer(key) | Pick::LogAsk(key, _) => is_its(key),
             Pick::Network | Pick::Adding | Pick::Meet | Pick::Running(_) => false,
         }
     }
@@ -429,6 +443,7 @@ impl Nodes {
     fn above(&self) -> Option<Pick> {
         let key = match &self.pick {
             Pick::Member(key) => key,
+            Pick::LogAsk(key, _) => return Some(Pick::Computer(key.clone())),
             Pick::Meet => return Some(Pick::Network),
             Pick::Network | Pick::Adding | Pick::Computer(_) | Pick::Running(_) => return None,
         };
@@ -460,7 +475,9 @@ impl Nodes {
 
     pub(crate) fn open(&self) -> Option<Vec<u8>> {
         match &self.pick {
-            Pick::Member(key) | Pick::Computer(key) if self.opened => Some(key.clone()),
+            Pick::Member(key) | Pick::Computer(key) | Pick::LogAsk(key, _) if self.opened => {
+                Some(key.clone())
+            }
             _ => None,
         }
     }
@@ -584,6 +601,10 @@ impl Nodes {
 
     pub(crate) fn close_page(&mut self) {
         self.led = None;
+        if let Pick::LogAsk(node, _) = &self.pick {
+            self.review = None;
+            self.pick = Pick::Computer(node.clone());
+        }
         let Some(page) = self.open() else {
             self.opened = false;
             return;
@@ -603,7 +624,11 @@ impl Nodes {
 
     pub(crate) fn computer_shown(&self, cx: &App) -> Option<&[u8]> {
         match &self.pick {
-            Pick::Member(key) | Pick::Computer(key) if self.stands_open(cx) => Some(key),
+            Pick::Member(key) | Pick::Computer(key) | Pick::LogAsk(key, _)
+                if self.stands_open(cx) =>
+            {
+                Some(key)
+            }
             _ => None,
         }
     }
@@ -612,6 +637,7 @@ impl Nodes {
         let key = self.computer_shown(cx)?;
         match &self.pick {
             Pick::Computer(_) if self.is_the_readers(key) != Some(false) => None,
+            Pick::LogAsk(..) => None,
             Pick::Computer(_) => self.node_of(key),
             _ => Some(key.to_vec()),
         }
@@ -619,6 +645,7 @@ impl Nodes {
 
     pub(crate) fn pane_moved(&mut self, cx: &mut Context<Self>) {
         self.look_at_the_one_shown(cx);
+        self.look_at_the_ask(cx);
         self.look_at_what_runs(cx);
         self.look_at_how_it_is_met(cx);
         let member = self.member_shown(cx);

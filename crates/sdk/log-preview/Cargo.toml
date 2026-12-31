@@ -1,0 +1,13 @@
+[package]
+name = "log-preview"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+abi.workspace = true
+chrono.workspace = true
+delivery.workspace = true
+halo-contract = { path = "../../system/halo/contract" }
+sha2.workspace = true

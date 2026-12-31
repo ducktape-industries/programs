@@ -49,6 +49,7 @@ mod tests {
             b"ducktape:identity:consent".as_slice(),
             b"duckpond-725bcad1",
             b"ducktape/view-sign/v2",
+            abi::lane_follow::LANE_FOLLOW.as_bytes(),
         ] {
             assert!(!prefix_related(apart), "{apart:?}");
         }

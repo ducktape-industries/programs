@@ -2,14 +2,18 @@
 
 use ::program::schema::Anyone;
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx, decoded};
+use ::program::{
+    AccountNumber, Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx, decoded,
+};
 use abi::carrier;
+use notifier_trait::{Change, Drawn, PanelRow, PanelsFor};
 
 use crate::changed::{self, Changed};
 use crate::commands;
 use crate::coordinators::{coordinators, found, name, open_by_link, opens_by_link};
 use crate::counts;
 use crate::does::{does, does_there};
+use crate::logs;
 use crate::older;
 use crate::open_slots::newest;
 use crate::place::{open_machine, place, send_work, set_terms, takes_call, unplace};
@@ -42,7 +46,7 @@ impl Program for Halo {
 
     const ASKS: ::program::implements::Traits = ::program::asks!();
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Halo: followed_trait));
+        Some(::program::implements!(Halo: ahead_trait, followed_trait, notifier_trait));
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -97,6 +101,7 @@ impl Program for Halo {
                 | Op::Unplace { .. }
                 | Op::Lacks { .. }
                 | Op::Lends { .. }
+                | Op::LogRead { .. }
                 | Op::TakeOut { .. }
                 | Op::Beside { .. }
         );
@@ -222,6 +227,17 @@ impl Program for Halo {
             Op::StartAgain { node } => start_again(ctx, node),
             Op::LimitUse { node, to } => share::limit(ctx, node, &to),
             Op::Lends { most } => share::lends(ctx, &most),
+            Op::ReadLog {
+                node,
+                program,
+                before,
+                lines,
+            } => logs::read(ctx, node, program, before, lines),
+            Op::LogRead { ask, read } => logs::told(ctx, ask, read),
+            Op::AnswerLogAsk { node, ask, lets } => logs::answer(ctx, (node, ask), lets),
+            Op::ChangeLogReaders { node, add, remove } => {
+                logs::change_readers(ctx, node, add, remove)
+            }
         }
     }
 
@@ -434,6 +450,7 @@ impl Program for Halo {
                 let (computers, next) = read::computers(ctx, which, after, limit)?;
                 Reply::Computers { computers, next }
             }
+            Query::Logs { node } => Reply::Logs(logs::logs(ctx, node)?),
             Query::Running { after, limit } => {
                 let (running, next) = running(ctx, after, limit)?;
                 Reply::Running {
@@ -443,5 +460,21 @@ impl Program for Halo {
                 }
             }
         })
+    }
+}
+
+impl ahead_trait::Ahead for Halo {
+    fn in_person(_: AccountNumber, op: &Op) -> bool {
+        logs::waits_for_its_sender(op)
+    }
+}
+
+impl notifier_trait::Notifier for Halo {
+    fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Drawn>, Error> {
+        Ok(logs::words(ctx, change)?.map(Drawn::from))
+    }
+
+    fn asks(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<PanelRow>, Error> {
+        logs::asks(ctx, of)
     }
 }

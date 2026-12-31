@@ -7,6 +7,7 @@ use error::Error;
 use files_sealed::FilesHost;
 use mls_view::{Device, Store, fault};
 use program::kernel::error_from;
+use program::log::Text;
 use program::{Ask, Ctx, Interface};
 use sha2::{Digest, Sha256};
 
@@ -92,7 +93,7 @@ impl Store for Node {
     }
 
     fn log(&self, line: &str) {
-        self.ctx.event(line.as_bytes().to_vec());
+        program::log!(self.ctx, "sealed folders", said = Text(line));
     }
 }
 

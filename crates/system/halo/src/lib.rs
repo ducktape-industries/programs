@@ -7,6 +7,7 @@ mod counts;
 mod does;
 mod folders;
 mod kept;
+mod logs;
 mod may;
 mod older;
 mod open_slots;
@@ -477,6 +478,68 @@ pub fn describe(op: &Op) -> describe::Description {
                 ),
             ],
         ),
+        Op::ReadLog {
+            node,
+            program,
+            before,
+            lines,
+        } => (
+            format!("Read what {program} logged on a computer"),
+            [
+                Some(field("computer", Value::text(abi::hex(node)))),
+                Some(field("lines", Value::count(u64::from(*lines)))),
+                before.map(|before| field("before line", Value::count(before))),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+        ),
+        Op::LogRead { ask, read } => (
+            format!("What a program logged on this computer · reading {ask}"),
+            match read {
+                Ok(_) => Vec::new(),
+                Err(why) => vec![field("not read", Value::text(why.clone()))],
+            },
+        ),
+        Op::AnswerLogAsk { node, ask, lets } => {
+            let seen = lets.iter().flat_map(|seen| {
+                [
+                    field("lines", Value::count(u64::from(seen.lines))),
+                    field("before line", Value::count(seen.before)),
+                    field("sha256 of them", Value::text(abi::hex(&seen.sha256))),
+                ]
+            });
+            (
+                match lets {
+                    Some(_) => format!("Let lines of a log on a computer of mine be read · reading {ask}"),
+                    None => format!("Let nothing of a log be read · reading {ask}"),
+                },
+                [field("computer", Value::text(abi::hex(node)))]
+                    .into_iter()
+                    .chain(seen)
+                    .collect(),
+            )
+        }
+        Op::ChangeLogReaders { node, add, remove } => {
+            let people = |label, people: &[u64]| {
+                let each = people.iter().copied().map(Value::Account).collect();
+                (!people.is_empty()).then(|| field(label, Value::List(each)))
+            };
+            (
+                match add.is_empty() {
+                    true => "Let the logs of a computer of mine be read by fewer".to_owned(),
+                    false => "Let the logs of a computer of mine be read".to_owned(),
+                },
+                [
+                    Some(field("computer", Value::text(abi::hex(node)))),
+                    people("by", add),
+                    people("no longer by", remove),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
+            )
+        }
         Op::ChangeCoordinators { add, remove } => {
             let at = |coordinator: &Coordinator| {
                 format!("{} at {}", abi::hex(&coordinator.key), coordinator.at)

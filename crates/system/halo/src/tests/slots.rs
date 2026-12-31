@@ -1195,6 +1195,8 @@ fn each_listed_nodes_halo_says_what_it_runs_and_the_row_leaves_with_the_node() {
             went_back: Later(None),
             starts_again: Later(false),
             caught_up: Later(None),
+            keeps_logs: Later(false),
+            in_app: Later(false),
         })
     };
     let own = told(2, None);

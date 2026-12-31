@@ -2,6 +2,7 @@
 
 use crate::commands::APPROVED_AT;
 use crate::folders::LEFT;
+use crate::logs::{ASKS, KEPT, NEXT_READING, READERS, READINGS, TO_SEE};
 use crate::may::ALL_SAID;
 use crate::older::{CHAIN_PLACES, FOR_OWNERS, LENT, NODES_SEEDED, OWNERS_SLOTS, SET_ASIDE};
 use crate::open_slots::ALL_NOTED;
@@ -57,6 +58,12 @@ pub(crate) const TABLES: &[Table] = &[
     COUNTS_BY_NAME.table(),
     OPEN.table(),
     LISTED.table(),
+    KEPT.table(),
+    ASKS.table(),
+    READERS.table(),
+    READINGS.table(),
+    TO_SEE.table(),
+    NEXT_READING.table(),
     NEXT_PLACEMENT.table(),
     LANES.table(),
     NEXT.table(),

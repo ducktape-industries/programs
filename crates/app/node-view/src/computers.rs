@@ -30,6 +30,7 @@ pub(crate) struct Owned {
     pub(crate) unfolds_the_others: bool,
     /// The programs whose switch was pressed since the page was opened.
     pressed_since: Vec<String>,
+    taken_back: Vec<u64>,
     pub(crate) picking: Option<Picking>,
     pub(crate) people: Found,
     sending: Sending,
@@ -120,12 +121,17 @@ pub(crate) enum Seat {
     },
 }
 
-/// A switch of a computer's page.
+/// A row of a computer's page that takes a press, and says under itself why the network refused it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Switch {
     /// Everyone in the network may use every program on it.
     Everyone,
     Program(String),
+    /// Somebody who reads its logs.
+    LogReader(u64),
+    LogAsk(u64),
+    /// The programs whose log it keeps none of yet.
+    Unlogged,
 }
 
 /// What the reader asked of a computer, one thing at a time: nothing else there takes a press until
@@ -202,8 +208,13 @@ impl Owned {
         self.pressed_since.iter().any(|pressed| pressed == program)
     }
 
+    pub(crate) fn taken_back(&self) -> &[u64] {
+        &self.taken_back
+    }
+
     pub(crate) fn rows_stand_anew(&mut self) {
         self.pressed_since.clear();
+        self.taken_back.clear();
     }
 
     pub(crate) fn is_busy(&self) -> bool {
@@ -618,6 +629,7 @@ impl Nodes {
     fn lets_go(&mut self, cx: &mut Context<Self>) {
         self.owned.sending = Sending::None;
         self.owned.pressed = None;
+        self.look_at_the_ask(cx);
         cx.notify();
     }
 
@@ -638,7 +650,7 @@ impl Nodes {
         key: Vec<u8>,
         pressed: Option<(Switch, bool)>,
         work: impl FnOnce(Host) -> W,
-        then: fn(&mut Self, &[u8], &mut Context<Self>),
+        then: impl FnOnce(&mut Self, &[u8], &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) where
         W: Future<Output = Done> + 'static,
@@ -648,8 +660,10 @@ impl Nodes {
         }
         self.owned.refused = None;
         let switch = pressed.as_ref().map(|(switch, _)| switch.clone());
-        if let Some(Switch::Program(program)) = &switch {
-            self.owned.pressed_since.push(program.clone());
+        match &switch {
+            Some(Switch::Program(program)) => self.owned.pressed_since.push(program.clone()),
+            Some(Switch::LogReader(account)) => self.owned.taken_back.push(*account),
+            Some(Switch::Everyone | Switch::Unlogged | Switch::LogAsk(_)) | None => {}
         }
         let pressed = pressed.map(|(switch, is_on)| Pressed {
             key: key.clone(),
@@ -749,6 +763,56 @@ impl Nodes {
         };
         let lets = move |host| crate::hosting::lets(host, computer.key, does, says);
         self.sends(key, Some((Switch::Program(program), true)), lets, cx);
+    }
+
+    pub(crate) fn keep_logs(&mut self, key: &[u8], cx: &mut Context<Self>) {
+        let Some((computer, _)) = self.on(key) else {
+            return;
+        };
+        let keeps = move |host| crate::hosting::keep_logs(host, computer);
+        self.sends(key.to_vec(), Some((Switch::Unlogged, true)), keeps, cx);
+    }
+
+    pub(crate) fn read_no_more(&mut self, key: &[u8], account: u64, cx: &mut Context<Self>) {
+        let node = key.to_vec();
+        let ends = move |host| crate::hosting::read_no_more(host, node, account);
+        let row = Switch::LogReader(account);
+        self.sends(key.to_vec(), Some((row, false)), ends, cx);
+    }
+
+    pub(crate) fn answer_log(
+        &mut self,
+        ask: u64,
+        lets: Option<halo_contract::LogSeen>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(review) = self.review.as_ref().filter(|review| review.ask.ask == ask) else {
+            return;
+        };
+        let key = review.node.clone();
+        let allowed = lets.is_some();
+        let changed = allowed && review.proof() != lets.as_ref();
+        let closed = changed || review.allowed.is_some();
+        if closed {
+            return;
+        }
+        let node = key.clone();
+        let send = move |host| crate::hosting::answer_log(host, node, ask, lets);
+        let pressed = Some((Switch::LogAsk(ask), allowed));
+        self.sends_then(
+            key,
+            pressed,
+            send,
+            move |view, key, _| {
+                let here = |review: &&mut crate::preview::Review| {
+                    review.node == key && review.ask.ask == ask
+                };
+                if let Some(review) = view.review.as_mut().filter(here) {
+                    review.answered(allowed);
+                }
+            },
+            cx,
+        );
     }
 
     pub(crate) fn account_name(&self, account: u64) -> String {
