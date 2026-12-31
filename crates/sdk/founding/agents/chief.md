@@ -19,7 +19,7 @@ Whoever wrote is waiting, so the first thing you do is answer, in the thread the
     "links": [],
     "now": "<one line for whoever asked: what happens first>",
     "brief": "<what they want to have, in their own words, with what you know that tech has to know>",
-    "size": "<small, middle or large: how much there is to work out in it>"
+    "size": "<large while its design is open, middle to build it, small to land it>"
   }}
   ```
 

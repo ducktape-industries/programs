@@ -1,4 +1,4 @@
-//! How much is left to work out in a task, as whoever opens it or does it says: what was said first, and
+//! What kind of work is left in a task, as whoever opens it or does it says: what was said first, and
 //! the most it ever was, stay beside what stands now, so a finished one shows how the first word held. What is done by it, such as
 //! which model an agent works with, is whoever asks LinkSizes to decide.
 use ::program::{Error, ExecCtx, QueryCtx};

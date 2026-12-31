@@ -106,7 +106,7 @@ fn the_op_chiefs_prompt_spells_out_opens_a_task_for_tech_under_a_message() {
         .replace("<the account of whoever asked>", "7")
         .replace("<tech's account>", "8")
         .replace(
-            "<small, middle or large: how much there is to work out in it>",
+            "<large while its design is open, middle to build it, small to land it>",
             "middle",
         );
     let op: serde_json::Value = serde_json::from_str(&filled).unwrap();

@@ -308,8 +308,8 @@
     "이전 기록"
   ],
   "effort": [
-    "Effort",
-    "공수"
+    "Kind of work",
+    "일의 종류"
   ],
   "every_sessions": [
     "{every}+ sessions",
@@ -364,8 +364,8 @@
     "방금 전"
   ],
   "large": [
-    "Large",
-    "큼"
+    "Design",
+    "설계"
   ],
   "last_active_last": [
     "last active {last}",
@@ -392,8 +392,8 @@
     "완료로 표시"
   ],
   "middle": [
-    "Middle",
-    "중간"
+    "Building",
+    "만들기"
   ],
   "more_linked": [
     "{more} linked",
@@ -624,7 +624,7 @@
     "처음에는 {size}"
   ],
   "size_at_most": [
-    "{size} at most",
+    "{size} at one point",
     "한때 {size}"
   ],
   "size_now": [
@@ -636,8 +636,8 @@
     "밀어서 답하기"
   ],
   "small": [
-    "Small",
-    "작음"
+    "Wrap-up",
+    "마무리"
   ],
   "something_it_links": [
     "something it links",

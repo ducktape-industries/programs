@@ -1,6 +1,6 @@
-//! Which model a conversation works with where the program its work is at says how much is left in it: as it opens the
-//! one the settings name for that size, from its next answer another once the size is another, and the one somebody
-//! chose whatever is said.
+//! Which model a conversation works with where the program its work is at says what kind of work is left: as it opens
+//! the one the settings name for that size, from its next answer another once the size is another, and the one
+//! somebody chose whatever is said.
 use abi::open::Later;
 use store::sizes::Size;
 

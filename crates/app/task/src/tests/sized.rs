@@ -1,4 +1,4 @@
-//! How much there is to work out in a task: said as it opens or later, told with what was said first and the most it ever
+//! What kind of work is left in a task: said as it opens or later, told with what was said first and the most it ever
 //! was, and answered for its link to whoever gives the work to somebody by it.
 use Size::{Large, Middle, Small};
 
@@ -46,7 +46,7 @@ fn first_most_now_and_by(host: &MockHost) -> Option<(Size, Size, Size, u64)> {
         page: page(),
     };
     let Reply::Sizes(listed) = ask(host, asked) else {
-        panic!("how much there is to work out in tasks");
+        panic!("what kind of work is left in tasks");
     };
     let (told, sizing) = listed.items.into_iter().next()?;
     assert_eq!(told, OPENED);

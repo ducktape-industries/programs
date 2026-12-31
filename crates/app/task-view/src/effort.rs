@@ -1,5 +1,5 @@
-//! How much there is to work out in a task, in words: as it stands, and beside it what was thought at first and the most
-//! it ever was, each only where it says more. One that is over has nothing left, so it says what was thought.
+//! What kind of work a task is, in words: what is left of it as it stands, and beside that what was thought at first
+//! and the most it ever was, each only where it says more. One that is over has nothing left, so it says only those.
 use store::sizes::Size;
 use task_contract::Sizing;
 
@@ -58,32 +58,32 @@ mod tests {
     #[test]
     fn a_size_is_told_with_what_was_thought_only_where_that_says_more() {
         for (sizing, status, says) in [
-            ((Middle, Middle, Middle), Word::Active, "Middle"),
+            ((Middle, Middle, Middle), Word::Active, "Building"),
             (
                 (Middle, Middle, Small),
                 Word::Active,
-                "Small now \u{b7} Middle at first",
+                "Wrap-up now \u{b7} Building at first",
             ),
             (
                 (Small, Large, Large),
                 Word::Waiting,
-                "Large now \u{b7} Small at first",
+                "Design now \u{b7} Wrap-up at first",
             ),
             (
                 (Middle, Large, Small),
                 Word::Active,
-                "Small now \u{b7} Middle at first \u{b7} Large at most",
+                "Wrap-up now \u{b7} Building at first \u{b7} Design at one point",
             ),
             (
                 (Middle, Large, Middle),
                 Word::Active,
-                "Middle now \u{b7} Large at most",
+                "Building now \u{b7} Design at one point",
             ),
-            ((Middle, Middle, Small), Word::Done, "Middle at first"),
+            ((Middle, Middle, Small), Word::Done, "Building at first"),
             (
                 (Small, Large, Small),
                 Word::Done,
-                "Small at first \u{b7} Large at most",
+                "Wrap-up at first \u{b7} Design at one point",
             ),
         ] {
             let (first, most, now) = sizing;

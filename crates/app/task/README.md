@@ -62,8 +62,8 @@ two tasks, and the steps towards one result are its stages.
    }}
    ```
 
-   It answers the number, and the task shows under that message, where the requester is. `size` is how much
-   there is to work out in it (Say how much it is). With `parent` null it was asked in no message and goes to
+   It answers the number, and the task shows under that message, where the requester is. `size` is what kind
+   of work it is (Say what kind of work it is). With `parent` null it was asked in no message and goes to
    the end of the workspace's top level.
 4. Say who does it. Naming yourself as `owner` opens a conversation of yours on the task. It can read
    the brief and the links but knows nothing you said here. To go on where you are, with all you know, leave
@@ -135,36 +135,36 @@ for what you knew already is what costs them most. Good ones say, in the request
 "Fix the invoice bug" says none of it, and the work starts with an hour of questions. When something is
 decided on the way, the brief takes it in (`write_brief`), so that it is true for whoever comes next.
 
-## Say how much it is
+## Say what kind of work it is
 
-A task says how much there is to work out in it, so that whoever does it is given what the work needs and
-no more: an agent's settings can name another model for each size, and it works on the task with that one.
+A task says what kind of work is left in it, so that whoever does it is given the model that kind wants: an
+agent's settings can name another model for each, and it works on the task with that one. You answer by looking
+at the task, never by estimating how much work it is.
 
 | size | when |
 |---|---|
-| `small` | the cause and the right result are known, or there is only something to check, land, roll out, tell or wait for |
-| `middle` | one change whose design is settled or plain, in one or two places |
-| `large` | the design itself is open, or it reaches over several parts |
+| `large` | the design is still to be made |
+| `middle` | the design is settled or plain, and it has to be built |
+| `small` | only landing, checking, rolling out, telling or waiting is left, or a known one-line repair |
 
-It counts what nobody knows yet, not lines or hours: a change to forty files that all want the same word is
-small, and ten lines that decide what a stored row looks like for good are large. Between two, take the larger.
-Nor does it say how careful the work has to be. Landing something nobody can take back is small and still wants
-the best model there is: whoever may, chooses that for its conversation (harness `ChangeModel`), which then
-keeps it whatever size is said.
+How big the work is says nothing: forty files that all want the same word are building, and ten lines that
+decide what a stored row looks like for good are design until that is decided. Between two, take the larger.
+Nor does it say how careful the work has to be. Landing something nobody can take back is `small` and still
+wants the best model there is: whoever may, chooses that for its conversation (harness `ChangeModel`), which
+then keeps it whatever is said.
 
 Say it as you open the task (`open_sized`), since an agent named as its owner starts in that very op. A task
 that came without one, such as one a person opened in the app, is sized by whoever starts on it, first of
-all. Say it again (`set_size`) when what is left becomes another kind of work. Once the design is settled
-the building is often `middle`, and once the change is approved only landing it and telling people are
-left, which is `small`. The next answer is then given with the model for that size, with everything said so far. Work
-that turned out harder goes up the same way.
+all. Say it again (`set_size`) when the kind changes: `middle` once the design is settled, `large` where
+building shows that it has to be made again, `small` once the change is approved and only landing it and
+telling people are left. The next answer is then given with the model for that, with everything said so far.
 
 The new model reads the whole conversation through once, so a change pays off over the answers that follow, some
 twenty in a long conversation. Say it at a turn of the work, best as you begin to wait for something, and not
 for a single step.
 
-`sizes` answers what was said first, the most it ever was and what stands now. Going down is the work getting
-done. Where the most is more than the first, there was more to it than was thought.
+`sizes` answers what was said first, the highest it ever was and what stands now. Going down is the work getting
+done. Where the highest is above the first, a task thought settled needed design after all.
 
 ## Say where it stands
 
@@ -390,7 +390,7 @@ None: tasks number from 1.
 - `sg/` n → `Stages { all, at }`: the stages the task goes through and the one under way; no row for a task with none.
 - `rules` → the text the network asks of every task. No row means `OF_EVERY_TASK` (`src/kept_to.rs`).
 - `oi/` n → the `Resource` a task was opened in, where known, by the first name task knew its program by. For a message it is the whole resource, not the thread or part. No rule text is copied.
-- `sz/` n → `Sizing { first, most, now, at }`: how much there is to work out in the task as it was first said, the most it ever was, as it stands, and who said that when; no row for a task nobody sized. Like its stages it is how the task stands, so saying it is no step. Which model works on what size is no fact of task's: whoever gives the work to an agent asks `LinkSizes` (the contract `store::sizes`), as harness does before each answer in a conversation opened for the task.
+- `sz/` n → `Sizing { first, most, now, at }`: what kind of work is left in the task as it was first said, the highest it ever was, as it stands, and who said that when; no row for a task nobody sized. Like its stages it is how the task stands, so saying it is no step. Which model works on what size is no fact of task's: whoever gives the work to an agent asks `LinkSizes` (the contract `store::sizes`), as harness does before each answer in a conversation opened for the task.
 - `p/` (n, account): the task's participants: its owner, its requester and everyone who changed it with an op. What task hears from forge and conversations makes no participant.
 - `kl/` (path, n, link): the open tasks listening at each duck:// path, and through which link. A link's paths are its own address as a chain-free duck path under its program's current name (subscriptions `canonical`), and, where the link's program names a place it is talked about at (a room, a page, one block of a page, the discussion a message was said in; `messaging_trait::named`), that place's own path at whoever keeps the conversations: a link to a part hears that part and nothing else of its resource, a link to the whole hears every part. The first open task listening at a path subscribes it at the subscriptions role, with `Announced`'s tag as its deliver, and the last one to leave unsubscribes it. A link to another task listens at that task's own address alone, so its status is heard and its conversation stays its own. A link of another network is heard by none. What is said at a place is announced and asked about (`TakenIn`) by the name its program has now, and a path is kept by it, so once a program is renamed every open task's links are heard again and the paths by the former name let go (`upgrade::renamed`). An update of task goes in after conversations' (`Program::LANDS_AFTER`), whose earlier code answered a link's place by the name the program first had.
 - `lg/` ((conversation, root), seq, n, address): the messages tasks' links name, finished tasks' too, by the conversation each was said in, its root (the message its thread opened on, or itself) and its seq, so a conversation shows the tasks that link its messages though none there writes a task's link. The conversation is keyed by the first name task knew its program by: `program-name/` (`store::Renamed`) says what a renamed program became, so a rename loses none. `Linking` asks whoever keeps the conversation nothing: it is asked while that program reads the conversation, and the kernel refuses a question to a program that is answering one. `lm/` (n, address) → the `lg/` place a link was kept at, which unlinking takes out whatever the place says of threads by then. A link whose message does not read, such as one of a program that answers nothing, is kept in `l/` alone.
@@ -421,7 +421,7 @@ Who works on a task is task's fact; in which of its conversations an agent does 
 
 Stages are how a task stands, not what happened to it, so moving them is no step. `at` as many as there are says all are behind it, and Done says so by itself whatever `at` holds.
 
-`LinkProgress` answers them with the title, owner and NOW, for a reader that shows the task outside its own view: push keeps a card on a phone's lock screen by it (`crates/app/push/README.md`). Nothing there presses or styles words, so NOW, which is written in message markdown, is answered as the plain words it reads as: a link by its words, a mention by the account's name. Asked of one task alone, it answers that task's look too, for a card and for a widget (`crates/sdk/store/README.md`, `look`): `stages::look` is where a task's own would be drawn. Whatever changes that answer (a stage, NOW, the title, the owner), and how much is left in it, is announced at the task's own address as `progress`, beside `status`. It names no account and neither settles nor asks, so it is a step on no task that links this one.
+`LinkProgress` answers them with the title, owner and NOW, for a reader that shows the task outside its own view: push keeps a card on a phone's lock screen by it (`crates/app/push/README.md`). Nothing there presses or styles words, so NOW, which is written in message markdown, is answered as the plain words it reads as: a link by its words, a mention by the account's name. Asked of one task alone, it answers that task's look too, for a card and for a widget (`crates/sdk/store/README.md`, `look`): `stages::look` is where a task's own would be drawn. Whatever changes that answer (a stage, NOW, the title, the owner), and what kind of work is left in it, is announced at the task's own address as `progress`, beside `status`. It names no account and neither settles nor asks, so it is a step on no task that links this one.
 
 ## Where it sits in the workspace
 

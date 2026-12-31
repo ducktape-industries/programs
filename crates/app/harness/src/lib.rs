@@ -211,7 +211,7 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("thread", Value::count(*thread))],
         ),
         Op::FollowSize { thread } => (
-            format!("Leave conversation {thread}'s model to the size of its work"),
+            format!("Leave conversation {thread}'s model to the kind of its work"),
             vec![field("thread", Value::count(*thread))],
         ),
         Op::Close { thread } => (format!("Close thread {thread}"), Vec::new()),

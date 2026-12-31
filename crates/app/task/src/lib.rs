@@ -138,7 +138,7 @@ pub fn describe(op: &Op) -> describe::Description {
             (format!("Open task {title:?}"), fields)
         }
         Op::SetSize { task, size } => (
-            format!("Say how much is left in task {task}"),
+            format!("Say what kind of work is left in task {task}"),
             vec![field("size", Value::text(size.word()))],
         ),
         Op::Kept { rest } => (format!("Retell who reads task {rest}"), Vec::new()),

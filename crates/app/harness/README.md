@@ -94,7 +94,7 @@ open, without losing what was said in it, send `ChangeModel` for it as well: `ex
 `ConversationModels` says it keeps now, `destination` the whole of what it should keep, and it
 holds from its next answer (`ModelChange` says how that went). Where the file has `sizes`, one that is open
 moves by itself as its work is said to be another size, unless `ChangeModel` chose a model for it
-("The model for the size of the work").
+("The model for the kind of work").
 
 An agent changes itself the same way, by writing its own file.
 
@@ -408,8 +408,8 @@ manager narrows that with the change `answers` of identity's `SetAccount`: to on
   model = "claude-sonnet-5-6"
   ```
 
-  How much is left to work out is said where the work is, for a task with task's `OpenSized` and `SetSize`
-  ("The model for the size of the work"). Any other key or size makes the file malformed.
+  What kind of work is left is said where the work is, for a task with task's `OpenSized` and `SetSize`
+  ("The model for the kind of work"). Any other key or size makes the file malformed.
 
 A conversation keeps the `model`, `max_tokens`, `thinking`, `compact_at` and `provider` the first
 read of its agent's file gave it for the size of its work, so an edit to those reaches only conversations opened after it, one whose
@@ -1135,13 +1135,14 @@ with nothing asked first. `compact` is refused, since harness has nothing of it 
 to a provider that keeps a conversation elsewhere, either way: renew the conversation, and the new one starts on the
 settings of the file.
 
-## The model for the size of the work
+## The model for the kind of work
 
-An agent whose settings file has `sizes` works on each thing with the model the file names for how much is left to
-work out in it. The size is the fact of the program the work is at: harness asks it by the contract
-`store::sizes` (`LinkSizes`), of the place the conversation was opened for, and knows no such program by name. A place
-whose program has no such query, or says none, leaves the conversation on the file's own keys, and so do a room,
-a thread and a place added to a conversation later (`src/sizes.rs`).
+An agent whose settings file has `sizes` works on each thing with the model the file names for the kind of work left in
+it: `large` while its design is open, `middle` when it has to be built, `small` when it has to be landed. The size is
+the fact of the program the work is at: harness asks it by the contract `store::sizes` (`LinkSizes`), of the place the
+conversation was opened for, and knows no such program by name. A place whose program has no such query, or says none,
+leaves the conversation on the file's own keys, and so do a room, a thread and a place added to a conversation later
+(`src/sizes.rs`).
 
 - **As it opens** the conversation keeps the settings for the size said there (`MODEL_KEPT`), and the size in `sized/`.
 - **Whenever it has something to answer** the size is asked again first. Where it is another than the one kept, harness starts the
@@ -1157,7 +1158,7 @@ a thread and a place added to a conversation later (`src/sizes.rs`).
   way round. One that began and got no answer has failed like any other, and is not tried again until the size is said otherwise or
   somebody sends `ChangeModel`.
 - **A model somebody chose stays.** `ChangeModel` marks its conversation (`model-by-hand/`), also where it chose the
-  model that was there, and no size moves it from then on, since anybody may say how large a task is and not anybody may
+  model that was there, and no size moves it from then on, since anybody may say what kind a task is and not anybody may
   choose its model. One chosen before this code ran is marked as it lands (`chosen_before_page`), so none is moved
   off a choice that stood. `FollowSize`, sent by whoever may choose it, leaves it to the size again.
 

@@ -17,8 +17,8 @@ whose links name things that get finished answers for the same paths: a `Standin
 thing has got, `Stage`, and since when), none for a path that names nothing finishable. A thing held says by
 what (`On`): an account's or several accounts' next move, words of the program's own, or a duck:// link, which
 a reader names by that link's own `link_previews`, so no program words another's things. `sizes` is the
-link_sizes contract a program whose links name work to do answers for the same paths: a `Size` each, how much is left
-to work out in it (`Small`, `Middle`, `Large`), none for a path that names no work or whose size nobody said. Whoever
+link_sizes contract a program whose links name work to do answers for the same paths: a `Size` each, what kind of work
+is left in it (`Small`, `Middle`, `Large`), none for a path that names no work or whose size nobody said. Whoever
 gives the work to somebody by it asks on chain (`asked`), as harness does for the model of a conversation. With feature `json`,
 `query` writes a reader's ask and `page` reads its answer. `progress` is the link_progress contract a
 program whose links name things that move on their way to an end answers for the same paths: a

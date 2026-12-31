@@ -1,4 +1,4 @@
-//! The link_sizes contract: how much is left to work out in what each of a program's own duck:// link
+//! The link_sizes contract: what kind of work is left in what each of a program's own duck:// link
 //! paths names, for a reader that gives the work to somebody by it, a page at a time as link_previews
 //! answers their labels.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -29,7 +29,7 @@ pub struct LinkSizes {
     pub page: PageRequest,
 }
 
-/// How much is left to work out, never how many lines it takes; only ever appended to.
+/// What kind of work is left (design, building, landing), never how many lines it takes; only ever appended to.
 #[derive(
     Clone,
     Copy,
