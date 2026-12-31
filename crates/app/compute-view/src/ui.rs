@@ -515,7 +515,7 @@ impl Render for Compute {
                             retry,
                         ))
                     }
-                    _ => page.child(
+                    _ => page.caption("").child(
                         design::coming("compute-reading", say!(reading), ladder, &theme)
                             .rows(design::Lead::Icon, design::placeholder::PAGE)
                             .build(),

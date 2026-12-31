@@ -30,6 +30,7 @@ serde.workspace = true
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
+view = { path = "../../sdk/view", features = ["laid"] }
 compute = { path = "../../halo-extension-compute/chain" }
 identity-role = { path = "../../roles/identity" }
 profile-trait = { path = "../../traits/profile" }

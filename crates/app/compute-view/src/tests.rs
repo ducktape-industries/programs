@@ -345,6 +345,53 @@ fn a_page_of_offers_refused_says_why_and_try_again_asks_for_the_same_page() {
 }
 
 #[test]
+fn the_compute_title_stays_put_as_the_first_counts_arrive() {
+    for (touch, width, height) in [(true, 390., 844.), (false, 1440., 900.)] {
+        let heading = |cx: &TestAppContext, counts: &str| {
+            let laid = view::testing::laid::laid_within(cx.root(), cx.styles(), (width, height));
+            let caption = "compute-page-caption";
+            assert!(laid.place(caption).unwrap().height() > 0.);
+            assert_eq!(cx.node(caption).children()[0].text(), Some(counts));
+            let title = laid.place("compute-page-heading").unwrap();
+            (title.left, title.top)
+        };
+        for (language, title, empty, busy) in [
+            (
+                "en",
+                "Compute",
+                "0 running · 0 queued",
+                "1 running · 1 queued",
+            ),
+            (
+                "ko",
+                "컴퓨팅",
+                "0개 실행 중 · 0개 대기",
+                "1개 실행 중 · 1개 대기",
+            ),
+        ] {
+            for (offers, counts) in [(false, empty), (true, busy)] {
+                let mut cx = TestAppContext::new();
+                named(&cx);
+                cx.simulate_locale(&[language]);
+                cx.host().never::<Asked<compute::Compute>>();
+                cx.open::<Compute>();
+                cx.simulate_touch(touch);
+                cx.simulate_resize(width, height);
+                cx.run_until_parked();
+                has(&cx, &[title]);
+                let before = heading(&cx, "");
+                cx.host()
+                    .handle::<Asked<compute::Compute>>(move |query| answer(query, false, offers));
+                cx.host().answer_held::<Asked<compute::Compute>>();
+                cx.run_until_parked();
+                has(&cx, &[title]);
+                assert_eq!(heading(&cx, counts), before);
+            }
+        }
+    }
+}
+
+#[test]
 fn a_refusal_is_shown_and_retried() {
     let mut cx = TestAppContext::new();
     named(&cx);
@@ -353,11 +400,12 @@ fn a_refusal_is_shown_and_retried() {
     cx.open::<Compute>();
     cx.run_until_parked();
     has(&cx, &["The node is away."]);
+    assert!(cx.find("compute-page-caption").is_none());
     cx.host()
         .handle::<Asked<compute::Compute>>(|query| answer(query, false, true));
     cx.simulate_click("compute-retry");
     cx.run_until_parked();
-    has(&cx, &["#41"]);
+    has(&cx, &["#41", "1 running · 1 queued"]);
 }
 
 #[test]
