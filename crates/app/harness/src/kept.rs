@@ -1,6 +1,6 @@
-//! The model a conversation keeps (`state::MODEL_KEPT`): the first configuration harness routed
-//! for it, written as it opens, or for one open since before this was kept at its next turn; a
-//! front-matter edit reaches only conversations opened after it.
+//! The model a conversation keeps (`state::MODEL_KEPT`): the first configuration harness routed for it, by the size of
+//! its work where the file names one for that (`sizes`), written as it opens, or for one open since before this was
+//! kept at its next turn; a front-matter edit reaches only conversations opened after it.
 use ::program::{Error, ExecCtx, QueryCtx};
 use identity_role::AccountNumber;
 use store::{PageRequest, PageResponse};
@@ -28,13 +28,17 @@ fn of(configured: &Configured) -> Option<ModelKept> {
     })
 }
 
-fn front(ctx: &QueryCtx, path: &str) -> Result<Option<ModelKept>, Error> {
+pub(crate) fn front(ctx: &QueryCtx, path: &str) -> Result<Option<ModelKept>, Error> {
     let (configured, _) = configured_pinned(ctx, path)?;
     Ok(of(&configured))
 }
 
-pub(crate) fn opened(ctx: &ExecCtx, agent: &Agent, id: u64) -> Result<(), Error> {
-    if let Some(kept) = front(ctx, &agent.path)? {
+pub(crate) fn opened(ctx: &ExecCtx, agent: &Agent, id: u64, place: &str) -> Result<(), Error> {
+    let kept = match crate::sizes::opened(ctx, agent, id, place)? {
+        Some(given) => Some(given),
+        None => front(ctx, &agent.path)?,
+    };
+    if let Some(kept) = kept {
         MODEL_KEPT.put(ctx, &id, &kept);
     }
     Ok(())

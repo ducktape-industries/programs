@@ -13,6 +13,7 @@ pub use dealt::Dealt;
 pub use discussed::{TASK, linked, resource};
 pub use recommended::{AnswerPart, Recommendation, Recommended};
 pub use store::progress::StageMark;
+pub use store::sizes::Size;
 pub use store::{PageRequest, PageResponse, PageRows};
 
 pub const PROGRAM: &str = "ducktape-industries/task";
@@ -162,6 +163,16 @@ pub struct Held {
     pub at: Stamp,
 }
 
+/// How much is left to work out in a task: as it was first said, the most it ever was, and as it stands, with who said
+/// that when. It goes down as work gets done, so first is told wrong by most alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Sizing {
+    pub first: Size,
+    pub most: Size,
+    pub now: Size,
+    pub at: Stamp,
+}
+
 /// The stages a task goes through, and the one under way: counted from 0, past the last once all are behind it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Stages {
@@ -253,7 +264,7 @@ pub struct Candidate {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Who is doing what for whom here, and how far along it is. Look here first when someone asks how something is going, who has it, what holds it up, what waits for them or what was done: {\"search\": {\"text\": \"invoice\"}} finds a task by a word or two of its title, and its NOW says how it stands. Open one (open_under) for work somebody decided on that outlasts this turn, waits for something or goes to someone else; an agent named as its owner starts on it by itself, and what it waits for wakes it (await). A question or an undecided idea is no task. Everyone on the network reads a task, so nothing secret goes in one, and you cannot make one only one person sees: they make it themselves in the app. It keeps no time (harness books a post or a wake-up for later) and watches no figure (promises does). Guide: ## Take on a piece of work, ## Ask a person to decide, ## Finish."
+    "Who is doing what for whom here, and how far along it is. Look here first when someone asks how something is going, who has it, what holds it up, what waits for them or what was done: {\"search\": {\"text\": \"invoice\"}} finds a task by a word or two of its title, and its NOW says how it stands. Open one (open_sized) for work somebody decided on that outlasts this turn, waits for something or goes to someone else; an agent named as its owner starts on it by itself, and what it waits for wakes it (await). A question or an undecided idea is no task. Everyone on the network reads a task, so nothing secret goes in one, and you cannot make one only one person sees: they make it themselves in the app. It keeps no time (harness books a post or a wake-up for later) and watches no figure (promises does). Guide: ## Take on a piece of work, ## Ask a person to decide, ## Finish."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -275,7 +286,7 @@ pub enum Op {
     Unlink { task: TaskId, link: String },
     #[tool_op(ends = at_once, description = "Add a note to a task's steps, for whoever reads the task later: a decision and why, something found, what was checked and how. What happens at its links is a step already, so a note does not repeat it, and what agents say to each other goes in the task's conversation. A blank note is refused. Any account.", example = crate::examples::note)]
     Note { task: TaskId, text: String },
-    #[tool_op(ends = at_once, description = "Open a task that nobody asked for in a message or a page, such as one you set yourself: as open_under does, whose description says what each field is, but it goes last at the workspace's top level, where everyone sees it at once and anyone moves it. Where somebody asked, use open_under, which files it where it was asked. Returns its number. Any account.", returns = u32, example = crate::examples::open)]
+    #[tool_op(ends = at_once, description = "The older way to open one: open_sized with parent null does the same and says how much there is to work out. Open a task that nobody asked for in a message or a page, such as one you set yourself: as open_under does, whose description says what each field is, but it goes last at the workspace's top level, where everyone sees it at once and anyone moves it. Where somebody asked, use open_under, which files it where it was asked. Returns its number. Any account.", returns = u32, example = crate::examples::open)]
     Open {
         title: String,
         owner: Option<AccountNumber>,
@@ -303,7 +314,7 @@ pub enum Op {
         owner: AccountNumber,
         conversation: u64,
     },
-    #[tool_op(ends = at_once, description = "Open a task under the message or the page it was asked in. title is what should be true at the end; requester who asked; owner who does it; now its first NOW; links what it concerns, each a whole duck:// link, its network's name and salt included; brief all that whoever does it has to know (guide: Write a brief). parent is where it was asked: the duck:// path, without duck:// and the network, of the message (@ducktape-industries/chat/<room id>/<seq>), else of the page, room or task it came from (@ducktape-industries/pages/<id>). That message then shows the task, and the task links it by itself. In the workspace it goes under the place it was asked in, or to the end of the top level where that place never stands there, as a quickchat, or into Ungrouped where it is private, and is listed nowhere there while that place is over, archived or done: everyone on the network reads the task all the same, title and NOW too. An agent named as owner starts on it at once in a conversation of its own, even when it opened the task itself; to do it in the conversation you are in, leave owner null and hand it to yourself. It opens as todo. Returns its number. Refused for a blank title, a link that is not whole, and a parent spelled another way. Look for one that covers it first (search). Any account.", returns = u32, example = crate::examples::open_under)]
+    #[tool_op(ends = at_once, description = "The older way to open one: open_sized takes the same and says how much there is to work out. Open a task under the message or the page it was asked in. title is what should be true at the end; requester who asked; owner who does it; now its first NOW; links what it concerns, each a whole duck:// link, its network's name and salt included; brief all that whoever does it has to know (guide: Write a brief). parent is where it was asked: the duck:// path, without duck:// and the network, of the message (@ducktape-industries/chat/<room id>/<seq>), else of the page, room or task it came from (@ducktape-industries/pages/<id>). That message then shows the task, and the task links it by itself. In the workspace it goes under the place it was asked in, or to the end of the top level where that place never stands there, as a quickchat, or into Ungrouped where it is private, and is listed nowhere there while that place is over, archived or done: everyone on the network reads the task all the same, title and NOW too. An agent named as owner starts on it at once in a conversation of its own, even when it opened the task itself; to do it in the conversation you are in, leave owner null and hand it to yourself. It opens as todo. Returns its number. Refused for a blank title, a link that is not whole, and a parent spelled another way. Look for one that covers it first (search). Any account.", returns = u32, example = crate::examples::open_under)]
     OpenUnder {
         title: String,
         owner: Option<AccountNumber>,
@@ -393,6 +404,19 @@ pub enum Op {
         account: AccountNumber,
         asked: u64,
     },
+    #[tool_op(ends = at_once, description = "Open a task and say how much there is to work out in it: small, middle or large. Everything else is as open_under says, or, with parent null, as open does. An agent named as owner starts on it at once, on the model its settings name for that size, so say it here and not after. small: the cause and the right result are known, or there is only something to check, land, tell or wait for. middle: one change whose design is settled or plain. large: the design itself is open, or it reaches over several parts. It is no count of lines or hours, and no word on how careful the work has to be (guide: Say how much it is). Returns its number. Any account.", returns = u32, example = crate::examples::open_sized)]
+    OpenSized {
+        title: String,
+        owner: Option<AccountNumber>,
+        requester: Option<AccountNumber>,
+        now: String,
+        links: Vec<String>,
+        brief: String,
+        parent: Option<String>,
+        size: Size,
+    },
+    #[tool_op(ends = at_once, description = "Say how much is left to work out in a task, small, middle or large as open_sized has it. An agent that works on it goes on with the model its settings name for that size from its next answer, with all that was said. So say it as you start on a task that has none, and again as what is left becomes another kind of work: once the design is settled, once its change is approved and only landing it and telling people are left. A conversation somebody chose a model for keeps that one. sizes keeps what was said first beside it. No step; unchanged writes nothing. Any account.", example = crate::examples::set_size)]
+    SetSize { task: TaskId, size: Size },
 }
 
 #[derive(
@@ -590,6 +614,15 @@ pub enum Query {
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
     #[tool_query(description = "Every task nobody has finished yet, whatever its status (todo, active or waiting), newest first, a page at a time: what a list of the work still to do shows. NewestInStatus answers those of one status.", example = crate::examples::unfinished)]
     Unfinished { page: PageRequest },
+    #[ask(Reply::LinkSizes(::store::sizes::Sizes))]
+    #[tool_query(description = "How much is left to work out in the tasks that links [n] name, a page at a time, for whoever gives the work to somebody by it: small, middle or large, null for a task nobody sized and for one that does not exist. An omitted limit answers one.", example = crate::examples::link_sizes)]
+    LinkSizes(::store::sizes::LinkSizes),
+    #[ask(Reply::Sizes(PageResponse<(TaskId, Open<Sizing>)>))]
+    #[tool_query(description = "How much there is to work out in the tasks given, in their order, a page of tasks at a time: as it was first said, the most it ever was, as it stands now, and who said that when. It goes down as work gets done; where most is more than first, there was more to it than was thought. A task nobody sized is left out.", example = crate::examples::sizes)]
+    Sizes {
+        tasks: Vec<TaskId>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -630,6 +663,8 @@ pub enum Reply {
     Holds(PageResponse<(TaskId, Open<Held>)>),
     LinkThings(::store::things::Things),
     LinksListed(::store::things::Listed),
+    LinkSizes(::store::sizes::Sizes),
+    Sizes(PageResponse<(TaskId, Open<Sizing>)>),
 }
 
 #[test]
@@ -673,6 +708,8 @@ fn op_variants_only_append() {
             "KeepOpen",
             "Hold",
             "Clear",
+            "OpenSized",
+            "SetSize",
         ]
     );
 }
@@ -729,6 +766,8 @@ fn query_and_reply_variants_only_append() {
             "LinkThings",
             "LinksListed",
             "Unfinished",
+            "LinkSizes",
+            "Sizes",
         ]
     );
     assert_eq!(
@@ -771,6 +810,8 @@ fn query_and_reply_variants_only_append() {
             "Holds",
             "LinkThings",
             "LinksListed",
+            "LinkSizes",
+            "Sizes",
         ]
     );
 }

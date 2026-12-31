@@ -20,6 +20,7 @@ mod recommended;
 mod rules;
 mod said;
 mod search;
+mod sizes;
 mod stages;
 mod state;
 #[cfg(test)]
@@ -110,6 +111,24 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("links", Value::count(links.len() as u64)),
                 field("parent", Value::text(parent.clone())),
             ],
+        ),
+        Op::OpenSized {
+            title,
+            links,
+            parent,
+            size,
+            ..
+        } => {
+            let mut fields = vec![
+                field("size", Value::text(size.word())),
+                field("links", Value::count(links.len() as u64)),
+            ];
+            fields.extend((parent.clone()).map(|parent| field("parent", Value::text(parent))));
+            (format!("Open task {title:?}"), fields)
+        }
+        Op::SetSize { task, size } => (
+            format!("Say how much is left in task {task}"),
+            vec![field("size", Value::text(size.word()))],
         ),
         Op::Kept { rest } => (format!("Retell who reads task {rest}"), Vec::new()),
         Op::Await { task, link, .. } => (

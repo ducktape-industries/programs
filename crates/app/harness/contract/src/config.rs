@@ -1,6 +1,8 @@
+use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
 use std::fmt;
+use store::sizes::Size;
 
 pub const FENCE: &str = "+++";
 
@@ -56,6 +58,105 @@ pub struct Light {
     pub tools: Vec<String>,
 }
 
+/// What an agent's file has in place of its own keys for work of one size; a key left out stays the file's.
+#[derive(
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+)]
+#[serde(deny_unknown_fields)]
+pub struct ForSize {
+    pub model: Option<String>,
+    pub provider: Option<String>,
+    pub max_tokens: Option<u32>,
+    pub thinking: Option<Thinking>,
+    pub compact_at: Option<u64>,
+}
+
+/// The sizes of work an agent's file names other settings for.
+#[derive(
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+)]
+#[serde(deny_unknown_fields)]
+pub struct Sizes {
+    pub small: Option<ForSize>,
+    pub middle: Option<ForSize>,
+    pub large: Option<ForSize>,
+}
+
+impl Sizes {
+    pub fn of(&self, size: Size) -> Option<&ForSize> {
+        match size {
+            Size::Small => self.small.as_ref(),
+            Size::Middle => self.middle.as_ref(),
+            Size::Large => self.large.as_ref(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        Size::ALL.iter().all(|size| self.of(*size).is_none())
+    }
+
+    fn front(&self) -> String {
+        let of_each = Size::ALL.map(|size| (size, self.of(size)));
+        let named = of_each.iter().filter_map(|(size, of)| Some((size, (*of)?)));
+        named
+            .map(|(size, of)| format!("[{SIZES}.{}]\n{}", size.word(), of.front()))
+            .collect()
+    }
+}
+
+impl ForSize {
+    fn checked(&self) -> Result<(), Malformed> {
+        match (self.max_tokens, self.compact_at) {
+            (Some(0), _) => Err(Malformed::NoTokens),
+            (_, Some(0)) => Err(Malformed::NoCompactAt),
+            _ => Ok(()),
+        }
+    }
+
+    fn front(&self) -> String {
+        let text = |text: &String| toml::Value::String(text.clone()).to_string();
+        let keys = [
+            ("model", self.model.as_ref().map(text)),
+            ("provider", self.provider.as_ref().map(text)),
+            (
+                "max_tokens",
+                self.max_tokens.map(|tokens| tokens.to_string()),
+            ),
+            (
+                "thinking",
+                self.thinking.map(|level| format!("\"{}\"", level.word())),
+            ),
+            (
+                "compact_at",
+                self.compact_at.map(|tokens| tokens.to_string()),
+            ),
+        ];
+        let said = keys
+            .into_iter()
+            .filter_map(|(key, said)| Some((key, said?)));
+        said.map(|(key, said)| format!("{key} = {said}\n"))
+            .collect()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct PromptConfig {
     pub config: Config,
@@ -63,6 +164,7 @@ pub struct PromptConfig {
     pub tool_continuation: ToolContinuation,
     pub also_posts_in: Vec<String>,
     pub keep_at_work: Option<u64>,
+    pub sizes: Later<Sizes>,
 }
 
 #[derive(
@@ -194,6 +296,7 @@ pub const RETIRED: &[&str] = &["service", "branches"];
 pub const KEEP_AT_WORK: &str = "keep_at_work";
 pub const LIGHT: &str = "light";
 pub const TOOLS: &str = "tools";
+pub const SIZES: &str = "sizes";
 const TOOLS_BESIDE_LIGHT: &str =
     "light names its tools itself: write them there, or leave light out and keep tools";
 
@@ -202,6 +305,7 @@ struct Front {
     keep_at_work: Option<u64>,
     light: Option<Light>,
     tools: Option<Vec<String>>,
+    sizes: Sizes,
 }
 
 #[derive(
@@ -250,6 +354,12 @@ impl Front {
         let tools = matter.remove(TOOLS);
         let tools = tools.map(<Vec<String> as Deserialize>::deserialize);
         let tools = tools.transpose().map_err(malformed)?;
+        let sizes = matter.remove(SIZES);
+        let sizes = sizes.map(<Sizes as Deserialize>::deserialize);
+        let sizes = sizes.transpose().map_err(malformed)?.unwrap_or_default();
+        for of in Size::ALL.iter().filter_map(|size| sizes.of(*size)) {
+            of.checked()?;
+        }
         let names_them_twice = light.is_some() && tools.is_some();
         if names_them_twice {
             return Err(Malformed::FrontMatter(TOOLS_BESIDE_LIGHT.into()));
@@ -277,6 +387,7 @@ impl Front {
             keep_at_work,
             light,
             tools,
+            sizes,
         })
     }
 }
@@ -309,6 +420,7 @@ impl PromptConfig {
             keep_at_work,
             light,
             tools,
+            sizes,
         } = front;
         let pin = Pin {
             provider: settings.provider,
@@ -333,6 +445,7 @@ impl PromptConfig {
             tool_continuation: settings.tool_continuation,
             also_posts_in: settings.also_posts_in,
             keep_at_work,
+            sizes: Later(sizes),
         })
     }
 
@@ -349,6 +462,7 @@ impl PromptConfig {
         if let Some(number) = self.keep_at_work {
             front.push_str(&format!("{KEEP_AT_WORK} = {number}\n"));
         }
+        front.push_str(&self.sizes.0.front());
         front
     }
 
@@ -458,6 +572,7 @@ pub fn with_front(file: &[u8], config: &Config, provider: &str) -> Result<String
         tool_continuation: parsed.tool_continuation,
         also_posts_in: parsed.also_posts_in,
         keep_at_work: parsed.keep_at_work,
+        sizes: parsed.sizes,
     };
     Ok(format!("{open}{}{close}{body}", parsed.front()))
 }

@@ -171,7 +171,7 @@ pub mod op {
         Retry { thread: u64 } = 41,
         #[tool_op(
             ends = at_once,
-            description = "Request an in-place model change. Who may is as for Close: the agent itself always; otherwise its manager, for a program agent a member of the network's owners group, or, where a program fills the access role, whom the conversation's write list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Anyone else asks one of those, or puts this op to one of them through approvals. The expected kept settings prevent stale replacement: refused naming the model the conversation keeps now, or who asked for the change under way. Asking for the settings it keeps already, or for the change under way, changes nothing. A destination provider harness has no route for is refused; the destination is applied only after its answered turn, and a change that fails leaves the conversation asking on its kept settings. The conversation keeps its tools, its history and the work under way for it. Name the destination's model as the provider lists it now (ListModels, then ProviderModels), never from memory: one it does not have fails only once it is asked, after this op, or the approval that ran it, has answered. ModelChange says whether it was applied, so read that before saying it is done.",
+            description = "Request an in-place model change. Who may is as for Close: the agent itself always; otherwise its manager, for a program agent a member of the network's owners group, or, where a program fills the access role, whom the conversation's write list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Anyone else asks one of those, or puts this op to one of them through approvals. The expected kept settings prevent stale replacement: refused naming the model the conversation keeps now, or who asked for the change under way. Asking for the settings it keeps already, or for the change under way, changes nothing. A destination provider harness has no route for is refused; the destination is applied only after its answered turn, and a change that fails leaves the conversation asking on its kept settings. What is chosen here stays, the settings it keeps already too: where the agent's settings name a model for each size of work (sizes), this conversation follows them no more, whatever size its task is said to be, until FollowSize leaves it to them again. The conversation keeps its tools, its history and the work under way for it. Name the destination's model as the provider lists it now (ListModels, then ProviderModels), never from memory: one it does not have fails only once it is asked, after this op, or the approval that ran it, has answered. ModelChange says whether it was applied, so read that before saying it is done.",
             example = examples::change_model
         )]
         ChangeModel {
@@ -400,6 +400,8 @@ pub mod op {
         Broke { began: u64, why: String },
         #[tool_op(ends = at_once, description = "As an agent: say no more what another conversation of yours wrote for you to say (heard as why=to-say), where it was said already or is of no use to anybody now. owed is the owed=<n> it was heard with, and only that one is closed. Nobody hears anything of it, the conversation that wrote it neither. Refused for a number that stands for no such words, as once they were said; a message somebody else wrote is Answered's to mark.", example = examples::leave_unsaid)]
         LeaveUnsaid { owed: u64 },
+        #[tool_op(ends = at_once, description = "Leave a conversation's model to the size of its work again, after ChangeModel chose one for it: before its next answer harness asks how much is left in the task it was opened for, and moves it to what its agent's settings name for that size (sizes), or to their own model for a size they name nothing for. Where nobody said a size it keeps the model it has until somebody does. One that nobody chose a model for goes by the size already, and nothing changes. Who may is as for ChangeModel.", example = examples::follow_size)]
+        FollowSize { thread: u64 },
     }
 
     impl Op {
@@ -1928,7 +1930,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Settings(Option<Settings>))]
-    #[tool_query(description = "Every key an agent's settings file (its configuration's TOML front matter) sets but keep_at_work, which KeptAtWork answers, and light, whose tools AgentTools answers, as the file reads at the head, each key it leaves out at its default. The guide's section The settings file says what each key does and takes. null for an account harness runs no agent for, or a file that does not read as settings (Agent says why). Anyone may.", example = examples::settings)]
+    #[tool_query(description = "Every key an agent's settings file (its configuration's TOML front matter) sets but keep_at_work, which KeptAtWork answers, light and tools, whose tools AgentTools answers, and sizes, the other models it names for work of each size, which the file itself says (Agent names its path), as the file reads at the head, each key it leaves out at its default. The guide's section The settings file says what each key does and takes. null for an account harness runs no agent for, or a file that does not read as settings (Agent says why). Anyone may.", example = examples::settings)]
     Settings { agent: AccountNumber },
     #[ask(Reply::BoundHere(PageResponse<BoundConversation>))]
     #[tool_query(description = "Every open conversation, of any agent, bound to one place (a chat room, or any resource's conversation such as a task's), by conversation, each with its agent, what it is asking, the block it opened at, the time of its last activity, the model it keeps (null until a turn keeps one) and what it waits for (the newest work of its calls that goes on, else its model where that is asked again later, or null): what works there and what rests, a page at a time. asking is idle only where the conversation is not at work, as AtWork says it: one whose model is asked nothing while its calls run, or while a command or build of a turn that is over still streams, answers running. A conversation leaves the list as it closes. Anyone may.", example = examples::bound_here)]
@@ -2441,6 +2443,7 @@ fn op_variants_only_append() {
             "Own",
             "Broke",
             "LeaveUnsaid",
+            "FollowSize",
         ]
     );
 }

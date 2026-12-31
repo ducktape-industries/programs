@@ -50,18 +50,21 @@ two tasks, and the steps towards one result are its stages.
 3. Open it under the message that asked:
 
    ```json
-   {"open_under": {
+   {"open_sized": {
      "title": "Invoices open on a phone without a download",
      "requester": 3,
      "owner": 7,
      "parent": "@ducktape-industries/chat/billing/42",
      "links": ["duck://example-0a1b2c3d/@ducktape-industries/pages/7"],
      "now": "Finding out why the phone asks to download them; then the same reader chat has goes in",
-     "brief": "…"
+     "brief": "…",
+     "size": "middle"
    }}
    ```
 
-   It answers the number, and the task shows under that message, where the requester is.
+   It answers the number, and the task shows under that message, where the requester is. `size` is how much
+   there is to work out in it (Say how much it is). With `parent` null it was asked in no message and goes to
+   the end of the workspace's top level.
 4. Say who does it. Naming yourself as `owner` opens a conversation of yours on the task, which knows
    the brief and the links and nothing you said here. To go on where you are, with all you know, leave
    `owner` null and bind the conversation you are in, by its number, to the task, which you send to
@@ -99,6 +102,37 @@ already is what costs them most. Good ones say, in the requester's words where t
 
 "Fix the invoice bug" says none of it, and the work starts with an hour of questions. When something is
 decided on the way, the brief takes it in (`write_brief`), so that it is true for whoever comes next.
+
+## Say how much it is
+
+A task says how much there is to work out in it, so that whoever does it is given what the work needs and
+no more: an agent's settings can name another model for each size, and it works on the task with that one.
+
+| size | when |
+|---|---|
+| `small` | the cause and the right result are known, or there is only something to check, land, roll out, tell or wait for |
+| `middle` | one change whose design is settled or plain, in one or two places |
+| `large` | the design itself is open, or it reaches over several parts |
+
+It counts what nobody knows yet, not lines or hours: a change to forty files that all want the same word is
+small, and ten lines that decide what a stored row looks like for good are large. Between two, take the larger.
+Nor does it say how careful the work has to be. Landing something nobody can take back is small and still wants
+the best model there is: whoever may, chooses that for its conversation (harness `ChangeModel`), which then
+keeps it whatever size is said.
+
+Say it as you open the task (`open_sized`), since an agent named as its owner starts in that very op. A task
+that came without one, such as one a person opened in the app, is sized by whoever starts on it, first of
+all. Say it again (`set_size`) when what is left becomes another kind of work. Once the design is settled
+the building is often `middle`, and once the change is approved only landing it and telling people are
+left, which is `small`. The next answer is then given with the model for that size, with everything said so far. Work
+that turned out harder goes up the same way.
+
+The new model reads the whole conversation through once, so a change pays off over the answers that follow, some
+twenty in a long conversation. Say it at a turn of the work, best as you begin to wait for something, and not
+for a single step.
+
+`sizes` answers what was said first, the most it ever was and what stands now. Going down is the work getting
+done. Where the most is more than the first, there was more to it than was thought.
 
 ## Say where it stands
 
@@ -214,7 +248,7 @@ When a person has to sign something rather than choose, ask it in approvals and 
 
 ## Give work to someone else
 
-**An agent** named as `owner`, by `open_under` or `assign`, starts on it in a conversation of its own;
+**An agent** named as `owner`, by `open_sized` or `assign`, starts on it in a conversation of its own;
 no tag is needed, and one beside it asks for a second answer. To go on with a task in the conversation you
 are in, bind that conversation to it first (harness's `bind`) and then assign it to yourself. It starts from the brief and the links, so
 finish those first. It does not start where it does not answer you (identity's `hears`), or where it keeps
@@ -322,6 +356,7 @@ None: tasks number from 1.
 - `r/` n → `BriefRow { text, at }`: the task's brief, what it is for, and who wrote it last and when. A cleared one keeps its stamp with no text, and `Brief` answers none for it.
 - `sn/` (n, u32::MAX − seq): each task's steps that said a NOW, newest first, a cleared one left out. The words stay in `s/` alone.
 - `sg/` n → `Stages { all, at }`: the stages the task goes through and the one under way; no row for a task with none.
+- `sz/` n → `Sizing { first, most, now, at }`: how much there is to work out in the task as it was first said, the most it ever was, as it stands, and who said that when; no row for a task nobody sized. Like its stages it is how the task stands, so saying it is no step. Which model works on what size is no fact of task's: whoever gives the work to an agent asks `LinkSizes` (the contract `store::sizes`), as harness does before each answer in a conversation opened for the task.
 - `p/` (n, account): the task's participants: its owner, its requester and everyone who changed it with an op. What task hears from forge and conversations makes no participant.
 - `kl/` (path, n, link): the open tasks listening at each duck:// path, and through which link. A link's paths are its own address as a chain-free duck path under its program's current name (subscriptions `canonical`), and, where the link's program names a place it is talked about at (a room, a page, one block of a page, the discussion a message was said in; `messaging_trait::named`), that place's own path at whoever keeps the conversations: a link to a part hears that part and nothing else of its resource, a link to the whole hears every part. The first open task listening at a path subscribes it at the subscriptions role, with `Announced`'s tag as its deliver, and the last one to leave unsubscribes it. A link to another task listens at that task's own address alone, so its status is heard and its conversation stays its own. A link of another network is heard by none. What is said at a place is announced and asked about (`TakenIn`) by the name its program has now, and a path is kept by it, so once a program is renamed every open task's links are heard again and the paths by the former name let go (`upgrade::renamed`). An update of task goes in after conversations' (`Program::LANDS_AFTER`), whose earlier code answered a link's place by the name the program first had.
 - `lg/` ((conversation, root), seq, n, address): the messages tasks' links name, finished tasks' too, by the conversation each was said in, its root (the message its thread opened on, or itself) and its seq, so a conversation shows the tasks that link its messages though none there writes a task's link. The conversation is keyed by the first name task knew its program by: `program-name/` (`store::Renamed`) says what a renamed program became, so a rename loses none. `Linking` asks whoever keeps the conversation nothing: it is asked while that program reads the conversation, and the kernel refuses a question to a program that is answering one. `lm/` (n, address) → the `lg/` place a link was kept at, which unlinking takes out whatever the place says of threads by then. A link whose message does not read, such as one of a program that answers nothing, is kept in `l/` alone.
@@ -343,7 +378,7 @@ Task answers the trait `resource` for kind `task` and id `<n>` (`src/by_trait.rs
 
 The queries `Discussable`, `MayPost`, `Label`, `Link`, `Hearing` and `Linking` answer the same to a program built before the trait.
 
-`Open` and `OpenUnder` tell messaging that the owner and the requester joined the conversation, and `Assign` that the new owner did (`Changed` with `Joined`). A move into or out of done or cancelled, and a rename, tell it that who reads and posts there changed (`Changed` with `Access`), so it asks again.
+`Open`, `OpenUnder` and `OpenSized` tell messaging that the owner and the requester joined the conversation, and `Assign` that the new owner did (`Changed` with `Joined`). A move into or out of done or cancelled, and a rename, tell it that who reads and posts there changed (`Changed` with `Access`), so it asks again.
 
 Who works on a task is task's fact; in which of its conversations an agent does is the fact of whoever runs the agent. So task tells no agent runner anything: it reports each open task's owner and requester to the program filling the `notifications` role (`src/attributed.rs`), the owner as an `Assignment`, before the notice of the step that set them, and harness, which hears what concerns the agents it runs, does the rest (harness README, "Opening a conversation for a resource"). An owner newly reported, by an open, an assign or a reopen and whoever made it, starts on the task in a conversation of its own there unless one hears the task already. An owner no longer reported had the task taken back, or, where the task's conversation takes no more posts, saw it end, and its conversations there close. An agent that goes on with a task in the conversation it is in binds that conversation to the task first (harness `Bind`) and then sets itself the owner.
 
@@ -351,20 +386,20 @@ Who works on a task is task's fact; in which of its conversations an agent does 
 
 Stages are how a task stands, not what happened to it, so moving them is no step. `at` as many as there are says all are behind it, and Done says so by itself whatever `at` holds.
 
-`LinkProgress` answers them with the title, owner and NOW, for a reader that shows the task outside its own view: push keeps a card on a phone's lock screen by it (`crates/app/push/README.md`). Nothing there presses or styles words, so NOW, which is written in message markdown, is answered as the plain words it reads as: a link by its words, a mention by the account's name. Asked of one task alone, it answers that task's look too, for a card and for a widget (`crates/sdk/store/README.md`, `look`): `stages::look` is where a task's own would be drawn. Whatever changes that answer (a stage, NOW, the title, the owner) is announced at the task's own address as `progress`, beside `status`. It names no account and neither settles nor asks, so it is a step on no task that links this one.
+`LinkProgress` answers them with the title, owner and NOW, for a reader that shows the task outside its own view: push keeps a card on a phone's lock screen by it (`crates/app/push/README.md`). Nothing there presses or styles words, so NOW, which is written in message markdown, is answered as the plain words it reads as: a link by its words, a mention by the account's name. Asked of one task alone, it answers that task's look too, for a card and for a widget (`crates/sdk/store/README.md`, `look`): `stages::look` is where a task's own would be drawn. Whatever changes that answer (a stage, NOW, the title, the owner), and how much is left in it, is announced at the task's own address as `progress`, beside `status`. It names no account and neither settles nor asks, so it is a step on no task that links this one.
 
 ## Where it sits in the workspace
 
-Every task opened, by `Open` or `OpenUnder`, is registered for everyone with the program filling the hierarchy role in the same op (the `hierarchy` trait's `made` with the task's own address), as task itself. One opened with `Open`, or by another program through the `tasks` trait, names no place, so it is told with who opens it and goes last at the workspace's top level at once: what is new stands there whoever makes it, and anyone moves it (`crates/app/hierarchy/README.md`); on a network filling no hierarchy role there is no one to tell, and nothing is sent. A task is never removed, so task ends nothing. Once a task is done or cancelled, and once it is opened again, task tells of it again, and the workspace asks how it stands (`LinkStandings`): a finished one leaves the workspace with everything filed under it, open tasks too, and comes back to its old place with all of it. That names nobody who opens it, so it moves no task, and one that is Ungrouped stays so. An upgrade registers the tasks opened before the same way, a page at a time (the walk "in the workspace, told of again as one ends") and, at the end, says it told all (`told_all`).
+Every task opened, by `Open`, `OpenUnder` or `OpenSized`, is registered for everyone with the program filling the hierarchy role in the same op (the `hierarchy` trait's `made` with the task's own address), as task itself. One opened with `Open`, or by another program through the `tasks` trait, names no place, so it is told with who opens it and goes last at the workspace's top level at once: what is new stands there whoever makes it, and anyone moves it (`crates/app/hierarchy/README.md`); on a network filling no hierarchy role there is no one to tell, and nothing is sent. A task is never removed, so task ends nothing. Once a task is done or cancelled, and once it is opened again, task tells of it again, and the workspace asks how it stands (`LinkStandings`): a finished one leaves the workspace with everything filed under it, open tasks too, and comes back to its old place with all of it. That names nobody who opens it, so it moves no task, and one that is Ungrouped stays so. An upgrade registers the tasks opened before the same way, a page at a time (the walk "in the workspace, told of again as one ends") and, at the end, says it told all (`told_all`).
 
-`OpenUnder` sends no filing of its own: what it tells of the task (the id from `ctx.env().program`, then `/<n>`) carries, as `under`, the resource `parent` names, or for a message the one it was said in, by the address that resource's program tells (`describe` of the `resource` trait), or by that program's own where it tells task none, as quickchat, which keeps what one is called to its two. The workspace files the task last under its entry where it holds a filing there and leaves it Ungrouped where it does not (a direct room, which is for its members alone, or a removed page); where the place's program registers nothing there, as quickchat doesn't, it puts the task last at the top. So the open never fails on where the workspace places it. That is why it is told without who opens it: a maker's filing that is refused refuses the making too. task keeps nothing of it: where a task sits is the workspace's, which moves it with its parent and keeps it under a parent filed nowhere yet.
+`OpenUnder`, and `OpenSized` with a `parent`, sends no filing of its own: what it tells of the task (the id from `ctx.env().program`, then `/<n>`) carries, as `under`, the resource `parent` names, or for a message the one it was said in, by the address that resource's program tells (`describe` of the `resource` trait), or by that program's own where it tells task none, as quickchat, which keeps what one is called to its two. The workspace files the task last under its entry where it holds a filing there and leaves it Ungrouped where it does not (a direct room, which is for its members alone, or a removed page); where the place's program registers nothing there, as quickchat doesn't, it puts the task last at the top. So the open never fails on where the workspace places it. That is why it is told without who opens it: a maker's filing that is refused refuses the making too. task keeps nothing of it: where a task sits is the workspace's, which moves it with its parent and keeps it under a parent filed nowhere yet.
 
 ## Who reads a kept task
 
 A task filed in an account's Personal Workspace (a kept folder of the program filling the hierarchy role, `crates/app/hierarchy/README.md`) is read and changed by that account alone. Which tasks sit there is the workspace's fact, and who alone reads a task is task's: when a task goes in or comes out, the workspace tells task whom it is kept for (the `personal` trait's `kept`) and task writes a row of its own (`personal_trait::keeping`, `keeper/`), which the one boundary every op and query passes reads (`src/kept.rs`), for every task an op or query names and for every row of a list. So a change of the hierarchy role, or an empty one, opens no task. `keepers-learned` says how far task has read what was filed before it kept rows: each op learns the next twenty, and a task not learned yet is asked of the workspace, or, with no program in the role to ask, read by the chain alone.
 
-- Queries naming a kept task (`Task`, `Brief`, `Steps`, `NewestSteps`, `LinkStamps`, `Participants`, `KindedLinks`, `KindedLinksOf`, `Stages`) refuse anyone but its owner; the listings (`River`, `Involved`, `Finished`, `NewestInStatus`, `Unfinished`, `Numbered`, `Candidates`, `Waits`, `Holds`, `Recommendations`, `KeptOpen`, `AwaitedBy`, `ParticipantsOf`) leave it out for anyone else, and `Linking`, which conversations asks for all its readers at once, leaves it out for its owner too; its link label reads as none, and so does its progress, which it announces nothing of but the move in or out. A query is read for the account its key acts as, else reads as (identity-role `Reading`); the chain itself reads everything.
-- Ops naming a kept task (`SetNow`, `SetStatus`, `Assign`, `Retitle`, `Link`, `Unlink`, `Note`, `SetBrief`, `WriteBrief`, `SetLinkKind`, `Hand`, `Await`, `AwaitAlso`, `Hold`, `Clear`, `Recommend`, `Answer`, `KeepOpen`, `SetStages`, `WriteStages`, `ReachStage`, `ReachNamedStage`) refuse anyone but its owner.
+- Queries naming a kept task (`Task`, `Brief`, `Steps`, `NewestSteps`, `LinkStamps`, `Participants`, `KindedLinks`, `KindedLinksOf`, `Stages`) refuse anyone but its owner; the listings (`River`, `Involved`, `Finished`, `NewestInStatus`, `Unfinished`, `Numbered`, `Candidates`, `Waits`, `Holds`, `Recommendations`, `KeptOpen`, `AwaitedBy`, `ParticipantsOf`, `Sizes`) leave it out for anyone else, and `Linking`, which conversations asks for all its readers at once, leaves it out for its owner too; its link label reads as none, and so does its progress, which it announces nothing of but the move in or out. A query is read for the account its key acts as, else reads as (identity-role `Reading`); the chain itself reads everything.
+- Ops naming a kept task (`SetNow`, `SetStatus`, `Assign`, `Retitle`, `Link`, `Unlink`, `Note`, `SetBrief`, `WriteBrief`, `SetLinkKind`, `Hand`, `Await`, `AwaitAlso`, `Hold`, `Clear`, `Recommend`, `Answer`, `KeepOpen`, `SetStages`, `WriteStages`, `ReachStage`, `ReachNamedStage`, `SetSize`) refuse anyone but its owner.
 - `access` answers `Readers::Peers([owner])` and posting `Asked`, and `admits` lets the owner alone post, so its conversation is shown to and posted in by the owner alone. These two answer the owner and every program that asks for itself, since one told of no such task would take what it knows of it for anyone's to read (harness, what an agent did there); `LinkStandings` answers the owner and the program filling the hierarchy role, which leaves a finished one out of the owner's folder; `describe` answers the owner and the program filling the `messaging` role. Conversations shows the title to the task's readers alone, and answers anyone who may read, post and hear, so which account keeps a task is visible and its title is not; the hierarchy role tells task when the task goes in or comes out, and task tells messaging that who reads it changed.
 - It implements the `personal` trait (`src/by_trait.rs`), whose `is_alone` answers whether the task may go into that account's Personal Workspace: the account asked for it, owns it and is the only account in its participants (everyone who changed it), so moving it in cuts no one off from a task of theirs.
 

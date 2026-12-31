@@ -325,7 +325,7 @@ fn takes_on(world: &World, thread: u64, place: Place) {
     world.chain.submit(signed(ADA), PROGRAM, &bind).unwrap();
 }
 
-fn at_ship(id: &str) -> Place {
+pub(super) fn at_ship(id: &str) -> Place {
     Place::Resource {
         resource: ::conversations::Resource::new(super::under_way::YARD, "ship", id),
         root: None,

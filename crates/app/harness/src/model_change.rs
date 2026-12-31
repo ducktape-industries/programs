@@ -1,4 +1,6 @@
-//! A conversation changes its model only when the destination has answered on its existing history.
+//! A conversation changes its model only when the destination has answered on its existing history. A change somebody
+//! asks for waits for an account of the destination. One harness starts itself, as the work's size is said otherwise
+//! (`sizes`), begins only where the destination answers now, and is else kept as failed while the conversation goes on.
 use crate::agents::{Agent, thread};
 use crate::gate::Act;
 use crate::model_program;
@@ -7,7 +9,7 @@ use crate::{
     Body, Configured, Context, HarnessNotice, ModelChange, ModelChangeState, ModelKept, Op,
     ThreadRow,
 };
-use ::program::{Ctx, Error, ExecCtx, QueryCtx, wrong_state};
+use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, wrong_state};
 use harness_provider_trait::Answering;
 use store::Map;
 
@@ -32,6 +34,17 @@ pub(crate) fn active(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
     Ok(read(ctx, id)?.is_some_and(|change| under_way(&change.state)))
 }
 
+pub(crate) fn chosen_by_its_sender(ctx: &Ctx, id: u64) -> Result<ThreadRow, Error> {
+    let row = thread(ctx, id)?;
+    if !crate::gate::sent_by_agent(ctx, row.agent) {
+        crate::gate::stewarded(ctx, row.agent, Some(row.manager), Act::Run)?;
+    }
+    match row.closed {
+        true => Err(wrong_state("a closed conversation cannot change model")),
+        false => Ok(row),
+    }
+}
+
 pub(crate) fn request(
     ctx: &Ctx,
     id: u64,
@@ -39,18 +52,13 @@ pub(crate) fn request(
     destination: ModelKept,
     compact: bool,
 ) -> Result<(), Error> {
-    let mut row = thread(ctx, id)?;
-    if !crate::gate::sent_by_agent(ctx, row.agent) {
-        crate::gate::stewarded(ctx, row.agent, Some(row.manager), Act::Run)?;
-    }
-    if row.closed {
-        return Err(wrong_state("a closed conversation cannot change model"));
-    }
+    let mut row = chosen_by_its_sender(ctx, id)?;
     if row.paused() {
         return Err(wrong_state(
             "resolve the unfinished provider-hosted continuation before changing model",
         ));
     }
+    crate::sizes::chosen(ctx, id);
     let under_way = read(ctx, id)?.filter(|change| under_way(&change.state));
     if let Some(change) = under_way {
         let asks_the_same = change.destination == destination && change.compact == compact;
@@ -82,6 +90,49 @@ pub(crate) fn request(
             ),
         }));
     }
+    let asks_nobody = begins(ctx, &row, &expected, &destination, compact)?;
+    let change = ModelChange {
+        expected,
+        destination,
+        requested_by: ctx.sender()?,
+        requested_at: ctx.env().height,
+        compact,
+        state: ModelChangeState::Pending,
+    };
+    begin(ctx, &mut row, change, asks_nobody)?;
+    THREADS.put(ctx, &id, &row);
+    if !asks_nobody {
+        let next = Op::Resume { thread: id };
+        ctx.emit(&ctx.env().program, &next, ::program::Reply::None);
+    }
+    Ok(())
+}
+
+fn answering(ctx: &QueryCtx, row: &ThreadRow, destination: &ModelKept) -> Result<Answering, Error> {
+    let talk = crate::whole_turns::talk(ctx, row)?;
+    let (agent, talk) = (Some(row.agent), Some(talk));
+    model_program::answering(ctx, &destination.provider, None, agent, talk)
+}
+
+fn waits_for_nobody(ctx: &QueryCtx, row: &ThreadRow, destination: &ModelKept) -> Result<(), Error> {
+    let why = match answering(ctx, row, destination)? {
+        Answering::Now(_) | Answering::Refused(_) | Answering::Never => return Ok(()),
+        Answering::Later => "a request waits until one of its accounts can take it".to_owned(),
+        Answering::Held(why) => why,
+    };
+    let provider = &destination.provider;
+    Err(wrong_state(model_program::no_answer_now(
+        ctx, provider, &why,
+    )))
+}
+
+fn begins(
+    ctx: &QueryCtx,
+    row: &ThreadRow,
+    expected: &ModelKept,
+    destination: &ModelKept,
+    compact: bool,
+) -> Result<bool, Error> {
     let malformed = destination.model.trim().is_empty()
         || destination.provider.trim().is_empty()
         || destination.max_tokens == 0
@@ -92,14 +143,7 @@ pub(crate) fn request(
             "destination needs a model, provider and positive output/context settings; model picks the account",
         ));
     }
-    let talk = crate::whole_turns::talk(ctx, &row)?;
-    match model_program::answering(
-        ctx,
-        &destination.provider,
-        None,
-        Some(row.agent),
-        Some(talk),
-    )? {
+    match answering(ctx, row, destination)? {
         Answering::Now(_) | Answering::Later | Answering::Held(_) => {}
         Answering::Refused(why) => {
             let provider = &destination.provider;
@@ -114,27 +158,27 @@ pub(crate) fn request(
             )));
         }
     }
-    let kept_elsewhere = keeps_its_talk(ctx, row.agent, &expected, &destination, compact)?;
-    let (from, to) = by_their_words(ctx, &expected, &destination)?;
+    let kept_elsewhere = keeps_its_talk(ctx, row.agent, expected, destination, compact)?;
+    let (from, to) = by_their_words(ctx, expected, destination)?;
     let differs_in_spelling = !compact && from == to;
-    let asks_nobody = kept_elsewhere || differs_in_spelling;
-    let state = match asks_nobody {
-        true => ModelChangeState::Applied { frame: row.frames },
-        false => ModelChangeState::Pending,
-    };
-    let change = ModelChange {
-        expected,
-        destination,
-        requested_by: ctx.sender()?,
-        requested_at: ctx.env().height,
-        compact,
-        state,
-    };
+    Ok(kept_elsewhere || differs_in_spelling)
+}
+
+fn begin(
+    ctx: &ExecCtx,
+    row: &mut ThreadRow,
+    change: ModelChange,
+    asks_nobody: bool,
+) -> Result<(), Error> {
+    let id = row.id;
+    let (from, to) = by_their_words(ctx, &change.expected, &change.destination)?;
     if asks_nobody {
         MODEL_KEPT.put(ctx, &id, &change.destination);
-        CHANGES.put(ctx, &id, &change);
+        let state = ModelChangeState::Applied { frame: row.frames };
+        CHANGES.put(ctx, &id, &ModelChange { state, ..change });
         let changes = crate::wire::notice::model_changes(&from, &to);
-        return crate::calls::notice(ctx, id, format!("Model change applied: {changes}"));
+        let text = format!("Model change applied: {changes}");
+        return crate::turns::append(ctx, row, Body::Notice { text });
     }
     CHANGES.put(ctx, &id, &change);
     crate::state::MODEL_FAILURES.remove(ctx, &id);
@@ -142,11 +186,47 @@ pub(crate) fn request(
     crate::idle_compaction::ended(ctx, id);
     crate::routes::released(ctx, id);
     let notice = HarnessNotice::ModelChange { from, to };
-    crate::turns::say(ctx, &mut row, Body::Harness { notice })?;
-    THREADS.put(ctx, &id, &row);
-    let next = Op::Resume { thread: id };
-    ctx.emit(&ctx.env().program, &next, ::program::Reply::None);
-    Ok(())
+    crate::turns::say(ctx, row, Body::Harness { notice })
+}
+
+pub(crate) fn sized(
+    ctx: &ExecCtx,
+    row: &mut ThreadRow,
+    expected: ModelKept,
+    destination: ModelKept,
+) -> Result<bool, Error> {
+    if expected == destination {
+        return Ok(true);
+    }
+    let is_longer = matches!(
+        (row.context, destination.compact_at),
+        (Context::Measured(tokens), Some(at)) if tokens >= at
+    );
+    let keeps_its_own = crate::whole_turns::of_provider(ctx, &destination.provider, row.agent)?;
+    let compact = is_longer && !keeps_its_own;
+    let begins = waits_for_nobody(ctx, row, &destination)
+        .and_then(|()| begins(ctx, row, &expected, &destination, compact));
+    let change = ModelChange {
+        expected,
+        destination,
+        requested_by: Principal::Account(row.agent),
+        requested_at: ctx.env().height,
+        compact,
+        state: ModelChangeState::Pending,
+    };
+    match begins {
+        Ok(asks_nobody) => begin(ctx, row, change, asks_nobody).map(|()| true),
+        Err(refused) => {
+            let reason = refused.message;
+            let state = ModelChangeState::Failed { reason };
+            let says_so_already = read(ctx, row.id)?
+                .is_some_and(|told| told.state == state && told.destination == change.destination);
+            if !says_so_already {
+                CHANGES.put(ctx, &row.id, &ModelChange { state, ..change });
+            }
+            Ok(false)
+        }
+    }
 }
 
 /// A change as it is told: by the word of each provider, which is one whichever way settings name it.
@@ -204,6 +284,7 @@ pub(crate) fn configured(
     ),
     Error,
 > {
+    crate::sizes::follow(ctx, row, agent)?;
     let (source, pin, continuation) = crate::kept::configured_for(ctx, row, &agent.path)?;
     let Some(mut change) = read(ctx, row.id)?.filter(|change| under_way(&change.state)) else {
         return Ok((source, pin, continuation, false));

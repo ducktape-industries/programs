@@ -3767,6 +3767,37 @@
       }
     ],
     [
+      "ForSize",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "model",
+                "Option<String>"
+              ],
+              [
+                "provider",
+                "Option<String>"
+              ],
+              [
+                "max_tokens",
+                "Option<u32>"
+              ],
+              [
+                "thinking",
+                "Option<Thinking>"
+              ],
+              [
+                "compact_at",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Forming",
       {
         "enum": {
@@ -5891,6 +5922,16 @@
       }
     ],
     [
+      "Later<Sizes>",
+      {
+        "tuple": {
+          "elements": [
+            "Sizes"
+          ]
+        }
+      }
+    ],
+    [
       "Later<bool>",
       {
         "tuple": {
@@ -7328,6 +7369,11 @@
               "Op__LeaveUnsaid"
             ],
             [
+              116,
+              "FollowSize",
+              "Op__FollowSize"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -7720,6 +7766,21 @@
               ],
               [
                 "to",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__FollowSize",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
                 "u64"
               ]
             ]
@@ -9106,6 +9167,26 @@
               1,
               "Some",
               "Finder"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<ForSize>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "ForSize"
             ]
           ]
         }
@@ -13178,6 +13259,10 @@
               [
                 "keep_at_work",
                 "Option<u64>"
+              ],
+              [
+                "sizes",
+                "Later<Sizes>"
               ]
             ]
           }
@@ -19424,6 +19509,78 @@
       }
     ],
     [
+      "Size",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Small",
+              "Size__Small"
+            ],
+            [
+              1,
+              "Middle",
+              "Size__Middle"
+            ],
+            [
+              2,
+              "Large",
+              "Size__Large"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Size__Large",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Size__Middle",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Size__Small",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Sizes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "small",
+                "Option<ForSize>"
+              ],
+              [
+                "middle",
+                "Option<ForSize>"
+              ],
+              [
+                "large",
+                "Option<ForSize>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Source",
       {
         "struct": {
@@ -20843,6 +21000,14 @@
               [
                 "model-change/",
                 "ModelChange"
+              ],
+              [
+                "sized/",
+                "Size"
+              ],
+              [
+                "model-by-hand/",
+                "()"
               ],
               [
                 "idle-check/",
@@ -26300,6 +26465,10 @@
               ],
               [
                 "openings made before they named who keeps the rooms let go",
+                "()"
+              ],
+              [
+                "models chosen before work had sizes",
                 "()"
               ]
             ]

@@ -325,7 +325,7 @@ pub(crate) fn open(
     }
     crate::private_work::begun(ctx, &row);
     if harness_runs_it {
-        crate::kept::opened(ctx, agent, id)?;
+        crate::kept::opened(ctx, agent, id, &row.place)?;
     }
     crate::sessions::opened(ctx, agent.number, id)?;
     let predecessor = match opening {

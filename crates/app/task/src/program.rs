@@ -205,6 +205,10 @@ impl Program for Task {
                 crate::things::listed(ctx, &page)
             })?),
             Query::Unfinished { page } => Reply::Tasks(unfinished(ctx, &page)?),
+            Query::LinkSizes(ask) => Reply::LinkSizes(::store::sizes::answer(ctx, ask, |path| {
+                crate::kept::link_size(ctx, path)
+            })?),
+            Query::Sizes { tasks, page } => Reply::Sizes(crate::sizes::sizes(ctx, &tasks, &page)?),
         };
         crate::kept::reply_shown(ctx, reply)
     }
@@ -230,6 +234,7 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
                 links,
                 brief,
                 parent: None,
+                size: None,
             };
             open(ctx, opening).map(|_| ())
         }
@@ -250,9 +255,33 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
                 links,
                 brief,
                 parent: Some(parent),
+                size: None,
             };
             open(ctx, opening).map(|_| ())
         }
+        Op::OpenSized {
+            title,
+            owner,
+            requester,
+            now,
+            links,
+            brief,
+            parent,
+            size,
+        } => {
+            let opening = Opening {
+                title,
+                owner,
+                requester,
+                now,
+                links,
+                brief,
+                parent,
+                size: Some(size),
+            };
+            open(ctx, opening).map(|_| ())
+        }
+        Op::SetSize { task, size } => crate::sizes::set_size(ctx, task, size),
         Op::SetNow { task, now } => set_now(ctx, task, now),
         Op::SetStatus { task, status } => set_status(ctx, task, status),
         Op::Assign { task, owner } => assign(ctx, task, owner),

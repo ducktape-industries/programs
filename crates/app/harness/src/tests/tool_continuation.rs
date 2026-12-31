@@ -9,6 +9,7 @@ fn configure(chain: &MockChain, mode: ToolContinuation) {
         tool_continuation: mode,
         also_posts_in: Vec::new(),
         keep_at_work: None,
+        sizes: Default::default(),
     };
     commit(chain, ADA, CONFIG, &prompt.write());
 }

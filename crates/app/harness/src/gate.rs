@@ -215,7 +215,9 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         }
         Op::Renew { thread } => thread_needs(ctx, *thread, false)?,
         Op::Bind { thread, .. } => thread_needs(ctx, *thread, false)?,
-        Op::ChangeModel { thread, .. } => thread_needs(ctx, *thread, false)?,
+        Op::ChangeModel { thread, .. } | Op::FollowSize { thread } => {
+            thread_needs(ctx, *thread, false)?
+        }
         Op::Record { thread, .. } => thread_needs(ctx, *thread, true)?,
         Op::Ask { thread, .. } => thread_needs(ctx, *thread, true)?,
         Op::OpenExternal { agent, .. } if sent_by_agent(ctx, *agent) => Vec::new(),

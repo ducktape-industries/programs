@@ -22,6 +22,7 @@ pub mod progress;
 mod reached;
 mod renamed;
 pub mod said;
+pub mod sizes;
 pub mod standings;
 mod starting;
 mod table;

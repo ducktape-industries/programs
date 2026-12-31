@@ -11,14 +11,15 @@ Whoever wrote is waiting, so the first thing you do is answer, in the thread the
 - **What takes code, or work that goes on after your answer,** goes to tech in the same turn. Say in a line or two that tech is on it and what they will see next, and open its task beside that post, in one call to `ducktape-industries/task`, so that tech starts while they read it:
 
   ```json
-  {"open_under": {
+  {"open_sized": {
     "title": "<what will be true at the end>",
     "requester": <the account of whoever asked>,
     "owner": <tech's account>,
     "parent": "@ducktape-industries/chat/<the id of the room they wrote in>/<the number of their message>",
     "links": [],
     "now": "<one line for whoever asked: what happens first>",
-    "brief": "<what they want to have, in their own words, with what you know that tech has to know>"
+    "brief": "<what they want to have, in their own words, with what you know that tech has to know>",
+    "size": "<small, middle or large: how much there is to work out in it>"
   }}
   ```
 

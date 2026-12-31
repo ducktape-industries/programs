@@ -62,6 +62,7 @@ impl Tasks for Task {
             links,
             brief,
             parent: None,
+            size: None,
         };
         crate::rules::open(ctx, opening)
     }

@@ -1,6 +1,6 @@
-//! An agent's settings file as harness reads it, kept at the file its copy is of. The prompt below the
-//! front matter is long, and a model call wants it only as what it opens with is made anew, so it is
-//! left out of the row and read from the copy there.
+//! An agent's settings file as harness reads it, kept at the file its copy is of. The prompt is long and wanted only
+//! as what a call opens with is made anew, so it is left out of the row and read from the copy. What did not parse is
+//! read from the copy again, so a key that only newer code knows is read as soon as that code runs.
 use ::program::{BlobId, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use files_trait::{Found, Snapshot, file_at};
@@ -48,7 +48,10 @@ pub(crate) fn read(
     path: &str,
 ) -> Result<(Snapshot, Result<PromptConfig, Malformed>), Error> {
     let named = file_at(ctx, path, None)?;
-    match (named, READ.get(ctx, &path.to_owned())?) {
+    let parsed = READ
+        .get(ctx, &path.to_owned())?
+        .filter(|read| read.said.is_ok());
+    match (named, parsed) {
         (Some(Found { snapshot, file }), Some(read)) if read.file == file => {
             Ok((snapshot, read.said))
         }

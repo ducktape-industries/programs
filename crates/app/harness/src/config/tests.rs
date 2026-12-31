@@ -7,6 +7,7 @@ mod opens_with;
 mod server_tools;
 mod settings;
 mod single_conversation;
+mod sizes;
 mod splice;
 mod thinking;
 mod tool_continuation;

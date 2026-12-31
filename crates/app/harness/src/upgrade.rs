@@ -297,6 +297,10 @@ pub(crate) const MOVES: &[Move] = &[
         },
     )
     .out_of(crate::retired::OF_OPENINGS_BEFORE_ROOMS),
+    Move::new("models chosen before work had sizes", |ctx, after| {
+        crate::sizes::chosen_before_page(ctx, after, 64)
+    })
+    .into(&[crate::sizes::BY_HAND.table()]),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

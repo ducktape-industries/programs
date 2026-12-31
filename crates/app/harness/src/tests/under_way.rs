@@ -4,6 +4,7 @@ use ::program::schema::{SECTION, interface};
 use ::program::{ExecCtx, Program, QueryCtx, Ticket, invalid};
 use awaits_role::{Ending, Ends as _, Resolve as _, WorkEnd};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use store::sizes::Size;
 use store::standings::{On, Stage, Standing, Tone};
 
 use super::places::{channel, opened_at, renewed};
@@ -15,6 +16,7 @@ use crate::schema::tests::{module, tooled};
 pub(super) const YARD: &str = "acme/yard";
 const OWED: store::Map<String, Ticket> = store::Map::new("owed/");
 const SHUT: store::Set<String> = store::Set::new("shut/");
+const MEASURED: store::Map<String, Size> = store::Map::new("measured/");
 
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(super) enum YardOp {
@@ -31,18 +33,21 @@ pub(super) enum YardOp {
     SendOwed { port: String, op: Vec<u8> },
     TurnDown { ship: String },
     Finish { ship: String },
+    Measure { ship: String, size: Size },
 }
 
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(super) enum YardQuery {
     LinkStandings(store::standings::LinkStandings),
     Discussable { kind: String, id: String },
+    LinkSizes(store::sizes::LinkSizes),
 }
 
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(super) enum YardReply {
     LinkStandings(store::standings::Standings),
     Discussable(Option<::conversations::Access>),
+    LinkSizes(store::sizes::Sizes),
 }
 
 pub(super) struct Yard;
@@ -54,7 +59,8 @@ impl Program for Yard {
     type Op = YardOp;
     type Query = YardQuery;
     type Reply = YardReply;
-    const TABLES: &'static [::program::schema::Table] = &[OWED.table(), SHUT.table()];
+    const TABLES: &'static [::program::schema::Table] =
+        &[OWED.table(), SHUT.table(), MEASURED.table()];
     const IMPLEMENTS: Option<::program::implements::Implements> =
         Some(::program::implements!(Yard: resource_trait));
 
@@ -112,6 +118,10 @@ impl Program for Yard {
                 ctx.emit(seat, &access_changed(&ship), ::program::Reply::None);
                 Ok(())
             }
+            YardOp::Measure { ship, size } => {
+                MEASURED.put(ctx, &ship, &size);
+                Ok(())
+            }
         }
     }
 
@@ -121,6 +131,13 @@ impl Program for Yard {
             YardQuery::Discussable { .. } => {
                 let open = ::conversations::Access::OPEN;
                 return Ok(YardReply::Discussable(Some(open)));
+            }
+            YardQuery::LinkSizes(ask) => {
+                let sizes = store::sizes::answer(ctx, ask, |path| match path.first() {
+                    Some(ship) => MEASURED.get(ctx, ship),
+                    None => Ok(None),
+                });
+                return sizes.map(YardReply::LinkSizes);
             }
         };
         let page = store::standings::answer(ctx, ask, |path| {
@@ -181,6 +198,12 @@ pub(super) fn shut(world: &World, ship: &str) {
     let its_own = ::program::Origin::Program(YARD.into());
     let seat = ::conversations::PROGRAM;
     chain.submit(its_own, seat, &access_changed(ship)).unwrap();
+}
+
+pub(super) fn measured(world: &World, ship: &str, size: Size) {
+    let ship = ship.to_owned();
+    let op = YardOp::Measure { ship, size };
+    world.chain.submit(signed(ADA), YARD, &op).unwrap();
 }
 
 /// What an agent sends to end the work on a ship itself: all `shut` does, within that one op.

@@ -151,6 +151,7 @@ harness: blocks answers were read from let go
 harness: code that ran let go
 harness: calls gone on without let go
 harness: openings made before they named who keeps the rooms let go
+harness: models chosen before work had sizes
 hierarchy: folders and entries in one order
 hierarchy: arrivals let go
 hierarchy: kept folders by owner

@@ -176,7 +176,8 @@ page would offer to undo what cannot be.
 Adding a walk:
 
 1. Append a `Move` under a name the program never used (a test refuses one in `retired-walks.txt`), and its
-   line to `walks.txt`. The walks run one after the other in the order listed, and one over millions of rows
+   line to `walks.txt`, and write `crates/sdk/founding/interfaces` again, which names
+   each walk. The walks run one after the other in the order listed, and one over millions of rows
    takes days, so a walk that a person waits for stands before those that only make rows smaller. A name is
    a stored key: renaming one walks again. A walk that comes to fill another table takes a new name, since
    code that names the old one filled less. So does one whose place takes another shape, unless its page

@@ -20,6 +20,7 @@ pub(super) fn configured(world: World, mode: ToolContinuation) -> World {
         tool_continuation: mode,
         also_posts_in: Vec::new(),
         keep_at_work: None,
+        sizes: Default::default(),
     };
     commit(&world.chain, ADA, CONFIG, &prompt.write());
     world

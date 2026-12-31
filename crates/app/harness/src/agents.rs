@@ -199,6 +199,7 @@ pub(crate) fn configured_file(
         tool_continuation,
         also_posts_in: _,
         keep_at_work: _,
+        sizes: _,
     } = parsed;
     let configured = match &pin.provider {
         Some(provider) => provided(ctx, snapshot, config, provider.clone())?,
@@ -223,6 +224,10 @@ pub(crate) fn also_posts_in(ctx: &QueryCtx, path: &str) -> Vec<String> {
 
 pub(crate) fn keep_at_work(ctx: &QueryCtx, path: &str) -> Option<u64> {
     prompt(ctx, path)?.keep_at_work
+}
+
+pub(crate) fn sizes(ctx: &QueryCtx, path: &str) -> crate::config::Sizes {
+    prompt(ctx, path).map_or_else(Default::default, |said| said.sizes.0)
 }
 
 pub(crate) fn tool_continuation(ctx: &QueryCtx, path: &str) -> crate::config::ToolContinuation {

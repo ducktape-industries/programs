@@ -12,10 +12,10 @@ pub(crate) type Via = HashMap<u32, u64>;
 
 fn ops_that_make(what: &What) -> &'static [&'static str] {
     match what {
-        What::Opened(_) => &["open", "open_under"],
-        What::Now(_) => &["set_now", "open", "open_under"],
+        What::Opened(_) => &["open", "open_under", "open_sized"],
+        What::Now(_) => &["set_now", "open", "open_under", "open_sized"],
         What::Status(_) => &["set_status"],
-        What::Owner(_) => &["assign", "open", "open_under"],
+        What::Owner(_) => &["assign", "open", "open_under", "open_sized"],
         What::Title(_) => &["retitle"],
         What::Linked(_) => &[
             "link",
@@ -24,10 +24,17 @@ fn ops_that_make(what: &What) -> &'static [&'static str] {
             "recommend",
             "open",
             "open_under",
+            "open_sized",
         ],
         What::Unlinked(_) => &["unlink"],
         What::Note(_) => &["note", "answer"],
-        What::Brief(_) => &["set_brief", "write_brief", "open", "open_under"],
+        What::Brief(_) => &[
+            "set_brief",
+            "write_brief",
+            "open",
+            "open_under",
+            "open_sized",
+        ],
         What::Kind { .. } => &["set_link_kind"],
         What::Awaits { .. } => &["await", "await_also", "recommend"],
         What::Unawaited(_) => &["set_status", "unlink", "await", "answer"],

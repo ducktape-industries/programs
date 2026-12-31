@@ -92,7 +92,9 @@ the tools of its provider, the rooms it listens in. `Agent` names the file (`pat
 the ones it started with, so an edit reaches only those opened after it. To change one that is
 open, without losing what was said in it, send `ChangeModel` for it as well: `expected` is what
 `ConversationModels` says it keeps now, `destination` the whole of what it should keep, and it
-holds from its next answer (`ModelChange` says how that went).
+holds from its next answer (`ModelChange` says how that went). Where the file has `sizes`, one that is open
+moves by itself as its work is said to be another size, unless `ChangeModel` chose a model for it
+("The model for the size of the work").
 
 An agent changes itself the same way, by writing its own file.
 
@@ -260,7 +262,7 @@ Every message says when the agent heard it, one of harness's own too: `time=`, i
 - **When your own op has ended.** An op that goes on after its answer (a merge, a build, a vote) says
   so there, and how it ended comes to the conversation that sent it by itself.
 - **When someone else has finished something**, such as a change merged, a check over or a task done:
-  open a task for yourself under the message that asked (task's `OpenUnder`), so that you can answer
+  open a task for yourself under the message that asked (task's `OpenSized`), so that you can answer
   there, and have it wait on the other thing's link with task's `Await`; for someone's reply,
   `awaited` says whose. The task gets a conversation of its own, which is told when that is over.
   Until `Await` is sent the task watches nothing, whatever its title or NOW say.
@@ -304,7 +306,7 @@ the keys below. Any other key makes the whole file malformed: `Agent` then answe
 An agent whose own write (`files_write`, `files_edit`) would leave its file so is refused, told what
 does not read, since it could then neither mend the file nor say so. How it is to speak and act is no key:
 it goes in the body.
-`Settings { agent }` answers every key but `keep_at_work`, `light` and `tools` as the file at the head sets it,
+`Settings { agent }` answers every key but `keep_at_work`, `light`, `tools` and `sizes` as the file at the head sets it,
 each key it leaves out at its default. `Agent` answers the part harness routes on (`harness::Config`) and the provider
 beside it.
 
@@ -386,9 +388,26 @@ manager narrows that with the change `answers` of identity's `SetAccount`: to on
   problems `AgentTools` answers. Beside `light`, which names its own, it makes the file malformed. An agent
   whose turns are whole has no tool until this names one ("An agent whose turns are whole"). It bounds the tools and
   no more: a file its agent may write is a list it may lengthen, so say with `files_set_list` who writes it.
+- `sizes` (up to three tables, `[sizes.small]`, `[sizes.middle]` and `[sizes.large]`; default none, which is one model
+  for all work): what stands in place of the file's own `model`, `provider`, `max_tokens`, `thinking` and `compact_at`
+  in a conversation opened for work of that size. A key a table leaves out stays the file's, and so does all of
+  it for a size with no table. They go last in the front matter, since TOML gives a table every key under it:
+
+  ```toml
+  model = "claude-opus-5-6"
+  provider = "ducktape-industries/model-adapter-anthropic"
+  max_tokens = 32000
+
+  [sizes.small]
+  model = "claude-sonnet-5-6"
+  ```
+
+  How much is left to work out is said where the work is, for a task with task's `OpenSized` and `SetSize`
+  ("The model for the size of the work"). Any other key or size makes the file malformed.
 
 A conversation keeps the `model`, `max_tokens`, `thinking`, `compact_at` and `provider` the first
-read of its agent's file gave it, so an edit to those reaches only conversations opened after it, and `ChangeModel` one that is open.
+read of its agent's file gave it for the size of its work, so an edit to those reaches only conversations opened after it, one whose
+work is said to be another size since, and, with `ChangeModel`, one that is open.
 Harness reads every other key from the file at the head when it uses it.
 
 ## Tool files
@@ -1104,6 +1123,36 @@ with nothing asked first. `compact` is refused, since harness has nothing of it 
 to a provider that keeps a conversation elsewhere, either way: renew the conversation, and the new one starts on the
 settings of the file.
 
+## The model for the size of the work
+
+An agent whose settings file has `sizes` works on each thing with the model the file names for how much is left to
+work out in it. The size is the fact of the program the work is at: harness asks it by the contract
+`store::sizes` (`LinkSizes`), of the place the conversation was opened for, and knows no such program by name. A place
+whose program has no such query, or says none, leaves the conversation on the file's own keys, and so do a room,
+a thread and a place added to a conversation later (`src/sizes.rs`).
+
+- **As it opens** the conversation keeps the settings for the size said there (`MODEL_KEPT`), and the size in `sized/`.
+- **Whenever it has something to answer** the size is asked again first. Where it is another than the one kept, harness starts the
+  change itself, as `ChangeModel` would and with the agent as its requester: the next answer is asked of the other model
+  with the whole history, and what the conversation keeps changes once that one answered. A conversation at least as long as
+  the other's `compact_at` is summarized first, by the model it has. A size said while the conversation rests starts nothing:
+  no model is asked for that alone, and a summary made in the meantime is the model's that it has.
+- **What is in the way puts it off.** The size is kept only once the change began or none was needed. Under another
+  change, or in a provider-hosted continuation, it is looked at again before the next answer. One that cannot begin leaves
+  `ModelChange` a failure with why, the conversation goes on as it was, and it begins by itself once it can: where nobody here
+  has an account of that provider, where its accounts would have the request wait, since no conversation is taken off a model that
+  answers to wait for another, and where that provider keeps a conversation itself and this one is harness's, or the other
+  way round. One that began and got no answer has failed like any other, and is not tried again until the size is said otherwise or
+  somebody sends `ChangeModel`.
+- **A model somebody chose stays.** `ChangeModel` marks its conversation (`model-by-hand/`), also where it chose the
+  model that was there, and no size moves it from then on, since anybody may say how large a task is and not anybody may
+  choose its model. One chosen before this code ran is marked as it lands (`chosen_before_page`), so none is moved
+  off a choice that stood. `FollowSize`, sent by whoever may choose it, leaves it to the size again.
+
+So whoever may write a task moves its conversation between the models the agent's manager wrote in the file, and to no
+other. A provider that keeps conversations itself may stand in a table: conversations open on it, and none that
+is open goes there.
+
 ## Lists of an agent's conversations
 
 `Query::Sessions { agent, status, page }` answers an agent's conversations of one status
@@ -1172,7 +1221,8 @@ model the list leaves out reads so in the write's answer, and one that sends suc
 asks someone to sign it, is refused before it goes out, with the list; so is an identity `SetAccount` or `MakeAgent`
 whose `script` names harness with a file that does not read as settings, or that names no provider (`foreseen`). The write's answer also
 says what the file has `thinking` and `server_tools` at, since words in the prompt switch neither on, that a
-conversation open already keeps its model until `ChangeModel` moves it, and what of the file does nothing as it
+conversation open already keeps its model until `ChangeModel` moves it, or, where the file has `sizes`, its work is
+said to be another size, and what of the file does nothing as it
 stands (`written.rs`): a file `opens_with` names that isn't there, a room in `listen` that isn't there or that the
 agent chose otherwise about, and, since the prompt may hold a rule on any room, which rooms the agent hears
 (conversations' `Listening`, asked as the file is written and kept nowhere) with the call that has it hear another. No provider's API says what a model costs, so
@@ -1895,7 +1945,7 @@ or one that begins from the current thread's context with `ForkThread { agent }`
 current thread's frames (its summary included) and leaves out a last turn whose tool
 calls are not all back; either becomes current. The agent, its manager or a member of the owners
 group closes, renews or binds a conversation, canonical or bound to a place, or changes its model
-(`ChangeModel`), too. harness checks
+(`ChangeModel`) or leaves that to the size of its work (`FollowSize`), too. harness checks
 this itself in each of these ops (`gate::stewarded`), so it holds where no program fills the access
 role. An agent handed to another manager takes its open conversations along while they are
 unclaimed; a claimed row and its policy (below) stay with the account that claimed it until that
@@ -1915,7 +1965,7 @@ says which vote is missing. `Owners` reads the group for anyone. Its manager may
 conversations (`ClaimConversations { agent }`): the ownership role then records the row
 as theirs (kind `harness.agent-conversation`, the key `ClaimKey` answers), and its policy decides each later
 `ForkThread`, and each `NewThread`, `OpenExternal`, `Close`, `CloseBound`, `CloseQuiet`, `Renew`,
-`Bind`, `BindFor`, `ChangeModel`, `Record` and `Ask` but the agent's own and a
+`Bind`, `BindFor`, `ChangeModel`, `FollowSize`, `Record` and `Ask` but the agent's own and a
 system frame's, whether or not a program fills the access role. The last two write and ask as the
 agent, so whoever that policy lists speaks for it in the conversations it keeps outside harness.
 `Query::MayStart { agent, account }` answers whether all this admits `account` to `NewThread`, and,

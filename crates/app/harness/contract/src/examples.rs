@@ -1005,6 +1005,10 @@ pub(crate) fn change_model() -> Op {
     }
 }
 
+pub(crate) fn follow_size() -> Op {
+    Op::FollowSize { thread: 144 }
+}
+
 pub(crate) fn set_extensions() -> Op {
     Op::SetExtensions {
         extensions: vec![crate::Extension {

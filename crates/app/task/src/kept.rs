@@ -4,6 +4,7 @@
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use store::progress::Progress;
 use store::said::{LinkSaid, Said};
+use store::sizes::Size;
 use store::standings::Standing;
 
 use crate::state::{KEEPERS, PARTICIPANTS, TASKS};
@@ -54,6 +55,7 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::Waits { .. }
         | Query::Recommendations { .. }
         | Query::KeptOpen { .. }
+        | Query::Sizes { .. }
         | Query::Holds { .. }
         | Query::AwaitedBy { .. }
         | Query::ParticipantsOf { .. }
@@ -63,6 +65,7 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::Counts => return Ok(()),
         Query::LinkPreviews(_)
         | Query::LinkStandings(_)
+        | Query::LinkSizes(_)
         | Query::LinkProgress(_)
         | Query::LinkGlances(_)
         | Query::LinkEnds(_)
@@ -93,6 +96,9 @@ pub(crate) fn reply_shown(ctx: &QueryCtx, reply: Reply) -> Result<Reply, Error> 
         }
         Reply::KeptOpen(kept) => {
             Reply::KeptOpen(KEEPERS.only_shown(ctx, kept, |(task, _)| (*task).into())?)
+        }
+        Reply::Sizes(said) => {
+            Reply::Sizes(KEEPERS.only_shown(ctx, said, |(task, _)| (*task).into())?)
         }
         Reply::Holds(held) => {
             Reply::Holds(KEEPERS.only_shown(ctx, held, |(task, _)| (*task).into())?)
@@ -133,6 +139,13 @@ pub(crate) fn link_standing(ctx: &QueryCtx, path: &[String]) -> Result<Option<St
         false => linked(ctx, path)?,
     };
     named.map(|task| rules::standing(ctx, task)).transpose()
+}
+
+pub(crate) fn link_size(ctx: &QueryCtx, path: &[String]) -> Result<Option<Size>, Error> {
+    match linked(ctx, path)? {
+        Some(task) => crate::sizes::size(ctx, task.id),
+        None => Ok(None),
+    }
 }
 
 pub(crate) fn link_progress(ctx: &QueryCtx, path: &[String]) -> Result<Option<Progress>, Error> {
@@ -193,9 +206,11 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::SetStages { task, .. }
         | Op::WriteStages { task, .. }
         | Op::ReachStage { task, .. }
-        | Op::ReachNamedStage { task, .. } => *task,
+        | Op::ReachNamedStage { task, .. }
+        | Op::SetSize { task, .. } => *task,
         Op::Open { .. }
         | Op::OpenUnder { .. }
+        | Op::OpenSized { .. }
         | Op::SetThreads { .. }
         | Op::Kept { .. }
         | Op::Announced(_)

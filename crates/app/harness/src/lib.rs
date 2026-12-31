@@ -99,6 +99,7 @@ mod schema;
 mod sessions;
 mod settings;
 mod sight;
+mod sizes;
 mod speaks;
 mod state;
 mod streams;
@@ -205,6 +206,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 "Change conversation {thread} to {}/{}",
                 destination.provider, destination.model
             ),
+            vec![field("thread", Value::count(*thread))],
+        ),
+        Op::FollowSize { thread } => (
+            format!("Leave conversation {thread}'s model to the size of its work"),
             vec![field("thread", Value::count(*thread))],
         ),
         Op::Close { thread } => (format!("Close thread {thread}"), Vec::new()),

@@ -12,6 +12,7 @@ fn measure(separate: bool, sync: bool, single: bool) {
             tool_continuation: crate::config::ToolContinuation::Sync,
             also_posts_in: Vec::new(),
             keep_at_work: None,
+            sizes: Default::default(),
         };
         commit(chain, ADA, CONFIG, &prompt.write());
     }

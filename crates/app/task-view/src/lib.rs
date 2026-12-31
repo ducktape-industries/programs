@@ -9,6 +9,7 @@ mod answering;
 mod card;
 mod day;
 mod detail;
+mod effort;
 mod event;
 mod facts;
 mod find;
@@ -209,6 +210,7 @@ pub struct Head {
     pub waits: Vec<Wait>,
     /// What has to be over before anybody finishes it.
     pub open_until: Option<String>,
+    pub sizing: Option<::task_contract::Sizing>,
     pub stages: Vec<StageRow>,
     /// The stage under way, counted from 0: past the last once all are behind it.
     pub stage: u32,

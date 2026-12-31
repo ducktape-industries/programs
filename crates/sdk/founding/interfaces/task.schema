@@ -107,6 +107,17 @@
       }
     ],
     [
+      "(Vec<String>, Option<Size>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>",
+            "Option<Size>"
+          ]
+        }
+      }
+    ],
+    [
       "(Vec<String>, Option<Standing>)",
       {
         "tuple": {
@@ -157,6 +168,17 @@
           "elements": [
             "u32",
             "Open<Recommendation>"
+          ]
+        }
+      }
+    ],
+    [
+      "(u32, Open<Sizing>)",
+      {
+        "tuple": {
+          "elements": [
+            "u32",
+            "Open<Sizing>"
           ]
         }
       }
@@ -1226,6 +1248,25 @@
       }
     ],
     [
+      "LinkSizes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "LinkStandings",
       {
         "struct": {
@@ -1652,6 +1693,16 @@
               "Op__Clear"
             ],
             [
+              36,
+              "OpenSized",
+              "Op__OpenSized"
+            ],
+            [
+              37,
+              "SetSize",
+              "Op__SetSize"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -1953,6 +2004,49 @@
       }
     ],
     [
+      "Op__OpenSized",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "owner",
+                "Option<u64>"
+              ],
+              [
+                "requester",
+                "Option<u64>"
+              ],
+              [
+                "now",
+                "String"
+              ],
+              [
+                "links",
+                "Vec<String>"
+              ],
+              [
+                "brief",
+                "String"
+              ],
+              [
+                "parent",
+                "Option<String>"
+              ],
+              [
+                "size",
+                "Size"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__OpenUnder",
       {
         "struct": {
@@ -2134,6 +2228,25 @@
               [
                 "now",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetSize",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "size",
+                "Size"
               ]
             ]
           }
@@ -2424,6 +2537,19 @@
     ],
     [
       "Open<Recommendation>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Sizing>",
       {
         "sequence": {
           "elements": "u8",
@@ -2855,6 +2981,26 @@
       }
     ],
     [
+      "Option<Size>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Size"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Stages>",
       {
         "enum": {
@@ -3212,6 +3358,29 @@
       }
     ],
     [
+      "PageResponse<(Vec<String>, Option<Size>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(Vec<String>, Option<Size>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<(Vec<String>, Option<Standing>)>",
       {
         "struct": {
@@ -3316,6 +3485,29 @@
               [
                 "items",
                 "Vec<(u32, Open<Recommendation>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(u32, Open<Sizing>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(u32, Open<Sizing>)>"
               ],
               [
                 "next",
@@ -5261,6 +5453,16 @@
               46,
               "Unfinished",
               "Query__Unfinished"
+            ],
+            [
+              47,
+              "LinkSizes",
+              "Query__LinkSizes"
+            ],
+            [
+              48,
+              "Sizes",
+              "Query__Sizes"
             ]
           ]
         }
@@ -5636,6 +5838,18 @@
       }
     ],
     [
+      "Query__LinkSizes",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkSizes"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__LinkStamps",
       {
         "struct": {
@@ -5902,6 +6116,25 @@
               [
                 "text",
                 "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Sizes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tasks",
+                "Vec<u32>"
               ],
               [
                 "page",
@@ -6296,6 +6529,16 @@
               36,
               "LinksListed",
               "Reply__LinksListed"
+            ],
+            [
+              37,
+              "LinkSizes",
+              "Reply__LinkSizes"
+            ],
+            [
+              38,
+              "Sizes",
+              "Reply__Sizes"
             ]
           ]
         }
@@ -6542,6 +6785,18 @@
       }
     ],
     [
+      "Reply__LinkSizes",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(Vec<String>, Option<Size>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__LinkStamps",
       {
         "struct": {
@@ -6644,6 +6899,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<(u32, Open<Recommendation>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Sizes",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(u32, Open<Sizing>)>"
             ]
           }
         }
@@ -6753,6 +7020,86 @@
               [
                 "AwaitAlso",
                 "Option<String>"
+              ],
+              [
+                "OpenSized",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Size",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Small",
+              "Size__Small"
+            ],
+            [
+              1,
+              "Middle",
+              "Size__Middle"
+            ],
+            [
+              2,
+              "Large",
+              "Size__Large"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Size__Large",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Size__Middle",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Size__Small",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Sizing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "first",
+                "Size"
+              ],
+              [
+                "most",
+                "Size"
+              ],
+              [
+                "now",
+                "Size"
+              ],
+              [
+                "at",
+                "Stamp"
               ]
             ]
           }
@@ -7193,6 +7540,10 @@
               [
                 "sg/",
                 "Stages"
+              ],
+              [
+                "sz/",
+                "Sizing"
               ],
               [
                 "f/",
@@ -7694,6 +8045,19 @@
       }
     ],
     [
+      "Vec<(Vec<String>, Option<Size>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<String>, Option<Size>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(Vec<String>, Option<Standing>)>",
       {
         "sequence": {
@@ -7750,6 +8114,19 @@
       {
         "sequence": {
           "elements": "(u32, Open<Recommendation>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u32, Open<Sizing>)>",
+      {
+        "sequence": {
+          "elements": "(u32, Open<Sizing>)",
           "length_range": {
             "end": 4294967295,
             "start": 0

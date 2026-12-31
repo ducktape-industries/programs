@@ -521,6 +521,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::gather::CUT_GROUPS_TABLE,
     crate::gather::PARENTS_TABLE,
     crate::model_change::CHANGES.table(),
+    crate::sizes::SIZED.table(),
+    crate::sizes::BY_HAND.table(),
     crate::idle_compaction::CHECKS.table(),
     crate::kept_system::KEPT.blob_ids_table(),
     crate::kept_system::KEPT.inline_table(),

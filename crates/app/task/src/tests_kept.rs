@@ -266,6 +266,24 @@ fn a_kept_task_is_read_and_changed_by_its_owner_alone() {
     assert_eq!(found(&host, ORTHORY), [2, 1]);
     assert_eq!(found(&host, TECH), [2]);
 
+    let size = Op::SetSize {
+        task: 1,
+        size: crate::Size::Small,
+    };
+    assert!(send(&host, TECH, size.clone()).is_err());
+    assert!(send(&host, ORTHORY, size).is_ok());
+    let sized = |by: u64| {
+        let asked = Query::Sizes {
+            tasks: vec![1, 2],
+            page: PageRequest::first(2),
+        };
+        let Reply::Sizes(said) = ask(&host, by, asked).unwrap() else {
+            panic!("Sizes answers what was said of each task");
+        };
+        said.items.len()
+    };
+    assert_eq!((sized(ORTHORY), sized(TECH)), (1, 0));
+
     assert!(send(&host, TECH, set_now(1)).is_err());
     assert!(send(&host, ORTHORY, set_now(1)).is_ok());
     assert!(send(&host, TECH, set_now(2)).is_ok());

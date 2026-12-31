@@ -1,6 +1,6 @@
 //! A working value of each task op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{AnswerPart, Op, PageRequest, Query, Recommended, StageMark, Stages, Status};
+use crate::{AnswerPart, Op, PageRequest, Query, Recommended, Size, StageMark, Stages, Status};
 
 fn first_page() -> PageRequest {
     PageRequest {
@@ -405,6 +405,26 @@ pub(crate) fn open_under() -> Op {
     }
 }
 
+pub(crate) fn open_sized() -> Op {
+    Op::OpenSized {
+        title: "The opening hours on the website are the winter ones".into(),
+        owner: Some(7),
+        requester: Some(3),
+        now: "Changing the hours on the front page and in the footer".into(),
+        links: vec!["duck://example-0a1b2c3d/@ducktape-industries/forge/website".into()],
+        brief: "From 1 December the shop opens at 10:00 and closes at 17:00, Sundays closed. The front page and the footer still say 9:00 to 19:00. Nothing else changes. It works when both say the winter hours on a phone.".into(),
+        parent: Some("@ducktape-industries/chat/general/57".into()),
+        size: Size::Small,
+    }
+}
+
+pub(crate) fn set_size() -> Op {
+    Op::SetSize {
+        task: 42,
+        size: Size::Small,
+    }
+}
+
 pub(crate) fn kept() -> Op {
     Op::Kept { rest: "39".into() }
 }
@@ -534,4 +554,18 @@ pub(crate) fn links_listed() -> Query {
 
 pub(crate) fn unfinished() -> Query {
     Query::Unfinished { page: first_page() }
+}
+
+pub(crate) fn link_sizes() -> Query {
+    Query::LinkSizes(::store::sizes::LinkSizes {
+        paths: vec![vec!["41".into()]],
+        page: first_page(),
+    })
+}
+
+pub(crate) fn sizes() -> Query {
+    Query::Sizes {
+        tasks: vec![41, 42],
+        page: first_page(),
+    }
 }

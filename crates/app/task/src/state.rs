@@ -1,4 +1,4 @@
-//! Every table task keeps: tasks by number, each one's links, steps, NOWs, brief, stages and people,
+//! Every table task keeps: tasks by number, each one's links, steps, NOWs, brief, stages, size and people,
 //! the indexes its listings page over, how many each status holds, the messages linked, the open ones
 //! listening at each subscribed address, waits, the answers recommended to them and the questions an
 //! account cleared, what keeps one open, each account's tasks as its panels read them, the words a
@@ -11,7 +11,7 @@ use store::{Item, Map, Renamed, Set};
 
 use crate::said::Place;
 use crate::{
-    AccountNumber, BriefRow, KeptOpen, Recommendation, Stages, Stamp, Status, Step, TaskId,
+    AccountNumber, BriefRow, KeptOpen, Recommendation, Sizing, Stages, Stamp, Status, Step, TaskId,
     TaskRow, Wait, WaitState,
 };
 
@@ -41,6 +41,7 @@ pub const RECOMMENDED: Map<(TaskId, String), Recommendation> = Map::new("wr/");
 pub const CLEARED: Set<(TaskId, String, AccountNumber)> = Set::new("wc/");
 pub const KEPT_OPEN: Map<TaskId, KeptOpen> = Map::new("ko/");
 pub const STAGES: Map<TaskId, Stages> = Map::new("sg/");
+pub const SIZES: Map<TaskId, Sizing> = Map::new("sz/");
 pub const FINISHED: Set<(AccountNumber, u64, TaskId)> = Set::new("f/");
 pub const FINISHED_BY_TIME: Map<(u64, TaskId), Status> = Map::new("fa/");
 pub const NOWS: Set<(TaskId, u32)> = Set::new("sn/");
@@ -117,6 +118,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     KEPT_OPEN.table(),
     SHELVES.table(),
     STAGES.table(),
+    SIZES.table(),
     FINISHED.table(),
     FINISHED_BY_TIME.table(),
     NOWS.table(),

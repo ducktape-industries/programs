@@ -2,6 +2,7 @@
 //! it: said in the answer to its write, and first what of it does nothing as it stands, since whoever
 //! wrote a rule that reaches nobody hears of it nowhere else.
 use ::program::{AccountNumber, Error, QueryCtx, invalid};
+use store::sizes::Size;
 
 use crate::config::{FENCE, PromptConfig};
 use crate::foreseen::NO_PROVIDER;
@@ -53,13 +54,22 @@ impl Written<'_> {
 
     // a wish written as words switches nothing on, and a conversation open already is not moved by it
     fn run_from(&self, ctx: &QueryCtx, settings: PromptConfig) -> Result<String, Error> {
-        let PromptConfig { config, pin, .. } = settings;
+        let PromptConfig {
+            config, pin, sizes, ..
+        } = settings;
         let its_writer = self.runs_its_writer(ctx)?.then_some(self.by);
         let falls_silent = match &pin.provider {
             Some(provider) => crate::models::unlisted(ctx, provider, &config.model),
             None => Some(format!("This file {NO_PROVIDER}")),
         };
         let mut said: Vec<String> = falls_silent.into_iter().collect();
+        said.extend(Size::ALL.iter().filter_map(|size| {
+            let of = sizes.0.of(*size)?;
+            let provider = of.provider.as_ref().or(pin.provider.as_ref())?;
+            let model = of.model.as_ref().unwrap_or(&config.model);
+            let why = crate::models::unlisted(ctx, provider, model)?;
+            Some(format!("For {} work, {why}", size.word()))
+        }));
         said.extend(pin.opens_with.iter().filter_map(|path| {
             let why = opens_no_file(ctx, path)?;
             Some(format!(
@@ -70,7 +80,11 @@ impl Written<'_> {
         if its_writer.is_some() {
             said.push("You alone are told this file: what every agent here is to keep to goes in the network's rules, as harness's guide shows under ## Rules every agent is told".to_owned());
         }
-        said.push(starts_on(config.thinking, &config.server_tools));
+        said.push(starts_on(
+            config.thinking,
+            &config.server_tools,
+            !sizes.0.is_empty(),
+        ));
         said.extend(
             pin.named_tools()
                 .map(|named| has_only(named, pin.light.is_some())),
@@ -88,7 +102,7 @@ pub(crate) fn opens_no_file(ctx: &QueryCtx, path: &str) -> Option<String> {
     }
 }
 
-fn starts_on(thinking: Option<Thinking>, used: &[ServerTool]) -> String {
+fn starts_on(thinking: Option<Thinking>, used: &[ServerTool], names_sizes: bool) -> String {
     let levels: Vec<_> = Thinking::ALL.iter().map(|level| level.word()).collect();
     let thinking = thinking.map_or("not set", Thinking::word);
     let tools: Vec<_> = ServerTool::ALL.iter().map(|tool| tool.word()).collect();
@@ -97,8 +111,16 @@ fn starts_on(thinking: Option<Thinking>, used: &[ServerTool]) -> String {
         true => "not set".to_owned(),
         false => used.join(" and "),
     };
+    let models = match names_sizes {
+        true => {
+            "An agent run from this file starts each new conversation on it, with what sizes has for the size its work is said to be. One open already moves as that is said to be another size, and stays on a model that harness's ChangeModel chose for it"
+        }
+        false => {
+            "An agent run from this file starts each new conversation on it. One open already keeps its model until harness's ChangeModel moves it"
+        }
+    };
     format!(
-        "An agent run from this file starts each new conversation on it. One open already keeps its model until harness's ChangeModel moves it. Of the keys above the closing +++, thinking (how hard it thinks before it answers: {}, where its model takes a level) is {thinking}, and server_tools (the web: {}) is {used}; the words below switch neither on",
+        "{models}. Of the keys above the closing +++, thinking (how hard it thinks before it answers: {}, where its model takes a level) is {thinking}, and server_tools (the web: {}) is {used}; the words below switch neither on",
         levels.join(", "),
         tools.join(", ")
     )

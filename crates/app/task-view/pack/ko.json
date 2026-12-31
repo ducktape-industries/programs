@@ -295,6 +295,10 @@
     "earlier lines",
     "이전 기록"
   ],
+  "effort": [
+    "Effort",
+    "공수"
+  ],
   "every_sessions": [
     "{every}+ sessions",
     "세션 {every}개 이상"
@@ -347,6 +351,10 @@
     "just now",
     "방금 전"
   ],
+  "large": [
+    "Large",
+    "큼"
+  ],
   "last_active_last": [
     "last active {last}",
     "마지막 활동: {last}"
@@ -370,6 +378,10 @@
   "mark_done": [
     "Mark done",
     "완료로 표시"
+  ],
+  "middle": [
+    "Middle",
+    "중간"
   ],
   "more_linked": [
     "{more} linked",
@@ -595,9 +607,25 @@
     "Since {since}",
     "{since}부터"
   ],
+  "size_at_first": [
+    "{size} at first",
+    "처음에는 {size}"
+  ],
+  "size_at_most": [
+    "{size} at most",
+    "한때 {size}"
+  ],
+  "size_now": [
+    "{size} now",
+    "지금 {size}"
+  ],
   "slide_to_answer": [
     "Slide to answer",
     "밀어서 답하기"
+  ],
+  "small": [
+    "Small",
+    "작음"
   ],
   "something_it_links": [
     "something it links",

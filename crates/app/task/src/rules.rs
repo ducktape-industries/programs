@@ -24,8 +24,8 @@ use crate::state::{
 };
 use crate::waits::{Joins, asked_of, may_ask, unmark, unmark_on, waits_on, waits_so_already};
 use crate::{
-    AccountNumber, BriefRow, Candidate, Dealt, PageRequest, PageResponse, Stamp, Status, Step,
-    TaskId, TaskRow, WaitState, What,
+    AccountNumber, BriefRow, Candidate, Dealt, PageRequest, PageResponse, Size, Stamp, Status,
+    Step, TaskId, TaskRow, WaitState, What,
 };
 
 const STATUSES: [Status; 5] = [
@@ -218,6 +218,7 @@ pub(crate) struct Opening {
     pub links: Vec<String>,
     pub brief: String,
     pub parent: Option<String>,
+    pub size: Option<Size>,
 }
 
 pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
@@ -272,6 +273,9 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
         keep_link(ctx, id, &link, message.as_ref(), at)?;
         hear_link(ctx, id, &link)?;
         step(ctx, &mut task, at, What::Linked(link));
+    }
+    if let Some(size) = opening.size {
+        crate::sizes::opened(ctx, id, size, at);
     }
     file(ctx, task.status, id)?;
     NEWEST.insert(ctx, &newest_first(id));

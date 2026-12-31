@@ -3,7 +3,7 @@ use super::schedule::schemed;
 use super::service_tools::local;
 use super::*;
 
-const BLOCK_MS: u64 = 30_000;
+pub(super) const BLOCK_MS: u64 = 30_000;
 const MINUTE: u64 = 60_000;
 
 fn resting_with(world: &World, context: u64) -> u64 {
@@ -23,7 +23,7 @@ fn resting_after_an_answer(world: &World, context: u64) -> u64 {
     thread
 }
 
-fn comes_to_rest(chain: &MockChain, thread: u64, at: u64, context: u64) {
+pub(super) fn comes_to_rest(chain: &MockChain, thread: u64, at: u64, context: u64) {
     chain.at(at, at * BLOCK_MS);
     let seen = json!([{ "type": "text", "text": "Nothing to do yet." }]);
     model_says_after(chain, seen, "end_turn", context);
@@ -32,7 +32,7 @@ fn comes_to_rest(chain: &MockChain, thread: u64, at: u64, context: u64) {
     assert!(called(chain).is_empty());
 }
 
-fn first_ask(chain: &MockChain, from: u64, to: u64) -> Option<u64> {
+pub(super) fn first_ask(chain: &MockChain, from: u64, to: u64) -> Option<u64> {
     (from..=to).find(|&height| {
         chain.at(height, height * BLOCK_MS);
         !called(chain).is_empty()

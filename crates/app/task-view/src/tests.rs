@@ -1,7 +1,7 @@
 //! The task view against a fake host: what every test of it stands on. `list`, `lines` and `waits` drive
 //! the list, `opened`, `head`, `turns`, `stages` and `long` the opened task, `making` and `two_writers`
 //! what a person writes, `changes` what is sent until it shows, `answers` what a press is answered
-//! with, `answering` a question answered on its card, `parts` what moves alone, `narrow`, `unseen` and
+//! with, `answering` a question answered on its card, `sized` how much there is to work out, `parts` what moves alone, `narrow`, `unseen` and
 //! `korean` who reads it otherwise.
 use ::task::{
     BriefRow, Happened, PageRequest, PageResponse, Query, Reply, Stamp, Status, Step, TaskRow, What,
@@ -39,6 +39,7 @@ mod open_until;
 mod opened;
 mod parts;
 mod seen;
+mod sized;
 mod stages;
 mod turns;
 mod two_writers;
@@ -185,6 +186,7 @@ fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
         Query::AwaitedBy { .. } => Ok(Reply::Tasks(page(Vec::new()))),
         Query::Recommendations { .. } => Ok(Reply::Recommendations(page(Vec::new()))),
         Query::KeptOpen { .. } => Ok(Reply::KeptOpen(page(Vec::new()))),
+        Query::Sizes { .. } => Ok(Reply::Sizes(page(Vec::new()))),
         Query::Holds { .. } => Ok(Reply::Holds(page(Vec::new()))),
         Query::Numbered { tasks, .. } => {
             let rows = listed().into_iter().filter(|row| tasks.contains(&row.id));

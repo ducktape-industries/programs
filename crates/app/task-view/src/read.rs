@@ -530,7 +530,11 @@ pub(crate) async fn read_head(host: Host, task: u32) -> Result<Option<Head>, Err
         tasks: vec![task],
         page,
     });
-    let (row, way, kept) = futures::try_join!(read_task(&host, task), way, kept)?;
+    let sized = host.query_all(|page| ::task_contract::ask::Sizes {
+        tasks: vec![task],
+        page,
+    });
+    let (row, way, kept, sized) = futures::try_join!(read_task(&host, task), way, kept, sized)?;
     let Some(row) = row else {
         return Ok(None);
     };
@@ -538,6 +542,7 @@ pub(crate) async fn read_head(host: Host, task: u32) -> Result<Option<Head>, Err
     let way = way.and_then(|way| way.read()).unwrap_or_default();
     let kept = kept.into_iter().next();
     let kept = kept.and_then(|(_, kept)| kept.read());
+    let sized = sized.into_iter().next();
     Ok(Some(Head {
         id: row.id,
         title: row.title,
@@ -556,6 +561,7 @@ pub(crate) async fn read_head(host: Host, task: u32) -> Result<Option<Head>, Err
         finished: row.finished.map(|stamp| stamp.time),
         waits: waits.into_iter().map(|(_, wait)| wait).collect(),
         open_until: kept.map(|kept| kept.until),
+        sizing: sized.and_then(|(_, sized)| sized.read()),
         stage: way.at,
         stages: way.all.into_iter().map(StageRow::from).collect(),
     }))

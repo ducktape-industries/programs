@@ -254,6 +254,8 @@ fn facts(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) 
             fact(say!(people), look).child(faces)
         })
     });
+    let sized = (task.sizing.as_ref())
+        .map(|sizing| fact(say!(effort), look).child(crate::effort::said(sizing, task.status)));
     let number = task.id.to_string();
     let number = design::value_to_copy("task-number", say!(the_number), number, ladder, theme);
     let number = number.copies(&view.copied, |view: &mut Tasks| &mut view.copied, cx);
@@ -264,6 +266,7 @@ fn facts(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) 
         .child(whom::row(view, task, look, cx))
         .children(people)
         .child(fact(say!(status), look).child(status_word(task.status)))
+        .children(sized)
         .child(waits(view, task, look, cx))
         .child(fact(say!(opened), look).child(opened))
         .child(fact(say!(number), look).child(number))

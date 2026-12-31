@@ -105,6 +105,7 @@ mod sessions;
 mod set_for;
 mod sight;
 mod single_conversation;
+mod sized;
 mod speaks;
 mod spliced;
 mod stale;
@@ -286,6 +287,7 @@ fn one_conversation(config: &Config, pin: crate::config::Pin) -> String {
         tool_continuation: crate::config::ToolContinuation::default(),
         also_posts_in: Vec::new(),
         keep_at_work: None,
+        sizes: Default::default(),
     };
     prompt.write()
 }
