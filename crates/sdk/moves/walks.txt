@@ -61,6 +61,7 @@ crosspond: open links by network
 crosspond: the id its genesis block gives
 crosspond: what each linked network is called here
 crosspond: requests served let go
+crosspond: links closed with no row that says so
 egress: nodes that said they serve let go
 egress: who serves a service let go
 egress: when a node last served let go

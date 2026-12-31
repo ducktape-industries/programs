@@ -5,13 +5,14 @@ use std::collections::BTreeMap;
 
 use ::program::{Error, QueryCtx, invalid, not_found, stale, unauthorized, wrong_state};
 use abi::BlobId;
+use store::KeyCodec as _;
 
 use crate::admit::{Held, Joining, admitted, pinned};
 use crate::rules::carriage::offer_key;
 use crate::rules::{peer_of, proven, unlapsed};
 use crate::{Op, Place, Rows, light};
 
-use crate::queries::{Owed, Relays, Waits, link_of, owed_page, page, waits};
+use crate::queries::{Owed, Waits, link_of, owed_page, page, waits};
 use crate::state::{
     AGAIN, AWAITED, BEGINNING, CARRIAGES, CLAIMS, CLOSED, DOOR, EVERY_LINK, FORMATS, GENESIS,
     HALOS, HEARD, HEARING, HOME, JOINED, LETTERS, LINKS, LOWS, LinkRow, MEETING, MEETS, NAMED,
@@ -47,27 +48,34 @@ pub fn rows_of_carriages(node: &[u8]) -> Vec<Vec<u8>> {
     ]
 }
 
-pub fn rows_of_link(link: LinkId) -> Vec<Vec<u8>> {
-    vec![
-        LINKS.key(&link),
-        RELAYS.key(&link),
-        OPENED.key(&link),
-        LETTERS.key(&link),
-        FORMATS.key(&link),
-        TAKEN.key(&link),
-        STOOD.key(&link),
-        WRITTEN.key(&link),
-        REPEATED.key(&link),
-        AGAIN.key(&link),
-        REPORTED.key(&link),
-        STANDS_FROM.key(&link),
-        SETTLED_AT.key(&link),
-        PEER_READS.key(&link),
-        AWAITED.key(&link),
-        HEARING.key(&link),
-        RECORDING.key(&link),
-        CLOSED.key(&link),
-        UNTOLD.key(&link),
+/// The tables a relay reads for a link, whose keys its number begins.
+fn tables_of_links() -> [&'static str; 19] {
+    [
+        LINKS.prefix(),
+        RELAYS.prefix(),
+        OPENED.prefix(),
+        LETTERS.prefix(),
+        FORMATS.prefix(),
+        TAKEN.prefix(),
+        STOOD.prefix(),
+        WRITTEN.prefix(),
+        REPEATED.prefix(),
+        AGAIN.prefix(),
+        REPORTED.prefix(),
+        STANDS_FROM.prefix(),
+        SETTLED_AT.prefix(),
+        PEER_READS.prefix(),
+        AWAITED.prefix(),
+        HEARING.prefix(),
+        RECORDING.prefix(),
+        CLOSED.prefix(),
+        UNTOLD.prefix(),
+    ]
+}
+
+/// The rows a relay reads whichever link it looks at.
+fn rows_beside_links() -> [Vec<u8>; 6] {
+    [
         CLAIMS.prefix().into(),
         NAMED.key(),
         HALOS.key(),
@@ -75,6 +83,25 @@ pub fn rows_of_link(link: LinkId) -> Vec<Vec<u8>> {
         STANDS.key(),
         SPOKE.key(),
     ]
+}
+
+pub fn rows_of_link(link: LinkId) -> Vec<Vec<u8>> {
+    let link = link.key_bytes();
+    let of_it = tables_of_links().map(|table| [table.as_bytes(), link.as_slice()].concat());
+    of_it.into_iter().chain(rows_beside_links()).collect()
+}
+
+/// All that `rows_of_link` names, of whatever link.
+pub fn rows_of_any_link() -> Vec<Vec<u8>> {
+    let of_all = tables_of_links().map(Vec::from);
+    of_all.into_iter().chain(rows_beside_links()).collect()
+}
+
+/// Whether what is owed over a link may have changed with one of the rows of these keys.
+pub fn concerns(link: LinkId, moved: &[&[u8]]) -> bool {
+    let read = rows_of_link(link);
+    let mut keys = moved.iter();
+    keys.any(|key| read.iter().any(|row| key.starts_with(row)))
 }
 
 pub fn home(ctx: &QueryCtx, program: &str) -> Result<NetworkId, Error> {
@@ -244,10 +271,6 @@ pub fn untold(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<bool, Error
     UNTOLD.row_of(ctx, program, &link)
 }
 
-pub fn closed(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<bool, Error> {
-    CLOSED.row_of(ctx, program, &link)
-}
-
 pub fn written_at(ctx: &QueryCtx, program: &str, row: &[u8]) -> Result<Option<u64>, Error> {
     crate::state::WRITTEN_AT.row_of(ctx, program, &row.to_vec())
 }
@@ -322,17 +345,14 @@ pub fn answered(ctx: &QueryCtx, program: &str, from: LinkId) -> Result<Vec<Answe
         .collect())
 }
 
-pub fn relays(ctx: &QueryCtx, program: &str, after: Option<LinkId>) -> Result<Relays, Error> {
-    let limit = usize::try_from(MAX_PAGE).unwrap_or(usize::MAX);
-    let mut range = RELAYS.prefix_of(&());
-    if let Some(after) = after {
-        range = range.after(RELAYS.key(&after));
-    }
-    let mut rows = RELAYS.rows_of(ctx, program, range.limit(u64::from(MAX_PAGE) + 1))?;
-    let more = rows.len() > limit;
-    rows.truncate(limit);
-    let next = more.then(|| rows.last().map(|(link, _)| *link)).flatten();
-    Ok((rows, next))
+/// The links a relay has something to do for: those that are open, and those closed of which the other
+/// end is still to be told.
+pub fn live_links(ctx: &QueryCtx, program: &str) -> Result<Vec<LinkId>, Error> {
+    let open = OPEN_TO.rows_of(ctx, program, OPEN_TO.prefix_of(&()))?;
+    let mut live: Vec<LinkId> = open.into_iter().map(|(_, link)| link).collect();
+    live.extend(UNTOLD.rows_of(ctx, program, UNTOLD.prefix_of(&()))?);
+    live.sort_unstable();
+    Ok(live)
 }
 
 pub fn relays_of(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Vec<Relay>, Error> {

@@ -624,45 +624,64 @@ struct Run {
     ends: Vec<halo::StreamId>,
     handed: Option<halo::StreamId>,
     follow: Option<u32>,
+    writes: Writes,
+}
+
+/// The rows an event hands, as halo keeps them of a run that leaves them open.
+fn written(event: &halo::Event) -> Writes {
+    match event {
+        halo::Event::Seeded { entries, .. } => (entries.iter().cloned())
+            .map(|(key, row)| (key, Some(row)))
+            .collect(),
+        halo::Event::Changed { writes, .. } | halo::Event::Unanswered { writes, .. } => {
+            writes.iter().cloned().collect()
+        }
+        _ => Writes::new(),
+    }
 }
 
 struct Followed {
     ask: halo::FollowAsk,
     handed: Option<State>,
-    open: bool,
+    left: Option<Writes>,
 }
 
 impl Followed {
     fn work(&mut self, rows: State, height: u64) -> Vec<halo::Event> {
         let (id, since) = (self.ask.id, height - 1);
         let mut work = Vec::new();
-        if std::mem::take(&mut self.open) {
+        if let Some(left) = self.left.take() {
             work.push(halo::Event::Unanswered {
                 id,
                 since,
                 height,
                 why: String::new(),
-                writes: Vec::new(),
+                writes: left.into_iter().collect(),
             });
         }
-        match self.handed.replace(rows) {
+        let kept = |(key, row): (&Vec<u8>, &Vec<u8>)| (key.clone(), row.clone());
+        match &self.handed {
             None => work.push(halo::Event::Seeded {
                 id,
                 since,
                 height,
-                entries: Vec::new(),
+                entries: rows.iter().map(kept).collect(),
                 after: halo::Seeding::Load,
             }),
-            Some(handed) if self.handed.as_ref() != Some(&handed) => {
+            Some(handed) if *handed != rows => {
+                let moved = handed.changed(&rows);
                 work.push(halo::Event::Changed {
                     id,
                     since,
                     height,
-                    writes: Vec::new(),
+                    writes: moved
+                        .map(|(key, row)| (key.clone(), row.cloned()))
+                        .collect(),
                 });
             }
             Some(_) => {}
         }
+        self.handed = Some(rows);
         work
     }
 }
@@ -704,6 +723,8 @@ struct Rig {
 }
 
 const STREAMS: usize = 64;
+/// What a node keeps open for one session, and a halo has one for all its programs.
+const OPEN_AT_ONCE: usize = 200;
 const HERE: usize = 0;
 const THERE: usize = 1;
 
@@ -804,6 +825,18 @@ impl Rig {
             relays: vec![relay(&there.key)],
         });
         link
+    }
+
+    /// Links here that are over: each was closed before it had another end, and there is none to tell.
+    fn leaves_over(&self, to: usize, count: usize) {
+        for _ in 0..count {
+            let link = self.links(HERE, to, None);
+            let here = &self.sides[HERE];
+            here.vote(&Op::Close { link });
+            let ours = Origin::Signed(here.key.clone());
+            let unpaired = Op::Unpaired { link };
+            here.chain.submit(ours, CROSSPOND, &unpaired).unwrap();
+        }
     }
 
     async fn close(&mut self, side: usize) {
@@ -946,6 +979,7 @@ impl Rig {
             ends: Vec::new(),
             handed: None,
             follow,
+            writes: written(event),
         });
         let step = start::<crate::CrosspondHalo>(exec, &abi::encode(event));
         self.stepped(at, step);
@@ -960,8 +994,11 @@ impl Rig {
             Step::Done(ended) => {
                 let (place, follow) = ((run.side, run.node.clone()), run.follow);
                 if let Err(error) = ended {
+                    let writes = std::mem::take(&mut run.writes);
                     let handed = follow.and_then(|id| self.follows.get_mut(&place)?.get_mut(&id));
-                    handed.into_iter().for_each(|followed| followed.open = true);
+                    if let Some(followed) = handed {
+                        followed.left.get_or_insert_default().extend(writes);
+                    }
                     let failed = error.code != program::code::NOT_YET;
                     self.failed.extend(failed.then_some((place.0, error)));
                 }
@@ -1049,10 +1086,15 @@ impl Rig {
                 let follows = self.follows.entry((of, node)).or_default();
                 let asked_already = follows.get(&ask.id).is_some_and(|held| held.ask == ask);
                 if !asked_already {
+                    follows.remove(&ask.id);
+                }
+                let names_too_many = ask.prefixes.len() > halo::MAX_PAGE as usize;
+                let is_refused = names_too_many || follows.len() >= OPEN_AT_ONCE;
+                if !asked_already && !is_refused {
                     let asked = Followed {
                         ask,
                         handed: None,
-                        open: false,
+                        left: None,
                     };
                     follows.insert(asked.ask.id, asked);
                 }
@@ -1758,22 +1800,6 @@ fn a_closed_link_says_whom_it_cannot_tell_and_tells_it_once_that_end_reads_the_n
 }
 
 #[test]
-fn a_link_an_earlier_build_closed_is_told_to_the_other_end() {
-    run(async |mut rig: Rig| {
-        rig.rounds(3).await;
-        rig.sides[HERE].vote(&Op::Close { link: LINK });
-        rig.sides[HERE].forgets(&crosspond_contract::closed_key(LINK));
-        let untold = store::Set::<LinkId>::new("untold/").key(&LINK);
-        rig.sides[HERE].forgets(&untold);
-        rig.rounds(4).await;
-        assert!(rig.sides[THERE].link(LINK).closed);
-        rig.wrote.clear();
-        rig.rounds(2).await;
-        assert!(rig.wrote.is_empty(), "{:.400?}", rig.wrote);
-    });
-}
-
-#[test]
 fn an_op_refused_in_the_middle_of_a_letter_is_named_until_it_is_taken() {
     run(async |mut rig: Rig| {
         rig.rounds(3).await;
@@ -1981,12 +2007,14 @@ fn a_link_learns_that_a_named_halo_lost_its_placement_and_that_an_unnamed_one_wr
     });
 }
 
-#[test]
-fn a_network_that_never_answers_holds_up_its_own_link_alone() {
-    Clocked::default().start(|context| async move {
+fn a_network_that_never_answers_holds_up_no_other_link(links_between: usize) {
+    Clocked::default().start(move |context| async move {
         let mut rig = Rig::linked(&context).await;
         rig.found(&context, "beyond", 3).await;
+        rig.leaves_over(2, links_between);
         let slow = rig.link(HERE, 2, 1);
+        let shares_a_follow = crate::follows::share_of(slow) == crate::follows::share_of(LINK);
+        assert_eq!(shares_a_follow, links_between > 0);
         rig.link(2, HERE, slow);
         rig.rounds(2).await;
         let beyond = rig.sides[2].key.clone();
@@ -1996,6 +2024,59 @@ fn a_network_that_never_answers_holds_up_its_own_link_alone() {
         rig.sides[HERE].post(LINK, "to one that does");
         rig.rounds(4).await;
         assert_eq!(rig.sides[THERE].posts(), ["to one that does"]);
+    });
+}
+
+#[test]
+fn a_network_that_never_answers_holds_up_its_own_link_alone() {
+    a_network_that_never_answers_holds_up_no_other_link(0);
+}
+
+#[test]
+fn a_network_that_never_answers_holds_up_no_link_that_shares_its_follow() {
+    a_network_that_never_answers_holds_up_no_other_link(63);
+}
+
+#[test]
+fn a_network_linked_after_two_hundred_links_that_are_over_is_written_to() {
+    Clocked::default().start(|context| async move {
+        let mut rig = Rig::linked(&context).await;
+        rig.found(&context, "gone", 3).await;
+        rig.found(&context, "newest", 4).await;
+        rig.leaves_over(2, OPEN_AT_ONCE);
+        rig.rounds(2).await;
+        let newest = rig.link(HERE, 3, 1);
+        rig.link(3, HERE, newest);
+        rig.sides[HERE].post(newest, "to the newest one");
+        rig.rounds(6).await;
+        assert_eq!(rig.sides[3].posts(), ["to the newest one"]);
+    });
+}
+
+#[test]
+fn a_link_its_share_has_no_room_for_is_written_to_and_silences_none_of_that_share() {
+    Clocked::default().start(|context| async move {
+        let mut rig = Rig::linked(&context).await;
+        rig.found(&context, "gone", 3).await;
+        rig.found(&context, "newest", 4).await;
+        for peer in 1..=3 {
+            rig.leaves_over(2, 63);
+            rig.links(HERE, 2, Some(peer));
+        }
+        rig.leaves_over(2, 63);
+        rig.sides[2].key = vec![0; 32];
+        let newest = rig.link(HERE, 3, 1);
+        let shares: Vec<u32> = (0..5)
+            .map(|nth| crate::follows::share_of(LINK + nth * 64))
+            .collect();
+        assert_eq!(newest, LINK + 4 * 64);
+        assert_eq!(shares, [crate::follows::share_of(LINK); 5]);
+        rig.link(3, HERE, newest);
+        rig.sides[HERE].post(newest, "to the fifth");
+        rig.sides[HERE].post(LINK, "to the first");
+        rig.rounds(6).await;
+        assert_eq!(rig.sides[3].posts(), ["to the fifth"]);
+        assert_eq!(rig.sides[THERE].posts(), ["to the first"]);
     });
 }
 
@@ -2167,10 +2248,10 @@ fn a_hundred_links_whose_other_end_is_gone_each_start_one_run_an_epoch() {
             gone.push(rig.links(HERE, 2, Some(peer)));
             gone.push(rig.links(HERE, 2, None));
         }
-        let follow = |link: LinkId| crate::follows::FIRST_LINK + u32::try_from(link).unwrap();
-        let each: Vec<_> = (gone.into_iter())
-            .map(|link| (HERE, Some(follow(link))))
+        let mut each: Vec<_> = (gone.into_iter())
+            .map(|link| (HERE, Some(crate::follows::share_of(link))))
             .collect();
+        each.sort_unstable();
         let nobody = std::mem::replace(&mut rig.sides[2].key, vec![0; 32]);
         rig.rounds(3).await;
         rig.settles().await;

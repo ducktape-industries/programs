@@ -87,6 +87,6 @@ fn each_table_wakes_the_relay_that_reads_it_or_is_named_as_waking_none() {
     assert_eq!(
         quiet,
         BTreeSet::from(WAKE_NO_RELAY),
-        "a relay decides from rows it follows: name the table in placed's rows_of_link, or here when a row that is followed moves with it"
+        "a relay decides from rows it follows: name the table in placed's tables_of_links, or here when a row that is followed moves with it"
     );
 }

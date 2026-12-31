@@ -246,10 +246,6 @@ pub(crate) async fn closing(
     relays: &[Relay],
 ) -> Result<Went, Failed> {
     let crosspond = hosted::crosspond(ctx)?;
-    if !placed::closed(ctx, &crosspond, link)? {
-        hosted::submit(ctx, &Op::End { link }).await?;
-        return Ok(Went::Nowhere);
-    }
     if !placed::untold(ctx, &crosspond, link)? {
         return Ok(Went::Through);
     }

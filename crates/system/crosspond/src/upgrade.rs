@@ -5,6 +5,7 @@ use moves::Move;
 
 use crate::Op;
 use crate::called::call_older;
+use crate::rules::closing::end_older;
 use crate::rules::{note_open_links, take_home};
 use crate::state::{BY_CALLED, CALLED_HERE, CALLED_WHOLE, OPEN_NOTED, OPEN_TO};
 
@@ -27,6 +28,9 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, &["served/", "servings/"], after, 200))
     })
     .out_of(&["served/", "servings/"]),
+    Move::new("links closed with no row that says so", |ctx, after| {
+        end_older(ctx, after, 20)
+    }),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

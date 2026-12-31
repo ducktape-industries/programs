@@ -15,6 +15,7 @@ use crosspond_contract::{
     Taken, Way, cards_key, commitment_key, halos_key, low_key, max_landing, max_packet, opened_key,
     people_key, settled_key,
 };
+use program::awaiting::all;
 use program::log::Text;
 use program::{Ctx, Error, code};
 
@@ -37,23 +38,26 @@ pub(crate) async fn links(ctx: &Ctx) -> Result<(), Error> {
 
 async fn every_link(ctx: &Ctx) -> Result<(), Error> {
     let crosspond = hosted::crosspond(ctx)?;
-    let mut links = Vec::new();
-    let mut after = None;
-    loop {
-        let (page, next) = placed::relays(ctx, &crosspond, after)?;
-        links.extend(page);
-        let Some(next) = next else {
-            break;
-        };
-        after = Some(next);
-    }
-    for (link, _) in &links {
-        follows::link(ctx, *link).await?;
-    }
-    keep(ctx, &crosspond, &links).await
+    let live = placed::live_links(ctx, &crosspond)?;
+    follows::links(ctx, &live).await?;
+    keep(ctx, &crosspond, &live).await
 }
 
-pub(crate) async fn link(ctx: &Ctx, link: LinkId, height: u64) -> Result<(), Error> {
+/// Goes on with each link of a follow that one of the moved rows concerns, side by side.
+pub(crate) async fn moved(
+    ctx: &Ctx,
+    follow: u32,
+    rows: &[&[u8]],
+    height: u64,
+) -> Result<(), Error> {
+    let live = placed::live_links(ctx, &hosted::crosspond(ctx)?)?;
+    let of_it = follows::links_of(follow, live).into_iter();
+    let concerned = of_it.filter(|link| placed::concerns(*link, rows));
+    let runs = all(concerned.map(|id| link(ctx, id, height))).await;
+    runs.into_iter().collect()
+}
+
+async fn link(ctx: &Ctx, link: LinkId, height: u64) -> Result<(), Error> {
     let is_reached_by_us = !relays_of(ctx, link)?.is_empty() && hosted::named(ctx).await?;
     if !is_reached_by_us {
         return Ok(());
@@ -214,15 +218,11 @@ async fn met(ctx: &Ctx, crosspond: &str) -> Result<(), Error> {
     }
 }
 
-async fn keep(ctx: &Ctx, crosspond: &str, links: &[(LinkId, Vec<Relay>)]) -> Result<(), Error> {
+async fn keep(ctx: &Ctx, crosspond: &str, live: &[LinkId]) -> Result<(), Error> {
     let mut peers = Vec::new();
     let mut coordinators = Vec::new();
-    for (link, relays) in links {
-        let ended = our_link(ctx, *link)?.closed && !placed::untold(ctx, crosspond, *link)?;
-        if ended {
-            continue;
-        }
-        peers.extend(relays.iter().map(kept));
+    for link in live {
+        peers.extend(relays_of(ctx, *link)?.iter().map(kept));
         if let Some(meeting) = placed::meets(ctx, crosspond, *link)? {
             coordinators.extend(meeting.list);
         }

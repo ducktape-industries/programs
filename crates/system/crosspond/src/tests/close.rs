@@ -364,3 +364,21 @@ fn only_a_closed_link_whose_other_end_is_unknown_is_said_to_be_paired_with_none(
     assert_eq!(code_of(unpaired()), code::WRONG_STATE);
     assert_eq!(untold(&chain, None, None), (vec![LINK], None));
 }
+
+#[test]
+fn a_link_an_earlier_build_closed_with_no_row_that_says_so_is_ended_by_the_walk() {
+    let chain = chain();
+    open(&chain, &[1, 2, 3, 4]);
+    close(&chain);
+    let said = [crate::closed_key(LINK), crate::state::UNTOLD.key(&LINK)];
+    let host = chain.host(PROGRAM);
+    host.attempt(|| {
+        let ctx = host.exec(chain.env(PROGRAM));
+        said.iter().for_each(|row| ctx.delete(row.clone()));
+        Ok::<(), Error>(())
+    })
+    .unwrap();
+    moves::walked(|| host.exec(chain.env(PROGRAM)), crate::upgrade::MOVES);
+    assert!(said.iter().all(|row| raw(&chain, row).is_some()));
+    assert_eq!(untold(&chain, None, None), (vec![LINK], None));
+}

@@ -12,9 +12,9 @@ use super::{
     unowed,
 };
 use crate::state::{
-    AGAIN, ASKED, AWAITED, AWAY, CLOSED, DOOR, HEARING, JOINED, LinkRow, OFFERS, OPEN_TO, OPENED,
-    OUTBOX, PORTS, RECORDING, RELAYS, REPEATED, SAID_AWAY, STOOD, UNTOLD, UNWRITTEN, WATCHES,
-    WRITTEN, WRITTEN_AT, WROTE, written_now,
+    AGAIN, ASKED, AWAITED, AWAY, CLOSED, DOOR, HEARING, JOINED, LINKS, LinkRow, OFFERS, OPEN_TO,
+    OPENED, OUTBOX, PORTS, RECORDING, RELAYS, REPEATED, SAID_AWAY, STOOD, UNTOLD, UNWRITTEN,
+    WATCHES, WRITTEN, WRITTEN_AT, WROTE, written_now,
 };
 use crate::{LinkId, MAX_PAGE, Op, Status};
 
@@ -138,6 +138,22 @@ fn asks_or_tells(ctx: &ExecCtx, id: LinkId, peer: Option<LinkId>) -> Result<(), 
     }
     UNTOLD.insert(ctx, &id);
     Ok(())
+}
+
+/// A page of the links closed by a build that wrote no `closed/<link>`, each ended as a close ends it.
+pub(crate) fn end_older(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let page = LINKS.batch(ctx, moves::row(after).as_deref(), limit)?;
+    for (id, row) in page.rows {
+        let is_unsaid = row.closed && row.peer.is_some() && !CLOSED.has(ctx, &id);
+        if is_unsaid {
+            end(ctx, id)?;
+        }
+    }
+    Ok(page.next)
 }
 
 pub(crate) fn end(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
