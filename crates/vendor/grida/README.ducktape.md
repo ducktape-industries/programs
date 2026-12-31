@@ -20,14 +20,29 @@ otherwise goes into the folders of ours, or to Grida.
 
 ## Taking a newer Grida
 
-1. `tools/check-grida.py take <a clone of gridaco/nothing> <commit>` writes `upstream/` and its list
-   anew. A file that is needed as well goes into `upstream.toml` first, by its path under `folder`; one
-   that is gone comes out.
+Every release of gridaco/nothing is taken: none of it is ours to look after, so there is nothing to choose.
+
+1. `tools/check-grida.py take <a clone of gridaco/nothing> v<version>` writes `upstream/`, its list and the
+   version anew. A file that is needed as well goes into `upstream.toml` first, by its path under `folder`;
+   one that is gone comes out.
 2. Build `canvas-view` and mend what no longer fits, in `cg/`, `math2/`, `model/`, `editor/`, `skia/` and
    in `canvas-view`. Nothing Grida keeps to its own crate (`pub(crate)`) is used, so what breaks is what
    Grida offers to everybody.
 3. Run `canvas-view`'s tests. They read and write a sample of every kind of node the canvases have, drag,
    type and undo on the desk, and hold the lists we name for a person to be as long as Grida's.
+4. Draw every canvas that is kept, before and after. With the canvases in a folder, run this at the commit
+   before and at the commit after, each into a folder of its own, and compare the two with `diff`:
+
+   ```
+   CANVASES=<folder> DRAWN=<folder> cargo test --release -p canvas-view -- --ignored of_a_folder
+   ```
+
+   Each run writes one file, `frames`, with one line for each frame of each canvas, and a line changes
+   exactly when something drawn in its frame does. With `FRAMES="<id> <id>"` those frames' parts are
+   written out as well, and two of them side by side say what moved.
+5. Where nothing differs, the release goes in as any change does. Where a frame is drawn otherwise, look at
+   it before and after, and tell whoever keeps the canvases which they are and what changed. What Grida
+   meant to change goes in; what it broke waits for Grida.
 
 ## Left out
 

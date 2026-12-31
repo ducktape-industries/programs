@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 use super::*;
 use crate::document::{self, Document};
 
+mod folder;
+
 /// Nodes as real canvases have them: every kind, and every field with each kind of value it takes.
 const NODES: &str = include_str!("tests/nodes.json");
 
