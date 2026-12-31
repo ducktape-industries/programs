@@ -7,9 +7,9 @@ use std::rc::Rc;
 use gallery_view::pictures_over;
 use view::design::{Items, Ladder, Nav, Page, Press, rem, space};
 use view::prelude::*;
-use view::{Div, Memo, Rems, Stateful};
+use view::{Div, FontWeight, Memo, Rems, Stateful};
 use working_view::asks::{Asks, asks};
-use working_view::lists::{Look, Sizes, is_wide, section_head};
+use working_view::lists::{Look, Sizes, is_wide};
 
 use crate::laid::{Key, Line};
 use crate::list::{Began, List, PutAway};
@@ -42,16 +42,14 @@ pub(crate) fn count(read: usize, goes_on: bool) -> String {
     }
 }
 
-fn open_head(
-    view: &List,
-    word: Word,
-    is_the_first: bool,
-    look: &Look,
-    cx: &mut Context<List>,
-) -> Memo {
+fn section_words(view: &List, word: Word) -> (String, Beside) {
     let section = Section::Of(word);
-    let (id, words) = (section.named(), section.said());
-    let (said, beside) = match view.count_in(word) {
+    let words = section.said();
+    if CLOSED.contains(&word) {
+        let beside = view.count_of(word).map_or(Beside::Nothing, Beside::Count);
+        return (words.to_owned(), beside);
+    }
+    match view.count_in(word) {
         Some(0) => {
             let nothing = section.says_nothing().trim_end_matches('.').to_owned();
             (nothing, Beside::Nothing)
@@ -62,60 +60,100 @@ fn open_head(
             (said, view.beside_the_count(word))
         }
         None => (design::capital(words), view.beside_the_count(word)),
-    };
-    let look = *look;
-    let deps = (said.clone(), beside.clone(), is_the_first, look.sizes);
+    }
+}
+
+fn head(
+    view: &List,
+    word: Word,
+    place: usize,
+    first: bool,
+    painting: &Painting,
+    cx: &mut Context<List>,
+) -> Memo {
+    let id = Section::Of(word).named();
+    let (said, beside) = section_words(view, word);
+    let (items, look) = (painting.items.clone(), painting.look);
+    let open = view.is_open(word);
+    let lit = view.laid.is_lit(place);
+    let deps = (
+        said.clone(),
+        beside.clone(),
+        first,
+        open,
+        lit,
+        items.kept(place),
+        look.sizes,
+    );
     cx.memo(format!("section-{id}"), deps, move |view, _, _| {
-        let beside = view.says_beside(&beside, &look);
-        section_head(id, said.clone(), beside, &look).when(is_the_first, Styled::border_t_0)
+        let Look {
+            sizes,
+            ladder,
+            theme,
+        } = &look;
+        let more = view.says_beside(&beside, &look);
+        let label = match &more {
+            Some(more) => format!("{said}, {more}"),
+            None => said.clone(),
+        };
+        let words = head_words(said.clone(), more, CLOSED.contains(&word), &look);
+        let raised = theme.surface;
+        let line = div()
+            .id(format!("section-{id}"))
+            .flex_none()
+            .motion(design::slides())
+            .border_t_1()
+            .when(first, Styled::border_t_0)
+            .border_color(theme.border)
+            .px(rem(sizes.side))
+            .min_h(if sizes.touch { rem(49.) } else { rem(37.) })
+            .flex()
+            .items_center()
+            .gap(space::SM)
+            .hover(move |style| style.bg(raised))
+            .when(lit, |line| line.bg(theme.hover))
+            .child(words)
+            .child(design::fold_mark(open, ladder.icon_row).text_color(theme.muted));
+        let line = items
+            .item(place, design::pressed_row(line, ladder), Role::Button)
+            .aria_label(label)
+            .aria_expanded(open);
+        heading(format!("section-{id}-head"), 2)
+            .flex_none()
+            .when(CLOSED.first() == Some(&word), |head| head.pt(space::LG))
+            .child(line)
     })
 }
 
-fn closed_head(view: &List, word: Word, look: &Look, cx: &mut Context<List>) -> Stateful<Div> {
+fn head_words(said: String, more: Option<String>, older: bool, look: &Look) -> Div {
     let Look {
         sizes,
         ladder,
         theme,
     } = look;
-    let section = Section::Of(word);
-    let (id, words) = (section.named(), section.said());
-    let is_open = view.unfolded.contains(&word);
-    let count = view.count_of(word).map(design::grouped);
-    let said = match &count {
-        Some(count) => format!("{words}, {count}"),
-        None => words.to_owned(),
-    };
-    let pressed = cx.listener(move |view: &mut List, _: &ClickEvent, _, cx| view.unfold(word, cx));
-    let line = div()
-        .id(format!("section-{id}"))
-        .flex_none()
-        .motion(design::slides())
-        .border_t_1()
-        .border_color(theme.border)
-        .px(rem(sizes.side))
-        .min_h(match sizes.touch {
-            true => rem(49.),
-            false => rem(37.),
-        })
+    let words = div()
+        .flex_1()
+        .min_w_0()
         .flex()
-        .items_center()
-        .gap(space::SM)
-        .text_type(sizes.now)
-        .child(div().child(words))
-        .children(count.map(|count| div().text_color(theme.muted).child(count)))
-        .child(div().flex_1())
-        .child(design::fold_mark(is_open, ladder.icon_row));
-    let line = design::pressed_row(line, ladder)
-        .role(Role::Button)
-        .aria_label(said)
-        .aria_expanded(is_open)
-        .focusable()
-        .on_click(pressed);
-    let is_the_first = CLOSED.first() == Some(&word);
-    heading(format!("section-{id}-head"), 2)
-        .flex_none()
-        .when(is_the_first, |head| head.pt(space::LG))
-        .child(line)
+        .items_baseline()
+        .gap(space::SM);
+    let title = div().when(!sizes.narrow, Styled::flex_none).min_w_0();
+    let title = match older {
+        true => title.text_type(sizes.now),
+        false => title
+            .text_type(sizes.section)
+            .font_weight(FontWeight::SEMIBOLD),
+    };
+    let caption = more.map(|more| {
+        design::caption_lines(div(), ladder)
+            .min_w_0()
+            .text_type(if older { sizes.now } else { sizes.small })
+            .text_color(theme.muted)
+            .child(more)
+    });
+    design::wraps(words, ladder)
+        .child(title.child(said))
+        .children(caption)
 }
 
 pub(crate) fn heading(id: impl Into<ElementId>, level: usize) -> Stateful<Div> {
@@ -204,7 +242,10 @@ fn line(view: &List, at: usize, painting: &Painting, cx: &mut Context<List>) -> 
     };
     let drawn = match line {
         Line::Asks => yours(view, painting.room, look, cx).map(Stateful::into_any_element),
-        Line::Head(section) => head(view, *section, at == 0, look, cx),
+        Line::Head { word, place } => {
+            Some(head(view, *word, *place, at == 0, painting, cx).into_any_element())
+        }
+        Line::DayHead => Some(day::head(view, look).into_any_element()),
         Line::Day => Some(day::columns(view, look, cx).into_any_element()),
         Line::State(section) => state(view, *section, look, cx),
         Line::Task {
@@ -247,26 +288,6 @@ fn task(drawn: Drawn, painting: &Painting, cx: &mut Context<List>) -> Memo {
         let hands = view.at_it(drawn.shown.row.id);
         task_row::row(&drawn, &hands, &items, &look)
     })
-}
-
-fn head(
-    view: &List,
-    section: Section,
-    is_the_first: bool,
-    look: &Look,
-    cx: &mut Context<List>,
-) -> Option<AnyElement> {
-    let head = match section {
-        Section::Of(word) if CLOSED.contains(&word) => closed_head(view, word, look, cx),
-        Section::Of(word) => {
-            let head = open_head(view, word, is_the_first, look, cx);
-            return Some(head.into_any_element());
-        }
-        Section::Finished => day::head(view, look),
-        Section::Found => return None,
-    };
-    let head = head.when(is_the_first, Styled::border_t_0);
-    Some(head.into_any_element())
 }
 
 fn refused(

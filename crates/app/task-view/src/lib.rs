@@ -136,6 +136,8 @@ pub struct Tasks {
     #[serde(skip)]
     account: Option<u64>,
     #[serde(skip)]
+    signer: Option<String>,
+    #[serde(skip)]
     whose: Whose,
     #[serde(skip)]
     pub(crate) chain: Option<String>,
@@ -388,6 +390,12 @@ impl Tasks {
     fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
         let somebody_else = self.whose.changes(&session);
         let was_told_one = self.chain.replace(session.chain_id).is_some();
+        let changed_key = self.signer.as_ref() != Some(&session.signer);
+        self.signer = Some(session.signer);
+        let changed_store = changed_key || somebody_else;
+        if changed_store {
+            self.list().update(cx, List::read_folds);
+        }
         self.account = session.account;
         if somebody_else {
             self.typed.clear();
@@ -467,8 +475,8 @@ impl Tasks {
     }
 
     pub(crate) fn gives_the_list_the_keys(&self, window: &mut Window, cx: &App) {
-        let has_tasks = self.list().get().laid.count() > 0;
-        let takes_them = has_tasks && self.draws_the_list(cx);
+        let has_items = self.list().get().laid.count() > 0;
+        let takes_them = has_items && self.draws_the_list(cx);
         if takes_them {
             window.focus(ui::LIST);
         }

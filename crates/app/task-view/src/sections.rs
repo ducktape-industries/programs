@@ -12,6 +12,8 @@ use crate::list::{List, Listing};
 use crate::read::{read_counts, status_page};
 use crate::ui::count;
 
+const FOLDED: &str = "list/folded/";
+
 pub(crate) const OPEN: [Word; 3] = [Word::Active, Word::Waiting, Word::Todo];
 pub(crate) const CLOSED: [Word; 2] = [Word::Done, Word::Cancelled];
 
@@ -30,6 +32,7 @@ pub(crate) enum Beside {
         listed: Rc<[u32]>,
         goes_on: bool,
     },
+    Count(u64),
     SomeAreYours,
     Nothing,
 }
@@ -99,6 +102,10 @@ impl Section {
     }
 }
 
+fn fold_key(word: Word) -> String {
+    format!("{FOLDED}{}", Section::Of(word).named())
+}
+
 impl List {
     pub(crate) fn list_sections(&mut self, cx: &mut Context<Self>) {
         let Self {
@@ -132,13 +139,53 @@ impl List {
         );
     }
 
-    pub(crate) fn unfold(&mut self, word: Word, cx: &mut Context<Self>) {
-        match self.unfolded.contains(&word) {
+    pub(crate) fn read_folds(&mut self, cx: &mut Context<Self>) {
+        if !self.folded.is_empty() {
+            self.folded.clear();
+            cx.notify();
+        }
+        let keys = cx.store().list(FOLDED);
+        self.reading_folds = Some(cx.land(keys, |list, keys, cx| {
+            list.reading_folds = None;
+            match keys {
+                Ok(keys) if keys.is_empty() => {}
+                Ok(keys) => {
+                    for word in OPEN {
+                        if keys.contains(&fold_key(word)) {
+                            list.folded.entry(word).or_insert(true);
+                        }
+                    }
+                    cx.notify();
+                }
+                Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+                Err(refused) => cx.host().log(format!("Tasks: folded sections: {refused}")),
+            }
+        }));
+    }
+
+    pub(crate) fn is_open(&self, word: Word) -> bool {
+        match OPEN.contains(&word) {
+            true => self.folded.get(&word) != Some(&true),
+            false => self.unfolded.contains(&word),
+        }
+    }
+
+    pub(crate) fn toggle(&mut self, word: Word, cx: &mut Context<Self>) {
+        let fold = self.is_open(word);
+        if OPEN.contains(&word) {
+            self.folded.insert(word, fold);
+            let key = fold_key(word);
+            match fold {
+                true => cx.store().set(&key, &true),
+                false => cx.store().remove(&key),
+            }
+            return;
+        }
+        match fold {
             true => self.unfolded.retain(|open| *open != word),
             false => self.unfolded.push(word),
         }
         self.list_sections(cx);
-        cx.notify();
     }
 
     /// What a listing that failed is asked again by: a page that did not come is read as the next is.
@@ -222,6 +269,7 @@ impl List {
                 };
                 (at_work > 0).then_some(said)
             }
+            Beside::Count(count) => Some(design::grouped(*count)),
             Beside::SomeAreYours => Some(say!(for_something_else).to_owned()),
             Beside::Nothing => None,
         }

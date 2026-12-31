@@ -181,6 +181,16 @@ fn what_waits_on_the_reader_leads_the_list_and_answer_opens_where_to_answer() {
 }
 
 #[test]
+fn folding_waiting_leaves_what_asks_for_the_reader_above_it() {
+    let mut cx = seen_by(Some(EDDY), true);
+    press(&mut cx, "section-waiting");
+    has(&cx, &["1 thing waits on you", "Payment words", "4 waiting"]);
+    assert!(cx.find("task-1702").is_none());
+    press(&mut cx, "asks-answer");
+    assert_eq!(cx.host().visited(LinkPlace::Beside), [ROOM]);
+}
+
+#[test]
 fn a_question_asked_inside_a_task_is_answered_there() {
     let wait = |link: &str| {
         let wait = ::task::Wait {

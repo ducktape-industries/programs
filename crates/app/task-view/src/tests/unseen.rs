@@ -86,6 +86,32 @@ fn a_sections_head_is_a_heading_that_says_its_count_and_whether_it_is_open() {
 }
 
 #[test]
+fn the_arrows_reach_the_fold_button_and_walk_past_what_it_hides() {
+    let mut cx = opened_with(false, false);
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
+    cx.simulate_focus("tasks-list");
+    let head = "section-active";
+    let open = |cx: &TestAppContext| cx.interactivity(head).aria.expanded;
+    assert_eq!(
+        cx.interactivity("section-active-head").role,
+        Some(Role::Heading)
+    );
+    assert_eq!(cx.interactivity(head).role, Some(Role::Button));
+    assert_eq!(open(&cx), Some(true));
+    keys(&mut cx, "tasks-list", &["up", "enter"]);
+    assert!(is_met(&cx, head));
+    assert_eq!(open(&cx), Some(false));
+    assert_eq!(heard(&cx, head), "1 under way, 1 being worked on now");
+    keys(&mut cx, "tasks-list", &["down"]);
+    assert!(is_met(&cx, "section-todo"));
+    keys(&mut cx, "tasks-list", &["up", "space", "down"]);
+    assert_eq!(open(&cx), Some(true));
+    assert!(is_met(&cx, "task-1111"));
+    assert_eq!(holds_the_keys(&cx), Some("tasks-list"));
+}
+
+#[test]
 fn back_from_a_task_on_a_phone_returns_the_keys_to_its_row() {
     let mut cx = seen_by(None, true);
     cx.simulate_focus("tasks-list");

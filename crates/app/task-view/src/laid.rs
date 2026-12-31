@@ -11,11 +11,15 @@ use crate::list::{List, Listing};
 use crate::sections::{CLOSED, OPEN, Section};
 use crate::{Row, Word};
 
-/// One line of the list. A task's `place` is its own among all the tasks the arrows walk.
+/// A line of the list, with its place if the arrows walk it.
 #[derive(Clone)]
 pub(crate) enum Line {
     Asks,
-    Head(Section),
+    Head {
+        word: Word,
+        place: usize,
+    },
+    DayHead,
     Day,
     State(Section),
     Task {
@@ -59,7 +63,8 @@ impl Line {
     pub(crate) fn key(&self) -> Key {
         match self {
             Line::Asks => Key::Asks,
-            Line::Head(section) => Key::Head(*section),
+            Line::Head { word, .. } => Key::Head(Section::Of(*word)),
+            Line::DayHead => Key::Head(Section::Finished),
             Line::Day => Key::Day,
             Line::State(section) => Key::State(*section),
             Line::Task { section, row, .. } => Key::Task(*section, row.id),
@@ -69,8 +74,7 @@ impl Line {
     }
 }
 
-/// Where the arrows stand: on a task by its key, so one that moves keeps them, and once it is gone
-/// on the one that took its place.
+/// Where the arrows stand: on a task or a section head by its key, then on what takes its place.
 #[derive(Default)]
 struct Stand {
     on: Option<Key>,
@@ -81,7 +85,7 @@ struct Stand {
 pub(crate) struct Laid {
     lines: Vec<Line>,
     keys: Vec<Key>,
-    tasks: Vec<usize>,
+    walk: Vec<usize>,
     stand: Stand,
     pub(crate) drawn: ListState,
 }
@@ -91,7 +95,7 @@ impl Default for Laid {
         Self {
             lines: Vec::new(),
             keys: Vec::new(),
-            tasks: Vec::new(),
+            walk: Vec::new(),
             stand: Stand::default(),
             drawn: ListState::new(0, ListAlignment::Top, px(0.)),
         }
@@ -103,15 +107,12 @@ impl Laid {
         self.lines.get(at)
     }
 
-    pub(crate) fn task(&self, place: usize) -> Option<&Rc<Row>> {
-        match self.lines.get(*self.tasks.get(place)?)? {
-            Line::Task { row, .. } => Some(row),
-            _ => None,
-        }
+    pub(crate) fn item(&self, place: usize) -> Option<&Line> {
+        self.line(*self.walk.get(place)?)
     }
 
     pub(crate) fn count(&self) -> usize {
-        self.tasks.len()
+        self.walk.len()
     }
 
     pub(crate) fn goes_on(&self) -> bool {
@@ -127,13 +128,8 @@ impl Laid {
         self.stand.is_by_keys && self.stand.place == place
     }
 
-    pub(crate) fn place_of(&self, task: u32) -> Option<usize> {
-        let is_it = |row: Option<&Rc<Row>>| row.is_some_and(|row| row.id == task);
-        (0..self.count()).find(|place| is_it(self.task(*place)))
-    }
-
     pub(crate) fn stand_on(&mut self, place: usize, is_by_keys: bool) {
-        let on = self.tasks.get(place).map(|line| self.keys[*line]);
+        let on = self.walk.get(place).map(|line| self.keys[*line]);
         self.stand = Stand {
             on,
             place,
@@ -144,7 +140,7 @@ impl Laid {
     pub(crate) fn walk_to(&mut self, place: usize) {
         let is_a_step = place.abs_diff(self.stand.place) <= 1;
         self.stand_on(place, true);
-        let Some(line) = self.tasks.get(place).copied() else {
+        let Some(line) = self.walk.get(place).copied() else {
             return;
         };
         if is_a_step {
@@ -157,16 +153,15 @@ impl Laid {
         });
     }
 
-    fn lay(&mut self, lines: Vec<Line>) {
+    fn lay(&mut self, Laying { lines, walk }: Laying) {
         let keys: Vec<Key> = lines.iter().map(Line::key).collect();
         self.drawn.follow_from_top(&self.keys, &keys);
-        let places = lines.iter().enumerate();
-        let tasks = places.filter(|(_, line)| matches!(line, Line::Task { .. }));
-        self.tasks = tasks.map(|(at, _)| at).collect();
-        (self.lines, self.keys) = (lines, keys);
-        let is_it = |line: &usize| Some(self.keys[*line]) == self.stand.on;
-        let stood = self.tasks.iter().position(is_it);
-        let last = self.tasks.len().saturating_sub(1);
+        (self.lines, self.keys, self.walk) = (lines, keys, walk);
+        let stood = self.walk.iter().position(|line| match self.stand.on {
+            Some(key) => self.keys[*line] == key,
+            None => matches!(self.keys[*line], Key::Task(..)),
+        });
+        let last = self.walk.len().saturating_sub(1);
         self.stand.place = stood.unwrap_or(self.stand.place.min(last));
     }
 }
@@ -175,18 +170,29 @@ impl Laid {
 #[derive(Default)]
 struct Laying {
     lines: Vec<Line>,
-    place: usize,
+    walk: Vec<usize>,
 }
 
 impl Laying {
+    fn next_place(&mut self) -> usize {
+        let place = self.walk.len();
+        self.walk.push(self.lines.len());
+        place
+    }
+
+    fn head(&mut self, word: Word) {
+        let place = self.next_place();
+        self.lines.push(Line::Head { word, place });
+    }
+
     fn task(&mut self, section: Section, row: &Rc<Row>, since: u64) {
+        let place = self.next_place();
         self.lines.push(Line::Task {
             section,
-            place: self.place,
+            place,
             row: row.clone(),
             since,
         });
-        self.place += 1;
     }
 
     fn listing<'a>(
@@ -214,7 +220,7 @@ impl List {
             }
             (true, _) => self.lay_every_section(&mut laying),
         }
-        self.laid.lay(laying.lines);
+        self.laid.lay(laying);
     }
 
     fn lay_the_found(&self, laying: &mut Laying) {
@@ -233,23 +239,40 @@ impl List {
             if is_left_out {
                 continue;
             }
-            let section = Section::Of(word);
-            laying.lines.push(Line::Head(section));
-            let listing = self.section(word).filter(|_| count != Some(0));
-            if let Some(listing) = listing {
-                let is_yours = |row: &&Rc<Row>| word == Word::Waiting && self.yours.has(row.id);
-                let rows = listing.pages.rows().iter().filter(|row| !is_yours(row));
-                laying.listing(section, listing, rows);
-            }
+            self.lay_section(word, laying);
         }
         self.lay_the_day(laying);
         for word in CLOSED {
-            let section = Section::Of(word);
-            laying.lines.push(Line::Head(section));
-            if let Some(listing) = self.section(word) {
-                laying.listing(section, listing, listing.pages.rows().iter());
-            }
+            self.lay_section(word, laying);
         }
+    }
+
+    fn lay_section(&self, word: Word, laying: &mut Laying) {
+        laying.head(word);
+        if !self.is_open(word) {
+            return;
+        }
+        let says_nothing = word == Word::Active && self.count_in(word) == Some(0);
+        if says_nothing {
+            return;
+        }
+        if let Some(listing) = self.section(word) {
+            let is_yours = |row: &&Rc<Row>| word == Word::Waiting && self.yours.has(row.id);
+            let rows = listing.pages.rows().iter().filter(|row| !is_yours(row));
+            laying.listing(Section::Of(word), listing, rows);
+        }
+    }
+
+    pub(crate) fn place_of(&self, task: u32) -> Option<usize> {
+        let lists_it = |word| {
+            self.section(word)
+                .is_some_and(|listing| listing.pages.rows().iter().any(|row| row.id == task))
+        };
+        (0..self.laid.count()).find(|place| match self.laid.item(*place) {
+            Some(Line::Task { row, .. }) => row.id == task,
+            Some(Line::Head { word, .. }) => !self.is_open(*word) && lists_it(*word),
+            _ => false,
+        })
     }
 
     fn lay_the_day(&self, laying: &mut Laying) {
@@ -259,7 +282,7 @@ impl List {
         let says_anything = says_how_it_stands || day.count().is_some();
         let section = Section::Finished;
         let above_the_rows = [
-            says_anything.then_some(Line::Head(section)),
+            says_anything.then_some(Line::DayHead),
             holds_any.then_some(Line::Day),
             says_how_it_stands.then_some(Line::State(section)),
         ];
@@ -284,7 +307,7 @@ impl List {
             let found = finding.found.as_ref();
             found.map(|found| (Section::Found, found))
         });
-        let sections = self.sections.iter();
+        let sections = self.sections.iter().filter(|(word, _)| self.is_open(*word));
         let sections = sections.map(|(word, listing)| (Section::Of(*word), listing));
         let came = sections.chain(found).flat_map(|(section, listing)| {
             let turns = listing.turns(cx).into_iter();

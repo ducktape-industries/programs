@@ -110,6 +110,46 @@ fn with_pages(read: usize, touch: bool) -> TestAppContext {
 }
 
 #[test]
+fn folding_hides_show_more_but_keeps_the_pages_already_read() {
+    for touch in [false, true] {
+        let mut cx = with_pages(3, touch);
+        let read = status_reads(&cx, Status::Active);
+        cx.simulate_range(LINES, 0..10);
+        press(&mut cx, "section-active");
+        cx.simulate_range(LINES, 0..10);
+        assert!(drawn(&cx, "active").is_empty());
+        assert!(cx.find("more-active").is_none());
+        assert_eq!(drawn(&cx, "waiting").len(), 2);
+        press(&mut cx, "section-active");
+        let end = 3 * PAGED;
+        cx.simulate_range(LINES, end - 5..end + 3);
+        assert!(drawn(&cx, "active").contains(&(FIRST + end as u32 - 1)));
+        assert!(cx.find("more-active").is_some());
+        assert_eq!(status_reads(&cx, Status::Active), read);
+    }
+}
+
+#[test]
+fn a_task_moving_into_a_fold_moves_the_count_even_through_zero() {
+    let mut cx = listing(Held::of(1, 1), false);
+    press(&mut cx, "section-waiting");
+    press(&mut cx, "section-active");
+    becomes(&mut cx, Held::of(2, 0));
+    has(&cx, &["2 under way"]);
+    assert!(cx.find("section-waiting").is_none());
+    assert!(drawn(&cx, "active").is_empty());
+    becomes(&mut cx, Held::of(0, 2));
+    has(&cx, &["Nothing is under way", "2 waiting"]);
+    assert!(drawn(&cx, "waiting").is_empty());
+    press(&mut cx, "section-waiting");
+    assert_eq!(drawn(&cx, "waiting"), [FIRST, FIRST + 1]);
+    assert!(!comes_in(&cx, &format!("task-{FIRST}")));
+    becomes(&mut cx, Held::of(1, 1));
+    has(&cx, &["1 under way", "1 waiting"]);
+    assert!(drawn(&cx, "active").is_empty());
+}
+
+#[test]
 fn show_more_draws_as_many_rows_however_many_are_listed() {
     for touch in [false, true] {
         let drawn = [4, 16].map(|read| drawn(&with_pages(read, touch), "active").len());
@@ -170,15 +210,21 @@ fn the_arrows_go_on_into_the_next_section_and_home_and_end_draw_no_row_between()
         let first = FIRST + PAGED as u32;
         cx.simulate_focus("tasks-list");
         keys(&mut cx, "tasks-list", &["down"; PAGED]);
+        assert!(is_met(&cx, "section-waiting"));
+        keys(&mut cx, "tasks-list", &["down"]);
         assert!(is_met(&cx, &format!("task-{first}")), "touch {touch}");
         assert_eq!(holds_the_keys(&cx), Some("tasks-list"));
 
         let mut cx = with_pages(16, touch);
         cx.simulate_focus("tasks-list");
         let middle = FIRST + 8 * PAGED as u32;
-        for (to, met) in [("end", FIRST + 401), ("home", FIRST), ("end", FIRST + 401)] {
+        for (to, met) in [
+            ("end", "section-cancelled"),
+            ("home", "section-active"),
+            ("end", "section-cancelled"),
+        ] {
             keys(&mut cx, "tasks-list", &[to]);
-            assert!(is_met(&cx, &format!("task-{met}")), "{to}, touch {touch}");
+            assert!(is_met(&cx, met), "{to}, touch {touch}");
             let drawn = drawn(&cx, "active");
             assert!(!drawn.contains(&middle), "{to}, touch {touch}: {drawn:?}");
         }
@@ -207,19 +253,33 @@ fn listed_to_a_person(held: Held) -> TestAppContext {
     cx
 }
 
-#[test]
-fn a_task_made_by_enter_takes_the_list_with_it_and_the_arrows_go_on_from_it() {
-    let mut cx = listed_to_a_person(Held::of(3, 1));
-    let made = FIRST + 9;
-    takes_as(&cx, made);
-    cx.simulate_click("tasks-new");
-    cx.run_until_parked();
+fn make_by_enter(cx: &mut TestAppContext, made: u32) {
+    takes_as(cx, made);
+    press(cx, "tasks-new");
     cx.simulate_input("task-new-title", "Book the ferry");
     cx.simulate_submit("task-new-title");
     cx.run_until_parked();
     let mut held = Held::of(3, 1);
     held.active.insert(1, made);
-    becomes(&mut cx, held);
+    becomes(cx, held);
+}
+
+#[test]
+fn a_new_task_in_a_fold_leaves_the_keys_on_its_head() {
+    let mut cx = listed_to_a_person(Held::of(3, 1));
+    press(&mut cx, "section-active");
+    make_by_enter(&mut cx, FIRST + 9);
+    assert_eq!(holds_the_keys(&cx), Some("tasks-list"));
+    assert!(is_met(&cx, "section-active"));
+    assert!(drawn(&cx, "active").is_empty());
+    has(&cx, &["4 under way"]);
+}
+
+#[test]
+fn a_task_made_by_enter_takes_the_list_with_it_and_the_arrows_go_on_from_it() {
+    let mut cx = listed_to_a_person(Held::of(3, 1));
+    let made = FIRST + 9;
+    make_by_enter(&mut cx, made);
     assert_eq!(holds_the_keys(&cx), Some("tasks-list"));
     assert!(is_met(&cx, &format!("task-{made}")));
     keys(&mut cx, "tasks-list", &["down"]);

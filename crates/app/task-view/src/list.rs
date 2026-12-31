@@ -16,7 +16,7 @@ use working_view::{Kinds, SaysWaits, Waits};
 use crate::find::Finding;
 use crate::finished::Finished;
 use crate::hands::{self, AtIt, Hands};
-use crate::laid::Laid;
+use crate::laid::{Laid, Line};
 use crate::panes::Panes;
 use crate::sections::Section;
 use crate::sessions;
@@ -115,6 +115,10 @@ pub(crate) struct List {
     pub(crate) yours_laid: bool,
     pub(crate) unfolded: Vec<Word>,
     #[serde(skip)]
+    pub(crate) folded: HashMap<Word, bool>,
+    #[serde(skip)]
+    pub(crate) reading_folds: Option<Task<()>>,
+    #[serde(skip)]
     pub(crate) around: Around,
     #[serde(skip)]
     pub(crate) faces: Faces,
@@ -185,6 +189,7 @@ impl List {
     /// The tasks waiting on their answer are asked for as the view around says who they are.
     pub(crate) fn read_for_another(&mut self, cx: &mut Context<Self>) {
         self.around.account = None;
+        self.unfolded.clear();
         self.finding = None;
         self.leave_pictures(cx);
         self.read_anew(cx);
@@ -222,7 +227,7 @@ impl List {
         let Some(made) = self.made else {
             return;
         };
-        let Some(place) = self.laid.place_of(made.task) else {
+        let Some(place) = self.place_of(made.task) else {
             return;
         };
         self.made = None;
@@ -368,10 +373,13 @@ impl List {
 
     pub(crate) fn press(&mut self, press: &Press, cx: &mut Context<Self>) {
         let is_by_keys = matches!(press.click, ClickEvent::Keyboard(_));
+        self.made = None;
         self.laid.stand_on(press.index, is_by_keys);
-        cx.notify();
-        if let Some(row) = self.laid.task(press.index) {
-            cx.emit(Picked::of(row));
+        match self.laid.item(press.index) {
+            Some(Line::Head { word, .. }) => self.toggle(*word, cx),
+            Some(Line::Task { row, .. }) => cx.emit(Picked::of(row)),
+            _ => return,
         }
+        cx.notify();
     }
 }

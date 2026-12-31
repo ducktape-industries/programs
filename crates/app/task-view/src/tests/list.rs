@@ -1,6 +1,6 @@
 //! The list: what is under way and who is at it, what waits and what is not started, what was finished
 //! in the last day, the older ones folded at its end, its search, and a row opening its task.
-use view::methods::BlobGet;
+use view::methods::{BlobGet, StoreList};
 use view::{StyleRefinement, Styled};
 
 use super::*;
@@ -55,6 +55,89 @@ fn the_list_says_how_many_stand_at_each_status_and_folds_the_older_ones_at_its_e
     );
     assert_eq!(status_reads(&cx, Status::Done), 0);
     assert_eq!(status_reads(&cx, Status::Cancelled), 0);
+}
+
+#[test]
+fn a_fold_keeps_its_counts_and_search_goes_inside_without_opening_it() {
+    for (touch, width, now) in [
+        (false, 1600., "1 being worked on now"),
+        (false, 390., "1 now"),
+        (true, 320., "1 being worked on now"),
+    ] {
+        let mut cx = opened_with(false, touch);
+        cx.simulate_resize(width, 844.);
+        cx.run_until_parked();
+        press(&mut cx, "section-active");
+        has(&cx, &["1 under way", now]);
+        assert_eq!(listed_rows(&cx), ["halo light proof", "Design boards"]);
+        press(&mut cx, "tasks-find");
+        cx.simulate_input("tasks-find-field", "1111");
+        cx.run_until_parked();
+        assert_eq!(listed_rows(&cx), ["Op cards"]);
+        press(&mut cx, "tasks-find");
+        assert_eq!(listed_rows(&cx), ["halo light proof", "Design boards"]);
+        agents_are_at(&cx, Agents::default);
+        cx.host().stand::<agents_trait::Asked>().moved();
+        cx.run_until_parked();
+        has(&cx, &["1 under way"]);
+        lacks(&cx, &[now, "Op cards"]);
+    }
+}
+
+#[test]
+fn folding_the_selected_row_away_leaves_its_task_open_and_the_selection_in_place() {
+    let mut cx = picked_in_a_window(false);
+    press(&mut cx, "section-active");
+    assert!(shows_task(&cx));
+    assert!(cx.find("task-1111").is_none());
+    press(&mut cx, "section-active");
+    assert_eq!(cx.interactivity("task-1111").aria.selected, Some(true));
+}
+
+#[test]
+fn a_reader_gets_their_own_folds_back_when_they_open_tasks_again() {
+    let again = |before: &TestAppContext| {
+        let mut cx = hosted(false);
+        cx.host().share_store(&before.host());
+        cx.open::<Tasks>();
+        in_session(&mut cx, false);
+        seat_as(&mut cx, 15);
+        cx
+    };
+    let mut cx = opened_with(false, false);
+    seat_as(&mut cx, 15);
+    press(&mut cx, "section-active");
+    press(&mut cx, "section-todo");
+    let mut cx = again(&cx);
+    assert_eq!(listed_rows(&cx), ["Design boards"]);
+    press(&mut cx, "section-active");
+    let mut cx = again(&cx);
+    assert_eq!(listed_rows(&cx), ["Op cards", "Design boards"]);
+    let other = hosted(false);
+    cx.host().share_store(&other.host());
+    seat_as(&mut cx, 18);
+    assert_eq!(listed_rows(&cx).len(), 3);
+}
+
+#[test]
+fn the_first_unlock_reads_its_folds_and_a_slow_read_leaves_a_later_press_alone() {
+    let mut cx = opened_with(false, false);
+    press(&mut cx, "section-todo");
+    cx.host().never::<StoreList>();
+    cx.host().stream::<HostSession>().send(Session {
+        chain_id: "example#0a1b2c3d".into(),
+        signer: "ab".into(),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    assert_eq!(listed_rows(&cx).len(), 3);
+    press(&mut cx, "section-active");
+    press(&mut cx, "section-active");
+    cx.host()
+        .handle::<StoreList>(|prefix| Ok(vec![format!("{prefix}active"), format!("{prefix}todo")]));
+    cx.host().answer_held::<StoreList>();
+    cx.run_until_parked();
+    assert_eq!(listed_rows(&cx), ["Op cards", "Design boards"]);
 }
 
 #[test]
