@@ -19,11 +19,10 @@ use super::place::{
     DROP, DROP_FOOT, FACE, FIELD, LINE, Place, ROW, SMALL_FACE, SMALL_ZONE, Screen, Stands, ZONE,
     in_design, px_of,
 };
-use super::{Front, Unposted};
+use super::{Front, Grip, Unposted};
 use crate::talk::{self, Talk};
 use crate::{Quickchats, words};
 
-const CIRCLE: &str = "quickchat-circle";
 const NOT_SENT: &str = "quickchat-circle-not-sent";
 const OPEN: &str = "quickchat-circle-open";
 const GROUND: &str = "quickchat-circle-ground";
@@ -61,6 +60,49 @@ struct Look<'a> {
     stands: Stands,
 }
 
+impl Grip {
+    fn handle(self, child: impl IntoElement, cx: &mut Context<Quickchats>) -> view::ResizeHandle {
+        let id = match self {
+            Self::Picture => "quickchat-circle",
+            Self::Bar => "quickchat-circle-bar",
+            Self::Name => "quickchat-circle-name-grip",
+        };
+        let dragged = cx.listener(
+            move |view: &mut Quickchats, by: &(Pixels, Pixels), window, cx| {
+                view.drag(self, *by, window, cx)
+            },
+        );
+        let released = cx.listener(move |view: &mut Quickchats, _: &(), window, cx| {
+            view.release(self, window, cx)
+        });
+        view::resize_handle(id, child)
+            .cursor(CursorStyle::OpenHand)
+            .on_drag(dragged)
+            .on_release(released)
+    }
+
+    fn across(self, theme: &Theme, cx: &mut Context<Quickchats>) -> Div {
+        let keyed = cx.listener(|view: &mut Quickchats, event: &KeyDownEvent, window, cx| {
+            let key = event.keystroke.key.as_str();
+            let is_an_arrow = matches!(key, "left" | "right" | "up" | "down");
+            if is_an_arrow & !event.keystroke.modifiers.modified() {
+                view.key_on_the_circle(key, window, cx);
+            }
+        });
+        let handle = self
+            .handle(div(), cx)
+            .size_full()
+            .role(Role::Group)
+            .aria_label(say!(move_quickchat))
+            .aria_description(say!(arrow_keys_move_quickchat))
+            .focusable()
+            .tab_stop(false)
+            .on_key_down(keyed);
+        let handle = design::focus_shown(handle, theme, |style| style);
+        div().absolute().inset_0().overflow_hidden().child(handle)
+    }
+}
+
 impl Quickchats {
     pub(crate) fn over_every_screen(
         &self,
@@ -82,7 +124,11 @@ impl Quickchats {
         }
         let (rem, letters) = (cx.rem_size(), *ladder);
         let (left, extent) = (self.circle.place, self.extent());
-        let held = self.circle.held.filter(|held| held.is_lifted);
+        let held = self
+            .circle
+            .held
+            .map(|(_, held)| held)
+            .filter(|held| held.is_lifted);
         let (stands, is_near) = cx.measure(move |size| {
             let screen = Screen::of(size, rem, &letters);
             match held {
@@ -145,11 +191,6 @@ impl Quickchats {
             true => look.afloat.slab(zone),
             false => zone,
         };
-        let dragged = cx.listener(|view: &mut Quickchats, by: &(Pixels, Pixels), window, cx| {
-            view.drag(*by, window, cx)
-        });
-        let released =
-            cx.listener(|view: &mut Quickchats, _: &(), window, cx| view.release(window, cx));
         let keyed = cx.listener(|view: &mut Quickchats, event: &KeyDownEvent, window, cx| {
             if !event.keystroke.modifiers.modified() {
                 view.key_on_the_circle(&event.keystroke.key, window, cx);
@@ -164,10 +205,8 @@ impl Quickchats {
             true => say!(fold_quickchat).to_owned(),
             false => self.open_label(agent),
         };
-        let handle = view::resize_handle(CIRCLE, zone)
-            .cursor(CursorStyle::OpenHand)
-            .on_drag(dragged)
-            .on_release(released)
+        let handle = Grip::Picture
+            .handle(zone, cx)
             .role(Role::Button)
             .aria_label(name)
             .aria_expanded(self.circle.is_open)
@@ -384,6 +423,7 @@ impl Quickchats {
         let agents = agents.map(|agents| agents.out_from(corner, px_of(LIST_WIDE)));
         let whom = design::picker_with(whom, agents)
             .min_w_0()
+            .child(Grip::Name.across(theme, cx))
             .children(self.anchor(cx));
         let talk = self.circle.talk_in_front();
         let unposted = talk.and_then(|_| self.unposted());
@@ -409,17 +449,25 @@ impl Quickchats {
         let close = design::icon_button(id, glyph("x"), say!(close_it), ladder, theme, close);
         let round_a_mark = Rems((side.0 - ladder.icon.0) / 2.);
         let ends = (space::BLOCK, Rems(space::BLOCK.0 - round_a_mark.0));
-        let head = div()
-            .id("quickchat-circle-head")
+        let buttons = div()
+            .occlude()
             .flex_none()
             .flex()
             .items_center()
-            .child(whom)
-            .child(div().flex_1())
             .children(stopped)
             .children(renew)
             .children(whole)
             .child(close.told_on_hover().size(side).flex_none());
+        let head = div()
+            .id("quickchat-circle-head")
+            .relative()
+            .flex_none()
+            .flex()
+            .items_center()
+            .child(Grip::Bar.across(theme, cx))
+            .child(whom)
+            .child(div().flex_1())
+            .child(buttons);
         look.stands.at_the_head(head, ends)
     }
 

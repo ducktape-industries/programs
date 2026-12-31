@@ -22,6 +22,8 @@ const DOWN: &str = "quickchat-circle-edge-down";
 const CORNER: &str = "quickchat-circle-edge-corner";
 const CLOSE: &str = "quickchat-circle-close";
 const WHOM: &str = "quickchat-circle-whom";
+const BAR: &str = "quickchat-circle-bar";
+const BY_NAME: &str = "quickchat-circle-name-grip";
 const STOPPED: &str = "quickchat-circle-stopped";
 const CHIEF: &str = "quickchat-agent-17";
 const BESIDE_SEVEN: &str = "quickchat-circle-other-7";
@@ -213,14 +215,13 @@ fn folds(cx: &mut TestAppContext) {
 }
 
 fn closes(cx: &mut TestAppContext) {
-    cx.simulate_click(CLOSE);
+    cx.simulate_press_over(BAR, CLOSE);
     cx.run_until_parked();
     assert!(cx.find(OPEN).is_none());
 }
 
 fn presses_the_name(cx: &mut TestAppContext) {
-    cx.simulate_click(WHOM);
-    cx.run_until_parked();
+    lets_go(cx, BY_NAME);
 }
 
 fn opens_the_list(cx: &mut TestAppContext) {
@@ -382,6 +383,32 @@ fn a_press_on_the_name_lists_the_agents_and_the_next_puts_them_away() {
 }
 
 #[test]
+fn a_shake_on_the_bar_is_still_a_press_and_only_the_name_lists_the_agents() {
+    let mut cx = stands(&Talks::two(), TestAppContext::new(), "7");
+    pulls(&mut cx, BAR, (2., 1.));
+    lets_go(&mut cx, BAR);
+    assert!(cx.find("quickchat-agent-anchor").is_none());
+    pulls(&mut cx, BY_NAME, (2., 1.));
+    lists_the_agents(&mut cx);
+    lets_go(&mut cx, BAR);
+    assert!(cx.find(CHIEF).is_none());
+    assert_eq!(cx.host().kept::<Stood>("circle/place"), None);
+    cx.simulate_focus(WHOM);
+    cx.simulate_enter(WHOM);
+    cx.run_until_parked();
+    assert!(cx.find("quickchat-agent-anchor").is_some());
+    presses_the_name(&mut cx);
+    pulls(&mut cx, BY_NAME, (50., 0.));
+    pulls(&mut cx, BY_NAME, (-50., 0.));
+    lets_go(&mut cx, BY_NAME);
+    assert!(
+        cx.find("quickchat-agent-anchor").is_none(),
+        "coming back is no press"
+    );
+    assert!(talks_with(&cx, 7).is_some());
+}
+
+#[test]
 fn a_press_on_the_picture_folds_what_is_open_and_the_next_shows_it_again() {
     let mut cx = stands(&Talks::two(), TestAppContext::new(), "7");
     let fold = say!(fold_quickchat).to_owned();
@@ -462,6 +489,11 @@ fn where_one_agent_alone_answers_its_name_lists_nobody() {
         let mut cx = stands(&talks, TestAppContext::new(), route);
         calls(&mut cx, 1);
         assert_eq!(said_of(&cx, WHOM).as_deref(), Some("tech"));
+        presses_the_name(&mut cx);
+        assert!(cx.find("quickchat-agent-anchor").is_none());
+        pulls(&mut cx, BY_NAME, (-100., 0.));
+        lets_go(&mut cx, BY_NAME);
+        assert!(cx.host().kept::<Stood>("circle/place").is_some());
     }
 }
 
@@ -614,7 +646,7 @@ fn a_renewal_refused_says_why_and_the_talk_goes_on() {
     cx.host()
         .refuse::<Submit<quickchat::Quickchat>>("unauthorized", WHY);
     for times in 1..=2 {
-        cx.simulate_click(RENEW);
+        cx.simulate_press_over(BAR, RENEW);
         cx.run_until_parked();
         assert_eq!(
             told_quickchat(&cx).len(),
@@ -976,7 +1008,7 @@ fn a_talk_whose_agent_is_at_work_stays_beside_the_one_in_front() {
 fn a_talk_opened_whole_or_closed_leaves_it_and_no_later_build_brings_it_back() {
     let talks = Talks::two();
     let opens_it_whole: fn(&mut TestAppContext) = |cx| {
-        cx.simulate_click(WHOLE);
+        cx.simulate_press_over(BAR, WHOLE);
         cx.run_until_parked();
         assert!(cx.find(OPEN).is_none(), "it stands open in one place");
         assert!(cx.find(CIRCLE).is_some());
@@ -1029,7 +1061,7 @@ fn the_talk_going_stays_in_the_circle_as_it_opens_whole_and_what_is_read_there_i
     let talks = Talks::going(&[7]);
     let mut cx = stands(&talks, TestAppContext::new(), "");
     presses(&mut cx);
-    cx.simulate_click(WHOLE);
+    cx.simulate_press_over(BAR, WHOLE);
     cx.run_until_parked();
     assert!(cx.find(OPEN).is_none());
     assert_eq!(cx.host().visited(LinkPlace::Beside), [SEVEN]);
@@ -1175,20 +1207,48 @@ fn a_hidden_circle_is_brought_back_from_the_history() {
 }
 
 #[test]
-fn what_is_open_goes_with_the_hand_and_turns_as_the_picture_passes_the_middle() {
-    let talks = Talks::two();
+fn the_bar_reaches_the_whole_row_but_its_buttons_take_their_own_presses() {
     let mut cx = TestAppContext::new();
     cx.simulate_resize(1440., 900.);
-    let mut cx = stands(&talks, cx, "7");
+    let mut cx = stands(&Talks::going(&[7]), cx, "");
+    presses(&mut cx);
+    let drawn = view::testing::laid::laid_within(cx.root(), cx.styles(), (1440., 900.));
+    let bar = drawn.place(BAR).unwrap();
+    assert_eq!(Some(bar), drawn.place("quickchat-circle-head"));
+    let name = drawn.place(BY_NAME).unwrap();
+    assert_eq!(Some(name), drawn.place(WHOM));
+    assert!(name.width() > 0. && name.height() > 0.);
+    assert!(name.right < drawn.place(RENEW).unwrap().left);
+    let row = cx.node("quickchat-circle-head").children();
+    let buttons = row.last().unwrap();
+    assert!(buttons.interactivity().unwrap().occlude);
+    assert!(
+        buttons
+            .children()
+            .iter()
+            .any(|button| button.key() == Some(CLOSE))
+    );
+    closes(&mut cx);
+}
+
+#[test]
+fn what_is_open_goes_with_the_hand_and_turns_as_the_picture_passes_the_middle() {
+    for grip in [CIRCLE, BAR, BY_NAME] {
+        carries_the_talk(grip);
+    }
+}
+
+fn carries_the_talk(grip: &str) {
+    let mut cx = TestAppContext::new();
+    cx.simulate_resize(1440., 900.);
+    let mut cx = stands(&Talks::two(), cx, "7");
     lists_the_agents(&mut cx);
     let right = |cx: &TestAppContext| drawn_px(cx.style(OPEN).inset.right);
     assert_eq!(right(&cx), Some(24.));
-    cx.simulate_drag(CIRCLE, -100., 0.);
-    cx.run_until_parked();
+    pulls(&mut cx, grip, (-100., 0.));
     assert!(cx.find(CHIEF).is_none(), "the list is of where it stood");
     assert_eq!(right(&cx), Some(124.));
-    cx.simulate_drag(CIRCLE, -900., -500.);
-    cx.run_until_parked();
+    pulls(&mut cx, grip, (-900., -500.));
     let given = talks_with(&cx, 7).expect("its talk is in the hand");
     let under_the_picture = Ground {
         field: 55,
@@ -1199,12 +1259,69 @@ fn what_is_open_goes_with_the_hand_and_turns_as_the_picture_passes_the_middle() 
     let stands = [style.inset.left, style.inset.top].map(drawn_px);
     assert_eq!(stands, [Some(360.), Some(264.)]);
     assert_eq!(corners(cx.style(GROUND)), [28., 0., 0., 0.].map(Some));
-    cx.simulate_release(CIRCLE);
-    cx.run_until_parked();
+    lets_go(&mut cx, grip);
+    assert!(cx.find("quickchat-agent-anchor").is_none());
+    assert_eq!(
+        cx.host().kept::<Stood>("circle/place"),
+        Some(Stood {
+            at_left: true,
+            at_top: true,
+            across: 388.,
+            down: 292.,
+        })
+    );
     assert!(
         talks_with(&cx, 7).is_some(),
         "and stays open where it is let go"
     );
+}
+
+#[test]
+fn a_bar_that_folds_lets_go_and_a_drop_by_the_name_hides_it() {
+    let mut cx = TestAppContext::new();
+    cx.simulate_resize(1440., 900.);
+    let mut cx = stands(&Talks::two(), cx, "7");
+    pulls(&mut cx, BAR, (-100., 0.));
+    folds(&mut cx);
+    assert!(cx.find("quickchat-circle-drop").is_none());
+    presses(&mut cx);
+    pulls(&mut cx, BY_NAME, (-668., 24.));
+    lets_go(&mut cx, BY_NAME);
+    assert!(cx.find(CIRCLE).is_none());
+    assert_eq!(cx.host().kept::<bool>(HIDDEN), Some(true));
+}
+
+#[test]
+fn the_bar_and_the_name_take_the_arrows_and_leave_escape_to_the_shape() {
+    for grip in [BAR, BY_NAME] {
+        let mut cx = TestAppContext::new();
+        cx.simulate_resize(1440., 900.);
+        let mut cx = stands(&Talks::two(), cx, "7");
+        cx.simulate_focus(grip);
+        cx.simulate_key_down(grip, "left");
+        cx.run_until_parked();
+        assert_eq!(drawn_px(cx.style(OPEN).inset.right), Some(40.));
+        cx.simulate_key_down(grip, "escape");
+        cx.run_until_parked();
+        assert!(cx.find(OPEN).is_none());
+    }
+}
+
+#[test]
+fn a_finger_can_pull_the_bar_past_the_screen_before_the_first_question() {
+    for grip in [BAR, BY_NAME] {
+        let mut cx = TestAppContext::new();
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 780.);
+        let mut cx = stands(&Talks::two(), previous_question(cx), "");
+        presses(&mut cx);
+        pulls(&mut cx, grip, (-500., -900.));
+        lets_go(&mut cx, grip);
+        assert!(recovering_question(&cx));
+        assert!(cx.find(ACROSS).is_none());
+        let kept = cx.host().kept::<Stood>("circle/place").unwrap();
+        assert!(kept.at_left && kept.at_top);
+    }
 }
 
 /// The conversation in it is drawn this tall.
@@ -1380,6 +1497,11 @@ fn a_question_keeps_clear_of_the_name_and_a_talk_begins_right_under_it_wherever_
         assert_eq!([top, foot], [over, Some(0.)]);
         let by_the_picture = [left, right].map(|end| end == Some(60.));
         assert_eq!(by_the_picture, [at_top & at_left, at_top & !at_left]);
+        pulls(&mut cx, BAR, (if at_left { 20. } else { -20. }, 0.));
+        lets_go(&mut cx, BAR);
+        let moved = cx.host().kept::<Stood>("circle/place").unwrap();
+        assert_eq!((moved.at_left, moved.at_top), (at_left, at_top));
+        assert_eq!([moved.across, moved.down].map(f32::round), [64., 120.]);
     }
 }
 

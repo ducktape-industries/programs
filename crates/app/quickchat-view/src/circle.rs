@@ -27,6 +27,13 @@ const A_KEY_MOVES_IT: f32 = 16.;
 /// The talk the person turned to, and each the circle holds with its agent.
 type Kept = (Option<QuickchatId>, Vec<(QuickchatId, Option<u64>)>);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Grip {
+    Picture,
+    Bar,
+    Name,
+}
+
 /// What the circle opens on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Front {
@@ -63,7 +70,7 @@ pub(crate) struct Circle {
     #[serde(skip)]
     place: Option<Place>,
     #[serde(skip)]
-    held: Option<Held>,
+    held: Option<(Grip, Held)>,
     #[serde(skip)]
     extent: Extent,
     #[serde(skip)]
@@ -565,10 +572,13 @@ impl Quickchats {
         cx.notify();
     }
 
-    fn drag(&mut self, by: (Pixels, Pixels), window: &Window, cx: &mut Context<Self>) {
+    fn drag(&mut self, grip: Grip, by: (Pixels, Pixels), window: &Window, cx: &mut Context<Self>) {
         let screen = screen(window);
-        let held = self.circle.held;
-        let mut held = held.unwrap_or_else(|| Held::from(self.stands(&screen).centre(&screen)));
+        let mut held = match self.circle.held {
+            Some((taken, _)) if taken != grip => return,
+            Some((_, held)) => held,
+            None => Held::from(self.stands(&screen).centre(&screen)),
+        };
         let was_near = held.is_near_the_drop(&screen);
         let rem = window.rem_size();
         held.goes((in_design(by.0, rem), in_design(by.1, rem)));
@@ -578,14 +588,22 @@ impl Quickchats {
         if held.is_lifted {
             self.picking = None;
         }
-        self.circle.held = Some(held);
+        self.circle.held = Some((grip, held));
         cx.notify();
     }
 
-    fn release(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn release(&mut self, grip: Grip, window: &mut Window, cx: &mut Context<Self>) {
+        if self.circle.held.is_some_and(|(taken, _)| taken != grip) {
+            return;
+        }
         let held = self.circle.held.take();
-        let Some(held) = held.filter(|held| held.is_lifted) else {
-            return self.press_the_circle(cx);
+        let Some((_, held)) = held.filter(|(_, held)| held.is_lifted) else {
+            return match grip {
+                Grip::Picture => self.press_the_circle(cx),
+                Grip::Name if self.lists_the_agents() => self.toggle_the_agents(window, cx),
+                Grip::Bar if self.picking.is_some() => self.put_the_agents_away(cx),
+                Grip::Name | Grip::Bar => (),
+            };
         };
         let screen = screen(window);
         match held.is_near_the_drop(&screen) {
@@ -629,6 +647,10 @@ impl Quickchats {
         self.follow_going(self.agent_in_front().or_else(|| self.asks_whom()), cx);
         self.settle_the_front(cx);
         let is_open = self.circle.is_open & self.circle.is_read;
+        self.circle.held = self
+            .circle
+            .held
+            .filter(|(grip, _)| !self.circle.is_hidden && (is_open || *grip == Grip::Picture));
         let is_asking = is_open & (self.circle.front == Some(Front::Question));
         if let Some(agent) = self.chosen().filter(|_| is_asking) {
             self.prepare_to_write(agent, cx);

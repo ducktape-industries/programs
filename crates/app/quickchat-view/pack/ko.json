@@ -7,6 +7,10 @@
     "The agent new quickchats open with",
     "새 퀵챗을 시작할 에이전트"
   ],
+  "arrow_keys_move_quickchat": [
+    "The arrow keys move the quickchat.",
+    "화살표 키로 퀵챗을 옮깁니다."
+  ],
   "ask": [
     "Ask…",
     "묻기…"
@@ -46,6 +50,10 @@
   "hide_the_circle": [
     "Hide it. Quickchat brings it back.",
     "숨기기. 퀵챗 화면에서 다시 표시할 수 있습니다."
+  ],
+  "move_quickchat": [
+    "Move the quickchat",
+    "퀵챗 옮기기"
   ],
   "name_at_time": [
     "{name} · {time}",

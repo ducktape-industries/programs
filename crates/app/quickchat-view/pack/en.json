@@ -2,6 +2,7 @@
   "a_network_may_word": {
     "account_number": "account {number}",
     "agent_new_quickchats_open_with": "The agent new quickchats open with",
+    "arrow_keys_move_quickchat": "The arrow keys move the quickchat.",
     "ask": "Ask…",
     "ask_agent": "ask an agent",
     "ask_anything": "Ask anything",
@@ -12,6 +13,7 @@
     "find_agent": "Find an agent",
     "fold_quickchat": "Fold the quickchat",
     "hide_the_circle": "Hide it. Quickchat brings it back.",
+    "move_quickchat": "Move the quickchat",
     "name_at_time": "{name} · {time}",
     "name_choose_agent": "{name}, Choose an agent",
     "new_quickchat": "New quickchat",

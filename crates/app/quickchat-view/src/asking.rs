@@ -31,7 +31,7 @@ pub(crate) struct Picking {
 }
 
 impl Quickchats {
-    fn toggle_the_agents(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_the_agents(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.picking.is_some() {
             return self.go_back_to_the_words(window, cx);
         }
@@ -62,7 +62,7 @@ impl Quickchats {
         }
     }
 
-    fn put_the_agents_away(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn put_the_agents_away(&mut self, cx: &mut Context<Self>) {
         self.picking = None;
         cx.notify();
     }
