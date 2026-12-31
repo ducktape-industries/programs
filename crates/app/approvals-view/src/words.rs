@@ -1,7 +1,7 @@
 //! The view's words: the route that opens a request, its link, and how its parts are named.
 use approvals_contract::{Answered, ended};
 use store::standings::{On, Stage, Standing};
-use view::accounts::Names;
+use view::accounts::{Names, Principal};
 use view::design::Tone;
 use view::schema::Unread;
 
@@ -43,8 +43,13 @@ pub fn tick(count: usize, what: &str) -> String {
     }
 }
 
-pub fn asked_by(asker: &str) -> String {
-    say!(asked_by_asker, asker)
+pub fn byline(names: &Names, sender: u64) -> String {
+    let who = Principal::Account(sender);
+    let name = names.spoken(&who);
+    match names.program(&who) {
+        Some(_) => say!(sent_by_app, app = name),
+        None => say!(asked_by_asker, asker = name),
+    }
 }
 
 pub fn answered_when(answered: &Answered, when: &str) -> String {

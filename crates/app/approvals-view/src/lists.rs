@@ -531,7 +531,7 @@ fn waiting_row(
         stopped
             .iter()
             .map(|(_, said, _)| said.clone())
-            .chain([ui::asked_by(view, first.asker)])
+            .chain([words::byline(names, first.asker)])
             .chain(from.map(str::to_owned))
             .chain(since)
             .chain(does.iter().map(Does::heard)),
@@ -832,7 +832,7 @@ fn answered_row(
     let said = headline(&group.why).to_owned();
     let named = design::heard([said.clone(), word]);
     let rest = design::heard(
-        [ui::asked_by(view, asker), when.clone()]
+        [words::byline(names, asker), when.clone()]
             .into_iter()
             .chain(day)
             .chain([does.clone()]),

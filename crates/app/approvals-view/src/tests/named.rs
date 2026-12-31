@@ -2,7 +2,7 @@
 //! names are read, whoever asked is read as the lists are, before the tab that shows it is pressed, and
 //! a name that can't be read is a number.
 use approvals::Answered;
-use identity_role::Reference;
+use identity_role::{Kind, Known, Profile, Reference};
 use view::methods::HostRoute;
 use view::testing::TestAppContext;
 
@@ -95,6 +95,64 @@ fn whoever_asked_for_what_was_answered_is_read_before_history_is_pressed() {
     press(&mut cx, "approval-tab-history");
     let seen = seen_in(&cx, ANSWERED);
     assert!(says(&seen, "Asked by tech · "), "{seen:?}");
+}
+
+#[test]
+fn the_app_that_sent_a_request_is_not_who_its_headline_names() {
+    let sender = 73;
+    let title = "Mina asks for your approval to archive the room";
+    let op = archive("launch", true);
+    let choice = Target::Choice {
+        program: op.program.clone(),
+        key: "launch".into(),
+        approve: op.payload,
+        decline: vec![0],
+    };
+    let mut closed = asked(1, title, choice);
+    closed.asker = sender;
+    let mut waiting = asked(3, title, one(archive("notes", true)));
+    waiting.asker = sender;
+    let approved = answered(closed, ORTHORY, 950, Answered::Approved);
+    let book = Book::of(vec![approved, waiting]);
+    let mut people = everyone("Mina");
+    people.push(Known::from(Profile {
+        number: sender,
+        name: "Courier".into(),
+        kind: Kind::System(op.program),
+    }));
+    for (locale, by, approved) in [
+        ("en", "Sent by Courier", "Approved"),
+        ("ko-KR", "보낸 앱: Courier", "승인함"),
+    ] {
+        for width in [390., 1000.] {
+            for row in [WAITING, ANSWERED] {
+                let mut cx = hosting(&book);
+                who_is_who(&cx, &book, people.clone());
+                listed(&mut cx);
+                cx.simulate_resize(width, 844.);
+                cx.simulate_locale(&[locale]);
+                cx.run_until_parked();
+                if row == ANSWERED {
+                    press(&mut cx, "approval-tab-history");
+                }
+                let seen = seen_in(&cx, row);
+                assert!(says(&seen, title) && says(&seen, by), "{seen:?}");
+                let aria = &cx.interactivity(row).aria;
+                let label = aria.label.as_deref().unwrap();
+                assert!(label.starts_with(title), "{label}");
+                let rest = aria.description.as_deref().unwrap();
+                assert!(rest.starts_with(by), "{rest}");
+                if row == ANSWERED {
+                    assert!(label.contains(approved), "{label}");
+                }
+                press(&mut cx, row);
+                let card = seen_in(&cx, "approval");
+                assert!(says(&card, title) && says(&card, by), "{card:?}");
+                let group = &cx.interactivity("approval").aria;
+                assert_eq!(group.label.as_deref(), Some(title));
+            }
+        }
+    }
 }
 
 #[test]

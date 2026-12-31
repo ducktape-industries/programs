@@ -39,12 +39,17 @@ An app that starts asking for itself about the ops of a view in a role reopens t
 The view draws two tabs for the account the host's session names:
 
 - **Waiting**, shown first: approvals' `WaitingFor { signer }`, the open requests the reader has not
-  answered, oldest first. A row is the first line of the request's why, its op in short, who asked and
+  answered, oldest first. A row is the first line of the request's why, its op in short, who sent it and
   what it came from, and a tick.
 - **History**: approvals' `History { signer }`, the reader's own answers, newest first, each with
   what it was: Approved, Declined, Done or Refused for what the reader agreed to ahead and so was
   not asked (`Applied`, `Failed`), or Sent for an answer the retired self-sending code kept. A request
   holding two answers by the reader is two rows.
+
+The byline in both lists, the card and the gathered requests names the account that sent the request
+(approvals' `asker`). Where identity says it is a program's own account (`Names::program`), the line
+says “Sent by” rather than “Asked by”: a program can ask on someone else's behalf. The request's own
+words stand as written, including any name in its headline.
 
 Waiting says how many it holds beside its name, so both tabs come with the first answer to that, or with
 why there is none, and stand from then on: a number that came after them would push History aside under
@@ -54,7 +59,7 @@ Each list is one Tab stop (`design::rows`): the arrows walk its rows and, in Wai
 row's tick and the row, and Enter or Space does what a click there does. A screen
 reader names a row, and the press in it, by its request's headline, in History with the answer, as a
 person who sees it reads that first. All else the row draws describes the press (`design::heard`), so
-whatever a row comes to show is said too: how an answer that did not land stands, who asked, where it
+whatever a row comes to show is said too: how an answer that did not land stands, who sent it, where it
 came from and when, and the operation last, since it can be long.
 Back, Done and Clear give the keys to the list the person came from, on the row they stood on.
 
@@ -67,8 +72,8 @@ request last moved comes with them, so the block a row names is asked of the cha
 another.
 
 Waiting is read whole in one question, since a request can be alike with any other that waits.
-History is read a page at a time as it is scrolled (`view::Paged`). The names of who asked are read as
-the rows are, before one is drawn, and a line that names somebody, who asked or whom an op is about,
+History is read a page at a time as it is scrolled (`view::Paged`). Senders' names are read with
+the rows, before one is drawn, and a line that names somebody, sender or subject of an op,
 stays unseen, in its place, until its names are in (`Requests::once_named`), in a row as on a card:
 nobody is shown a number, or nothing, where a name comes a moment later. Where the names cannot be read
 the line says the account's number. Both draw only the rows that show, however many there are. A request that comes or goes takes its row in or out where
@@ -129,7 +134,7 @@ interface does not read, a choice and a request of several ops are never alike.
 
 Ticked rows are gathered in the pane beside the list, or on a narrow window behind a bar with
 Review: requests unlike the others first, each written out whole, then each alike group with its
-common words once and every differing value, each of which the reader can untick. Beside who asked
+common words once and every differing value, each of which the reader can untick. Beside the sender
 stands what each came from, which a press opens beside the list. Approve N and Decline N stand under
 them.
 
@@ -163,7 +168,7 @@ those two pressed before that read is in asks approvals what it sends (`LinkActi
 Nothing is told before the read is in. A card another account then reads forgets its row, since one
 account never sees what another was offered.
 
-The first line of the request's why with Copy link beside it, the lines under it, who asked and how
+The first line of the request's why with Copy link beside it, the lines under it, who sent it and how
 it stands (approvals' `LinkStatus` as a badge once answered, which names who declined where someone
 did; while it is open, whom it waits for, and who passed it on to them), what it came from, the op in its
 program's words (the host's `program.describe`, else the op's variant and arguments by the program's
@@ -179,12 +184,12 @@ name stands how it stands where its program says that in words (`LinkStandings`)
 says how many validators agreed, as valset counts them. Where
 no program here can name it, a thing on another network or one its program does not know, the card
 and the gathered list say the link itself, its network and program first, and its row says only who
-asked. A request asked with no origin, a program's own choice or one from before approvals kept them,
+sent it. A request asked with no origin, a program's own choice or one from before approvals kept them,
 has no such card.
 
 Under a link card that already wrote the request's title and how it stands (`Given::titled`, in
 a conversation or an agent's record) the view leaves out the headline and how it stands, and draws the
-why's other lines, who asked, what it came from, the op and the verbs. That is for one op whose
+why's other lines, who sent it, what it came from, the op and the verbs. That is for one op whose
 every value, whatever its kind, is one line no longer than a key or a digest in hex, which is the
 longest a description carries whole (`Value::WHOLE_BYTES`). A request of several ops, or one with a
 longer value (a text, a list, bytes given as a preview), is a summary with one button that opens the

@@ -616,12 +616,8 @@ pub(crate) fn called(names: &Names, account: u64) -> String {
     names.spoken(&Principal::Account(account))
 }
 
-pub(crate) fn asked_by(view: &Requests, asker: u64) -> String {
-    words::asked_by(&called(view.names(), asker))
-}
-
 pub(crate) fn by(view: &Requests, asker: u64, rest: &str, ladder: &Ladder, theme: &Theme) -> Div {
-    let asked = format!("{}{rest}", asked_by(view, asker));
+    let asked = format!("{}{rest}", words::byline(view.names(), asker));
     beside_its_face(view, asker, ladder, theme).child(div().min_w_0().child(asked))
 }
 
@@ -633,7 +629,7 @@ pub(crate) fn by_in_a_row(
     theme: &Theme,
 ) -> Div {
     let from = from.map(|from| format!(" · {from}")).unwrap_or_default();
-    let asked = format!("{}{from}", asked_by(view, asker));
+    let asked = format!("{}{from}", words::byline(view.names(), asker));
     let asked = design::one_line(div().flex_1().min_w_0(), ladder).child(asked);
     beside_its_face(view, asker, ladder, theme).child(asked)
 }
@@ -650,7 +646,7 @@ pub(crate) fn by_with_its_origin(
         return by(view, asker, "", ladder, theme);
     };
     let origin = origin_said(view, link).map_or_else(|| view.origins.place(link), str::to_owned);
-    let said = format!("{} ·", asked_by(view, asker));
+    let said = format!("{} ·", words::byline(view.names(), asker));
     let hovered = theme.foreground;
     let from = div()
         .id(format!("approval-from-{}", asked.n))

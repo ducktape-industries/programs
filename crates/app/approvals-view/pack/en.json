@@ -76,6 +76,7 @@
     "sent": "Sent",
     "sent_and_not_known_yet": "Sent, and not known yet whether it applied",
     "sent_but_whether_it_applied": "Sent, but whether it applied is not known yet.",
+    "sent_by_app": "Sent by {app}",
     "taken_back_by_by": "taken back by {by}",
     "this_network_holds_no_approval": "This network holds no approval request by that number.",
     "tick_count_alike_what": "Tick {count} alike: {what}",

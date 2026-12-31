@@ -419,6 +419,10 @@
     "Sent, but whether it applied is not known yet.",
     "보냈지만 반영됐는지 아직 알 수 없습니다."
   ],
+  "sent_by_app": [
+    "Sent by {app}",
+    "보낸 앱: {app}"
+  ],
   "sent_by_by": [
     "sent by {by}",
     "{by, particle, 이/가} 보냄"
