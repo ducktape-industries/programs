@@ -92,9 +92,8 @@ why = "An op goes to any program in the person's name, and they are asked only w
 [[road]]
 of = "page"
 names = ["invite.create"]
-open_until = "the app asks the person before it signs an invite, whichever page wants one"
-why = """On a computer that runs a validator, that validator's key signs an invite to the network for the page of \
-any program in an office. No op of identity's is sent, so what identity warns of holds nothing back."""
+why = """The validator on that computer signs it once the person said yes to the app itself, which names the validator, \
+the network and how long the invite holds. One press asks once."""
 
 [[road]]
 of = "page"
@@ -105,14 +104,12 @@ before signing any of the three ops that keep it: Invite, InviteFor and InviteNo
 [[road]]
 of = "page"
 names = ["perf.views"]
-open_until = "the app tells a page of itself alone"
-why = "It tells what every page open on this device costs and calls."
+why = "It tells what the page itself costs and calls, and of no other nor of the app."
 
 [[road]]
 of = "page"
-names = ["clipboard.read", "clipboard.files", "clipboard.image"]
-open_until = "the app reads it out for a paste alone"
-why = "Any press on the page lets it read what the person copied, not only a paste."
+names = ["clipboard.read", "clipboard.files"]
+why = "The page is handed what the person pastes into it, once and in that turn; any other press hands it nothing."
 
 [[road]]
 of = "page"
@@ -223,15 +220,14 @@ why = "The camera and the microphone open once the person said yes to that progr
 [[road]]
 of = "page"
 names = ["screen"]
-open_until = "the app asks the person itself where the system doesn't"
-why = """Any press on the page lets it film the whole screen where the system asks nothing: Linux with X11, and a Mac \
-without the system's own picker."""
+why = """Each time a page films a screen, the person picks it in the system's own window or, where the system has none, \
+says yes to the app. A yes to the camera or an earlier screen doesn't count."""
 
 [[road]]
 of = "page"
 names = [
     "file.pick", "file.release", "file.read", "file.preview", "file.shrink", "file.save", "file.save_bytes",
-    "clipboard.write",
+    "clipboard.write", "clipboard.image",
 ]
 why = "Files the person picks and places they choose, and a copy at a press."
 
@@ -272,14 +268,8 @@ why = "What `web` and `artifact` are for, among what a page asks."
 
 [[road]]
 of = "drawn"
-names = ["Screen"]
-open_until = "the app asks the person itself where the system doesn't"
-why = "What `screen` is for, among what a page asks."
-
-[[road]]
-of = "drawn"
-names = ["Camera", "Microphone"]
-why = "They open once the person said yes to that program in the app."
+names = ["Camera", "Microphone", "Screen"]
+why = "They open once the person said yes to that program in the app, a screen each time anew."
 
 [[road]]
 of = "drawn"

@@ -60,6 +60,10 @@ app and the halo have no hostile program of their own yet.
 The change that closes it moves its mark here, and the test above that stood for it fails until it does. A road
 with no attempt gets one in that change, beside what now stands in its way.
 
+A page's road is closed in the app, and no code of the app's is here. So the app's own tests try it there, and its mark
+moves here once that change has merged. The list says what the newest app does: on a device that hasn't taken the
+update, the road is open still.
+
 ## A road that is new
 
 The tests name what the code has gained and the list lacks. Say what a program that means harm gets by it, in
