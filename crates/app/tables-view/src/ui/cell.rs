@@ -30,7 +30,7 @@ pub(super) fn written(
     let submitted = cx.listener(|view: &mut Tables, _: &(), window, cx| {
         view.steps(Way::Down, window, cx);
     });
-    let is_right = words::stands_right(&column.kind);
+    let is_right = words::stands_right(column);
     let field = Input::new(
         ElementId::Name(id.clone().into()),
         &at.field,
@@ -91,8 +91,7 @@ pub(super) fn written(
         .children(beside(view, at, column, look, cx));
     let list = at.picking.as_ref();
     let list = list.and_then(|picking| list_over(view, at, column, picking, look, cx));
-    let anchor = at.picking.as_ref().filter(|picking| picking.over.is_none());
-    let anchor = anchor.map(|_| {
+    let anchor = at.picking.as_ref().map(|_| {
         let placed = cx.listener(|view: &mut Tables, over: &Bounds<Pixels>, window, cx| {
             view.places_the_list(*over, window, cx);
         });
@@ -142,10 +141,13 @@ fn beside(
     let Look { ladder, theme, .. } = look;
     let (row, number) = (at.row, at.column);
     let mut buttons = Vec::new();
-    let link = match view.open.cell(row, number) {
-        Cell::Link(link) => leads_to(&link),
+    let cell = view.open.cell(row, number);
+    let by_rule = view.open.rulebook.opened(column, &cell);
+    let own = match &cell {
+        Cell::Link(link) => Some(link.clone()),
         _ => None,
     };
+    let link = by_rule.or(own).and_then(|link| leads_to(&link));
     if let Some(link) = link {
         let open = design::open_button("table-cell-link", say!(open_link), link, ladder, theme);
         buttons.push(open.small().into_any_element());
@@ -177,15 +179,20 @@ fn list_over(
     let closed = cx.listener(|view: &mut Tables, _: &(), window, cx| {
         view.closes_the_list(window, cx);
     });
+    let tabbed = cx.listener(|view: &mut Tables, event: &KeyDownEvent, window, cx| {
+        view.tabs_out_of_the_list(event, window, cx);
+    });
     let (search, scroll) = (&picking.search, &picking.scroll);
     let name = column.name.clone();
     let mut list = design::picker_list(id.clone(), name, over, search, scroll, ladder, theme)
         .placeholder(match column.kind {
+            _ if column.made().is_some() => say!(search_or_type),
             Kind::Person => say!(search_people),
             _ => say!(search_or_add),
         })
         .active(picking.active)
         .on_move(moved)
+        .on_tab(tabbed)
         .on_dismiss(move |window, app| closed(&(), window, app));
     if column.kind == Kind::Person {
         let entered = cx.listener(|view: &mut Tables, _: &(), window, cx| {
@@ -215,6 +222,10 @@ fn list_over(
                 let (face, theme) = (ladder.avatar_inline, *theme);
                 choice.face(move || design::face(wearer.clone(), face, &theme).into_any_element())
             }
+            None => choice,
+        };
+        let choice = match line.shown {
+            Some(shown) => choice.caption(shown),
             None => choice,
         };
         list = list.choice(choice.picked(line.is_it));

@@ -9,9 +9,10 @@ use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
 use super::told::told;
-use super::{Look, carried, grid};
+use super::{Look, carried, fresh, grid, here};
 use crate::Tables;
 use crate::board::Stack;
+use crate::fresh::Lit;
 
 /// A column and what is between it and the next.
 const STACK_W: f64 = 260.;
@@ -67,7 +68,14 @@ pub(super) fn board(view: &Tables, look: Look, cx: &Context<Tables>) -> AnyEleme
         .child(all);
     let lifted = |row| {
         let sheet = sheet(view);
-        let (card, _) = card(view, row, "table-card-carried".to_owned(), &sheet, look);
+        let (card, _) = card(
+            view,
+            row,
+            "table-card-carried".to_owned(),
+            &sheet,
+            None,
+            look,
+        );
         card.border_color(look.theme.border_strong)
             .into_any_element()
     };
@@ -88,7 +96,7 @@ fn stack(
 ) -> AnyElement {
     let (ladder, theme) = (*look.ladder, *look.theme);
     let count = stack.of.len();
-    let name = grid::head_name(view, &stack.is, &stack.said);
+    let name = grid::head_aloud(view, &stack.is, &stack.said);
     let walked = design::composite(
         SharedString::from(format!("table-stack-{at}")),
         Role::ListBox,
@@ -122,7 +130,8 @@ fn stack(
                 return div().h(EACH_H).into_any_element();
             };
             let id = format!("table-card-{}", view.open.named_by(row));
-            let (card, aloud) = card(view, row, id, &sheet, look);
+            let lit = view.open.fresh.row(row, cx);
+            let (card, aloud) = card(view, row, id, &sheet, lit, look);
             let card = card
                 .aria_label(aloud)
                 .aria_selected(view.open.is_beside(row));
@@ -192,11 +201,22 @@ fn stack(
 }
 
 /// A card, and what it says as it is read out.
-fn card(view: &Tables, row: u64, id: String, sheet: &Sheet, look: Look) -> (Stateful<Div>, String) {
+fn card(
+    view: &Tables,
+    row: u64,
+    id: String,
+    sheet: &Sheet,
+    lit: Option<Lit>,
+    look: Look,
+) -> (Stateful<Div>, String) {
     let Look { ladder, theme, .. } = look;
+    let writer = fresh::writer(view, lit, look);
+    let writer = writer.map(|name| name.top(space::XS).right(space::XS));
     let cells = view.open.cells(row);
     let told = told(view, row, &sheet.line(&cells));
-    let aloud = told.aloud();
+    let writing = view.open.writing_in_row(row);
+    let aloud = here::aloud(view, &writing, told.aloud());
+    let here = here::name(view, &writing, &id).map(|name| name.right_0());
     let by = view.open.asks.now.grouped_by().map(|(column, _)| column);
     let others = view.open.shown().into_iter();
     let others = others.filter(|column| Some(column.column) != by);
@@ -234,6 +254,9 @@ fn card(view: &Tables, row: u64, id: String, sheet: &Sheet, look: Look) -> (Stat
         .border_color(if is_open { theme.accent } else { theme.border })
         .bg(theme.background)
         .hover(move |style| style.border_color(hover))
+        .relative()
+        .children(fresh::light(lit, theme))
+        .children(here::edge(view, &writing).map(|edge| edge.rounded(design::rem(5.))))
         .child(
             div()
                 .w_full()
@@ -246,6 +269,8 @@ fn card(view: &Tables, row: u64, id: String, sheet: &Sheet, look: Look) -> (Stat
             foot.text_type(ladder.caption)
                 .text_color(theme.muted)
                 .child(div().flex_none().child(told.amount)),
-        );
+        )
+        .children(writer)
+        .children(here);
     (card, aloud)
 }

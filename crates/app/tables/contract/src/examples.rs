@@ -211,6 +211,49 @@ pub fn save_screen() -> Op {
     }
 }
 
+/// One to five, drawn as so many dots.
+pub fn make_kind() -> Op {
+    let offer = |value: &str, says: &str| Offered {
+        value: value.into(),
+        says: Some(says.into()),
+    };
+    Op::MakeKind {
+        name: "Roast".into(),
+        icon: Some("coffee".into()),
+        kind: Kind::Number { places: None },
+        takes: Some("AND({value} >= 1, {value} <= 5, {value} = INT({value}))".into()),
+        shows: Some("REPT(\"\u{25cf}\", {value}) & REPT(\"\u{25cb}\", 5 - {value})".into()),
+        opens: None,
+        offers: Some(vec![
+            offer("1", "Light"),
+            offer("2", "Medium light"),
+            offer("3", "Medium"),
+            offer("4", "Medium dark"),
+            offer("5", "Dark"),
+        ]),
+        whom: Some(18),
+        from: asked(),
+    }
+}
+
+pub fn offer_kind() -> Op {
+    Op::OfferKind {
+        kind: 3,
+        offered: false,
+    }
+}
+
+pub fn prepare_live() -> Op {
+    Op::PrepareLive { table: 7 }
+}
+
+pub fn kinds() -> Query {
+    Query::Kinds {
+        offered: None,
+        page: PageRequest::default(),
+    }
+}
+
 pub fn screen() -> Query {
     Query::Screen { table: 7, view: 4 }
 }

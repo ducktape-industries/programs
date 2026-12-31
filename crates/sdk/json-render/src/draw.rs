@@ -1197,6 +1197,7 @@ impl Draw<'_> {
         });
         let grid = div()
             .id(format!("{id}-grid"))
+            .self_start()
             .min_w(least)
             .grid()
             .grid_cols_max_content(width.max(1) as u16)

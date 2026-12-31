@@ -8,7 +8,7 @@ use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
 use super::told::{Told, told};
-use super::{Look, bar, grid, table};
+use super::{Look, bar, fresh, grid, here, table};
 use crate::Tables;
 use crate::arranged::Line;
 use crate::at::GRID;
@@ -37,15 +37,16 @@ pub(super) fn rows(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyEl
             }),
         );
     let items = walked.items();
-    let lines = cx.processor(move |view: &mut Tables, range: Range<usize>, _, _| {
+    let lines = cx.processor(move |view: &mut Tables, range: Range<usize>, _, cx| {
         let look = Look {
             ladder: &ladder,
             theme: &theme,
             alone: true,
         };
+        view.open.sees(&range);
         let open = &view.open;
         let sheet = Sheet::of(open.columns.iter().chain(&open.gone), view.today);
-        let drawn = range.map(|at| line_of(view, at, &sheet, &items, look));
+        let drawn = range.map(|at| line_of(view, at, &sheet, &items, look, cx));
         drawn.collect::<Vec<AnyElement>>()
     });
     let lines = uniform_list("table-lines", count, lines)
@@ -81,6 +82,7 @@ fn line_of(
     sheet: &Sheet,
     items: &design::Items,
     look: Look,
+    cx: &App,
 ) -> AnyElement {
     let Look { ladder, theme, .. } = look;
     let line = match view.open.arranged.lines.get(at) {
@@ -98,7 +100,7 @@ fn line_of(
             let totals: Vec<String> = totals.cloned().collect();
             div()
                 .id(SharedString::from(format!("table-group-{}", head.said)))
-                .aria_label(grid::head_name(view, &head.is, &head.said))
+                .aria_label(grid::head_aloud(view, &head.is, &head.said))
                 .aria_expanded(!head.is_folded)
                 .aria_selected(false)
                 .w_full()
@@ -123,26 +125,29 @@ fn line_of(
                         ),
                 )
         }
-        Some(Line::Row { row, .. }) => row_line(view, *row, sheet, look),
+        Some(Line::Row { row, .. }) => row_line(view, *row, sheet, look, cx),
         Some(Line::New) | None => return div().h(LINE_H).into_any_element(),
     };
     let line = line.border_b_1().border_color(theme.border);
     items.item(at, line, Role::ListBoxOption).into_any_element()
 }
 
-fn row_line(view: &Tables, row: u64, sheet: &Sheet, look: Look) -> Stateful<Div> {
+fn row_line(view: &Tables, row: u64, sheet: &Sheet, look: Look, cx: &App) -> Stateful<Div> {
     let Look { ladder, theme, .. } = look;
+    let lit = view.open.fresh.row(row, cx);
+    let writer = fresh::writer(view, lit, look);
+    let writer = writer.map(|name| name.bottom(space::SM).right(space::MD));
     let cells = view.open.cells(row);
     let told = told(view, row, &sheet.line(&cells));
-    let aloud = told.aloud();
+    let writing = view.open.writing_in_row(row);
+    let aloud = here::aloud(view, &writing, told.aloud());
     let Told { name, amount, rest } = told;
     let rest: Vec<String> = rest.into_iter().take(REST).collect();
     let rest = rest.join(" · ");
+    let id = format!("table-row-{}", view.open.named_by(row));
+    let here = here::name(view, &writing, &id).map(|name| name.right_0());
     div()
-        .id(SharedString::from(format!(
-            "table-row-{}",
-            view.open.named_by(row)
-        )))
+        .id(SharedString::from(id))
         .aria_label(aloud)
         .aria_selected(false)
         .w_full()
@@ -151,6 +156,9 @@ fn row_line(view: &Tables, row: u64, sheet: &Sheet, look: Look) -> Stateful<Div>
         .flex_col()
         .justify_center()
         .px(space::MD)
+        .relative()
+        .children(fresh::light(lit, theme))
+        .children(here::edge(view, &writing))
         .child(
             div()
                 .flex()
@@ -175,6 +183,8 @@ fn row_line(view: &Tables, row: u64, sheet: &Sheet, look: Look) -> Stateful<Div>
                 .text_color(theme.muted)
                 .child(rest),
         )
+        .children(writer)
+        .children(here)
 }
 
 fn foot(view: &Tables, look: Look, cx: &Context<Tables>) -> impl IntoElement + use<> {

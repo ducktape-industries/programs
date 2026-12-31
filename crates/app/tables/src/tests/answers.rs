@@ -162,6 +162,46 @@ fn sums_answer_each_group_in_the_order_of_its_choices() {
     );
 }
 
+#[test]
+fn groups_stand_by_what_they_come_to_where_the_pick_sorts_by_it() {
+    let host = started();
+    let asked = |column: &str, down, after: Option<Vec<u8>>| Query::Sums {
+        table: 1,
+        view: None,
+        pick: Some(Pick {
+            sorts: Some(vec![Sort {
+                column: column.into(),
+                down: Some(down),
+            }]),
+            ..Pick::default()
+        }),
+        group: Some(Group {
+            column: "Stage".into(),
+            every: None,
+        }),
+        sums: vec![Sum {
+            column: "Spent".into(),
+            total: Total::Sum,
+        }],
+        today: None,
+        page: page(after, 2),
+    };
+    let of = |sums: &Sums| -> Vec<String> {
+        let groups = sums.groups.iter();
+        groups.map(|group| group.is.clone()).collect()
+    };
+    let most = sums_of(&host, asked("Spent", true, None));
+    assert_eq!(of(&most), ["Quiet", "Regular"]);
+    let rest = sums_of(&host, asked("Spent", true, most.next));
+    assert_eq!((of(&rest), rest.next), (vec!["Lead".to_owned()], None));
+    let least = sums_of(&host, asked("Spent", false, None));
+    assert_eq!(of(&least), ["Regular", "Quiet"]);
+    let last_stage = sums_of(&host, asked("Stage", true, None));
+    assert_eq!(of(&last_stage), ["Quiet", "Regular"]);
+    let by_rows_alone = sums_of(&host, asked("Name", true, None));
+    assert_eq!(of(&by_rows_alone), ["Lead", "Regular"]);
+}
+
 fn news(host: &MockHost, since: u64, page: PageRequest) -> News {
     let asked = Query::Since {
         table: 1,

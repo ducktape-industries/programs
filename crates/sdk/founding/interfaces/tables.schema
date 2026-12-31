@@ -374,6 +374,10 @@
               [
                 "width",
                 "Option<u16>"
+              ],
+              [
+                "made",
+                "Later<Option<Open<Made>>>"
               ]
             ]
           }
@@ -1107,8 +1111,28 @@
               11,
               "Calculates",
               "Kind__Calculates"
+            ],
+            [
+              12,
+              "Made",
+              "Kind__Made"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "KindMade",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1167,6 +1191,18 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Kind__Made",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
         }
       }
     ],
@@ -1283,6 +1319,16 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Later<Option<Open<Made>>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Open<Made>>"
+          ]
         }
       }
     ],
@@ -1447,6 +1493,65 @@
       }
     ],
     [
+      "Made",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "number",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "icon",
+                "Option<String>"
+              ],
+              [
+                "kind",
+                "Kind"
+              ],
+              [
+                "takes",
+                "Option<String>"
+              ],
+              [
+                "shows",
+                "Option<String>"
+              ],
+              [
+                "opens",
+                "Option<String>"
+              ],
+              [
+                "offers",
+                "Vec<Offered>"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "whom",
+                "Option<u64>"
+              ],
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "NewColumn",
       {
         "struct": {
@@ -1539,6 +1644,25 @@
       }
     ],
     [
+      "Offered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "value",
+                "String"
+              ],
+              [
+                "says",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -1608,6 +1732,21 @@
               12,
               "SaveScreen",
               "Op__SaveScreen"
+            ],
+            [
+              13,
+              "MakeKind",
+              "Op__MakeKind"
+            ],
+            [
+              14,
+              "OfferKind",
+              "Op__OfferKind"
+            ],
+            [
+              15,
+              "PrepareLive",
+              "Op__PrepareLive"
             ],
             [
               255,
@@ -1743,6 +1882,87 @@
               [
                 "from",
                 "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__MakeKind",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "icon",
+                "Option<String>"
+              ],
+              [
+                "kind",
+                "Kind"
+              ],
+              [
+                "takes",
+                "Option<String>"
+              ],
+              [
+                "shows",
+                "Option<String>"
+              ],
+              [
+                "opens",
+                "Option<String>"
+              ],
+              [
+                "offers",
+                "Option<Vec<Offered>>"
+              ],
+              [
+                "whom",
+                "Option<u64>"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__OfferKind",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "u64"
+              ],
+              [
+                "offered",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__PrepareLive",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
               ]
             ]
           }
@@ -2057,6 +2277,19 @@
       }
     ],
     [
+      "Open<Made>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<News>",
       {
         "sequence": {
@@ -2313,6 +2546,26 @@
       }
     ],
     [
+      "Option<Open<Made>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Made>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Open<Note>>",
       {
         "enum": {
@@ -2547,6 +2800,26 @@
               1,
               "Some",
               "Vec<Filter>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<Offered>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<Offered>"
             ]
           ]
         }
@@ -3016,6 +3289,25 @@
       }
     ],
     [
+      "PageRows<Open<Made>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<Made>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<Open<RowChange>>",
       {
         "struct": {
@@ -3350,6 +3642,11 @@
               16,
               "RowsShown",
               "Query__RowsShown"
+            ],
+            [
+              17,
+              "Kinds",
+              "Query__Kinds"
             ]
           ]
         }
@@ -3395,6 +3692,25 @@
               [
                 "asked",
                 "Option<String>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Kinds",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "offered",
+                "Option<bool>"
               ],
               [
                 "page",
@@ -3839,6 +4155,11 @@
               15,
               "Screen",
               "Reply__Screen"
+            ],
+            [
+              16,
+              "Kinds",
+              "Reply__Kinds"
             ]
           ]
         }
@@ -3863,6 +4184,18 @@
           "fields": {
             "unnamed_fields": [
               "PageRows<Open<Change>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Kinds",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<Made>>"
             ]
           }
         }
@@ -4093,6 +4426,14 @@
               [
                 "SaveScreen",
                 "Landed"
+              ],
+              [
+                "MakeKind",
+                "KindMade"
+              ],
+              [
+                "OfferKind",
+                "KindMade"
               ]
             ]
           }
@@ -4592,6 +4933,22 @@
               [
                 "d/",
                 "String"
+              ],
+              [
+                "last_kind",
+                "u64"
+              ],
+              [
+                "k/",
+                "Made"
+              ],
+              [
+                "ko/",
+                "()"
+              ],
+              [
+                "kw/",
+                "()"
               ]
             ]
           }
@@ -5121,6 +5478,19 @@
       }
     ],
     [
+      "Vec<Offered>",
+      {
+        "sequence": {
+          "elements": "Offered",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Open<Change>>",
       {
         "sequence": {
@@ -5177,6 +5547,19 @@
       {
         "sequence": {
           "elements": "Open<Listed>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Made>>",
+      {
+        "sequence": {
+          "elements": "Open<Made>",
           "length_range": {
             "end": 4294967295,
             "start": 0

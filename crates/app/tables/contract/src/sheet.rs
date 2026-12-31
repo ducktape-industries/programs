@@ -8,6 +8,7 @@ use abi::AccountNumber;
 
 use crate::day::{self, Day, Span};
 use crate::formula::{Fault, Formula};
+use crate::made::Rules;
 use crate::model::{Cell, Choice, Column, Kind, Shown};
 use crate::number::Number;
 
@@ -88,15 +89,74 @@ pub fn choice_named<'c>(choices: &'c [Choice], name: &str) -> Option<&'c Choice>
     offered.or_else(before).or_else(|| now.clone().next())
 }
 
-/// What `typed` is in a cell of `column`. What the column can't take stays as the words that were
-/// typed. `today` is the day it is for whoever types, where they say it.
-pub fn read(column: &Column, typed: &str, today: Option<i32>) -> Cell {
+/// What the columns of a table take and show, with the rules of kinds somebody made read once for all
+/// their cells.
+#[derive(Clone, Debug, Default)]
+pub struct Rulebook {
+    rules: BTreeMap<u32, Rules>,
+}
+
+impl Rulebook {
+    pub fn of<'c>(columns: impl IntoIterator<Item = &'c Column>) -> Rulebook {
+        let columns = columns.into_iter();
+        let rules = columns.filter_map(|column| Some((column.column, Rules::of(column)?)));
+        Rulebook {
+            rules: rules.collect(),
+        }
+    }
+
+    fn rules(&self, column: &Column) -> Option<&Rules> {
+        self.rules.get(&column.column)
+    }
+
+    /// Whether a cell holds what its column takes. One with nothing in it does.
+    fn fits(&self, column: &Column, cell: &Cell) -> bool {
+        match self.rules(column) {
+            Some(rules) => rules.takes(cell),
+            None => is_of(&column.kind, cell),
+        }
+    }
+
+    /// What `typed` is in a cell of `column`. What the column can't take stays as the words that were
+    /// typed. `today` is the day it is for whoever types, where they say it.
+    pub fn read(&self, column: &Column, typed: &str, today: Option<i32>) -> Cell {
+        let cell = self.compared_with(column, typed, today);
+        match self.fits(column, &cell) {
+            true => cell,
+            false => Cell::Text(typed.to_owned()),
+        }
+    }
+
+    /// What a cell of `column` is held against where somebody says `typed`: a kind that takes 1 to 5
+    /// has cells above 0 too.
+    pub(crate) fn compared_with(&self, column: &Column, typed: &str, today: Option<i32>) -> Cell {
+        let offered = self.rules(column).and_then(|rules| rules.offered(typed));
+        read_as_kept(column, offered.unwrap_or(typed), today)
+    }
+
+    /// Whether a cell holds words that are none of what its column takes.
+    pub fn is_unread(&self, column: &Column, cell: &Cell) -> bool {
+        matches!(cell, Cell::Text(_)) & !self.fits(column, cell)
+    }
+
+    /// What a cell shows in place of its value.
+    pub fn shown(&self, column: &Column, cell: &Cell) -> Option<String> {
+        self.rules(column)?.shown(cell)
+    }
+
+    /// The link that a press beside the value opens.
+    pub fn opened(&self, column: &Column, cell: &Cell) -> Option<String> {
+        self.rules(column)?.opened(cell)
+    }
+}
+
+fn read_as_kept(column: &Column, typed: &str, today: Option<i32>) -> Cell {
     let bare = typed.trim();
     if bare.is_empty() {
         return Cell::Empty;
     }
     let read = match &column.kind {
-        Kind::Text | Kind::Calculates { .. } => None,
+        Kind::Text | Kind::Calculates { .. } | Kind::Made(_) => None,
         Kind::Number { .. } => Number::read(bare).map(Cell::Number),
         Kind::Percent { .. } => percent(bare).map(Cell::Number),
         Kind::Money { currency } => amount(bare, currency).map(Cell::Number),
@@ -191,7 +251,8 @@ pub fn shown_number(kind: &Kind, number: Number) -> String {
     }
 }
 
-fn is_of(kind: &Kind, cell: &Cell) -> bool {
+/// Whether a cell holds what a kind is kept as. One with nothing in it does.
+pub(crate) fn is_of(kind: &Kind, cell: &Cell) -> bool {
     let holds_none = matches!(cell, Cell::Empty | Cell::Missing(_));
     let is_worked_out = matches!(kind, Kind::Calculates { .. });
     let is_what_it_takes = matches!(
@@ -211,17 +272,11 @@ fn is_of(kind: &Kind, cell: &Cell) -> bool {
     holds_none | is_worked_out | is_what_it_takes
 }
 
-/// Whether a cell holds words that are none of what its column takes.
-pub fn is_unread(kind: &Kind, cell: &Cell) -> bool {
-    let holds_words = matches!(cell, Cell::Text(_));
-    let takes_words = matches!(kind, Kind::Text | Kind::Calculates { .. });
-    holds_words & !takes_words
-}
-
 /// The columns of a table, ready to read its rows by.
 pub struct Sheet<'t> {
     columns: BTreeMap<u32, &'t Column>,
     formulas: BTreeMap<u32, Formula>,
+    pub rulebook: Rulebook,
     /// The day it is for whoever looks.
     pub today: i32,
 }
@@ -265,6 +320,7 @@ impl<'t> Sheet<'t> {
         });
         Sheet {
             formulas: formulas.collect(),
+            rulebook: Rulebook::of(columns.values().copied()),
             columns,
             today,
         }
@@ -295,13 +351,13 @@ impl<'s> Line<'s, '_> {
         }
         let at = number.wrapping_sub(1) as usize;
         let cell = self.cells.get(at).unwrap_or(&EMPTY);
-        if is_of(&column.kind, cell) {
-            return Ok(Cow::Borrowed(cell));
-        }
-        Ok(Cow::Owned(match (&column.kind, cell) {
-            (Kind::Text, cell) => Cell::Text(text(column, cell)),
-            (_, cell) => read(column, &text(column, cell), None),
-        }))
+        let rulebook = &self.sheet.rulebook;
+        let stays_as_said = is_of(&column.kind, cell) | (column.kind == Kind::Text);
+        Ok(match (rulebook.fits(column, cell), stays_as_said) {
+            (true, _) => Cow::Borrowed(cell),
+            (false, true) => Cow::Owned(Cell::Text(text(column, cell))),
+            (false, false) => Cow::Owned(rulebook.read(column, &text(column, cell), None)),
+        })
     }
 
     /// The same, with nothing where a formula comes to nothing.
@@ -345,17 +401,21 @@ impl<'s> Line<'s, '_> {
         }
     }
 
-    /// What the cell of a column shows: amounts with their sign, and digits in threes.
+    /// What the cell of a column shows: amounts with their sign, digits in threes, and what the rules
+    /// of a kind somebody made say.
     pub fn shown(&self, number: u32) -> String {
-        let column = self.sheet.column(number);
-        match (column, self.cell(number)) {
-            (Some(column), Ok(cell)) => match cell.as_ref() {
-                Cell::Number(number) => shown_number(&column.kind, *number),
-                cell => text(column, cell),
-            },
-            (_, Err(fault)) => fault.code().to_owned(),
-            (None, _) => String::new(),
-        }
+        let Some(column) = self.sheet.column(number) else {
+            return String::new();
+        };
+        let cell = match self.cell(number) {
+            Ok(cell) => cell,
+            Err(fault) => return fault.code().to_owned(),
+        };
+        let by_rule = self.sheet.rulebook.shown(column, &cell);
+        by_rule.unwrap_or_else(|| match cell.as_ref() {
+            Cell::Number(number) => shown_number(&column.kind, *number),
+            cell => text(column, cell),
+        })
     }
 }
 
@@ -363,6 +423,14 @@ impl<'s> Line<'s, '_> {
 mod tests {
     use super::*;
     use crate::day::DayOrder;
+
+    fn read(column: &Column, typed: &str, today: Option<i32>) -> Cell {
+        Rulebook::of([column]).read(column, typed, today)
+    }
+
+    fn is_unread(column: &Column, cell: &Cell) -> bool {
+        Rulebook::of([column]).is_unread(column, cell)
+    }
 
     fn column(number: u32, name: &str, kind: Kind) -> Column {
         Column {
@@ -412,7 +480,7 @@ mod tests {
         ] {
             let column = column(1, "Any", kind);
             let cell = read(&column, typed, Some(0));
-            assert!(!is_unread(&column.kind, &cell), "{typed}");
+            assert!(!is_unread(&column, &cell), "{typed}");
             assert_eq!(text(&column, &cell), says, "{typed}");
             assert_eq!(read(&column, &text(&column, &cell), None), cell, "{typed}");
         }
@@ -430,7 +498,7 @@ mod tests {
             let column = column(1, "Any", kind);
             let cell = read(&column, typed, None);
             assert_eq!(cell, Cell::Text(typed.into()));
-            assert!(is_unread(&column.kind, &cell));
+            assert!(is_unread(&column, &cell));
         }
         let unread = read(&column(1, "Any", Kind::YesNo), "  ", None);
         assert_eq!(unread, Cell::Empty);

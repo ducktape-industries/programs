@@ -6,7 +6,7 @@ use tables_contract::sheet::Sheet;
 use view::design::{self, space};
 use view::prelude::*;
 
-use super::{Look, cell, grid};
+use super::{Look, cell, fresh, grid, here};
 use crate::at::{Among, At};
 use crate::held::{Done, Shows, Side};
 use crate::{Tables, words};
@@ -156,16 +156,17 @@ fn fields(view: &Tables, row: u64, look: Look, cx: &mut Context<Tables>) -> AnyE
             Some(at) => cell::written(view, at, column, look, cx).into_any_element(),
             None => field(view, row, column, &line, look, cx),
         };
+        let writing = view.open.writing_in(row, column.column);
+        let of = format!("table-field-{row}-{}", column.column);
+        let writer = here::name(view, &writing, &of).map(|name| name.right_0());
+        let value = div().relative().child(value).children(writer);
         let name = div()
             .flex()
             .items_center()
             .gap(space::XS)
             .text_type(ladder.caption)
             .text_color(theme.muted)
-            .child(design::icon(
-                words::kind_icon(&crate::form::KindIs::of(&column.kind)),
-                ladder.icon_row,
-            ))
+            .child(design::icon(&words::column_icon(column), ladder.icon_row))
             .child(column.name.clone());
         div()
             .flex_none()
@@ -210,15 +211,22 @@ fn field(
     let Look { ladder, theme, .. } = look;
     let number = column.column;
     let (said, drawn) = grid::drawn(view, row, column, line, look);
+    let lit = view.open.fresh.cell(row, number, cx);
+    let writer = fresh::writer(view, lit, look).map(|name| name.right(space::SM));
     let enters = cx.listener(move |view: &mut Tables, _: &ClickEvent, window, cx| {
         view.enter((row, number), Among::Fields, false, window, cx);
         view.opens_what_it_takes(cx);
     });
     let hover = theme.hover;
+    let writing = view.open.writing_in(row, number);
     let may_write = view.may_write();
     let value = div()
         .id(SharedString::from(format!("table-field-{row}-{number}")))
-        .aria_label(format!("{}: {said}", column.name))
+        .aria_label(here::aloud(
+            view,
+            &writing,
+            format!("{}: {said}", column.name),
+        ))
         .w_full()
         .min_h(ladder.control)
         .flex()
@@ -227,7 +235,11 @@ fn field(
         .border_1()
         .border_color(theme.border)
         .rounded(design::rem(6.))
-        .child(drawn);
+        .relative()
+        .children(fresh::light(lit, theme))
+        .children(here::edge(view, &writing).map(|edge| edge.rounded(design::rem(5.))))
+        .child(drawn)
+        .children(writer);
     match may_write {
         true => {
             let value = value

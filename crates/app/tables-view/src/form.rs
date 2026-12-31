@@ -4,7 +4,11 @@ use std::collections::BTreeSet;
 use tables_contract::day::DayOrder;
 use tables_contract::pick::Names;
 use tables_contract::sheet;
-use tables_contract::{Cell, Column, ColumnEdit, Filter, Kind, NewColumn, Op, Shown, Test, Total};
+use tables_contract::{
+    Cell, Column, ColumnEdit, Filter, Kind, Made, NewColumn, Op, PageRequest, Shown, Test, Total,
+    ask,
+};
+use view::Paged;
 use view::prelude::*;
 
 use crate::asks::hash;
@@ -58,7 +62,7 @@ pub(crate) const KINDS: [KindIs; 12] = [
 impl KindIs {
     pub(crate) fn of(kind: &Kind) -> KindIs {
         match kind {
-            Kind::Text => KindIs::Text,
+            Kind::Text | Kind::Made(_) => KindIs::Text,
             Kind::Number { .. } => KindIs::Number,
             Kind::Percent { .. } => KindIs::Percent,
             Kind::Money { .. } => KindIs::Money,
@@ -76,7 +80,7 @@ impl KindIs {
 
 pub(crate) enum Form {
     Filter(FilterForm),
-    Column(ColumnForm),
+    Column(Box<ColumnForm>),
     Name(Naming, TextField),
 }
 
@@ -98,6 +102,11 @@ pub(crate) struct ColumnForm {
     name_was: String,
     pub(crate) name: TextField,
     pub(crate) kind: KindIs,
+    /// The kind somebody made that is picked in place of `kind`, and the one the column has.
+    pub(crate) made: Option<Made>,
+    pub(crate) had: Option<Made>,
+    /// Those there are, read for as long as the form stands.
+    pub(crate) kinds: Option<Paged<Made, Tables>>,
     pub(crate) currency: TextField,
     pub(crate) formula: TextField,
     pub(crate) shown: KindIs,
@@ -114,10 +123,11 @@ pub(crate) fn takes_a_value(test: Test) -> bool {
     )
 }
 
-/// What can be asked of the cells of a kind.
-pub(crate) fn tests(kind: &Kind) -> Vec<Test> {
+/// What can be asked of the cells of a column.
+pub(crate) fn tests(column: &Column) -> Vec<Test> {
+    let kind = &column.kind;
     let mut tests = match kind {
-        Kind::Text | Kind::Link | Kind::File => {
+        Kind::Text | Kind::Link | Kind::File | Kind::Made(_) => {
             vec![Test::Has, Test::HasNot, Test::Is, Test::IsNot]
         }
         Kind::Choice | Kind::Person => vec![Test::Is, Test::IsNot],
@@ -147,7 +157,7 @@ pub(crate) fn tests(kind: &Kind) -> Vec<Test> {
         tests.push(Test::NotFound);
     }
     let takes_anything = matches!(kind, Kind::Text | Kind::Calculates { .. });
-    if !takes_anything {
+    if !takes_anything | column.made().is_some() {
         tests.push(Test::Unread);
     }
     tests
@@ -160,7 +170,7 @@ pub(crate) fn picks_values(kind: &Kind) -> bool {
 
 impl Form {
     pub(crate) fn filter(column: &Column, of: Option<(usize, &Filter)>) -> Form {
-        let first = tests(&column.kind)[0];
+        let first = tests(column)[0];
         let values = of.and_then(|(_, filter)| filter.values.clone());
         let values = values.unwrap_or_default();
         let is_picked = picks_values(&column.kind);
@@ -184,15 +194,22 @@ impl Form {
     }
 
     pub(crate) fn new_column(before: Option<u32>, money: &str) -> Form {
-        Form::Column(ColumnForm {
+        Form::Column(Box::new(ColumnForm {
             before,
             ..ColumnForm::of(None, &Column::default(), money)
-        })
+        }))
     }
 
     pub(crate) fn of_column(column: &Column, money: &str) -> Form {
-        let of = Some((column.column, column.kind.clone()));
-        Form::Column(ColumnForm::of(of, column, money))
+        let kind = match column.made() {
+            Some(made) => Kind::Made(made.number),
+            None => column.kind.clone(),
+        };
+        Form::Column(Box::new(ColumnForm::of(
+            Some((column.column, kind)),
+            column,
+            money,
+        )))
     }
 }
 
@@ -234,12 +251,19 @@ impl ColumnForm {
             name_was: column.name.clone(),
             name: TextField::new(&column.name),
             kind: KindIs::of(&column.kind),
+            made: column.made(),
+            had: column.made(),
+            kinds: None,
             currency: TextField::new(currency),
             formula: TextField::new(formula),
             shown,
             order,
             choices: choices.chain([(None, TextField::default())]).collect(),
         }
+    }
+
+    pub(crate) fn is_of(&self, kind: KindIs) -> bool {
+        self.made.is_none() & (self.kind == kind)
     }
 
     /// There is always one more line to write a choice in.
@@ -251,6 +275,9 @@ impl ColumnForm {
     }
 
     pub(crate) fn takes(&self) -> Kind {
+        if let Some(made) = &self.made {
+            return Kind::Made(made.number);
+        }
         let of = self.of.as_ref().map(|(_, kind)| kind);
         let places = match of {
             Some(Kind::Number { places } | Kind::Percent { places }) => *places,
@@ -308,6 +335,24 @@ impl ColumnForm {
         });
         edits.collect()
     }
+}
+
+/// The kinds that somebody made here and that are offered, the one made last first.
+pub(crate) fn kinds_made(cx: &mut Context<Tables>) -> Paged<Made, Tables> {
+    Paged::new(
+        |reading, after| {
+            let page = PageRequest::resume(after, crate::PAGE);
+            let offered = Some(true);
+            let kinds = reading.host().query(ask::Kinds { offered, page });
+            async move {
+                let kinds = kinds.await?;
+                let read = kinds.items.iter().filter_map(|kind| kind.read());
+                Ok((read.collect(), kinds.next))
+            }
+        },
+        |view| view.column_form()?.kinds.as_mut(),
+        cx,
+    )
 }
 
 /// The money of the country the reader's language is set to.
@@ -393,7 +438,7 @@ impl Tables {
                     return Some(say!(a_column_has_that_name, name));
                 }
                 let formula = form.formula.text();
-                let is_asked = (form.kind == KindIs::Calculates) & !formula.trim().is_empty();
+                let is_asked = form.is_of(KindIs::Calculates) & !formula.trim().is_empty();
                 is_asked.then(|| names.formula_numbered(&formula).err())?
             }
             Form::Filter(form) => {
@@ -420,7 +465,7 @@ impl Tables {
         let has_all = match form {
             Form::Name(_, name) => is_said(name),
             Form::Column(form) => {
-                let has_a_formula = is_said(&form.formula) | (form.kind != KindIs::Calculates);
+                let has_a_formula = is_said(&form.formula) | !form.is_of(KindIs::Calculates);
                 is_said(&form.name) & has_a_formula
             }
             Form::Filter(form) => form.has_a_value() | !takes_a_value(form.test),
@@ -490,7 +535,7 @@ impl Tables {
             let sums = matches!(kind, Kind::Money { .. } | Kind::Number { .. });
             let column = NewColumn {
                 name,
-                choices: (form.kind == KindIs::Choice).then_some(choices),
+                choices: form.is_of(KindIs::Choice).then_some(choices),
                 kind: Some(kind),
                 total: sums.then_some(Total::Sum),
             };
@@ -500,7 +545,7 @@ impl Tables {
                 before: form.before.map(hash),
                 from: None,
             };
-            return self.act(op, Then::Nothing, cx);
+            return self.act(op, Then::ShowsColumn, cx);
         };
         if name != form.name_was {
             self.edits(*column, ColumnEdit::Name(name), cx);
@@ -509,7 +554,7 @@ impl Tables {
             let choices = None;
             self.edits(*column, ColumnEdit::Kind { kind, choices }, cx);
         }
-        if form.kind == KindIs::Choice {
+        if form.is_of(KindIs::Choice) {
             for edit in form.choices_changed() {
                 self.edits(*column, edit, cx);
             }

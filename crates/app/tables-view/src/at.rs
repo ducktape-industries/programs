@@ -38,6 +38,10 @@ pub(crate) struct Picking {
     pub(crate) active: usize,
     pub(crate) search: TextField,
     pub(crate) scroll: UniformListScrollHandle,
+    /// The line that is lit was gone to by the arrows, and not come to by what is typed.
+    is_walked: bool,
+    /// What was typed when it was lit.
+    lit_over: String,
     /// A syllable is being put together in the cell itself, which moving the keyboard would cut off.
     is_composing: bool,
     /// Entered while nobody knew yet whom the words find: they are taken once that is known.
@@ -74,8 +78,10 @@ pub(crate) enum Takes {
     Nothing,
 }
 
-pub(crate) fn takes(kind: &Kind) -> Takes {
-    match kind {
+pub(crate) fn takes(column: &Column) -> Takes {
+    let has_a_list = column.made().is_some_and(|made| !made.offers.is_empty());
+    match column.kind {
+        _ if has_a_list => Takes::One,
         Kind::Choice | Kind::Person => Takes::One,
         Kind::YesNo => Takes::YesOrNo,
         Kind::Calculates { .. } => Takes::Nothing,
@@ -209,7 +215,7 @@ impl Tables {
         let Some(of) = self.open.column(column).cloned() else {
             return cx.notify();
         };
-        let takes = takes(&of.kind);
+        let takes = takes(&of);
         let was = self.words_in(&of, row);
         self.open.at = Some(At {
             row,
@@ -221,7 +227,7 @@ impl Tables {
             is_picked_out: by_keys,
             picking: None,
         });
-        self.lights(row, column);
+        self.lights(row, column, cx);
         self.puts_the_keyboard_in(window);
         if matches!(takes, Takes::Words | Takes::One) & by_keys {
             let id = self.id_of_cell(row, column, among);
@@ -282,7 +288,7 @@ impl Tables {
     }
 
     /// The arrows go on from the cell a person is in once they leave it.
-    fn lights(&mut self, row: u64, column: u32) {
+    fn lights(&mut self, row: u64, column: u32, cx: &App) {
         let line = self.line_of(row);
         let shown = self.open.shown();
         let cell = shown.iter().position(|of| of.column == column);
@@ -290,6 +296,7 @@ impl Tables {
             self.open.lit = (line, cell.unwrap_or_default());
             let nearest = ScrollStrategy::Nearest;
             self.open.scroll.scroll_to_item(line, nearest);
+            self.shows_column(column, cx);
         }
     }
 
@@ -322,7 +329,7 @@ impl Tables {
         let (row, column, takes) = (at.row, at.column, at.takes);
         let is_one_of = |column: &Column| {
             let choice = sheet::choice_named(&column.choices, &now);
-            choice.is_some_and(|choice| !choice.removed)
+            column.made().is_some() | choice.is_some_and(|choice| !choice.removed)
         };
         let goes_in = match takes {
             Takes::One => now.is_empty() | self.open.column(column).is_some_and(is_one_of),
@@ -512,9 +519,20 @@ impl Tables {
         self.says_anew();
     }
 
+    /// The list opens at what the cell holds.
     pub(crate) fn opens_the_list(&mut self, cx: &mut Context<Self>) {
+        let mut list = Picking::default();
+        let Some(at) = &self.open.at else {
+            return;
+        };
+        if let Some(column) = self.open.column(at.column) {
+            let mut offers = offered(self, at, column, &list).into_iter();
+            list.active = offers.position(|offer| offer.is_it).unwrap_or_default();
+        }
+        let nearest = ScrollStrategy::Nearest;
+        list.scroll.scroll_to_item(list.active, nearest);
         if let Some(at) = &mut self.open.at {
-            at.picking = Some(Picking::default());
+            at.picking = Some(list);
             cx.notify();
         }
     }
@@ -552,13 +570,15 @@ impl Tables {
         cx: &mut Context<Self>,
     ) {
         let picking = self.open.at.as_mut().and_then(|at| at.picking.as_mut());
-        let Some(picking) = picking.filter(|list| list.over.is_none()) else {
-            return;
-        };
         let mut wide = over;
         wide.size.width = wide.size.width.max(px(LIST_W));
-        picking.over = Some(wide);
-        self.follows_the_words(window);
+        let Some(picking) = picking.filter(|list| list.over != Some(wide)) else {
+            return;
+        };
+        let opens = picking.over.replace(wide).is_none();
+        if opens {
+            self.follows_the_words(window);
+        }
         cx.notify();
     }
 
@@ -647,9 +667,32 @@ impl Tables {
 
     pub(crate) fn moves_in_the_list(&mut self, to: usize, cx: &mut Context<Self>) {
         if let Some(picking) = self.open.at.as_mut().and_then(|at| at.picking.as_mut()) {
+            let typed = picking.search.text();
             picking.active = to;
+            picking.is_walked = picking.lit_over == typed;
+            picking.lit_over = typed;
             cx.notify();
         }
+    }
+
+    /// Tab in the list goes on to the next cell. The line that is lit goes into this one where somebody
+    /// looked for it or walked to it, and else it stays as it was.
+    pub(crate) fn tabs_out_of_the_list(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let list = self.open.at.as_ref().and_then(|at| at.picking.as_ref());
+        let is_meant = list.is_some_and(|list| list.is_walked) | self.is_looking();
+        let Some(way) = leads(event) else {
+            return;
+        };
+        if is_meant {
+            return self.takes_the_lit(Some(way), window, cx);
+        }
+        self.closes_the_list(window, cx);
+        self.steps(way, window, cx);
     }
 
     pub(crate) fn closes_the_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -684,8 +727,9 @@ impl Tables {
             self.act(op, Then::Nothing, cx);
         }
         let of = self.open.column(column);
-        let is_there =
-            of.is_some_and(|of| sheet::read(of, &to, None) == self.open.cell(row, column));
+        let is_there = of.is_some_and(|of| {
+            self.open.rulebook.read(of, &to, None) == self.open.cell(row, column)
+        });
         if !is_there {
             self.put_in(row, column, to, cx);
         }

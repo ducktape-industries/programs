@@ -615,7 +615,8 @@ app that refuses the former name too is held old only where it is older than tha
   `face`. `design::picker_with(control, list)` draws the two,
   so that a list that goes leaves the keys to its control, or to what a press outside gave them to:
   write no focus call for it. Where Escape gives the keys back to something else, like the words the
-  choice is made over, that is the list's `on_escape`. The view keeps whether it is open, where, the active choice, the
+  choice is made over, that is the list's `on_escape`. Where Tab goes on to what the view says comes next,
+  as from a cell of a table to the one beside it, that is its `on_tab`. The view keeps whether it is open, where, the active choice, the
   search field and the list's scroll handle. Where a network finds the choices by the text typed
   (accounts, by `Found`), say so with `sought(is_answered, enter)`: the list then narrows none
   itself, says that nothing matches only once the text is answered, and leaves Enter to the view
@@ -1031,7 +1032,8 @@ account at all, such as a group, everyone or a key none holds, wears that letter
 too (`Wearer::nobody(words)`), since a plain ground there would say a face is
 still coming; words alone are drawn so by `design::initialed`.
 Whose something is, where a face is too small to tell, `design::name_tag` says
-in words on the colour that account's own pattern is drawn in.
+in words on the colour that account's own pattern is drawn in, and `design::name_edge` puts an edge of
+that colour around what they are at.
 
 Whether anybody reads at all is `nobody::Nobody::of(chain_id, account, key)`, from `HostSession` and
 `WatchKey`: none while a reader is here or the app has not said, else no account on this network, a

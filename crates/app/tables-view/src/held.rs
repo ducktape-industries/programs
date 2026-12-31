@@ -7,18 +7,21 @@ use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 use tables_contract::pick::Names;
-use tables_contract::sheet::{self, Sheet};
+use tables_contract::sheet::{Rulebook, Sheet};
 use tables_contract::{Cell, Column, Kind, PageRequest, PageRows, Row, Table, ask};
 use tables_contract::{Change, News, Read};
 use view::host::Error;
 use view::prelude::*;
 
 use crate::Tables;
+use crate::across::Across;
 use crate::arranged::{Arranged, Asked, Line, arranged};
 use crate::asks::{Asks, Drawing};
 use crate::at::At;
 use crate::board::{Stack, stacks};
 use crate::carry::Carry;
+use crate::fresh::Fresh;
+use crate::present::Present;
 use crate::sends::renumber;
 
 /// How many rows one answer brings.
@@ -75,6 +78,8 @@ pub(crate) struct Open {
     #[serde(skip)]
     pub(crate) gone: Vec<Column>,
     #[serde(skip)]
+    pub(crate) rulebook: Rulebook,
+    #[serde(skip)]
     pub(crate) rows: BTreeMap<u64, Row>,
     #[serde(skip)]
     reading: Reading,
@@ -119,6 +124,15 @@ pub(crate) struct Open {
     #[serde(skip)]
     pub(crate) scroll: UniformListScrollHandle,
     #[serde(skip)]
+    pub(crate) across: Across,
+    /// The lines that are drawn of the list.
+    #[serde(skip)]
+    pub(crate) seen: Range<usize>,
+    #[serde(skip)]
+    pub(crate) fresh: Fresh,
+    #[serde(skip)]
+    pub(crate) present: Present,
+    #[serde(skip)]
     pub(crate) side: Option<Side>,
     /// A width that is being dragged.
     #[serde(skip)]
@@ -159,6 +173,11 @@ impl Open {
     /// What a row's elements are named by, the same before and after it got its number.
     pub(crate) fn named_by(&self, row: u64) -> u64 {
         self.begun_as.get(&row).copied().unwrap_or(row)
+    }
+
+    /// The change of the table that the rows stand as of, once every one of them is here.
+    pub(crate) fn as_of(&self) -> Option<u64> {
+        self.reading.through
     }
 
     /// Whether every row is here.
@@ -203,13 +222,23 @@ impl Open {
         let Some(of) = self.column(column) else {
             return;
         };
-        let cell = sheet::read(of, &to, Some(today));
+        let cell = self.rulebook.read(of, &to, Some(today));
         let typed = Typed {
             to,
             cell,
             landed: None,
         };
         self.typed.insert((row, column), typed);
+    }
+
+    /// Reads what was typed by the columns as they are now: a choice may have come that it says.
+    fn reads_what_was_typed(&mut self, today: i32) {
+        let columns = &self.columns;
+        for ((_, column), typed) in &mut self.typed {
+            if let Some(of) = columns.iter().find(|of| of.column == *column) {
+                typed.cell = self.rulebook.read(of, &typed.to, Some(today));
+            }
+        }
     }
 
     /// What was typed there landed in `change`, or changed nothing, unless something else was typed since.
@@ -279,10 +308,23 @@ impl Open {
         self.typed.retain(|(row, _), _| !drafts.contains(row));
     }
 
-    fn news(&mut self, news: News) {
+    /// The list draws these of its lines. It asks for its first line alone besides, to measure it.
+    pub(crate) fn sees(&mut self, lines: &Range<usize>) {
+        if lines.len() > 1 {
+            self.seen = lines.clone();
+        }
+    }
+
+    /// Takes in the rows that changed, and hears of those that somebody other than `me` wrote.
+    fn news(&mut self, news: News, me: Option<u64>) {
+        let by: BTreeMap<u64, u64> = news.by.into_iter().collect();
         for (row, kept) in news.rows {
             match kept.and_then(|kept| kept.read()) {
                 Some(kept) => {
+                    let writer = by.get(&kept.changed).filter(|by| Some(**by) != me);
+                    if let Some(by) = writer {
+                        self.hears_of(row, &kept, *by);
+                    }
                     self.rows.insert(row, kept);
                 }
                 None => {
@@ -398,7 +440,7 @@ impl Open {
         let gone = || self.gone.iter().find(|column| column.column == number);
         if let Some(column) = stands.or_else(gone) {
             let of = (column, every);
-            self.stacks = stacks(of, stands.is_some(), &self.arranged, stood);
+            self.stacks = stacks(&self.rulebook, of, stands.is_some(), &self.arranged, stood);
         }
     }
 }
@@ -457,6 +499,8 @@ impl Tables {
         };
         self.open.columns = work(&head.columns);
         self.open.gone = work(&head.gone);
+        self.open.rulebook = Rulebook::of(self.open.columns.iter().chain(&self.open.gone));
+        self.open.reads_what_was_typed(self.today);
         self.open.asks.settles(&head);
         self.read_screen(cx);
         self.read_rows(cx);
@@ -557,12 +601,13 @@ impl Tables {
 
     fn took_news(&mut self, since: u64, news: News, cx: &mut Context<Self>) {
         let (next, through) = (news.next.clone(), news.through);
-        self.open.news(news);
+        self.open.news(news, self.account);
         if let Some(next) = next {
             return self.ask_for_news(since, Some(next), cx);
         }
         self.open.is_through(through);
         self.rearrange(cx);
+        self.open.lights(cx);
         self.read_rows(cx);
     }
 

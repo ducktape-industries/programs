@@ -8,7 +8,7 @@ use crate::model::{
     Cell, Column, Drawn, Every, Filter, Group, Kind, Pick, Sort, Test, Total, View,
 };
 use crate::number::Number;
-use crate::sheet::{Line, Sheet, column_of, is_unread, read, shown_number, text};
+use crate::sheet::{Line, Sheet, column_of, shown_number, text};
 
 /// The columns that names are looked up among: those that stand, and the removed ones by number.
 #[derive(Clone, Copy)]
@@ -264,7 +264,7 @@ impl Sheet<'_> {
 
     fn compared_with(&self, column: &Column, value: &str) -> Cell {
         if !matches!(column.kind, Kind::Calculates { .. }) {
-            return read(column, value, Some(self.today));
+            return (self.rulebook).compared_with(column, value, Some(self.today));
         }
         let order = crate::day::DayOrder::DayFirst;
         let number = || crate::sheet::shown_as_number(column, value).map(Cell::Number);
@@ -332,7 +332,7 @@ impl Sheet<'_> {
             Test::Empty => is_empty & !is_not_found,
             Test::NotFound => is_not_found,
             Test::Filled => !is_empty,
-            Test::Unread => is_unread(&column.kind, &cell),
+            Test::Unread => self.rulebook.is_unread(column, &cell),
         }
     }
 
@@ -380,9 +380,10 @@ impl Sheet<'_> {
         picked.sorts.iter().map(key).collect()
     }
 
-    /// The order of two rows by their keys. Rows that are equal stay as they came.
-    pub fn sorted(&self, picked: &Picked, left: &[Cell], right: &[Cell]) -> Ordering {
-        for ((column, down), (left, right)) in picked.sorts.iter().zip(left.iter().zip(right)) {
+    /// The order of two rows by their keys, or of two groups by theirs, each a cell for one of
+    /// `sorts`. What is equal stays as it came.
+    pub fn sorted(&self, sorts: &[(u32, bool)], left: &[Cell], right: &[Cell]) -> Ordering {
+        for ((column, down), (left, right)) in sorts.iter().zip(left.iter().zip(right)) {
             let Some(column) = self.column(*column) else {
                 continue;
             };
@@ -419,11 +420,8 @@ impl Sheet<'_> {
 
     /// The order groups stand in, the one with nothing last.
     pub fn groups_order(&self, column: u32, left: &Cell, right: &Cell) -> Ordering {
-        let by = Picked {
-            sorts: vec![(column, false)],
-            ..Picked::default()
-        };
-        self.sorted(&by, std::slice::from_ref(left), std::slice::from_ref(right))
+        let (left, right) = (std::slice::from_ref(left), std::slice::from_ref(right));
+        self.sorted(&[(column, false)], left, right)
     }
 
     /// What `total` comes to over the cells of a column. Nothing where no cell counts.
@@ -465,7 +463,7 @@ impl Sheet<'_> {
                 average.map(Cell::Number).unwrap_or_default()
             }
             Total::Lowest | Total::Highest => {
-                let read = filled.filter(|cell| !is_unread(&column.kind, cell));
+                let read = filled.filter(|cell| !self.rulebook.is_unread(column, cell));
                 let order = |left: &Cow<Cell>, right: &Cow<Cell>| self.order(column, left, right);
                 let end = match total {
                     Total::Lowest => read.min_by(order),
@@ -632,11 +630,11 @@ mod tests {
             gone: &[],
         };
         let sheet = Sheet::of(&columns, today());
+        let read =
+            |typed: &str, column: &Column| (sheet.rulebook).read(column, typed, Some(today()));
         let rows: [Vec<Cell>; 6] = ROWS.map(|row| {
             let cells = row.iter().zip(&columns);
-            cells
-                .map(|(typed, column)| read(column, typed, Some(today())))
-                .collect()
+            cells.map(|(typed, column)| read(typed, column)).collect()
         });
         Ok(ask(&sheet, &sheet.picked(names, picks)?, &rows))
     }
@@ -650,7 +648,7 @@ mod tests {
                     found.push((sheet.keys(picked, &line), at + 1));
                 }
             }
-            found.sort_by(|(left, _), (right, _)| sheet.sorted(picked, left, right));
+            found.sort_by(|(left, _), (right, _)| sheet.sorted(&picked.sorts, left, right));
             found.into_iter().map(|(_, at)| at).collect()
         };
         with(picks, ask).unwrap()

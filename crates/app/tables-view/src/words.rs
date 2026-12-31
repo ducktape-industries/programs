@@ -1,7 +1,8 @@
 //! What the tables view says of a column, a filter and a change, beside the sentences of its `pack/`.
 use tables_contract::day::{Date, DayOrder, Span};
-use tables_contract::{Column, Every, Kind, Test, Total, What};
+use tables_contract::{Column, Every, Kind, Made, Test, Total, What};
 use view::design;
+use view::prelude::SharedString;
 
 use crate::file::Note;
 use crate::form::KindIs;
@@ -41,6 +42,22 @@ pub(crate) fn kind_icon(kind: &KindIs) -> &'static str {
         KindIs::File => "file",
         KindIs::Link => "link",
         KindIs::Calculates => "sigma",
+    }
+}
+
+/// The icon of a kind somebody made: its own, or that of what its cells are kept as.
+pub(crate) fn made_icon(made: &Made) -> SharedString {
+    let own = made.icon.clone().filter(|icon| !icon.is_empty());
+    match own {
+        Some(own) => own.into(),
+        None => kind_icon(&KindIs::of(&made.kind)).into(),
+    }
+}
+
+pub(crate) fn column_icon(column: &Column) -> SharedString {
+    match column.made() {
+        Some(made) => made_icon(&made),
+        None => kind_icon(&KindIs::of(&column.kind)).into(),
     }
 }
 
@@ -92,9 +109,11 @@ fn counts(kind: &Kind) -> bool {
     )
 }
 
-/// Whether numbers stand under each other at the right.
-pub(crate) fn stands_right(kind: &Kind) -> bool {
-    counts(kind)
+/// Whether numbers stand under each other at the right. Those drawn as something else, such as dots, do
+/// not.
+pub(crate) fn stands_right(column: &Column) -> bool {
+    let is_drawn_otherwise = column.made().is_some_and(|made| made.shows.is_some());
+    counts(&column.kind) & !is_drawn_otherwise
 }
 
 /// Whether the first sort of a column puts the largest or the latest first.

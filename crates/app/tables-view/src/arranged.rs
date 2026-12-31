@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 
 use tables_contract::pick::{Names, group_said};
-use tables_contract::sheet::{self, Sheet, currency, shown_number};
+use tables_contract::sheet::{self, Rulebook, Sheet, currency, shown_number};
 use tables_contract::{Cell, Column, Every, Group, Kind, Pick, Shown, Total};
 use view::design;
 
@@ -148,7 +148,7 @@ pub(crate) fn arranged<'r>(
         let heads = grouped
             .map(|(column, _)| sheet.groups_order(column.column, &left.under, &right.under))
             .unwrap_or(std::cmp::Ordering::Equal);
-        heads.then_with(|| sheet.sorted(&picked, &left.keys, &right.keys))
+        heads.then_with(|| sheet.sorted(&picked.sorts, &left.keys, &right.keys))
     });
     let mut arranged = Arranged {
         order: taken.iter().map(|taken| taken.row).collect(),
@@ -204,8 +204,12 @@ fn runs(taken: &[Taken]) -> Vec<Range<usize>> {
     runs
 }
 
-/// A cell as a reader sees it: a day by the reader's own calendar words, everything else as it is typed.
-pub(crate) fn said(column: &Column, cell: &Cell) -> String {
+/// A cell as a reader sees it: by the rule of a kind somebody made, a day by the reader's own calendar
+/// words, and everything else as it is typed.
+pub(crate) fn said(rulebook: &Rulebook, column: &Column, cell: &Cell) -> String {
+    if let Some(said) = rulebook.shown(column, cell) {
+        return said;
+    }
     match cell {
         Cell::Day(at) => {
             let day = tables_contract::day::Date::of(at.day);
@@ -222,9 +226,9 @@ pub(crate) fn said(column: &Column, cell: &Cell) -> String {
 
 /// The cell an answer says in words, to be shown as the table shows it. What a formula made says no kind,
 /// so it is a number or a day only where it reads back as the very same words.
-pub(crate) fn answered(column: &Column, typed: &str) -> Cell {
+pub(crate) fn answered(rulebook: &Rulebook, column: &Column, typed: &str) -> Cell {
     if !matches!(column.kind, Kind::Calculates { .. }) {
-        return sheet::read(column, typed, None);
+        return rulebook.read(column, typed, None);
     }
     let plain = [Kind::Number { places: None }, Kind::Date { order: None }];
     let read = plain.into_iter().find_map(|kind| {
@@ -232,8 +236,9 @@ pub(crate) fn answered(column: &Column, typed: &str) -> Cell {
             kind,
             ..Column::default()
         };
-        let cell = sheet::read(&of, typed, None);
-        let is_it = !sheet::is_unread(&of.kind, &cell) & (sheet::text(&of, &cell) == typed);
+        let bare = Rulebook::default();
+        let cell = bare.read(&of, typed, None);
+        let is_it = !bare.is_unread(&of, &cell) & (sheet::text(&of, &cell) == typed);
         is_it.then_some(cell)
     });
     read.unwrap_or_else(|| Cell::Text(typed.to_owned()))

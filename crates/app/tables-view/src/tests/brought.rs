@@ -19,7 +19,7 @@ Bay Bikes,Regular,Ada,$96.00,ask Kiri,no
 Harbour Gym,Quiet,Ada,$960.00,30/09/2026,yes
 ";
 
-fn dropped(cx: &mut TestAppContext, name: &str, bytes: Vec<u8>) {
+pub(super) fn dropped(cx: &mut TestAppContext, name: &str, bytes: Vec<u8>) {
     let size = bytes.len() as u64;
     cx.host().handle::<FileRead>(move |_| Ok(bytes.clone()));
     let file = Picked {
@@ -57,6 +57,11 @@ fn a_file_is_looked_over_and_then_its_rows_are_a_table() {
         reads(&mut cx, at, kind);
     }
     says(&cx, "“ask Kiri”");
+    press(&mut cx, "file-odd-4");
+    let odd = format!("{:?}", cx.node("file-odd-4-0"));
+    assert!(odd.contains("Row 4, ask Kiri"), "{odd}");
+    press(&mut cx, "file-odd-4");
+    assert!(cx.find("file-odd-4-0").is_none());
     says(&cx, say!(who_reads_it));
     assert_eq!(sent(&cx), []);
     press(&mut cx, "file-add");

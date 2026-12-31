@@ -12,10 +12,15 @@ use view::testing::{TestAppContext, applied, refused};
 
 use super::*;
 
+mod across;
+mod against;
 mod asked;
 mod beside;
 mod brought;
 mod cells;
+mod here;
+mod lights;
+mod made;
 mod pasted;
 mod screens;
 mod small;

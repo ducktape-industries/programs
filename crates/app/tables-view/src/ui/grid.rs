@@ -3,13 +3,13 @@
 use std::ops::Range;
 
 use tables_contract::pick::is_empty;
-use tables_contract::sheet::{Line as Worked, Sheet, is_unread};
+use tables_contract::sheet::{Line as Worked, Sheet};
 use tables_contract::{Cell, Column, ColumnEdit, Total};
 use view::design::{self, Ladder, space};
 use view::prelude::*;
-use view::{Div, Rems, Stateful};
+use view::{Div, Rems, Sensor, Stateful};
 
-use super::{Look, cell};
+use super::{Look, cell, fresh, here};
 use crate::arranged::{Head, Line, said};
 use crate::at::{Among, At, GRID};
 use crate::form::{Form, KindIs};
@@ -76,6 +76,10 @@ pub(super) fn grid(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyEl
         .on_move_cell(
             cx.processor(move |view: &mut Tables, step: design::CellStep, _, cx| {
                 view.open.lit.1 = step.land(view.open.lit.1, last);
+                let shown = view.open.shown();
+                if let Some(column) = shown.get(view.open.lit.1).map(|column| column.column) {
+                    view.shows_column(column, cx);
+                }
                 cx.notify();
             }),
         )
@@ -91,6 +95,7 @@ pub(super) fn grid(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyEl
             theme: &theme,
             alone: false,
         };
+        view.open.sees(&range);
         let open = &view.open;
         let sheet = Sheet::of(open.columns.iter().chain(&open.gone), view.today);
         range
@@ -106,25 +111,83 @@ pub(super) fn grid(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyEl
         0 => design::focus_shown(walked, &theme, |style| style),
         _ => walked.focus_visible(|style| style),
     };
+    let lie = cx.listener(|view: &mut Tables, rows: &Bounds<Pixels>, _, cx| {
+        view.open.across.rows_lie_in(rows);
+        view.shows_what_came(cx);
+    });
+    let seen = cx.listener(|view: &mut Tables, pane: &Bounds<Pixels>, _, _| {
+        view.open.across.is_seen_in(pane);
+    });
     let across = ringed
+        .relative()
         .w(whole)
         .min_w_full()
         .h_full()
         .flex()
         .flex_col()
+        .child(lies("table-all-across").on_bounds(lie))
         .child(names(view, &columns, look, cx))
         .child(lines)
         .child(foot(view, &columns, look));
-    div()
+    let scrolled = div()
         .id("table-across")
         .flex_1()
         .min_h_0()
+        .track_scroll(&view.open.across.scroll)
         .overflow_x_scroll()
         .restrict_scroll_to_axis()
         .border_t_1()
         .border_color(theme.border)
-        .child(across)
+        .child(across);
+    div()
+        .relative()
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .child(lies("table-seen-across").on_bounds(seen))
+        .child(scrolled)
         .into_any_element()
+}
+
+/// Hears where the `relative` element lies that it is put in.
+fn lies(id: &'static str) -> Sensor {
+    sensor(id, div().size_full()).absolute().inset_0()
+}
+
+impl Tables {
+    /// From where to where in the rows a column stands, the first with the numbers of the rows before it.
+    fn stands(&self, column: u32, cx: &App) -> Option<(Pixels, Pixels)> {
+        let shown = self.open.shown();
+        let place = shown.iter().position(|of| of.column == column)?;
+        let widths = |columns: &[&Column]| columns.iter().map(|of| width(self, of)).sum::<f64>();
+        let left = match place {
+            0 => 0.,
+            _ => NUMBER_W + widths(&shown[..place]),
+        };
+        let right = NUMBER_W + widths(&shown[..=place]);
+        let one = f64::from(f32::from(cx.rem_size())) / design::ROOT;
+        let at = |of: f64| px((of * one) as f32);
+        Some((at(left), at(right)))
+    }
+
+    /// Brings a column into sight.
+    pub(crate) fn shows_column(&mut self, column: u32, cx: &App) {
+        self.open.across.comes = None;
+        if let Some((left, right)) = self.stands(column, cx) {
+            self.open.across.shows(left, right);
+        }
+    }
+
+    /// Brings a column that was added here into sight, once the rows are as wide as it makes them.
+    pub(crate) fn shows_what_came(&mut self, cx: &App) {
+        let comes = self.open.across.comes;
+        let stands = comes.and_then(|column| self.stands(column, cx));
+        let is_laid = stands.is_some_and(|(_, right)| self.open.across.reaches(right));
+        if let Some(column) = comes.filter(|_| is_laid) {
+            self.shows_column(column, cx);
+        }
+    }
 }
 
 fn names(
@@ -139,8 +202,8 @@ fn names(
         let opens = cx.listener(move |view: &mut Tables, click: &ClickEvent, window, cx| {
             view.opens_menu(Menu::Column(number), click, window, cx);
         });
-        let icon = design::icon(words::kind_icon(&KindIs::of(&column.kind)), ladder.icon_row)
-            .text_color(theme.muted);
+        let icon =
+            design::icon(&words::column_icon(column), ladder.icon_row).text_color(theme.muted);
         let sorted = view.open.asks.now.sorted_by(number);
         let sorted = sorted.map(|down| {
             let icon = if down { "arrow-down" } else { "arrow-up" };
@@ -318,7 +381,7 @@ fn head_line(
     let totals = totals.map(|(column, total)| total_cell(view, column, total, look));
     let line = div()
         .id(SharedString::from(format!("table-group-{}", head.said)))
-        .aria_label(head_name(view, &head.is, &head.said))
+        .aria_label(head_aloud(view, &head.is, &head.said))
         .aria_expanded(!head.is_folded)
         .w_full()
         .h(LINE_H)
@@ -335,19 +398,44 @@ fn head_line(
 }
 
 /// What the rows under a head have in common, as its reader says it.
-pub(super) fn head_name(view: &Tables, is: &Cell, said: &str) -> String {
-    let every = view.open.asks.now.heads().and_then(|group| group.every);
-    match is {
-        cell if is_empty(cell) => say!(nothing_in_it).to_owned(),
-        Cell::Person(account) => view.named(*account),
-        Cell::Day(day) => words::days(day.day, every),
-        _ => said.to_owned(),
+fn head_name(view: &Tables, is: &Cell, said: &str) -> String {
+    let headed = view.open.asks.now.headed_by();
+    let every = headed.and_then(|(_, every)| every);
+    let column = headed.and_then(|(column, _)| view.open.column(column));
+    let column = column.filter(|_| every.is_none());
+    let by_rule = column.and_then(|column| view.open.rulebook.shown(column, is));
+    match (is, by_rule) {
+        (cell, _) if is_empty(cell) => say!(nothing_in_it).to_owned(),
+        (_, Some(shown)) => shown,
+        (Cell::Person(account), None) => view.named(*account),
+        (Cell::Day(day), None) => words::days(day.day, every),
+        (_, None) => said.to_owned(),
     }
 }
 
-/// The same with the face of whoever it is.
+/// What the list of a kind somebody made calls the value the rows under a head share.
+fn called(view: &Tables, said: &str) -> Option<String> {
+    let (column, _) = view.open.asks.now.headed_by()?;
+    let made = view.open.column(column)?.made()?;
+    let offered = made.offers.into_iter().find(|offer| offer.value == said);
+    offered?.says
+}
+
+/// The same for whoever hears it, to whom a rule that draws dots says nothing: what the list calls the
+/// value then, or the value.
+pub(super) fn head_aloud(view: &Tables, is: &Cell, said: &str) -> String {
+    let name = head_name(view, is, said);
+    match name.contains(char::is_alphanumeric) {
+        true => name,
+        false => called(view, said).unwrap_or_else(|| said.to_owned()),
+    }
+}
+
+/// The same with the face of whoever it is, or beside what a rule shows what its list calls it.
 pub(super) fn head_words(view: &Tables, is: &Cell, said: &str, look: Look) -> Div {
     let named = head_name(view, is, said);
+    let called = called(view, said).filter(|called| *called != named);
+    let called = called.map(|called| design::quiet(called, look.theme));
     let face = match is {
         Cell::Person(account) => Some(face(view, *account, look)),
         _ => None,
@@ -365,6 +453,7 @@ pub(super) fn head_words(view: &Tables, is: &Cell, said: &str, look: Look) -> Di
                 .text_type(look.ladder.label)
                 .child(named),
         )
+        .children(called)
 }
 
 pub(super) fn face(view: &Tables, account: u64, look: Look) -> Div {
@@ -373,7 +462,7 @@ pub(super) fn face(view: &Tables, account: u64, look: Look) -> Div {
 }
 
 fn total_cell(view: &Tables, column: &Column, total: &str, look: Look) -> Div {
-    let is_right = words::stands_right(&column.kind);
+    let is_right = words::stands_right(column);
     div()
         .flex_none()
         .w(design::rem(width(view, column)))
@@ -400,18 +489,27 @@ fn row_line(
     let drawn = columns.iter().enumerate().map(|(place, column)| {
         let is_here = |of: &At| (of.row, of.column, of.among) == (row, column.column, Among::Rows);
         let frame = div()
+            .relative()
             .flex_none()
             .w(design::rem(width(view, column)))
             .h_full()
             .border_r_1()
             .border_color(theme.border);
-        match view.open.at.as_ref().filter(|of| is_here(of)) {
+        let writing = view.open.writing_in(row, column.column);
+        let id = view.id_of_cell(row, column.column, Among::Rows);
+        let writer = here::name(view, &writing, &id);
+        let writer = writer.map(|name| match words::stands_right(column) {
+            true => name.left_0(),
+            false => name.right_0(),
+        });
+        let frame = match view.open.at.as_ref().filter(|of| is_here(of)) {
             Some(of) => frame.child(cell::written(view, of, column, look, cx)),
             None => {
-                let shown = cell_shown(view, row, column, &worked, look);
+                let shown = cell_shown(view, row, column, &worked, look, cx);
                 frame.child(items.cell(at, place, shown, Role::GridCell))
             }
-        }
+        };
+        frame.children(writer)
     });
     let drawn: Vec<Div> = drawn.collect();
     let number = n.map(|n| {
@@ -474,19 +572,32 @@ fn cell_shown(
     column: &Column,
     worked: &Worked,
     look: Look,
+    cx: &App,
 ) -> Stateful<Div> {
     let id = view.id_of_cell(row, column.column, Among::Rows);
     let (words, drawn) = drawn(view, row, column, worked, look);
-    let is_right = words::stands_right(&column.kind);
+    let is_right = words::stands_right(column);
+    let lit = view.open.fresh.cell(row, column.column, cx);
+    let writer = fresh::writer(view, lit, look);
+    let writer = writer.map(|name| match is_right {
+        true => name.left(space::XS),
+        false => name.right(space::XS),
+    });
+    let writing = view.open.writing_in(row, column.column);
+    let said = format!("{}: {words}", column.name);
     div()
         .id(SharedString::from(id))
-        .aria_label(format!("{}: {words}", column.name))
+        .aria_label(here::aloud(view, &writing, said))
         .size_full()
         .flex()
         .items_center()
         .px(space::SM)
         .when(is_right, |cell| cell.justify_end())
+        .relative()
+        .children(fresh::light(lit, look.theme))
+        .children(here::edge(view, &writing))
         .child(drawn)
+        .children(writer)
 }
 
 /// What a cell says and how it is drawn: a face beside a name, a tick for yes, words nobody could read
@@ -536,9 +647,11 @@ pub(super) fn drawn(
         Cell::Yes(false) => (say!(no).to_owned(), line),
         cell => {
             let is_pending = view.open.on_its_way(row, number).is_some();
-            let is_odd = is_unread(&column.kind, cell) & !is_pending;
-            let said = said(column, cell);
-            let is_a_link = matches!(cell, Cell::Link(_));
+            let rulebook = &view.open.rulebook;
+            let is_odd = rulebook.is_unread(column, cell) & !is_pending;
+            let said = said(rulebook, column, cell);
+            let opens = rulebook.opened(column, cell).is_some();
+            let is_a_link = matches!(cell, Cell::Link(_)) | opens;
             let drawn = words
                 .when(is_odd, |words| {
                     words

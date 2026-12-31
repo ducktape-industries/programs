@@ -14,7 +14,6 @@ use crate::present::Person;
 use crate::ui::blocks::title_type;
 use crate::{Cx, Kit, Pages, words};
 
-const LIGHT: f32 = 0.2;
 const REACH: f32 = -6.;
 pub(super) const BUBBLE_W: f32 = design::width::SIDE as f32;
 const FOLDED_W: f32 = 44.;
@@ -26,11 +25,6 @@ const RISES_FROM: f32 = 0.8;
 const RING: f32 = 18.;
 const RING_ROOM: f64 = 88.;
 
-const CLEARS: Timing = Timing {
-    duration_ms: 1950,
-    delay_ms: 650,
-    curve: design::a_step_a_shade(LIGHT),
-};
 const NOTICED_MS: usize = 1800;
 const READ_MS_PER_COLUMN: usize = 50;
 
@@ -80,43 +74,19 @@ fn seen() -> StyleRefinement {
 }
 
 pub(super) fn light(edited: Edited, theme: &Theme) -> Stateful<Div> {
-    let tone = theme.highlight;
-    let lit = StyleRefinement::default().bg(tone.opacity(LIGHT));
-    div()
-        .id(ElementId::Name(format!("pages-lit-{}", edited.seq).into()))
-        .absolute()
-        .top_0()
-        .bottom_0()
+    let id = ElementId::Name(format!("pages-lit-{}", edited.seq).into());
+    design::written_light(id, theme)
         .left(px(REACH))
         .right(px(REACH))
-        .bg(tone.opacity(0.))
-        .motion(design::clears_from(lit, CLEARS))
 }
 
 pub(super) fn name_tag(view: &Pages, edited: Edited, people: &[Person], k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
     let is_named = (people.iter()).any(|person| person.editing & (person.account == edited.by));
     let name = view.name_of(edited.by);
-    let tag = div()
-        .id("clears")
-        .flex()
-        .items_center()
-        .gap(space::XS)
-        .px(space::XS)
-        .py(space::HAIR)
-        .bg(theme.highlight)
-        .text_type(k.ladder.caption)
-        .text_color(theme.background)
-        .font_weight(FontWeight::MEDIUM)
-        .whitespace_nowrap()
-        .opacity(0.)
-        .motion(design::clears_from(seen(), CLEARS))
-        .child(design::face(
-            view.faces().of(edited.by),
-            k.ladder.avatar_inline,
-            &theme,
-        ))
-        .child(name);
+    let wearer = view.faces().of(edited.by);
+    let face = design::face(wearer, k.ladder.avatar_inline, &theme);
+    let tag = design::written_by("clears", name, Some(face), &k.ladder, &theme);
     div()
         .id(ElementId::Name(
             format!("pages-edited-{}", edited.seq).into(),

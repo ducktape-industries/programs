@@ -3,6 +3,8 @@
 #[macro_use(say)]
 extern crate view as _;
 
+mod across;
+mod against;
 mod arranged;
 mod asks;
 mod at;
@@ -11,12 +13,14 @@ mod card;
 mod carry;
 mod file;
 mod form;
+mod fresh;
 mod held;
 mod leaves;
 mod month;
 mod offered;
 mod offers;
 mod pasted;
+mod present;
 mod sends;
 #[cfg(test)]
 mod tests;
@@ -153,6 +157,8 @@ pub struct Tables {
     #[serde(skip)]
     said: Option<Said>,
     #[serde(skip)]
+    is_on_screen: bool,
+    #[serde(skip)]
     talks: view::Seat,
     #[serde(skip)]
     people: Found,
@@ -181,6 +187,8 @@ impl View for Tables {
         Capability::File,
         // cells copied from a sheet
         Capability::Clipboard,
+        // the cell each person is writing in
+        Capability::Live,
         // what a press on a screen somebody made has sent already
         Capability::Store,
     ];
@@ -217,11 +225,19 @@ impl View for Tables {
             Err(refused) => cx.log_refused("the chain's heads", &refused),
         })
         .detach();
+        cx.follow::<HostVisible>((), |view, visible, cx| match visible {
+            Ok(visible) => view.seen_on_screen(visible, cx),
+            Err(refused) => cx.log_refused("whether the page is on screen", &refused),
+        })
+        .detach();
         cx.follow_seat(self, MESSAGING, |view| &mut view.talks, |_, _| {});
         cx.observe_self(|view, window, cx| {
             view.begins_in_the_first_cell(window, cx);
             view.look_for_whom(window, cx);
             view.settle_card(cx);
+            view.settles_lights();
+            view.settles_who_writes(cx);
+            view.holds_the_file_against_the_rows(cx);
         })
         .detach();
         self.opens_route(cx);
@@ -284,6 +300,7 @@ impl Tables {
             self.going = None;
             self.sends = Sends::default();
             self.open.forgets_what_was_typed();
+            self.open.present = present::Present::default();
             self.rearrange(cx);
         }
         self.runs_as = session.runs_as(PROGRAM).to_owned();

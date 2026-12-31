@@ -63,6 +63,10 @@
     "April {year}",
     "{year}년 4월"
   ],
+  "as_a_new_table": [
+    "A new table",
+    "새 표로 만들기"
+  ],
   "august_of": [
     "August {year}",
     "{year}년 8월"
@@ -138,6 +142,14 @@
   "changed_column": [
     "changed the column {name}",
     "{name} 열을 바꿈"
+  ],
+  "changed_rows": [
+    "Changed {rows, plural, one {# row} other {# rows}}.",
+    "행 {rows, number}개를 바꿨습니다."
+  ],
+  "changes_to": [
+    "{column} from {was} to {to}",
+    "{column}: {was}에서 {to, particle, 으로/로}"
   ],
   "choice_at": [
     "Choice {at, number}",
@@ -231,6 +243,10 @@
     "Filter by it",
     "이 열로 필터"
   ],
+  "fold_them": [
+    "Hide them",
+    "접기"
+  ],
   "formula": [
     "Formula",
     "수식"
@@ -290,6 +306,10 @@
   "in_currency": [
     "In {currency}",
     "{currency}"
+  ],
+  "into_this_table": [
+    "Into {table}",
+    "{table}에 넣기"
   ],
   "it_is_taken_back": [
     "It’s taken back.",
@@ -367,9 +387,17 @@
     "Low to high",
     "낮은 순"
   ],
+  "made_by_for": [
+    "{by}, for {whom}",
+    "{by}, {whom, particle, 을/를} 위해"
+  ],
   "made_column": [
     "added the column {name}",
     "{name} 열을 추가함"
+  ],
+  "made_here": [
+    "Made here",
+    "여기서 만든 종류"
   ],
   "made_the_table": [
     "made the table",
@@ -439,6 +467,10 @@
     "{name} is saved.",
     "{name, particle, 을/를} 저장했습니다."
   ],
+  "name_is_writing_here": [
+    "{name} is writing here",
+    "{name, particle, 이/가} 쓰는 중입니다"
+  ],
   "named_the_table": [
     "named the table {name}",
     "표 이름을 {name, particle, 으로/로} 바꿈"
@@ -446,6 +478,10 @@
   "names_in_row": [
     "Row {row, number} names the columns",
     "{row, number}행을 열 이름으로 사용"
+  ],
+  "new_choices": [
+    "New among the choices of {column}: {choices}.",
+    "{column} 선택지에 새로 추가: {choices}."
   ],
   "new_column": [
     "New column",
@@ -478,6 +514,18 @@
   "no": [
     "No",
     "아니요"
+  ],
+  "no_column_here": [
+    "Left out, since the table has no column by that name: {columns}. Add one first to bring it in too.",
+    "표에 같은 이름의 열이 없어 빠집니다: {columns}. 열을 먼저 추가하면 함께 가져옵니다."
+  ],
+  "no_column_tells": [
+    "No column here tells one row from another, so every row of the file is a new one.",
+    "행을 서로 구별해 주는 열이 없어 파일의 모든 행을 새 행으로 봅니다."
+  ],
+  "no_kinds_made": [
+    "Ask an agent for one in the comments, such as a score drawn as dots.",
+    "댓글로 에이전트에게 부탁하세요. 점수를 점으로 그리는 종류도 만들 수 있습니다."
   ],
   "no_such_table": [
     "There is no such table",
@@ -526,6 +574,10 @@
   "nothing_to_pick": [
     "This column has nothing to pick from yet.",
     "이 열에는 아직 선택할 값이 없습니다."
+  ],
+  "nothing_to_take": [
+    "Nothing to take",
+    "가져올 것이 없습니다"
   ],
   "november_of": [
     "November {year}",
@@ -695,6 +747,10 @@
     "Row {row}",
     "{row}번 행"
   ],
+  "rows_alike": [
+    "{rows, plural, one {# row of the file is} other {# rows of the file are}} left out, since {column} doesn’t tell which row of the table it is.",
+    "{column, particle, 으로/로} 표의 어느 행인지 알 수 없는 행 {rows, number}개는 빠집니다."
+  ],
   "rows_and_columns": [
     "{rows, plural, one {# row} other {# rows}} and {columns, plural, one {# column} other {# columns}}.",
     "행 {rows, number}개, 열 {columns, number}개."
@@ -715,13 +771,37 @@
     "{landed} of {of} rows are in. They can be worked with as they come.",
     "전체 {of}개 행 중 {landed}개를 가져왔습니다. 가져온 행은 바로 사용할 수 있습니다."
   ],
+  "rows_are_matched_by": [
+    "Rows are matched by",
+    "행을 맞춰 보는 열"
+  ],
+  "rows_changed": [
+    "{rows, plural, one {# changed row} other {# changed rows}}",
+    "바뀐 행 {rows, number}개"
+  ],
   "rows_count": [
     "{count, plural, one {# row} other {# rows}}",
     "행 {count, number}개"
   ],
+  "rows_gone": [
+    "{rows, plural, one {# row} other {# rows}} no longer in the file",
+    "파일에 더는 없는 행 {rows, number}개"
+  ],
   "rows_in_doubt": [
     "It can’t be told whether the last {rows, plural, one {# row} other {# rows}} went in. Look at the end of the table first: Go on adds them again.",
     "마지막 {rows, number}개 행이 추가됐는지 확인할 수 없습니다. ‘계속’을 누르면 해당 행을 다시 추가하므로 표 맨 아래를 먼저 확인하세요."
+  ],
+  "rows_listed": [
+    "These rows",
+    "해당하는 행"
+  ],
+  "rows_matched_by": [
+    "Rows are matched by {column}",
+    "{column} 열로 행을 맞춰 봄"
+  ],
+  "rows_new": [
+    "{rows, plural, one {# new row} other {# new rows}}",
+    "새 행 {rows, number}개"
   ],
   "rows_over_the_names": [
     "{rows, plural, one {# row above it stays} other {# rows above it stay}} in the file.",
@@ -730,6 +810,10 @@
   "rows_read": [
     "{read} of {of} rows are read",
     "{of}개 행 중 {read}개를 읽음"
+  ],
+  "rows_the_same": [
+    "{rows, plural, one {# row} other {# rows}} the same",
+    "그대로인 행 {rows, number}개"
   ],
   "saturday": [
     "Sat",
@@ -759,6 +843,10 @@
     "Search or add",
     "찾거나 추가"
   ],
+  "search_or_type": [
+    "Search, or type a value",
+    "찾거나 값을 적기"
+  ],
   "search_people": [
     "Search people",
     "사람 찾기"
@@ -766,6 +854,10 @@
   "search_rows": [
     "Search",
     "검색"
+  ],
+  "see_them": [
+    "See them",
+    "보기"
   ],
   "september_of": [
     "September {year}",
@@ -827,6 +919,10 @@
     "{column}, Z to A",
     "{column}, 가나다 역순"
   ],
+  "stays_in_the_table": [
+    "Rows that are not in the file stay in the table, and so does whatever the file has an empty cell for.",
+    "파일에 없는 행과 파일에서 비어 있는 셀의 내용은 표에 그대로 남습니다."
+  ],
   "sunday": [
     "Sun",
     "일"
@@ -870,6 +966,10 @@
   "take_table_off": [
     "Remove the table",
     "표 삭제"
+  ],
+  "take_the_changes": [
+    "Take {rows, plural, one {the change} other {the # changes}}",
+    "바뀐 행 {rows, number}개 가져오기"
   ],
   "take_view_off": [
     "Remove the view",
@@ -1038,6 +1138,10 @@
   "where_from": [
     "Where {column} is from",
     "{column}의 출처"
+  ],
+  "where_it_goes": [
+    "Where the rows go",
+    "행이 들어갈 곳"
   ],
   "where_it_is_from": [
     "Where it’s from",

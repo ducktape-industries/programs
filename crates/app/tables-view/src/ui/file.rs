@@ -4,7 +4,8 @@ use view::design::{self, space};
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use super::{Look, page_alone};
+use super::{Look, against, page_alone};
+use crate::against::LISTED;
 use crate::file::{Coming, Reads, sample};
 use crate::form::KindIs;
 use crate::offers::Menu;
@@ -71,23 +72,42 @@ pub(super) fn page(
     let reads: Vec<_> = reads
         .map(|(at, of)| reads_as(at, of, view.today, look, cx))
         .collect();
-    let odd = coming.columns.iter().filter(|of| of.unread > 0);
-    let odd = odd.map(|of| {
-        let said = words::unread(&of.kind, &of.name, of.unread as u64, &of.like);
-        div()
-            .flex()
-            .items_center()
-            .gap(space::SM)
-            .p(space::SM)
-            .rounded(design::rem(6.))
-            .bg(theme.warning_soft)
-            .child(design::icon("triangle-alert", ladder.icon_row))
-            .child(design::beside(div().child(said)).flex_1())
-    });
+    let odd = coming.columns.iter().enumerate();
+    let odd = odd.filter_map(|(at, of)| does_not_fit(coming, at, of, look, cx));
     let odd: Vec<Div> = odd.collect();
     let cancel = cx.listener(|view: &mut Tables, _: &ClickEvent, _, cx| view.step_back(cx));
     let cancel = design::button("file-cancel", say!(cancel), ladder, theme, cancel)
         .kind(design::Kind::Quiet);
+    let goes = against::where_it_goes(view, coming, look, cx);
+    let column = div()
+        .w_full()
+        .max_w(COLUMN_W)
+        .mx_auto()
+        .px(space::LG)
+        .py(space::MD)
+        .flex()
+        .flex_col()
+        .gap(space::MD)
+        .children(goes);
+    if let Some(against) = coming.for_the_table() {
+        let to_take = against.met.to_take() as u64;
+        let takes = cx.listener(|view: &mut Tables, _: &ClickEvent, _, cx| {
+            view.takes_what_the_file_says(cx);
+        });
+        let words = match against.is_worked_out() & (to_take == 0) {
+            true => say!(nothing_to_take).to_owned(),
+            false => say!(take_the_changes, rows = to_take),
+        };
+        let takes = design::button("file-take", words, ladder, theme, takes)
+            .kind(design::Kind::Primary)
+            .enabled(to_take > 0);
+        let column = column
+            .child(has)
+            .children(names)
+            .children(against::what_it_says(view, against, look, cx))
+            .child(design::form_verbs(cancel, takes));
+        return framed(view, coming, column, look, cx);
+    }
     let add = cx.listener(|view: &mut Tables, _: &ClickEvent, _, cx| view.adds_the_file(cx));
     let add = design::button("file-add", say!(add_rows, rows), ladder, theme, add)
         .kind(design::Kind::Primary)
@@ -102,15 +122,7 @@ pub(super) fn page(
         .border_t_1()
         .border_color(theme.border)
         .children(reads);
-    let column = div()
-        .w_full()
-        .max_w(COLUMN_W)
-        .mx_auto()
-        .px(space::LG)
-        .py(space::MD)
-        .flex()
-        .flex_col()
-        .gap(space::MD)
+    let column = column
         .child(name)
         .child(has)
         .children(names)
@@ -118,6 +130,67 @@ pub(super) fn page(
         .children(odd)
         .child(design::quiet(say!(who_reads_it), theme))
         .child(design::form_verbs(cancel, add));
+    framed(view, coming, column, look, cx)
+}
+
+/// The cells of a column that hold what its kind can't take, each on asking.
+fn does_not_fit(
+    coming: &Coming,
+    at: usize,
+    of: &Reads,
+    look: Look,
+    cx: &Context<Tables>,
+) -> Option<Div> {
+    let Look { ladder, theme, .. } = look;
+    let first = of.odd.first()?;
+    let said = words::unread(&of.kind, &of.name, of.odd.len() as u64, &first.typed);
+    let is_unfolded = coming.unfolded == Some(at);
+    let toggles = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
+        view.unfolds_what_does_not_fit(at, cx);
+    });
+    let id = SharedString::from(format!("file-odd-{at}"));
+    let sees = against::sees(id, &said, is_unfolded, look, toggles);
+    let cells = is_unfolded.then(|| {
+        let cells = of.odd.iter().take(LISTED).enumerate();
+        let cells = cells.map(|(n, cell)| {
+            let row = say!(row_number, row = u64::from(cell.row));
+            div()
+                .id(SharedString::from(format!("file-odd-{at}-{n}")))
+                .role(Role::ListItem)
+                .aria_label(format!("{row}, {}", cell.typed))
+                .flex()
+                .flex_wrap()
+                .gap_x(space::MD)
+                .child(div().text_color(theme.muted).child(row))
+                .child(cell.typed.clone())
+        });
+        against::list("file-odd", cells.collect(), of.odd.len(), look)
+    });
+    let head = div()
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .child(design::icon("triangle-alert", ladder.icon_row))
+        .child(design::beside(div().child(said)).flex_1())
+        .child(sees);
+    let all = div()
+        .flex()
+        .flex_col()
+        .p(space::SM)
+        .rounded(design::rem(6.))
+        .bg(theme.warning_soft);
+    Some(all.child(head).children(cells))
+}
+
+/// The page around what is said of the file, under the file's name.
+fn framed(
+    view: &Tables,
+    coming: &Coming,
+    column: Div,
+    look: Look,
+    cx: &Context<Tables>,
+) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
     let body = div()
         .id("file-body")
         .size_full()

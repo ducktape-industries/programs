@@ -6,7 +6,8 @@ use view::design::{self, space};
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use super::{Look, carried, grid, row_name};
+use super::{Look, carried, fresh, grid, here, row_name};
+use crate::fresh::Lit;
 use crate::month::Month;
 use crate::offers::Menu;
 use crate::{Tables, words};
@@ -68,7 +69,8 @@ pub(super) fn calendar(view: &Tables, by: u32, look: Look, cx: &Context<Tables>)
         let chips = chips.by_ref().take(of.len().min(room));
         let chips = chips.map(|(place, row)| {
             let id = format!("table-chip-{}", view.open.named_by(row));
-            let (chip, said) = chip(view, row, by, id, look);
+            let lit = view.open.fresh.row(row, cx);
+            let (chip, said) = chip(view, row, by, id, lit, look);
             let chip = chip
                 .aria_label(said)
                 .aria_selected(view.open.is_beside(row));
@@ -133,7 +135,7 @@ pub(super) fn calendar(view: &Tables, by: u32, look: Look, cx: &Context<Tables>)
                 .child(weeks),
         );
     let lifted = |row| {
-        let (chip, _) = chip(view, row, by, "table-chip-carried".to_owned(), look);
+        let (chip, _) = chip(view, row, by, "table-chip-carried".to_owned(), None, look);
         chip.border_1()
             .border_color(theme.border_strong)
             .into_any_element()
@@ -321,7 +323,14 @@ fn head_of_day(
 }
 
 /// A row on its day, and what it says as it is read out.
-fn chip(view: &Tables, row: u64, by: u32, id: String, look: Look) -> (Stateful<Div>, String) {
+fn chip(
+    view: &Tables,
+    row: u64,
+    by: u32,
+    id: String,
+    lit: Option<Lit>,
+    look: Look,
+) -> (Stateful<Div>, String) {
     let Look { ladder, theme, .. } = look;
     let name = row_name(view, row);
     let at = match view.open.cell(row, by) {
@@ -332,6 +341,9 @@ fn chip(view: &Tables, row: u64, by: u32, id: String, look: Look) -> (Stateful<D
         Some(at) => format!("{at} {name}"),
         None => name,
     };
+    let writing = view.open.writing_in_row(row);
+    let aloud = here::aloud(view, &writing, said.clone());
+    let here = here::name(view, &writing, &id).map(|name| name.right_0());
     let is_open = view.open.is_beside(row);
     let hover = theme.border;
     let chip = div()
@@ -350,6 +362,11 @@ fn chip(view: &Tables, row: u64, by: u32, id: String, look: Look) -> (Stateful<D
         })
         .hover(move |style| style.bg(hover))
         .text_type(ladder.caption)
-        .child(div().min_w_0().truncate().child(said.clone()));
-    (chip, said)
+        .relative()
+        .children(fresh::light(lit, theme))
+        .children(here::edge(view, &writing).map(|edge| edge.rounded(design::rem(4.))))
+        .child(div().min_w_0().truncate().child(said))
+        .children(fresh::writer(view, lit, look).map(|name| name.right_0()))
+        .children(here);
+    (chip, aloud)
 }

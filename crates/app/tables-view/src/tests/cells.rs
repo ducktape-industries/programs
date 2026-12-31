@@ -195,6 +195,38 @@ fn words_typed_into_a_cell_of_a_choice_look_for_it_at_once() {
 }
 
 #[test]
+fn tab_in_an_open_list_goes_on_and_takes_only_what_was_looked_for_or_walked_to() {
+    let net = Net::started();
+    let mut cx = opened(&net, "1");
+    press(&mut cx, "cell-1-2");
+    list_opens(&mut cx);
+    let search = view::design::picker_search("cell-1-2-list");
+    key(&mut cx, &search, "tab");
+    assert_eq!(sent(&cx), [], "it is quiet still");
+    assert_eq!(has_the_keyboard(&cx).as_deref(), Some("cell-1-3"));
+    key(&mut cx, "cell-1-3", "shift-tab");
+    key(&mut cx, "cell-1-2", "enter");
+    list_opens(&mut cx);
+    key(&mut cx, &search, "up");
+    key(&mut cx, &search, "shift-tab");
+    let before_quiet = [write(1, 2, "Regular")];
+    assert_eq!(
+        sent(&cx),
+        before_quiet,
+        "the list opens at what the cell holds"
+    );
+    assert_eq!(has_the_keyboard(&cx).as_deref(), Some("cell-1-1"));
+    key(&mut cx, "cell-1-1", "tab");
+    key(&mut cx, "cell-1-2", "enter");
+    list_opens(&mut cx);
+    types(&mut cx, &search, "le");
+    key(&mut cx, &search, "tab");
+    settled(&mut cx);
+    assert_eq!(net.says(&["Stage"])[0], "Lead");
+    assert_eq!(has_the_keyboard(&cx).as_deref(), Some("cell-1-3"));
+}
+
+#[test]
 fn a_choice_that_was_looked_for_and_given_up_stays_as_it_was_and_one_emptied_is_empty() {
     let net = Net::started();
     let mut cx = opened(&net, "1");

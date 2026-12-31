@@ -129,6 +129,8 @@ fn a_table_at_either_stance_is_never_so_narrow_that_a_column_leaves_words_no_roo
         view::testing::drawn_px(boxed),
         px(four(design::POINTER.small))
     );
+    let stands = cx.style("boxed-plan-table-grid").align_self;
+    assert!(stands.is_some(), "its box ends where its columns do");
     let ruled = cx.node("ruled-plan-table-grid").children()[0].style();
     let ruled = cx.styles()[ruled.expect("a style")].min_size.width;
     let less_the_last_gap = four(design::POINTER.secondary) - design::space::MD.0;

@@ -66,6 +66,9 @@ pub enum Kind {
         formula: String,
         shown: Option<Shown>,
     } = 11,
+    /// One that somebody made here, by its number. A column answers what its cells are kept as and has
+    /// the kind itself in `made`.
+    Made(u64) = 12,
 }
 
 /// How what a formula works out is shown.
@@ -119,6 +122,44 @@ pub struct Column {
     pub total: Total,
     /// How wide it is drawn, in points.
     pub width: Option<u16>,
+    /// The kind somebody made that its cells are of, whole, beside the `kind` they are kept as.
+    pub made: Later<Option<Open<Made>>>,
+}
+
+/// One value in the list of a kind somebody made, and what it goes by there.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Offered {
+    pub value: String,
+    pub says: Option<String>,
+}
+
+/// A kind of column somebody made here for every table. It never changes, so each column of it keeps a
+/// copy.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Made {
+    pub number: u64,
+    pub name: String,
+    /// Of Lucide, by its name.
+    pub icon: Option<String>,
+    /// What its cells are kept as.
+    pub kind: Kind,
+    /// Formulas over `{value}`: whether a cell takes it, what it shows, and the link it opens.
+    pub takes: Option<String>,
+    pub shows: Option<String>,
+    pub opens: Option<String>,
+    /// What stands in the list under a cell, in this order.
+    pub offers: Vec<Offered>,
+    pub by: AccountNumber,
+    /// Whom it was made for.
+    pub whom: Option<AccountNumber>,
+    pub at: u64,
+    pub from: Option<String>,
+}
+
+/// What came of an op on a kind somebody made: its number.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct KindMade {
+    pub kind: u64,
 }
 
 /// A column to make.

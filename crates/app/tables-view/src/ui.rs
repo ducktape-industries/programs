@@ -1,12 +1,15 @@
 //! What the view draws: every table, or the one that is open with what stands beside it, or a file that
 //! is looked over before it is added, with menus and forms over any of them. It only reads.
+mod against;
 mod bar;
 mod board;
 mod calendar;
 mod carried;
 mod cell;
 mod file;
+mod fresh;
 mod grid;
+mod here;
 mod list;
 mod over;
 mod phone;
@@ -109,7 +112,7 @@ pub(crate) fn render(
 pub(crate) fn in_words(view: &Tables, column: &Column, cell: &Cell) -> String {
     match cell {
         Cell::Person(account) => view.named(*account),
-        cell => said_of(column, cell),
+        cell => said_of(&view.open.rulebook, column, cell),
     }
 }
 

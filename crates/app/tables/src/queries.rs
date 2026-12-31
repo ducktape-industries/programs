@@ -1,7 +1,6 @@
 //! What tables answers: the tables there are, one of them whole, its rows as words for whoever reads a
 //! few, its rows as they are kept for a client that holds them all, and what was done to it.
 use std::borrow::Cow;
-use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use abi::open::{Later, Open};
@@ -15,7 +14,7 @@ use crate::state::*;
 use crate::turn::{Held, day_asked, head, stand};
 use crate::{
     Cell, Change, Column, Found, Kind, Listed, News, Pick, Query, Read, Reply, Row, RowChange,
-    RowText, RowWhole, Spot, Sum, Sums, Table, Tally,
+    RowText, RowWhole, Spot, Sum, Sums, Table, Tally, Total,
 };
 
 /// How many rows are read from the store at a time.
@@ -117,6 +116,10 @@ pub(crate) fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         }
         Query::LinksInside(ask) => Reply::LinksInside(crate::links::inside(ctx, &ask)?),
         Query::Screen { table, view } => Reply::Screen(crate::screen::screen(ctx, table, view)?),
+        Query::Kinds { offered, page } => {
+            let offered = offered.unwrap_or(true);
+            Reply::Kinds(crate::kinds::listed(ctx, offered, &page)?)
+        }
     })
 }
 
@@ -411,7 +414,7 @@ fn sorted(
 ) -> Result<Found, Error> {
     let Question { sheet, picked, .. } = question;
     let order = |left: (&[Cell], u64), right: (&[Cell], u64)| {
-        let by_keys = sheet.sorted(picked, left.0, right.0);
+        let by_keys = sheet.sorted(&picked.sorts, left.0, right.0);
         by_keys.then(left.1.cmp(&right.1))
     };
     let mut count = 0;
@@ -449,6 +452,17 @@ struct Together {
     rows: u64,
     held: Vec<Vec<Cell>>,
 }
+
+/// A group whose cells are added up, and where it stands among the others.
+struct Tallied {
+    place: PlaceOfGroup,
+    is: Cell,
+    rows: u64,
+    sums: Vec<Cell>,
+}
+
+/// What a group is sorted by, and what its rows share, which no other group has.
+type PlaceOfGroup = (Vec<Cell>, Vec<u8>);
 
 fn sums_by(
     ctx: &QueryCtx,
@@ -500,50 +514,69 @@ fn sums_by(
         }
         Ok(true)
     })?;
-    let order = |left: (&[u8], &Cell), right: (&[u8], &Cell)| {
-        let by_what_they_are = by.map_or(Ordering::Equal, |(column, _)| {
-            sheet.groups_order(column.column, left.1, right.1)
-        });
-        by_what_they_are.then_with(|| left.0.cmp(right.0))
-    };
     let count = groups.len() as u64;
-    let mut groups: Vec<(Vec<u8>, Together)> = groups.into_iter().collect();
-    if let Some(last) = place::<Cell>(&listing)? {
-        let of = abi::encode(&last);
-        groups.retain(|(key, group)| order((key, &group.is), (&of, &last)).is_gt());
+    let is_shared = |column: u32| by.is_some_and(|(shared, _)| shared.column == column);
+    let summed = |column: u32| columns.iter().position(|(one, _)| *one == column);
+    let says_of_groups = |column: u32| is_shared(column) | summed(column).is_some();
+    let mut sorts = picked.sorts.clone();
+    sorts.retain(|(column, _)| says_of_groups(*column));
+    sorts.extend(by.map(|(shared, _)| (shared.column, false)));
+    let tallied = |(shares, group): (Vec<u8>, Together)| {
+        let Together { is, rows, held } = group;
+        let sums = columns.iter().zip(held).map(|((column, total), held)| {
+            sheet.total(*column, *total, held.into_iter().map(Cow::Owned))
+        });
+        let sums: Vec<Cell> = sums.collect();
+        let key = |(column, _): &(u32, bool)| match summed(*column) {
+            Some(at) if !is_shared(*column) => sums[at].clone(),
+            _ => is.clone(),
+        };
+        Tallied {
+            place: (sorts.iter().map(key).collect(), shares),
+            is,
+            rows,
+            sums,
+        }
+    };
+    let mut groups: Vec<Tallied> = groups.into_iter().map(tallied).collect();
+    let order = |left: &PlaceOfGroup, right: &PlaceOfGroup| {
+        let by_keys = sheet.sorted(&sorts, &left.0, &right.0);
+        by_keys.then_with(|| left.1.cmp(&right.1))
+    };
+    if let Some(last) = place::<PlaceOfGroup>(&listing)? {
+        groups.retain(|group| order(&group.place, &last).is_gt());
     }
-    groups.sort_by(|left, right| order((&left.0, &left.1.is), (&right.0, &right.1.is)));
+    groups.sort_by(|left, right| order(&left.place, &right.place));
     let limit = usize::try_from(listing.limit()).unwrap_or(usize::MAX);
     let is_more = groups.len() > limit;
     groups.truncate(limit);
-    let last = groups
-        .last()
-        .filter(|_| is_more)
-        .map(|(key, _)| key.clone());
+    let last = groups.last().filter(|_| is_more);
+    let last = last.map(|group| abi::encode(&group.place));
     let named = |is: &Cell| {
         by.map_or(String::new(), |(column, every)| {
             group_said(column, every, is)
         })
     };
-    let are: Vec<String> = groups.iter().map(|(_, group)| named(&group.is)).collect();
+    let are: Vec<String> = groups.iter().map(|group| named(&group.is)).collect();
     let names = names_in(ctx, are.iter().map(String::as_str))?;
-    let said = are.into_iter().zip(groups).map(|(is, (_, group))| {
+    let said = are.into_iter().zip(groups).map(|(is, group)| {
         let account = match group.is {
             Cell::Person(account) => Some(account),
             _ => None,
         };
         let name = account.and_then(|account| names.get(&account).cloned());
-        let shown = || by.map(|(column, every)| group_shown(column, every, &group.is));
-        let shown = name.or_else(shown).unwrap_or_default();
-        let summed = (columns.iter().zip(group.held)).map(|((column, total), held)| {
-            let comes_to = sheet.total(*column, *total, held.into_iter().map(Cow::Owned));
+        let by_rule = || sheet.rulebook.shown(by?.0, &group.is);
+        let in_figures = || by.map(|(column, every)| group_shown(column, every, &group.is));
+        let shown = name.or_else(by_rule).or_else(in_figures);
+        let shown = shown.unwrap_or_default();
+        let shown_and_bare = |((column, total), comes_to): (&(u32, Total), Cell)| {
             let figure = match comes_to {
                 Cell::Number(number) => number.to_string(),
                 _ => String::new(),
             };
             (sheet.total_shown(*column, *total, &comes_to), figure)
-        });
-        let (sums, figures) = summed.unzip();
+        };
+        let (sums, figures) = (columns.iter().zip(group.sums)).map(shown_and_bare).unzip();
         Tally {
             said: Later(shown),
             is,

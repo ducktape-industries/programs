@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use program::{Error, ExecCtx, QueryCtx, invalid, not_found};
 
 use crate::people::People;
+use crate::sheet::Rulebook;
 use crate::state::*;
 use crate::turn::{Held, Turn, day_there, put};
 use crate::{Cell, Column, Kind, Landed, Note, Put, PutRow, Row, What};
@@ -53,12 +54,13 @@ pub(crate) fn add(
         .iter()
         .flat_map(|row| columns.iter().copied().zip(row.iter().map(String::as_str)));
     let people = People::named(ctx, typed)?;
+    let rulebook = Rulebook::of(columns.iter().copied());
     let mut kept = Vec::new();
     for (number, typed) in (first..).zip(&rows) {
         let mut cells = Vec::new();
         for (column, typed) in columns.iter().zip(typed) {
-            let cell = people.read(column, typed, today);
-            turn.unread(number, column, &cell);
+            let cell = people.read(&rulebook, column, typed, today);
+            turn.unread(&rulebook, number, column, &cell);
             put(&mut cells, column.column, cell);
         }
         let row = Row {
@@ -128,6 +130,7 @@ pub(crate) fn write(
     let typed = rows.iter().flat_map(|row| &row.cells);
     let typed = typed.filter_map(|put| Some((*columns.get(&put.column)?, put.to.as_str())));
     let people = People::named(ctx, typed)?;
+    let rulebook = Rulebook::of(columns.values().copied());
     for PutRow { row, cells } in &rows {
         let found = turn.take(*row)?.is_some();
         if !found {
@@ -139,9 +142,8 @@ pub(crate) fn write(
             let Some(column) = columns.get(&put.column) else {
                 continue;
             };
-            write_cell(&mut turn, *row, column, put, since, |typed| {
-                people.read(column, typed, today)
-            })?;
+            let read = |typed: &str| people.read(&rulebook, column, typed, today);
+            write_cell(&mut turn, *row, (column, &rulebook), put, since, read)?;
         }
     }
     let (rows, cells) = turn.put_down()?;
@@ -154,7 +156,7 @@ pub(crate) fn write(
 fn write_cell(
     turn: &mut Turn,
     row: u64,
-    column: &Column,
+    (column, rulebook): (&Column, &Rulebook),
     put: &Put,
     since: Option<u64>,
     read: impl Fn(&str) -> Cell,
@@ -182,7 +184,7 @@ fn write_cell(
         turn.kept(row, column, &stands);
         return Ok(());
     }
-    turn.unread(row, column, &cell);
+    turn.unread(rulebook, row, column, &cell);
     if let Some(held) = turn.take(row)? {
         held.set(column.column, cell, note);
     }

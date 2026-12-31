@@ -186,7 +186,7 @@ fn a_link_opens_as_it_is_said_and_one_the_app_opens_nothing_for_has_no_button() 
     }
 }
 
-fn in_a_card(net: &Net, route: &str) -> TestAppContext {
+pub(super) fn in_a_card(net: &Net, route: &str) -> TestAppContext {
     framed(handled(net), route)
 }
 

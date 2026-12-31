@@ -1,6 +1,6 @@
 //! What a table is made of: its name, its columns and its saved views. Each op answers what it changed as
 //! pieces, before and after, so that any can be turned back.
-use abi::open::Open;
+use abi::open::{Later, Open};
 use program::{Error, ExecCtx, invalid, not_found};
 use words::Index;
 
@@ -11,8 +11,8 @@ use crate::sheet::{Sheet, choice_named};
 use crate::state::*;
 use crate::turn::{Turn, day_asked};
 use crate::{
-    Choice, Column, ColumnEdit, Drawn, Group, Kind, Landed, NewColumn, Pick, Shown, View, What,
-    workspace,
+    Choice, Column, ColumnEdit, Drawn, Group, Kind, Landed, Made, NewColumn, Pick, Shown, Total,
+    View, What, kinds, workspace,
 };
 
 pub(crate) const CALLED: Index<u64> = Index::new(NAMES, &[]);
@@ -29,8 +29,19 @@ fn currency(code: &str) -> Result<String, Error> {
     }
 }
 
+/// What the cells of a column are kept as, and the kind somebody made where it is of one.
+fn kind_of(ctx: &ExecCtx, names: Names, kind: Kind) -> Result<(Kind, Option<Made>), Error> {
+    match kind {
+        Kind::Made(number) => {
+            let made = kinds::made(ctx, number)?;
+            Ok((made.kind.clone(), Some(made)))
+        }
+        kind => Ok((kind_kept(names, kind)?, None)),
+    }
+}
+
 /// A kind as it is kept: a formula with its columns by number.
-fn kind_kept(names: Names, kind: Kind) -> Result<Kind, Error> {
+pub(crate) fn kind_kept(names: Names, kind: Kind) -> Result<Kind, Error> {
     Ok(match kind {
         Kind::Money { currency: code } => Kind::Money {
             currency: currency(&code)?,
@@ -86,7 +97,7 @@ fn free_name(head: &Head, name: &str, column: u32) -> Result<String, Error> {
 }
 
 /// Puts new columns last, whose formulas may read each other.
-fn append(head: &mut Head, new: Vec<NewColumn>) -> Result<(), Error> {
+fn append(ctx: &ExecCtx, head: &mut Head, new: Vec<NewColumn>) -> Result<(), Error> {
     let first = head.last_column + 1;
     let mut kinds = Vec::new();
     for NewColumn {
@@ -97,27 +108,27 @@ fn append(head: &mut Head, new: Vec<NewColumn>) -> Result<(), Error> {
     } in new
     {
         let number = head.last_column + 1;
-        let kind = kind.unwrap_or_default();
-        let usual = match kind {
-            Kind::Money { .. } => crate::Total::Sum,
-            _ => crate::Total::None,
-        };
         let mut column = Column {
             column: number,
             name: free_name(head, &name, number)?,
-            total: total.unwrap_or(usual),
             ..Column::default()
         };
         offer(&mut column, choices);
         head.last_column = number;
         head.columns.push(column);
-        kinds.push(kind);
+        kinds.push((kind.unwrap_or_default(), total));
     }
-    for (number, kind) in (first..).zip(kinds) {
-        let kind = kind_kept(head.names(), kind)?;
+    for (number, (kind, total)) in (first..).zip(kinds) {
+        let (kind, made) = kind_of(ctx, head.names(), kind)?;
+        let usual = match kind {
+            Kind::Money { .. } => Total::Sum,
+            _ => Total::None,
+        };
         let column = head.columns.iter_mut().find(|one| one.column == number);
         if let Some(column) = column {
             column.kind = kind;
+            column.made = Later(made.as_ref().map(Open::of));
+            column.total = total.unwrap_or(usual);
         }
     }
     Ok(())
@@ -173,7 +184,7 @@ pub(crate) fn create(
         made: ctx.env().time,
         ..Head::default()
     };
-    append(&mut turn.head, columns)?;
+    append(ctx, &mut turn.head, columns)?;
     STANDING.insert(ctx, &newest_first(table));
     workspace::made(ctx, table, turn.by);
     keep(&turn, &Head::default(), &Vec::new());
@@ -234,7 +245,7 @@ pub(crate) fn add_column(
     let mut turn = Turn::begin(ctx, table, from)?;
     let head = turn.head.clone();
     let place = place_before(&turn.head, before.as_deref())?;
-    append(&mut turn.head, vec![column])?;
+    append(ctx, &mut turn.head, vec![column])?;
     let number = turn.head.last_column;
     turn.head.move_to(number, Some(place));
     let name = turn.head.called(number);
@@ -276,7 +287,7 @@ pub(crate) fn remove_column(
     })
 }
 
-fn edited(head: &Head, column: &Column, edit: ColumnEdit) -> Result<Column, Error> {
+fn edited(ctx: &ExecCtx, head: &Head, column: &Column, edit: ColumnEdit) -> Result<Column, Error> {
     let mut column = column.clone();
     let choice = |column: &Column, name: &str| {
         let found = choice_named(&column.choices, name);
@@ -296,7 +307,9 @@ fn edited(head: &Head, column: &Column, edit: ColumnEdit) -> Result<Column, Erro
     match edit {
         ColumnEdit::Name(name) => column.name = free_name(head, &name, column.column)?,
         ColumnEdit::Kind { kind, choices } => {
-            column.kind = kind_kept(head.names(), kind)?;
+            let (kind, made) = kind_of(ctx, head.names(), kind)?;
+            column.kind = kind;
+            column.made = Later(made.as_ref().map(Open::of));
             offer(&mut column, choices);
         }
         ColumnEdit::AddChoice(name) => offer(&mut column, Some(vec![name])),
@@ -354,7 +367,7 @@ pub(crate) fn edit_column(
             })
         }
         edit => {
-            let now = edited(&head, was, edit)?;
+            let now = edited(ctx, &head, was, edit)?;
             turn.head.put(now.clone());
             (*was != now).then(|| Piece::Column {
                 was: Open::of(was),
@@ -591,8 +604,8 @@ impl Head {
         if stands.name == now.name {
             back.name = was.name;
         }
-        if stands.kind == now.kind {
-            back.kind = was.kind;
+        if (&stands.kind, &stands.made) == (&now.kind, &now.made) {
+            (back.kind, back.made) = (was.kind, was.made);
         }
         if stands.choices == now.choices {
             back.choices = was.choices;

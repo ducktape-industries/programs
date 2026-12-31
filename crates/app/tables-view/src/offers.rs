@@ -32,6 +32,8 @@ pub(crate) enum Menu {
     ReadAs(usize),
     /// The sheets of a file.
     Sheets,
+    /// The columns that tell the rows of a file apart.
+    MatchBy,
     /// The ways to look at the rows that one more view can be.
     NewView,
     /// The rows on a day of a calendar, whose box has no room for all of them.
@@ -97,22 +99,24 @@ pub(crate) enum Does {
     Saves(crate::leaves::As),
     ReadsAs(usize, crate::form::KindIs),
     TakesSheet(usize),
+    MatchesBy(u32),
+    PicksAFile,
     /// One more view of the rows that are looked at, drawn this way by this column.
     AddsView(Drawing, Option<u32>),
     OpensRow(u64),
 }
 
 pub(crate) struct Offer {
-    pub(crate) icon: &'static str,
+    pub(crate) icon: SharedString,
     pub(crate) words: String,
     pub(crate) is_picked: bool,
     pub(crate) is_danger: bool,
     pub(crate) does: Does,
 }
 
-fn offer(icon: &'static str, words: impl Into<String>, does: Does) -> Offer {
+fn offer(icon: impl Into<SharedString>, words: impl Into<String>, does: Does) -> Offer {
     Offer {
-        icon,
+        icon: icon.into(),
         words: words.into(),
         is_picked: false,
         is_danger: false,
@@ -176,6 +180,7 @@ impl Tables {
             }
             Menu::ReadAs(at) => self.offers_to_read_as(at),
             Menu::Sheets => self.offers_of_sheets(),
+            Menu::MatchBy => self.offers_to_match_by(),
             Menu::NewView => self.offers_of_views(),
             Menu::Day(day) => self.offers_of_a_day(day),
         }
@@ -187,10 +192,11 @@ impl Tables {
         let mut offers = vec![offer("table", say!(a_list), list)];
         let columns = self.open.columns.iter();
         offers.extend(columns.clone().filter_map(|column| {
+            let has_a_list = column.made().is_some_and(|made| !made.offers.is_empty());
             let of_few = matches!(column.kind, Kind::Choice | Kind::Person | Kind::YesNo);
             let does = Does::AddsView(Drawing::Board, Some(column.column));
             let words = say!(board_by, column = column.name.clone());
-            of_few.then(|| offer("square-kanban", words, does))
+            (of_few | has_a_list).then(|| offer("square-kanban", words, does))
         }));
         offers.extend(columns.filter_map(|column| {
             let of_days = matches!(column.kind, Kind::Date { .. });
@@ -246,7 +252,7 @@ impl Tables {
     fn each_column(&self, does: impl Fn(&tables_contract::Column) -> Does) -> Vec<Offer> {
         let columns = self.open.columns.iter();
         let line = |column| {
-            let icon = words::kind_icon(&column_kind(column));
+            let icon = words::column_icon(column);
             offer(icon, column.name.clone(), does(column))
         };
         columns.map(line).collect()
@@ -354,6 +360,9 @@ impl Tables {
             ));
         }
         offers.push(offer("clock", say!(history), Does::ShowsPast));
+        if self.may_write() {
+            offers.push(offer("upload", say!(open_a_file), Does::PicksAFile));
+        }
         if self.open.is_whole() {
             let does = Does::Opens(Menu::Files);
             offers.push(offer("download", say!(save_as_file), does));
@@ -387,7 +396,7 @@ impl Tables {
 
     fn offers_of_hidden_columns(&self) -> Vec<Offer> {
         let hidden = self.open.hidden().into_iter().map(|column| {
-            let icon = words::kind_icon(&column_kind(column));
+            let icon = words::column_icon(column);
             offer(icon, column.name.clone(), Does::ShowsColumn(column.column))
         });
         let all = offer("eye", say!(show_every_column), Does::ShowsEveryColumn);
@@ -419,6 +428,20 @@ impl Tables {
             offer("table", sheet.name.clone(), does).picked(at == coming.sheet)
         });
         sheets.collect()
+    }
+
+    fn offers_to_match_by(&self) -> Vec<Offer> {
+        let against = self.coming.as_ref().and_then(|of| of.against.as_ref());
+        let Some(against) = against else {
+            return Vec::new();
+        };
+        let columns = against.keys.iter().filter_map(|key| {
+            let column = self.open.column(*key)?;
+            let icon = words::column_icon(column);
+            let offer = offer(icon, column.name.clone(), Does::MatchesBy(*key));
+            Some(offer.picked(against.by == Some(*key)))
+        });
+        columns.collect()
     }
 
     pub(crate) fn opens_menu(
@@ -453,8 +476,16 @@ impl Tables {
         cx.notify();
     }
 
-    pub(crate) fn opens_form(&mut self, form: Form, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn opens_form(
+        &mut self,
+        mut form: Form,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.said = None;
+        if let Form::Column(form) = &mut form {
+            form.kinds = Some(crate::form::kinds_made(cx));
+        }
         let has_a_field = match &form {
             Form::Filter(form) => {
                 let column = self.open.column(form.column);
@@ -584,6 +615,8 @@ impl Tables {
             Does::Saves(what) => self.saves_a_file(what, cx),
             Does::ReadsAs(column, kind) => self.reads_as(column, kind, cx),
             Does::TakesSheet(sheet) => self.takes_sheet(sheet, cx),
+            Does::MatchesBy(column) => self.matches_by(column, cx),
+            Does::PicksAFile => self.picks_a_file(cx),
             Does::AddsView(drawn, by) => self.adds_view(drawn, by, window, cx),
             Does::OpensRow(row) => self.opens_row(row, cx),
             Does::TakesColumnOff(_) | Does::TakesViewOff(_) | Does::TakesTableOff => {
@@ -686,8 +719,4 @@ impl Tables {
         };
         self.act(op, Then::OpensView, cx);
     }
-}
-
-fn column_kind(column: &tables_contract::Column) -> crate::form::KindIs {
-    crate::form::KindIs::of(&column.kind)
 }

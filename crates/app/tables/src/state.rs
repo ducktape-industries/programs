@@ -7,7 +7,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::AccountNumber;
 use store::{Item, Map, Set};
 
-use crate::{Cell, Change, Column, Each, Note, Row, View};
+use crate::{Cell, Change, Column, Each, Made, Note, Row, View};
 
 /// What a table is made of. Its columns and views name each other by number.
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -116,6 +116,12 @@ pub const ASKED: Set<(u64, String, u64)> = Set::packed("a/", "as/");
 pub const PIECES: Map<(u64, u64), Vec<Piece>> = Map::new("p/");
 /// The screens somebody made, by their table and the change that wrote them.
 pub const SCREENS: Map<(u64, u64), String> = Map::new("d/");
+pub const LAST_KIND: Item<u64> = Item::new("last_kind");
+/// The kinds of column somebody made.
+pub const KINDS: Map<u64, Made> = Map::new("k/");
+/// The kinds that new columns pick from and those taken out of that list, the newest first.
+pub const OFFERED: Set<u64> = Set::new("ko/");
+pub const WITHDRAWN: Set<u64> = Set::new("kw/");
 
 pub const TABLES: &[program::schema::Table] = &[
     LAST.table(),
@@ -140,6 +146,10 @@ pub const TABLES: &[program::schema::Table] = &[
     ASKED.packs_table(),
     PIECES.table(),
     SCREENS.table(),
+    LAST_KIND.table(),
+    KINDS.table(),
+    OFFERED.table(),
+    WITHDRAWN.table(),
 ];
 
 /// A number that is counted up, a change's or a table's, in a key whose rows are read from the newest

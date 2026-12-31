@@ -1,9 +1,11 @@
 //! A row, a saved view or a table in the card of its link, whose own line says what it is called: what the
 //! row's cells say and who changed them last, the screen that a view draws, or the first rows.
+use std::collections::BTreeMap;
+
 use tables_contract::{Found, PageRequest, RowWhole, ask};
 use view::design::{self, Ladder, space};
 use view::prelude::*;
-use view::{Given, Linked, fitted};
+use view::{Div, Given, Linked, Stateful, fitted};
 
 use crate::arranged::answered;
 use crate::ui::in_words;
@@ -20,6 +22,9 @@ pub(crate) struct InItsCard {
     /// The route it was read for, and whether it draws a screen.
     of: Option<(Route, bool)>,
     row: Reread<Option<RowWhole>>,
+    /// What the row said last, and when somebody else changed what it says now in some columns.
+    said: Vec<(String, String)>,
+    lit: BTreeMap<String, u64>,
     rows: Reread<Option<Found>>,
     opens: view::CardOpens,
 }
@@ -93,6 +98,8 @@ impl Tables {
 
     fn reads_the_card(&mut self, cx: &mut Context<Self>) {
         self.card.of = Some((self.route, self.is_a_screen()));
+        self.card.said = Vec::new();
+        self.card.lit = BTreeMap::new();
         let today = self.date_here();
         let (table, view) = match self.route {
             Route::List => return,
@@ -103,7 +110,7 @@ impl Tables {
                     |view| &mut view.card.row,
                     ask::Row { table, row, today },
                     |row| row.and_then(|row| row.read()),
-                    |_, _| {},
+                    |view, _| view.lights_the_card(),
                 );
             }
             Route::Table(table) => (table, None),
@@ -123,6 +130,20 @@ impl Tables {
             |rows| rows.read(),
             |_, _| {},
         );
+    }
+
+    /// Lights the cells of the row that say something else than they did, where somebody else wrote.
+    fn lights_the_card(&mut self) {
+        let Some(Some(row)) = self.card.row.ready() else {
+            return;
+        };
+        let was = std::mem::replace(&mut self.card.said, row.cells.clone());
+        let is_told = !was.is_empty() & (Some(row.changed_by) != self.account);
+        let is_new = |cell: &&(String, String)| is_told & !was.contains(cell);
+        let new = row.cells.iter().filter(is_new);
+        self.card.lit = new
+            .map(|(column, _)| (column.clone(), row.changed))
+            .collect();
     }
 
     /// What is drawn in a card, and nothing at all until the host has said whether one frames this.
@@ -172,7 +193,11 @@ impl Tables {
         let mut lines: Vec<AnyElement> = cells
             .map(|(column, said)| {
                 let said = self.as_shown(column, said);
-                pair(column.clone(), said, ladder, theme).into_any_element()
+                let lit = self.card.lit.get(column).map(|at| {
+                    let id = ElementId::Name(format!("tables-card-lit-{at}").into());
+                    design::written_light(id, theme)
+                });
+                pair(column.clone(), said, lit, ladder, theme).into_any_element()
             })
             .collect();
         let at = row.changed;
@@ -195,7 +220,7 @@ impl Tables {
             let name = cells.next().unwrap_or_default();
             let rest = cells.filter(|said| !said.is_empty()).take(3);
             let rest = rest.collect::<Vec<_>>().join(" · ");
-            pair(name, rest, ladder, theme).into_any_element()
+            pair(name, rest, None, ladder, theme).into_any_element()
         });
         let mut lines: Vec<AnyElement> = lines.collect();
         let left = found.found.unwrap_or_default() as usize;
@@ -212,13 +237,19 @@ impl Tables {
         let columns = self.open.table().map(|table| table.columns.iter());
         let mut columns = columns.into_iter().flatten();
         match columns.find(|of| of.name == column) {
-            Some(column) => in_words(self, column, &answered(column, said)),
+            Some(column) => in_words(self, column, &answered(&self.open.rulebook, column, said)),
             None => said.to_owned(),
         }
     }
 }
 
-fn pair(name: String, said: String, ladder: &Ladder, theme: &Theme) -> impl IntoElement + use<> {
+fn pair(
+    name: String,
+    said: String,
+    lit: Option<Stateful<Div>>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> impl IntoElement + use<> {
     let name = div()
         .flex_none()
         .w(design::rem(120.))
@@ -226,7 +257,12 @@ fn pair(name: String, said: String, ladder: &Ladder, theme: &Theme) -> impl Into
         .text_type(ladder.caption)
         .text_color(theme.muted)
         .child(name);
-    let said = div().flex_1().min_w_0().truncate().child(said);
+    let said = div()
+        .flex_1()
+        .min_w_0()
+        .relative()
+        .children(lit)
+        .child(div().truncate().child(said));
     div()
         .flex()
         .items_center()

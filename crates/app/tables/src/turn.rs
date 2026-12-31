@@ -7,8 +7,9 @@ use program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, not_found, wrong
 
 use crate::day::{Day, DayOrder};
 use crate::pick::Names;
+use crate::sheet::{self, Rulebook};
 use crate::state::*;
-use crate::{Cell, Change, Column, Landed, Note, Row, Spot, What, sheet};
+use crate::{Cell, Change, Column, Landed, Note, Row, Spot, What};
 
 /// How many cells an answer names of those that don't read, and of those that stay.
 const NAMED: usize = 20;
@@ -218,8 +219,8 @@ impl<'c> Turn<'c> {
     }
 
     /// Counts and names a cell that keeps words its column doesn't take.
-    pub(crate) fn unread(&mut self, row: u64, column: &Column, cell: &Cell) {
-        if !sheet::is_unread(&column.kind, cell) {
+    pub(crate) fn unread(&mut self, rulebook: &Rulebook, row: u64, column: &Column, cell: &Cell) {
+        if !rulebook.is_unread(column, cell) {
             return;
         }
         self.landed.unread += 1;

@@ -36,6 +36,32 @@ fn found(host: &MockHost, text: &str) -> Vec<String> {
 }
 
 #[test]
+fn whoever_has_a_table_open_may_say_which_cell_they_are_in_until_it_is_removed() {
+    let host = started();
+    let granted = |table: u64| {
+        let key = program::live::key(&presence::room(table), None);
+        let grant: Option<program::live::Grant> = host.query(env()).record(key).unwrap();
+        grant
+    };
+    let opens = |table: u64| {
+        let env = env().signed(GRACE.to_le_bytes().to_vec(), Some(GRACE));
+        host.attempt(|| Tables::execute(&host.exec(env), Op::PrepareLive { table }))
+    };
+    assert_eq!(granted(1), None);
+    opens(1).unwrap();
+    opens(1).unwrap();
+    assert_eq!(granted(1), Some(presence::grant()));
+    assert!(opens(2).is_err());
+    assert_eq!(granted(2), None);
+    let removes = Op::Remove {
+        table: 1,
+        from: None,
+    };
+    send(&host, ADA, removes);
+    assert!(opens(1).is_err());
+}
+
+#[test]
 fn a_table_is_told_to_the_workspace_and_leaves_every_list_until_it_is_brought_back() {
     let host = host();
     let made = hierarchy_trait::Made {

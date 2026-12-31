@@ -7,6 +7,7 @@ use super::*;
 
 mod answers;
 mod back;
+mod kinds;
 mod screens;
 mod shape;
 mod told;
@@ -25,6 +26,10 @@ fn env() -> Env {
 }
 
 fn try_send(host: &MockHost, by: u64, op: Op) -> Result<Landed, Error> {
+    answered(host, by, op)
+}
+
+fn answered<T: borsh::BorshDeserialize>(host: &MockHost, by: u64, op: Op) -> Result<T, Error> {
     let env = env().signed(by.to_le_bytes().to_vec(), Some(by));
     host.attempt(|| Tables::execute(&host.exec(env), op))?;
     Ok(abi::decode(&host.borrow().output).unwrap())

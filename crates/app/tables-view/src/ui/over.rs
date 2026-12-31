@@ -1,7 +1,7 @@
 //! What stands over the page: a menu where it was pressed for, a form, where a value is from, and on a
 //! phone everything that is asked of the rows.
-use tables_contract::Kind;
 use tables_contract::day::DayOrder;
+use tables_contract::{Kind, Made};
 use view::design::{self, space};
 use view::prelude::*;
 use view::wire::TextChange;
@@ -60,6 +60,7 @@ fn menu_name(view: &Tables, menu: Menu) -> String {
         Menu::GroupBy => say!(group).to_owned(),
         Menu::ReadAs(_) => say!(read_as).to_owned(),
         Menu::Sheets => say!(sheets).to_owned(),
+        Menu::MatchBy => say!(rows_are_matched_by).to_owned(),
         Menu::NewView => say!(new_view).to_owned(),
         Menu::Day(day) => crate::words::day(day),
     }
@@ -112,7 +113,10 @@ fn menu_sheet(view: &Tables, menu: Menu, look: Look, cx: &Context<Tables>) -> An
             view.does(does.clone(), None, window, cx);
         });
         let id = SharedString::from(format!("tables-menu-{place}"));
-        let icon = if offer.is_picked { "check" } else { offer.icon };
+        let icon = match offer.is_picked {
+            true => "check".into(),
+            false => offer.icon,
+        };
         let row = design::sheet_row(id, offer.words, ladder, theme, click)
             .icon(icon)
             .when(offer.is_danger, |row| row.danger())
@@ -183,7 +187,7 @@ fn form_sheet(
     });
     let verb = match form {
         Form::Filter(_) => say!(show),
-        Form::Column(ColumnForm { of: None, .. }) => say!(add_column),
+        Form::Column(form) if form.of.is_none() => say!(add_column),
         _ => say!(save),
     };
     let cancel = design::button("tables-form-cancel", say!(cancel), ladder, theme, cancel)
@@ -250,7 +254,7 @@ fn filter(view: &Tables, form: &FilterForm, look: Look, cx: &Context<Tables>) ->
     let Some(column) = view.open.column(form.column) else {
         return Vec::new();
     };
-    let tests = form::tests(&column.kind).into_iter().map(|test| {
+    let tests = form::tests(column).into_iter().map(|test| {
         let picks = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
             if let Some(form) = view.filter_form() {
                 form.test = test;
@@ -339,23 +343,30 @@ fn column(view: &Tables, form: &ColumnForm, look: Look, cx: &Context<Tables>) ->
         let picks = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
             if let Some(form) = view.column_form() {
                 form.kind = kind;
+                form.made = None;
             }
             cx.notify();
         });
         let id = SharedString::from(format!("tables-kind-{kind:?}"));
         let row = design::sheet_row(id, words::kind(kind), ladder, theme, picks);
-        row.icon(words::kind_icon(&kind)).picked(form.kind == kind)
+        let row = row.icon(words::kind_icon(&kind)).picked(form.is_of(kind));
+        row.into_any_element()
     });
     let kinds = div()
         .id("tables-kinds")
         .role(Role::RadioGroup)
         .aria_label(say!(kind))
+        .mx(-space::BLOCK)
         .max_h(design::rem(300.))
         .overflow_y_scroll()
         .flex()
         .flex_col()
-        .children(kinds);
+        .children(kinds)
+        .children(kinds_made(view, form, look, cx));
     body.push(kinds.into_any_element());
+    if form.made.is_some() {
+        return body;
+    }
     match form.kind {
         KindIs::Money => body.push(currency(form, look, cx)),
         KindIs::Date => {
@@ -415,6 +426,76 @@ fn column(view: &Tables, form: &ColumnForm, look: Look, cx: &Context<Tables>) ->
         }
         _ => {}
     }
+    body
+}
+
+/// The kinds that somebody made here, each with who made it and for whom, and the column's own among them
+/// where it is offered no more.
+fn kinds_made(
+    view: &Tables,
+    form: &ColumnForm,
+    look: Look,
+    cx: &Context<Tables>,
+) -> Vec<AnyElement> {
+    let Look { ladder, theme, .. } = look;
+    let Some(pages) = form.kinds.as_ref().filter(|pages| !pages.is_loading()) else {
+        return Vec::new();
+    };
+    let head = design::section_head("tables-kinds-made", say!(made_here), ladder, theme);
+    let mut body = vec![head.into_any_element()];
+    if let Some(refused) = pages.failed() {
+        let again = cx.listener(|view: &mut Tables, _: &ClickEvent, _, cx| {
+            if let Some(kinds) = view.column_form().and_then(|form| form.kinds.as_mut()) {
+                kinds.reread(cx);
+            }
+        });
+        let why = design::sentence(refused);
+        let refused = design::refused("tables-kinds-refused", why, ladder, theme, again);
+        body.push(refused.into_any_element());
+        return body;
+    }
+    let is_there = |of: &&Made| pages.rows().iter().any(|made| made.number == of.number);
+    let own = form.had.iter().filter(|made| !is_there(made));
+    let kinds: Vec<&Made> = own.chain(pages.rows()).collect();
+    if kinds.is_empty() {
+        let how = design::quiet(say!(no_kinds_made), theme).px(space::BLOCK);
+        body.push(how.into_any_element());
+    }
+    let kinds = kinds.into_iter().map(|made| {
+        let picked = form.made.as_ref().map(|picked| picked.number) == Some(made.number);
+        let kind = made.clone();
+        let picks = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
+            if let Some(form) = view.column_form() {
+                form.made = Some(kind.clone());
+            }
+            cx.notify();
+        });
+        let by = view.named(made.by);
+        let whom = made.whom.filter(|whom| *whom != made.by);
+        let hint = match whom.map(|whom| view.named(whom)) {
+            Some(whom) => say!(made_by_for, by, whom),
+            None => by,
+        };
+        let id = SharedString::from(format!("tables-kind-made-{}", made.number));
+        design::sheet_row(id, made.name.clone(), ladder, theme, picks)
+            .icon(words::made_icon(made))
+            .hint(hint)
+            .picked(picked)
+            .into_any_element()
+    });
+    body.extend(kinds);
+    let more = pages.goes_on().then(|| {
+        let more = cx.listener(|view: &mut Tables, _: &ClickEvent, _, cx| {
+            if let Some(kinds) = view.column_form().and_then(|form| form.kinds.as_mut()) {
+                kinds.more(cx);
+            }
+        });
+        design::button("tables-kinds-more", say!(show_older), ladder, theme, more)
+            .kind(design::Kind::Quiet)
+            .busy(pages.is_reading_more())
+            .into_any_element()
+    });
+    body.extend(more);
     body
 }
 

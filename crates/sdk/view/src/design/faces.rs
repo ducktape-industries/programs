@@ -69,6 +69,15 @@ pub fn name_tag(
         .child(div().truncate().child(words.into()))
 }
 
+/// An edge around the `relative` element it is put in, in the colour of that name's tag.
+pub fn name_edge(name: &str) -> Div {
+    div()
+        .absolute()
+        .inset_0()
+        .border_2()
+        .border_color(tone(::design::ink(name)))
+}
+
 fn stand_in(being: Known, name: &str, size: Face, theme: &Theme) -> Div {
     if name.trim().is_empty() {
         return ground(size, theme.surface_raised);

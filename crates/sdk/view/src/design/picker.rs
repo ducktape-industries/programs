@@ -28,6 +28,7 @@ type Act = Rc<dyn Fn(&mut Window, &mut App)>;
 type Moved = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 type Pressed = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 type Drawn = Rc<dyn Fn() -> AnyElement>;
+type Keyed = Rc<dyn Fn(&KeyDownEvent, &mut Window, &mut App)>;
 
 /// A [`picker`] being built.
 pub struct Picker {
@@ -268,6 +269,7 @@ pub struct PickerList {
     on_move: Option<Moved>,
     on_dismiss: Option<Act>,
     on_escape: Option<Act>,
+    on_tab: Option<Keyed>,
 }
 
 pub fn picker_list(
@@ -296,6 +298,7 @@ pub fn picker_list(
         on_move: None,
         on_dismiss: None,
         on_escape: None,
+        on_tab: None,
     }
 }
 
@@ -365,6 +368,13 @@ impl PickerList {
         self.on_escape = Some(Rc::new(f));
         self
     }
+
+    /// What Tab does, and Tab back, where the keys lead on from here to what the view says comes next, as
+    /// from a cell to the one beside it. It leaves the list for the next stop of the page otherwise.
+    pub fn on_tab(mut self, f: impl Fn(&KeyDownEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_tab = Some(Rc::new(f));
+        self
+    }
 }
 
 fn claimed(key: Named) -> wire::KeyClaim {
@@ -404,6 +414,7 @@ impl PickerList {
             on_move,
             on_dismiss,
             on_escape,
+            on_tab,
         } = self;
         let choices: Rc<[PickerChoice]> = choices.into();
         let is_answered = sought.as_ref().is_none_or(|sought| sought.is_answered);
@@ -431,6 +442,14 @@ impl PickerList {
                 moved(index, window, app)
             })
         };
+        let mut claims = [Named::ArrowUp, Named::ArrowDown, Named::Escape]
+            .map(claimed)
+            .to_vec();
+        if on_tab.is_some() {
+            let mut back = claimed(Named::Tab);
+            back.modifiers.shift = true;
+            claims.extend([claimed(Named::Tab), back]);
+        }
         let keys = {
             let stepped = stepped.clone();
             move |event: &KeyDownEvent, window: &mut Window, app: &mut App| match event
@@ -441,6 +460,11 @@ impl PickerList {
                 "up" => stepped(active.saturating_sub(1), window, app),
                 "down" => stepped((active + 1).min(last), window, app),
                 "escape" => escape(window, app),
+                "tab" => {
+                    if let Some(tabbed) = &on_tab {
+                        tabbed(event, window, app);
+                    }
+                }
                 _ => {}
             }
         };
@@ -464,7 +488,7 @@ impl PickerList {
         let words_shown = placeholder.unwrap_or_else(|| label.clone());
         let input = Input::new(picker_search(&id), &search, words_shown.to_string())
             .placeholder(words_shown.to_string())
-            .claims([Named::ArrowUp, Named::ArrowDown, Named::Escape].map(claimed))
+            .claims(claims)
             .walks(SharedString::from(format!("{id}-choices")))
             .on_key(keys)
             .on_change(retyped)

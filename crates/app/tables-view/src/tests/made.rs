@@ -1,0 +1,176 @@
+//! Columns of a kind somebody made: how one is picked, and what its cells show, take and open.
+use tables_contract::examples;
+use view::methods::LinkVisit;
+
+use super::*;
+
+/// Orders in table 1 are kind 1, one to five drawn as dots, made by Bo for Ada.
+fn with_a_roast() -> Net {
+    let net = Net::started();
+    net.does(BO, roast());
+    let kind = ColumnEdit::Kind {
+        kind: Kind::Made(1),
+        choices: None,
+    };
+    net.does(ADA, orders(kind));
+    net.does(ADA, write(1, 4, "2"));
+    net.does(ADA, write(2, 4, "5"));
+    net
+}
+
+fn roast() -> Op {
+    let mut op = examples::make_kind();
+    if let Op::MakeKind { whom, .. } = &mut op {
+        *whom = Some(ADA);
+    }
+    op
+}
+
+fn orders(edit: ColumnEdit) -> Op {
+    Op::EditColumn {
+        table: 1,
+        column: "Orders".into(),
+        edit,
+        from: None,
+    }
+}
+
+fn dots(filled: usize) -> String {
+    format!(
+        "{}{}",
+        "\u{25cf}".repeat(filled),
+        "\u{25cb}".repeat(5 - filled)
+    )
+}
+
+#[test]
+fn a_kind_somebody_made_is_picked_with_the_others_and_says_who_made_it_for_whom() {
+    let net = Net::started();
+    net.does(BO, roast());
+    let mut cx = opened(&net, "1");
+    press(&mut cx, "table-add-column");
+    says(&cx, say!(made_here));
+    says(&cx, "Bo Rangi, for Ada");
+    types(&mut cx, crate::form::FIELD, "Roast");
+    press(&mut cx, "tables-kind-Money");
+    assert!(cx.find("tables-currency").is_some());
+    press(&mut cx, "tables-kind-made-1");
+    assert!(
+        cx.find("tables-currency").is_none(),
+        "what it takes is settled"
+    );
+    press(&mut cx, "tables-form-send");
+    let Some(Op::AddColumn { column, .. }) = sent(&cx).pop() else {
+        panic!("no column: {:?}", sent(&cx));
+    };
+    assert_eq!((column.kind, column.total), (Some(Kind::Made(1)), None));
+}
+
+#[test]
+fn where_nobody_made_one_the_form_says_how_one_comes_to_be() {
+    let net = Net::started();
+    let mut cx = opened(&net, "1");
+    press(&mut cx, "table-add-column");
+    says(&cx, say!(no_kinds_made));
+}
+
+#[test]
+fn a_column_left_as_it_was_sends_nothing_also_where_its_kind_is_offered_no_more() {
+    let net = with_a_roast();
+    net.does(
+        BO,
+        Op::OfferKind {
+            kind: 1,
+            offered: false,
+        },
+    );
+    let mut cx = opened(&net, "1");
+    press(&mut cx, "table-column-4");
+    picks(&mut cx, say!(name_and_kind));
+    assert!(cx.find("tables-kind-made-1").is_some(), "{:?}", cx.texts());
+    press(&mut cx, "tables-form-send");
+    assert_eq!(sent(&cx), []);
+    press(&mut cx, "table-column-4");
+    picks(&mut cx, say!(name_and_kind));
+    press(&mut cx, "tables-kind-Number");
+    press(&mut cx, "tables-form-send");
+    let kind = Kind::Number { places: None };
+    let choices = None;
+    assert_eq!(
+        sent(&cx),
+        [Op::EditColumn {
+            table: 1,
+            column: "#4".into(),
+            edit: ColumnEdit::Kind { kind, choices },
+            from: None,
+        }]
+    );
+}
+
+#[test]
+fn a_cell_shows_its_rule_and_takes_what_the_list_calls_a_value() {
+    let net = with_a_roast();
+    let mut cx = opened(&net, "1");
+    says(&cx, &dots(2));
+    says(&cx, &dots(5));
+    press(&mut cx, "cell-1-4");
+    cx.simulate_bounds("table-list-anchor", (300., 200.), (144., 32.));
+    cx.run_until_parked();
+    says(&cx, "Medium dark");
+    press(&mut cx, "cell-1-4-list-Medium dark");
+    settled(&mut cx);
+    assert_eq!(net.says(&["Orders"])[0], "4");
+    press(&mut cx, "cell-3-1");
+    says(&cx, &dots(4));
+}
+
+#[test]
+fn rows_put_together_by_it_stand_under_what_it_shows_and_a_board_has_each_of_its_list() {
+    let net = with_a_roast();
+    let save = |name, drawn| super::ways::save(name, Some("Orders"), drawn);
+    net.does(ADA, save("By roast", tables_contract::Drawn::Rows));
+    net.does(ADA, save("Roasts", tables_contract::Drawn::Board));
+    let cx = opened(&net, "1/view/1");
+    let head = cx.find("table-group-5").expect("the rows of five");
+    assert!(format!("{head:?}").contains("Dark"));
+    says(&cx, &dots(5));
+    let cx = opened(&net, "1/view/2");
+    for filled in 1..=5 {
+        says(&cx, &dots(filled));
+    }
+}
+
+#[test]
+fn a_press_beside_a_value_opens_what_its_rule_makes_of_it() {
+    let net = Net::started();
+    net.does(
+        BO,
+        Op::MakeKind {
+            name: "Order".into(),
+            icon: None,
+            kind: Kind::Text,
+            takes: Some("LEFT({value}, 3) = \"NZ-\"".into()),
+            shows: None,
+            opens: Some("\"example.org/orders/\" & {value}".into()),
+            offers: None,
+            whom: None,
+            from: None,
+        },
+    );
+    let order = Op::AddColumn {
+        table: 1,
+        column: column("Order", Kind::Made(1)),
+        before: None,
+        from: None,
+    };
+    net.does(ADA, order);
+    net.does(ADA, write(1, 8, "NZ-1042"));
+    net.does(ADA, write(2, 8, "ask Bo"));
+    let mut cx = opened(&net, "1");
+    press(&mut cx, "cell-2-8");
+    assert!(cx.find("table-cell-link").is_none());
+    press(&mut cx, "cell-1-8");
+    press(&mut cx, "table-cell-link");
+    let visits = cx.host().requests::<LinkVisit>();
+    assert_eq!(visits[0].link, "https://example.org/orders/NZ-1042");
+}

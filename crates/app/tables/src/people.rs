@@ -6,7 +6,8 @@ use identity_role::{Reference, ask};
 use program::{AccountNumber, Error, QueryCtx};
 
 use crate::pick::Names;
-use crate::{Cell, Column, Filter, Kind, Pick, sheet};
+use crate::sheet::{self, Rulebook};
+use crate::{Cell, Column, Filter, Kind, Pick};
 
 /// What each account that stands in some cells is called.
 pub(crate) fn names_in<'c>(
@@ -62,10 +63,20 @@ impl People {
         ))
     }
 
-    pub(crate) fn read(&self, column: &Column, typed: &str, today: Option<i32>) -> Cell {
-        if column.kind != Kind::Person {
-            return sheet::read(column, typed, today);
+    pub(crate) fn read(
+        &self,
+        rulebook: &Rulebook,
+        column: &Column,
+        typed: &str,
+        today: Option<i32>,
+    ) -> Cell {
+        match column.kind {
+            Kind::Person => self.who(typed),
+            _ => rulebook.read(column, typed, today),
         }
+    }
+
+    fn who(&self, typed: &str) -> Cell {
         match (self.0.get(bare(typed)), typed.trim().is_empty()) {
             (Some(account), _) => Cell::Person(*account),
             (None, true) => Cell::Empty,
@@ -90,10 +101,9 @@ impl People {
                 return filter;
             };
             let values = filter.values.map(|values| {
-                let said = values.iter().map(|value| {
-                    let read = people.read(column, value, None);
-                    sheet::text(column, &read)
-                });
+                let said = values
+                    .iter()
+                    .map(|value| sheet::text(column, &people.who(value)));
                 said.collect()
             });
             Filter { values, ..filter }

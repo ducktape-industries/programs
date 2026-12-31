@@ -1,10 +1,10 @@
 //! Cells copied from a sheet, pasted into the cell a person is in: over the cells to the right of it and
 //! under it, and into new rows where the table ends. All of it shows at once, goes out in lots, and one
-//! press takes the whole of it back.
+//! press takes the whole of it back. What a file brings into a table that is there goes the same way.
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use table_files::copied;
-use tables_contract::{Column, Landed, Op, PutRow};
+use tables_contract::{Column, ColumnEdit, Kind, Landed, Op, PutRow};
 use view::host::{Ended, Error};
 use view::methods::{ClipboardFiles, FileRelease, Pasted};
 use view::prelude::*;
@@ -19,8 +19,22 @@ use crate::{Said, Tables};
 /// About how many cells one op writes over.
 const CELLS_AT_ONCE: usize = 5_000;
 
-/// What one op brings of what was pasted.
+/// What a file brings into a table: other words for cells that are there, and rows it has none of.
+pub(crate) struct Brought {
+    /// What columns of choices are to offer beside what they do.
+    pub(crate) choices: BTreeMap<u32, Vec<String>>,
+    pub(crate) over: Vec<(u64, Vec<(u32, String)>)>,
+    /// The columns that each new row has words for.
+    pub(crate) columns: Vec<u32>,
+    pub(crate) new: Vec<Vec<String>>,
+}
+
+/// What one op brings of what was pasted, or of a file.
 enum Lot {
+    Choices {
+        column: u32,
+        offered: Vec<String>,
+    },
     Over(Cells),
     /// New rows, each under the number it goes by here until it has one.
     New {
@@ -39,6 +53,7 @@ struct Came {
     unread: u64,
     /// Cells right of the last column.
     left_out: u64,
+    is_of_a_file: bool,
 }
 
 /// What was pasted at once, one lot of it on its way.
@@ -52,6 +67,7 @@ pub(crate) struct Paste {
 impl Lot {
     fn is_empty(&self) -> bool {
         match self {
+            Lot::Choices { offered, .. } => offered.is_empty(),
             Lot::Over(cells) => cells.is_empty(),
             Lot::New { rows, .. } => rows.is_empty(),
         }
@@ -60,15 +76,19 @@ impl Lot {
     fn over(&mut self) -> Option<&mut Cells> {
         match self {
             Lot::Over(cells) => Some(cells),
-            Lot::New { .. } => None,
+            Lot::Choices { .. } | Lot::New { .. } => None,
         }
     }
 }
 
 impl Came {
     fn said(&self) -> String {
+        let over = match self.is_of_a_file {
+            true => say!(changed_rows, rows = self.over),
+            false => say!(pasted_over, rows = self.over),
+        };
         let said = [
-            (self.over > 0).then(|| say!(pasted_over, rows = self.over)),
+            (self.over > 0).then_some(over),
             (self.new > 0).then(|| say!(pasted_new, rows = self.new)),
             (self.unread > 0).then(|| say!(pasted_unread, cells = self.unread)),
             (self.left_out > 0).then(|| say!(pasted_left_out, cells = self.left_out)),
@@ -82,6 +102,15 @@ impl Paste {
     pub(crate) fn op(&self, today: Option<String>) -> Op {
         let (table, from) = (self.table, None);
         match &self.lot {
+            Lot::Choices { column, offered } => {
+                let (kind, choices) = (Kind::Choice, Some(offered.clone()));
+                Op::EditColumn {
+                    table,
+                    column: hash(*column),
+                    edit: ColumnEdit::Kind { kind, choices },
+                    from,
+                }
+            }
             Lot::Over(cells) => {
                 let rows: Vec<PutRow> = put_rows(cells);
                 Op::Write {
@@ -198,7 +227,7 @@ impl Tables {
         let here = (at.row, at.column);
         let shown = self.open.shown();
         let from = shown.iter().position(|of| of.column == here.1);
-        let into = |of: &&Column| (takes(&of.kind) != Takes::Nothing).then_some(of.column);
+        let into = |of: &&Column| (takes(of) != Takes::Nothing).then_some(of.column);
         let into: Vec<Option<u32>> = (shown.iter().skip(from.unwrap_or_default()))
             .map(into)
             .collect();
@@ -215,21 +244,65 @@ impl Tables {
         let (over, new) = copied.split_at(rows.len());
         let mut lots = self.writes_over(&rows, over, &into);
         lots.extend(self.begins_rows(new, &into));
+        let came = Came {
+            left_out,
+            ..Came::default()
+        };
+        if self.send_lots(table, lots, came, cx) {
+            self.enter(here, Among::Rows, true, window, cx);
+            self.rearrange(cx);
+        }
+    }
+
+    /// Whether there was anything to send.
+    fn send_lots(
+        &mut self,
+        table: u64,
+        mut lots: VecDeque<Lot>,
+        came: Came,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        lots.retain(|lot| !lot.is_empty());
         let Some(lot) = lots.pop_front() else {
-            return;
+            return false;
         };
         self.said = None;
         let paste = Paste {
             table,
             lot,
             then: lots,
-            came: Came {
-                left_out,
-                ..Came::default()
-            },
+            came,
         };
         self.sends_paste(paste, cx);
-        self.enter(here, Among::Rows, true, window, cx);
+        true
+    }
+
+    /// Writes what a file brings into the table that is open: a choice there is none of yet first, since
+    /// the cells that say it come after.
+    pub(crate) fn brings(&mut self, brought: Brought, cx: &mut Context<Self>) {
+        let Some(table) = self.route.table() else {
+            return;
+        };
+        let choices = brought.choices.into_iter();
+        let choices = choices.map(|(column, offered)| Lot::Choices { column, offered });
+        let mut lots: VecDeque<Lot> = choices.collect();
+        let mut cells = Cells::new();
+        for (row, to) in brought.over {
+            for (column, to) in to {
+                self.open.types(row, column, to.clone(), self.today);
+                cells.insert((row, column), to);
+            }
+            if cells.len() >= CELLS_AT_ONCE {
+                lots.push_back(Lot::Over(std::mem::take(&mut cells)));
+            }
+        }
+        lots.push_back(Lot::Over(cells));
+        lots.extend(self.begins(&brought.columns, &brought.new));
+        let came = Came {
+            is_of_a_file: true,
+            ..Came::default()
+        };
+        self.send_lots(table, lots, came, cx);
         self.rearrange(cx);
     }
 
@@ -254,7 +327,6 @@ impl Tables {
             }
             lots.push_back(Lot::Over(cells));
         }
-        lots.retain(|lot| !lot.is_empty());
         lots
     }
 
@@ -282,6 +354,11 @@ impl Tables {
                 row
             })
             .collect();
+        self.begins(&columns, &rows)
+    }
+
+    /// Shows new rows at once, each under the number it goes by until it has one.
+    fn begins(&mut self, columns: &[u32], rows: &[Vec<String>]) -> VecDeque<Lot> {
         let mut lots = VecDeque::new();
         for rows in rows.chunks(ROWS_AT_ONCE) {
             let mut drafts = Vec::new();
@@ -295,7 +372,7 @@ impl Tables {
             }
             lots.push_back(Lot::New {
                 drafts,
-                columns: columns.clone(),
+                columns: columns.to_vec(),
                 rows: rows.to_vec(),
             });
         }
@@ -310,7 +387,9 @@ impl Tables {
             mut came,
         } = paste;
         let is_here = self.route.table() == Some(table);
+        let says_of_cells = !matches!(lot, Lot::Choices { .. });
         match lot {
+            Lot::Choices { .. } => {}
             Lot::Over(cells) => {
                 let rows: BTreeSet<u64> = cells.keys().map(|(row, _)| *row).collect();
                 came.over += rows.len() as u64;
@@ -337,7 +416,7 @@ impl Tables {
                 }
             }
         }
-        came.unread += landed.unread;
+        came.unread += landed.unread * u64::from(says_of_cells);
         let change = Some(landed.change).filter(|change| *change != 0);
         came.changes.extend(change);
         match then.pop_front() {
@@ -370,6 +449,7 @@ impl Tables {
                     }
                 }
                 Lot::New { drafts, .. } => dropped.extend(drafts),
+                Lot::Choices { .. } => {}
             }
         }
         self.sends.drops_drafts(&dropped);

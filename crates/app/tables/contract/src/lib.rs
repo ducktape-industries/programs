@@ -5,9 +5,11 @@ pub mod day;
 pub mod each;
 pub mod examples;
 pub mod formula;
+pub mod made;
 pub mod model;
 pub mod number;
 pub mod pick;
+pub mod presence;
 pub mod sheet;
 
 pub use abi::AccountNumber;
@@ -27,12 +29,12 @@ pub const PROGRAM: &str = "ducktape-industries/tables";
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Described,
 )]
 #[tool_about(
-    "Tables of rows that many people and agents fill in and read together: customers, orders, stock, bookings, a list of anything, thousands of rows long, with columns that know what they hold (text, a number, money, a date, a choice, a person, a file, a link, or a formula over the row). Reach for it whenever somebody speaks of a spreadsheet, a sheet, an Excel or CSV file, a list to keep, a tracker or a database, wants many records found, filtered, sorted, counted or added up, or wants a column filled in for them. tables lists what there is and links_found looks through their names; table answers one's columns and saved views, rows the rows that pass a filter, sums what they come to by group. write changes cells as somebody would type them, add puts rows in, create makes a table, and every change can be taken back with take_back. A cell can say where its value is from, a row has a link that shows it live in a message, a page or a task, and people talk about a table and its rows in its own conversation. Everyone on the network reads and edits every table, so nothing secret goes in one. A text people write together is pages', a drawing sketch's, a file as it is files'. The guide shows each with the JSON to send: ## Find and read rows, ## Change cells, ## Fill in a column for somebody, ## Bring in a file, ## Formulas, ## Take something back, ## Links."
+    "Tables of rows that many people and agents fill in and read together: customers, orders, stock, bookings, a list of anything, thousands of rows long, with columns that know what they hold (text, a number, money, a date, a choice, a person, a file, a link, or a formula over the row). Reach for it whenever somebody speaks of a spreadsheet, a sheet, an Excel or CSV file, a list to keep, a tracker or a database, wants many records found, filtered, sorted, counted or added up, or wants a column filled in for them. tables lists what there is and links_found looks through their names; table answers one's columns and saved views, rows the rows that pass a filter, sums what they come to by group. write changes cells as somebody would type them, add puts rows in, create makes a table, and every change can be taken back with take_back. make_kind makes a kind of column there is none of yet, such as a score drawn as dots or an order number whose page a press opens, for every table here. A cell can say where its value is from, a row has a link that shows it live in a message, a page or a task, and people talk about a table and its rows in its own conversation. Everyone on the network reads and edits every table, so nothing secret goes in one. A text people write together is pages', a drawing sketch's, a file as it is files'. The guide shows each with the JSON to send: ## Find and read rows, ## Change cells, ## Fill in a column for somebody, ## Make a kind of column for somebody, ## Bring in a file, ## Formulas, ## Take something back, ## Links."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Make a table with these columns, in this order; with none, one of text called Name. A column is its name and its kind: text (where kind is left out), number, percent, money by its currency, date, time, yes_no, choice with its choices, person, file, link, or calculates with a formula over the other columns of the row, as in {Spent} / {Orders}. Look through tables first. The answer's table is the number its link ends in. It goes last at the top level of the workspace, seen by everyone at once, until you file it with hierarchy. from is the link of what asked for it, such as a message. Refused for two columns of one name and for a formula that does not read. Any account.", returns = Landed, example = crate::examples::create)]
+    #[tool_op(ends = at_once, description = "Make a table with these columns, in this order; with none, one of text called Name. A column is its name and its kind: text (where kind is left out), number, percent, money by its currency, date, time, yes_no, choice with its choices, person, file, link, calculates with a formula over the other columns of the row, as in {Spent} / {Orders}, or made with the number of a kind somebody made here, which kinds lists. Look through tables first. The answer's table is the number its link ends in. It goes last at the top level of the workspace, seen by everyone at once, until you file it with hierarchy. from is the link of what asked for it, such as a message. Refused for two columns of one name and for a formula that does not read. Any account.", returns = Landed, example = crate::examples::create)]
     Create {
         name: String,
         columns: Vec<NewColumn>,
@@ -119,6 +121,22 @@ pub enum Op {
         screen: String,
         from: Option<String>,
     } = 12,
+    #[tool_op(ends = at_once, description = "Make a kind of column of this network's own, beside text, number, date and the others, for every table: a roast from 1 to 5 drawn as dots, a phone number of one country, an order number whose page a press opens. kind is what its cells are kept as and sort and add up by (text, number, percent, money, date, time, yes_no or link). takes, shows and opens are formulas over {value}, what a cell holds, in the words the guide's ## Formulas has: takes says yes to a value that fits (what doesn't stays in the cell as words, marked), shows makes the words that stand in its place, and opens the link a press beside it opens, such as \"https://example.org/orders/\" & {value}: a page of the web, a duck:// link or mailto: with an address. offers is the list under a cell, each a value and what it goes by there, which can be typed too. icon is the name of a Lucide icon, whom the account it was made for. A kind never changes: make a mended one, take the older out of the list with offer_kind, and give a column the new one with edit_column. Look through kinds first. The answer's kind is its number, which a column takes as {\"made\": 3}. Refused, saying which, for a rule that does not read and a value the kind offers but does not take. Any account.", returns = KindMade, example = crate::examples::make_kind)]
+    MakeKind {
+        name: String,
+        icon: Option<String>,
+        kind: Kind,
+        takes: Option<String>,
+        shows: Option<String>,
+        opens: Option<String>,
+        offers: Option<Vec<Offered>>,
+        whom: Option<AccountNumber>,
+        from: Option<String>,
+    } = 13,
+    #[tool_op(ends = at_once, description = "Take a kind somebody made out of the list that new columns pick from, or put it back into it: offered says which. Columns that are of it stay as they are. Any account.", returns = KindMade, example = crate::examples::offer_kind)]
+    OfferKind { kind: u64, offered: bool } = 14,
+    #[tool_op(ends = at_once, description = "Sent by a table's view, once in the table's life: open the live room, table/<its number>, in which whoever has a cell open to write in it says which one. A view publishes a stream track there, at/<its account's number>/<a name of the view's own>, for as long as its person is in a cell, and hears every other account's. An object there is a cell: a u32 length and then, in borsh, the row's number (u64) and the column's (u32); the newest one says where that person is, a track that ends that they left, and bytes past those are a later build's to read. A view says its cell again whenever it is told that who listens changed. Nothing said there touches the chain, it keeps nobody from writing the same cell, and an agent needs none of it: what it writes shows under its name as it lands. Refused for a table that is missing or removed. Any account.", example = crate::examples::prepare_live)]
+    PrepareLive { table: u64 } = 15,
 }
 
 #[derive(
@@ -156,7 +174,7 @@ pub enum Query {
         page: PageRequest,
     } = 2,
     #[ask(Reply::Sums(Open<Sums>))]
-    #[tool_query(description = "What the rows that pass pick come to, by group: how many say the same in the column group names, and what each of sums comes to for them (sum, average, lowest, highest, filled, different), in figures as bare numbers. said is what a group says as the table shows it, an amount as $18,240.00 and a person by name, though a day as 2026-08-28, and account whose it is. With no group, one line for all of them. A column of dates groups by day, week, month, quarter or year. 20 groups a page unless page gives a limit, in the order a sort by that column has, and found says how many there are. today is as in rows. Refused for a table of more than about a million cells.", example = crate::examples::sums)]
+    #[tool_query(description = "What the rows that pass pick come to, by group: how many say the same in the column group names, and what each of sums comes to for them (sum, average, lowest, highest, filled, different), in figures as bare numbers. said is what a group says as the table shows it, an amount as $18,240.00 and a person by name, though a day as 2026-08-28, and account whose it is. With no group, one line for all of them. A column of dates groups by day, week, month, quarter or year. 20 groups a page unless page gives a limit, and found says how many there are. They stand in the order a sort by that column has, or by the sorts of pick where one names that column or one of sums: largest sum first with down, so that a limit of 5 answers the five who spent most. today is as in rows. Refused for a table of more than about a million cells.", example = crate::examples::sums)]
     Sums {
         table: u64,
         view: Option<u64>,
@@ -233,6 +251,12 @@ pub enum Query {
         today: Option<String>,
         page: PageRequest,
     } = 16,
+    #[ask(Reply::Kinds(PageRows<Open<Made>>))]
+    #[tool_query(description = "The kinds of column that people and agents made here, the newest first: what each is kept as, takes, shows, opens and offers, who made it and for whom. A column of any table takes one as {\"made\": 3}, by its number. offered false lists those taken out of the list.", example = crate::examples::kinds)]
+    Kinds {
+        offered: Option<bool>,
+        page: PageRequest,
+    } = 17,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -255,6 +279,7 @@ pub enum Reply {
     LinksFound(store::found::Found) = 13,
     LinksInside(Inside) = 14,
     Screen(Option<String>) = 15,
+    Kinds(PageRows<Open<Made>>) = 16,
 }
 
 pub struct Contract;
@@ -286,6 +311,9 @@ fn variants_only_append() {
             "SaveView",
             "RemoveView",
             "SaveScreen",
+            "MakeKind",
+            "OfferKind",
+            "PrepareLive",
         ]
     );
     assert_eq!(
@@ -308,6 +336,7 @@ fn variants_only_append() {
             "LinksInside",
             "Screen",
             "RowsShown",
+            "Kinds",
         ]
     );
     assert_eq!(
@@ -331,6 +360,7 @@ fn variants_only_append() {
             "File",
             "Link",
             "Calculates",
+            "Made",
         ]
     );
     assert_eq!(

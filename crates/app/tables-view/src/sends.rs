@@ -47,6 +47,8 @@ pub(crate) enum Then {
     OpensRow,
     /// The view it saved is the one that is open.
     OpensView,
+    /// The column it added is scrolled to.
+    ShowsColumn,
     /// The table is gone, and the list is where it was opened from.
     OpensList(String),
 }
@@ -453,7 +455,12 @@ impl Tables {
                     self.go(Route::View(landed.table, view), cx);
                 }
             }
-            Then::OpensRow | Then::OpensView => {}
+            Then::ShowsColumn if is_still_there => {
+                let made = landed.made.map(u32::try_from);
+                self.open.across.comes = made.and_then(Result::ok);
+                self.shows_what_came(cx);
+            }
+            Then::OpensRow | Then::OpensView | Then::ShowsColumn => {}
             Then::OpensList(words) => {
                 if is_still_there {
                     self.go(Route::List, cx);

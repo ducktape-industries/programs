@@ -30,9 +30,7 @@ fn amount<'c>(columns: &[&'c Column]) -> Option<&'c Column> {
     let money = after
         .clone()
         .find(|column| matches!(column.kind, Kind::Money { .. }));
-    let counts = after
-        .clone()
-        .find(|column| words::stands_right(&column.kind));
+    let counts = after.clone().find(|column| words::stands_right(column));
     money.or(counts).copied()
 }
 

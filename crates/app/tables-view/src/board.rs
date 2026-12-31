@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use tables_contract::pick::group_said;
-use tables_contract::sheet::{self, Sheet};
+use tables_contract::sheet::{self, Rulebook, Sheet};
 use tables_contract::{Cell, Column, Every, Kind};
 use view::prelude::*;
 
@@ -33,7 +33,13 @@ pub(crate) fn takes_cards(column: &Column, every: Option<Every>) -> bool {
     }
 }
 
-fn offered(column: &Column) -> Vec<Cell> {
+fn offered(rulebook: &Rulebook, column: &Column) -> Vec<Cell> {
+    if let Some(made) = column.made() {
+        let offers = made.offers.iter();
+        return offers
+            .map(|offer| rulebook.read(column, &offer.value, None))
+            .collect();
+    }
     match column.kind {
         Kind::Choice => {
             let choices = column.choices.iter().filter(|choice| !choice.removed);
@@ -46,6 +52,7 @@ fn offered(column: &Column) -> Vec<Cell> {
 
 /// The columns of a board, each scrolled as the one was that `stood` there for the same thing.
 pub(crate) fn stacks(
+    rulebook: &Rulebook,
     (column, every): (&Column, Option<Every>),
     is_written: bool,
     arranged: &Arranged,
@@ -53,7 +60,7 @@ pub(crate) fn stacks(
 ) -> Vec<Stack> {
     let takes = is_written & takes_cards(column, every);
     let stack = |is: Cell, of: Range<usize>| {
-        let is_odd = sheet::is_unread(&column.kind, &is);
+        let is_odd = rulebook.is_unread(column, &is);
         Stack {
             said: group_said(column, every, &is),
             to: (takes & !is_odd).then(|| sheet::text(column, &is)),
@@ -67,7 +74,7 @@ pub(crate) fn stacks(
     let mut stacks: Vec<Stack> = heads
         .map(|head| stack(head.is.clone(), head.of.clone()))
         .collect();
-    for is in offered(column) {
+    for is in offered(rulebook, column) {
         let has_rows = stacks.iter().any(|stack| stack.is == is);
         if !has_rows {
             stacks.push(stack(is, 0..0));

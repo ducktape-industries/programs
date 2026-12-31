@@ -1,10 +1,11 @@
 //! Tables that people and agents fill in and read together. `turn` lands an op as one change of a table,
 //! `rows` and `shape` are what is done to its rows and to its columns and views, `screen` keeps the views
-//! that somebody drew themselves, `back` takes a change back, `people` knows whom words stand for,
+//! that somebody drew themselves, `kinds` the kinds of column somebody made for every table, `back` takes a change back, `people` knows whom words stand for,
 //! `queries` and `links` answer, and `discussed` is the talk about it. How a cell is read and a row is
 //! picked stands in the contract, which the view goes by too.
 mod back;
 mod discussed;
+mod kinds;
 mod links;
 mod people;
 mod queries;
@@ -17,6 +18,7 @@ mod tests;
 mod turn;
 mod workspace;
 
+use program::live;
 use program::requires::Requires;
 use program::schema::Table as Stored;
 use program::tools::Tools;
@@ -140,6 +142,45 @@ impl Program for Tables {
                 screen,
                 from,
             } => screen::save_screen(ctx, table, view, (name, screen), from),
+            Op::MakeKind {
+                name,
+                icon,
+                kind,
+                takes,
+                shows,
+                opens,
+                offers,
+                whom,
+                from,
+            } => {
+                let made = kinds::make(
+                    ctx,
+                    Made {
+                        name,
+                        icon,
+                        kind,
+                        takes,
+                        shows,
+                        opens,
+                        offers: offers.unwrap_or_default(),
+                        whom,
+                        from,
+                        ..Made::default()
+                    },
+                )?;
+                ctx.set_return_data(abi::encode(&made));
+                return Ok(());
+            }
+            Op::OfferKind { kind, offered } => {
+                let offered = kinds::offer(ctx, kind, offered)?;
+                ctx.set_return_data(abi::encode(&offered));
+                return Ok(());
+            }
+            Op::PrepareLive { table } => {
+                turn::Turn::begin(ctx, table, None)?;
+                live::grant(ctx, &presence::room(table), None, presence::grant());
+                return Ok(());
+            }
         }?;
         ctx.set_return_data(abi::encode(&landed));
         Ok(())
@@ -200,6 +241,16 @@ pub fn describe(op: &Op) -> describe::Description {
             ("Take a saved view off a table", vec![of(table), view])
         }
         Op::SaveScreen { table, name, .. } => ("Save a screen", vec![of(table), named(name)]),
+        Op::MakeKind { name, .. } => ("Make a kind of column", vec![named(name)]),
+        Op::OfferKind { kind, offered } => {
+            let kind = field("kind", Value::count(*kind));
+            let title = match offered {
+                true => "Offer a kind of column",
+                false => "Offer a kind of column no more",
+            };
+            (title, vec![kind])
+        }
+        Op::PrepareLive { table } => ("Open who is writing in a table", vec![of(table)]),
     };
     describe::Description {
         title: title.to_owned(),

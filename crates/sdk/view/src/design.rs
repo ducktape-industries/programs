@@ -110,6 +110,7 @@ mod wakes;
 mod web_tests;
 mod wipes;
 mod words;
+mod written;
 pub use afloat::Afloat;
 pub use aged::{Worded, aged};
 use answers::done_ground;
@@ -136,7 +137,7 @@ pub use copied::{ValueToCopy, value_to_copy};
 pub use counted::counted;
 pub use covered::{Sent, covered};
 pub use disc::disc_button;
-pub use faces::{NAME_TAG_H, face, initialed, name_tag};
+pub use faces::{NAME_TAG_H, face, initialed, name_edge, name_tag};
 pub(crate) use format::set_utc_offset;
 pub use format::{
     ago, ago_in_words, chosen, clock, date, date_in_digits, day, day_and_month, day_of,
@@ -215,6 +216,7 @@ pub use words::{
     away, bytes, capital, clause, ended, failure, failure_as, heard, is_made_up, listed,
     network_called, program_called, sentence, unread, why_refused,
 };
+pub use written::{written_by, written_light};
 
 use crate::element::Capitals;
 use crate::prelude::*;

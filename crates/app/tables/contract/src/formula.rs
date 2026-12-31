@@ -409,6 +409,17 @@ impl Formula {
         }
     }
 
+    /// Whether what it comes to is another thing on another day.
+    pub fn goes_by_the_day(&self) -> bool {
+        match self {
+            Formula::Call(Function::Today, _) => true,
+            Formula::Call(_, given) => given.iter().any(Formula::goes_by_the_day),
+            Formula::Negative(of) | Formula::Percent(of) => of.goes_by_the_day(),
+            Formula::Both(_, left, right) => left.goes_by_the_day() | right.goes_by_the_day(),
+            Formula::Number(_) | Formula::Text(_) | Formula::Yes(_) | Formula::Column(_) => false,
+        }
+    }
+
     /// Written again, each column as `column` calls it.
     pub fn written(&self, column: &dyn Fn(u32) -> String) -> String {
         let mut out = String::new();

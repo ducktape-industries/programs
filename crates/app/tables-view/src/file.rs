@@ -6,13 +6,14 @@ use identity_role::{Reference, ask as identity};
 use table_files::{Cell as Said, Is, Sheet, Unread, Wears};
 use tables_contract::day::{Day, DayOrder};
 use tables_contract::pick::{Names, is_empty};
-use tables_contract::sheet;
+use tables_contract::sheet::{self, Rulebook};
 use tables_contract::{Choice, Column, Kind, NewColumn, Op, Shown, Total};
 use view::host::Ended;
 use view::methods::Pick as Choosing;
 use view::prelude::*;
 use view::sentence::in_english;
 
+use crate::against::Against;
 use crate::arranged;
 use crate::form::KindIs;
 use crate::sends::{ended, landed};
@@ -39,6 +40,12 @@ pub(crate) struct Coming {
     /// The day it is for whoever brings it, which a date without its year goes by.
     today: i32,
     pub(crate) columns: Vec<Reads>,
+    /// The column whose cells that don't fit are listed.
+    pub(crate) unfolded: Option<usize>,
+    /// What it says of the table it came to, where one is open.
+    pub(crate) against: Option<Against>,
+    /// Whether it goes into that table, once somebody has said so or not.
+    pub(crate) goes_into: Option<bool>,
     pub(crate) is_out: bool,
 }
 
@@ -64,10 +71,16 @@ pub(crate) struct Reads {
     choices: Vec<String>,
     pub(crate) samples: Vec<String>,
     pub(crate) note: Note,
-    /// The cells that hold words the kind can't take, and the first of them.
-    pub(crate) unread: usize,
-    pub(crate) like: String,
+    /// The cells that hold words the kind can't take.
+    pub(crate) odd: Vec<Odd>,
     formula: Option<String>,
+}
+
+/// A cell by its row's number in the file, and what is typed there.
+#[derive(Clone)]
+pub(crate) struct Odd {
+    pub(crate) row: u32,
+    pub(crate) typed: String,
 }
 
 /// Rows on their way into a table.
@@ -194,7 +207,8 @@ impl Counts {
                 kind,
                 ..Column::default()
             };
-            !sheet::is_unread(&column.kind, &sheet::read(&column, bare, None))
+            let plain = Rulebook::default();
+            !plain.is_unread(&column, &plain.read(&column, bare, None))
         };
         if names_something(bare) {
             return;
@@ -346,6 +360,9 @@ impl Coming {
             own,
             today,
             columns: Vec::new(),
+            unfolded: None,
+            against: None,
+            goes_into: None,
             is_out: false,
         };
         coming.looks_at(0);
@@ -373,6 +390,8 @@ impl Coming {
         let Some(of) = self.sheets.get(self.sheet) else {
             return;
         };
+        self.against = None;
+        self.unfolded = None;
         let head = self.head.filter(|_| self.is_named);
         self.first = head.map_or(0, |head| head + 1);
         let named = head.and_then(|head| of.rows.get(head));
@@ -410,8 +429,7 @@ impl Coming {
                     choices: Vec::new(),
                     samples: samples(&counts),
                     note: Note::Nothing,
-                    unread: 0,
-                    like: String::new(),
+                    odd: Vec::new(),
                     formula: written,
                     kind,
                 }
@@ -424,7 +442,7 @@ impl Coming {
     }
 
     /// The rows under the names, those with nothing in them left out.
-    fn rows(&self) -> Vec<&table_files::Row> {
+    pub(crate) fn rows(&self) -> Vec<&table_files::Row> {
         let rows = self.sheets.get(self.sheet).map(|sheet| sheet.rows.iter());
         let rows = rows.into_iter().flatten().skip(self.first);
         rows.filter(|row| filled(row) > 0).collect()
@@ -432,6 +450,18 @@ impl Coming {
 
     pub(crate) fn count(&self) -> usize {
         self.rows().len()
+    }
+
+    /// What a cell says as somebody would type it. None where there is nothing in it, or a formula that
+    /// came to nothing.
+    pub(crate) fn says(&self, row: &table_files::Row, column: usize) -> Option<String> {
+        let reads = self.columns.get(column)?;
+        let cell = row.cells.get(reads.at)?;
+        let is_nothing = matches!(cell.is, Is::Nothing | Is::Fault(_));
+        let wears_percent = cell.wears == Wears::Percent;
+        let is_percent = wears_percent | matches!(reads.kind, Kind::Percent { .. });
+        let words = words_of(cell, is_percent).trim().to_owned();
+        (!is_nothing & !words.is_empty()).then_some(words)
     }
 
     /// A formula is kept only where the table's own rules read it, by columns that come along.
@@ -469,11 +499,12 @@ impl Coming {
         let is_percent = matches!(kind, Kind::Percent { .. });
         let mut different = Vec::new();
         let mut seen = BTreeSet::new();
-        let (mut unread, mut like, mut comes_again) = (0, String::new(), false);
+        let (mut odd, mut comes_again) = (Vec::new(), false);
         let of = Column {
             kind: kind.clone(),
             ..Column::default()
         };
+        let plain = Rulebook::default();
         for row in self.rows() {
             let Some(cell) = row.cells.get(at).filter(|cell| !cell.is.is_nothing()) else {
                 continue;
@@ -485,13 +516,10 @@ impl Coming {
                 different.push(typed.trim().to_owned());
             }
             let reads_itself = matches!(kind, Kind::Choice | Kind::Person);
-            let read = sheet::read(&of, &typed, Some(self.today));
-            let is_odd = !reads_itself & sheet::is_unread(&kind, &read);
+            let read = plain.read(&of, &typed, Some(self.today));
+            let is_odd = !reads_itself & plain.is_unread(&of, &read);
             if is_odd & !is_empty(&read) {
-                unread += 1;
-                if like.is_empty() {
-                    like = typed;
-                }
+                odd.push(Odd { row: row.at, typed });
             }
         }
         let written = self.columns[column].formula.clone();
@@ -506,8 +534,7 @@ impl Coming {
         };
         let reads = &mut self.columns[column];
         reads.note = note;
-        reads.unread = unread;
-        reads.like = like;
+        reads.odd = odd;
         reads.choices = match kind {
             Kind::Choice => different,
             _ => Vec::new(),
@@ -697,6 +724,14 @@ impl Tables {
         cx.notify();
     }
 
+    /// Lists the cells of a column that don't fit, or puts them away.
+    pub(crate) fn unfolds_what_does_not_fit(&mut self, column: usize, cx: &mut Context<Self>) {
+        if let Some(coming) = &mut self.coming {
+            coming.unfolded = Some(column).filter(|_| coming.unfolded != Some(column));
+        }
+        cx.notify();
+    }
+
     pub(crate) fn reads_as(&mut self, column: usize, kind: KindIs, cx: &mut Context<Self>) {
         if let Some(coming) = &mut self.coming {
             coming.reads_as(column, kind);
@@ -826,8 +861,9 @@ pub(crate) fn sample(reads: &Reads, typed: &str, today: i32) -> String {
         choices: vec![Choice::default()].into(),
         ..Column::default()
     };
-    match sheet::read(&column, typed, Some(today)) {
+    let plain = Rulebook::default();
+    match plain.read(&column, typed, Some(today)) {
         tables_contract::Cell::Text(words) => words,
-        cell => arranged::said(&column, &cell),
+        cell => arranged::said(&plain, &column, &cell),
     }
 }
