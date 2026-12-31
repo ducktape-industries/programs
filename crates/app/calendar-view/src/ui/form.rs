@@ -123,7 +123,7 @@ fn body(view: &Calendar, form: &Form, look: Look, cx: &Context<Calendar>) -> Vec
     let Look { ladder, theme, .. } = look;
     if form.is_coming() {
         let coming = design::coming("calendar-form-coming", say!(reading_it), ladder, theme);
-        return vec![coming.build().into_any_element()];
+        return vec![coming.said(3).build().into_any_element()];
     }
     let changed = changes(cx, |form, _: &TextChange| form.refused = None);
     let sends = cx.listener(|view: &mut Calendar, _: &(), _, cx| view.sends_the_form(cx));
@@ -132,7 +132,23 @@ fn body(view: &Calendar, form: &Form, look: Look, cx: &Context<Calendar>) -> Vec
         .on_change(changed)
         .on_submit(sends);
     let name = design::field(name, ladder, theme).into_any_element();
-    let mut body = vec![name, named(say!(when), when(view, form, look, cx), look)];
+    let mut body = Vec::new();
+    if form.changes_a_series() {
+        let scope = match form.is_beside {
+            true => say!(edit_one_time),
+            false => say!(edit_from_here),
+        };
+        body.push(
+            div()
+                .whitespace_normal()
+                .text_type(ladder.secondary)
+                .text_color(theme.muted)
+                .child(scope)
+                .into_any_element(),
+        );
+    }
+    body.push(name);
+    body.push(named(say!(when), when(view, form, look, cx), look));
     body.push(named(say!(who), who(view, form, look, cx), look));
     body.extend(busy(view, look, cx));
     body.extend(form.work.iter().map(|(agent, does)| {
@@ -648,7 +664,7 @@ fn about(view: &Calendar, form: &Form, look: Look, cx: &Context<Calendar>) -> An
         let id = SharedString::from(format!("calendar-form-drops-{link}"));
         let drops = design::icon_button(id, cross(), label, ladder, theme, drops);
         // of several things, the one with whose end it is over
-        let picks = (form.is_due & crate::drawn::is_link(link)).then(|| {
+        let picks = (form.is_due & calendar_contract::is_link(link)).then(|| {
             let is_with = form.with.as_ref() == Some(link);
             let picked = link.clone();
             let picks = changes(cx, move |form, _: &ClickEvent| {

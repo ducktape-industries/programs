@@ -39,7 +39,7 @@ pub(super) fn list(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyEl
             .children(rows)
     });
     div()
-        .id("calendar-list")
+        .id(SharedString::from(format!("calendar-list-{first}")))
         .role(Role::Group)
         .aria_label(words::days(first, last))
         .size_full()

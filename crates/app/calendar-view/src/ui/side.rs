@@ -1,6 +1,6 @@
 //! The event that is open: when it is, what it is about, what comes before it and after it, who is
 //! in it, and what is said about it. Beside the days on a computer, a page of its own on a phone.
-use calendar_contract::{Answer, Seat, Shown, Stands, Step, There, Whole};
+use calendar_contract::{Answer, Seat, Shown, Stands, Step, There, Whole, is_link};
 use conversation::frame::{self, Given};
 use view::design::{self, space};
 use view::prelude::*;
@@ -9,7 +9,7 @@ use view::{Div, Hsla, fitted};
 
 use super::{Look, block};
 use crate::days::At;
-use crate::drawn::{is_done, is_link};
+use crate::drawn::is_done;
 use crate::held::there;
 use crate::offers::Menu;
 use crate::private::{Stopped, Text, shut};
@@ -178,7 +178,7 @@ fn details(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyElement {
             return empty.into_any_element();
         }
         let coming = design::coming("calendar-event-coming", say!(reading_it), ladder, theme);
-        return coming.build().into_any_element();
+        return coming.said(3).build().into_any_element();
     };
     let mut parts = Vec::new();
     if look.alone {
@@ -667,8 +667,8 @@ fn who(view: &Calendar, whole: &Whole, look: Look, cx: &Context<Calendar>) -> Op
             .flex()
             .flex_col()
             .gap(space::SM)
-            .children(people)
             .children(answers)
+            .children(people)
             .children(joins)
             .children(work)
             .into_any_element(),

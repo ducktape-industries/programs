@@ -151,22 +151,31 @@ pub(crate) fn days(first: Day, last: Day) -> String {
             year
         );
     }
-    let first = say!(
-        day_and_month,
-        day = from.day,
-        month = month_short(from.month).to_owned()
-    );
-    let last = say!(
-        day_and_month,
-        day = to.day,
-        month = month_short(to.month).to_owned()
-    );
+    let first = day_and_month(first);
+    let last = day_and_month(last);
     if from.year != to.year {
         let from = say!(day_with_year, day = first, year = from.year);
         let until = say!(day_with_year, day = last, year);
         return say!(from_until, from, until);
     }
     say!(days_over_months, first, last, year)
+}
+
+fn day_and_month(day: Day) -> String {
+    let of = date(day);
+    say!(
+        day_and_month,
+        day = of.day,
+        month = month_short(of.month).to_owned()
+    )
+}
+
+pub(crate) fn short_days(first: Day, last: Day) -> String {
+    say!(
+        from_until,
+        from = day_and_month(first),
+        until = day_and_month(last)
+    )
 }
 
 pub(crate) fn months(first: Day, last: Day) -> String {
@@ -236,7 +245,7 @@ pub(crate) fn clocks(from: Minute, to: Minute) -> String {
             last_minute = last_past,
             half = half(to).to_owned()
         ),
-        false => say!(from_until, from = full(from), until = full(to)),
+        false => say!(from_until, from = clock(from), until = clock(to)),
     }
 }
 

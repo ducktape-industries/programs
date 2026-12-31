@@ -29,6 +29,7 @@ use messaging_trait::NAME as MESSAGING;
 use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::accounts::{Accounts, Found};
+use view::design::wanted::Wanted;
 use view::labels::{Glances, Labels};
 use view::methods::ChainHeads;
 use view::prelude::*;
@@ -169,7 +170,11 @@ pub struct Calendar {
     along: Along,
     /// How the days stand under a hand that moves something over them.
     #[serde(skip)]
-    ground: Ground,
+    hour_grid: Ground,
+    #[serde(skip)]
+    month_grid: Ground,
+    #[serde(skip)]
+    plan_grid: Ground,
     #[serde(skip)]
     answers: Answers,
     #[serde(skip)]
@@ -181,6 +186,10 @@ pub struct Calendar {
     /// One page at a time, as it was drawn last: a finger, or a pane too narrow for hours.
     #[serde(skip)]
     alone: bool,
+    /// Noted by the draw that changed it, since a list shows other days than a week does and a draw
+    /// asks for nothing.
+    #[serde(skip)]
+    relaid: Wanted<bool>,
     #[serde(skip)]
     card: card::InItsCard,
     /// The form a link asked for, with the thing it is about, until it opens.
@@ -238,6 +247,8 @@ impl View for Calendar {
             |view| &mut view.keys,
             |_, _| {},
         );
+        let relaid = self.relaid.clone();
+        cx.heed(&relaid, |view, _, cx| view.read_days(cx)).detach();
         cx.observe_self(|view, _, cx| {
             view.look_for_whom(cx);
             view.settle_card(cx);
@@ -324,11 +335,22 @@ impl Calendar {
     }
 
     pub(crate) fn go(&mut self, route: Route, cx: &mut Context<Self>) {
-        if route.event() != self.route.event() {
-            self.open = Open::default();
-        }
+        self.go_from(route, None, cx);
+    }
+
+    pub(crate) fn go_from(
+        &mut self,
+        route: Route,
+        pressed: Option<(Day, held::Of)>,
+        cx: &mut Context<Self>,
+    ) {
         if route != self.route {
+            self.open = Open::default();
             self.said = None;
+        }
+        if let Some((day, of)) = pressed {
+            self.open.is_found = true;
+            self.held.sight.pressed(day, of);
         }
         self.closes_over(cx);
         self.drag = None;
@@ -395,7 +417,14 @@ impl Calendar {
 
     /// Shows the days that hold this one.
     pub(crate) fn looks_at(&mut self, day: Day, cx: &mut Context<Self>) {
+        let was = self.window();
         self.at = Some(day).filter(|day| *day != self.today);
+        if self.window() == was {
+            self.held.hour = None;
+            self.held.sight.bring(days::At::whole(day), None);
+        } else {
+            self.held.is_turned();
+        }
         self.read_days(cx);
         self.visits.settle(self.where_it_stands(), cx);
         cx.notify();
@@ -404,7 +433,6 @@ impl Calendar {
     /// Shows the days before these or after them.
     pub(crate) fn turns(&mut self, ahead: bool, cx: &mut Context<Self>) {
         let to = self.span().turned(self.day(), ahead, self.alone);
-        self.held.is_turned();
         self.looks_at(to, cx);
     }
 

@@ -47,11 +47,25 @@ fn a_week_on_a_phone_is_seven_days_from_the_one_looked_at() {
         joined(due("Tax return", "2027-02-10"), 2, &[]),
     ];
     let mut cx = on_a_phone(Net::of(items), "");
+    says(&cx, "3 Feb – 9 Feb");
     says(&cx, "Stocktaking");
     says_no(&cx, "Tax return");
     press(&mut cx, "calendar-ahead");
+    says(&cx, "10 Feb – 16 Feb");
     says_no(&cx, "Stocktaking");
     says(&cx, "Tax return");
+}
+
+#[test]
+fn even_an_empty_week_names_the_days_it_covers_across_a_year() {
+    let mut cx = on_a_phone(Net::of(Vec::new()), "day/2026-12-31");
+    says(&cx, "31 Dec – 6 Jan");
+    says(&cx, say!(nothing_on_these_days));
+    cx.host().never::<Asked<Contract>>();
+    press(&mut cx, "calendar-ahead");
+    says(&cx, "7 Jan – 13 Jan");
+    assert!(cx.find("calendar-coming").is_some());
+    says_no(&cx, say!(nothing_on_these_days));
 }
 
 #[test]
@@ -71,6 +85,7 @@ fn agenda_and_plan_can_lift_the_last_line_clear_of_the_bottom_corner() {
     assert_eq!(cx.style("calendar-list-end").size.height, end);
     press(&mut cx, "calendar-spans");
     picks(&mut cx, say!(plan));
+    says(&cx, "1 Feb – 14 Mar");
     assert_eq!(cx.style("calendar-list-end").size.height, end);
 }
 
@@ -86,6 +101,13 @@ fn on_a_phone_the_three_answers_share_the_width_of_the_page() {
     assert_eq!(
         cx.style("calendar-answers").size.width,
         Some(view::relative(1.).into())
+    );
+    let lines = cx.texts();
+    let answer = lines.iter().position(|s| s == "Maybe").unwrap();
+    let names = lines.iter().position(|s| s.contains("answered")).unwrap();
+    assert!(
+        answer < names,
+        "wrapping names must not move the answer under a finger"
     );
     press(&mut cx, "calendar-answer-No");
     assert!(matches!(

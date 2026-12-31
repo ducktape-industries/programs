@@ -147,9 +147,11 @@ pub(super) fn heard(view: &Calendar, drawn: &Drawn) -> String {
 }
 
 /// Opens it: an event beside the days, and what another program keeps where that program shows it.
-pub(super) fn open(view: &mut Calendar, of: &Of, cx: &mut Context<Calendar>) {
+pub(super) fn open(view: &mut Calendar, of: &Of, day: Day, cx: &mut Context<Calendar>) {
     match of {
-        Of::Event(event, time) => view.go(Route::at(*event, *time), cx),
+        Of::Event(event, time) => {
+            view.go_from(Route::at(*event, *time), Some((day, of.clone())), cx)
+        }
         Of::Listed(address, _) => {
             if let Some(link) = view.link_of(address) {
                 cx.host().open_link(&link);
@@ -163,11 +165,13 @@ pub(super) fn opens(
     element: Stateful<Div>,
     view: &Calendar,
     drawn: &Drawn,
+    day: Day,
     look: Look,
     cx: &Context<Calendar>,
 ) -> Stateful<Div> {
     let of = drawn.of.clone();
-    let press = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| open(view, &of, cx));
+    let press =
+        cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| open(view, &of, day, cx));
     let element = element
         .role(Role::Button)
         .aria_label(heard(view, drawn))
@@ -187,5 +191,8 @@ pub(super) fn opens_row(
     look: Look,
     cx: &Context<Calendar>,
 ) -> Stateful<Div> {
-    design::pressed_row(opens(row, view, drawn, look, cx), look.ladder)
+    design::pressed_row(
+        opens(row, view, drawn, drawn.starts.day, look, cx),
+        look.ladder,
+    )
 }

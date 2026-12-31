@@ -97,6 +97,26 @@ pub struct Words {
     pub links: Vec<String>,
 }
 
+pub fn is_link(text: &str) -> bool {
+    text.starts_with("duck://")
+}
+
+/// The distinct addresses in an event, the thing it is about first and the room last.
+pub fn in_event<'a>(with: Option<&'a str>, links: &'a [String], place: &'a str) -> Vec<&'a str> {
+    let room = Some(place).filter(|place| is_link(place));
+    let mut all = Vec::new();
+    for link in with
+        .into_iter()
+        .chain(links.iter().map(String::as_str))
+        .chain(room)
+    {
+        if !all.contains(&link) {
+            all.push(link);
+        }
+    }
+    all
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -276,7 +296,7 @@ pub struct Shown {
     pub after: Vec<EventId>,
     pub over: u32,
     pub is_early: bool,
-    /// How many things it holds: its links, and what has to be done. None are told of a private one.
+    /// How many distinct links it holds, including its room and what has to be done. Zero for private events.
     pub holds: u32,
 }
 

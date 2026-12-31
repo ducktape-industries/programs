@@ -50,6 +50,26 @@ fn shifted(world: &World, to: Moved) -> Shifted {
 }
 
 #[test]
+fn what_an_event_holds_counts_the_room_once() {
+    let world = world();
+    world.job(7, "Print the menus", None);
+    for (place, count) in [(link_to(8), 3), (link_to(7), 2), ("The shop".to_owned(), 2)] {
+        let mut op = Make {
+            with: Some(link_to(7)),
+            links: vec!["https://example.org".into()],
+            ..due("Menus", "2027-02-05")
+        }
+        .op();
+        let Op::Create { place: here, .. } = &mut op else {
+            unreachable!()
+        };
+        *here = Some(place);
+        let event = abi::decode(&world.does(MINA, op)).unwrap();
+        assert_eq!(world.whole(event, None).shown.holds, count);
+    }
+}
+
+#[test]
 fn what_is_due_is_over_with_its_thing_in_that_things_own_word() {
     let world = world();
     world.job(7, "Print the menus", None);

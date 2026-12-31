@@ -231,6 +231,14 @@
     "Earlier",
     "이전"
   ],
+  "edit_from_here": [
+    "Schedule changes apply to this and later occurrences. Other changes apply to every occurrence.",
+    "날짜와 시간은 이번부터 바뀝니다. 그 밖의 변경은 모든 회차에 적용됩니다."
+  ],
+  "edit_one_time": [
+    "Schedule changes apply only to this occurrence. Other changes apply to every occurrence.",
+    "날짜와 시간은 이번 회차만 바뀝니다. 그 밖의 변경은 모든 회차에 적용됩니다."
+  ],
   "empty_hours": [
     "Empty hours, to put an event in",
     "일정을 넣을 빈 시간"
@@ -321,7 +329,7 @@
   ],
   "it_comes_too_early": [
     "A step this depends on ends later",
-    "먼저 끝나야 할 일이 이 일의 시작보다 늦게 끝납니다"
+    "먼저 끝나야 할 일이 더 늦게 끝납니다"
   ],
   "it_is_begun": [
     "{name} is being done now",
@@ -858,6 +866,10 @@
   "until": [
     "Until",
     "끝나는 때"
+  ],
+  "until_clock": [
+    "Until {clock}",
+    "{clock}까지"
   ],
   "until_day": [
     "Until {day}",

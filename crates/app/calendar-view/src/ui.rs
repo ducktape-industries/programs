@@ -13,18 +13,16 @@ mod side;
 mod week;
 
 pub(crate) use side::{comes, everyone_in};
-pub(crate) use week::top_of_name;
+pub(crate) use week::Sight;
 
 use view::design::{self, Ladder, SidePane, space};
 use view::prelude::*;
-use view::{Div, Rems, Stateful};
+use view::{Div, Pixels, Rems, Stateful};
 
 use crate::held::Span;
 use crate::{Calendar, Route};
 
 const SIDE_W: f32 = 340.;
-/// The least the days are of use at beside something else.
-const DAYS_KEEP: f32 = 620.;
 /// Under this seven days beside each other can't be read, and they stand under each other.
 const LISTED_BELOW: Rems = design::rem(640.);
 
@@ -73,17 +71,14 @@ pub(crate) fn render(
         alone: ladder.touch | is_narrow,
     };
     if view.alone != look.alone {
-        // a list shows other days than a week does
         view.alone = look.alone;
-        view.held.is_turned();
-        view.read_days(cx);
+        view.held.sight.redraw();
+        view.relaid.note(|relaid| !std::mem::replace(relaid, true));
     }
-    let view = &*view;
     let is_open = matches!(view.route, Route::Event(..));
     let body = match (look.alone, view.form.is_some(), is_open) {
         (true, true, _) => form::page(view, look, cx),
         (true, false, true) => side::page(view, look, cx),
-        (false, _, true) => beside(view, look, cx),
         _ => days(view, look, cx),
     };
     let goes_back = [
@@ -108,12 +103,33 @@ pub(crate) fn render(
         .children(sheet)
 }
 
-/// The days with the event that is open beside them.
-fn beside(view: &Calendar, look: Look, cx: &mut Context<Calendar>) -> AnyElement {
-    let page = days(view, look, cx);
+fn dock(view: &Calendar, width: Pixels, cx: &Context<Calendar>) -> Option<SidePane> {
+    if !matches!(view.route, Route::Event(..)) {
+        return None;
+    }
+    let least = LISTED_BELOW.to_pixels(cx.rem_size());
+    let side = SidePane::after(SIDE_W, f32::from(least.max(width)));
+    cx.measure(move |size| side.docks(size.width))
+        .then_some(side)
+}
+
+/// The days with the event that is open beside them or over them. They hang under one wrapper in
+/// every case, so the host keeps what was scrolled while details come and go.
+fn beside(
+    view: &Calendar,
+    page: AnyElement,
+    dock: Option<SidePane>,
+    look: Look,
+    cx: &Context<Calendar>,
+) -> AnyElement {
+    let holds = |page: AnyElement, label: String, over: Option<Div>| {
+        design::over("calendar-side-over", label, page, over, look.theme)
+    };
+    if !matches!(view.route, Route::Event(..)) {
+        return holds(page, String::new(), None).into_any_element();
+    }
     let pane = side::body(view, look, cx);
-    let docks = cx.measure(|size| side_pane().docks(size.width));
-    if docks {
+    if let Some(side) = dock {
         let line = div()
             .flex()
             .flex_col()
@@ -121,39 +137,37 @@ fn beside(view: &Calendar, look: Look, cx: &mut Context<Calendar>) -> AnyElement
             .border_l_1()
             .border_color(look.theme.border)
             .child(pane);
+        let page = holds(page, String::new(), None);
         let rest = div().h_full().min_w_0().child(page);
         return div()
             .size_full()
             .flex()
-            .child(side_pane().rest(rest))
-            .child(side_pane().pane(line))
+            .child(side.rest(rest))
+            .child(side.pane(line))
             .into_any_element();
     }
     let closes = cx.listener(|view: &mut Calendar, _: &(), _, cx| view.step_back(cx));
     let pane = div().child(pane);
-    design::over(
-        "calendar-side-over",
-        view.open_title(),
-        page,
-        Some(pane),
-        look.theme,
-    )
-    .on_dismiss(closes)
-    .into_any_element()
+    holds(page, view.open_title(), Some(pane))
+        .on_dismiss(closes)
+        .into_any_element()
 }
 
-fn side_pane() -> SidePane {
-    SidePane::after(SIDE_W, DAYS_KEEP).wants(SIDE_W)
-}
-
-fn days(view: &Calendar, look: Look, cx: &mut Context<Calendar>) -> AnyElement {
-    let body = match unread(view, look, cx) {
-        Some(unread) => unread,
+fn days(view: &mut Calendar, look: Look, cx: &mut Context<Calendar>) -> AnyElement {
+    let unread = unread(view, look, cx);
+    let has_hours = matches!(view.span(), Span::Day | Span::Week) & !look.alone;
+    if unread.is_some() | !has_hours {
+        // the host forgets where hours were scrolled to as they leave the screen
+        view.held.sight.redraw();
+    }
+    let plain = |body| (body, dock(view, px(0.), cx));
+    let (body, side) = match unread {
+        Some(unread) => plain(unread),
         None => match (look.alone, view.span()) {
-            (true, Span::Day | Span::Week) => agenda::list(view, look, cx),
+            (true, Span::Day | Span::Week) => plain(agenda::list(view, look, cx)),
             (false, Span::Day | Span::Week) => week::hours(view, look, cx),
-            (_, Span::Month) => month::grid(view, look, cx),
-            (_, Span::Plan) => plan::plans(view, look, cx),
+            (_, Span::Month) => plain(month::grid(view, look, cx)),
+            (_, Span::Plan) => plain(plan::plans(view, look, cx)),
         },
     };
     let asks = bar::which_clock(view, look, cx);
@@ -184,7 +198,7 @@ fn days(view: &Calendar, look: Look, cx: &mut Context<Calendar>) -> AnyElement {
             .child(div().flex_1().min_h_0().w_full().child(body))
             .into_any_element();
     }
-    div()
+    let page = div()
         .size_full()
         .flex()
         .flex_col()
@@ -194,7 +208,8 @@ fn days(view: &Calendar, look: Look, cx: &mut Context<Calendar>) -> AnyElement {
         .children(missing)
         .children(said(view, look, cx))
         .child(body)
-        .into_any_element()
+        .into_any_element();
+    beside(view, page, side, look, cx)
 }
 
 /// What is drawn in place of days that are not here: on their way, or refused.
@@ -215,7 +230,7 @@ fn unread(view: &Calendar, look: Look, cx: &Context<Calendar>) -> Option<AnyElem
     }
     view.held.is_coming().then(|| {
         let coming = design::coming("calendar-coming", say!(reading_the_days), ladder, theme);
-        coming.build().into_any_element()
+        coming.said(3).build().into_any_element()
     })
 }
 

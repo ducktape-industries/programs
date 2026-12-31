@@ -62,10 +62,6 @@ fn is_work(shown: &Shown, people: &[There]) -> bool {
     is_everyone_here & !people.is_empty() & people.iter().all(|there| there.does.is_some())
 }
 
-pub(crate) fn is_link(text: &str) -> bool {
-    text.starts_with("duck://")
-}
-
 pub(crate) fn is_web(text: &str) -> bool {
     text.starts_with("https://") || text.starts_with("http://")
 }
@@ -82,14 +78,10 @@ impl Calendar {
     /// place. None of a private one that this device didn't open.
     pub(crate) fn links_of(&self, event: &Event) -> Vec<String> {
         let words = self.words(event).unwrap_or_default();
-        let place = Some(words.place).filter(|place| is_link(place));
-        let mut all: Vec<String> = Vec::new();
-        for link in event.with.iter().cloned().chain(words.links).chain(place) {
-            if !all.contains(&link) {
-                all.push(link);
-            }
-        }
-        all
+        calendar_contract::in_event(event.with.as_deref(), &words.links, &words.place)
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
     }
 
     pub(crate) fn drawn(&self, item: &Thing) -> Option<Drawn> {

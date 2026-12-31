@@ -62,7 +62,7 @@ pub(super) fn grid(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyEl
     let to = goes_to(view, first);
     let count = (last - first + 1) / WEEK;
     let rem = cx.rem_size();
-    let has = room(&view.ground, count, rem);
+    let has = room(&view.month_grid, count, rem);
     let weeks = (first..=last).step_by(WEEK as usize).map(|monday| {
         let days = (monday..monday + WEEK).map(|day| match look.alone {
             true => small(view, day, look, cx),
@@ -79,16 +79,16 @@ pub(super) fn grid(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyEl
     });
     let weeks: Vec<_> = weeks.collect();
     let measures = cx.listener(move |view: &mut Calendar, bounds: &Bounds<Pixels>, _, cx| {
-        view.ground = Ground {
+        view.month_grid = Ground {
             shares: vec![1.; WEEK as usize],
             size: bounds.size,
         };
-        if room(&view.ground, count, rem) != has {
+        if room(&view.month_grid, count, rem) != has {
             cx.notify();
         }
     });
     let weeks = div().w_full().h_full().flex().flex_col().children(weeks);
-    let weeks = view::sensor("calendar-ground", weeks)
+    let weeks = view::sensor("calendar-month-ground", weeks)
         .on_bounds(measures)
         .w_full()
         .flex_1();
@@ -118,7 +118,7 @@ fn goes_to(view: &Calendar, first: Day) -> Option<Day> {
     let drag = view.drag.as_ref()?;
     let drawn = view.drawn(view.held.find(&drag.of)?)?;
     let was = (drawn.starts, drawn.ends);
-    let to = dragged(drag, was, &view.ground, (Span::Month, first), 1.);
+    let to = dragged(drag, was, &view.month_grid, (Span::Month, first), 1.);
     (to != was).then_some(to.0.day)
 }
 
@@ -195,7 +195,7 @@ fn whole(
         // what lasts over some days is a thing to press in each of them
         let id = block::id_on(&drawn, day);
         let line = line(view, &drawn, day, has.clocks, look);
-        let line = week::held(view, id, &drawn, line, false, look, cx);
+        let line = week::held(view, id, &drawn, line, None, look, cx);
         Some(
             div()
                 .flex_none()
@@ -230,6 +230,7 @@ fn whole(
         .min_w_0()
         .flex()
         .flex_col()
+        .overflow_hidden()
         .p(space::XXS)
         .border_l_1()
         .border_color(theme.border)

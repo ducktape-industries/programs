@@ -178,14 +178,30 @@ would end a wait on an event that repeats without an end, so a task refuses that
 ## How the days line up
 
 In `calendar-view`, the names above a grid leave the same room for the scroll bar as its rows. That gives a day
-one width from its name to its last hour, including where a drag measures it. Whole days scroll apart from the
-hours so even a long list of deadlines leaves the hours in reach. The height of a meeting and the type on this
-screen decide how many full lines fit. A title scrolls with its event and the days to move it to, so even the
-longest leaves every choice in reach. The last row of a list can be scrolled to the middle of the screen.
-A week on a phone is a list of the seven days from the one looked at. The clock, the icon and the faces of a row
+one width from its name to its last hour. The widest group of overlapping meetings decides how many lanes a
+day gets. A lane takes at least 88 pixels at the usual text size, weekends too. An event docks only if that
+leaves room for every lane. Otherwise it opens over the days. If even the full window is too narrow, the hours and
+their headings scroll sideways together. The same shares place a drag in its lane and bring the day looked
+at, a meeting opened by a link, an hour walked to or a move by key into sight. Pressing a meeting leaves the
+grid in place, and so do details that come over the days and go. A day alone never scrolls the hours: only
+new days, and hours that had left the screen for a placeholder or a list, are set to their opening hour.
+Each grid measures its own size: a month never counts its rows by the height of a week of hours. A meeting
+across midnight gives its end alone on the second day.
+
+Whole days scroll apart from the hours so even a long list of deadlines leaves the hours in reach. The height
+of a meeting and the type on this screen decide how many full lines fit. The answers stand above the names so
+that a name moving to another line can't move the answer under a finger. A title scrolls with its event and
+the days to move it to, so even the longest leaves every choice in reach. The last row of a list can be
+scrolled to the middle of the screen.
+A week on a phone is a list of the seven days from the one looked at. The heading names the first and last day
+of a list even if it's empty. Until a new window or filter answers, a placeholder stands in place of the days,
+not the previous answer or an empty grid. The clock, the icon and the faces of a row
 stand level with the first line of its name, which takes three lines at the most.
 
 ## What is kept
+
+`calendar_contract::in_event` counts and lists the same distinct links: first what the event is about, then
+its other links, then the place if it's a Ducktape link. A private event gives no count to the network.
 
 An event keeps its words, its people and a list of stretches: a rule, and the number its first time under it has. The
 days it takes place on are never written down, since a weekly meeting has no last one. They are worked out from the

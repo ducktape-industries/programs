@@ -65,6 +65,70 @@ fn a_week_shows_what_stands_on_it_and_a_press_opens_an_event_beside_it() {
 }
 
 #[test]
+fn a_week_not_yet_read_is_not_an_empty_week() {
+    let mut cx = opened(Net::of(plan()), "");
+    cx.host().never::<Asked<Contract>>();
+    press(&mut cx, "calendar-ahead");
+    assert!(cx.find("calendar-coming").is_some());
+    assert!(cx.find("calendar-hours").is_none());
+}
+
+#[test]
+fn a_meeting_stands_in_two_days_but_only_begins_once() {
+    let night = shown("Night bake", "2027-02-03 22:00", "2027-02-04 02:00");
+    let mut cx = opened(Net::of(vec![night]), "");
+    says(&cx, "10 PM – 2 AM");
+    says(&cx, "Until 2 AM");
+    press(&mut cx, "calendar-day-20853");
+    says(&cx, "Night bake");
+    says(&cx, "Until 2 AM");
+    says_no(&cx, "10 PM –");
+}
+
+fn busy_thursday() -> Vec<Thing> {
+    [
+        ("Interview: head of the roastery", "13:00", "14:00"),
+        ("Dentist", "13:00", "14:00"),
+        ("Delivery of the big ovens", "13:15", "15:00"),
+        (
+            "Call with the harbour office about the parking",
+            "13:30",
+            "14:30",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, (name, from, to))| {
+        let item = shown(
+            name,
+            &format!("2027-02-04 {from}"),
+            &format!("2027-02-04 {to}"),
+        );
+        joined(item, i as u64 + 1, &[])
+    })
+    .collect()
+}
+
+#[test]
+fn a_busy_day_has_room_for_each_lane_and_a_drag_begins_in_its_own_lane() {
+    let mut cx = opened(Net::of(busy_thursday()), "");
+    assert_eq!(
+        cx.style("calendar-day-20853").size.width,
+        Some(view::relative(0.4).into())
+    );
+    assert_eq!(
+        cx.style("calendar-day-20854").size.width,
+        Some(view::relative(0.1).into())
+    );
+    cx.simulate_bounds("calendar-ground", (0., 0.), (1000., 1344.));
+    cx.simulate_drag("calendar-4-1-1", 100., 0.);
+    cx.run_until_parked();
+    lets_go(&mut cx, "calendar-4-1-1");
+    let moves = vec![moved(4, "2027-02-05 13:30", Some("2027-02-05 14:30"))];
+    assert_eq!(sent(&cx), [Op::Move { moves }]);
+}
+
+#[test]
 fn what_is_taken_by_hand_moves_at_once_where_nothing_waits_for_it() {
     let mut cx = opened(Net::of(plan()), "");
     cx.simulate_bounds("calendar-ground", (0., 0.), (1280., 1344.));
@@ -145,6 +209,10 @@ fn shift_moves_its_end_alone_and_no_key_takes_it_off_the_days_that_are_shown() {
     cx.run_until_parked();
     let moves = vec![moved(3, "2027-02-05 10:00", Some("2027-02-05 11:30"))];
     assert_eq!(sent(&cx), [Op::Move { moves }]);
+    says(
+        &cx,
+        "Review call is now Friday 5 February, 10:00 – 11:30 AM",
+    );
 }
 
 #[test]
@@ -165,14 +233,200 @@ fn the_empty_hours_are_one_stop_that_the_arrows_walk() {
     assert_eq!(when.starts, "2027-02-04 13:00");
 }
 
-/// How far down the hours were last asked to stand.
-fn scrolled_to(cx: &TestAppContext) -> f32 {
+fn scrolls(cx: &TestAppContext, id: &str) -> impl DoubleEndedIterator<Item = (f32, f32)> {
     let asked = cx.host().requests::<view::methods::HostWidget>();
-    let mut to = asked.into_iter().filter_map(|command| match command {
-        WidgetCommand::ScrollTo { y, .. } => Some(y),
+    asked.into_iter().filter_map(move |command| match command {
+        WidgetCommand::ScrollTo { target, x, y } => {
+            (target.last()?.name()? == id).then_some((x, y))
+        }
         _ => None,
-    });
-    to.next_back().expect("the hours are scrolled")
+    })
+}
+
+fn scroll(cx: &TestAppContext, id: &str) -> (f32, f32) {
+    scrolls(cx, id)
+        .next_back()
+        .unwrap_or_else(|| panic!("no scroll for {id}"))
+}
+
+fn scrolled_to(cx: &TestAppContext) -> f32 {
+    scroll(cx, "calendar-hours").1
+}
+
+fn narrow_week(net: Net, route: &str) -> TestAppContext {
+    let mut cx = handled(net);
+    cx.simulate_resize(700., 900.);
+    cx.open::<Calendar>();
+    seat(&mut cx, route);
+    cx
+}
+
+/// Whether the event that is open lies over the days, rather than beside them.
+fn is_over_the_days(cx: &TestAppContext) -> bool {
+    cx.find("calendar-side-over")
+        .is_some_and(|wrapper| wrapper.children().len() == 2)
+}
+
+fn shows_sunday(cx: &TestAppContext) {
+    let width = design::rem(56. + 10. * 88.).to_pixels(cx.rem_size()) + design::bar_room(false);
+    let x = scroll(cx, "calendar-week").0;
+    assert!((x + 700. - f32::from(width)).abs() < 0.1, "week at {x}");
+}
+
+#[test]
+fn opening_what_is_in_sight_and_going_back_leave_the_hours_alone() {
+    for (at, id) in [(0, REVIEW), (1, "calendar-2-1-1-over")] {
+        let items = plan();
+        let net = Net {
+            whole: Some(whole(&items[at], Vec::new())),
+            ..Net::of(items)
+        };
+        let mut cx = opened(net, "");
+        let hours = scrolls(&cx, "calendar-hours").count();
+        let days = scrolls(&cx, "calendar-week").count();
+        lets_go(&mut cx, id);
+        assert!(cx.find("calendar-event").is_some());
+        assert_eq!(scrolls(&cx, "calendar-week").count(), days);
+        assert_eq!(scrolls(&cx, "calendar-hours").count(), hours);
+        cx.host()
+            .stream::<view::methods::HostReturn>()
+            .send(Vec::new());
+        cx.run_until_parked();
+        assert!(cx.find("calendar-event").is_none());
+        assert_eq!(scrolls(&cx, "calendar-hours").count(), hours);
+    }
+}
+
+#[test]
+fn a_deadline_moves_sideways_without_asking_for_an_hour() {
+    let mut items = busy_thursday();
+    items.push(joined(due("Menu", "2027-02-06"), 5, &[]));
+    let mut cx = narrow_week(Net::of(items), "");
+    let hours = scrolls(&cx, "calendar-hours").count();
+    let id = "calendar-5-1-1-over";
+    cx.simulate_focus(id);
+    cx.simulate_key_down(id, "alt-right");
+    cx.run_until_parked();
+    shows_sunday(&cx);
+    cx.simulate_key_down(id, "escape");
+    cx.run_until_parked();
+    assert_eq!(scrolls(&cx, "calendar-hours").count(), hours);
+}
+
+#[test]
+fn details_coming_over_the_days_and_going_leave_them_where_they_were() {
+    let items = plan();
+    let net = Net {
+        whole: Some(whole(&items[0], Vec::new())),
+        ..Net::of(items)
+    };
+    let mut cx = narrow_week(net, "");
+    let days = scrolls(&cx, "calendar-week").count();
+    let hours = scrolls(&cx, "calendar-hours").count();
+    lets_go(&mut cx, REVIEW);
+    assert!(is_over_the_days(&cx));
+    press(&mut cx, "calendar-side-close");
+    assert!(!is_over_the_days(&cx));
+    assert_eq!(scrolls(&cx, "calendar-week").count(), days);
+    assert_eq!(scrolls(&cx, "calendar-hours").count(), hours);
+}
+
+#[test]
+fn hours_that_left_for_a_placeholder_come_back_at_their_opening_hour() {
+    let net = Net::of(plan());
+    let mut cx = opened(net.clone(), "");
+    let before = scrolls(&cx, "calendar-hours").count();
+    cx.host().never::<Asked<Contract>>();
+    press(&mut cx, &format!("calendar-whose-{JUN}"));
+    assert!(cx.find("calendar-hours").is_none());
+    cx.host()
+        .handle::<Asked<Contract>>(move |asked| net.answer(asked));
+    // pressed again he is taken out, and everybody's days are asked for anew
+    press(&mut cx, &format!("calendar-whose-{JUN}"));
+    assert_eq!(scrolls(&cx, "calendar-hours").count(), before + 1);
+    is_topped_by(&cx, 8.);
+}
+
+#[test]
+fn the_day_asked_for_and_the_hour_walked_to_stay_in_sight_in_a_wide_week() {
+    let mut cx = narrow_week(Net::of(busy_thursday()), "day/2027-02-07");
+    shows_sunday(&cx);
+    press(&mut cx, "calendar-today");
+    assert_eq!(scroll(&cx, "calendar-week").0, 0.);
+    let hours = "calendar-empty-hours";
+    cx.simulate_focus(hours);
+    for _ in 0..4 {
+        cx.simulate_key_down(hours, "right");
+        cx.run_until_parked();
+    }
+    shows_sunday(&cx);
+    is_topped_by(&cx, 9.);
+}
+
+#[test]
+fn a_move_by_key_brings_the_preview_into_sight_and_escape_brings_the_meeting_back() {
+    let mut cx = narrow_week(Net::of(busy_thursday()), "");
+    let event = "calendar-1-1-1";
+    cx.simulate_focus(event);
+    for key in ["alt-right", "right", "right"] {
+        cx.simulate_key_down(event, key);
+        cx.run_until_parked();
+    }
+    shows_sunday(&cx);
+    cx.simulate_key_down(event, "escape");
+    cx.run_until_parked();
+    assert_eq!(scroll(&cx, "calendar-week").0, 0.);
+    assert_eq!(sent(&cx), []);
+}
+
+#[test]
+fn an_open_event_keeps_its_day_in_sight_and_only_docks_where_all_the_lanes_fit() {
+    let sunday = joined(
+        shown("Close", "2027-02-07 16:00", "2027-02-07 16:30"),
+        5,
+        &[],
+    );
+    let mut net = Net::of(busy_thursday());
+    net.whole = Some(whole(&sunday, Vec::new()));
+    net.items.push(sunday);
+    let mut cx = narrow_week(net, "5/1/1");
+    shows_sunday(&cx);
+    cx.simulate_resize(500., 900.);
+    cx.run_until_parked();
+    assert!(cx.find("calendar-hours").is_none());
+    cx.simulate_resize(1100., 900.);
+    cx.run_until_parked();
+    assert!(is_over_the_days(&cx));
+    cx.simulate_resize(1440., 900.);
+    cx.run_until_parked();
+    assert!(!is_over_the_days(&cx));
+    assert!(cx.find("calendar-event").is_some());
+    is_topped_by(&cx, 13.);
+    cx.simulate_resize(700., 900.);
+    cx.run_until_parked();
+    shows_sunday(&cx);
+    press(&mut cx, "calendar-side-close");
+    shows_sunday(&cx);
+}
+
+#[test]
+fn an_open_lane_is_in_sight_even_when_the_day_itself_is_wider_than_the_window() {
+    let items = (1..=11)
+        .map(|n| {
+            joined(
+                shown("Review", "2027-02-04 13:00", "2027-02-04 14:00"),
+                n,
+                &[],
+            )
+        })
+        .collect::<Vec<_>>();
+    let net = Net {
+        whole: Some(whole(&items[10], Vec::new())),
+        ..Net::of(items)
+    };
+    let cx = narrow_week(net, "11/1/1");
+    let edge = design::rem(56. + 14. * 88.).to_pixels(cx.rem_size()) + design::bar_room(false);
+    assert!((scroll(&cx, "calendar-week").0 + 700. - f32::from(edge)).abs() < 0.1);
 }
 
 /// The hour whose name is the first thing in sight, from its upper edge.
@@ -416,6 +670,7 @@ fn a_change_of_what_repeats_goes_on_from_its_rule_and_not_from_where_this_time_w
     let mut cx = opened(net, "3/1/1");
     says(&cx, "Every Thursday, 4 times from this one on");
     changes_it(&mut cx);
+    says(&cx, say!(edit_from_here));
     says(&cx, "4 times from this one on");
     press(&mut cx, "calendar-form-whole");
     press(&mut cx, "calendar-form-save");
@@ -561,8 +816,10 @@ fn a_busy_month_cell_opens_the_whole_day() {
         })
         .collect();
     let mut cx = opened(Net::of(items), "");
+    cx.simulate_bounds("calendar-ground", (0., 0.), (1280., 1344.));
     press(&mut cx, "calendar-by-month");
-    cx.simulate_bounds("calendar-ground", (0., 0.), (980., 480.));
+    says_no(&cx, "Order 6");
+    cx.simulate_bounds("calendar-month-ground", (0., 0.), (980., 480.));
     cx.run_until_parked();
     says_no(&cx, "Order 6");
     press(&mut cx, "calendar-more-20854");

@@ -4,13 +4,12 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use calendar_contract::{
     Came, EventId, Item, List, Listed, PageRequest, Shown, Silent, There, Time, Whole, ask,
 };
+use view::Paged;
 use view::prelude::*;
-use view::wire::gpui::point;
-use view::{Paged, ScrollHandle};
 
-use crate::days::{At, Day, HOUR, Minute, WEEK, date, monday, month_grid};
+use crate::days::{At, Day, WEEK, date, monday, month_grid};
 use crate::sends::ActId;
-use crate::ui::top_of_name;
+use crate::ui::Sight;
 use crate::whom::{Everybody, Whom};
 use crate::{Calendar, Route, laid};
 
@@ -148,10 +147,7 @@ pub(crate) struct Held {
     /// The lists that some of these days are missing of, each once.
     silent: Vec<Silent>,
     put: Vec<Put>,
-    /// Where the hours are scrolled to, and whether they are yet to open at the first thing in
-    /// them.
-    pub(crate) hours: ScrollHandle,
-    pub(crate) is_opened: bool,
+    pub(crate) sight: Sight,
     /// The empty hour a person on the keys walked to.
     pub(crate) hour: Option<At>,
 }
@@ -161,8 +157,8 @@ pub(crate) struct Open {
     pub(crate) whole: Reread<Option<Whole>>,
     /// The field that adds a link or an event to it.
     pub(crate) adds: TextField,
-    /// The days were brought to it once.
-    is_found: bool,
+    /// The reader pressed it on the days, or they were brought to it once.
+    pub(crate) is_found: bool,
 }
 
 impl Open {
@@ -208,7 +204,8 @@ impl Held {
     }
 
     pub(crate) fn is_turned(&mut self) {
-        self.is_opened = false;
+        self.hour = None;
+        self.sight = Sight::default();
     }
 
     fn rows(&self) -> &[Item] {
@@ -367,7 +364,6 @@ impl Calendar {
             return;
         }
         self.held.asked = Some(asked.clone());
-        let last = self.held.days.take();
         let days = Paged::new(
             move |reading, after| {
                 let days = reading.host().query(ask::Days {
@@ -387,7 +383,7 @@ impl Calendar {
             |view: &mut Calendar| view.held.days.as_mut(),
             cx,
         );
-        self.held.days = Some(days.after(last).on_moved(Self::days_moved));
+        self.held.days = Some(days.on_moved(Self::days_moved));
         cx.notify();
     }
 
@@ -409,28 +405,6 @@ impl Calendar {
         cx.notify();
     }
 
-    /// Brings the hours to where the first thing of these days begins, once for each days that are
-    /// turned to: the reader scrolls them from there.
-    fn opens_the_hours(&mut self, cx: &mut Context<Self>) {
-        if self.held.is_opened | self.held.is_coming() {
-            return;
-        }
-        self.held.is_opened = true;
-        let (first, last) = self.window();
-        let placed = laid::in_hours(&self.held.items, first, last);
-        self.scrolls_to(laid::opens_at(&placed), cx);
-    }
-
-    /// Scrolls the hours to one that the keys went to, under some hours that come before it.
-    pub(crate) fn brings_the_hour(&self, minute: Minute, cx: &Context<Self>) {
-        self.scrolls_to((minute - 3 * HOUR).max(0), cx);
-    }
-
-    fn scrolls_to(&self, minute: Minute, cx: &Context<Self>) {
-        let down = top_of_name(minute).to_pixels(cx.rem_size()).max(px(0.));
-        self.held.hours.set_offset(point(px(0.), -down));
-    }
-
     fn days_moved(&mut self, cx: &mut Context<Self>) {
         let goes_on = |days: &&mut Paged<Item, Calendar>| days.goes_on() & !days.is_reading_more();
         if let Some(days) = self.held.days.as_mut().filter(goes_on) {
@@ -438,7 +412,6 @@ impl Calendar {
         }
         self.held.settle();
         self.only.sees(&self.held.items);
-        self.opens_the_hours(cx);
         self.opens_private(cx);
         self.asks_of_links(cx);
         cx.notify();
@@ -480,9 +453,9 @@ impl Calendar {
             self.open.is_found = true;
             let (first, last) = self.window();
             if !(first..=last).contains(&starts.day) {
-                self.held.is_turned();
                 self.looks_at(starts.day, cx);
             }
+            self.held.sight.bring(starts, self.open.of());
         }
         self.opens_private(cx);
         self.asks_of_links(cx);

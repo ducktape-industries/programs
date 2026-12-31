@@ -32,7 +32,12 @@ pub(crate) struct Drag {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Went {
     /// To the right and down under a hand, in pixels.
-    Hand(f32, f32),
+    Hand {
+        right: f32,
+        down: f32,
+        /// The day held and the middle of the lane within it, for things in the hours.
+        lane: Option<(Day, f32)>,
+    },
     /// By the keys, in days and minutes.
     Keys(Day, Minute),
 }
@@ -40,7 +45,7 @@ pub(crate) enum Went {
 impl Drag {
     pub(crate) fn is_press(&self) -> bool {
         match self.went {
-            Went::Hand(right, down) => (right.abs() < PRESS) & (down.abs() < PRESS),
+            Went::Hand { right, down, .. } => (right.abs() < PRESS) & (down.abs() < PRESS),
             Went::Keys(days, minutes) => (days, minutes) == (0, 0),
         }
     }
@@ -62,7 +67,7 @@ pub(crate) struct Ground {
 
 impl Ground {
     /// Which column something is over that began in one and went so far.
-    fn column(&self, from: usize, by: f32) -> usize {
+    fn column(&self, from: usize, within: f32, by: f32) -> usize {
         let all: f32 = self.shares.iter().sum();
         let width = f32::from(self.size.width);
         if self.shares.is_empty() | (all <= 0.) | (width <= 0.) {
@@ -70,7 +75,7 @@ impl Ground {
         }
         let before: f32 = self.shares[..from.min(self.shares.len())].iter().sum();
         let own = self.shares.get(from).copied().unwrap_or_default();
-        let middle = (before + own / 2.) / all * width + by;
+        let middle = (before + own * within) / all * width + by;
         let mut edge = 0.;
         for (at, share) in self.shares.iter().enumerate() {
             edge += share / all * width;
@@ -93,10 +98,11 @@ pub(crate) fn dragged(
     let has_hours = stands_in_the_hours(span, (starts, ends));
     let (days, minutes) = match drag.went {
         Went::Keys(days, minutes) => (days, minutes),
-        Went::Hand(right, down) => {
+        Went::Hand { right, down, lane } => {
             let columns = ground.shares.len().max(1);
-            let column = (starts.day - first).max(0) as usize % columns;
-            let days = ground.column(column, right) as Day - column as Day;
+            let (day, within) = lane.unwrap_or((starts.day, 0.5));
+            let column = (day - first).max(0) as usize % columns;
+            let days = ground.column(column, within, right) as Day - column as Day;
             let week = (f32::from(ground.size.height) / 6.).max(1.);
             let weeks = match span {
                 Span::Month => (down / week).round() as Day,
@@ -326,16 +332,24 @@ impl Calendar {
         Some(Moving::of(&item, drawn.title, (drawn.starts, drawn.ends)))
     }
 
+    fn ground(&self) -> &Ground {
+        match self.span() {
+            Span::Day | Span::Week => &self.hour_grid,
+            Span::Month => &self.month_grid,
+            Span::Plan => &self.plan_grid,
+        }
+    }
+
     /// What was held by hand was let go of where it is now.
     pub(crate) fn rests(&mut self, drag: &Drag, cx: &mut Context<Self>) {
         let drawn = self.held.find(&drag.of).and_then(|item| self.drawn(item));
         let Some(drawn) = drawn else {
             return cx.notify();
         };
-        let hour = f32::from(self.ground.size.height) / 24.;
+        let hour = f32::from(self.ground().size.height) / 24.;
         let first = self.window().0;
         let was = (drawn.starts, drawn.ends);
-        let to = dragged(drag, was, &self.ground, (self.span(), first), hour.max(1.));
+        let to = dragged(drag, was, self.ground(), (self.span(), first), hour.max(1.));
         self.lets_go(to, &drag.of, cx);
     }
 
@@ -374,6 +388,7 @@ impl Calendar {
         let Some((across, down)) = way else {
             if is_held {
                 self.drag = None;
+                self.held.sight.bring(drawn.starts, Some(of.clone()));
                 self.along.says(say!(stays_where_it_is, name = drawn.title));
                 cx.notify();
             }
@@ -399,7 +414,7 @@ impl Calendar {
             went: Went::Keys(before + days, past + minutes),
             ..stands.clone()
         };
-        let goes = |drag: &Drag| dragged(drag, was, &self.ground, (span, window.0), 1.);
+        let goes = |drag: &Drag| dragged(drag, was, self.ground(), (span, window.0), 1.);
         let to = goes(&next);
         // it goes over no edge of its day, and to no day that isn't drawn
         let is_there = (window.0..=window.1).contains(&to.0.day) & (to != goes(&stands));
@@ -410,10 +425,9 @@ impl Calendar {
                 false => say!(taken_along, name = drawn.title, when),
             });
             let ends_there = next.is_end & (to.1.day == to.0.day);
-            let held = if ends_there { to.1 } else { to.0 };
-            if let Some(minute) = held.minute.filter(|_| has_hours) {
-                self.brings_the_hour(minute, cx);
-            }
+            let mut held = if ends_there { to.1 } else { to.0 };
+            held.minute = held.minute.filter(|_| has_hours);
+            self.held.sight.bring(held, None);
         }
         self.drag = match is_there {
             true => Some(next),
@@ -544,7 +558,11 @@ impl Calendar {
         };
         moving.refused = None;
         let (to, was) = (moving.to, moving.was);
-        let when = words::at(to.0, today);
+        let keeps_its_start = to.0 == was.0;
+        let when = match keeps_its_start {
+            true => words::when(to.0, to.1, today),
+            false => words::at(to.0, today),
+        };
         let words = match shifts.is_empty() {
             true => say!(moved_to, name = moving.title.clone(), when),
             false => say!(
@@ -703,7 +721,11 @@ mod tests {
         Drag {
             of: Of::Event(7, Time::default()),
             is_end: false,
-            went: Went::Hand(right, down),
+            went: Went::Hand {
+                right,
+                down,
+                lane: None,
+            },
         }
     }
 
@@ -758,7 +780,11 @@ mod tests {
             told(to),
             ("2027-02-04 10:00".into(), "2027-02-04 11:30".into())
         );
-        held.went = Went::Hand(0., -400.);
+        held.went = Went::Hand {
+            right: 0.,
+            down: -400.,
+            lane: None,
+        };
         let to = dragged(&held, was, &week(), (Span::Week, first), 50.);
         assert_eq!(
             told(to),

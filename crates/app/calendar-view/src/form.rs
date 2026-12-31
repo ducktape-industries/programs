@@ -3,14 +3,14 @@
 use abi::AccountNumber;
 use calendar_contract::{
     Address, Does, EventId, Moved, OUTSIDE, Op, PageRequest, Rewritten, Seat, Slot, Time, When,
-    Whole, Words, ask,
+    Whole, Words, ask, is_link,
 };
 use identity_role::{Known, Sort};
 use view::prelude::*;
 
 use crate::Calendar;
 use crate::days::{At, Day, FULL, HOUR, Minute, typed_clock};
-use crate::drawn::{is_link, is_web};
+use crate::drawn::is_web;
 use crate::held::Thing;
 use crate::laid::span;
 use crate::sends::{ActId, Then};
@@ -182,6 +182,11 @@ impl Form {
         self.of.as_ref().is_some_and(|of| of.was.is_none())
     }
 
+    pub(crate) fn changes_a_series(&self) -> bool {
+        let was = self.of.as_ref().and_then(|of| of.was.as_ref());
+        self.is_beside || was.is_some_and(|was| was.when.repeats.is_some())
+    }
+
     pub(crate) fn is_whole_days(&self) -> bool {
         self.starts.minute.is_none()
     }
@@ -342,14 +347,10 @@ impl Form {
 
     /// Everything it is about, what has to be done first.
     pub(crate) fn about(&self) -> Vec<String> {
-        let mut about: Vec<String> = self.with.iter().cloned().collect();
-        let place = Some(self.place.text()).filter(|place| is_link(place.trim()));
-        for link in self.links.iter().cloned().chain(place) {
-            if !about.contains(&link) {
-                about.push(link);
-            }
-        }
-        about
+        calendar_contract::in_event(self.with.as_deref(), &self.links, self.place.text().trim())
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
     }
 
     fn when(&self) -> When {

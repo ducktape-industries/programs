@@ -11,7 +11,7 @@ use program::within::ask_where_known;
 use recurring::{Clock, Zone};
 use store::standings::{On, Stage, Standing, Tone};
 
-use crate::state::{ANSWERS, CAME, CameRow, DONE, EventRow, SEATS, SeatRow, ZONES, of_time, seats};
+use crate::state::{ANSWERS, CAME, CameRow, DONE, SEATS, SeatRow, ZONES, of_time, seats};
 use crate::times::{Occasion, Read, Timed, moment, of_moment};
 use crate::{
     Came, Due, Event, EventId, Far, Seat, Shown, Step, There, Whole, due, links, rules, talked,
@@ -306,6 +306,10 @@ pub(crate) fn shown(
         }
     }
     let words = event.row.words();
+    let holds = words.as_ref().map_or(0, |words| {
+        calendar_contract::in_event(event.row.with.as_deref(), &words.links, &words.place).len()
+            as u32
+    });
     Ok(Shown {
         event: event.id,
         time: one.time,
@@ -328,18 +332,8 @@ pub(crate) fn shown(
         after: event.row.after.clone(),
         over,
         is_early: is_early && one.is_on(),
-        holds: holds(&event.row),
+        holds,
     })
-}
-
-fn holds(row: &EventRow) -> u32 {
-    let links = row.words().map(|words| words.links).unwrap_or_default();
-    let with = row
-        .with
-        .iter()
-        .filter(|with| !links.contains(*with))
-        .count();
-    (links.len() + with) as u32
 }
 
 /// Whether one begins before the end of what it comes after, whole days being those of its own zone.

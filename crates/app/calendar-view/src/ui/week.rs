@@ -1,15 +1,16 @@
 //! Days beside each other with their hours: what lasts whole days lies over them, and what has a
 //! clock stands in them, to be pressed, taken elsewhere or drawn out by hand.
-use view::design::{self, space};
+use view::design::{self, SidePane, space};
 use view::prelude::*;
-use view::{Bounds, CursorStyle, Pixels, Rems, relative};
+use view::wire::gpui::point;
+use view::{Bounds, CursorStyle, Pixels, Rems, ScrollHandle, relative};
 
 use super::{Look, block};
 use crate::days::{At, Day, FULL, HOUR, Minute, date, is_weekend};
 use crate::drawn::Drawn;
 use crate::held::{Of, Span, Thing};
-use crate::laid::{InHours, in_day, in_hours, over_days};
-use crate::moves::{Drag, Ground, Went, dragged};
+use crate::laid::{InHours, in_day, in_hours, opens_at, over_days};
+use crate::moves::{Drag, Went, dragged};
 use crate::{Calendar, words};
 
 /// How high an hour is drawn.
@@ -17,19 +18,16 @@ const HOUR_H: f64 = 56.;
 const CLOCKS_W: f64 = 56.;
 const HEAD_H: f64 = 36.;
 const OVER_H: f64 = 24.;
-/// How much of a weekday's width a day of the weekend takes.
-const WEEKEND: f32 = 0.7;
+/// Space for the day heading and for one name wherever meetings overlap.
+const LANE_W: f64 = 88.;
 
-fn shares(first: Day, last: Day) -> Vec<f32> {
-    let is_alone = first == last;
-    let share = |day: Day| {
-        if is_weekend(day) & !is_alone {
-            WEEKEND
-        } else {
-            1.
-        }
-    };
-    (first..=last).map(share).collect()
+fn shares(placed: &[InHours], first: Day, last: Day) -> Vec<f32> {
+    let mut shares = vec![1_f32; (last - first + 1) as usize];
+    for one in placed {
+        let share = &mut shares[(one.day - first) as usize];
+        *share = share.max(one.lanes as f32);
+    }
+    shares
 }
 
 /// Where some days stand among the shares of all: how far in they begin and how wide they are.
@@ -46,21 +44,140 @@ fn height(minutes: Minute) -> Rems {
 
 /// The upper edge of an hour's name, whose middle stands on the hour. The hours are scrolled to it
 /// too, so that the first name in sight is read whole.
-pub(crate) fn top_of_name(hour: Minute) -> Rems {
+fn top_of_name(hour: Minute) -> Rems {
     height(hour) - design::text::SECONDARY.line_h() / 2.
 }
 
-pub(super) fn hours(view: &Calendar, look: Look, cx: &mut Context<Calendar>) -> AnyElement {
+/// The last place asked for, and where the layout put it. A redraw alone must not undo a scroll
+/// by hand. An hour or a day asked for before the days arrive is brought into sight as they draw.
+#[derive(Default)]
+pub(crate) struct Sight {
+    request: Request,
+    to: Option<(At, Option<Of>)>,
+    drawn: Option<(Pixels, Option<Minute>)>,
+    across: ScrollHandle,
+    down: ScrollHandle,
+}
+
+#[derive(Default)]
+enum Request {
+    #[default]
+    Still,
+    Bring,
+    Pressed,
+}
+
+impl Sight {
+    pub(crate) fn bring(&mut self, at: At, of: Option<Of>) {
+        self.to = Some((at, of));
+        self.request = Request::Bring;
+    }
+
+    pub(crate) fn pressed(&mut self, day: Day, of: Of) {
+        self.to = Some((At::whole(day), Some(of)));
+        self.request = Request::Pressed;
+    }
+
+    pub(super) fn redraw(&mut self) {
+        self.drawn = None;
+    }
+}
+
+/// Show the whole day, or the lane itself if even the day is wider than the window.
+fn reveal(
+    view: &mut Calendar,
+    placed: &[InHours],
+    width: Pixels,
+    bar: Pixels,
+    cx: &Context<Calendar>,
+) {
     let (first, last) = view.window();
-    let shares = shares(first, last);
-    div()
+    let target = view
+        .held
+        .sight
+        .to
+        .as_ref()
+        .filter(|(at, _)| (first..=last).contains(&at.day));
+    let day = target.map_or_else(|| view.day(), |(at, _)| at.day);
+    let index = (day - first) as usize;
+    let (before, share) = place(&view.hour_grid.shares, index, index);
+    let room = cx.measure(move |size| size.width.min(width)) - bar;
+    let clocks = design::rem(CLOCKS_W).to_pixels(cx.rem_size());
+    let days = width - clocks - bar;
+    let mut left = clocks + days * before;
+    let mut wide = days * share;
+    let of = target.and_then(|(_, of)| of.as_ref());
+    let lane = of.and_then(|of| {
+        placed
+            .iter()
+            .find(|one| one.day == day && Of::item(&view.held.items()[one.at]) == *of)
+    });
+    if let Some(one) = lane.filter(|_| wide > room) {
+        wide *= 1. / one.lanes as f32;
+        left += wide * one.lane;
+    }
+    let x = (left + wide - room).max(px(0.)).min(left);
+    let minute = match target {
+        Some((_, Some(_))) => lane.map(|one| one.from),
+        Some((at, None)) => at.minute,
+        None => None,
+    };
+    let drawn = (x, minute);
+    let sight = &mut view.held.sight;
+    let was = sight.drawn.replace(drawn);
+    let request = std::mem::take(&mut sight.request);
+    match request {
+        // what was pressed is in sight already
+        Request::Pressed if was.is_some() => return,
+        Request::Still if was == Some(drawn) => return,
+        _ => {}
+    }
+    sight.across = ScrollHandle::new();
+    sight.across.set_offset(point(-x, px(0.)));
+    let keeps_hour = matches!(request, Request::Still) & (was.and_then(|(_, at)| at) == minute);
+    // hours that were not on the screen stand at midnight until they are told otherwise
+    let top = match minute {
+        Some(_) if keeps_hour => None,
+        Some(minute) => Some((minute - 3 * HOUR).max(0)),
+        None => was.is_none().then(|| opens_at(placed)),
+    };
+    if let Some(minute) = top {
+        let y = top_of_name(minute).to_pixels(cx.rem_size()).max(px(0.));
+        sight.down = ScrollHandle::new();
+        sight.down.set_offset(point(px(0.), -y));
+    }
+}
+
+pub(super) fn hours(
+    view: &mut Calendar,
+    look: Look,
+    cx: &Context<Calendar>,
+) -> (AnyElement, Option<SidePane>) {
+    let (first, last) = view.window();
+    let placed = in_hours(view.held.items(), first, last);
+    view.hour_grid.shares = shares(&placed, first, last);
+    let lanes = f64::from(view.hour_grid.shares.iter().sum::<f32>());
+    let bar = design::bar_room(look.ladder.touch);
+    let width = design::rem(CLOCKS_W + lanes * LANE_W).to_pixels(cx.rem_size()) + bar;
+    let side = super::dock(view, width, cx);
+    reveal(view, &placed, width, bar, cx);
+    let shares = &view.hour_grid.shares;
+    let days = div()
         .size_full()
+        .min_w(width)
         .flex()
         .flex_col()
-        .child(heads(view, &shares, first, look, cx))
-        .children(over(view, &shares, (first, last), look, cx))
-        .child(in_the_hours(view, &shares, (first, last), look, cx))
-        .into_any_element()
+        .child(heads(view, shares, first, look, cx))
+        .children(over(view, shares, (first, last), look, cx))
+        .child(in_the_hours(view, &placed, (first, last), look, cx));
+    let grid = div()
+        .id("calendar-week")
+        .size_full()
+        .overflow_x_scroll()
+        .track_scroll(&view.held.sight.across)
+        .pb(bar)
+        .child(days);
+    (grid.into_any_element(), side)
 }
 
 fn heads(
@@ -173,7 +290,7 @@ fn over(
         let (left, wide) = place(shares, from, to);
         let id = format!("{}-over", drawn.of.id());
         let chip = chip(view, &drawn, look);
-        let chip = held(view, id, &drawn, chip, false, look, cx);
+        let chip = held(view, id, &drawn, chip, None, look, cx);
         Some(
             div()
                 .absolute()
@@ -194,7 +311,7 @@ fn over(
         let to = dragged(
             drag,
             (drawn.starts, drawn.ends),
-            &view.ground,
+            &view.hour_grid,
             (view.span(), first),
             1.,
         );
@@ -269,7 +386,7 @@ pub(super) fn chip(view: &Calendar, drawn: &Drawn, look: Look) -> view::Div {
 
 fn in_the_hours(
     view: &Calendar,
-    shares: &[f32],
+    placed: &[InHours],
     (first, last): (Day, Day),
     look: Look,
     cx: &Context<Calendar>,
@@ -286,7 +403,7 @@ fn in_the_hours(
             .child(words::clock(hour * HOUR))
     });
     let items = view.held.items();
-    let placed = in_hours(items, first, last);
+    let shares = &view.hour_grid.shares;
     let days = shares.iter().enumerate().map(|(at, _)| {
         let day = first + at as Day;
         let (_, wide) = place(shares, at, at);
@@ -308,12 +425,8 @@ fn in_the_hours(
     let days: Vec<_> = days.collect();
     let under = empty_hours(view, shares, first, look, cx);
     let ghost = ghost(view, shares, (first, last), look);
-    let shares = shares.to_vec();
-    let measures = cx.listener(move |view: &mut Calendar, bounds: &Bounds<Pixels>, _, _| {
-        view.ground = Ground {
-            shares: shares.clone(),
-            size: bounds.size,
-        };
+    let measures = cx.listener(|view: &mut Calendar, bounds: &Bounds<Pixels>, _, _| {
+        view.hour_grid.size = bounds.size;
     });
     let grid = div()
         .relative()
@@ -335,7 +448,7 @@ fn in_the_hours(
         .flex_1()
         .min_h_0()
         .overflow_y_scroll()
-        .track_scroll(&view.held.hours)
+        .track_scroll(&view.held.sight.down)
         .child(
             div()
                 .flex()
@@ -373,7 +486,7 @@ fn empty_hours(
     let walks = cx.processor(move |view: &mut Calendar, to: usize, _, cx| {
         let at = hour_of(to);
         view.held.hour = Some(at);
-        view.brings_the_hour(at.minute.unwrap_or_default(), cx);
+        view.held.sight.bring(at, None);
         cx.notify();
     });
     let makes = cx.listener(move |view: &mut Calendar, press: &design::Press, _, cx| {
@@ -477,10 +590,9 @@ fn in_its_hours(
 ) -> impl IntoElement + use<> {
     // what goes over midnight stands in two days, and is two things to press
     let id = block::id_on(drawn, one.day);
-    let ends_here = one.to < FULL || drawn.ends.day == one.day;
     let long = one.to - one.from;
-    let content = content(view, drawn, long, one.lanes > 1, look);
-    let content = held(view, id, drawn, content, ends_here, look, cx);
+    let content = content(view, drawn, one.day, long, one.lanes > 1, look);
+    let content = held(view, id, drawn, content, Some(one), look, cx);
     let wide = 1. / one.lanes as f32;
     div()
         .absolute()
@@ -505,9 +617,9 @@ fn ghost(
 ) -> Option<impl IntoElement + use<>> {
     let drag = view.drag.as_ref()?;
     let drawn = view.drawn(view.held.find(&drag.of)?)?;
-    let hour = f32::from(view.ground.size.height) / 24.;
+    let hour = f32::from(view.hour_grid.size.height) / 24.;
     let was = (drawn.starts, drawn.ends);
-    let to = dragged(drag, was, &view.ground, (view.span(), first), hour);
+    let to = dragged(drag, was, &view.hour_grid, (view.span(), first), hour);
     to.0.minute.filter(|_| to != was)?;
     if !(first..=last).contains(&to.0.day) {
         return None;
@@ -532,11 +644,18 @@ fn ghost(
             .pl(space::HAIR)
             .pr(space::XS)
             .pb(space::HAIR)
-            .child(content(view, &shown, long, false, look)),
+            .child(content(view, &shown, to.0.day, long, false, look)),
     )
 }
 
-fn content(view: &Calendar, drawn: &Drawn, long: Minute, shared: bool, look: Look) -> view::Div {
+fn content(
+    view: &Calendar,
+    drawn: &Drawn,
+    day: Day,
+    long: Minute,
+    shared: bool,
+    look: Look,
+) -> view::Div {
     let Look { ladder, theme, .. } = look;
     let colours = block::colours(drawn, theme);
     let is_open = block::is_open(view, &drawn.of);
@@ -545,14 +664,18 @@ fn content(view: &Calendar, drawn: &Drawn, long: Minute, shared: bool, look: Loo
     let line = ladder.secondary.line_h().0;
     let clocks = drawn.starts.minute.zip(drawn.ends.minute);
     let clocks = clocks.filter(|(from, to)| from != to);
-    let clocks = clocks.map(|(from, to)| words::clocks(from, to));
+    let continued = day > drawn.starts.day;
+    let clocks = clocks.map(|(from, to)| match continued {
+        true => say!(until_clock, clock = words::clock(to)),
+        false => words::clocks(from, to),
+    });
     // when it is says more of a meeting than what comes after it, and of an agent's work what came
     // of it
-    let second = match drawn.who.is_empty() | drawn.is_off {
+    let second = match (drawn.who.is_empty() & !continued) | drawn.is_off {
         true => drawn.line.clone().or(clocks),
         false => clocks.or(drawn.line.clone()),
     };
-    let second = second.filter(|_| (room >= 2. * line) & !shared);
+    let second = second.filter(|_| (room >= 2. * line) & (!shared | continued));
     let lines = if second.is_some() { 2. } else { 1. };
     let second = second.map(|second| {
         div()
@@ -577,7 +700,11 @@ fn content(view: &Calendar, drawn: &Drawn, long: Minute, shared: bool, look: Loo
             .w_full()
             .min_w_0()
             .text_color(colours.name)
-            .truncate()
+            .line_clamp(
+                ((room / line) as usize)
+                    .saturating_sub(usize::from(second.is_some()))
+                    .max(1),
+            )
             .when(drawn.is_off, Styled::line_through)
             .child(drawn.title.clone())
     } else {
@@ -611,7 +738,7 @@ pub(super) fn held(
     id: String,
     drawn: &Drawn,
     content: view::Div,
-    ends_here: bool,
+    hours: Option<&InHours>,
     look: Look,
     cx: &Context<Calendar>,
 ) -> AnyElement {
@@ -621,19 +748,22 @@ pub(super) fn held(
             block.opacity(0.45)
         })
         .when(is_held, |block| block.opacity(0.5));
+    let day = hours.map_or(drawn.starts.day, |one| one.day);
     if !drawn.moves {
         let whole = div().id(SharedString::from(id)).size_full().child(content);
-        return block::opens(whole, view, drawn, look, cx).into_any_element();
+        return block::opens(whole, view, drawn, day, look, cx).into_any_element();
     }
     let of = drawn.of.clone();
     let press = cx.listener(move |view: &mut Calendar, press: &ClickEvent, _, cx| {
         // a pointer's press is told as it lets go, since it may have moved the thing
         if matches!(press, ClickEvent::Keyboard(_)) {
             let held = view.drag.take_if(|drag| drag.is_by_keys(&of));
-            comes_to_rest(view, held, &of, cx);
+            comes_to_rest(view, held, &of, day, cx);
         }
     });
-    let whole = grip(id.clone(), content, drawn, false, cx)
+    let lane = hours.map(|one| (one.lane as f32 + 0.5) / one.lanes as f32);
+    let ends_here = hours.is_some_and(|one| one.to < FULL || drawn.ends.day == one.day);
+    let whole = grip(id.clone(), content, drawn, false, day, lane, cx)
         .cursor(CursorStyle::PointingHand)
         .role(Role::Button)
         .aria_label(block::heard(view, drawn))
@@ -645,13 +775,21 @@ pub(super) fn held(
     let has_clocks = drawn.starts.minute.is_some() & (drawn.starts != drawn.ends);
     let edge = (ends_here & has_clocks).then(|| {
         // Shift does by the keys what it does, so Tab passes it over
-        let edge = grip(format!("{id}-end"), div().size_full(), drawn, true, cx)
-            .cursor(CursorStyle::ResizeUpDown)
-            .role(Role::Splitter)
-            .aria_label(say!(end_of, name = drawn.title.clone()))
-            .aria_orientation(design::Orientation::Horizontal)
-            .tab_stop(false)
-            .size_full();
+        let edge = grip(
+            format!("{id}-end"),
+            div().size_full(),
+            drawn,
+            true,
+            day,
+            lane,
+            cx,
+        )
+        .cursor(CursorStyle::ResizeUpDown)
+        .role(Role::Splitter)
+        .aria_label(say!(end_of, name = drawn.title.clone()))
+        .aria_orientation(design::Orientation::Horizontal)
+        .tab_stop(false)
+        .size_full();
         div()
             .absolute()
             .left_0()
@@ -669,10 +807,16 @@ pub(super) fn held(
 }
 
 /// What was held is let go of where it went, and what went nowhere was pressed.
-fn comes_to_rest(view: &mut Calendar, held: Option<Drag>, of: &Of, cx: &mut Context<Calendar>) {
+fn comes_to_rest(
+    view: &mut Calendar,
+    held: Option<Drag>,
+    of: &Of,
+    day: Day,
+    cx: &mut Context<Calendar>,
+) {
     match held.filter(|drag| !drag.is_press()) {
         Some(drag) => view.rests(&drag, cx),
-        None => block::open(view, of, cx),
+        None => block::open(view, of, day, cx),
     }
 }
 
@@ -682,6 +826,8 @@ fn grip(
     content: view::Div,
     drawn: &Drawn,
     is_end: bool,
+    day: Day,
+    lane: Option<f32>,
     cx: &Context<Calendar>,
 ) -> view::ResizeHandle {
     let of = drawn.of.clone();
@@ -689,10 +835,14 @@ fn grip(
         let was = view.drag.take();
         let was = was.filter(|drag| (&drag.of, drag.is_end) == (&of, is_end));
         let (right, down) = match was.map(|drag| drag.went) {
-            Some(Went::Hand(right, down)) => (right, down),
+            Some(Went::Hand { right, down, .. }) => (right, down),
             Some(Went::Keys(..)) | None => (0., 0.),
         };
-        let went = Went::Hand(right + f32::from(by.0), down + f32::from(by.1));
+        let went = Went::Hand {
+            right: right + f32::from(by.0),
+            down: down + f32::from(by.1),
+            lane: lane.map(|centre| (day, centre)),
+        };
         view.drag = Some(Drag {
             of: of.clone(),
             is_end,
@@ -703,7 +853,7 @@ fn grip(
     let of = drawn.of.clone();
     let releases = cx.listener(move |view: &mut Calendar, _: &(), _, cx| {
         let held = view.drag.take();
-        comes_to_rest(view, held, &of, cx);
+        comes_to_rest(view, held, &of, day, cx);
     });
     let of = drawn.of.clone();
     let steps = cx.listener(move |view: &mut Calendar, event: &KeyDownEvent, _, cx| {

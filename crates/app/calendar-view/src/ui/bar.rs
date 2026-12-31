@@ -15,7 +15,8 @@ const PLACES: usize = 3;
 pub(super) fn title(view: &Calendar, look: Look) -> String {
     let (first, last) = view.window();
     match view.span() {
-        _ if look.alone => words::short_month_and_year(view.day()),
+        Span::Month if look.alone => words::short_month_and_year(view.day()),
+        _ if look.alone => words::short_days(first, last),
         Span::Day => words::long_day(first, view.today),
         Span::Week => words::days(first, last),
         Span::Month => words::month_and_year(view.day()),
@@ -25,7 +26,6 @@ pub(super) fn title(view: &Calendar, look: Look) -> String {
 
 fn today(look: Look, cx: &Context<Calendar>) -> impl IntoElement + use<> {
     let goes = cx.listener(|view: &mut Calendar, _: &ClickEvent, _, cx| {
-        view.held.is_turned();
         view.looks_at(view.today, cx);
     });
     design::button("calendar-today", say!(today), look.ladder, look.theme, goes).small()

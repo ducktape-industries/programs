@@ -78,12 +78,15 @@ fn weeks(view: &Calendar, look: Look, cx: &Context<Calendar>) -> impl IntoElemen
     });
     let weeks: Vec<_> = weeks.collect();
     let measures = cx.listener(move |view: &mut Calendar, bounds: &Bounds<Pixels>, _, _| {
-        view.ground = Ground {
+        view.plan_grid = Ground {
             shares: vec![1.; (last - first + 1) as usize],
             size: bounds.size,
         };
     });
-    let weeks = view::sensor("calendar-ground", div().w_full().flex().children(weeks));
+    let weeks = view::sensor(
+        "calendar-plan-ground",
+        div().w_full().flex().children(weeks),
+    );
     super::columns(look)
         .items_center()
         .h(design::rem(STEP_H))
@@ -358,7 +361,7 @@ fn bar(
         })
         .when(is_open, |bar| bar.border_1().border_color(theme.foreground));
     let id = format!("{}-bar", drawn.of.id());
-    let content = week::held(view, id, drawn, content, false, look, cx);
+    let content = week::held(view, id, drawn, content, None, look, cx);
     let day = Drawn {
         starts: to.0,
         ends: to.1,
@@ -383,7 +386,13 @@ fn bar(
         })
         .text_type(ladder.secondary)
         .text_color(date_colour(drawn, theme))
-        .child(div().min_w_0().truncate().child(when(&day)));
+        .child(
+            div()
+                .min_w_0()
+                .bg(theme.background)
+                .truncate()
+                .child(when(&day)),
+        );
     let place = div()
         .absolute()
         .top(design::rem(at as f64 * STEP_H + (STEP_H - BAR_H) / 2.))
@@ -409,7 +418,7 @@ fn under_the_hand(view: &Calendar, drawn: &Drawn) -> Option<(At, At)> {
     Some(dragged(
         drag,
         was,
-        &view.ground,
+        &view.plan_grid,
         (Span::Plan, view.window().0),
         1.,
     ))
