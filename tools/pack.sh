@@ -17,8 +17,8 @@
 # `--fast` builds as the Makefile's `WASM_PROFILE=fast` does, no fat LTO and no wasm-opt, for a check of
 # the packing itself (tools/guide-check.py): such bytes never ship. Only that flag asks for it, never
 # the environment.
-# Most of a pack is each crate's fat LTO, which one core does, and cargo runs one build at a time in a
-# target folder. So each crate builds in a folder of its own: the program, its view and its parts at once,
+# Much of a pack is each crate's LTO, a program's fat one on one core, and cargo runs one build at a time
+# in a target folder. So each crate builds in a folder of its own: the program, its view and its parts at once,
 # and several packs beside one another (`make -j8 wasm-program P='chat pages'`), whose cargos keep to
 # that one -j together.
 set -eu
@@ -81,6 +81,8 @@ for_speed="--config profile.release.opt-level=3" # a program's code, as the Make
 fast_profile=
 if [ -n "$fast" ]; then
     fast_profile="--config profile.release.lto=false --config profile.release.codegen-units=16"
+else
+    for_speed="$for_speed --config profile.release.lto=true --config profile.release.codegen-units=1"
 fi
 sysroot=$(rustc --print sysroot)
 rustc_commit=$(rustc -vV | sed -n 's/^commit-hash: //p')

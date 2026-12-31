@@ -276,8 +276,11 @@ codegen-units = 4096
 # Wire serde visitors dominate views; optimize their shared code for size. A program's build says
 # `opt-level = 3` over this (the Makefile's FOR_SPEED), so what is listed below is for views.
 opt-level = "z"
-lto = "fat"
-codegen-units = 1
+# A screen's deploy waits on its view's build, and fat LTO does a view's own crate on one core, so a view links
+# thin, over every core, and is larger for it. A program's build says fat over this (FOR_SPEED): every computer
+# runs its code in every block.
+lto = "thin"
+codegen-units = 16
 panic = "abort"
 strip = true
 
@@ -472,9 +475,8 @@ lto = "thin"
 codegen-units = 16
 
 # `WASM_PROFILE=fast` (`make dev`, a view's `<name>-live` example): the release
-# profile without what makes a release slow to build, one fat-LTO link of
-# one codegen unit per artifact; wasm-opt skips its bytes too
-# (`tools/view-gate.sh`). The opt-levels above stay, so a view's fuel stays
+# profile without what makes a release slow to build, LTO; wasm-opt skips its
+# bytes too (`tools/view-gate.sh`). The opt-levels above stay, so a view's fuel stays
 # close to what ships. Its own output dir; nothing ships from it: a release,
 # a founding and a network's code are the release profile's.
 [profile.fast]

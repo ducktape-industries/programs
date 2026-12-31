@@ -22,8 +22,9 @@ serde = { version = "1", features = ["derive"] }
 
 [profile.release]
 opt-level = "z"
-lto = "fat"
-codegen-units = 1
+# A view links thin, over every core; packing a program says fat over this (tools/pack.sh).
+lto = "thin"
+codegen-units = 16
 panic = "abort"
 strip = true
 

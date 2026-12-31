@@ -343,7 +343,7 @@ Core takes no crate from another ducktape repository: that one clone and crates.
 Every wasm artifact is a build output: `make wasm-modules` builds every
 program and every view, and writes every program's schema, under `$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/`;
 nothing built is committed. `make dev` and a view's `<name>-live` example build
-with the `fast` profile instead (`Cargo.toml`): no fat LTO, sixteen codegen
+with the `fast` profile instead (`Cargo.toml`): no LTO, sixteen codegen
 units and no wasm-opt, into `wasm32-unknown-unknown/fast/`, for the edit
 loop; a founding, and every program a hosted network runs, is always the
 release profile's bytes. What a hosted network's deploy ships is `make wasm-program P=<program>`: `tools/pack.sh`
@@ -356,7 +356,9 @@ at once, has for the same commit. Under either profile a program is built for sp
 Makefile's `FOR_SPEED`) and what views share for size: every member runs a program's code in every
 block, while a view's bytes are what a client fetches. A view's own crate is built for speed too, since it
 draws again at every event and a person waits for each: every crate named `-view` has a line of its own in
-`Cargo.toml` (`crates/sdk/founding/tests/views.rs`), which `make new-view` writes. A hosted network's compute machines build a commit on
+`Cargo.toml` (`crates/sdk/founding/tests/views.rs`), which `make new-view` writes. In the release profile a view
+links with thin LTO over sixteen codegen units, since a screen's deploy waits on its view's build and fat LTO does
+a view's crate on one core; a program takes fat LTO in one unit (`FOR_SPEED` again). A hosted network's compute machines build a commit on
 its forge's `main`, and the builder puts it as a blob.
 `WASM_PROFILE=fast` on a wasm target's command line asks for it
 (`make dev WASM_PROFILE=release` for the bytes that ship), and in the
@@ -562,7 +564,7 @@ names when git sees no change there, and prints its code id
 (the id the blobs contract gives the code framed as a
 `program` blob, never the file's own sha256). `parts` (`crates/sdk/parts`) is a
 dev-dependency of the crate, and its workspace's `[profile.release]` is this one's. `--fast` leaves
-out fat LTO and wasm-opt, as the `fast` profile does here, for a check of the packing whose code never
+out LTO and wasm-opt, as the `fast` profile does here, for a check of the packing whose code never
 ships. `crates/sdk/pack` itself is built in a folder of the target directory named after the checkout
 it stands in: cargo tells a checkout's crates apart by their path within it, so in one folder for all, those
 of the SDK pinned before would stand for this one's.

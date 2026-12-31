@@ -90,8 +90,9 @@ HOST_RANDOM_CARGO := RUSTFLAGS="$(WASM_RUSTFLAGS) $(HOST_RANDOM_CFG)" $(CARGO) b
 HOST_RANDOM_BUILD = $(HOST_RANDOM_CARGO) --profile $(WASM_PROFILE)
 # A view's bytes are fetched by every client, so the profile builds the crates views share for size.
 # A program's code runs in every block and everyone waits while it does, so all of it, the crates
-# it shares with views included, builds for speed. tools/pack.sh builds a program the same way.
-FOR_SPEED = --config profile.$(WASM_PROFILE).opt-level=3
+# it shares with views included, builds for speed, and where it ships with fat LTO in one unit, which
+# the profile leaves out for a view's sake. tools/pack.sh builds a program the same way.
+FOR_SPEED = --config profile.$(WASM_PROFILE).opt-level=3 $(if $(filter release,$(WASM_PROFILE)),--config profile.release.lto=true --config profile.release.codegen-units=1)
 PROGRAMS_BUILD = $(WASM_BUILD) $(FOR_SPEED)
 HOST_RANDOM_PROGRAMS_BUILD = $(HOST_RANDOM_BUILD) $(FOR_SPEED)
 # The view gate: wasm-opt, then the ABI check; `--fast` skips wasm-opt for
