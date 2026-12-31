@@ -13,7 +13,7 @@ pub(crate) struct Seat {
 }
 
 impl Seat {
-    fn of(known: &Known) -> Seat {
+    pub(crate) fn of(known: &Known) -> Seat {
         let acts = known.standing == Standing::Active;
         let voter = match known.kind() {
             Some(Kind::User) => Some(known.number),

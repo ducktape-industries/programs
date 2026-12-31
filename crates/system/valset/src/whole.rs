@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use ::program::{Error, QueryCtx};
 use valset_contract::{
-    Computer, Motion, NextBlockTime, NextLimits, Open, PageRequest, PageResponse, PageRows,
+    Computer, Later, Motion, NextBlockTime, NextLimits, Open, PageRequest, PageResponse, PageRows,
     PassedVote, Request, Role, Settings, VoteStands, Voter, WhichComputers, WhichVotes,
 };
 
@@ -281,5 +281,6 @@ pub(crate) fn settings(ctx: &QueryCtx, at_height: Option<u64>) -> Result<Setting
         core,
         turns: turns.map(|turns| Open::of(&turns)),
         decisions: Some(schedule::decisions(ctx)?),
+        ended: Later(crate::ended::ended(ctx)?.map(|ended| Open::of(&ended))),
     })
 }

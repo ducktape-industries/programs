@@ -179,6 +179,13 @@ impl Reads<'_> {
             Motion::Door { open: false } => {
                 Box::new(|| Words::of(say!(computers_join_by_invite_only)))
             }
+            Motion::End { ended: true } => Box::new(|| {
+                Words::of(say!(this_network_ends_for_everyone))
+                    .follows(say!(everyone_here_is_told_who_ended_it))
+            }),
+            Motion::End { ended: false } => {
+                Box::new(|| Words::of(say!(this_network_goes_on_after_all)))
+            }
             Motion::Queries { policy } => {
                 let policy = *policy;
                 Box::new(move || {

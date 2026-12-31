@@ -24,6 +24,7 @@ pub(crate) const TABLES: &[Table] = &[
     STOOD.table(),
     CAP.table(),
     DOOR.table(),
+    crate::ended::OVER.table(),
     QUERIES.table(),
     SPENT.table(),
     VOTES.table(),

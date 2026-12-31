@@ -243,5 +243,6 @@ fn settings(ctx: &QueryCtx, at_height: Option<u64>) -> Result<Settings, Error> {
         core: None,
         turns: None,
         decisions: None,
+        ended: Later(None),
     })
 }

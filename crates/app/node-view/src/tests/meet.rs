@@ -7,7 +7,9 @@ use abi::carrier::valset::FOUND_BY_LINK;
 use crosspond_role::{Contract as Crosspond, Listed, Query as Links, Reply as Linked};
 use halo_contract::{Contract as Halo, Coordinator, Coordinators, Op, Query as Asked, Reply};
 use setting_view::testing::{self, Held, Votes, has_none, passes, press, reads, seated};
-use validators_role::{BROWSERS_BY_ADDRESS, Motion, Query as Members, QueryPolicy, Settings};
+use validators_role::{
+    BROWSERS_BY_ADDRESS, Later, Motion, Query as Members, QueryPolicy, Settings,
+};
 use view::methods::{HostBefore, HostRoute, HostSession, Lead, Session};
 
 use super::*;
@@ -111,6 +113,7 @@ impl Net {
                 core: None,
                 turns: None,
                 decisions: None,
+                ended: Later(None),
             })),
             query => votes.validators(&query),
         }

@@ -281,6 +281,7 @@ impl Awaiting for Valset {
             Op::EpochOpened if from_itself => epoch_opened(&ctx),
             Op::TellPassed { vote } if from_itself => crate::passed::tell(&ctx, &vote),
             Op::TellAskers { vote } if from_itself => crate::askers::tell(&ctx, &vote),
+            Op::TellEnded { after } if from_itself => crate::ended::tell(&ctx, after),
             op => execute(&ctx, op),
         }
     }

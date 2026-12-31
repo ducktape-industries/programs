@@ -155,6 +155,10 @@
     "Enter a whole number of computers.",
     "컴퓨터 수를 정수로 입력하세요."
   ],
+  "everyone_here_is_told_who_ended_it": [
+    "Everyone in it is told who ended it.",
+    "누가 끝냈는지 모두에게 알려집니다."
+  ],
   "for_named": [
     "For {named}",
     "대상: {named}"
@@ -646,6 +650,14 @@
   "this_computer_in_nodes": [
     "This computer in Nodes",
     "‘노드’에서 이 컴퓨터 보기"
+  ],
+  "this_network_ends_for_everyone": [
+    "This network ends, for everyone in it",
+    "모두에게서 이 네트워크를 끝냅니다"
+  ],
+  "this_network_goes_on_after_all": [
+    "This network goes on after all",
+    "이 네트워크를 끝내지 않고 계속합니다"
   ],
   "this_page_cannot_say_what": [
     "This page cannot say what it is.",

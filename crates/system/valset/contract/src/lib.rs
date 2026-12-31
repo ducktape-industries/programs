@@ -14,12 +14,13 @@ pub use guards::counts;
 use protocol::{Activation, Adoption, Core, Import, Start, Turns, Upgrade};
 use scheduler_role::RunRefused;
 pub use validators_role::{
-    ADOPTED_KIND, Adopted, Begin, Computer, CoreUpdate, Decision, Done, Few, GOES_ON_WITH_ONE_AWAY,
-    Genesis, Later, Limits, MAX_MEMBERS, Member, Motion, NextBlockTime, NextLimits, OBJECT, Open,
-    Outcome, PageRequest, PageResponse, PageRows, Part, Passed, PassedVote, QueryPolicy, Request,
-    Role, Runs, Seating, Setting, Settings, VOTE, VOTED_KIND, VoteCame, VoteEnd, VoteStands, Voted,
-    Voter, Waiting, WebUpdate, WhichComputers, WhichVotes, follows, may_be_away, programs_changed,
-    programs_op, request_key, stops_after, taken_out, validators_after,
+    ADOPTED_KIND, Adopted, Begin, Computer, CoreUpdate, Decision, Done, Ended, Few,
+    GOES_ON_WITH_ONE_AWAY, Genesis, Later, Limits, MAX_MEMBERS, Member, Motion, NextBlockTime,
+    NextLimits, OBJECT, Open, Outcome, PageRequest, PageResponse, PageRows, Part, Passed,
+    PassedVote, QueryPolicy, Request, Role, Runs, Seating, Setting, Settings, VOTE, VOTED_KIND,
+    VoteCame, VoteEnd, VoteStands, Voted, Voter, Waiting, WebUpdate, WhichComputers, WhichVotes,
+    follows, may_be_away, programs_changed, programs_op, request_key, stops_after, taken_out,
+    validators_after,
 };
 use web::Web;
 
@@ -134,6 +135,11 @@ pub enum Op {
         note: String,
         from: Option<String>,
     } = 26,
+    /// valset's own: tells the next people of the network that it is over, or takes that back, and books the ones
+    /// after them.
+    TellEnded {
+        after: Option<Vec<u8>>,
+    } = 27,
 }
 
 /// The bytes a preparation may hold that a vote has coming, and the block they begin at.
@@ -501,7 +507,8 @@ fn op_variants_only_append() {
             "EpochOpened",
             "AskFrom",
             "TellAskers",
-            "Propose"
+            "Propose",
+            "TellEnded"
         ]
     );
 }

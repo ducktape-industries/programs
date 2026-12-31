@@ -12,7 +12,8 @@ pub const ENDS: &str = "\
     CarryTogether at_once\nBegun at_once\nReplaceAsked at_once\nCarryOn at_once\n\
     TellPassed at_once\nTakenOut at_once\n\
     CastEntrusted at_once\nCastRefused at_once\n\
-    EpochOpened at_once\nAskFrom later\nTellAskers at_once\nPropose later\n";
+    EpochOpened at_once\nAskFrom later\nTellAskers at_once\nPropose later\n\
+    TellEnded at_once\n";
 
 pub struct Ops;
 
@@ -34,7 +35,7 @@ impl Described for Ops {
         returns::<Voted>("Unvote"),
         returns::<Voted>("VoteSince"),
     ];
-    const ABOUT: &'static str = "Which computers make up this network, and the votes that decide what no single account may. Reach for it when somebody wants to open the network to the public, reach it away from home or change who may join or read it, wants another computer in the network or one out of it, asks what is lost when the computer it runs on breaks, asks who decides or validates here, wants to change what the whole network runs on (how fast blocks come, its limits, its own software), or when an op was refused because only the validators' vote may do it. A change passes with more than two thirds of the validators, and Propose puts it before every person whose vote it needs, with what it brings in your words: on a small network that is often the very person who asked you. Votes says whom one waits on and what came of it. Its members are computers: people and agents are accounts, which identity invites; what a computer does here, and taking one out for good, is halo's; which programs run is programs'. In the guide: `## Opening the network to the public`, `## Letting a computer in`, `## Be ready to lose the only computer`, `## Make a computer a validator, or take it out`, `## Have the validators decide something`, `## Change what the network runs on`, `## When a vote does not pass`.";
+    const ABOUT: &'static str = "Which computers make up this network, and the votes that decide what no single account may. Reach for it when somebody wants to open the network to the public, reach it away from home or change who may join or read it, wants another computer in the network or one out of it, asks what is lost when the computer it runs on breaks, asks who decides or validates here, wants to change what the whole network runs on (how fast blocks come, its limits, its own software), wants to end the network for everyone in it, or when an op was refused because only the validators' vote may do it. A change passes with more than two thirds of the validators, and Propose puts it before every person whose vote it needs, with what it brings in your words: on a small network that is often the very person who asked you. Votes says whom one waits on and what came of it. Its members are computers: people and agents are accounts, which identity invites; what a computer does here, and taking one out for good, is halo's; which programs run is programs'. In the guide: `## Opening the network to the public`, `## Letting a computer in`, `## Be ready to lose the only computer`, `## Make a computer a validator, or take it out`, `## Have the validators decide something`, `## Change what the network runs on`, `## End the network for everyone`, `## When a vote does not pass`.";
 
     fn tools() -> Vec<Tool> {
         vec![
@@ -129,6 +130,11 @@ impl Described for Ops {
                 "TellAskers",
                 "valset's own, refused from anyone else: tells each account that asked for this vote how it ended, where no call of theirs heard it.",
                 Op::TellAskers { vote: vec![7; 32] },
+            ),
+            told(
+                "TellEnded",
+                "valset's own, refused from anyone else: tells the next people of the network that it is over, by whom (Vote's motion end), or takes that back where it goes on after all, and books the ones after them; after is where the last ones ended, null for the first.",
+                Op::TellEnded { after: None },
             ),
             of_role::<validators_role::Op>("TakenOut"),
             told(

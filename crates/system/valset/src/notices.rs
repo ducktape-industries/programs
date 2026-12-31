@@ -16,6 +16,7 @@ use store::Map;
 use crate::asked::is_asked;
 use crate::askers::ASK;
 use crate::candidates::LOSES_TWO_AND_SPARES_ONE;
+use crate::ended::ENDED;
 use crate::passed::RESULT;
 use crate::protocol::{Activation, Upgrade};
 use crate::rules::{
@@ -164,6 +165,7 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
         OBJECT => of_a_vote_that_waits(ctx, &id),
         RESULT => crate::passed::words(ctx, &id),
         ASK => crate::askers::words(ctx, &id, change.recipient),
+        ENDED => crate::ended::words(ctx),
         _ => Ok(None),
     }
 }
@@ -255,6 +257,14 @@ pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Erro
         Motion::Remove { key } => (removing(ctx, key)?, None),
         Motion::Door { open: true } => called("letting any computer join"),
         Motion::Door { open: false } => called("letting computers join by invite only"),
+        Motion::End { ended: true } => {
+            let instead = "Everyone in it is told who ended it.";
+            (
+                "ending this network for everyone".to_owned(),
+                Some(instead.to_owned()),
+            )
+        }
+        Motion::End { ended: false } => called("going on with this network after all"),
         Motion::Role { role, op } => match taken_out(role, op) {
             Some(key) => (removing(ctx, &key)?, None),
             None => return Ok(Proposed::does(sent_out(role, op))),

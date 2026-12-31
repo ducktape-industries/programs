@@ -87,6 +87,13 @@ fn line(network: &Network, motion: &Motion) -> Line {
             );
             Line::of(What::Other, title, starts)
         }
+        Motion::End { ended: true } => {
+            let title = say!(this_network_ends_for_everyone);
+            Line::of(What::Other, title, say!(everyone_here_is_told_who_ended_it))
+        }
+        Motion::End { ended: false } => {
+            Line::of(What::Other, say!(this_network_goes_on_after_all), "")
+        }
         _ => Line::of(What::Other, say!(vote_this_page_cannot_read), ""),
     }
 }
