@@ -1649,12 +1649,12 @@ fn another_way_is_chosen_while_one_is_asked_and_so_is_later() {
     assert_eq!(
         titles,
         [
-            "Which AI will you work with?",
+            "Choose an AI for your agents",
             "Sign in to Claude",
             "Sign in: claude",
             "Sign in to ChatGPT",
             "openai-key",
-            "Which AI will you work with?",
+            "Choose an AI for your agents",
             "anthropic-key",
         ]
     );
@@ -1774,7 +1774,7 @@ fn a_way_nobody_offers_is_asked_again_where_it_was_chosen() {
     run(&fake, new()).unwrap();
     let asked = fake.asked.borrow();
     let titles: Vec<&str> = asked.iter().map(|input| input.title.as_str()).collect();
-    let (which, claude) = ("Which AI will you work with?", "Sign in to Claude");
+    let (which, claude) = ("Choose an AI for your agents", "Sign in to Claude");
     assert_eq!(titles, [which, which, claude, claude]);
     let says_why = |input: &Input| input.caption.starts_with("That is not one of the ways");
     let why: Vec<bool> = asked.iter().map(says_why).collect();

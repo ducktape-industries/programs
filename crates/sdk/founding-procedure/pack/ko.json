@@ -860,8 +860,8 @@
     "지금 상태"
   ],
   "which_ai": [
-    "Which AI will you work with?",
-    "어떤 AI와 일할까요?"
+    "Choose an AI for your agents",
+    "에이전트가 쓸 AI를 고르세요"
   ],
   "with_the_account_it_has": [
     "With the account this network already has",

@@ -216,7 +216,7 @@
     "what_your_computer_can_do_is_not_known": "What your computer can do isn't known yet",
     "where_it_runs": "Keep the computer you chose when you made {network} awake. You can close Ducktape there, but if the computer sleeps or is turned off, {network} stops for everyone, agents included, until it is back.",
     "where_it_stands": "Where it stands",
-    "which_ai": "Which AI will you work with?",
+    "which_ai": "Choose an AI for your agents",
     "with_the_account_it_has": "With the account this network already has",
     "write_a_welcome": "Write a welcome for new people",
     "write_a_welcome_brief": "tech, please write a welcome of three or four sentences for the people {founder} invites next, and post it in #founders. Say what {network} is for and what to do first. If you don't know what it is for, ask {founder} here before you write.",
