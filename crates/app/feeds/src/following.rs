@@ -218,7 +218,7 @@ pub(crate) fn below(path: &str) -> Range {
     Range::prefix(below)
 }
 
-fn may_be_named(ctx: &QueryCtx, name: &str) -> Result<(), Error> {
+pub(crate) fn may_be_named(ctx: &QueryCtx, name: &str) -> Result<(), Error> {
     if name.len() > NAME_AT_MOST || name.contains(char::is_control) {
         return Err(invalid(format!(
             "a feed's name is one line of at most {NAME_AT_MOST} bytes, so that every app opens a link to its entries"
@@ -257,7 +257,7 @@ fn may_be_named(ctx: &QueryCtx, name: &str) -> Result<(), Error> {
 }
 
 /// An address as a page is fetched from it. Calendars also have one that begins with webcal://.
-fn opened(url: String) -> Result<String, Error> {
+pub(crate) fn opened(url: String) -> Result<String, Error> {
     let url = match url.strip_prefix("webcal://") {
         Some(place) => format!("https://{place}"),
         None => url,

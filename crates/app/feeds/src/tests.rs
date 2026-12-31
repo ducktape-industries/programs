@@ -19,6 +19,7 @@ use subscriber_trait::Announcement;
 use crate::state::MINUTE;
 use crate::*;
 
+mod dated;
 mod followed;
 mod handed_in;
 mod looked;

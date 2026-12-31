@@ -241,6 +241,8 @@ strip = true
 opt-level = 3
 [profile.release.package.conversations-view]
 opt-level = 3
+[profile.release.package.days-view]
+opt-level = 3
 [profile.release.package.forge-view]
 opt-level = 3
 [profile.release.package.members-view]
@@ -310,6 +312,8 @@ opt-level = 3
 [profile.release.package.sketch-view]
 opt-level = 3
 [profile.release.package.tables-view]
+opt-level = 3
+[profile.release.package.calendar-view]
 opt-level = 3
 [profile.release.package.canvas-view]
 opt-level = 3

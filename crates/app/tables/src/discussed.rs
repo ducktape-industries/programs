@@ -83,14 +83,16 @@ impl Resources for Tables {
             What::Link { tail } => Address::read(&tail).map(|address| {
                 let table = address.table().to_string();
                 let at = match address {
-                    Address::Row { row, .. } => {
+                    Address::Row { row, .. } | Address::Cell { row, .. } => {
                         let part = Part {
                             kind: ROW.to_owned(),
                             id: row.to_string(),
                         };
                         Place::at(of(&table), vec![part])
                     }
-                    Address::Table(_) | Address::View { .. } => Place::of(of(&table)),
+                    Address::Table(_) | Address::View { .. } | Address::Dates { .. } => {
+                        Place::of(of(&table))
+                    }
                 };
                 Described {
                     at,

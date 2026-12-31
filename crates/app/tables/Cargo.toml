@@ -9,6 +9,8 @@ tables-contract = { path = "contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 borsh-json = { workspace = true }
+# the dates in the tables, for whoever shows days
+dated-trait = { path = "../../traits/dated" }
 describe = { path = "../../sdk/describe" }
 ducklink = { workspace = true }
 hierarchy-trait = { path = "../../traits/hierarchy" }

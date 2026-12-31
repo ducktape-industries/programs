@@ -1,0 +1,53 @@
+[package]
+name = "calendar"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+calendar-contract = { path = "contract" }
+abi = { workspace = true }
+# how far an agent is with what it was asked for a time
+agents-trait = { path = "../../traits/agents" }
+borsh = { workspace = true }
+# two people who write what an event is about at once
+both-edits = { path = "../../lib/both-edits" }
+# on which days a thing of another program stands
+calendar-trait = { path = "../../traits/calendar" }
+crosspond-trait = { path = "../../traits/crosspond" }
+# what other programs keep with a date
+dated-trait = { path = "../../traits/dated" }
+describe = { path = "../../sdk/describe" }
+ducklink = { workspace = true }
+# the words of a private event
+encryption-role = { path = "../../roles/encryption" }
+# who acts, and whom an agent hears
+identity-role = { path = "../../roles/identity" }
+# where an agent is asked for its work, and people talk about a time
+messaging-trait = { path = "../../traits/messaging" }
+# telling people when they are asked in and when something moves
+notifications-trait = { path = "../../traits/notifications" }
+notifier-trait = { path = "../../traits/notifier" }
+pasted-trait = { path = "../../traits/pasted" }
+program = { path = "../../sdk/program" }
+# which programs keep something with a date
+programs-role = { path = "../../roles/programs" }
+# the zones of the world, and which days a rule comes to
+recurring = { path = "../../lib/recurring" }
+resource-trait = { path = "../../traits/resource" }
+scheduler-role = { path = "../../roles/scheduler" }
+store = { path = "../../sdk/store" }
+subscriber-trait = { path = "../../traits/subscriber" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
+# hearing what is said at a time
+written-trait = { path = "../../traits/written" }
+
+[dev-dependencies]
+awaits = { path = "../../system/awaits" }
+identity = { path = "../../system/identity" }
+scheduler = { path = "../../system/scheduler" }
+subscriptions = { path = "../subscriptions" }
+# the keys of private events, as far as a program is told of them
+other-encryption = { path = "../../lib/other-encryption" }
+# whoever keeps the conversations, with each post as it came
+other-messaging = { path = "../../lib/other-messaging" }

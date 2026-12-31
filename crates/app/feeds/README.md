@@ -58,6 +58,10 @@ there on that day is kept and told to nobody.
 An address with a key or a password in it is never followed: everybody on the network reads it. A page that wants
 one is read by whoever has it: `## Hand in a page that only you can read`.
 
+What has a date in it can stand on the network's calendar, each feed by itself: the calendar asks by the trait
+`dated`, and somebody shows it there. Pasted into a calendar's box, an address is followed every hour under
+`calendars/<site>/…`, by the op that the trait `pasted` answers.
+
 `change` moves a feed to another address or another rhythm, and `unfollow` ends it, by whoever followed it
 or an owner of the network.
 
@@ -252,12 +256,13 @@ in.
 What takes place stands with the clock its source writes and the name of that clock's zone, and an event that
 repeats is one entry with its rule. No block works out what that comes to in another zone or on which days, since a
 stranger wrote the rule: whoever shows it does. `ahead` therefore answers what repeats after all that has one
-date, and leaves out something only once its date has gone by in every zone. When an event ends isn't kept, so one that
-goes on for days leaves `ahead` as it begins. A rule that names how many times is left out where each day or week of it
-is sure to have a date, so that its last can't be later than their number says; any other stays, since it may pass over
-a weekend or a month without a 31st. Whether an event is still ahead is asked only when a calendar no
-longer has it, and then of the zone furthest ahead there is; one that takes place so many times is known to be ahead up
-to its first date alone. One that is not leaves its calendar unsaid, but to whoever waits at it while it is tentative.
+date, and leaves out something only once its date has gone by in every zone. By when an event ends is told to a calendar
+alone (`dated`), so one that goes on for days leaves `ahead` as it begins. A rule that names how many times is left out
+where each day or week of it is sure to have a date, so that its last can't be later than their number says; any other
+stays, since it may pass over a weekend or a month without a 31st. Whether an event is still ahead is asked only when a
+calendar no longer has it, and then of the zone furthest ahead there is; one that takes place so many times is known to
+be ahead up to its first date alone. One that is not leaves its calendar unsaid, but to whoever waits at it while it is
+tentative.
 
 An entry is known by its id, else its link, else its title. All ids of a feed are kept until it ends, since an old
 entry a page still holds would be news again. The 500 entries that came or moved last are kept whole, each text cut at
@@ -286,6 +291,10 @@ cleared like that of a feed nobody follows. As that is done, whoever waits at an
 | `handed-in/` | Since when a feed whose page is handed in waits for one, and when the last came |
 | `stands/` | How each entry stands, for feeds whose source says so |
 | `latest/` | Those of them that are kept whole, in the order in which each last came or moved |
+| `dates/` | Each entry with a date, by what whoever shows days is told of it beside `stands/`: its title, by when it is over, and the days between which it matters. It stays when the entry's words go |
+| `days/` | The same by the last of those days |
+| `dated/` | The feeds in which any entry has a date |
+| `title/` | What a calendar calls itself |
 | `times-moved/` | How often an entry of a name moved. It stays when the feed ends |
 | `ended/`, `called/` | Feeds that ended and whose entries are still to be cleared, a page a run, and what they were called |
 

@@ -94,6 +94,7 @@ pub(super) fn read(list: &List, page: &str) -> Result<Read, String> {
     Ok(Read {
         items: oldest_first(items.collect()),
         holds,
+        called: None,
     })
 }
 

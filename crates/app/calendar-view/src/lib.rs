@@ -1,0 +1,459 @@
+//! Calendar: the days of everybody on the network with what they meet for, what agents do and what
+//! is due, beside the dates that other programs keep, and the event that is open with all that
+//! belongs to it.
+#[macro_use(as_is, say)]
+extern crate view as _;
+
+mod card;
+mod days;
+mod drawn;
+mod form;
+mod held;
+mod laid;
+mod moves;
+mod offers;
+mod pasting;
+mod plans;
+mod private;
+mod sends;
+#[cfg(test)]
+mod tests;
+mod ui;
+mod whom;
+mod words;
+mod zones;
+
+use abi::AccountNumber;
+use calendar_contract::{Address, EventId, List, PROGRAM, Time};
+use messaging_trait::NAME as MESSAGING;
+use serde::{Deserialize, Serialize};
+use view::Paged;
+use view::accounts::{Accounts, Found};
+use view::labels::{Glances, Labels};
+use view::methods::ChainHeads;
+use view::prelude::*;
+
+use days::{Day, Minute};
+use form::{Busy, Form};
+use held::{Held, Kept, Open, Span};
+use moves::{Along, Answers, Drag, Ground};
+use offers::Over;
+use pasting::Pasting;
+use private::Private;
+use sends::{Said, Sends};
+use whom::{Everybody, Only};
+use zones::Clocks;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Route {
+    /// The days that hold today.
+    #[default]
+    Now,
+    Day(Day),
+    /// An event, and which of its times: its rule and number. Without one, the time that is on or
+    /// comes next.
+    Event(EventId, Option<(u32, u32)>),
+    /// The form that makes an event with this in it, by its address.
+    New(String),
+}
+
+impl Route {
+    pub(crate) fn at(event: EventId, time: Time) -> Route {
+        Route::Event(event, Some((time.rule, time.n)))
+    }
+
+    pub(crate) fn tail(&self) -> Vec<String> {
+        let address = match self {
+            Route::Now => return Vec::new(),
+            Route::Day(day) => Address::Day(days::written(*day)),
+            Route::Event(event, None) => Address::Event(*event),
+            Route::Event(event, Some((rule, n))) => Address::Time {
+                event: *event,
+                time: Time { rule: *rule, n: *n },
+            },
+            Route::New(thing) => Address::New(thing.clone()),
+        };
+        address.path()
+    }
+
+    pub(crate) fn depth(&self) -> usize {
+        match self {
+            Route::Now | Route::Day(_) => 0,
+            Route::Event(..) | Route::New(_) => 1,
+        }
+    }
+
+    pub(crate) fn event(&self) -> Option<EventId> {
+        match self {
+            Route::Event(event, _) => Some(*event),
+            _ => None,
+        }
+    }
+}
+
+/// The page a path opens.
+pub(crate) fn route_of(path: &str) -> Option<Route> {
+    let steps = ducklink::tail(path).ok()?;
+    if steps.is_empty() {
+        return Some(Route::Now);
+    }
+    Some(match Address::read(&steps)? {
+        Address::Event(event) => Route::Event(event, None),
+        Address::Time { event, time } => Route::at(event, time),
+        Address::Day(day) => Route::Day(days::At::read(&day)?.day),
+        Address::New(thing) => Route::New(thing),
+    })
+}
+
+/// A path as a link writes it, whose steps may be paths themselves.
+fn spelled(tail: &[String]) -> String {
+    let steps: Vec<&str> = tail.iter().map(String::as_str).collect();
+    let whole = ducklink::path("calendar", &steps).unwrap_or_default();
+    let place = whole.split_once('/').map(|(_, tail)| tail);
+    place.unwrap_or_default().to_owned()
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Calendar {
+    route: Route,
+    /// The day that is looked at: its week, its month.
+    at: Option<Day>,
+    whose: view::Whose,
+    #[serde(skip)]
+    visits: view::Visits,
+    #[serde(skip)]
+    chain: Option<String>,
+    #[serde(skip)]
+    account: Option<AccountNumber>,
+    #[serde(skip)]
+    accounts: Accounts,
+    /// The id calendar runs under on this network, which its links are named by.
+    #[serde(skip)]
+    runs_as: String,
+    /// When it is (Unix ms), and what the reader's own clock says then.
+    #[serde(skip)]
+    now: u64,
+    #[serde(skip)]
+    today: Day,
+    #[serde(skip)]
+    minute: Minute,
+    #[serde(skip)]
+    clocks: Clocks,
+    #[serde(skip)]
+    kept: Option<Kept>,
+    #[serde(skip)]
+    everybody: Everybody,
+    #[serde(skip)]
+    only: Only,
+    #[serde(skip)]
+    lists: Option<Paged<List, Calendar>>,
+    #[serde(skip)]
+    held: Held,
+    #[serde(skip)]
+    open: Open,
+    #[serde(skip)]
+    labels: Labels,
+    #[serde(skip)]
+    glances: Glances,
+    #[serde(skip)]
+    sends: Sends,
+    #[serde(skip)]
+    over: Option<Over>,
+    #[serde(skip)]
+    pasting: Pasting,
+    #[serde(skip)]
+    private: Private,
+    /// Which program keeps the keys of private events, where this network has any.
+    #[serde(skip)]
+    keys: view::Seat,
+    #[serde(skip)]
+    form: Option<Form>,
+    #[serde(skip)]
+    busy: Busy,
+    #[serde(skip)]
+    drag: Option<Drag>,
+    #[serde(skip)]
+    along: Along,
+    /// How the days stand under a hand that moves something over them.
+    #[serde(skip)]
+    ground: Ground,
+    #[serde(skip)]
+    answers: Answers,
+    #[serde(skip)]
+    said: Option<Said>,
+    #[serde(skip)]
+    talks: view::Seat,
+    #[serde(skip)]
+    people: Found,
+    /// One page at a time, as it was drawn last: a finger, or a pane too narrow for hours.
+    #[serde(skip)]
+    alone: bool,
+    #[serde(skip)]
+    card: card::InItsCard,
+}
+
+impl View for Calendar {
+    const NAME: &'static str = crate::sentences::calendar.english();
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
+    const ICON: &'static str = "icons/calendar.svg";
+    const CAPABILITIES: &'static [Capability] = &[
+        Capability::Host,
+        Capability::Chain,
+        Capability::Program,
+        Capability::Op,
+        // what an event is about, and the room its call is in
+        Capability::Link,
+        // the pictures of the people in an event
+        Capability::Blob,
+        // which clock a reader goes by, and whose days they look at
+        Capability::Store,
+        // the words of private events, which the code of the program that keeps their keys opens
+        Capability::Device,
+        // how long a line over the page stands
+        Capability::Clock,
+    ];
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
+
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.hears_what_frames_it(cx);
+        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+        view::Visits::follow_links(cx, |view| &mut view.visits, route_of, Self::go);
+        self.visits = view::Visits::follow(
+            cx,
+            self.where_it_stands(),
+            |view| &mut view.visits,
+            |view, place, cx| view.return_to(&place, cx),
+        );
+        cx.follow::<HostSession>((), |view, session, cx| match session {
+            Ok(session) => view.seated(session, cx),
+            Err(refused) => cx.log_refused("the session", &refused),
+        })
+        .detach();
+        cx.follow::<ChainHeads>((), |view, head, cx| match head {
+            Ok(head) => view.it_is(head.time, cx),
+            Err(refused) => cx.log_refused("the chain's heads", &refused),
+        })
+        .detach();
+        cx.follow_seat(self, MESSAGING, |view| &mut view.talks, |_, _| {});
+        cx.follow_seat(
+            self,
+            encryption_role::ROLE,
+            |view| &mut view.keys,
+            |_, _| {},
+        );
+        cx.observe_self(|view, _, cx| {
+            view.look_for_whom(cx);
+            view.settle_card(cx);
+        })
+        .detach();
+        self.opens_route(cx);
+    }
+}
+
+export_view!(Calendar);
+
+impl Calendar {
+    /// The clock went on: what is drawn by it is drawn again once it says another minute.
+    fn it_is(&mut self, now: u64, cx: &mut Context<Self>) {
+        cx.time_is(now);
+        self.now = now;
+        let here = design::local(now);
+        let minutes = here / 60_000;
+        let full = days::FULL as u64;
+        let (today, minute) = ((minutes / full) as Day, (minutes % full) as Minute);
+        let is_another_day = today != self.today;
+        let is_another_minute = minute != self.minute;
+        (self.today, self.minute) = (today, minute);
+        let ahead = (here as i64 - now as i64) / 60_000;
+        self.reads_clocks(ahead as i32, cx);
+        if is_another_day {
+            self.read_days(cx);
+        }
+        if is_another_day | is_another_minute {
+            cx.notify();
+        }
+    }
+
+    fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
+        if self.whose.changes(&session) {
+            self.said = None;
+            self.over = None;
+            self.form = None;
+            self.drag = None;
+            self.sends = Sends::default();
+            self.held = Held::default();
+            self.open = Open::default();
+            self.answers = Answers::default();
+            self.busy = Busy::default();
+            self.pasting = Pasting::default();
+            self.only = Only::default();
+            self.kept = None;
+            self.private = Private::default();
+        }
+        self.runs_as = session.runs_as(PROGRAM).to_owned();
+        self.chain = Some(session.chain_id);
+        self.account = session.account;
+        if self.kept.is_none() {
+            self.reads_what_is_kept(cx);
+            self.reads_drafts(cx);
+        }
+        self.read_days(cx);
+        self.read_open(cx);
+        cx.notify();
+    }
+
+    /// What a page of its own shows beyond what the card of a link does.
+    pub(crate) fn reads_as_a_page(&mut self, cx: &mut Context<Self>) {
+        self.read_everybody(cx);
+        if self.lists.is_none() {
+            self.read_lists(cx);
+        }
+        self.read_days(cx);
+    }
+
+    /// Whether an event can be made that only its people read.
+    pub(crate) fn has_private_events(&self) -> bool {
+        self.keys.program().is_some()
+    }
+
+    /// Whether whoever reads this has an account that can make an event here.
+    pub(crate) fn may_write(&self) -> bool {
+        self.account.is_some()
+    }
+
+    /// The day that is looked at.
+    pub(crate) fn day(&self) -> Day {
+        self.at.unwrap_or(self.today)
+    }
+
+    pub(crate) fn go(&mut self, route: Route, cx: &mut Context<Self>) {
+        if route.event() != self.route.event() {
+            self.open = Open::default();
+        }
+        if route != self.route {
+            self.said = None;
+        }
+        self.closes_over(cx);
+        self.drag = None;
+        self.route = route;
+        self.opens_route(cx);
+        self.visits.settle(self.where_it_stands(), cx);
+        cx.notify();
+    }
+
+    /// The days are one page, whichever of them are looked at.
+    fn opens_route(&mut self, cx: &mut Context<Self>) {
+        match self.route.clone() {
+            Route::Now => {}
+            Route::Day(day) => {
+                self.route = Route::Now;
+                self.looks_at(day, cx);
+            }
+            Route::Event(..) => self.read_open(cx),
+            Route::New(thing) => self.begins_about(&thing, cx),
+        }
+    }
+
+    fn return_to(&mut self, place: &[u8], cx: &mut Context<Self>) {
+        self.visits.returned();
+        let route = std::str::from_utf8(place).ok().and_then(route_of);
+        self.go(route.unwrap_or_default(), cx);
+    }
+
+    fn where_it_stands(&self) -> view::Stands {
+        let place = |route: &Route| spelled(&route.tail()).into_bytes();
+        match self.route.depth() {
+            0 => view::Stands::root().on(place(&Route::Day(self.day()))),
+            depth => view::Stands::page(depth, place(&self.route)),
+        }
+    }
+
+    /// Takes away the last thing that came over the days: a menu, the form, the event.
+    pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {
+        if self.over.is_some() {
+            return self.closes_over(cx);
+        }
+        if self.form.take().is_some() {
+            if matches!(self.route, Route::New(_)) {
+                self.go(Route::Now, cx);
+            }
+            return cx.notify();
+        }
+        match self.visits.pops(self.route.depth()) {
+            true => {
+                self.visits.replaces();
+                self.go(Route::Now, cx);
+            }
+            false => self.visits.back(cx),
+        }
+    }
+
+    pub(crate) fn step_under(&mut self, cx: &mut Context<Self>) {
+        self.visits.steps_under();
+        self.go(Route::Now, cx);
+    }
+
+    /// Shows the days that hold this one.
+    pub(crate) fn looks_at(&mut self, day: Day, cx: &mut Context<Self>) {
+        self.at = Some(day).filter(|day| *day != self.today);
+        self.read_days(cx);
+        self.visits.settle(self.where_it_stands(), cx);
+        cx.notify();
+    }
+
+    /// Shows the days before these or after them.
+    pub(crate) fn turns(&mut self, ahead: bool, cx: &mut Context<Self>) {
+        let to = self.span().turned(self.day(), ahead, self.alone);
+        self.held.is_turned();
+        self.looks_at(to, cx);
+    }
+
+    pub(crate) fn shows_span(&mut self, span: Span, cx: &mut Context<Self>) {
+        self.keeps(|kept| kept.span = span, cx);
+        self.held.is_turned();
+        self.over = None;
+        self.read_days(cx);
+        cx.notify();
+    }
+
+    /// The conversation about one time of an event.
+    pub(crate) fn talk_link(&self, event: EventId, time: Time) -> Option<String> {
+        use messaging_trait::{Address as Place, Resource};
+        let place = Place::of(Resource {
+            program: self.runs_as.clone(),
+            kind: calendar_contract::TIME.to_owned(),
+            id: calendar_contract::id_of(event, time),
+        });
+        view::talk::link_to(self.chain.as_ref()?, self.talks.program()?, &place, None)
+    }
+
+    /// The whole link of an address here: what an app opens, and what the label of a thing is asked
+    /// by.
+    pub(crate) fn link_of(&self, address: &str) -> Option<String> {
+        ducklink::on_chain(self.chain.as_ref()?, address)
+    }
+
+    pub(crate) fn named(&self, account: AccountNumber) -> String {
+        words::account(account, self.accounts.faces().name(account))
+    }
+
+    /// Several of them by name, the first few and how many others.
+    pub(crate) fn all_named(&self, accounts: &[AccountNumber], of: usize) -> String {
+        let names: Vec<String> = accounts
+            .iter()
+            .take(3)
+            .map(|one| self.named(*one))
+            .collect();
+        words::together(names, of.saturating_sub(accounts.len().min(3)))
+    }
+}
+
+impl Render for Calendar {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        ui::render(self, window, cx)
+    }
+}
+
+view::sentences!();

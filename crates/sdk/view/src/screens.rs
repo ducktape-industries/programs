@@ -9,6 +9,7 @@ pub(crate) struct Screens {
     name: Text,
     about: Text,
     places: Vec<(String, Text)>,
+    icon: String,
 }
 
 /// A text of the manifest, and what a network knows its pack by and it says in each language where the view brings any
@@ -42,7 +43,10 @@ impl Screens {
     pub(crate) fn read(section: &[u8]) -> Option<Screens> {
         let text = std::str::from_utf8(section).ok()?;
         let Manifest {
-            name, description, ..
+            name,
+            description,
+            icon,
+            ..
         } = Manifest::parse(text)?;
         let says = manifest::says(text);
         let places = manifest::places(text).into_iter();
@@ -51,6 +55,7 @@ impl Screens {
             places: places.collect(),
             name: Text::of(&says, name),
             about: Text::of(&says, description),
+            icon,
         })
     }
 
@@ -69,6 +74,11 @@ impl Screens {
     /// What the view is for, none where it does not say.
     pub(crate) fn about(&self) -> Option<&str> {
         Some(self.about.now()).filter(|about| !about.is_empty())
+    }
+
+    /// The icon the view is listed with, by the name one is drawn by, none where it names none.
+    pub(crate) fn icon(&self) -> Option<&str> {
+        self.icon.strip_prefix("icons/")?.strip_suffix(".svg")
     }
 
     /// What the view calls the screen a link's path opens, none for a path that is no screen it offers by name.

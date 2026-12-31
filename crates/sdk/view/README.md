@@ -1532,7 +1532,9 @@ with no test sending it one.
   that moves a pixel). So the view says the time where it hears it, `cx.time_is(head.time)`, and its
   draw asks it as it asks the size: `cx.timed(|now| design::ago(now, sent))` answers what the closure
   makes of the time, and the memo or part that asked is drawn again once that is another answer, at no
-  other block. An age is an element of its own, `design::aged("sent", sent, design::ago)`, so the frame
+  other block. Where the view already shows an answer before the first head, `cx.by_time` asks the
+  closure with `None` then, `Some(now)` once the time is known: a date turns red only when known to be
+  late, and the first head that leaves it as it was draws nothing. An age is an element of its own, `design::aged("sent", sent, design::ago)`, so the frame
   is its words. A view keeps no time it drew, compares none, and walks no rows to find what aged.
 - `cx.follow_then::<D>(request, each, ended)` follows the same way and, once
   the stream ends (the host's last item, or none), runs `ended` with the

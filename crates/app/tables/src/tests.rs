@@ -7,6 +7,7 @@ use super::*;
 
 mod answers;
 mod back;
+mod dated;
 mod kinds;
 mod screens;
 mod shape;

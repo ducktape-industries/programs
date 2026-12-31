@@ -1,0 +1,580 @@
+{
+  "declaration": "(Op, Query, Reply)",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(Op, Query, Reply)",
+      {
+        "tuple": {
+          "elements": [
+            "Op",
+            "Query",
+            "Reply"
+          ]
+        }
+      }
+    ],
+    [
+      "Day",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "starts",
+                "String"
+              ],
+              [
+                "zone",
+                "Option<String>"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "due",
+                "Option<Open<Stage>>"
+              ],
+              [
+                "comes_after",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Days",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "days",
+                "Vec<Open<Day>>"
+              ],
+              [
+                "more",
+                "bool"
+              ],
+              [
+                "begin",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Nothing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": []
+        }
+      }
+    ],
+    [
+      "On",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Account",
+              "On__Account"
+            ],
+            [
+              1,
+              "Words",
+              "On__Words"
+            ],
+            [
+              2,
+              "Accounts",
+              "On__Accounts"
+            ],
+            [
+              3,
+              "Link",
+              "On__Link"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "On__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "On__Accounts",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "On__Link",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "On__Words",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Nothing"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Open<Day>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Days>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Stage>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<Open<Stage>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Stage>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "On",
+              "Query__On"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__On",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "things",
+                "Vec<String>"
+              ],
+              [
+                "reader",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "On",
+              "Reply__On"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__On",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<Days>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stage",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Unstarted",
+              "Stage__Unstarted"
+            ],
+            [
+              1,
+              "UnderWay",
+              "Stage__UnderWay"
+            ],
+            [
+              2,
+              "Waiting",
+              "Stage__Waiting"
+            ],
+            [
+              3,
+              "Over",
+              "Stage__Over"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Stage__Over",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "word",
+                "String"
+              ],
+              [
+                "tone",
+                "Tone"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stage__UnderWay",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stage__Unstarted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "word",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stage__Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "on",
+                "On"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tone",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Quiet",
+              "Tone__Quiet"
+            ],
+            [
+              1,
+              "Good",
+              "Tone__Good"
+            ],
+            [
+              2,
+              "Warning",
+              "Tone__Warning"
+            ],
+            [
+              3,
+              "Danger",
+              "Tone__Danger"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Tone__Danger",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Tone__Good",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Tone__Quiet",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Tone__Warning",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Vec<Open<Day>>",
+      {
+        "sequence": {
+          "elements": "Open<Day>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Days>>",
+      {
+        "sequence": {
+          "elements": "Open<Days>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

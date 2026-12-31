@@ -11,6 +11,9 @@ const LONGEST: usize = 100;
 const HOUR: i64 = 3_600_000;
 const DAY: i64 = 24 * HOUR;
 
+/// The last day a source writes.
+const FOR_GOOD: &str = "9999-12-31";
+
 fn clock(at: DateTime) -> String {
     at.strftime("%Y-%m-%d %H:%M").to_string()
 }
@@ -56,6 +59,45 @@ pub(crate) fn read(said: &str) -> Option<When> {
     }))
 }
 
+/// By when what begins there is over, from the end its calendar gives, which for whole days is the day
+/// after the last. None for what takes no longer than a moment or a day, and for an end in another zone
+/// than its beginning, since no zone is worked out here.
+pub(crate) fn last_of(begins: &When, ends: &When) -> Option<String> {
+    let last = match (has_a_clock(&begins.clock), has_a_clock(&ends.clock)) {
+        (true, true) if begins.zone == ends.zone => ends.clock.clone(),
+        (false, false) => {
+            let after = ends.clock.parse::<Date>().ok()?;
+            after.yesterday().ok()?.to_string()
+        }
+        _ => return None,
+    };
+    (last > begins.clock).then_some(last)
+}
+
+/// The same from how long it is, as calendars write it: `PT1H30M`.
+pub(crate) fn after(begins: &When, lasts: &str) -> Option<String> {
+    let long = lasts.parse::<jiff::Span>().ok()?;
+    let ends = match has_a_clock(&begins.clock) {
+        true => clock(
+            begins
+                .clock
+                .parse::<DateTime>()
+                .ok()?
+                .checked_add(long)
+                .ok()?,
+        ),
+        false => {
+            let first = begins.clock.parse::<Date>().ok()?;
+            first.checked_add(long).ok()?.to_string()
+        }
+    };
+    let ends = When {
+        clock: ends,
+        ..begins.clone()
+    };
+    last_of(begins, &ends)
+}
+
 /// The moment (ms) a clock would say, were it one of UTC. None for what is no date.
 fn as_utc(clock: &str) -> Option<i64> {
     let at = clock.parse::<DateTime>().ok()?;
@@ -82,6 +124,57 @@ fn ahead_up_to(when: &When) -> Option<i64> {
         None => return None,
     };
     Some(last.and_then(|last| as_utc(&last.clock)).unwrap_or(0))
+}
+
+fn date(clock: &str) -> Option<Date> {
+    clock.get(..10)?.parse().ok()
+}
+
+/// The first and the last day on which something may stand, as they are written. What repeats goes on for
+/// good where nothing here says when its rule ends. None for what has no date that can be read.
+pub(crate) fn days_of(when: &When, ends: Option<&str>) -> Option<(String, String)> {
+    let first = date(&there(&when.clock, "")?.clock)?;
+    let last = ends.and_then(date).map_or(first, |last| last.max(first));
+    let last = match when.repeats.is_empty() {
+        true => last.to_string(),
+        false => {
+            let last = last_begins(when, first).and_then(|begins| {
+                let as_long = first.until(last).ok()?;
+                let a_day_later_in_another_zone = 1.day();
+                let last = begins.checked_add(as_long).ok()?;
+                last.checked_add(a_day_later_in_another_zone).ok()
+            });
+            last.map_or_else(|| FOR_GOOD.to_owned(), |last| last.to_string())
+        }
+    };
+    Some((first.to_string(), last))
+}
+
+/// The day on which the last time of a rule begins at the latest.
+fn last_begins(when: &When, first: Date) -> Option<Date> {
+    if let Some(until) = until(when) {
+        return date(&until.clock);
+    }
+    let days = jiff::Span::new().try_days(goes_on_for(when)? / DAY).ok()?;
+    first.checked_add(days).ok()
+}
+
+/// These days with one before and one after them: a date of a series may be written in another zone than
+/// what stands in for it.
+pub(crate) fn around(from: &str, to: &str) -> (String, String) {
+    let before = date(from).and_then(|day| day.yesterday().ok());
+    let after = date(to).and_then(|day| day.tomorrow().ok());
+    (
+        before.map_or_else(|| from.to_owned(), |day| day.to_string()),
+        after.map_or_else(|| to.to_owned(), |day| day.to_string()),
+    )
+}
+
+/// The day before a moment, in UTC.
+pub(crate) fn day_before(moment: u64) -> Option<String> {
+    let moment = Timestamp::from_millisecond(i64::try_from(moment).ok()?).ok()?;
+    let day = TimeZone::UTC.to_datetime(moment).date();
+    Some(day.yesterday().ok()?.to_string())
 }
 
 /// By when one thing of a calendar comes before another in it.
@@ -270,5 +363,33 @@ mod tests {
         let later = to_come(&at("2027-01-08T09:00", "", ""), NOW);
         let birthday = to_come(&at("1960-02-01", "", "FREQ=YEARLY"), NOW);
         assert!(soon < later && later < birthday);
+    }
+
+    #[test]
+    fn something_may_stand_from_its_first_day_to_its_last() {
+        let on = |clock: &str, ends: Option<&str>, repeats: &str| {
+            let when = When {
+                repeats: repeats.to_owned(),
+                ..there(clock, "").unwrap()
+            };
+            days_of(&when, ends).unwrap().1
+        };
+        let first = "2027-02-01";
+        for (ends, rule, last) in [
+            (None, "", first),
+            (Some("2027-02-03"), "", "2027-02-03"),
+            (None, "FREQ=WEEKLY", FOR_GOOD),
+            (None, "FREQ=WEEKLY;UNTIL=20270301T100000Z", "2027-03-02"),
+            (
+                Some("2027-02-03"),
+                "FREQ=WEEKLY;UNTIL=20270301",
+                "2027-03-04",
+            ),
+            (None, "FREQ=WEEKLY;COUNT=2", "2027-02-16"),
+            (None, "FREQ=MONTHLY;COUNT=2", FOR_GOOD),
+        ] {
+            assert_eq!(on(first, ends, rule), last, "{rule} {ends:?}");
+        }
+        assert_eq!(days_of(&read("soon").unwrap(), None), None);
     }
 }

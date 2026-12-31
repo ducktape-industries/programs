@@ -5,11 +5,12 @@ use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, Range};
 
+use crate::dated;
 use crate::fetching::Page;
 use crate::reading::{self, Holds, Item, Read};
 use crate::state::{
-    COUNTED, Counted, ENTRIES, EntryRow, FeedId, FeedRow, HeadRow, KNOWN, Known, LATEST, MOVES,
-    SAMPLES, STANDS, Stood,
+    COUNTED, Counted, DATED, DATES, ENTRIES, EntryRow, FeedId, FeedRow, HeadRow, KNOWN, Known,
+    LATEST, MOVES, SAMPLES, STANDS, Stood, TITLES,
 };
 use crate::telling::{self, Moved};
 use crate::{ENTRIES_KEPT, How, REMOVED, Stands, When, Why, text, when};
@@ -103,6 +104,9 @@ fn brought(ctx: &ExecCtx, row: &FeedRow, how: &How, read: Read) -> Result<Brough
     let mut brought = Brought::default();
     let mut on_the_page = BTreeSet::new();
     let mut unseen = Vec::new();
+    if let Some(called) = &read.called {
+        TITLES.put(ctx, &row.id, called);
+    }
     for item in read.items {
         let id = (row.id, item.id.clone());
         let known = KNOWN.get(ctx, &id)?;
@@ -116,6 +120,7 @@ fn brought(ctx: &ExecCtx, row: &FeedRow, how: &How, read: Read) -> Result<Brough
             unseen.push((n, item));
             continue;
         }
+        dates(ctx, row.id, n, &item)?;
         match moved(ctx, row, n, item, &mut steps)? {
             Some(moved) => brought.moved.push(moved),
             None => brought.as_they_were += 1,
@@ -131,6 +136,7 @@ fn brought(ctx: &ExecCtx, row: &FeedRow, how: &How, read: Read) -> Result<Brough
         if is_news(row, how, &item) {
             brought.came.push(item.title.clone());
         }
+        dates(ctx, row.id, n, &item)?;
         write(ctx, row.id, n, item, n > last_let_go, &mut steps);
     }
     steps.keep_the_latest(ctx)?;
@@ -210,6 +216,17 @@ impl Steps {
         }
         Ok(())
     }
+}
+
+/// Files an entry under the days it takes place on, or lets go of those where it has no date any more. That
+/// it goes on for longer is no news.
+fn dates(ctx: &ExecCtx, feed: FeedId, n: u64, item: &Item) -> Result<(), Error> {
+    let at = item.stands.as_ref().and_then(|stands| stands.at.as_ref());
+    let date = at.and_then(|at| dated::date(&item.id, &item.title, at, item.ends.clone()));
+    if date.is_none() && !DATED.has(ctx, &feed) {
+        return Ok(());
+    }
+    dated::file(ctx, feed, n, date)
 }
 
 fn entry(item: Item, n: u64, came: u64) -> EntryRow {
@@ -296,8 +313,9 @@ fn moved(
     }))
 }
 
-/// The entries that were still ahead and that a page which holds all of them no longer does. One whose date
-/// is over leaves it unsaid, but to whoever waits at one that was still open.
+/// The entries that were still ahead and that a page which holds all of them no longer does, whether they
+/// are kept whole or not. One whose date is over leaves it unsaid, but to whoever waits at one that was
+/// still open.
 fn taken_away(
     ctx: &ExecCtx,
     row: &FeedRow,
@@ -306,18 +324,17 @@ fn taken_away(
 ) -> Result<Vec<Moved>, Error> {
     let now = ctx.env().time;
     let is_ahead = |at: &Option<When>| at.as_ref().is_some_and(|at| when::is_surely_ahead(at, now));
+    let latest = LATEST.scan(ctx, LATEST.prefix_of(&row.id))?;
+    let mut known: Vec<u64> = latest.into_iter().map(|(_, _, n)| n).collect();
+    let kept_whole: BTreeSet<u64> = known.iter().copied().collect();
+    let on_since = dated::on_since(ctx, row.id, row.read.unwrap_or(now))?;
+    known.extend(on_since.into_iter().filter(|n| !kept_whole.contains(n)));
     let mut taken = Vec::new();
-    for (_, _, n) in LATEST.scan(ctx, LATEST.prefix_of(&row.id))? {
-        if on_the_page.contains(&n) {
-            continue;
-        }
+    for n in known.into_iter().filter(|n| !on_the_page.contains(n)) {
         let at = (row.id, n);
-        let (Some(entry), Some(stood)) = (ENTRIES.get(ctx, &at)?, STANDS.get(ctx, &at)?) else {
+        let Some(stood) = STANDS.get(ctx, &at)?.filter(|stood| !stood.stands.over) else {
             continue;
         };
-        if stood.stands.over {
-            continue;
-        }
         if !is_ahead(&stood.stands.at) {
             if stood.stands.is_open() {
                 let stands = Stands {
@@ -329,22 +346,29 @@ fn taken_away(
             }
             continue;
         }
+        let title = match ENTRIES.get(ctx, &at)? {
+            Some(entry) => entry.head.title,
+            None => DATES
+                .get(ctx, &at)?
+                .map_or_else(String::new, |date| date.title),
+        };
         let was_at = stood.stands.at.as_ref().map(When::to_string);
-        let said = format!(
-            "{}: {REMOVED}, was at {}",
-            entry.head.title,
-            was_at.unwrap_or_default()
-        );
+        let was_at = was_at.unwrap_or_default();
         let stands = Stands {
             state: REMOVED.to_owned(),
             over: true,
             moved: Some(now),
             ..stood.stands.clone()
         };
-        steps.stands(ctx, n, Stood { stands, ..stood });
+        let stood = Stood { stands, ..stood };
+        match kept_whole.contains(&n) {
+            true => steps.stands(ctx, n, stood),
+            false => STANDS.put(ctx, &at, &stood),
+        }
+        dated::file(ctx, row.id, n, None)?;
         taken.push(Moved {
             n,
-            said,
+            said: format!("{title}: {REMOVED}, was at {was_at}"),
             ends: true,
         });
     }

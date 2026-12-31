@@ -60,6 +60,37 @@
       }
     ],
     [
+      "DateRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "String"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "ends",
+                "Option<String>"
+              ],
+              [
+                "first",
+                "String"
+              ],
+              [
+                "last",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Entry",
       {
         "struct": {
@@ -1925,6 +1956,22 @@
                 "u64"
               ],
               [
+                "dated/",
+                "()"
+              ],
+              [
+                "dates/",
+                "DateRow"
+              ],
+              [
+                "days/",
+                "String"
+              ],
+              [
+                "title/",
+                "String"
+              ],
+              [
                 "moves/",
                 "MoveReached"
               ],
@@ -2007,6 +2054,36 @@
             [
               8775261293732232239,
               "figures/query/Figures",
+              "()"
+            ],
+            [
+              2213334137362037635,
+              "dated",
+              "()"
+            ],
+            [
+              2713330807993639833,
+              "dated/query/Lists",
+              "()"
+            ],
+            [
+              6320926529186714141,
+              "dated/query/Between",
+              "()"
+            ],
+            [
+              3617819813334614864,
+              "dated/query/Moves",
+              "()"
+            ],
+            [
+              2614274091292538066,
+              "pasted",
+              "()"
+            ],
+            [
+              341132878486565004,
+              "pasted/query/Takes",
               "()"
             ]
           ]
@@ -2187,6 +2264,10 @@
             "named_fields": [
               [
                 "feeds read on a computer of the network let go",
+                "()"
+              ],
+              [
+                "entries with a date filed under their days",
                 "()"
               ]
             ]

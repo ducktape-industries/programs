@@ -14,6 +14,7 @@ pub(crate) const CALL_ITEM: &str = "pages-more-menu/call";
 pub(crate) const FIND_ITEM: &str = "pages-more-menu/find";
 pub(crate) const COPY_ITEM: &str = "pages-more-menu/copy-markdown";
 pub(crate) const PLACE_ITEM: &str = "pages-more-menu/my-place";
+pub(crate) const DAY_ITEM: &str = "pages-more-menu/day";
 pub(crate) const HISTORY_ITEM: &str = "pages-more-menu/history";
 pub(crate) const REMOVE_ITEM: &str = "pages-more-menu/remove";
 pub(crate) const OUTSIDE: &str = "pages-outside";
@@ -75,6 +76,11 @@ impl Pages {
     pub(crate) fn pick_my_place(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_page_menu(window, cx);
         self.turn_my_place(cx);
+    }
+
+    /// What opens the calendar's form with the page in it, where the network keeps a calendar.
+    pub(crate) fn puts_on_a_day(&self) -> Option<String> {
+        days_view::ui::begins(&self.open_page.days, &self.chain)
     }
 
     pub(crate) fn copy_markdown(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -25,6 +25,7 @@ pub(crate) struct OpenPage {
     pub(crate) present: present::Present,
     pub(crate) working: Reread<Vec<agents_trait::Work>>,
     pub(crate) turns: working_view::Turns,
+    pub(crate) days: days_view::OnDays,
     pub(crate) talk: discussion::Talk,
     pub(crate) fresh: fresh::Fresh,
     pub(crate) contents: sections::Contents,
@@ -103,10 +104,33 @@ impl Pages {
         );
     }
 
+    /// Reads on which days the page stands, but for one kept from others: whoever plans with it would
+    /// tell them of it.
+    pub(crate) fn settle_days(&mut self, cx: &mut Context<Self>) {
+        let read = (self.open_page.access.ready()).is_some() || self.me.is_none();
+        let Some(page) = self.shown_page().filter(|_| read) else {
+            return;
+        };
+        if self.is_kept_from_others() {
+            return;
+        }
+        let page = page.to_string();
+        let link = ducklink::mint(&self.chain, pages_contract::PROGRAM, &[&page]);
+        if let Some(link) = link {
+            days_view::read(self, link, self.me, cx);
+        }
+    }
+
     /// Whether the page is known to be kept from others, as one in a Personal Workspace is.
     pub(crate) fn is_kept_from_others(&self) -> bool {
         let access = self.open_page.access.ready().and_then(Option::as_ref);
         access.is_some_and(|access| access.readers != Readers::Anyone)
+    }
+}
+
+impl days_view::HasDays for Pages {
+    fn on_days(&mut self) -> &mut days_view::OnDays {
+        &mut self.open_page.days
     }
 }
 

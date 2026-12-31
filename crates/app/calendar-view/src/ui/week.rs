@@ -1,0 +1,713 @@
+//! Days beside each other with their hours: what lasts whole days lies over them, and what has a
+//! clock stands in them, to be pressed, taken elsewhere or drawn out by hand.
+use view::design::{self, space};
+use view::prelude::*;
+use view::{Bounds, CursorStyle, Pixels, relative};
+
+use super::{Look, block};
+use crate::days::{At, Day, FULL, HOUR, Minute, date, is_weekend};
+use crate::drawn::Drawn;
+use crate::held::{Of, Span, Thing};
+use crate::laid::{InHours, in_day, in_hours, over_days};
+use crate::moves::{Drag, Ground, Went, dragged};
+use crate::{Calendar, words};
+
+/// How high an hour is drawn.
+pub(crate) const HOUR_H: f64 = 56.;
+const CLOCKS_W: f64 = 56.;
+const HEAD_H: f64 = 36.;
+const OVER_H: f64 = 24.;
+/// How much of a weekday's width a day of the weekend takes.
+const WEEKEND: f32 = 0.7;
+
+fn shares(first: Day, last: Day) -> Vec<f32> {
+    let is_alone = first == last;
+    let share = |day: Day| {
+        if is_weekend(day) & !is_alone {
+            WEEKEND
+        } else {
+            1.
+        }
+    };
+    (first..=last).map(share).collect()
+}
+
+/// Where some days stand among the shares of all: how far in they begin and how wide they are.
+fn place(shares: &[f32], first: usize, last: usize) -> (f32, f32) {
+    let all: f32 = shares.iter().sum();
+    let before: f32 = shares[..first].iter().sum();
+    let wide: f32 = shares[first..=last].iter().sum();
+    (before / all, wide / all)
+}
+
+fn height(minutes: Minute) -> view::Rems {
+    design::rem(f64::from(minutes) / f64::from(HOUR) * HOUR_H)
+}
+
+pub(super) fn hours(view: &Calendar, look: Look, cx: &mut Context<Calendar>) -> AnyElement {
+    let (first, last) = view.window();
+    let shares = shares(first, last);
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .child(heads(view, &shares, first, look, cx))
+        .children(over(view, &shares, (first, last), look, cx))
+        .child(in_the_hours(view, &shares, (first, last), look, cx))
+        .into_any_element()
+}
+
+fn heads(
+    view: &Calendar,
+    shares: &[f32],
+    first: Day,
+    look: Look,
+    cx: &Context<Calendar>,
+) -> impl IntoElement + use<> {
+    let Look { ladder, theme, .. } = look;
+    let heads = shares.iter().enumerate().map(|(at, _)| {
+        let day = first + at as Day;
+        let is_today = day == view.today;
+        let number = div()
+            .min_w(design::rem(24.))
+            .h(design::rem(24.))
+            .px(space::XXS)
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .font_weight(theme.strong)
+            .when(is_today, |number| {
+                number
+                    .bg(theme.primary)
+                    .text_color(theme.primary_foreground)
+            })
+            .child(date(day).day.to_string());
+        let opens = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| {
+            view.at = Some(day);
+            view.shows_span(Span::Day, cx);
+        });
+        let (_, wide) = place(shares, at, at);
+        let hover = theme.hover;
+        let head = div()
+            .id(SharedString::from(format!("calendar-day-{day}")))
+            .role(Role::Button)
+            .aria_label(words::long_day(day, view.today))
+            .focusable()
+            .on_click(opens)
+            .w(relative(wide))
+            .h_full()
+            .flex()
+            .items_center()
+            .gap(space::XS)
+            .px(space::SM)
+            .border_l_1()
+            .border_color(theme.border)
+            .hover(move |style| style.bg(hover))
+            .child(
+                div()
+                    .text_type(ladder.secondary)
+                    .text_color(theme.muted)
+                    .child(words::weekday_short(day)),
+            )
+            .child(number);
+        design::focus_shown(head, theme, |style| style)
+    });
+    let heads: Vec<_> = heads.collect();
+    let clock = view.zone().map(|zone| {
+        let asks =
+            cx.listener(|view: &mut Calendar, _: &ClickEvent, _, cx| view.asks_the_clock(cx));
+        let name = say!(clock_of, place = words::place(zone));
+        let glyph = design::icon("clock", ladder.icon_row);
+        design::icon_button("calendar-clock", glyph, name, ladder, theme, asks)
+    });
+    super::columns(look)
+        .h(design::rem(HEAD_H))
+        .border_t_1()
+        .border_b_1()
+        .border_color(theme.border)
+        .child(
+            div()
+                .flex_none()
+                .w(design::rem(CLOCKS_W))
+                .flex()
+                .items_center()
+                .justify_center()
+                .children(clock),
+        )
+        .child(div().flex_1().min_w_0().flex().children(heads))
+}
+
+/// What lasts whole days, and what is due.
+fn over(
+    view: &Calendar,
+    shares: &[f32],
+    (first, last): (Day, Day),
+    look: Look,
+    cx: &Context<Calendar>,
+) -> Option<AnyElement> {
+    let theme = look.theme;
+    let items = view.held.items();
+    let placed = over_days(items, first, last);
+    let rows = placed.iter().map(|one| one.row + 1).max()?;
+    let lines = shares.iter().enumerate().map(|(at, _)| {
+        let day = first + at as Day;
+        let (_, wide) = place(shares, at, at);
+        div()
+            .w(relative(wide))
+            .h_full()
+            .border_l_1()
+            .border_color(theme.border)
+            .when(is_weekend(day), |line| line.bg(theme.surface))
+    });
+    let lines: Vec<_> = lines.collect();
+    let chips = placed.iter().filter_map(|one| {
+        let drawn = view.drawn(items.get(one.at)?)?;
+        let (from, to) = ((one.first - first) as usize, (one.last - first) as usize);
+        let (left, wide) = place(shares, from, to);
+        let id = format!("{}-over", drawn.of.id());
+        let chip = chip(view, &drawn, look);
+        let chip = held(view, id, &drawn, chip, false, look, cx);
+        Some(
+            div()
+                .absolute()
+                .left(relative(left))
+                .w(relative(wide))
+                .top(design::rem(one.row as f64 * OVER_H + 2.))
+                .h(design::rem(OVER_H))
+                .px(space::XXS)
+                .pb(space::XXS)
+                .child(chip),
+        )
+    });
+    let chips: Vec<_> = chips.collect();
+    let goes_to = view.drag.as_ref().and_then(|drag| {
+        let item = view.held.find(&drag.of)?;
+        let drawn = view.drawn(item)?;
+        let one = placed.iter().find(|one| items.get(one.at) == Some(item))?;
+        let to = dragged(
+            drag,
+            (drawn.starts, drawn.ends),
+            &view.ground,
+            (view.span(), first),
+            1.,
+        );
+        let (from, until) = (to.0.day.max(first), to.1.day.min(last));
+        if (to.0 == drawn.starts) | (from > until) {
+            return None;
+        }
+        let (left, wide) = place(shares, (from - first) as usize, (until - first) as usize);
+        let ghost = div()
+            .absolute()
+            .left(relative(left))
+            .w(relative(wide))
+            .top(design::rem(one.row as f64 * OVER_H + 2.))
+            .h(design::rem(OVER_H))
+            .px(space::XXS)
+            .pb(space::XXS)
+            .child(chip(view, &drawn, look));
+        Some(ghost)
+    });
+    let days = div()
+        .flex()
+        .h(design::rem(rows as f64 * OVER_H + 4.))
+        .border_b_1()
+        .border_color(theme.border)
+        .child(div().flex_none().w(design::rem(CLOCKS_W)))
+        .child(
+            div()
+                .relative()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .children(lines)
+                .children(chips)
+                .children(goes_to),
+        );
+    // Even a day with a long list of deadlines leaves the hours in reach.
+    Some(
+        div()
+            .id("calendar-whole-days")
+            .role(Role::Group)
+            .aria_label(words::days(first, last))
+            .flex_none()
+            .max_h(relative(0.5))
+            .overflow_y_scroll()
+            .child(days)
+            .into_any_element(),
+    )
+}
+
+/// A line over the days: what is due has an edge all round, so that it stands out from what lasts.
+pub(super) fn chip(view: &Calendar, drawn: &Drawn, look: Look) -> view::Div {
+    let Look { ladder, theme, .. } = look;
+    let colours = block::colours(drawn, theme);
+    let is_open = block::is_open(view, &drawn.of);
+    let edge = match (is_open, drawn.is_due) {
+        (true, _) => theme.foreground,
+        (false, true) if !drawn.is_over => colours.edge,
+        _ => theme.border,
+    };
+    div()
+        .size_full()
+        .flex()
+        .items_center()
+        .px(space::XS)
+        .bg(theme.background)
+        .border_1()
+        .border_color(edge)
+        .text_type(ladder.secondary)
+        .when(drawn.is_due, |chip| chip.font_weight(theme.strong))
+        .child(block::line(view, drawn, colours.name, look))
+}
+
+fn in_the_hours(
+    view: &Calendar,
+    shares: &[f32],
+    (first, last): (Day, Day),
+    look: Look,
+    cx: &Context<Calendar>,
+) -> impl IntoElement + use<> {
+    let Look { ladder, theme, .. } = look;
+    let clocks = (1..24).map(|hour| {
+        div()
+            .absolute()
+            .top(design::rem(f64::from(hour) * HOUR_H - 8.))
+            .right(space::XS)
+            .text_type(ladder.secondary)
+            .text_color(theme.muted)
+            .child(words::clock(hour * HOUR))
+    });
+    let items = view.held.items();
+    let placed = in_hours(items, first, last);
+    let days = shares.iter().enumerate().map(|(at, _)| {
+        let day = first + at as Day;
+        let (_, wide) = place(shares, at, at);
+        let blocks = placed
+            .iter()
+            .filter(|one| one.day == day)
+            .filter_map(|one| {
+                let drawn = view.drawn(items.get(one.at)?)?;
+                Some(in_its_hours(view, one, &drawn, look, cx))
+            });
+        let now = (day == view.today).then(|| now_line(view.minute, theme));
+        div()
+            .relative()
+            .w(relative(wide))
+            .h_full()
+            .children(blocks)
+            .children(now)
+    });
+    let days: Vec<_> = days.collect();
+    let under = empty_hours(view, shares, first, look, cx);
+    let ghost = ghost(view, shares, (first, last), look);
+    let shares = shares.to_vec();
+    let measures = cx.listener(move |view: &mut Calendar, bounds: &Bounds<Pixels>, _, _| {
+        view.ground = Ground {
+            shares: shares.clone(),
+            size: bounds.size,
+        };
+    });
+    let grid = div()
+        .relative()
+        .w_full()
+        .h_full()
+        .flex()
+        .child(under)
+        .children(days)
+        .children(ghost);
+    let grid = view::sensor("calendar-ground", grid)
+        .on_bounds(measures)
+        .flex_1()
+        .min_w_0()
+        .h_full();
+    div()
+        .id("calendar-hours")
+        .role(Role::Group)
+        .aria_label(say!(hours))
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .track_scroll(&view.held.hours)
+        .child(
+            div()
+                .flex()
+                .h(design::rem(24. * HOUR_H))
+                .child(
+                    div()
+                        .relative()
+                        .flex_none()
+                        .w(design::rem(CLOCKS_W))
+                        .h_full()
+                        .children(clocks),
+                )
+                .child(grid),
+        )
+}
+
+/// The hours under what stands in them. Whoever may make an event has one begin at the hour they
+/// press; the arrows walk the hours, as one stop of Tab.
+fn empty_hours(
+    view: &Calendar,
+    shares: &[f32],
+    first: Day,
+    look: Look,
+    cx: &Context<Calendar>,
+) -> AnyElement {
+    let columns = shares.len();
+    let hour_of = move |index: usize| {
+        let (hour, column) = (index / columns, index % columns);
+        At::of(first + column as Day, hour as Minute * HOUR)
+    };
+    let index_of = |at: At| (0..24 * columns).position(|index| hour_of(index) == at);
+    let walked = view.held.hour;
+    let stands = walked.and_then(index_of);
+    let stands = stands.or_else(|| index_of(view.next_hour())).unwrap_or(0);
+    let walks = cx.processor(move |view: &mut Calendar, to: usize, _, cx| {
+        let at = hour_of(to);
+        view.held.hour = Some(at);
+        view.brings_the_hour(at.minute.unwrap_or_default(), cx);
+        cx.notify();
+    });
+    let makes = cx.listener(move |view: &mut Calendar, press: &design::Press, _, cx| {
+        view.makes(Some(hour_of(press.index)), cx);
+    });
+    let grid = design::composite("calendar-empty-hours", Role::Grid, say!(empty_hours))
+        .grid(columns)
+        .active(stands, 24 * columns)
+        .on_move(walks)
+        .on_press(makes);
+    let items = view.may_write().then(|| grid.items());
+    let days = shares.iter().enumerate().map(|(column, _)| {
+        let (_, wide) = place(shares, column, column);
+        let cells = (0..24).map(|hour| {
+            let index = hour * columns + column;
+            let is_walked_to = walked == Some(hour_of(index));
+            empty_hour(
+                view,
+                hour_of(index),
+                (items.as_ref(), index),
+                is_walked_to,
+                look.theme,
+            )
+        });
+        div()
+            .w(relative(wide))
+            .h_full()
+            .border_l_1()
+            .border_color(look.theme.border)
+            .when(is_weekend(first + column as Day), |day| {
+                day.bg(look.theme.surface)
+            })
+            .children(cells)
+    });
+    let days = div().absolute().inset_0().flex().children(days);
+    match items.is_some() {
+        true => design::focus_shown(grid.build(), look.theme, |style| style)
+            .absolute()
+            .inset_0()
+            .child(days)
+            .into_any_element(),
+        false => days.into_any_element(),
+    }
+}
+
+fn empty_hour(
+    view: &Calendar,
+    at: At,
+    (items, index): (Option<&design::Items>, usize),
+    is_walked_to: bool,
+    theme: &Theme,
+) -> AnyElement {
+    let hour = div()
+        .id(SharedString::from(format!(
+            "calendar-at-{}-{}",
+            at.day,
+            at.minute.unwrap_or_default()
+        )))
+        .h(design::rem(HOUR_H))
+        .w_full()
+        .border_b_1()
+        .border_color(theme.border);
+    let Some(items) = items else {
+        return hour.into_any_element();
+    };
+    let hover = theme.hover;
+    let hour = hour
+        .aria_label(say!(new_event_at, when = words::at(at, view.today)))
+        .hover(move |style| style.bg(hover))
+        .when(is_walked_to, |hour| hour.bg(hover));
+    items.item(index, hour, Role::Button).into_any_element()
+}
+
+fn now_line(minute: Minute, theme: &Theme) -> impl IntoElement + use<> {
+    div()
+        .absolute()
+        .left(design::rem(-4.))
+        .right_0()
+        .top(design::rem(
+            f64::from(minute) / f64::from(HOUR) * HOUR_H - 4.,
+        ))
+        .h(design::rem(8.))
+        .flex()
+        .items_center()
+        .child(
+            div()
+                .flex_none()
+                .size(design::rem(8.))
+                .rounded_full()
+                .bg(theme.danger),
+        )
+        .child(div().flex_1().h(design::rem(1.5)).bg(theme.danger))
+}
+
+fn in_its_hours(
+    view: &Calendar,
+    one: &InHours,
+    drawn: &Drawn,
+    look: Look,
+    cx: &Context<Calendar>,
+) -> impl IntoElement + use<> {
+    // what goes over midnight stands in two days, and is two things to press
+    let id = block::id_on(drawn, one.day);
+    let ends_here = one.to < FULL || drawn.ends.day == one.day;
+    let long = one.to - one.from;
+    let content = content(view, drawn, long, one.lanes > 1, look);
+    let content = held(view, id, drawn, content, ends_here, look, cx);
+    let wide = 1. / one.lanes as f32;
+    div()
+        .absolute()
+        .top(height(one.from))
+        .h(height(long))
+        .left(relative(one.lane as f32 * wide))
+        .w(relative(wide))
+        .pl(space::HAIR)
+        .pr(space::XS)
+        .pb(space::HAIR)
+        // the hour under it is pressed where nothing lies over it
+        .block_mouse_except_scroll()
+        .child(content)
+}
+
+/// Where what is held would come to rest.
+fn ghost(
+    view: &Calendar,
+    shares: &[f32],
+    (first, last): (Day, Day),
+    look: Look,
+) -> Option<impl IntoElement + use<>> {
+    let drag = view.drag.as_ref()?;
+    let drawn = view.drawn(view.held.find(&drag.of)?)?;
+    let hour = f32::from(view.ground.size.height) / 24.;
+    let was = (drawn.starts, drawn.ends);
+    let to = dragged(drag, was, &view.ground, (view.span(), first), hour);
+    to.0.minute.filter(|_| to != was)?;
+    if !(first..=last).contains(&to.0.day) {
+        return None;
+    }
+    let (from, end) = in_day(to.0.day, to.0, to.1);
+    let long = end - from;
+    let column = (to.0.day - first) as usize;
+    let (left, wide) = place(shares, column, column);
+    let shown = Drawn {
+        starts: to.0,
+        ends: to.1,
+        line: None,
+        ..drawn
+    };
+    Some(
+        div()
+            .absolute()
+            .top(height(from))
+            .h(height(long))
+            .left(relative(left))
+            .w(relative(wide))
+            .pl(space::HAIR)
+            .pr(space::XS)
+            .pb(space::HAIR)
+            .child(content(view, &shown, long, false, look)),
+    )
+}
+
+fn content(view: &Calendar, drawn: &Drawn, long: Minute, shared: bool, look: Look) -> view::Div {
+    let Look { ladder, theme, .. } = look;
+    let colours = block::colours(drawn, theme);
+    let is_open = block::is_open(view, &drawn.of);
+    let edge = if is_open { space::HAIR.0 } else { 0. };
+    let room = height(long).0 - space::HAIR.0 - edge - 2. * space::HAIR.0;
+    let two = ladder.body.line_h().0 + ladder.secondary.line_h().0;
+    let clocks = drawn.starts.minute.zip(drawn.ends.minute);
+    let clocks = clocks.filter(|(from, to)| from != to);
+    let clocks = clocks.map(|(from, to)| words::clocks(from, to));
+    // when it is says more of a meeting than what comes after it, and of an agent's work what came
+    // of it
+    let second = match drawn.who.is_empty() | drawn.is_off {
+        true => drawn.line.clone().or(clocks),
+        false => clocks.or(drawn.line.clone()),
+    };
+    let second = second.filter(|_| (room >= two) & !shared).map(|second| {
+        div()
+            .truncate()
+            .text_type(ladder.secondary)
+            .text_color(theme.muted)
+            .child(second)
+    });
+    let under = (!shared && room >= two + ladder.avatar_inline.side.0 + space::XS.0)
+        .then(|| block::faces(view, &drawn.who, drawn.who.len(), look))
+        .flatten()
+        .map(|faces| {
+            div()
+                .absolute()
+                .right(space::XS)
+                .bottom(space::XS)
+                .child(faces)
+        });
+    let name = if shared {
+        div()
+            .w_full()
+            .min_w_0()
+            .text_color(colours.name)
+            .truncate()
+            .when(drawn.is_off, Styled::line_through)
+            .child(drawn.title.clone())
+    } else {
+        block::line(view, drawn, colours.name, look)
+    };
+    div()
+        .relative()
+        .size_full()
+        .overflow_hidden()
+        .flex()
+        .flex_col()
+        .pl(if shared { space::XXS } else { space::SM })
+        .pr(if shared { space::HAIR } else { space::XS })
+        .py(space::HAIR)
+        .bg(colours.ground)
+        .border_l_2()
+        .border_color(colours.edge)
+        .text_type(ladder.secondary)
+        .when(is_open, |block| {
+            block.border_1().border_l_2().border_color(theme.foreground)
+        })
+        .child(name)
+        .children(second)
+        .children(under)
+}
+
+/// What can be pressed, and taken elsewhere where the reader may move it. Its lower edge draws it
+/// out.
+pub(super) fn held(
+    view: &Calendar,
+    id: String,
+    drawn: &Drawn,
+    content: view::Div,
+    ends_here: bool,
+    look: Look,
+    cx: &Context<Calendar>,
+) -> AnyElement {
+    let is_held = view.drag.as_ref().is_some_and(|drag| drag.of == drawn.of);
+    let content = content
+        .when(block::steps_back(view, &drawn.of), |block| {
+            block.opacity(0.45)
+        })
+        .when(is_held, |block| block.opacity(0.5));
+    if !drawn.moves {
+        let whole = div().id(SharedString::from(id)).size_full().child(content);
+        return block::opens(whole, view, drawn, look, cx).into_any_element();
+    }
+    let of = drawn.of.clone();
+    let press = cx.listener(move |view: &mut Calendar, press: &ClickEvent, _, cx| {
+        // a pointer's press is told as it lets go, since it may have moved the thing
+        if matches!(press, ClickEvent::Keyboard(_)) {
+            let held = view.drag.take_if(|drag| drag.is_by_keys(&of));
+            comes_to_rest(view, held, &of, cx);
+        }
+    });
+    let whole = grip(id.clone(), content, drawn, false, cx)
+        .cursor(CursorStyle::PointingHand)
+        .role(Role::Button)
+        .aria_label(block::heard(view, drawn))
+        .tooltip(design::tip(drawn.title.clone(), *look.theme))
+        .aria_description(say!(moved_by_keys))
+        .on_click(press)
+        .size_full();
+    let whole = design::focus_shown(whole, look.theme, |style| style);
+    let has_clocks = drawn.starts.minute.is_some() & (drawn.starts != drawn.ends);
+    let edge = (ends_here & has_clocks).then(|| {
+        // Shift does by the keys what it does, so Tab passes it over
+        let edge = grip(format!("{id}-end"), div().size_full(), drawn, true, cx)
+            .cursor(CursorStyle::ResizeUpDown)
+            .role(Role::Splitter)
+            .aria_label(say!(end_of, name = drawn.title.clone()))
+            .aria_orientation(design::Orientation::Horizontal)
+            .tab_stop(false)
+            .size_full();
+        div()
+            .absolute()
+            .left_0()
+            .right_0()
+            .bottom_0()
+            .h(design::rem(6.))
+            .child(edge)
+    });
+    div()
+        .relative()
+        .size_full()
+        .child(whole)
+        .children(edge)
+        .into_any_element()
+}
+
+/// What was held is let go of where it went, and what went nowhere was pressed.
+fn comes_to_rest(view: &mut Calendar, held: Option<Drag>, of: &Of, cx: &mut Context<Calendar>) {
+    match held.filter(|drag| !drag.is_press()) {
+        Some(drag) => view.rests(&drag, cx),
+        None => block::open(view, of, cx),
+    }
+}
+
+/// A part that takes a thing along, under the hand or by the keys.
+fn grip(
+    id: String,
+    content: view::Div,
+    drawn: &Drawn,
+    is_end: bool,
+    cx: &Context<Calendar>,
+) -> view::ResizeHandle {
+    let of = drawn.of.clone();
+    let drags = cx.listener(move |view: &mut Calendar, by: &(Pixels, Pixels), _, cx| {
+        let was = view.drag.take();
+        let was = was.filter(|drag| (&drag.of, drag.is_end) == (&of, is_end));
+        let (right, down) = match was.map(|drag| drag.went) {
+            Some(Went::Hand(right, down)) => (right, down),
+            Some(Went::Keys(..)) | None => (0., 0.),
+        };
+        let went = Went::Hand(right + f32::from(by.0), down + f32::from(by.1));
+        view.drag = Some(Drag {
+            of: of.clone(),
+            is_end,
+            went,
+        });
+        cx.notify();
+    });
+    let of = drawn.of.clone();
+    let releases = cx.listener(move |view: &mut Calendar, _: &(), _, cx| {
+        let held = view.drag.take();
+        comes_to_rest(view, held, &of, cx);
+    });
+    let of = drawn.of.clone();
+    let steps = cx.listener(move |view: &mut Calendar, event: &KeyDownEvent, _, cx| {
+        view.steps(&of, is_end, event, cx);
+    });
+    view::resize_handle(SharedString::from(id), content)
+        .on_drag(drags)
+        .on_release(releases)
+        .focusable()
+        .on_key_down(steps)
+}
+
+/// Something that takes the whole day it is pressed for.
+pub(super) fn of_item(view: &Calendar, at: usize) -> Option<(&Thing, Drawn)> {
+    let item = view.held.items().get(at)?;
+    Some((item, view.drawn(item)?))
+}

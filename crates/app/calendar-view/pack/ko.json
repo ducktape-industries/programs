@@ -1,0 +1,1014 @@
+{
+  "about_hint": [
+    "What it is for, in your words",
+    "무엇을 하는 일정인지 적어 주세요"
+  ],
+  "account_number": [
+    "account {number}",
+    "계정 {number}"
+  ],
+  "add_by_its_address": [
+    "Add a calendar by its address",
+    "주소로 캘린더 추가"
+  ],
+  "add_somebody": [
+    "Add a person or an agent",
+    "사람이나 에이전트 추가"
+  ],
+  "after_it": [
+    "After it",
+    "이 다음"
+  ],
+  "all_are_coming": [
+    "All of them are coming",
+    "모두 옵니다"
+  ],
+  "am": [
+    "AM",
+    "오전"
+  ],
+  "another_place": [
+    "Another place",
+    "다른 곳"
+  ],
+  "app_too_old_to_open_it": [
+    "This app is too old to open it. Update it to read it.",
+    "이 앱이 오래되어 열 수 없습니다. 업데이트하면 볼 수 있습니다."
+  ],
+  "apr": [
+    "Apr",
+    "4월"
+  ],
+  "april": [
+    "April",
+    "4월"
+  ],
+  "are_busy_then": [
+    "{names} {n, plural, one {is} other {are}} busy then",
+    "{names, particle, 은/는} 그때 다른 일정이 있습니다"
+  ],
+  "are_coming": [
+    "{names} {n, plural, one {is} other {are}} coming",
+    "{names} 옴"
+  ],
+  "are_free_then": [
+    "{names} {n, plural, one {is} other {are}} free then",
+    "{names, particle, 은/는} 그때 비어 있습니다"
+  ],
+  "at_what_time": [
+    "At what time",
+    "몇 시에"
+  ],
+  "aug": [
+    "Aug",
+    "8월"
+  ],
+  "august": [
+    "August",
+    "8월"
+  ],
+  "before_it": [
+    "Before it",
+    "이 전에"
+  ],
+  "before_it_so_they_stay": [
+    "Before it, so they stay",
+    "이보다 먼저라 그대로 둡니다"
+  ],
+  "bring_all_back": [
+    "Bring all of it back",
+    "전부 되살리기"
+  ],
+  "bring_it": [
+    "Bring it",
+    "가져오기"
+  ],
+  "bring_it_back": [
+    "Bring it back",
+    "되살리기"
+  ],
+  "by_that_day": [
+    "By {day}",
+    "{day}까지"
+  ],
+  "by_the_clock_of": [
+    "By the clock of {place}",
+    "{place} 시각 기준"
+  ],
+  "calendar": [
+    "Calendar",
+    "캘린더"
+  ],
+  "call_off": [
+    "Call it off",
+    "취소하기"
+  ],
+  "call_off_all": [
+    "Call off all of it",
+    "전부 취소하기"
+  ],
+  "call_off_this_time": [
+    "Call off this time",
+    "이번만 취소하기"
+  ],
+  "called_off": [
+    "Called off",
+    "취소됨"
+  ],
+  "can_bring_it": [
+    "It can bring what is there, and looks again by itself.",
+    "내용을 가져오고, 바뀐 것이 있는지 스스로 다시 살펴봅니다."
+  ],
+  "cancel": [
+    "Cancel",
+    "취소"
+  ],
+  "cant_come": [
+    "{names} can’t come",
+    "{names} 못 옴"
+  ],
+  "change": [
+    "Change",
+    "고치기"
+  ],
+  "change_event": [
+    "Change the event",
+    "일정 고치기"
+  ],
+  "clock_of": [
+    "The hours are those of {place}",
+    "{place} 시각입니다"
+  ],
+  "clocks_of_one_half": [
+    "{hour}:{minute} – {last}:{last_minute} {half}",
+    "{half} {hour}:{minute} – {last}:{last_minute}"
+  ],
+  "close": [
+    "Close",
+    "닫기"
+  ],
+  "comes_after": [
+    "After {name}",
+    "{name} 다음"
+  ],
+  "comes_before": [
+    "For {name}",
+    "{name, particle, 을/를} 위해"
+  ],
+  "day": [
+    "Day",
+    "일"
+  ],
+  "day_and_done": [
+    "{day}, done",
+    "{day}, 끝남"
+  ],
+  "day_and_month": [
+    "{day} {month}",
+    "{month} {day}일"
+  ],
+  "day_at_clock": [
+    "{day}, {clock}",
+    "{day} {clock}"
+  ],
+  "day_with_things": [
+    "{day}, {things, plural, one {# thing} other {# things}}",
+    "{day}, {things, number}건"
+  ],
+  "day_with_year": [
+    "{day} {year}",
+    "{year}년 {day}"
+  ],
+  "days_of_month": [
+    "{first} – {last} {month} {year}",
+    "{year}년 {month} {first}일 – {last}일"
+  ],
+  "days_over_months": [
+    "{first} – {last} {year}",
+    "{year}년 {first} – {last}"
+  ],
+  "dec": [
+    "Dec",
+    "12월"
+  ],
+  "december": [
+    "December",
+    "12월"
+  ],
+  "do_it_now": [
+    "Do it now",
+    "지금 하게 하기"
+  ],
+  "do_you_come": [
+    "Do you come?",
+    "오시나요?"
+  ],
+  "does_it_then": [
+    "{name} does it then",
+    "{name, particle, 이/가} 그때 합니다"
+  ],
+  "doesnt_take_it": [
+    "It doesn’t take this address: {why}",
+    "이 주소는 받지 않습니다: {why}"
+  ],
+  "done": [
+    "Done",
+    "끝남"
+  ],
+  "done_as_its_thing_is": [
+    "Done once what it’s about is done",
+    "아래의 일이 끝나면 함께 끝납니다"
+  ],
+  "drop_what_i_wrote": [
+    "Drop what I wrote",
+    "내가 쓴 것 버리기"
+  ],
+  "due_on": [
+    "Due {day}",
+    "{day}까지"
+  ],
+  "earlier": [
+    "Earlier",
+    "이전"
+  ],
+  "empty_hours": [
+    "Empty hours, to put an event in",
+    "일정을 넣을 빈 시간"
+  ],
+  "end_of": [
+    "When {name} ends",
+    "{name} 끝나는 때"
+  ],
+  "event": [
+    "Event",
+    "일정"
+  ],
+  "every_time_from_then_on": [
+    "Every time from then on",
+    "그때부터 매번"
+  ],
+  "feb": [
+    "Feb",
+    "2월"
+  ],
+  "february": [
+    "February",
+    "2월"
+  ],
+  "for_every_time": [
+    "Say so for every time",
+    "매번 그렇다고 답하기"
+  ],
+  "fri": [
+    "Fri",
+    "금"
+  ],
+  "friday": [
+    "Friday",
+    "금요일"
+  ],
+  "from_other_apps": [
+    "From other apps",
+    "다른 앱에서"
+  ],
+  "from_until": [
+    "{from} – {until}",
+    "{from} – {until}"
+  ],
+  "has_to_be_done_by_then": [
+    "Has to be done by then",
+    "그때까지 끝나야 하는 일"
+  ],
+  "havent_said": [
+    "{names} {n, plural, one {hasn’t} other {haven’t}} said",
+    "{names} 답 없음"
+  ],
+  "hour_half": [
+    "{hour} {half}",
+    "{half} {hour}시"
+  ],
+  "hour_minute_half": [
+    "{hour}:{minute} {half}",
+    "{half} {hour}:{minute}"
+  ],
+  "hours": [
+    "Hours",
+    "시간표"
+  ],
+  "how_the_days_are_shown": [
+    "How the days are shown",
+    "날짜 보기"
+  ],
+  "i_come_too": [
+    "I’ll come too",
+    "저도 갑니다"
+  ],
+  "in_it": [
+    "In it",
+    "담긴 것"
+  ],
+  "is_at_something": [
+    "{name} is at {what} then",
+    "{name, particle, 은/는} 그때 {what}에 있습니다"
+  ],
+  "is_busy_then": [
+    "{name} is busy then",
+    "{name, particle, 은/는} 그때 다른 일정이 있습니다"
+  ],
+  "it_cant_be_opened": [
+    "What it says can’t be opened on this device.",
+    "이 기기에서는 내용을 열 수 없습니다."
+  ],
+  "it_comes_too_early": [
+    "A step this depends on ends later",
+    "먼저 끝나야 할 일이 이 일의 시작보다 늦게 끝납니다"
+  ],
+  "it_is_begun": [
+    "{name} is being done now",
+    "{name, particle, 을/를} 지금 하고 있습니다"
+  ],
+  "it_is_called_off": [
+    "{name} is called off",
+    "{name, particle, 을/를} 취소했습니다"
+  ],
+  "it_isnt_done": [
+    "It isn’t done after all",
+    "아직 끝나지 않음으로 바꾸기"
+  ],
+  "it_no_longer_takes_place": [
+    "It no longer takes place then",
+    "이때는 더 이상 열리지 않습니다"
+  ],
+  "it_stands_here_already": [
+    "It’s on the calendar already.",
+    "이미 캘린더에 있습니다."
+  ],
+  "it_stays_since": [
+    "It stays, since {name} doesn’t answer you",
+    "{name, particle, 이/가} 회원님께 답하지 않는 에이전트라 그대로 둡니다"
+  ],
+  "it_takes_no_move": [
+    "The app it is from doesn’t let it be moved.",
+    "이 항목을 가진 앱에서 옮기기를 받지 않습니다."
+  ],
+  "its_address": [
+    "Its address",
+    "주소"
+  ],
+  "jan": [
+    "Jan",
+    "1월"
+  ],
+  "january": [
+    "January",
+    "1월"
+  ],
+  "jul": [
+    "Jul",
+    "7월"
+  ],
+  "july": [
+    "July",
+    "7월"
+  ],
+  "jun": [
+    "Jun",
+    "6월"
+  ],
+  "june": [
+    "June",
+    "6월"
+  ],
+  "late": [
+    "Late",
+    "늦음"
+  ],
+  "late_and": [
+    "Late. {stands}",
+    "늦음. {stands}"
+  ],
+  "later": [
+    "Later",
+    "이후"
+  ],
+  "long_day": [
+    "{weekday} {day} {month}",
+    "{month} {day}일 {weekday}"
+  ],
+  "long_day_and_year": [
+    "{weekday} {day} {month} {year}",
+    "{year}년 {month} {day}일 {weekday}"
+  ],
+  "look_at_it": [
+    "Look",
+    "살펴보기"
+  ],
+  "look_for_a_place": [
+    "Look for a place",
+    "도시 찾기"
+  ],
+  "look_for_somebody": [
+    "Look for somebody",
+    "사람이나 에이전트 찾기"
+  ],
+  "looking_at_it": [
+    "Looking at it…",
+    "살펴보는 중…"
+  ],
+  "looking_at_what_comes_after": [
+    "Looking at what comes after it",
+    "이다음에 올 일을 살펴보는 중"
+  ],
+  "mar": [
+    "Mar",
+    "3월"
+  ],
+  "march": [
+    "March",
+    "3월"
+  ],
+  "mark_done": [
+    "Mark it done",
+    "끝났다고 표시하기"
+  ],
+  "may": [
+    "May",
+    "5월"
+  ],
+  "may_come": [
+    "{names} may come",
+    "{names} 올 수도 있음"
+  ],
+  "maybe": [
+    "Maybe",
+    "아마도"
+  ],
+  "mon": [
+    "Mon",
+    "월"
+  ],
+  "monday": [
+    "Monday",
+    "월요일"
+  ],
+  "month": [
+    "Month",
+    "월"
+  ],
+  "month_year": [
+    "{month} {year}",
+    "{year}년 {month}"
+  ],
+  "months_over": [
+    "{first} – {last} {year}",
+    "{year}년 {first} – {last}"
+  ],
+  "more_things": [
+    "{things, number} more",
+    "{things, number}건 더"
+  ],
+  "move_all": [
+    "Move all {things, number}",
+    "{things, number}건 모두 옮기기"
+  ],
+  "move_it": [
+    "Move it",
+    "옮기기"
+  ],
+  "move_it_to": [
+    "Move it to",
+    "옮길 날"
+  ],
+  "move_name_to": [
+    "Move {name} to",
+    "{name} 옮기기"
+  ],
+  "move_to_when_all_are_free": [
+    "Move to {when}, when all are free",
+    "모두 비는 {when, particle, 으로/로} 옮기기"
+  ],
+  "moved_by_keys": [
+    "Alt with an arrow moves it, and with Shift its end.",
+    "Alt와 화살표를 함께 누르면 옮겨지고, Shift까지 누르면 끝나는 때가 바뀝니다."
+  ],
+  "moved_from_then_on": [
+    "{name} has moved, every time from {when} on",
+    "{when}부터 {name, particle, 을/를} 매번 옮겼습니다"
+  ],
+  "moved_to": [
+    "{name} is now {when}",
+    "{name, particle, 을/를} {when, particle, 으로/로} 옮겼습니다"
+  ],
+  "moved_with_others": [
+    "{name} is now {when}, and {others, plural, one {# thing after it has moved too} other {# things after it have moved too}}",
+    "{name, particle, 을/를} {when, particle, 으로/로} 옮기고, 다음에 올 {others, number}건도 함께 옮겼습니다"
+  ],
+  "name_and_day": [
+    "{name}, {day}",
+    "{name}, {day}"
+  ],
+  "name_does": [
+    "{name}: {does}",
+    "{name}: {does}"
+  ],
+  "names_and_last": [
+    "{names} and {last}",
+    "{names}, {last}"
+  ],
+  "names_and_others": [
+    "{names} and {others, plural, one {# other} other {# others}}",
+    "{names} 외 {others, number}명"
+  ],
+  "names_are_busy": [
+    "{names}, busy",
+    "{names}, 다른 일정"
+  ],
+  "new_event": [
+    "New event",
+    "새 일정"
+  ],
+  "new_event_at": [
+    "New event, {when}",
+    "새 일정, {when}"
+  ],
+  "no": [
+    "No",
+    "아니요"
+  ],
+  "no_plans": [
+    "No plans in these weeks",
+    "이 몇 주에는 계획이 없습니다"
+  ],
+  "no_such_event": [
+    "There is no such event",
+    "그런 일정이 없습니다"
+  ],
+  "no_such_place": [
+    "No place of that name has your clock now",
+    "지금 시각이 같은 곳 중에 그런 이름이 없습니다"
+  ],
+  "nobody_by_that_name": [
+    "Nobody by that name",
+    "그런 이름이 없습니다"
+  ],
+  "nobody_reads_that_address": [
+    "No app here reads that address. The address of a calendar mostly ends in .ics.",
+    "이 주소를 읽는 앱이 여기에는 없습니다. 캘린더의 주소는 대개 .ics로 끝납니다."
+  ],
+  "noon": [
+    "Noon",
+    "정오"
+  ],
+  "not_all_of_it_is_here": [
+    "Not all of {name} is here: {why}",
+    "{name, particle, 이/가} 다 보이지 않습니다: {why}"
+  ],
+  "not_done": [
+    "Not done",
+    "하지 못함"
+  ],
+  "nothing_came_yet": [
+    "Nothing came of it yet: {why}",
+    "아직 가져온 것이 없습니다: {why}"
+  ],
+  "nothing_in_it_has_a_date": [
+    "Nothing in it has a date.",
+    "날짜가 있는 것이 없습니다."
+  ],
+  "nothing_in_two_months": [
+    "Nothing in the next two months.",
+    "앞으로 두 달 안에는 아무것도 없습니다."
+  ],
+  "nothing_on_these_days": [
+    "Nothing on these days",
+    "이 날들에는 아무것도 없습니다"
+  ],
+  "nov": [
+    "Nov",
+    "11월"
+  ],
+  "november": [
+    "November",
+    "11월"
+  ],
+  "oct": [
+    "Oct",
+    "10월"
+  ],
+  "october": [
+    "October",
+    "10월"
+  ],
+  "only_its_people_open_it": [
+    "Only the people in it can open what it says.",
+    "이 일정의 사람들만 내용을 열 수 있습니다."
+  ],
+  "only_its_people_read_it": [
+    "Only the people in it can read what it says. There are no comments on it yet.",
+    "이 일정의 사람들만 내용을 볼 수 있습니다. 댓글은 아직 달 수 없습니다."
+  ],
+  "only_its_people_read_what_it_is": [
+    "Only the people in it see what it is",
+    "이 일정의 사람들만 무엇인지 볼 수 있음"
+  ],
+  "only_name": [
+    "Only {name}",
+    "{name}만"
+  ],
+  "only_this_time": [
+    "Only this time",
+    "이번만"
+  ],
+  "others_see_who_is_busy": [
+    "Everybody else sees who is busy, and when. It can’t be made open later, nor an open one private.",
+    "다른 사람에게는 누가 언제 바쁜지만 보입니다. 나중에 공개로 바꾸거나 공개 일정을 비공개로 바꿀 수는 없습니다."
+  ],
+  "paste_a_link": [
+    "Paste a link: of a page, a task, a file, another event or a web page.",
+    "링크를 붙여 넣어 주세요. 페이지, 작업, 파일, 다른 일정, 웹 페이지의 링크면 됩니다."
+  ],
+  "paste_a_link_to_add": [
+    "Paste a link to add something",
+    "링크를 붙여 넣어 추가"
+  ],
+  "plan": [
+    "Plan",
+    "계획"
+  ],
+  "plans": [
+    "Plans",
+    "계획"
+  ],
+  "pm": [
+    "PM",
+    "오후"
+  ],
+  "private_event": [
+    "Private event",
+    "비공개 일정"
+  ],
+  "put_away": [
+    "Put this away",
+    "치우기"
+  ],
+  "put_it_back": [
+    "Put it back",
+    "되돌리기"
+  ],
+  "put_mine_in_its_place": [
+    "Put mine in its place",
+    "내 것으로 바꾸기"
+  ],
+  "reading_it": [
+    "Reading the event",
+    "일정을 읽는 중"
+  ],
+  "reading_the_days": [
+    "Reading the days",
+    "날짜를 읽는 중"
+  ],
+  "repeats": [
+    "Repeats",
+    "반복"
+  ],
+  "repeats_by_its_own": [
+    "By a rule of its own",
+    "직접 정한 규칙으로"
+  ],
+  "repeats_daily": [
+    "Every day",
+    "매일"
+  ],
+  "repeats_every_days": [
+    "Every {days, number} days",
+    "{days, number}일마다"
+  ],
+  "repeats_every_second_week": [
+    "Every second {weekday}",
+    "격주 {weekday}"
+  ],
+  "repeats_every_weeks": [
+    "Every {weeks, number} weeks on {weekdays}",
+    "{weeks, number}주마다 {weekdays}"
+  ],
+  "repeats_first_weekday": [
+    "On the first {weekday} of each month",
+    "매달 첫째 {weekday}"
+  ],
+  "repeats_fourth_weekday": [
+    "On the fourth {weekday} of each month",
+    "매달 넷째 {weekday}"
+  ],
+  "repeats_last_weekday": [
+    "On the last {weekday} of each month",
+    "매달 마지막 {weekday}"
+  ],
+  "repeats_monthly": [
+    "Every month on day {day}",
+    "매달 {day}일"
+  ],
+  "repeats_never": [
+    "Never",
+    "안 함"
+  ],
+  "repeats_no_more": [
+    "This is the last time",
+    "이번이 마지막입니다"
+  ],
+  "repeats_second_weekday": [
+    "On the second {weekday} of each month",
+    "매달 둘째 {weekday}"
+  ],
+  "repeats_so_often": [
+    "{often}, {times}",
+    "{often}, {times}"
+  ],
+  "repeats_third_weekday": [
+    "On the third {weekday} of each month",
+    "매달 셋째 {weekday}"
+  ],
+  "repeats_unread": [
+    "It repeats by a rule that can’t be read here",
+    "여기서 읽을 수 없는 규칙으로 반복됩니다"
+  ],
+  "repeats_until": [
+    "{often}, until {until}",
+    "{until}까지 {often}"
+  ],
+  "repeats_weekly": [
+    "Every {weekday}",
+    "매주 {weekday}"
+  ],
+  "repeats_workdays": [
+    "Monday to Friday",
+    "월요일부터 금요일까지"
+  ],
+  "repeats_yearly": [
+    "Every year on {day} {month}",
+    "매년 {month} {day}일"
+  ],
+  "sat": [
+    "Sat",
+    "토"
+  ],
+  "saturday": [
+    "Saturday",
+    "토요일"
+  ],
+  "save": [
+    "Save",
+    "저장"
+  ],
+  "sep": [
+    "Sep",
+    "9월"
+  ],
+  "september": [
+    "September",
+    "9월"
+  ],
+  "show_it_to_all": [
+    "Show it to everybody",
+    "모두에게 보이기"
+  ],
+  "shown_now": [
+    "Shown now",
+    "지금 보는 중"
+  ],
+  "so_many_times": [
+    "{times, plural, one {only this time} other {# times from this one on}}",
+    "이번부터 {times, number}번"
+  ],
+  "somebody_wrote_meanwhile": [
+    "Somebody else changed what it says meanwhile. What you wrote is still on this device.",
+    "그사이 다른 사람이 내용을 바꿨습니다. 회원님이 쓴 것은 이 기기에 남아 있습니다."
+  ],
+  "stays_where_it_is": [
+    "{name} stays where it is",
+    "{name, particle, 은/는} 그대로 둡니다"
+  ],
+  "sun": [
+    "Sun",
+    "일"
+  ],
+  "sunday": [
+    "Sunday",
+    "일요일"
+  ],
+  "take_it_off": [
+    "Take it off",
+    "내리기"
+  ],
+  "take_name_out": [
+    "Take {name} out",
+    "{name} 빼기"
+  ],
+  "taken_along": [
+    "{name}: {when}. The arrows take it further, Enter leaves it there and Escape puts it back.",
+    "{name}: {when}. 화살표로 더 옮기고, Enter로 그곳에 두고, Escape로 되돌립니다."
+  ],
+  "tell_others_my_clock": [
+    "Tell others which clock I go by",
+    "제 시각을 다른 사람에게 알리기"
+  ],
+  "things_in_it": [
+    "{things, plural, one {# thing} other {# things}} in it",
+    "담긴 것 {things, number}건"
+  ],
+  "this_device_waits_for_the_key": [
+    "This device can’t open it yet. Open Ducktape on another device of yours, and it passes the key on.",
+    "이 기기에는 아직 열쇠가 없습니다. 쓰던 다른 기기에서 Ducktape을 열면 열쇠가 전해집니다."
+  ],
+  "this_has_to_be_done": [
+    "This has to be done",
+    "이것이 끝나야 함"
+  ],
+  "through_day": [
+    "Through {day}",
+    "{day}까지"
+  ],
+  "thu": [
+    "Thu",
+    "목"
+  ],
+  "thursday": [
+    "Thursday",
+    "목요일"
+  ],
+  "today": [
+    "Today",
+    "오늘"
+  ],
+  "tomorrow": [
+    "Tomorrow",
+    "내일"
+  ],
+  "try_again": [
+    "Try again",
+    "다시 시도"
+  ],
+  "tue": [
+    "Tue",
+    "화"
+  ],
+  "tuesday": [
+    "Tuesday",
+    "화요일"
+  ],
+  "until": [
+    "Until",
+    "끝나는 때"
+  ],
+  "until_day": [
+    "Until {day}",
+    "{day}까지"
+  ],
+  "until_somebody_stops_it": [
+    "Until somebody stops it",
+    "누군가 멈출 때까지"
+  ],
+  "waits": [
+    "Waits",
+    "기다리는 중"
+  ],
+  "was_due": [
+    "{name} was due {day}",
+    "{name, particle, 은/는} {day}까지였습니다"
+  ],
+  "was_due_on": [
+    "Was due {day}",
+    "{day}까지였습니다"
+  ],
+  "wed": [
+    "Wed",
+    "수"
+  ],
+  "wednesday": [
+    "Wednesday",
+    "수요일"
+  ],
+  "week": [
+    "Week",
+    "주"
+  ],
+  "weekday_and_day": [
+    "{weekday} {day}",
+    "{day}일 {weekday}"
+  ],
+  "weekday_day_month": [
+    "{weekday} {day} {month}",
+    "{month} {day}일 {weekday}"
+  ],
+  "what_does_it_do": [
+    "What should {name} do?",
+    "{name, particle, 이/가} 할 일을 적어 주세요"
+  ],
+  "what_it_is": [
+    "The days of everybody here in one place: meetings, what agents do on their own, what has to be done by when, and the dates other apps keep.",
+    "모두의 날짜를 한곳에서 봅니다. 회의, 에이전트가 스스로 하는 일, 언제까지 끝나야 하는 일, 다른 앱에 있는 날짜가 함께 있습니다."
+  ],
+  "what_it_is_called": [
+    "What it is called",
+    "일정 이름"
+  ],
+  "what_its_about": [
+    "What it’s about",
+    "관련된 것"
+  ],
+  "what_makes_a_plan": [
+    "Say of an event that it has to be done by its day, or let one come after another, and they stand here together.",
+    "일정에 그날까지 끝나야 한다고 정하거나 한 일정을 다른 일정 다음에 오게 하면 여기 함께 보입니다."
+  ],
+  "what_others_see_of_my_clock": [
+    "They then see what an event’s time is for you. Everybody here can read it, and it says about where you live.",
+    "다른 사람이 일정의 시각을 회원님 시각으로도 보게 됩니다. 이 네트워크의 누구나 읽을 수 있고, 어디쯤 사시는지가 드러납니다."
+  ],
+  "what_stands_here": [
+    "People and calendars",
+    "사람과 캘린더"
+  ],
+  "what_to_do_with_it": [
+    "What to do with it",
+    "이 일정으로 할 일"
+  ],
+  "when": [
+    "When",
+    "언제"
+  ],
+  "where_hint": [
+    "A room’s link, or a place",
+    "방의 링크나 장소"
+  ],
+  "where_it_is": [
+    "Where",
+    "어디서"
+  ],
+  "which_addresses_there_are": [
+    "A public calendar, such as school holidays, a sports team's games or another app's (.ics), or a page of releases. Everybody here can read what comes from it.",
+    "학교 휴일이나 팀 경기 일정처럼 공개된 캘린더, 다른 앱의 캘린더(.ics), 새 버전을 알리는 페이지의 주소를 붙여 넣으세요. 가져온 내용은 이곳의 모두가 읽을 수 있습니다."
+  ],
+  "which_clock": [
+    "Which clock do you go by?",
+    "어느 곳의 시각을 쓰시나요?"
+  ],
+  "which_day": [
+    "Which day",
+    "어느 날"
+  ],
+  "which_day_is_the_last": [
+    "Which day is the last",
+    "마지막 날"
+  ],
+  "who": [
+    "Who",
+    "누구와"
+  ],
+  "who_moved_it": [
+    "{who} moved it",
+    "{who, particle, 이/가} 옮김"
+  ],
+  "who_put_it_here": [
+    "{who} put it here",
+    "{who, particle, 이/가} 올림"
+  ],
+  "whole_day": [
+    "The whole day",
+    "하루 종일"
+  ],
+  "whose_days": [
+    "Whose days these are",
+    "누구의 날짜인지"
+  ],
+  "why_which_clock": [
+    "These places have your clock today, but not all year. The calendar goes by the one you choose.",
+    "지금은 시각이 같지만 일 년 내내 같지는 않은 곳들입니다. 고르신 곳의 시각으로 보여 드립니다."
+  ],
+  "work_has_no_end": [
+    "It has no end: it is over once the agent has answered.",
+    "끝나는 시각은 없습니다. 에이전트가 답하면 끝납니다."
+  ],
+  "working": [
+    "Working on it",
+    "하는 중"
+  ],
+  "would_come_too_early": [
+    "{things, plural, one {# thing} other {# things}} would come too early",
+    "{things, number}건이 너무 일러집니다"
+  ],
+  "yes": [
+    "Yes",
+    "네"
+  ],
+  "yesterday": [
+    "Yesterday",
+    "어제"
+  ],
+  "your_clock": [
+    "Your clock",
+    "내 시각"
+  ],
+  "your_words_are_on_their_way": [
+    "What you wrote is being encrypted and sent.",
+    "쓰신 내용을 암호화해 보내는 중입니다."
+  ]
+}

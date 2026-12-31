@@ -108,6 +108,14 @@ fn page_menu(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
         let (label, glyph) = super::my_place(shown);
         row(more::PLACE_ITEM, label, glyph, turn).busy(view.is_turning_my_place())
     });
+    let day = view.puts_on_a_day().map(|form| {
+        let open: Press = Box::new(cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
+            view.put_page_menu_away(cx);
+            cx.host().open_link(&form);
+        }));
+        let words = days_view::ui::PUT_IT_ON_A_DAY;
+        row(more::DAY_ITEM, words, "calendar-plus", open)
+    });
     let outside = view.opens_outside().then(|| {
         let shows: Press = Box::new(cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
             view.put_page_menu_away(cx);
@@ -138,6 +146,7 @@ fn page_menu(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
             history,
         ))
         .child(row(more::COPY_ITEM, words::COPY_MARKDOWN, "copy", copy).done(words::COPIED, copied))
+        .children(day)
         .children(place)
         .children(outside)
         .children(remove);

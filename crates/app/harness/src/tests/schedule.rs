@@ -925,6 +925,100 @@ fn a_note_booked_for_a_time_wakes_its_conversation_in_the_first_block_at_it() {
     );
 }
 
+/// What of these agents' stands on the days, as `origin` is answered that says it asks for `reader`.
+fn on_days(
+    chain: &MockChain,
+    (origin, reader): (Origin, Option<AccountNumber>),
+    (from, to): (&str, &str),
+    of: AccountNumber,
+) -> Vec<dated_trait::Dated> {
+    let asked = dated_trait::Query::Between {
+        list: vec!["agents".to_owned()],
+        days: dated_trait::Days {
+            from: from.to_owned(),
+            to: to.to_owned(),
+        },
+        of: vec![of],
+        reader,
+        page: PageRequest::every(),
+    };
+    let asked = ::program::within::Sealed::of::<dated_trait::Op>(&asked);
+    let answer = chain.query_as(origin, PROGRAM, &asked).unwrap();
+    let dated_trait::Reply::Between(there) = answer else {
+        panic!("harness answers what is booked between two days")
+    };
+    let there = there.items.iter();
+    there.filter_map(abi::open::Open::read).collect()
+}
+
+fn a_calendar() -> Origin {
+    Origin::Program("calendar".into())
+}
+
+#[test]
+fn what_an_agent_booked_stands_on_its_day_until_it_runs() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "nine in the morning, Seoul time", Some(WINDOW));
+    let nine = note_at("1970-01-02T09:00:00+09:00");
+    let mut post = book(40, "general", "wake");
+    post["time"] = json!("1970-01-02T09:30:00+09:00");
+    post.as_object_mut().unwrap().remove("height");
+    let of_a_block = book(90, "general", "at a block");
+    turn(
+        &world,
+        3,
+        &[
+            ("b1", "schedule_run", nine),
+            ("b2", "schedule_run", post),
+            ("b3", "schedule_run", of_a_block),
+        ],
+    );
+    let on = |from: &str, to: &str, of: AccountNumber| {
+        let for_ada = (a_calendar(), Some(world.ada));
+        on_days(chain, for_ada, (from, to), of)
+    };
+    let there = on("1970-01-01", "1970-01-02", world.agent);
+    let told: Vec<(&str, &str)> = there
+        .iter()
+        .map(|one| (one.title.as_str(), one.starts.as_str()))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            ("Which tasks are still open?", "1970-01-02 00:00"),
+            ("wake up", "1970-01-02 00:30"),
+        ],
+        "one booked for a block has no date"
+    );
+    let path = [world.agent.to_string(), format!("~{thread}")];
+    assert_eq!(there[0].path, path);
+    assert_eq!(there[0].whose, [world.agent]);
+    assert!(on("1970-01-03", "1970-01-09", world.agent).is_empty());
+    assert!(on("1970-01-01", "1970-01-02", world.ada).is_empty());
+}
+
+#[test]
+fn what_an_agent_booked_in_private_stands_on_its_day_for_those_who_read_there() {
+    let world = schemed();
+    let chain = &world.chain;
+    let room = super::sight::alone(&world);
+    world.post(ADA, &room, "ask", "Nine in the morning, Seoul time");
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    let nine = note_at("1970-01-02T09:00:00+09:00");
+    turn(&world, 3, &[("b1", "schedule_run", nine)]);
+    let there = |origin: Origin, reader: Option<AccountNumber>| {
+        let days = ("1970-01-01", "1970-01-02");
+        on_days(chain, (origin, reader), days, world.agent).len()
+    };
+    assert_eq!(there(a_calendar(), Some(world.ada)), 1);
+    assert_eq!(there(a_calendar(), None), 0);
+    assert_eq!(there(signed(ADA), None), 1, "she asks for herself");
+    let of_ada = there(signed(BO), Some(world.ada));
+    assert_eq!(of_ada, 0, "he asks for nobody but himself");
+}
+
 #[test]
 fn a_run_booked_for_no_time_to_come_is_refused_saying_what_time_it_is() {
     let world = schemed();

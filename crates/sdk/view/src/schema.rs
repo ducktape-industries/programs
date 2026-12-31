@@ -188,7 +188,7 @@ pub(crate) struct Schemas(Rc<RefCell<BTreeMap<BlobId, Reading>>>);
 
 const KEPT_SCHEMA: &str = "widget-schema/";
 const KEPT_PART: &str = "schema-part/";
-const KEPT_SCREENS: &str = "view-screens/";
+const KEPT_SCREENS: &str = "view-screens-and-icon/";
 
 pub async fn read(host: &Host, program: &str) -> Schema {
     let code = code_of(host, program).await?;

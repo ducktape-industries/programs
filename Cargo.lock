@@ -1791,6 +1791,104 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
+name = "calendar"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "agents-trait",
+ "awaits",
+ "borsh",
+ "both-edits",
+ "calendar-contract",
+ "calendar-trait",
+ "crosspond-trait",
+ "dated-trait",
+ "describe",
+ "ducklink",
+ "encryption-role",
+ "identity",
+ "identity-role",
+ "messaging-trait",
+ "notifications-trait",
+ "notifier-trait",
+ "other-encryption",
+ "other-messaging",
+ "pasted-trait",
+ "program",
+ "programs-role",
+ "recurring",
+ "resource-trait",
+ "scheduler",
+ "scheduler-role",
+ "store",
+ "subscriber-trait",
+ "subscriptions",
+ "subscriptions-trait",
+ "written-trait",
+]
+
+[[package]]
+name = "calendar-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "describe",
+ "encryption-role",
+ "program",
+ "scheduler-role",
+ "store",
+]
+
+[[package]]
+name = "calendar-describe"
+version = "0.1.0"
+dependencies = [
+ "calendar",
+ "describe",
+]
+
+[[package]]
+name = "calendar-program"
+version = "0.1.0"
+dependencies = [
+ "calendar",
+ "program",
+]
+
+[[package]]
+name = "calendar-trait"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "pack",
+ "program",
+ "records",
+ "store",
+]
+
+[[package]]
+name = "calendar-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "calendar-contract",
+ "conversation",
+ "dated-trait",
+ "ducklink",
+ "encryption-role",
+ "identity-role",
+ "messaging-trait",
+ "programs-role",
+ "sentences",
+ "serde",
+ "store",
+ "view",
+]
+
+[[package]]
 name = "call-view"
 version = "0.1.0"
 dependencies = [
@@ -3836,6 +3934,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
 
 [[package]]
+name = "dated-trait"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "pack",
+ "program",
+ "records",
+ "store",
+]
+
+[[package]]
+name = "days-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "calendar-trait",
+ "ducklink",
+ "sentences",
+ "serde",
+ "view",
+]
+
+[[package]]
 name = "debugid"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4856,6 +4978,7 @@ dependencies = [
  "awaits",
  "awaits-role",
  "borsh",
+ "dated-trait",
  "describe",
  "ducklink",
  "egress-trait",
@@ -4868,6 +4991,7 @@ dependencies = [
  "moves",
  "ownership",
  "ownership-role",
+ "pasted-trait",
  "pending-trait",
  "program",
  "quick-xml",
@@ -5564,6 +5688,7 @@ dependencies = [
  "blobs-role",
  "borsh",
  "borsh-json",
+ "calendar",
  "chat",
  "compute",
  "connect",
@@ -6587,6 +6712,7 @@ dependencies = [
  "conformance",
  "conversations",
  "crosspond-trait",
+ "dated-trait",
  "deeds-trait",
  "describe",
  "design",
@@ -10488,11 +10614,13 @@ dependencies = [
  "agents-trait",
  "base64 0.22.1",
  "borsh",
+ "calendar-trait",
  "call-view",
  "calls-trait",
  "canvas-files",
  "chat",
  "conversation",
+ "days-view",
  "ducklink",
  "ed25519-dalek",
  "fence-view",
@@ -10623,6 +10751,17 @@ name = "paste"
 version = "1.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
+
+[[package]]
+name = "pasted-trait"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "pack",
+ "program",
+ "records",
+]
 
 [[package]]
 name = "pastey"
@@ -11208,6 +11347,7 @@ dependencies = [
  "attribution",
  "awaits",
  "blobs",
+ "calendar",
  "chat",
  "compute",
  "connect",
@@ -12076,6 +12216,13 @@ dependencies = [
  "borsh-json",
  "serde_json",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "recurring"
+version = "0.1.0"
+dependencies = [
+ "jiff 1.1.1",
 ]
 
 [[package]]
@@ -14531,6 +14678,7 @@ dependencies = [
  "abi",
  "borsh",
  "borsh-json",
+ "dated-trait",
  "describe",
  "ducklink",
  "hierarchy-trait",
@@ -14704,9 +14852,11 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "agents-trait",
+ "calendar-trait",
  "call-view",
  "calls-trait",
  "conversation",
+ "days-view",
  "ducklink",
  "error",
  "file-reads",

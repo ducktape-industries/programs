@@ -12,6 +12,8 @@ harness-contract = { path = "contract" }
 egress-trait = { path = "../../traits/egress" }
 figures-trait = { path = "../../traits/figures" }
 harness-provider-trait = { path = "../../traits/harness-provider" }
+# what agents booked for a time, for whoever shows days
+dated-trait = { path = "../../traits/dated" }
 pending-trait = { path = "../../traits/pending" }
 asker-trait = { path = "../../traits/asker" }
 runner-trait = { path = "../../traits/runner" }

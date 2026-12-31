@@ -1,0 +1,22 @@
+{
+  "a_network_may_word": {
+    "day_clock": "{day}, {clock}",
+    "due_day": "Due {day}",
+    "fri": "Fri",
+    "its_days": "Its days",
+    "mon": "Mon",
+    "more_days": "{left, plural, one {# more} other {# more}}",
+    "put_it_on_a_day": "Put it on a day",
+    "sat": "Sat",
+    "sun": "Sun",
+    "thu": "Thu",
+    "title_after_it": "{title}, after it",
+    "tue": "Tue",
+    "was_due_day": "Was due {day}",
+    "wed": "Wed",
+    "weekday_day": "{weekday} {day}",
+    "when_in_place": "{when} in {place}",
+    "word_was_due_day": "{word}, was due {day}"
+  },
+  "no_network_may_word": {}
+}

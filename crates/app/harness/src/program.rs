@@ -69,7 +69,8 @@ impl Program for Harness {
         notifier_trait,
         figures_trait,
         asker_trait,
-        resource_trait
+        resource_trait,
+        dated_trait
     ));
     const ASKS: ::program::implements::Traits = ::program::asks!(files: 2, messaging: 2, rooms: 2);
 

@@ -7,7 +7,7 @@
 use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
 
-use ::program::{AccountNumber, Error, Principal, QueryCtx};
+use ::program::{AccountNumber, Error, Origin, Principal, QueryCtx};
 use identity_role::{Reading, ReadingAccount as _};
 use messaging_trait::Resource;
 use resource_trait::Readers;
@@ -50,8 +50,22 @@ impl<'a> Sight<'a> {
     }
 
     pub(crate) fn of_account(ctx: &'a QueryCtx, account: AccountNumber) -> Sight<'a> {
+        Sight::of_reader(ctx, Some(account))
+    }
+
+    /// Of whom a program says that it asks for them, or for nobody. Whoever asks for themselves, by a key
+    /// or as an agent through this program, says that of nobody else.
+    pub(crate) fn told_by_a_program(ctx: &'a QueryCtx, reader: Option<AccountNumber>) -> Sight<'a> {
+        let is_a_program = matches!(ctx.env().origin, Origin::Program(_));
+        match is_a_program && ctx.reads_for().is_none() {
+            true => Sight::of_reader(ctx, reader),
+            false => Sight::of(ctx),
+        }
+    }
+
+    fn of_reader(ctx: &'a QueryCtx, reader: Option<AccountNumber>) -> Sight<'a> {
         Sight {
-            reads: OnceCell::from(Reading::Account(Some(account))),
+            reads: OnceCell::from(Reading::Account(reader)),
             ..Sight::of(ctx)
         }
     }
@@ -107,7 +121,7 @@ impl<'a> Sight<'a> {
     }
 
     /// One that names no conversation is seen by its agent alone: nothing says where it was asked.
-    fn sees_booking(&self, booking: &Booking) -> Result<bool, Error> {
+    pub(crate) fn sees_booking(&self, booking: &Booking) -> Result<bool, Error> {
         match booking.thread {
             Some(thread) => self.of_conversation(thread).sees_block(booking.booked),
             None => Ok(self.reads().sees(Some(booking.agent))),

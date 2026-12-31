@@ -121,6 +121,15 @@ fn now(view: &Tasks, task: &Head, look: &OpenedLook, cx: &App) -> Option<Statefu
     )
 }
 
+/// Where the network keeps a calendar, by when it is due; unfolded, which meetings are about it too.
+fn days(view: &Tasks, look: &OpenedLook, cx: &Context<Tasks>) -> Option<Stateful<Div>> {
+    let (days, chain) = (&view.open.days, view.chain.as_deref()?);
+    match view.open.unfolded.contains(SUMMARY) {
+        true => days_view::ui::lines(days, chain, &look.ladder, &look.theme, cx),
+        false => days_view::ui::due(days, chain, &look.ladder, &look.theme, cx),
+    }
+}
+
 fn titled(
     view: &Tasks,
     named: (u32, &str),
@@ -179,6 +188,7 @@ fn says(
         .flex_col()
         .gap(space::XS)
         .child(titled(view, named, is_a_phones, look, cx))
+        .children(days(view, look, cx))
         .children(now(view, task, look, cx))
 }
 

@@ -450,6 +450,8 @@ impl Pages {
         self.settle_menu(cx);
         self.settle_access(cx);
         self.settle_jump(cx);
+        self.settle_days(cx);
+        self.follow_heads(cx);
         self.settle_outside(cx);
         self.settle_calls(cx);
         self.settle_gist(cx);

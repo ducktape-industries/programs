@@ -245,11 +245,11 @@ impl Measured {
     pub fn at_time<T: PartialEq + Clone + 'static>(
         &self,
         now: Option<u64>,
-        of: impl Fn(u64) -> T + 'static,
-    ) -> Option<T> {
-        let answer = now.map(&of);
+        of: impl Fn(Option<u64>) -> T + 'static,
+    ) -> T {
+        let answer = of(now);
         let kept = answer.clone();
-        self.note(|| Read::Time(Rc::new(move |now| now.map(&of) == kept)));
+        self.note(|| Read::Time(Rc::new(move |now| of(now) == kept)));
         answer
     }
 

@@ -88,6 +88,7 @@ pub(super) fn read(page: &str) -> Result<Read, String> {
     let mut within: Vec<String> = Vec::new();
     let mut events = Vec::new();
     let mut event = Event::default();
+    let mut called = None;
     for line in whole_lines(page) {
         let Some(line) = read_line(&line) else {
             continue;
@@ -101,6 +102,7 @@ pub(super) fn read(page: &str) -> Result<Read, String> {
                 }
             }
             _ if within.last().is_some_and(|within| within == "VEVENT") => event.takes(line),
+            "X-WR-CALNAME" => called = Some(unescaped(line.said.trim())),
             _ => {}
         }
     }
@@ -115,6 +117,7 @@ pub(super) fn read(page: &str) -> Result<Read, String> {
     Ok(Read {
         items: events.into_iter().filter_map(Said::item).collect(),
         holds: Holds::Everything,
+        called: called.filter(|called| !called.is_empty()),
     })
 }
 
@@ -126,6 +129,9 @@ struct Event {
     called_off: bool,
     state: String,
     begins: Option<When>,
+    ends: Option<When>,
+    /// How long it is, where that is said in place of its end: `PT1H30M`.
+    lasts: String,
     repeats: String,
     left_out: Vec<String>,
     place: String,
@@ -154,6 +160,8 @@ impl Event {
                 };
             }
             "DTSTART" => self.begins = clock(said, &line.zone),
+            "DTEND" => self.ends = clock(said, &line.zone),
+            "DURATION" => self.lasts = said.to_owned(),
             "RRULE" => self.repeats = said.to_owned(),
             "EXDATE" => {
                 let clocks = said.split(',').filter_map(|at| clock(at, &line.zone));
@@ -168,6 +176,10 @@ impl Event {
             "" => self.uid,
             date => format!("{}/{date}", self.uid),
         };
+        let ends = self.begins.as_ref().and_then(|begins| match &self.ends {
+            Some(ends) => when::last_of(begins, ends),
+            None => when::after(begins, &self.lasts),
+        });
         let at = self.begins.map(|begins| When {
             repeats: self.repeats,
             left_out: self.left_out,
@@ -184,6 +196,7 @@ impl Event {
                 at,
                 moved: None,
             }),
+            ends,
             ..self.said
         }
     }

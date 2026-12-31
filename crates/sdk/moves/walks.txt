@@ -68,6 +68,7 @@ email: threads listed under their ending, and counted for whoever has them to se
 email: threads listed and noted before that let go
 email: addresses told to the role encryption
 feeds: feeds read on a computer of the network let go
+feeds: entries with a date filed under their days
 files: files by extension
 files: the head on its lines
 files: names by word

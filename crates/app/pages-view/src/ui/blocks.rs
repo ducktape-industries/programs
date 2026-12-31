@@ -228,11 +228,20 @@ fn drawn_line(view: &Pages, line: Line, marks: &Marks, cx: Cx, k: &Kit) -> AnyEl
         at => table_line_row(view, row, (at, 0), marks, cx, k),
     };
     let talk = (line == Line::Block(TITLE)).then(|| talk_line::line(view, cx, k));
+    let is_title = row.block.kind == Kind::Title;
+    let days = is_title.then(|| days(view, cx, k)).flatten();
     div()
         .id(named_by_line(row, at, "-whole"))
         .child(drawn)
+        .children(days)
         .children(talk.flatten())
         .into_any_element()
+}
+
+/// By when the page is due and which meetings are about it, under its title.
+fn days(view: &Pages, cx: Cx, k: &Kit) -> Option<Div> {
+    let lines = days_view::ui::lines(&view.open_page.days, &view.chain, &k.ladder, &k.theme, cx)?;
+    Some(under_the_words(view, k).pt(space::SM).child(lines))
 }
 
 /// The id of what is drawn around the words of a row's line. Each line of a table goes by its own id,

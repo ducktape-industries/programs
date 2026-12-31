@@ -478,7 +478,7 @@ impl Tasks {
         (place, Some(said))
     }
 
-    fn link_of(&self, task: u32) -> Option<String> {
+    pub(crate) fn link_of(&self, task: u32) -> Option<String> {
         task_link(self.chain.as_ref()?, task)
     }
 

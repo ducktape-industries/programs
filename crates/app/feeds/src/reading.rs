@@ -41,6 +41,8 @@ pub(crate) struct Item {
     pub written: Option<u64>,
     pub text: String,
     pub stands: Option<Stands>,
+    /// By when it is over, where that is said.
+    pub ends: Option<String>,
 }
 
 /// How much a page holds of everything there is.
@@ -59,6 +61,8 @@ pub(crate) struct Read {
     /// The oldest first.
     pub items: Vec<Item>,
     pub holds: Holds,
+    /// What a calendar calls itself.
+    pub called: Option<String>,
 }
 
 /// What a page says of an entry, before it is known which of it stands for what.
@@ -73,6 +77,7 @@ struct Said {
     summary: String,
     content: String,
     stands: Option<Stands>,
+    ends: Option<String>,
 }
 
 fn first_said<const N: usize>(said: [&str; N]) -> &str {
@@ -130,6 +135,7 @@ impl Said {
             written: moment::read(first_said([&self.published, &self.updated])),
             text: words,
             stands: self.stands.map(of_a_length),
+            ends: self.ends,
         })
     }
 }
@@ -155,6 +161,7 @@ pub(crate) fn read(how: &How, page: &str) -> Result<Read, String> {
     Ok(Read {
         items: oldest_first(said.into_iter().filter_map(Said::item).collect()),
         holds: Holds::Newest,
+        called: None,
     })
 }
 
@@ -199,6 +206,7 @@ fn of_json(page: &str) -> Result<Vec<Said>, String> {
             summary: of(item, "summary"),
             content: first_said([&of(item, "content_text"), &html]).to_owned(),
             stands: None,
+            ends: None,
         }
     };
     Ok(items.iter().map(said).collect())

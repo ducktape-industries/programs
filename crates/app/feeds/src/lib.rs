@@ -3,16 +3,19 @@
 //! asked of a server and what its answer comes to, `services` which page that is where people know another
 //! address, `reading` a page as its entries, `text`, `moment` and `when` what those say, when they were
 //! written and when they take place, `landing` what is new among them, `telling` how that is announced, `upgrade`
-//! what is taken away a page a run, and `queries` and `figures` what is answered.
+//! what is taken away a page a run, and `queries` and `figures` what is answered. `dated` is what a calendar is
+//! told of the entries with a date, and `pasted` what comes of an address somebody pastes there.
 //!
 //! Nothing here reaches outside itself: the page is asked of whoever fills the egress role, so each request
 //! and each answer stands on the chain, and every validator reads the same page the same way.
+mod dated;
 mod fetching;
 mod figures;
 mod following;
 mod landing;
 mod looking;
 mod moment;
+mod pasted;
 mod queries;
 mod reading;
 mod services;
@@ -56,7 +59,7 @@ impl Program for Feeds {
     };
 
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Feeds: figures_trait));
+        Some(::program::implements!(Feeds: figures_trait, dated_trait, pasted_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
 
     const TABLES: &'static [Table] = state::TABLES;

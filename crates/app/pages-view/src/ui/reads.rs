@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+use calendar_trait::Days;
 use pages_contract::{BlockId, TITLE};
 use view::RowsMoved;
 use view::accounts::Principal;
@@ -173,6 +174,7 @@ pub(super) struct Reads {
     slides_within: Option<Line>,
     offered: Option<Offered>,
     talk: Option<TalkLine>,
+    days: (Option<Days>, bool),
 }
 
 impl Reads {
@@ -254,6 +256,7 @@ impl Reads {
             slides_within: open.listed.slides_within(),
             offered: view.offered(),
             talk: view.talk_line(),
+            days: open.days.drawn_from(),
         }
     }
 
@@ -302,7 +305,7 @@ impl Reads {
         }
         lines.at(apart(&was.edits, &self.edits));
         lines.at(apart(&was.said, &self.said));
-        if was.done != self.done {
+        if (was.done != self.done) || (was.days != self.days) {
             lines.at([TITLE]);
         }
         let found = self.found.moved_since(&was.found);

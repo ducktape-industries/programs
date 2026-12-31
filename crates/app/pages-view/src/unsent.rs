@@ -349,17 +349,27 @@ impl Pages {
         self.follow_heads(cx);
     }
 
-    fn follow_heads(&mut self, cx: &mut Context<Self>) {
-        let keys = self.held_keys();
-        let doubts = (keys.into_iter())
-            .any(|key| (self.held(key)).is_some_and(|doc| doc.sync.is_ended_by_a_block()));
-        match (doubts, &self.heads) {
+    fn waiting_for_a_block(&self) -> bool {
+        self.doc
+            .iter()
+            .chain(self.left.values())
+            .any(|doc| doc.sync.is_ended_by_a_block())
+    }
+
+    pub(crate) fn follow_heads(&mut self, cx: &mut Context<Self>) {
+        let needs_heads = self.open_page.days.has_days() || self.waiting_for_a_block();
+        match (needs_heads, &self.heads) {
             (true, Some(_)) => {}
             (true, None) => {
                 let heads = cx.follow_then::<ChainHeads>(
                     (),
                     |view, head, cx| match head {
-                        Ok(head) => view.block_landed(head.height, cx),
+                        Ok(head) => {
+                            cx.time_is(head.time);
+                            if view.waiting_for_a_block() {
+                                view.block_landed(head.height, cx);
+                            }
+                        }
                         Err(refusal) => cx.log_refused("the chain's heads", &refusal),
                     },
                     |view, _, _| view.heads = None,

@@ -1,0 +1,606 @@
+//! Sheets over the days: the actions on an event, how the days are shown, where something moves to,
+//! which clock to go by, whose days stand here and the event form.
+use calendar_contract::{List, Shift, Step};
+use view::design::{self, space};
+use view::prelude::*;
+use view::wire::TextChange;
+
+use super::{Look, block, form, pasting, picks};
+use crate::days::At;
+use crate::moves::Moving;
+use crate::offers::{Menu, Over};
+use crate::{Calendar, words};
+
+/// How many places, or people, a search shows.
+const FOUND: usize = 40;
+
+pub(super) fn sheet(view: &Calendar, look: Look, cx: &Context<Calendar>) -> Option<AnyElement> {
+    match &view.over {
+        Some(Over::Menu(menu)) => Some(menu_sheet(view, *menu, look, cx)),
+        Some(Over::Move(moving)) if !moving.is_dropped => Some(moves(view, moving, look, cx)),
+        Some(Over::Clock(typed)) => Some(clock(view, typed, look, cx)),
+        Some(Over::Whose(typed)) => Some(whose(view, typed, look, cx)),
+        Some(Over::Address) => Some(pasting::sheet(view, look, cx)),
+        _ if !look.alone => view
+            .form
+            .as_ref()
+            .map(|form| form::sheet(view, form, look, cx)),
+        _ => None,
+    }
+}
+
+fn menu_name(view: &Calendar, menu: Menu) -> String {
+    match menu {
+        Menu::Event => view.open_title(),
+        Menu::Days => say!(how_the_days_are_shown).to_owned(),
+    }
+}
+
+fn menu_sheet(view: &Calendar, menu: Menu, look: Look, cx: &Context<Calendar>) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
+    let name = menu_name(view, menu);
+    let rows = view
+        .offers(menu)
+        .into_iter()
+        .enumerate()
+        .map(|(place, offer)| {
+            let does = offer.does;
+            let click = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| {
+                view.does(does.clone(), cx);
+            });
+            let id = SharedString::from(format!("calendar-menu-{place}"));
+            let row = design::sheet_row(id, offer.words, ladder, theme, click).icon(offer.icon);
+            let row = if offer.is_danger { row.danger() } else { row };
+            if offer.is_picked {
+                row.hint(say!(shown_now))
+            } else {
+                row
+            }
+        });
+    let rows: Vec<_> = rows.collect();
+    let closes = cx.listener(|view: &mut Calendar, _: &(), _, cx| view.closes_over(cx));
+    design::sheet("calendar-menu", name.clone(), ladder, theme)
+        .on_dismiss(closes)
+        .child(design::sheet_title(
+            "calendar-menu-head",
+            name,
+            ladder,
+            theme,
+        ))
+        .children(rows)
+        .into_any_element()
+}
+
+/// A sheet with what it asks, scrolled where there is more than fits, and its buttons at its foot.
+pub(super) struct Asks {
+    pub(super) id: &'static str,
+    pub(super) title: String,
+    pub(super) body: Vec<AnyElement>,
+    pub(super) foot: Option<AnyElement>,
+}
+
+impl Asks {
+    pub(super) fn drawn(self, look: Look, cx: &Context<Calendar>) -> AnyElement {
+        let Look { ladder, theme, .. } = look;
+        let is_form = self.id == form::SHEET;
+        let closes = cx.listener(move |view: &mut Calendar, _: &(), _, cx| match is_form {
+            true => view.step_back(cx),
+            false => view.closes_over(cx),
+        });
+        let id = |part: &str| SharedString::from(format!("{}-{part}", self.id));
+        let head = design::sheet_title(id("head"), self.title.clone(), ladder, theme);
+        let fields = div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap(space::MD)
+            .px(space::BLOCK)
+            .py(space::MD)
+            .children(self.body);
+        let inside = div()
+            .id(id("body"))
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .child(head)
+            .child(fields);
+        let foot = self.foot.map(|foot| {
+            div()
+                .flex_none()
+                .px(space::BLOCK)
+                .pt(space::SM)
+                .pb(space::MD)
+                .child(foot)
+        });
+        design::changing_sheet(self.id, self.title, ladder, theme)
+            .on_dismiss(closes)
+            .child(inside)
+            .children(foot)
+            .into_any_element()
+    }
+}
+
+pub(super) fn problem(why: String, look: Look) -> AnyElement {
+    div()
+        .id("calendar-problem")
+        .role(Role::Alert)
+        .aria_live(view::accesskit::Live::Polite)
+        .text_type(look.ladder.secondary)
+        .text_color(look.theme.danger)
+        .child(why)
+        .into_any_element()
+}
+
+fn head(words: impl Into<SharedString>, look: Look) -> AnyElement {
+    let words = div().font_weight(look.theme.strong).child(words.into());
+    words.into_any_element()
+}
+
+/// Where something goes, and what comes too early once it is there.
+fn moves(view: &Calendar, moving: &Moving, look: Look, cx: &Context<Calendar>) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
+    let days = picks::Days {
+        id: "calendar-move-days",
+        label: say!(move_it_to),
+        shown: moving.month,
+        picked: moving.to.0.day,
+        least: None,
+        by_week: look.alone,
+        takes: |view, day, cx| {
+            if let Some(moving) = view.moving_mut() {
+                moving.takes_the_day(day);
+            }
+            view.asks_of_the_move(cx);
+            cx.notify();
+        },
+        turns: |view, day, cx| {
+            if let Some(moving) = view.moving_mut() {
+                moving.month = day;
+            }
+            cx.notify();
+        },
+    };
+    let mut body = vec![days.drawn(view, look, cx)];
+    if moving.to.0.minute.is_some() {
+        let changed = cx.listener(|view: &mut Calendar, _: &TextChange, _, cx| {
+            if let Some(moving) = view.moving_mut() {
+                moving.takes_the_clock();
+            }
+            view.asks_of_the_move(cx);
+            cx.notify();
+        });
+        let input = Input::new("calendar-move-clock", &moving.clock, say!(at_what_time))
+            .placeholder(say!(at_what_time))
+            .autocorrect(false)
+            .on_change(changed);
+        let field = design::field(input, ladder, theme).label(say!(at_what_time));
+        body.push(field.into_any_element());
+    }
+    let shifts = view.shifts();
+    let count = |shifts: &[Shift]| {
+        shifts
+            .iter()
+            .filter(|shift| shift.kept_by.is_none())
+            .count()
+    };
+    let others = shifts.as_deref().map(count).unwrap_or_default() as u64;
+    match &shifts {
+        Some(shifts) if !shifts.is_empty() => {
+            let things = shifts.len() as u64;
+            body.push(head(say!(would_come_too_early, things), look));
+            body.extend(shifts.iter().map(|shift| shifted(view, shift, look)));
+            body.extend(stays(view, look));
+        }
+        Some(_) => {}
+        None => {
+            let words = match view.why_no_shifts() {
+                Some(refused) => problem(design::sentence(refused), look),
+                None => design::quiet(say!(looking_at_what_comes_after), theme).into_any_element(),
+            };
+            body.push(words);
+        }
+    }
+    body.extend(moving.refused.clone().map(|why| problem(why, look)));
+    let foot = verbs(moving, others, shifts.is_some(), look, cx);
+    let asks = Asks {
+        id: "calendar-move",
+        title: say!(move_name_to, name = moving.title.clone()),
+        body,
+        foot: Some(foot),
+    };
+    asks.drawn(look, cx)
+}
+
+/// What comes too early: where it is, where it would go, and whether its people can.
+fn shifted(view: &Calendar, shift: &Shift, look: Look) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
+    let title = view.name_of(shift.to.event, &shift.title);
+    let was = At::read(&shift.starts)
+        .map(|at| words::short_day(at.day))
+        .unwrap_or_default();
+    let to = At::read(&shift.to.starts)
+        .map(|at| words::at(at, view.today))
+        .unwrap_or_default();
+    let agent = shift
+        .people
+        .first()
+        .filter(|first| view.everybody.is_agent(**first));
+    let about = match (shift.kept_by, agent, shift.busy.is_empty()) {
+        (Some(agent), ..) => say!(it_stays_since, name = view.named(agent)),
+        (_, Some(agent), _) => say!(does_it_then, name = view.named(*agent)),
+        (_, None, false) => {
+            let names = view.all_named(&shift.busy, shift.busy.len());
+            say!(are_busy_then, names, n = shift.busy.len() as u64)
+        }
+        (_, None, true) if shift.people.is_empty() => String::new(),
+        _ => {
+            let names = view.all_named(&shift.people, shift.people.len());
+            say!(are_free_then, names, n = shift.people.len() as u64)
+        }
+    };
+    let goes = shift.kept_by.is_none().then(|| {
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(space::XS)
+            .child(div().text_color(theme.muted).child(was))
+            .child(design::icon("arrow-right", ladder.icon_row).text_color(theme.muted))
+            .child(div().font_weight(theme.strong).child(to))
+    });
+    let lead = shift
+        .people
+        .first()
+        .map(|first| block::face(view, *first, look));
+    let name = div().min_w_0().flex_1().whitespace_normal().child(title);
+    let line = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(space::SM)
+        .child(name)
+        .children(goes);
+    let words = div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .gap(space::HAIR)
+        .child(line)
+        .child(
+            div()
+                .text_type(ladder.secondary)
+                .text_color(theme.muted)
+                .child(about),
+        );
+    div()
+        .flex()
+        .gap(space::SM)
+        .pb(space::SM)
+        .border_b_1()
+        .border_color(theme.border)
+        .children(lead)
+        .child(words)
+        .into_any_element()
+}
+
+/// What comes before it, which no move of it changes.
+fn stays(view: &Calendar, look: Look) -> Option<AnyElement> {
+    let whole = view.answers.whole.ready()?.as_ref()?;
+    let steps: Vec<Step> = whole.before.iter().filter_map(|step| step.read()).collect();
+    if steps.is_empty() {
+        return None;
+    }
+    let lines = steps.into_iter().map(|step| {
+        let day = At::read(&step.starts)
+            .map(|at| words::short_day(at.day))
+            .unwrap_or_default();
+        div().child(say!(name_and_day, name = step.title, day))
+    });
+    let head = design::quiet(say!(before_it_so_they_stay), look.theme);
+    let all = div()
+        .flex()
+        .flex_col()
+        .gap(space::XXS)
+        .child(head)
+        .children(lines);
+    Some(all.into_any_element())
+}
+
+fn verbs(
+    moving: &Moving,
+    others: u64,
+    is_answered: bool,
+    look: Look,
+    cx: &Context<Calendar>,
+) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
+    let may = moving.has_moved() & is_answered;
+    let alone = cx.listener(|view: &mut Calendar, _: &ClickEvent, _, cx| view.moves(false, cx));
+    let button = |id: &'static str, words: String| (id, words);
+    let (first, second) = match (moving.repeats(), others) {
+        (true, _) => {
+            let once = button("calendar-move-once", say!(only_this_time).to_owned());
+            let every = button(
+                "calendar-move-every",
+                say!(every_time_from_then_on).to_owned(),
+            );
+            (once, Some(every))
+        }
+        (false, 0) => (button("calendar-move-it", say!(move_it).to_owned()), None),
+        (false, others) => {
+            let all = button("calendar-move-all", say!(move_all, things = others + 1));
+            let words = say!(only_name, name = moving.title.clone());
+            (all, Some(button("calendar-move-alone", words)))
+        }
+    };
+    let is_with_others = !moving.repeats() & (others > 0);
+    let moves = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| {
+        view.moves(is_with_others, cx);
+    });
+    let first = design::button(first.0, first.1, ladder, theme, moves)
+        .kind(design::Kind::Primary)
+        .busy(moving.out.is_some())
+        .enabled(may);
+    let second = second.map(|(id, words)| match is_with_others {
+        true => design::button(id, words, ladder, theme, alone)
+            .enabled(may & moving.out.is_none())
+            .into_any_element(),
+        false => {
+            let every = cx.listener(|view: &mut Calendar, _: &ClickEvent, _, cx| {
+                view.moves_every_time(cx);
+            });
+            design::button(id, words, ladder, theme, every)
+                .enabled(may & moving.out.is_none())
+                .into_any_element()
+        }
+    });
+    let foot = div().flex().gap(space::SM);
+    let foot = if look.alone {
+        foot.flex_col()
+    } else {
+        foot.flex_wrap()
+    };
+    foot.child(first).children(second).into_any_element()
+}
+
+fn search(
+    id: &'static str,
+    typed: &TextField,
+    words: &'static str,
+    look: Look,
+    cx: &Context<Calendar>,
+) -> AnyElement {
+    let changed = cx.listener(|_: &mut Calendar, _: &TextChange, _, cx| cx.notify());
+    let input = Input::new(id, typed, words)
+        .placeholder(words)
+        .autocorrect(false)
+        .on_change(changed);
+    design::field(input, look.ladder, look.theme)
+        .lead("search")
+        .into_any_element()
+}
+
+/// The places whose clock reads as the reader's does now, to say which one they go by.
+fn clock(view: &Calendar, typed: &TextField, look: Look, cx: &Context<Calendar>) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
+    let looked_for = typed.text().trim().to_lowercase();
+    let alike = view.clocks.alike().iter();
+    let found = alike.filter(|zone| {
+        looked_for.is_empty() || words::place(zone).to_lowercase().contains(&looked_for)
+    });
+    let rows = found.take(FOUND).cloned().map(|zone| {
+        let is_picked = view.zone() == Some(zone.as_str());
+        let id = SharedString::from(format!("calendar-zone-{zone}"));
+        let place = words::place(&zone);
+        let picks = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| {
+            view.goes_by(zone.clone(), cx);
+            view.over = None;
+            cx.notify();
+        });
+        design::sheet_row(id, place, ladder, theme, picks).picked(is_picked)
+    });
+    let rows: Vec<_> = rows.collect();
+    let nothing = rows
+        .is_empty()
+        .then(|| design::quiet(say!(no_such_place), theme));
+    let rows = div()
+        .id("calendar-zones")
+        .role(Role::RadioGroup)
+        .aria_label(say!(which_clock))
+        .flex()
+        .flex_col()
+        .children(rows)
+        .children(nothing);
+    let tells = view.zone().filter(|_| view.may_write()).map(|zone| {
+        let tells = view.told_zone().is_some_and(|told| told == zone);
+        let turns = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| {
+            view.tells_the_clock(!tells, cx);
+        });
+        let is_free = !view.sends.is_out();
+        let words = say!(tell_others_my_clock);
+        let switch = design::checkbox(
+            "calendar-tells",
+            words,
+            tells,
+            is_free,
+            ladder,
+            theme,
+            turns,
+        );
+        let about = design::quiet(say!(what_others_see_of_my_clock), theme);
+        div()
+            .flex()
+            .flex_col()
+            .gap(space::XXS)
+            .child(switch)
+            .child(about)
+            .into_any_element()
+    });
+    let mut body = vec![
+        design::quiet(say!(why_which_clock), theme).into_any_element(),
+        search(
+            "calendar-look-for-place",
+            typed,
+            say!(look_for_a_place),
+            look,
+            cx,
+        ),
+        rows.into_any_element(),
+    ];
+    body.extend(tells);
+    let asks = Asks {
+        id: "calendar-clock-sheet",
+        title: say!(which_clock).to_owned(),
+        body,
+        foot: None,
+    };
+    asks.drawn(look, cx)
+}
+
+/// Whose days stand here for this reader, and which lists of other apps for everybody.
+fn whose(view: &Calendar, typed: &TextField, look: Look, cx: &Context<Calendar>) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
+    let whom = view
+        .kept
+        .as_ref()
+        .map(|kept| kept.whom.clone())
+        .unwrap_or_default();
+    let mut body = vec![search(
+        "calendar-look-for-whom",
+        typed,
+        say!(look_for_somebody),
+        look,
+        cx,
+    )];
+    let found = view.finds(typed);
+    let everybody: Vec<u64> = match typed.is_blank() {
+        true => view.everybody.all().take(FOUND).collect(),
+        false => found.iter().take(FOUND).map(|known| known.number).collect(),
+    };
+    let people = everybody.into_iter().map(|account| {
+        let is_on = whom.is_on(account);
+        let turns = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| {
+            view.keeps(
+                |kept| match is_on {
+                    true => kept.whom.turns(account),
+                    false => kept.whom.adds(account),
+                },
+                cx,
+            );
+            view.read_days(cx);
+            cx.notify();
+        });
+        let id = SharedString::from(format!("calendar-shows-{account}"));
+        let name = view.named(account);
+        let tick = design::checkbox(id, name, is_on, true, ladder, theme, turns);
+        div()
+            .flex()
+            .items_center()
+            .gap(space::SM)
+            .child(block::face(view, account, look))
+            .child(design::beside(div().child(tick)))
+    });
+    let people: Vec<_> = people.collect();
+    let nobody = people
+        .is_empty()
+        .then(|| design::quiet(say!(nobody_by_that_name), theme));
+    let people = div()
+        .flex()
+        .flex_col()
+        .gap(space::XS)
+        .children(people)
+        .children(nobody);
+    body.push(people.into_any_element());
+    if typed.is_blank() {
+        let lists = view.lists().iter().filter(|list| !list.is_somebodys);
+        let lists: Vec<AnyElement> = lists.map(|one| list(view, one, look, cx)).collect();
+        if !lists.is_empty() {
+            body.push(head(say!(from_other_apps), look));
+            body.extend(lists);
+        }
+        let asks = cx.listener(|view: &mut Calendar, _: &ClickEvent, _, cx| {
+            view.asks_for_an_address(cx);
+        });
+        let words = say!(add_by_its_address);
+        let adds = design::button("calendar-by-address", words, ladder, theme, asks);
+        let adds = view.may_write().then(|| div().flex().child(adds));
+        body.extend(adds.map(IntoElement::into_any_element));
+    }
+    let asks = Asks {
+        id: "calendar-whose-sheet",
+        title: say!(what_stands_here).to_owned(),
+        body,
+        foot: None,
+    };
+    asks.drawn(look, cx)
+}
+
+/// A table's dates or a public calendar: whether it stands on everybody's calendar, and on the
+/// reader's.
+fn list(view: &Calendar, list: &List, look: Look, cx: &Context<Calendar>) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
+    let whom = view
+        .kept
+        .as_ref()
+        .map(|kept| kept.whom.clone())
+        .unwrap_or_default();
+    let is_shown = list.shown.is_some();
+    let icon = design::icon(&view.icon_of(&list.address), ladder.icon).text_color(theme.muted);
+    let name = match is_shown {
+        true => {
+            let address = list.address.clone();
+            let turns = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| {
+                view.keeps(|kept| kept.whom.turns_list(&address), cx);
+                view.read_days(cx);
+                cx.notify();
+            });
+            let id = SharedString::from(format!("calendar-shows-{}", list.address));
+            let is_on = whom.is_list_on(list);
+            design::checkbox(id, list.name.clone(), is_on, true, ladder, theme, turns)
+                .into_any_element()
+        }
+        false => div()
+            .min_w_0()
+            .whitespace_normal()
+            .child(list.name.clone())
+            .into_any_element(),
+    };
+    let shown = list.shown.as_ref();
+    let who = shown.map(|shown| say!(who_put_it_here, who = view.named(shown.by)));
+    let told = list.silent.0.clone().or(who).map(|told| {
+        div()
+            .text_type(ladder.secondary)
+            .text_color(theme.muted)
+            .child(told)
+    });
+    let does = view.may_write().then(|| {
+        let address = list.address.clone();
+        let words = if is_shown {
+            say!(take_it_off)
+        } else {
+            say!(show_it_to_all)
+        };
+        let shows = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| {
+            view.shows_a_list(address.clone(), !is_shown, cx);
+        });
+        let id = SharedString::from(format!("calendar-puts-{}", list.address));
+        design::button(id, words, ladder, theme, shows)
+            .small()
+            .enabled(!view.sends.is_out())
+    });
+    div()
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .child(div().flex_none().child(icon))
+        .child(
+            design::beside(div())
+                .flex()
+                .flex_col()
+                .child(name)
+                .children(told),
+        )
+        .children(does)
+        .into_any_element()
+}

@@ -1,0 +1,94 @@
+# tzdata 2026f: the rule of a clock, then the zones that keep it, the likeliest first and the names of no place last, after a bar
+CST-8 Asia/Shanghai Asia/Taipei Asia/Macau | Asia/Chongqing Asia/Chungking Asia/Harbin Asia/Macao PRC ROC
+IST-5:30 Asia/Kolkata | Asia/Calcutta
+EST5EDT,M3.2.0,M11.1.0 America/New_York America/Toronto America/Detroit America/Grand_Turk America/Indiana/Indianapolis America/Indiana/Marengo America/Indiana/Petersburg America/Indiana/Vevay America/Indiana/Vincennes America/Indiana/Winamac America/Iqaluit America/Kentucky/Louisville America/Kentucky/Monticello America/Nassau America/Port-au-Prince | America/Fort_Wayne America/Indianapolis America/Louisville America/Montreal America/Nipigon America/Pangnirtung America/Thunder_Bay Canada/Eastern EST5EDT US/East-Indiana US/Eastern US/Michigan
+WIB-7 Asia/Jakarta Asia/Pontianak
+<-03>3 America/Sao_Paulo America/Argentina/Buenos_Aires America/Araguaina America/Argentina/Catamarca America/Argentina/Cordoba America/Argentina/Jujuy America/Argentina/La_Rioja America/Argentina/Mendoza America/Argentina/Rio_Gallegos America/Argentina/Salta America/Argentina/San_Juan America/Argentina/San_Luis America/Argentina/Tucuman America/Argentina/Ushuaia America/Asuncion America/Bahia America/Belem America/Cayenne America/Coyhaique America/Fortaleza America/Maceio America/Montevideo America/Paramaribo America/Punta_Arenas America/Recife America/Santarem Antarctica/Palmer Antarctica/Rothera Atlantic/Stanley | America/Argentina/ComodRivadavia America/Buenos_Aires America/Catamarca America/Cordoba America/Jujuy America/Mendoza America/Rosario Brazil/East Etc/GMT+3
+<+06>-6 Asia/Dhaka Asia/Bishkek Asia/Omsk Asia/Thimphu Asia/Urumqi Indian/Chagos | Asia/Dacca Asia/Kashgar Asia/Thimbu Etc/GMT-6
+WAT-1 Africa/Lagos Africa/Bangui Africa/Brazzaville Africa/Douala Africa/Kinshasa Africa/Libreville Africa/Luanda Africa/Malabo Africa/Ndjamena Africa/Niamey Africa/Porto-Novo
+JST-9 Asia/Tokyo | Japan
+KST-9 Asia/Seoul Asia/Pyongyang | ROK
+GMT0BST,M3.5.0/1,M10.5.0 Europe/London Europe/Guernsey Europe/Isle_of_Man Europe/Jersey | Europe/Belfast GB GB-Eire
+CET-1CEST,M3.5.0,M10.5.0/3 Europe/Berlin Europe/Paris Europe/Madrid Europe/Rome Europe/Warsaw Europe/Amsterdam Europe/Stockholm Europe/Zurich Europe/Vienna Africa/Ceuta Arctic/Longyearbyen Europe/Andorra Europe/Belgrade Europe/Bratislava Europe/Brussels Europe/Budapest Europe/Busingen Europe/Copenhagen Europe/Gibraltar Europe/Ljubljana Europe/Luxembourg Europe/Malta Europe/Monaco Europe/Oslo Europe/Podgorica Europe/Prague Europe/San_Marino Europe/Sarajevo Europe/Skopje Europe/Tirane Europe/Vaduz Europe/Vatican Europe/Zagreb | Atlantic/Jan_Mayen CET MET Poland
+<+03>-3 Europe/Istanbul Asia/Riyadh Antarctica/Syowa Asia/Aden Asia/Amman Asia/Baghdad Asia/Bahrain Asia/Damascus Asia/Kuwait Asia/Qatar Europe/Minsk | Asia/Istanbul Etc/GMT-3 Turkey
+MSK-3 Europe/Moscow Europe/Kirov Europe/Simferopol Europe/Volgograd | W-SU
+CST6 America/Mexico_City America/Bahia_Banderas America/Belize America/Chihuahua America/Costa_Rica America/Edmonton America/El_Salvador America/Guatemala America/Inuvik America/Managua America/Merida America/Monterrey America/Regina America/Swift_Current America/Tegucigalpa | America/Yellowknife Canada/Mountain Canada/Saskatchewan Mexico/General
+CST6CDT,M3.2.0,M11.1.0 America/Chicago America/Indiana/Knox America/Indiana/Tell_City America/Matamoros America/Menominee America/North_Dakota/Beulah America/North_Dakota/Center America/North_Dakota/New_Salem America/Ojinaga America/Rankin_Inlet America/Resolute | America/Knox_IN CST6CDT US/Central US/Indiana-Starke
+MST7MDT,M3.2.0,M11.1.0 America/Denver America/Boise America/Cambridge_Bay America/Ciudad_Juarez | America/Shiprock MST7MDT Navajo US/Mountain
+MST7 America/Phoenix America/Vancouver America/Creston America/Dawson America/Dawson_Creek America/Fort_Nelson America/Hermosillo America/Mazatlan America/Whitehorse | Canada/Pacific Canada/Yukon MST Mexico/BajaSur US/Arizona
+PST8PDT,M3.2.0,M11.1.0 America/Los_Angeles America/Tijuana | America/Ensenada America/Santa_Isabel Mexico/BajaNorte PST8PDT US/Pacific
+AKST9AKDT,M3.2.0,M11.1.0 America/Anchorage America/Juneau America/Metlakatla America/Nome America/Sitka America/Yakutat | US/Alaska
+HST10 Pacific/Honolulu | HST Pacific/Johnston US/Hawaii
+AST4ADT,M3.2.0,M11.1.0 America/Halifax America/Glace_Bay America/Goose_Bay America/Moncton America/Thule Atlantic/Bermuda | Canada/Atlantic
+NST3:30NDT,M3.2.0,M11.1.0 America/St_Johns | Canada/Newfoundland
+<-05>5 America/Bogota America/Lima America/Eirunepe America/Guayaquil America/Rio_Branco | America/Porto_Acre Brazil/Acre Etc/GMT+5
+<-04>4 America/Caracas America/Boa_Vista America/Campo_Grande America/Cuiaba America/Guyana America/La_Paz America/Manaus America/Porto_Velho | Brazil/West Etc/GMT+4
+<-04>4<-03>,M9.1.6/24,M4.1.6/24 America/Santiago | Chile/Continental
+PKT-5 Asia/Karachi
+PST-8 Asia/Manila
+<+07>-7 Asia/Ho_Chi_Minh Asia/Bangkok Antarctica/Davis Asia/Barnaul Asia/Hovd Asia/Krasnoyarsk Asia/Novokuznetsk Asia/Novosibirsk Asia/Phnom_Penh Asia/Tomsk Asia/Vientiane Indian/Christmas | Asia/Saigon Etc/GMT-7
+<+08>-8 Asia/Singapore Asia/Kuala_Lumpur Antarctica/Casey Asia/Brunei Asia/Irkutsk Asia/Kuching Asia/Ulaanbaatar | Asia/Choibalsan Asia/Ulan_Bator Etc/GMT-8 Singapore
+HKT-8 Asia/Hong_Kong | Hongkong
+<+04>-4 Asia/Dubai Asia/Baku Asia/Muscat Asia/Tbilisi Asia/Yerevan Europe/Astrakhan Europe/Samara Europe/Saratov Europe/Ulyanovsk Indian/Mahe Indian/Mauritius Indian/Reunion | Etc/GMT-4
+<+0330>-3:30 Asia/Tehran | Iran
+<+0430>-4:30 Asia/Kabul
+<+0545>-5:45 Asia/Kathmandu | Asia/Katmandu
+<+0630>-6:30 Asia/Yangon Indian/Cocos | Asia/Rangoon
+<+0530>-5:30 Asia/Colombo
+<+05>-5 Asia/Tashkent Antarctica/Mawson Antarctica/Vostok Asia/Almaty Asia/Aqtau Asia/Aqtobe Asia/Ashgabat Asia/Atyrau Asia/Dushanbe Asia/Oral Asia/Qostanay Asia/Qyzylorda Asia/Samarkand Asia/Yekaterinburg Indian/Kerguelen Indian/Maldives | Asia/Ashkhabad Etc/GMT-5
+IST-2IDT,M3.4.4/26,M10.5.0 Asia/Jerusalem | Asia/Tel_Aviv Israel
+EET-2EEST,M4.5.5/0,M10.5.4/24 Africa/Cairo | Egypt
+SAST-2 Africa/Johannesburg Africa/Maseru Africa/Mbabane
+EAT-3 Africa/Nairobi Africa/Addis_Ababa Africa/Asmara Africa/Dar_es_Salaam Africa/Djibouti Africa/Kampala Africa/Mogadishu Indian/Antananarivo Indian/Comoro Indian/Mayotte | Africa/Asmera
+CET-1 Africa/Algiers Africa/Tunis
+<+00>0 Africa/Casablanca Africa/El_Aaiun
+GMT0 Africa/Accra Africa/Abidjan Africa/Bamako Africa/Banjul Africa/Bissau Africa/Conakry Africa/Dakar Africa/Freetown Africa/Lome Africa/Monrovia Africa/Nouakchott Africa/Ouagadougou Africa/Sao_Tome America/Danmarkshavn Atlantic/Reykjavik Atlantic/St_Helena | Africa/Timbuktu Etc/GMT Etc/GMT+0 Etc/GMT-0 Etc/GMT0 Etc/Greenwich GMT GMT+0 GMT-0 GMT0 Greenwich Iceland
+EET-2EEST,M3.5.0/3,M10.5.0/4 Europe/Athens Europe/Helsinki Europe/Kyiv Asia/Famagusta Asia/Nicosia Europe/Bucharest Europe/Chisinau Europe/Mariehamn Europe/Riga Europe/Sofia Europe/Tallinn Europe/Vilnius | EET Europe/Kiev Europe/Nicosia Europe/Tiraspol Europe/Uzhgorod Europe/Zaporozhye
+WET0WEST,M3.5.0/1,M10.5.0 Europe/Lisbon Atlantic/Canary Atlantic/Faroe Atlantic/Madeira | Atlantic/Faeroe Portugal WET
+IST-1GMT0,M10.5.0,M3.5.0/1 Europe/Dublin | Eire
+AEST-10AEDT,M10.1.0,M4.1.0/3 Australia/Sydney Australia/Melbourne Antarctica/Macquarie Australia/Hobart | Australia/ACT Australia/Canberra Australia/Currie Australia/NSW Australia/Tasmania Australia/Victoria
+AEST-10 Australia/Brisbane Australia/Lindeman | Australia/Queensland
+ACST-9:30ACDT,M10.1.0,M4.1.0/3 Australia/Adelaide Australia/Broken_Hill | Australia/South Australia/Yancowinna
+ACST-9:30 Australia/Darwin | Australia/North
+AWST-8 Australia/Perth | Australia/West
+NZST-12NZDT,M9.5.0,M4.1.0/3 Pacific/Auckland Antarctica/McMurdo | Antarctica/South_Pole NZ
+<+10>-10 Pacific/Port_Moresby Antarctica/DumontDUrville Asia/Ust-Nera Asia/Vladivostok Pacific/Chuuk | Etc/GMT-10 Pacific/Truk Pacific/Yap
+<+11>-11 Pacific/Noumea Asia/Magadan Asia/Sakhalin Asia/Srednekolymsk Pacific/Bougainville Pacific/Efate Pacific/Guadalcanal Pacific/Kosrae Pacific/Pohnpei | Etc/GMT-11 Pacific/Ponape
+<+13>-13 Pacific/Apia Pacific/Tongatapu Pacific/Fakaofo Pacific/Kanton | Etc/GMT-13 Pacific/Enderbury
+<+14>-14 Pacific/Kiritimati | Etc/GMT-14
+SST11 Pacific/Pago_Pago Pacific/Midway | Pacific/Samoa US/Samoa
+<-01>1<+00>,M3.5.0/0,M10.5.0/1 Atlantic/Azores
+<-02>2 Atlantic/South_Georgia America/Noronha | Brazil/DeNoronha Etc/GMT+2
+CAT-2 Africa/Blantyre Africa/Bujumbura Africa/Gaborone Africa/Harare Africa/Juba Africa/Khartoum Africa/Kigali Africa/Lubumbashi Africa/Lusaka Africa/Maputo Africa/Windhoek
+EET-2 Africa/Tripoli Europe/Kaliningrad | Libya
+HST10HDT,M3.2.0,M11.1.0 America/Adak | America/Atka US/Aleutian
+AST4 America/Anguilla America/Antigua America/Aruba America/Barbados America/Blanc-Sablon America/Curacao America/Dominica America/Grenada America/Guadeloupe America/Kralendijk America/Lower_Princes America/Marigot America/Martinique America/Montserrat America/Port_of_Spain America/Puerto_Rico America/Santo_Domingo America/St_Barthelemy America/St_Kitts America/St_Lucia America/St_Thomas America/St_Vincent America/Tortola | America/Virgin
+EST5 America/Atikokan America/Cancun America/Cayman America/Jamaica America/Panama America/Winnipeg | America/Coral_Harbour America/Rainy_River Canada/Central EST Jamaica
+CST5CDT,M3.2.0/0,M11.1.0/1 America/Havana | Cuba
+<-03>3<-02>,M3.2.0,M11.1.0 America/Miquelon
+<-02>2<-01>,M3.5.0/-1,M10.5.0/0 America/Nuuk America/Scoresbysund | America/Godthab
+<+00>0<+02>-2,M3.5.0/1,M10.5.0/3 Antarctica/Troll
+<+12>-12 Asia/Anadyr Asia/Kamchatka Pacific/Fiji Pacific/Funafuti Pacific/Kwajalein Pacific/Majuro Pacific/Nauru Pacific/Tarawa Pacific/Wake Pacific/Wallis | Etc/GMT-12 Kwajalein
+EET-2EEST,M3.5.0/0,M10.5.0/0 Asia/Beirut
+<+09>-9 Asia/Chita Asia/Dili Asia/Khandyga Asia/Yakutsk Pacific/Palau | Etc/GMT-9
+EET-2EEST,M3.4.4/50,M10.4.4/50 Asia/Gaza Asia/Hebron
+WIT-9 Asia/Jayapura
+WITA-8 Asia/Makassar | Asia/Ujung_Pandang
+<-01>1 Atlantic/Cape_Verde | Etc/GMT+1
+<+0845>-8:45 Australia/Eucla
+<+1030>-10:30<+11>-11,M10.1.0,M4.1.0 Australia/Lord_Howe | Australia/LHI
+<+1245>-12:45<+1345>,M9.5.0/2:45,M4.1.0/3:45 Pacific/Chatham | NZ-CHAT
+<-06>6<-05>,M9.1.6/22,M4.1.6/22 Pacific/Easter | Chile/EasterIsland
+<-06>6 Pacific/Galapagos | Etc/GMT+6
+<-09>9 Pacific/Gambier | Etc/GMT+9
+ChST-10 Pacific/Guam Pacific/Saipan
+<-0930>9:30 Pacific/Marquesas
+<-11>11 Pacific/Niue | Etc/GMT+11
+<+11>-11<+12>,M10.1.0,M4.1.0/3 Pacific/Norfolk
+<-08>8 Pacific/Pitcairn | Etc/GMT+8
+<-10>10 Pacific/Rarotonga Pacific/Tahiti | Etc/GMT+10
+<-12>12 | Etc/GMT+12
+<-07>7 | Etc/GMT+7
+<+01>-1 | Etc/GMT-1
+<+02>-2 | Etc/GMT-2
+UTC0 | Etc/UCT Etc/UTC Etc/Universal Etc/Zulu UCT UTC Universal Zulu

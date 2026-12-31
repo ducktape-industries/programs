@@ -1,9 +1,11 @@
 //! Tables that people and agents fill in and read together. `turn` lands an op as one change of a table,
 //! `rows` and `shape` are what is done to its rows and to its columns and views, `screen` keeps the views
-//! that somebody drew themselves, `kinds` the kinds of column somebody made for every table, `back` takes a change back, `people` knows whom words stand for,
-//! `queries` and `links` answer, and `discussed` is the talk about it. How a cell is read and a row is
-//! picked stands in the contract, which the view goes by too.
+//! that somebody drew themselves, `kinds` the kinds of column somebody made for every table, `back` takes
+//! a change back, `people` knows whom words stand for, `queries` and `links` answer, `discussed` is the
+//! talk about it, and `dated` is what a calendar is told of the dates in it. How a cell is read and a row
+//! is picked stands in the contract, which the view goes by too.
 mod back;
+mod dated;
 mod discussed;
 mod kinds;
 mod links;
@@ -45,7 +47,7 @@ impl Program for Tables {
     const LANDS_AFTER: &'static [&'static str] = &["programs"];
 
     const IMPLEMENTS: Option<program::implements::Implements> =
-        Some(program::implements!(Tables: resource_trait));
+        Some(program::implements!(Tables: resource_trait, dated_trait));
     const ASKS: program::implements::Traits = program::asks!();
 
     const TABLES: &'static [Stored] = state::TABLES;

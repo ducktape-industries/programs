@@ -52,6 +52,7 @@ fn an_atom_page_reads_as_its_entries_the_oldest_first() {
         written: Some(1_798_571_220_000),
         text: "Fixed\n- a Vec<u8>\n- another".into(),
         stands: None,
+        ends: None,
     };
     assert_eq!(second, expected);
     let prefixed = r#"<a:feed xmlns:a="http://www.w3.org/2005/Atom"><a:entry><a:id>1</a:id>
@@ -89,6 +90,7 @@ fn an_rss_page_reads_by_its_own_names_and_the_two_it_borrows() {
         written: Some(1_798_571_220_000),
         text: "Long\nwords".into(),
         stands: None,
+        ends: None,
     };
     assert_eq!(news, expected);
     let of_1999 = r#"<rdf:RDF xmlns:rdf="r"><channel rdf:about="c"><title>N</title></channel>

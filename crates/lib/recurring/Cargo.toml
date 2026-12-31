@@ -1,0 +1,10 @@
+[package]
+name = "recurring"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# the days of a calendar and the clock of a zone; its zones are ours (tables/zones.txt), since what runs in
+# a block reads no file of the computer it runs on
+jiff = { version = "1.1", default-features = false, features = ["std"] }

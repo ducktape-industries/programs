@@ -302,6 +302,12 @@ impl Links<Named> {
         }
     }
 
+    /// The icon of the app that opens a link, by the name one is drawn by (`design::icon`). None until its
+    /// view is read, and for one that names none.
+    pub fn icon(&self, link: &str) -> Option<&str> {
+        self.led(link)?.screens?.icon()
+    }
+
     /// Where a link leads: the screen it opens by its name, else the app and where in it.
     pub fn place(&self, link: &str) -> String {
         match self.led(link) {

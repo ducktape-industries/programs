@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
+use days_view::OnDays;
 use error::code::UNAUTHORIZED;
 use store::said::Line;
 use view::Paged;
@@ -31,6 +32,7 @@ pub(crate) struct OpenTask {
     pub(crate) labels: Labels,
     pub(crate) standings: Standings,
     pub(crate) speakers: Reread<Vec<u64>>,
+    pub(crate) days: OnDays,
     pub(crate) flow: Flow,
     pub(crate) sessions: Option<Entity<Sessions>>,
     pub(crate) record: Record,
@@ -65,6 +67,12 @@ impl OpenTask {
 
     pub(crate) fn told_brief(&self) -> Option<&Said> {
         self.brief.ready()?.as_ref()
+    }
+}
+
+impl days_view::HasDays for Tasks {
+    fn on_days(&mut self) -> &mut OnDays {
+        &mut self.open.days
     }
 }
 
@@ -112,6 +120,9 @@ impl Tasks {
         ));
         self.read_how_it_went(task, cx);
         self.read_sessions(cx);
+        if let Some(link) = self.link_of(task) {
+            days_view::read(self, link, self.account(), cx);
+        }
     }
 
     fn read_head(&mut self, cx: &mut Context<Self>) {

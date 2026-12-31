@@ -1,0 +1,24 @@
+[package]
+name = "days-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[dependencies]
+# on which days a thing stands, asked of whatever keeps the network's calendar
+calendar-trait = { path = "../../traits/calendar" }
+ducklink = { workspace = true }
+view = { path = "../view" }
+
+[build-dependencies]
+sentences = { path = "../sentences" }
+
+[dev-dependencies]
+abi = { workspace = true }
+serde.workspace = true
+# a line laid out as the app lays it
+view = { path = "../view", features = ["laid"] }

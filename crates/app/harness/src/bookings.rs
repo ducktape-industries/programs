@@ -431,7 +431,7 @@ pub(crate) fn bookings(
         .try_map(|(_, entry)| sight.booking(booked(ctx, entry)?))
 }
 
-fn booked(ctx: &QueryCtx, entry: u64) -> Result<Booking, Error> {
+pub(crate) fn booked(ctx: &QueryCtx, entry: u64) -> Result<Booking, Error> {
     BOOKINGS
         .get(ctx, &entry)?
         .ok_or_else(|| corrupt("booked", &entry.to_be_bytes(), "names a run that is gone"))

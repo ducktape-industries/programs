@@ -569,6 +569,7 @@ mod tests {
     mod menus;
     mod message_links;
     mod offer;
+    mod on_days;
     mod opening;
     mod outside;
     mod pictures;

@@ -38,8 +38,11 @@ ducklink = { workspace = true }
 # a search's terms and where they stand in a found block's text, as pages cuts them
 words = { path = "../../lib/words" }
 agents-trait = { path = "../../traits/agents" }
+calendar-trait = { path = "../../traits/calendar" }
 hierarchy-trait = { path = "../../traits/hierarchy" }
 working-view = { path = "../../sdk/working-view" }
+# on which days the page stands in the network's calendar
+days-view = { path = "../../sdk/days-view" }
 # a `mermaid` or `json-render` block drawn as the picture it writes
 fence-view = { path = "../../sdk/fence-view" }
 # which fence is a screen, whose source no search shows

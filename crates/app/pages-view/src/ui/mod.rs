@@ -498,15 +498,21 @@ fn page_menu(view: &Pages, cx: Cx, k: &Kit) -> Option<design::Menu> {
         let (label, glyph) = my_place(shown);
         design::menu_item(more::PLACE_ITEM, label, &k.ladder, &k.theme, turn).icon(glyph)
     });
+    let day = view.puts_on_a_day().map(|form| {
+        let open = cx.listener(move |view: &mut Pages, _: &ClickEvent, window, cx| {
+            view.close_page_menu(window, cx);
+            cx.host().open_link(&form);
+        });
+        let words = days_view::ui::PUT_IT_ON_A_DAY;
+        design::menu_item(more::DAY_ITEM, words, &k.ladder, &k.theme, open).icon("calendar-plus")
+    });
     let menu = design::menu(more::MENU, words::PAGE_ACTIONS, at, &k.theme)
         .active(menu.active)
         .on_move(moved)
         .item(find)
         .item(copy);
-    Some(match place {
-        Some(place) => menu.item(place),
-        None => menu,
-    })
+    let items = day.into_iter().chain(place);
+    Some(items.fold(menu, design::Menu::item))
 }
 
 fn my_place(shown: bool) -> (Words, &'static str) {

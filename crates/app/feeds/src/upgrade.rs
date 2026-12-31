@@ -5,8 +5,10 @@ use ::program::{Error, ExecCtx, Range};
 use moves::Move;
 use scheduler_role::again_in_turn;
 
-use crate::state::{CALLED, ENDED, ENTRIES, FeedId, KNOWN, LATEST, STANDS};
-use crate::{Op, telling};
+use crate::state::{
+    CALLED, DATED, DATES, DAYS, ENDED, ENTRIES, FEEDS, FeedId, KNOWN, LATEST, STANDS, TITLES,
+};
+use crate::{Op, PageRequest, REMOVED, dated, telling};
 
 const PAGE: u64 = 200;
 
@@ -15,11 +17,48 @@ const BEFORE: &[&str] = &[
     "numbers/", "moved/", "ahead/", "told/", "news/", "recipes/", "at-host/",
 ];
 
-pub(crate) const MOVES: &[Move] = &[Move::new(
-    "feeds read on a computer of the network let go",
-    |ctx, after| Ok(moves::clear(ctx, BEFORE, after, PAGE)),
-)
-.out_of(BEFORE)];
+pub(crate) const MOVES: &[Move] = &[
+    Move::new(
+        "feeds read on a computer of the network let go",
+        |ctx, after| Ok(moves::clear(ctx, BEFORE, after, PAGE)),
+    )
+    .out_of(BEFORE),
+    Move::new("entries with a date filed under their days", file_a_page).refilling(&[
+        DATED.table(),
+        DATES.table(),
+        DAYS.table(),
+    ]),
+];
+
+/// Files what is kept whole, and has the next look at each feed bring the rest: when an entry ends, and those
+/// whose words went, stand only in the page itself.
+fn file_a_page(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<Option<Vec<u8>>, Error> {
+    if after.is_none() {
+        read_whole(ctx)?;
+    }
+    let page = ENTRIES.range(ctx, &PageRequest::resume(after, PAGE))?;
+    for ((feed, n), entry) in page.items {
+        let at = (feed, n);
+        let stands = STANDS.get(ctx, &at)?.map(|stood| stood.stands);
+        let stands = stands.filter(|stands| stands.state != REMOVED);
+        let date = stands.and_then(|stands| stands.at);
+        let date = date.and_then(|at| dated::date(&entry.id, &entry.head.title, &at, None));
+        if date.is_some() && !DATES.has(ctx, &at) {
+            dated::file(ctx, feed, n, date)?;
+        }
+    }
+    Ok(page.next)
+}
+
+/// A server that is told what its page is known by says nothing of one that is as it was.
+fn read_whole(ctx: &ExecCtx) -> Result<(), Error> {
+    for (id, mut row) in FEEDS.all(ctx)? {
+        if row.tag.take().is_some() {
+            FEEDS.put(ctx, &id, &row);
+        }
+    }
+    Ok(())
+}
 
 fn first_ended(ctx: &ExecCtx) -> Result<Option<FeedId>, Error> {
     Ok(ENDED.scan(ctx, ENDED.prefix_of(&()).limit(1))?.pop())
@@ -37,10 +76,14 @@ pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
         ENTRIES.prefix_of(&feed),
         LATEST.prefix_of(&feed),
         KNOWN.prefix_of(&feed),
+        DATES.prefix_of(&feed),
+        DAYS.prefix_of(&feed),
     ];
     if !of_the_feed.into_iter().any(goes_on) {
         ENDED.remove(ctx, &feed);
         CALLED.remove(ctx, &feed);
+        DATED.remove(ctx, &feed);
+        TITLES.remove(ctx, &feed);
     }
     go_on(ctx)
 }

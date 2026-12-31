@@ -122,6 +122,19 @@ pub struct Stood {
     pub came: u64,
 }
 
+/// What whoever shows days is told of an entry, beside its date in `STANDS`.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct DateRow {
+    pub id: String,
+    pub title: String,
+    /// By when it is over, as its source writes that in the zone it begins in: of whole days the last one.
+    pub ends: Option<String>,
+    /// The days between which it matters, `2027-02-04`: of one that stands in for a date of a series also
+    /// that date, which the series leaves out.
+    pub first: String,
+    pub last: String,
+}
+
 pub const LAST: Item<FeedId> = Item::new("last-feed");
 pub const FEEDS: Map<FeedId, FeedRow> = Map::new("feed/");
 pub const NAMED: Map<String, FeedId> = Map::new("named/");
@@ -151,6 +164,15 @@ pub const STANDS: Map<(FeedId, u64), Stood> = Map::new("stands/");
 pub const LATEST: Set<(FeedId, u64, u64)> = Set::new("latest/");
 /// How often an entry of a name moved. It outlives the feed, as `COUNTED` does.
 pub const MOVES: Map<String, u64> = Map::new("times-moved/");
+/// The feeds of which some entry has a date.
+pub const DATED: Set<FeedId> = Set::new("dated/");
+/// When each entry with a date takes place, beside how it stands. It outlives the entry's words, so that a
+/// calendar stands on its days whole however many entries it has.
+pub const DATES: Map<(FeedId, u64), DateRow> = Map::new("dates/");
+/// The same by the last day on which each matters, with the first.
+pub const DAYS: Map<(FeedId, String, u64), String> = Map::new("days/");
+/// What a calendar calls itself.
+pub const TITLES: Map<FeedId, String> = Map::new("title/");
 
 pub const TABLES: &[Table] = &[
     LAST.table(),
@@ -169,6 +191,10 @@ pub const TABLES: &[Table] = &[
     STANDS.table(),
     LATEST.table(),
     MOVES.table(),
+    DATED.table(),
+    DATES.table(),
+    DAYS.table(),
+    TITLES.table(),
     moves::TABLES[0],
     moves::TABLES[1],
     moves::TABLES[2],

@@ -271,6 +271,14 @@ impl App {
         &self,
         of: impl Fn(u64) -> T + 'static,
     ) -> Option<T> {
+        self.by_time(move |time| time.map(&of))
+    }
+    /// Like [`timed`](Self::timed), with the same question asked before the first head. Where the
+    /// answer then is still true at that head, there is nothing to draw again.
+    pub fn by_time<T: PartialEq + Clone + 'static>(
+        &self,
+        of: impl Fn(Option<u64>) -> T + 'static,
+    ) -> T {
         self.inner.measured.at_time(self.inner.time.get(), of)
     }
     #[track_caller]

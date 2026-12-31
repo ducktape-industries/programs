@@ -236,7 +236,7 @@ An **office** is a role whose program people trust with more than its own rows: 
 an op sent there by a page of a program in no office. It skips that question for a page of a program in an office.
 
 A **seat** is a role that is there so that programs can ask whoever fills it: `messaging`, `rooms`, `files`,
-`harness-provider`. It says nothing of trust.
+`calendar`, `harness-provider`. It says nothing of trust.
 
 Neither dispenses with what the receiving program says the person must read before signing. Its warning
 (`describe::WARNING_SECTION`) can be for something they give away, such as a key to read as them, as well as

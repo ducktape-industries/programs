@@ -1,0 +1,18 @@
+[package]
+name = "calendar-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+# the words of a private event
+encryption-role = { path = "../../../roles/encryption" }
+program = { path = "../../../sdk/program" }
+# why a booked run was refused
+scheduler-role = { path = "../../../roles/scheduler" }
+store = { path = "../../../sdk/store" }
+
+[dev-dependencies]
+describe = { path = "../../../sdk/describe" }

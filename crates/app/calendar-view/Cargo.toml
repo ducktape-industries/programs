@@ -1,0 +1,41 @@
+[package]
+name = "calendar-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+abi.workspace = true
+view = { path = "../../sdk/view" }
+store = { path = "../../sdk/store" }
+calendar-contract = { path = "../calendar/contract" }
+# the op by which another program moves a thing of its own that stands among the days
+dated-trait = { path = "../../traits/dated" }
+# the comments on each time of an event, drawn in its screen
+messaging-trait = { path = "../../traits/messaging" }
+conversation = { path = "../../lib/conversation" }
+# whose days these are, and who comes to an event
+identity-role = { path = "../../roles/identity" }
+# the words of a private event, encrypted and opened on the devices of its people
+encryption-role = { path = "../../roles/encryption", features = ["view"] }
+ducklink = { workspace = true }
+borsh.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+programs-role = { path = "../../roles/programs" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "calendar"

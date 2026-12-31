@@ -43,7 +43,13 @@ pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, E
     let name = table_name(address.table(), &head);
     let within = match address {
         Address::Table(_) => return Ok(Some(name)),
-        Address::Row { table, row } => row_label(ctx, table, row)?,
+        Address::Row { table, row } | Address::Cell { table, row, .. } => {
+            row_label(ctx, table, row)?
+        }
+        Address::Dates { column, .. } => {
+            let dates = head.columns.iter().find(|one| one.column == column);
+            dates.map(|column| column.name.clone())
+        }
         Address::View { view, .. } => {
             let saved = head.views.iter().find(|one| one.view == view);
             saved.map(|saved| saved.name.clone())

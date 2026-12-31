@@ -232,6 +232,15 @@ fn waits(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) 
     lines.children(open_until)
 }
 
+/// Opens the calendar's form with the task in it. A network that keeps no calendar has no such line.
+fn puts_on_a_day(view: &Tasks, look: &OpenedLook) -> Option<Div> {
+    let form = days_view::ui::begins(&view.open.days, view.chain.as_deref()?)?;
+    let open = move |_: &ClickEvent, _: &mut Window, app: &mut App| app.host().open_link(&form);
+    let words = days_view::ui::PUT_IT_ON_A_DAY;
+    let button = design::button("task-put-on-a-day", words, &look.ladder, &look.theme, open);
+    Some(fact(say!(a_day), look).child(button.kind(design::Kind::Quiet)))
+}
+
 fn facts(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) -> Div {
     let OpenedLook { ladder, theme, .. } = look;
     let asked = match task.requester {
@@ -267,6 +276,7 @@ fn facts(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) 
         .children(people)
         .child(fact(say!(status), look).child(status_word(task.status)))
         .children(sized)
+        .children(puts_on_a_day(view, look))
         .child(waits(view, task, look, cx))
         .child(fact(say!(opened), look).child(opened))
         .child(fact(say!(number), look).child(number))

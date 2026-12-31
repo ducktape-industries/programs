@@ -1,0 +1,70 @@
+{
+  "day_clock": [
+    "{day}, {clock}",
+    "{day} {clock}"
+  ],
+  "due_day": [
+    "Due {day}",
+    "{day}까지"
+  ],
+  "fri": [
+    "Fri",
+    "금"
+  ],
+  "its_days": [
+    "Its days",
+    "일정"
+  ],
+  "mon": [
+    "Mon",
+    "월"
+  ],
+  "more_days": [
+    "{left, plural, one {# more} other {# more}}",
+    "{left, plural, other {#개 더}}"
+  ],
+  "put_it_on_a_day": [
+    "Put it on a day",
+    "날짜 정하기"
+  ],
+  "sat": [
+    "Sat",
+    "토"
+  ],
+  "sun": [
+    "Sun",
+    "일"
+  ],
+  "thu": [
+    "Thu",
+    "목"
+  ],
+  "title_after_it": [
+    "{title}, after it",
+    "{title}, 그다음"
+  ],
+  "tue": [
+    "Tue",
+    "화"
+  ],
+  "was_due_day": [
+    "Was due {day}",
+    "{day}까지였습니다"
+  ],
+  "wed": [
+    "Wed",
+    "수"
+  ],
+  "weekday_day": [
+    "{weekday} {day}",
+    "{day} ({weekday})"
+  ],
+  "when_in_place": [
+    "{when} in {place}",
+    "{place} 시각 {when}"
+  ],
+  "word_was_due_day": [
+    "{word}, was due {day}",
+    "{word}, 기한 {day}"
+  ]
+}

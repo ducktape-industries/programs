@@ -680,6 +680,7 @@ const NOW: Pack = Pack {
 
 impl View for Now {
     const NAME: &'static str = "Now";
+    const ICON: &'static str = "icons/clock.svg";
     const DESCRIPTION: &'static str = "What everyone here did last.";
     const PLACES: &'static [Place] = &[Place {
         route: "people/agents",
@@ -863,6 +864,8 @@ fn a_link_to_a_screen_reads_by_the_names_the_programs_view_goes_by() {
         assert_eq!(labels.shown(&link("guild/now", &["now"])), "Now");
         assert_eq!(labels.shown(&link("guild/now", &["8"])), "Now · 8");
         assert_eq!(labels.place(&link("guild/now", &["7"])), "Now · 7");
+        assert_eq!(labels.icon(&link("guild/now", &["7"])), Some("clock"));
+        assert_eq!(labels.icon(&link("guild/atlas", &["harbor"])), None);
         let elsewhere = ducklink::mint("elsewhere#0a1b2c3e", "guild/now", &["people", "agents"]);
         let elsewhere = card(labels, &elsewhere.unwrap());
         assert_eq!(

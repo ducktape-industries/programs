@@ -3,6 +3,10 @@
     "a code change",
     "코드 변경안"
   ],
+  "a_day": [
+    "Day",
+    "날짜"
+  ],
   "account_s_answer": [
     "{account}’s answer",
     "{account}의 답"

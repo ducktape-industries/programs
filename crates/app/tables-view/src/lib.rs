@@ -98,9 +98,9 @@ pub(crate) fn route_of(path: &str) -> Option<Route> {
         return Some(Route::List);
     }
     Some(match Address::read(&steps)? {
-        Address::Table(table) => Route::Table(table),
+        Address::Table(table) | Address::Dates { table, .. } => Route::Table(table),
         Address::View { table, view } => Route::View(table, view),
-        Address::Row { table, row } => Route::Row(table, row),
+        Address::Row { table, row } | Address::Cell { table, row, .. } => Route::Row(table, row),
     })
 }
 

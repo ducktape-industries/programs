@@ -180,6 +180,13 @@ page ask the same of `only_reads`. A version of the page and a card draw through
 which has sizes of its own and shortens an address to its label; here a find's places count in the
 words as they were written.
 
+## On which days it stands
+
+Where the network keeps a calendar, a page says under its title by when it is due, which meetings are about
+it and what comes after it, and each opens its day; the page's menu puts it on one. The calendar keeps all of
+that and the page nothing: it is asked and drawn by `crates/sdk/days-view`, as on a task. While the page
+has days, the same stream of heads that settles an edit in doubt tells the view which dates have passed.
+
 ## Shown outside
 
 A page that everyone here reads can be shown to somebody with no account by a link (the pages program's
