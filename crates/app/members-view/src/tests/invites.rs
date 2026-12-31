@@ -7,7 +7,7 @@ use abi::open::Open;
 use std::cell::Cell;
 use std::rc::Rc;
 use validators_role::QueryPolicy;
-use view::methods::{ChainHeads, DeviceInvite, Head, InviteDevice};
+use view::methods::{DeviceInvite, InviteDevice};
 use view::testing::laid::laid;
 
 pub(super) const LINK: &str = "duck://#B7K2Q9";
@@ -61,14 +61,6 @@ pub(super) fn unused(key: [u8; 32]) -> Open<identity::UnusedInvite> {
         key: key.to_vec(),
         until: ends(LONGEST),
     })
-}
-
-fn time_is(cx: &mut TestAppContext, time: u64) {
-    cx.host().stream::<ChainHeads>().send(Head {
-        time,
-        ..Head::default()
-    });
-    cx.run_until_parked();
 }
 
 /// The host makes this one whenever it is asked for one.

@@ -216,6 +216,7 @@ fn a_phone_row_opens_its_member_and_back_returns() {
     let mut cx = phone();
     cx.simulate_click("members-row-7");
     cx.run_until_parked();
+    time_is(&mut cx, 12 * 60_000);
     assert!(cx.back_handler().is_some());
     assert!(cx.find("members-list").is_none(), "one page at a time");
     for text in [
@@ -488,7 +489,7 @@ fn a_restored_phone_titles_its_activity() {
 #[test]
 fn a_member_page_says_it_is_reading_its_activity() {
     let mut cx = phone();
-    cx.host().never::<ChainBlocks>();
+    cx.host().never::<Query<activity_trait::Asked>>();
     cx.simulate_click("members-row-11");
     cx.run_until_parked();
     assert!(cx.is_reading("Reading the activity"));

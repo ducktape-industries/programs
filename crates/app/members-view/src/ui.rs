@@ -1091,7 +1091,7 @@ fn activity(
                             .justify_end()
                             .text_type(text::SECONDARY)
                             .text_color(theme.muted)
-                            .child(design::ago(recent.now, signed.time)),
+                            .child(design::aged("ago", signed.time, design::ago)),
                     )
                     .into_any_element()
             })

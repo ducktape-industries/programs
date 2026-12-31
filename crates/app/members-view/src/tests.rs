@@ -6,8 +6,8 @@ use identity::{Reference, Refusal, Which};
 use validators_role::Role as Seat;
 use view::methods::Query;
 use view::methods::{
-    Block, BlockList, BlockPage, ChainBlock, ChainBlocks, ChainTx, Located, ProgramDescribe,
-    Session, Tx, TxAsk, TxRef,
+    Block, ChainBlock, ChainHeads, ChainTx, Head, Located, ProgramDescribe, Session, Tx, TxAsk,
+    TxRef,
 };
 use view::testing::{FakeHost, TestAppContext};
 use view::wire::{ContainerNode, Node};
@@ -142,7 +142,6 @@ fn account_of(signer: &[u8]) -> Option<u64> {
 }
 
 fn chain(cx: &mut TestAppContext, blocks: Vec<Block>) {
-    let tip = blocks.last().cloned();
     let txs = blocks.clone();
     cx.host().handle::<ChainTx>(move |ask: TxAsk| {
         let TxRef::At { height, position } = ask.tx else {
@@ -157,13 +156,6 @@ fn chain(cx: &mut TestAppContext, blocks: Vec<Block>) {
                 tx: block.txs.get(position as usize)?.clone(),
             })
         }))
-    });
-    cx.host().handle::<ChainBlocks>(move |page: BlockPage| {
-        assert_eq!((page.before, page.limit), (None, 1), "only the tip is read");
-        Ok(BlockList {
-            blocks: tip.clone().into_iter().collect(),
-            listed_from: Some(1),
-        })
     });
     cx.host()
         .handle::<Query<activity_trait::Asked>>(move |query| {
@@ -190,6 +182,14 @@ fn chain(cx: &mut TestAppContext, blocks: Vec<Block>) {
 fn sent_rows(sent: Vec<Sent>) -> activity_trait::Reply {
     let items = sent.iter().map(abi::open::Open::of).collect();
     activity_trait::Reply::Sent(store::PageRows { items, next: None })
+}
+
+fn time_is(cx: &mut TestAppContext, time: u64) {
+    cx.host().stream::<ChainHeads>().send(Head {
+        time,
+        ..Head::default()
+    });
+    cx.run_until_parked();
 }
 
 fn everyone() -> Vec<identity::Account> {
@@ -503,6 +503,7 @@ fn choosing_a_person_shows_their_devices_the_agents_they_manage_and_their_activi
     let (mut cx, _) = ready();
     cx.simulate_click("members-row-7");
     cx.run_until_parked();
+    time_is(&mut cx, 12 * 60_000);
     for text in [
         "account 7",
         "1 device",
@@ -583,13 +584,13 @@ fn who_keeps_an_agent_is_said_once_what_stands_over_it_is_read() {
         if touch {
             phone::on_a_phone(&mut cx);
         }
-        cx.host().never::<ChainBlocks>();
+        cx.host().never::<Query<activity_trait::Asked>>();
         cx.update(&view, |members, _, cx| members.open(9, cx));
         cx.run_until_parked();
         assert!(cx.has_text("Active"), "touch: {touch}, {:?}", cx.texts());
         assert!(!cx.has_text(kept), "touch: {touch}, {:?}", cx.texts());
         chain(&mut cx, vec![block(12, vec![tx(SCOUT)])]);
-        cx.host().answer_held::<ChainBlocks>();
+        cx.host().answer_held::<Query<activity_trait::Asked>>();
         cx.run_until_parked();
         assert!(cx.has_text(kept), "touch: {touch}, {:?}", cx.texts());
     }
@@ -789,9 +790,10 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_choice() {
     let mut restored = TestAppContext::new();
     restored.host().never::<Query<Identity>>();
     restored.host().never::<Query<Validators>>();
-    restored.host().never::<ChainBlocks>();
     restored.host().never::<Query<ownership_role::Contract>>();
     restored.host().never::<Query<activity_trait::Asked>>();
+    restored.host().never::<ChainTx>();
+    restored.host().never::<ProgramDescribe>();
     restored.host().fills(rooms_trait::NAME, Some(ROOMS));
     let sharing = Some(owned::SHARING);
     restored.host().fills(abi::role::OWNERSHIP, sharing);
@@ -803,7 +805,8 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_choice() {
         assert_eq!(view.only, Some(Group::Agents));
         assert_eq!(view.selected(), Some(9));
     });
-    assert_eq!(restored.host().requests::<ChainBlocks>().len(), 1);
+    let asked = restored.host().requests::<Query<activity_trait::Asked>>();
+    assert_eq!(asked.len(), 1);
 }
 
 #[test]
@@ -849,10 +852,8 @@ fn an_activity_read_anew_that_lands_the_same_draws_nothing() {
     let shown = view.read(|view| view.member().cloned().expect("a member is shown"));
     cx.update(&shown, |member, _, cx| member.read_activity(cx));
     cx.run_until_parked();
-    assert!(
-        cx.host().requests::<Query<activity_trait::Asked>>().len() > asked,
-        "read anew"
-    );
+    let asked_since = cx.host().requests::<Query<activity_trait::Asked>>().len() - asked;
+    assert_eq!(asked_since, 0, "the question stands");
     assert_eq!(cx.renders(), renders, "the same activity drew nothing");
 }
 
@@ -931,7 +932,7 @@ fn an_account_chosen_again_shows_its_activity_at_once_and_reads_it_anew() {
     cx.simulate_key_down("members-list", "up");
     cx.run_until_parked();
     assert!(cx.has_text("Explorer 13 · 0") && !cx.has_text("Explorer 12 · 0"));
-    cx.host().never::<ChainBlocks>();
+    cx.host().never::<Query<activity_trait::Asked>>();
     cx.simulate_key_down("members-list", "down");
     cx.run_until_parked();
     assert!(cx.has_text("ada's bio"));
@@ -944,6 +945,84 @@ fn an_account_chosen_again_shows_its_activity_at_once_and_reads_it_anew() {
         "{:?}",
         cx.texts()
     );
+}
+
+#[test]
+fn what_a_chosen_member_does_and_how_long_ago_follow_the_chain() {
+    for touch in [false, true] {
+        let (mut cx, _) = ready();
+        if touch {
+            phone::on_a_phone(&mut cx);
+        }
+        let sent = cx.host().stand::<activity_trait::Asked>();
+        cx.simulate_click("members-row-7");
+        cx.run_until_parked();
+        let age = |minutes: u64| match touch {
+            true => format!(" · {minutes}m"),
+            false => format!("{minutes}m"),
+        };
+        assert!(cx.has_text("Explorer 11 · 0"), "{:?}", cx.texts());
+        assert!(!cx.has_text(&age(1)), "no age before a head is heard");
+        time_is(&mut cx, 12 * 60_000);
+        assert!(cx.has_text(&age(1)), "touch: {touch}, {:?}", cx.texts());
+
+        let asked = cx.host().requests::<Query<activity_trait::Asked>>().len();
+        time_is(&mut cx, 14 * 60_000);
+        assert!(
+            cx.has_text(&age(3)) && !cx.has_text(&age(1)),
+            "touch: {touch}"
+        );
+        let asked_since = cx.host().requests::<Query<activity_trait::Asked>>().len() - asked;
+        assert_eq!(asked_since, 0, "an age is counted, not read");
+
+        let read = cx.host().requests::<ChainTx>().len();
+        let blocks = vec![
+            block(11, vec![tx(EDDY)]),
+            block(12, vec![tx(EDDY), tx(SCOUT)]),
+            block(13, vec![tx(EDDY)]),
+        ];
+        chain(&mut cx, blocks);
+        sent.moved();
+        cx.run_until_parked();
+        assert!(cx.has_text("Explorer 13 · 0"), "{:?}", cx.texts());
+        let read_since = cx.host().requests::<ChainTx>().len() - read;
+        assert_eq!(read_since, 1, "only the new row's transaction");
+        cx.simulate_click("members-tx-0");
+        let visited = cx.host().visited(view::methods::LinkPlace::Here);
+        assert_eq!(
+            visited.last().map(String::as_str),
+            Some("duck://explorer/account/7/tx/13/0")
+        );
+
+        cx.host()
+            .refuse::<Query<activity_trait::Asked>>("internal", "the index is away");
+        sent.moved();
+        cx.run_until_parked();
+        assert!(cx.has_text("Explorer 13 · 0"), "what was read stays");
+        let logged = cx.host().requests::<view::methods::HostLog>();
+        let refused = "Members: the recent activity refused";
+        assert!(
+            logged.iter().any(|line| line.starts_with(refused)),
+            "{logged:?}"
+        );
+
+        match touch {
+            true => cx.simulate_back(),
+            false => cx.simulate_click("members-row-11"),
+        }
+        cx.run_until_parked();
+        cx.host()
+            .handle::<Query<activity_trait::Asked>>(|_| Ok(sent_rows(Vec::new())));
+        let asked_of: Vec<u64> = sent
+            .moved()
+            .into_iter()
+            .map(|activity_trait::Query::Sent { account, .. }| account)
+            .collect();
+        assert!(
+            !asked_of.contains(&7),
+            "nothing stands for one left: {asked_of:?}"
+        );
+    }
 }
 
 #[test]
@@ -978,11 +1057,6 @@ fn recent_activity_says_what_each_transaction_did_and_opens_it() {
         "the chain keeps that transaction no longer"
     );
     assert!(cx.has_text("Used forge") && cx.has_text("Explorer 11 · 2"));
-    assert_eq!(
-        cx.host().requests::<ChainBlocks>().len(),
-        1,
-        "the tip, for its time"
-    );
     cx.simulate_click("members-tx-1");
     assert_eq!(
         cx.host()

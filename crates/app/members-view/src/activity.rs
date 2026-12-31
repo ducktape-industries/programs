@@ -10,7 +10,6 @@ pub const SHOWN: usize = 8;
 
 #[derive(Clone, Default, PartialEq)]
 pub struct Recent {
-    pub now: u64,
     pub items: Vec<Signed>,
 }
 
@@ -30,16 +29,11 @@ pub async fn recent(host: Host, account: u64, held: Vec<Signed>) -> Result<Recen
     if is_listed_by_none {
         return Ok(Recent::default());
     }
-    let tip = host.ask::<ChainBlocks>(BlockPage {
-        before: None,
-        limit: 1,
-        most: 0,
-    });
-    let sent = host.query(activity_trait::ask::Sent {
+    let acted = activity_trait::ask::Sent {
         account,
         page: PageRequest::first(SHOWN as u64),
-    });
-    let (tip, sent) = futures::try_join!(tip, sent)?;
+    };
+    let sent = host.query(acted).await?;
     let sent = sent.items.into_iter().filter_map(|row| row.read());
     let items = sent.map(|sent| {
         let held = held.iter().find(|held| held.is_of(&sent)).cloned();
@@ -52,7 +46,6 @@ pub async fn recent(host: Host, account: u64, held: Vec<Signed>) -> Result<Recen
         }
     });
     Ok(Recent {
-        now: tip.blocks.first().map_or(0, |block| block.time),
         items: join_all(items).await,
     })
 }

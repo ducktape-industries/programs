@@ -410,7 +410,7 @@ fn activity(
             .items
             .iter()
             .enumerate()
-            .map(|(index, signed)| signed_row(number, index, signed, recent.now, ladder, theme))
+            .map(|(index, signed)| signed_row(number, index, signed, ladder, theme))
             .collect(),
     };
     std::iter::once(head.into_any_element())
@@ -422,7 +422,6 @@ fn signed_row(
     number: u64,
     index: usize,
     signed: &Signed,
-    now: u64,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
@@ -440,7 +439,7 @@ fn signed_row(
             ladder,
             theme,
         ))
-        .child(format!(" · {}", design::ago(now, signed.time)));
+        .child(design::aged("ago", signed.time, after_the_place));
     design::row(format!("members-signed-{index}"), ladder, theme)
         .min_h(ladder.row_tall)
         .child(
@@ -448,6 +447,10 @@ fn signed_row(
                 .child(when),
         )
         .into_any_element()
+}
+
+fn after_the_place(now: u64, then: u64) -> String {
+    format!(" · {}", design::ago(now, then))
 }
 
 fn small_button(

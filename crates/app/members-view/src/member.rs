@@ -218,11 +218,11 @@ impl Member {
         }
         let held = self.activity.ready();
         let held = held.map(|recent| recent.items.clone()).unwrap_or_default();
-        let read = activity::recent(cx.host(), self.number, held);
+        let number = self.number;
         cx.reread_then(
             self,
             |member| &mut member.activity,
-            move |_, _| read,
+            move |_, reading| activity::recent(reading.host(), number, held),
             Self::read_activity,
             |member, cx| {
                 let shown = member.activity.ready();
