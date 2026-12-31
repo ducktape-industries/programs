@@ -6,6 +6,7 @@ use abi::role::halo::http::{Head, Opened, Response};
 use abi::{BLOCK_BYTES, Blob, BlobId};
 use contract::{Ask, Evidence, Limit, Report, UsageWindow, Use, usage};
 use model_adapter_trait::fit::{self, Plains, Reader};
+use model_adapter_trait::summary::public_counts;
 use model_adapter_trait::{
     Answer, Ask as Asked, Call, Json, Piece, Told, Window, Written, json, read_json,
 };
@@ -527,7 +528,21 @@ impl Answering<'_> {
         let mut lines = Lines::of(stream);
         let mut state = Vec::new();
         let summary = loop {
-            let (bytes, last) = lines.next(ctx, replying).await?;
+            let (bytes, last) = match lines.next(ctx, replying).await {
+                Ok(piece) => piece,
+                Err(mut error) => {
+                    let last = self.heard::<SummaryEvent>(&mut state, Vec::new(), true);
+                    let counts = last
+                        .await
+                        .ok()
+                        .and_then(|events| events.first().and_then(public_counts));
+                    if let Some(counts) = counts {
+                        error.message.push_str("; ");
+                        error.message.push_str(&counts);
+                    }
+                    return Err(error);
+                }
+            };
             let said = self.heard::<SummaryEvent>(&mut state, bytes, last);
             match said.await?.into_iter().next() {
                 Some(summary) => break summary,

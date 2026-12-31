@@ -3,7 +3,7 @@
 //! read of an answer that has ended. A provider no program calls has its call given back.
 use model_wire::{Block, Lane, Message, Request, UserBlock};
 
-use super::forming::{completed, message, words};
+use super::forming::{completed, message, opened, word, words};
 use super::*;
 
 const CLAUDE: &str = "https://api.anthropic.com";
@@ -205,4 +205,72 @@ fn a_summary_claude_streams_is_answered_whole_with_its_seal() {
         sealed,
         json!({ "type": "compaction", "content": "So far." })
     );
+}
+
+fn summarizing(says: &[Value]) -> Node {
+    let mut node = Node::streaming_a_turn_of_openai(says);
+    let mut ask: Ask = abi::decode(&node.call.ask).unwrap();
+    ask.head.target = model_wire::SUMMARY.into();
+    ask.head
+        .headers
+        .push(("accept".into(), "text/event-stream".into()));
+    node.call.ask = abi::encode(&ask);
+    node
+}
+
+#[test]
+fn a_broken_summary_reports_the_cut_and_only_counts_of_what_came() {
+    let mut node = summarizing(&[
+        json!({"type": "response.created"}),
+        opened(0, message("")),
+        word(0, "비밀  "),
+        word(0, "🦆\n"),
+        word(0, "\t\u{3000}"),
+    ]);
+    let pieces = node.says.as_mut().unwrap();
+    let mut first = pieces.pop_front().unwrap();
+    first.extend(pieces.pop_front().unwrap());
+    pieces.push_front(first);
+    pieces.back_mut().unwrap().extend(b"data: unfinished");
+    node.cut = Some(Cut {
+        after: 4,
+        fails: None,
+    });
+    let Report::End {
+        events: 0,
+        end: End::Cut(why),
+        evidence,
+    } = node.reported(&assigned())
+    else {
+        panic!("a transport failure with no summary delivered")
+    };
+    assert_eq!(evidence.outcome, Use::Unconfirmed);
+    assert_eq!(
+        why,
+        "the connection closed; summary: provider events=5, characters=8, trailing blanks=3"
+    );
+}
+
+#[test]
+fn a_broken_summary_still_reports_the_cut_when_the_adapter_cannot_finish() {
+    let mut node = summarizing(&words());
+    node.cut = Some(Cut {
+        after: 2,
+        fails: Some(model_adapter_openai::PROGRAM),
+    });
+    let Report::End {
+        events: 0,
+        end: End::Cut(why),
+        ..
+    } = node.reported(&assigned())
+    else {
+        panic!("the cut stands")
+    };
+    assert_eq!(why, "the connection closed");
+    let after_cut = node
+        .asked
+        .iter()
+        .rev()
+        .take_while(|ask| *ask != halo::HTTP_NEXT);
+    assert_eq!(after_cut.filter(|ask| *ask == halo::QUERY_HERE).count(), 1);
 }

@@ -94,6 +94,11 @@ fn placement(grants: Vec<halo::Capability>) -> Vec<u8> {
     })
 }
 
+struct Cut {
+    after: u64,
+    fails: Option<&'static str>,
+}
+
 struct Node {
     attempt: Attempt,
     call: Call,
@@ -104,6 +109,7 @@ struct Node {
     says: Option<VecDeque<Vec<u8>>>,
     /// How many pieces of its answer came, a millisecond apart.
     came: u64,
+    cut: Option<Cut>,
     tells_pace: bool,
     accounts: Vec<Account>,
     grants: Vec<halo::Capability>,
@@ -136,6 +142,7 @@ impl Node {
             status: 200,
             says: None,
             came: 0,
+            cut: None,
             tells_pace: true,
             accounts,
             grants: vec![halo::Capability::Secrets],
@@ -255,6 +262,10 @@ impl Node {
             }
             halo::HTTP_WHILE => Err(self.opens.clone()),
             halo::HTTP_NEXT => {
+                if let Some(cut) = self.cut.as_ref().filter(|cut| cut.after == self.came) {
+                    self.fails = cut.fails;
+                    return Err(self.opens.clone());
+                }
                 let said = self.says.as_mut().and_then(VecDeque::pop_front);
                 self.came += u64::from(said.is_some());
                 Ok(abi::encode(&said))

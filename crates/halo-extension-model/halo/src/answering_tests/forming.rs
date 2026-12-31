@@ -26,7 +26,7 @@ fn asked_so(says: &[Value]) -> Node {
     asked_as(says, &forming())
 }
 
-fn opened(at: u64, item: Value) -> Value {
+pub(super) fn opened(at: u64, item: Value) -> Value {
     json!({ "type": "response.output_item.added", "output_index": at, "item": item })
 }
 
@@ -48,7 +48,7 @@ fn call_of(arguments: &str) -> Value {
     })
 }
 
-fn word(at: u64, text: &str) -> Value {
+pub(super) fn word(at: u64, text: &str) -> Value {
     json!({
         "type": "response.output_text.delta", "output_index": at, "content_index": 0,
         "item_id": "msg_1", "delta": text,

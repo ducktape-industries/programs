@@ -4,7 +4,7 @@ use std::cmp::Reverse;
 
 use serde_json::{Value, json};
 
-use model_adapter_trait::summary::Metered;
+use model_adapter_trait::summary::{Metered, Progress};
 use model_adapter_trait::{events, header};
 use model_wire::{
     Block, Class, Event, Failure, Lane, Message, Model, Offered, PDF, Reply, Request, Shown, Stop,
@@ -386,7 +386,8 @@ pub struct Fold {
     finish: Option<String>,
     usage: Option<Value>,
     used: Option<Usage>,
-    events: u64,
+    #[serde(flatten)]
+    progress: Progress,
 }
 
 impl events::Fold for Fold {
@@ -403,12 +404,12 @@ impl events::Fold for Fold {
             finish: None,
             usage: None,
             used: None,
-            events: 0,
+            progress: Progress::default(),
         }
     }
 
     fn event(&mut self, data: &str) -> Vec<Event> {
-        self.events += 1;
+        self.progress.events += 1;
         match data.trim() {
             DONE => vec![self.last()],
             data => self.read(data),
@@ -421,6 +422,10 @@ impl events::Fold for Fold {
 }
 
 impl Metered for Fold {
+    fn progress(&mut self) -> Option<&mut Progress> {
+        Some(&mut self.progress)
+    }
+
     fn used(&self) -> Option<Usage> {
         self.used
     }
@@ -430,19 +435,13 @@ impl Fold {
     fn last(&mut self) -> Event {
         match self.finish.take() {
             Some(reason) => self.reply(&reason),
-            None => {
-                let message = format!(
-                    "the model's reply ended after {} events, before the model finished it",
-                    self.events
-                );
-                Event::Failed(Failure::new(Class::Dropped, message))
-            }
+            None => self.progress.dropped(),
         }
     }
 
     fn read(&mut self, data: &str) -> Vec<Event> {
         let Ok(chunk) = serde_json::from_str::<Value>(data) else {
-            let message = format!("event {} is not JSON", self.events);
+            let message = format!("event {} is not JSON", self.progress.events);
             return vec![Event::Failed(Failure::new(Class::Wire, message))];
         };
         if let Some(failure) = streamed_failure(&chunk) {

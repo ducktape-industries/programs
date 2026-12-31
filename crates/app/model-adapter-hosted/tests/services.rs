@@ -414,3 +414,35 @@ fn an_answer_is_heard_in_the_words_it_was_asked_in() {
     let last: SummaryEvent = serde_json::from_slice(heard.said.last().unwrap()).unwrap();
     assert!(matches!(last, SummaryEvent::Summary(_)), "{last:?}");
 }
+
+#[test]
+fn a_broken_summary_counts_words_in_the_opening_block_as_well_as_deltas() {
+    for (model, first, second) in [
+        (
+            "claude-opus-5-6",
+            json!({"type":"content_block_start","index":0,"content_block":{"type":"text","text":"답 "}}),
+            json!({"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"\n"}}),
+        ),
+        (
+            "minimax-m3",
+            json!({"choices":[{"delta":{"content":"답 "}}]}),
+            json!({"choices":[{"delta":{"content":"\n"}}]}),
+        ),
+    ] {
+        let heard = adapter("opencode").hear(Piece {
+            ask: Ask::Summary,
+            model: model.into(),
+            state: Vec::new(),
+            bytes: format!("data: {first}\n\ndata: {second}\n\n").into_bytes(),
+            last: true,
+        });
+        let last: SummaryEvent = serde_json::from_slice(heard.said.last().unwrap()).unwrap();
+        let SummaryEvent::Failed(why) = last else {
+            panic!("{model} has not finished");
+        };
+        assert_eq!(
+            why.message, "summary: provider events=2, characters=3, trailing blanks=2",
+            "{model}"
+        );
+    }
+}

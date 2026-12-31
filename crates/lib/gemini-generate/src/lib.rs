@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
-use model_adapter_trait::summary::Metered;
+use model_adapter_trait::summary::{Metered, Progress};
 use model_adapter_trait::{events, header, tools};
 use model_wire::{
     Block, Class, Event, Failure, Lane, Message, Model, Offered, Reply, Request, ServerTool, Shown,
@@ -428,7 +428,8 @@ pub struct Fold {
     calls: u64,
     usage: Option<Value>,
     reported_usage: Option<Usage>,
-    events: u64,
+    #[serde(flatten)]
+    progress: Progress,
 }
 
 impl events::Fold for Fold {
@@ -444,25 +445,25 @@ impl events::Fold for Fold {
             calls: 0,
             usage: None,
             reported_usage: None,
-            events: 0,
+            progress: Progress::default(),
         }
     }
 
     fn event(&mut self, data: &str) -> Vec<Event> {
-        self.events += 1;
+        self.progress.events += 1;
         self.read(data)
     }
 
     fn cut(&mut self) -> Event {
-        let message = format!(
-            "the model's reply ended after {} events, before the model finished it",
-            self.events
-        );
-        Event::Failed(Failure::new(Class::Dropped, message))
+        self.progress.dropped()
     }
 }
 
 impl Metered for Fold {
+    fn progress(&mut self) -> Option<&mut Progress> {
+        Some(&mut self.progress)
+    }
+
     fn used(&self) -> Option<Usage> {
         self.reported_usage
     }
@@ -471,7 +472,7 @@ impl Metered for Fold {
 impl Fold {
     fn read(&mut self, data: &str) -> Vec<Event> {
         let Ok(chunk) = serde_json::from_str::<Value>(data) else {
-            let message = format!("event {} is not JSON", self.events);
+            let message = format!("event {} is not JSON", self.progress.events);
             return vec![Event::Failed(Failure::new(Class::Wire, message))];
         };
         if chunk["error"].is_object() {

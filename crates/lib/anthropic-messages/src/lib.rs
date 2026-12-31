@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use serde_json::{Map, Value, json};
 
 use model_adapter_trait::events;
-use model_adapter_trait::summary::Metered;
+use model_adapter_trait::summary::{Metered, Progress};
 use model_adapter_trait::usage::{share, windows_in};
 use model_adapter_trait::{Naming, Window, header, naming, tools};
 use model_wire::{
@@ -838,7 +838,8 @@ pub struct Fold {
     #[serde(default)]
     stop_details: Option<String>,
     overflowed: bool,
-    events: u64,
+    #[serde(flatten)]
+    progress: Progress,
 }
 
 impl events::Fold for Fold {
@@ -856,26 +857,26 @@ impl events::Fold for Fold {
             stop: None,
             stop_details: None,
             overflowed: false,
-            events: 0,
+            progress: Progress::default(),
         }
     }
 
     fn event(&mut self, data: &str) -> Vec<Event> {
-        self.events += 1;
+        self.progress.events += 1;
         self.read(data)
     }
 
     fn cut(&mut self) -> Event {
-        let message = format!(
-            "the model's reply ended after {} events, before the model finished it",
-            self.events
-        );
-        Event::Failed(Failure::new(Class::Dropped, message))
+        self.progress.dropped()
     }
 }
 
 /// By what each event reports, so for whoever serves these words and says no more of a summary than a turn.
 impl Metered for Fold {
+    fn progress(&mut self) -> Option<&mut Progress> {
+        Some(&mut self.progress)
+    }
+
     fn used(&self) -> Option<Usage> {
         Some(self.usage)
     }
@@ -884,7 +885,7 @@ impl Metered for Fold {
 impl Fold {
     fn read(&mut self, data: &str) -> Vec<Event> {
         let Ok(event) = serde_json::from_str::<Value>(data) else {
-            let message = format!("event {} is not JSON", self.events);
+            let message = format!("event {} is not JSON", self.progress.events);
             return vec![Event::Failed(Failure::new(Class::Wire, message))];
         };
         match event["type"].as_str().unwrap_or_default() {

@@ -552,3 +552,20 @@ fn another_account_gets_the_search_terms_without_the_call_or_signature() {
     let words = Google.plain(&block).words.unwrap();
     assert_eq!(words, "Earlier use of GOOGLE_SEARCH: queries: pond, lake");
 }
+
+#[test]
+fn a_summary_counts_each_character_across_parts_but_only_one_provider_event() {
+    let mut summary = Summing::<Fold>::begun(Lane::of(google::PROVIDER, MODEL));
+    let parts =
+        json!([{"thought": true, "text": "go"}, {"text": "답"}, {"text": " ".repeat(1001)}]);
+    assert!(summary.event(&chunk(parts, None).to_string()).is_empty());
+    let state = serde_json::to_vec(&summary).unwrap();
+    let mut summary: Summing<Fold> = serde_json::from_slice(&state).unwrap();
+    let SummaryEvent::Failed(why) = summary.cut() else {
+        panic!("no finish yet")
+    };
+    assert_eq!(
+        why.message,
+        "summary: provider events=1, characters=1004, trailing blanks=1001"
+    );
+}

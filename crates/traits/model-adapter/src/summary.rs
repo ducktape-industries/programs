@@ -29,6 +29,83 @@ pub fn as_a_turn(mut asked: Request) -> Request {
 /// A turn's fold that also tells what the turn used, where its provider said all of it.
 pub trait Metered: Fold<Said = Event> {
     fn used(&self) -> Option<Usage>;
+
+    fn progress(&mut self) -> Option<&mut Progress> {
+        None
+    }
+}
+
+/// What the provider has sent, with a count of what it wrote when asked for a summary.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Progress {
+    pub events: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    summary: Option<Written>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct Written {
+    characters: u64,
+    trailing: u64,
+}
+
+impl Written {
+    fn add(&mut self, text: &str) {
+        for character in text.chars() {
+            self.characters += 1;
+            self.trailing = match character.is_whitespace() {
+                true => self.trailing + 1,
+                false => 0,
+            };
+        }
+    }
+}
+
+impl Progress {
+    fn message(&self) -> String {
+        let events = self.events;
+        match &self.summary {
+            Some(Written {
+                characters,
+                trailing,
+            }) => format!(
+                "summary: provider events={events}, characters={characters}, trailing blanks={trailing}"
+            ),
+            None => format!(
+                "the model's reply ended after {events} events, before the model finished it"
+            ),
+        }
+    }
+
+    pub fn dropped(&self) -> Event {
+        Event::Failed(Failure::new(Class::Dropped, self.message()))
+    }
+}
+
+pub fn public_counts(event: &SummaryEvent) -> Option<String> {
+    let SummaryEvent::Failed(Failure {
+        class: Class::Dropped,
+        message,
+        ..
+    }) = event
+    else {
+        return None;
+    };
+    let mut numbers = message
+        .split(|c: char| !c.is_ascii_digit())
+        .filter_map(|word| word.parse::<u64>().ok());
+    let events = numbers.next()?;
+    let summary = match numbers.next() {
+        Some(characters) => Some(Written {
+            characters,
+            trailing: numbers.next()?,
+        }),
+        None => None,
+    };
+    let counts = Progress { events, summary }.message();
+    let native =
+        format!("the summary's stream ended after {events} events, before the model finished it");
+    [counts, native].into_iter().find(|safe| safe == message)
 }
 
 /// Folds the turn `as_a_turn` asks into its summary.
@@ -39,13 +116,31 @@ impl<F: Metered> Fold for Summing<F> {
     type Said = SummaryEvent;
 
     fn begun(lane: Lane) -> Summing<F> {
-        Summing(F::begun(lane))
+        let mut turn = F::begun(lane);
+        if let Some(progress) = turn.progress() {
+            progress.summary = Some(Written::default());
+        }
+        Summing(turn)
     }
 
     fn event(&mut self, data: &str) -> Vec<SummaryEvent> {
-        let ended = self.0.event(data).into_iter().find(Event::ends);
-        let summary = ended.map(|ended| summary_of(ended, self.0.used()));
-        summary.map(SummaryEvent::from).into_iter().collect()
+        for event in self.0.event(data) {
+            if event.ends() {
+                return vec![summary_of(event, self.0.used()).into()];
+            }
+            if let Event::Delta { text, .. }
+            | Event::Block {
+                block: Block::Text { text, .. } | Block::Reasoning { text, .. },
+                ..
+            } = event
+            {
+                let written = self.0.progress().and_then(|p| p.summary.as_mut());
+                if let Some(written) = written {
+                    written.add(&text);
+                }
+            }
+        }
+        Vec::new()
     }
 
     fn cut(&mut self) -> SummaryEvent {

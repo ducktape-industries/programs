@@ -24,6 +24,20 @@ one more turn (`summary`), a provider's limits read by their length (`usage`), o
 that takes no change to it (`tools`), and how models are shown by family and release (`naming`). `program!`
 makes an `Adapter` a whole program.
 
+## How much of a summary came (`summary`)
+
+When a summary breaks off, the adapter can say how far it got without giving away any of it. Keep
+`summary::Progress` in the turn's fold, add one to `events` for each provider event, return it from
+`Metered::progress` and use its `dropped()` for an unfinished reply. `Summing` counts Unicode scalar
+values in the text or reasoning a block opens with and in every `Delta`, and the run of whitespace
+at the end, across pieces. It never stops the answer. One provider event can give several deltas
+or none.
+
+Flatten `Progress` into the fold to keep its `events` field where it was. Only a summary begun with
+these counts has the extra `summary` field. If a summary was already under way, only its provider
+event count is known. `public_counts` reconstructs the fixed count messages from numbers alone:
+a `dropped` failure can also hold words from the conversation, so its message cannot go out as is.
+
 ## A model that has lost its place (`input`)
 
 A provider that holds a tool call's input to JSON lets a model that wrote a key wrong go on with a colon or

@@ -1013,3 +1013,33 @@ fn a_pdf_goes_as_a_file_and_a_refusal_that_names_one_is_over_the_requests_pictur
     };
     assert_eq!(failure.class, Class::Pictures);
 }
+
+#[test]
+fn a_summary_begun_as_the_bare_turn_still_finishes_without_inventing_counts() {
+    let events = lines(&text_stream());
+    let mut turn = Fold::begun(Lane::of(codex::PROVIDER, MODEL));
+    for event in &events[..3] {
+        turn.event(event);
+    }
+    let state = serde_json::to_value(&turn).unwrap();
+    assert_eq!(state["events"], 3);
+    assert_eq!(state["streamed"]["0"], "Hello");
+    assert!(state.get("summary").is_none());
+    let bytes = serde_json::to_vec(&state).unwrap();
+    let mut summary: Summing<Fold> = serde_json::from_slice(&bytes).unwrap();
+    let SummaryEvent::Failed(failure) = summary.clone().cut() else {
+        panic!("an unfinished answer")
+    };
+    assert_eq!(
+        failure.message,
+        "the model's reply ended after 3 events, before the model finished it"
+    );
+    let said: Vec<_> = events[3..]
+        .iter()
+        .flat_map(|line| summary.event(line))
+        .collect();
+    let [SummaryEvent::Summary(answer)] = said.as_slice() else {
+        panic!("a completed summary: {said:?}")
+    };
+    assert_eq!(answer.text, "Hello, world");
+}

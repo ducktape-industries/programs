@@ -59,6 +59,8 @@ What waits goes on by itself as soon as one account can answer. Nobody has to as
 
 Where one call stands still, the log its computer keeps of model says how far it came: a line as the call is taken, as the provider is asked, as it answers with which status, and as the call is over. halo's `read_log` reads it (`## Read what a program said on a computer` in halo's guide).
 
+If the connection breaks during a summary, look in harness's `usage_names` with `facets: "reasons"`. The first event count is how many events reached the chain. A summary goes there whole, so that count is zero even if the model wrote for minutes. Where the adapter counts them, the reason also gives the provider events it received, the characters written and how many blanks came in a row at the end. It gives none of the text.
+
 ## Take an account away
 
 `remove` with its provider and name, by the account that added it. The computer forgets the key and the pool goes on without it. The login itself lives on at the provider, so when a computer was sold or stolen, have its owner sign out or revoke the key there as well. When a computer leaves the network, the accounts it held go with it and are added again on another.
@@ -172,6 +174,8 @@ A 401 on the replacement itself tells the owner to sign in again rather than sta
 A key is shown to its provider before it is said ready: the node asks for the provider's list of models, which costs nothing. One the provider refuses has failed, and the reason says that and none of the provider's words, since the reason is public and a provider may repeat the key in them. A provider that gives no answer refuses nothing: that key is ready, and its first call tells.
 
 A turn or a summary ends with its provider's answer, unless whoever asked takes it back first or its node loses model. The node sends the request for the row that names the call to it (halo-queue's `placed_http_open`), so its halo then closes the connection to the provider, in the middle of the answer too, and the node reports nothing more of that call.
+
+If reading the stream of a summary fails, the node asks the adapter once more with `last: true`, its state so far and no more bytes. It appends only what `summary::public_counts` can say to the original error. Even if the adapter can finish the summary or fails to answer, the call still ends with that error.
 
 ## An answer heard as it forms
 
