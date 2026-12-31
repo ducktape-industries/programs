@@ -212,7 +212,7 @@ impl Sidebar {
         }
         let is_a_second_click = click.click_count() == 2;
         match target {
-            Some(Target::Item(item)) if is_a_second_click => self.put_on_desk(item, cx),
+            Some(Target::Item(item, _)) if is_a_second_click => self.put_on_desk(item, cx),
             _ => self.press(spot, cx),
         }
     }

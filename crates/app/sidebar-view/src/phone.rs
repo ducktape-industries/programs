@@ -230,6 +230,7 @@ impl Sidebar {
             .bg(theme.background)
             .text_color(theme.foreground)
             .text_type(ladder.body)
+            .children(self.copy_notice(ladder, theme, cx))
             .child(body);
         div()
             .id("sidebar-root")
@@ -249,7 +250,7 @@ impl Sidebar {
     ) -> Option<AnyElement> {
         let menu = self.over.menu()?;
         let title = match &menu.target {
-            Target::Item(item) | Target::Row(item) => item.title.clone(),
+            Target::Item(item, _) | Target::Row(item) => item.title.clone(),
             Target::Program(program) => self.rail_label(program),
             Target::Group(group) => group.clone(),
             Target::Folder(Some(folder)) => (self.folder_row(*folder))

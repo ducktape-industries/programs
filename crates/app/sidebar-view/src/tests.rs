@@ -53,6 +53,7 @@ mod over;
 mod phone;
 mod previews;
 mod pulling;
+mod row_menu;
 mod screens;
 mod tidy_line;
 mod tree;
@@ -3548,6 +3549,7 @@ fn an_item_lines_menu_offers_desk_and_star_and_nothing_its_program_keeps() {
         cx.find("sidebar-menu/desk").is_none(),
         "an item Desk holds is not offered again"
     );
+    assert!(cx.find("sidebar-menu/remove").is_none());
     cx.simulate_click("sidebar-menu/star");
     cx.run_until_parked();
     assert!(view.read(|sidebar| sidebar.desk.rows.is_starred("chat", "notes")));
@@ -3563,7 +3565,7 @@ fn the_menu_key_opens_the_menu_of_the_picked_line() {
     cx.run_until_parked();
     let target = view.read(|sidebar| sidebar.over.menu().map(|menu| menu.target.clone()));
     assert!(
-        matches!(&target, Some(crate::menu::Target::Item(item)) if item.item == "notes"),
+        matches!(&target, Some(crate::menu::Target::Item(item, _)) if item.item == "notes"),
         "{target:?}"
     );
 }

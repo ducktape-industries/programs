@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use super::*;
 use crate::Spot;
 use view::methods::{
-    CloseSlotItem, KeyState, LinkPlace, SetSlotFindable, SetSlotTrails, Submit, WatchKey,
-    WatchSlotWindows,
+    ClipboardWrite, CloseSlotItem, KeyState, LinkPlace, SetSlotFindable, SetSlotTrails, Submit,
+    WatchKey, WatchSlotWindows,
 };
 
 fn resources() -> Workspace {
@@ -302,12 +302,22 @@ fn now_opens_by_the_name_its_screen_shows_from_every_line_that_is_the_app_itself
         }],
     });
     cx.run_until_parked();
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
     let mut opens = |line: &str, presses: &[&str]| {
         let before = cx.host().visited(LinkPlace::Here).len();
         for key in presses {
             cx.simulate_click(key);
             cx.run_until_parked();
         }
+        let copied = cx.host().requests::<ClipboardWrite>().len();
+        right_press(&mut cx, presses.last().unwrap());
+        cx.simulate_click("sidebar-menu/copy-link");
+        cx.run_until_parked();
+        assert_eq!(
+            &cx.host().requests::<ClipboardWrite>()[copied..],
+            std::slice::from_ref(&named),
+            "{line}"
+        );
         let opened = cx.host().visited(LinkPlace::Here).split_off(before);
         assert_eq!(opened, std::slice::from_ref(&named), "{line}");
     };
@@ -321,6 +331,11 @@ fn now_opens_by_the_name_its_screen_shows_from_every_line_that_is_the_app_itself
     cx.run_until_parked();
     let opened = cx.host().visited(LinkPlace::Here);
     assert_eq!(opened, vec![named; 4], "from the app's menu");
+    right_press(&mut cx, &row);
+    cx.simulate_click("sidebar-menu/remove");
+    cx.run_until_parked();
+    assert!(cx.find(&row).is_none());
+    assert!(cx.host().requests::<CloseSlotItem>().is_empty());
 }
 
 #[test]

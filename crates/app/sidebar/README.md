@@ -21,8 +21,10 @@ What people ask most:
 
 - *"I can't find the page you made."* It is filed nowhere, or they never opened it. File it in Workspace, and give
   them its link.
-- *"How do I keep it there?"* The star on its row. × takes a row off Desk and closes it; the thing itself stays.
-  Clear takes off every row without a star, and nothing brings those back.
+- *"How do I send someone its link?"* Right-click the item or app, or hold a finger on it, and choose Copy link.
+  The link opens the thing itself. Sending it gives nobody permission to read it.
+- *"How do I keep it there?"* The star on its row keeps it on Desk when you press Clear. To take off just that row,
+  even a starred one, choose Remove from Desk in its menu or press ×. The page or room itself stays.
 - *"My Desk is a mess."* Tidy, beside Clear, asks an agent they pick to group the rows and take some off, in their own
   words if they give any, and Undo puts it back. A row's menu (right click, or a long press) has Put in a group.
 - *"Where did that room go?"* It was archived, most likely: that takes a room out of every list, with all that is
@@ -223,6 +225,11 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
 - `link.visit`: a press on a Workspace line opens it with a number, where the host names one back
   (`host.methods` lists `slot.showing_from`), so the change it makes is known for a look. Elsewhere
   the line opens as any link does.
+- `clipboard.write`: Copy link sends the address the line would have opened when its menu was asked for
+  (`Sidebar::address_of`), not the pane in front. A filed address keeps its encoded path, even for names
+  like `보고서 #1`. The view declares `Capability::Clipboard` and never asks to read it. It says
+  Link copied only once the host answers yes, or shows what the host refused. A later copy replaces the wait
+  for that answer, and a change of reader puts it away.
 - `host.acts` (level 89): the view offers each Desk row's acts through `view::acts`: Star or
   Unstar, whichever the row is not, and Remove, each named by what it does and the row's key, so
   Spotlight and the app gateway can run them. It offers them only while Desk is ready to write
@@ -687,8 +694,9 @@ Menu key: Put on Desk while Desk holds no row of it and it has not left every li
 Ungrouped (filed last at the top, and Workspace shows), and Star or Unstar. A line that can be carried
 has Move up and Move down there too, each while there is a place that way: they are for whoever has no
 drag, and go past a folded head, not into it (`design::moves_beside`). An app's line in Resources opens its
-own the same ways: Open, Put on Desk while Desk holds no row of it, and Star or Unstar. A row of Desk
-offers Add to Workspace too: what `Located` answers of it says as well whether it is Ungrouped (`Stands::Loose`). A room's name, a
+own the same ways: Open, Put on Desk while Desk holds no row of it, and Star or Unstar. Copy link follows
+Star on every item or app with an address, on Desk too. A folder or a group that only unfolds has no link.
+A row of Desk offers Add to Workspace too: what `Located` answers of it says as well whether it is Ungrouped (`Stands::Loose`). A room's name, a
 page's or a task's is its program's own, renamed in that item's view. What the hierarchy refuses
 shows as one line at the top:
 
@@ -814,7 +822,7 @@ them (star, ×, gear) is a keyboard stop of its own:
 
 | A person wants | Keys on the picked row |
 |---|---|
-| its menu: star it, put it on Desk, in a group or in Workspace, rename a folder or a group | the Menu key or Shift+F10; a screen reader's own menu action |
+| its menu: copy its link, star it, put it on or take it off Desk, group it, file it or rename a folder or a group | the Menu key or Shift+F10; a screen reader's own menu action |
 | it off Desk | Delete or Backspace; the keys go to the row after it, else the one before |
 | it somewhere else | Alt+↑ or Alt+↓ takes it up, ↑ and ↓ go from place to place, Enter or Space lets it go, any other key leaves it; a screen reader's actions Move up and Move down move it one place, on a phone too |
 
@@ -829,7 +837,8 @@ A row shows its program's icon, as that program's view manifest names it, its ti
 icon is the one `slot.rail` tells with the program: the app keeps each program's face on the device,
 so it is there from the first frame, with no node, and changes when the program's new view names
 another. For a program the rail tells no face of, as every one is on an app built before it did, the
-view reads the manifest itself: its code from the programs roster, then `blob.manifest`. ✕ removes the row and closes every pane of this network
+view reads the manifest itself: its code from the programs roster, then `blob.manifest`. ✕ and Remove from Desk,
+last in a Desk row's menu, both remove the row with its star and close every pane of this network
 showing it, in any window, as a browser closes a tab; an app's row closes none, since a pane that shows
 no item may be one whose item is still asked. Clicking a row opens its link, which
 raises the window that already shows the item or opens one, and the window shows the item alone. An app's row
@@ -923,7 +932,8 @@ app's dock.
   refused, and what Tidy is doing. Now and the notes scroll away with the rows.
 - Desk is the same rows and groups as on a computer, All or only the unread. A tap on a group's head
   folds or unfolds it and one on its gear opens the group's menu on a sheet, a tap opens a row, its cross
-  takes it off and closes it, and a starred row's star unstars it. Its rows come in and slide as a
+  takes it off and closes it, and a starred row's star unstars it. A long press offers Remove from Desk
+  even on a starred row. Its rows come in and slide as a
   computer's do, and the notes above them say what a computer's say. All and Unread each hold rows of
   their own (`tab_of_its_own`), so a row both show is put in its place as the tab turns and crosses no
   other. Shapes stand in their place while

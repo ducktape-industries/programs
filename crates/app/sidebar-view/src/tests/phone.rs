@@ -584,7 +584,7 @@ fn a_long_press_on_an_app_offers_desk_on_a_sheet_and_its_row_there_opens_the_app
     assert!(on_the_phones_desk(&view).is_empty());
 }
 
-fn in_chats_list() -> (TestAppContext, view::Entity<Sidebar>) {
+pub(super) fn in_chats_list() -> (TestAppContext, view::Entity<Sidebar>) {
     let tree = Tree::default();
     tree.put(Parent::Top, filed("chat/notes"));
     tree.ungrouped.borrow_mut().push("chat/general".to_owned());

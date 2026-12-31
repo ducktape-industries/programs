@@ -171,14 +171,20 @@ impl Sidebar {
         true
     }
 
-    fn take_off_desk(&mut self, spot: &Spot, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn take_off_desk(
+        &mut self,
+        spot: &Spot,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Spot::Row(key) = spot else {
             return;
         };
-        self.picked = Some(spot.clone());
-        if self.remove(key, cx) {
-            self.focus_desk(window);
+        if self.is_on_desk(spot) {
+            self.picked = Some(spot.clone());
+            self.remove(key, cx);
         }
+        self.focus_desk(window);
     }
 
     /// The row picked was one of `stood`, Desk's spots before some went: where it went too, the pick
@@ -200,7 +206,7 @@ impl Sidebar {
     }
 
     pub(crate) fn focus_desk(&self, window: &mut Window) {
-        let shows_none = self.desk_folded | self.desk.rows.shown().is_empty();
+        let shows_none = self.desk_folded | self.desk.rows.open.is_empty();
         self.focus_list(if shows_none { LIST } else { DESK }, window);
     }
 
@@ -315,6 +321,6 @@ pub(crate) fn target_of(line: &Line) -> Option<Target> {
     match line {
         Line::Folder { folder, .. } => Some(Target::Folder(Some(*folder))),
         Line::Group { name, .. } => Some(Target::Group(name.clone())),
-        line => resources::picked(line).map(Target::Item),
+        line => Some(Target::Item(resources::picked(line)?, spot_of(line)?)),
     }
 }

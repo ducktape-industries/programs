@@ -3,7 +3,7 @@
 //! of a menu does.
 use hierarchy_trait::{Child, Folder, Stands, Step, Which, act, ask};
 use view::design::{self, Way};
-use view::methods::{Created, SlotCreate};
+use view::methods::{ClipboardWrite, Created, SlotCreate};
 use view::prelude::*;
 use view::{Point, Task, TextField};
 
@@ -119,9 +119,10 @@ impl Over {
     }
 }
 
-/// The open menu: what it was opened on, where it shows once that is known, and its active item.
+/// The open menu, with the link its line opened when the menu was asked for.
 pub(crate) struct Menu {
     pub(crate) target: Target,
+    link: Option<String>,
     pub(crate) at: Option<Point<Pixels>>,
     pub(crate) active: usize,
 }
@@ -132,7 +133,7 @@ pub(crate) struct Menu {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     Folder(Option<u64>),
-    Item(Picked),
+    Item(Picked, Spot),
     Program(String),
     Row(Picked),
     Group(String),
@@ -145,7 +146,7 @@ impl Target {
         match self {
             Target::Folder(Some(_)) => crate::sentences::folder,
             Target::Folder(None) => words::NEW,
-            Target::Item(_) | Target::Row(_) => crate::sentences::item,
+            Target::Item(..) | Target::Row(_) => crate::sentences::item,
             Target::Program(_) => words::APP,
             Target::Group(_) => crate::sentences::group,
             Target::Into { .. } => words::PUT_IN_A_GROUP,
@@ -156,7 +157,7 @@ impl Target {
     fn list(&self) -> &'static str {
         match self {
             Target::Row(_) | Target::Group(_) | Target::Into { .. } => DESK,
-            Target::Folder(_) | Target::Item(_) | Target::Program(_) | Target::Leaving(..) => LIST,
+            Target::Folder(_) | Target::Item(..) | Target::Program(_) | Target::Leaving(..) => LIST,
         }
     }
 }
@@ -173,6 +174,8 @@ pub(crate) enum Offer {
     Open,
     Desk,
     Star,
+    CopyLink,
+    RemoveFromDesk,
     File,
     Leave,
     Stay,
@@ -269,6 +272,15 @@ impl Writing {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct LinkCopy {
+    writing: Option<Task<()>>,
+    pub(crate) answer: design::Answers,
+    pub(crate) refused: Option<String>,
+}
+
+pub(crate) const COPY_LINK: &str = "copy-link";
+
 impl Sidebar {
     pub(crate) fn open_menu(
         &mut self,
@@ -277,8 +289,12 @@ impl Sidebar {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let link = self
+            .spot_under(&target)
+            .and_then(|spot| self.address_of(&spot));
         let menu = Menu {
             target,
+            link,
             at,
             active: 0,
         };
@@ -370,7 +386,7 @@ impl Sidebar {
 
     pub(crate) fn picked_on(&self, target: &Target) -> Option<Picked> {
         match target {
-            Target::Item(item) | Target::Row(item) => Some(item.clone()),
+            Target::Item(item, _) | Target::Row(item) => Some(item.clone()),
             Target::Program(program) => Some(self.app(program)),
             Target::Folder(_) | Target::Group(_) | Target::Into { .. } | Target::Leaving(..) => {
                 None
@@ -379,6 +395,7 @@ impl Sidebar {
     }
 
     pub(crate) fn offers(&self, menu: &Menu) -> Vec<Offer> {
+        let copy = menu.link.as_ref().map(|_| Offer::CopyLink);
         let item = match &menu.target {
             Target::Folder(_) if !self.may_arrange() => return Vec::new(),
             Target::Folder(folder) => {
@@ -394,7 +411,7 @@ impl Sidebar {
                 }
                 return offers;
             }
-            Target::Item(item) | Target::Row(item) => item,
+            Target::Item(item, _) | Target::Row(item) => item,
             Target::Group(group) => {
                 let moves = ([Way::Up, Way::Down].into_iter())
                     .filter(|way| self.desk.rows.unit_beside(group, *way).is_some())
@@ -414,6 +431,7 @@ impl Sidebar {
                 let desk = (!self.has_on_desk(program)).then_some(Offer::Desk);
                 return (std::iter::once(Offer::Open).chain(desk))
                     .chain([Offer::Star])
+                    .chain(copy)
                     .collect();
             }
             Target::Leaving(..) => return vec![Offer::Leave, Offer::Stay],
@@ -423,13 +441,15 @@ impl Sidebar {
         let ended = self.has_ended(&item.program, &item.item);
         let desk = (!held & !ended).then_some(Offer::Desk);
         let files = (self.may_arrange() & self.ungrouped_here(item)).then_some(Offer::File);
-        let stands_loose = matches!(menu.target, Target::Row(_))
-            & !self.desk.rows.is_starred(&item.program, &item.item);
+        let on_desk = matches!(menu.target, Target::Row(_)) & held;
+        let stands_loose = on_desk & !self.desk.rows.is_starred(&item.program, &item.item);
         let groups = stands_loose.then_some(Offer::Groups);
         (desk.into_iter().chain(groups))
             .chain(self.moves_offered(&menu.target))
             .chain(files)
             .chain([Offer::Star])
+            .chain(copy)
+            .chain(on_desk.then_some(Offer::RemoveFromDesk))
             .collect()
     }
 
@@ -447,16 +467,18 @@ impl Sidebar {
             .collect()
     }
 
-    fn line_under(&self, target: &Target) -> Option<String> {
+    fn spot_under(&self, target: &Target) -> Option<Spot> {
         match target {
-            Target::Row(item) => Some(self.desk.rows.key(&item.program, &item.item)),
-            Target::Item(item) => {
-                let address = workspace::address(&item.program, &item.item)?;
-                Some(resources::filed_id(&address))
-            }
-            Target::Folder(folder) => folder.map(resources::folder_id),
-            _ => None,
+            Target::Row(item) => Some(Spot::Row(self.desk.rows.key(&item.program, &item.item))),
+            Target::Item(_, spot) => Some(spot.clone()),
+            Target::Folder(folder) => folder.map(Spot::Folder),
+            Target::Program(program) => Some(Spot::Program(program.clone())),
+            Target::Group(_) | Target::Into { .. } | Target::Leaving(..) => None,
         }
+    }
+
+    fn line_under(&self, target: &Target) -> Option<String> {
+        self.spot_under(target)?.row()
     }
 
     pub(crate) fn run_offer(&mut self, offer: Offer, window: &mut Window, cx: &mut Context<Self>) {
@@ -541,13 +563,26 @@ impl Sidebar {
                 }
                 self.focus_list(list, window);
             }
-            (Offer::File, Target::Item(item) | Target::Row(item)) => {
+            (Offer::File, Target::Item(item, _) | Target::Row(item)) => {
                 self.show_workspace(cx);
                 if let Some(address) = workspace::address(&item.program, &item.item) {
                     self.file_last(address.clone(), None, cx);
                     self.follow_made(address, None, cx);
                 }
                 self.focus_list(list, window);
+            }
+            (Offer::CopyLink, _) => {
+                if let Some(link) = menu.link {
+                    self.copy_link(link, cx);
+                }
+                match list {
+                    DESK => self.focus_desk(window),
+                    _ => self.focus_list(list, window),
+                }
+            }
+            (Offer::RemoveFromDesk, Target::Row(row)) => {
+                let key = self.desk.rows.key(&row.program, &row.item);
+                self.take_off_desk(&Spot::Row(key), window, cx);
             }
             (Offer::Star, target) => {
                 if let Some(item) = self.picked_on(&target) {
@@ -567,6 +602,20 @@ impl Sidebar {
             _ => {}
         }
         cx.notify();
+    }
+
+    fn copy_link(&mut self, link: String, cx: &mut Context<Self>) {
+        self.copy.answer.rest();
+        self.copy.refused = None;
+        let write = cx.host().ask::<ClipboardWrite>(link);
+        self.copy.writing = Some(cx.land(write, |view, result, cx| {
+            view.copy.writing = None;
+            match result {
+                Ok(()) => view.copy.answer.give(COPY_LINK, cx),
+                Err(why) => view.copy.refused = Some(design::sentence(&why)),
+            }
+            cx.notify();
+        }));
     }
 
     fn create(&mut self, at: usize, folder: Option<u64>, cx: &mut Context<Self>) {

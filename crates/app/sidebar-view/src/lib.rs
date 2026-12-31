@@ -193,6 +193,8 @@ pub struct Sidebar {
     #[serde(skip)]
     over: Over,
     #[serde(skip)]
+    copy: menu::LinkCopy,
+    #[serde(skip)]
     previewing: Option<Previewing>,
     #[serde(skip)]
     hand_at: Option<String>,
@@ -371,6 +373,7 @@ impl View for Sidebar {
         Capability::Host,
         Capability::Chain,
         Capability::Link,
+        Capability::Clipboard,
         Capability::Store,
         Capability::Program,
         Capability::Blob,
@@ -500,6 +503,7 @@ impl Sidebar {
         }
         if somebody_else {
             self.over = Over::default();
+            self.copy = menu::LinkCopy::default();
             *self.made = None;
             self.workspace = Workspace::default();
             self.glances = Glances::default();
@@ -545,6 +549,7 @@ impl Sidebar {
             whose: before.whose,
             only_reads: before.only_reads,
             over: before.over,
+            copy: before.copy,
             workspace: before.workspace.begun_again(),
             ..Sidebar::default()
         };

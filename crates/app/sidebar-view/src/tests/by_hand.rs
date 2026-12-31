@@ -11,7 +11,7 @@ use view::methods::{HostSession, Session};
 const GEAR: &str = "desk-group-Linked networks-gear";
 const RENAMED: &str = "desk-group-Networks";
 
-fn chosen(cx: &mut TestAppContext, offer: &str) {
+pub(super) fn chosen(cx: &mut TestAppContext, offer: &str) {
     cx.simulate_click(&format!("{MENU}/{offer}"));
     cx.run_until_parked();
 }
@@ -21,7 +21,7 @@ fn clicked(cx: &mut TestAppContext, id: &str) {
     cx.run_until_parked();
 }
 
-fn offers(cx: &TestAppContext, offers: &[&str]) -> bool {
+pub(super) fn offers(cx: &TestAppContext, offers: &[&str]) -> bool {
     (offers.iter()).all(|offer| cx.find(&format!("{MENU}/{offer}")).is_some())
 }
 

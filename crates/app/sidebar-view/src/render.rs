@@ -17,7 +17,7 @@ use view::{
 };
 
 use crate::desk::Shown;
-use crate::menu::{Menu, Naming, Offer, Over, Target, Writing};
+use crate::menu::{COPY_LINK, Menu, Naming, Offer, Over, Target, Writing};
 use crate::model::{DeskLine, OpenItem};
 use crate::picks::{spot_of, target_of};
 use crate::resources::{self, Line, Picked, Stands, Wears};
@@ -71,6 +71,7 @@ impl Render for Sidebar {
             .bg(theme.sidebar)
             .text_color(theme.sidebar_foreground)
             .on_hover(cx.listener(|view, over: &bool, _, cx| view.pointed_at(*over, cx)))
+            .children(self.copy_notice(&ladder, &theme, cx))
             .child(notes)
             .child(now)
             .child(waits);
@@ -742,6 +743,38 @@ impl Sidebar {
         Some(deferred(beside).into_any_element())
     }
 
+    pub(crate) fn copy_notice(
+        &self,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        let line = div()
+            .px(design::space::MD)
+            .py(design::space::SM)
+            .text_color(theme.foreground)
+            .text_type(ladder.body);
+        if let Some(why) = &self.copy.refused {
+            let dismiss = cx.listener(|view, _: &(), _, cx| {
+                view.copy.refused = None;
+                cx.notify();
+            });
+            let said = design::alerted(div().id("sidebar-copy-why")).child(why.clone());
+            return Some(design::goes_line(
+                "sidebar-copy-refused",
+                why.clone(),
+                said,
+                line,
+                ladder,
+                theme,
+                dismiss,
+            ));
+        }
+        let answer = self.copy.answer.of(COPY_LINK, cx)?;
+        let said = say!(link_copied);
+        design::done_line(said, answer, line.child(said), theme)
+    }
+
     fn popup(
         &self,
         menu: &Menu,
@@ -853,6 +886,8 @@ impl Sidebar {
                 say!(add_to_workspace).to_owned(),
                 "folder-plus",
             ),
+            Offer::CopyLink => (COPY_LINK.to_owned(), say!(copy_link).to_owned(), "link"),
+            Offer::RemoveFromDesk => ("remove".to_owned(), say!(remove_from_desk).to_owned(), "x"),
             Offer::Star => {
                 let is_starred =
                     |item: Picked| self.desk.rows.is_starred(&item.program, &item.item);

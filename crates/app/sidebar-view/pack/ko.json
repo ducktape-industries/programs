@@ -111,6 +111,10 @@
     "{count, plural, one {Closed: # channel.} other {Closed: # channels.}} Nobody can write there, and agents hear nothing there. To open one again, ask an agent and approve the request it sends you.",
     "채널 {count}개가 닫힙니다. 닫힌 채널에는 누구도 글을 쓸 수 없고 에이전트도 메시지를 받지 않습니다. 다시 열려면 에이전트에게 요청한 뒤 승인하세요."
   ],
+  "copy_link": [
+    "Copy link",
+    "링크 복사"
+  ],
   "decline": [
     "Decline",
     "거절"
@@ -246,6 +250,10 @@
   "line_unread_inside": [
     "{line}, unread inside",
     "{line}, 읽지 않은 항목이 있는 그룹"
+  ],
+  "link_copied": [
+    "Link copied",
+    "링크를 복사했습니다"
   ],
   "many_things_wait_on_you": [
     "{many} things wait on you",
@@ -418,6 +426,10 @@
   "remove": [
     "Remove",
     "빼기"
+  ],
+  "remove_from_desk": [
+    "Remove from Desk",
+    "데스크에서 빼기"
   ],
   "removed_removed": [
     "{removed} removed",
