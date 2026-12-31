@@ -1,5 +1,5 @@
-//! What the app's perf registry holds for each view it runs (`perf.views`), a page at a time, and
-//! the hold that keeps the registry recording while a view watches (`perf.record`).
+//! `perf.views` returns at most the calling pane's own row. Only older apps can set `app_memory`
+//! or `next`. `perf.record` keeps the counters on while the view shows them.
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 

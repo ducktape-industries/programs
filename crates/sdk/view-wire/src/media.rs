@@ -58,9 +58,7 @@ pub struct Plays {
 /// playing, as the host holds it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MediaStatus {
-    /// Opening the device, or waiting on the person's answer to the
-    /// system's permission prompt; a remote piece's track before its first
-    /// object.
+    /// Opening the device, waiting for the person to answer the app or system, or waiting for a remote track's first object.
     #[default]
     Starting,
     /// Capturing: a camera's pictures are drawn, a microphone's level
@@ -70,9 +68,7 @@ pub enum MediaStatus {
     Denied,
     /// Another program holds the device.
     Busy,
-    /// The device went away while it was open (unplugged, its driver
-    /// unloaded); a remote piece's track ended ([`MediaState::track`] says
-    /// why).
+    /// The device went away, the person declined a screen share in the app, or a remote track ended ([`MediaState::track`] says why).
     Gone,
     /// There is no such device: none at all, or none by the piece's id.
     NoDevice,

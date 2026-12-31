@@ -555,7 +555,7 @@ pub enum Node {
         #[serde(default)]
         open: bool,
     },
-    /// A screen of the person's device, shared: drawn as a camera's picture is, published into `publish`.
+    /// A screen drawn like a camera and shared into `publish`, opened on a fresh press and a choice in the system picker or the app's confirmation.
     /// With `audio`, the sound the device plays, none of the host's own, goes into that track as a microphone's would, where the system lets a host capture it.
     Screen {
         id: ElementIdWire,

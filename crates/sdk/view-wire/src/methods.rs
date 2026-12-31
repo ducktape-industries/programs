@@ -2653,7 +2653,7 @@ methods! {
     ];
     /// `chain.status`: the connected node's status.
     ChainStatus, "chain.status", 1, (), NodeStatus;
-    /// `invite.create`: mint one invite, once (never retried).
+    #[doc = "`invite.create`: spend a press and ask the person before a validator signs once. Declining gives `consent_refused`."]
     InviteCreate, "invite.create", 1, CreateInvite, Invite;
     /// `chain.blocks`: a page of finalized blocks, newest first.
     ChainBlocks, "chain.blocks", 1, BlockPage, BlockList;
@@ -2771,9 +2771,9 @@ methods! {
     ClockTicks, "clock.ticks", 1, i64, ();
     /// `host.log`: one line to the host's log.
     HostLog, "host.log", 1, String, ();
-    /// `clipboard.read`: the clipboard's text.
+    #[doc = "`clipboard.read`: pasted text. Ask once instead of `clipboard.files` in the focused view's paste turn. A press alone gets `needs_gesture`."]
     ClipboardRead, "clipboard.read", 1, (), Clipboard;
-    /// `clipboard.write`: text onto the clipboard.
+    #[doc = "`clipboard.write`: put text on the clipboard on a press or key."]
     ClipboardWrite, "clipboard.write", 1, String, ();
     /// `notify.post`: hand the host a notice; it says what it did.
     NotifyPost, "notify.post", 1, Notification, Delivery;
@@ -2951,6 +2951,7 @@ methods! {
     FileRelease, "file.release", 1, Vec<u64>, ();
     FileSave, "file.save", 1, SaveFile, bool;
     FileSaveBytes, "file.save_bytes", 114, SaveBytes, bool;
+    #[doc = "`clipboard.files`: pasted text and file or picture handles. Ask once instead of `clipboard.read` in the focused view's paste turn. A press alone gets `needs_gesture`."]
     ClipboardFiles, "clipboard.files", 1, (), Pasted;
     // `file.read`: `len` bytes from `offset` of a file the view holds, by
     // the handle `file.pick`, `clipboard.files` or a drop gave it: any
@@ -2983,6 +2984,7 @@ methods! {
     StoreSecretGet, "store.secret_get", 4, String, Option<Vec<u8>>;
     StoreSecretSet, "store.secret_set", 4, (String, Option<Vec<u8>>), ();
     HostDebug, "host.debug", 5, (), bool;
+    #[doc = "`perf.views`: at most the calling pane's own costs, with no app memory or next cursor."]
     PerfViews, "perf.views", 13, PerfAsk, PerfPage;
     PerfRecord, "perf.record", 13, (), bool;
     KeySign, "key.sign", 7, Signing, Vec<u8>;
@@ -2992,6 +2994,7 @@ methods! {
     ChainDoor, "chain.door", 96, HaloAt, Option<HaloDoor>;
     ChainTxs, "chain.txs", 7, TxRange, TxPage;
     FilePreview, "file.preview", 8, PreviewFiles, bool;
+    #[doc = "`clipboard.image`: put a picture from the network on the clipboard on a press or key."]
     ClipboardImage, "clipboard.image", 17, SaveFile, ();
     /// `link.press`: a press on a link in a view's text. With the secondary modifier held (⌘ on a
     /// Mac) the host opens it beside the view as a `link.visit` would and answers [`Pressed::Opened`];
@@ -4827,10 +4830,9 @@ pub enum Capability {
     /// The view plays sound files on the app's speaker ([`crate::Node::Sound`]) and
     /// videos with their sound ([`crate::Node::Video`]).
     Sound,
-    /// The view reads what every view this app runs costs it (`perf.views`) and holds the app's
-    /// perf counters on while it shows them (`perf.record`).
+    /// The view reads only its own costs (`perf.views`) and keeps the counters on while it shows them (`perf.record`).
     Perf,
-    /// The view places screen pieces ([`crate::Node::Screen`]): the person's screen, shared.
+    /// The view shares a screen ([`crate::Node::Screen`]) on a press and the person's consent for that capture.
     Screen,
     /// The view opens the http(s) links the app opens: the app hands each to the view that declares this, as its `host.route` (the whole address; see [`HostRoute`]), and to the system browser when none does or the app has no web view; when more than one installed view declares it, the first by program name gets them. No method starts with it.
     Browse,

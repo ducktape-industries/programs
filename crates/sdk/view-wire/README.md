@@ -9,7 +9,13 @@ and `note`), are [`crates/sdk/design`](../design/README.md)'s.
 This file says first what may be added here, then what a view can ask of the app, group by group,
 then what it can draw and hears. An app is installed on people's devices and a view comes from a
 network, so the two are never of one age: `host.methods` names what the app at hand answers, and
-where something depends on more than a name, its paragraph says from which wire level it holds.
+where the shape depends on more than a name, its paragraph says from which wire level it holds.
+
+The limits below on `perf.views`, `clipboard.read`, `clipboard.files`, `invite.create` and
+`Node::Screen` start with the first build containing app change 1714. Neither `host.methods` nor
+the wire level tells these builds apart. Earlier apps could return other panes' costs and the app's
+memory, read the clipboard on an unrelated press, sign an invite without asking, or share the
+whole display on a press where the system had no picker.
 
 ## What may enter
 
@@ -115,7 +121,7 @@ first.
 | `op.held` | What was sent and has no outcome yet, what waits for the network to come back included. |
 | `op.out` | Whether an op this view asked is on its way, or the person is still being asked. |
 | `op.farewell` | The one op the app sends for the view once it is gone. |
-| `invite.create` | A validator's signed invite for a full node. Ask on a press of its own, never on opening a page. |
+| `invite.create` | A validator signs one full node invite. Ask on a press of its own, never on opening a page. The app then asks the person, who can refuse. |
 | `invite.device` | Prepare a secret and link. Only a separate press to keep the key with identity lets anyone in. |
 | `host.key` | This device's key for the network, and whether it can sign. |
 | `host.guard` | How this device checks that its person is there, and the key of its own that signs only then. |
@@ -125,6 +131,13 @@ first.
 | `key.mls_turn` | This view's turn on that member, against every other view of the device. |
 | `key.keep` | Signs an op that keeps the person's devices together for the view's own program, with nobody looking. |
 | `device.sign` | Signs an op of the view's own program with nobody looking, for the program that hands keys out on this network. |
+
+Both invite methods are for the view of a program in an office (`undeclared_capability` otherwise).
+`invite.create` spends the press (`needs_gesture` without one). The app shows the local validator's
+key, the network and the invite's lifetime, then asks for this one signature. Declining gives
+`consent_refused`; `not_asked` means another question was pending or the app could not ask. Without
+a signer the answer is `invite_unsupported`. Never retry on your own. Recording whose computer it is
+with `InviteNode` takes a separate press. `invite.device` needs no validator signature.
 
 The node's pack names every blob it holds with its kind (`node_wire::tells::Pack`), and `op.put` puts
 one under the kind the view hands back with it (`NewBlob::kind`), so a press asks the node nothing it
@@ -466,10 +479,16 @@ Only the app reaches the device's files, and only those the person picks, drops 
 | `file.save_bytes` | Bytes the view holds saved on the device. |
 | `file.preview` | Files on the network in the system's own viewer. |
 | `file.shrink` | A picture on the network as a small grid of its colours. |
-| `clipboard.read` | The clipboard's text. |
+| `clipboard.read` | The text pasted into this view. |
 | `clipboard.write` | Text onto the clipboard. |
-| `clipboard.files` | The files and pictures on the clipboard, as handles. |
+| `clipboard.files` | The pasted text and handles to the pasted files and pictures. |
 | `clipboard.image` | A picture on the network onto the clipboard. |
+
+When the person pastes into the focused view, ask once in the turn that handles the paste. Choose
+`clipboard.read` for text alone or `clipboard.files` for both `Pasted.text` and `Pasted.files`.
+The app reads at the paste, even if the answer comes later. A button press, a second request for the
+same paste or a request in a later turn gets `needs_gesture`. `clipboard.write` and `clipboard.image`
+only write. Each needs an unspent press or key, not a paste.
 
 `file.preview` (wire level 8) opens an ordered native file/image preview, starting
 at `PreviewFiles.selected` (zero-based). Its `files` are existing `SaveFile`
@@ -620,8 +639,12 @@ Only the app can say what it spends.
 |---|---|
 | `host.log` | One line in the app's log. |
 | `host.debug` | Whether the person asked for what only a developer reads. |
-| `perf.views` | What each view the app runs costs it. |
+| `perf.views` | What the calling pane alone costs the app. |
 | `perf.record` | The app's counters held on while they are shown. |
+
+`perf.views` returns at most one row. A shared instance or a pane with no readings gets none.
+`PerfAsk.after` can skip that row, never select another. `PerfPage.app_memory` and `PerfPage.next`
+are both `None`. Holding the counters on with `perf.record` does not widen what the view can read.
 
 `chain.door` is an optional Chain method, discoverable through `host.methods`. It answers where a
 halo's lanes take plain HTTP from this computer and the halo's key, for the halo at the address the
@@ -1412,6 +1435,12 @@ keeps no choice of its own: it draws what it hears, `Playback::Idle` for one tha
 stands under Reduce Motion; `GoOn` has it move there too, since the person asked for that very one. A video
 plays in one place, stands by its `paused` alone and passes over `Hold` and `GoOn`. Of a picture
 that does not move, a GIF of one frame among them, nothing is told, and a view draws no bar for it.
+
+Opening a `Node::Screen` spends a fresh press. The person picks what to share in the system picker
+or, where there is none, confirms this capture in the app. Camera and microphone permissions do not
+cover a screen. Without a press the view hears `MediaStatus::Failed`; declining the app's question
+gives `MediaStatus::Gone`. A system picker need not report dismissal. Redrawing the same capture
+does not ask again. Remove the node to stop sharing and open it again only on another press.
 
 A `Node::Voices` (level 129) has the host hear a live room by itself: it follows the room's tracks and
 plays each one whose name starts with one of `hears` and is not in `except`, from when the track comes

@@ -25,7 +25,7 @@
     "allows_microphone": "uses your microphone and speakers: the app records and plays, and the view gets no sound unless another line here says it keeps recordings",
     "allows_notify": "posts notifications",
     "allows_op": "sends operations to the chain in your name",
-    "allows_perf": "sees what every open view costs this device: memory, work, bytes and calls",
+    "allows_perf": "sees its own resource use and, on older apps, that of other open views",
     "allows_program": "asks programs questions and follows what they change",
     "allows_recipient": "asks to tell many people their notices at once, as a notification server would: the app on your own device never answers it",
     "allows_recording": "records your voice when you press to, and keeps the recording to send",

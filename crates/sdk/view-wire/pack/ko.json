@@ -76,8 +76,8 @@
     "내 이름으로 체인에 작업을 보냅니다"
   ],
   "allows_perf": [
-    "sees what every open view costs this device: memory, work, bytes and calls",
-    "열려 있는 각 뷰의 메모리 사용량, 연산량, 바이트 수와 호출 횟수를 확인합니다"
+    "sees its own resource use and, on older apps, that of other open views",
+    "자신의 자원 사용량을 확인합니다. 이전 버전의 앱에서는 열려 있는 다른 화면의 사용량도 볼 수 있습니다"
   ],
   "allows_program": [
     "asks programs questions and follows what they change",
