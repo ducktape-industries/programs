@@ -1,5 +1,6 @@
 //! What is seen of a canvas: where the paper it is drawn on lies in the window, and the camera over
 //! it, which goes to a frame or to all of them and is then moved by hand.
+use canvas_document::Area;
 use grida::math2::transform::AffineTransform;
 use view::prelude::*;
 
@@ -19,25 +20,6 @@ const LEAP: f32 = FAR * 0.8;
 
 /// Less than this is no move, but two sums that were rounded apart.
 const STILL: f32 = 0.05;
-
-/// A box of the canvas: its left and top edge, its width and height.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Area {
-    pub at: [f32; 2],
-    pub size: [f32; 2],
-}
-
-impl Area {
-    /// The least box round both.
-    pub fn with(self, other: Area) -> Area {
-        let at = std::array::from_fn(|axis| self.at[axis].min(other.at[axis]));
-        let size = std::array::from_fn(|axis| {
-            let end = (self.at[axis] + self.size[axis]).max(other.at[axis] + other.size[axis]);
-            end - at[axis]
-        });
-        Area { at, size }
-    }
-}
 
 /// Puts each area under the one before it, their middles in one line.
 pub fn stack(areas: &mut [(String, Area)]) {

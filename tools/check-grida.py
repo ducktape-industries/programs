@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-# crates/vendor/grida holds files of Grida's own, and none of them is ours to look after: each is, byte for byte, the
-# one Grida published at the commit crates/vendor/grida/upstream.toml names, and only json/ has lines of ours, all of
-# them in json/changes.patch (crates/vendor/grida/README.ducktape.md).
+# crates/vendor/grida/upstream holds files of Grida's own, and none of them is ours to look after: each is, byte for
+# byte, the one Grida published at the commit upstream.toml names (crates/vendor/grida/README.ducktape.md).
 #   tools/check-grida.py                      holds every file to that, with no network and in a second
 #   tools/check-grida.py take <clone> [release]  takes upstream/ anew from a clone of its repository, at the tag
 #                                             of a release, like v0.9.12; without one, at the release listed
 import hashlib
 import subprocess
 import sys
-import tempfile
 import tomllib
 from pathlib import Path
 
@@ -22,28 +20,14 @@ def blob(content):
     return hashlib.sha1(b"blob %d\0" % len(content) + content).hexdigest()
 
 
-def held(folder):
-    return {str(path.relative_to(folder)): path.read_bytes() for path in folder.rglob("*") if path.is_file()}
-
-
-def json_as_published():
-    """The files of json/ with our lines taken back out."""
-    with tempfile.TemporaryDirectory() as work:
-        for name in listed["json"]["files"]:
-            Path(work, name).write_bytes((FOLDER / "json" / name).read_bytes())
-        patch = str(FOLDER / "json/changes.patch")
-        subprocess.run(["git", "apply", "--reverse", "--unsafe-paths", patch], check=True, cwd=work)
-        return held(Path(work))
-
-
 def check():
-    wrong = []
-    for name, files in (("upstream", held(FOLDER / "upstream")), ("json", json_as_published())):
-        published = listed[name]["files"]
-        wrong += [f"{name}/{path} is not in upstream.toml" for path in sorted(files.keys() - published.keys())]
-        wrong += [f"{name}/{path} is missing" for path in sorted(published.keys() - files.keys())]
-        both = sorted(files.keys() & published.keys())
-        wrong += [f"{name}/{path} is not the file Grida published" for path in both if blob(files[path]) != published[path]]
+    folder = FOLDER / "upstream"
+    files = {str(path.relative_to(folder)): path.read_bytes() for path in folder.rglob("*") if path.is_file()}
+    published = listed["upstream"]["files"]
+    wrong = [f"{path} is not in upstream.toml" for path in sorted(files.keys() - published.keys())]
+    wrong += [f"{path} is missing" for path in sorted(published.keys() - files.keys())]
+    both = sorted(files.keys() & published.keys())
+    wrong += [f"{path} is not the file Grida published" for path in both if blob(files[path]) != published[path]]
     print("\n".join(wrong) or "Grida's files are as Grida published them")
     return bool(wrong)
 

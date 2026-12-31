@@ -37,7 +37,9 @@
 #                   anthropic-messages, openai-responses and gemini-generate (the words of the other three
 #                   ways a model is asked, for each adapter whose provider takes them),
 #                   canvas-files (where a canvas's room lives in files, for
-#                   the canvas view and chat's cards), conversation (what the
+#                   the canvas view and chat's cards), canvas-document (a canvas read, laid
+#                   out, measured and written, for the view people edit it in and the
+#                   program agents draw on it by), conversation (what the
 #                   screen of a conversation and the views that embed it say to
 #                   each other), both-edits (one text out
 #                   of two people's edits, for the program that keeps it),

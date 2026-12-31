@@ -9,7 +9,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use serde_json::{Map, Value, json};
+use canvas_document::testing::{Stands, canvas, container, rectangle, solid};
+use grida::math2::transform::AffineTransform;
 
 use crate::document::Document;
 use crate::drawing::{Drawing, Pictures};
@@ -44,12 +45,9 @@ fn parts(drawing: &Drawing) -> String {
 
 /// The lines of the canvas `name`, one a frame.
 fn frames(document: &Document, name: &str, whole: &[&str], into: &Path) -> String {
-    let links = document.links();
     let pictures = Rc::new(Pictures::of(document));
     let line = |frame: crate::document::Frame| {
-        let mut lost = Vec::new();
-        let pictures = Rc::clone(&pictures);
-        let drawn = Drawing::of(document, &links, &frame.id, pictures, &mut lost);
+        let drawn = Drawing::of(document, &frame.id, Rc::clone(&pictures));
         let Some(drawing) = drawn else {
             return format!("{name}\t{}\t{}\tnot drawn\n", frame.id, frame.name);
         };
@@ -61,11 +59,10 @@ fn frames(document: &Document, name: &str, whole: &[&str], into: &Path) -> Strin
         let mut number = DefaultHasher::new();
         parts.hash(&mut number);
         format!(
-            "{name}\t{}\t{}\t{:?}\tunread {}\twithout {:?}\t{:016x}\n",
+            "{name}\t{}\t{}\t{:?}\twithout {:?}\t{:016x}\n",
             frame.id,
             frame.name,
             drawing.area(),
-            lost.len(),
             drawing.left_out(),
             number.finish()
         )
@@ -100,29 +97,22 @@ fn the_canvases_of_a_folder_are_written_out_as_drawn() {
 fn a_canvas_read_again_is_written_out_the_same() {
     // Nodes enough for the frame's parts to be kept apart, and one of them turned: both are keyed by
     // a number the read gave.
-    let names: Vec<String> = (0..30).map(|n| format!("n{n}")).collect();
-    let mut nodes = Map::new();
-    let frame = json!({"type":"container","layout_target_width":600,"layout_target_height":40});
-    nodes.insert("f".to_owned(), frame);
-    for (n, name) in names.iter().enumerate() {
-        let mut node = json!({"type":"rectangle","layout_inset_left":n * 20,
-            "layout_target_width":10 + n,"layout_target_height":10,
-            "fill_paints":[{"type":"solid","active":true,"color":{"r":0.5,"g":0.5,"b":0.5,"a":1.0}}]});
-        if n == 0 {
-            node["rotation"] = Value::from(30);
-        }
-        nodes.insert(name.clone(), node);
-    }
-    let links = json!({"s":["f"],"f":names});
-    nodes.insert("__doc_meta__".to_owned(), json!({ "links": links }));
-    let file = json!({"clock":1,"scenes":["s"],"nodes":nodes}).to_string();
+    let boxes = (0..30).map(|n| {
+        let area = [n as f32 * 20., 0., 10. + n as f32, 10.];
+        rectangle(&format!("n{n}"), area, |shape| {
+            shape.fills = solid(0x808080ff);
+            if n == 0 {
+                shape.transform = AffineTransform::from_box_center(0., 0., 10., 10., 30.);
+            }
+        })
+    });
+    let frame = container("f", [0., 0., 600., 40.], |_| {});
+    let boxes: Vec<Stands> = boxes.collect();
+    let file = canvas([("s", vec![frame.with(boxes)])]).write().unwrap();
     let read = || {
-        let document = Document::read(file.as_bytes(), &Document::default()).unwrap();
+        let document = Document::read(&file, &Document::default()).unwrap();
         let pictures = Rc::new(Pictures::of(&document));
-        let mut lost = Vec::new();
-        let drawing = Drawing::of(&document, &document.links(), "f", pictures, &mut lost);
-        assert!(lost.is_empty());
-        parts(&drawing.unwrap())
+        parts(&Drawing::of(&document, "f", pictures).unwrap())
     };
     let first = read();
     assert!(first.contains("\"within\", ") && first.contains("\"turned\", "));

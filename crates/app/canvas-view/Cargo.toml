@@ -13,22 +13,30 @@ doctest = false
 view = { path = "../../sdk/view" }
 files-trait = { path = "../../traits/files" }
 file-reads = { path = "../../lib/file-reads" }
+canvas-contract = { path = "../canvas/contract" }
+canvas-document = { path = "../../lib/canvas-document" }
 canvas-files = { path = "../../lib/canvas-files" }
+conversation = { path = "../../lib/conversation" }
+messaging-trait = { path = "../../traits/messaging" }
 grida = { path = "../../vendor/grida/model" }
 grida_editor = { path = "../../vendor/grida/editor" }
 futures.workspace = true
 gpui.workspace = true
 skia-safe = { path = "../../vendor/grida/skia" }
 serde.workspace = true
-serde_json = { workspace = true, features = ["raw_value", "float_roundtrip"] }
 base64.workspace = true
 png = "0.18"
+
+[dev-dependencies]
+canvas-document = { path = "../../lib/canvas-document", features = ["testing"] }
+view = { path = "../../sdk/view", features = ["laid"] }
+abi.workspace = true
+identity-role = { path = "../../roles/identity" }
+serde_json.workspace = true
 
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }
 
 [package.metadata.ducktape]
 ships = true
-
-[dev-dependencies]
-view = { path = "../../sdk/view", features = ["laid"] }
+rides = "canvas"

@@ -43,6 +43,10 @@
     "Top",
     "위"
   ],
+  "an_area_of": [
+    "An area of {frame}",
+    "{frame}의 한 영역"
+  ],
   "at_of_frames_name": [
     "{at} of {frames} · {name}",
     "{at}/{frames} · {name}"
@@ -103,9 +107,29 @@
     "Clip content",
     "넘치는 내용 자르기"
   ],
+  "close": [
+    "Close",
+    "닫기"
+  ],
   "colour": [
     "Colour",
     "색"
+  ],
+  "comment": [
+    "Comment",
+    "댓글"
+  ],
+  "comment_by": [
+    "{name}'s comment",
+    "{name}의 댓글"
+  ],
+  "comments": [
+    "Comments",
+    "댓글"
+  ],
+  "comments_on_canvas": [
+    "Comments on the whole canvas",
+    "캔버스 전체의 댓글"
   ],
   "copy": [
     "Copy",
@@ -343,6 +367,14 @@
     "Points",
     "꼭짓점"
   ],
+  "press_what_you_mean": [
+    "Press what you mean.",
+    "말하고 싶은 곳을 누르세요."
+  ],
+  "press_what_you_mean_or": [
+    "Press what you mean, or drag round it.",
+    "말하고 싶은 곳을 누르거나 끌어서 두르세요."
+  ],
   "previous_frame": [
     "Previous frame",
     "이전 프레임"
@@ -418,6 +450,18 @@
   "size": [
     "Size",
     "크기"
+  ],
+  "someone_drew_here": [
+    "{name} drew here",
+    "{name}: 여기에 그렸습니다"
+  ],
+  "someone_drew_what": [
+    "{name}: {what}",
+    "{name}: {what}"
+  ],
+  "something_that_is_gone": [
+    "Something that is gone",
+    "지금은 없는 것"
   ],
   "stop_place": [
     "Place",

@@ -30,7 +30,6 @@ folder = "n2/crates"
 "grida/src/io/io_grida_fbs.rs" = "8bde5a15a8d51a7120a376c8456fcaacebd88cc1"
 "grida/src/io/io_grida_file.rs" = "bae0a68611e0fa983ed253f3feb8015b74a378e3"
 "grida/src/io/mod.rs" = "4b8637976e21472334d71179efd9d4dae4e0351e"
-"grida/src/io/vn_json.rs" = "7b12917840c2212f6047b5f51baa93045f70582d"
 "grida/src/layout/cache.rs" = "e8e941b1c72499800d76ad964370676dc02594e7"
 "grida/src/layout/engine.rs" = "f7d1af11b433e3f2938684ababc9895623cc7756"
 "grida/src/layout/into_taffy.rs" = "93ec096eb82845240a2d77c2c008d19fdcf400be"
@@ -123,14 +122,3 @@ folder = "n2/crates"
 "math2/src/utils.rs" = "2be5a2ae1735b9b0527157de5ad1657165479caf"
 "math2/src/vector2.rs" = "e121cfdd6730c3d2ecd56cc798711bf7b4ecddc3"
 "math2/src/vector4.rs" = "b8c107087953979f2d97f7f1e4c75e2f209dfa99"
-
-# The last commit with the reader of Grida's JSON files, which Grida deleted on 19 April 2026.
-[json]
-repository = "https://github.com/gridaco/grida"
-commit = "077d354c61c73292295c4e6ee19facc5cff538c0"
-folder = "crates/grida-canvas/src/io"
-
-[json.files]
-"id_converter.rs" = "ef3508ae365336f3500c3ef18b38ba9b3a58f379"
-"io_css.rs" = "ff8b855f6a987b59fc5e51bb6be421aa5236bb5a"
-"io_grida.rs" = "b6630579f9ae41e8f3d9ce9fd95113f48e0e97bc"

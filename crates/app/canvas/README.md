@@ -1,0 +1,137 @@
+# canvas
+
+Drawings of screens, kept as `.grida` files, that people edit in the app's Canvas with Grida's editor. canvas lets an agent use that same editor: it says what to do, and the editor places things, sizes a button by its words, makes room and answers what stands there now. The file is one of Grida's own and no text, so read it with `look` and change it with `draw`, never with a script.
+
+## Change a screen
+
+Somebody says "put a button under this card, 16 apart".
+
+1. **Find the canvas and read it.** network_search finds it by its name, and a link to it holds its path. `look` with no node lists its screens, and with one it tells all inside:
+
+   ```json
+   {"look": {"canvas": "/shared/design/till.grida", "node": "till-dark", "deep": null}}
+   ```
+
+   ```
+   till-dark "Till, dark": box 375x700 at 0,0, background
+     till-dark/3 "receipt": box 343x120 at 16,80, surface, border border
+       till-dark/4 "receipt title": text "Two flat whites" 122x18 at 16,16, 15px 500
+   ```
+
+   Read `lines`. Each line begins with the node's id. A place is told from the upper left corner of what holds it. Where `next` is not null, give it as `page.after` on the same `look` for the next lines. If the canvas changed, start again.
+2. **Draw.** One op is one edit, however many steps it has:
+
+   ```json
+   {"draw": {"canvas": "/shared/design/till.grida", "frames": ["till-dark"], "said": "a button under the receipt",
+    "steps": [{"add": {"name": "undo", "what": {"button": {"words": "Undo"}},
+               "at": {"under": {"node": "receipt", "gap": 16}}}}]}}
+   ```
+
+   What stood under the receipt moves down as far as it has to, and what stood under that keeps its distance. A box or a screen that holds them grows only once it is full. Never work out where the others have to go: say where the new thing stands. Choose a visible neighbour. Where a row or column sets the gap and alignment, the editor checks the result after layout and refuses the step if it could not put the new thing where you asked.
+3. **Read the answer.** `stands` tells what is there now, with the gaps as they came out:
+
+   ```
+   in till-dark "Till, dark":
+   d41c09ab3e-7 "undo": box 70x44 at 16,216, border border_strong; 16 under till-dark/3 "receipt", 16 over till-dark/9 "pay"
+     d41c09ab3e-8: text "Undo" 36x21 at 17,12, 15px 500
+   moved down 52: till-dark/9 "pay", till-dark/11 "fine print"
+   ```
+
+   `faults` names every word that is cut and everything that runs past an edge or lies over something else, and was not so before. An empty list means no new faults, not that every old one is gone. Mend a fault with another draw.
+4. **Do the same in its other screens.** A design often holds one screen in the dark and in the light, and in two languages. Name them all in `frames` and the steps are done in each, in the colours of its own ground.
+5. **Give whoever asked the screen you drew in.** The answer's `link` is its address from the program on, so send `duck://<this network's id>/` with it after. It opens the canvas in the app at that screen.
+
+Words, colours, sizes and names change with `change`, whose `set` holds only what is new. New words on a button that was as wide as its words make it as wide as the new ones, and a wider button or a row keeps its width until they need more; an icon stays beside them. `kind` gives a box and its words the colours of one of the app's buttons: `primary` for the one action a screen leads with, `outline`, `quiet` or `danger`. `remove` takes a node out and leaves its place empty; with `close` true what stood under it moves up, as a row taken out of a list wants.
+
+A colour is one of the app's by its name, such as `surface`, `muted` or `danger`, and comes out light or dark as the fill under it is. A primary button is the exception: its fill is the screen's ink, so what stands on it takes the colours of what is around the button. Give `#rrggbb` only where a design has a colour the app doesn't.
+
+## Draw a new screen
+
+1. **Put something down at once.** The first step of a new canvas is its first screen:
+
+   ```json
+   {"draw": {"canvas": "/shared/design/till.grida", "said": "the till, a first draft",
+    "steps": [
+      {"frame": {"name": "till-dark", "width": 375, "height": 700, "dark": true}},
+      {"add": {"name": "receipt", "what": {"box": {"width": 343, "height": 120, "look": {"fill": "surface", "border": "border"}}},
+               "at": {"within": {"node": "till-dark", "x": 16, "y": 80}}}},
+      {"add": {"name": "receipt title", "what": {"text": {"words": "Two flat whites", "look": {"weight": 500}}},
+               "at": {"within": {"node": "receipt", "x": 16, "y": 16}}}}
+    ]}}
+   ```
+
+2. **Send its link** to whoever asked, before it is good. They see each later draw land while they have it open, and tell you sooner where it goes wrong.
+3. **Go on in small draws**, each a part they can watch come: the receipt, then the buttons, then what is said when it is empty. Give everything a name you will want to call it by.
+4. **Copy what is drawn already.** What stands on some canvas is quicker taken from there than drawn again, and looks the same:
+
+   ```json
+   {"add": {"name": "oat milk", "at": {"under": {"node": "row", "gap": 0}},
+            "what": {"copy": {"of": "row", "words": ["Oat milk", "0.50"]}}}}
+   {"add": {"name": "ask first", "at": {"within": {"node": "till-dark", "x": 32, "y": 240}},
+            "what": {"copy": {"from": "/shared/design/kit.grida", "of": "dialog", "words": ["Clear the till?", "Clear"]}}}}
+   {"add": {"name": "till-light", "at": {"right_of": {"node": "till-dark", "gap": 60}},
+            "what": {"copy": {"of": "till-dark", "dark": false}}}}
+   ```
+
+   The first is a row once more with other words in it, the second a component of another canvas, the third the light one of a dark screen. Each of the app's colours in a copy turns to the one it is on the ground it comes to. A screen has none, so there `dark` says it. From then on name both screens in `frames`, and each step is done in both.
+5. **Look at it as a person does** before you call it done. What no line tells is whether it is good.
+
+## What there is to draw with
+
+- `button`: the app's own, in one of four kinds. With `icon` one of Lucide's stands before its words, and with no words it is a square with the icon alone.
+- `text`: words, in one line or broken at a `width`. `look` has their `size`, `weight`, `align`, colour (`fill`), `mono` for code, `underline`, and `line`, the height of each line.
+- `box`: a card, a field, a sheet, a line 1 high. `look` has its `fill`, `border` and how `thick` that is, `corner`, and `shadow` for what floats over a screen.
+- `icon`: `{"icon": {"lucide": "trash"}}`, by the name lucide.dev/icons has for it. The answer to a name that is none says which are near. Its colour is `fill`, and `change` with `{"icon": "archive"}` makes it another one in the same place.
+- `shape`: `{"shape": {"path": "M0 30 L50 0 L100 20", "look": {"border": "success", "thick": 2}}}` for a line of a chart, a curve or a mark that is no icon. It stands by the corner of what its lines cover, wherever the path begins.
+- `picture`: `{"picture": {"file": "/shared/design/till.png", "width": 160}}`, as high as its proportions make it. The canvas holds the picture itself from then on, once however many boxes show it, so the file may go.
+- `copy`: what is drawn already.
+
+Anything can have `opacity`, in hundredths. A look that a thing doesn't have refuses the step and says what it has.
+
+## Take something back
+
+`edits` lists the newest draws on a canvas, with who asked for each. `{"take_back": {"edit": 12}}` takes one back alone: what it added goes, what it removed comes back, and what it moved or changed is as it was, but for what somebody changed since. A person's own ⌘Z in the app takes back what they did with their own hands, never your draw, and this never takes back theirs.
+
+## When somebody writes on a canvas
+
+People take hold of a thing on a canvas, or draw round an area, and write there what they want: "again, please, and smaller". It reaches you as any message does, from the place `{"resource": {"program": "ducktape-industries/canvas", "kind": "canvas", "id": "%2Fshared%2Fdesign%2Ftill.grida"}, "anchor": [{"kind": "node", "id": "d4f1%2F2"}]}`. An anchor of the kind `area` has an id like `till:40,520,200,80`: the frame `till`, then x, y, width and height in it. With no anchor they speak of the canvas as a whole.
+
+1. **Read the spot.** In the conversation's address only, each id fits in one segment. Read `%2F` as `/`, `%1F` as the unit separator, `%00` as NUL and last `%25` as `%`. Here, `look` at `/shared/design/till.grida` with `node` set to `d4f1/2`. For an area, look at its frame.
+2. **Change it and nothing else**, with one `draw`. They have the canvas open and see it land.
+3. **Say what changed in a sentence**, at the place where they wrote. What was said stays there, so whoever asks later why the button looks so finds it at the button.
+
+The conversation opens beside the paper only where both fit; on a phone or in a narrow pane it opens below. What somebody just drew and the button to take it back use the bar that already names the frame or file. A new row would resize the paper and move the drawing under the hand. On a phone, where the frame buttons would leave only a few letters, a draw takes their place until closed or taken back. At the largest letters the actions slide on their own row. Longer words and refusals wrap and scroll in the bar.
+
+An untagged word reaches whoever drew on the canvas last, and where nobody did, whoever its folder is kept to. There are no threads: an answer stands under what it answers.
+
+## Links
+
+`duck://<network>/@ducktape-industries/canvas/<the file's path without its first slash>` opens a canvas in the app, and `/<a frame's id>` after it opens it at that screen. The `link` each draw answers is what follows `duck://<network>/` in the link of the screen it drew in. A link to the talk puts the kind before the path: `node/shared/design/till.grida/d4f1/2` names the node `d4f1/2`, even when it is a frame. `area/shared/design/till.grida/till:40,520,200,80` names an area. These are the parts before a link writes each in URL spelling.
+
+# Inside canvas
+
+## Who owns what
+
+The file is files' own, at its path, with its history of who wrote it. canvas keeps no copy. Each draw has a row with who asked and which nodes it touched, and a blob with what takes it back, held until it is taken back. An index by path and descending edit number lets the view follow the newest draw, and `edits` read as many as it asks for. The view that people edit in and this program read, change, measure and write a document by the same crate, `canvas-document`, so that both have one answer to where a thing stands.
+
+The icons are Lucide's, as the app carries them: `tools/icon-table.py` writes them from the app's own icon crate into `icons/lucide.tsv`, a name and its lines each, and is run again when the app takes another version of it. An icon on a canvas is a square with one vector in it, which goes by Lucide's name. That name is all that says it is an icon, so an icon a person renames is a box with a shape in it from then on. What a draw takes from another file, a picture or a node of another canvas, `Work` reads as it works the draw out, and the canvas keeps its own copy.
+
+A move may change only the lists of children, not a node's own fields. `Seen` follows parents all the way to the screen and drops the layouts of both screens affected, even on a change to the links alone. The walk cannot take more steps than there are links, even if a file points back to itself. When two people move things, the document detaches moved children before inserting them, so a child stands in only one place. Saving from the desk and saving a draw both keep the current file's mode and metadata.
+
+## How a draw comes about
+
+No block lays a drawing out. `Draw` takes a work number for the ids of the nodes it makes and the files chunks it holds. It asks canvas's `Work` with `Ctx::query_outside`. One validator reads the file outside the block, opens it in Grida's editor, does the steps and reads what stands from the document that came of it. It answers the new file and the id of the file it started with. The contents are that validator's word: no other validator lays it out again.
+
+The op looks up the requested path again, not a path given by the answer. It compares the file id, checks who may write the resolved path and has files commit there over that snapshot, keeping the file's mode and metadata. Where the id changed, or files refused a stale write, `Work` is asked on what stands now. The steps say what stands beside what, so they mean the same there. A changed file gets its edit number only when files accepts it: the last draw to land is the one the watcher sees, even if it started first.
+
+A step that can't be done refuses the whole draw, naming the step, and nothing is written.
+
+## Who may draw
+
+files lets a program write what its own account may, so canvas asks for whoever drew: the nearest path on the way up that is guarded has to let them write, and where none is guarded anyone may. On a network where a program fills the access role, its list for the path has to let them as well. files then judges canvas itself, so a guarded folder needs both on its list. A canvas that a draw begins is canvas's own in files, since its account committed it. In somebody's home, or in a folder that is guarded, the folder's owner has it all the same.
+
+## Taking back
+
+An edit's inverse (`canvas_document::document::Back`) holds each changed field before and after. It puts a field back only if it still holds what the draw set. A node's parent and position count as one fact: if someone moved it again, it stays there, with the coordinates they gave it. A later change to the order of siblings stands. Only groups the draw itself reordered, still in that order relative to each other, go back in their original order. A restored child goes after its nearest surviving predecessor in the original list, or first.
+
+When someone added a text inside a box the draw made, the box goes and the text takes its place in the list. The editor puts the text at its old canvas position relative to its new parent, outside the flow of any row or column. It measures the result before saving. If it cannot keep that position (a turned box, for example), or if an old parent is gone or would create a loop, the whole take-back is refused. Moving an existing node into or out of a row uses the same placement as inserting one: Grida sets its position in the flow or the given coordinates, respectively. Taking back is not another draw: to have it again, draw it again.

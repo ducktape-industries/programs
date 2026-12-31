@@ -1,6 +1,6 @@
 //! What is read of a canvas's file after a save of one's own: which file stands there now, and
 //! none of what is in it.
-use super::edits::{BOXED, MIDDLE, drags, goes_to_the_desk, puts};
+use super::edits::{MIDDLE, boxed, drags, goes_to_the_desk, puts};
 use super::*;
 
 const SENT: [u8; 32] = [9; 32];
@@ -28,7 +28,7 @@ fn object(saves: u8) -> BlobId {
 }
 
 impl Files {
-    pub fn holding(cx: &TestAppContext, before: &'static str) -> Files {
+    pub fn holding(cx: &TestAppContext, before: &[u8]) -> Files {
         let saves = Rc::new(Cell::new(0));
         let lands = saves.clone();
         cx.host().handle::<Submit<files_trait::Asked>>(move |_| {
@@ -76,9 +76,10 @@ impl Files {
 
 #[test]
 fn a_save_of_ones_own_is_known_by_what_was_sent_and_not_read_back() {
-    let mut cx = opened(Some(BOXED));
+    let boxed = file(&boxed());
+    let mut cx = opened(Some(boxed));
     let put = puts(&cx);
-    let files = Files::holding(&cx, BOXED);
+    let files = Files::holding(&cx, boxed);
     goes_to_the_desk(&mut cx);
     let read = cx.host().requests::<BlobGet>().len();
     for saves in 1..=3 {

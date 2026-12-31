@@ -1,0 +1,12 @@
+[package]
+name = "canvas-contract"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+publish = false
+
+[dependencies]
+borsh = { workspace = true }
+canvas-files = { path = "../../../lib/canvas-files" }
+program = { path = "../../../sdk/program" }
+store = { path = "../../../sdk/store" }

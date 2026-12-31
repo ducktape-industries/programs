@@ -55,7 +55,7 @@ impl Canvas {
         let wanted = self.frame.as_ref();
         let wanted = wanted.and_then(|id| frames.iter().find(|frame| frame.id == *id));
         let scene = wanted.or(frames.first()).map(|frame| &frame.scene);
-        let Some(scene) = scene.or(document.scenes.first()) else {
+        let Some(scene) = scene.or(document.scene_ids().first()) else {
             return;
         };
         let here: std::collections::BTreeSet<&String> =
@@ -112,9 +112,9 @@ impl Canvas {
     /// Gives the store what was edited since the last time, once the hand is done with it.
     fn saves(&mut self, cx: &mut Context<Self>) {
         let edited = self.desk.as_mut().and_then(|desk| desk.editing.edited());
-        if let Some((diff, seen)) = edited {
+        if let Some(edit) = edited {
             let path = self.path.clone();
-            self.step(&path, Input::Edited(diff, seen), cx);
+            self.step(&path, Input::Edited(edit), cx);
         }
     }
 
@@ -215,8 +215,7 @@ impl Canvas {
 
     fn desk_head(&self, ladder: &design::Ladder, cx: &mut Context<Self>) -> Div {
         let theme = *cx.global::<Theme>();
-        let name = div().flex_1().min_w_0();
-        let name = name.child(design::quiet(file_of(&self.path), &theme).truncate());
+        let (name, take) = self.caption(file_of(&self.path), ladder, cx);
         let done = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| {
             view.closes_the_desk(cx);
         });
@@ -230,7 +229,8 @@ impl Canvas {
             .py(design::space::XS)
             .border_b_1()
             .border_color(theme.border)
-            .child(name)
+            .child(name.flex_1())
+            .children(take)
             .child(done)
     }
 
@@ -313,9 +313,7 @@ impl Canvas {
             shown.push(put_at(at, shown_at(&root, &drawing, scale, hides)));
             drawings.push(drawing);
         }
-        let unread = desk.editing.has_unread().then_some(None);
-        let drawings = drawings.iter().map(Some).chain(unread);
-        let left_out = shown_without(drawings, &theme);
+        let left_out = shown_without(drawings.iter().map(Some), &theme);
         let background = desk.editing.editor.background_color();
         let cursor = hands::pointer(desk.editing.cursor());
         let has_any = !desk.editing.editor.selection().is_empty();

@@ -28,6 +28,7 @@ attribution = { path = "../../app/attribution", optional = true }
 awaits = { path = "../../system/awaits", optional = true }
 blobs = { path = "../../system/blobs", optional = true }
 calendar = { path = "../../app/calendar", optional = true }
+canvas = { path = "../../app/canvas", optional = true }
 chat = { path = "../../app/chat", optional = true }
 compute = { path = "../../halo-extension-compute/chain", optional = true }
 connect = { path = "../../app/connect", optional = true }

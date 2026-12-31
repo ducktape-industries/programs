@@ -215,7 +215,7 @@ async fn take(
     path: String,
     document: Document,
 ) -> Result<Option<(u64, Vec<BlobId>)>, Error> {
-    let bytes = serde_json::to_vec(&document)
+    let bytes = (document.write())
         .map_err(|_| view::host::malformed(say!(path_document_did_not_encode, path)))?;
     let blobs = (bytes.chunks(BLOB_SIZE as usize))
         .map(|chunk| NewBlob {
@@ -268,9 +268,12 @@ async fn save_file(
         at: None,
     };
     let stood = host.query(stat).await?;
-    let stands = match stood.entry.map(|entry| entry.node) {
-        Some(Node::File { file, .. }) => Some(file),
-        _ => None,
+    let (stands, exec, meta) = match stood.entry {
+        Some(entry) => match entry.node {
+            Node::File { file, exec, .. } => (Some(file), exec, entry.meta),
+            _ => return Ok(Written::Overtaken),
+        },
+        None => (None, false, BTreeMap::new()),
     };
     if stands != over {
         return Ok(Written::Overtaken);
@@ -278,8 +281,8 @@ async fn save_file(
     let message = say!(canvas_path, path);
     let put = Change::Put {
         path,
-        exec: false,
-        meta: BTreeMap::new(),
+        exec,
+        meta,
         size,
         blobs,
     };

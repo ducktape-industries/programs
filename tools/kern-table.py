@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes what Canvas kerns by when it measures words, from the app's Instrument Sans.
 
-    tools/kern-table.py <app>/assets/fonts crates/app/canvas-view/src/drawing/kern.bin
+    tools/kern-table.py <app>/assets/fonts crates/lib/canvas-document/src/kern.bin
 
 For each of the four weights, for every pair of letters from a space to a tilde, the thousandths
 of the letter size the face's `kern` pairs move the second letter by: a big-endian i16 a pair, the

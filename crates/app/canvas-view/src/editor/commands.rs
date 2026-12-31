@@ -2,6 +2,7 @@
 use std::cmp::Reverse;
 use std::collections::HashSet;
 
+use canvas_document::Area;
 use grida_editor::align;
 use grida_editor::arrange::{self, ZOrder};
 use grida_editor::command::Command;
@@ -11,7 +12,6 @@ use grida_editor::mode;
 use grida_editor::traverse;
 
 use super::*;
-use crate::stage::Area;
 
 /// Room left round what the camera is sent to.
 const MARGIN: f32 = 64.;
@@ -263,7 +263,8 @@ impl Editing {
     fn copy(&mut self) -> bool {
         let chosen = self.outermost();
         let copied = self.changes.copied(&chosen, self.editor.document());
-        self.asks.push(Asks::Copy(copied.to_string()));
+        let words = copied.write().map(|file| STANDARD.encode(file));
+        self.asks.extend(words.ok().map(Asks::Copy));
         true
     }
 

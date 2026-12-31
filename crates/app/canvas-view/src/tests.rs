@@ -3,23 +3,32 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use canvas_document::testing::{canvas, container, rectangle, text};
 use files_trait::{BlobId, EntryInfo, Held, Node, PageResponse, Piece, Reply};
-use serde_json::{Value, json};
+use grida::cg::types::{BlendMode, LayerBlendMode};
 use view::methods::{BlobGet, Framing, HostNavigate, HostRandom, Navigation, OpPut, Putting};
 use view::testing::{StreamSender, TestAppContext};
 use view::wire;
 
 use super::*;
 
+mod drew;
 mod edits;
+mod look;
 mod saves;
+mod talks;
 mod two_writers;
 
 const OBJECT: BlobId = BlobId::Sha256([6; 32]);
 
 const CHUNK: BlobId = BlobId::Sha256([7; 32]);
 
-fn stored(path: String, text: &str) -> EntryInfo {
+/// The bytes files hold of a canvas.
+fn file(document: &Document) -> &'static [u8] {
+    document.write().unwrap().leak()
+}
+
+fn stored(path: String, text: &[u8]) -> EntryInfo {
     EntryInfo {
         path,
         node: Node::File {
@@ -38,7 +47,7 @@ fn nothing_stands() -> Reply {
     })
 }
 
-fn answered(query: files_trait::Query, at: &str, text: Option<&str>) -> Reply {
+fn answered(query: files_trait::Query, at: &str, text: Option<&[u8]>) -> Reply {
     match query {
         files_trait::Query::List { .. } => listing(&[], None),
         files_trait::Query::Stands { path } | files_trait::Query::Stat { path, .. } => {
@@ -63,13 +72,24 @@ fn answered(query: files_trait::Query, at: &str, text: Option<&str>) -> Reply {
     }
 }
 
-fn holds(cx: &mut TestAppContext, path: &str, text: Option<&'static str>) {
+fn nothing_is_drawn(cx: &TestAppContext) {
+    cx.host().handle::<Query<canvas_contract::Contract>>(|_| {
+        Ok(canvas_contract::Reply::Edits(PageResponse {
+            height: 1,
+            items: Vec::new(),
+            next: None,
+        }))
+    });
+}
+
+fn holds(cx: &mut TestAppContext, path: &str, text: Option<&'static [u8]>) {
+    nothing_is_drawn(cx);
     let at = path.to_owned();
     cx.host()
         .handle::<Query<files_trait::Asked>>(move |query| Ok(answered(query, &at, text)));
     cx.host().handle::<BlobGet>(move |id| {
         let chunk = id == view::pictures::blob_get_id(&CHUNK);
-        Ok(text.filter(|_| chunk).map(|text| text.as_bytes().to_vec()))
+        Ok(text.filter(|_| chunk).map(|text| text.to_vec()))
     });
 }
 
@@ -94,7 +114,7 @@ const FIRST: PageRequest = PageRequest {
 
 fn listing(paths: &[&str], next: Option<Vec<u8>>) -> Reply {
     let items = (paths.iter())
-        .map(|path| stored((*path).to_owned(), "{}"))
+        .map(|path| stored((*path).to_owned(), b"{}"))
         .collect();
     Reply::Listed(PageResponse {
         height: 1,
@@ -110,7 +130,7 @@ fn laid_out(cx: &mut TestAppContext) {
 }
 
 /// The canvas at `MAIN` on the screen, whose file is `file`.
-fn opened(file: Option<&'static str>) -> TestAppContext {
+fn opened(file: Option<&'static [u8]>) -> TestAppContext {
     let mut cx = TestAppContext::new();
     holds(&mut cx, MAIN, file);
     let routes = cx.host().stream::<HostRoute>();
@@ -147,6 +167,7 @@ fn shelved(
     let asked = Asked::default();
     let seen = asked.clone();
     let mut cx = TestAppContext::new();
+    nothing_is_drawn(&cx);
     cx.host()
         .handle::<Query<files_trait::Asked>>(move |query| match query {
             files_trait::Query::List { which, page, .. } => {
@@ -332,7 +353,8 @@ fn a_link_that_names_no_canvas_says_so_over_the_list_until_one_is_opened() {
 #[test]
 fn a_link_to_a_canvas_gives_its_path_without_the_first_slash() {
     let at = |route: &str| canvas_at(route);
-    let plan = |frame: Option<&str>| Some((PLAN.to_owned(), frame.map(str::to_owned)));
+    let plan =
+        |frame: Option<&str>| Some((PLAN.to_owned(), frame.map(str::to_owned).map(At::Frame)));
     assert_eq!(at("shared/grida/plan.grida"), plan(None));
     assert_eq!(at("shared/grida/plan.grida/one"), plan(Some("one")));
     assert_eq!(at(PLAN), plan(None));
@@ -347,11 +369,21 @@ fn no_canvases_and_a_refused_list_each_say_so() {
     assert!(cx.find("canvas/canvases-refused").is_some());
 }
 
-const FRAMED: &str = r#"{"clock":1,"nodes":{"__doc_meta__":{"links":{"s":["f1","f3"],"f1":["t1"]}},"f1":{"type":"container","name":"One","layout_target_width":400,"layout_target_height":200},"t1":{"type":"tspan","text":"Welcome back"},"f3":{"type":"container","name":"Three","layout_inset_left":500,"layout_target_width":100,"layout_target_height":100}},"scenes":["s"]}"#;
+/// Two frames, one of which says something.
+fn frames() -> Document {
+    let one = container("f1", [0., 0., 400., 200.], |_| {}).called("One");
+    let says = text("t1", [0., 0.], "Welcome back", |_| {});
+    let three = container("f3", [500., 0., 100., 100.], |_| {}).called("Three");
+    canvas([("s", vec![one.with([says]), three])])
+}
+
+fn framed() -> &'static [u8] {
+    file(&frames())
+}
 
 fn in_a_page(route: &str) -> (TestAppContext, StreamSender<FramingGiven>) {
     let mut cx = TestAppContext::new();
-    holds(&mut cx, PLAN, Some(FRAMED));
+    holds(&mut cx, PLAN, Some(framed()));
     let routes = cx.host().stream::<HostRoute>();
     let framed = cx.host().stream::<FramingGiven>();
     cx.open::<Canvas>();
@@ -369,28 +401,6 @@ fn in_a_page(route: &str) -> (TestAppContext, StreamSender<FramingGiven>) {
         cx.run_until_parked();
     }
     (cx, framed)
-}
-
-#[test]
-fn a_frame_link_names_its_file_and_the_frame_after_it() {
-    let frame = |route| {
-        let (path, frame) = file_and_frame(route);
-        (path.to_owned(), frame)
-    };
-    let plan = "/shared/grida/plan.grida".to_owned();
-    assert_eq!(frame("/shared/grida/plan.grida"), (plan.clone(), None));
-    assert_eq!(frame("/shared/grida/plan.grida/"), (plan.clone(), None));
-    assert_eq!(
-        frame("/shared/grida/plan.grida/f1"),
-        (plan, Some("f1".to_owned()))
-    );
-    assert_eq!(
-        frame("/shared/a.grida.d/x.grida/f1"),
-        (
-            "/shared/a.grida.d/x.grida".to_owned(),
-            Some("f1".to_owned())
-        )
-    );
 }
 
 #[test]
@@ -443,7 +453,7 @@ fn a_frame_gone_from_its_canvas_says_so_in_its_place() {
 #[test]
 fn a_canvas_link_the_app_opens_shows_that_canvas_and_only_one_who_may_draw_edits_it() {
     let mut cx = TestAppContext::new();
-    holds(&mut cx, PLAN, Some(FRAMED));
+    holds(&mut cx, PLAN, Some(framed()));
     cx.host()
         .handle::<HostRandom>(|len| Ok(vec![7; len as usize]));
     let routes = cx.host().stream::<HostRoute>();
@@ -465,9 +475,16 @@ fn a_canvas_link_the_app_opens_shows_that_canvas_and_only_one_who_may_draw_edits
     assert_eq!(frames_drawn(&cx), Vec::<String>::new(), "another file");
 }
 
+/// A frame and another of its size, `at` from it.
+fn beside([x, y]: [f32; 2]) -> Document {
+    let one = container("f1", [0., 0., 400., 200.], |_| {}).called("One");
+    let two = container("f2", [x, y, 400., 200.], |_| {}).called("Two");
+    canvas([("s", vec![one, two])])
+}
+
 #[test]
 fn only_the_frames_in_sight_are_drawn() {
-    let far = r#"{"clock":1,"nodes":{"__doc_meta__":{"links":{"s":["f1","f2"]}},"f1":{"type":"container","name":"One","layout_target_width":400,"layout_target_height":200},"f2":{"type":"container","name":"Two","layout_inset_left":90000,"layout_target_width":400,"layout_target_height":200}},"scenes":["s"]}"#;
+    let far = file(&beside([90000., 0.]));
     let mut cx = opened(Some(far));
     assert_eq!(
         frames_drawn(&cx),
@@ -486,7 +503,7 @@ fn only_the_frames_in_sight_are_drawn() {
 /// though a pointer's paper would show the screen under it too.
 #[test]
 fn a_finger_is_shown_a_frame_without_its_neighbours() {
-    let near = r#"{"clock":1,"nodes":{"__doc_meta__":{"links":{"s":["f1","f2"]}},"f1":{"type":"container","name":"One","layout_target_width":400,"layout_target_height":200},"f2":{"type":"container","name":"Two","layout_inset_top":210,"layout_target_width":400,"layout_target_height":200}},"scenes":["s"]}"#;
+    let near = file(&beside([0., 210.]));
     for touch in [false, true] {
         let mut cx = opened(Some(near));
         cx.simulate_touch(touch);
@@ -535,7 +552,7 @@ fn a_canvas_link_to_a_file_that_is_not_there_or_no_canvas_says_so() {
     );
     assert!(cx.has_text("It was moved, renamed or removed."));
     assert!(cx.interactivity("canvas/edit").aria.disabled == Some(true));
-    let cx = opened(Some("not json"));
+    let cx = opened(Some(b"no canvas"));
     assert!(
         cx.has_text("main.grida holds no canvas"),
         "{:?}",
@@ -545,6 +562,7 @@ fn a_canvas_link_to_a_file_that_is_not_there_or_no_canvas_says_so() {
 
 fn plan_read_by(read: impl Fn() -> Result<Reply, Error> + 'static) -> TestAppContext {
     let mut cx = TestAppContext::new();
+    nothing_is_drawn(&cx);
     cx.host()
         .handle::<Query<files_trait::Asked>>(move |query| match query {
             files_trait::Query::List { .. } => Ok(listing(&[], None)),
@@ -581,7 +599,7 @@ fn a_canvas_never_read_says_so_once_in_its_pane_and_a_press_there_reads_it_again
 
 #[test]
 fn a_canvas_read_before_says_under_it_that_the_next_read_failed() {
-    let mut cx = opened(Some(FRAMED));
+    let mut cx = opened(Some(framed()));
     assert!(cx.find("canvas/kept-refused").is_none());
     let fails = |cx: &TestAppContext| {
         cx.host().handle::<Query<files_trait::Asked>>(|_| {
@@ -593,7 +611,7 @@ fn a_canvas_read_before_says_under_it_that_the_next_read_failed() {
     cx.run_until_parked();
     assert!(cx.find("canvas/kept-refused").is_some(), "it says so");
     assert!(cx.find(PAPER).is_some(), "and the canvas stays");
-    holds(&mut cx, MAIN, Some(FRAMED));
+    holds(&mut cx, MAIN, Some(framed()));
     cx.simulate_click("canvas/kept-retry");
     cx.run_until_parked();
     assert!(cx.find("canvas/kept-refused").is_none());
@@ -652,7 +670,7 @@ fn a_gesture_on_a_canvas_moves_the_canvas_in_a_pane_and_in_a_page() {
         },
         ..Default::default()
     };
-    for (mut cx, _framed) in [(opened(Some(FRAMED)), None), {
+    for (mut cx, _framed) in [(opened(Some(framed())), None), {
         let (cx, framed) = in_a_page("/shared/grida/plan.grida/f1");
         (cx, Some(framed))
     }] {
@@ -691,11 +709,12 @@ fn a_gesture_on_a_canvas_moves_the_canvas_in_a_pane_and_in_a_page() {
 
 #[test]
 fn a_canvas_says_what_it_is_shown_without() {
-    let cx = opened(Some(FRAMED));
+    let cx = opened(Some(framed()));
     assert!(cx.find("canvas/left-out").is_none());
-    let mut file: Value = serde_json::from_str(FRAMED).unwrap();
-    file["nodes"]["f1"]["blend_mode"] = json!("multiply");
-    let cx = opened(Some(file.to_string().leak()));
+    let blends = container("f1", [0., 0., 400., 200.], |blends| {
+        blends.blend_mode = LayerBlendMode::Blend(BlendMode::Multiply);
+    });
+    let cx = opened(Some(file(&canvas([("s", vec![blends])]))));
     assert!(
         cx.has_text("Shown without: blend modes"),
         "{:?}",
@@ -726,7 +745,15 @@ fn at_the_largest_letters_a_drawings_steps_slide_under_the_words_that_say_where_
     assert_eq!(cx.cut(), Vec::<String>::new());
     let acts = cx.node("canvas/acts").children().iter();
     let acts: Vec<_> = acts.filter_map(wire::Node::key).collect();
-    assert_eq!(acts, ["canvas/previous", "canvas/next", "canvas/whole"]);
+    assert_eq!(
+        acts,
+        [
+            "canvas/previous",
+            "canvas/next",
+            "canvas/talk",
+            "canvas/whole"
+        ]
+    );
     let slides = cx.style("canvas/acts").overflow.x;
     assert_eq!(slides, Some(wire::gpui::Overflow::Scroll));
 }

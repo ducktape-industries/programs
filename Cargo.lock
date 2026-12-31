@@ -1863,20 +1863,96 @@ dependencies = [
 ]
 
 [[package]]
+name = "canvas"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "access",
+ "access-role",
+ "awaits",
+ "borsh",
+ "canvas-contract",
+ "canvas-document",
+ "canvas-files",
+ "design",
+ "ducklink",
+ "files",
+ "files-trait",
+ "grida",
+ "grida_editor",
+ "halo",
+ "identity",
+ "model-wire",
+ "ownership",
+ "ownership-role",
+ "program",
+ "programs",
+ "resource-trait",
+ "skia-safe",
+ "store",
+]
+
+[[package]]
+name = "canvas-contract"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "canvas-files",
+ "program",
+ "store",
+]
+
+[[package]]
+name = "canvas-describe"
+version = "0.1.0"
+dependencies = [
+ "canvas",
+ "describe",
+]
+
+[[package]]
+name = "canvas-document"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "flatbuffers",
+ "grida",
+ "grida_editor",
+ "seahash",
+ "serde",
+ "serde_json",
+ "zip",
+]
+
+[[package]]
 name = "canvas-files"
 version = "0.1.0"
+
+[[package]]
+name = "canvas-program"
+version = "0.1.0"
+dependencies = [
+ "canvas",
+ "program",
+]
 
 [[package]]
 name = "canvas-view"
 version = "0.1.0"
 dependencies = [
+ "abi",
  "base64 0.22.1",
+ "canvas-contract",
+ "canvas-document",
  "canvas-files",
+ "conversation",
  "file-reads",
  "files-trait",
  "futures",
  "grida",
  "grida_editor",
+ "identity-role",
+ "messaging-trait",
  "png",
  "sentences",
  "serde",
@@ -5697,6 +5773,7 @@ dependencies = [
  "borsh",
  "borsh-json",
  "calendar",
+ "canvas",
  "chat",
  "compute",
  "connect",
@@ -6177,7 +6254,6 @@ dependencies = [
  "rustc-hash",
  "seahash",
  "serde",
- "serde_json",
  "skia-safe",
  "taffy 0.9.2",
  "unicode-segmentation",
@@ -11435,6 +11511,7 @@ dependencies = [
  "awaits",
  "blobs",
  "calendar",
+ "canvas",
  "chat",
  "compute",
  "connect",

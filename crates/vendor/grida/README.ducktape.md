@@ -10,13 +10,17 @@ joins them to us stands beside them, in files of our own:
 | Folder | What it is |
 | --- | --- |
 | `upstream/` | Grida's files, byte for byte, under their own licenses. `upstream.toml` names the repository, the commit and the id each file has there. |
-| `json/` | The reader of Grida's JSON files, which Grida deleted on 19 April 2026 and the canvases kept in files are written in. No release of theirs will ever bring another, so its few changed lines are ours: `changes.patch` holds every one. |
 | `cg/`, `math2/`, `model/`, `editor/` | The crates that name those files, each file by its path, and what stands in for the parts left out (Skia's paragraphs, fonts, Markdown embeds). |
 | `skia/` | The little of `skia-safe`'s interface that the model asks of it: points, rectangles and paths, as plain numbers. |
 
 `tools/check-grida.py` runs on every change and refuses one in which a file of `upstream/` is not, letter
-for letter, the one Grida published, or one of `json/` differs by more than `changes.patch`. What we want
-otherwise goes into the folders of ours, or to Grida.
+for letter, the one Grida published. What we want otherwise goes into the folders of ours, or to Grida.
+
+`crates/lib/canvas-document` reads and writes Grida’s own files. It checks the FlatBuffer, reads
+parent links in order and asks Grida’s `decode_single_node` to read each layer once: the whole-file
+reader makes a graph of all layers for every scene. It writes with `encode_multi`. Where these leave a
+field out (names, locks, scene guides, rounded vector corners and the kind of image mask), the document
+uses the tables Grida generates from its schema. It never writes over a file with unrecognised nodes.
 
 ## Taking a newer Grida
 
@@ -28,7 +32,7 @@ Every release of gridaco/nothing is taken: none of it is ours to look after, so 
 2. Build `canvas-view` and mend what no longer fits, in `cg/`, `math2/`, `model/`, `editor/`, `skia/` and
    in `canvas-view`. Nothing Grida keeps to its own crate (`pub(crate)`) is used, so what breaks is what
    Grida offers to everybody.
-3. Run `canvas-view`'s tests. They read and write a sample of every kind of node the canvases have, drag,
+3. Run `canvas-document`'s and `canvas-view`'s tests. They write and read every kind of node there is, drag,
    type and undo on the desk, and hold the lists we name for a person to be as long as Grida's.
 4. Draw every canvas that is kept, before and after. With the canvases in a folder, run this at the commit
    before and at the commit after, each into a folder of its own, and compare the two with `diff`:
@@ -48,4 +52,4 @@ Every release of gridaco/nothing is taken: none of it is ours to look after, so 
 
 Not built from `upstream/`, and why: Grida's painter and its caches (Skia), its window (`shell/`), its
 sync over a network (our files keep the document, and two who edit at once are merged by
-`canvas-view`'s `document/laid.rs`) and its fonts (the app has its own).
+`canvas-document`) and its fonts (the app has its own).

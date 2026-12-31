@@ -1,7 +1,6 @@
 //! A canvas while it is edited: Grida's own editor over the document's scene, and the hands and keys
 //! that reach it, taken in turn by the text being typed, the paper being moved, the outline or
 //! gradient being shaped, the tool in hand, and else by what is chosen on the canvas.
-mod changes;
 mod chrome;
 mod commands;
 pub mod facts;
@@ -9,8 +8,12 @@ pub mod sheet;
 
 use std::rc::Rc;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use canvas_document::changes::{Changes, given};
+use canvas_document::fields;
 use grida::math2::rect::{self, Rectangle};
-use grida_editor::document::{Id, Mutation, PropPatch, WorkingCopy, polyline_network};
+use grida_editor::document::{Id, Mutation, PropPatch, polyline_network};
 use grida_editor::editor::{Editor, Recording};
 use grida_editor::history::Origin;
 use grida_editor::hud::{self, Hud, HudEvent, HudScene as _};
@@ -22,13 +25,11 @@ use grida_editor::paint_session::gradient::mode::{GradientSession, PaintTarget};
 use grida_editor::tool::{self, Tool, ToolMachine, ToolOutcome};
 use grida_editor::vector::mode::{EscapeStep, VecMods, VectorMode, VectorTool};
 use grida_editor::vector::ops::Mirroring;
-use serde_json::Value;
 use view::TextField;
 
-use crate::document::{Document, DocumentDiff, Drawn};
-use crate::drawing::{Drawing, Pictures, read};
+use crate::document::{Document, Edit};
+use crate::drawing::{Drawing, Pictures};
 use crate::stage::Stage;
-use changes::{Changes, given};
 use sheet::{Scene, Sheet};
 
 /// The keys held beside a press or another key.
@@ -107,13 +108,7 @@ impl Editing {
         drawn: impl IntoIterator<Item = (Id, Option<Drawing>)>,
         pictures: Rc<Pictures>,
     ) -> Option<Editing> {
-        let mut lost = Vec::new();
-        let links = document.links();
-        let read::Read { scene: read, ids } = read::scene(document, &links, scene, &mut lost)?;
-        let ids = ids.into_iter().map(|(node, name)| (node, given(&name)));
-        let mut editor = Editor::new(WorkingCopy::from_scene(read, ids.collect()));
-        let lost = lost.into_iter().map(|lost| lost.name);
-        let changes = Changes::of(document, scene, links, lost, &mut editor);
+        let (mut editor, changes) = Changes::open(document, scene)?;
         // One that holds a node by another id than the editor's is laid out anew.
         let goes_by_its_ids = |(id, drawing): &(Id, Option<Drawing>)| {
             let holds = drawing.iter().flat_map(Drawing::names);
@@ -164,18 +159,13 @@ impl Editing {
         self.changes.stem(stem);
     }
 
-    /// Whether the document has what the editor is not shown.
-    pub fn has_unread(&self) -> bool {
-        self.changes.has_unseen()
-    }
-
     /// Whether a hand is in the middle of something: what it does is told once it is done.
     pub fn is_busy(&self) -> bool {
         self.editor.gesture_mark().is_some() || self.words.is_some()
     }
 
-    /// What was edited since the last time, and the document it was edited on.
-    pub fn edited(&mut self) -> Option<(DocumentDiff, Drawn)> {
+    /// What was edited since the last time.
+    pub fn edited(&mut self) -> Option<Edit> {
         match self.is_busy() {
             true => None,
             false => self.changes.take(&self.editor),
@@ -188,8 +178,7 @@ impl Editing {
         if self.is_busy() || !self.changes.is_empty() {
             return false;
         }
-        let is_the_same = self.changes.draft().nodes == shown.nodes;
-        if is_the_same {
+        if self.changes.draft() == shown {
             return true;
         }
         self.changes.take_in(shown, &mut self.editor);
@@ -728,14 +717,15 @@ impl Editing {
     /// Puts down what the clipboard had, a step beside where it was copied, or in the middle of what
     /// is seen where that place is out of sight.
     pub fn paste(&mut self, words: &str, stage: &Stage) {
-        let Ok(copied) = serde_json::from_str::<Value>(words) else {
+        let file = STANDARD.decode(words.trim()).ok();
+        let copied = file.and_then(|file| Document::read(&file, self.changes.draft()).ok());
+        let Some(copied) = copied else {
             return;
         };
-        let roots = copied.get("grida").and_then(Value::as_array);
-        let part = |root: &Value, axis: usize| Some(root.get("at")?.get(axis)?.as_f64()? as f32);
-        let place = |root: &Value| [part(root, 0), part(root, 1)].map(Option::unwrap_or_default);
-        let roots: Vec<(&Value, [f32; 2])> = (roots.into_iter().flatten())
-            .map(|root| (root, place(root)))
+        let roots = copied.scene_ids().iter().flat_map(|id| copied.children(id));
+        let roots = roots.filter_map(|id| Some((id, copied.nodes.get(id)?)));
+        let roots: Vec<(&String, [f32; 2])> = roots
+            .map(|(id, node)| (id, fields::corner(&node.record)))
             .collect();
         let corner = |axis: usize| {
             let places = roots.iter().map(|(_, at)| at[axis]);
@@ -755,7 +745,7 @@ impl Editing {
         let mut batch = Vec::new();
         let mut index = self.editor.children(None).len();
         for (root, at) in roots {
-            let Some(fragment) = root.get("node").and_then(|node| self.changes.pasted(node)) else {
+            let Some(fragment) = self.changes.pasted(&copied, root) else {
                 continue;
             };
             let id = fragment.id.clone();

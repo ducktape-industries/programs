@@ -3,12 +3,9 @@
 //! ways with room to spare. So a gesture that begins on the canvas is the ground's as any scroller's
 //! is, and moves nothing the canvas stands in, such as a page of text, and one that came from there
 //! goes on there. What it moves the ground by, the camera is moved by.
-use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use super::*;
-use crate::document::Links;
-use crate::drawing::read::{self, Lost};
 use crate::drawing::{LeftOut, Pictures, color};
 use crate::stage::ROOM;
 use grida::cg::CGColor;
@@ -21,10 +18,7 @@ const PAST: Pixels = px(24.);
 /// What the frames of one document are read with.
 #[derive(Default)]
 pub struct Reading {
-    links: Links,
     pub pictures: Rc<Pictures>,
-    /// The nodes met that could not be read, to be told of.
-    lost: RefCell<Vec<Lost>>,
 }
 
 impl Canvas {
@@ -33,14 +27,9 @@ impl Canvas {
     pub fn lay_out(&mut self, cx: &mut Context<Self>) {
         self.drawings.clear();
         self.areas.clear();
-        self.reading = self.on_screen().and_then(Store::document).map(|document| {
-            let pictures = Rc::new(Pictures::of(document));
-            let links = document.links();
-            Reading {
-                links,
-                pictures,
-                lost: RefCell::default(),
-            }
+        let document = self.on_screen().and_then(Store::document);
+        self.reading = document.map(|document| Reading {
+            pictures: Rc::new(Pictures::of(document)),
         });
         let goes_to = self.areas_with_the_frame(cx.touch());
         if !self.stage.is_moved() {
@@ -60,6 +49,7 @@ impl Canvas {
     /// answers where that one stands, or all of them. Under a finger a canvas is read as its
     /// screens: the one asked for by itself, or all of them one under the other.
     fn areas_with_the_frame(&mut self, by_finger: bool) -> Option<Area> {
+        self.leads_to_what_is_talked_about();
         let store = &self.files.get(&self.path)?.store;
         let document = store.document()?;
         let reading = self.reading.as_ref()?;
@@ -100,22 +90,14 @@ impl Canvas {
         area
     }
 
-    /// Reads the frames that came into sight, and leaves word in the host's log of what this canvas
-    /// has and is not shown with. Whatever moves the camera or changes the frames ends here.
+    /// Reads the frames that came into sight. Whatever moves the camera or changes the frames ends
+    /// here.
     fn looks(&mut self, cx: &mut Context<Self>) {
         cx.notify();
         if self.desk.is_some() {
             return;
         }
         self.reads_what_is_seen();
-        let lost = self.reading.as_ref().map(|reading| reading.lost.take());
-        let lost = lost.unwrap_or_default();
-        if let Some(Lost { name, why }) = lost.first() {
-            let (path, count) = (&self.path, lost.len());
-            cx.host().log(format!(
-                "{path}: {count} nodes not read, the first of them {name}: {why}"
-            ));
-        }
     }
 
     fn reads_what_is_seen(&mut self) {
@@ -147,7 +129,10 @@ impl Canvas {
             .filter(|(_, area)| self.stage.seen(*area).is_some());
         let drawings = seen.filter_map(|(id, _)| self.drawings.get(id));
         let left_out = shown_without(drawings.map(Option::as_ref), cx.global::<Theme>());
-        self.under_the_hand("canvas/paper", shown, cx)
+        let talked_over = self.talked_over(cx);
+        let paper = self.under_the_hand("canvas/paper", shown, cx);
+        self.takes_hold(paper, cx)
+            .children(talked_over)
             .children(left_out)
             .when_some(self.ground().filter(|_| !cx.touch()), |paper, ground| {
                 paper.bg(color(ground))
@@ -160,7 +145,7 @@ impl Canvas {
         let store = &self.files.get(&self.path)?.store;
         let (first, _) = self.areas.first()?;
         let frame = store.frames().iter().find(|frame| frame.id == *first)?;
-        read::background(store.document()?, &frame.scene)
+        store.document()?.scenes.get(&frame.scene)?.ground
     }
 
     /// A paper with `shown` on it that two fingers zoom, and a wheel or one finger moves. It says
@@ -231,14 +216,7 @@ impl Canvas {
 
 impl Reading {
     fn drawing(&self, document: &Document, id: &str) -> Option<Drawing> {
-        let pictures = Rc::clone(&self.pictures);
-        Drawing::of(
-            document,
-            &self.links,
-            id,
-            pictures,
-            &mut self.lost.borrow_mut(),
-        )
+        Drawing::of(document, id, Rc::clone(&self.pictures))
     }
 }
 

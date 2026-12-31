@@ -2,7 +2,7 @@
 //! saved yet laid over that, and what each edit, read and write outcome asks of the view next.
 use files_trait::BlobId;
 
-use crate::document::{Document, DocumentDiff, Drawn, Frame};
+use crate::document::{Document, Edit, Frame};
 
 /// What files hold at the canvas's path: the file's object and its document.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -64,8 +64,8 @@ pub enum Holding {
 pub enum Input {
     /// Somebody looks at the canvas.
     Looked,
-    /// What was edited here, and what of the document it was edited on.
-    Edited(DocumentDiff, Drawn),
+    /// What was edited here.
+    Edited(Edit),
     /// The file as read, or why it could not be.
     Read(Result<Found, Unread>),
     /// How a write ended.
@@ -88,13 +88,6 @@ pub enum Command {
         document: Document,
         over: Option<BlobId>,
     },
-}
-
-/// What was edited at once, and what of the document it was edited on.
-#[derive(Debug)]
-struct Edit {
-    diff: DocumentDiff,
-    seen: Drawn,
 }
 
 /// What keeps a canvas from its file, in the host's words.
@@ -135,7 +128,7 @@ struct Writing {
     write: u64,
     edits: Vec<Edit>,
     /// What they make of the file's document, all of them.
-    laid: DocumentDiff,
+    laid: Edit,
     flight: Flight,
     is_overtaken: bool,
 }
@@ -237,8 +230,8 @@ impl Store {
                     self.read(&mut commands);
                 }
             }
-            Input::Edited(diff, seen) => {
-                self.unsaved.push(Edit { diff, seen });
+            Input::Edited(edit) => {
+                self.unsaved.push(edit);
                 self.lay();
                 self.write_next(&mut commands);
             }
@@ -284,11 +277,9 @@ impl Store {
         let written = self.writing.iter().flat_map(|writing| &writing.edits);
         let mut shown = known.document.clone();
         for edit in written.chain(&self.unsaved) {
-            let laid = shown.laid(&edit.diff, &edit.seen);
-            shown = shown.applied(&laid);
+            shown = shown.laid(edit);
         }
-        let is_the_same = self.shown.as_ref().is_some_and(|was| was.shows(&shown));
-        if !is_the_same {
+        if self.shown.as_ref() != Some(&shown) {
             self.frames = shown.frames();
             self.turn += 1;
         }
@@ -304,9 +295,7 @@ impl Store {
             Flight::Out => {}
             Flight::Landed => {
                 if let Some(known) = &mut self.known {
-                    let clock = known.document.clock.saturating_add(1);
-                    known.document = known.document.applied(&writing.laid);
-                    known.document.clock = clock;
+                    known.document = known.document.laid(&writing.laid);
                 }
                 self.done(commands);
             }
@@ -399,16 +388,14 @@ impl Store {
             return;
         };
         let edits = std::mem::take(&mut self.unsaved);
-        let laid = known.document.diff_to(shown);
+        let laid = known.document.edit_to(shown);
         if laid.is_empty() {
             return;
         }
-        let mut document = shown.clone();
-        document.clock = known.document.clock.saturating_add(1);
         self.writes += 1;
         commands.push(Command::Write {
             write: self.writes,
-            document,
+            document: shown.clone(),
             over: known.object,
         });
         self.writing = Some(Writing {

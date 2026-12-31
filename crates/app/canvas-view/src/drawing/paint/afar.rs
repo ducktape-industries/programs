@@ -167,9 +167,7 @@ impl Painter<'_> {
 
     /// Adds a node and all in it.
     fn adds(&self, id: NodeId, cuts: &[Cut], seen: &mut Seen) {
-        let Laid {
-            scene, geometry, ..
-        } = self.drawing;
+        let (scene, geometry) = (&self.drawing.scene, &self.drawing.geometry);
         let Ok(node) = scene.graph.get_node(&id) else {
             return;
         };

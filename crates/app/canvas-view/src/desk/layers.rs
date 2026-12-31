@@ -300,6 +300,7 @@ impl Canvas {
                     .id(ElementId::Name(format!("canvas/turns:{}", row.id).into()))
                     .child(mark.text_color(theme.muted))
                     .role(Role::Button)
+                    .focusable()
                     .aria_label(say!(layers_in, name = row.name))
                     .aria_expanded(row.expanded)
                     .on_click(turns)

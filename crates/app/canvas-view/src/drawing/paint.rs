@@ -11,8 +11,8 @@ use grida::cg::fe::{FeBlur, FilterShadowEffect, LayerEffects};
 use grida::cg::stroke_width::StrokeWidth;
 use grida::cg::types::{
     AttributedString, ImagePaint, ImagePaintFit, Paint, Paints, RectangularCornerRadius,
-    ResourceRef, StrokeAlign, StrokeCap, StrokeJoin, StrokeMarkerPreset as Mark, TextAlign,
-    TextAlignVertical, TextDecorationLine, TextStyleRec,
+    StrokeAlign, StrokeCap, StrokeJoin, StrokeMarkerPreset as Mark, TextAlign, TextAlignVertical,
+    TextDecorationLine, TextStyleRec,
 };
 use grida::math2::box_fit::BoxFit;
 use grida::math2::rect::Rectangle;
@@ -396,14 +396,22 @@ impl Painter<'_> {
     }
 
     /// Words whose letters stand closer together or further apart than their face sets them, which
-    /// gpui does for no text: each letter is one of its own.
+    /// gpui does for no text: each letter is one of its own, in the place it was measured to have.
+    /// Left to its own width a letter would take whole pixels, and the line would grow long.
     fn spaced(&self, row: Div, words: &str, set: &Lettering<'_>) -> Div {
         let by = self.long(letters::spacing(set.style));
-        let letter = |letter: char| {
+        let letter = |(letter, kern, wide): (char, f32, Option<f32>)| {
             let letter = letter.to_string();
-            div().flex_none().whitespace_nowrap().mr(by).child(letter)
+            let place = div().flex_none().whitespace_nowrap().ml(self.long(kern));
+            match wide {
+                Some(wide) => place.w(self.long(wide)),
+                None => place.mr(by),
+            }
+            .child(letter)
         };
-        let row = row.flex().children(words.chars().map(letter));
+        let row = row
+            .flex()
+            .children(letters::places(words, set.style).map(letter));
         aligned(row, set.align)
     }
 
@@ -612,8 +620,7 @@ impl Painter<'_> {
             printed,
             coverage,
         } = *fill;
-        let (ResourceRef::RID(source) | ResourceRef::HASH(source)) = &paint.image;
-        let picture = self.drawing.pictures.get(source)?;
+        let picture = self.drawing.pictures.get(&paint.image)?;
         let fit = match &paint.fit {
             ImagePaintFit::Fit(BoxFit::Contain) => ObjectFit::Contain,
             ImagePaintFit::Fit(BoxFit::Fill) => ObjectFit::Fill,
@@ -787,6 +794,11 @@ impl Painter<'_> {
         let place = match style.font_style_italic {
             true => place.italic(),
             false => place,
+        };
+        // Words that are measured with no pair moved closer are drawn so.
+        let place = match style.font_kerning {
+            true => place,
+            false => unkerned(place),
         };
         let place = match style
             .text_decoration
@@ -1173,6 +1185,12 @@ fn ground(paint: &Paint, area: Rectangle, shown: Rectangle) -> Option<Background
     };
     let angle = way[0].atan2(-way[1]).to_degrees().rem_euclid(360.);
     Some(linear_gradient(angle, stop(first), stop(last)))
+}
+
+fn unkerned(mut place: Div) -> Div {
+    let features = vec![("kern".to_owned(), 0)];
+    place.style().text.font_features = Some(gpui::FontFeatures(Arc::new(features)));
+    place
 }
 
 /// Words whose parts are each set in a style of their own.

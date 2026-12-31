@@ -6,17 +6,20 @@ extern crate view as _;
 
 mod aloud;
 mod desk;
-mod document;
 mod drawing;
+mod drew;
 mod editor;
 mod paper;
 mod saving;
 mod stage;
 mod store;
+mod talks;
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use canvas_contract::{At, Spot, canvas_at};
+use canvas_document::{Area, document};
 use canvas_files::EXTENSION;
 use files_trait::{
     BLOB_KIND, BLOB_SIZE, BlobId, Change, Commit, EntryInfo, Node, PageRequest, Snapshot, Which,
@@ -30,9 +33,11 @@ use view::{Div, Paged, Stateful};
 use crate::desk::Desk;
 use crate::document::{Document, Frame};
 use crate::drawing::Drawing;
+use crate::drew::Drew;
 use crate::saving::Held;
-use crate::stage::{Area, Stage};
+use crate::stage::Stage;
 use crate::store::{Found, Holding, Input, Kept, Store, Unshown};
+use crate::talks::Talks;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Canvas {
@@ -72,6 +77,10 @@ pub struct Canvas {
     words: String,
     #[serde(skip)]
     told: design::Told,
+    #[serde(skip)]
+    drew: Drew,
+    #[serde(skip)]
+    talks: Talks,
 }
 
 impl View for Canvas {
@@ -109,14 +118,23 @@ impl View for Canvas {
         })
         .detach();
         cx.follow::<HostSession>((), |view, session, cx| match session {
-            Ok(session) if session.connected => view.try_again(cx),
-            Ok(_) => {}
+            Ok(session) => {
+                view.is_seated(&session, cx);
+                if session.connected {
+                    view.try_again(cx);
+                }
+            }
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
+        self.drew = Drew::follow(cx);
+        self.follows_who_keeps_what_is_said(cx);
         match self.path.is_empty() {
             true => self.refresh(cx),
-            false => self.focus(cx),
+            false => {
+                self.follows_what_is_drawn(cx);
+                self.focus(cx);
+            }
         }
     }
 }
@@ -164,29 +182,6 @@ fn again(kept: Kept) -> Input {
     }
 }
 
-fn file_and_frame(route: &str) -> (&str, Option<String>) {
-    let file_end = format!(".{EXTENSION}/");
-    match route.find(&file_end) {
-        Some(at) => {
-            let (path, part) = route.split_at(at + file_end.len() - 1);
-            let frame = part.trim_start_matches('/');
-            (
-                path,
-                Some(frame.to_owned()).filter(|frame| !frame.is_empty()),
-            )
-        }
-        None => (route, None),
-    }
-}
-
-/// The canvas a route names, and the frame of it. A link to this program gives the file's path
-/// without the slash it begins with.
-fn canvas_at(route: &str) -> Option<(String, Option<String>)> {
-    let (path, frame) = file_and_frame(route.trim());
-    let is_canvas = path.ends_with(&format!(".{EXTENSION}"));
-    is_canvas.then(|| (format!("/{}", path.trim_start_matches('/')), frame))
-}
-
 fn file_of(path: &str) -> String {
     path.rsplit('/').next().unwrap_or_default().to_owned()
 }
@@ -222,19 +217,24 @@ fn canvas_id(path: &str) -> ElementId {
 }
 
 impl Canvas {
-    fn go_to(&mut self, canvas: Option<(String, Option<String>)>, cx: &mut Context<Self>) {
-        let Some((path, frame)) = canvas else {
+    fn go_to(&mut self, canvas: Option<(String, Option<At>)>, cx: &mut Context<Self>) {
+        let Some((path, at)) = canvas else {
             return self.shelve(cx);
         };
         self.closes_the_desk(cx);
-        if path != self.path {
+        let is_another = path != self.path;
+        if is_another {
             self.leaves_the_file(cx);
         }
         self.path = path;
+        if is_another {
+            self.follows_what_is_drawn(cx);
+            self.follows_what_is_said(cx);
+        }
         if let Some(shelf) = &mut self.shelf {
             shelf.rest();
         }
-        self.frame = frame;
+        self.opens_at(at);
         self.focus(cx);
         self.name_place(cx);
     }
@@ -540,7 +540,8 @@ impl Canvas {
                 design::icon_button("canvas/edit", glyph, say!(edit), &ladder, &theme, press);
             edit.enabled(
                 self.on_screen()
-                    .is_some_and(|store| store.document().is_some()),
+                    .and_then(Store::document)
+                    .is_some_and(|document| document.unknown == 0),
             )
         });
         let whole = design::icon_button(
@@ -551,34 +552,47 @@ impl Canvas {
             &theme,
             whole,
         );
+        let talk_button = self.talk_button(&ladder, cx);
         let previous = step("canvas/previous", "chevron-left", say!(previous_frame), -1);
         let next = step("canvas/next", "chevron-right", say!(next_frame), 1);
-        let said = div().min_w_0().child(design::quiet(said, &theme));
-        let acts = div().flex().items_center().gap(design::space::XS);
+        let (said, take) = self.caption(said, &ladder, cx);
+        let acts = div()
+            .flex()
+            .items_center()
+            .min_h(ladder.control)
+            .gap(design::space::XS);
         let bar = div()
             .px(design::space::MD)
             .py(design::space::SM)
             .border_t_1()
             .border_color(theme.border);
-        let bar = match ladder.narrow {
-            true => bar.child(said).child(
+        let rem = window.rem_size();
+        let width = cx.measure(move |size| design::width_class(size.width, rem));
+        let compact = ladder.touch || width == design::WidthClass::Compact;
+        let bar = match (ladder.narrow, take) {
+            (true, take) => bar.child(said.h(ladder.control)).child(
                 acts.id("canvas/acts")
                     .overflow_x_scroll()
+                    .children(take)
                     .children([previous, next].map(|step| step.flex_none()))
+                    .child(talk_button.flex_none())
                     .child(whole.flex_none())
                     .children(edit.map(|edit| edit.flex_none()))
                     .children(list.map(|list| list.flex_none())),
             ),
-            false => bar.child(
+            (false, Some(take)) if compact => bar.child(acts.child(said.flex_1()).child(take)),
+            (false, take) => bar.child(
                 acts.children(list)
                     .child(previous)
-                    .child(said.flex_1().truncate())
+                    .child(said.flex_1())
+                    .children(take)
+                    .child(talk_button)
                     .child(whole)
                     .child(next)
                     .children(edit),
             ),
         };
-        let viewer = self.drawn(viewer, cx).flex_1().min_h_0();
+        let viewer = self.with_talk(viewer, &ladder, cx);
         if ladder.touch {
             let back = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.leave(cx));
             let nav = match self.visits.landed_on(1) {

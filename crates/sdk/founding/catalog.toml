@@ -390,10 +390,8 @@ summary = "what this network runs, from its nodes to each app, and how to ask fo
 
 [[programs]]
 id = "ducktape-industries/canvas"
-view = "canvas_view"
 title = "Canvas"
 summary = "a design board to draw and lay out screens, posters and diagrams on, for people and agents"
-needs = ["ducktape-industries/files"]
 
 [[programs]]
 id = "ducktape-industries/notices"

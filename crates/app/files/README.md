@@ -202,34 +202,12 @@ large contents off the validators' disks"). `set_file_limit` caps what one new f
 
 A file whose name ends in `.grida` is a canvas, a design document people draw and look at in Canvas. That is
 an app a network adds, and a new one has none: where programs' `program` answers null for
-`ducktape-industries/canvas`, nobody sees the drawing until somebody adds it, so send them
-`duck://example-0a1b2c3d/@ducktape-industries/updates/ducktape-industries/canvas` beside the canvas's own
-link. An agent draws one by writing the file, since it is JSON: `nodes` by id, `scenes` naming the pages,
-and in `__doc_meta__` who holds whom. This one is a white card with a title:
-
-```json
-{"clock": 1, "scenes": ["signup"], "nodes": {
-  "signup": {"type": "scene", "id": "signup", "name": "Sign up", "active": true, "locked": false, "guides": [], "edges": [],
-    "constraints": {"children": "multiple"}, "background_color": {"r": 0.9, "g": 0.9, "b": 0.9, "a": 1}},
-  "phone": {"type": "container", "id": "phone", "name": "Sign up / phone", "active": true, "locked": false,
-    "layout_positioning": "absolute", "layout_inset_left": 0, "layout_inset_top": 0,
-    "layout_target_width": 390, "layout_target_height": 320, "corner_radius": 24, "clips_content": true,
-    "opacity": 1, "fill_paints": [{"type": "solid", "active": true, "color": {"r": 1, "g": 1, "b": 1, "a": 1}}]},
-  "title": {"type": "tspan", "id": "title", "name": "Title", "active": true, "locked": false,
-    "layout_positioning": "absolute", "layout_inset_left": 24, "layout_inset_top": 32,
-    "layout_target_width": 342, "layout_target_height": "auto", "opacity": 1,
-    "text": "Join the studio", "font_family": "Inter", "font_size": 24, "font_weight": 600, "line_height": 1.4,
-    "fill_paints": [{"type": "solid", "active": true, "color": {"r": 0.07, "g": 0.07, "b": 0.07, "a": 1}}]},
-  "__doc_meta__": {"type": "__doc_meta__", "id": "__doc_meta__", "links": {"signup": ["phone"], "phone": ["title"]}}
-}}
-```
-
-Positions count from the node that holds this one. Give each screen or variant a frame of its own, and send
-the person the link of the frame you mean. People may be drawing on it as you write: what they do there is
-saved to the same file, so read it again and give a `base` like for any other. `image_view` opens no canvas,
-so you can't see how yours came out: keep to the kinds of node above, leave text more room than it seems to
-need, and ask whoever it is for whether it reads as meant. For a quick sketch or a diagram people move around
-together, sketch is the better place, an app to add just the same.
+`ducktape-industries/canvas`, nobody sees or draws one until somebody adds it, so send them
+`duck://example-0a1b2c3d/@ducktape-industries/updates/ducktape-industries/canvas`. An agent draws with that
+program too: its `draw` puts a button under a card or words in a box, its `look` says what stands on a canvas,
+and its guide goes through both. The file is one of Grida's own and no text, so never write or edit it here.
+For a quick sketch or a diagram people move around together, sketch is the better place, an app to add just
+the same.
 
 ## Show a file to somebody with no account
 

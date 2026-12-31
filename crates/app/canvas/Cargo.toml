@@ -1,0 +1,35 @@
+[package]
+name = "canvas"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+abi = { workspace = true }
+access-role = { path = "../../roles/access" }
+borsh = { workspace = true }
+canvas-contract = { path = "contract" }
+canvas-document = { path = "../../lib/canvas-document" }
+canvas-files = { path = "../../lib/canvas-files" }
+design = { path = "../../sdk/design" }
+ducklink = { workspace = true }
+files-trait = { path = "../../traits/files" }
+grida = { path = "../../vendor/grida/model" }
+grida_editor = { path = "../../vendor/grida/editor" }
+model-wire = { path = "../../lib/model-wire" }
+ownership-role = { path = "../../roles/ownership" }
+program = { path = "../../sdk/program" }
+resource-trait = { path = "../../traits/resource" }
+skia-safe = { path = "../../vendor/grida/skia" }
+store = { path = "../../sdk/store" }
+
+[dev-dependencies]
+access = { path = "../../system/access" }
+awaits = { path = "../../system/awaits" }
+canvas-document = { path = "../../lib/canvas-document", features = ["testing"] }
+files = { path = "../files" }
+halo = { path = "../../system/halo" }
+identity = { path = "../../system/identity" }
+ownership = { path = "../../system/ownership" }
+programs = { path = "../../system/programs" }
