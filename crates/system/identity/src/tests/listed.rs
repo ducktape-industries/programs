@@ -6,8 +6,6 @@ use crate::{Account, Card, Category, Control, Kind, Life, Standing};
 
 const EVERYONE: [&str; 2] = ["which: Which::Every", "which = Whom::Every"];
 
-const LISTS_THEM_A_PAGE_AS_SCROLLED: &str = "app/explorer-view/src/queries.rs";
-
 const READS: [&str; 4] = [
     "Which::ManagedBy(",
     "harness_contract::ask::Setups {",
@@ -121,10 +119,9 @@ fn no_view_reads_everyones_accounts() {
         .into_iter()
         .filter(|(_, source)| names(source, &EVERYONE));
     let reading: Vec<String> = everyone.map(|(at, _)| at).collect();
-    assert_eq!(
-        reading,
-        [LISTS_THEM_A_PAGE_AS_SCROLLED],
-        "ask for the accounts drawn (view::accounts), find one by its name (Which::Named), or list \
+    assert!(
+        reading.is_empty(),
+        "{reading:?}: ask for the accounts drawn (view::accounts), find one by its name (Which::Named), or list \
          and count one kind of them a page at a time (Which::Of)"
     );
 }

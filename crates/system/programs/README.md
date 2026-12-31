@@ -513,15 +513,6 @@ What a program may send and who may use it is not changed by that; it is only ab
   ownership's for `policies`. An unknown address leaves Settings where it was and says so.
 - `duck://example-0a1b2c3d/programs/photo/12` opens Account's photo editor for agent 12, for its manager alone.
   The link picks no file. The person presses Change photo… to choose one.
-- Explorer shows what happened on the network, and `views` lists it as `explorer` where it runs.
-  `duck://example-0a1b2c3d/explorer/program/ducktape-industries/chat` is an app's page there, with its commit, holder
-  and changes: send it to somebody who asks what an app is or who changed it. `tx/<height>/<position>` in place of
-  `program/…` is one op with what it did, `block/<height>` a block, `account/<number>` what one account did, and
-  `txs/ducktape-industries/chat` the ops sent to one app. One that names nothing leaves the reader where they are and says so.
-- `duck://example-0a1b2c3d/explorer/program/ducktape-industries/chat/send/<op>` opens a form with that op filled in, which
-  says what it does and goes out only when the reader presses Send, as them. The op is its JSON, percent-encoded, or its
-  bytes in URL-safe base64 where it has a `/` in it or is over 256 bytes long. Prefer a request in approvals: the reader finds that again, and you hear
-  how it ended.
 
 # Inside programs
 
@@ -789,8 +780,7 @@ changes would each be taken alone and cannot stand beside each other, since nobo
 go. What each needs is kept once all of them are placed, so no step is taken to have lost what the next one
 brings.
 
-`ScheduleOver` is one change for a block that is named, as a person types it in Explorer or for
-`ducktape`. `ScheduleOverIn`, `ScheduleAfter` and `ScheduleTogether` are what votes and pages from before
+`ScheduleOver` is one change for a named block. `ScheduleOverIn`, `ScheduleAfter` and `ScheduleTogether` are what votes and pages from before
 `Schedule` carry: this program reads them still, and whoever reads a vote reads them as `Schedule`
 (`programs_role::Op::read`).
 
@@ -2154,8 +2144,7 @@ with `chain.at` runs what was due in it.
 ## 7. Describe
 
 A program ships, beside its code, a pure wasm module that turns an op's
-bytes into what a person reads: a title and typed fields. Explorer shows
-it on a transaction's page; no list of transactions shows it.
+bytes into what a person reads: a title and typed fields.
 `describe/src/lib.rs` is its one line, `describe::export!(poll::Op);`, which shows an op by its
 own shape: its variant as the title and each field by its name. `make wasm-programs` builds that
 crate, and packing embeds it. Where an op deserves better words, write them in `lib.rs` and name

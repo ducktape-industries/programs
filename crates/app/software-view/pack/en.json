@@ -16,7 +16,7 @@
     "apps_stay_behind_they_do": "{apps} stay behind: they do not fit what runs here, and their panes say why.",
     "around_block": "around {block}",
     "before_it": "Before it",
-    "block": "Number in Explorer",
+    "block": "Activation block",
     "bringing_it_here_failed_why": "Bringing it here failed: {why}",
     "bringing_new_version_onto_network": "Bringing the new version onto the network: {done, number} of {of, plural, one {# file} other {# files}}.",
     "built_from": "Built from",

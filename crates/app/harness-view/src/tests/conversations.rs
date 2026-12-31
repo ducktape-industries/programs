@@ -154,7 +154,7 @@ fn where_an_entry_is_copies_on_a_press() {
     assert_eq!(
         cx.host().requests::<ClipboardWrite>(),
         [format!(
-            "#2 · Explorer 9,002 · {} · snapshot abababababab",
+            "#2 · {} · snapshot abababababab",
             design::date(1_760_000_002_000)
         )]
     );

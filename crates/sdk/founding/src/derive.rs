@@ -736,7 +736,7 @@ mod tests {
         program(path, "app/lone", "lone");
         write(path, "app/chat-view", "chat-view", RIDES_CHAT);
         let alone = "[package.metadata.ducktape]\nships = true\n";
-        write(path, "app/explorer-view", "explorer-view", alone);
+        write(path, "app/events-view", "events-view", alone);
         write(path, "app/example-view", "example-view", "[dependencies]\n");
         root
     }
@@ -833,7 +833,7 @@ mod tests {
         assert_eq!(lists.unviewed, ["base"]);
         assert_eq!(lists.unfounded, ["lone"]);
         assert_eq!(lists.rides, [pair("chat", "chat_view")]);
-        assert_eq!(lists.alone, ["explorer_view"]);
+        assert_eq!(lists.alone, ["events_view"]);
     }
 
     #[test]
@@ -935,10 +935,10 @@ mod tests {
             lists.riders,
             [pair("chat", "chat_pad"), pair("chat", "chat_view")]
         );
-        write(root.path(), "app/chat", "chat", &packs("explorer-view"));
+        write(root.path(), "app/chat", "chat", &packs("events-view"));
         let refused = derived(root.path()).unwrap_err();
         assert!(
-            refused.starts_with("chat packs explorer-view, which does not ride it"),
+            refused.starts_with("chat packs events-view, which does not ride it"),
             "{refused}"
         );
     }

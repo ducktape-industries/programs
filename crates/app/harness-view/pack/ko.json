@@ -75,9 +75,9 @@
     "agent · {called}",
     "에이전트 · {called}"
   ],
-  "agent_frames_opened_at_block": [
-    "{agent} · {frames, plural, one {# frame} other {# frames}} · opened (Explorer {opened, number})",
-    "{agent} · 프레임 {frames}개 · 열림 (탐색기 {opened, number})"
+  "agent_frames": [
+    "{agent} · {frames, plural, one {# frame} other {# frames}}",
+    "{agent} · 프레임 {frames}개"
   ],
   "agent_is_answered_by_provider": [
     "The agent is answered by {provider}, which needs no account here. Pick one above to change that.",
@@ -86,10 +86,6 @@
   "agent_key_request": [
     "Agent key request",
     "에이전트 키 요청"
-  ],
-  "agent_opened_at_block": [
-    "{agent} · opened (Explorer {opened, number}) · {asks}",
-    "{agent} · 열림 (탐색기 {opened, number}) · {asks}"
   ],
   "agent_opened_day_at_block": [
     "{agent} · opened {day} · {asks}",
@@ -803,9 +799,9 @@
     "Estimated price",
     "추정 요금"
   ],
-  "event_event_block_height": [
-    "Event {event} · Explorer {height}",
-    "이벤트 {event} · 탐색기 {height}"
+  "event_event": [
+    "Event {event}",
+    "이벤트 {event}"
   ],
   "events_without_attribution_are_left": [
     "{unattributed, plural, one {# event} other {# events}} without attribution are left out.",
@@ -1132,12 +1128,12 @@
     "에이전트는 이 공급자의 계정을 사용합니다. 계정은 ‘모델’에서 확인하세요."
   ],
   "its_last_count_model_asks": [
-    "Its last {count} model asks got no answer, from Explorer {since} to {height}: {text}",
-    "최근 모델 요청 {count}건에 응답이 없습니다(탐색기 {since}~{height}): {text}"
+    "Its last {count} model asks got no answer: {text}",
+    "최근 모델 요청 {count}건에 응답이 없습니다: {text}"
   ],
   "its_last_model_ask_got": [
-    "Its last model ask got no answer (Explorer {height}): {text}",
-    "최근 모델 요청에 응답이 없습니다(탐색기 {height}): {text}"
+    "Its last model ask got no answer: {text}",
+    "최근 모델 요청에 응답이 없습니다: {text}"
   ],
   "its_manager_always": [
     "Its manager always.",
@@ -2411,10 +2407,6 @@
     "Sent",
     "보냄"
   ],
-  "seq_block_height_time": [
-    "#{seq} · Explorer {height, number} · {time}",
-    "#{seq} · 탐색기 {height, number} · {time}"
-  ],
   "server_tools": [
     "Server tools",
     "서버 도구"
@@ -3027,9 +3019,13 @@
     "Waiting {names}",
     "기다리는 중: {names}"
   ],
+  "waiting_on_model": [
+    "Waiting on {model}",
+    "{model} 응답 대기 중"
+  ],
   "waiting_on_model_last_moved": [
-    "Waiting on {model} · its last move: Explorer {last_height, number}",
-    "{model} 응답 대기 중 · 마지막 활동: 탐색기 {last_height, number}"
+    "Waiting on {model} · last activity: {time}",
+    "{model} 응답 대기 중 · 마지막 활동: {time}"
   ],
   "waiting_on_others": [
     "Waiting on others",

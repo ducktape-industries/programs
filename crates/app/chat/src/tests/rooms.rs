@@ -1,4 +1,4 @@
-//! How an op reads in the explorer (`describe`).
+//! How an op reads to a person (`describe`).
 use super::channels::meta;
 use super::*;
 use crate::describe;

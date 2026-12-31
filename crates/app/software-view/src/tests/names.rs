@@ -13,19 +13,13 @@ fn an_app_is_the_one_that_runs_without_its_owner_or_by_the_name_the_network_gave
         (id.to_owned(), runs)
     };
     let pack = [
-        "valset", "x/valset", "x/chat", "x/files", "x/wake", "x/forge", "explorer", "canvas",
+        "valset", "x/valset", "x/chat", "x/files", "x/wake", "x/forge", "events", "canvas",
     ];
     let live = [
-        "valset",
-        "chat",
-        "files",
-        "x/files",
-        "y/git",
-        "y/explorer",
-        "y/canvas",
+        "valset", "chat", "files", "x/files", "y/git", "y/events", "y/canvas",
     ];
     let renamed = |(from, to): (&str, &str)| (from.to_owned(), to.to_owned());
-    let renames = [("forge", "y/git"), ("explorer", "y/explorer")].map(renamed);
+    let renames = [("forge", "y/git"), ("events", "y/events")].map(renamed);
     let (here, names) = as_run_here(
         pack.map(offered).into(),
         &live.map(runs).into(),
@@ -35,14 +29,7 @@ fn an_app_is_the_one_that_runs_without_its_owner_or_by_the_name_the_network_gave
     assert_eq!(
         here,
         [
-            "valset",
-            "x/valset",
-            "chat",
-            "x/files",
-            "x/wake",
-            "y/git",
-            "y/explorer",
-            "canvas"
+            "valset", "x/valset", "chat", "x/files", "x/wake", "y/git", "y/events", "canvas"
         ]
     );
     let names: Vec<(&str, &str)> = names
@@ -53,7 +40,7 @@ fn an_app_is_the_one_that_runs_without_its_owner_or_by_the_name_the_network_gave
         names,
         [
             ("chat", "x/chat"),
-            ("y/explorer", "explorer"),
+            ("y/events", "events"),
             ("y/git", "x/forge")
         ]
     );

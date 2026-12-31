@@ -151,6 +151,10 @@
     "done without asking {by}",
     "{by}의 추가 확인 없이 실행됨"
   ],
+  "done_without_asking_you": [
+    "done without asking you",
+    "추가 확인 없이 실행됨"
+  ],
   "done_without_asking_you_when": [
     "done without asking you, {when}",
     "{when}에 추가 확인 없이 실행됨"
@@ -162,10 +166,6 @@
   "history": [
     "History",
     "기록"
-  ],
-  "in_block_height": [
-    "Explorer {height, number}",
-    "탐색기 {height, number}"
   ],
   "in_full": [
     "In full",

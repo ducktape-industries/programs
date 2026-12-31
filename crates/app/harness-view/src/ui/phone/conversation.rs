@@ -100,10 +100,9 @@ fn actions_sheet(
                 .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(say!(
-                    agent_frames_opened_at_block,
+                    agent_frames,
                     agent = view.agent_name(row.agent),
-                    frames = row.frames,
-                    opened = row.opened
+                    frames = row.frames
                 )),
         );
     let body = match view.arming == Some(Arm::Close(id)) {

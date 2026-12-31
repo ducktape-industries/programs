@@ -27,7 +27,7 @@ read in better words (`make wasm-programs`). An op a view sends by a trait
 such ops names a third function, which reads those bytes and says them in the words of
 its own op that does the same: `describe::export!(chat::Op, chat::describe, chat::describe_by_trait)`.
 
-`Value` is a small vocabulary, so a reader (Explorer) can show an account
+`Value` is a small vocabulary, so a reader can show an account
 as a name, a program as a link, a hash short. It may gain kinds at its end, and
 whoever adds one says how the first kinds put it (`Value::in_first_kinds`, which
 the compiler makes them answer): an op inside an op (`Value::Op`, below) as its

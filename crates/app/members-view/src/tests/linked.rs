@@ -72,7 +72,7 @@ fn someone_of_a_linked_network_is_shown_by_the_name_they_go_by_and_what_is_held_
                 cx.texts()
             );
         }
-        for button in ["members-report", "members-block", "members-explorer"] {
+        for button in ["members-report", "members-block"] {
             assert!(cx.find(button).is_some(), "touch {touch}, {button}");
         }
         assert!(

@@ -257,7 +257,7 @@ fn a_vote_whose_block_has_come_is_worded_no_longer_and_its_notice_is_taken_back(
     let said = words(&store, &first[0]).unwrap();
     assert_eq!(said.title, "account 10 proposes new rules");
     let version = next.version;
-    let at_number = format!("Version {version} begins at number {from} in Explorer.");
+    let at_number = format!("Version {version} begins at block {from}.");
     assert_eq!(said.body, format!("{at_number} Your approval is needed."));
     let in_two_hours = Moving {
         now: Some(7_200_000 / (from - height)),

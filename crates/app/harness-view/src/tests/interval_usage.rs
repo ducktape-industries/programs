@@ -78,13 +78,9 @@ fn an_opened_call_says_what_is_known_of_it_and_nothing_of_what_is_not() {
     let (mut cx, _) = seated(net, EDDY);
     presses(&mut cx, &["agent-12", "usage-models-0"]);
     for (call, says, took) in [
-        (
-            1,
-            "Event 1 · Explorer 9001 · frame 3 · execution model/1",
-            true,
-        ),
-        (719, "Event 719 · Explorer 550 · frame 50", false),
-        (720, "Event 720 · Explorer 550", false),
+        (1, "Event 1 · frame 3 · execution model/1", true),
+        (719, "Event 719 · frame 50", false),
+        (720, "Event 720", false),
     ] {
         presses(&mut cx, &[&format!("usage-call-{call}")]);
         assert!(cx.has_text(says), "{:?}", cx.texts());

@@ -558,13 +558,15 @@ fn answer(
                 true => design::clock,
                 false => design::day,
             };
-            let when = (signed.at.map(told)).unwrap_or_else(|| words::block(signed.height));
             let signed_by = signed.by;
             let signer = called(names, signed_by);
             let signed = signature::Signed {
                 name: &signer,
                 said: words::answered_by(&signed.answered, &signer),
-                caption: format!("{signer} · {when}"),
+                caption: match signed.at.map(told) {
+                    Some(when) => format!("{signer} · {when}"),
+                    None => signer.clone(),
+                },
                 is_new,
             };
             let drawn = signature::signature(signed, ladder, theme);

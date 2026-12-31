@@ -76,7 +76,7 @@ fn catalog() -> Vec<Offered> {
         offered("chat", &[], &[], false),
         offered("sessions", &[], &["sessions"], false),
         offered(TOUR, &["sessions"], &[], false),
-        offered("explorer", &[], &[], true),
+        offered("events", &[], &[], true),
         offered(RANK, &[], &[], false),
     ]
 }
@@ -826,7 +826,7 @@ fn a_name_another_holds_is_added_by_a_vote_and_a_new_bare_one_only_at_founding()
         assert_eq!(asked(&cx), [rank_with(None).motion().unwrap()]);
     }
     let mut cx = opened(Network::default());
-    press(&mut cx, "app-explorer");
+    press(&mut cx, "app-events");
     reads(&cx, &["Nobody now"]);
     has_none(&cx, &["apps-add"]);
 }

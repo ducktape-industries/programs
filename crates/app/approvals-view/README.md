@@ -75,9 +75,10 @@ A row of either list carries no op, so the view reads what each request suggests
 from once (approvals' `Numbered`) and keeps both, since neither ever changes. What the things an op
 names are called can change, so that is asked with each read of a list or a card and never kept, save
 what a signer read them as: that comes with a request once it is signed, and is read once then. It
-asks for all the requests it does not hold yet at once, a page of them to a question, and the time a
-request last moved comes with them, so the block a row names is asked of the chain only where it is
-another.
+asks for all the requests it does not hold yet at once, a page of them to a question, along with the time each request last moved.
+For an earlier answer the view asks the chain for the time of its block. Where the node no longer
+lists that time, the answer stands without a time. It still says if the request went through
+without asking the reader.
 
 Waiting is read whole in one question, since a request can be alike with any other that waits.
 History is read a page at a time as it is scrolled (`view::Paged`). Senders' names are read with

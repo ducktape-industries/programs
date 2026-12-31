@@ -466,11 +466,11 @@ fn a_new_folder_asked_for_on_desk_is_named_in_workspace() {
     assert!(cx.find(crate::NAMING).is_some(), "{:?}", cx.texts());
 }
 
-/// Chat and Forge on their own, and Compute, Explorer and Nodes in a group.
+/// Chat and Forge on their own, and Compute, Events and Nodes in a group.
 pub(super) fn with_a_group() -> SlotRail {
     let mut rail = chat_on_the_rail();
     rail.rows
-        .extend(["Nodes", "Compute", "Explorer"].map(|label| SlotRow {
+        .extend(["Nodes", "Compute", "Events"].map(|label| SlotRow {
             program: label.to_lowercase(),
             label: label.into(),
             group: Some("Monitor".into()),
@@ -499,7 +499,7 @@ fn the_magnifier_of_every_place_lists_the_apps_finds_one_by_name_and_back_closes
             "no field until it is asked"
         );
         tap(&mut cx, "sidebar-find");
-        let every = ["chat", "compute", "explorer", "forge", "nodes"];
+        let every = ["chat", "compute", "events", "forge", "nodes"];
         assert_eq!(glances::apps_in(&cx, "apps"), every, "groups unfolded");
         cx.simulate_input("sidebar-find-text", "COMP");
         cx.run_until_parked();
@@ -514,9 +514,9 @@ fn the_magnifier_of_every_place_lists_the_apps_finds_one_by_name_and_back_closes
     assert_eq!(glances::apps_in(&cx, "apps"), ["chat", "forge"]);
 
     tap(&mut cx, "sidebar-find");
-    cx.simulate_input("sidebar-find-text", "expl");
+    cx.simulate_input("sidebar-find-text", "even");
     cx.run_until_parked();
-    tap(&mut cx, "found-app-explorer");
+    tap(&mut cx, "found-app-events");
     assert_eq!(cx.host().visited(LinkPlace::Here).len(), 1);
     assert!(
         cx.find("sidebar-find-text").is_some(),
@@ -527,7 +527,7 @@ fn the_magnifier_of_every_place_lists_the_apps_finds_one_by_name_and_back_closes
         cx.find("sidebar-find-text").is_none(),
         "what it was for is open"
     );
-    assert_eq!(glances::apps_in(&cx, "apps-recent"), ["explorer"]);
+    assert_eq!(glances::apps_in(&cx, "apps-recent"), ["events"]);
 
     turned_to(&mut cx, "desk");
     tap(&mut cx, "sidebar-find");
@@ -544,12 +544,12 @@ fn a_group_says_what_it_holds_and_what_is_new_there_and_unfolds_in_place() {
     let Workspace { mut cx, .. } = phone();
     grouped(&mut cx, "compute");
     assert!(cx.find("app-compute").is_none(), "{:?}", cx.texts());
-    assert!(cx.has_text("Compute, Explorer, Nodes"), "{:?}", cx.texts());
+    assert!(cx.has_text("Compute, Events, Nodes"), "{:?}", cx.texts());
     assert!(cx.find("new-in-Monitor").is_some(), "{:?}", cx.texts());
     tap(&mut cx, "shelf-Monitor");
-    let held = ["compute", "explorer", "nodes"];
+    let held = ["compute", "events", "nodes"];
     assert_eq!(glances::apps_in(&cx, "apps-Monitor"), held);
-    assert!(!cx.has_text("Compute, Explorer, Nodes"));
+    assert!(!cx.has_text("Compute, Events, Nodes"));
     assert!(
         cx.find("new-in-Monitor").is_none(),
         "Compute says so itself"

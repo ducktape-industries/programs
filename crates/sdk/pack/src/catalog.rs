@@ -573,11 +573,11 @@ mod tests {
                 .unwrap_err()
                 .contains("founds board")
         );
-        let unlisted = FOUNDING.replace("\"lens\"", "\"explorer\"");
+        let unlisted = FOUNDING.replace("\"lens\"", "\"events\"");
         assert!(
             written(CATALOG, &unlisted, true, all, &stated())
                 .unwrap_err()
-                .contains("view explorer")
+                .contains("view events")
         );
         let named = CATALOG.replacen(
             "summary = \"s\"\n",

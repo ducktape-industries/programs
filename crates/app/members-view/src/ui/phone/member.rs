@@ -7,13 +7,12 @@
 //!
 //! Reads the member (`Member`) and the session's reader, chain and signing
 //! key. Writes the page stack only: Back, and a manager or an agent opened
-//! over this page (`Members::open`). Open DM and Explorer leave through the
-//! host's links.
+//! over this page (`Members::open`). Open DM leaves through the host's links.
 use identity_role::Known;
 use view::design::{self, Ladder, space};
 use view::faces::Wearer;
 use view::prelude::*;
-use view::{Div, Rems, Stateful, explorer};
+use view::{Div, Rems, Stateful};
 
 use super::over_the_roster;
 use super::parts::{face_key, name_key, quiet, you};
@@ -21,8 +20,8 @@ use crate::activity::{Recent, Signed};
 use crate::member::{Member, Row, Stand};
 use crate::ui::{WORDS, key_to_copy, leaving};
 use crate::{
-    Device, Group, Members, Told, name_or_number, no_account, opens, seat_badge, spoken,
-    standing_badge, words,
+    Device, Group, Members, Told, name_or_number, no_account, seat_badge, spoken, standing_badge,
+    words,
 };
 
 pub(super) fn page(
@@ -69,14 +68,6 @@ pub(super) fn page(
         theme,
     )
     .when(is_there, |page| {
-        let explorer = design::icon_button(
-            "members-explorer-open",
-            design::icon("compass", ladder.icon),
-            say!(explorer),
-            ladder,
-            theme,
-            opens(explorer::account(number)),
-        );
         let page = match is_named {
             true => page.goes_on(name_key(number)),
             false => page.still_read(),
@@ -85,7 +76,6 @@ pub(super) fn page(
             page.mark(you(ladder, theme))
         })
         .caption(view.numbered(number))
-        .trailing(explorer)
     })
     .child(body)
     .into_any_element()
@@ -122,14 +112,13 @@ fn whole(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let explorer = explorer::account(row.number);
     let status =
         (!row.is_linked()).then(|| crate::status::section(view, (member, row), cx, ladder, theme));
     let who = head(view, (row, Some(row)), cx, ladder, theme);
     let mut body = body(Some(who))
         .children(bio(row, ladder))
         .children(status)
-        .child(actions(view, row, explorer, ladder, theme))
+        .children(actions(view, row, ladder, theme))
         .children(
             crate::trust::told(view, row, ladder, theme)
                 .map(|told| told.px(space::BLOCK).pb(space::LG)),
@@ -233,30 +222,28 @@ fn bio(row: &Row, ladder: &Ladder) -> Option<Stateful<Div>> {
     )
 }
 
-fn actions(view: &Members, row: &Row, explorer: String, ladder: &Ladder, theme: &Theme) -> Div {
+fn actions(view: &Members, row: &Row, ladder: &Ladder, theme: &Theme) -> Option<Div> {
     let dm = view.dm_link(row);
-    div()
-        .flex()
-        .flex_wrap()
-        .gap(space::SM)
-        .px(space::BLOCK)
-        .pb(space::LG)
-        .children(
-            dm.map(|link| small_button("members-open-dm", say!(open_dm), link, ladder, theme)),
-        )
-        .children(
-            crate::ui::approvals_link(view, row).map(|link| {
+    let approvals = crate::ui::approvals_link(view, row);
+    let verbs = crate::trust::verbs(view, row, ladder, theme);
+    if dm.is_none() && approvals.is_none() && verbs.is_empty() {
+        return None;
+    }
+    Some(
+        div()
+            .flex()
+            .flex_wrap()
+            .gap(space::SM)
+            .px(space::BLOCK)
+            .pb(space::LG)
+            .children(
+                dm.map(|link| small_button("members-open-dm", say!(open_dm), link, ladder, theme)),
+            )
+            .children(approvals.map(|link| {
                 small_button("members-approvals", say!(approvals), link, ladder, theme)
-            }),
-        )
-        .child(small_button(
-            "members-explorer",
-            say!(explorer),
-            explorer,
-            ladder,
-            theme,
-        ))
-        .children(crate::trust::verbs(view, row, ladder, theme))
+            }))
+            .children(verbs),
+    )
 }
 
 fn devices(
@@ -385,7 +372,6 @@ fn activity(
     theme: &Theme,
 ) -> Vec<AnyElement> {
     let head = design::section_head("members-activity", say!(recent_activity), ladder, theme);
-    let number = member.get().number;
     let body = match recent {
         Loadable::Idle | Loadable::Loading(_) => {
             let id = "members-activity-loading";
@@ -410,7 +396,7 @@ fn activity(
             .items
             .iter()
             .enumerate()
-            .map(|(index, signed)| signed_row(number, index, signed, ladder, theme))
+            .map(|(index, signed)| signed_row(index, signed, ladder, theme))
             .collect(),
     };
     std::iter::once(head.into_any_element())
@@ -418,28 +404,14 @@ fn activity(
         .collect()
 }
 
-fn signed_row(
-    number: u64,
-    index: usize,
-    signed: &Signed,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> AnyElement {
-    let open = opens(explorer::sent(number, signed.height, signed.position));
+fn signed_row(index: usize, signed: &Signed, ladder: &Ladder, theme: &Theme) -> AnyElement {
     let when = design::wraps(div(), ladder)
         .flex()
         .items_baseline()
-        .font_family(design::fonts::FAMILY_MONO)
         .text_type(ladder.secondary)
         .text_color(theme.muted)
-        .child(inline_link(
-            format!("members-tx-{index}"),
-            (words::place(signed), words::opens(signed)),
-            open,
-            ladder,
-            theme,
-        ))
-        .child(design::aged("ago", signed.time, after_the_place));
+        .child(words::verdict(signed.applied))
+        .child(design::aged("ago", signed.time, after_the_verdict));
     design::row(format!("members-signed-{index}"), ladder, theme)
         .min_h(ladder.row_tall)
         .child(
@@ -449,7 +421,7 @@ fn signed_row(
         .into_any_element()
 }
 
-fn after_the_place(now: u64, then: u64) -> String {
+fn after_the_verdict(now: u64, then: u64) -> String {
     format!(" · {}", design::ago(now, then))
 }
 

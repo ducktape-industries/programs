@@ -239,8 +239,6 @@ codegen-units = 4096
 codegen-units = 4096
 [profile.dev.package.crosspond]
 codegen-units = 4096
-[profile.dev.package.explorer-view]
-codegen-units = 4096
 [profile.dev.package.files]
 codegen-units = 4096
 [profile.dev.package.files-view]
@@ -303,8 +301,6 @@ opt-level = 3
 [profile.release.package.network-view]
 opt-level = 3
 [profile.release.package.releaser]
-opt-level = 3
-[profile.release.package.explorer-view]
 opt-level = 3
 [profile.release.package.software-view]
 opt-level = 3

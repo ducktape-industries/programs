@@ -144,13 +144,13 @@ fn only_the_vote_sets_or_clears_a_read_list() {
 fn a_listed_name_is_read_only_by_the_accounts_its_policy_admits() {
     let chain = reading_chain();
     set_readers(&chain, by_the_vote(), "compute", Some(ADA_ALONE)).unwrap();
-    set_readers(&chain, by_the_vote(), "explorer", Some(ADA_ALONE + 1)).unwrap();
+    set_readers(&chain, by_the_vote(), "events", Some(ADA_ALONE + 1)).unwrap();
     let ada = Readable {
         account: Some(ADA),
-        unread: names(&["explorer"]),
+        unread: names(&["events"]),
     };
     assert_eq!(readable(&chain, key_of(ADA)), ada);
-    let both = names(&["compute", "explorer"]);
+    let both = names(&["compute", "events"]);
     assert_eq!(readable(&chain, key_of(BEA)).unread, both);
     let unsigned = readable(&chain, Reader::Key(Vec::new()));
     assert_eq!(unsigned.unread, both);

@@ -394,6 +394,7 @@ fn a_snapshot_lists_what_it_changed() {
     cx.run_until_parked();
     cx.simulate_click("files/snapshot/2");
     cx.run_until_parked();
+    assert!(!cx.has_text("Number in Explorer"));
     assert!(cx.has_text("/shared/readme.txt"), "{:?}", cx.texts());
     assert!(cx.has_text(words::diff_kind(DiffKind::Added)));
     assert!(

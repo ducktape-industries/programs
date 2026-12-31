@@ -1,6 +1,6 @@
 //! [`describe`]: an op as a person reads it, a title and its fields. The
 //! source of the `ducktape.describe` module this program ships
-//! (`make wasm-programs`); the explorer shows it for every chat op.
+//! (`make wasm-programs`).
 use std::collections::BTreeMap;
 
 use describe::{Description, Field, Value, field};

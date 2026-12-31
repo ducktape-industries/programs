@@ -4902,40 +4902,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "explorer-view"
-version = "0.1.0"
-dependencies = [
- "abi",
- "activity",
- "activity-contract",
- "base64 0.22.1",
- "blobs",
- "borsh",
- "borsh-json",
- "chat",
- "conversations",
- "ducklink",
- "forge",
- "futures",
- "identity",
- "identity-role",
- "ownership-role",
- "program",
- "programs",
- "programs-role",
- "rig",
- "rooms-trait",
- "schedule-view",
- "scheduler",
- "sentences",
- "serde",
- "serde_json",
- "validators-role",
- "valset",
- "view",
-]
-
-[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

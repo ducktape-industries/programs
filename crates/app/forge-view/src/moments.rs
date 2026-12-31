@@ -6,7 +6,7 @@ use view::design::wanted::Wanted;
 use view::methods::{ChainFacts, FactsAsk, FactsPage};
 use view::prelude::*;
 
-use crate::{Forge, words};
+use crate::Forge;
 
 const TO_COME: &str = "…";
 
@@ -24,14 +24,14 @@ pub(crate) struct Moments {
 }
 
 impl Moments {
-    pub(crate) fn day(&self, height: u64) -> String {
+    pub(crate) fn day(&self, height: u64) -> Option<String> {
         match self.told.get(&height) {
-            Some(Moment::At(time)) => design::day(*time),
-            Some(Moment::Unlisted) => words::block(height),
-            Some(Moment::Asked) => TO_COME.to_owned(),
+            Some(Moment::At(time)) => Some(design::day(*time)),
+            Some(Moment::Unlisted) => None,
+            Some(Moment::Asked) => Some(TO_COME.to_owned()),
             None => {
                 self.missing.note(|missing| missing.insert(height));
-                TO_COME.to_owned()
+                Some(TO_COME.to_owned())
             }
         }
     }

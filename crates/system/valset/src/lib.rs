@@ -179,10 +179,7 @@ fn voted(act: &str, motion: &Motion) -> (String, Vec<describe::Field>) {
             vec![
                 field("terms", Value::text(proposal.terms())),
                 field("version", Value::count(proposal.founding.version)),
-                field(
-                    "requested at Explorer number",
-                    Value::count(proposal.requested),
-                ),
+                field("requested at block", Value::count(proposal.requested)),
             ],
         ),
         Motion::Core(core) => (
@@ -278,7 +275,7 @@ fn previous(previous: protocol::Activation) -> [describe::Field; 2] {
 
 fn activation(change: &protocol::Upgrade) -> Vec<describe::Field> {
     use describe::{Value, field};
-    let begins = field("begins at Explorer number", Value::count(change.next.from));
+    let begins = field("begins at block", Value::count(change.next.from));
     previous(change.previous)
         .into_iter()
         .chain([begins])

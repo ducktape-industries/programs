@@ -522,28 +522,17 @@ fn choosing_a_person_shows_their_devices_the_agents_they_manage_and_their_activi
         "Recent activity",
         "newest first",
         "Post in #general",
-        "Explorer 12 · 0",
-        "Explorer 11 · 0",
+        "Accepted",
         "1m",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
-    assert!(!cx.has_text("Explorer 12 · 1"));
+    assert!(cx.find("members-signed-2").is_none());
     assert!(cx.host().requests::<ChainBlock>().is_empty());
     assert!(cx.find("members-open-dm").is_none());
-    cx.simulate_click("members-explorer");
-    assert_eq!(
-        cx.host().visited(view::methods::LinkPlace::Here),
-        vec!["duck://explorer/account/7".to_owned()]
-    );
-    cx.simulate_click("members-tx-0");
-    assert_eq!(
-        cx.host()
-            .visited(view::methods::LinkPlace::Here)
-            .last()
-            .map(String::as_str),
-        Some("duck://explorer/account/7/tx/12/0")
-    );
+    assert!(cx.find("members-explorer").is_none());
+    assert!(cx.find("members-tx-0").is_none());
+    assert!(cx.host().visited(view::methods::LinkPlace::Here).is_empty());
     cx.simulate_click("members-manages-9");
     cx.run_until_parked();
     assert!(cx.has_text("scout's bio"));
@@ -561,12 +550,12 @@ fn an_agent_names_its_manager_its_standing_and_its_devices() {
         "Active",
         "1 device",
         "sandbox",
-        "Explorer 12 · 1",
+        "Post in #general",
         "Its manager can rename, suspend or revoke it in Agents.",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
-    assert!(!cx.has_text("Explorer 12 · 0") && !cx.has_text("Explorer 11 · 0"));
+    assert!(cx.find("members-signed-1").is_none());
     cx.simulate_click("members-open-dm");
     assert_eq!(
         cx.host().visited(view::methods::LinkPlace::Here),
@@ -658,7 +647,7 @@ fn a_program_has_no_devices_and_no_open_dm() {
     assert!(cx.has_text("No devices"));
     assert!(!cx.has_text("Recent activity") && !cx.has_text("1 device"));
     assert!(cx.find("members-open-dm").is_none());
-    assert!(cx.find("members-explorer").is_some());
+    assert!(cx.find("members-explorer").is_none());
     assert!(
         cx.host()
             .requests::<Query<activity_trait::Asked>>()
@@ -848,7 +837,11 @@ fn an_activity_read_anew_that_lands_the_same_draws_nothing() {
     let (mut cx, view) = ready();
     cx.simulate_click("members-row-7");
     cx.run_until_parked();
-    assert!(cx.has_text("Explorer 12 · 0"), "{:?}", cx.texts());
+    assert!(
+        says(&cx, "members-signed-0", "Post in #general"),
+        "{:?}",
+        cx.texts()
+    );
     let asked = cx.host().requests::<Query<activity_trait::Asked>>().len();
     let renders = cx.renders();
     let shown = view.read(|view| view.member().cloned().expect("a member is shown"));
@@ -928,12 +921,18 @@ fn an_account_chosen_again_shows_its_activity_at_once_and_reads_it_anew() {
     let (mut cx, _) = ready();
     cx.simulate_click("members-row-7");
     cx.run_until_parked();
-    assert!(cx.has_text("Explorer 12 · 0"), "{:?}", cx.texts());
+    assert!(
+        says(&cx, "members-signed-0", "Post in #general"),
+        "{:?}",
+        cx.texts()
+    );
+    time_is(&mut cx, 14 * 60_000);
+    assert!(says(&cx, "members-signed-0", "2m"));
     chain(&mut cx, vec![block(13, vec![tx(EDDY)])]);
     cx.simulate_key_down("members-list", "down");
     cx.simulate_key_down("members-list", "up");
     cx.run_until_parked();
-    assert!(cx.has_text("Explorer 13 · 0") && !cx.has_text("Explorer 12 · 0"));
+    assert!(says(&cx, "members-signed-0", "1m") && cx.find("members-signed-1").is_none());
     cx.host().never::<Query<activity_trait::Asked>>();
     cx.simulate_key_down("members-list", "down");
     cx.run_until_parked();
@@ -943,7 +942,7 @@ fn an_account_chosen_again_shows_its_activity_at_once_and_reads_it_anew() {
     assert!(cx.has_text("eddy's bio"));
     assert!(!cx.is_reading("Reading the activity"));
     assert!(
-        cx.has_text("Explorer 13 · 0") && cx.find("members-tx-0").is_some(),
+        says(&cx, "members-signed-0", "1m") && cx.has_text("Post in #general"),
         "{:?}",
         cx.texts()
     );
@@ -963,7 +962,11 @@ fn what_a_chosen_member_does_and_how_long_ago_follow_the_chain() {
             true => format!(" · {minutes}m"),
             false => format!("{minutes}m"),
         };
-        assert!(cx.has_text("Explorer 11 · 0"), "{:?}", cx.texts());
+        assert!(
+            says(&cx, "members-signed-1", "Accepted"),
+            "{:?}",
+            cx.texts()
+        );
         assert!(!cx.has_text(&age(1)), "no age before a head is heard");
         time_is(&mut cx, 12 * 60_000);
         assert!(cx.has_text(&age(1)), "touch: {touch}, {:?}", cx.texts());
@@ -986,21 +989,17 @@ fn what_a_chosen_member_does_and_how_long_ago_follow_the_chain() {
         chain(&mut cx, blocks);
         sent.moved();
         cx.run_until_parked();
-        assert!(cx.has_text("Explorer 13 · 0"), "{:?}", cx.texts());
+        assert!(says(&cx, "members-signed-0", &age(1)), "{:?}", cx.texts());
         let read_since = cx.host().requests::<ChainTx>().len() - read;
         assert_eq!(read_since, 1, "only the new row's transaction");
-        cx.simulate_click("members-tx-0");
-        let visited = cx.host().visited(view::methods::LinkPlace::Here);
-        assert_eq!(
-            visited.last().map(String::as_str),
-            Some("duck://explorer/account/7/tx/13/0")
-        );
-
         cx.host()
             .refuse::<Query<activity_trait::Asked>>("internal", "the index is away");
         sent.moved();
         cx.run_until_parked();
-        assert!(cx.has_text("Explorer 13 · 0"), "what was read stays");
+        assert!(
+            says(&cx, "members-signed-0", &age(1)),
+            "what was read stays"
+        );
         let logged = cx.host().requests::<view::methods::HostLog>();
         let refused = "Members: the recent activity refused";
         assert!(
@@ -1028,7 +1027,7 @@ fn what_a_chosen_member_does_and_how_long_ago_follow_the_chain() {
 }
 
 #[test]
-fn recent_activity_says_what_each_transaction_did_and_opens_it() {
+fn recent_activity_says_what_each_transaction_did_and_whether_it_applied() {
     let (mut cx, _) = ready();
     let sent = |height, position, program: &str, applied| Sent {
         height,
@@ -1042,31 +1041,14 @@ fn recent_activity_says_what_each_transaction_did_and_opens_it() {
         .handle::<Query<activity_trait::Asked>>(move |_| Ok(sent_rows(sent.clone())));
     cx.simulate_click("members-row-7");
     cx.run_until_parked();
-    let label = |key: &str| {
-        cx.interactivity(key)
-            .aria
-            .label
-            .as_deref()
-            .map(String::from)
-    };
-    assert_eq!(
-        label("members-tx-0").as_deref(),
-        Some("Open Post in #general, Accepted, Explorer 12 · 0")
-    );
-    assert_eq!(
-        label("members-tx-1").as_deref(),
-        Some("Open Used forge, Rejected, Explorer 11 · 2"),
+    assert!(says(&cx, "members-signed-0", "Post in #general"));
+    assert!(says(&cx, "members-signed-0", "Accepted"));
+    assert!(
+        says(&cx, "members-signed-1", "Used forge"),
         "the chain keeps that transaction no longer"
     );
-    assert!(cx.has_text("Used forge") && cx.has_text("Explorer 11 · 2"));
-    cx.simulate_click("members-tx-1");
-    assert_eq!(
-        cx.host()
-            .visited(view::methods::LinkPlace::Here)
-            .last()
-            .map(String::as_str),
-        Some("duck://explorer/account/7/tx/11/2")
-    );
+    assert!(says(&cx, "members-signed-1", "Rejected"));
+    assert!(cx.find("members-tx-1").is_none());
 }
 
 #[test]
@@ -1129,10 +1111,7 @@ fn what_a_transaction_did_stands_after_the_node_let_go_of_it() {
         cx.simulate_click("members-row-7");
         cx.run_until_parked();
         for (at, said) in [(0, "chat"), (1, "Post in #general")] {
-            let row = match touch {
-                true => format!("{:?}", cx.node(&format!("members-signed-{at}"))),
-                false => format!("{:?}", cx.interactivity(&format!("members-tx-{at}"))),
-            };
+            let row = format!("{:?}", cx.node(&format!("members-signed-{at}")));
             assert!(row.contains(said), "touch {touch}, {said}: {row}");
         }
     }

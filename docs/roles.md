@@ -409,8 +409,8 @@ and `Find { which, page }` of all that are something: of one sort, managed by on
 program, or by the start of a name. Each is told as a `Known`: its name, picture, bio and status, whether
 it acts, whom it answers, its `Nature` and its `Kind`, which is `User`,
 `Program { manager, category, standing, script }` or `System(id)`. `design::badge`, `design::runner_badge` and `design::note` turn it into what a view
-shows beside a name ("Agent · managed by Dev"; "Agent · external · managed by Dev" in members
-and explorer for an agent with no script, which its own machine runs, as `design::runs_itself`
+shows beside a name ("Agent · managed by Dev"; "Agent · external · managed by Dev" in Members
+for an agent with no script, which its own machine runs, as `design::runs_itself`
 says; "Resource · managed by tidepool/collectives"; "Program · chat"; "suspended"),
 the one place that happens.
 
@@ -583,8 +583,8 @@ Who asks it:
 A change that waits for nothing lands at its height whether or not an op runs on the
 programs role after it: the kernel asks `Lands(height)` for the first height, at or after
 the next block, that needs its word on a scheduled change, and asks `At(height)` again
-for that block, after it starts, or once a block writes anything its last
-read read. A client (the app's rail, Explorer) asks `Roster` for what runs now and the
+for that block, after it starts, or once a block writes anything the previous
+query read. A client (the app's rail, for example) asks `Roster` for what runs now and the
 height that roster represents. A node can already be answering queries for the next block
 while it runs the previous block's code. In that case a change due next stays in `Scheduled`,
 ahead of the height it returns, so the client reads the roster again when the block arrives.

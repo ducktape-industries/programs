@@ -26,7 +26,7 @@ impl Program for Lists {
         };
         let designer = reader == access_role::Reader::Key(vec![DESIGNER]);
         let unread = match designer {
-            true => vec!["o/explorer".to_owned(), "o/compute".to_owned()],
+            true => vec!["o/events".to_owned(), "o/compute".to_owned()],
             false => Vec::new(),
         };
         Ok(access_role::Reply::Readable(access_role::Readable {
@@ -148,15 +148,12 @@ fn a_signed_roster_leaves_out_the_names_a_read_list_keeps_from_its_signer() {
     let (store, code) = founded();
     store.sibling::<Lists>(MockHost::role(abi::role::ACCESS), &MockHost::default());
     schedule(&store, 5, Change::Set(entry("o/compute", code))).unwrap();
-    let explorer = View {
-        name: "o/explorer".into(),
+    let events = View {
+        name: "o/events".into(),
         view: code,
     };
-    schedule(&store, 5, Change::SetView(explorer)).unwrap();
-    let everything = (
-        names(&["boot", "o/compute"]),
-        names(&["lens", "o/explorer"]),
-    );
+    schedule(&store, 5, Change::SetView(events)).unwrap();
+    let everything = (names(&["boot", "o/compute"]), names(&["lens", "o/events"]));
     assert_eq!(shown(&store, Origin::Root), everything);
     assert_eq!(shown(&store, Origin::Signed(vec![17])), everything);
     let designer = Origin::Signed(vec![DESIGNER]);

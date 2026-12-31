@@ -1,5 +1,6 @@
 {
   "a_network_may_word": {
+    "accepted": "Accepted",
     "account": "Account",
     "account_agent": "{account} · Agent",
     "account_number": "Account {number}",
@@ -15,7 +16,6 @@
     "agents_in_text": "agents",
     "all": "All",
     "approvals_are_a_persons": "Only a person is asked for approvals, and this key isn’t on a person’s account.",
-    "block_place": "Explorer {place}",
     "cancel": "Cancel",
     "choose_member": "Choose a member",
     "clear_status": "Clear status",
@@ -30,7 +30,6 @@
     "devices": "Devices",
     "done": "Done",
     "edit_status": "Edit status",
-    "explorer": "Explorer",
     "filter": "Filter",
     "filter_by_name_or_number": "Filter by name or number",
     "filter_members": "Filter members",
@@ -64,7 +63,6 @@
     "one_day": "1 day",
     "one_hour": "1 hour",
     "open_dm": "Open DM",
-    "open_frame_in_explorer": "Open {frame}",
     "owns_no_policies": "Owns no policies.",
     "people": "People",
     "people_and_agents_show_here": "People and agents show here once they join.",
@@ -81,6 +79,7 @@
     "reading_your_approvals": "Reading your approvals",
     "recent_activity": "Recent activity",
     "recovery_words": "Recovery words",
+    "rejected": "Rejected",
     "removal_pending_agreed_of_needed": "Removal pending · {agreed} of {needed}",
     "resident": "Resident",
     "resize_member_list": "Resize the member list",

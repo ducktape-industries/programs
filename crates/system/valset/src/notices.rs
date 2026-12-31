@@ -408,7 +408,7 @@ pub(crate) fn begins(ctx: &QueryCtx, change: &Upgrade, counted: &str) -> Result<
             let lasts = lasts(ahead.saturating_mul(millis));
             format!("Version {version} begins about {lasts} {counted}.")
         }
-        None => format!("Version {version} begins at number {from} in Explorer."),
+        None => format!("Version {version} begins at block {from}."),
     })
 }
 

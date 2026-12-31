@@ -169,17 +169,17 @@ fn votes_that_passed_and_brought_nothing_are_refused_and_votes_still_counted_are
 fn scheduled_answers_the_changes_that_stand_a_view_among_them() {
     let view = Course {
         change: Change::SetView(View {
-            name: "explorer".into(),
+            name: "events".into(),
             view: BlobId::Sha256([4; 32]),
         }),
-        ..waits("explorer", 4)
+        ..waits("events", 4)
     };
     let host = host(vec![waits("identity", 7), view]);
     let asked = Query::Scheduled {
-        changes: vec![named("explorer", 4), named("valset", 8)],
+        changes: vec![named("events", 4), named("valset", 8)],
     };
     let answered = Updates::query(&host.query(MockHost::env(PROGRAM)), asked).unwrap();
-    assert_eq!(answered, Reply::Scheduled(vec![named("explorer", 4)]));
+    assert_eq!(answered, Reply::Scheduled(vec![named("events", 4)]));
 }
 
 fn stands_here(here: &'static [&'static str], coming: &'static [&'static str]) -> MockHost {

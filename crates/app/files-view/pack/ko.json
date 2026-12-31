@@ -35,10 +35,6 @@
     "As its folder",
     "상위 폴더와 같게"
   ],
-  "block": [
-    "Number in Explorer",
-    "탐색기 번호"
-  ],
   "both_folders_open_now_each": [
     "Both folders open now, each with its own files. Nothing moves between them by itself.",
     "이제 두 폴더를 모두 열 수 있습니다. 각 폴더의 파일은 자동으로 이동하지 않습니다."

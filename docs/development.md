@@ -243,8 +243,7 @@ call `.detach()`; dropping it cancels the future and any owned subscription.
 Consume host streams with `while let Some(item) = stream.next().await` and update
 through `WeakEntity`. `TestAppContext` supplies typed fake handlers and feeds,
 input simulation, and tree assertions. See `crates/sdk/view/examples/exported_view.rs`
-for a whole view, and each app view's `src/tests.rs` (chat and
-explorer: `src/tests/`) for its tests.
+for a whole view, and `src/tests.rs` or `src/tests/` in each view for its tests.
 
 Snapshot/restore transfers the root view's serde state, not entity identities.
 A snapshot is taken mid-work: tasks do not cross, and host streams and reads start in

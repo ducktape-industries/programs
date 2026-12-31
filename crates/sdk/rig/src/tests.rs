@@ -372,10 +372,10 @@ fn blob_manifest_answers_what_the_rosters_code_declares() {
     let view = pack::wrapper(&[("ducktape.view.manifest", text.as_bytes())]);
     net.code("chat", &pack::wrapper(&[("ducktape.view", &view)]));
     net.code("quiet", &pack::wrapper(&[("ducktape.describe", b"d")]));
-    net.code_bare("explorer", &view);
+    net.code_bare("events", &view);
     let ask = |program: &str| -> Option<methods::Manifested> {
         let id = match program {
-            "explorer" => net.0.borrow().bare.as_ref().unwrap().1,
+            "events" => net.0.borrow().bare.as_ref().unwrap().1,
             _ => net.0.borrow().codes[program].0,
         };
         let name = format!("sha256:{}", abi::hex(id.digest()));
@@ -394,9 +394,9 @@ fn blob_manifest_answers_what_the_rosters_code_declares() {
     let chat = ask("chat").unwrap();
     assert!(chat.size > view.len() as u64);
     assert_eq!(chat.view, carried(view.len()));
-    let explorer = ask("explorer").unwrap();
-    assert_eq!(explorer.size, view.len() as u64);
-    assert_eq!(explorer.view, carried(view.len()));
+    let events = ask("events").unwrap();
+    assert_eq!(events.size, view.len() as u64);
+    assert_eq!(events.view, carried(view.len()));
     assert_eq!(ask("quiet").unwrap().view, None);
     let unnamed = format!("sha256:{}", "00".repeat(32));
     let answer = net

@@ -277,7 +277,7 @@ fn a_step_says_which_of_the_record_it_is_once_it_is_unfolded() {
     assert!(cx.find("step-2-1-meta").is_none(), "{:?}", cx.texts());
     tap(&mut cx, &["step-2-1-press", "step-2-1-meta"]);
     let which = format!(
-        "#2 · Explorer 9,002 · {} · snapshot abababababab",
+        "#2 · {} · snapshot abababababab",
         design::date(1_760_000_002_000)
     );
     assert_eq!(cx.host().requests::<ClipboardWrite>(), [which]);

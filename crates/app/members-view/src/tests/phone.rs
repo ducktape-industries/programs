@@ -225,7 +225,6 @@ fn a_phone_row_opens_its_member_and_back_returns() {
         "User · 1 device",
         "Validator",
         "eddy's bio",
-        "Explorer",
         "Devices",
         "laptop",
         "added 1 Jan 1970",
@@ -233,7 +232,7 @@ fn a_phone_row_opens_its_member_and_back_returns() {
         "account 9 · Agent",
         "Recent activity",
         "Post in #general",
-        "Explorer 12 · 0",
+        "Accepted",
         " · 0s",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
@@ -286,19 +285,16 @@ fn carries(cx: &TestAppContext, name: &str) {
 }
 
 #[test]
-fn a_member_page_marks_this_phone_and_links_what_it_sent_explorer_and_a_dm() {
+fn a_member_page_marks_this_phone_and_links_a_dm_but_not_the_activity() {
     let mut cx = phone();
     cx.simulate_click("members-row-7");
     cx.run_until_parked();
     let device = format!("{:?}", cx.node("members-device-0"));
     assert!(device.contains("icons/smartphone.svg"), "{device}");
-    cx.simulate_click("members-tx-0");
-    let sent = "duck://explorer/account/7/tx/12/0";
-    assert_eq!(last_link(&cx).as_deref(), Some(sent));
-    cx.simulate_click("members-explorer-open");
-    assert_eq!(last_link(&cx).as_deref(), Some("duck://explorer/account/7"));
-    cx.simulate_click("members-explorer");
-    assert_eq!(last_link(&cx).as_deref(), Some("duck://explorer/account/7"));
+    assert!(cx.find("members-tx-0").is_none());
+    assert!(cx.find("members-explorer").is_none());
+    assert!(cx.find("members-explorer-open").is_none());
+    assert!(last_link(&cx).is_none());
     cx.simulate_back();
     cx.simulate_click("members-row-11");
     cx.run_until_parked();
@@ -571,7 +567,6 @@ fn every_chip_and_small_button_presses_44_tall_within_its_row() {
     cx.simulate_click("members-row-11");
     cx.run_until_parked();
     small_presses_44(&cx, "members-open-dm");
-    small_presses_44(&cx, "members-explorer");
 }
 
 fn small_presses_44(cx: &TestAppContext, key: &str) {

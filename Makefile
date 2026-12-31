@@ -32,7 +32,7 @@ HOST_RANDOM_PROGRAMS := $(sort $(call program_names,$(shell grep -l '^host_rando
 # Views are wasm32 cdylibs. A view that ships says so in its Cargo.toml,
 # `ships = true` under `[package.metadata.ducktape]`, and names the program a
 # founding packs it into with `rides` (chat-view rides chat, settings-view the
-# programs role; explorer-view ships alone): `wasm-views` builds them all, and
+# programs role; notices-view ships alone): `wasm-views` builds them all, and
 # gates and places the ones VIEWS names.
 # `example-view`, the view a new author reads first, is a workspace member
 # (fmt, clippy and its tests are the workspace's) that ships nothing: it would
@@ -267,7 +267,7 @@ PACK_ALONE = $(SHOWN) $(call cores_each,$(words $P)) REPO=programs tools/pack.sh
 ## packs what a deploy ships into $(WASM_OUT)/program/<P>.wasm: `make wasm-program P=chat`, or several at
 ## once with `make wasm-program P="chat forge"`. Each is built with nothing beside it, by tools/pack.sh, as
 ## a program kept in any other repository is: its own crates and the view that rides it (`P=harness
-## V=agents-log-view` packs another that does), or alone a view a founding lists alone (`P=explorer-view`).
+## V=agents-log-view` packs another that does), or alone a view a founding lists alone (`P=notices-view`).
 ## So a deploy compiles what it ships and no other program, and a crate has only the features that program
 ## and what it links turn on. A founding builds every program at once, with all their features, so its
 ## bytes for the same commit are others.

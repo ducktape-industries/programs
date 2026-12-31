@@ -4,8 +4,8 @@ What a view asks before it changes what a network runs: whose a name is to chang
 to add, which roles are filled, which protocol the network runs, and the votes that wait. Software
 (crates/app/software-view) reads all of it; other pages read the parts they show.
 
-`held` says how programs judges what an account sends about a name, and is the one place where a view
-works that out: Explorer asks it for every name, and `whose` measures one reader against it. Its
+`held_by` says how programs judges what an account sends about a name, and is the one place where a view
+works that out. `whose` measures one reader against it. Its
 `holder` is the one the programs role names (`Names`), who also takes back a change to the name that an account made. Its
 `changer` is whose word changes what runs under it: the holder's, and the validators' vote's alone in
 three cases: the program fills a role that sends as other accounts (`the_votes_alone`); it may
@@ -13,7 +13,7 @@ itself put new code under every name that runs (`MayUpdate` of the program's own
 key. The account of a key that holds a name is answered in the key's place, so a key that is
 still answered has none and is nobody's: whom the key acts as now holds nothing by it.
 
-`whose` is measured against `held`, and for a free name against who may make names in its namespace
+`whose` is measured against `held_by`, and for a free name against who may make names in its namespace
 (`UnderName::makes_names`):
 
 - the reader's, where the name is the reader's account's to change (a group is asked of the ownership

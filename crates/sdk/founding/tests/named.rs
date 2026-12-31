@@ -57,11 +57,6 @@ const PAIRS: &[Pairs] = &[
         "sealed folders",
     ),
     (
-        &["explorer-view"],
-        &["activity"],
-        "it counts what accounts sent for this screen alone, whose other pages stand without it",
-    ),
-    (
         &["forge", "forge-view"],
         &["forge-ci"],
         "what a change's checks run and say",

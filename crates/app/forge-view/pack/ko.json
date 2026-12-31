@@ -171,10 +171,6 @@
     "blank, line {line}",
     "빈 줄, {line}번째 줄"
   ],
-  "block_height": [
-    "Explorer {height, number}",
-    "탐색기 {height, number}"
-  ],
   "body": [
     "Body",
     "본문"
@@ -1291,10 +1287,6 @@
     "open",
     "열림"
   ],
-  "open_label_in_explorer": [
-    "Open {label} in Explorer",
-    "탐색기에서 {label} 열기"
-  ],
   "open_log": [
     "Open log",
     "로그 열기"
@@ -1339,9 +1331,9 @@
     "owner {owner}",
     "소유자 {owner}"
   ],
-  "owner_owner_refs_active": [
-    "owner {owner} · {refs_count, plural, one {# ref} other {# refs}} · active",
-    "소유자 {owner} · 참조 {refs_count}개 · 활동"
+  "owner_owner_refs": [
+    "owner {owner} · {refs, plural, one {# ref} other {# refs}}",
+    "소유자 {owner} · 참조 {refs}개"
   ],
   "owner_owner_refs_active_block": [
     "owner {owner} · {refs, plural, one {# ref} other {# refs}} · active {active}",

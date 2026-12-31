@@ -1915,8 +1915,8 @@ mod tests {
         for link in [
             "duck://example-0a1b2c3d/@owner/requests/59",
             "duck://example-0a1b2c3d/chat/forge%3Aweb%3A3",
-            "duck://explorer",
-            "duck://explorer/block/7",
+            "duck://requests",
+            "duck://requests/7",
             "https://example.com/a?b#c",
         ] {
             opens(link);

@@ -43,7 +43,6 @@ pub use behavior::{
     sheet, while_drawn,
 };
 mod embed;
-pub mod explorer;
 mod media;
 mod published;
 mod revised;

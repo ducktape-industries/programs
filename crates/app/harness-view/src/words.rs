@@ -739,12 +739,7 @@ pub(crate) fn opened_words(shown: &Transcript, called: Called) -> String {
             day = design::day(time),
             asks
         ),
-        None => say!(
-            agent_opened_at_block,
-            agent,
-            opened = shown.thread.opened,
-            asks
-        ),
+        None => format!("{agent} · {asks}"),
     }
 }
 
@@ -758,12 +753,7 @@ pub(crate) fn first_line(text: &str) -> String {
 }
 
 pub(crate) fn frame_meta(frame: &Frame) -> String {
-    let mut meta = say!(
-        seq_block_height_time,
-        seq = frame.seq,
-        height = frame.height,
-        time = design::date(frame.time)
-    );
+    let mut meta = moment_meta(frame.seq, frame.time);
     if let Body::Turn { config, .. } = &frame.body {
         meta.push_str(&format!(" · {}", snapshot_words(config)));
     }
@@ -837,8 +827,14 @@ pub(crate) fn waiting_words(shown: &Transcript) -> Option<String> {
         return None;
     }
     let model = shown.reach()?.name;
-    let last_height = row.last_height;
-    Some(say!(waiting_on_model_last_moved, model, last_height))
+    Some(match moved_at(row.last_time) {
+        Some(time) => say!(
+            waiting_on_model_last_moved,
+            model,
+            time = design::date(time)
+        ),
+        None => say!(waiting_on_model, model),
+    })
 }
 
 pub(crate) fn compacts_words(threshold: Option<u64>) -> String {
@@ -861,18 +857,8 @@ pub(crate) fn compacts_line(threshold: Option<u64>) -> String {
 
 pub(crate) fn failing_words(failing: &harness_contract::FinalError) -> String {
     match failing.count {
-        1 => say!(
-            its_last_model_ask_got,
-            height = failing.height,
-            text = failing.text
-        ),
-        count => say!(
-            its_last_count_model_asks,
-            count,
-            since = failing.since,
-            height = failing.height,
-            text = failing.text
-        ),
+        1 => say!(its_last_model_ask_got, text = failing.text),
+        count => say!(its_last_count_model_asks, count, text = failing.text),
     }
 }
 

@@ -14,6 +14,8 @@ and asks who can edit of whatever program fills the `ownership` role (`policy-vi
   `Nav::pages`, with one overlay over it (`Forge::overlay`: a ref picker, a
   sheet, New repository, Finish your review, or a policy sheet), which Back
   closes first.
+- Last active in the repository list is the day of the last change, blank where the node no longer
+  lists its time (`moments.rs`). On desktop only Open and Copy take a press in a repository row.
 - The window's Back knows a page by its name (`Nav::named`, sent by `Forge::page_name`): the repository,
   the change, the commit, or the file or folder at its ref. The tab of a repository or of a change, the
   branch picked on a repository's page and the folders open in its tree are only how that page stands

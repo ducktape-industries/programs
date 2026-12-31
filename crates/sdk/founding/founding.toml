@@ -322,9 +322,5 @@ id = "ducktape-industries/calendar"
 code = "calendar.wasm"
 
 [[blobs]]
-name = "explorer"
-code = "explorer_view.wasm"
-
-[[blobs]]
 name = "ducktape-industries/notices"
 code = "notices_view.wasm"

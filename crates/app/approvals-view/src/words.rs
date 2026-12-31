@@ -52,16 +52,14 @@ pub fn byline(names: &Names, sender: u64) -> String {
     }
 }
 
-pub fn answered_when(answered: &Answered, when: &str) -> String {
-    match answered {
-        Answered::Applied { .. } => say!(done_without_asking_you_when, when),
-        Answered::Failed { .. } => say!(refused_when, when),
-        _ => say!(answered_when, when),
+pub fn answered_when(answered: &Answered, when: Option<&str>) -> Option<String> {
+    match (answered, when) {
+        (Answered::Applied { .. }, Some(when)) => Some(say!(done_without_asking_you_when, when)),
+        (Answered::Applied { .. }, None) => Some(say!(done_without_asking_you).to_owned()),
+        (Answered::Failed { .. }, Some(when)) => Some(say!(refused_when, when)),
+        (_, Some(when)) => Some(say!(answered_when, when)),
+        (_, None) => None,
     }
-}
-
-pub fn block(height: u64) -> String {
-    say!(in_block_height, height)
 }
 
 pub fn alike(count: usize) -> String {

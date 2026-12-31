@@ -4,7 +4,7 @@
 //! history, the authors' names and the snapshot on screen; writes the
 //! route.
 use files_contract::{BlobId, SnapshotRow};
-use view::design::{Further, date, grouped};
+use view::design::{Further, date};
 use view::{Div, Stateful};
 
 use super::*;
@@ -192,7 +192,6 @@ pub(super) fn snapshot(view: &Files, id: BlobId, cx: Cx, k: &Kit) -> AnyElement 
                 k,
             ))
             .child(line(say!(time), date(row.time), k))
-            .child(line(say!(block), data(grouped(row.height)), k))
             .child(line(say!(snapshot), snapshot_id(view, row.id, cx, k), k)),
     )
     .child(heading("files/changes-head", say!(changes), None, k))

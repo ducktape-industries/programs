@@ -6,10 +6,8 @@
 use identity_contract::{Holder, NamedOp, Op};
 use view::HelpSection;
 use view::design::{self, capital};
-use view::explorer;
 use view::methods::PersonCheck;
 
-use crate::activity::Signed;
 use crate::member::Leaving;
 
 pub(crate) const HELP: &[HelpSection] = &[HelpSection {
@@ -55,17 +53,11 @@ pub(crate) fn no_account(number: u64) -> String {
     say!(no_account_number, number)
 }
 
-/// Where the Explorer has what an account sent.
-pub(crate) fn place(signed: &Signed) -> String {
-    let number = say!(block_place, place = design::grouped(signed.height));
-    format!("{number} · {}", signed.position)
-}
-
-/// The name its link is read by: what was sent, whether it applied, and where the Explorer has it.
-pub(crate) fn opens(signed: &Signed) -> String {
-    let (sent, applied) = (&signed.title, explorer::verdict(signed.applied));
-    let frame = format!("{sent}, {applied}, {}", place(signed));
-    say!(open_frame_in_explorer, frame)
+pub(crate) fn verdict(applied: bool) -> &'static str {
+    match applied {
+        true => say!(accepted),
+        false => say!(rejected),
+    }
 }
 
 pub(crate) fn account(number: u64) -> String {

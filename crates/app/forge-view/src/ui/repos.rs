@@ -106,7 +106,7 @@ fn table_header(theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
         )
 }
 
-const CELLS: usize = 3;
+const CELLS: usize = 2;
 
 #[allow(
     clippy::too_many_arguments,
@@ -152,15 +152,7 @@ fn repo_row(
         .aria_label(name)
         .child(press)
         .child(repo_title(forge, info, (items, index), theme, ladder, cx))
-        .child(repo_facts(
-            forge,
-            info,
-            owner,
-            table,
-            active == Some(2),
-            theme,
-            ladder,
-        ))
+        .child(repo_facts(forge, info, owner, table, theme))
         .into_any_element()
 }
 
@@ -294,15 +286,7 @@ fn copy_button(
     items.cell(index, 1, button, Role::Button)
 }
 
-fn repo_facts(
-    forge: &Forge,
-    info: &RepoCard,
-    owner: String,
-    table: bool,
-    active: bool,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Div {
+fn repo_facts(forge: &Forge, info: &RepoCard, owner: String, table: bool, theme: &Theme) -> Div {
     let wearer = forge.faces().by(&info.repo.owner);
     let column = |cell: Div, width: Rems| cell.when(table, |cell| cell.flex_none().w(width));
     div()
@@ -349,17 +333,7 @@ fn repo_facts(
                 .flex()
                 .justify_end()
                 .role(Role::GridCell)
-                .child(design::item(
-                    crate::ui::active_link(
-                        forge,
-                        id(format!("forge-repo-{}-activity", info.name)),
-                        info.repo.last_activity,
-                        theme,
-                        ladder,
-                    ),
-                    Role::Link,
-                    active,
-                )),
+                .children(forge.moments.day(info.repo.last_activity)),
         )
 }
 
@@ -428,7 +402,6 @@ pub(crate) fn overview(
     }
     column = column.child(summary(forge, &rows, cards, theme, ladder));
     let names: Vec<String> = rows.iter().map(|info| info.name.clone()).collect();
-    let heights: Vec<u64> = rows.iter().map(|info| info.repo.last_activity).collect();
     let (at, cell) = forge
         .on_page
         .repos_cursor
@@ -462,19 +435,12 @@ pub(crate) fn overview(
                 .repos_cursor
                 .as_ref()
                 .map_or(0, |(_, cell)| *cell);
-            match press.cell.unwrap_or(kept) {
-                0 => {
-                    forge.open_repo(name, cx);
-                    forge.turns(Turned::Into, cx);
-                }
-                1 => {
-                    let url = forge.repo_link(&name);
-                    forge.copy(url, name, cx);
-                }
-                _ => {
-                    cx.host()
-                        .open_link(&view::explorer::block(heights[press.index]));
-                }
+            if press.cell.unwrap_or(kept) == 0 {
+                forge.open_repo(name, cx);
+                forge.turns(Turned::Into, cx);
+            } else {
+                let url = forge.repo_link(&name);
+                forge.copy(url, name, cx);
             }
         }));
     let items = list.items();
@@ -559,12 +525,11 @@ fn summary(
             .into_any_element(),
     );
     if let Some(newest) = rows.iter().max_by_key(|info| info.repo.last_activity) {
-        let at = forge.moments.day(newest.repo.last_activity);
-        cells.push(
-            figure("newest", say!(last_active), newest.name.clone())
-                .note(at)
-                .into_any_element(),
-        );
+        let mut last = figure("newest", say!(last_active), newest.name.clone());
+        if let Some(day) = forge.moments.day(newest.repo.last_activity) {
+            last = last.note(day);
+        }
+        cells.push(last.into_any_element());
     }
     design::section(theme).child(design::figures(cells, ladder))
 }

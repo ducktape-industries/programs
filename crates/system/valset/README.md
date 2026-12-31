@@ -513,7 +513,7 @@ its vote.
   update chat". A person reads who has to approve and what then changes; votes and blocks are how, and no request or
   notice says either. Rules that name their first block (`Upgrade`) are said to begin about so many hours from now,
   by the network's block time, and in a request, which is written once, about so many after it was asked
-  (`notices::begins`). Where no block time is kept it names the number Explorer finds the block by.
+  (`notices::begins`). Where no block time is kept it gives the block number.
   A vote on one op of a role says what the op does (`notices::sent_out`), as a vote of several parts does:
   "asks for your approval to update 8 programs". That is what a network that follows another one's releases reads.
 - A motion asked for sends no notice of its own ("Who is told that a vote waits"): its request is the notice.

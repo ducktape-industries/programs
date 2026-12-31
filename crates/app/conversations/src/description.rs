@@ -1,5 +1,5 @@
 //! [`describe`]: an op as a person reads it, a title and its fields. The source of the
-//! `ducktape.describe` module this program ships (`make wasm-programs`); the explorer shows it.
+//! `ducktape.describe` module this program ships (`make wasm-programs`).
 use describe::{Description, Field, Value, field};
 
 use crate::{Address, Notices, Op, Principal, Resource, notice_text, plain_text};

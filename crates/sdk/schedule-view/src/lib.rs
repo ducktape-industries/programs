@@ -248,12 +248,7 @@ pub async fn all_of_each(host: &Host, names: &[String]) -> Result<Vec<Option<Und
     Ok(found)
 }
 
-pub async fn held(host: &Host, roles: &abi::Roles, name: &str) -> Result<Held, Error> {
-    let holder = all_of(host, name).await?.and_then(|name| name.holder);
-    held_by(host, roles, name, holder).await
-}
-
-/// The same of a name whose holder was read.
+/// Who holds a name and who may change what runs there, given its holder.
 pub async fn held_by(
     host: &Host,
     roles: &abi::Roles,

@@ -436,8 +436,8 @@ the numbers in it and one question for each row drawn:
   numbers, so every row shown is followed.
 - An open conversation asks its own parts (`read::parts`) and the reply forming from after the pieces
   it holds (`PartialSince`). It lists the first page of the input waiting behind the loop and counts
-  the rest. While it waits on its model, the page of what it uses says which one and the block it last moved
-  at, in the colour of a warning where no account of that provider has taken what it asked
+  the rest. While it waits on its model, the page of what it uses says which one and when it last moved,
+  in the colour of a warning where no account of that provider has taken what it asked
   (`Turns::unanswered`). How the call itself goes is on the screen of the program that asks the providers.
 - The words of the reply forming are heard as they are written, where harness says the reply is said
   (`working_view::Heard`), and adding them asks the chain nothing.

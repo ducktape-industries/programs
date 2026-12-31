@@ -135,12 +135,12 @@ pub fn a_listed_name_is_unread_by_all_but_those_it_admits<F: Fixture>(fixture: &
 pub fn each_listed_name_is_judged_and_a_reader_reads_the_rest<F: Fixture>(fixture: &F) {
     let chain = fixture.chain();
     fixture.list(&chain, "compute");
-    fixture.list(&chain, "explorer");
+    fixture.list(&chain, "events");
     let mut unread = readable::<F>(&chain, Reader::Key(key(OTHER))).unread;
     unread.sort();
     assert_eq!(
         unread,
-        ["compute", "explorer"],
+        ["compute", "events"],
         "access: each listed name, no other"
     );
     assert!(

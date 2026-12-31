@@ -10,7 +10,7 @@
 use identity_role::{Known, Nature};
 use view::design::{Column, Lead, placeholder, size, space, text, widths};
 use view::prelude::*;
-use view::{Div, FontWeight, Rems, Stateful, UntilRead, explorer};
+use view::{Div, FontWeight, Rems, Stateful, UntilRead};
 
 use crate::activity::Recent;
 use crate::member::{Member, Row, Stand};
@@ -748,7 +748,6 @@ fn head(
         .text_type(text::SECONDARY)
         .text_color(theme.muted)
         .children(line);
-    let explorer = explorer::account(face.number);
     let dm = view.dm_link(face);
     let bio = whole.and_then(|row| row.bio.clone());
     let called = face.called();
@@ -814,13 +813,6 @@ fn head(
             .children(approvals_link(view, face).map(|link| {
                 outline_button("members-approvals", say!(approvals), link, ladder, theme)
             }))
-            .child(outline_button(
-                "members-explorer",
-                say!(explorer),
-                explorer,
-                ladder,
-                theme,
-            ))
             .children(is_over.then(|| close(cx, ladder, theme)));
     design::section(theme)
         .id("members-detail-head")
@@ -1021,7 +1013,6 @@ fn activity(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
-    let number = member.get().number;
     let body = match recent {
         Loadable::Idle | Loadable::Loading(_) => {
             let id = "members-activity-loading";
@@ -1055,25 +1046,17 @@ fn activity(
             .map(|(index, signed)| {
                 let color = verdict(signed.applied, theme);
                 let mark = div().size(MARK).flex_shrink_0().bg(color);
-                let row = design::table_row(
-                    ElementId::named_usize("members-signed", index),
-                    ladder,
-                    theme,
-                );
+                let row = design::table_row(format!("members-signed-{index}"), ladder, theme);
                 let title = design::one_line(design::room(div(), WORDS), ladder)
                     .child(signed.title.clone());
                 row.flex_wrap()
                     .child(mark)
                     .child(title)
                     .child(
-                        design::link(
-                            format!("members-tx-{index}"),
-                            words::place(signed),
-                            explorer::sent(number, signed.height, signed.position),
-                            ladder,
-                            theme,
-                        )
-                        .aria_label(words::opens(signed)),
+                        div()
+                            .text_type(text::SECONDARY)
+                            .text_color(theme.muted)
+                            .child(words::verdict(signed.applied)),
                     )
                     .child(
                         div()

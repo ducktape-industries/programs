@@ -838,7 +838,7 @@ the wire, so the host answers them as it answers `Query<P>` and
 `Changes<P>`; the view writes and reads the bytes itself (chat-view does it
 by the program's schema, through `borsh-json`). An op to such a program
 goes with `NamedSubmit`, the same `Call` `Submit<P>` sends, answered with
-its `Submitted` (the explorer's Send an op writes the bytes the same way).
+its `Submitted`.
 
 ### What another program does
 
@@ -882,7 +882,7 @@ by a trait that no role names (`resource`) goes to the program its address names
   program that has them all.
 - **Never compare an id with a program's name** to learn what a thing is. `view::talk` reads what a link names
   that was said somewhere (`named`), what its place is called (`label`) and one message (`message`);
-  `view::renamed` says which program an id names now; `view::explorer` writes the links to the network's explorer.
+  `view::renamed` says which program an id names now.
 - **A contract of another program** is linked only where the screen is no use without that very one
   (docs/roles.md, "Who may know a program by name").
 

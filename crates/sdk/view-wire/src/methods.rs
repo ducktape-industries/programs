@@ -2740,8 +2740,8 @@ methods! {
     /// in the view opens one, else `needs_gesture`.
     LinkVisit, "link.visit", 102, Visit, ();
     /// `host.route`: a subscription, one item per `duck://` link opened into
-    /// this view: the path after the view's own segment (`tx/<hash>` of
-    /// `duck://<chain>/explorer/tx/<hash>`). The route is delivered DECODED:
+    /// this view: the path after the view's own segment (`59` of
+    /// `duck://<chain>/@owner/requests/59`). The route is delivered DECODED:
     /// the link spells each segment percent-encoded (`ducklink`), the host
     /// decodes it and joins the segments with `/`, so `forge%3Aweb%3A3/42`
     /// arrives as `forge:web:3/42`. A segment is nonempty, not `.` or `..`,

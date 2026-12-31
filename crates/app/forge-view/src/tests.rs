@@ -1170,7 +1170,7 @@ fn the_root_wears_the_shared_theme_and_is_accessible() {
 
 #[test]
 fn the_repositories_list_shows_every_column_of_the_plan() {
-    let (mut cx, _) = booted("default");
+    let (cx, _) = booted("default");
     assert!(cx.has_text("Repositories"));
     assert!(cx.has_text("project"), "{:?}", cx.texts());
     assert!(cx.has_text("main"), "the default head is a badge");
@@ -1188,7 +1188,6 @@ fn the_repositories_list_shows_every_column_of_the_plan() {
     for column in ["Name", "Owner", "Branches", "Changes", "Last active"] {
         assert!(cx.has_text(column), "{column}: {:?}", cx.texts());
     }
-    let active = card.repo.last_activity;
     assert!(cx.has_text(&design::day(ACTIVE)), "{:?}", cx.texts());
     assert!(
         cx.texts()
@@ -1197,15 +1196,11 @@ fn the_repositories_list_shows_every_column_of_the_plan() {
         "the row shows its last commit: {:?}",
         cx.texts()
     );
-    cx.simulate_click("forge-repo-project-activity");
-    assert_eq!(
-        cx.host().visited(view::methods::LinkPlace::Here),
-        [format!("duck://explorer/block/{active}")]
-    );
+    assert!(cx.find("forge-repo-project-activity").is_none());
 }
 
 #[test]
-fn a_repository_last_active_in_a_block_the_node_lists_no_more_says_its_number_in_explorer() {
+fn a_repository_without_a_recorded_date_leaves_the_day_out() {
     let from_a_later_one = |cx: &mut TestAppContext| {
         configure(cx, "default");
         cx.host().handle::<ChainFacts>(|asked| {
@@ -1215,12 +1210,11 @@ fn a_repository_last_active_in_a_block_the_node_lists_no_more_says_its_number_in
             })
         });
     };
-    let (cx, _) = booted_with(2, &TestAppContext::new(), from_a_later_one);
-    let Reply::RepoCards { page, .. } = reply("repo-cards") else {
-        panic!("the repo cards fixture")
-    };
-    let active = page.items[0].repo.last_activity;
-    assert!(cx.has_text(&words::block(active)), "{:?}", cx.texts());
+    let (mut cx, _) = booted_with(2, &TestAppContext::new(), from_a_later_one);
+    assert!(!cx.has_text(&design::day(ACTIVE)));
+    cx.simulate_click("forge-repo-project-open");
+    cx.run_until_parked();
+    assert!(cx.has_text("owner Ada · 6 refs"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -1425,7 +1419,10 @@ fn a_repository_opens_with_its_header_ref_picker_and_tabs() {
     let (cx, view) = opened("default");
     view.read(|forge| assert_eq!(forge.nav().repo.as_deref(), Some("project")));
     assert!(
-        cx.has_text("owner Ada · 6 refs · active"),
+        cx.has_text(&format!(
+            "owner Ada · 6 refs · active {}",
+            design::day(ACTIVE)
+        )),
         "{:?}",
         cx.texts()
     );
@@ -2654,11 +2651,7 @@ fn the_small_press_targets_are_at_least_24_px_each_way() {
         );
     };
     let (cx, _) = booted("default");
-    for key in ["forge-repo-project-copy", "forge-repo-project-activity"] {
-        at_least_24(&cx, key);
-    }
-    let (cx, _) = opened("default");
-    at_least_24(&cx, "forge-repo-activity");
+    at_least_24(&cx, "forge-repo-project-copy");
 }
 
 pub(crate) fn pixels(length: Option<impl std::fmt::Display>) -> Option<f32> {
@@ -2705,7 +2698,10 @@ fn a_repository_row_is_a_grid_row_whose_press_is_a_button_beside_its_controls() 
     );
     assert!(open.interactivity.as_ref().unwrap().aria.active_descendant);
     let open = wire::Node::Container(open);
-    for sibling in ["forge-repo-project-copy", "forge-repo-project-activity"] {
+    for sibling in [
+        "forge-repo-project-copy",
+        "forge-repo-project-activity-cell",
+    ] {
         assert!(!holds(&open, sibling), "{sibling} is inside the press");
     }
 }
@@ -2773,13 +2769,11 @@ fn the_repositories_grid_walks_cells_and_enter_presses_the_active_one() {
     view.read(|forge| assert!(forge.nav.repo.is_none(), "copy is not open"));
     cx.simulate_key_down("forge-repos-list", "right");
     assert!(
-        cx.interactivity(&format!("forge-repo-{name}-activity"))
+        cx.interactivity(&format!("forge-repo-{name}-copy"))
             .aria
             .active_descendant
     );
-    cx.simulate_key_down("forge-repos-list", "enter");
-    cx.run_until_parked();
-    assert_eq!(cx.host().visited(view::methods::LinkPlace::Here).len(), 1);
+    assert!(cx.host().visited(view::methods::LinkPlace::Here).is_empty());
     cx.simulate_key_down("forge-repos-list", "home");
     cx.simulate_key_down("forge-repos-list", "enter");
     cx.run_until_parked();

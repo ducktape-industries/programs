@@ -11,7 +11,7 @@ itself, until it finds one or no account is left; from then on Show more reads t
 search that its program cuts short before that says more accounts are left, never that
 nobody matches. Only the account shown is read whole (`Get` for its devices, `Who` for everything else that is known of
 it, its status too), and a revoked one is in none
-of the lists. Nor is a computer's, which Nodes and Explorer show: a search finds it beside the
+of the lists. Nor is a computer's, which Nodes shows: a search finds it beside the
 programs, and its page calls it a computer. What a page says its account manages is its agents, by
 the same two rules (`managed` in `member.rs`), so the number over them is the number of rows.
 
@@ -53,14 +53,13 @@ it, and lets whoever runs the network suspend or resume it, through
 one (`messaging_trait::link::report_account`), Suspend only to an operator (one that ownership's
 `GroupWith` finds among the network's owners). The reader's own profile and a program's offer none of them.
 Open DM is for other people and agents, except revoked accounts and those the reader blocks
-(`rooms_trait::direct::offers`, `Members::dm_link`). They come together, once
-all that decides which of them are offered is answered, and beside Open DM
-and Explorer, never between them, so nothing moves under a press.
+(`rooms_trait::direct::offers`, `Members::dm_link`). Report, Block and Suspend appear together
+once the view knows which are offered, so nothing moves under a press.
 
 An account of a linked network is in none of the lists, which count this network's own, and
 opens by its link as any other: a press on `<network>/<name>` in a message leads here. Its
 page says that name, its number on its own network and what its last card says it is. The same
-rule for Open DM applies here (`direct::with` says which room). It offers Report, Block and Explorer but no
+rule for Open DM applies here (`direct::with` says which room). It offers Report and Block but no
 Suspend, since only its own network suspends it, and no devices, status, policies or
 activity, which that network keeps. Until its network is named the page says neither its
 bare name nor its number here, since either would read as an account of this network.
@@ -167,8 +166,7 @@ itself and shows what it holds:
   question, so what it does next appears with nobody choosing it again, and each row's age is
   counted at the chain's time (`design::aged`), which takes no read. The words a program said of
   a transaction stay with its row: a transaction never changes, and a node lets go of the old
-  ones. So a row opens Explorer by the account that sent it, whose record outlasts the block, and
-  never by the block alone.
+  ones. Each row shows what was sent, whether it applied and how long ago.
   What the account sent is asked by the trait `activity`, so a network that counts none of it says that
   it has no activity recorded.
 

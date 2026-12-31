@@ -159,14 +159,14 @@ fn what_the_reader_may_do_comes_at_once_and_beside_the_buttons_that_stand() {
                 _ => Some(knows(everyone())(query)),
             });
         reads_ada(&mut cx, touch);
-        assert!(cx.find("members-explorer").is_some());
+        assert!(cx.find("members-explorer").is_none());
         for verb in ["members-report", "members-block"] {
             assert!(cx.find(verb).is_none(), "{verb}, touch {touch}");
         }
         answers(&mut cx, Stands::default());
         cx.host().answer_held::<Query<Identity>>();
         cx.run_until_parked();
-        let mut order = ["Report", "Block", "Open DM", "Explorer"];
+        let mut order = ["Report", "Block", "Open DM"];
         if touch {
             order.rotate_left(2);
         }

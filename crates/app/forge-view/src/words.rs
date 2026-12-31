@@ -39,10 +39,6 @@ pub(crate) fn branch_stands(from: &str, into: &str, state: ChangeState) -> Strin
     }
 }
 
-pub(crate) fn block(height: u64) -> String {
-    say!(block_height, height)
-}
-
 /// When something was said, as a commit's time reads.
 pub(crate) fn said_at(time: u64) -> String {
     format!("{}, {}", design::day(time), design::clock(time))
@@ -159,8 +155,11 @@ pub(crate) fn none_listed(are_tags: bool, is_searched: bool) -> String {
     said.to_owned()
 }
 
-pub(crate) fn repo_facts(owner: &str, refs: u64, active: &str) -> String {
-    say!(owner_owner_refs_active_block, owner, refs, active)
+pub(crate) fn repo_facts(owner: &str, refs: u64, active: Option<String>) -> String {
+    match active {
+        Some(active) => say!(owner_owner_refs_active_block, owner, refs, active),
+        None => say!(owner_owner_refs, owner, refs),
+    }
 }
 
 pub(crate) fn card_facts(head: &str, branches: u64, open: u64, owner: &str) -> String {

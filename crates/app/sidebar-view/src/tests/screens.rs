@@ -82,13 +82,6 @@ const APPS: &[(&str, &str, &str, view::Tint, &str)] = &[
         "Monitor",
     ),
     (
-        "explorer",
-        "Explorer",
-        "icons/compass.svg",
-        view::Tint::None,
-        "Monitor",
-    ),
-    (
         "model",
         "Models",
         "icons/gauge.svg",

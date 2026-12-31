@@ -93,7 +93,7 @@ fn told_in_korean(cx: &mut TestAppContext) {
     };
     cx.host().stream::<WatchSlotRail>().send(SlotRail {
         rows: vec![
-            in_monitor("explorer", "탐색기"),
+            in_monitor("events", "이벤트"),
             in_monitor("compute", "컴퓨팅"),
         ],
     });
@@ -136,7 +136,7 @@ fn a_group_is_read_in_korean_and_folds_by_its_english() {
     cx.run_until_parked();
     cx.simulate_click("shelf-Monitor");
     cx.run_until_parked();
-    for said in ["모니터링", "탐색기", "컴퓨팅"] {
+    for said in ["모니터링", "이벤트", "컴퓨팅"] {
         assert!(cx.has_text(said), "{said}: {:?}", cx.texts());
     }
     is_korean(&cx);

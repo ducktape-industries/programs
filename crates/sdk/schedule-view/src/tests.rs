@@ -35,11 +35,11 @@ fn a_role_app_is_published_a_view_set_as_a_view_and_the_rest_set() {
         (code, vec![1, 2], vec!["sessions".to_owned()])
     );
     let view = programs_role::View {
-        name: "explorer".into(),
+        name: "events".into(),
         view: code,
     };
     assert_eq!(
-        adds(&offered("explorer", &[], true), &[]),
+        adds(&offered("events", &[], true), &[]),
         Some(Change::SetView(view))
     );
     let set = adds(&offered("ducktape-industries/tour", &[], false), &[]).unwrap();

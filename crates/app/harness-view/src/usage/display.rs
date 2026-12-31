@@ -1370,11 +1370,7 @@ fn call_id(record: &UsageRecord) -> SharedString {
 
 /// What an opened call says of itself, leaving out what there is no record of.
 fn facts(record: &UsageRecord) -> Vec<String> {
-    let event = say!(
-        event_event_block_height,
-        event = record.event,
-        height = record.height
-    );
+    let event = say!(event_event, event = record.event);
     let frame = record.frame.map(|seq| say!(frame_seq_in_text, seq));
     let execution = record.execution.as_deref();
     let execution = execution.map(|execution| say!(execution_execution, execution));

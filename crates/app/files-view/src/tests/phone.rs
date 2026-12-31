@@ -368,6 +368,7 @@ fn a_file_a_snapshot_changed_opens() {
     let mut cx = phone(&net);
     tap(&mut cx, "files/place/history");
     tap(&mut cx, "files/snapshot/2");
+    assert!(!cx.has_text("Number in Explorer"));
     tap(&mut cx, "files/change:/shared/readme.txt");
     assert!(cx.has_text("read me"), "{:?}", cx.texts());
 }

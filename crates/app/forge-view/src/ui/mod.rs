@@ -397,17 +397,10 @@ fn title(
                 .gap(design::space::XS)
                 .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
-                .child(say!(
-                    owner_owner_refs_active,
-                    owner,
-                    refs_count = info.repo.refs_count
-                ))
-                .child(active_link(
-                    forge,
-                    id("forge-repo-activity"),
-                    info.repo.last_activity,
-                    theme,
-                    ladder,
+                .child(words::repo_facts(
+                    &owner,
+                    info.repo.refs_count,
+                    forge.moments.day(info.repo.last_activity),
                 )),
         );
     }
@@ -421,24 +414,6 @@ fn title(
                 .child(copied(address.mono(), forge, cx)),
         )
         .into_any_element()
-}
-
-pub(crate) fn active_link(
-    forge: &Forge,
-    id: impl Into<ElementId>,
-    height: u64,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Stateful<Div> {
-    let label = forge.moments.day(height);
-    design::link(
-        id,
-        label.clone(),
-        view::explorer::block(height),
-        ladder,
-        theme,
-    )
-    .aria_label(say!(open_label_in_explorer, label))
 }
 
 fn ref_picker(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> AnyElement {

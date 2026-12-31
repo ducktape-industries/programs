@@ -199,7 +199,7 @@ pub const ROOT: f64 = type_scale::Step::Body.pointer().size;
 
 /// Where a layout changes shape, in the view's pixels of the body it is laid
 /// out in (the window's logical px over the reader's zoom): below [`COMPACT_BELOW`] one pane at a time (a phone, 360-430),
-/// from [`WIDE_FROM`] every pane docks (explorer's stack point today);
+/// from [`WIDE_FROM`] every pane docks;
 /// between them the view's own `docks` arithmetic decides. 480 is above the
 /// widest phone. [`PHONE`] is the narrowest a pane beside its list is read in:
 /// where the two do not fit, each is a page of its own (`design::one_page`).

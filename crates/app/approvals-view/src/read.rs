@@ -88,7 +88,6 @@ pub(crate) struct Shown {
 pub(crate) struct Reply {
     pub(crate) by: u64,
     pub(crate) answered: Answered,
-    pub(crate) height: u64,
     pub(crate) at: Option<u64>,
 }
 
@@ -452,7 +451,6 @@ impl Source {
             Reply {
                 by: answer.by,
                 at: source.time(answer.height).await,
-                height: answer.height,
                 answered: answer.answered,
             }
         });

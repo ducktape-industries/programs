@@ -303,8 +303,8 @@ fn one_program_packs_to_the_bytes_the_bundle_holds_for_it() {
         assert_eq!(out.path().join(&file).exists(), offered.contains(&file));
     }
     assert_eq!(
-        founding::module("explorer-view").unwrap(),
-        Some("explorer_view")
+        founding::module("notices-view").unwrap(),
+        Some("notices_view")
     );
     assert!(founding::module("chat-view").is_err());
     assert_eq!(
@@ -340,7 +340,7 @@ fn every_program_and_view_a_pack_holds_names_the_commit_it_was_built_from() {
             named.push(file);
         }
     }
-    for held in ["chat.wasm", "explorer_view.wasm"] {
+    for held in ["chat.wasm", "notices_view.wasm"] {
         assert!(named.iter().any(|file| file == held), "{named:?}");
     }
 }

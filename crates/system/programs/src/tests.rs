@@ -366,11 +366,11 @@ fn roster(store: &MockHost, height: u64) -> (u64, Vec<String>, Vec<String>) {
 fn the_roster_is_answered_at_the_querys_own_height() {
     let (store, code) = founded();
     schedule(&store, 5, Change::Set(entry("o/new", code))).unwrap();
-    let explorer = View {
-        name: "o/explorer".into(),
+    let events = View {
+        name: "o/events".into(),
         view: code,
     };
-    schedule(&store, 5, Change::SetView(explorer)).unwrap();
+    schedule(&store, 5, Change::SetView(events)).unwrap();
     assert_eq!(
         roster(&store, 4),
         (4, vec!["boot".into()], vec!["lens".into()])
@@ -380,7 +380,7 @@ fn the_roster_is_answered_at_the_querys_own_height() {
         (
             5,
             vec!["boot".into(), "o/new".into()],
-            vec!["lens".into(), "o/explorer".into()]
+            vec!["lens".into(), "o/events".into()]
         )
     );
 }
@@ -463,12 +463,12 @@ fn a_view_is_listed_apart_from_the_programs_and_scheduled_like_one() {
     let (store, code) = founded();
     assert_eq!(views(&store, 1), [("lens".into(), BlobId::Sha256([2; 32]))]);
     assert_eq!(programs(&store, 1), ["boot"], "a view is never a program");
-    let explorer = Change::SetView(View {
-        name: "o/explorer".into(),
+    let events = Change::SetView(View {
+        name: "o/events".into(),
         view: code,
     });
     let unheld = Change::SetView(View {
-        name: "o/explorer".into(),
+        name: "o/events".into(),
         view: BlobId::Sha256([7; 32]),
     });
     assert_eq!(
@@ -483,18 +483,18 @@ fn a_view_is_listed_apart_from_the_programs_and_scheduled_like_one() {
         schedule(&store, 5, over_a_program).unwrap_err().code,
         code::ALREADY_EXISTS
     );
-    schedule(&store, 5, explorer).unwrap();
+    schedule(&store, 5, events).unwrap();
     schedule(&store, 6, Change::RemoveView("lens".into())).unwrap();
     assert_eq!(views(&store, 4).len(), 1);
     assert_eq!(
         views(&store, 5),
         [
             ("lens".into(), BlobId::Sha256([2; 32])),
-            ("o/explorer".into(), code)
+            ("o/events".into(), code)
         ]
     );
     fold_to(&store, 6);
-    assert_eq!(views(&store, 6), [("o/explorer".into(), code)]);
+    assert_eq!(views(&store, 6), [("o/events".into(), code)]);
     assert_eq!(programs(&store, 6), ["boot"]);
 }
 
@@ -794,11 +794,11 @@ fn the_schedule_lists_only_changes_still_to_land_folded_or_not() {
 #[test]
 fn views_at_zero_are_those_of_genesis() {
     let (store, code) = founded();
-    let explorer = View {
-        name: "o/explorer".into(),
+    let events = View {
+        name: "o/events".into(),
         view: code,
     };
-    schedule(&store, 5, Change::SetView(explorer)).unwrap();
+    schedule(&store, 5, Change::SetView(events)).unwrap();
     let ask = |query: Query| Programs::query(&store.query(env(7, Origin::Root)), query).unwrap();
     assert_ne!(
         ask(Query::ViewsAt { at_height: 0 }),

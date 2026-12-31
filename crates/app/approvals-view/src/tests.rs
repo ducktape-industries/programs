@@ -62,6 +62,7 @@ type Refusals = Rc<RefCell<BTreeMap<u64, (u32, Error)>>>;
 
 #[derive(Clone, Default)]
 struct Book {
+    without_moved: Option<u64>,
     requests: Rc<RefCell<Vec<Approval>>>,
     origins: Rc<RefCell<BTreeMap<u64, String>>>,
     refuses: Refusals,
@@ -358,7 +359,7 @@ impl Book {
                         n,
                         target: request.target,
                         from: origins.get(&n).cloned(),
-                        moved: Some(Moved {
+                        moved: (self.without_moved != Some(n)).then_some(Moved {
                             height,
                             time: time_of(height),
                         }),

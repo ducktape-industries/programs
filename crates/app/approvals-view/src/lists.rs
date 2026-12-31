@@ -159,7 +159,6 @@ impl Lists {
         let answers = given.iter().rev().map(|given| Reply {
             by: self.reader,
             answered: given.answered.clone(),
-            height: given.height,
             at: given.at,
         });
         Some(Shown::by_its_row(asked, answers.collect()))
@@ -815,11 +814,7 @@ fn answered_row(
         }
         (asks, _) => acts(names, asks, None),
     };
-    let when = match first.at {
-        Some(at) => design::clock(at),
-        None => words::block(height),
-    };
-    let when = words::answered_when(&first.answered, &when);
+    let when = words::answered_when(&first.answered, first.at.map(design::clock).as_deref());
     let does = match &first.answered {
         Answered::Failed { why } => format!("{does} · {why}"),
         _ => does,
@@ -832,8 +827,8 @@ fn answered_row(
     let said = headline(&group.why).to_owned();
     let named = design::heard([said.clone(), word]);
     let rest = design::heard(
-        [words::byline(names, asker), when.clone()]
-            .into_iter()
+        std::iter::once(words::byline(names, asker))
+            .chain(when.clone())
             .chain(day)
             .chain([does.clone()]),
     );
@@ -847,6 +842,7 @@ fn answered_row(
     let members = group.members.iter().map(|at| &given[*at].asked);
     let accounts = members.flat_map(|asked| asked.asks.accounts());
     let does = view.once_named(does, accounts);
+    let suffix = when.map(|when| format!(" · {when}")).unwrap_or_default();
     let row = div()
         .id(format!("approval-answered-{n}-at-{height}"))
         .w_full()
@@ -861,7 +857,7 @@ fn answered_row(
         .when(opened, |row| row.bg(theme.accent_soft))
         .child(title)
         .child(does)
-        .child(ui::by(view, asker, &format!(" · {when}"), ladder, theme));
+        .child(ui::by(view, asker, &suffix, ladder, theme));
     let row = design::pressed_row(row, ladder)
         .when_some(alone(view, n, group), |row, address| row.resource(address))
         .aria_label(named.clone())

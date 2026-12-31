@@ -5,7 +5,7 @@
 //! on screen; writes Back.
 use files_contract::{BlobId, SnapshotRow};
 use view::FontWeight;
-use view::design::{date, grouped};
+use view::design::date;
 
 use super::*;
 use crate::state::Snapshot;
@@ -50,7 +50,6 @@ fn found(view: &Files, row: &SnapshotRow, snapshot: &Snapshot, cx: Cx, k: &Kit) 
                     k,
                 ))
                 .child(key_value(say!(time), date(row.time), k))
-                .child(key_value(say!(block), data(grouped(row.height), k), k))
                 .child(key_value(
                     say!(snapshot),
                     crate::ui::history::snapshot_id(view, row.id, cx, k),

@@ -405,12 +405,6 @@ title = "Sidebar"
 summary = "the app's sidebar: what you opened and what was pushed to you"
 
 [[programs]]
-id = "explorer"
-view = "explorer_view"
-title = "Explorer"
-summary = "blocks, frames and programs"
-
-[[programs]]
 id = "ducktape-industries/updates"
 title = "Software"
 summary = "what this network runs, from its nodes to each app, and how to ask for what is new"

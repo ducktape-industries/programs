@@ -137,6 +137,7 @@ fn a_day_is_headed_once_around_an_answer_whose_time_the_node_does_not_keep() {
     press(&mut cx, "approval-tab-history");
     let texts = cx.texts();
     assert!(!cx.host().requests::<ChainFacts>().is_empty());
+    assert!(!texts.iter().any(|text| text.contains("Explorer")));
     let day = view::design::day(time_of(950));
     let headed = texts.iter().filter(|text| **text == day).count();
     assert_eq!(headed, 1, "{texts:?}");
@@ -144,6 +145,33 @@ fn a_day_is_headed_once_around_an_answer_whose_time_the_node_does_not_keep() {
         let answer = format!("approval-answered-{answer}");
         assert!(shows(&cx, &answer), "{answer}: {texts:?}");
     }
+}
+
+#[test]
+fn an_automatic_approval_still_says_so_without_a_time() {
+    let mut book = book();
+    book.without_moved = Some(1);
+    let cx = hosting(&book);
+    cx.host().handle::<ChainFacts>(|_| {
+        Ok(FactsPage {
+            blocks: Vec::new(),
+            listed_from: Some(951),
+        })
+    });
+    let mut cx = listing(cx);
+    press(&mut cx, "approval-tab-history");
+    assert!(
+        cx.has_text("Asked by tech · done without asking you"),
+        "{:?}",
+        cx.texts()
+    );
+    let aria = &cx.interactivity("approval-answered-1-at-950").aria;
+    assert!(
+        aria.description
+            .as_deref()
+            .unwrap()
+            .contains("done without asking you")
+    );
 }
 
 #[test]

@@ -1,4 +1,8 @@
 {
+  "accepted": [
+    "Accepted",
+    "적용됨"
+  ],
   "account": [
     "Account",
     "계정"
@@ -99,10 +103,6 @@
     "Auto approvals",
     "자동 승인"
   ],
-  "block_place": [
-    "Explorer {place}",
-    "탐색기 {place}"
-  ],
   "cancel": [
     "Cancel",
     "취소"
@@ -174,10 +174,6 @@
   "edit_status": [
     "Edit status",
     "상태 수정"
-  ],
-  "explorer": [
-    "Explorer",
-    "탐색기"
   ],
   "filter": [
     "Filter",
@@ -403,10 +399,6 @@
     "Open DM",
     "DM 열기"
   ],
-  "open_frame_in_explorer": [
-    "Open {frame}",
-    "{frame} 열기"
-  ],
   "owners_of_network": [
     "Owners of {network}",
     "{network} 소유자들"
@@ -482,6 +474,10 @@
   "recovery_words": [
     "Recovery words",
     "복구 단어"
+  ],
+  "rejected": [
+    "Rejected",
+    "거부됨"
   ],
   "removal_pending_agreed_of_needed": [
     "Removal pending · {agreed} of {needed}",
