@@ -1,6 +1,6 @@
 //! A press by hand on a message leaves nothing behind: no lit row and no actions standing over it. The
-//! keys and a screen reader choose a message, whose actions then stay, and Shift takes several. A press
-//! on a link in its words opens the link.
+//! keys and a screen reader choose a message, whose actions then stay, and Shift takes several. An edit
+//! leaves them to the pointer. A press on a link in its words opens the link.
 use super::full_width::at_a_desk;
 use super::linear::reply;
 use super::linked::{NOW, Works};
@@ -121,6 +121,22 @@ fn the_actions_of_a_message_lie_on_its_authors_line_or_over_it_but_on_nothing_wr
         }
         assert_eq!(stood, [true, true], "both are walked, {full_width}");
     }
+}
+
+#[test]
+fn editing_a_message_leaves_its_actions_to_the_pointer() {
+    let (mut cx, _view, _) = opened();
+    let at_rest = ground(&cx, "m3");
+    cx.simulate_click("chat-message-m3-more");
+    cx.run_until_parked();
+    assert!(actions_stand(&cx, "m3"), "the open menu keeps them");
+    cx.simulate_click("chat-menu-edit");
+    cx.run_until_parked();
+    assert!(cx.find("chat-message-editing").is_some());
+    assert_ne!(ground(&cx, "m3"), at_rest, "the row says which is edited");
+    assert!(!actions_stand(&cx, "m3"));
+    let strip = cx.style("chat-message-m3-actions");
+    assert_eq!(format!("{:?}", strip.visibility), "Some(Hidden)");
 }
 
 #[test]

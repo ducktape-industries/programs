@@ -246,7 +246,8 @@ impl Conversation {
 
     pub(crate) fn strip_shows(&self, pane: Pane, seq: u64) -> StripShows {
         let threaded_root = pane == Pane::Timeline && self.threaded(pane, seq);
-        let stands = self.has_the_menu((pane, seq)) && !threaded_root;
+        let edited = (self.menu.as_ref()).is_some_and(|menu| menu.mode == Mode::Editing);
+        let stands = self.has_the_menu((pane, seq)) && !edited && !threaded_root;
         match stands {
             true => StripShows::Always,
             false => StripShows::UnderPointer,
@@ -257,7 +258,7 @@ impl Conversation {
 /// When a message's action strip shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StripShows {
-    /// Always: that of a message the keys chose, or whose menu is open.
+    /// Always: that of a message the keys chose, or whose menu is open, which an edit is not.
     Always,
     /// While the pointer is on its row or on the strip, as the host draws it.
     UnderPointer,

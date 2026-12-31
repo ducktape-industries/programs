@@ -1185,8 +1185,8 @@ reactions and the replies button are: in a room at rest that shows nowhere, and 
 stands out and not its line alone.
 
 A press by hand on a message chooses nothing (`press_message`): no row stays lit and no actions stay
-open. A desktop shows a message's actions while the pointer is over it, and a phone opens them for a
-finger held on it. Where they lie follows from the message's own top line, so that they cover nothing
+open. A desktop shows a message's actions while the pointer is over it, one being edited like any other,
+and a phone opens them for a finger held on it. Where they lie follows from the message's own top line, so that they cover nothing
 written there (`with_the_strip`). Under its author's name they lie at the end of that line, and where the pane has no
 room for both beside each other, as in a narrow thread, they hang over it whole. A message without a
 name over it, the reader's own at full width among them, has them half over the row above, clear of its first
