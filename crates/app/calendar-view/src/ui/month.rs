@@ -1,15 +1,18 @@
-//! Six weeks of days, each with the first things it holds. On a phone a day has room only for how
-//! much that is, and a press on it goes to the days from there on.
-use view::design::{self, space};
+//! The days of a month, each with the first things it holds, on one sheet with the months before it
+//! and after it. On a phone a day has room only for how much that is, and a press on it goes to the
+//! days from there on.
+use view::design::{self, placeholder, space};
 use view::prelude::*;
-use view::{Bounds, Pixels};
+use view::{Bounds, Pixels, relative};
 
-use super::{Look, block, week};
-use crate::days::{Day, WEEK, date};
+use super::{Look, block, here, week};
+use crate::days::{Day, WEEK, date, is_weekend};
 use crate::drawn::Drawn;
 use crate::held::Span;
-use crate::laid::on_day;
+use crate::laid::by_day;
 use crate::moves::{Ground, dragged};
+use crate::offers::On;
+use crate::weeks::{IN_SIGHT, monday_at};
 use crate::{Calendar, words};
 
 /// How many marks a day on a phone has at the most.
@@ -20,30 +23,40 @@ const LINE_H: f64 = 22.;
 /// A day's number and the room around it and the lines.
 const NUMBER_H: f64 = 32.;
 const DAY_H: f64 = NUMBER_H + LINE_H * LINES as f64;
+/// A day on a phone: its number and a row of marks.
+const SMALL_H: f64 = 56.;
 /// A day this wide has room for a clock beside a name.
 const CLOCK_FROM: f64 = 150.;
 
-/// What the days have room for, by the height of the weeks and the width of a day.
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// What a day has room for.
+#[derive(Clone, Copy)]
 struct Room {
     lines: usize,
     clocks: bool,
 }
 
-fn room(ground: &Ground, weeks: i32, rem: Pixels) -> Room {
-    let day = f64::from(f32::from(ground.size.height)) / f64::from(weeks);
-    let rem = |pixels: f64| f64::from(f32::from(design::rem(pixels).to_pixels(rem)));
-    let lines = (day - rem(NUMBER_H)) / rem(LINE_H);
-    let wide = f64::from(f32::from(ground.size.width)) / f64::from(WEEK);
+/// How high a week is drawn: as many stand in sight as any month has, where that leaves room for what
+/// a day holds.
+pub(crate) fn week_h(view: &Calendar, rem: Pixels) -> Pixels {
+    let least = design::rem(if view.alone { SMALL_H } else { DAY_H });
+    let shared = view.month_grid.size.height / IN_SIGHT as f32;
+    shared.max(least.to_pixels(rem))
+}
+
+fn room(view: &Calendar, bar: Pixels, rem: Pixels) -> Room {
+    let count = |pixels: Pixels| f64::from(f32::from(pixels));
+    let of = |pixels: f64| count(design::rem(pixels).to_pixels(rem));
+    let lines = (count(week_h(view, rem)) - of(NUMBER_H)) / of(LINE_H);
+    let wide = count(view.month_grid.size.width - bar) / f64::from(WEEK);
     Room {
         lines: (lines as usize).max(LINES),
-        clocks: wide >= rem(CLOCK_FROM),
+        clocks: wide >= of(CLOCK_FROM),
     }
 }
 
 pub(super) fn grid(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyElement {
     let Look { ladder, theme, .. } = look;
-    let (first, last) = view.window();
+    let (first, _) = view.window();
     let names = (first..first + WEEK).map(|day| {
         let name = match look.alone {
             true => words::weekday_letter(day),
@@ -59,88 +72,146 @@ pub(super) fn grid(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyEl
             .text_color(theme.muted)
             .child(name)
     });
-    let to = goes_to(view, first);
-    let count = (last - first + 1) / WEEK;
-    let rem = cx.rem_size();
-    let has = room(&view.month_grid, count, rem);
-    let weeks = (first..=last).step_by(WEEK as usize).map(|monday| {
-        let days = (monday..monday + WEEK).map(|day| match look.alone {
-            true => small(view, day, look, cx),
-            false => whole(view, day, to == Some(day), has, look, cx),
-        });
-        let days: Vec<AnyElement> = days.collect();
-        div()
-            .flex_1()
-            .min_h(design::rem(if look.alone { 56. } else { DAY_H }))
-            .flex()
-            .border_t_1()
-            .border_color(theme.border)
-            .children(days)
-    });
-    let weeks: Vec<_> = weeks.collect();
-    let measures = cx.listener(move |view: &mut Calendar, bounds: &Bounds<Pixels>, _, cx| {
-        view.month_grid = Ground {
+    let measures = cx.listener(|view: &mut Calendar, bounds: &Bounds<Pixels>, _, cx| {
+        let ground = Ground {
             shares: vec![1.; WEEK as usize],
             size: bounds.size,
         };
-        if room(&view.month_grid, count, rem) != has {
+        if view.month_grid != ground {
+            view.month_grid = ground;
+            view.weeks.list.remeasure();
             cx.notify();
         }
     });
-    let weeks = div().w_full().h_full().flex().flex_col().children(weeks);
-    let weeks = view::sensor("calendar-month-ground", weeks)
+    let is_alone = look.alone;
+    let draws = cx.processor(move |view: &mut Calendar, at: usize, window, cx| {
+        let look = Look {
+            ladder: &window.ladder(),
+            theme: cx.global::<Theme>(),
+            alone: is_alone,
+        };
+        days_of_a_week(view, monday_at(at), look, cx)
+    });
+    // how high a week is goes by the ground, so the weeks come once that is measured
+    let is_measured = view.month_grid.size.height > px(0.);
+    let weeks = is_measured
+        .then(|| view::list("calendar-weeks", view.weeks.list.clone(), draws).size_full());
+    let ground = view::sensor("calendar-month-ground", div().size_full().children(weeks))
         .on_bounds(measures)
         .w_full()
-        .flex_1();
+        .flex_1()
+        .min_h_0();
     div()
+        .id("calendar-month")
+        .role(Role::Group)
+        .aria_label(words::month_and_year(view.month_shown()))
         .size_full()
         .flex()
         .flex_col()
         .children((!look.alone).then(|| div().border_t_1().border_color(theme.border)))
         .child(super::columns(look).children(names))
-        .child(
-            div()
-                .id("calendar-month")
-                .role(Role::Group)
-                .aria_label(words::month_and_year(view.day()))
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .flex()
-                .flex_col()
-                .child(weeks),
-        )
+        .child(ground)
         .into_any_element()
 }
 
+fn days_of_a_week(view: &Calendar, monday: Day, look: Look, cx: &Context<Calendar>) -> AnyElement {
+    let theme = look.theme;
+    let last = monday + WEEK - 1;
+    let rem = cx.rem_size();
+    let is_read = view.held.is_read(monday);
+    let is_near = view.weeks.is_near(monday);
+    // what is known of a day that isn't read now may be over by now
+    let items = if is_read { view.held.items() } else { &[] };
+    let days = by_day(items, monday, last).into_iter();
+    let days: Vec<AnyElement> = match (is_near, look.alone) {
+        (false, _) => days.map(|(day, _)| far(view, day, look)).collect(),
+        (true, true) => days
+            .map(|(day, things)| small(view, day, things, look, cx))
+            .collect(),
+        (true, false) => {
+            let has = room(view, design::bar_room(look.ladder.touch), rem);
+            let to = goes_to(view, rem);
+            let days = days.map(|(day, things)| {
+                let is_under = to == Some(day);
+                whole(view, (day, things), is_under, has, look, cx)
+            });
+            days.collect()
+        }
+    };
+    let comes = is_near & !is_read;
+    div()
+        .id(SharedString::from(format!("calendar-week-{monday}")))
+        .relative()
+        .w_full()
+        .h(week_h(view, rem))
+        .flex()
+        .border_t_1()
+        .border_color(theme.border)
+        .children(days)
+        .children(comes.then(|| coming(monday, theme)))
+        .into_any_element()
+}
+
+/// Where the things of a week will stand, so that days nobody has read yet don't look free.
+fn coming(monday: Day, theme: &Theme) -> impl IntoElement + use<> {
+    let bars = (0..WEEK).map(|_| {
+        let bar = placeholder::bar(theme.surface_raised);
+        let bar = bar.w(relative(0.7)).h(design::rem(LINE_H / 2.));
+        div().flex_1().flex().justify_center().child(bar)
+    });
+    let bars = div().w_full().flex().children(bars);
+    let id = SharedString::from(format!("calendar-week-{monday}-coming"));
+    placeholder::region(id, say!(reading_the_days), bars)
+        .absolute()
+        .left_0()
+        .right_0()
+        .top(design::rem(NUMBER_H))
+}
+
 /// The day under what is held by hand.
-fn goes_to(view: &Calendar, first: Day) -> Option<Day> {
+fn goes_to(view: &Calendar, rem: Pixels) -> Option<Day> {
     let drag = view.drag.as_ref()?;
     let drawn = view.drawn(view.held.find(&drag.of)?)?;
     let was = (drawn.starts, drawn.ends);
-    let to = dragged(drag, was, &view.month_grid, (Span::Month, first), 1.);
+    let weeks = (Span::Month, view.window().0);
+    let step = f32::from(week_h(view, rem));
+    let to = dragged(drag, was, &view.month_grid, weeks, step);
     (to != was).then_some(to.0.day)
 }
 
+/// The first day of a month says which one begins with it.
 fn number(view: &Calendar, day: Day, look: Look) -> impl IntoElement + use<> {
     let theme = look.theme;
     let is_today = day == view.today;
-    let is_elsewhere = date(day).month != date(view.day()).month;
+    let is_elsewhere = date(day).month != date(view.month_shown()).month;
+    let is_first = date(day).day == 1;
+    let words = match is_first {
+        true => words::day_and_month(day),
+        false => date(day).day.to_string(),
+    };
     div()
         .flex_none()
-        .size(design::rem(24.))
+        .h(design::rem(24.))
+        .min_w(design::rem(24.))
+        .px(space::XXS)
         .flex()
         .items_center()
         .justify_center()
         .rounded_full()
+        .whitespace_nowrap()
+        .when(is_first & look.alone, |number| {
+            number.text_type(look.ladder.secondary)
+        })
+        .when(is_first | is_today, |number| {
+            number.font_weight(theme.strong)
+        })
         .when(is_elsewhere, |number| number.text_color(theme.muted))
         .when(is_today, |number| {
             number
                 .bg(theme.primary)
                 .text_color(theme.primary_foreground)
-                .font_weight(theme.strong)
         })
-        .child(date(day).day.to_string())
+        .child(words)
 }
 
 /// One thing on a day. A month holds a hundred of them, so only what takes whole days has an edge all
@@ -167,64 +238,15 @@ fn line(view: &Calendar, drawn: &Drawn, day: Day, clocks: bool, look: Look) -> v
         .border_l_2()
         .border_color(colours.edge)
         .text_type(ladder.secondary)
-        .when(block::is_open(view, &drawn.of), |line| {
+        .when(block::stands_out(view, &drawn.of), |line| {
             line.bg(theme.surface_raised)
         })
         .child(block::line(view, drawn, colours.name, look))
         .children(clock)
 }
 
-fn whole(
-    view: &Calendar,
-    day: Day,
-    is_under: bool,
-    has: Room,
-    look: Look,
-    cx: &Context<Calendar>,
-) -> AnyElement {
-    let Look { ladder, theme, .. } = look;
-    let here = on_day(view.held.items(), day);
-    let is_too_much = here.len() > has.lines;
-    let shown = match is_too_much {
-        true => has.lines - 1,
-        false => here.len(),
-    };
-    let left = here.len() - shown;
-    let lines = here.into_iter().take(shown).filter_map(|at| {
-        let (_, drawn) = week::of_item(view, at)?;
-        // what lasts over some days is a thing to press in each of them
-        let id = block::id_on(&drawn, day);
-        let line = line(view, &drawn, day, has.clocks, look);
-        let line = week::held(view, id, &drawn, line, None, look, cx);
-        Some(
-            div()
-                .flex_none()
-                .w_full()
-                .h(design::rem(LINE_H))
-                .pb(space::HAIR)
-                .child(line),
-        )
-    });
-    let lines: Vec<_> = lines.collect();
-    let opens = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| shows(view, day, cx));
-    let more = (left > 0).then(|| {
-        let id = SharedString::from(format!("calendar-more-{day}"));
-        let words = say!(more_things, things = left as u64);
-        design::button(id, words, ladder, theme, opens)
-            .kind(design::Kind::Quiet)
-            .small()
-            .flush()
-    });
-    let opens = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| shows(view, day, cx));
-    let head = div()
-        .id(SharedString::from(format!("calendar-day-{day}")))
-        .role(Role::Button)
-        .aria_label(words::long_day(day, view.today))
-        .focusable()
-        .on_click(opens)
-        .flex_none()
-        .child(number(view, day, look));
-    let head = design::focus_shown(head, theme, |style| style);
+/// The box of a day beside the others of its week.
+fn cell(day: Day, theme: &Theme) -> view::Div {
     div()
         .flex_1()
         .min_w_0()
@@ -234,50 +256,145 @@ fn whole(
         .p(space::XXS)
         .border_l_1()
         .border_color(theme.border)
-        .when(crate::days::is_weekend(day), |cell| cell.bg(theme.surface))
+        .when(is_weekend(day), |cell| cell.bg(theme.surface))
+}
+
+/// A day that is drawn before anybody scrolls to it, by its number alone.
+fn far(view: &Calendar, day: Day, look: Look) -> AnyElement {
+    let number = number(view, day, look);
+    match look.alone {
+        true => div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .justify_center()
+            .py(space::XS)
+            .child(number)
+            .into_any_element(),
+        false => cell(day, look.theme)
+            .child(div().flex().child(number))
+            .into_any_element(),
+    }
+}
+
+fn whole(
+    view: &Calendar,
+    (day, things): (Day, Vec<usize>),
+    is_under: bool,
+    has: Room,
+    look: Look,
+    cx: &Context<Calendar>,
+) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
+    let is_too_much = things.len() > has.lines;
+    let shown = match is_too_much {
+        true => has.lines - 1,
+        false => things.len(),
+    };
+    let left = things.len() - shown;
+    let lines = things.into_iter().take(shown).filter_map(|at| {
+        let (_, drawn) = week::of_item(view, at)?;
+        // what lasts over some days is a thing to press in each of them
+        let id = block::id_on(&drawn, day);
+        let line = line(view, &drawn, day, has.clocks, look);
+        let line = week::held(view, (id, day), &drawn, line, None, look, cx);
+        Some(
+            div()
+                .flex_none()
+                .w_full()
+                .h(design::rem(LINE_H))
+                .pb(space::HAIR)
+                // the day under it is pressed where nothing lies over it
+                .block_mouse_except_scroll()
+                .child(line),
+        )
+    });
+    let lines: Vec<_> = lines.collect();
+    let opens =
+        || cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| view.shows_day(day, cx));
+    let more = (left > 0).then(|| {
+        let id = SharedString::from(format!("calendar-more-{day}"));
+        let words = say!(more_things, things = left as u64);
+        design::button(id, words, ladder, theme, opens())
+            .kind(design::Kind::Quiet)
+            .small()
+            .flush()
+    });
+    let on = On::Day(day);
+    let id = SharedString::from(format!("calendar-day-{day}"));
+    let head = div()
+        .id(id.clone())
+        .role(Role::Button)
+        .aria_label(words::long_day(day, view.today))
+        .focusable()
+        .on_click(opens())
+        .flex_none()
+        .child(number(view, day, look));
+    let head = here::offers(head, view, (on.clone(), id.clone()), look, cx);
+    let head = design::focus_shown(head, theme, |style| style);
+    let makes = cx.listener(move |view: &mut Calendar, press: &MouseDownEvent, _, cx| {
+        if press.click_count == 2 {
+            view.makes(Some(view.next_hour_on(day)), cx);
+        }
+    });
+    let cell = cell(day, theme)
+        .id(SharedString::from(format!("calendar-day-{day}-all")))
+        .role(Role::Group)
+        .aria_label(words::long_day(day, view.today))
+        .h_full()
+        .when(!ladder.touch, |cell| {
+            cell.on_mouse_down(MouseButton::Left, makes)
+        })
+        .when(here::is_of(view, &on), |cell| cell.bg(theme.hover))
         .when(is_under, |cell| cell.bg(theme.accent_soft))
         .child(div().flex().child(head))
         .children(lines)
-        .children(more)
-        .into_any_element()
-}
-
-fn shows(view: &mut Calendar, day: Day, cx: &mut Context<Calendar>) {
-    view.at = Some(day);
-    view.shows_span(Span::Day, cx);
+        .children(more);
+    here::pressed(cell, (on, id), look, cx).into_any_element()
 }
 
 /// A day on a phone: its number, and a mark for each of the first things in it.
-fn small(view: &Calendar, day: Day, look: Look, cx: &Context<Calendar>) -> AnyElement {
+fn small(
+    view: &Calendar,
+    day: Day,
+    things: Vec<usize>,
+    look: Look,
+    cx: &Context<Calendar>,
+) -> AnyElement {
     let theme = look.theme;
-    let here = on_day(view.held.items(), day);
-    let things = here.len();
-    let marks = here.into_iter().take(MARKS).filter_map(|at| {
+    let count = things.len();
+    let marks = things.into_iter().take(MARKS).filter_map(|at| {
         let (_, drawn) = week::of_item(view, at)?;
         let colour = block::colours(&drawn, theme).name;
         Some(div().size(design::rem(5.)).rounded_full().bg(colour))
     });
     let marks: Vec<_> = marks.collect();
-    let opens = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| shows(view, day, cx));
+    let opens =
+        cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| view.shows_day(day, cx));
     let name = words::long_day(day, view.today);
-    let name = match things {
+    let name = match count {
         0 => name,
-        _ => say!(day_with_things, day = name, things = things as u64),
+        _ => say!(day_with_things, day = name, things = count as u64),
     };
+    let on = On::Day(day);
+    let id = SharedString::from(format!("calendar-day-{day}"));
     let cell = div()
-        .id(SharedString::from(format!("calendar-day-{day}")))
+        .id(id.clone())
         .role(Role::Button)
         .aria_label(name)
         .focusable()
         .on_click(opens)
         .flex_1()
         .min_w_0()
+        .h_full()
         .flex()
         .flex_col()
         .items_center()
         .gap(space::XXS)
         .py(space::XS)
+        .when(here::is_of(view, &on), |cell| cell.bg(theme.hover))
         .child(number(view, day, look))
         .child(div().flex().gap(space::HAIR).children(marks));
+    let cell = here::offers(cell, view, (on, id), look, cx);
     design::pressed(cell, look.ladder).into_any_element()
 }

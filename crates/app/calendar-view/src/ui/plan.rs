@@ -217,8 +217,8 @@ fn charted(view: &Calendar, plan: &Plan, look: Look, cx: &Context<Calendar>) -> 
         .map(|(_, drawn)| drawn)
         .collect();
     let names = steps.iter().map(|drawn| {
+        let id = format!("{}-name", drawn.of.id());
         let row = div()
-            .id(SharedString::from(format!("{}-name", drawn.of.id())))
             .h(design::rem(STEP_H))
             .flex()
             .items_center()
@@ -232,7 +232,7 @@ fn charted(view: &Calendar, plan: &Plan, look: Look, cx: &Context<Calendar>) -> 
             .text_color(name(drawn, theme))
             .child(drawn.title.clone());
         let row = row.child(leads(view, drawn, look)).child(title);
-        block::opens_row(row, view, drawn, look, cx)
+        block::opens_row(id, row, view, (drawn, drawn.starts.day), look, cx)
     });
     let names: Vec<_> = names.collect();
     let (first, last) = view.window();
@@ -343,7 +343,7 @@ fn bar(
     let to = under_the_hand(view, drawn).unwrap_or((drawn.starts, drawn.ends));
     let (left, wide) = place(view, to.0.day, to.1.day)?;
     let colours = block::colours(drawn, theme);
-    let is_open = block::is_open(view, &drawn.of);
+    let is_open = block::stands_out(view, &drawn.of);
     let content = div()
         .size_full()
         .flex()
@@ -361,7 +361,7 @@ fn bar(
         })
         .when(is_open, |bar| bar.border_1().border_color(theme.foreground));
     let id = format!("{}-bar", drawn.of.id());
-    let content = week::held(view, id, drawn, content, None, look, cx);
+    let content = week::held(view, (id, drawn.starts.day), drawn, content, None, look, cx);
     let day = Drawn {
         starts: to.0,
         ends: to.1,
@@ -439,8 +439,8 @@ fn listed(view: &Calendar, plan: &Plan, look: Look, cx: &Context<Calendar>) -> A
             .text_type(ladder.secondary)
             .text_color(date_colour(&drawn, theme))
             .child(when(&drawn));
+        let id = format!("{}-step", drawn.of.id());
         let row = div()
-            .id(SharedString::from(format!("{}-step", drawn.of.id())))
             .w_full()
             .min_h(ladder.row)
             .flex()
@@ -458,7 +458,8 @@ fn listed(view: &Calendar, plan: &Plan, look: Look, cx: &Context<Calendar>) -> A
                     .child(title)
                     .child(when),
             );
-        Some(block::opens_row(row, view, &drawn, look, cx))
+        let of = (&drawn, drawn.starts.day);
+        Some(block::opens_row(id, row, view, of, look, cx))
     });
     let steps: Vec<_> = steps.collect();
     div()

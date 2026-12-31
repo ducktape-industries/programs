@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 
 use borsh::{BorshDeserialize, BorshSerialize};
+use calendar_contract::Words;
 use calendar_contract::{Contract, EVENT, Event, EventId, Op, Said, Sealed, Shown, WORDS};
-use calendar_contract::{Whole, Words};
 use encryption_role::device::{Error, Keys};
 use encryption_role::{KEY_BEHIND, NO_KEY, Resource, in_thing};
 use view::design;
@@ -194,10 +194,11 @@ impl Calendar {
         )
     }
 
-    /// Whether the reader may change the event that is open, and knows what it says.
-    pub(crate) fn may_rewrite(&self, whole: &Whole) -> bool {
-        let is_theirs = !whole.shown.is_private | self.is_in(&whole.shown);
-        self.may_write() & is_theirs & self.words(&whole.event).is_some()
+    /// Whether the reader may change an event, and knows what it says.
+    pub(crate) fn may_rewrite(&self, shown: &Shown) -> bool {
+        let is_theirs = !shown.is_private | self.is_in(shown);
+        let is_read = shown.sealed.is_none() | self.private.says(shown.event).is_some();
+        self.may_write() & is_theirs & is_read
     }
 
     /// Opens what is on the screen of the private events the reader is in, once for each text.

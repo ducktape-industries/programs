@@ -5,10 +5,11 @@ use view::design::{self, space};
 use view::prelude::*;
 use view::{Div, Hsla, Stateful};
 
-use super::Look;
+use super::{Look, here};
 use crate::days::Day;
 use crate::drawn::{Drawn, Lead, Tone};
 use crate::held::Of;
+use crate::offers::On;
 use crate::{Calendar, Route, words};
 
 /// How many faces stand in one thing before they are counted, where nothing stands beside them.
@@ -57,8 +58,10 @@ pub(super) fn steps_back(view: &Calendar, of: &Of) -> bool {
     !joined.is_empty() & (*of != open) & !is_joined
 }
 
-pub(super) fn is_open(view: &Calendar, of: &Of) -> bool {
-    matches!(view.route, Route::Event(..)) && view.open.of().as_ref() == Some(of)
+/// Whether it is the one that is open, or that a menu is of.
+pub(super) fn stands_out(view: &Calendar, of: &Of) -> bool {
+    let is_open = matches!(view.route, Route::Event(..)) & (view.open.of().as_ref() == Some(of));
+    is_open | here::is_about(view, of)
 }
 
 pub(super) fn face(view: &Calendar, account: AccountNumber, look: Look) -> Div {
@@ -146,33 +149,21 @@ pub(super) fn heard(view: &Calendar, drawn: &Drawn) -> String {
     all.collect::<Vec<String>>().join(", ")
 }
 
-/// Opens it: an event beside the days, and what another program keeps where that program shows it.
-pub(super) fn open(view: &mut Calendar, of: &Of, day: Day, cx: &mut Context<Calendar>) {
-    match of {
-        Of::Event(event, time) => {
-            view.go_from(Route::at(*event, *time), Some((day, of.clone())), cx)
-        }
-        Of::Listed(address, _) => {
-            if let Some(link) = view.link_of(address) {
-                cx.host().open_link(&link);
-            }
-        }
-    }
-}
-
-/// Makes an element the button that opens a thing.
+/// Makes an element the button that opens a thing, with the menu of it.
 pub(super) fn opens(
-    element: Stateful<Div>,
+    id: String,
+    element: Div,
     view: &Calendar,
-    drawn: &Drawn,
-    day: Day,
+    (drawn, day): (&Drawn, Day),
     look: Look,
     cx: &Context<Calendar>,
 ) -> Stateful<Div> {
-    let of = drawn.of.clone();
+    let (id, of) = (SharedString::from(id), drawn.of.clone());
+    let on = On::Thing(of.clone(), day);
     let press =
-        cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| open(view, &of, day, cx));
+        cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| view.opens(&of, day, cx));
     let element = element
+        .id(id.clone())
         .role(Role::Button)
         .aria_label(heard(view, drawn))
         .when(!look.alone, |button| {
@@ -180,19 +171,21 @@ pub(super) fn opens(
         })
         .focusable()
         .on_click(press);
+    let element = here::offers(element, view, (on, id), look, cx);
     design::focus_shown(element, look.theme, |style| style)
 }
 
 /// [`opens`], for a row of a list.
 pub(super) fn opens_row(
-    row: Stateful<Div>,
+    id: String,
+    row: Div,
     view: &Calendar,
-    drawn: &Drawn,
+    of: (&Drawn, Day),
     look: Look,
     cx: &Context<Calendar>,
 ) -> Stateful<Div> {
-    design::pressed_row(
-        opens(row, view, drawn, drawn.starts.day, look, cx),
-        look.ladder,
-    )
+    let row = row.when(here::is_about(view, &of.0.of), |row| {
+        row.bg(look.theme.hover)
+    });
+    design::pressed_row(opens(id, row, view, of, look, cx), look.ladder)
 }

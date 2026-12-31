@@ -4,6 +4,7 @@ mod agenda;
 mod bar;
 mod block;
 mod form;
+mod here;
 mod month;
 mod over;
 mod pasting;
@@ -12,6 +13,7 @@ mod plan;
 mod side;
 mod week;
 
+pub(crate) use month::week_h;
 pub(crate) use side::{comes, everyone_in};
 pub(crate) use week::Sight;
 
@@ -87,6 +89,7 @@ pub(crate) fn render(
         view.visits.pops(view.route.depth()),
     ];
     let back = cx.listener(|view: &mut Calendar, _: &BackEvent, _, cx| view.step_back(cx));
+    let body = here::over(view, body, look, cx);
     let sheet = over::sheet(view, look, cx);
     div()
         .id("calendar")
@@ -170,7 +173,6 @@ fn days(view: &mut Calendar, look: Look, cx: &mut Context<Calendar>) -> AnyEleme
             (_, Span::Plan) => plain(plan::plans(view, look, cx)),
         },
     };
-    let asks = bar::which_clock(view, look, cx);
     let missing = bar::missing(view, look);
     let body = div().flex_1().min_h_0().child(body);
     if look.alone {
@@ -189,9 +191,8 @@ fn days(view: &mut Calendar, look: Look, cx: &mut Context<Calendar>) -> AnyEleme
             .size_full()
             .flex()
             .flex_col()
-            .children(asks)
             .children(missing)
-            .child(bar::turns(look, cx))
+            .child(bar::turns(view, look, cx))
             .child(body);
         return page
             .over_content(said(view, look, cx))
@@ -204,7 +205,6 @@ fn days(view: &mut Calendar, look: Look, cx: &mut Context<Calendar>) -> AnyEleme
         .flex_col()
         .child(bar::head(view, look, cx))
         .child(bar::whose(view, look, cx))
-        .children(asks)
         .children(missing)
         .children(said(view, look, cx))
         .child(body)
@@ -215,11 +215,7 @@ fn days(view: &mut Calendar, look: Look, cx: &mut Context<Calendar>) -> AnyEleme
 /// What is drawn in place of days that are not here: on their way, or refused.
 fn unread(view: &Calendar, look: Look, cx: &Context<Calendar>) -> Option<AnyElement> {
     let Look { ladder, theme, .. } = look;
-    let refused = view
-        .held
-        .failed()
-        .or(view.everybody.refused())
-        .or(view.clocks.refused());
+    let refused = view.held.failed().or(view.everybody.refused());
     if let Some(refused) = refused {
         let again = cx.listener(|view: &mut Calendar, _: &ClickEvent, _, cx| {
             view.reads_all_again(cx);
@@ -228,7 +224,7 @@ fn unread(view: &Calendar, look: Look, cx: &Context<Calendar>) -> Option<AnyElem
         let refused = design::refused("calendar", why, ladder, theme, again);
         return Some(refused.into_any_element());
     }
-    view.held.is_coming().then(|| {
+    view.is_coming().then(|| {
         let coming = design::coming("calendar-coming", say!(reading_the_days), ladder, theme);
         coming.said(3).build().into_any_element()
     })

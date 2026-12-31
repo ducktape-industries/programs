@@ -1828,9 +1828,11 @@ dependencies = [
  "identity-role",
  "messaging-trait",
  "programs-role",
+ "recurring",
  "sentences",
  "serde",
  "store",
+ "unicode-normalization",
  "view",
 ]
 

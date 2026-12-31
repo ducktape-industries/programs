@@ -3,6 +3,7 @@
 use calendar_contract::{Answer, When};
 
 use crate::days::{At, Date, Day, HOUR, Minute, date, monday, weekday};
+use crate::places;
 
 pub(crate) fn account(number: u64, name: Option<&str>) -> String {
     name.map_or_else(|| say!(account_number, number), str::to_owned)
@@ -161,7 +162,7 @@ pub(crate) fn days(first: Day, last: Day) -> String {
     say!(days_over_months, first, last, year)
 }
 
-fn day_and_month(day: Day) -> String {
+pub(crate) fn day_and_month(day: Day) -> String {
     let of = date(day);
     say!(
         day_and_month,
@@ -476,10 +477,16 @@ fn by_its_own(rule: &[&str], day: Day) -> String {
     }
 }
 
-/// A place by its zone's name: `Pacific/Auckland` is Auckland.
+/// A place by its zone's name, in the reader's language: `Asia/Seoul` is Seoul. One that no table here
+/// knows is called by what the zone calls it.
 pub(crate) fn place(zone: &str) -> String {
-    let place = zone.rsplit('/').next().unwrap_or(zone);
-    place.replace('_', " ")
+    places::name(zone).map_or_else(
+        || {
+            let place = zone.rsplit('/').next().unwrap_or(zone);
+            place.replace('_', " ")
+        },
+        str::to_owned,
+    )
 }
 
 /// `Tue 9 Feb, 10 AM`, beside a thing that stands somewhere else, or `Tomorrow, 9 AM`.
@@ -628,5 +635,6 @@ mod tests {
     fn a_zone_is_called_by_its_place() {
         assert_eq!(place("America/Argentina/Buenos_Aires"), "Buenos Aires");
         assert_eq!(place("UTC"), "UTC");
+        assert_eq!(place("America/Nowhere_Yet"), "Nowhere Yet");
     }
 }

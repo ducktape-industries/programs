@@ -128,6 +128,9 @@ struct Grip {
     hold: Option<HoldAt>,
 }
 
+/// What a pointer takes along. The app lays what it is taken by over all of `child` and hears the left
+/// button alone there, so no other press reaches the handle, what it holds or what lies under it. What
+/// opens a menu by the right button lies over the handle, beside it.
 pub fn resize_handle(id: impl Into<ElementId>, child: impl IntoElement) -> ResizeHandle {
     let mut interactivity = Box::<Interactivity>::default();
     interactivity.id = Some(id.into());

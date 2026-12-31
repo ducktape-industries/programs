@@ -857,3 +857,54 @@ fn a_new_generation_replaces_the_hosts_text_and_the_view_hears_it() {
         assert_eq!(note.text.state().revision, 3);
     });
 }
+
+#[derive(Default, Serialize, Deserialize)]
+struct Carried {
+    heard: Vec<String>,
+}
+impl View for Carried {
+    const NAME: &'static str = "Carried";
+    fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
+        Self::default()
+    }
+}
+impl Render for Carried {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl crate::IntoElement {
+        let hears = |by: &'static str| {
+            cx.listener(move |view: &mut Self, _: &gpui::MouseDownEvent, _, cx| {
+                view.heard.push(by.to_owned());
+                cx.notify();
+            })
+        };
+        let handle = crate::resize_handle("carried", crate::div().id("name").child("Call"))
+            .role(Role::Button)
+            .aria_label("Call")
+            .focusable()
+            .on_click(|_, _, _| {})
+            .on_key_down(|_, _, _| {})
+            .on_mouse_down(gpui::MouseButton::Left, hears("left"))
+            .on_mouse_down(gpui::MouseButton::Right, hears("right"));
+        crate::div()
+            .id("under")
+            .role(Role::Group)
+            .aria_label("Friday")
+            .on_mouse_down(gpui::MouseButton::Right, hears("under"))
+            .child(handle)
+    }
+}
+
+#[test]
+fn a_handle_and_what_lies_under_it_hear_no_button_but_the_left_one() {
+    let mut cx = TestAppContext::new();
+    let view = cx.open::<Carried>();
+    for button in [gpui::MouseButton::Right, gpui::MouseButton::Left] {
+        for name in ["carried", "name"] {
+            let press = gpui::MouseDownEvent {
+                button,
+                ..Default::default()
+            };
+            cx.simulate_mouse_down(name, press);
+        }
+    }
+    view.read(|view| assert_eq!(view.heard, ["left", "left"]));
+}

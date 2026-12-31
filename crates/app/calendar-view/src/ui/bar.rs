@@ -1,5 +1,5 @@
-//! What stands over the days: which of them they are and how they are looked at, whose they are,
-//! and the question by which place's clock the reader goes.
+//! What stands over the days: which of them they are, how they are looked at and by which place's
+//! clock where that isn't the reader's own, and whose they are.
 use calendar_contract::List;
 use view::design::{self, space};
 use view::prelude::*;
@@ -9,17 +9,14 @@ use crate::held::Span;
 use crate::offers::{Menu, Over};
 use crate::{Calendar, words};
 
-/// How many places are offered before the rest is asked for.
-const PLACES: usize = 3;
-
 pub(super) fn title(view: &Calendar, look: Look) -> String {
     let (first, last) = view.window();
     match view.span() {
-        Span::Month if look.alone => words::short_month_and_year(view.day()),
+        Span::Month if look.alone => words::short_month_and_year(view.month_shown()),
         _ if look.alone => words::short_days(first, last),
         Span::Day => words::long_day(first, view.today),
         Span::Week => words::days(first, last),
-        Span::Month => words::month_and_year(view.day()),
+        Span::Month => words::month_and_year(view.month_shown()),
         Span::Plan => words::months(first, last),
     }
 }
@@ -43,8 +40,25 @@ fn turn(ahead: bool, look: Look, cx: &Context<Calendar>) -> impl IntoElement + u
     design::icon_button(id, icon, words, look.ladder, look.theme, turns)
 }
 
+/// By which place's clock the days are drawn, where that is another than the device's.
+fn elsewhere(
+    view: &Calendar,
+    look: Look,
+    cx: &Context<Calendar>,
+) -> Option<impl IntoElement + use<>> {
+    let zone = view.zone().filter(|_| view.is_elsewhere())?;
+    let asks = cx.listener(|view: &mut Calendar, _: &ClickEvent, _, cx| view.asks_the_clock(cx));
+    let words = say!(clock_of, place = words::place(zone));
+    let button = design::button("calendar-elsewhere", words, look.ladder, look.theme, asks);
+    Some(button.kind(design::Kind::Quiet).small())
+}
+
 /// The same way to turn the days on every phone screen, even at the end of a long list.
-pub(super) fn turns(look: Look, cx: &Context<Calendar>) -> impl IntoElement + use<> {
+pub(super) fn turns(
+    view: &Calendar,
+    look: Look,
+    cx: &Context<Calendar>,
+) -> impl IntoElement + use<> {
     div()
         .flex_none()
         .flex()
@@ -54,6 +68,7 @@ pub(super) fn turns(look: Look, cx: &Context<Calendar>) -> impl IntoElement + us
         .child(turn(false, look, cx))
         .child(today(look, cx))
         .child(turn(true, look, cx))
+        .children(elsewhere(view, look, cx))
 }
 
 pub(super) fn head(
@@ -105,7 +120,15 @@ pub(super) fn head(
                 .child(turn(false, look, cx))
                 .child(turn(true, look, cx)),
         )
-        .child(design::beside(div().child(title)).flex_1())
+        .child(
+            design::beside(div())
+                .flex_1()
+                .flex()
+                .items_center()
+                .gap(space::SM)
+                .child(div().min_w_0().child(title))
+                .children(elsewhere(view, look, cx)),
+        )
         .child(div().flex_none().child(spans))
         .children(new)
 }
@@ -257,67 +280,6 @@ fn chip(
         .child(div().min_w_0().truncate().child(name));
     let chip = design::focus_shown(chip, theme, |style| style);
     design::pressed(chip, ladder).into_any_element()
-}
-
-/// Which place's clock the reader goes by, asked once, since an app only says how far a clock is
-/// from UTC, and places alike today part in half a year.
-pub(super) fn which_clock(
-    view: &Calendar,
-    look: Look,
-    cx: &Context<Calendar>,
-) -> Option<impl IntoElement + use<>> {
-    let Look { ladder, theme, .. } = look;
-    if !view.asks_which_clock() {
-        return None;
-    }
-    let places = view
-        .clocks
-        .alike()
-        .iter()
-        .take(PLACES)
-        .cloned()
-        .map(|zone| {
-            let id = SharedString::from(format!("calendar-goes-by-{zone}"));
-            let place = words::place(&zone);
-            let picks = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| {
-                view.goes_by(zone.clone(), cx);
-            });
-            design::button(id, place, ladder, theme, picks).small()
-        });
-    let places: Vec<_> = places.collect();
-    let is_all = view.clocks.alike().len() <= PLACES;
-    let other = (!is_all).then(|| {
-        let asks =
-            cx.listener(|view: &mut Calendar, _: &ClickEvent, _, cx| view.asks_the_clock(cx));
-        design::button(
-            "calendar-goes-by-other",
-            say!(another_place),
-            ladder,
-            theme,
-            asks,
-        )
-        .kind(design::Kind::Quiet)
-        .small()
-    });
-    Some(
-        div()
-            .id("calendar-which-clock")
-            .role(Role::Group)
-            .aria_label(say!(which_clock))
-            .flex_none()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(space::SM)
-            .px(space::MD)
-            .py(space::SM)
-            .bg(theme.surface)
-            .border_t_1()
-            .border_color(theme.border)
-            .child(div().child(say!(which_clock)))
-            .children(places)
-            .children(other),
-    )
 }
 
 /// Which lists these days are missing something of, and why.

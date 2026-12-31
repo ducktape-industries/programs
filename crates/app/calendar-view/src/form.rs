@@ -633,8 +633,7 @@ impl Calendar {
             return;
         }
         let Some(zone) = self.zone().map(str::to_owned) else {
-            // an event has a place's clock, so the place comes first
-            return self.asks_the_clock(cx);
+            return;
         };
         let starts = at.unwrap_or_else(|| self.next_hour());
         let ends = starts.later(0, HOUR);
@@ -647,16 +646,16 @@ impl Calendar {
 
     /// The hour an event begins at where nobody chose one.
     pub(crate) fn next_hour(&self) -> At {
-        next_hour(self.day(), self.today, self.minute)
+        self.next_hour_on(self.day())
+    }
+
+    pub(crate) fn next_hour_on(&self, day: Day) -> At {
+        next_hour(day, self.today, self.minute)
     }
 
     /// Opens the form a link asked for, about the thing the link holds. A link is heard before the
-    /// reader's clock is read, so this is asked again as each thing the form goes by comes: what the
-    /// device keeps, the places with its clock, and the place the reader says.
+    /// reader's clock is read, so this is asked again once it is.
     pub(crate) fn begins_asked(&mut self, cx: &mut Context<Self>) {
-        if self.kept.is_none() | !self.clocks.is_known() {
-            return;
-        }
         let Some(thing) = self.asked.clone() else {
             return;
         };
@@ -856,11 +855,14 @@ impl Calendar {
         Address::read(&link.tail).filter(|_| is_ours)?.event()
     }
 
-    fn title_of(&self, event: EventId) -> Option<String> {
-        self.held.items().iter().find_map(|item| match item {
-            Thing::Event(shown) if shown.event == event => Some(self.called(shown)),
-            _ => None,
-        })
+    pub(crate) fn title_of(&self, event: EventId) -> Option<String> {
+        let open = self.open.whole().map(|whole| &whole.shown);
+        let held = self.held.items().iter().filter_map(|item| match item {
+            Thing::Event(shown) => Some(shown),
+            Thing::Listed(_) => None,
+        });
+        let found = held.chain(open).find(|shown| shown.event == event);
+        found.map(|shown| self.called(shown))
     }
 
     pub(crate) fn sends_the_form(&mut self, cx: &mut Context<Self>) {

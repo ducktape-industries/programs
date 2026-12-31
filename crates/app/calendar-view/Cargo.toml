@@ -22,12 +22,16 @@ dated-trait = { path = "../../traits/dated" }
 # the comments on each time of an event, drawn in its screen
 messaging-trait = { path = "../../traits/messaging" }
 conversation = { path = "../../lib/conversation" }
+# the zones a clock is read by, and the same reading of a place that calendar has
+recurring = { path = "../../lib/recurring" }
 # whose days these are, and who comes to an event
 identity-role = { path = "../../roles/identity" }
 # the words of a private event, encrypted and opened on the devices of its people
 encryption-role = { path = "../../roles/encryption", features = ["view"] }
 ducklink = { workspace = true }
 borsh.workspace = true
+# a city is found by its name however that is typed
+unicode-normalization.workspace = true
 serde.workspace = true
 
 [dev-dependencies]

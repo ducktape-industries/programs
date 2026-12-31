@@ -147,20 +147,25 @@ pub(crate) fn over_days(items: &[Thing], first: Day, last: Day) -> Vec<OverDays>
     all
 }
 
-/// What stands on one day, in its order: whole days, then by the clock.
-pub(crate) fn on_day(items: &[Thing], day: Day) -> Vec<usize> {
-    let here = items.iter().enumerate().filter(|(_, item)| {
-        touches(item).is_some_and(|(first, last)| (first..=last).contains(&day))
+/// What stands on each of some days, in its order: whole days, then by the clock.
+pub(crate) fn by_day(items: &[Thing], first: Day, last: Day) -> Vec<(Day, Vec<usize>)> {
+    let days = (first..=last).map(|day| (day, Vec::new()));
+    let mut days: Vec<(Day, Vec<(i64, usize)>)> = days.collect();
+    for (at, item) in items.iter().enumerate() {
+        let Some(((starts, _), (from, to))) = span(item).zip(touches(item)) else {
+            continue;
+        };
+        let here = days.iter_mut().filter(|(day, _)| (from..=to).contains(day));
+        for (day, here) in here {
+            let whole = starts.minute.is_none() | (starts.day < *day);
+            here.push((if whole { -1 } else { starts.count() }, at));
+        }
+    }
+    let days = days.into_iter().map(|(day, mut here)| {
+        here.sort_unstable();
+        (day, here.into_iter().map(|(_, at)| at).collect())
     });
-    let mut here: Vec<(i64, usize)> = here
-        .filter_map(|(at, item)| {
-            let (starts, _) = span(item)?;
-            let whole = starts.minute.is_none() | (starts.day < day);
-            Some((if whole { -1 } else { starts.count() }, at))
-        })
-        .collect();
-    here.sort_unstable();
-    here.into_iter().map(|(_, at)| at).collect()
+    days.collect()
 }
 
 /// The hour the days are opened at: an hour before the first thing in them, and eight where that is
@@ -213,7 +218,8 @@ mod tests {
             told,
             [(0, 0, 1320, 1440), (1, 0, 1410, 1440), (0, 1, 0, 360)]
         );
-        assert_eq!(on_day(&items, day("2027-02-03")), [0]);
+        let there = day("2027-02-03");
+        assert_eq!(by_day(&items, there, there), [(there, vec![0])]);
     }
 
     #[test]
@@ -237,7 +243,8 @@ mod tests {
             })
             .collect();
         assert_eq!(told, [(1, 3, 6, 0), (2, 4, 4, 1), (0, 5, 5, 1)]);
-        assert_eq!(on_day(&items, day("2027-02-05")), [1, 2, 3]);
+        let there = day("2027-02-05");
+        assert_eq!(by_day(&items, there, there), [(there, vec![1, 2, 3])]);
     }
 
     #[test]

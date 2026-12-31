@@ -5,10 +5,11 @@ use view::design::{self, space};
 use view::prelude::*;
 use view::wire::TextChange;
 
-use super::{Look, block, form, pasting, picks};
+use super::{Look, block, form, here, pasting, picks};
 use crate::days::At;
 use crate::moves::Moving;
-use crate::offers::{Menu, Over};
+use crate::offers::{Menu, Offer, Over};
+use crate::places::{self, City};
 use crate::{Calendar, words};
 
 /// How many places, or people, a search shows.
@@ -16,7 +17,11 @@ const FOUND: usize = 40;
 
 pub(super) fn sheet(view: &Calendar, look: Look, cx: &Context<Calendar>) -> Option<AnyElement> {
     match &view.over {
-        Some(Over::Menu(menu)) => Some(menu_sheet(view, *menu, look, cx)),
+        Some(Over::Menu(menu)) => {
+            let offers = view.offers(*menu);
+            Some(offered(menu_name(view, *menu), offers, look, cx))
+        }
+        Some(Over::Here(of)) if look.ladder.touch => Some(here::sheet(view, of, look, cx)),
         Some(Over::Move(moving)) if !moving.is_dropped => Some(moves(view, moving, look, cx)),
         Some(Over::Clock(typed)) => Some(clock(view, typed, look, cx)),
         Some(Over::Whose(typed)) => Some(whose(view, typed, look, cx)),
@@ -36,27 +41,28 @@ fn menu_name(view: &Calendar, menu: Menu) -> String {
     }
 }
 
-fn menu_sheet(view: &Calendar, menu: Menu, look: Look, cx: &Context<Calendar>) -> AnyElement {
+/// The lines of a menu, as a sheet.
+pub(super) fn offered(
+    name: String,
+    offers: Vec<Offer>,
+    look: Look,
+    cx: &Context<Calendar>,
+) -> AnyElement {
     let Look { ladder, theme, .. } = look;
-    let name = menu_name(view, menu);
-    let rows = view
-        .offers(menu)
-        .into_iter()
-        .enumerate()
-        .map(|(place, offer)| {
-            let does = offer.does;
-            let click = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| {
-                view.does(does.clone(), cx);
-            });
-            let id = SharedString::from(format!("calendar-menu-{place}"));
-            let row = design::sheet_row(id, offer.words, ladder, theme, click).icon(offer.icon);
-            let row = if offer.is_danger { row.danger() } else { row };
-            if offer.is_picked {
-                row.hint(say!(shown_now))
-            } else {
-                row
-            }
+    let rows = offers.into_iter().enumerate().map(|(place, offer)| {
+        let does = offer.does;
+        let click = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| {
+            view.does(does.clone(), cx);
         });
+        let id = SharedString::from(format!("calendar-menu-{place}"));
+        let row = design::sheet_row(id, offer.words, ladder, theme, click).icon(offer.icon);
+        let row = if offer.is_danger { row.danger() } else { row };
+        if offer.is_picked {
+            row.hint(say!(shown_now))
+        } else {
+            row
+        }
+    });
     let rows: Vec<_> = rows.collect();
     let closes = cx.listener(|view: &mut Calendar, _: &(), _, cx| view.closes_over(cx));
     design::sheet("calendar-menu", name.clone(), ladder, theme)
@@ -368,39 +374,99 @@ fn search(
     id: &'static str,
     typed: &TextField,
     words: &'static str,
-    look: Look,
     cx: &Context<Calendar>,
-) -> AnyElement {
+) -> Input {
     let changed = cx.listener(|_: &mut Calendar, _: &TextChange, _, cx| cx.notify());
-    let input = Input::new(id, typed, words)
+    Input::new(id, typed, words)
         .placeholder(words)
         .autocorrect(false)
-        .on_change(changed);
-    design::field(input, look.ladder, look.theme)
-        .lead("search")
-        .into_any_element()
+        .on_change(changed)
 }
 
-/// The places whose clock reads as the reader's does now, to say which one they go by.
+fn searched(input: Input, look: Look) -> AnyElement {
+    let field = design::field(input, look.ladder, look.theme);
+    field.lead("search").into_any_element()
+}
+
+/// A clock the reader can go by.
+struct Choice {
+    /// The place they say, none for wherever their device is.
+    says: Option<&'static str>,
+    name: SharedString,
+    about: String,
+    /// Whose hour stands beside it.
+    zone: Option<&'static str>,
+    is_picked: bool,
+}
+
+impl Choice {
+    fn device(view: &Calendar) -> Choice {
+        let zone = view.zone_here();
+        Choice {
+            says: None,
+            name: say!(same_as_this_device).into(),
+            about: zone.map(words::place).unwrap_or_default(),
+            zone,
+            is_picked: view.goes_by_the_device(),
+        }
+    }
+
+    /// Many cities go by one clock, and only the one it is called by stands for it.
+    fn city(view: &Calendar, city: City) -> Choice {
+        let is_said = !view.goes_by_the_device() & (view.zone() == Some(city.zone));
+        Choice {
+            says: Some(city.zone),
+            name: city.name.into(),
+            about: city.country.to_owned(),
+            zone: Some(city.zone),
+            is_picked: is_said && places::name(city.zone) == Some(city.name),
+        }
+    }
+
+    fn drawn(self, view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyElement {
+        let says = self.says;
+        let picks = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| {
+            view.goes_by(says, cx);
+        });
+        let id = match says {
+            Some(zone) => format!("calendar-zone-{zone}-{}", self.name),
+            None => "calendar-zone-here".to_owned(),
+        };
+        let id = SharedString::from(id);
+        let hour = self.zone.and_then(|zone| view.hour_in(zone));
+        design::sheet_row(id, self.name, look.ladder, look.theme, picks)
+            .picked(self.is_picked)
+            .about(self.about)
+            .when_some(hour, |row, minute| row.hint(words::clock(minute)))
+            .into_any_element()
+    }
+}
+
+/// Which place's clock the reader goes by: their device's, or that of any city they look for.
 fn clock(view: &Calendar, typed: &TextField, look: Look, cx: &Context<Calendar>) -> AnyElement {
     let Look { ladder, theme, .. } = look;
-    let looked_for = typed.text().trim().to_lowercase();
-    let alike = view.clocks.alike().iter();
-    let found = alike.filter(|zone| {
-        looked_for.is_empty() || words::place(zone).to_lowercase().contains(&looked_for)
+    let found = places::found(&typed.text(), FOUND);
+    let first = found.first().map(|city| city.zone);
+    let takes_the_first = cx.listener(move |view: &mut Calendar, _: &(), _, cx| {
+        if first.is_some() {
+            view.goes_by(first, cx);
+        }
     });
-    let rows = found.take(FOUND).cloned().map(|zone| {
-        let is_picked = view.zone() == Some(zone.as_str());
-        let id = SharedString::from(format!("calendar-zone-{zone}"));
-        let place = words::place(&zone);
-        let picks = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| {
-            view.goes_by(zone.clone(), cx);
-            view.over = None;
-            cx.notify();
-        });
-        design::sheet_row(id, place, ladder, theme, picks).picked(is_picked)
-    });
-    let rows: Vec<_> = rows.collect();
+    let field = search("calendar-look-for-place", typed, say!(look_for_a_place), cx);
+    let field = field.on_submit(takes_the_first);
+    let choices: Vec<Choice> = match typed.is_blank() {
+        true => {
+            let said = view.zone().filter(|_| !view.goes_by_the_device());
+            let said = said.map(|zone| Choice::city(view, places::head_of(zone)));
+            std::iter::once(Choice::device(view)).chain(said).collect()
+        }
+        false => {
+            let cities = found.into_iter();
+            cities.map(|city| Choice::city(view, city)).collect()
+        }
+    };
+    let rows = choices.into_iter().map(|one| one.drawn(view, look, cx));
+    let rows: Vec<AnyElement> = rows.collect();
     let nothing = rows
         .is_empty()
         .then(|| design::quiet(say!(no_such_place), theme));
@@ -437,17 +503,7 @@ fn clock(view: &Calendar, typed: &TextField, look: Look, cx: &Context<Calendar>)
             .child(about)
             .into_any_element()
     });
-    let mut body = vec![
-        design::quiet(say!(why_which_clock), theme).into_any_element(),
-        search(
-            "calendar-look-for-place",
-            typed,
-            say!(look_for_a_place),
-            look,
-            cx,
-        ),
-        rows.into_any_element(),
-    ];
+    let mut body = vec![searched(field, look), rows.into_any_element()];
     body.extend(tells);
     let asks = Asks {
         id: "calendar-clock-sheet",
@@ -466,13 +522,8 @@ fn whose(view: &Calendar, typed: &TextField, look: Look, cx: &Context<Calendar>)
         .as_ref()
         .map(|kept| kept.whom.clone())
         .unwrap_or_default();
-    let mut body = vec![search(
-        "calendar-look-for-whom",
-        typed,
-        say!(look_for_somebody),
-        look,
-        cx,
-    )];
+    let field = search("calendar-look-for-whom", typed, say!(look_for_somebody), cx);
+    let mut body = vec![searched(field, look)];
     let found = view.finds(typed);
     let everybody: Vec<u64> = match typed.is_blank() {
         true => view.everybody.all().take(FOUND).collect(),

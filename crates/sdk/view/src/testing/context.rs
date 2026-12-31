@@ -2000,9 +2000,17 @@ fn downs(
     under: &[&Node],
     event: &gpui::MouseDownEvent,
 ) -> Vec<Event> {
+    let on_a_handle = chain
+        .iter()
+        .any(|node| matches!(node, Node::ResizeHandle { .. }));
+    let is_lost = on_a_handle & (event.button != gpui::MouseButton::Left);
+    let hears: &[&Node] = match is_lost {
+        true => &[],
+        false => &chain[press_stops_at(chain)..],
+    };
     let event = wire::interactivity::MouseDown::from(event);
     let mut events = along(
-        &chain[press_stops_at(chain)..],
+        hears,
         0,
         |i| i.capture_mouse_down,
         |i| i.on_mouse_down,

@@ -40,6 +40,31 @@ fn a_phone_lists_the_days_that_hold_something() {
     says(&cx, "Feb 2027");
 }
 
+/// Has a finger rest on something.
+fn holds(cx: &mut TestAppContext, name: &str) {
+    cx.simulate_aux_click(name);
+    cx.run_until_parked();
+}
+
+#[test]
+fn what_a_finger_holds_is_acted_on_where_it_stands() {
+    let mut cx = on_a_phone(Net::of(week()), "");
+    holds(&mut cx, "calendar-1-1-1-on-20852");
+    picks(&mut cx, say!(move_it));
+    assert!(cx.find("calendar-move").is_some());
+    cx.simulate_dismiss("calendar-move");
+    cx.run_until_parked();
+    press(&mut cx, "calendar-spans");
+    picks(&mut cx, say!(month));
+    cx.simulate_bounds("calendar-month-ground", (0., 0.), (390., 600.));
+    cx.run_until_parked();
+    holds(&mut cx, "calendar-day-20854");
+    says(&cx, "Friday 5 February");
+    picks(&mut cx, say!(new_event));
+    assert!(cx.find("calendar-form-title").is_some());
+    says(&cx, "Friday 5 February");
+}
+
 #[test]
 fn a_week_on_a_phone_is_seven_days_from_the_one_looked_at() {
     let items = vec![

@@ -401,13 +401,19 @@ fn when(view: &Calendar, form: &Form, look: Look, cx: &Context<Calendar>) -> Any
         theme,
         toggles,
     );
-    let is_elsewhere = Some(form.zone.as_str()) != view.zone();
-    let zone = is_elsewhere.then(|| {
-        design::quiet(
-            say!(by_the_clock_of, place = words::place(&form.zone)),
-            theme,
-        )
-    });
+    let place = words::place(&form.zone);
+    let zone = match form.is_new() {
+        true => view.names_the_clock().then(|| {
+            let asks =
+                cx.listener(|view: &mut Calendar, _: &ClickEvent, _, cx| view.asks_the_clock(cx));
+            let words = say!(clock_of, place);
+            let button = design::button("calendar-form-clock", words, ladder, theme, asks);
+            let button = button.kind(design::Kind::Quiet).small().flush();
+            div().flex().child(button).into_any_element()
+        }),
+        false => (Some(form.zone.as_str()) != view.zone())
+            .then(|| design::quiet(say!(by_the_clock_of, place), theme).into_any_element()),
+    };
     div()
         .flex()
         .flex_col()

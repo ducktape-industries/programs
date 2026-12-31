@@ -5,12 +5,13 @@ use view::prelude::*;
 use view::wire::gpui::point;
 use view::{Bounds, CursorStyle, Pixels, Rems, ScrollHandle, relative};
 
-use super::{Look, block};
+use super::{Look, block, here};
 use crate::days::{At, Day, FULL, HOUR, Minute, date, is_weekend};
 use crate::drawn::Drawn;
-use crate::held::{Of, Span, Thing};
+use crate::held::{Of, Thing};
 use crate::laid::{InHours, in_day, in_hours, opens_at, over_days};
 use crate::moves::{Drag, Went, dragged};
+use crate::offers::On;
 use crate::{Calendar, words};
 
 /// How high an hour is drawn.
@@ -20,6 +21,9 @@ const HEAD_H: f64 = 36.;
 const OVER_H: f64 = 24.;
 /// Space for the day heading and for one name wherever meetings overlap.
 const LANE_W: f64 = 88.;
+
+/// The empty hours, by which they are given the keys.
+const EMPTY: &str = "calendar-empty-hours";
 
 fn shares(placed: &[InHours], first: Day, last: Day) -> Vec<f32> {
     let mut shares = vec![1_f32; (last - first + 1) as usize];
@@ -206,14 +210,14 @@ fn heads(
                     .text_color(theme.primary_foreground)
             })
             .child(date(day).day.to_string());
-        let opens = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| {
-            view.at = Some(day);
-            view.shows_span(Span::Day, cx);
-        });
+        let opens =
+            cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| view.shows_day(day, cx));
+        let on = On::Day(day);
+        let id = SharedString::from(format!("calendar-day-{day}"));
         let (_, wide) = place(shares, at, at);
         let hover = theme.hover;
         let head = div()
-            .id(SharedString::from(format!("calendar-day-{day}")))
+            .id(id.clone())
             .role(Role::Button)
             .aria_label(words::long_day(day, view.today))
             .focusable()
@@ -227,6 +231,7 @@ fn heads(
             .border_l_1()
             .border_color(theme.border)
             .hover(move |style| style.bg(hover))
+            .when(here::is_of(view, &on), |head| head.bg(hover))
             .child(
                 div()
                     .text_type(ladder.secondary)
@@ -234,6 +239,7 @@ fn heads(
                     .child(words::weekday_short(day)),
             )
             .child(number);
+        let head = here::offers(head, view, (on, id), look, cx);
         design::focus_shown(head, theme, |style| style)
     });
     let heads: Vec<_> = heads.collect();
@@ -276,12 +282,19 @@ fn over(
     let lines = shares.iter().enumerate().map(|(at, _)| {
         let day = first + at as Day;
         let (_, wide) = place(shares, at, at);
-        div()
+        let on = On::Day(day);
+        let line = div()
+            .id(SharedString::from(format!("calendar-day-{day}-over")))
+            .role(Role::Group)
+            .aria_label(words::long_day(day, view.today))
             .w(relative(wide))
             .h_full()
             .border_l_1()
             .border_color(theme.border)
             .when(is_weekend(day), |line| line.bg(theme.surface))
+            .when(here::is_of(view, &on), |line| line.bg(theme.hover));
+        let from = SharedString::from(format!("calendar-day-{day}"));
+        here::pressed(line, (on, from), look, cx)
     });
     let lines: Vec<_> = lines.collect();
     let chips = placed.iter().filter_map(|one| {
@@ -290,7 +303,7 @@ fn over(
         let (left, wide) = place(shares, from, to);
         let id = format!("{}-over", drawn.of.id());
         let chip = chip(view, &drawn, look);
-        let chip = held(view, id, &drawn, chip, None, look, cx);
+        let chip = held(view, (id, one.first), &drawn, chip, None, look, cx);
         Some(
             div()
                 .absolute()
@@ -300,6 +313,8 @@ fn over(
                 .h(design::rem(OVER_H))
                 .px(space::XXS)
                 .pb(space::XXS)
+                // the day under it is pressed where nothing lies over it
+                .block_mouse_except_scroll()
                 .child(chip),
         )
     });
@@ -365,7 +380,7 @@ fn over(
 pub(super) fn chip(view: &Calendar, drawn: &Drawn, look: Look) -> view::Div {
     let Look { ladder, theme, .. } = look;
     let colours = block::colours(drawn, theme);
-    let is_open = block::is_open(view, &drawn.of);
+    let is_open = block::stands_out(view, &drawn.of);
     let edge = match (is_open, drawn.is_due) {
         (true, _) => theme.foreground,
         (false, true) if !drawn.is_over => colours.edge,
@@ -492,7 +507,7 @@ fn empty_hours(
     let makes = cx.listener(move |view: &mut Calendar, press: &design::Press, _, cx| {
         view.makes(Some(hour_of(press.index)), cx);
     });
-    let grid = design::composite("calendar-empty-hours", Role::Grid, say!(empty_hours))
+    let grid = design::composite(EMPTY, Role::Grid, say!(empty_hours))
         .grid(columns)
         .active(stands, 24 * columns)
         .on_move(walks)
@@ -508,7 +523,8 @@ fn empty_hours(
                 hour_of(index),
                 (items.as_ref(), index),
                 is_walked_to,
-                look.theme,
+                look,
+                cx,
             )
         });
         div()
@@ -537,8 +553,11 @@ fn empty_hour(
     at: At,
     (items, index): (Option<&design::Items>, usize),
     is_walked_to: bool,
-    theme: &Theme,
+    look: Look,
+    cx: &Context<Calendar>,
 ) -> AnyElement {
+    let theme = look.theme;
+    let on = On::Hour(at);
     let hour = div()
         .id(SharedString::from(format!(
             "calendar-at-{}-{}",
@@ -556,7 +575,8 @@ fn empty_hour(
     let hour = hour
         .aria_label(say!(new_event_at, when = words::at(at, view.today)))
         .hover(move |style| style.bg(hover))
-        .when(is_walked_to, |hour| hour.bg(hover));
+        .when(is_walked_to | here::is_of(view, &on), |hour| hour.bg(hover));
+    let hour = here::pressed(hour, (on, EMPTY.into()), look, cx);
     items.item(index, hour, Role::Button).into_any_element()
 }
 
@@ -592,7 +612,7 @@ fn in_its_hours(
     let id = block::id_on(drawn, one.day);
     let long = one.to - one.from;
     let content = content(view, drawn, one.day, long, one.lanes > 1, look);
-    let content = held(view, id, drawn, content, Some(one), look, cx);
+    let content = held(view, (id, one.day), drawn, content, Some(one), look, cx);
     let wide = 1. / one.lanes as f32;
     div()
         .absolute()
@@ -658,7 +678,7 @@ fn content(
 ) -> view::Div {
     let Look { ladder, theme, .. } = look;
     let colours = block::colours(drawn, theme);
-    let is_open = block::is_open(view, &drawn.of);
+    let is_open = block::stands_out(view, &drawn.of);
     let edge = if is_open { space::HAIR.0 } else { 0. };
     let room = height(long).0 - space::HAIR.0 - edge - 2. * space::HAIR.0;
     let line = ladder.secondary.line_h().0;
@@ -735,7 +755,7 @@ fn content(
 /// out.
 pub(super) fn held(
     view: &Calendar,
-    id: String,
+    (id, day): (String, Day),
     drawn: &Drawn,
     content: view::Div,
     hours: Option<&InHours>,
@@ -748,10 +768,9 @@ pub(super) fn held(
             block.opacity(0.45)
         })
         .when(is_held, |block| block.opacity(0.5));
-    let day = hours.map_or(drawn.starts.day, |one| one.day);
     if !drawn.moves {
-        let whole = div().id(SharedString::from(id)).size_full().child(content);
-        return block::opens(whole, view, drawn, day, look, cx).into_any_element();
+        let whole = div().size_full().child(content);
+        return block::opens(id, whole, view, (drawn, day), look, cx).into_any_element();
     }
     let of = drawn.of.clone();
     let press = cx.listener(move |view: &mut Calendar, press: &ClickEvent, _, cx| {
@@ -771,6 +790,11 @@ pub(super) fn held(
         .aria_description(say!(moved_by_keys))
         .on_click(press)
         .size_full();
+    let of = (
+        On::Thing(drawn.of.clone(), day),
+        SharedString::from(id.clone()),
+    );
+    let whole = here::by_keys(whole, of.clone(), look, cx);
     let whole = design::focus_shown(whole, look.theme, |style| style);
     let has_clocks = drawn.starts.minute.is_some() & (drawn.starts != drawn.ends);
     let edge = (ends_here & has_clocks).then(|| {
@@ -803,6 +827,8 @@ pub(super) fn held(
         .size_full()
         .child(whole)
         .children(edge)
+        .children(here::over_a_handle(block::heard(view, drawn), of, look, cx))
+        .children(here::lies(view, &id, look, cx))
         .into_any_element()
 }
 
@@ -816,7 +842,7 @@ fn comes_to_rest(
 ) {
     match held.filter(|drag| !drag.is_press()) {
         Some(drag) => view.rests(&drag, cx),
-        None => block::open(view, of, day, cx),
+        None => view.opens(of, day, cx),
     }
 }
 

@@ -13,12 +13,14 @@ mod laid;
 mod moves;
 mod offers;
 mod pasting;
+mod places;
 mod plans;
 mod private;
 mod sends;
 #[cfg(test)]
 mod tests;
 mod ui;
+mod weeks;
 mod whom;
 mod words;
 mod zones;
@@ -36,12 +38,13 @@ use view::prelude::*;
 
 use days::{Day, Minute};
 use form::{Busy, Form};
-use held::{Held, Kept, Open, Span};
+use held::{Held, Kept, Of, Open, Span};
 use moves::{Along, Answers, Drag, Ground};
 use offers::Over;
 use pasting::Pasting;
 use private::Private;
 use sends::{Said, Sends};
+use weeks::Weeks;
 use whom::{Everybody, Only};
 use zones::Clocks;
 
@@ -124,7 +127,7 @@ pub struct Calendar {
     /// The id calendar runs under on this network, which its links are named by.
     #[serde(skip)]
     runs_as: String,
-    /// When it is (Unix ms), and what the reader's own clock says then.
+    /// When it is (Unix ms), and what the clock the reader goes by says then.
     #[serde(skip)]
     now: u64,
     #[serde(skip)]
@@ -143,6 +146,8 @@ pub struct Calendar {
     lists: Option<Paged<List, Calendar>>,
     #[serde(skip)]
     held: Held,
+    #[serde(skip)]
+    weeks: Weeks,
     #[serde(skip)]
     open: Open,
     #[serde(skip)]
@@ -211,6 +216,8 @@ impl View for Calendar {
         Capability::Link,
         // the pictures of the people in an event
         Capability::Blob,
+        // the link of an event, copied
+        Capability::Clipboard,
         // which clock a reader goes by, and whose days they look at
         Capability::Store,
         // the words of private events, which the code of the program that keeps their keys opens
@@ -220,8 +227,11 @@ impl View for Calendar {
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
-    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+    fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.hears_what_frames_it(cx);
+        self.clocks.country = places::country_of(&window.locale());
+        let moved = cx.listener(Self::weeks_moved);
+        self.weeks.list.set_scroll_handler(moved);
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         view::Visits::follow_links(cx, |view| &mut view.visits, route_of, Self::go);
         self.visits = view::Visits::follow(
@@ -265,19 +275,18 @@ impl Calendar {
     fn it_is(&mut self, now: u64, cx: &mut Context<Self>) {
         cx.time_is(now);
         self.now = now;
-        let here = design::local(now);
-        let minutes = here / 60_000;
-        let full = days::FULL as u64;
-        let (today, minute) = ((minutes / full) as Day, (minutes % full) as Minute);
-        let is_another_day = today != self.today;
-        let is_another_minute = minute != self.minute;
-        (self.today, self.minute) = (today, minute);
-        let ahead = (here as i64 - now as i64) / 60_000;
-        self.reads_clocks(ahead as i32, cx);
-        if is_another_day {
+        let was = (self.today, self.minute);
+        let ahead = (design::local(now) as i64 - now as i64) / 60_000;
+        let is_another_clock = self.hears_the_clock(ahead as i32);
+        self.reads_the_clock();
+        if is_another_clock {
+            return self.goes_by_another_clock(cx);
+        }
+        if self.today != was.0 {
+            self.shows_the_month();
             self.read_days(cx);
         }
-        if is_another_day | is_another_minute {
+        if (self.today, self.minute) != was {
             cx.notify();
         }
     }
@@ -341,7 +350,7 @@ impl Calendar {
     pub(crate) fn go_from(
         &mut self,
         route: Route,
-        pressed: Option<(Day, held::Of)>,
+        pressed: Option<(Day, Of)>,
         cx: &mut Context<Self>,
     ) {
         if route != self.route {
@@ -390,6 +399,12 @@ impl Calendar {
         }
     }
 
+    /// The link says more of what is open than it did, and leads to the same place.
+    pub(crate) fn stands_here(&mut self, cx: &mut Context<Self>) {
+        self.visits.replaces();
+        self.visits.settle(self.where_it_stands(), cx);
+    }
+
     /// Takes away the last thing that came over the days: a menu, the form, the event.
     pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {
         if self.over.is_some() {
@@ -419,6 +434,9 @@ impl Calendar {
     pub(crate) fn looks_at(&mut self, day: Day, cx: &mut Context<Self>) {
         let was = self.window();
         self.at = Some(day).filter(|day| *day != self.today);
+        if self.span() == Span::Month {
+            self.weeks.shows(day);
+        }
         if self.window() == was {
             self.held.hour = None;
             self.held.sight.bring(days::At::whole(day), None);
@@ -432,14 +450,45 @@ impl Calendar {
 
     /// Shows the days before these or after them.
     pub(crate) fn turns(&mut self, ahead: bool, cx: &mut Context<Self>) {
-        let to = self.span().turned(self.day(), ahead, self.alone);
+        let to = self.span().turned(self.month_shown(), ahead, self.alone);
         self.looks_at(to, cx);
+    }
+
+    /// Whether a day has a page of its own, beside the one that shows it among others.
+    pub(crate) fn has_days_to_open(&self) -> bool {
+        match self.span() {
+            Span::Day => false,
+            Span::Week => !self.alone,
+            Span::Month | Span::Plan => true,
+        }
+    }
+
+    pub(crate) fn shows_day(&mut self, day: Day, cx: &mut Context<Self>) {
+        self.at = Some(day).filter(|day| *day != self.today);
+        self.shows_span(Span::Day, cx);
+    }
+
+    /// Opens what stands on a day: an event beside the days, and what another program keeps where that
+    /// program shows it.
+    pub(crate) fn opens(&mut self, of: &Of, day: Day, cx: &mut Context<Self>) {
+        match of {
+            Of::Event(event, time) => {
+                let pressed = Some((day, of.clone()));
+                self.go_from(Route::at(*event, *time), pressed, cx);
+            }
+            Of::Listed(address, _) => {
+                if let Some(link) = self.link_of(address) {
+                    cx.host().open_link(&link);
+                }
+            }
+        }
     }
 
     pub(crate) fn shows_span(&mut self, span: Span, cx: &mut Context<Self>) {
         self.keeps(|kept| kept.span = span, cx);
         self.held.is_turned();
         self.over = None;
+        self.shows_the_month();
         self.read_days(cx);
         cx.notify();
     }

@@ -1,0 +1,2655 @@
+# The cities a person finds a clock by: the zone, its country and the city's name in each language,
+# other spellings of it after a bar. A zone's first line is the city the zone is called by. A line
+# more is a city more, and a column more is a language more.
+# From GeoNames (geonames.org, CC BY 4.0) and Unicode CLDR (unicode.org/license.txt).
+zone	country	en	ko
+Asia/Shanghai	CN	Shanghai	상하이
+Asia/Shanghai	CN	Chongqing	충칭 시
+Asia/Shanghai	CN	Chengdu	청두 시
+Asia/Shanghai	CN	Beijing	베이징
+Asia/Shanghai	CN	Guangzhou	광저우
+Asia/Shanghai	CN	Shenzhen	선전 시
+Asia/Shanghai	CN	Tianjin	톈진 시
+Asia/Shanghai	CN	Wuhan	우한 시
+Asia/Shanghai	CN	Xi'an	시안 시
+Asia/Shanghai	CN	Hangzhou	항저우
+Asia/Shanghai	CN	Harbin	하얼빈 시
+Asia/Shanghai	CN	Dongguan	둥관 시
+Asia/Shanghai	CN	Hefei	허페이 시
+Asia/Shanghai	CN	Weifang	웨이팡 시
+Asia/Shanghai	CN	Nanjing	난징
+Asia/Shanghai	CN	Shenyang	선양
+Asia/Shanghai	CN	Foshan	포산 시
+Asia/Shanghai	CN	Jinan	지난 시
+Asia/Shanghai	CN	Dalian	대련
+Asia/Shanghai	CN	Wuzhong	
+Asia/Shanghai	CN	Qingdao	칭다오 시
+Asia/Shanghai	CN	Yantai	옌타이 시
+Asia/Shanghai	CN	Suzhou	쑤저우 시
+Asia/Shanghai	CN	Zhengzhou	정저우 시
+Asia/Shanghai	CN	Nanning	난닝 시
+Asia/Shanghai	CN	Kunming	쿤밍 시
+Asia/Shanghai	CN	Shijiazhuang	스자좡 시
+Asia/Shanghai	CN	Changchun	창춘 시
+Asia/Shanghai	CN	Pudong	
+Asia/Shanghai	CN	Taiyuan	타이위안 시
+Asia/Shanghai	CN	Zibo	쯔보 시
+Asia/Shanghai	CN	Xiamen	샤먼 시
+Asia/Shanghai	CN	Yangzhou	양저우 시
+Asia/Shanghai	CN	Huai'an	화이안시
+Asia/Shanghai	CN	Guiyang	구이양 시
+Asia/Shanghai	CN	Bao'an	
+Asia/Shanghai	CN	Wuxi	우시 시
+Asia/Shanghai	CN	Lanzhou	란저우 시
+Asia/Shanghai	CN	Fuzhou	푸저우 시
+Asia/Shanghai	CN	Zaozhuang	짜오좡 시
+Asia/Shanghai	CN	Zhongshan	중산 시
+Asia/Shanghai	CN	Shantou	산터우 시
+Asia/Shanghai	CN	Ningbo	닝보 시
+Asia/Shanghai	CN	Pujiang|Puyang	
+Asia/Shanghai	CN	Shiyan	스옌 시
+Asia/Shanghai	CN	Hohhot	후허하오터 시
+Asia/Shanghai	CN	Tangshan	탕산 시
+Asia/Shanghai	CN	Lüliang|Lueliang	
+Asia/Shanghai	CN	Anshan	안산 시
+Asia/Shanghai	CN	Changzhou	창저우 시
+Asia/Shanghai	CN	Datong	다퉁 시
+Asia/Shanghai	CN	Changsha	창사 시
+Asia/Shanghai	CN	Huainan	
+Asia/Shanghai	CN	Haikou	하이커우 시
+Asia/Shanghai	CN	Huizhou	후이저우 시
+Asia/Shanghai	CN	Yinchuan	인촨 시
+Asia/Shanghai	CN	Baotou	바오터우 시
+Asia/Shanghai	CN	Linyi	린이 시
+Asia/Shanghai	CN	Baoding	바오딩 시
+Asia/Shanghai	CN	Minhang	
+Asia/Shanghai	CN	Bazhong	바중시
+Asia/Shanghai	CN	Wenzhou	원저우 시
+Asia/Shanghai	CN	Yunfu	윈푸 시
+Asia/Shanghai	CN	Xining	시닝 시
+Asia/Shanghai	CN	Nanchang	난창 시
+Asia/Shanghai	CN	Shaoxing	소흥
+Asia/Shanghai	CN	Nantong	난퉁 시
+Asia/Shanghai	CN	Baoshan	
+Asia/Shanghai	CN	Zhuhai	주하이 시
+Asia/Shanghai	CN	Ordos	어얼둬쓰 시
+Asia/Shanghai	CN	Qingyang	
+Asia/Shanghai	CN	Kunshan	쿤산 시
+Asia/Shanghai	CN	Zunyi	쭌이 시
+Asia/Shanghai	CN	Lianyungang	롄윈강 시
+Asia/Shanghai	CN	Puning	푸닝 시
+Asia/Shanghai	CN	Ganzhou	간저우 시
+Asia/Shanghai	CN	Songjiang	
+Asia/Shanghai	CN	Jieyang	지에양 시
+Asia/Shanghai	CN	Jilin City|Jilin	지린 시
+Asia/Shanghai	CN	Jiading	
+Asia/Shanghai	CN	Shangqiu	
+Asia/Shanghai	CN	Nanchong	난충 시
+Asia/Shanghai	CN	Nanyang	난양 시
+Asia/Shanghai	CN	Jiangmen	장먼 시
+Asia/Shanghai	CN	Jiangyin	
+Asia/Shanghai	CN	Fuyang	푸양 시
+Asia/Shanghai	CN	Bayan Nur	
+Asia/Shanghai	CN	Chengtangcun	
+Asia/Shanghai	CN	Chaozhou	차오저우 시
+Asia/Shanghai	CN	Qingyuan	칭위안 시
+Asia/Shanghai	CN	Tai’an	
+Asia/Shanghai	CN	Changshu	
+Asia/Shanghai	CN	Suzhou	
+Asia/Shanghai	CN	Lu’an	
+Asia/Shanghai	CN	Yancheng	옌청 시
+Asia/Shanghai	CN	Taizhou	타이저우 시
+Asia/Shanghai	CN	Daqing	다칭 시
+Asia/Shanghai	CN	Wuhu	우후 시
+Asia/Shanghai	CN	Dazhou	다저우 시
+Asia/Shanghai	CN	Guilin	구이린 시
+Asia/Shanghai	CN	Zhaoqing	자오칭 시
+Asia/Shanghai	CN	Mianyang	몐양 시
+Asia/Shanghai	CN	Wanzhou	
+Asia/Shanghai	CN	Putian	푸톈 시
+Asia/Shanghai	CN	Jinzhou	진저우 시
+Asia/Shanghai	CN	Taizhou	타이저우 시
+Asia/Shanghai	CN	Yiwu	
+Asia/Shanghai	CN	Quanzhou	취안저우 시
+Asia/Shanghai	CN	Jinhua	진화 시
+Asia/Shanghai	CN	Cixi	
+Asia/Shanghai	CN	Changde	창더 시
+Asia/Shanghai	CN	Kaifeng	카이펑 시
+Asia/Shanghai	CN	Baoji	바오지 시
+Asia/Shanghai	CN	Suqian	
+Asia/Shanghai	CN	Liuzhou	류저우시
+Asia/Shanghai	CN	Zhangjiagang	
+Asia/Shanghai	CN	Xinyang	신양 시
+Asia/Shanghai	CN	Jinjiang	진장 시
+Asia/Shanghai	CN	Bozhou	보저우 시
+Asia/Shanghai	CN	Qujing	취징 시
+Asia/Shanghai	CN	Zhanjiang	
+Asia/Shanghai	CN	Fushun	푸순 시
+Asia/Shanghai	CN	Luoyang	뤄양 시
+Asia/Shanghai	CN	Guankou	
+Asia/Shanghai	CN	Lianjiang	
+Asia/Shanghai	CN	Handan	한단 시
+Asia/Shanghai	CN	Yichang	이창 시
+Asia/Shanghai	CN	Heze	허쩌 시
+Asia/Shanghai	CN	Liupanshui	류판수이 시
+Asia/Shanghai	CN	Maoming	마오밍 시
+Asia/Shanghai	CN	Qinzhou	친저우 시
+Asia/Shanghai	CN	Luohe	뤄허 시
+Asia/Shanghai	CN	Xiangyang	샹양시
+Asia/Shanghai	CN	Yangjiang	양장 시
+Asia/Shanghai	CN	Yixing	
+Asia/Shanghai	CN	Qingpu	
+Asia/Shanghai	CN	Xuchang	
+Asia/Shanghai	CN	Zigong	쯔궁 시
+Asia/Shanghai	CN	Xuzhou	쉬저우 시
+Asia/Shanghai	CN	Neijiang	네이장 시
+Asia/Shanghai	CN	Heshan	
+Asia/Shanghai	CN	Jining	지닝 시
+Asia/Shanghai	CN	Putuo	
+Asia/Shanghai	CN	Liaocheng	랴오청 시
+Asia/Shanghai	CN	Jinzhong	
+Asia/Shanghai	CN	Changzhi	창즈 시
+Asia/Shanghai	CN	Tianshui	
+Asia/Shanghai	CN	Yangpu	
+Asia/Shanghai	CN	Weinan	웨이난 시
+Asia/Shanghai	CN	Jiaxing	자싱 시
+Asia/Shanghai	CN	Zhongwei	중웨이 시
+Asia/Shanghai	CN	Panjin	
+Asia/Shanghai	CN	Jiujiang	주장 시
+Asia/Shanghai	CN	Anyang	안양 시
+Asia/Shanghai	CN	Fengxiang	
+Asia/Shanghai	CN	Bijie	비제 시
+Asia/Shanghai	CN	Zhuzhou	주저우 시
+Asia/Shanghai	CN	Rui’an	
+Asia/Shanghai	CN	Zoucheng	쩌우청 시
+Asia/Shanghai	CN	Shangrao	상라오 시
+Asia/Shanghai	CN	Huaibei	화이베이 시
+Asia/Shanghai	CN	Xuhui	
+Asia/Shanghai	CN	Meishan	메이산 시
+Asia/Shanghai	CN	Fuzhou	푸저우 시
+Asia/Shanghai	CN	Guigang	구이강 시
+Asia/Shanghai	CN	Hengyang	헝양 시
+Asia/Shanghai	CN	Yulin	위린 시
+Asia/Shanghai	CN	Jingzhou	징저우 시
+Asia/Shanghai	CN	Xinxiang	
+Asia/Shanghai	CN	Yichun	이춘 시
+Asia/Shanghai	CN	Xianyang	셴양 시
+Asia/Shanghai	CN	Sanya	싼야 시
+Asia/Shanghai	CN	Shaoguan	사오관 시
+Asia/Shanghai	CN	Longyan	룽옌 시
+Asia/Shanghai	CN	Yongzhou	융저우 시
+Asia/Shanghai	CN	Huzhou	
+Asia/Shanghai	CN	Xinyi	
+Asia/Shanghai	CN	Wuwei	
+Asia/Shanghai	CN	Yishui	
+Asia/Shanghai	CN	Hanzhong	한중 시
+Asia/Shanghai	CN	Hezhou	허저우 시
+Asia/Shanghai	CN	Zhu Cheng City	
+Asia/Shanghai	CN	Dongying	둥잉 시
+Asia/Shanghai	CN	Luzhou	루저우 시
+Asia/Shanghai	CN	Meizhou	메이저우 시
+Asia/Shanghai	CN	Yueyang	웨양 시
+Asia/Shanghai	CN	Laiwu	라이우 시
+Asia/Shanghai	CN	Pingdingshan	핑딩산 시
+Asia/Shanghai	CN	Bengbu	벙부 시
+Asia/Shanghai	CN	Feicheng	
+Asia/Shanghai	CN	Sanhe	
+Asia/Shanghai	CN	Guli	
+Asia/Shanghai	CN	Xiangtan	샹탄 시
+Asia/Shanghai	CN	Linfen	린펀 시
+Asia/Shanghai	CN	Zhenjiang	
+Asia/Shanghai	CN	Huludao	
+Asia/Shanghai	CN	Baoshan	바오산 시
+Asia/Shanghai	CN	Chengde	청더 시
+Asia/Shanghai	CN	Laibin	라이빈 시
+Asia/Shanghai	CN	Xiaogan	샤오간 시
+Asia/Shanghai	CN	Wuchuan	
+Asia/Shanghai	CN	Ziyang	
+Asia/Shanghai	CN	Quzhou	취저우 시
+Asia/Shanghai	CN	Pingxiang	핑샹 시
+Asia/Shanghai	CN	Zhoushan	
+Asia/Shanghai	CN	Qiqihar	치치하얼 시
+Asia/Shanghai	CN	Laiyang	
+Asia/Shanghai	CN	Daye	
+Asia/Shanghai	CN	Ankang	
+Asia/Shanghai	CN	Langfang	
+Asia/Shanghai	CN	Lhasa	라사
+Asia/Shanghai	CN	Jiaozuo	자오쭤 시
+Asia/Shanghai	CN	Benxi	번시 시
+Asia/Shanghai	CN	Wanxian	
+Asia/Shanghai	CN	Guang’an	
+Asia/Shanghai	CN	Weihai	웨이하이 시
+Asia/Shanghai	CN	Shangyu	
+Asia/Shanghai	CN	Xinyu	신위 시
+Asia/Shanghai	CN	Yibin	이빈 시
+Asia/Shanghai	CN	Taicang	
+Asia/Shanghai	CN	Jinshan	
+Asia/Shanghai	CN	Chenzhou	
+Asia/Shanghai	CN	Dandong	단둥 시
+Asia/Shanghai	CN	Anqing	안칭 시
+Asia/Shanghai	CN	Xingtai	싱타이 시
+Asia/Shanghai	CN	Zhaotong	자오퉁 시
+Asia/Shanghai	CN	Panzhihua	
+Asia/Shanghai	CN	Chuzhou	추저우 시
+Asia/Shanghai	CN	Xuancheng	
+Asia/Shanghai	CN	Anshun	안순 시
+Asia/Shanghai	CN	Wuzhou	우저우 시
+Asia/Shanghai	CN	Qinhuangdao	친황다오 시
+Asia/Shanghai	CN	Shaoyang	사오양 시
+Asia/Shanghai	CN	Hegang	허강 시
+Asia/Shanghai	CN	Zhuanghe	
+Asia/Shanghai	CN	Ma’anshan	
+Asia/Shanghai	CN	Shizuishan	
+Asia/Shanghai	CN	Deyang	더양 시
+Asia/Shanghai	CN	Yangquan	양취안 시
+Asia/Shanghai	CN	Zhumadian	
+Asia/Shanghai	CN	Changzhi	
+Asia/Shanghai	CN	Changning	
+Asia/Shanghai	CN	Zhangjiakou	장자커우 시
+Asia/Shanghai	CN	Fuxin	푸신 시
+Asia/Shanghai	CN	Changsha	
+Asia/Shanghai	CN	Huangshi	황스 시
+Asia/Shanghai	CN	Liaoyang	랴오양 시
+Asia/Shanghai	CN	Hongkou	
+Asia/Shanghai	CN	Baise	
+Asia/Shanghai	CN	Binzhou	빈저우 시
+Asia/Shanghai	CN	Yuncheng	윈청 시
+Asia/Shanghai	CN	Dezhou	더저우 시
+Asia/Shanghai	CN	Sanmenxia	싼먼샤 시
+Asia/Shanghai	CN	E’zhou	
+Asia/Shanghai	CN	Mudanjiang	무단장 시
+Asia/Shanghai	CN	Leshan	러산 시
+Asia/Shanghai	CN	Rizhao	르자오 시
+Asia/Shanghai	CN	Dongcun	
+Asia/Shanghai	CN	Suining	쑤이닝 시
+Asia/Shanghai	CN	Huangpu	
+Asia/Shanghai	CN	Puyang	푸양 시
+Asia/Shanghai	CN	Lingyuan	
+Asia/Shanghai	CN	Mingguang	
+Asia/Shanghai	CN	Chongming	
+Asia/Shanghai	CN	Hebi	허비 시
+Asia/Shanghai	CN	Jingmen	징먼 시
+Asia/Shanghai	CN	Siping	쓰핑 시
+Asia/Shanghai	CN	Panshan	
+Asia/Shanghai	CN	Jiaozhou	
+Asia/Shanghai	CN	Suizhou	쑤이저우 시
+Asia/Shanghai	CN	Chizhou	
+Asia/Shanghai	CN	Ya'an	
+Asia/Shanghai	CN	Sanming	싼밍 시
+Asia/Shanghai	CN	Shuangyashan	솽야산 시
+Asia/Shanghai	CN	Luancheng	
+Asia/Shanghai	CN	Mengzi	
+Asia/Shanghai	CN	Yingkou	잉커우 시
+Asia/Shanghai	CN	Zhangzhou	장저우 시
+Asia/Shanghai	CN	Dongsheng	
+Asia/Shanghai	CN	Shihezi	스허즈
+Asia/Shanghai	CN	Xinmin	
+Asia/Shanghai	CN	Wenchang	원창 시
+Asia/Shanghai	CN	Chuxiong	
+Asia/Shanghai	CN	Huaihua	화이화 시
+Asia/Shanghai	CN	Sishui	
+Asia/Shanghai	CN	Ulanqab	
+Asia/Shanghai	CN	Jiamusi	자무쓰 시
+Asia/Shanghai	CN	Korla	쿠얼러 시
+Asia/Shanghai	CN	Wanning	완닝 시
+Asia/Shanghai	CN	Xinzhou	신저우 시
+Asia/Shanghai	CN	Pingdu	
+Asia/Shanghai	CN	Ji’an	
+Asia/Shanghai	CN	Aqsu	아커쑤 시
+Asia/Shanghai	CN	Tanggu	
+Asia/Shanghai	CN	Shangluo	
+Asia/Shanghai	CN	Qionghai	충하이 시
+Asia/Shanghai	CN	Cangzhou	창저우 시
+Asia/Shanghai	CN	Yuanping	
+Asia/Shanghai	CN	Beihai	베이하이 시
+Asia/Shanghai	CN	Hengshui	헝수이 시
+Asia/Shanghai	CN	Daxing’anling	
+Asia/Shanghai	CN	Guangyuan	광위안 시
+Asia/Shanghai	CN	Xianning	
+Asia/Shanghai	CN	Tonghua	퉁화 시
+Asia/Shanghai	CN	Mianzhu, Deyang, Sichuan	
+Asia/Shanghai	CN	Banan	
+Asia/Shanghai	CN	Zhangye	장예 시
+Asia/Shanghai	CN	Kashgar	카스 시
+Asia/Shanghai	CN	Zhoukou	저우커우 시
+Asia/Shanghai	CN	Pingliang	핑량 시
+Asia/Shanghai	CN	Zhucheng	
+Asia/Shanghai	CN	Loudi	뤄디 시
+Asia/Shanghai	CN	Hecun	
+Asia/Shanghai	CN	Shanwei	산웨이 시
+Asia/Shanghai	CN	Jianshui	
+Asia/Shanghai	CN	Xichang	시창
+Asia/Shanghai	CN	Zaoyang	
+Asia/Shanghai	CN	Chéngguān Qū	
+Asia/Shanghai	CN	Jincheng	진청 시
+Asia/Shanghai	CN	Hongjiang	
+Asia/Shanghai	CN	Yan’an	옌안 시
+Asia/Shanghai	CN	Shouguang	
+Asia/Shanghai	CN	Jingdezhen	
+Asia/Shanghai	CN	Nanping	난핑 시
+Asia/Shanghai	CN	Longshan	랴오위안 시
+Asia/Shanghai	CN	Heyuan	허위안 시
+Asia/Shanghai	CN	Huangshan	황산 시
+Asia/Shanghai	CN	Tieling	톄링 시
+Asia/Shanghai	CN	Wafangdian	
+Asia/Shanghai	CN	Yongji	
+Asia/Shanghai	CN	Lishui	리수이 시
+Asia/Shanghai	CN	Wenshan City	원산 시
+Asia/Shanghai	CN	Basuo	
+Asia/Shanghai	CN	Zhangjiajie	장자제 시
+Asia/Shanghai	CN	Zhongxiang	
+Asia/Shanghai	CN	Bei’an	
+Asia/Shanghai	CN	Macheng	마청 시
+Asia/Shanghai	CN	Shuozhou	
+Asia/Shanghai	CN	Ningde	
+Asia/Shanghai	CN	Jiuquan	주취안 시
+Asia/Shanghai	CN	Dingxi	
+Asia/Shanghai	CN	Tongchuan	
+Asia/Shanghai	CN	Guyuan	구위안 시
+Asia/Shanghai	CN	Chaoyang	차오양 시
+Asia/Shanghai	CN	Gujangbagh	허톈 시
+Asia/Shanghai	CN	Zhijiang	
+Asia/Shanghai	CN	Jixi	지시 시
+Asia/Shanghai	CN	Tongling	
+Asia/Shanghai	CN	Hancheng	
+Asia/Shanghai	CN	Liaozhong	
+Asia/Shanghai	CN	Gaomi	
+Asia/Shanghai	CN	Chongzuo	
+Asia/Shanghai	CN	Tanzhou	
+Asia/Shanghai	CN	Hechuan	
+Asia/Shanghai	CN	Yanzhou	
+Asia/Shanghai	CN	Pingyin	
+Asia/Shanghai	CN	Xuanhua	
+Asia/Shanghai	CN	Dachang	
+Asia/Shanghai	CN	Fenghuang	
+Asia/Shanghai	CN	Huanggang	황강 시
+Asia/Shanghai	CN	Anqiu	
+Asia/Shanghai	CN	Jizhou	
+Asia/Shanghai	CN	Nanqiao	
+Asia/Shanghai	CN	Lhoka	
+Asia/Shanghai	CN	Pengze	
+Asia/Shanghai	CN	Xilinhot	
+Asia/Shanghai	CN	Hulunbuir	
+Asia/Shanghai	CN	Chifeng	츠펑 시
+Asia/Shanghai	CN	Yunlong	
+Asia/Shanghai	CN	Qitaihe	
+Asia/Shanghai	CN	Pizhou	
+Asia/Shanghai	CN	Laixi	
+Asia/Shanghai	CN	Hechi	
+Asia/Shanghai	CN	Tongshan	쉬저우 시
+Asia/Shanghai	CN	Yanji	옌지 시
+Asia/Shanghai	CN	Lincang	
+Asia/Shanghai	CN	Xingyi	
+Asia/Shanghai	CN	Tantou	
+Asia/Shanghai	CN	Baicheng	바이청 시
+Asia/Shanghai	CN	Lianshan	
+Asia/Shanghai	CN	Changyi	
+Asia/Shanghai	CN	Xinyi	
+Asia/Shanghai	CN	Yangshuo	
+Asia/Taipei	TW	Taipei	타이베이
+Asia/Taipei	TW	New Taipei City	신베이시
+Asia/Taipei	TW	Taichung	타이중 시
+Asia/Taipei	TW	Kaohsiung City|Kaohsiung	가오슝 시
+Asia/Taipei	TW	Tainan	타이난 시
+Asia/Taipei	TW	Banqiao District|Banqiao	
+Asia/Taipei	TW	Taoyuan	타오위안시
+Asia/Taipei	TW	Hsinchu	신주 시
+Asia/Taipei	TW	Keelung	지룽 시
+Asia/Taipei	TW	Fengshan	펑산 구
+Asia/Macau	MO	Macau|Macao	마카오
+Asia/Macau	MO	Taipa	
+Asia/Macau	MO	Sé	
+Asia/Macau	MO	Luhuan	
+Asia/Macau	MO	Zhuojiacun	
+Asia/Kolkata	IN	Kolkata	콜카타
+Asia/Kolkata	IN	Mumbai	뭄바이
+Asia/Kolkata	IN	Delhi	델리
+Asia/Kolkata	IN	Bengaluru	벵갈루루
+Asia/Kolkata	IN	Hyderabad	
+Asia/Kolkata	IN	Ahmedabad	아마다바드
+Asia/Kolkata	IN	Chennai	첸나이
+Asia/Kolkata	IN	Surat	
+Asia/Kolkata	IN	Pune	푸네
+Asia/Kolkata	IN	Jaipur	자이푸르
+Asia/Kolkata	IN	Kanpur	
+Asia/Kolkata	IN	Lucknow	러크나우
+Asia/Kolkata	IN	Nagpur	나그푸르
+Asia/Kolkata	IN	Coimbatore	코임바토르
+Asia/Kolkata	IN	Indore	인도르
+Asia/Kolkata	IN	Thane	
+Asia/Kolkata	IN	Vadodara	바도다라
+Asia/Kolkata	IN	Bhopal	보팔
+Asia/Kolkata	IN	Rasapūdipalem	
+Asia/Kolkata	IN	Pimpri-Chinchwad	핌프리친치와드
+Asia/Kolkata	IN	Patna	파트나
+Asia/Kolkata	IN	Kallakurichi	
+Asia/Kolkata	IN	Ludhiana	
+Asia/Kolkata	IN	Nashik	나시크
+Asia/Kolkata	IN	Madurai	마두라이
+Asia/Kolkata	IN	Tirunelveli	티루넬벨리
+Asia/Kolkata	IN	Hanjishart	
+Asia/Kolkata	IN	Hanjishart	
+Asia/Kolkata	IN	Agra	아그라
+Asia/Kolkata	IN	Faridabad	
+Asia/Kolkata	IN	Rajkot	
+Asia/Kolkata	IN	Najafgarh	
+Asia/Kolkata	IN	Jamshedpur	잠셰드푸르
+Asia/Kolkata	IN	Pimpri	
+Asia/Kolkata	IN	Kalyān	
+Asia/Kolkata	IN	Dombivali	
+Asia/Kolkata	IN	Meerut	메루트
+Asia/Kolkata	IN	Virār	
+Asia/Kolkata	IN	Nowrangapur	
+Asia/Kolkata	IN	Srinagar	스리나가르
+Asia/Kolkata	IN	Ghāziābād	가지아바드
+Asia/Kolkata	IN	Dhanbad	
+Asia/Kolkata	IN	Chhatrapati Sambhajinagar|Aurangabad	
+Asia/Kolkata	IN	Varanasi	바라나시
+Asia/Kolkata	IN	Amritsar	암리차르
+Asia/Kolkata	IN	Vijayawada	비자야와다
+Asia/Kolkata	IN	Ranchi	란치
+Asia/Kolkata	IN	Jabalpur	자발푸르
+Asia/Kolkata	IN	Prayagraj	
+Asia/Kolkata	IN	Visakhapatnam	비샤카파트남
+Asia/Kolkata	IN	Jodhpur	조드푸르
+Asia/Kolkata	IN	Gwalior	
+Asia/Kolkata	IN	Howrah	
+Asia/Kolkata	IN	Raipur	라이푸르
+Asia/Kolkata	IN	Tiruchirappalli	티루치라팔리
+Asia/Kolkata	IN	Kota	코타
+Asia/Kolkata	IN	Solapur|Sholapur	
+Asia/Kolkata	IN	Chandigarh	
+Asia/Kolkata	IN	Tiruppur	
+Asia/Kolkata	IN	Guwahati	구와하티
+Asia/Kolkata	IN	Hubballi	
+Asia/Kolkata	IN	Mysuru	마이소르
+Asia/Kolkata	IN	Salem	살렘
+Asia/Kolkata	IN	Gurugram	구르가온
+Asia/Kolkata	IN	Bhubaneswar	
+Asia/Kolkata	IN	Bhiwandi	비완디
+Asia/Kolkata	IN	Jalandhar	잘란다르
+Asia/Kolkata	IN	Kanayannur	
+Asia/Kolkata	IN	Bhayandar	
+Asia/Kolkata	IN	Narela	
+Asia/Kolkata	IN	Thiruvananthapuram	티루바난타푸람
+Asia/Kolkata	IN	Alīgarh	
+Asia/Kolkata	IN	Bareilly	바레일리
+Asia/Kolkata	IN	Morādābād	
+Asia/Kolkata	IN	Warangal	와랑갈
+Asia/Kolkata	IN	Gorakhpur	고라크푸르
+Asia/Kolkata	IN	Guntur	군투르
+Asia/Kolkata	IN	Puducherry	
+Asia/Kolkata	IN	Amravati	
+Asia/Kolkata	IN	Bikaner	
+Asia/Kolkata	IN	Kochi	
+Asia/Kolkata	IN	Bhilai	빌라이
+Asia/Kolkata	IN	Cuttack	쿠타크
+Asia/Kolkata	IN	Borivli	
+Asia/Kolkata	IN	Bhavnagar	바브나가르
+Asia/Kolkata	IN	Sangli	
+Asia/Kolkata	IN	Jamnagar	잠나가르
+Asia/Kolkata	IN	Jammu	잠무
+Asia/Kolkata	IN	Bokāro	
+Asia/Kolkata	IN	Nanded	난데드
+Asia/Kolkata	IN	Kozhikode	코지코드
+Asia/Kolkata	IN	Kolhāpur	
+Asia/Kolkata	IN	Nellore	
+Asia/Kolkata	IN	Kalaburagi	굴바르가
+Asia/Kolkata	IN	Ajmer	아지메르
+Asia/Kolkata	IN	Dehradun	데라둔
+Asia/Kolkata	IN	Erode	에로드
+Asia/Kolkata	IN	Durgapur	두르가푸르
+Asia/Kolkata	IN	Ulhasnagar	울하스나가르
+Asia/Kolkata	IN	Loni	
+Asia/Kolkata	IN	Siliguri	
+Asia/Kolkata	IN	Ujjain	우자인
+Asia/Kolkata	IN	Bilimora	
+Asia/Kolkata	IN	Āsansol	
+Asia/Kolkata	IN	Mangaluru	망갈로르
+Asia/Kolkata	IN	Belagavi	벨가움
+Asia/Kolkata	IN	Sahāranpur	
+Asia/Kolkata	IN	Vellore	벨로르
+Asia/Kolkata	IN	Bhātpāra	
+Asia/Kolkata	IN	Malegaon	
+Asia/Kolkata	IN	Modīnagar	
+Asia/Kolkata	IN	Gaya	
+Asia/Kolkata	IN	Ambattur	
+Asia/Kolkata	IN	Jalgaon	
+Asia/Kolkata	IN	Kurnool	쿠르누엘
+Asia/Kolkata	IN	Rāmgundam	
+Asia/Kolkata	IN	Udaipur	우다이푸르
+Asia/Kolkata	IN	Maheshtala	
+Asia/Kolkata	IN	Patiāla	
+Asia/Kolkata	IN	Shyamnagar	
+Asia/Kolkata	IN	Davangere	
+Asia/Kolkata	IN	Akola	아콜라
+Asia/Kolkata	IN	Rajpur Sonarpur	
+Asia/Kolkata	IN	Korba	
+Asia/Kolkata	IN	Jhānsi	
+Asia/Kolkata	IN	Thoothukudi	투투쿠디
+Asia/Kolkata	IN	Ballari	
+Asia/Kolkata	IN	Bhāgalpur	
+Asia/Kolkata	IN	Agartala	아가르탈라
+Asia/Kolkata	IN	Gauriganj	가우리거지
+Asia/Kolkata	IN	Kākināda	
+Asia/Kolkata	IN	Latur	
+Asia/Kolkata	IN	Pānihāti	
+Asia/Kolkata	IN	Rajahmundry|Rajamahendravaram	
+Asia/Kolkata	IN	Dhule	
+Asia/Kolkata	IN	Rohtak	
+Asia/Kolkata	IN	Ahilyanagar	
+Asia/Kolkata	IN	Kollam	콜람
+Asia/Kolkata	IN	Bilāspur	
+Asia/Kolkata	IN	Bhilwara	
+Asia/Kolkata	IN	Brahmapur	
+Asia/Kolkata	IN	Muzaffarpur	무자파르푸르
+Asia/Kolkata	IN	Punāsa	
+Asia/Kolkata	IN	Muzaffarnagar	
+Asia/Kolkata	IN	Avadi	
+Asia/Kolkata	IN	Kadapa	
+Asia/Kolkata	IN	Kukatpally	
+Asia/Kolkata	IN	Kāmārhāti	
+Asia/Kolkata	IN	Mathura	마투라
+Asia/Kolkata	IN	Chānda	찬다푸르
+Asia/Kolkata	IN	Vijayapura	비자푸르
+Asia/Kolkata	IN	Shivamogga	
+Asia/Kolkata	IN	Alwar	알와
+Asia/Kolkata	IN	Shāhjānpur	
+Asia/Kolkata	IN	Jūnāgadh	
+Asia/Kolkata	IN	New Delhi	뉴델리
+Asia/Kolkata	IN	Thrissur	
+Asia/Kolkata	IN	Nizāmābād	
+Asia/Kolkata	IN	Tumkūr	
+Asia/Kolkata	IN	Parbhani	
+Asia/Kolkata	IN	Hisar	
+Asia/Kolkata	IN	Fīrozābād	
+Asia/Kolkata	IN	Kulti	
+Asia/Kolkata	IN	Karnāl	
+Asia/Kolkata	IN	Bardhaman|Barddhamān	
+Asia/Kolkata	IN	Gundupālaiyam	
+America/New_York	US	New York|New York City	뉴욕
+America/New_York	US	Brooklyn	브루클린
+America/New_York	US	Queens	
+America/New_York	US	Philadelphia	필라델피아
+America/New_York	US	Manhattan	맨해튼
+America/New_York	US	The Bronx	
+America/New_York	US	Jacksonville	잭슨빌
+America/New_York	US	Columbus	콜럼버스
+America/New_York	US	Charlotte	샬럿
+America/New_York	US	Washington D.C.|Washington	워싱턴 DC
+America/New_York	US	Boston	보스턴
+America/New_York	US	Baltimore	볼티모어
+America/New_York	US	Atlanta	애틀랜타
+America/New_York	US	Miami	마이애미
+America/New_York	US	Raleigh	롤리
+America/New_York	US	Staten Island	
+America/New_York	US	Virginia Beach	버지니아비치
+America/New_York	US	Tampa	탬파
+America/New_York	US	Cleveland	클리블랜드
+America/New_York	US	Orlando	올랜도
+America/New_York	US	Lexington	렉싱턴
+America/New_York	US	Lexington-Fayette	
+America/New_York	US	Cincinnati	신시내티
+America/New_York	US	Pittsburgh	피츠버그
+America/Toronto	CA	Toronto	토론토
+America/Toronto	CA	Montreal	몬트리올
+America/Toronto	CA	Ottawa	오타와
+America/Toronto	CA	Mississauga	미시소거
+America/Toronto	CA	Brampton	브램턴
+America/Toronto	CA	Hamilton	해밀턴
+America/Toronto	CA	Québec	퀘벡
+America/Toronto	CA	Laval	
+America/Toronto	CA	London	런던
+America/Toronto	CA	Etobicoke	
+America/Toronto	CA	Markham	
+America/Toronto	CA	Vaughan	본
+America/Toronto	CA	Gatineau	가티노
+America/Detroit	US	Detroit	디트로이트
+America/Grand_Turk	TC	Grand Turk	그랜드 터크
+America/Grand_Turk	TC	Providenciales	
+America/Grand_Turk	TC	Cockburn Town	코번타운
+America/Indiana/Indianapolis	US	Indianapolis	인디애나폴리스
+America/Indiana/Marengo	US	Marengo|Marengo, Indiana	인디애나주, 머렝고
+America/Indiana/Petersburg	US	Petersburg|Petersburg, Indiana	인디애나주, 피츠버그
+America/Indiana/Vevay	US	Vevay|Vevay, Indiana	인디애나주, 비비
+America/Indiana/Vincennes	US	Vincennes|Vincennes, Indiana	인디애나주, 빈센스
+America/Indiana/Winamac	US	Winamac|Winamac, Indiana	인디애나주, 위너맥
+America/Iqaluit	CA	Iqaluit	이칼루이트
+America/Kentucky/Louisville	US	Louisville	루이빌
+America/Kentucky/Monticello	US	Monticello|Monticello, Kentucky	켄터키주, 몬티첼로
+America/Nassau	BS	Nassau	나소
+America/Nassau	BS	Lucaya	
+America/Nassau	BS	Freeport	
+America/Nassau	BS	Killarney	
+America/Port-au-Prince	HT	Port-au-Prince	포르토프랭스
+America/Port-au-Prince	HT	Carrefour	
+America/Port-au-Prince	HT	Delmas	
+America/Port-au-Prince	HT	Pétionville	
+America/Port-au-Prince	HT	Port-de-Paix	포르드페
+Asia/Jakarta	ID	Jakarta	자카르타
+Asia/Jakarta	ID	Surabaya	수라바야
+Asia/Jakarta	ID	Bekasi	브카시
+Asia/Jakarta	ID	Bandung	반둥
+Asia/Jakarta	ID	Medan	메단
+Asia/Jakarta	ID	Depok	
+Asia/Jakarta	ID	Tangerang	탕에랑
+Asia/Jakarta	ID	Palembang	팔렘방
+Asia/Jakarta	ID	Semarang	스마랑
+Asia/Jakarta	ID	South Tangerang	
+Asia/Jakarta	ID	Batam	바탐 섬
+Asia/Jakarta	ID	Jepara	
+Asia/Jakarta	ID	Pekanbaru	페칸바루
+Asia/Jakarta	ID	Bandar Lampung	반다르람풍
+Asia/Jakarta	ID	Bogor	보고르
+Asia/Jakarta	ID	Padang	파당
+Asia/Jakarta	ID	Malang	말랑
+Asia/Jakarta	ID	Tasikmalaya	
+Asia/Jakarta	ID	Serang	
+Asia/Jakarta	ID	Situbondo	
+Asia/Jakarta	ID	Jambi City	
+Asia/Jakarta	ID	Cimahi	
+Asia/Jakarta	ID	Surakarta	수라카르타
+Asia/Jakarta	ID	Cilegon	
+Asia/Jakarta	ID	Bengkulu	븡쿨루
+Asia/Jakarta	ID	Yogyakarta	욕야카르타
+Asia/Jakarta	ID	Sukabumi	
+Asia/Jakarta	ID	Cibinong	
+Asia/Jakarta	ID	Dumai	
+Asia/Jakarta	ID	Cirebon	치르본
+Asia/Jakarta	ID	Pekalongan	
+Asia/Jakarta	ID	Percut	
+Asia/Jakarta	ID	Karawang	
+Asia/Jakarta	ID	Kediri	
+Asia/Pontianak	ID	Pontianak	폰티아나크
+Asia/Pontianak	ID	Palangkaraya	
+America/Sao_Paulo	BR	São Paulo	상파울루
+America/Sao_Paulo	BR	Rio de Janeiro	리우데자네이루
+America/Sao_Paulo	BR	Belo Horizonte	벨루오리존치
+America/Sao_Paulo	BR	Brasília	브라질리아
+America/Sao_Paulo	BR	Curitiba	쿠리치바
+America/Sao_Paulo	BR	Goiânia	고이아니아
+America/Sao_Paulo	BR	Porto Alegre	포르투알레그리
+America/Sao_Paulo	BR	Guarulhos	
+America/Sao_Paulo	BR	Campinas	캄피나스
+America/Sao_Paulo	BR	Duque de Caxias	두키지카시아스
+America/Sao_Paulo	BR	Nova Iguaçu	노바이구아수
+America/Sao_Paulo	BR	São Bernardo do Campo	
+America/Sao_Paulo	BR	Sorocaba	소로카바
+America/Sao_Paulo	BR	Uberlândia	우베를란지아
+America/Sao_Paulo	BR	Osasco	
+America/Sao_Paulo	BR	São José dos Campos	상조제두스캄푸스
+America/Sao_Paulo	BR	Ribeirão Preto	히베이랑프레투
+America/Sao_Paulo	BR	Joinville	조인빌리
+America/Sao_Paulo	BR	Santo André	
+America/Sao_Paulo	BR	Contagem	콘타젱
+America/Sao_Paulo	BR	Londrina	론드리나
+America/Sao_Paulo	BR	Juiz de Fora	주이스지포라
+America/Sao_Paulo	BR	Aparecida de Goiânia	
+America/Sao_Paulo	BR	Serra	
+America/Sao_Paulo	BR	Belford Roxo	
+America/Sao_Paulo	BR	Niterói	
+America/Sao_Paulo	BR	Florianópolis	플로리아노폴리스
+America/Sao_Paulo	BR	Campos dos Goytacazes	
+America/Sao_Paulo	BR	São José do Rio Preto	
+America/Sao_Paulo	BR	Caxias do Sul	카시아스두술
+America/Sao_Paulo	BR	São João de Meriti	
+America/Sao_Paulo	BR	Jardim Presidente Dutra	
+America/Sao_Paulo	BR	Jundiaí	
+America/Sao_Paulo	BR	Piracicaba	
+America/Sao_Paulo	BR	Montes Claros	
+America/Sao_Paulo	BR	Barra da Tijuca	키키
+America/Sao_Paulo	BR	Santos	산투스
+America/Sao_Paulo	BR	Mauá	
+America/Sao_Paulo	BR	Maringá	마링가
+America/Sao_Paulo	BR	Diadema	
+America/Sao_Paulo	BR	Vila Velha	빌라벨랴
+America/Sao_Paulo	BR	Bauru	
+America/Sao_Paulo	BR	Carapicuíba	
+America/Sao_Paulo	BR	Betim	
+America/Sao_Paulo	BR	Cariacica	
+America/Sao_Paulo	BR	Itaquaquecetuba	
+America/Sao_Paulo	BR	Cascavel	방울뱀
+America/Sao_Paulo	BR	Praia Grande	
+America/Sao_Paulo	BR	Franca	
+America/Sao_Paulo	BR	Blumenau	블루메나우
+America/Sao_Paulo	BR	Uberaba	
+America/Sao_Paulo	BR	São José dos Pinhais	
+America/Sao_Paulo	BR	Ribeirão das Neves	
+America/Sao_Paulo	BR	São Vicente	상비센치
+America/Sao_Paulo	BR	Pelotas	펠로타스
+America/Sao_Paulo	BR	Canoas	
+America/Sao_Paulo	BR	Mogi das Cruzes	
+America/Sao_Paulo	BR	Taubaté	
+America/Sao_Paulo	BR	Suzano	
+America/Sao_Paulo	BR	Anápolis	
+America/Sao_Paulo	BR	Barueri	
+America/Sao_Paulo	BR	Vitória	
+America/Argentina/Buenos_Aires	AR	Buenos Aires	부에노스 아이레스
+America/Argentina/Buenos_Aires	AR	Mar del Plata	마르델플라타
+America/Argentina/Buenos_Aires	AR	Avellaneda	아베야네다
+America/Araguaina	BR	Araguaina	아라과이나
+America/Araguaina	BR	Palmas	
+America/Argentina/Catamarca	AR	Catamarca	카타마르카
+America/Argentina/Cordoba	AR	Cordoba	코르도바
+America/Argentina/Cordoba	AR	Rosario	로사리오
+America/Argentina/Cordoba	AR	Santa Fe	
+America/Argentina/Cordoba	AR	Corrientes	코리엔테스
+America/Argentina/Cordoba	AR	Posadas	포사다스
+America/Argentina/Jujuy	AR	Jujuy	후후이
+America/Argentina/La_Rioja	AR	La Rioja	라 리오하
+America/Argentina/Mendoza	AR	Mendoza	멘도사
+America/Argentina/Rio_Gallegos	AR	Rio Gallegos	리오 가예고스
+America/Argentina/Salta	AR	Salta	살타
+America/Argentina/San_Juan	AR	San Juan	산후안
+America/Argentina/San_Luis	AR	San Luis	산루이스
+America/Argentina/Tucuman	AR	Tucuman	투쿠만
+America/Argentina/Tucuman	AR	San Miguel de Tucumán	산미겔데투쿠만
+America/Argentina/Ushuaia	AR	Ushuaia	우수아이아
+America/Asuncion	PY	Asuncion	아순시온
+America/Asuncion	PY	Ciudad del Este	시우다드델에스테
+America/Asuncion	PY	San Lorenzo	
+America/Asuncion	PY	Capiatá	카피아타
+America/Asuncion	PY	Lambaré	람바레
+America/Bahia	BR	Bahia	바히아
+America/Bahia	BR	Salvador	사우바도르
+America/Bahia	BR	Feira de Santana	페이라지산타나
+America/Bahia	BR	Vitória da Conquista	
+America/Bahia	BR	Camaçari	
+America/Belem	BR	Belem	벨렘
+America/Belem	BR	Ananindeua	아나닌데우아
+America/Belem	BR	Macapá	마카파
+America/Belem	BR	Parauapebas	
+America/Cayenne	GF	Cayenne	카옌
+America/Cayenne	GF	Matoury	
+America/Cayenne	GF	Saint-Laurent-du-Maroni	
+America/Cayenne	GF	Kourou	
+America/Cayenne	GF	Rémire-Montjoly	
+America/Coyhaique	CL	Coyhaique	코이아이케
+America/Fortaleza	BR	Fortaleza	포르탈레자
+America/Fortaleza	BR	São Luís	상루이스
+America/Fortaleza	BR	Natal	
+America/Fortaleza	BR	Teresina	테레지나
+America/Fortaleza	BR	João Pessoa	주앙페소아
+America/Fortaleza	BR	Campina Grande	캄피나그란지
+America/Fortaleza	BR	Caucaia	
+America/Fortaleza	BR	Juazeiro do Norte	
+America/Maceio	BR	Maceio	마세이오
+America/Maceio	BR	Aracaju	아라카주
+America/Montevideo	UY	Montevideo	몬테비데오
+America/Montevideo	UY	Salto	살토
+America/Montevideo	UY	Maldonado	말도나도
+America/Montevideo	UY	Rivera	리베라
+America/Montevideo	UY	Paysandú	파이산두
+America/Paramaribo	SR	Paramaribo	파라마리보
+America/Paramaribo	SR	Lelydorp	
+America/Punta_Arenas	CL	Punta Arenas	푼타아레나스
+America/Recife	BR	Recife	레시페
+America/Recife	BR	Jaboatão dos Guararapes	자보아탕두스구아라라페스
+America/Recife	BR	Petrolina	
+America/Recife	BR	Caruaru	
+America/Recife	BR	Olinda	올린다
+America/Recife	BR	Paulista	
+America/Santarem	BR	Santarem	산타렘
+Antarctica/Palmer	AQ	Palmer|Palmer Land	파머
+Antarctica/Rothera	AQ	Rothera|Rothera Station	로데라
+Atlantic/Stanley	FK	Stanley	스탠리
+Asia/Dhaka	BD	Dhaka	다카
+Asia/Dhaka	BD	Chittagong|Chattogram	치타공
+Asia/Dhaka	BD	Gazipur	
+Asia/Dhaka	BD	Khulna	쿨나
+Asia/Dhaka	BD	Rangpur	랑푸르
+Asia/Dhaka	BD	Rajshahi	
+Asia/Dhaka	BD	Comilla	
+Asia/Dhaka	BD	Mohammadpur	
+Asia/Dhaka	BD	Hāthazāri	
+Asia/Dhaka	BD	Bogura	
+Asia/Dhaka	BD	Savar	
+Asia/Dhaka	BD	Shibganj	
+Asia/Dhaka	BD	Natore	
+Asia/Dhaka	BD	Kafrul	
+Asia/Dhaka	BD	Tungi	
+Asia/Dhaka	BD	Bhatara	
+Asia/Bishkek	KG	Bishkek	비슈케크
+Asia/Bishkek	KG	Osh	오시
+Asia/Bishkek	KG	Manas	잘랄아바트
+Asia/Bishkek	KG	Karakol	카라콜
+Asia/Bishkek	KG	Tokmok	토크마크
+Asia/Omsk	RU	Omsk	옴스크
+Asia/Thimphu	BT	Thimphu	팀부
+Asia/Thimphu	BT	Phuntsholing	푼촐링
+Asia/Thimphu	BT	Tsirang	
+Asia/Thimphu	BT	Punākha	
+Asia/Urumqi	CN	Urumqi|UEruemqi	우루무치
+Asia/Urumqi	CN	Huocheng	
+Indian/Chagos	IO	Chagos|Chagos Archipelago	차고스
+Africa/Lagos	NG	Lagos	라고스
+Africa/Lagos	NG	Kano	카노
+Africa/Lagos	NG	Ibadan	이바단
+Africa/Lagos	NG	Abuja	아부자
+Africa/Lagos	NG	Port Harcourt	포트하커트
+Africa/Lagos	NG	Kaduna	카두나
+Africa/Lagos	NG	Benin City	베닌시티
+Africa/Lagos	NG	Onitsha	오니차
+Africa/Lagos	NG	Aba	아바
+Africa/Lagos	NG	Maiduguri	마이두구리
+Africa/Lagos	NG	Ilorin	일로린
+Africa/Lagos	NG	Sokoto	소코토
+Africa/Lagos	NG	Jos	조스
+Africa/Lagos	NG	Zaria	자리아
+Africa/Lagos	NG	Enugu	에누구
+Africa/Lagos	NG	Warri	와리
+Africa/Lagos	NG	Oyo	
+Africa/Lagos	NG	Abeokuta	아베오쿠타
+Africa/Lagos	NG	Akure	아쿠레
+Africa/Lagos	NG	Bauchi	
+Africa/Lagos	NG	Agege	
+Africa/Lagos	NG	Katsina	카치나
+Africa/Lagos	NG	Osogbo	
+Africa/Lagos	NG	Ile-Ife	
+Africa/Lagos	NG	Gombe	
+Africa/Lagos	NG	Ajegunle	
+Africa/Lagos	NG	Ogbia	
+Africa/Lagos	NG	Owerri	오웨리
+Africa/Lagos	NG	Calabar	칼라바르
+Africa/Lagos	NG	Ebute Ikorodu	
+Africa/Lagos	NG	Okene	
+Africa/Lagos	NG	Ikare	
+Africa/Lagos	NG	Yola	욜라
+Africa/Lagos	NG	Uyo	
+Africa/Lagos	NG	Ado-Ekiti	
+Africa/Lagos	NG	Ogbomoso	
+Africa/Lagos	NG	Minna	민나
+Africa/Lagos	NG	Lekki	
+Africa/Lagos	NG	Bida	
+Africa/Lagos	NG	Makurdi	마쿠르디
+Africa/Lagos	NG	Ondo	
+Africa/Lagos	NG	Umuahia	우무아히아
+Africa/Lagos	NG	Iseyin	
+Africa/Lagos	NG	Yenagoa	
+Africa/Lagos	NG	Gboko	
+Africa/Lagos	NG	Ijebu Ode	
+Africa/Lagos	NG	Gwagwalada	
+Africa/Lagos	NG	Obalende	
+Africa/Lagos	NG	Ilesa	
+Africa/Lagos	NG	Ikeja	
+Africa/Lagos	NG	Akowonjo	
+Africa/Lagos	NG	Alimosho	
+Africa/Lagos	NG	Sapele	
+Africa/Bangui	CF	Bangui	방기
+Africa/Bangui	CF	Bimbo	
+Africa/Bangui	CF	Bégoua	
+Africa/Bangui	CF	Carnot	
+Africa/Bangui	CF	Berbérati	
+Africa/Brazzaville	CG	Brazzaville	브라자빌
+Africa/Brazzaville	CG	Pointe-Noire	푸앵트누아르
+Africa/Brazzaville	CG	Dolisie	돌리지
+Africa/Brazzaville	CG	Nkayi	
+Africa/Brazzaville	CG	Kayes	
+Africa/Douala	CM	Douala	두알라
+Africa/Douala	CM	Yaoundé	야운데
+Africa/Douala	CM	Bamenda	바멘다
+Africa/Douala	CM	Bafoussam	바푸삼
+Africa/Douala	CM	Maroua	마루아
+Africa/Kinshasa	CD	Kinshasa	킨샤사
+Africa/Kinshasa	CD	Kikwit	키퀴트
+Africa/Kinshasa	CD	Masina	
+Africa/Kinshasa	CD	Mbandaka	음반다카
+Africa/Kinshasa	CD	Matadi	마타디
+Africa/Libreville	GA	Libreville	리브르빌
+Africa/Libreville	GA	Port-Gentil	포르장티
+Africa/Libreville	GA	Franceville	프랑스빌
+Africa/Libreville	GA	Owendo	
+Africa/Libreville	GA	Oyem	
+Africa/Luanda	AO	Luanda	루안다
+Africa/Luanda	AO	Mulenvos	
+Africa/Luanda	AO	Viana	
+Africa/Luanda	AO	Kikolo	
+Africa/Luanda	AO	Maianga	
+Africa/Luanda	AO	Camama	
+Africa/Luanda	AO	Golfe	
+Africa/Luanda	AO	Calumbo	
+Africa/Luanda	AO	Hoji ya Henda	
+Africa/Luanda	AO	Lubango	루방구
+Africa/Luanda	AO	Huambo	우암부
+Africa/Luanda	AO	Benguela	
+Africa/Luanda	AO	Cabinda	
+Africa/Luanda	AO	Talatona	
+Africa/Luanda	AO	Nova Vida	
+Africa/Luanda	AO	Malanje	
+Africa/Luanda	AO	Kima Kieza	
+Africa/Luanda	AO	Cazenga	
+Africa/Luanda	AO	Lobito	로비투
+Africa/Luanda	AO	Saurimo	
+Africa/Luanda	AO	Samba	
+Africa/Luanda	AO	Cuíto	
+Africa/Luanda	AO	Ramiros	
+Africa/Luanda	AO	Uíge	
+Africa/Malabo	GQ	Malabo	말라보
+Africa/Malabo	GQ	Bata	바타
+Africa/Malabo	GQ	Ebebiyin	에베비인
+Africa/Malabo	GQ	Añisoc	
+Africa/Malabo	GQ	Aconibe	
+Africa/Malabo	GQ	Ciudad de la Paz	
+Africa/Ndjamena	TD	Ndjamena	엔자메나
+Africa/Ndjamena	TD	Moundou	문두
+Africa/Ndjamena	TD	Abéché	아베셰
+Africa/Ndjamena	TD	Sarh	
+Africa/Ndjamena	TD	Kelo	
+Africa/Niamey	NE	Niamey	니아메
+Africa/Niamey	NE	Maradi	마라디
+Africa/Niamey	NE	Zinder	잔데르
+Africa/Niamey	NE	Tahoua	타우아
+Africa/Niamey	NE	Agadez	아가데즈
+Africa/Porto-Novo	BJ	Porto-Novo	포르토노보
+Africa/Porto-Novo	BJ	Cotonou	코토누
+Africa/Porto-Novo	BJ	Abomey-Calavi	
+Africa/Porto-Novo	BJ	Parakou	파라쿠
+Africa/Porto-Novo	BJ	Godomè	
+Asia/Tokyo	JP	Tokyo	도쿄
+Asia/Tokyo	JP	Yokohama	요코하마 시
+Asia/Tokyo	JP	Osaka	오사카 시
+Asia/Tokyo	JP	Nagoya	나고야 시
+Asia/Tokyo	JP	Sapporo	삿포로 시
+Asia/Tokyo	JP	Fukuoka	후쿠오카 시
+Asia/Tokyo	JP	Kawasaki	가와사키 시
+Asia/Tokyo	JP	Kobe	고베 시
+Asia/Tokyo	JP	Kyoto	교토 시
+Asia/Tokyo	JP	Saitama	
+Asia/Tokyo	JP	Hiroshima	히로시마 시
+Asia/Tokyo	JP	Sendai	
+Asia/Tokyo	JP	Chiba	지바 시
+Asia/Tokyo	JP	Kitakyushu	기타큐슈 시
+Asia/Tokyo	JP	Sakai	사카이 시
+Asia/Tokyo	JP	Niigata	니가타 시
+Asia/Tokyo	JP	Hamamatsu	하마마쓰 시
+Asia/Tokyo	JP	Ōta-ku|Ōta	
+Asia/Tokyo	JP	Kumamoto	구마모토 시
+Asia/Tokyo	JP	Aihara	
+Asia/Tokyo	JP	Okayama	오카야마 시
+Asia/Tokyo	JP	Sagamihara	
+Asia/Tokyo	JP	Shizuoka	시즈오카 시
+Asia/Tokyo	JP	Kawaguchi	가와구치 시
+Asia/Tokyo	JP	Kagoshima	가고시마 시
+Asia/Tokyo	JP	Hachiōji	하치오지 시
+Asia/Tokyo	JP	Kotō	
+Asia/Tokyo	JP	Himeji	히메지 시
+Asia/Tokyo	JP	Utsunomiya	우쓰노미야 시
+Asia/Tokyo	JP	Matsuyama	마쓰야마 시
+Asia/Tokyo	JP	Matsudo	마쓰도 시
+Asia/Tokyo	JP	Higashiosaka	히가시오사카 시
+Asia/Tokyo	JP	Nishinomiya	
+Asia/Tokyo	JP	Kurashiki	구라시키 시
+Asia/Tokyo	JP	Ōita	오이타 시
+Asia/Tokyo	JP	Fukuyama	후쿠야마 시
+Asia/Tokyo	JP	Kanazawa	가나자와 시
+Asia/Tokyo	JP	Amagasaki	
+Asia/Tokyo	JP	Katsushika-ku|Katsushika	
+Asia/Tokyo	JP	Fujisawa	후지사와 시
+Asia/Tokyo	JP	Kashiwa	가시와 시
+Asia/Tokyo	JP	Machida	마치다 시
+Asia/Tokyo	JP	Toyota	도요타 시
+Asia/Tokyo	JP	Shinagawa	
+Asia/Tokyo	JP	Takamatsu	다카마쓰 시
+Asia/Tokyo	JP	Toyama	
+Asia/Tokyo	JP	Yokosuka	요코스카 시
+Asia/Tokyo	JP	Nagasaki	나가사키 시
+Asia/Tokyo	JP	Hirakata	히라카타 시
+Asia/Tokyo	JP	Gifu	기후 시
+Asia/Tokyo	JP	Toyonaka	
+Asia/Tokyo	JP	Miyazaki	
+Asia/Tokyo	JP	Suita	스이타 시
+Asia/Tokyo	JP	Okazaki	오카자키 시
+Asia/Tokyo	JP	Ichinomiya	이치노미야 시
+Asia/Tokyo	JP	Toyohashi	도요하시 시
+Asia/Tokyo	JP	Minato	
+Asia/Tokyo	JP	Takasaki	다카사키 시
+Asia/Tokyo	JP	Nagano	
+Asia/Tokyo	JP	Nara-shi	나라 시
+Asia/Tokyo	JP	Iwaki	이와키 시
+Asia/Tokyo	JP	Wakayama	
+Asia/Tokyo	JP	Kawagoe	가와고에 시
+Asia/Tokyo	JP	Takatsuki	
+Asia/Tokyo	JP	Koshigaya	고시가야 시
+Asia/Tokyo	JP	Ōtsu	오쓰 시
+Asia/Tokyo	JP	Nakano	나카노 구
+Asia/Tokyo	JP	Tokorozawa	도코로자와 시
+Asia/Tokyo	JP	Asahikawa	아사히카와 시
+Asia/Tokyo	JP	Maebashi	마에바시 시
+Asia/Tokyo	JP	Kita-ku|Kita	
+Asia/Tokyo	JP	Kochi	
+Asia/Tokyo	JP	Kōriyama	고리야마 시
+Asia/Tokyo	JP	Naha	나하 시
+Asia/Tokyo	JP	Kasugai	가스가이 시
+Asia/Tokyo	JP	Akita	아키타 시
+Asia/Tokyo	JP	Yokkaichi	욧카이치 시
+Asia/Tokyo	JP	Akashi	아카시 시
+Asia/Tokyo	JP	Kurume	구루메 시
+Asia/Seoul	KR	Seoul	서울
+Asia/Seoul	KR	Busan	부산
+Asia/Seoul	KR	Incheon	인천
+Asia/Seoul	KR	Daegu	대구
+Asia/Seoul	KR	Daejeon	대전
+Asia/Seoul	KR	Gwangju	광주
+Asia/Seoul	KR	Suwon	수원
+Asia/Seoul	KR	Ulsan	울산
+Asia/Seoul	KR	Goyang	고양
+Asia/Seoul	KR	Changwon	창원
+Asia/Seoul	KR	Seongnam	성남
+Asia/Seoul	KR	Cheongju	청주
+Asia/Seoul	KR	Bucheon	부천
+Asia/Seoul	KR	Cheonan	천안
+Asia/Seoul	KR	Hwaseong	화성
+Asia/Seoul	KR	Jeonju	전주
+Asia/Seoul	KR	Ansan	안산
+Asia/Seoul	KR	Anyang	안양
+Asia/Seoul	KR	Gimhae|Kimhae	김해
+Asia/Seoul	KR	Pohang	포항
+Asia/Seoul	KR	Jeju	제주
+Asia/Seoul	KR	Uijeongbu	의정부
+Asia/Seoul	KR	Paju	파주
+Asia/Seoul	KR	Masan	마산
+Asia/Seoul	KR	Gumi	구미
+Asia/Seoul	KR	Sejong	세종
+Asia/Seoul	KR	Pyeongtaek	평택
+Asia/Seoul	KR	Yangsan	양산
+Asia/Seoul	KR	Gwangmyeong	광명
+Asia/Seoul	KR	Wŏnju	원주
+Asia/Seoul	KR	Chinju	진주
+Asia/Seoul	KR	Iksan	익산
+Asia/Pyongyang	KP	Pyongyang	평양
+Asia/Pyongyang	KP	Hamhŭng	함흥시
+Asia/Pyongyang	KP	Namp’o	남포
+Asia/Pyongyang	KP	Sunch’ŏn	
+Asia/Pyongyang	KP	Hŭngnam	흥람
+Asia/Pyongyang	KP	Kaesŏng	개성
+Asia/Pyongyang	KP	Wŏnsan	원산
+Asia/Pyongyang	KP	Chongjin	청진시
+Asia/Pyongyang	KP	Man’gyŏngdae-ri	만경대리
+Asia/Pyongyang	KP	Kaech’ŏn	개천
+Asia/Pyongyang	KP	Sariwŏn-si	사리원
+Europe/London	GB	London	런던
+Europe/London	GB	Birmingham	버밍엄
+Europe/London	GB	Glasgow	글래스고
+Europe/London	GB	Manchester	맨체스터
+Europe/London	GB	Sheffield	셰필드
+Europe/London	GB	Leeds	리즈
+Europe/London	GB	Edinburgh	에든버러
+Europe/London	GB	Liverpool	리버풀
+Europe/London	GB	Bristol	브리스틀
+Europe/London	GB	Cardiff	카디프
+Europe/London	GB	Leicester	레스터
+Europe/London	GB	Bradford	브래드퍼드
+Europe/London	GB	Belfast	밸파스트
+Europe/London	GB	Coventry	코번트리
+Europe/London	GB	Birkenhead	버컨헤드
+Europe/London	GB	Nottingham	
+Europe/London	GB	Islington	이즐링턴
+Europe/London	GB	Reading	
+Europe/London	GB	Hull|Kingston upon Hull	
+Europe/London	GB	Preston	프레스턴
+Europe/London	GB	Swansea	스완지
+Europe/London	GB	Newcastle upon Tyne	뉴캐슬어폰타인
+Europe/Guernsey	GG	Guernsey	건지
+Europe/Guernsey	GG	Saint Peter Port	세인트피터포트
+Europe/Isle_of_Man	IM	Isle of Man	맨섬
+Europe/Isle_of_Man	IM	Douglas	더글러스
+Europe/Jersey	JE	Jersey	저지
+Europe/Jersey	JE	Saint Helier	세인트헬리어
+Europe/Berlin	DE	Berlin	베를린
+Europe/Berlin	DE	Hamburg	함부르크
+Europe/Berlin	DE	Munich	뮌헨
+Europe/Berlin	DE	Cologne|Köln|Koeln	쾰른
+Europe/Berlin	DE	Frankfurt am Main	프랑크푸르트
+Europe/Berlin	DE	Düsseldorf|Duesseldorf	뒤셀도르프
+Europe/Berlin	DE	Stuttgart	슈투트가르트
+Europe/Berlin	DE	Essen	에센
+Europe/Berlin	DE	Dortmund	도르트문트
+Europe/Berlin	DE	Dresden	드레스덴
+Europe/Berlin	DE	Bremen	브레멘
+Europe/Berlin	DE	Nuremberg	뉘른베르크
+Europe/Berlin	DE	Hanover|Hannover	하노버
+Europe/Berlin	DE	Leipzig	라이프치히
+Europe/Berlin	DE	Duisburg	뒤스부르크
+Europe/Berlin	DE	Bochum	보훔
+Europe/Berlin	DE	Wuppertal	부퍼탈
+Europe/Berlin	DE	Bielefeld	빌레펠트
+Europe/Berlin	DE	Bonn	본
+Europe/Berlin	DE	Münster|Muenster	뮌스터
+Europe/Berlin	DE	Mannheim	만하임
+Europe/Berlin	DE	Augsburg	아우크스부르크
+Europe/Paris	FR	Paris	파리
+Europe/Paris	FR	Marseille	마르세유
+Europe/Paris	FR	Lyon	리옹
+Europe/Paris	FR	Toulouse	툴루즈
+Europe/Paris	FR	Nice	니스
+Europe/Paris	FR	Nantes	
+Europe/Paris	FR	Marne La Vallée	
+Europe/Madrid	ES	Madrid	마드리드
+Europe/Madrid	ES	Barcelona	바르셀로나
+Europe/Madrid	ES	Valencia	발렌시아
+Europe/Madrid	ES	Zaragoza	사라고사
+Europe/Madrid	ES	Seville|Sevilla	세비야
+Europe/Madrid	ES	Málaga	말라가
+Europe/Madrid	ES	Murcia	
+Europe/Madrid	ES	Palma	팔마데마요르카
+Europe/Madrid	ES	Alicante	알리칸테
+Europe/Madrid	ES	Bilbao	빌바오
+Europe/Madrid	ES	Córdoba	코르도바
+Europe/Madrid	ES	Valladolid	바야돌리드
+Europe/Rome	IT	Rome	로마
+Europe/Rome	IT	Milan	밀라노
+Europe/Rome	IT	Naples	나폴리
+Europe/Rome	IT	Turin	투린
+Europe/Rome	IT	Palermo	팔레르모
+Europe/Rome	IT	Genoa	제노바
+Europe/Rome	IT	Bologna	볼로냐
+Europe/Rome	IT	Florence	피렌체
+Europe/Rome	IT	Bari	바리
+Europe/Rome	IT	Catania	
+Europe/Warsaw	PL	Warsaw	바르샤바
+Europe/Warsaw	PL	Krakow	크라쿠프
+Europe/Warsaw	PL	Wroclaw|Wrocław	브로츠와프
+Europe/Warsaw	PL	Lodz|Łódź	우치
+Europe/Warsaw	PL	Poznan	포즈난
+Europe/Warsaw	PL	Gdansk	그단스크
+Europe/Warsaw	PL	Szczecin	슈체친
+Europe/Warsaw	PL	Lublin	루블린
+Europe/Warsaw	PL	Bydgoszcz	비드고슈치
+Europe/Amsterdam	NL	Amsterdam	암스테르담
+Europe/Amsterdam	NL	Rotterdam	로테르담
+Europe/Amsterdam	NL	The Hague	헤이그
+Europe/Amsterdam	NL	Utrecht	위트레흐트
+Europe/Amsterdam	NL	Groningen	흐로닝언
+Europe/Stockholm	SE	Stockholm	스톡홀름
+Europe/Stockholm	SE	Gothenburg	예테보리
+Europe/Stockholm	SE	Malmö|Malmoe	
+Europe/Stockholm	SE	Uppsala	웁살라
+Europe/Stockholm	SE	Linköping|Linkoeping	린셰핑
+Europe/Zurich	CH	Zurich|Zuerich	취리히
+Europe/Zurich	CH	Geneva	제네바
+Europe/Zurich	CH	Basel	바젤
+Europe/Zurich	CH	Lausanne	
+Europe/Zurich	CH	Bern	베른
+Europe/Vienna	AT	Vienna	비엔나
+Europe/Vienna	AT	Graz	그라츠
+Europe/Vienna	AT	Linz	린츠
+Europe/Vienna	AT	Salzburg	잘츠부르크
+Europe/Vienna	AT	Innsbruck	인스브루크
+Africa/Ceuta	ES	Ceuta	세우타
+Arctic/Longyearbyen	SJ	Longyearbyen	롱이어비엔
+Europe/Andorra	AD	Andorra	안도라
+Europe/Andorra	AD	Andorra la Vella	안도라라베야
+Europe/Andorra	AD	Les Escaldes	
+Europe/Belgrade	RS	Belgrade	베오그라드
+Europe/Belgrade	XK	Pristina	프리슈티나
+Europe/Belgrade	RS	Niš	
+Europe/Belgrade	RS	Novi Sad	노비사드
+Europe/Belgrade	RS	New Belgrade|Novi Beograd	
+Europe/Belgrade	XK	Prizren	프리즈렌
+Europe/Belgrade	RS	Zemun	제문
+Europe/Belgrade	XK	Mitrovicë	
+Europe/Belgrade	XK	Gjakova|Gjakovë	
+Europe/Belgrade	XK	Suva Reka	
+Europe/Bratislava	SK	Bratislava	브라티슬라바
+Europe/Bratislava	SK	Košice	코시체
+Europe/Bratislava	SK	Petržalka	
+Europe/Bratislava	SK	Nitra	니트라
+Europe/Bratislava	SK	Prešov	
+Europe/Brussels	BE	Brussels	브뤼셀
+Europe/Brussels	BE	Antwerp	안트베르펜
+Europe/Brussels	BE	Gent	헨트
+Europe/Brussels	BE	Charleroi	샤를루아
+Europe/Brussels	BE	Liège	리에주
+Europe/Budapest	HU	Budapest	부다페스트
+Europe/Budapest	HU	Debrecen	데브레첸
+Europe/Budapest	HU	Szeged	
+Europe/Budapest	HU	Miskolc	미슈콜츠
+Europe/Budapest	HU	Pécs	페치
+Europe/Busingen	DE	Busingen	뷔지겐
+Europe/Copenhagen	DK	Copenhagen	코펜하겐
+Europe/Copenhagen	DK	Århus	
+Europe/Copenhagen	DK	Odense	오덴세
+Europe/Copenhagen	DK	Aalborg	올보르
+Europe/Copenhagen	DK	Frederiksberg	프레데릭스베르
+Europe/Gibraltar	GI	Gibraltar	지브롤터
+Europe/Ljubljana	SI	Ljubljana	류블랴나
+Europe/Ljubljana	SI	Maribor	
+Europe/Ljubljana	SI	Celje	첼레
+Europe/Ljubljana	SI	Kranj	
+Europe/Ljubljana	SI	Koper	
+Europe/Luxembourg	LU	Luxembourg	룩셈부르크
+Europe/Luxembourg	LU	Esch-sur-Alzette	에슈쉬르알제트
+Europe/Luxembourg	LU	Dudelange	
+Europe/Malta	MT	Malta	몰타
+Europe/Malta	MT	San Pawl il-Baħar|San Pawl il-Bahar	
+Europe/Malta	MT	Birkirkara	
+Europe/Malta	MT	Mosta	
+Europe/Malta	MT	Sliema	슬리마
+Europe/Malta	MT	Qormi	오르미
+Europe/Malta	MT	Valletta	발레타
+Europe/Monaco	MC	Monaco	모나코
+Europe/Oslo	NO	Oslo	오슬로
+Europe/Oslo	NO	Bergen	베르겐
+Europe/Oslo	NO	Trondheim	트론헤임
+Europe/Oslo	NO	Stavanger	
+Europe/Oslo	NO	Kristiansand	
+Europe/Podgorica	ME	Podgorica	포드고리차
+Europe/Podgorica	ME	Nikšić	닉시치
+Europe/Podgorica	ME	Herceg Novi	
+Europe/Podgorica	ME	Pljevlja	플레블라
+Europe/Podgorica	ME	Budva	부드바
+Europe/Prague	CZ	Prague	프라하
+Europe/Prague	CZ	Brno	브르노
+Europe/Prague	CZ	Ostrava	오스트라바
+Europe/Prague	CZ	Pilsen	플젠
+Europe/Prague	CZ	Liberec	리베레츠
+Europe/San_Marino	SM	San Marino	산마리노
+Europe/Sarajevo	BA	Sarajevo	사라예보
+Europe/Sarajevo	BA	Banja Luka	바냐루카
+Europe/Sarajevo	BA	Zenica	제니차
+Europe/Sarajevo	BA	Tuzla	투즐라
+Europe/Sarajevo	BA	Mostar	모스타르
+Europe/Skopje	MK	Skopje	스코페
+Europe/Skopje	MK	Kumanovo	쿠마노보
+Europe/Skopje	MK	Prilep	
+Europe/Skopje	MK	Bitola	비톨라
+Europe/Skopje	MK	Čair	
+Europe/Tirane	AL	Tirane|Tirana	티라나
+Europe/Tirane	AL	Durrës	두러스
+Europe/Tirane	AL	Vlorë	블로러
+Europe/Tirane	AL	Elbasan	
+Europe/Tirane	AL	Shkodër	
+Europe/Vaduz	LI	Vaduz	파두츠
+Europe/Vatican	VA	Vatican	바티칸
+Europe/Vatican	VA	Vatican City	바티칸 시
+Europe/Zagreb	HR	Zagreb	자그레브
+Europe/Zagreb	HR	Split	스플리트
+Europe/Zagreb	HR	Rijeka	
+Europe/Zagreb	HR	Osijek	
+Europe/Zagreb	HR	Zadar	자다르
+Europe/Istanbul	TR	Istanbul	이스탄불
+Europe/Istanbul	TR	Ankara	앙카라
+Europe/Istanbul	TR	Bursa	부르사
+Europe/Istanbul	TR	İzmir	
+Europe/Istanbul	TR	Gaziantep	가지안테프
+Europe/Istanbul	TR	Diyarbakır|Diyarbakir	디야르바키르
+Europe/Istanbul	TR	Adana	아다나
+Europe/Istanbul	TR	Kayseri	카이세리
+Europe/Istanbul	TR	Konya	코니아
+Europe/Istanbul	TR	Antalya	안탈리아
+Europe/Istanbul	TR	Esenyurt	
+Europe/Istanbul	TR	Eskişehir	에스키셰히르
+Europe/Istanbul	TR	Çankaya	
+Europe/Istanbul	TR	Küçükçekmece|Kuecuekcekmece	
+Europe/Istanbul	TR	Erzurum	에르주룸
+Europe/Istanbul	TR	Malatya	말라티아
+Europe/Istanbul	TR	Bağcılar|Bagcilar	
+Europe/Istanbul	TR	Bahçelievler	
+Europe/Istanbul	TR	Ümraniye|UEmraniye	
+Europe/Istanbul	TR	Mersin	
+Europe/Istanbul	TR	Nilüfer|Niluefer	
+Europe/Istanbul	TR	Van	반
+Europe/Istanbul	TR	Üsküdar|UEskuedar	
+Europe/Istanbul	TR	Esenler	
+Europe/Istanbul	TR	Sancaktepe	
+Europe/Istanbul	TR	Karabağlar	
+Europe/Istanbul	TR	Bornova	
+Europe/Istanbul	TR	Batman	바트만
+Europe/Istanbul	TR	Muratpaşa	
+Europe/Istanbul	TR	Sanliurfa|Şanlıurfa	
+Europe/Istanbul	TR	Elazığ|Elazig	엘라지
+Europe/Istanbul	TR	Sultangazi	
+Europe/Istanbul	TR	Maltepe	
+Europe/Istanbul	TR	Beylikduzu|Beylikduezue	
+Europe/Istanbul	TR	Antakya	
+Europe/Istanbul	TR	Samsun	삼순
+Europe/Istanbul	TR	Kahramanmaraş	카라만마라슈
+Europe/Istanbul	TR	Uşak	우샤크
+Europe/Istanbul	TR	Alanya	알라니아
+Europe/Istanbul	TR	Ataşehir	
+Europe/Istanbul	TR	Sultanbeyli	
+Europe/Istanbul	TR	Fatih	
+Europe/Istanbul	TR	Tarsus	타르수스
+Europe/Istanbul	TR	Karşıyaka|Karsiyaka	
+Europe/Istanbul	TR	Konak	
+Europe/Istanbul	TR	Aksaray	악사라이
+Europe/Istanbul	TR	Şişli	
+Europe/Istanbul	TR	Denizli	데니즐리
+Asia/Riyadh	SA	Riyadh	리야드
+Asia/Riyadh	SA	Jeddah	제다
+Asia/Riyadh	SA	Mecca|Makkah	메카
+Asia/Riyadh	SA	Madinah	메디나
+Asia/Riyadh	SA	Dammam	담맘
+Asia/Riyadh	SA	Sulţānah	
+Asia/Riyadh	SA	Buraydah	
+Asia/Riyadh	SA	Ta'if	타이프
+Asia/Riyadh	SA	Tabuk	타부크
+Asia/Riyadh	SA	Ha'il	
+Asia/Riyadh	SA	Najrān	
+Asia/Riyadh	SA	Al Kharj	
+Asia/Riyadh	SA	Khamis Mushait	하미스무샤이트
+Antarctica/Syowa	AQ	Syowa|Showa Station	쇼와
+Asia/Aden	YE	Aden	아덴
+Asia/Aden	YE	Sanaa	사나
+Asia/Aden	YE	Taiz	
+Asia/Aden	YE	Ibb	이브
+Asia/Aden	YE	Al Ḩudaydah	
+Asia/Aden	YE	Mukalla	
+Asia/Amman	JO	Amman	암만
+Asia/Amman	JO	Zarqa	자르카
+Asia/Amman	JO	Irbid	이르비드
+Asia/Amman	JO	Russeifa	
+Asia/Amman	JO	Khuraybat as Sūq	
+Asia/Baghdad	IQ	Baghdad	바그다드
+Asia/Baghdad	IQ	Mosul	모술
+Asia/Baghdad	IQ	Erbil	
+Asia/Baghdad	IQ	Basra|Basrah	
+Asia/Baghdad	IQ	Karbala	카르발라
+Asia/Baghdad	IQ	Sadr City	
+Asia/Baghdad	IQ	Kirkuk	키르쿠크
+Asia/Baghdad	IQ	Abū Ghurayb	
+Asia/Baghdad	IQ	Sulaymaniyah	
+Asia/Baghdad	IQ	Nasiriyah	
+Asia/Baghdad	IQ	Najaf	나자프
+Asia/Baghdad	IQ	Hillah|Al Hillah	힐라
+Asia/Baghdad	IQ	Abū al-Kahṣīb	
+Asia/Baghdad	IQ	Dihok	
+Asia/Baghdad	IQ	Amarah|Al ‘Amārah	
+Asia/Baghdad	IQ	Al Diwaniyah	
+Asia/Baghdad	IQ	Kut|Al-Kut	
+Asia/Bahrain	BH	Bahrain	바레인
+Asia/Bahrain	BH	Al Muharraq	
+Asia/Bahrain	BH	Manama	마나마
+Asia/Bahrain	BH	Madīnat Ḩamad	하마드타운
+Asia/Bahrain	BH	Ar Rifā‘	리파
+Asia/Bahrain	BH	Sitrah	
+Asia/Damascus	SY	Damascus	다마스쿠스
+Asia/Damascus	SY	Aleppo	알레포
+Asia/Damascus	SY	Homs	홈스
+Asia/Damascus	SY	Latakia	라타키아
+Asia/Damascus	SY	Raqqa|Ar Raqqah	
+Asia/Damascus	SY	Ḩamāh	
+Asia/Damascus	SY	Tartus	
+Asia/Damascus	SY	Al-Hasakah	
+Asia/Kuwait	KW	Kuwait	쿠웨이트
+Asia/Kuwait	KW	Al Aḩmadī	
+Asia/Kuwait	KW	Hawalli	
+Asia/Kuwait	KW	Sabah Al Salem|Şabāḩ as Sālim	
+Asia/Kuwait	KW	Al Farwānīyah	
+Asia/Kuwait	KW	Al Faḩāḩīl	
+Asia/Kuwait	KW	Kuwait City	쿠웨이트시티
+Asia/Qatar	QA	Qatar	카타르
+Asia/Qatar	QA	Doha	도하
+Asia/Qatar	QA	Al Rayyan|Ar Rayyān	
+Asia/Qatar	QA	Lusail	
+Asia/Qatar	QA	Az̧ Z̧a‘āyin	
+Asia/Qatar	QA	Umm Ghuwaylīnah	
+Europe/Minsk	BY	Minsk	민스크
+Europe/Minsk	BY	Homyel	호멜
+Europe/Minsk	BY	Hrodna	흐로드나
+Europe/Minsk	BY	Vitebsk|Viciebsk	비쳅스크
+Europe/Minsk	BY	Mogilev|Mahilioŭ	
+Europe/Minsk	BY	Brest	브레스트
+Europe/Moscow	RU	Moscow	모스크바
+Europe/Moscow	RU	Saint Petersburg	상트페테르부르크
+Europe/Moscow	RU	Nizhny Novgorod|Nizhniy Novgorod	
+Europe/Moscow	RU	Kazan’	카잔
+Europe/Moscow	RU	Rostov-on-Don	로스토프나도누
+Europe/Moscow	RU	Voronezh	보로네시
+Europe/Moscow	RU	Krasnodar	크라스노다르
+Europe/Moscow	RU	Yaroslavl	야로슬라블
+Europe/Moscow	RU	Makhachkala	마하치칼라
+Europe/Moscow	RU	Ryazan	랴잔
+Europe/Moscow	RU	Penza	펜자
+Europe/Moscow	RU	Naberezhnye Chelny|Naberezhnyye Chelny	나베레주니예첼니
+Europe/Moscow	RU	Lipetsk	리페츠크
+Europe/Moscow	RU	Cheboksary	체복사리
+Europe/Moscow	RU	Tula	툴라
+Europe/Moscow	RU	Kursk	쿠르스크
+Europe/Moscow	RU	Stavropol	
+Europe/Moscow	RU	Bryansk	브랸스크
+Europe/Moscow	RU	Tver'	트베리
+Europe/Moscow	RU	Ivanovo	이바노보
+Europe/Moscow	RU	Vladimir	블라디미르
+Europe/Moscow	RU	Arkhangelsk	
+Europe/Moscow	RU	Belgorod	벨고로드
+Europe/Moscow	RU	Kaluga	칼루가
+Europe/Moscow	RU	Port-Vladimir	
+Europe/Moscow	RU	Smolensk	스몰렌스크
+Europe/Moscow	RU	Sochi	소치
+Europe/Moscow	RU	Saransk	사란스크
+Europe/Moscow	RU	Cherepovets	체레포베츠
+Europe/Moscow	RU	Vologda	볼로그다
+Europe/Moscow	RU	Vladikavkaz	블라디캅카스
+Europe/Moscow	RU	Oryol|Orël	오룔
+Europe/Moscow	GE	Sukhumi|Sokhumi	수후미
+Europe/Kirov	RU	Kirov	키로프
+Europe/Simferopol	UA	Simferopol	심페로폴
+Europe/Simferopol	UA	Sevastopol	세바스토폴
+Europe/Volgograd	RU	Volgograd	볼고그라트
+Europe/Volgograd	RU	Volzhsky	
+America/Mexico_City	MX	Mexico City	멕시코 시티
+America/Mexico_City	MX	Iztapalapa	
+America/Mexico_City	MX	Puebla	푸에블라
+America/Mexico_City	MX	Ecatepec de Morelos	
+America/Mexico_City	MX	Santiago de Querétaro	케레타로
+America/Mexico_City	MX	León de los Aldama	
+America/Mexico_City	MX	Zapopan	
+America/Mexico_City	MX	Guadalajara	과달라하라
+America/Mexico_City	MX	Gustavo Adolfo Madero	
+America/Mexico_City	MX	Ciudad Nezahualcoyotl	
+America/Mexico_City	MX	Naucalpan de Juárez	나우칼판
+America/Mexico_City	MX	Morelia	모렐리아
+America/Mexico_City	MX	Aguascalientes	아과스칼리엔테스
+America/Mexico_City	MX	Acapulco de Juárez	아카풀코
+America/Mexico_City	MX	Tlalnepantla	
+America/Mexico_City	MX	Tlaquepaque	
+America/Mexico_City	MX	Coyoacán	
+America/Mexico_City	MX	Tlalpan	
+America/Mexico_City	MX	Cuautitlán Izcalli	
+America/Mexico_City	MX	Cuauhtémoc	
+America/Mexico_City	MX	Toluca	톨루카
+America/Mexico_City	MX	Ciudad López Mateos	
+America/Mexico_City	MX	Xochimilco	
+America/Mexico_City	MX	Veracruz	베라크루스
+America/Mexico_City	MX	Xalapa|Xalapa de Enríquez	
+America/Mexico_City	MX	Azcapotzalco	
+America/Mexico_City	MX	Tonalá	
+America/Mexico_City	MX	Ojo de Agua	
+America/Mexico_City	MX	Xico	
+America/Mexico_City	MX	Iztacalco	
+America/Mexico_City	MX	Irapuato	
+America/Mexico_City	MX	Miguel Hidalgo	
+America/Mexico_City	MX	Benito Juarez	
+America/Mexico_City	MX	Celaya	
+America/Mexico_City	MX	Cuernavaca	쿠에르나바카
+America/Mexico_City	MX	Soledad de Graciano Sánchez	
+America/Mexico_City	MX	Ixtapaluca	
+America/Mexico_City	MX	Coatzacoalcos	코아트사코알코스
+America/Mexico_City	MX	Tláhuac	
+America/Bahia_Banderas	MX	Bahia Banderas|Bahía de Banderas	바이아 반데라스
+America/Belize	BZ	Belize	벨리즈
+America/Belize	BZ	Belize City	벨리즈시티
+America/Belize	BZ	San Ignacio	샌이그나시오
+America/Belize	BZ	San Pedro	
+America/Belize	BZ	Orange Walk	
+America/Belize	BZ	Belmopan	벨모판
+America/Chihuahua	MX	Chihuahua	치와와
+America/Costa_Rica	CR	Costa Rica	코스타리카
+America/Costa_Rica	CR	San José	산호세
+America/Costa_Rica	CR	Puerto Limón|Limón	리몬
+America/Costa_Rica	CR	Alajuela	알라후엘라
+America/Costa_Rica	CR	Liberia	리베리아
+America/Costa_Rica	CR	Paraíso	
+America/Edmonton	CA	Edmonton	에드먼턴
+America/Edmonton	CA	Calgary	캘거리
+America/El_Salvador	SV	El Salvador	엘살바도르
+America/El_Salvador	SV	San Salvador	산살바도르
+America/El_Salvador	SV	Soyapango	
+America/El_Salvador	SV	San Miguel	
+America/El_Salvador	SV	Santa Ana	산타아나
+America/El_Salvador	SV	Mejicanos	
+America/Guatemala	GT	Guatemala	과테말라
+America/Guatemala	GT	Guatemala City	과테말라시티
+America/Guatemala	GT	Villa Nueva	
+America/Guatemala	GT	Mixco	
+America/Guatemala	GT	Cobán	코반
+America/Guatemala	GT	Quetzaltenango	케트살테낭고
+America/Inuvik	CA	Inuvik	이누빅
+America/Managua	NI	Managua	마나과
+America/Managua	NI	León	레온
+America/Managua	NI	Masaya	
+America/Managua	NI	Chinandega	
+America/Managua	NI	Matagalpa	
+America/Merida	MX	Merida	메리다
+America/Merida	MX	Tuxtla	툭스틀라구티에레스
+America/Merida	MX	Tapachula de Córdova y Ordóñez	
+America/Merida	MX	Villahermosa	비야에르모사
+America/Monterrey	MX	Monterrey	몬테레이
+America/Monterrey	MX	Torreón	
+America/Monterrey	MX	San Luis Potosí	산루이스포토시
+America/Monterrey	MX	Saltillo	살티요
+America/Monterrey	MX	Guadalupe	
+America/Monterrey	MX	Victoria de Durango	두랑고
+America/Monterrey	MX	Ciudad Apodaca	
+America/Monterrey	MX	Ciudad General Escobedo	
+America/Monterrey	MX	San Nicolás de los Garza	
+America/Monterrey	MX	Ciudad Victoria	시우다드빅토리아
+America/Monterrey	MX	Tampico	탐피코
+America/Monterrey	MX	Ciudad Benito Juárez	
+America/Monterrey	MX	Santa Catarina	
+America/Regina	CA	Regina	리자이나
+America/Swift_Current	CA	Swift Current	스위프트커런트
+America/Tegucigalpa	HN	Tegucigalpa	테구시갈파
+America/Tegucigalpa	HN	San Pedro Sula	산페드로술라
+America/Tegucigalpa	HN	Danlí	
+America/Tegucigalpa	HN	La Ceiba	
+America/Tegucigalpa	HN	La Ceiba	
+America/Chicago	US	Chicago	시카고
+America/Chicago	US	Houston	휴스턴
+America/Chicago	US	San Antonio	샌안토니오
+America/Chicago	US	Dallas	댈러스
+America/Chicago	US	Fort Worth	포트워스
+America/Chicago	US	Austin	오스틴
+America/Chicago	US	Nashville	내슈빌
+America/Chicago	US	Oklahoma City	오클라호마시티
+America/Chicago	US	Memphis	멤피스
+America/Chicago	US	Milwaukee	밀워키
+America/Chicago	US	Omaha	오마하
+America/Chicago	US	Kansas City	캔자스시티
+America/Chicago	US	Tulsa	
+America/Chicago	US	Minneapolis	미니애폴리스
+America/Chicago	US	Wichita	위치토
+America/Chicago	US	Arlington	알링턴
+America/Chicago	US	New Orleans	뉴올리언스
+America/Chicago	US	Corpus Christi	코퍼스크리스티
+America/Chicago	US	Saint Paul	세인트폴
+America/Indiana/Knox	US	Knox|Knox, Indiana	인디애나주, 녹스
+America/Indiana/Tell_City	US	Tell City|Tell City, Indiana	인디애나주, 텔시티
+America/Matamoros	MX	Matamoros	마타모로스
+America/Matamoros	MX	Reynosa	레이노사
+America/Matamoros	MX	Heroica Matamoros	
+America/Matamoros	MX	Nuevo Laredo	누에보라레도
+America/Menominee	US	Menominee	메노미니
+America/North_Dakota/Beulah	US	Beulah|Beulah, North Dakota	노스다코타주, 베라
+America/North_Dakota/Center	US	Center|Center, North Dakota	중부, 노스다코타
+America/North_Dakota/New_Salem	US	New Salem|New Salem, North Dakota	노스다코타주, 뉴살렘
+America/Ojinaga	MX	Ojinaga	오히나가
+America/Rankin_Inlet	CA	Rankin Inlet	랭킹 인렛
+America/Resolute	CA	Resolute	리졸루트
+America/Denver	US	Denver	덴버
+America/Denver	US	El Paso	엘패소
+America/Denver	US	Albuquerque	앨버커키
+America/Denver	US	Colorado Springs	콜로라도스프링스
+America/Denver	US	Aurora	오로라
+America/Boise	US	Boise	보이시
+America/Cambridge_Bay	CA	Cambridge Bay	케임브리지 베이
+America/Ciudad_Juarez	MX	Ciudad Juarez	시우다드후아레스
+America/Phoenix	US	Phoenix	피닉스
+America/Phoenix	US	Tucson	투손
+America/Phoenix	US	Mesa	메사
+America/Vancouver	CA	Vancouver	벤쿠버
+America/Vancouver	CA	Surrey	서리
+America/Creston	CA	Creston	크레스톤
+America/Dawson	CA	Dawson	도슨
+America/Dawson_Creek	CA	Dawson Creek	도슨크릭
+America/Fort_Nelson	CA	Fort Nelson	포트 넬슨
+America/Hermosillo	MX	Hermosillo	에르모시요
+America/Hermosillo	MX	Ciudad Obregón	시우다드오브레곤
+America/Mazatlan	MX	Mazatlan	마사틀란
+America/Mazatlan	MX	Culiacán	
+America/Mazatlan	MX	Tepic	테픽
+America/Whitehorse	CA	Whitehorse	화이트호스
+America/Los_Angeles	US	Los Angeles	로스앤젤레스
+America/Los_Angeles	US	San Diego	샌디에고
+America/Los_Angeles	US	San Jose	산호세
+America/Los_Angeles	US	San Francisco	샌프란시스코
+America/Los_Angeles	US	Seattle	시애틀
+America/Los_Angeles	US	Portland	포틀랜드
+America/Los_Angeles	US	Las Vegas	라스베이거스
+America/Los_Angeles	US	Fresno	프레즈노
+America/Los_Angeles	US	Sacramento	새크라멘토
+America/Los_Angeles	US	Long Beach	롱비치
+America/Los_Angeles	US	Oakland	오클랜드
+America/Los_Angeles	US	Bakersfield	베이커즈필드
+America/Los_Angeles	US	Anaheim	애너하임
+America/Los_Angeles	US	Riverside	리버사이드
+America/Los_Angeles	US	Santa Ana	샌타애나
+America/Los_Angeles	US	Stockton	스톡턴
+America/Tijuana	MX	Tijuana	티후아나
+America/Tijuana	MX	Mexicali	멕시칼리
+America/Tijuana	MX	Ensenada	엔세나다
+America/Anchorage	US	Anchorage	앵커리지
+America/Juneau	US	Juneau	주노
+America/Metlakatla	US	Metlakatla	메틀라카틀라
+America/Nome	US	Nome	놈
+America/Sitka	US	Sitka	싯카
+America/Yakutat	US	Yakutat	야쿠타트
+Pacific/Honolulu	US	Honolulu	호놀룰루
+America/Halifax	CA	Halifax	핼리팩스
+America/Glace_Bay	CA	Glace Bay	글라스베이
+America/Goose_Bay	CA	Goose Bay	구즈베이
+America/Moncton	CA	Moncton	몽턴
+America/Thule	GL	Thule	툴레
+Atlantic/Bermuda	BM	Bermuda	버뮤다
+Atlantic/Bermuda	BM	Hamilton	해밀턴
+America/St_Johns	CA	St Johns	세인트존스
+America/Bogota	CO	Bogota	보고타
+America/Bogota	CO	Cali	칼리
+America/Bogota	CO	Medellín	메데인
+America/Bogota	CO	Barranquilla	바랑키야
+America/Bogota	CO	Cartagena	카르타헤나
+America/Bogota	CO	Cúcuta	쿠쿠타
+America/Bogota	CO	Soacha	
+America/Bogota	CO	Bucaramanga	부카라망가
+America/Bogota	CO	Ibagué	이바게
+America/Bogota	CO	Santa Marta	
+America/Bogota	CO	Montería	
+America/Bogota	CO	Valledupar	예두파르
+America/Bogota	CO	Pereira	
+America/Bogota	CO	Manizales	마니살레스
+America/Bogota	CO	Buenaventura	
+America/Bogota	CO	Bello	
+America/Bogota	CO	Pasto	
+America/Bogota	CO	Neiva	
+America/Bogota	CO	Soledad	
+America/Bogota	CO	Villavicencio	비야비센시오
+America/Bogota	CO	Popayán	포파얀
+America/Bogota	CO	Palmira	
+America/Bogota	CO	Armenia	
+America/Lima	PE	Lima	리마
+America/Lima	PE	Callao	카야오
+America/Lima	PE	Arequipa	아레키파
+America/Lima	PE	Trujillo	트루히요
+America/Lima	PE	Piura	피우라
+America/Lima	PE	Chiclayo	치클라요
+America/Lima	PE	Huancayo	우앙카요
+America/Lima	PE	Cusco	쿠스코
+America/Lima	PE	Iquitos	이키토스
+America/Lima	PE	Pucallpa	푸카이파
+America/Lima	PE	Chimbote	침보테
+America/Eirunepe	BR	Eirunepe	아이루네페
+America/Guayaquil	EC	Guayaquil	과야킬
+America/Guayaquil	EC	Quito	키토
+America/Guayaquil	EC	Cuenca	쿠엥카
+America/Guayaquil	EC	Santo Domingo de los Colorados	
+America/Guayaquil	EC	Ambato	암바토
+America/Guayaquil	EC	Portoviejo	포르토비에호
+America/Guayaquil	EC	Eloy Alfaro	
+America/Rio_Branco	BR	Rio Branco	히우 브랑쿠
+America/Caracas	VE	Caracas	카라카스
+America/Caracas	VE	Maracaibo	마라카이보
+America/Caracas	VE	Valencia	발렌시아
+America/Caracas	VE	Barquisimeto	바르키시메토
+America/Caracas	VE	Ciudad Guayana	시우다드과야나
+America/Caracas	VE	Barcelona	바르셀로나
+America/Caracas	VE	Maturín	마투린
+America/Caracas	VE	Maracay	마라카이
+America/Caracas	VE	Ciudad Bolívar	시우다드볼리바르
+America/Caracas	VE	Cumaná	쿠마나
+America/Caracas	VE	Barinas	바리나스
+America/Caracas	VE	Puerto Cruz|Puerto La Cruz	
+America/Caracas	VE	Petare	페타레
+America/Caracas	VE	Cabimas	
+America/Caracas	VE	Turmero	
+America/Caracas	VE	Mérida	메리다
+America/Boa_Vista	BR	Boa Vista	보아 비스타
+America/Campo_Grande	BR	Campo Grande	캄포 그란데
+America/Cuiaba	BR	Cuiaba	쿠이아바
+America/Cuiaba	BR	Várzea Grande	
+America/Guyana	GY	Guyana	가이아나
+America/Guyana	GY	Georgetown	조지타운
+America/Guyana	GY	Linden	
+America/Guyana	GY	New Amsterdam	뉴암스테르담
+America/La_Paz	BO	La Paz	라파스
+America/La_Paz	BO	Santa Cruz de la Sierra	
+America/La_Paz	BO	El Alto	
+America/La_Paz	BO	Cochabamba	코차밤바
+America/La_Paz	BO	Sucre	수크레
+America/Manaus	BR	Manaus	마나우스
+America/Porto_Velho	BR	Porto Velho	포르토벨료
+America/Santiago	CL	Santiago	산티아고
+America/Santiago	CL	Puente Alto	
+America/Santiago	CL	Maipú	
+America/Santiago	CL	Antofagasta	안토파가스타
+America/Santiago	CL	Viña del Mar	비냐델마르
+Asia/Karachi	PK	Karachi	카라치
+Asia/Karachi	PK	Lahore	라호르
+Asia/Karachi	PK	Peshawar	페샤와르
+Asia/Karachi	PK	Faisalabad	
+Asia/Karachi	PK	Rawalpindi	라왈핀디
+Asia/Karachi	PK	Gujranwala	
+Asia/Karachi	PK	Multan	물탄
+Asia/Karachi	PK	Hyderābād	하이데라바드
+Asia/Karachi	PK	Quetta	퀘타
+Asia/Karachi	PK	Bannu	반누
+Asia/Karachi	PK	Sargodha	사르고다
+Asia/Karachi	PK	Sialkot	시알코트
+Asia/Karachi	PK	Bahawalpur	
+Asia/Karachi	PK	Arifwala	
+Asia/Karachi	PK	Dera Ismail Khan	
+Asia/Karachi	PK	Muzaffarabad	
+Asia/Karachi	PK	Battagram	
+Asia/Karachi	PK	Chunian	
+Asia/Karachi	PK	Jhang Sadr	장 세다
+Asia/Karachi	PK	Islamabad	이슬라마바드
+Asia/Karachi	PK	Shekhupura	
+Asia/Karachi	PK	Gujrat	
+Asia/Karachi	PK	Sukkur	수쿠르
+Asia/Karachi	PK	Sahiwal	
+Asia/Karachi	PK	Okara	
+Asia/Karachi	PK	Rahim Yar Khan	
+Asia/Karachi	PK	Kasur	
+Asia/Karachi	PK	Jalalpur Pirwala	
+Asia/Karachi	PK	Dera Ghazi Khan	
+Asia/Karachi	PK	Pindi Bhattian	
+Asia/Karachi	PK	Tando Bago	
+Asia/Karachi	PK	Tando Allahyar	
+Asia/Karachi	PK	Chak Jhumra	
+Asia/Karachi	PK	Bhawana	바화아
+Asia/Karachi	PK	Larkana	
+Asia/Karachi	PK	Nawabshah	
+Asia/Karachi	PK	Burewala	
+Asia/Karachi	PK	Mingora	밍고라
+Asia/Karachi	PK	Sinjhoro	
+Asia/Karachi	PK	Hafizabad	
+Asia/Karachi	PK	Chiniot	
+Asia/Karachi	PK	Mardan	
+Asia/Manila	PH	Manila	마닐라
+Asia/Manila	PH	Quezon City	
+Asia/Manila	PH	Davao City|Davao	다바오
+Asia/Manila	PH	Caloocan	칼로칸
+Asia/Manila	PH	City of Taguig|Taguig	
+Asia/Manila	PH	Budta	
+Asia/Manila	PH	Malingao	
+Asia/Manila	PH	Zamboanga	삼보앙가
+Asia/Manila	PH	Cebu City	세부
+Asia/Manila	PH	Antipolo City|Antipolo	
+Asia/Manila	PH	Pasig City	
+Asia/Manila	PH	Cagayan de Oro	카가얀데오로
+Asia/Manila	PH	Valenzuela	
+Asia/Manila	PH	General Santos	제너럴산토스
+Asia/Manila	PH	Paranaque City	
+Asia/Manila	PH	Las Piñas	
+Asia/Manila	PH	Calamba	칼람바
+Asia/Manila	PH	City of Muntinlupa|Muntinlupa	
+Asia/Manila	PH	Makati City	
+Asia/Manila	PH	Lapu-Lapu City	
+Asia/Manila	PH	Angeles City	앙헬레스
+Asia/Manila	PH	Imus	
+Asia/Manila	PH	Iloilo City|Iloilo	
+Asia/Manila	PH	Marikina City	
+Asia/Manila	PH	Mandaluyong City	만달루용
+Asia/Manila	PH	Bacolod City	
+Asia/Manila	PH	Mansilingan	
+Asia/Manila	PH	Dasmariñas	다스마리냐스
+Asia/Manila	PH	Mandaluyong	
+Asia/Manila	PH	Pasay	
+Asia/Manila	PH	Tarlac City	
+Asia/Manila	PH	Cotabato	
+Asia/Manila	PH	Malabon	
+Asia/Manila	PH	San Jose del Monte	산호세델몬테
+Asia/Manila	PH	Bacoor	
+Asia/Manila	PH	San Pedro	
+Asia/Manila	PH	Cabanatuan City	
+Asia/Manila	PH	Iligan	일리간
+Asia/Manila	PH	Mandaue City	
+Asia/Manila	PH	Iligan City	
+Asia/Manila	PH	Butuan	부투안
+Asia/Manila	PH	Cabuyao	
+Asia/Manila	PH	San Pablo	상파울로
+Asia/Manila	PH	Biñan	
+Asia/Ho_Chi_Minh	VN	Ho Chi Minh|Ho Chi Minh City	호찌민|사이공
+Asia/Ho_Chi_Minh	VN	Cần Thơ	
+Asia/Ho_Chi_Minh	VN	Da Nang	다낭
+Asia/Ho_Chi_Minh	VN	Biên Hòa	
+Asia/Ho_Chi_Minh	VN	Thuận An	
+Asia/Ho_Chi_Minh	VN	Nha Trang	냐짱
+Asia/Ho_Chi_Minh	VN	Thủ Đức|Thu GJuc	
+Asia/Ho_Chi_Minh	VN	Qui Nhon	꾸이년
+Asia/Ho_Chi_Minh	VN	Vũng Tàu	붕따우
+Asia/Ho_Chi_Minh	VN	Dĩ An	
+Asia/Ho_Chi_Minh	VN	Rạch Giá	락자
+Asia/Ho_Chi_Minh	VN	Buôn Ma Thuột	
+Asia/Ho_Chi_Minh	VN	Quận Mười	
+Asia/Ho_Chi_Minh	VN	Thủ Dầu Một	투저우못
+Asia/Ho_Chi_Minh	VN	Bến Cát	
+Asia/Ho_Chi_Minh	VN	Bắc Từ Liêm	
+Asia/Ho_Chi_Minh	VN	Quận Mười Một	
+Asia/Ho_Chi_Minh	VN	An Nhơn	
+Asia/Bangkok	TH	Bangkok	방콕
+Asia/Bangkok	VN	Hanoi	하노이
+Asia/Bangkok	VN	Haiphong	
+Asia/Bangkok	VN	Huế	후에
+Asia/Bangkok	VN	Thanh Hóa	탄호아
+Asia/Bangkok	VN	Vinh	빈
+Asia/Bangkok	VN	Bắc Giang	박장
+Asia/Bangkok	VN	Nam Định|Nam GJinh	
+Asia/Bangkok	VN	Thái Nguyên	
+Asia/Bangkok	VN	Việt Trì	
+Asia/Bangkok	TH	Samut Prakan	
+Asia/Bangkok	VN	Đống Đa|GJong GJa	
+Asia/Bangkok	VN	Long Bien	
+Asia/Bangkok	VN	Hoa Lư	닌빈
+Asia/Bangkok	VN	Gia Lâm	
+Asia/Bangkok	VN	Hai Bà Trưng	
+Asia/Bangkok	VN	Nghi Sơn	
+Asia/Bangkok	TH	Nonthaburi|Mueang Nonthaburi	
+Asia/Bangkok	TH	Chon Buri	
+Asia/Bangkok	TH	Phra Pradaeng	
+Antarctica/Davis	AQ	Davis	데이비스
+Asia/Barnaul	RU	Barnaul	바르나울
+Asia/Hovd	MN	Hovd|Khovd	호브드
+Asia/Krasnoyarsk	RU	Krasnoyarsk	크라스노야르스크
+Asia/Novokuznetsk	RU	Novokuznetsk	노보쿠즈네츠크
+Asia/Novokuznetsk	RU	Kemerovo	케메로보
+Asia/Novosibirsk	RU	Novosibirsk	노보시비르스크
+Asia/Phnom_Penh	KH	Phnom Penh	프놈펜
+Asia/Phnom_Penh	KH	Takeo	
+Asia/Phnom_Penh	KH	Siem Reap	시엠레아프
+Asia/Phnom_Penh	KH	Battambang	바탐방
+Asia/Phnom_Penh	KH	Paoy Paet	
+Asia/Tomsk	RU	Tomsk	톰스크
+Asia/Vientiane	LA	Vientiane	비엔티안
+Asia/Vientiane	LA	Savannakhet	
+Asia/Vientiane	LA	Thakhèk	
+Asia/Vientiane	LA	Pakse	팍세
+Asia/Vientiane	LA	Ban Khoan	
+Indian/Christmas	CX	Christmas|Christmas Island	크리스마스
+Indian/Christmas	CX	Flying Fish Cove	플라잉피시코브
+Asia/Singapore	SG	Singapore	싱가포르
+Asia/Singapore	SG	Ulu Bedok	
+Asia/Singapore	SG	Bedok New Town	
+Asia/Singapore	SG	Sengkang|Sengkang New Town	
+Asia/Singapore	SG	Jurong Town	
+Asia/Kuala_Lumpur	MY	Kuala Lumpur	쿠알라룸푸르
+Asia/Kuala_Lumpur	MY	Johor Bahru	조호르바루
+Asia/Kuala_Lumpur	MY	Kampung Baru Subang	
+Asia/Kuala_Lumpur	MY	Petaling Jaya	프탈링자야
+Asia/Kuala_Lumpur	MY	Ipoh	이포
+Asia/Kuala_Lumpur	MY	Shah Alam	샤알람
+Asia/Kuala_Lumpur	MY	Bukit Rahman Putra	
+Asia/Kuala_Lumpur	MY	Pelentong	
+Asia/Kuala_Lumpur	MY	Malacca	
+Asia/Kuala_Lumpur	MY	Iskandar Puteri	
+Asia/Kuala_Lumpur	MY	Kota Bharu	코타바루
+Asia/Kuala_Lumpur	MY	Kuantan	쿠안탄
+Asia/Kuala_Lumpur	MY	Kota Kuala Muda	
+Asia/Kuala_Lumpur	MY	Sungai Petani	
+Asia/Kuala_Lumpur	MY	Selayang Baru Utara	
+Asia/Kuala_Lumpur	MY	Pasir Gudang	
+Asia/Kuala_Lumpur	MY	Mukim Pulai	
+Asia/Kuala_Lumpur	MY	Kampung Larkin Lama	
+Asia/Kuala_Lumpur	MY	Kota Damansara	
+Asia/Kuala_Lumpur	MY	Kuala Terengganu	쿠알라트렝가누
+Asia/Kuala_Lumpur	MY	Taman Petaling	
+Asia/Kuala_Lumpur	MY	Alor Setar	알로르스타르
+Asia/Kuala_Lumpur	MY	Kampung Kangkar Teberau	
+Asia/Kuala_Lumpur	MY	Puchong	
+Asia/Kuala_Lumpur	MY	Seremban	스름반
+Asia/Kuala_Lumpur	MY	Setapak	
+Asia/Kuala_Lumpur	MY	Kluang	
+Asia/Kuala_Lumpur	MY	Muar	
+Antarctica/Casey	AQ	Casey|Casey Station	케이시
+Asia/Brunei	BN	Brunei	브루나이
+Asia/Brunei	BN	Bandar Seri Begawan	반다르스리브가완
+Asia/Brunei	BN	Sengkurong	
+Asia/Brunei	BN	Mentiri	
+Asia/Brunei	BN	Kuala Belait	쿠알라블라잇
+Asia/Brunei	BN	Tutong	
+Asia/Irkutsk	RU	Irkutsk	이르쿠츠크
+Asia/Irkutsk	RU	Ulan-Ude	울란우데
+Asia/Kuching	MY	Kuching	쿠칭
+Asia/Kuching	MY	Kota Kinabalu	코타키나발루
+Asia/Kuching	MY	Sandakan	산다칸
+Asia/Kuching	MY	Tawau	타와우
+Asia/Kuching	MY	Miri	미리
+Asia/Ulaanbaatar	MN	Ulaanbaatar|Ulan Bator	울란바토르
+Asia/Ulaanbaatar	MN	Erdenet	에르데네트
+Asia/Ulaanbaatar	MN	Darhan	
+Asia/Ulaanbaatar	MN	Choibalsan	
+Asia/Ulaanbaatar	MN	Nalayh	
+Asia/Hong_Kong	HK	Hong Kong	홍콩
+Asia/Hong_Kong	HK	Victoria	
+Asia/Hong_Kong	HK	Tuen Mun	
+Asia/Hong_Kong	HK	Sha Tin	
+Asia/Hong_Kong	HK	Sham Shui Po	
+Asia/Hong_Kong	HK	Wong Tai Sin	
+Asia/Hong_Kong	HK	Kowloon City	
+Asia/Hong_Kong	HK	Tseung Kwan O	
+Asia/Hong_Kong	HK	Kwai Chung	
+Asia/Hong_Kong	HK	Tsuen Wan	
+Asia/Dubai	AE	Dubai|Dubai City	두바이
+Asia/Dubai	AE	Abu Dhabi	아부다비
+Asia/Dubai	AE	Sharjah city|Sharjah	샤르자
+Asia/Dubai	AE	Al Ain City	알아인
+Asia/Dubai	AE	Jebel Ali	
+Asia/Dubai	AE	Ajman	
+Asia/Dubai	AE	Ras al-Khaimah	
+Asia/Baku	AZ	Baku	바쿠
+Asia/Baku	AZ	Sumgayit	
+Asia/Baku	AZ	Ganja	간자
+Asia/Baku	AZ	Khirdalan	
+Asia/Baku	AZ	Yevlakh	
+Asia/Muscat	OM	Muscat	무스카트
+Asia/Muscat	OM	Seeb	시브
+Asia/Muscat	OM	Bawshar	
+Asia/Muscat	OM	‘Ibrī	
+Asia/Muscat	OM	Salalah	
+Asia/Tbilisi	GE	Tbilisi	트빌리시
+Asia/Tbilisi	GE	Batumi	바투미
+Asia/Tbilisi	GE	Kutaisi	쿠타이시
+Asia/Tbilisi	GE	Rustavi	
+Asia/Yerevan	AM	Yerevan	예레반
+Asia/Yerevan	AM	Gyumri	규므리
+Asia/Yerevan	AM	Vanadzor	바나조르
+Asia/Yerevan	AM	Abovyan	
+Asia/Yerevan	AM	Hrazdan	흐라즈단
+Europe/Astrakhan	RU	Astrakhan	아스트라한
+Europe/Samara	RU	Samara	사마라
+Europe/Samara	RU	Tolyatti	톨리야티
+Europe/Samara	RU	Izhevsk	이젭스크
+Europe/Saratov	RU	Saratov	사라토프
+Europe/Ulyanovsk	RU	Ulyanovsk	울리야노프스크
+Indian/Mahe	SC	Mahe	마헤
+Indian/Mahe	SC	Victoria	빅토리아
+Indian/Mauritius	MU	Mauritius	모리셔스
+Indian/Mauritius	MU	Port Louis	포트루이스
+Indian/Mauritius	MU	Vacoas	
+Indian/Mauritius	MU	Beau Bassin-Rose Hill	
+Indian/Mauritius	MU	Curepipe	쿠레피페
+Indian/Mauritius	MU	Quatre Bornes	
+Indian/Reunion	RE	Reunion	레위니옹
+Indian/Reunion	RE	Saint-Denis	생드니
+Indian/Reunion	RE	Saint-Paul	
+Indian/Reunion	RE	Saint-Pierre	
+Indian/Reunion	RE	Le Tampon	
+Indian/Reunion	RE	Saint-André	
+Asia/Tehran	IR	Tehran	테헤란
+Asia/Tehran	IR	Mashhad	마슈하드
+Asia/Tehran	IR	Isfahan	이스파한
+Asia/Tehran	IR	Karaj	카라지
+Asia/Tehran	IR	Tabriz	타브리즈
+Asia/Tehran	IR	Shiraz	시라즈
+Asia/Tehran	IR	Qom	쿰
+Asia/Tehran	IR	Ahvāz	아바즈
+Asia/Tehran	IR	Kermanshah	
+Asia/Tehran	IR	Rasht	라슈트
+Asia/Tehran	IR	Kerman	케르만
+Asia/Tehran	IR	Orūmīyeh	
+Asia/Tehran	IR	Zahedan	자헤단
+Asia/Tehran	IR	Hamadān	
+Asia/Tehran	IR	Arāk	
+Asia/Tehran	IR	Yazd	야즈드
+Asia/Tehran	IR	Eslamshahr	
+Asia/Tehran	IR	Ardabīl	
+Asia/Tehran	IR	Zanjan	
+Asia/Tehran	IR	Bandar Abbas	반다르아바스
+Asia/Tehran	IR	Sanandaj	사난다지
+Asia/Tehran	IR	Qazvin	카즈빈
+Asia/Tehran	IR	Khorramshahr	
+Asia/Tehran	IR	Khorramabad	
+Asia/Tehran	IR	Shahrīār	
+Asia/Tehran	IR	Qods	
+Asia/Tehran	IR	Kashan	
+Asia/Tehran	IR	Kāshān	
+Asia/Kabul	AF	Kabul	카불
+Asia/Kabul	AF	Herāt	
+Asia/Kabul	AF	Mazār-e Sharīf	마자르이샤리프
+Asia/Kabul	AF	Kandahār	
+Asia/Kabul	AF	Jalālābād	
+Asia/Kathmandu	NP	Kathmandu	카트만두
+Asia/Kathmandu	NP	Pokhara	포카라
+Asia/Kathmandu	NP	Bharatpur	바랏푸르
+Asia/Kathmandu	NP	Pātan	
+Asia/Kathmandu	NP	Birgañj	
+Asia/Yangon	MM	Yangon	랑군
+Asia/Yangon	MM	Mandalay	만달레이
+Asia/Yangon	MM	Nay Pyi Taw	네피도
+Asia/Yangon	MM	Hlaingthaya	
+Asia/Yangon	MM	Mawlamyine	모울메인
+Asia/Yangon	MM	Kalemyo	
+Indian/Cocos	CC	Cocos|Cocos Islands	코코스
+Indian/Cocos	CC	West Island	웨스트 섬
+Asia/Colombo	LK	Colombo	콜롬보
+Asia/Colombo	LK	Dehiwala-Mount Lavinia	
+Asia/Colombo	LK	Maharagama	
+Asia/Colombo	LK	Jaffna	자프나
+Asia/Colombo	LK	Moratuwa	
+Asia/Tashkent	UZ	Tashkent	타슈켄트
+Asia/Tashkent	UZ	Andijon	안디잔
+Asia/Tashkent	UZ	Namangan	나망간
+Antarctica/Mawson	AQ	Mawson|Mawson Station	모슨
+Antarctica/Vostok	AQ	Vostok|Vostok Station	보스토크
+Asia/Almaty	KZ	Almaty	알마티
+Asia/Almaty	KZ	Astana	아스타나
+Asia/Almaty	KZ	Shymkent	쉼켄트
+Asia/Almaty	KZ	Karaganda|Karagandy	
+Asia/Almaty	KZ	Taraz	타라즈
+Asia/Almaty	KZ	Pavlodar	파블로다르
+Asia/Almaty	KZ	Oskemen|OEskemen	외스케멘
+Asia/Aqtau	KZ	Aqtau|Aktau	아크타우
+Asia/Aqtobe	KZ	Aqtobe	악토브
+Asia/Aqtobe	KZ	Aktobe	악퇴베
+Asia/Ashgabat	TM	Ashgabat	아슈하바트
+Asia/Ashgabat	TM	Turkmenabat|Tuerkmenabat	투르크메나바트
+Asia/Ashgabat	TM	Daşoguz	다쇼구즈
+Asia/Ashgabat	TM	Mary	마리
+Asia/Ashgabat	TM	Türkmenbaşy|Tuerkmenbasy	투르크멘바시
+Asia/Atyrau	KZ	Atyrau	아티라우
+Asia/Dushanbe	TJ	Dushanbe	두샨베
+Asia/Dushanbe	TJ	Isfara	이스파라
+Asia/Dushanbe	TJ	Istaravshan	이스트라브샨
+Asia/Dushanbe	TJ	Kŭlob	
+Asia/Dushanbe	TJ	Konibodom	코니보돔
+Asia/Oral	KZ	Oral	오랄
+Asia/Qostanay	KZ	Qostanay|Kostanay	코스타나이
+Asia/Qyzylorda	KZ	Qyzylorda|Kyzylorda	키질로르다
+Asia/Samarkand	UZ	Samarkand	사마르칸트
+Asia/Samarkand	UZ	Nukus	누쿠스
+Asia/Yekaterinburg	RU	Yekaterinburg	예카테린부르크
+Asia/Yekaterinburg	RU	Chelyabinsk	첼랴빈스크
+Asia/Yekaterinburg	RU	Ufa	우파
+Asia/Yekaterinburg	RU	Perm	페름
+Asia/Yekaterinburg	RU	Tyumen	튜멘
+Asia/Yekaterinburg	RU	Orenburg	오렌부르크
+Asia/Yekaterinburg	RU	Magnitogorsk	마그니토고르스크
+Asia/Yekaterinburg	RU	Nizhny Tagil	
+Asia/Yekaterinburg	RU	Kurgan	쿠르간
+Asia/Yekaterinburg	RU	Surgut	수르구트
+Indian/Kerguelen	TF	Kerguelen|Kerguelen Islands	케르켈렌
+Indian/Kerguelen	TF	Port-aux-Français	포르토프랑셰
+Indian/Maldives	MV	Maldives	몰디브
+Indian/Maldives	MV	Male	말레
+Asia/Jerusalem	IL	Jerusalem	예루살렘
+Asia/Jerusalem	IL	Tel Aviv	텔아비브
+Asia/Jerusalem	IL	Haifa	하이파
+Asia/Jerusalem	IL	Petah Tikva|Petaẖ Tiqva	페타티크바
+Asia/Jerusalem	IL	Rishon LeZiyyon|Rishon LeTsiyyon	
+Africa/Cairo	EG	Cairo	카이로
+Africa/Cairo	EG	Alexandria	알렉산드리아
+Africa/Cairo	EG	Giza	
+Africa/Cairo	EG	Shubrā al Khaymah	
+Africa/Cairo	EG	Port Said	
+Africa/Cairo	EG	Suez	수에즈
+Africa/Cairo	EG	Al Mansurah	
+Africa/Cairo	EG	Al Maḩallah al Kubrá	
+Africa/Cairo	EG	Tanta	
+Africa/Cairo	EG	Asyut|Assiut	
+Africa/Cairo	EG	Al Fayyum	
+Africa/Cairo	EG	Al Khuşūş	
+Africa/Cairo	EG	Esna	
+Africa/Cairo	EG	Zagazig	자가지그
+Africa/Cairo	EG	Ismailia	이스마일리아
+Africa/Cairo	EG	Luxor	룩소르
+Africa/Cairo	EG	Kom Ombo	
+Africa/Cairo	EG	Aswān	아스완
+Africa/Cairo	EG	6th of October City	
+Africa/Cairo	EG	Damanhur	
+Africa/Cairo	EG	New Cairo	
+Africa/Cairo	EG	Damietta	다미에타
+Africa/Cairo	EG	Rosetta	로제타
+Africa/Johannesburg	ZA	Johannesburg	요하네스버그
+Africa/Johannesburg	ZA	Cape Town	케이프타운
+Africa/Johannesburg	ZA	Durban	더반
+Africa/Johannesburg	ZA	Pretoria	프리토리아
+Africa/Johannesburg	ZA	Soweto	소웨토
+Africa/Johannesburg	ZA	Gqeberha	포트엘리자베스
+Africa/Johannesburg	ZA	Soshanguve	
+Africa/Johannesburg	ZA	Pietermaritzburg	피터마리츠버그
+Africa/Johannesburg	ZA	Evaton	
+Africa/Johannesburg	ZA	Benoni	
+Africa/Johannesburg	ZA	Bloemfontein	블룸폰테인
+Africa/Johannesburg	ZA	Thembisa	
+Africa/Johannesburg	ZA	East London	이스트런던
+Africa/Johannesburg	ZA	Vereeniging	페레이니힝
+Africa/Johannesburg	ZA	Boksburg	
+Africa/Johannesburg	ZA	Welkom	
+Africa/Johannesburg	ZA	Newcastle	
+Africa/Johannesburg	ZA	Krugersdorp	
+Africa/Johannesburg	ZA	Rustenburg	루스텐버그
+Africa/Johannesburg	ZA	Emalahleni	
+Africa/Johannesburg	ZA	Randburg	랜드버그
+Africa/Johannesburg	ZA	Roodepoort	로데포르트
+Africa/Johannesburg	ZA	Botshabelo	
+Africa/Johannesburg	ZA	Brakpan	
+Africa/Maseru	LS	Maseru	마세루
+Africa/Maseru	LS	Maputsoe	
+Africa/Maseru	LS	Mohale's Hoek	
+Africa/Maseru	LS	Mafeteng	
+Africa/Maseru	LS	Hlotse	
+Africa/Mbabane	SZ	Mbabane	음바바네
+Africa/Mbabane	SZ	Manzini	만지니
+Africa/Mbabane	SZ	Lobamba	로밤바
+Africa/Nairobi	KE	Nairobi	나이로비
+Africa/Nairobi	KE	Kakamega	
+Africa/Nairobi	KE	Mombasa	몸바사
+Africa/Nairobi	KE	Nakuru	나쿠루
+Africa/Nairobi	KE	Ruiru	
+Africa/Nairobi	KE	Eldoret	엘도레트
+Africa/Nairobi	KE	Kisumu	키수무
+Africa/Nairobi	KE	Kikuyu	
+Africa/Addis_Ababa	ET	Addis Ababa	아디스아바바
+Africa/Addis_Ababa	ET	Jijiga	지지가
+Africa/Addis_Ababa	ET	Gonder	곤다르
+Africa/Addis_Ababa	ET	Mek'ele	
+Africa/Addis_Ababa	ET	Adama|Nazrēt	
+Africa/Addis_Ababa	ET	Warder	
+Africa/Addis_Ababa	ET	Awasa	
+Africa/Addis_Ababa	ET	Bahir Dar	바히르다르
+Africa/Addis_Ababa	ET	Dire Dawa	디레 다와
+Africa/Asmara	ER	Asmara	아스메라
+Africa/Asmara	ER	Keren	케렌
+Africa/Asmara	ER	Himora	
+Africa/Asmara	ER	Af’abet	
+Africa/Asmara	ER	Massawa	마사와
+Africa/Dar_es_Salaam	TZ	Dar es Salaam	다르에스살람
+Africa/Dar_es_Salaam	TZ	Mwanza	므완자
+Africa/Dar_es_Salaam	TZ	Dodoma	도도마
+Africa/Dar_es_Salaam	TZ	Zanzibar	잔지바르시티
+Africa/Dar_es_Salaam	TZ	Arusha	
+Africa/Dar_es_Salaam	TZ	Mbeya	므베야
+Africa/Dar_es_Salaam	TZ	Morogoro	모로고로
+Africa/Dar_es_Salaam	TZ	Kahama	
+Africa/Dar_es_Salaam	TZ	Tanga	탕가
+Africa/Dar_es_Salaam	TZ	Geita	
+Africa/Dar_es_Salaam	TZ	Tabora	타보라
+Africa/Dar_es_Salaam	TZ	Sumbawanga	숨바왕가
+Africa/Djibouti	DJ	Djibouti	지부티
+Africa/Djibouti	DJ	Balbala	
+Africa/Djibouti	DJ	Ali Sabih	
+Africa/Djibouti	DJ	Dikhil	디크힐
+Africa/Djibouti	DJ	Tadjoura	타주라
+Africa/Kampala	UG	Kampala	캄팔라
+Africa/Kampala	UG	Nansana	
+Africa/Kampala	UG	Kira	
+Africa/Kampala	UG	Bunamwaya	
+Africa/Kampala	UG	Kyengera	
+Africa/Mogadishu	SO	Mogadishu	모가디슈
+Africa/Mogadishu	SO	Borama	보라마
+Africa/Mogadishu	SO	Hargeisa|Hargeysa	
+Africa/Mogadishu	SO	Berbera	베르베라
+Africa/Mogadishu	SO	Kismayo	
+Indian/Antananarivo	MG	Antananarivo	안타나나리보
+Indian/Antananarivo	MG	Toamasina	토아마시나
+Indian/Antananarivo	MG	Antsirabe	안치라베
+Indian/Antananarivo	MG	Mahajanga	마하장가
+Indian/Antananarivo	MG	Fianarantsoa	피아나란초아
+Indian/Comoro	KM	Comoro|Comoros	코모로
+Indian/Comoro	KM	Moroni	모로니
+Indian/Comoro	KM	Moutsamoudou	
+Indian/Comoro	KM	Fomboni	
+Indian/Mayotte	YT	Mayotte	메요트
+Indian/Mayotte	YT	Mamoudzou	마무주
+Indian/Mayotte	YT	Koungou	
+Indian/Mayotte	YT	Labattoir	
+Indian/Mayotte	YT	Kaouéni	
+Indian/Mayotte	YT	Dzaoudzi	
+Africa/Algiers	DZ	Algiers	알제
+Africa/Algiers	DZ	Oran	오랑
+Africa/Algiers	DZ	Constantine	
+Africa/Algiers	DZ	Annaba	안나바
+Africa/Algiers	DZ	Blida	블리다
+Africa/Tunis	TN	Tunis	튀니스
+Africa/Tunis	TN	Sfax	스팍스
+Africa/Tunis	TN	Sousse	수스
+Africa/Tunis	TN	Sukrah	
+Africa/Tunis	TN	Kairouan	카이르완
+Africa/Casablanca	MA	Casablanca	카사블랑카
+Africa/Casablanca	MA	Rabat	라바트
+Africa/Casablanca	MA	Fes	
+Africa/Casablanca	MA	Tangier	
+Africa/Casablanca	MA	Marrakesh	
+Africa/Casablanca	MA	Salé	
+Africa/Casablanca	MA	Agadir	아가디르
+Africa/Casablanca	MA	Meknes	
+Africa/Casablanca	MA	Oujda	우지다
+Africa/Casablanca	MA	Kenitra	케니트라
+Africa/Casablanca	MA	Tétouan	테투안
+Africa/Casablanca	MA	Al Hoceïma	
+Africa/Casablanca	MA	Temara	
+Africa/Casablanca	MA	Safi	사피
+Africa/El_Aaiun	EH	El Aaiun	엘아이운
+Africa/El_Aaiun	EH	Laayoune	엘아이운
+Africa/El_Aaiun	EH	Dakhla	
+Africa/El_Aaiun	EH	Boujdour	
+Africa/El_Aaiun	EH	El Marsa	
+Africa/Accra	GH	Accra	아크라
+Africa/Accra	GH	Kumasi	쿠마시
+Africa/Accra	GH	Tamale	
+Africa/Accra	GH	Takoradi	
+Africa/Accra	GH	Sekondi	
+Africa/Abidjan	CI	Abidjan	아비장
+Africa/Abidjan	CI	Abobo	
+Africa/Abidjan	CI	Bouaké	부아케
+Africa/Abidjan	CI	Korhogo	코로고
+Africa/Abidjan	CI	Daloa	달로아
+Africa/Abidjan	CI	Koumassi	
+Africa/Abidjan	CI	San-Pédro	상페드로
+Africa/Abidjan	CI	Yamoussoukro	야무수크로
+Africa/Bamako	ML	Bamako	바마코
+Africa/Bamako	ML	Sikasso	시카소
+Africa/Bamako	ML	Koutiala	
+Africa/Bamako	ML	Ségou	세구
+Africa/Bamako	ML	Kayes	케스
+Africa/Banjul	GM	Banjul	반줄
+Africa/Banjul	GM	Serekunda	
+Africa/Banjul	GM	Brikama	브리카마
+Africa/Banjul	GM	Sukuta	
+Africa/Banjul	GM	Talinding	
+Africa/Banjul	GM	Faji Kunda	
+Africa/Bissau	GW	Bissau	비사우
+Africa/Bissau	GW	Gabú	
+Africa/Bissau	GW	Contumo	
+Africa/Bissau	GW	Reino de Bandim	
+Africa/Bissau	GW	Bafatá	
+Africa/Conakry	GN	Conakry	코나크리
+Africa/Conakry	GN	Camayenne	
+Africa/Conakry	GN	Nzérékoré	은제레코레
+Africa/Conakry	GN	Kankan	캉칸
+Africa/Conakry	GN	Manéah	
+Africa/Dakar	SN	Dakar	다카르
+Africa/Dakar	SN	Pikine	
+Africa/Dakar	SN	Touba	투바
+Africa/Dakar	SN	Guédiawaye	
+Africa/Dakar	SN	Thiès	
+Africa/Freetown	SL	Freetown	프리타운
+Africa/Freetown	SL	Kenema	케네마
+Africa/Freetown	SL	Bo	보
+Africa/Freetown	SL	Koidu	코이두
+Africa/Freetown	SL	Makeni	마케니
+Africa/Lome	TG	Lome	로메
+Africa/Lome	TG	Sokodé	소코데
+Africa/Lome	TG	Kara	
+Africa/Lome	TG	Atakpamé	아타크파메
+Africa/Lome	TG	Kpalimé	
+Africa/Monrovia	LR	Monrovia	몬로비아
+Africa/Monrovia	LR	Gbarnga	
+Africa/Monrovia	LR	Buchanan	뷰캐넌
+Africa/Monrovia	LR	Ganta	
+Africa/Monrovia	LR	Kakata	
+Africa/Nouakchott	MR	Nouakchott	누악쇼트
+Africa/Nouakchott	MR	Nouadhibou	
+Africa/Nouakchott	MR	Kiffa	키파
+Africa/Nouakchott	MR	Dar Naim	
+Africa/Nouakchott	MR	Néma	
+Africa/Ouagadougou	BF	Ouagadougou	와가두구
+Africa/Ouagadougou	BF	Bobo-Dioulasso	보보디울라소
+Africa/Ouagadougou	BF	Koudougou	쿠두구
+Africa/Ouagadougou	BF	Saaba	
+Africa/Ouagadougou	BF	Ouahigouya	와이구야
+Africa/Sao_Tome	ST	Sao Tome	상투메
+America/Danmarkshavn	GL	Danmarkshavn	덴마크샤븐
+Atlantic/Reykjavik	IS	Reykjavik	레이캬비크
+Atlantic/Reykjavik	IS	Kopavogur	코파보귀르
+Atlantic/Reykjavik	IS	Hafnarfjordur|Hafnarfjörður|Hafnarfjoerdur	하프나르피외르뒤르
+Atlantic/Reykjavik	IS	Reykjanesbaer|Reykjanesbær	
+Atlantic/Reykjavik	IS	Akureyri	아쿠레이리
+Atlantic/St_Helena	SH	St Helena	세인트 헬레나
+Atlantic/St_Helena	SH	Jamestown	제임스타운
+Europe/Athens	GR	Athens	아테네
+Europe/Athens	GR	Thessaloníki	
+Europe/Athens	GR	Pátrai|Pátra	
+Europe/Athens	GR	Piraeus	피레아스
+Europe/Athens	GR	Lárisa	
+Europe/Helsinki	FI	Helsinki	헬싱키
+Europe/Helsinki	FI	Espoo	
+Europe/Helsinki	FI	Tampere	탐페레
+Europe/Helsinki	FI	Vantaa	반타
+Europe/Helsinki	FI	Oulu	오울루
+Europe/Kyiv	UA	Kyiv|Kiev	키이우|키예프
+Europe/Kyiv	UA	Kharkiv	하르키우
+Europe/Kyiv	UA	Lviv	리비우
+Europe/Kyiv	UA	Dnipro	드니프로페트로우시크
+Europe/Kyiv	UA	Odesa	오데사
+Europe/Kyiv	UA	Donetsk	도네츠크
+Europe/Kyiv	UA	Zaporizhzhya	
+Europe/Kyiv	UA	Kryvyy Rih	크리비리흐
+Europe/Kyiv	UA	Mykolayiv	
+Europe/Kyiv	UA	Luhansk	루한시크
+Europe/Kyiv	UA	Makiyivka	
+Europe/Kyiv	UA	Vinnytsya	빈니차
+Asia/Famagusta	CY	Famagusta	파마구스타
+Asia/Nicosia	CY	Nicosia	니코시아
+Asia/Nicosia	CY	Limassol	리마솔
+Asia/Nicosia	CY	Larnaca	라르나카
+Asia/Nicosia	CY	Stróvolos	
+Europe/Bucharest	RO	Bucharest	부쿠레슈티
+Europe/Bucharest	RO	Iași	이아시
+Europe/Bucharest	RO	Constanţa	콘스탄차
+Europe/Bucharest	RO	Cluj-Napoca	클루지나포카
+Europe/Bucharest	RO	Braşov	브라쇼브
+Europe/Chisinau	MD	Chisinau	키시나우
+Europe/Chisinau	MD	Tiraspol	티라스폴
+Europe/Chisinau	MD	Bălţi	
+Europe/Chisinau	MD	Bender	벤데르
+Europe/Chisinau	MD	Rîbniţa	르브니차
+Europe/Mariehamn	AX	Mariehamn	마리에함
+Europe/Riga	LV	Riga	리가
+Europe/Riga	LV	Daugavpils	다우가프필스
+Europe/Riga	LV	Liepāja	리예파야
+Europe/Riga	LV	Jelgava	
+Europe/Riga	LV	Jūrmala	
+Europe/Sofia	BG	Sofia	소피아
+Europe/Sofia	BG	Plovdiv	플로브디프
+Europe/Sofia	BG	Varna	바르나
+Europe/Sofia	BG	Burgas	부르가스
+Europe/Sofia	BG	Stara Zagora	스타라자고라
+Europe/Tallinn	EE	Tallinn	탈린
+Europe/Tallinn	EE	Tartu	타르투
+Europe/Tallinn	EE	Narva	나르바
+Europe/Tallinn	EE	Pärnu|Paernu	
+Europe/Tallinn	EE	Kohtla-Järve|Kohtla-Jaerve	코흐틀라얘르베
+Europe/Vilnius	LT	Vilnius	빌니우스
+Europe/Vilnius	LT	Kaunas	카우나스
+Europe/Vilnius	LT	Klaipėda	클라이페다
+Europe/Vilnius	LT	Šiauliai	샤울랴이
+Europe/Vilnius	LT	Panevezys	파네베지스
+Europe/Lisbon	PT	Lisbon	리스본
+Europe/Lisbon	PT	Porto	
+Europe/Lisbon	PT	Braga	
+Europe/Lisbon	PT	Amadora	
+Europe/Lisbon	PT	Coimbra	
+Atlantic/Canary	ES	Canary|Canaries	카나리아 제도
+Atlantic/Canary	ES	Las Palmas de Gran Canaria	
+Atlantic/Faroe	FO	Faroe|Faroes	페로 제도
+Atlantic/Faroe	FO	Tórshavn	토르스하운
+Atlantic/Madeira	PT	Madeira	마데이라
+Europe/Dublin	IE	Dublin	더블린
+Europe/Dublin	IE	Cork	코크
+Europe/Dublin	IE	Limerick	
+Europe/Dublin	IE	Galway	
+Europe/Dublin	IE	Tallaght	탈라
+Australia/Sydney	AU	Sydney	시드니
+Australia/Sydney	AU	Newcastle	뉴캐슬
+Australia/Sydney	AU	Canberra	캔버라
+Australia/Sydney	AU	Central Coast	
+Australia/Melbourne	AU	Melbourne	멜버른
+Antarctica/Macquarie	AU	Macquarie|Macquarie Island	맥쿼리
+Australia/Hobart	AU	Hobart	호바트
+Australia/Brisbane	AU	Brisbane	브리스베인
+Australia/Brisbane	AU	Gold Coast	
+Australia/Brisbane	AU	Sunshine Coast	
+Australia/Brisbane	AU	Logan City	
+Australia/Lindeman	AU	Lindeman	린데만
+Australia/Adelaide	AU	Adelaide	애들레이드
+Australia/Broken_Hill	AU	Broken Hill	브로컨힐
+Australia/Darwin	AU	Darwin	다윈
+Australia/Perth	AU	Perth	퍼스
+Pacific/Auckland	NZ	Auckland	오클랜드
+Pacific/Auckland	NZ	Christchurch	크라이스트처치
+Pacific/Auckland	NZ	Wellington	웰링턴
+Pacific/Auckland	NZ	Manukau City	
+Pacific/Auckland	NZ	Hamilton	해밀턴
+Antarctica/McMurdo	AQ	McMurdo|McMurdo Station	맥머도
+Pacific/Port_Moresby	PG	Port Moresby	포트모르즈비
+Pacific/Port_Moresby	PG	Lae	라에
+Pacific/Port_Moresby	PG	Mount Hagen	
+Pacific/Port_Moresby	PG	Popondetta	
+Antarctica/DumontDUrville	AQ	DumontDUrville|Dumont d’Urville Station	뒤몽 뒤르빌
+Asia/Ust-Nera	RU	Ust-Nera	우스티네라
+Asia/Vladivostok	RU	Vladivostok	블라디보스토크
+Asia/Vladivostok	RU	Khabarovsk	하바롭스크
+Pacific/Chuuk	FM	Chuuk	트루크
+Pacific/Noumea	NC	Noumea	누메아
+Pacific/Noumea	NC	Mont-Dore	
+Pacific/Noumea	NC	Dumbéa	
+Asia/Magadan	RU	Magadan	마가단
+Asia/Sakhalin	RU	Sakhalin	사할린
+Asia/Srednekolymsk	RU	Srednekolymsk	스레드네콜림스크
+Pacific/Bougainville	PG	Bougainville	부갱빌
+Pacific/Bougainville	PG	Arawa	
+Pacific/Efate	VU	Efate	에파테
+Pacific/Efate	VU	Port Vila	포트빌라
+Pacific/Efate	VU	Luganville	루간빌
+Pacific/Guadalcanal	SB	Guadalcanal	과달카날
+Pacific/Guadalcanal	SB	Honiara	호니아라
+Pacific/Guadalcanal	SB	Tandai	
+Pacific/Guadalcanal	SB	Malango	
+Pacific/Kosrae	FM	Kosrae	코스레
+Pacific/Pohnpei	FM	Pohnpei	포나페
+Pacific/Pohnpei	FM	Palikir	팔리키르
+Pacific/Apia	WS	Apia	아피아
+Pacific/Tongatapu	TO	Tongatapu	통가타푸
+Pacific/Tongatapu	TO	Nuku‘alofa	누쿠알로파
+Pacific/Fakaofo	TK	Fakaofo	파카오푸
+Pacific/Kanton	KI	Kanton|Canton Island	칸톤
+Pacific/Kiritimati	KI	Kiritimati	키리티마티
+Pacific/Pago_Pago	AS	Pago Pago	파고파고
+Pacific/Midway	UM	Midway|Midway Atoll	미드웨이
+Atlantic/Azores	PT	Azores	아조레스
+Atlantic/South_Georgia	GS	South Georgia	사우스조지아
+Atlantic/South_Georgia	GS	Grytviken	그리트비켄
+America/Noronha	BR	Noronha|Fernando de Noronha	노롱야
+Africa/Blantyre	MW	Blantyre	블랜타이어
+Africa/Blantyre	MW	Lilongwe	릴롱궤
+Africa/Blantyre	MW	Mzuzu	음주주
+Africa/Blantyre	MW	Zomba	좀바
+Africa/Blantyre	MW	Karonga	
+Africa/Bujumbura	BI	Bujumbura	부줌부라
+Africa/Bujumbura	BI	Gitega	
+Africa/Bujumbura	BI	Ngozi	
+Africa/Bujumbura	BI	Mpanda	
+Africa/Bujumbura	BI	Rumonge	
+Africa/Gaborone	BW	Gaborone	가보로네
+Africa/Gaborone	BW	Francistown	프랜시스타운
+Africa/Gaborone	BW	Mogoditshane	
+Africa/Gaborone	BW	Maun	마운
+Africa/Gaborone	BW	Molepolole	몰레폴롤레
+Africa/Harare	ZW	Harare	하라레
+Africa/Harare	ZW	Bulawayo	불라와요
+Africa/Harare	ZW	Chitungwiza	
+Africa/Harare	ZW	Mutare	무타레
+Africa/Harare	ZW	Gweru	
+Africa/Juba	SS	Juba	주바
+Africa/Juba	SS	Winejok	
+Africa/Juba	SS	Yei	
+Africa/Juba	SS	Malakal	말라칼
+Africa/Juba	SS	Wau	와우
+Africa/Khartoum	SD	Khartoum	카르툼
+Africa/Khartoum	SD	Omdurman	옴두르만
+Africa/Khartoum	SD	Bahri|Khartoum North	
+Africa/Khartoum	SD	Nyala	니알라
+Africa/Khartoum	SD	Port Sudan	포트수단
+Africa/Khartoum	SD	Kassala	카살라
+Africa/Khartoum	SD	Al-Ubayyid|El Obeid	
+Africa/Khartoum	SD	Gedaref|Al Qadarif	
+Africa/Khartoum	SD	Kūstī|Kosti	
+Africa/Khartoum	SD	Wad Medani	
+Africa/Kigali	RW	Kigali	키갈리
+Africa/Kigali	RW	Gisenyi	기세니
+Africa/Kigali	RW	Musanze	
+Africa/Kigali	RW	Nyagatare	
+Africa/Kigali	RW	Gitarama	기타라마
+Africa/Lubumbashi	CD	Lubumbashi	루붐바시
+Africa/Lubumbashi	CD	Mbuji-Mayi	
+Africa/Lubumbashi	CD	Kisangani	키상가니
+Africa/Lubumbashi	CD	Kananga	카낭가
+Africa/Lubumbashi	CD	Bukavu	
+Africa/Lubumbashi	CD	Kolwezi	
+Africa/Lubumbashi	CD	Likasi	리카시
+Africa/Lubumbashi	CD	Tshikapa	
+Africa/Lubumbashi	CD	Uvira	
+Africa/Lubumbashi	CD	Bunia	
+Africa/Lusaka	ZM	Lusaka	루사카
+Africa/Lusaka	ZM	Kitwe	키트웨
+Africa/Lusaka	ZM	Ndola	은돌라
+Africa/Lusaka	ZM	Chipata	치파타
+Africa/Lusaka	ZM	Solwezi	솔웨지
+Africa/Maputo	MZ	Maputo	마푸토
+Africa/Maputo	MZ	Matola	
+Africa/Maputo	MZ	Nampula	남풀라
+Africa/Maputo	MZ	Beira	베이라
+Africa/Maputo	MZ	Chimoio	시모이우
+Africa/Maputo	MZ	Tete	테트
+Africa/Maputo	MZ	Quelimane	켈리마느
+Africa/Windhoek	NA	Windhoek	빈트후크
+Africa/Windhoek	NA	Rundu	룬두
+Africa/Windhoek	NA	Walvis Bay	월비스베이
+Africa/Windhoek	NA	Swakopmund	스바코프문트
+Africa/Windhoek	NA	Oshakati	
+Africa/Tripoli	LY	Tripoli	트리폴리
+Africa/Tripoli	LY	Benghazi	벵가지
+Africa/Tripoli	LY	Misratah	
+Africa/Tripoli	LY	Zliten	즐리텐
+Africa/Tripoli	LY	Al Khums	훔스
+Europe/Kaliningrad	RU	Kaliningrad	칼리닌그라드
+America/Adak	US	Adak	에이닥
+America/Anguilla	AI	Anguilla	앙귈라
+America/Anguilla	AI	The Valley	더밸리
+America/Antigua	AG	Antigua	안티과
+America/Antigua	AG	St John's|Saint John’s	세인트존스
+America/Aruba	AW	Aruba	아루바
+America/Aruba	AW	Oranjestad	오라녜스타트
+America/Aruba	AW	Noord	
+America/Aruba	AW	Tanki Leendert	
+America/Aruba	AW	Santa Cruz	
+America/Barbados	BB	Barbados	바베이도스
+America/Barbados	BB	Bridgetown	브리지타운
+America/Blanc-Sablon	CA	Blanc-Sablon	블랑 사블롱
+America/Curacao	CW	Curacao	퀴라소
+America/Curacao	CW	Willemstad	빌렘스타트
+America/Curacao	CW	Bandariba	
+America/Dominica	DM	Dominica	도미니카
+America/Dominica	DM	Roseau	로조
+America/Grenada	GD	Grenada	그레나다
+America/Grenada	GD	Saint George's	세인트조지스
+America/Guadeloupe	GP	Guadeloupe	과들루프
+America/Guadeloupe	GP	Les Abymes	
+America/Guadeloupe	GP	Baie-Mahault	
+America/Guadeloupe	GP	Le Gosier	
+America/Guadeloupe	GP	Petit-Bourg	
+America/Guadeloupe	GP	Sainte-Anne	
+America/Guadeloupe	GP	Basse-Terre	바스테르
+America/Kralendijk	BQ	Kralendijk	크라렌디즈크
+America/Lower_Princes	SX	Lower Princes|Lower Prince’s Quarter	로워 프린스 쿼터
+America/Lower_Princes	SX	Philipsburg	필립스뷔르흐
+America/Marigot	MF	Marigot	마리곳
+America/Martinique	MQ	Martinique	마티니크
+America/Martinique	MQ	Fort-de-France	포르드프랑스
+America/Martinique	MQ	Le Lamentin	
+America/Martinique	MQ	Le Robert	
+America/Martinique	MQ	Sainte-Marie	
+America/Martinique	MQ	Le François	
+America/Montserrat	MS	Montserrat	몬세라트
+America/Montserrat	MS	Brades	브레이즈
+America/Montserrat	MS	Plymouth	플리머스
+America/Port_of_Spain	TT	Port of Spain	포트오브스페인
+America/Port_of_Spain	TT	Chaguanas	
+America/Port_of_Spain	TT	Mon Repos	
+America/Port_of_Spain	TT	San Fernando	
+America/Port_of_Spain	TT	Rio Claro	
+America/Puerto_Rico	PR	Puerto Rico	푸에르토리코
+America/Puerto_Rico	PR	San Juan	산후안
+America/Puerto_Rico	PR	Bayamón	바야몬
+America/Puerto_Rico	PR	Carolina	
+America/Puerto_Rico	PR	Ponce	폰세
+America/Puerto_Rico	PR	Arecibo	
+America/Santo_Domingo	DO	Santo Domingo	산토도밍고
+America/Santo_Domingo	DO	Santiago de los Caballeros	산티아고데로스카바예로스
+America/Santo_Domingo	DO	Santo Domingo Oeste	
+America/Santo_Domingo	DO	Santo Domingo Este	
+America/Santo_Domingo	DO	San Pedro de Macorís	
+America/St_Barthelemy	BL	St Barthelemy	생바르텔레미
+America/St_Barthelemy	BL	Gustavia	귀스타비아
+America/St_Kitts	KN	St Kitts	세인트키츠
+America/St_Kitts	KN	Basseterre	바스테르
+America/St_Lucia	LC	St Lucia	세인트루시아
+America/St_Lucia	LC	Gros Islet	
+America/St_Lucia	LC	Castries	캐스트리스
+America/St_Thomas	VI	St Thomas	세인트토마스
+America/St_Thomas	VI	St Croix|Saint Croix	
+America/St_Thomas	VI	Charlotte Amalie	샬럿아말리에
+America/St_Vincent	VC	St Vincent	세인트빈센트
+America/St_Vincent	VC	Kingstown	킹스타운
+America/St_Vincent	VC	Calliaqua	
+America/Tortola	VG	Tortola	토르톨라
+America/Tortola	VG	Road Town	로드타운
+America/Atikokan	CA	Atikokan	코랄하버
+America/Cancun	MX	Cancun	칸쿤
+America/Cayman	KY	Cayman	케이맨
+America/Cayman	KY	George Town	조지타운
+America/Cayman	KY	West Bay	
+America/Jamaica	JM	Jamaica	자메이카
+America/Jamaica	JM	Kingston	킹스턴
+America/Jamaica	JM	Spanish Town	스패니시타운
+America/Jamaica	JM	Portmore	
+America/Jamaica	JM	Montego Bay	몬테고베이
+America/Jamaica	JM	Mandeville	
+America/Panama	PA	Panama	파나마
+America/Panama	PA	Panama City	파나마시티
+America/Panama	PA	San Miguelito	
+America/Panama	PA	Juan Díaz	
+America/Panama	PA	David	다비드
+America/Panama	PA	Colón	콜론
+America/Winnipeg	CA	Winnipeg	위니펙
+America/Havana	CU	Havana	하바나
+America/Havana	CU	Santiago de Cuba	산티아고데쿠바
+America/Havana	CU	Camagüey|Camagueey	
+America/Havana	CU	Holguín	
+America/Havana	CU	Guantánamo	
+America/Miquelon	PM	Miquelon|Saint-Pierre	미클롱
+America/Nuuk	GL	Nuuk	고드호프
+America/Scoresbysund	GL	Scoresbysund|Ittoqqortoormiit	스코레스바이선드
+Antarctica/Troll	AQ	Troll|Troll Station	트롤
+Asia/Anadyr	RU	Anadyr	아나디리
+Asia/Kamchatka	RU	Kamchatka	캄차카
+Pacific/Fiji	FJ	Fiji	피지
+Pacific/Fiji	FJ	Nasinu	
+Pacific/Fiji	FJ	Suva	수바
+Pacific/Fiji	FJ	Lautoka	라우토카
+Pacific/Fiji	FJ	Nadi	나디
+Pacific/Fiji	FJ	Labasa	
+Pacific/Funafuti	TV	Funafuti	푸나푸티
+Pacific/Kwajalein	MH	Kwajalein|Kwajalein Atoll	콰잘렌
+Pacific/Majuro	MH	Majuro	마주로
+Pacific/Majuro	MH	Dalap-Uliga-Dorrit	
+Pacific/Nauru	NR	Nauru	나우루
+Pacific/Nauru	NR	Yaren	야렌 구
+Pacific/Tarawa	KI	Tarawa	타라와
+Pacific/Wake	UM	Wake|Wake Island	웨이크
+Pacific/Wallis	WF	Wallis|Wallis & Futuna	월리스
+Pacific/Wallis	WF	Mata-Utu	마타우투
+Asia/Beirut	LB	Beirut	베이루트
+Asia/Beirut	LB	Tripoli	트리폴리
+Asia/Beirut	LB	Sidon	시돈
+Asia/Beirut	LB	Tyre	
+Asia/Beirut	LB	Aley	
+Asia/Chita	RU	Chita	치타
+Asia/Dili	TL	Dili	딜리
+Asia/Dili	TL	Maliana	말리아나
+Asia/Dili	TL	Suai	
+Asia/Dili	TL	Likisá	
+Asia/Dili	TL	Aileu	
+Asia/Khandyga	RU	Khandyga	한디가
+Asia/Yakutsk	RU	Yakutsk	야쿠츠크
+Pacific/Palau	PW	Palau	팔라우
+Pacific/Palau	PW	Ngerulmud	응게룰무드
+Asia/Gaza	PS	Gaza	가자
+Asia/Gaza	PS	Khān Yūnis	
+Asia/Gaza	PS	Jabālyā	
+Asia/Hebron	PS	Hebron	헤브론
+Asia/Hebron	PS	Nablus	나블루스
+Asia/Jayapura	ID	Jayapura	자야푸라
+Asia/Jayapura	ID	Ambon	암본
+Asia/Makassar	ID	Makassar	마카사르
+Asia/Makassar	ID	Samarinda	사마린다
+Asia/Makassar	ID	Balikpapan	발릭파판
+Asia/Makassar	ID	Denpasar	덴파사르
+Asia/Makassar	ID	Banjarmasin	
+Asia/Makassar	ID	Kupang	쿠팡
+Asia/Makassar	ID	Manado	마나도
+Asia/Makassar	ID	Mataram	마타람
+Asia/Makassar	ID	Palu	
+Asia/Makassar	ID	Kendari	큰다리
+Atlantic/Cape_Verde	CV	Cape Verde	카보 베르데
+Atlantic/Cape_Verde	CV	Praia	프라이아
+Atlantic/Cape_Verde	CV	Mindelo	민델루
+Atlantic/Cape_Verde	CV	Espargos	
+Atlantic/Cape_Verde	CV	Assomada	
+Australia/Eucla	AU	Eucla	유클라
+Australia/Lord_Howe	AU	Lord Howe|Lord Howe Island	로드 하우
+Pacific/Chatham	NZ	Chatham|Chatham Islands	채텀
+Pacific/Easter	CL	Easter|Easter Island	이스터 섬
+Pacific/Galapagos	EC	Galapagos|Galápagos Islands	갈라파고스
+Pacific/Gambier	PF	Gambier	감비어
+Pacific/Guam	GU	Guam	괌
+Pacific/Guam	GU	Dededo Village	
+Pacific/Guam	GU	Yigo Village	
+Pacific/Guam	GU	Tamuning-Tumon-Harmon Village	
+Pacific/Guam	GU	Mangilao Village	
+Pacific/Guam	GU	Hagåtña	하갓냐
+Pacific/Saipan	MP	Saipan	사이판
+Pacific/Marquesas	PF	Marquesas|Marquesas Islands	마퀘사스
+Pacific/Niue	NU	Niue	니우에
+Pacific/Niue	NU	Alofi	알로피
+Pacific/Norfolk	NF	Norfolk|Norfolk Island	노퍽
+Pacific/Norfolk	NF	Kingston	킹스턴
+Pacific/Pitcairn	PN	Pitcairn|Pitcairn Islands	핏케언
+Pacific/Pitcairn	PN	Adamstown	애덤스타운
+Pacific/Rarotonga	CK	Rarotonga	라로통가
+Pacific/Rarotonga	CK	Avarua	아바루아
+Pacific/Tahiti	PF	Tahiti	타히티
+Pacific/Tahiti	PF	Faaa	
+Pacific/Tahiti	PF	Papeete	파페에테
+Pacific/Tahiti	PF	Punaauia	

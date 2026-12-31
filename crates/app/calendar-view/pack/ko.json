@@ -27,10 +27,6 @@
     "AM",
     "오전"
   ],
-  "another_place": [
-    "Another place",
-    "다른 곳"
-  ],
   "app_too_old_to_open_it": [
     "This app is too old to open it. Update it to read it.",
     "이 앱이 오래되어 열 수 없습니다. 업데이트하면 볼 수 있습니다."
@@ -154,6 +150,10 @@
   "comes_before": [
     "For {name}",
     "{name, particle, 을/를} 위해"
+  ],
+  "copy_link": [
+    "Copy link",
+    "링크 복사"
   ],
   "day": [
     "Day",
@@ -399,6 +399,10 @@
     "Later",
     "이후"
   ],
+  "link_copied": [
+    "Link copied",
+    "링크를 복사했습니다"
+  ],
   "long_day": [
     "{weekday} {day} {month}",
     "{month} {day}일 {weekday}"
@@ -412,8 +416,8 @@
     "살펴보기"
   ],
   "look_for_a_place": [
-    "Look for a place",
-    "도시 찾기"
+    "City or country",
+    "도시나 나라 이름"
   ],
   "look_for_somebody": [
     "Look for somebody",
@@ -552,8 +556,8 @@
     "그런 일정이 없습니다"
   ],
   "no_such_place": [
-    "No place of that name has your clock now",
-    "지금 시각이 같은 곳 중에 그런 이름이 없습니다"
+    "No city of that name here. Try its country, or a bigger city nearby.",
+    "그런 이름의 도시가 없습니다. 나라 이름이나 가까운 큰 도시로 찾아보세요."
   ],
   "nobody_by_that_name": [
     "Nobody by that name",
@@ -626,6 +630,14 @@
   "only_this_time": [
     "Only this time",
     "이번만"
+  ],
+  "open": [
+    "Open",
+    "열기"
+  ],
+  "open_this_day": [
+    "Open this day",
+    "이 날 보기"
   ],
   "others_see_who_is_busy": [
     "Everybody else sees who is busy, and when. It can’t be made open later, nor an open one private.",
@@ -754,6 +766,10 @@
   "repeats_yearly": [
     "Every year on {day} {month}",
     "매년 {month} {day}일"
+  ],
+  "same_as_this_device": [
+    "The same as this device",
+    "이 기기와 같게"
   ],
   "sat": [
     "Sat",
@@ -990,10 +1006,6 @@
   "whose_days": [
     "Whose days these are",
     "누구의 날짜인지"
-  ],
-  "why_which_clock": [
-    "These places have your clock today, but not all year. The calendar goes by the one you choose.",
-    "지금은 시각이 같지만 일 년 내내 같지는 않은 곳들입니다. 고르신 곳의 시각으로 보여 드립니다."
   ],
   "work_has_no_end": [
     "It has no end: it is over once the agent has answered.",

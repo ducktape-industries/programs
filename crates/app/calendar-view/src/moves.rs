@@ -11,6 +11,7 @@ use crate::days::{At, Day, FULL, HOUR, Minute, WEEK, typed_clock};
 use crate::held::{Gone, Of, Span, Thing};
 use crate::offers::Over;
 use crate::sends::{ActId, Then};
+use crate::ui::week_h;
 use crate::words::{self, Repeats};
 
 /// What is dragged comes to rest on quarters of an hour.
@@ -87,13 +88,14 @@ impl Ground {
     }
 }
 
-/// How far a drag moves something: days, and minutes where it stands in the hours.
+/// How far a drag moves something: days, and minutes where it stands in the hours. `step` is how high
+/// an hour is drawn, or a week of a month.
 pub(crate) fn dragged(
     drag: &Drag,
     (starts, ends): (At, At),
     ground: &Ground,
     (span, first): (Span, Day),
-    hour: f32,
+    step: f32,
 ) -> (At, At) {
     let has_hours = stands_in_the_hours(span, (starts, ends));
     let (days, minutes) = match drag.went {
@@ -101,14 +103,18 @@ pub(crate) fn dragged(
         Went::Hand { right, down, lane } => {
             let columns = ground.shares.len().max(1);
             let (day, within) = lane.unwrap_or((starts.day, 0.5));
-            let column = (day - first).max(0) as usize % columns;
+            let column = match span {
+                // its weeks stand under each other, before the first of them too
+                Span::Month => (day - first).rem_euclid(WEEK),
+                Span::Day | Span::Week | Span::Plan => (day - first).max(0),
+            };
+            let column = column as usize % columns;
             let days = ground.column(column, within, right) as Day - column as Day;
-            let week = (f32::from(ground.size.height) / 6.).max(1.);
             let weeks = match span {
-                Span::Month => (down / week).round() as Day,
+                Span::Month => (down / step).round() as Day,
                 Span::Day | Span::Week | Span::Plan => 0,
             };
-            let quarters = down / hour * HOUR as f32 / QUARTER as f32;
+            let quarters = down / step * HOUR as f32 / QUARTER as f32;
             let minutes = match has_hours {
                 true => quarters.round() as Minute * QUARTER,
                 false => 0,
@@ -346,10 +352,14 @@ impl Calendar {
         let Some(drawn) = drawn else {
             return cx.notify();
         };
-        let hour = f32::from(self.ground().size.height) / 24.;
+        let step = match self.span() {
+            Span::Month => week_h(self, cx.rem_size()),
+            Span::Day | Span::Week | Span::Plan => self.ground().size.height / 24.,
+        };
         let first = self.window().0;
         let was = (drawn.starts, drawn.ends);
-        let to = dragged(drag, was, self.ground(), (self.span(), first), hour.max(1.));
+        let step = f32::from(step).max(1.);
+        let to = dragged(drag, was, self.ground(), (self.span(), first), step);
         self.lets_go(to, &drag.of, cx);
     }
 
@@ -416,8 +426,9 @@ impl Calendar {
         };
         let goes = |drag: &Drag| dragged(drag, was, self.ground(), (span, window.0), 1.);
         let to = goes(&next);
-        // it goes over no edge of its day, and to no day that isn't drawn
-        let is_there = (window.0..=window.1).contains(&to.0.day) & (to != goes(&stands));
+        // it goes over no edge of its day, and to no day that isn't drawn, where those have an end
+        let is_drawn = (window.0..=window.1).contains(&to.0.day) | (span == Span::Month);
+        let is_there = is_drawn & (to != goes(&stands));
         if is_there {
             let when = words::when(to.0, to.1, self.today);
             self.along.says(match is_held {
@@ -428,6 +439,7 @@ impl Calendar {
             let mut held = if ends_there { to.1 } else { to.0 };
             held.minute = held.minute.filter(|_| has_hours);
             self.held.sight.bring(held, None);
+            self.weeks.brings(held.day);
         }
         self.drag = match is_there {
             true => Some(next),
@@ -464,7 +476,7 @@ impl Calendar {
 
     /// Asks what the move brings with it, whenever it goes somewhere else.
     pub(crate) fn asks_of_the_move(&mut self, cx: &mut Context<Self>) {
-        let Some(zone) = self.drawn_by() else {
+        let Some(zone) = self.zone() else {
             return;
         };
         let Some(moving) = self.moving() else {
@@ -481,7 +493,7 @@ impl Calendar {
             }
             return;
         };
-        let moved = moving.moved(&zone, moving.to);
+        let moved = moving.moved(zone, moving.to);
         cx.stand(
             self,
             |view| &mut view.answers.whole,
@@ -525,9 +537,9 @@ impl Calendar {
 
     /// What would come too early after this very move; none while that is being asked.
     pub(crate) fn shifts(&self) -> Option<Vec<Shift>> {
-        let zone = self.drawn_by()?;
+        let zone = self.zone()?;
         let moving = self.moving()?;
-        let Some(moved) = moving.moved(&zone, moving.to) else {
+        let Some(moved) = moving.moved(zone, moving.to) else {
             return Some(Vec::new());
         };
         if moving.repeats() | !moving.has_moved() {
@@ -549,7 +561,7 @@ impl Calendar {
             false => Vec::new(),
         };
         shifts.retain(|shift| shift.kept_by.is_none());
-        let Some(zone) = self.drawn_by() else {
+        let Some(zone) = self.zone() else {
             return;
         };
         let today = self.today;
@@ -575,8 +587,8 @@ impl Calendar {
         if let What::Listed(address) = moving.what.clone() {
             return self.moves_listed(address, (to, was), words, cx);
         }
-        let mut moves: Vec<Moved> = moving.moved(&zone, to).into_iter().collect();
-        let mut back: Vec<Moved> = moving.moved(&zone, was).into_iter().collect();
+        let mut moves: Vec<Moved> = moving.moved(zone, to).into_iter().collect();
+        let mut back: Vec<Moved> = moving.moved(zone, was).into_iter().collect();
         for shift in shifts {
             back.extend(back_again(&shift));
             moves.push(shift.to);
@@ -665,7 +677,7 @@ impl Calendar {
         let moving = self.moving()?;
         let whole = self.answers.whole.ready()?.as_ref()?;
         let when = whole.goes_on.clone()?;
-        let is_here = when.zone.is_none() | (when.zone.as_deref() == self.drawn_by().as_deref());
+        let is_here = when.zone.is_none() | (when.zone.as_deref() == self.zone());
         let began = At::read(&when.starts)?.day;
         let (starts, last) = moving.to;
         let repeats = match Repeats::read(when.repeats.as_deref(), began) {
@@ -800,16 +812,14 @@ mod tests {
             size: size(px(700.), px(600.)),
         };
         let was = (at("2027-02-04 10:00"), at("2027-02-04 11:00"));
-        let to = dragged(
-            &held((-200., 110.)),
-            was,
-            &ground,
-            (Span::Month, first),
-            50.,
-        );
-        assert_eq!(
-            told(to),
-            ("2027-02-09 10:00".into(), "2027-02-09 11:00".into())
-        );
+        // the first week in sight may be one before it or one after it
+        for first in [first, first + 3 * WEEK] {
+            let held = held((-200., 110.));
+            let to = dragged(&held, was, &ground, (Span::Month, first), 100.);
+            assert_eq!(
+                told(to),
+                ("2027-02-09 10:00".into(), "2027-02-09 11:00".into())
+            );
+        }
     }
 }

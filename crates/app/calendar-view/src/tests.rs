@@ -6,7 +6,7 @@ use std::rc::Rc;
 use abi::open::Open;
 use calendar_contract::{
     Answer, Contract, Does, Item, Moved, Op, Query, Reply, Shift, Shifted, Silent, Takes, When,
-    Whole, Zones,
+    Whole,
 };
 use identity_role::mock::found;
 use identity_role::{Kind as Whose, Known, Profile, Query as Who, Reply as Told};
@@ -19,10 +19,13 @@ use super::*;
 use crate::held::Thing;
 
 pub(crate) mod made;
+mod menus;
+mod month;
 mod pasted;
 mod phone;
 mod private;
 mod screen;
+mod zones;
 
 const MINA: u64 = 15;
 const JUN: u64 = 18;
@@ -38,8 +41,6 @@ struct Net {
     silent: Vec<Silent>,
     whole: Option<Whole>,
     shifts: Vec<Shift>,
-    /// The places with the reader's clock.
-    zones: Vec<&'static str>,
     /// What the programs make of an address, as it is now.
     takes: Rc<RefCell<Vec<Takes>>>,
 }
@@ -59,7 +60,6 @@ impl Net {
     fn of(items: Vec<Thing>) -> Net {
         Net {
             items,
-            zones: vec!["Europe/London"],
             ..Net::default()
         }
     }
@@ -93,10 +93,6 @@ impl Net {
                 shifts: self.shifts.iter().cloned().map(Open::from).collect(),
                 more: false,
             }),
-            Query::Zones { .. } => Reply::Zones(Open::from(Zones {
-                names: self.zones.iter().map(|zone| (*zone).to_owned()).collect(),
-                release: "2026c".into(),
-            })),
             Query::Lists { .. } => Reply::Lists(calendar_contract::PageRows {
                 items: self.lists.iter().cloned().map(Open::from).collect(),
                 next: None,
@@ -115,8 +111,10 @@ impl Net {
     }
 }
 
+/// On a device in Britain.
 fn handled(net: Net) -> TestAppContext {
-    let cx = TestAppContext::new();
+    let mut cx = TestAppContext::new();
+    cx.simulate_locale(&["en-GB"]);
     let host = cx.host();
     host.handle::<Asked<Contract>>(move |asked| net.answer(asked));
     host.handle::<Submit<Contract>>(|_| Ok(applied(Vec::new())));
@@ -171,6 +169,15 @@ fn picks(cx: &mut TestAppContext, label: &str) {
         .find(says_it);
     let line = line.unwrap_or_else(|| panic!("no {label:?} in {:?}", cx.texts()));
     press(cx, &line);
+}
+
+/// The month, on a screen where each week has room for two lines.
+fn month_of(net: Net) -> TestAppContext {
+    let mut cx = opened(net, "");
+    press(&mut cx, "calendar-by-month");
+    cx.simulate_bounds("calendar-month-ground", (0., 0.), (980., 480.));
+    cx.run_until_parked();
+    cx
 }
 
 /// Has the first that was sent and waits for its answer go through, and what is sent next wait.

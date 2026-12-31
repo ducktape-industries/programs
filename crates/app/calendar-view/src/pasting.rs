@@ -130,7 +130,7 @@ impl Calendar {
     fn looks_into_what_came(&mut self, cx: &mut Context<Self>) {
         self.asks_of_links(cx);
         cx.notify();
-        let Some((list, zone)) = self.pasting.list().zip(self.drawn_by()) else {
+        let Some((list, zone)) = self.pasting.list().zip(self.zone()) else {
             return;
         };
         cx.stand(
@@ -139,7 +139,7 @@ impl Calendar {
             ask::Days {
                 from: written(self.today),
                 to: written(self.today + DAYS_AHEAD),
-                zone,
+                zone: zone.to_owned(),
                 of: Vec::new(),
                 lists: vec![list],
                 page: PageRequest::resume(None, LOOKED_AT),

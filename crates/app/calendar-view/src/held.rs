@@ -1,5 +1,7 @@
 //! What the reader's device keeps of the calendar, the days that are shown with what stands on
 //! them, and the event that is open.
+use std::collections::BTreeSet;
+
 use borsh::{BorshDeserialize, BorshSerialize};
 use calendar_contract::{
     Came, EventId, Item, List, Listed, PageRequest, Shown, Silent, There, Time, Whole, ask,
@@ -7,7 +9,7 @@ use calendar_contract::{
 use view::Paged;
 use view::prelude::*;
 
-use crate::days::{At, Day, WEEK, date, monday, month_grid};
+use crate::days::{At, Day, WEEK, date, monday};
 use crate::sends::ActId;
 use crate::ui::Sight;
 use crate::whom::{Everybody, Whom};
@@ -34,15 +36,15 @@ pub(crate) enum Span {
 }
 
 impl Span {
-    /// The first and the last of the days that are shown. A list on a phone is a week that begins
-    /// with the day itself.
-    pub(crate) fn window(self, day: Day, is_listed: bool) -> (Day, Day) {
+    /// The first and the last of the days around one that are shown, none where they go on without
+    /// end. A list on a phone is a week that begins with the day itself.
+    fn window(self, day: Day, is_listed: bool) -> Option<(Day, Day)> {
         match self {
-            Span::Day | Span::Week if is_listed => (day, day + WEEK - 1),
-            Span::Day => (day, day),
-            Span::Week => (monday(day), monday(day) + WEEK - 1),
-            Span::Month => (month_grid(day), month_grid(day) + 6 * WEEK - 1),
-            Span::Plan => (monday(day), monday(day) + PLANNED_DAYS - 1),
+            Span::Day | Span::Week if is_listed => Some((day, day + WEEK - 1)),
+            Span::Day => Some((day, day)),
+            Span::Week => Some((monday(day), monday(day) + WEEK - 1)),
+            Span::Month => None,
+            Span::Plan => Some((monday(day), monday(day) + PLANNED_DAYS - 1)),
         }
     }
 
@@ -61,7 +63,7 @@ impl Span {
 /// What a reader chose for themselves, which stays on their device.
 #[derive(Clone, Debug, Default, PartialEq, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Kept {
-    /// The place whose clock they go by.
+    /// The place whose clock they go by, none for their device's.
     pub(crate) zone: Option<String>,
     pub(crate) span: Span,
     pub(crate) whom: Whom,
@@ -113,10 +115,9 @@ impl Of {
     }
 }
 
-/// What the days on the screen are asked by.
+/// What the days are asked by, whichever of them.
 #[derive(Clone, Debug, PartialEq)]
 struct Asked {
-    window: (Day, Day),
     zone: String,
     of: Vec<u64>,
     lists: Vec<String>,
@@ -138,10 +139,18 @@ struct Put {
     act: Option<ActId>,
 }
 
+/// Days that were asked for together, the first and the last of them.
+struct Stretch {
+    window: (Day, Day),
+    days: Paged<Item, Calendar>,
+}
+
 #[derive(Default)]
 pub(crate) struct Held {
     asked: Option<Asked>,
-    days: Option<Paged<Item, Calendar>>,
+    /// In their order. The days of a month go on without end, so that those near the screen are read a
+    /// few weeks at a time.
+    stretches: Vec<Stretch>,
     /// The rows as they are drawn, with what is on its way at the place it goes to.
     items: Vec<Thing>,
     /// The lists that some of these days are missing of, each once.
@@ -195,12 +204,14 @@ impl Held {
     }
 
     pub(crate) fn failed(&self) -> Option<&view::host::Error> {
-        self.days.as_ref()?.failed()
+        self.stretches.iter().find_map(|one| one.days.failed())
     }
 
-    /// Nothing of these days is here yet.
-    pub(crate) fn is_coming(&self) -> bool {
-        self.days.as_ref().is_none_or(Paged::is_loading)
+    /// Whether what stands on a day is known.
+    pub(crate) fn is_read(&self, day: Day) -> bool {
+        let here = |one: &&Stretch| (one.window.0..=one.window.1).contains(&day);
+        let stretch = self.stretches.iter().find(here);
+        stretch.is_some_and(|one| !one.days.is_loading())
     }
 
     pub(crate) fn is_turned(&mut self) {
@@ -208,12 +219,23 @@ impl Held {
         self.sight = Sight::default();
     }
 
-    fn rows(&self) -> &[Item] {
-        self.days.as_ref().map(Paged::rows).unwrap_or_default()
+    fn stretch(&mut self, window: (Day, Day)) -> Option<&mut Paged<Item, Calendar>> {
+        let mut stretches = self.stretches.iter_mut();
+        let found = stretches.find(|one| one.window == window);
+        found.map(|one| &mut one.days)
     }
 
+    fn rows(&self) -> impl Iterator<Item = &Item> {
+        self.stretches.iter().flat_map(|one| one.days.rows())
+    }
+
+    /// Each once: what lasts from one stretch into the next is told of in both.
     fn things(&self) -> Vec<Thing> {
-        self.rows().iter().cloned().filter_map(Thing::of).collect()
+        let mut met = BTreeSet::new();
+        let things = self.rows().cloned().filter_map(Thing::of);
+        things
+            .filter(|thing| met.insert(Of::item(thing).id()))
+            .collect()
     }
 
     pub(crate) fn goes(&mut self, gone: Gone) {
@@ -281,10 +303,8 @@ impl Calendar {
                 None
             });
             view.kept.get_or_insert(kept.unwrap_or_default());
-            view.read_days(cx);
-            view.read_open(cx);
-            view.begins_asked(cx);
-            cx.notify();
+            view.takes_the_place();
+            view.goes_by_another_clock(cx);
         })
         .detach();
     }
@@ -302,7 +322,16 @@ impl Calendar {
 
     /// The first and the last day that are shown.
     pub(crate) fn window(&self) -> (Day, Day) {
-        self.span().window(self.day(), self.alone)
+        let around = self.span().window(self.day(), self.alone);
+        around.unwrap_or_else(|| self.weeks.window())
+    }
+
+    /// Whether the days can't be drawn yet: it isn't known which they are, or nothing of them is here.
+    /// The days of a month are drawn meanwhile, each saying whether it is read.
+    pub(crate) fn is_coming(&self) -> bool {
+        let is_known = self.kept.is_some() & (self.now != 0);
+        let is_endless = self.span() == Span::Month;
+        !(is_known & (is_endless | self.held.is_read(self.window().0)))
     }
 
     pub(crate) fn read_lists(&mut self, cx: &mut Context<Self>) {
@@ -345,7 +374,7 @@ impl Calendar {
         }
         let knows_the_lists = self.lists.as_ref().is_some_and(|lists| !lists.is_loading());
         let is_known = knows_the_lists & self.everybody.is_known() & (self.now != 0);
-        let (Some(zone), Some(kept), true) = (self.drawn_by(), &self.kept, is_known) else {
+        let (Some(zone), Some(kept), true) = (self.zone(), &self.kept, is_known) else {
             return;
         };
         let lists = self
@@ -355,20 +384,41 @@ impl Calendar {
         let mut lists: Vec<String> = lists.map(|list| list.address.clone()).collect();
         lists.truncate(calendar_contract::AT_ONCE);
         let asked = Asked {
-            window: self.window(),
-            zone,
+            zone: zone.to_owned(),
             of: kept.whom.asked(&self.only, &self.everybody, self.account),
             lists,
         };
-        if self.held.asked.as_ref() == Some(&asked) {
-            return;
+        let windows = match self.span() {
+            Span::Month => self.weeks.near(),
+            _ => vec![self.window()],
+        };
+        if self.held.asked.as_ref() != Some(&asked) {
+            self.held.stretches.clear();
         }
-        self.held.asked = Some(asked.clone());
+        self.held
+            .stretches
+            .retain(|one| windows.contains(&one.window));
+        for window in windows {
+            if self.held.stretch(window).is_none() {
+                let days = Self::reads_a_stretch(asked.clone(), window, cx);
+                self.held.stretches.push(Stretch { window, days });
+                cx.notify();
+            }
+        }
+        self.held.stretches.sort_by_key(|one| one.window);
+        self.held.asked = Some(asked);
+    }
+
+    fn reads_a_stretch(
+        asked: Asked,
+        window: (Day, Day),
+        cx: &mut Context<Self>,
+    ) -> Paged<Item, Calendar> {
         let days = Paged::new(
             move |reading, after| {
                 let days = reading.host().query(ask::Days {
-                    from: crate::days::written(asked.window.0),
-                    to: crate::days::written(asked.window.1),
+                    from: crate::days::written(window.0),
+                    to: crate::days::written(window.1),
                     zone: asked.zone.clone(),
                     of: asked.of.clone(),
                     lists: asked.lists.clone(),
@@ -380,24 +430,21 @@ impl Calendar {
                     Ok((read.collect(), days.next))
                 }
             },
-            |view: &mut Calendar| view.held.days.as_mut(),
+            move |view: &mut Calendar| view.held.stretch(window),
             cx,
         );
-        self.held.days = Some(days.on_moved(Self::days_moved));
-        cx.notify();
+        days.on_moved(Self::days_moved)
     }
 
     pub(crate) fn read_days_again(&mut self, cx: &mut Context<Self>) {
         self.held.asked = None;
-        self.held.days = None;
+        self.held.stretches.clear();
         self.read_days(cx);
     }
 
     /// Asks everything the screen is drawn from anew, after some of it was refused.
     pub(crate) fn reads_all_again(&mut self, cx: &mut Context<Self>) {
-        self.clocks.asks_again();
         self.everybody = Everybody::default();
-        self.reads_alike(cx);
         self.private.opens_again();
         self.read_everybody(cx);
         self.read_days_again(cx);
@@ -406,9 +453,10 @@ impl Calendar {
     }
 
     fn days_moved(&mut self, cx: &mut Context<Self>) {
-        let goes_on = |days: &&mut Paged<Item, Calendar>| days.goes_on() & !days.is_reading_more();
-        if let Some(days) = self.held.days.as_mut().filter(goes_on) {
-            days.more(cx);
+        for Stretch { days, .. } in &mut self.held.stretches {
+            if days.goes_on() & !days.is_reading_more() {
+                days.more(cx);
+            }
         }
         self.held.settle();
         self.only.sees(&self.held.items);
@@ -421,7 +469,7 @@ impl Calendar {
         let Route::Event(event, time) = self.route else {
             return;
         };
-        let Some(zone) = self.drawn_by() else {
+        let Some(zone) = self.zone() else {
             return;
         };
         cx.stand(
@@ -430,7 +478,7 @@ impl Calendar {
             ask::Whole {
                 event,
                 time: time.map(|(rule, n)| Time { rule, n }),
-                zone: Some(zone),
+                zone: Some(zone.to_owned()),
             },
             |whole| whole.and_then(|whole| whole.read()),
             Self::took_open,
@@ -443,8 +491,19 @@ impl Calendar {
         cx.notify();
     }
 
-    /// Brings the days to the event that was opened, once: the reader may turn them from there.
+    /// Brings the days to the event that was opened, once: the reader may turn them from there. A link
+    /// to the event alone opens the time that is on or comes next, and it goes on being that one: what
+    /// is called off then is brought back there, and not the time after it called off next.
     fn took_open(&mut self, cx: &mut Context<Self>) {
+        let shown = self
+            .open
+            .whole()
+            .map(|whole| (whole.shown.event, whole.shown.time));
+        if let (Route::Event(_, None), Some((event, time))) = (&self.route, shown) {
+            self.route = Route::at(event, time);
+            self.stands_here(cx);
+            self.read_open(cx);
+        }
         let starts = self
             .open
             .whole()

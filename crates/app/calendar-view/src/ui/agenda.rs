@@ -7,7 +7,7 @@ use super::{Look, block, week};
 use crate::Calendar;
 use crate::days::Day;
 use crate::held::Thing;
-use crate::laid::on_day;
+use crate::laid::by_day;
 use crate::words;
 
 const CLOCK_W: f64 = 64.;
@@ -20,7 +20,7 @@ pub(super) fn list(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyEl
     let Look { ladder, theme, .. } = look;
     let (first, last) = view.window();
     let items = view.held.items();
-    let days = (first..=last).map(|day| (day, on_day(items, day)));
+    let days = by_day(items, first, last).into_iter();
     let days: Vec<(Day, Vec<usize>)> = days.filter(|(_, here)| !here.is_empty()).collect();
     let nothing = days.is_empty().then(|| {
         let title = say!(nothing_on_these_days);
@@ -175,8 +175,8 @@ fn row(
         .child(words)
         .children(faces.map(|faces| beside_the_name(look).child(faces)));
     // one thing may last over many days, and is a row in each
+    let id = format!("{}-on-{day}", drawn.of.id());
     let row = div()
-        .id(SharedString::from(format!("{}-on-{day}", drawn.of.id())))
         .w_full()
         .flex_none()
         .flex()
@@ -185,7 +185,7 @@ fn row(
         .pl(space::SM)
         .pr(space::MD)
         .py(space::XXS);
-    let row = block::opens_row(row, view, &drawn, look, cx);
+    let row = block::opens_row(id, row, view, (&drawn, day), look, cx);
     let clock = level(div()).flex_none().child(clock);
     Some(row.child(clock).child(inside).into_any_element())
 }

@@ -507,11 +507,12 @@ fn days_and_their_names_leave_the_same_room_for_the_scroll_bar() {
     let mut cx = opened(Net::of(plan()), "");
     let room = Some(view::design::bar_room(false).into());
     assert_eq!(cx.style("calendar-choices").padding.bottom, room);
+    // a list leaves the room for its bar by itself
     for (span, rows) in [
-        ("week", "calendar-hours"),
-        ("month", "calendar-month"),
-        ("plan", "calendar-plans"),
-        ("day", "calendar-hours"),
+        ("week", Some("calendar-hours")),
+        ("month", None),
+        ("plan", Some("calendar-plans")),
+        ("day", Some("calendar-hours")),
     ] {
         if span == "week" {
             assert_eq!(cx.style("calendar-whole-days").padding.right, room);
@@ -519,7 +520,8 @@ fn days_and_their_names_leave_the_same_room_for_the_scroll_bar() {
             press(&mut cx, &format!("calendar-by-{span}"));
         }
         assert_eq!(cx.style("calendar-columns").padding.right, room, "{span}");
-        assert_eq!(cx.style(rows).padding.right, room, "{span}");
+        let rows = rows.map(|rows| cx.style(rows).padding.right);
+        assert!(rows.is_none_or(|bar| bar == room), "{span}");
     }
 }
 
@@ -542,43 +544,6 @@ fn a_link_that_names_nothing_says_so_over_the_days() {
     let mut cx = opened(Net::of(plan()), "");
     cx.simulate_link_to_nothing("nowhere");
     says(&cx, "Review call");
-}
-
-#[test]
-fn a_new_event_waits_for_the_place_whose_clock_it_goes_by() {
-    let net = Net {
-        zones: vec!["Europe/London", "Africa/Abidjan"],
-        ..Net::of(Vec::new())
-    };
-    let mut cx = opened(net, "");
-    says(&cx, say!(which_clock));
-    press(&mut cx, "calendar-goes-by-Africa/Abidjan");
-    says_no(&cx, say!(which_clock));
-    press(&mut cx, "calendar-new");
-    types(&mut cx, "calendar-form-title", "Packaging");
-    press(&mut cx, "calendar-form-save");
-    let [
-        Op::Create {
-            title,
-            when,
-            people,
-            ..
-        },
-    ] = &sent(&cx)[..]
-    else {
-        panic!("one op makes an event: {:?}", sent(&cx));
-    };
-    assert_eq!(
-        (title.as_deref(), &people[..]),
-        (Some("Packaging"), &[MINA][..])
-    );
-    let hour = When {
-        starts: "2027-02-03 12:00".into(),
-        ends: Some("2027-02-03 13:00".into()),
-        zone: Some("Africa/Abidjan".into()),
-        repeats: None,
-    };
-    assert_eq!(*when, hour);
 }
 
 #[test]
@@ -758,6 +723,25 @@ fn an_event_called_off_as_a_whole_offers_only_to_bring_all_of_it_back() {
 }
 
 #[test]
+fn a_link_to_a_whole_series_goes_on_being_the_time_it_opened() {
+    let mut cx = opened(every_week("FREQ=WEEKLY;BYDAY=FR"), "3");
+    is_at(&cx, "3/1/1");
+    press(&mut cx, "calendar-event-menu");
+    picks(&mut cx, say!(call_off_this_time));
+    let once = Op::CallOff {
+        event: 3,
+        time: Some(FIRST),
+    };
+    assert_eq!(sent(&cx), [once]);
+    let asked = cx.host().requests::<Asked<Contract>>().into_iter();
+    let mut times = asked.filter_map(|asked| match asked {
+        Query::Whole { time, .. } => Some(time),
+        _ => None,
+    });
+    assert_eq!(times.next_back(), Some(Some(FIRST)));
+}
+
+#[test]
 fn a_form_waits_for_its_own_answer_and_not_for_one_sent_before_it() {
     let items = plan();
     let net = Net {
@@ -815,12 +799,8 @@ fn a_busy_month_cell_opens_the_whole_day() {
             )
         })
         .collect();
-    let mut cx = opened(Net::of(items), "");
-    cx.simulate_bounds("calendar-ground", (0., 0.), (1280., 1344.));
-    press(&mut cx, "calendar-by-month");
-    says_no(&cx, "Order 6");
-    cx.simulate_bounds("calendar-month-ground", (0., 0.), (980., 480.));
-    cx.run_until_parked();
+    let mut cx = month_of(Net::of(items));
+    says(&cx, "Order 1");
     says_no(&cx, "Order 6");
     press(&mut cx, "calendar-more-20854");
     says(&cx, "Friday 5 February");
@@ -843,8 +823,7 @@ fn a_link_heard_before_the_clock_is_read_opens_its_form_once_it_is() {
     });
     cx.host().stream::<HostRoute>().send(ABOUT_A_TASK.into());
     cx.run_until_parked();
-    says_no(&cx, say!(which_clock));
-    // the places with the reader's clock are asked for as the first head says what time it is
+    assert!(cx.find("calendar-form-title").is_none());
     cx.host().stream::<ChainHeads>().send(Head {
         time: NOW,
         ..Head::default()
@@ -855,17 +834,4 @@ fn a_link_heard_before_the_clock_is_read_opens_its_form_once_it_is() {
     let cx = opened(Net::of(Vec::new()), "new");
     assert!(cx.find("calendar-form-title").is_some(), "{:?}", cx.texts());
     assert!(cx.find(HOLDS_THE_TASK).is_none(), "{:?}", cx.texts());
-}
-
-#[test]
-fn a_links_form_comes_after_the_reader_says_their_clock() {
-    let net = Net {
-        zones: vec!["Europe/London", "Africa/Abidjan"],
-        ..Net::of(Vec::new())
-    };
-    let mut cx = opened(net, ABOUT_A_TASK);
-    says(&cx, say!(which_clock));
-    press(&mut cx, "calendar-goes-by-Africa/Abidjan");
-    says_no(&cx, say!(which_clock));
-    assert!(cx.find(HOLDS_THE_TASK).is_some(), "{:?}", cx.texts());
 }

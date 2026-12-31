@@ -198,6 +198,36 @@ of a list even if it's empty. Until a new window or filter answers, a placeholde
 not the previous answer or an empty grid. The clock, the icon and the faces of a row
 stand level with the first line of its name, which takes three lines at the most.
 
+A month has no first row and no last: its weeks go on from 1900 to 2199 in one list (`weeks.rs`). They are read four
+together, those in sight and two past each end, and always by the same days wherever the list stands, so
+scrolling back asks nothing anew. A week that isn't read yet shows bars where its things will stand and never an
+empty day, which would look free. The month in the heading, in the numbers that step back and in the days that
+Back and Next turn is that of the third week from the top. Whoever opens a day and comes back finds the weeks
+where they left them.
+
+## Acting on what stands there
+
+Whatever stands on the calendar is acted on where it stands. A right press, a finger that holds it, or
+Shift+F10 opens its menu: a day makes an event right there, and an event is changed, moved, linked or called
+off. An empty hour has its menu by the right press alone, since a plain one makes an event there already, and an
+event a finger can drag opens at a tap. `offers.rs` says what is offered for each, the details of an event among
+them, so the two never differ. Two presses on a day make an event at once. A thing over a day keeps its presses
+from the day under it. The menu lights what it is of.
+
+What can be taken elsewhere is a handle, on which an app hears the left button alone, so what hears the right press
+lies over it. No code gives the keys back after a menu: the app returns them to what had them as it opened, and
+it gives a handle no keys that a view asks for.
+
+## Whose clock the days go by
+
+An app tells a view how far its clock is from UTC and names no place, and Auckland and Tonga, alike in December,
+part in April. So the days open by the device's clock with nothing asked, under the likeliest place in the country the
+device is set to, and `zones.rs` keeps whether any other place there would part from it. Only an event that is made
+where that is open, or by another clock than the device's, says whose clock it goes by, with a press to change it.
+A reader who picks a city stays with it until they pick their device's again. The cities are found by any of
+their names in any language of the table (`places/cities.tsv`), and a country answers with one city for each clock it
+has. A language more is a column more in both tables.
+
 ## What is kept
 
 `calendar_contract::in_event` counts and lists the same distinct links: first what the event is about, then
