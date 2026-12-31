@@ -1,7 +1,8 @@
 //! A view, or a program's notifier, as mls-view's device: its store is mls-keys' (`Store`), and its
 //! submits, frames its seated key signs, keep this device among its account's others.
 use error::Error;
-use view::methods::{ChainStatus, KeepDevice, Submit, Submitted};
+use futures::StreamExt as _;
+use view::methods::{KeepDevice, Submit, Submitted, refusal};
 use view::prelude::*;
 
 use crate::Device;
@@ -11,7 +12,15 @@ impl Device for Host {
     const KIND: identity_contract::DeviceKind = identity_contract::DeviceKind::Person;
 
     async fn chain_id(&self) -> Result<String, Error> {
-        Ok(self.ask::<ChainStatus>(()).await?.chain_id)
+        let mut sessions = self.subscribe::<HostSession>(());
+        while let Some(session) = sessions.next().await {
+            let chain_id = session?.chain_id;
+            if !chain_id.is_empty() {
+                return Ok(chain_id);
+            }
+        }
+        let closed = "the app stopped before it said which network this is";
+        Err(Error::new(refusal::REQUEST_CLOSED, closed))
     }
 
     async fn submit(&self, op: identity_contract::Op) -> Result<(), Error> {

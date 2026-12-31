@@ -20,8 +20,8 @@ pub use conversations_sealed::Ended;
 
 pub use opening::{Shown, kept, shown};
 pub use reading::{
-    Direct, Read, RoomSeal, Shared, commit, enter, is_sealed, read_room, restart, seal_room,
-    seals_as_a_group, send_archives, settled,
+    Beside, Direct, Read, RoomSeal, Shared, beside, commit, enter, is_sealed, read_room, restart,
+    seal_room, seals_as_a_group, send_archives, settled,
 };
 pub use sending::{Awaits, Route, Sent, Through, Unsent, seal_for, send};
 

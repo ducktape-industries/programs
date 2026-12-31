@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use conversations::{Address, Block, KeptFile, SealedPost};
 use devices_sealed::key_at;
+use futures::FutureExt as _;
 use futures::executor::block_on;
 use futures::future::{join_all, poll_fn};
 use futures::lock::{Mutex, OwnedMutexGuard};
@@ -87,6 +88,7 @@ struct Machine {
     refuses_the_next: Cell<bool>,
     hears_no_founding: Cell<bool>,
     asks_of_shares: Cell<usize>,
+    answers_the_next_group_last: Cell<bool>,
 }
 
 // How many are out at a time, now and at most.
@@ -219,6 +221,10 @@ impl Device for Machine {
         self.others_run().await;
         if TypeId::of::<A>() == TypeId::of::<identity::ask::SharedSecret>() {
             self.asks_of_shares.set(self.asks_of_shares.get() + 1);
+        }
+        let is_a_group = TypeId::of::<A>() == TypeId::of::<conversations::ask::Group>();
+        if is_a_group && self.answers_the_next_group_last.take() {
+            the_other_windows_run().await;
         }
         let query: <A::Program as Interface>::Query = ask.into();
         let origin = signed(self.key);
@@ -381,6 +387,7 @@ impl Hand {
                 refuses_the_next: Cell::new(false),
                 hears_no_founding: Cell::new(false),
                 asks_of_shares: Cell::new(0),
+                answers_the_next_group_last: Cell::new(false),
             },
             account,
             room: DM.to_owned(),
@@ -472,19 +479,23 @@ impl<N: Named> Hand<N> {
         block_on(kept_by::<RoomsOf<N>>(&self.machine, &self.held())).unwrap()
     }
 
-    async fn standing(&self, held: &Held<RoomsOf<N>>) -> Result<(Option<Group>, Standing), Error> {
+    async fn standing(&self, held: &Held<RoomsOf<N>>) -> Result<(Option<Group>, Dues), Error> {
         let (host, room) = (&self.machine, &self.room);
-        let readers = RoomsOf::<N>::readers(host, room).await?;
-        let group = group::<RoomsOf<N>>(host, room).await?;
-        let standing = read::<RoomsOf<N>>(host, held, room, group.as_ref(), &readers).await?;
-        Ok((group, standing))
+        let Read {
+            group, standing, ..
+        } = read::<RoomsOf<N>>(host, held, room).await?;
+        let owes = match &group {
+            Some(group) => dues::<RoomsOf<N>>(host, held, room, group, standing.joined).await?,
+            None => Dues::default(),
+        };
+        Ok((group, owes))
     }
 
     fn lost(&self) -> Option<Lost> {
         let held = self.held();
-        let (_, standing) = block_on(self.standing(&held)).unwrap();
-        assert!(standing.may_commit, "a live device may start it again");
-        standing.lost
+        let (_, dues) = block_on(self.standing(&held)).unwrap();
+        assert!(dues.may_commit, "a live device may start it again");
+        dues.lost
     }
 
     fn seal(&self) {
@@ -536,9 +547,9 @@ impl<N: Named> Hand<N> {
             files,
         };
         block_on(async {
-            let (_, standing) = self.standing(&held).await?;
+            let (_, dues) = self.standing(&held).await?;
             let (host, room) = (&self.machine, &self.room);
-            let posted = post::<RoomsOf<N>>(host, &held, room, standing.owed, words);
+            let posted = post::<RoomsOf<N>>(host, &held, room, dues.owed, words);
             match posted.await? {
                 Posted::Sent(sent) => sent.taken(),
                 Posted::Unseated => Err(unseated()),
@@ -1404,6 +1415,31 @@ fn the_devices_left_move_every_seat_to_a_new_key_once_one_is_removed() {
     let all = ["hello", "hi", "still there?", "still here"];
     assert_eq!(phone.reads(), all);
     assert_eq!(desk.reads(), all);
+}
+
+#[test]
+fn a_post_from_before_the_group_moved_is_heard_where_both_land_as_the_room_is_read() {
+    let (chain, laptop, desk) = talking();
+    approve(&chain, LAPTOP, PHONE);
+    let phone = Hand::new(&chain, ADA, PHONE);
+    phone.open_chat();
+    laptop.open_chat();
+    assert!(phone.open_chat());
+    assert_eq!(desk.reads(), ["hello", "hi"]);
+    let before = desk.epoch();
+    let held = desk.held();
+    desk.machine.answers_the_next_group_last.set(true);
+    let mut reading = Box::pin(desk.standing(&held));
+    let read = reading.as_mut().now_or_never();
+    assert!(read.is_none(), "the posts were answered, the group was not");
+    phone.say("from the phone").unwrap();
+    remove(&chain, PHONE, LAPTOP);
+    assert!(phone.open_chat(), "it moves its seat to a new key");
+    assert!(desk.epoch() > before);
+
+    block_on(reading).unwrap();
+    let kept = block_on(kept_posts::<Rooms>(&desk.machine, &held, DM, &[3])).unwrap();
+    assert_eq!(kept.len(), 1, "no archive had to open it");
 }
 
 #[test]

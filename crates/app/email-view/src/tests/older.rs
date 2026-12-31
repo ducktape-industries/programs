@@ -65,6 +65,7 @@ fn read_before(net: &Network, member: &KeptMember) -> FakeHost {
     let mut older = TestNotifier::<OlderEmail>::new();
     net.back(&older.host());
     member.answers(&older.host());
+    (older.host().stream::<HostSession>()).hold(session_of(net));
     older.start();
     let key = net.key_of(me);
     let landed = std::rc::Rc::new(std::cell::Cell::new(false));

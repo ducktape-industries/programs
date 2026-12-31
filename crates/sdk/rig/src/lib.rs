@@ -58,8 +58,6 @@ use view::testing::{FakeHost, WeakHost};
 
 /// What the status says a block takes; the app polls heads at half of it.
 pub const BLOCK_TIME_MS: u64 = 2000;
-/// The chain's name, and its id (its genesis yields no salt).
-pub const CHAIN: &str = "live";
 /// The seed the dev key is made from; the app's `--live` takes the same.
 pub const DEV_SEED: u64 = 1;
 const ANCHOR_WINDOW: u64 = 256;
@@ -490,7 +488,7 @@ impl Network {
         self.0.borrow_mut().me = who;
     }
 
-    /// The chain's id as the seated programs know it.
+    /// The chain's id, its name alone: its genesis yields no salt.
     pub fn chain_id(&self) -> String {
         let env = self.0.borrow().chain.env(identity::PROGRAM);
         String::from_utf8(env.chain_id).expect("a chain's id is text")
@@ -684,7 +682,7 @@ impl Network {
         let me = self.me();
         methods::Session {
             connected: true,
-            chain_id: CHAIN.into(),
+            chain_id: self.chain_id(),
             signer: abi::hex(&self.key_of(me)),
             account: Some(me),
             endpoint: "http://127.0.0.1:0".into(),
@@ -1118,7 +1116,7 @@ impl Network {
         let state = self.0.borrow();
         let tip = state.blocks.last().expect("the genesis block");
         methods::NodeStatus {
-            chain_id: CHAIN.into(),
+            chain_id: self.chain_id(),
             time: state.founded,
             block_time_ms: BLOCK_TIME_MS,
             epoch_length: EPOCH,

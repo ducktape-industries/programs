@@ -65,7 +65,7 @@ impl Answers {
     }
 
     fn is_of(&mut self, account: Option<u64>) {
-        self.part.host().stream::<HostSession>().send(Session {
+        self.part.host().stream::<HostSession>().hold(Session {
             account,
             chain_id: self.net.chain_id(),
             ..self.net.session()

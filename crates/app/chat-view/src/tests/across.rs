@@ -31,6 +31,7 @@ struct Network {
     crossing: Cell<SealsAcross>,
     keys: RefCell<Option<KeysAsked>>,
     a_person: Cell<bool>,
+    is_sealed_there: Cell<bool>,
     enters: Cell<bool>,
 }
 
@@ -40,7 +41,17 @@ impl Network {
             crossing: Cell::new(SealsAcross::Untold),
             keys: RefCell::new(Some(KeysAsked::Untaken)),
             a_person: Cell::new(true),
+            is_sealed_there: Cell::new(false),
             enters: Cell::new(false),
+        })
+    }
+
+    /// The room before anything was sealed in it, and once the other network alone keeps a group of it.
+    fn unsealed_and_sealed_there() -> [Rc<Network>; 2] {
+        [false, true].map(|is_sealed_there| {
+            let network = Network::new();
+            network.is_sealed_there.set(is_sealed_there);
+            network
         })
     }
 
@@ -76,7 +87,18 @@ impl Network {
                 Answer::Talk(messaging_trait::Reply::Message(None))
             }
             Asked::Sealed(conversations::Query::GroupThere { .. }) => {
-                Answer::Sealed(conversations::Reply::Group(None))
+                let group = conversations::Group {
+                    group_id: vec![1],
+                    epoch: 0,
+                    leaves: Vec::new(),
+                    behind: false,
+                    seated: Vec::new(),
+                };
+                let there = self.is_sealed_there.get().then_some(group);
+                Answer::Sealed(conversations::Reply::Group(there))
+            }
+            Asked::Sealed(conversations::Query::MlsSealed { .. }) => {
+                Answer::Sealed(conversations::Reply::MlsSealed(Vec::new()))
             }
             Asked::Sealed(conversations::Query::LeafKeys { accounts, .. }) => {
                 Answer::Sealed(conversations::Reply::LeafKeys(vec![None; accounts.len()]))
@@ -131,10 +153,8 @@ impl Network {
             let network = self.clone();
             cx.host()
                 .handle::<KeyMls>(move |ask| match mls_keys::read(&ask.call)? {
-                    Call::SignatureKey { .. } if network.enters.get() => {
-                        Ok(borsh::to_vec(&[9u8; 32]).unwrap())
-                    }
-                    _ => Err(view::host::Error::new("wrong_state", "no other call")),
+                    call if network.enters.get() => in_no_group(call),
+                    _ => Err(refused_key()),
                 });
         });
         self.enters.set(true);
@@ -155,6 +175,23 @@ impl Network {
         cx.run_until_parked();
         self.enters.set(true);
     }
+}
+
+fn refused_key() -> view::host::Error {
+    view::host::Error::new("wrong_state", "no other call")
+}
+
+/// What the member of a device answers that has a key and stands in no group.
+fn in_no_group(call: Call) -> Result<Vec<u8>, view::host::Error> {
+    let answer = match call {
+        Call::SignatureKey {} => borsh::to_vec(&[9u8; 32]),
+        Call::Leaf { .. } => borsh::to_vec(&None::<u32>),
+        Call::Epoch { .. } => borsh::to_vec(&None::<u64>),
+        Call::Cursor { .. } => borsh::to_vec(&0u64),
+        Call::NameGroup { .. } | Call::Forget { .. } => borsh::to_vec(&()),
+        _ => return Err(refused_key()),
+    };
+    Ok(answer.unwrap())
 }
 
 fn afar(keys: PeerKeys) -> Afar {
@@ -266,48 +303,51 @@ fn the_room_says_over_it_what_sealing_waits_for_on_the_other_network() {
 
 #[test]
 fn a_message_that_waits_asks_for_their_keys_once_and_says_under_it_what_it_waits_for() {
-    let network = Network::new();
-    let (mut cx, view) = network.opened();
-    cx.update(&view, |chat, _, cx| {
-        chat.send_post(vec![40], hello(), false, cx);
-    });
-    cx.run_until_parked();
-    let untaken = words::waits_for(&afar(PeerKeys::Untaken));
-    assert_eq!(said_under_it(&mut cx, 41), [waiting_line(&untaken)]);
-    assert_eq!(sent(&cx, asks_for_keys), 0, "that network refused it once");
+    for network in Network::unsealed_and_sealed_there() {
+        let (mut cx, view) = network.opened();
+        view.read(|chat| assert_eq!(chat.sealed(ROOM), network.is_sealed_there.get()));
+        cx.update(&view, |chat, _, cx| {
+            chat.send_post(vec![40], hello(), false, cx);
+        });
+        cx.run_until_parked();
+        let untaken = words::waits_for(&afar(PeerKeys::Untaken));
+        assert_eq!(said_under_it(&mut cx, 41), [waiting_line(&untaken)]);
+        assert_eq!(sent(&cx, asks_for_keys), 0, "that network refused it once");
 
-    network.tells(&mut cx, SealsAcross::Ready);
-    let asked_for = words::waits_for(&afar(PeerKeys::Asked));
-    assert_eq!(said_under_it(&mut cx, 42), [waiting_line(&asked_for)]);
-    assert_eq!(sent(&cx, asks_for_keys), 1);
-    assert_eq!(posted(&cx, 40), None, "it waits yet");
+        network.tells(&mut cx, SealsAcross::Ready);
+        let asked_for = words::waits_for(&afar(PeerKeys::Asked));
+        assert_eq!(said_under_it(&mut cx, 42), [waiting_line(&asked_for)]);
+        assert_eq!(sent(&cx, asks_for_keys), 1);
+        assert_eq!(posted(&cx, 40), None, "it waits yet");
 
-    network.tells(&mut cx, SealsAcross::Closed);
-    let closed = Posted::Refused(words::link_closed("tls"));
-    assert_eq!(posted(&cx, 40), Some(closed));
-    assert!(said_under_it(&mut cx, 43).is_empty());
-    assert_eq!(sent(&cx, is_plain), 0);
+        network.tells(&mut cx, SealsAcross::Closed);
+        let closed = Posted::Refused(words::link_closed("tls"));
+        assert_eq!(posted(&cx, 40), Some(closed));
+        assert!(said_under_it(&mut cx, 43).is_empty());
+        assert_eq!(sent(&cx, is_plain), 0);
+    }
 }
 
 #[test]
 fn a_message_asks_for_their_keys_whatever_is_known_of_the_other_network() {
-    let network = Network::new();
-    network.keys.replace(None);
-    let (mut cx, view) = network.opened();
-    cx.update(&view, |chat, _, cx| {
-        chat.send_post(vec![40], hello(), false, cx);
-    });
-    cx.run_until_parked();
-    assert_eq!(sent(&cx, asks_for_keys), 1);
-    assert_eq!(posted(&cx, 40), None, "it waits for the answer");
+    for network in Network::unsealed_and_sealed_there() {
+        network.keys.replace(None);
+        let (mut cx, view) = network.opened();
+        cx.update(&view, |chat, _, cx| {
+            chat.send_post(vec![40], hello(), false, cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(sent(&cx, asks_for_keys), 1);
+        assert_eq!(posted(&cx, 40), None, "it waits for the answer");
 
-    let why = "account 3 takes nothing from you";
-    let refused = KeysAsked::Refused(Refusal::new("unauthorized", why));
-    network.keys.replace(Some(refused));
-    network.tells(&mut cx, SealsAcross::Ready);
-    let refused = Posted::Refused(words::keys_refused("tls", why));
-    assert_eq!(posted(&cx, 40), Some(refused));
-    assert_eq!(sent(&cx, asks_for_keys), 1, "not asked again by itself");
+        let why = "account 3 takes nothing from you";
+        let refused = KeysAsked::Refused(Refusal::new("unauthorized", why));
+        network.keys.replace(Some(refused));
+        network.tells(&mut cx, SealsAcross::Ready);
+        let refused = Posted::Refused(words::keys_refused("tls", why));
+        assert_eq!(posted(&cx, 40), Some(refused));
+        assert_eq!(sent(&cx, asks_for_keys), 1, "not asked again by itself");
+    }
 }
 
 #[test]

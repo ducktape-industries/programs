@@ -9,7 +9,7 @@ use std::rc::Rc;
 use files::{Change, Op, SealedState};
 use rig::Network;
 use serde::{Deserialize, Serialize};
-use view::methods::{ChainStatus, HostLog, HostRandom, NodeStatus};
+use view::methods::{HostLog, HostRandom, HostSession};
 use view::prelude::*;
 use view::testing::TestAppContext;
 
@@ -98,13 +98,7 @@ impl Laptop {
         let mut cx = TestAppContext::new();
         net.back(&cx.host());
         let me = net.me();
-        let status = net.clone();
-        cx.host().handle::<ChainStatus>(move |()| {
-            Ok(NodeStatus {
-                chain_id: NET.into(),
-                ..status.status()
-            })
-        });
+        cx.host().stream::<HostSession>().hold(net.session());
         let drawn = Cell::new(signer[0]);
         cx.host().handle::<HostRandom>(move |n| {
             drawn.set(drawn.get().wrapping_add(1));

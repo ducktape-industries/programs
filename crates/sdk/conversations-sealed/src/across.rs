@@ -234,7 +234,10 @@ pub(crate) fn written_as<C: Client>(row: &MlsRow) -> Option<&str> {
     }
 }
 
-pub async fn group_there<C: Client>(host: &C::Host, place: &str) -> Result<Option<Group>, Error> {
+pub(crate) async fn group_there<C: Client>(
+    host: &C::Host,
+    place: &str,
+) -> Result<Option<Group>, Error> {
     if !C::between_networks(place) {
         return Ok(None);
     }

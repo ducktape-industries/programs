@@ -1875,7 +1875,7 @@ fn copy_link_puts_the_rows_link_on_the_clipboard_and_says_so() {
     cx.run_until_parked();
     assert_eq!(
         *copied.borrow(),
-        ["duck://live-0a1b2c3d/@ducktape-industries/files/home/dev/notes.txt"]
+        ["duck://net-0a1b2c3d/@ducktape-industries/files/home/dev/notes.txt"]
     );
     assert_eq!(cx.answers(), [(1, say!(link_copied))]);
     assert_eq!(menu(&cx), None);

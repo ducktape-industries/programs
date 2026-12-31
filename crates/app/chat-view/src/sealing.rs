@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use chat_sealed::{Direct, Ended, RoomSeal};
+use chat_sealed::{Beside, Direct, Ended, RoomSeal};
 pub(crate) use conversations_sealed::Entering;
 use conversations_sealed::Lost;
 use identity_role::{Known, Nature};
@@ -29,6 +29,8 @@ pub(crate) struct Seals {
     pub(crate) following: BTreeMap<String, Task<()>>,
     // the one read out of a room no read follows: a newer one takes its place
     reading: BTreeMap<String, Task<()>>,
+    // what stands beside each room's posts, read once those open and followed as the room is
+    beside: BTreeMap<String, Task<()>>,
     pub(crate) keeping: Option<Task<()>>,
     // the rooms of more than two read and found unsealed
     pub(crate) unsealed: BTreeSet<String>,
@@ -116,11 +118,11 @@ pub(crate) fn header_line(chat: &Chat) -> Option<String> {
         let seal = seal.borrow();
         let is_taken = chat.seals.device == Entering::Taken || waits_for_a_press(&seal);
         let closed = match is_taken {
-            true => words::SEAL_TAKEN,
-            false => words::SEAL_WAITS,
+            true => Some(words::SEAL_TAKEN),
+            false => seal.beside.is_some().then_some(words::SEAL_WAITS),
         };
-        let says = || refused.unwrap_or_else(|| closed.to_owned());
-        return seal.waiting().then(says);
+        let says = refused.or_else(|| closed.map(|closed| closed.to_owned()));
+        return says.filter(|_| seal.waiting());
     }
     let me = chat.my_account()?;
     let names = chat.names();
@@ -345,9 +347,17 @@ impl Chat {
     }
 
     pub(crate) fn let_go_of_seals(&mut self) {
-        let mut followed = std::mem::take(&mut self.seals.following);
-        followed.retain(|id, _| self.seal_followed(id));
-        self.seals.following = followed;
+        let followed = std::mem::take(&mut self.seals.following);
+        for (id, following) in followed {
+            match self.seal_followed(&id) {
+                true => {
+                    self.seals.following.insert(id, following);
+                }
+                false => {
+                    self.seals.beside.remove(&id);
+                }
+            }
+        }
     }
 
     fn follow_seal(&mut self, id: String, cx: &mut Context<Self>) {
@@ -397,6 +407,7 @@ impl Chat {
                 sealable, direct, ..
             }) => {
                 self.seals.rooms.remove(&id);
+                self.seals.beside.remove(&id);
                 self.seal_landed(&id, false, cx);
                 let Some(direct) = direct else {
                     self.seals.unsealed.insert(id);
@@ -408,25 +419,64 @@ impl Chat {
                     self.send_waiting(&id, cx);
                 }
             }
-            Ok(Read::Sealed(seal)) => {
+            Ok(Read::Sealed(mut seal)) => {
                 self.seals.unsealed.remove(&id);
-                let owes = seal.owes();
-                let starts_again = self.seals.starts_again(&id, &seal);
+                let last = self.seals.rooms.get(&id);
+                seal.beside = last.and_then(|last| last.borrow().beside.clone());
                 self.seals
                     .rooms
                     .insert(id.clone(), Rc::new(RefCell::new(seal)));
                 self.seal_landed(&id, true, cx);
                 self.enter_opened(cx);
-                if owes {
-                    self.commit_owed(id, cx);
-                } else if starts_again {
-                    self.start_again(id, cx);
-                }
+                self.read_beside(id, cx);
             }
             Err(refusal) => {
                 cx.log_refused("sealing", &refusal);
                 self.seal_unread(&id, cx);
             }
+        }
+        cx.notify();
+    }
+
+    fn read_beside(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(seal) = self.seals.rooms.get(&id) else {
+            return;
+        };
+        let (seal, landing) = (seal.borrow().clone(), id.clone());
+        let read = move |host: Host| {
+            let seal = seal.clone();
+            async move { chat_sealed::beside(&host, &seal).await }
+        };
+        let landed = move |chat: &mut Self, beside, cx: &mut Context<Self>| {
+            chat.beside_read(landing.clone(), beside, cx);
+        };
+        let reading = match self.seal_followed(&id) {
+            true => cx.keep(move |_, reading| read(reading.host()), landed),
+            false => cx.land(read(cx.host()), landed),
+        };
+        self.seals.beside.insert(id, reading);
+    }
+
+    fn beside_read(&mut self, id: String, read: Result<Beside, Error>, cx: &mut Context<Self>) {
+        let beside = match read {
+            Ok(beside) => beside,
+            Err(refusal) => return cx.log_refused("sealing", &refusal),
+        };
+        let Some(seal) = self.seals.rooms.get(&id).cloned() else {
+            return;
+        };
+        let afar = beside.afar.clone();
+        let last = seal.borrow_mut().beside.replace(beside);
+        let their_keys_moved = last.and_then(|last| last.afar) != afar;
+        if their_keys_moved {
+            *self.seals.read.entry(id.clone()).or_default() += 1;
+            self.send_waiting(&id, cx);
+        }
+        let starts_again = self.seals.starts_again(&id, &seal.borrow());
+        if seal.borrow().owes() {
+            self.commit_owed(id, cx);
+        } else if starts_again {
+            self.start_again(id, cx);
         }
         cx.notify();
     }

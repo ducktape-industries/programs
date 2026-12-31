@@ -274,7 +274,7 @@ pub(crate) fn desktop(net: &Network) -> TestAppContext {
 
 pub(crate) fn on_a_chain(net: &Network) -> Session {
     Session {
-        chain_id: "live#0a1b2c3d".into(),
+        chain_id: format!("{}#0a1b2c3d", net.chain_id()),
         ..net.session()
     }
 }

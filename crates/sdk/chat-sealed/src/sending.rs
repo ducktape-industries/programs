@@ -191,28 +191,24 @@ async fn sealed_for_post<S: Holder>(host: &S::Host, route: &Route<S>) -> Result<
 }
 
 async fn post_in<S: Holder>(host: &S::Host, seal: &Shared<S>, post: Post) -> Sent {
-    let (slot, channel, me, owed, unseated) = {
+    let (slot, channel, me, may_owe) = {
         let seal = seal.borrow();
-        let owed = seal.standing.owed || !seal.standing.within;
-        let unseated = Awaits::of(seal.afar.as_ref());
-        (
-            seal.slot.clone(),
-            seal.channel.clone(),
-            seal.me,
-            owed,
-            unseated,
-        )
+        let may_owe = seal.dues().is_none_or(|dues| dues.owed) || !seal.standing.within;
+        (seal.slot.clone(), seal.channel.clone(), seal.me, may_owe)
     };
     let posted = async {
         let held = ready(host, &slot, me).await?;
-        conversations_sealed::post::<Rooms<S>>(host, &held, &channel, owed, post).await
+        let posted = conversations_sealed::post::<Rooms<S>>(host, &held, &channel, may_owe, post);
+        Ok(match posted.await? {
+            Posted::Sent(Outcome::Taken) => Sent::Landed,
+            Posted::Sent(Outcome::Unknown(error)) => Sent::Unknown(error),
+            Posted::Sent(Outcome::Refused(refusal)) => return Err(refusal),
+            Posted::Unseated => {
+                let afar = conversations_sealed::peer::<Rooms<S>>(host, &held, &channel).await?;
+                Sent::Held(Awaits::of(afar.as_ref()))
+            }
+        })
     };
-    match posted.await {
-        Ok(Posted::Sent(Outcome::Taken)) => Sent::Landed,
-        Ok(Posted::Sent(Outcome::Unknown(error))) => Sent::Unknown(error),
-        Ok(Posted::Unseated) => Sent::Held(unseated),
-        Ok(Posted::Sent(Outcome::Refused(refusal))) | Err(refusal) => {
-            Sent::Unsent(Unsent::Refused(refusal))
-        }
-    }
+    let refused = |refusal: Error| Sent::Unsent(Unsent::Refused(refusal));
+    posted.await.unwrap_or_else(refused)
 }

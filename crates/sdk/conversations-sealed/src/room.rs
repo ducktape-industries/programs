@@ -10,7 +10,7 @@ use conversations_contract::{
     generation_of, place_at,
 };
 use error::Error;
-use futures::future::try_join_all;
+use futures::future::{try_join, try_join_all};
 use futures::lock::{Mutex, OwnedMutexGuard};
 use mls_keys::{Committed, Ending, Heard, Keys, Store};
 use mls_view::{Device, Plan, fault};
@@ -59,16 +59,38 @@ pub enum Opened {
 }
 
 /// How this device stands in a sealed place: `joined` in the group it posts to, or in the copy of
-/// the other network's before there is one; `reads_all` once every post there can be read here;
-/// `lost` why nobody is left who could let it in, where that is so.
+/// the other network's before there is one; `reads_all` once every post there can be read here.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Standing {
     pub joined: bool,
     pub reads_all: bool,
+    pub within: bool,
+}
+
+/// A place read on: the group this network orders there, whether the other network orders one, and how
+/// this device stands in them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Read {
+    pub group: Option<Group>,
+    pub there: bool,
+    pub standing: Standing,
+}
+
+/// What a place's group owes and what this device may do about it: `owed` where the group lacks someone
+/// or something, `may_commit` where this device may commit it, `lost` why nobody is left who could let
+/// this device in, where that is so.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Dues {
     pub owed: bool,
     pub may_commit: bool,
     pub lost: Option<Lost>,
-    pub within: bool,
+}
+
+/// One group of a place, and the first page of what was posted there past what this device read, asked
+/// beside the group.
+struct Side {
+    group: Group,
+    rows: Vec<MlsRow>,
 }
 
 /// The turns at a place's group on a host whose windows share none.
@@ -174,32 +196,96 @@ pub async fn read_on<C: Client>(
 ) -> Result<bool, Error> {
     let keys = held.keys(host);
     let turn = keys.turn().await?;
-    let read = read_in_turn::<C>(host, held, (place, place), group).await;
+    let read = read_in_turn::<C>(host, held, (place, place), group, None).await;
     turn.end().await?;
     read
 }
 
-async fn read_there<C: Client>(
+/// What was posted at a place past what this device read of the group it keeps as `at`.
+async fn posted<C: Client>(
     host: &C::Host,
     held: &Held<C>,
-    place: &str,
-) -> Result<Option<bool>, Error> {
-    let Some(copy) = across::group_there::<C>(host, place).await? else {
-        return Ok(None);
+    (place, at): (&str, &str),
+) -> Result<Vec<MlsRow>, Error> {
+    let asked = conversations_contract::ask::MlsSealed {
+        resource: C::resource(place),
+        after: held.keys(host).cursor(at.to_owned()).await?,
+        limit: PAGE,
     };
-    let at = across::there(place);
-    let keys = held.keys(host);
-    let turn = keys.turn().await?;
-    let read = read_in_turn::<C>(host, held, (place, &at), &copy).await;
-    turn.end().await?;
-    read.map(Some)
+    host.query(asked).await
 }
 
+/// None as soon as the place is told to have no such group: one that seals nothing waits for no key.
+async fn side<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    at: (&str, &str),
+    group: impl Future<Output = Result<Option<Group>, Error>>,
+) -> Result<Option<Side>, Error> {
+    let group = async { (group.await.map_err(Some)).and_then(|group| group.ok_or(None)) };
+    let rows = async { Ok(posted::<C>(host, held, at).await) };
+    match try_join(group, rows).await {
+        Ok((group, rows)) => Ok(Some(Side { group, rows: rows? })),
+        Err(None) => Ok(None),
+        Err(Some(fault)) => Err(fault),
+    }
+}
+
+async fn read_side<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    at: (&str, &str),
+    Side { group, rows }: Side,
+) -> Result<(Group, bool), Error> {
+    let keys = held.keys(host);
+    let turn = keys.turn().await?;
+    let read = read_in_turn::<C>(host, held, at, &group, Some(rows)).await;
+    turn.end().await?;
+    Ok((group, read?))
+}
+
+/// Reads a place on. Its posts open once this is over, so it asks nothing they do not need: what its
+/// group owes is [`dues`].
+pub async fn read<C: Client>(host: &C::Host, held: &Held<C>, place: &str) -> Result<Read, Error> {
+    let kept_there = across::there(place);
+    let (here, there) = ((place, place), (place, kept_there.as_str()));
+    let (side_here, side_there) = try_join(
+        side::<C>(host, held, here, group::<C>(host, place)),
+        side::<C>(host, held, there, across::group_there::<C>(host, place)),
+    )
+    .await?;
+    let joined_there = match side_there {
+        Some(side) => Some(read_side::<C>(host, held, there, side).await?.1),
+        None => None,
+    };
+    let (group, joined_here) = match side_here {
+        Some(side) => {
+            let (group, joined) = read_side::<C>(host, held, here, side).await?;
+            (Some(group), Some(joined))
+        }
+        None => (None, None),
+    };
+    let standing = Standing {
+        joined: joined_here.or(joined_there).unwrap_or(false),
+        reads_all: joined_there.unwrap_or(true),
+        within: emulation::<C>(held).is_some(),
+    };
+    Ok(Read {
+        group,
+        there: joined_there.is_some(),
+        standing,
+    })
+}
+
+/// Reads one group on, in this device's turn. `beside` was asked beside the group: what another window
+/// heard since is passed over, and where the group moved past it, what was posted is asked once more,
+/// since a post of an epoch this device left opens only by its archive.
 async fn read_in_turn<C: Client>(
     host: &C::Host,
     held: &Held<C>,
     (place, at): (&str, &str),
     group: &Group,
+    beside: Option<Vec<MlsRow>>,
 ) -> Result<bool, Error> {
     let keys = held.keys(host);
     let current = generation_of(&group.group_id);
@@ -207,15 +293,14 @@ async fn read_in_turn<C: Client>(
     let joined = mls_view::join(host, held, &now, group).await?;
     archive::keep::<C>(host, held, &now).await?;
     let mut ended = BTreeMap::new();
+    let mut may_be_behind = beside.is_some();
+    let mut rows = match beside {
+        Some(rows) => rows,
+        None => posted::<C>(host, held, (place, at)).await?,
+    };
     loop {
-        let asked = conversations_contract::ask::MlsSealed {
-            resource: C::resource(place),
-            after: keys.cursor(at.to_owned()).await?,
-            limit: PAGE,
-        };
-        let rows = host.query(asked).await?;
-        let more = rows.len() >= PAGE as usize;
-        for row in &rows {
+        let read_to = keys.cursor(at.to_owned()).await?;
+        for row in rows.iter().filter(|row| row.seq > read_to) {
             if side_of(place, row) != at {
                 keys.read_to(at.to_owned(), row.seq).await?;
                 continue;
@@ -245,9 +330,14 @@ async fn read_in_turn<C: Client>(
             }
             keys.read_to(at.to_owned(), row.seq).await?;
         }
-        if !more {
+        let more = rows.len() >= PAGE as usize;
+        let moved_past = joined && keys.epoch(now.clone()).await? < Some(group.epoch);
+        let asks_again = more || (may_be_behind && moved_past);
+        if !asks_again {
             break;
         }
+        may_be_behind = false;
+        rows = posted::<C>(host, held, (place, at)).await?;
     }
     if !joined {
         return Ok(false);
@@ -413,10 +503,7 @@ async fn open_unread<C: Client>(
         .collect();
     let mut opened = BTreeMap::new();
     if !ahead.is_empty() {
-        read_there::<C>(host, held, place).await?;
-        if let Some(group) = group::<C>(host, place).await? {
-            read_on::<C>(host, held, place, &group).await?;
-        }
+        read::<C>(host, held, place).await?;
         opened = kept_posts::<C>(host, held, place, &ahead).await?;
         read_to = ReadTo::of::<C>(host, held, place).await?;
     }
@@ -519,26 +606,15 @@ async fn recover_one<C: Client>(
     Ok(Some(Opened::Said(said)))
 }
 
-pub async fn read<C: Client>(
+pub async fn dues<C: Client>(
     host: &C::Host,
     held: &Held<C>,
     place: &str,
-    group: Option<&Group>,
-    readers: &Readers,
-) -> Result<Standing, Error> {
-    let there = read_there::<C>(host, held, place).await?;
-    let reads_all = there.unwrap_or(true);
-    let within = emulation::<C>(held).is_some();
-    let Some(group) = group else {
-        return Ok(Standing {
-            joined: there.unwrap_or(false),
-            reads_all,
-            within,
-            ..Standing::default()
-        });
-    };
-    let joined = read_on::<C>(host, held, place, group).await?;
-    let accounts = readers.accounts.clone().unwrap_or_default();
+    group: &Group,
+    joined: bool,
+) -> Result<Dues, Error> {
+    let readers = C::readers(host, place).await?;
+    let accounts = readers.accounts.unwrap_or_default();
     let named = named(place, group);
     let plan = room_plan::<C>(host, held, &named, group, &accounts).await?;
     let mine = plan.live && accounts.contains(&held.account);
@@ -546,13 +622,10 @@ pub async fn read<C: Client>(
         true => None,
         false => lost::<C>(host, held, &named, group, &accounts).await?,
     };
-    Ok(Standing {
-        joined,
-        reads_all,
+    Ok(Dues {
         owed: plan.owed || group.behind,
         may_commit: mine && !readers.archived,
         lost,
-        within,
     })
 }
 

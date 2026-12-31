@@ -27,6 +27,8 @@ struct State {
     // cancels them
     held: Vec<Request>,
     events: Vec<Event>,
+    // what the node answered since the last `round`, where it stands `far_away`
+    on_the_way: Option<Vec<Event>>,
     after_frame: Vec<Hook>,
     declared: Option<Vec<methods::Capability>>,
     pieces: Vec<Piece>,
@@ -86,7 +88,8 @@ enum Opens {
 /// - a subscription stays open, quiet until the test feeds it through
 ///   [`stream`](Self::stream), before or after the view subscribes, but for what a host says to
 ///   every view that asks: one a test has not taken the feed of before the view opens hears that it
-///   stands in a pane, and that its window holds a visit before the one it shows;
+///   stands in a pane, and that its window holds a visit before the one it shows; and where the view
+///   subscribes to its session again, it hears the one it was last sent;
 /// - what a view asks of a role, by its own crate or its trait, comes to the handler of that, each to one
 ///   of its own where both are called the same. The role is filled by a program of its own name until a
 ///   test says who [`fills`](Self::fills) it, or that its own handler of `programs` answers that
@@ -205,6 +208,21 @@ impl FakeHost {
         if writes(kind.as_str()) {
             moved(state, |_| true);
         }
+    }
+
+    /// The node stands far away from now on: what it answers waits for the next
+    /// [`round`](Self::round), so a test counts how often in a row a view has to ask it.
+    pub fn far_away(&self) {
+        self.0.borrow_mut().on_the_way = Some(Vec::new());
+    }
+
+    /// All that the node was asked until now is answered at once.
+    pub fn round(&self) {
+        let mut state = self.0.borrow_mut();
+        let answers = state.on_the_way.as_mut().map(std::mem::take);
+        let answers = answers.expect("a node that is not `far_away` answers by itself");
+        assert!(!answers.is_empty(), "the node has nothing to answer");
+        state.events.extend(answers);
     }
 
     pub fn measure_text(&self) {
@@ -519,6 +537,7 @@ impl FakeHost {
         }
         for stream in state.streams.values() {
             let mut stream = stream.borrow_mut();
+            stream.session = None;
             if let Some(host) = stream.host.take() {
                 for id in stream.ids.drain(..) {
                     host.close_stream(id);
@@ -759,7 +778,8 @@ impl FakeHost {
                         if stream.closed {
                             host.close_stream(request.id);
                         }
-                        (stream.held.clone()).map(|payload| Event::Response {
+                        let stands = (stream.session.clone()).or_else(|| stream.held.clone());
+                        stands.map(|payload| Event::Response {
                             id: request.id,
                             result: Ok(payload),
                             done: false,
@@ -771,7 +791,13 @@ impl FakeHost {
             if held {
                 state.held.push(request.clone());
             }
-            state.events.extend(event);
+            let State {
+                on_the_way, events, ..
+            } = &mut *state;
+            match on_the_way {
+                Some(on_the_way) if asks_the_node(kind) => on_the_way.extend(event),
+                _ => events.extend(event),
+            }
         }
         if submitted {
             moved(&mut state, |_| true);
@@ -785,6 +811,12 @@ impl FakeHost {
         hooks.append(&mut state.after_frame);
         state.after_frame = hooks;
     }
+}
+
+fn asks_the_node(kind: &str) -> bool {
+    use methods::Capability::{Blob, Chain, Op, Program};
+    methods::Capability::of_kind(kind)
+        .is_some_and(|(capability, _)| matches!(capability, Blob | Chain | Op | Program))
 }
 
 /// Whether the tree the host shows is another one after this frame.
@@ -1511,6 +1543,8 @@ struct StreamState {
     closed: bool,
     host: Option<crate::host::Host>,
     held: Option<Vec<u8>>,
+    /// The session last sent to the code that runs now: new code hears it once its test sends it.
+    session: Option<Vec<u8>>,
 }
 
 /// What a test sends down a method's subscriptions.
@@ -1566,12 +1600,17 @@ impl<C: Method> StreamSender<C> {
         if block {
             moved(&mut host, |_| true);
         }
+        drop((state, host));
+        if C::KIND == methods::HostSession::KIND {
+            self.state.borrow_mut().session = Some(payload);
+        }
     }
     /// `item` to every open subscription and to each one opened later as its first item, as a
     /// host's watch answers whoever subscribes with what stands.
     pub fn hold(&self, item: C::Reply) {
         let payload = Self::encoded(&item);
         let mut state = self.state.borrow_mut();
+        state.session = None;
         state.held = Some(payload.clone());
         self.host
             .0

@@ -34,11 +34,11 @@ fn hears(
 ) -> u64 {
     let ask = answers.ask(from, asked);
     let sessions = answers.host().stream::<HostSession>();
-    sessions.send(Session {
+    sessions.hold(Session {
         account: None,
         ..signed_in(net)
     });
-    sessions.send(signed_in(net));
+    sessions.hold(signed_in(net));
     answers.run_until_parked();
     ask
 }

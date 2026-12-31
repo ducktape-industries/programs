@@ -9,9 +9,7 @@ use mls_member::Member;
 use std::cell::Cell;
 use std::rc::Rc;
 
-use view::methods::{
-    ChainStatus, HostRandom, HostSession, KeySign, NodeStatus, Query as Ask, Signing, Submit,
-};
+use view::methods::{HostRandom, HostSession, KeySign, Query as Ask, Signing, Submit};
 
 use super::*;
 use crate::sealed::crypt::{self, Folder};
@@ -65,13 +63,6 @@ fn rigged(net: &Network) -> TestAppContext {
     let signer = net.clone();
     cx.host()
         .handle::<KeySign>(move |signing| Ok(signer.view_sign(me, files::PROGRAM, &signing)));
-    let status = net.clone();
-    cx.host().handle::<ChainStatus>(move |()| {
-        Ok(NodeStatus {
-            chain_id: NET.into(),
-            ..status.status()
-        })
-    });
     let drawn = Rc::new(Cell::new(0u8));
     cx.host().handle::<HostRandom>(move |n| {
         drawn.set(drawn.get().wrapping_add(1));

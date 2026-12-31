@@ -565,7 +565,7 @@ pub(super) fn say(line: impl std::fmt::Display) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{CHAIN, DEV_SEED, key_from_seed};
+    use crate::{DEV_SEED, key_from_seed};
     use commonware_cryptography::Signer as _;
     use view::methods::Submit;
 
@@ -587,7 +587,7 @@ mod tests {
         let body = wire::Body {
             scheme: abi::Scheme::Ed25519,
             signer: net.key_of(net.me()),
-            network: CHAIN.as_bytes().to_vec(),
+            network: net.chain_id().into_bytes(),
             anchor,
             salt,
             target: identity::PROGRAM.into(),

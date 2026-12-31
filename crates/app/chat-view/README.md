@@ -335,11 +335,19 @@ that text too, so what someone put in since stays. A field nobody wrote in follo
 name in Rename.
 
 ## Sealed rooms
-A direct room between two people, or a members-only channel of people, can be sealed: conversations keeps only MLS (RFC 9420) messages, and plaintext exists only on its readers' devices (`sealing.rs`, on the device side in `crates/sdk/mls-view` and its member in `crates/lib/mls-member` over the vendored openmls). A room's readers are a DM's two people, or a channel's owner and seated accounts (`Channel`, `Members`), read fresh each time a sealed room is read or committed and as a room is sealed. The protocol, which any client keeps: [conversations' README](../conversations/README.md#a-sealed-rooms-protocol). This view keeps it over `crates/sdk/chat-sealed`, `crates/sdk/conversations-sealed` and `crates/sdk/devices-sealed`, as the command `ducktape-sealed` does; what follows is what the app has of its own.
+A direct room between two people, or a members-only channel of people, can be sealed: conversations keeps only MLS (RFC 9420) messages, and plaintext exists only on its readers' devices (`sealing.rs`, on the device side in `crates/sdk/mls-view` and its member in `crates/lib/mls-member` over the vendored openmls). A room's readers are a DM's two people, or a channel's owner and seated accounts (`Channel`, `Members`), read fresh each time what a sealed room owes is read, as it is committed in and as it is sealed. The protocol, which any client keeps: [conversations' README](../conversations/README.md#a-sealed-rooms-protocol). This view keeps it over `crates/sdk/chat-sealed`, `crates/sdk/conversations-sealed` and `crates/sdk/devices-sealed`, as the command `ducktape-sealed` does; what follows is what the app has of its own.
 - **This device.** One MLS member per device, which the app host holds for chat in chat's own
   store and opens in a turn chat asks for (`key.mls`, `key.mls_turn`; `member.rs`, on
   `mls_keys::Hosted`), in place of the view keeping one. An app that holds no member refuses
   `key.mls`, and nothing seals there.
+- **What a room's first message waits for.** `chat_sealed::read_room` asks for the group and for what was
+  posted past the point this device read to, side by side, so a room opens in one round to the node; only where
+  the group moved past those posts meanwhile are they asked for once more. What no message needs to open takes
+  several rounds in a row, so it is read after that (`chat_sealed::beside`): what the group owes (its readers, their
+  keys and entries, who may still let this device in), which a header, a commit or a new start goes by, and in a
+  room between two networks how far the other one's keys are. A message held there is sent again each time that
+  answer moves, since it moves nothing else of the room. The room's seat on this device names its network by the app's
+  session and asks the node for none of it.
 - **Several windows.** Every open chat view passes over the one member its app holds, so a pass first
   only reads what it owes the account; one that owes an op takes the store's turn `account/pass`, which
   every window shares, and passes again, so windows that see one change at once send each op once

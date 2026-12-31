@@ -1,7 +1,8 @@
 //! A device whose key is not in its account, over the fake node and a member the host holds: Chat
 //! puts the key there as it opens, with nothing pressed and no signature asked beside the frame's; and
-//! its notifier keeps the account's devices together with Chat closed.
-use super::frame::{asked, given};
+//! its notifier keeps the account's devices together with Chat closed. And how often a device far from
+//! its node has to ask it before a sealed room's posts are read.
+use super::frame::{answered, asked, given};
 use crate::Chat;
 use crate::notifier::ChatNotices;
 use conversation::frame::{
@@ -57,14 +58,17 @@ fn network() -> Network {
 /// conversation is drawn by its link, and a chain with no salt in its name has none.
 fn session_of(net: &Network) -> Session {
     Session {
-        chain_id: "live#0a1b2c3d".into(),
+        chain_id: format!("{}#0a1b2c3d", net.chain_id()),
         ..net.session()
     }
 }
 
 /// Chat open on the device that keeps `member`, for whoever the network's app signs as.
 fn opened(net: &Network, member: &KeptMember) -> TestAppContext {
-    let mut cx = TestAppContext::new();
+    opened_in(TestAppContext::new(), net, member)
+}
+
+fn opened_in(mut cx: TestAppContext, net: &Network, member: &KeptMember) -> TestAppContext {
     net.back(&cx.host());
     member.answers(&cx.host());
     cx.host().mints(0);
@@ -141,7 +145,10 @@ struct InRoom {
 
 impl InRoom {
     fn entered(net: &Network, member: &KeptMember, with: u64) -> InRoom {
-        let mut cx = opened(net, member);
+        InRoom::pressed(opened(net, member), net, with)
+    }
+
+    fn pressed(mut cx: TestAppContext, net: &Network, with: u64) -> InRoom {
         cx.simulate_click(&format!("chat-sidebar-dm-{with}"));
         cx.run_until_parked();
         InRoom {
@@ -149,6 +156,16 @@ impl InRoom {
             id: chat::dm_channel_id(net.me(), with),
             asks: 0,
         }
+    }
+
+    /// The room pressed once the app of this device started again, far from its node.
+    fn pressed_far_away(self, net: &Network, member: &KeptMember, with: u64) -> InRoom {
+        let again = TestAppContext::new();
+        again.host().share_store(&self.cx.host());
+        drop(self);
+        let again = opened_in(again, net, member);
+        again.host().far_away();
+        InRoom::pressed(again, net, with)
     }
 
     fn asks(&mut self, kind: &str, body: Vec<u8>) -> Vec<u8> {
@@ -169,14 +186,43 @@ impl InRoom {
         assert_eq!(talk::decode::<Posted>(&answer), Some(Posted::Taken));
     }
 
-    fn first_post(&mut self) -> Option<Vec<Block>> {
-        let open = SealedOpen {
+    fn open(&self, seq: u64) -> Vec<u8> {
+        talk::encode(&SealedOpen {
             at: crate::place::in_thread(&self.id, None),
-            seqs: vec![1],
-        };
-        let answer = self.asks(SEALED_OPEN, talk::encode(&open));
-        let opened = talk::decode::<SealedOpened>(&answer).expect("the posts decode");
-        opened.rows.into_iter().find_map(|(_, said)| said)
+            seqs: vec![seq],
+        })
+    }
+
+    fn first_post(&mut self) -> Option<Vec<Block>> {
+        let answer = self.asks(SEALED_OPEN, self.open(1));
+        said_in(&answer)
+    }
+
+    /// The post at `seq`, after so many rounds to a node far away.
+    fn post_after(&mut self, seq: u64) -> (usize, Option<Vec<Block>>) {
+        self.asks += 1;
+        let (ask, open) = (self.asks, self.open(seq));
+        let mut answer = asked(&mut self.cx, ask, SEALED_OPEN, open);
+        let mut rounds = 0;
+        while answer.is_none() {
+            self.cx.host().round();
+            self.cx.run_until_parked();
+            rounds += 1;
+            answer = answered(&self.cx, ask);
+        }
+        (rounds, answer.and_then(|answer| said_in(&answer)))
+    }
+}
+
+fn said_in(answer: &[u8]) -> Option<Vec<Block>> {
+    let opened = talk::decode::<SealedOpened>(answer).expect("the posts decode");
+    opened.rows.into_iter().find_map(|(_, said)| said)
+}
+
+fn direct_to(counterpart: u64) -> chat::Op {
+    chat::Op::CreateDmChannel {
+        counterpart,
+        name: "dm".into(),
     }
 }
 
@@ -189,11 +235,7 @@ fn read_once_the_older_one_ran(before: impl FnOnce(&mut InRoom)) -> Option<Vec<B
     net.sits(bo);
     drop(opened(&net, &net.a_member()));
     net.sits(ada);
-    let direct = chat::Op::CreateDmChannel {
-        counterpart: bo,
-        name: "dm".into(),
-    };
-    net.submit(ada, chat::PROGRAM, &direct).unwrap();
+    net.submit(ada, chat::PROGRAM, &direct_to(bo)).unwrap();
     let older = (net.key_of(ada), net.a_member());
     InRoom::entered(&net, &older.1, bo).says("hello");
 
@@ -226,4 +268,29 @@ fn a_new_device_opens_the_room_in_view_with_chat_closed_on_the_older_one() {
 fn a_new_device_opens_what_came_before_in_a_room_it_wrote_in_first() {
     let read = read_once_the_older_one_ran(|phone| phone.says("from the phone"));
     assert_eq!(read, Some(vec![Block::paragraph("hello")]));
+}
+
+#[test]
+fn far_from_the_node_a_sealed_room_opens_what_it_kept_at_once_and_what_is_new_in_one_round() {
+    let net = network();
+    let (ada, bo) = (net.me(), net.person("bo"));
+    net.sits(bo);
+    let member = net.a_member();
+    drop(opened(&net, &member));
+    net.sits(ada);
+    net.submit(ada, chat::PROGRAM, &direct_to(bo)).unwrap();
+    let mut hers = InRoom::entered(&net, &net.a_member(), bo);
+    hers.says("hello");
+    net.sits(bo);
+    let mut his = InRoom::entered(&net, &member, ada);
+    assert_eq!(his.first_post(), Some(vec![Block::paragraph("hello")]));
+    net.sits(ada);
+    hers.says("are you there");
+
+    net.sits(bo);
+    let mut his = his.pressed_far_away(&net, &member, ada);
+    let kept = (0, Some(vec![Block::paragraph("hello")]));
+    assert_eq!(his.post_after(1), kept);
+    let new = (1, Some(vec![Block::paragraph("are you there")]));
+    assert_eq!(his.post_after(2), new);
 }

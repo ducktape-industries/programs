@@ -1,8 +1,8 @@
 //! What a room's header says of its seal: that this device has not joined it, why this device could
 //! not enter its account, that an agent's room is never sealed, and nothing over a person's room read
 //! or unsealed; what chat says once its settings started again; and who reads a room.
-use chat_sealed::{Direct, RoomSeal};
-use conversations_sealed::{Client as _, Lost, Standing};
+use chat_sealed::{Beside, Direct, RoomSeal};
+use conversations_sealed::{Client as _, Dues, Lost, Standing};
 
 use super::dms::{desk, dm_id, hand, three_dms};
 use super::*;
@@ -14,10 +14,15 @@ fn stands(cx: &mut TestAppContext, view: &Entity<Chat>, device: Entering, joined
         joined,
         ..Standing::default()
     };
-    stands_so(cx, view, device, standing);
+    stands_so(cx, view, device, (standing, Some(Dues::default())));
 }
 
-fn stands_so(cx: &mut TestAppContext, view: &Entity<Chat>, device: Entering, standing: Standing) {
+fn stands_so(
+    cx: &mut TestAppContext,
+    view: &Entity<Chat>,
+    device: Entering,
+    (standing, dues): (Standing, Option<Dues>),
+) {
     cx.update(view, |chat, _, cx| {
         chat.seals.device = device;
         let seal = RoomSeal {
@@ -32,9 +37,8 @@ fn stands_so(cx: &mut TestAppContext, view: &Entity<Chat>, device: Entering, sta
                 seated: Vec::new(),
             }),
             there: false,
-            afar: None,
             standing,
-            keys: Default::default(),
+            beside: dues.map(|dues| Beside { dues, afar: None }),
         };
         let seal = std::rc::Rc::new(std::cell::RefCell::new(seal));
         chat.seals.rooms.insert("general".into(), seal);
@@ -55,19 +59,22 @@ fn a_room_this_device_has_not_joined_says_a_message_joins_it_on_a_desktop_and_a_
 
 #[test]
 fn a_room_another_app_on_this_devices_key_reads_says_so_on_a_desktop_and_a_phone() {
-    let own_seat = Standing {
-        may_commit: true,
-        lost: Some(Lost::OwnSeat),
+    let within = Standing {
         within: true,
         ..Standing::default()
     };
+    let own_seat = Dues {
+        owed: false,
+        may_commit: true,
+        lost: Some(Lost::OwnSeat),
+    };
     let standings = [
-        (Entering::Taken, Standing::default()),
-        (Entering::Within, own_seat),
+        (Entering::Taken, (Standing::default(), None)),
+        (Entering::Within, (within, Some(own_seat))),
     ];
     for (mut cx, view) in [opened(), super::phone::in_general()] {
-        for (device, standing) in standings.clone() {
-            stands_so(&mut cx, &view, device, standing);
+        for (device, stands) in standings.clone() {
+            stands_so(&mut cx, &view, device, stands);
             assert!(cx.has_text(&words::SEAL_TAKEN), "{:?}", cx.texts());
             assert!(!cx.has_text(&words::SEAL_WAITS), "{:?}", cx.texts());
         }

@@ -10,7 +10,7 @@ use futures::executor::block_on;
 use mls_keys::{Kept, Keys, Names, Store};
 use view::host::Error;
 use view::testing::FakeHost;
-use view_wire::methods::{ChainStatus, KeyMls, NodeStatus};
+use view_wire::methods::KeyMls;
 
 use crate::Network;
 
@@ -87,15 +87,8 @@ pub struct KeptMember {
 }
 
 impl KeptMember {
-    /// Answers for whatever runs behind `host`, which reads the chain by the id its programs know.
+    /// Answers for whatever runs behind `host`.
     pub fn answers(&self, host: &FakeHost) {
-        let net = self.store.net.clone();
-        host.handle::<ChainStatus>(move |()| {
-            Ok(NodeStatus {
-                chain_id: net.chain_id(),
-                ..net.status()
-            })
-        });
         let member = self.clone();
         host.handle::<KeyMls>(move |ask| block_on(answered(&member.kept, &member.store, ask.call)));
     }

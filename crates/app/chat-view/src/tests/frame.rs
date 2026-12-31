@@ -514,9 +514,8 @@ fn unjoined(chat: &Chat, channel: &str) -> chat_sealed::RoomSeal<crate::member::
             seated: Vec::new(),
         }),
         there: false,
-        afar: None,
         standing: Default::default(),
-        keys: Default::default(),
+        beside: None,
     }
 }
 
