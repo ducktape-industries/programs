@@ -1061,10 +1061,16 @@ impl Pages {
     }
 
     pub(crate) fn follow(&mut self, url: String, cx: &mut Context<Self>) {
-        let target = link_target(&url, &self.renames());
-        match target.filter(|_| !self.in_a_card) {
-            Some(target) => self.go(target, cx),
-            None => cx.host().open_link(&self.leads_to(&url)),
+        let to_a_page = link_target(&url, &self.renames()).filter(|_| !self.in_a_card);
+        let Some((network, target)) = to_a_page else {
+            return cx.host().open_link(&self.leads_to(&url));
+        };
+        let is_of_this_network = is_this_chain(&self.chain, &network);
+        let is_the_page_shown = self.shown_page() == Some(target.page());
+        let shows_one_page_at_a_time = cx.touch();
+        match is_of_this_network & (is_the_page_shown | shows_one_page_at_a_time) {
+            true => self.go(target, cx),
+            false => cx.host().open_link_beside(&url),
         }
     }
 
@@ -1212,13 +1218,13 @@ pub(crate) fn target_of(tail: &[&str]) -> Option<Target> {
     }
 }
 
-pub(crate) fn link_target(url: &str, renames: &Renames) -> Option<Target> {
+fn link_target(url: &str, renames: &Renames) -> Option<(ducklink::ChainId, Target)> {
     let link = ducklink::Link::parse(url).ok()?;
     if renames.now(&link.program) != pages_contract::PROGRAM {
         return None;
     }
     let tail: Vec<&str> = link.tail.iter().map(|part| part.as_str()).collect();
-    target_of(&tail)
+    Some((link.chain, target_of(&tail)?))
 }
 
 pub(crate) fn code_copy(id: u64) -> String {
@@ -1241,10 +1247,13 @@ fn picture_path(chain: &str, url: &str, renames: &Renames, files: Option<&str>) 
         return Some(url.to_owned());
     }
     let link = ducklink::Link::parse(url).ok()?;
-    let here = chain.parse::<ducklink::ChainId>();
-    let is_here = here.is_ok_and(|here| here == link.chain);
     let is_a_file = Some(renames.now(&link.program)) == files;
-    (is_here & is_a_file).then(|| format!("/{}", link.tail.join("/")))
+    (is_this_chain(chain, &link.chain) & is_a_file).then(|| format!("/{}", link.tail.join("/")))
+}
+
+fn is_this_chain(chain: &str, named: &ducklink::ChainId) -> bool {
+    let here = chain.parse::<ducklink::ChainId>();
+    here.is_ok_and(|here| here == *named)
 }
 
 #[cfg(test)]
@@ -1253,34 +1262,24 @@ mod tests {
 
     #[test]
     fn a_page_link_names_its_page_and_any_other_link_opens_outside() {
-        let link = ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &["42"]).expect("a link");
+        let network = "example-0a1b2c3d";
+        let chain = network.parse::<ducklink::ChainId>().expect("a network");
         let renames = Renames::default();
-        assert_eq!(link_target(&link, &renames), Some(Target::Page(42)));
-        let former = ducklink::mint("duckpond-725bcad1", "pages", &["42"]).expect("a link");
+        let check = |tail: &[&str], target| {
+            let link = ducklink::mint(network, pages::PROGRAM, tail).expect("a link");
+            assert_eq!(link_target(&link, &renames), Some((chain.clone(), target)));
+        };
+        check(&["42"], Target::Page(42));
+        check(&["42", "7"], Target::Block(42, 7));
+        check(&["42", "v", "3"], Target::Version(42, 3));
+        check(&["42", "run", "5"], Target::Run(42, 5));
+        check(&["42", "7", "comments"], Target::Comments(42, 7));
+        let former = ducklink::mint(network, "pages", &["42"]).expect("a link");
         assert_eq!(link_target(&former, &renames), None);
         let renamed = Renames::from_iter([("pages".to_owned(), pages::PROGRAM.to_owned())]);
-        assert_eq!(link_target(&former, &renamed), Some(Target::Page(42)));
-        let block =
-            ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &["42", "7"]).expect("a link");
-        assert_eq!(link_target(&block, &renames), Some(Target::Block(42, 7)));
-        let version =
-            ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &["42", "v", "3"]).expect("a link");
         assert_eq!(
-            link_target(&version, &renames),
-            Some(Target::Version(42, 3))
-        );
-        let run = ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &["42", "run", "5"])
-            .expect("a link");
-        assert_eq!(link_target(&run, &renames), Some(Target::Run(42, 5)));
-        let comments = ducklink::mint(
-            "duckpond-725bcad1",
-            pages::PROGRAM,
-            &["42", "7", "comments"],
-        )
-        .expect("a link");
-        assert_eq!(
-            link_target(&comments, &renames),
-            Some(Target::Comments(42, 7))
+            link_target(&former, &renamed),
+            Some((chain, Target::Page(42)))
         );
         assert_eq!(link_target("https://x.y", &renames), None);
     }

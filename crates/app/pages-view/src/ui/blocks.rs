@@ -3340,6 +3340,22 @@ mod row_tests {
     }
 
     #[test]
+    fn another_page_listed_in_a_page_opens_in_a_pane_of_its_own() {
+        const ANOTHER: &str = "duck://dognet-b5b6ea90/@ducktape-industries/pages/2";
+        let embed = pages::Kind::Embed {
+            link: ANOTHER.into(),
+            show: pages::Show::Card,
+        };
+        let (mut cx, pages) = with_blocks(vec![(7, embed, "")]);
+        cx.update(&pages, |view, _, _| view.chain = CHAIN.into());
+        cx.simulate_click("pages-embed-7-open");
+        cx.run_until_parked();
+        assert_eq!(cx.host().visited(LinkPlace::Beside), [ANOTHER]);
+        let shown = pages.read(|view| view.doc.as_ref().map(|doc| doc.page.id));
+        assert_eq!(shown, Some(1));
+    }
+
+    #[test]
     fn a_canvas_embed_starts_open_in_its_card_and_its_title_row_folds_or_opens_it() {
         let embed = pages::Kind::Embed {
             link: FRAME_LINK.into(),

@@ -626,6 +626,7 @@ mod tests {
         host.never::<view::methods::Query<messaging_trait::Asked>>();
         host.never::<view::methods::Query<agents_trait::Asked>>();
         host.never::<view::methods::Query<hierarchy_trait::Asked>>();
+        host.never::<view::methods::Query<programs_role::Contract>>();
         host.handle::<HostRandom>(|_| Ok(vec![14, 0, 0, 0, 0, 0, 0, 0]));
         host.handle::<Submit<pages::Pages>>(|_| {
             Ok(Submitted::Applied {
@@ -1224,7 +1225,18 @@ mod tests {
     }
 
     fn link_to(page: PageId) -> String {
-        ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &[&page.to_string()]).expect("a link")
+        ducklink::mint(left::CHAIN, pages::PROGRAM, &[&page.to_string()]).expect("a link")
+    }
+
+    fn opened_on_its_network(cx: &mut TestAppContext) -> Entity<Pages> {
+        let pages = cx.open::<Pages>();
+        cx.host().stream::<HostSession>().send(Session {
+            chain_id: left::CHAIN.into(),
+            connected: true,
+            ..Session::default()
+        });
+        cx.run_until_parked();
+        pages
     }
 
     fn steps(cx: &TestAppContext) -> Vec<view::methods::Navigation> {
@@ -1298,7 +1310,7 @@ mod tests {
         let mut cx = TestAppContext::new();
         answer(&cx, Rc::new(Cell::new(true)));
         let routes = cx.host().stream::<HostRoute>();
-        let pages = cx.open::<Pages>();
+        let pages = opened_on_its_network(&mut cx);
         cx.simulate_touch(true);
         routes.send("1".to_owned());
         cx.run_until_parked();
@@ -1334,7 +1346,8 @@ mod tests {
         let found = Rc::new(Cell::new(true));
         answer(&cx, found.clone());
         let routes = cx.host().stream::<HostRoute>();
-        let pages = cx.open::<Pages>();
+        let pages = opened_on_its_network(&mut cx);
+        cx.simulate_touch(true);
         routes.send("1".to_owned());
         cx.run_until_parked();
         found.set(false);
@@ -1350,7 +1363,8 @@ mod tests {
         let mut cx = TestAppContext::new();
         answer(&cx, Rc::new(Cell::new(true)));
         let routes = cx.host().stream::<HostRoute>();
-        let pages = cx.open::<Pages>();
+        let pages = opened_on_its_network(&mut cx);
+        cx.simulate_touch(true);
         routes.send("1".to_owned());
         cx.run_until_parked();
         cx.update(&pages, |view, _, cx| {
@@ -1369,7 +1383,8 @@ mod tests {
         answer(&cx, Rc::new(Cell::new(true)));
         let routes = cx.host().stream::<HostRoute>();
         let returns = cx.host().stream::<view::methods::HostReturn>();
-        let pages = cx.open::<Pages>();
+        let pages = opened_on_its_network(&mut cx);
+        cx.simulate_touch(true);
         routes.send("1".to_owned());
         cx.run_until_parked();
         cx.update(&pages, |view, _, cx| view.follow(link_to(2), cx));

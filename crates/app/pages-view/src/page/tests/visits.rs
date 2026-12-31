@@ -1,4 +1,4 @@
-use view::methods::Navigation;
+use view::methods::{KeyState, LinkPlace, Navigation, WatchKey};
 use view::wire::{Event, ListOffset, ListScroll, Node};
 
 use super::*;
@@ -95,9 +95,14 @@ fn reading_page_one() -> (TestAppContext, Entity<Pages>) {
 }
 
 fn reading_with_link(link: String) -> (TestAppContext, Entity<Pages>) {
+    reading(link, false)
+}
+
+fn reading(link: String, touch: bool) -> (TestAppContext, Entity<Pages>) {
     let mut cx = TestAppContext::new();
     long_pages(&cx, link);
-    let pages = cx.open::<Pages>();
+    let pages = opened_on_its_network(&mut cx);
+    cx.simulate_touch(touch);
     cx.host().stream::<HostRoute>().send("1".to_owned());
     cx.run_until_parked();
     scrolls_to(&mut cx, 9, 4.);
@@ -131,17 +136,52 @@ fn a_link_to_another_page_pressed_with_the_key_held_is_the_hosts_to_place() {
         },
     );
     cx.run_until_parked();
-    assert_eq!(
-        cx.host().visited(view::methods::LinkPlace::Here),
-        [link_to(2)]
-    );
+    assert_eq!(cx.host().visited(LinkPlace::Here), [link_to(2)]);
     assert_eq!(shown(&mut cx, &pages).1, Some(1));
     assert_eq!(stands_at(&pages), (9, 4.));
 }
 
 #[test]
-fn a_link_to_another_page_is_one_visit_and_back_stands_where_it_was_pressed() {
+fn a_link_to_another_page_opens_in_a_pane_of_its_own_and_the_one_read_stays() {
+    for place in ["", "/30", "/30/comments", "/v/1"] {
+        let link = format!("{}{place}", link_to(2));
+        let (mut cx, pages) = reading_with_link(link.clone());
+        press_link(&mut cx);
+        assert_eq!(cx.host().visited(LinkPlace::Beside), [link]);
+        assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
+        assert_eq!(steps(&cx), [visit(1, 1)]);
+        assert_eq!(stands_at(&pages), (9, 4.));
+    }
+}
+
+#[test]
+fn who_only_reads_opens_a_link_to_another_page_in_a_pane_of_its_own_too() {
     let (mut cx, pages) = reading_page_one();
+    cx.host().stream::<WatchKey>().send(KeyState::Absent);
+    cx.run_until_parked();
+    cx.simulate_rich_click("pages-block-20", 0);
+    cx.run_until_parked();
+    assert_eq!(cx.host().visited(LinkPlace::Beside), [link_to(2)]);
+    assert_eq!(shown(&mut cx, &pages).1, Some(1));
+    assert_eq!(stands_at(&pages), (9, 4.));
+}
+
+#[test]
+fn a_link_to_a_page_of_another_network_is_never_the_page_of_that_number_here() {
+    let page = ["1", "40"];
+    let link = ducklink::mint("harbor#0a1b2c3d", pages::PROGRAM, &page).expect("a link");
+    for touch in [false, true] {
+        let (mut cx, pages) = reading(link.clone(), touch);
+        press_link(&mut cx);
+        assert_eq!(cx.host().visited(LinkPlace::Beside), [link.as_str()]);
+        assert_eq!(steps(&cx), [visit(1, 1)], "touch {touch}");
+        assert_eq!(stands_at(&pages), (9, 4.), "touch {touch}");
+    }
+}
+
+#[test]
+fn under_a_finger_a_link_to_another_page_is_one_visit_and_back_stands_where_it_was_pressed() {
+    let (mut cx, pages) = reading(link_to(2), true);
     press_link(&mut cx);
     assert_eq!(shown(&mut cx, &pages), (None, Some(2)));
     assert_eq!(steps(&cx), [visit(1, 1), visit(2, 2)]);
@@ -154,7 +194,7 @@ fn a_link_to_another_page_is_one_visit_and_back_stands_where_it_was_pressed() {
 #[test]
 fn a_link_to_a_block_opens_its_page_with_that_block_at_the_top() {
     let mut cx = TestAppContext::new();
-    long_pages(&cx, format!("{}/30", link_to(2)));
+    long_pages(&cx, link_to(2));
     let pages = cx.open::<Pages>();
     cx.host().stream::<HostRoute>().send("1/14".to_owned());
     cx.run_until_parked();
@@ -163,7 +203,8 @@ fn a_link_to_a_block_opens_its_page_with_that_block_at_the_top() {
         (5, 0.),
         "from the address the app opened"
     );
-    press_link(&mut cx);
+    cx.host().stream::<HostRoute>().send("2/30".to_owned());
+    cx.run_until_parked();
     assert_eq!(shown(&mut cx, &pages), (None, Some(2)));
     assert_eq!(stands_at(&pages), (21, 0.), "from another page");
 }
@@ -248,10 +289,11 @@ fn a_page_opened_from_its_own_link_again_is_no_visit() {
 
 #[test]
 fn a_link_that_names_no_page_leaves_the_one_open_and_says_so_until_another_opens() {
-    let (mut cx, pages) = reading_with_link(format!("{}/30", link_to(2)));
+    let (mut cx, pages) = reading_page_one();
     cx.simulate_link_to_nothing("nowhere");
     assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
-    press_link(&mut cx);
+    cx.host().stream::<HostRoute>().send("2/30".to_owned());
+    cx.run_until_parked();
     assert!(cx.find(design::OPENS_NOTHING).is_none());
 }
 

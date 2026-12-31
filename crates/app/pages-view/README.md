@@ -362,6 +362,12 @@ over pages left and opened again (`Doc::unfolded`). One made here starts folded 
 page and stands unfolded for its writer, who goes on writing in it. What leads to a block inside a
 folded one, a link, a comment or a word that find steps to, unfolds it (`Doc::unfold_to`).
 
+**Where a link in a page opens.** On a computer, pressing a link to another page in the text or
+opening a page listed in a block asks the app for a new pane in front (`Pages::follow`). The original
+page keeps its scroll position. A link within the same page takes the reader there in the same pane.
+On a phone the next page replaces this one, and Back returns to the line the reader left. Only links
+on the same network can open in place: the app handles links to other networks.
+
 **Where a page stands when a link leads to a block of it.** One opened by that link opens with the
 block's line at its top: nothing of the page was in sight before, so there is no place to keep
 (`Listed::lay`). In a page shown already the list moves no further than it must to show the block,
