@@ -31,6 +31,14 @@
     "How much of its disk each computer that takes runs keeps old build files on, so that the next build is quicker.",
     "빌드와 테스트를 맡는 컴퓨터마다 다음 빌드를 빠르게 하려고 남겨 둔 빌드 파일의 용량입니다."
   ],
+  "longest_wait": [
+    "Longest wait for a computer",
+    "컴퓨터 자리를 기다린 최장 시간"
+  ],
+  "longest_wait_means": [
+    "How long the oldest build or test still in line has waited for a place, by turn (first, ahead, usual, last). A run given back starts a new wait. Zero where no timed run waits.",
+    "차례별로(first, ahead, usual, last) 지금 자리를 기다리는 빌드와 테스트 중 가장 오래 기다린 시간입니다. 컴퓨터가 작업을 돌려보내면 그때부터 다시 잽니다. 대기 시간을 잰 작업이 줄에 없으면 0입니다."
+  ],
   "memory_used": [
     "Memory used on the building computers",
     "빌드하는 컴퓨터에서 쓰는 메모리"
@@ -46,5 +54,9 @@
   "runs_waiting_means": [
     "How many builds and test runs wait for a computer with room.",
     "자리가 날 때까지 기다리는 빌드와 테스트의 수입니다."
+  ],
+  "turns": [
+    "Turns",
+    "차례"
   ]
 }

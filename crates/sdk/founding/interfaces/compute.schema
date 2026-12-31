@@ -1074,6 +1074,29 @@
       }
     ],
     [
+      "LongestWait",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "turn",
+                "String"
+              ],
+              [
+                "id",
+                "Option<u64>"
+              ],
+              [
+                "since",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "LostRuns",
       {
         "enum": {
@@ -2435,6 +2458,11 @@
               17,
               "KeptForFirst",
               "Query__KeptForFirst"
+            ],
+            [
+              18,
+              "LongestWaits",
+              "Query__LongestWaits"
             ]
           ]
         }
@@ -2555,6 +2583,14 @@
               "LinkEnds"
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__LongestWaits",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -2798,6 +2834,11 @@
               17,
               "KeptForFirst",
               "Reply__KeptForFirst"
+            ],
+            [
+              18,
+              "LongestWaits",
+              "Reply__LongestWaits"
             ]
           ]
         }
@@ -2894,6 +2935,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<(Vec<String>, Option<Open<WaitEnd>>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LongestWaits",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<LongestWait>"
             ]
           }
         }
@@ -3386,6 +3439,14 @@
                 "Vec<u8>"
               ],
               [
+                "joined/",
+                "u64"
+              ],
+              [
+                "by_time/",
+                "()"
+              ],
+              [
                 "queue/request/",
                 "Stored"
               ],
@@ -3729,6 +3790,19 @@
       {
         "sequence": {
           "elements": "KeptFile",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<LongestWait>",
+      {
+        "sequence": {
+          "elements": "LongestWait",
           "length_range": {
             "end": 4294967295,
             "start": 0

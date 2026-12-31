@@ -233,6 +233,16 @@ pub enum Query {
     #[ask(Reply::KeptForFirst(u32))]
     #[tool_query(description = "How many of the places one computer has for runs, which AtOnce answers, it keeps for those whose turn is first: what its owner said with KeepForFirst, else 0. Read it where a run waits though the computer runs fewer than AtOnce says.", example = crate::asks::kept_for_first)]
     KeptForFirst { node: Vec<u8> } = 17,
+    #[ask(Reply::LongestWaits(Vec<crate::LongestWait>))]
+    #[tool_query(description = "For each turn (first, ahead, usual, last), the run id waiting longest for a computer now and since when, in Unix milliseconds. A run handed back starts a new wait. Where no timed run waits, id is null and since is the time of the reading (zero wait). Runs already waiting when compute began keeping times are not measured.", example = crate::asks::longest_waits)]
+    LongestWaits = 18,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct LongestWait {
+    pub turn: String,
+    pub id: Option<u64>,
+    pub since: u64,
 }
 
 /// The disk one computer's runs are built on: the bytes free there, and the block it said so in.
@@ -275,6 +285,7 @@ pub enum Reply {
     Uses(PageResponse<Open<ComputerUse>>) = 15,
     EndedRuns(Vec<Open<EndedRun>>) = 16,
     KeptForFirst(u32) = 17,
+    LongestWaits(Vec<LongestWait>) = 18,
 }
 
 pub struct Contract;

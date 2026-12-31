@@ -1,6 +1,8 @@
-//! Which of what compute answers is worth following over time: how many runs wait for a computer, and of
-//! each computer that takes them how much the network uses and how much disk there is left for a build.
-use figures_trait::{Definition, Figures, Of, Own, Source, Takes, Tongue, Unit, Worded};
+//! Which of what compute answers is worth following over time: how many runs wait for a computer, how
+//! long they wait by turn, and what each computer uses and has left for builds.
+use figures_trait::{
+    Definition, Figures, Kind, Named, Of, Own, Source, Takes, Tongue, Unit, Worded,
+};
 use sentence::say;
 
 use crate::Compute;
@@ -30,6 +32,28 @@ fn used(word: &str, worded: Worded, unit: Unit, takes: Takes, field: &str) -> Ow
         per: None,
     };
     own(word, worded, unit, Of::Computers, takes, source)
+}
+
+fn longest_wait() -> Own {
+    let wait = Tongue::each(&PACK, || (say!(longest_wait), say!(longest_wait_means)));
+    let (title, also) = Named::each(&PACK, || say!(turns));
+    own(
+        "longest-wait",
+        wait,
+        Unit::Microseconds,
+        Of::Things(Kind {
+            name: "turn".to_owned(),
+            title,
+            also,
+        }),
+        Takes::Since,
+        Source {
+            query: r#""longest_waits""#.to_owned(),
+            at: "/longest_waits/*/since".to_owned(),
+            thing: Some("/longest_waits/*/turn".to_owned()),
+            per: None,
+        },
+    )
 }
 
 impl Figures for Compute {
@@ -92,6 +116,7 @@ impl Figures for Compute {
                 Takes::Standing,
                 disks,
             ),
+            longest_wait(),
         ]
     }
 }

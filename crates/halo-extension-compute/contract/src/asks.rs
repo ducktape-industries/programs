@@ -38,6 +38,10 @@ pub(crate) fn run() -> Query {
     Query::Run { id: 7 }
 }
 
+pub(crate) fn longest_waits() -> Query {
+    Query::LongestWaits
+}
+
 pub(crate) fn how_many_wait() -> Query {
     Query::HowManyWait
 }

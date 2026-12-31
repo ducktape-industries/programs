@@ -118,6 +118,8 @@ profile pasta /usr/bin/pasta{,.avx2} flags=(unconfined) {
 
 `glances` with a computer's key lists what it runs, and without one what waits, each with who asked and since when. A run that waits while computers stand idle wants something none of them has, as its first note says, or the places left there are kept for runs whose turn is `first` (`kept_for_first`). `cancel` ends one of yours by the number its first note gave.
 
+`"longest_waits"` answers for each turn (`first`, `ahead`, `usual`, `last`) which run has waited longest for a place and when that wait began (`since`, in Unix milliseconds). Look up its `id` with `run`. The wait ends as soon as a computer takes the run. If the computer gives it back, the same run number starts a new wait. A run already in line when compute began keeping times has no time to read and is left out. With no measured wait in a turn, `id` is null and `since` is the time of the reading, so the wait measures zero.
+
 A task that waits for a run waits on the run's own address, `duck://example-0a1b2c3d/@ducktape-industries/compute/run/<n>`, and wakes as the run ends.
 
 ## See what a computer and its runs use
@@ -126,7 +128,9 @@ A task that waits for a run waits on the run's own address, `duck://example-0a1b
 
 How much of the computer its owner lets this network use is halo's to answer (`lent`), and there is none until somebody sets it. What a computer doesn't measure is null, never nothing: a Mac counts little besides a finished run's CPU time, and a computer whose core is from before halos counted this says how much of its disk is free alone (`disks`).
 
-Of its own answers compute names six worth following (`figures.rs`, the `figures` trait), for a network that keeps figures over time: how many runs wait, and of each computer the CPU time used, the memory and disk used, how much a build could still write there (`build-disk-room`) and how much of the disk is free (`build-disk-free`). A computer with build caches is never short of the last while the one before it still has room, since old build files give way. Each names a computer by the key it goes by in every figure (`ComputerUse::computer`, halo's contract `computer`): its node's where it keeps a copy of the chain, else its halo's. `build-disk-free` alone keeps to the halo's key, under which it was kept and watched before the others came.
+A network that keeps figures over time can follow how many runs wait (`runs-waiting`) and the longest current wait in each turn (`longest-wait`, from `longest_waits`). To hear when even the runs that others wait behind cannot get a place, set a trigger on `longest-wait` for `first` alone. The figure measures microseconds.
+
+For each computer, compute names five figures (`figures.rs`, the `figures` trait): the CPU time used, the memory and disk used, how much a build could still write there (`build-disk-room`) and how much of the disk is free (`build-disk-free`). A computer with build caches is never short of the last while the one before it still has room, since old build files give way. Each of these five names a computer by the key it goes by in every figure (`ComputerUse::computer`, halo's contract `computer`): its node's where it keeps a copy of the chain, else its halo's. `build-disk-free` alone keeps to the halo's key, under which it was kept and watched before the others came.
 
 ## Links
 

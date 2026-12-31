@@ -15,6 +15,7 @@ use crate::*;
 mod announced;
 mod by_trait;
 mod inputs;
+mod longest_wait;
 mod outputs;
 mod used;
 

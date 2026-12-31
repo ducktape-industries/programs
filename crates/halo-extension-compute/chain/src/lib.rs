@@ -10,6 +10,7 @@ mod outputs;
 mod tests;
 mod upgrade;
 mod used;
+mod waiting;
 pub mod workload;
 
 use ::program::kernel::error_from;
@@ -32,6 +33,7 @@ use std::future::Future;
 use store::{Indexed, Item, Map, Set, ends};
 use subscriptions_trait::{Announced, Went};
 pub use used::{Going, Pace, USES, Use};
+use waiting::waiting_line;
 use workload::Workload;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -96,6 +98,8 @@ const OWN: &[Table] = &[
     used::HANDED_AT.table(),
     outputs::FOLDERS.table(),
     outputs::LOOKED_AT.table(),
+    waiting::JOINED.table(),
+    waiting::BY_TIME.table(),
 ];
 
 impl Program for Compute {
@@ -179,6 +183,7 @@ impl Program for Compute {
                 Ok(Reply::Glances(glances(ctx, node.as_deref(), &page)?))
             }
             Query::HowManyWait => Ok(Reply::HowManyWait(halo_queue::how_many_wait(ctx)?)),
+            Query::LongestWaits => Ok(Reply::LongestWaits(waiting::longest_waits(ctx)?)),
             Query::Disks { page } => {
                 let page = page.bounded(u64::from(MAX_PAGE));
                 Ok(Reply::Disks(DISKS.range(ctx, &page)?.map(|(_, disk)| disk)))
@@ -400,7 +405,7 @@ fn expired(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         return Ok(());
     };
     let run = run_of(&queued.ask)?;
-    waiting_line(turn(&run)).remove(ctx, &(Kind::of(&run).key(), id));
+    waiting_line(turn(&run)).leave(ctx, Kind::of(&run).key(), id)?;
     halo_queue::expire_saying(ctx, id, last_word)
 }
 
@@ -501,15 +506,6 @@ fn run_of(ask: &[u8]) -> Result<Run, Error> {
 
 fn turn(run: &Run) -> Turn {
     turn_of(&run.body)
-}
-
-fn waiting_line(turn: Turn) -> Set<(Vec<u8>, u64)> {
-    match turn {
-        Turn::First => FIRST,
-        Turn::Ahead => AHEAD,
-        Turn::Usual => WAITING,
-        Turn::Last => LAST,
-    }
 }
 
 fn holds(offer: &Offer, toolchain: Option<&str>) -> bool {
@@ -775,7 +771,7 @@ async fn handed_to(ctx: &Ctx, id: u64, run: &Run, node: Option<Vec<u8>>) -> Resu
             seat(ctx, &node)
         }
         None => {
-            waiting_line(turn(run)).insert(ctx, &(Kind::of(run).key(), id));
+            waiting_line(turn(run)).join(ctx, Kind::of(run).key(), id);
             Ok(())
         }
     }
@@ -805,7 +801,7 @@ async fn fill(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
             _ => holders(ctx, node)?,
         };
         while let Some(next) = next_taken(ctx, &room, &holders)? {
-            waiting_line(next.turn).remove(ctx, &(next.kind, next.id));
+            waiting_line(next.turn).leave(ctx, next.kind, next.id)?;
             assign(ctx, next.id, node.to_vec()).await?;
             room.held += 1;
             *holders.entry((next.account, next.turn)).or_default() += 1;
@@ -866,7 +862,7 @@ fn first_taken_of_each_kind(
     taker: &Taker,
     turn: Turn,
 ) -> Result<Vec<Waits>, Error> {
-    let line = waiting_line(turn);
+    let line = waiting_line(turn).by_kind;
     let mut kinds = line.prefix_of(&());
     let mut firsts = Vec::new();
     loop {
@@ -1068,7 +1064,7 @@ pub(crate) async fn is_over(ctx: &Ctx, id: u64) -> Result<(), Error> {
         None => Ok(()),
         Some(State::Queued(queued)) => {
             let run = run_of(&queued.ask)?;
-            waiting_line(turn(&run)).remove(ctx, &(Kind::of(&run).key(), id));
+            waiting_line(turn(&run)).leave(ctx, Kind::of(&run).key(), id)?;
             halo_queue::withdraw_saying(ctx, id, was_cancelled(id), cancelled_word).await
         }
         Some(State::Handed { .. }) => cancelled(ctx, id).await,
