@@ -215,11 +215,11 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   (`Pages  Title  Specs / Workspace`): a folder by its name, an entry as Workspace calls it (below)
   and an app itself by the rail's name for it. A trail is handed once every name in it is read,
   and one of an item on Desk before any pane shows it, so a pane that turns to it changes its folders and its title at once. The view reads them, by the `hierarchy` trait's `Located`, for
-  every item Desk or a pane shows, in one live read. On a computer Desk draws only the nearest
-  folder, muted in the secondary size, ahead of the title. Where the two do not fit side by side,
-  the title starts below the folder, so each has the full width between the icon and the marks at
-  the end of the row. Each name takes one line except that in large letters the title can run
-  on. An Ungrouped item, or one filed at the top, shows its title alone. A host before it refuses it `unknown_request`, and its
+  every item Desk or a pane shows, in one live read. On a computer Desk gives an item one
+  line. The nearest folder, muted in the secondary size, comes before the title. The folder
+  gives way first, down to 48 design pixels including the slash, or its own width if shorter.
+  The title takes the rest and is cut only where it still does not fit.
+  In large type the names can wrap instead, both at body size. An Ungrouped item, or one filed at the top, shows its title alone. A host before it refuses it `unknown_request`, and its
   strips show titles alone.
 - `slot.creatables` (level 57): what the app's views make, a row per label their manifest's
   `creates` line names (chat's Chat, pages' Page, task's Task). A host before level 57 refuses
@@ -694,13 +694,9 @@ rest and a slide tells the view nothing. With no rows it is not drawn, save
 for its head and Tidy's line while a tidy that ended is not heard or can be taken back, and save while
 rows are on their way to it by themselves (`coming.rs`, `desk_is_coming`): then shapes stand under its
 head, one for each entry last shown on this device (`shape/stood`), or as many as it may take where
-none was kept. On a computer a shape, a group head and an item have the same least height, including
-the gap at a group break. At large type in a narrow column the buttons stand on their own line below,
-still on the right. A title or group name can then take more lines than a shape holds, and the list
-scrolls through them. Even a title that runs on has one folder line's room, half above and half below
-until the folder comes. So reading the folders moves neither the buttons nor Workspace.
-The count is kept once Desk holds
-all it will (`desk_is_all_there`), and never before the session names an
+none was kept. On a computer each shape takes one ordinary row, as does an item or group head.
+Reading a folder later changes only the words on that line. A group break adds a gap, and in
+large type a name and the buttons can take more lines. The count is kept once Desk holds all it will (`desk_is_all_there`), and never before the session names an
 account: a Desk nobody was asked about yet is not an empty one.
 Beside that number stands the folder each row named, so a row names its folder as it comes. Nothing
 under Now is drawn before the store has told the sidebar's shape, so all the store keeps is asked for at once,

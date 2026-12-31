@@ -1,7 +1,5 @@
-//! While Desk is read, one shape per entry last shown on this device. On a computer the shape,
-//! a group head and a row with or without a folder have the same least height. In large type a
-//! title can take more lines. This device keeps each folder it knew, so those rows name their
-//! folder before Workspace answers.
+//! While Desk is read, one shape per entry last shown on this device. Each row comes with
+//! the folder this device knew, before Workspace answers.
 use std::collections::BTreeMap;
 
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -122,18 +120,21 @@ impl Sidebar {
 fn row_to_come(ladder: &Ladder, theme: &Theme) -> Div {
     let fill = theme.sidebar_raised;
     let title = placeholder::line(ladder.body, TITLE, fill);
-    let row = div().flex().flex_none().items_center().px(space::SM);
+    let row = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .min_h(ladder.row_tall)
+        .px(space::SM);
     match ladder.touch {
         true => {
             let caption = placeholder::line(ladder.secondary, CAPTION, fill);
-            row.min_h(ladder.row_tall)
-                .gap(space::LG)
+            row.gap(space::LG)
                 .py(space::XS)
                 .child(placeholder::bar(fill).size(ROW_TILE))
                 .child(design::row_words(title).child(caption))
         }
         false => row
-            .min_h(crate::resources::desk_entry(ladder))
             .gap(space::SM)
             .child(design::lead(placeholder::bar(fill).size(ladder.icon_row)))
             .child(title.flex_1().min_w_0()),
@@ -176,7 +177,7 @@ mod tests {
             if let Some(count) = room {
                 let list = view::testing::laid::laid(cx.node("desk-reading"), cx.styles(), 300.);
                 let height = list.place("desk-reading").unwrap().height();
-                let entry = crate::resources::desk_entry(&design::POINTER);
+                let entry = design::POINTER.row;
                 let one = f32::from(entry.to_pixels(cx.rem_size()));
                 assert_eq!(height, (count as f32 * one).round());
             }

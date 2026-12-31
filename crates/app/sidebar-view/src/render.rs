@@ -245,9 +245,7 @@ impl Sidebar {
             Some(height) => desk.h(view::px(height)),
             None => desk.max_h(relative(crate::DESK_SHARE)),
         }
-        .min_h(Rems(
-            design::space::SM.0 + ladder.row.0 + resources::desk_entry(ladder).0,
-        ))
+        .min_h(Rems(design::space::SM.0 + ladder.row.0 * 2.))
         .flex_shrink(crate::DESK_YIELDS);
         if let Some(shapes) = coming {
             let desk = desk.child(shapes.flex_initial().min_h_0().overflow_hidden());
@@ -290,8 +288,8 @@ impl Sidebar {
                         .is_some_and(|target| self.menu_waits_at(&target, At::Button));
                     let head = (shown, *ladder);
                     drawn.row(id, id, head, cx, move |view, (head, ladder), cx| {
-                        let row = view.line_row(head, ladder, &theme, cx);
-                        resources::desk_frame(row, head.stands.gap, ladder).motion(design::slides())
+                        view.line_row(head, ladder, &theme, cx)
+                            .motion(design::slides())
                     });
                 }
                 DeskLine::Row { key, row, depth } => {
@@ -316,8 +314,7 @@ impl Sidebar {
                     };
                     let (row, shown) = (shown.id(), (shown, *ladder));
                     drawn.row(id, &row, shown, cx, move |view, (shown, ladder), cx| {
-                        let row = view.desk_row(shown, ladder, &theme, cx);
-                        resources::desk_frame(row, shown.stands.gap, ladder)
+                        view.desk_row(shown, ladder, &theme, cx)
                     });
                 }
             }
@@ -383,20 +380,17 @@ impl Sidebar {
     fn desk_edge(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> ResizeHandle {
         let store = cx.store();
         let row = ladder.row.to_pixels(cx.rem_size());
-        let entry = resources::desk_entry(ladder).to_pixels(cx.rem_size());
         design::edge(
             "sidebar-desk-edge",
             say!(resize_desk),
             move |view: &Sidebar, size| {
-                let span = view.desk_span(size.height, row, entry);
+                let span = view.desk_span(size.height, row);
                 let held = design::Held::before(span.from, span.least, span.most);
                 view.desk_height.map(|_| held)
             },
             theme,
             cx,
-            move |view: &mut Sidebar, moved, size| {
-                view.size_desk(size.height, row, entry, moved, &store)
-            },
+            move |view: &mut Sidebar, moved, size| view.size_desk(size.height, row, moved, &store),
         )
         .flex_none()
         .flex()
