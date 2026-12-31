@@ -338,16 +338,15 @@ pub async fn found<P: Groups>(
         let label = chain_label(&place, 0);
         let has_landed = stands.is_some_and(|link| open(&first, &label, link).is_some());
         if !has_landed {
+            let now = device_group(host, kept, held.account).await?;
+            let Some(now) = now.filter(|now| now.generation >= generation) else {
+                return Err(refusal);
+            };
             let turn = keys.turn().await?;
             let forgot = keys.forget(place).await;
             turn.end().await?;
             forgot?;
-            let now = device_group(host, kept, held.account).await?;
-            let took_its_place = now.filter(|now| now.generation >= generation);
-            let ended = match took_its_place {
-                Some(now) => outside(host, held, &as_group(held.account, now), targets).await?,
-                None => None,
-            };
+            let ended = outside(host, held, &as_group(held.account, now), targets).await?;
             return ended.ok_or(refusal);
         }
     }

@@ -245,7 +245,12 @@ fn with_my_device_live(cx: &TestAppContext) {
     cx.host()
         .handle::<view::methods::KeyMls>(|ask| match mls_keys::read(&ask.call)? {
             Call::SignatureKey {} => Ok(borsh::to_vec(&MY_KEY).unwrap()),
-            _ => Err(view::host::Error::new("wrong_state", "only names its key")),
+            Call::Pending { .. } => Ok(borsh::to_vec(&None::<Vec<u8>>).unwrap()),
+            Call::Epoch { .. } => Ok(borsh::to_vec(&None::<u64>).unwrap()),
+            _ => Err(view::host::Error::new(
+                "wrong_state",
+                "names its key and keeps no group",
+            )),
         });
     let agent = identity::Kind::Program {
         category: identity::Category::Agent,

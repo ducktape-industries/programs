@@ -159,11 +159,13 @@ pub struct Target {
     pub agreement_key: [u8; 32],
 }
 
+#[derive(PartialEq, Eq)]
 pub struct Add {
     pub device: Vec<u8>,
     pub key_package: Vec<u8>,
 }
 
+#[derive(PartialEq, Eq)]
 pub struct Plan {
     pub adds: Vec<Add>,
     pub removes: Vec<u32>,
@@ -419,8 +421,14 @@ pub async fn my_leaf<G: Program>(
 ) -> Result<Option<(u32, u64, bool)>, Error> {
     let keys = held.keys(host);
     let device = keys.signature_key().await?;
+    let mine = my_leaves(&keys, group).await?;
+    let nearest = (mine.into_iter()).min_by_key(|(_, leaf)| leaf.mls_signature_key == device);
+    Ok(nearest.map(|(index, leaf)| (index, leaf.added, leaf.rejoining)))
+}
+
+async fn my_leaves<'a, K: Keys>(keys: &K, group: &'a Group) -> Result<Vec<(u32, &'a Leaf)>, Error> {
     let mut mine = Vec::new();
-    for (index, leaf) in group.leaves.iter().enumerate() {
+    for (index, leaf) in (0..).zip(&group.leaves) {
         let Some(leaf) = leaf else {
             continue;
         };
@@ -428,8 +436,7 @@ pub async fn my_leaf<G: Program>(
             mine.push((index, leaf));
         }
     }
-    let nearest = (mine.into_iter()).min_by_key(|(_, leaf)| leaf.mls_signature_key == device);
-    Ok(nearest.map(|(index, leaf)| (index as u32, leaf.added, leaf.rejoining)))
+    Ok(mine)
 }
 
 async fn named<G: Program>(
@@ -549,6 +556,43 @@ async fn reaches_or_stays_as_it_stood<K: Keys>(
     entered.map(|_| reached)
 }
 
+/// Brings this device to the epoch the leaf it moves to was added at, by the leaf it had before that
+/// one. A device may have two in a group, its own and later its account's, and what was sealed between
+/// opens by the first alone.
+async fn goes_by_the_leaf_before<G: Program>(
+    host: &G::Host,
+    held: &Held<G>,
+    place: &str,
+    group: &Group,
+    (on, added): (Option<Stand>, u64),
+) -> Result<Option<Stand>, Error> {
+    let keys = held.keys(host);
+    if on.is_none() {
+        let mine = my_leaves(&keys, group).await?.into_iter();
+        let before = (mine.map(|(_, leaf)| leaf))
+            .filter(|leaf| leaf.added < added && !leaf.rejoining)
+            .min_by_key(|leaf| leaf.added);
+        let Some(first) = before else {
+            return Ok(None);
+        };
+        let Some(welcome) = G::welcome(host, place, first.added).await? else {
+            return Ok(None);
+        };
+        let commit = commit_at::<G>(host, place, first.added).await?;
+        let entered = welcomed(&keys, place, &welcome, commit.as_deref()).await;
+        if entered.is_err() {
+            return Ok(None);
+        }
+        G::entered(host, held, place).await?;
+    }
+    if let Err(fault) = reached(host, held, place, added).await {
+        host.log(&format!(
+            "{place} is not followed to epoch {added}: {fault:?}"
+        ));
+    }
+    stand(&keys, place, group).await
+}
+
 pub async fn join<G: Program>(
     host: &G::Host,
     held: &Held<G>,
@@ -557,15 +601,19 @@ pub async fn join<G: Program>(
 ) -> Result<bool, Error> {
     let keys = held.keys(host);
     named(host, held, place, &group.group_id).await?;
-    let on = stand(&keys, place, group).await?;
+    let mut on = stand(&keys, place, group).await?;
     let Some((leaf, added, false)) = my_leaf(host, held, group).await? else {
         if on.is_none() {
             keys.forget(place.to_owned()).await?;
         }
         return Ok(on.is_some());
     };
-    let has_nothing_to_move_to = on.is_some_and(|on| on.leaf == leaf || on.epoch >= group.epoch);
-    if has_nothing_to_move_to {
+    let has_nothing_to_move_to = |on: Stand| on.leaf == leaf || on.epoch >= group.epoch;
+    if !on.is_some_and(has_nothing_to_move_to) {
+        let goes = goes_by_the_leaf_before(host, held, place, group, (on, added));
+        on = Box::pin(goes).await?;
+    }
+    if on.is_some_and(has_nothing_to_move_to) {
         return Ok(true);
     }
     let Some(welcome) = G::welcome(host, place, added).await? else {
@@ -727,40 +775,39 @@ pub async fn seal<G: Program, T>(
     land: impl Future<Output = Result<T, Error>>,
 ) -> Result<Option<T>, Error> {
     found(host, held, place).await?;
-    seal_founded(host, held, place, land).await
-}
-
-pub async fn found<G: Program>(host: &G::Host, held: &Held<G>, place: &str) -> Result<(), Error> {
-    let keys = held.keys(host);
-    let turn = keys.turn().await?;
-    let founded = keys.found(place.to_owned()).await;
-    turn.end().await?;
-    founded?;
-    Ok(())
-}
-
-pub async fn seal_founded<G: Program, T>(
-    host: &G::Host,
-    held: &Held<G>,
-    place: &str,
-    land: impl Future<Output = Result<T, Error>>,
-) -> Result<Option<T>, Error> {
-    let keys = held.keys(host);
     let refusal = match land.await {
         Ok(landed) => return Ok(Some(landed)),
         Err(refusal) => refusal,
     };
-    match G::group(host, place).await? {
-        Some(group) => {
-            follow(host, held, place, &group).await?;
-            Ok(None)
-        }
-        None => {
-            let turn = keys.turn().await?;
-            let forgot = keys.forget(place.to_owned()).await;
-            turn.end().await?;
-            forgot?;
-            Err(refusal)
-        }
+    match follow_what_stands(host, held, place).await? {
+        true => Ok(None),
+        false => Err(refusal),
     }
+}
+
+/// Founds the group of a place where none stands yet, unless this device has founded it already: the op
+/// that was sent for that one may land still, and the network's group is then the one it was sent for.
+pub async fn found<G: Program>(host: &G::Host, held: &Held<G>, place: &str) -> Result<(), Error> {
+    let keys = held.keys(host);
+    let turn = keys.turn().await?;
+    let founded = match keys.epoch(place.to_owned()).await {
+        Ok(None) => keys.found(place.to_owned()).await,
+        founded => founded.map(drop),
+    };
+    turn.end().await?;
+    founded
+}
+
+/// Follows the group that stands at a place this device founded one for, its own or another's, and
+/// answers whether one does. Where none does, what was founded here is kept.
+pub async fn follow_what_stands<G: Program>(
+    host: &G::Host,
+    held: &Held<G>,
+    place: &str,
+) -> Result<bool, Error> {
+    let Some(group) = G::group(host, place).await? else {
+        return Ok(false);
+    };
+    follow(host, held, place, &group).await?;
+    Ok(true)
 }

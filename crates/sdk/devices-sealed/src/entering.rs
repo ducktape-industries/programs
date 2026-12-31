@@ -164,16 +164,40 @@ pub async fn turns<P: Groups, T>(
     pass: impl AsyncFn() -> Result<T, Error>,
 ) -> Result<T, Error> {
     let local = P::shared(&held.local);
-    local.writes.set(!host.shares_turns().await);
-    local.owes.set(false);
-    let read = pass().await;
-    if !local.owes.get() {
-        return read;
+    let mut turn = None;
+    if host.shares_turns().await {
+        local.writes.set(false);
+        local.owes.set(false);
+        let read = pass().await;
+        if !local.owes.get() {
+            return read;
+        }
+        turn = Some(host.turn(PASS).await?);
     }
-    let turn = host.turn(PASS).await?;
     local.writes.set(true);
-    local.owes.set(false);
-    let kept = pass().await;
+    let kept = sending::<P, T>(host, held, pass).await;
     drop(turn);
     kept
+}
+
+/// Runs a pass that sends. What it sends is sealed under the newest key of the account's device group,
+/// which any device of the account moves on, and the network refuses what another's op overtook: so a
+/// refusal stands only where the group stood still while the pass ran.
+async fn sending<P: Groups, T>(
+    host: &P::Host,
+    held: &Held<P>,
+    pass: impl AsyncFn() -> Result<T, Error>,
+) -> Result<T, Error> {
+    let kept = P::named(host, held).await?;
+    let stands = async || {
+        let group = device_group(host, &kept, held.account).await?;
+        Ok::<_, Error>(group.map(|group| (group.generation, group.epoch)))
+    };
+    loop {
+        let before = stands().await?;
+        let ended = pass().await;
+        if ended.is_ok() || stands().await? == before {
+            return ended;
+        }
+    }
 }

@@ -5,7 +5,7 @@ use error::Error;
 use mls_keys::Keys;
 use mls_view::Device;
 
-use crate::{Sent, Words};
+use crate::{Sent, Unlanded, Words};
 
 pub trait Holder: 'static {
     type Host: Device;
@@ -24,7 +24,7 @@ pub trait Holder: 'static {
     fn submit(host: &Self::Host, op: Op) -> impl Future<Output = Sent>;
     fn landed<T>(
         host: &Self::Host,
-        op: Op,
+        ops: Vec<Op>,
         shown: impl AsyncFnMut() -> Result<Option<T>, Error>,
-    ) -> impl Future<Output = Result<Option<T>, Error>>;
+    ) -> impl Future<Output = Result<Option<T>, Unlanded>>;
 }

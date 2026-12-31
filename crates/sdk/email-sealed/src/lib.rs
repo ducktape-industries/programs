@@ -109,9 +109,9 @@ impl<S: Holder> Client for Mailboxes<S> {
 
     async fn landed<T>(
         host: &S::Host,
-        op: conversations_contract::Op,
+        ops: Vec<conversations_contract::Op>,
         shown: impl AsyncFnMut() -> Result<Option<T>, Error>,
-    ) -> Result<Option<T>, Error> {
-        S::landed(host, op, shown).await
+    ) -> Result<Option<T>, conversations_sealed::Unlanded> {
+        S::landed(host, ops, shown).await
     }
 }

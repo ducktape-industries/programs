@@ -43,6 +43,7 @@ pub use room::{
 };
 
 const PAGE: u32 = 200;
+const PEOPLE: [identity_contract::DeviceKind; 1] = [identity_contract::DeviceKind::Person];
 
 pub enum Sent {
     Taken,
@@ -56,6 +57,22 @@ impl Sent {
             Sent::Taken => Ok(()),
             Sent::Refused(error) | Sent::Unknown(error) => Err(error),
         }
+    }
+}
+
+/// Why ops of a sealed conversation's group show nowhere.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unlanded {
+    /// They were refused or never sent: no block did any of it, nor ever will.
+    Refused(Error),
+    /// Nothing says whether a block did it, and one still may.
+    Unanswered(Error),
+}
+
+impl From<Unlanded> for Error {
+    fn from(unlanded: Unlanded) -> Self {
+        let (Unlanded::Refused(error) | Unlanded::Unanswered(error)) = unlanded;
+        error
     }
 }
 
@@ -82,11 +99,13 @@ pub trait Client: 'static {
     fn id_there(message_id: &str) -> Option<&str>;
     fn crossing(host: &Self::Host, place: &str) -> impl Future<Output = Result<Crossing, Error>>;
     fn submit(host: &Self::Host, op: Op) -> impl Future<Output = Sent>;
+    /// Sends ops the network keeps all of or none, and waits until what they do shows: none where no
+    /// block took them in time, and none can any more.
     fn landed<T>(
         host: &Self::Host,
-        op: Op,
+        ops: Vec<Op>,
         shown: impl AsyncFnMut() -> Result<Option<T>, Error>,
-    ) -> impl Future<Output = Result<Option<T>, Error>>;
+    ) -> impl Future<Output = Result<Option<T>, Unlanded>>;
 }
 
 #[derive(Default)]
@@ -477,8 +496,7 @@ pub async fn room_plan<C: Client>(
     group: &Group,
     accounts: &[u64],
 ) -> Result<RoomPlan, Error> {
-    let kinds = [identity_contract::DeviceKind::Person];
-    let mut targets = mls_view::targets_of::<Sealed<C>>(host, accounts, &kinds).await?;
+    let mut targets = mls_view::targets_of::<Sealed<C>>(host, accounts, &PEOPLE).await?;
     mls_view::keep_seat(host, held, place, group, &mut targets).await?;
     let keys = held.keys(host);
     let own = keys.leaf(place.to_owned()).await?;
@@ -561,8 +579,7 @@ async fn lost<C: Client>(
     if another_window_read_past_it {
         return Ok(None);
     }
-    let kinds = [identity_contract::DeviceKind::Person];
-    let targets = mls_view::targets_of::<Sealed<C>>(host, accounts, &kinds).await?;
+    let targets = mls_view::targets_of::<Sealed<C>>(host, accounts, &PEOPLE).await?;
     if let Some((_, _, false)) = mls_view::my_leaf(host, held, group).await? {
         let device_key = keys.signature_key().await?;
         let mut mine = targets.get(&held.account).into_iter().flatten();

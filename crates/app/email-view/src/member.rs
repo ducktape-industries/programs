@@ -1,7 +1,7 @@
 //! How email-sealed reaches the network from this view (`Mailer`), and this device's member of the sealed
 //! conversations that older keys were posted in, which the app keeps.
 use conversations_contract::Op;
-use conversations_sealed::{Holder, Sent, Words};
+use conversations_sealed::{Holder, Sent, Unlanded, Words};
 use email_contract::{BODY, BlobId, PROGRAM};
 use email_sealed::Mailer;
 use mls_view::mls_keys;
@@ -47,10 +47,10 @@ impl Holder for InApp {
 
     async fn landed<T>(
         host: &Host,
-        op: Op,
+        ops: Vec<Op>,
         shown: impl AsyncFnMut() -> Result<Option<T>, Error>,
-    ) -> Result<Option<T>, Error> {
-        conversations_sealed::landed(host, op, shown).await
+    ) -> Result<Option<T>, Unlanded> {
+        conversations_sealed::landed(host, ops, say!(no_answer_came_back), shown).await
     }
 }
 

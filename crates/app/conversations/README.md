@@ -1044,7 +1044,10 @@ and for one kept to its members those of its followers its program counts as mem
 
 - `SealGroup { resource }` seals a room, for good, or gives a room sealed before MLS its group.
   The device that signs it, a reader's with a live chat entry, becomes leaf 0 at epoch 0. The
-  other readers count as seated, so the room is Behind until a commit adds their devices.
+  other readers count as seated, so the room is Behind until a commit adds their devices. Send that
+  `Commit` with it as one act (the kernel's `$bulk`, kept whole or not at all), made of the group as
+  this op leaves it: then no reader ever finds a group its founder is alone in, and of two who seal a
+  room at once the second reads on in the first one's.
 - `Commit { resource, commit, welcome }` moves the group to its next epoch. `commit` is an RFC
   9420 PublicMessage at the current epoch from the signing device's own leaf, its path leaf (if
   any) under that device's current chat MLS key, its proposals by value, adds and removes only.
@@ -1083,7 +1086,10 @@ leaf beside it, so it needs no other device of its account, let in to their devi
 it at once one does and the other is refused, reads the new group and is added to it. Whether a
 generation began is the chain's to say: a device cut off before it heard reads the group again, and
 if it has not begun sends the op again for the MLS group it had founded, which is the right one
-whichever of the two ops lands.
+whichever of the two ops lands. So keep what you founded until a group stands in its place. The first
+commit goes with this op as it does with `SealGroup`, but for one case: where you still keep a commit made
+of that group and don't know what became of it, send the op alone. The act that held the commit may land
+yet, and a device follows its own commit only while it keeps no later one in its place.
 
 - The first group is generation 0, under the id its program gives. Generation n's place is
   `<n>//<place>` (`mls_groups::place_at`), so its group id, commits, Welcomes and archive rows never
@@ -1450,8 +1456,23 @@ apart. No two processes may use one such state at once: an MLS state used twice 
 messages with one key. And whatever a device sends that moves a group goes one at a time for all of its
 windows, from the read of the group it is made of until the device has read it on (`turn` in
 `crates/sdk/conversations-sealed/src/room.rs`): a second commit takes the first one's place in the state,
-and when the first lands the device can't follow its own commit. `keep_account`, `room_plan` and `post`
-in `crates/sdk/conversations-sealed` are these steps in code.
+and when the first lands the device can't follow its own commit. A window that only reads waits for no
+such turn, so it may read the group on past what another's commit is made of. Make a commit only while
+the state is still at the epoch you planned it for, and otherwise plan it anew. `keep_account`,
+`room_plan` and `post` in `crates/sdk/conversations-sealed` are these steps in code.
+
+The devices of everybody else move the same groups and wait for no turn of yours. So one of their ops may
+land between your read of a group and the op you made of it, which the network then refuses: the group is
+at another epoch, a reader or a device moved (`commit first`), or another commit took the KeyPackage
+yours adds. No person has anything to do about that, so show it to none. Read the group on and make the
+op again of what the group is now: the commit from a plan made anew, the post sealed to who is in the
+group then, under the same message id. A refused op left nothing behind, so nothing is said twice. Where
+the group and what is owed in it are what the refused op was made of already, it was refused for something
+else, and that refusal stands. The account's own other devices move its device group in the same way, and
+what was sealed under a key it has left behind is refused: go through steps 3 and 4 again where the group
+moved meanwhile. An op that got no answer is another matter: it may stand, or a block may carry it yet.
+Make no other in its place then. Keep the commit it held and the group you founded for it, tell the
+person that no answer came, and go by what the network has when you look next.
 
 A program may have run under another id before. Its conversations stay under the first one, which
 `KeptAs { program }` answers, and so does all that belongs to its sealed rooms. Name it by that id in whatever
@@ -1491,7 +1512,9 @@ devices. Only the device's entry (step 1) goes by the id the program runs under 
    that stand on an earlier key (Moving an account's seats, above).
 5. **Read a room.** Ask `Group`, and `GroupAt` for the generations before it. Join by the Welcome of the
    epoch the leaf was added at, then apply `Commits` from there in epoch order, opening the posts of each
-   epoch (`MlsSealed`) before the commit that leaves it, and archive each epoch as it is entered. What
+   epoch (`MlsSealed`) before the commit that leaves it, and archive each epoch as it is entered. A device
+   may have two leaves there, its own and later its account's, and what was posted between opens by its own
+   alone: join by the one added first, and take the other's Welcome at the epoch it was added at. What
    lies before the device joined opens from the account's rows (`Archived`), and what lies before MLS from
    `Sealed` and `Wraps`. Open each post of an archived epoch by itself, from the state as the row holds it
    where the one that opened others does not: clients before the next rule sealed several under one key.
@@ -1513,11 +1536,12 @@ devices. Only the device's entry (step 1) goes by the id the program runs under 
    no emulation epoch, so a device that joined by one commits once for the account's leaf before it posts.
    Then post: `PostAccountMls` from an account's leaf, with the generation id MLS gave the message, or
    `PostMls` from a device's. One that attaches files goes as `PostMlsFiles` once every chunk is on the
-   network, from either leaf. The message counts as used once the network took it. Refused because another
-   device of the account posted at that generation, read the room on, which moves the ratchet, and post
-   again under the same message id. Where no answer came at all, the post may stand: ask `MessageById`
-   for its id before you say that it did not go or send the words under another. A room nobody has sealed yet is sealed first (`SealGroup`), and one
-   whose other person cannot be added yet takes no post: say so, and never send it in the clear.
+   network, from either leaf. The message counts as used once the network took it. Refused because the
+   group moved, or because another device of the account posted at that generation, go through this step
+   again from its start, under the same message id: reading on moves the ratchet too. Where no answer came
+   at all, the post may stand: ask `MessageById` for its id before you say that it did not go or send the
+   words under another. A room nobody has sealed yet is sealed first (`SealGroup` and its first `Commit`),
+   and one whose other person cannot be added yet takes no post: say so, and never send it in the clear.
 7. **Keep before you send.** Write the state whole before the op it belongs to goes out, a commit still
    pending in it. A client cut off there asks `Commits` for that epoch: where the commit is its own it
    merges it, and else it drops it and applies the one that stands. An archive row is likewise kept until

@@ -1,6 +1,6 @@
 //! This device's MLS member of chat's sealed rooms, as conversations-sealed's `Holder`: the app
 //! host keeps it, and the view signs, sends and sees its ops land.
-use conversations_sealed::{Holder, Op, Sent, Words};
+use conversations_sealed::{Holder, Op, Sent, Unlanded, Words};
 use mls_view::mls_keys;
 use view::prelude::*;
 
@@ -42,10 +42,10 @@ impl Holder for InApp {
 
     async fn landed<T>(
         host: &Host,
-        op: Op,
+        ops: Vec<Op>,
         shown: impl AsyncFnMut() -> Result<Option<T>, Error>,
-    ) -> Result<Option<T>, Error> {
-        conversations_sealed::landed(host, op, shown).await
+    ) -> Result<Option<T>, Unlanded> {
+        conversations_sealed::landed(host, ops, say!(no_answer_came_back), shown).await
     }
 }
 
@@ -108,12 +108,7 @@ mod tests {
         cx.update(&sender, |_, _, cx| {
             let host = cx.host();
             cx.spawn(async move |_, _| {
-                let op = Op::PublishKeyPackages {
-                    program: chat_contract::PROGRAM.into(),
-                    key_packages: Vec::new(),
-                    last_resort: None,
-                };
-                let sent = match Rooms::submit(&host, op).await {
+                let sent = match Rooms::submit(&host, an_op()).await {
                     Sent::Taken => "taken".to_owned(),
                     Sent::Refused(refusal) => format!("refused: {}", refusal.message),
                     Sent::Unknown(error) => format!("unknown: {}", error.message),
@@ -132,6 +127,77 @@ mod tests {
         cx.host().stream::<ChainHeads>().send(head);
         cx.run_until_parked();
         told.take().expect("how it ended is told")
+    }
+
+    fn an_op() -> Op {
+        Op::PublishKeyPackages {
+            program: chat_contract::PROGRAM.into(),
+            key_packages: Vec::new(),
+            last_resort: None,
+        }
+    }
+
+    /// How ops end that the app answers so, with a block past the last that may carry them where that is
+    /// waited for, and where what they do shows or does not.
+    fn landed_as(answer: Result<Submitted, Error>, shows: bool) -> Result<Option<()>, Unlanded> {
+        let mut cx = TestAppContext::new();
+        let _ = cx.host().stream::<ChainHeads>();
+        let _ = cx.host().stream::<NamedChanges>();
+        cx.host().handle::<ChainTx>(|_| Ok(None));
+        cx.host()
+            .handle::<Submit<::conversations::Conversations>>(move |_| answer.clone());
+        let sender = cx.open::<Sender>();
+        let told = Rc::new(RefCell::new(None));
+        let heard = told.clone();
+        cx.update(&sender, |_, _, cx| {
+            let host = cx.host();
+            cx.spawn(async move |_, _| {
+                let shown = async || Ok(shows.then_some(()));
+                heard.replace(Some(Rooms::landed(&host, vec![an_op()], shown).await));
+            })
+            .detach();
+        });
+        cx.run_until_parked();
+        if told.borrow().is_none() {
+            let head = Head {
+                height: 10,
+                ..Head::default()
+            };
+            cx.host().stream::<ChainHeads>().send(head);
+            cx.run_until_parked();
+        }
+        told.take().expect("how it ended is told")
+    }
+
+    #[test]
+    fn a_groups_op_counts_as_refused_only_where_no_block_can_carry_it_any_more() {
+        let (frame, until) = ([3; 32], 9);
+        let output = Vec::new();
+        let applied = Submitted::Applied {
+            frame,
+            until,
+            output,
+        };
+        assert_eq!(landed_as(Ok(applied), true), Ok(Some(())));
+        let refusal = Error::new("wrong_state", "the room is archived");
+        let refused = Submitted::Refused {
+            frame,
+            until,
+            refusal: refusal.clone(),
+        };
+        let was_refused = Err(Unlanded::Refused(refusal));
+        assert_eq!(landed_as(Ok(refused), false), was_refused);
+        let in_doubt = Submitted::InDoubt { frame, until };
+        assert_eq!(landed_as(Ok(in_doubt), false), Ok(None));
+        let cut_off = || {
+            Err(Error::new(
+                view::methods::refusal::NODE_FAILED,
+                "the line went down",
+            ))
+        };
+        assert_eq!(landed_as(cut_off(), true), Ok(Some(())));
+        let ended = landed_as(cut_off(), false);
+        assert!(matches!(ended, Err(Unlanded::Unanswered(_))), "{ended:?}");
     }
 
     #[test]

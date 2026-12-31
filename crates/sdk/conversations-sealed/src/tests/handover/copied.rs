@@ -111,3 +111,17 @@ fn a_device_that_heard_no_answer_to_its_founding_stands_in_the_group_it_started(
     assert_eq!(laptop.generation(), 0);
     assert_eq!(laptop.keep_devices(false), Ended::Within);
 }
+
+#[test]
+fn a_device_whose_founding_lands_after_it_heard_no_answer_stands_in_the_group_it_started() {
+    let chain = network();
+    let laptop = Hand::new(&chain, ADA, LAPTOP);
+    laptop.machine.founds_late.set(true);
+    let held = laptop.held();
+    let kept = keep_account::<Rooms>(&laptop.machine, &held, LAPTOP, false);
+    assert_eq!(block_on(kept), Err(fault("no answer came")));
+    let founding = laptop.machine.late_founding.take().unwrap();
+    laptop.machine.send(identity::PROGRAM, &founding).unwrap();
+    assert_eq!(laptop.keep_devices(false), Ended::Within);
+    assert_eq!(laptop.generation(), 0);
+}

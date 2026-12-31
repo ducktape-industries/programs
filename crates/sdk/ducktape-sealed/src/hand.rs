@@ -119,7 +119,7 @@ impl<N: Net> Hand<N> {
         let (program, op) = as_one(ops.iter().map(of_files).collect());
         let sent = self.net.send(&program, op);
         let shown = async || Ok(files_sealed::state(self, folder).await?.filter(&done));
-        seen(sent.await, shown).await
+        seen(sent.await, shown).await.map_err(Error::from)
     }
 
     /// Leaves what was put to the program whose op, now landed, names it: that program alone keeps it
@@ -267,14 +267,16 @@ impl<N: Net> SecretHost for Hand<N> {
 async fn seen<T>(
     landed: Landed,
     mut shown: impl AsyncFnMut() -> Result<Option<T>, Error>,
-) -> Result<Option<T>, Error> {
-    match landed {
-        Landed::Applied(_) => shown().await,
-        Landed::Refused(refusal) => Err(refusal),
-        Landed::Unknown(error) => match shown().await? {
-            Some(there) => Ok(Some(there)),
-            None => Err(error),
-        },
+) -> Result<Option<T>, conversations_sealed::Unlanded> {
+    use conversations_sealed::Unlanded;
+    let not_seen = match landed {
+        Landed::Refused(refusal) => return Err(Unlanded::Refused(refusal)),
+        Landed::Applied(_) => Error::new("node_failed", "it landed, and does not read back yet"),
+        Landed::Unknown(error) => error,
+    };
+    match shown().await {
+        Ok(Some(there)) => Ok(Some(there)),
+        _ => Err(Unlanded::Unanswered(not_seen)),
     }
 }
 
@@ -393,11 +395,13 @@ impl<N: Net, P: Converses> Holder for ByHand<N, P> {
 
     async fn landed<T>(
         host: &Hand<N>,
-        op: conversations_contract::Op,
+        ops: Vec<conversations_contract::Op>,
         shown: impl AsyncFnMut() -> Result<Option<T>, Error>,
-    ) -> Result<Option<T>, Error> {
-        let sent = (host.net).send(conversations_contract::PROGRAM, abi::encode(&op));
-        seen(sent.await, shown).await
+    ) -> Result<Option<T>, conversations_sealed::Unlanded> {
+        let steps = ops.iter();
+        let steps = steps.map(|op| step(conversations_contract::PROGRAM, abi::encode(op)));
+        let (program, op) = as_one(steps.collect());
+        seen(host.net.send(&program, op).await, shown).await
     }
 }
 

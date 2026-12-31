@@ -7,6 +7,7 @@ use std::marker::PhantomData;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use abi::bulk::{self, Bulk, Step};
 use conversations::{Address, Block, KeptFile, SealedPost};
 use devices_sealed::key_at;
 use futures::FutureExt as _;
@@ -21,7 +22,9 @@ use program::{Ask, Interface, MockChain, MockHost, Origin, Scheme};
 use super::*;
 
 mod across;
+mod at_once;
 mod copied;
+mod overtaken;
 
 const NAMES: Names = Names {
     device_secret: "seal/device",
@@ -77,16 +80,22 @@ struct Machine {
     lent: Rc<RefCell<BTreeMap<Vec<u8>, Vec<u8>>>>,
     lends_nothing: Cell<bool>,
     windows: Option<Turns>,
+    /// What this machine asks or sends last, from before the network has it.
+    on_its_way: RefCell<Vec<String>>,
     sent: Rc<RefCell<Vec<String>>>,
     recovered: Vec<recovery::Opened>,
     signs_seals: Cell<bool>,
     connection_drops: Cell<bool>,
     offline: Cell<bool>,
-    unheard: RefCell<Vec<Op>>,
+    hears_no_answer: Cell<bool>,
+    /// The acts that got no answer and are still on their way.
+    unheard: RefCell<Vec<Vec<Op>>>,
     reads_out: Option<Out>,
     sends_out: Option<Out>,
     refuses_the_next: Cell<bool>,
     hears_no_founding: Cell<bool>,
+    founds_late: Cell<bool>,
+    late_founding: RefCell<Option<identity::Op>>,
     asks_of_shares: Cell<usize>,
     answers_the_next_group_last: Cell<bool>,
 }
@@ -206,8 +215,12 @@ impl Device for Machine {
 
     async fn submit(&self, op: identity::Op) -> Result<(), Error> {
         self.others_run().await;
-        self.send(identity::PROGRAM, &op)?;
         let is_a_founding = matches!(op, identity::Op::FoundDeviceGroup { .. });
+        if is_a_founding && self.founds_late.take() {
+            self.late_founding.replace(Some(op));
+            return Err(fault("no answer came"));
+        }
+        self.send(identity::PROGRAM, &op)?;
         match is_a_founding && self.hears_no_founding.take() {
             true => Err(fault("no answer came")),
             false => Ok(()),
@@ -218,6 +231,9 @@ impl Device for Machine {
         if self.offline.get() {
             return Err(fault("the node cannot be reached"));
         }
+        let question = std::any::type_name::<A>().rsplit("::").next();
+        let question = question.unwrap_or_default().to_owned();
+        self.on_its_way.replace(vec![question]);
         self.others_run().await;
         if TypeId::of::<A>() == TypeId::of::<identity::ask::SharedSecret>() {
             self.asks_of_shares.set(self.asks_of_shares.get() + 1);
@@ -245,6 +261,12 @@ impl Device for Machine {
     }
 }
 
+fn name_of(op: &impl std::fmt::Debug) -> String {
+    let said = format!("{op:?}");
+    let name = said.split([' ', '(']).next().unwrap_or_default();
+    name.to_owned()
+}
+
 impl Machine {
     async fn others_run(&self) {
         if self.windows.is_some() {
@@ -262,10 +284,34 @@ impl Machine {
         program: &str,
         op: &O,
     ) -> Result<(), Error> {
-        let said = format!("{op:?}");
-        let name = said.split([' ', '(']).next().unwrap_or_default();
-        self.sent.borrow_mut().push(name.to_owned());
+        self.note(op);
         self.chain.submit(signed(self.key), program, op).map(|_| ())
+    }
+
+    fn note(&self, op: &impl std::fmt::Debug) {
+        self.sent.borrow_mut().push(name_of(op));
+    }
+
+    /// The acts that got no answer land.
+    fn lands_unheard(&self) {
+        for ops in self.unheard.take() {
+            self.send_as_one(&ops).unwrap();
+        }
+    }
+
+    fn send_as_one(&self, ops: &[Op]) -> Result<(), Error> {
+        if let [only] = ops {
+            return self.send(conversations::PROGRAM, only);
+        }
+        ops.iter().for_each(|op| self.note(op));
+        let step = |op| Step {
+            target: conversations::PROGRAM.to_owned(),
+            payload: abi::encode(op),
+            fills: Vec::new(),
+        };
+        let steps = ops.iter().map(step).collect();
+        let (by, act) = (signed(self.key), Bulk { steps });
+        self.chain.submit(by, bulk::PROGRAM, &act).map(|_| ())
     }
 }
 
@@ -329,20 +375,23 @@ impl<N: Named> Client for RoomsOf<N> {
 
     async fn landed<T>(
         host: &Machine,
-        op: Op,
+        ops: Vec<Op>,
         mut shown: impl AsyncFnMut() -> Result<Option<T>, Error>,
-    ) -> Result<Option<T>, Error> {
+    ) -> Result<Option<T>, Unlanded> {
+        host.on_its_way.replace(ops.iter().map(name_of).collect());
         host.others_run().await;
         if host.connection_drops.take() {
-            host.unheard.borrow_mut().push(op);
+            host.unheard.borrow_mut().push(ops);
             host.offline.set(true);
-            return Err(fault("the node cannot be reached"));
+            return Err(Unlanded::Unanswered(fault("the node cannot be reached")));
         }
-        for unheard in host.unheard.take() {
-            host.send(conversations::PROGRAM, &unheard)?;
+        if host.hears_no_answer.take() {
+            host.unheard.borrow_mut().push(ops);
+            return Err(Unlanded::Unanswered(fault("no answer came")));
         }
-        host.send(conversations::PROGRAM, &op)?;
-        shown().await
+        host.lands_unheard();
+        host.send_as_one(&ops).map_err(Unlanded::Refused)?;
+        shown().await.map_err(Unlanded::Unanswered)
     }
 
     fn room_group_id(chain: &[u8], place: &str) -> Vec<u8> {
@@ -350,6 +399,7 @@ impl<N: Named> Client for RoomsOf<N> {
     }
 
     async fn submit(host: &Machine, op: Op) -> Sent {
+        host.on_its_way.replace(vec![name_of(&op)]);
         host.others_run().await;
         if let Some(out) = &host.sends_out {
             out.one().await;
@@ -376,16 +426,20 @@ impl Hand {
                 lent: Rc::default(),
                 lends_nothing: Cell::new(false),
                 windows: None,
+                on_its_way: RefCell::default(),
                 sent: Rc::default(),
                 recovered: Vec::new(),
                 signs_seals: Cell::new(true),
                 connection_drops: Cell::new(false),
                 offline: Cell::new(false),
+                hears_no_answer: Cell::new(false),
                 unheard: RefCell::default(),
                 reads_out: None,
                 sends_out: None,
                 refuses_the_next: Cell::new(false),
                 hears_no_founding: Cell::new(false),
+                founds_late: Cell::new(false),
+                late_founding: RefCell::default(),
                 asks_of_shares: Cell::new(0),
                 answers_the_next_group_last: Cell::new(false),
             },
@@ -396,7 +450,7 @@ impl Hand {
         }
     }
 
-    fn in_windows(self, count: usize) -> Vec<Hand> {
+    fn in_windows(&self, count: usize) -> Vec<Hand> {
         let turns = Turns::default();
         let window = |_| {
             let window = Hand::new(&self.machine.chain, self.account, self.machine.key);
@@ -539,13 +593,7 @@ impl<N: Named> Hand<N> {
 
     fn say_with(&self, id: &str, files: Vec<KeptFile>) -> Result<(), Error> {
         let held = self.held();
-        let words = Post {
-            at: Address::of(chat::room(&self.room)),
-            message_id: id.to_owned(),
-            blocks: vec![Block::paragraph(id)],
-            in_timeline: false,
-            files,
-        };
+        let words = self.words(id, files);
         block_on(async {
             let (_, dues) = self.standing(&held).await?;
             let (host, room) = (&self.machine, &self.room);
@@ -557,6 +605,16 @@ impl<N: Named> Hand<N> {
         })?;
         self.archive();
         Ok(())
+    }
+
+    fn words(&self, id: &str, files: Vec<KeptFile>) -> Post {
+        Post {
+            at: Address::of(chat::room(&self.room)),
+            message_id: id.to_owned(),
+            blocks: vec![Block::paragraph(id)],
+            in_timeline: false,
+            files,
+        }
     }
 
     fn reads(&self) -> Vec<String> {

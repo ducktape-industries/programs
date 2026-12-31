@@ -6,11 +6,11 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use conversations_contract::{
-    Address, Block, Group, KeptFile, MlsRow, Op, PostedFile, Principal, SealedPost, Unsealed,
+    Address, Block, Group, KeptFile, Leaf, MlsRow, Op, PostedFile, Principal, SealedPost, Unsealed,
     generation_of, place_at,
 };
 use error::Error;
-use futures::future::{try_join, try_join_all};
+use futures::future::{LocalBoxFuture, try_join, try_join_all};
 use futures::lock::{Mutex, OwnedMutexGuard};
 use mls_keys::{Committed, Ending, Heard, Keys, Store};
 use mls_view::{Device, Plan, fault};
@@ -18,7 +18,8 @@ use mls_view::{Device, Plan, fault};
 use crate::across::{self, side_of};
 use crate::archive::{self, History};
 use crate::{
-    Client, Held, Lost, PAGE, Sent, emulation, lost, named_generation, room_plan, unbound,
+    Client, Held, Lost, PAGE, PEOPLE, Sealed, Sent, Unlanded, emulation, lost, named_generation,
+    room_plan, unbound,
 };
 
 pub struct Words {
@@ -630,69 +631,121 @@ pub async fn dues<C: Client>(
 }
 
 pub async fn commit<C: Client>(host: &C::Host, held: &Held<C>, place: &str) -> Result<bool, Error> {
-    let mut committed = false;
-    while commit_once::<C>(host, held, place).await? {
-        committed = true;
-    }
-    Ok(committed)
+    let (_, has_committed) = commit_all::<C>(host, held, place).await?;
+    Ok(has_committed)
 }
 
-async fn commit_once<C: Client>(
+/// What a commit is made of: where the group stands, and what is to change in it.
+#[derive(PartialEq, Eq)]
+struct Owed {
+    at: (u64, u64),
+    plan: Plan,
+    rotate: Option<[u8; 32]>,
+}
+
+fn at(group: &Group) -> (u64, u64) {
+    (generation_of(&group.group_id), group.epoch)
+}
+
+/// Commits until the group owes its readers nothing, and answers it as it then is, this device read on
+/// in it, with whether a commit of its own landed. Any reader moves the group, so another's op may land
+/// between this device's read and its commit. The network then refuses the commit, or this device cannot
+/// make it, another of its windows having read the group on past it. The commit is made anew of what the
+/// group is now, and a refusal stands only where that is what it was made of already. One that got no
+/// answer may land yet, and another in its place would leave this device unable to follow it.
+async fn commit_all<C: Client>(
     host: &C::Host,
     held: &Held<C>,
     place: &str,
-) -> Result<bool, Error> {
+) -> Result<(Group, bool), Error> {
     let _turn = turn::<C>(host, held, place).await?;
-    let accounts = C::readers(host, place).await?.accounts.unwrap_or_default();
-    let group = group_now::<C>(host, place).await?;
-    if !enters_to_speak::<C>(host, held, place, &group).await? {
-        return Err(waiting::<C>());
+    let mut has_committed = false;
+    let mut refused: Option<(Owed, Error)> = None;
+    loop {
+        let accounts = C::readers(host, place).await?.accounts.unwrap_or_default();
+        let (group, is_in) = entered::<C>(host, held, place).await?;
+        if !is_in {
+            return Err(waiting::<C>());
+        }
+        let named = named(place, &group);
+        let Some(owed) = owed::<C>(host, held, &named, &group, &accounts).await? else {
+            return Ok((group, has_committed));
+        };
+        match refused {
+            Some((made_of, refusal)) if made_of == owed => return Err(refusal),
+            _ => {}
+        }
+        let past = |next: &Group| at(next) > owed.at;
+        let went = match committing::<C>(host, held, place, &named, &owed).await {
+            Ok(commit) => landed::<C>(host, place, vec![commit], past).await,
+            Err(refusal) => Err(Unlanded::Refused(refusal)),
+        };
+        refused = match went {
+            Ok(_) => {
+                has_committed = true;
+                None
+            }
+            Err(Unlanded::Refused(refusal)) => Some((owed, refusal)),
+            Err(Unlanded::Unanswered(error)) => return Err(error),
+        };
     }
-    let named = named(place, &group);
-    let room = room_plan::<C>(host, held, &named, &group, &accounts).await?;
+}
+
+async fn owed<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    named: &str,
+    group: &Group,
+    accounts: &[u64],
+) -> Result<Option<Owed>, Error> {
+    let room = room_plan::<C>(host, held, named, group, accounts).await?;
     if !group.behind && !room.owed {
-        return Ok(false);
+        return Ok(None);
     }
     if !room.live || !accounts.contains(&held.account) {
         return Err(wrong_state(C::words().not_live));
     }
-    let (commit, welcome) = {
-        let keys = held.keys(host);
-        let turn = keys.turn().await?;
-        let made = proposed::<C>(&keys, held, &named, &room.plan, room.rotate).await;
-        turn.end().await?;
-        made?
-    };
-    let op = Op::Commit {
+    Ok(Some(Owed {
+        at: at(group),
+        plan: room.plan,
+        rotate: room.rotate,
+    }))
+}
+
+async fn committing<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    place: &str,
+    named: &str,
+    owed: &Owed,
+) -> Result<Op, Error> {
+    let keys = held.keys(host);
+    let turn = keys.turn().await?;
+    let made = proposed::<C>(&keys, held, named, owed).await;
+    turn.end().await?;
+    let (commit, welcome) = made?;
+    Ok(Op::Commit {
         resource: C::resource(place),
         commit,
         welcome,
-    };
-    let at = (generation_of(&group.group_id), group.epoch);
-    let past = |next: &Group| (generation_of(&next.group_id), next.epoch) > at;
-    match landed::<C>(host, place, op, past).await {
-        Ok(next) => read_on::<C>(host, held, place, &next).await.map(|_| true),
-        Err(refusal) => {
-            if let Some(group) = self::group::<C>(host, place).await? {
-                read_on::<C>(host, held, place, &group).await?;
-            }
-            Err(refusal)
-        }
-    }
+    })
 }
 
 async fn proposed<C: Client>(
     keys: &C::Keys<'_>,
     held: &Held<C>,
     named: &str,
-    plan: &Plan,
-    rotate: Option<[u8; 32]>,
+    owed: &Owed,
 ) -> Result<Committed, Error> {
+    let Owed { at, plan, rotate } = owed;
+    if keys.epoch(named.to_owned()).await? != Some(at.1) {
+        return Err(fault("the group moved on from what the commit is made of"));
+    }
     let (place, adds, removes) = (named.to_owned(), plan.key_packages(), plan.removes.clone());
     match (keys.shared(place.clone()).await?, emulation::<C>(held)) {
         (false, _) => keys.propose(place, adds, removes).await,
         (true, Some(emulation)) => {
-            (keys.propose_emulated(place, emulation, rotate, adds, removes)).await
+            (keys.propose_emulated(place, emulation, *rotate, adds, removes)).await
         }
         (true, None) => Err(waiting::<C>()),
     }
@@ -701,30 +754,16 @@ async fn proposed<C: Client>(
 async fn landed<C: Client>(
     host: &C::Host,
     place: &str,
-    op: Op,
+    ops: Vec<Op>,
     done: impl Fn(&Group) -> bool,
-) -> Result<Group, Error> {
+) -> Result<Group, Unlanded> {
     let shown = async || Ok::<_, Error>(group::<C>(host, place).await?.filter(&done));
-    (C::landed(host, op, shown).await?).ok_or_else(|| wrong_state(C::words().not_landed))
+    let not_landed = || Unlanded::Refused(wrong_state(C::words().not_landed));
+    (C::landed(host, ops, shown).await?).ok_or_else(not_landed)
 }
 
 pub async fn seal<C: Client>(host: &C::Host, held: &Held<C>, place: &str) -> Result<(), Error> {
-    let is_ours = {
-        let _turn = turn::<C>(host, held, place).await?;
-        if group::<C>(host, place).await?.is_some() {
-            return Ok(());
-        }
-        let op = Op::SealGroup {
-            resource: C::resource(place),
-        };
-        across::name_next::<C>(host, held, place, place).await?;
-        let land = landed::<C>(host, place, op, |_| true);
-        mls_view::seal(host, held, place, land).await?.is_some()
-    };
-    match is_ours {
-        true => commit::<C>(host, held, place).await.map(|_| ()),
-        false => Ok(()),
-    }
+    start::<C>(host, held, place, 0).await.map(drop)
 }
 
 pub async fn restart<C: Client>(
@@ -733,42 +772,131 @@ pub async fn restart<C: Client>(
     place: &str,
     ended: &Group,
 ) -> Result<(), Error> {
-    let generation = generation_of(&ended.group_id) + 1;
-    let op = Op::RestartGroup {
-        resource: C::resource(place),
-        generation,
-    };
-    let next = place_at(place, generation);
-    let started = |group: &Group| generation_of(&group.group_id) >= generation;
-    let is_ours = {
-        let _turn = turn::<C>(host, held, place).await?;
-        if started(&group_now::<C>(host, place).await?) {
-            return Ok(());
+    let next = generation_of(&ended.group_id) + 1;
+    start::<C>(host, held, place, next).await.map(drop)
+}
+
+/// Starts a generation of a place's group, and answers whether the one that stands is this device's.
+/// Its first commit goes in the same op, so no reader ever finds a group that its founder is alone
+/// in. The start goes without one where the network refused it with this very commit, and where this
+/// device keeps the commit of a start it knows no end of: that one may still land, and is followed by
+/// that commit alone.
+///
+/// It is a box of its own since the compiler lays out only so many futures one inside another, and a
+/// start waits on all that a commit does.
+fn start<'a, C: Client>(
+    host: &'a C::Host,
+    held: &'a Held<C>,
+    place: &'a str,
+    generation: u64,
+) -> LocalBoxFuture<'a, Result<bool, Error>> {
+    Box::pin(async move {
+        let next = place_at(place, generation);
+        let has_started = |group: &Group| generation_of(&group.group_id) >= generation;
+        let is_ours = {
+            let _turn = turn::<C>(host, held, place).await?;
+            let mut refused: Option<Owed> = None;
+            loop {
+                let group = group::<C>(host, place).await?;
+                if group.as_ref().is_some_and(has_started) {
+                    return Ok(false);
+                }
+                let may_land_yet = held.keys(host).pending(next.clone()).await?.is_some();
+                let first = match may_land_yet {
+                    true => None,
+                    false => founded::<C>(host, held, place, &next).await?,
+                };
+                let first = first.filter(|owed| refused.as_ref() != Some(owed));
+                let mut ops = vec![starting::<C>(place, generation)];
+                if let Some(owed) = &first {
+                    ops.push(committing::<C>(host, held, place, &next, owed).await?);
+                }
+                let unlanded = match landed::<C>(host, place, ops, has_started).await {
+                    Ok(_) => break true,
+                    Err(unlanded) => unlanded,
+                };
+                if mls_view::follow_what_stands(host, held, &next).await? {
+                    break false;
+                }
+                match (unlanded, first) {
+                    (Unlanded::Refused(_), Some(owed)) => {
+                        lets_go_of_its_commit::<C>(host, held, &next).await?;
+                        refused = Some(owed);
+                    }
+                    (unlanded, _) => return Err(unlanded.into()),
+                }
+            }
+        };
+        if is_ours {
+            commit::<C>(host, held, place).await?;
         }
-        let founded_before = held.keys(host).epoch(next.clone()).await?.is_some();
-        if !founded_before {
-            across::name_next::<C>(host, held, place, &next).await?;
-            mls_view::found(host, held, &next).await?;
-        }
-        let land = landed::<C>(host, place, op, started);
-        let sealed = mls_view::seal_founded(host, held, &next, land).await?;
-        sealed.is_some()
-    };
-    match is_ours {
-        true => commit::<C>(host, held, place).await.map(|_| ()),
-        false => Ok(()),
+        Ok(is_ours)
+    })
+}
+
+/// Lets go of this device's commit at a place, which no block can carry any more.
+async fn lets_go_of_its_commit<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    place: &str,
+) -> Result<(), Error> {
+    let keys = held.keys(host);
+    let turn = keys.turn().await?;
+    let settled = keys.settle(place.to_owned(), false).await;
+    turn.end().await?;
+    settled
+}
+
+fn starting<C: Client>(place: &str, generation: u64) -> Op {
+    let resource = C::resource(place);
+    match generation {
+        0 => Op::SealGroup { resource },
+        _ => Op::RestartGroup {
+            resource,
+            generation,
+        },
     }
 }
 
-async fn seats_both<C: Client>(host: &C::Host, place: &str) -> Result<bool, Error> {
+/// Founds a group on this device, or takes the one an earlier start left here, and answers what it owes
+/// its readers while its founder is alone in it.
+async fn founded<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    place: &str,
+    next: &str,
+) -> Result<Option<Owed>, Error> {
+    let accounts = C::readers(host, place).await?.accounts.unwrap_or_default();
+    let key = held.keys(host).signature_key().await?;
+    let mine = mls_view::targets_of::<Sealed<C>>(host, &[held.account], &PEOPLE).await?;
+    let mut mine = mine.into_values().flatten();
+    let own = mine.find(|device| device.mls_signature_key == key);
+    let own = own.ok_or_else(|| wrong_state(C::words().not_live))?;
+    let founder = Leaf {
+        device: own.device,
+        account: held.account,
+        mls_signature_key: key,
+        added: 0,
+        rejoining: false,
+    };
+    let alone = Group {
+        group_id: Vec::new(),
+        epoch: 0,
+        leaves: vec![Some(founder)],
+        behind: accounts.iter().any(|account| *account != held.account),
+        seated: Vec::new(),
+    };
+    across::name_next::<C>(host, held, place, next).await?;
+    mls_view::found(host, held, next).await?;
+    owed::<C>(host, held, next, &alone, &accounts).await
+}
+
+async fn seats_both<C: Client>(host: &C::Host, place: &str, group: &Group) -> Result<bool, Error> {
     let readers = C::readers(host, place).await?;
-    if !readers.direct {
-        return Ok(true);
-    }
-    let group = group_now::<C>(host, place).await?;
     let holds =
         |account: &u64| (group.leaves.iter().flatten()).any(|leaf| leaf.account == *account);
-    Ok(readers.accounts.iter().flatten().all(holds))
+    let mut both = readers.accounts.iter().flatten();
+    Ok(!readers.direct || both.all(holds))
 }
 
 async fn enters_to_speak<C: Client>(
@@ -784,29 +912,69 @@ async fn enters_to_speak<C: Client>(
     Ok(stand.is_some())
 }
 
+/// The group a place has now, and whether this device is in it, read on to where it stands. One that
+/// moved while this device read on in it is read again.
+async fn entered<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    place: &str,
+) -> Result<(Group, bool), Error> {
+    let mut group = group_now::<C>(host, place).await?;
+    while !enters_to_speak::<C>(host, held, place, &group).await? {
+        let now = group_now::<C>(host, place).await?;
+        if at(&now) == at(&group) {
+            return Ok((group, false));
+        }
+        group = now;
+    }
+    Ok((group, true))
+}
+
 async fn enter_or_start_again<C: Client>(
     host: &C::Host,
     held: &Held<C>,
     place: &str,
-    mut group: Group,
 ) -> Result<Group, Error> {
-    let at = |group: &Group| (generation_of(&group.group_id), group.epoch);
-    let mut started = false;
-    while !enters_to_speak::<C>(host, held, place, &group).await? {
-        let mut now = group_now::<C>(host, place).await?;
-        if at(&now) == at(&group) {
-            if started {
-                return Err(waiting::<C>());
-            }
-            restart::<C>(host, held, place, &group).await?;
-            started = true;
-            now = group_now::<C>(host, place).await?;
+    let mut is_ours = false;
+    loop {
+        let (group, is_in) = entered::<C>(host, held, place).await?;
+        if is_in {
+            return Ok(group);
         }
-        group = now;
+        if is_ours {
+            return Err(waiting::<C>());
+        }
+        is_ours = start::<C>(host, held, place, at(&group).0 + 1).await?;
     }
-    Ok(group)
 }
 
+/// The group a post is sealed to: this device in it, and every change it owes its readers made.
+async fn enter_to_speak<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    place: &str,
+    owed: bool,
+) -> Result<Group, Error> {
+    match group::<C>(host, place).await? {
+        None => seal::<C>(host, held, place).await?,
+        Some(group) => {
+            if across::refused_there::<C>(host, place).await? {
+                restart::<C>(host, held, place, &group).await?;
+            }
+        }
+    }
+    let group = enter_or_start_again::<C>(host, held, place).await?;
+    let owes = owed || group.behind || unbound::<C>(host, held, &named(place, &group)).await?;
+    match owes {
+        true => Ok(commit_all::<C>(host, held, place).await?.0),
+        false => Ok(group),
+    }
+}
+
+/// Seals a post to a place's group and sends it. Any reader moves the group, so another's op may land
+/// between the sealing and the post, which the network then refuses: the post is sealed anew to who is
+/// in the group now, and a refusal stands only where that is the group it was sealed to already. A
+/// refused post is nowhere, and all it is sent as bears one id, so it is said once.
 pub async fn post<C: Client>(
     host: &C::Host,
     held: &Held<C>,
@@ -814,31 +982,6 @@ pub async fn post<C: Client>(
     owed: bool,
     post: Post,
 ) -> Result<Posted, Error> {
-    match group::<C>(host, place).await? {
-        None => {
-            seal::<C>(host, held, place).await?;
-            commit::<C>(host, held, place).await?;
-        }
-        Some(mut group) => {
-            if across::refused_there::<C>(host, place).await? {
-                restart::<C>(host, held, place, &group).await?;
-                group = group_now::<C>(host, place).await?;
-            }
-            let owed = owed || group.behind;
-            let entered = enter_or_start_again::<C>(host, held, place, group).await?;
-            if owed || entered.behind {
-                commit::<C>(host, held, place).await?;
-            }
-        }
-    }
-    let mut now = current::<C>(host, held, place).await?;
-    if unbound::<C>(host, held, &now).await? {
-        commit::<C>(host, held, place).await?;
-        now = current::<C>(host, held, place).await?;
-    }
-    if !seats_both::<C>(host, place).await? {
-        return Ok(Posted::Unseated);
-    }
     let sealed = SealedPost {
         message_id: post.message_id.clone(),
         said: Unsealed {
@@ -848,19 +991,45 @@ pub async fn post<C: Client>(
     };
     let plain = borsh::to_vec(&sealed).map_err(fault)?;
     let sent = sent_key(place, &post.message_id);
+    let mut refused: Option<(Group, Error)> = None;
+    loop {
+        let owes = owed || refused.is_some();
+        let group = enter_to_speak::<C>(host, held, place, owes).await?;
+        match refused {
+            Some((sealed_to, refusal)) if sealed_to == group => {
+                return Ok(Posted::Sent(Sent::Refused(refusal)));
+            }
+            _ => {}
+        }
+        if !seats_both::<C>(host, place, &group).await? {
+            return Ok(Posted::Unseated);
+        }
+        keep_said::<C>(host, held, &sent, &sealed.said).await?;
+        refused = match say::<C>(host, held, named(place, &group), &plain, &post).await? {
+            Sent::Refused(refusal) => {
+                let is_taken = refusal.message == conversations_contract::GENERATION_TAKEN;
+                (!is_taken).then_some((group, refusal))
+            }
+            sent => return Ok(Posted::Sent(sent)),
+        };
+    }
+}
+
+async fn say<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    now: String,
+    plain: &[u8],
+    post: &Post,
+) -> Result<Sent, Error> {
     let keys = held.keys(host);
     if keys.shared(now.clone()).await? {
-        keep_said::<C>(host, held, &sent, &sealed.said).await?;
-        let sent = post_as_account::<C>(host, held, place, now, &plain, &post).await?;
-        return Ok(Posted::Sent(sent));
+        return say_as_account::<C>(host, held, now, plain, post).await;
     }
     let turn = keys.turn().await?;
-    let made = keys.say(now, plain).await;
+    let made = keys.say(now, plain.to_vec()).await;
     turn.end().await?;
-    let message = made?;
-    keep_said::<C>(host, held, &sent, &sealed.said).await?;
-    let op = op_of(&post, message, None);
-    Ok(Posted::Sent(C::submit(host, op).await))
+    Ok(C::submit(host, op_of(post, made?, None)).await)
 }
 
 fn op_of(post: &Post, message: Vec<u8>, generation_id: Option<Vec<u8>>) -> Op {
@@ -891,33 +1060,7 @@ fn op_of(post: &Post, message: Vec<u8>, generation_id: Option<Vec<u8>>) -> Op {
     }
 }
 
-async fn current<C: Client>(host: &C::Host, held: &Held<C>, place: &str) -> Result<String, Error> {
-    let entered = held.keys(host).cursor(entered_mark(place)).await?;
-    Ok(place_at(place, entered))
-}
-
-async fn post_as_account<C: Client>(
-    host: &C::Host,
-    held: &Held<C>,
-    place: &str,
-    mut now: String,
-    plain: &[u8],
-    post: &Post,
-) -> Result<Sent, Error> {
-    loop {
-        let sent = send_as_account::<C>(host, held, now, plain, post).await?;
-        let taken = matches!(&sent, Sent::Refused(refusal)
-            if refusal.message == conversations_contract::GENERATION_TAKEN);
-        if !taken {
-            return Ok(sent);
-        }
-        let group = group_now::<C>(host, place).await?;
-        read_on::<C>(host, held, place, &group).await?;
-        now = current::<C>(host, held, place).await?;
-    }
-}
-
-async fn send_as_account<C: Client>(
+async fn say_as_account<C: Client>(
     host: &C::Host,
     held: &Held<C>,
     now: String,

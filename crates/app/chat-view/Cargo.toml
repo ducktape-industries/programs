@@ -82,6 +82,8 @@ rig = { path = "../../sdk/rig" }
 # the sealed-room tests seat the real chat program on the rig
 chat = { path = "../chat" }
 conversations = { path = "../conversations", features = ["document"] }
+# the panes laid out as the app lays them
+view = { path = "../../sdk/view", features = ["laid"] }
 
 [package.metadata.ducktape]
 ships = true
