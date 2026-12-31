@@ -588,3 +588,13 @@ open_until = "the app's yes never comes up over what a page drew"
 why = """A page chooses when the app asks the person about it, so it can draw something to press where the yes will be and \
 have the question come up under the press. A pointer or a finger that was there already is no yes. One that comes from \
 beside it is, since only a clock could tell it from a press that was meant."""
+
+[[road]]
+of = "around"
+names = ["the yes a person gave another web page of the same network"]
+open_until = "a file framed in a page has an origin of its own on an iPhone too"
+why = """All files of a network are one site to the browser, whoever put each there. On a computer the app holds a yes \
+to the camera, the microphone, the location and the like for the one document that asked, known by the address it was \
+loaded from, until it is left or closed, and a file framed in it has an origin of its own. On an iPhone the system asks \
+for each page anew, but a framed file shares the origin of the page around it and can use the camera and microphone \
+that page was given."""
