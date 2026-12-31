@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# `tools/release-pack.sh <out> <founding> [<web>]`: packs <founding>, the founding bundle `make wasm-founding` built from this checkout's commit, as programs-<sha256>.tar.zst, programs.sha256 and release.json in <out>, with <web>, the web app's archive, in it where the caller names one.
+# `tools/release-pack.sh <out> <founding> [<web>]`: packs <founding>, the founding bundle `make wasm-founding` built from this checkout's commit, as programs-<sha256>.tar.zst, programs.sha256 and release.json in <out>, with <web>, the web app's archive, in it where the caller names one, and its SHA256SUMS then written again to list what it holds.
 # It builds nothing: its caller, core's ops/release-ducktape.sh, builds cold in a target folder of its own and runs this file as main holds it, so an argument is only ever added and a call without it packs as before (tools/check-release-pack.py).
 set -euo pipefail
 out=${1:?the folder the pack is written to}
@@ -12,6 +12,7 @@ digest() {
 if (($# > 2)); then
   cp "${3:?the web app archive a new network starts with}" "$founding/web.tar.zst"
   grep -q '^\[\[blobs\]\]$' "$founding/catalog.toml" || printf '\n[[blobs]]\nname = "web"\nkind = "web"\nfile = "web.tar.zst"\n' >> "$founding/catalog.toml"
+  (cd "$founding" && find . -type f ! -name SHA256SUMS | LC_ALL=C sort | while read -r file; do digest "$file"; done >SHA256SUMS)
 fi
 programs_commit=$(git -C "$here" rev-parse HEAD)
 programs_time=$(git -C "$here" show -s --format=%ct HEAD)

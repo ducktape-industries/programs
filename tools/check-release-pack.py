@@ -2,6 +2,7 @@
 """tools/release-pack.sh packs a founding bundle with the web app's archive and without one, as core's
 ops/release-ducktape.sh calls it from another repository's main."""
 
+import hashlib
 import json
 import os
 import subprocess
@@ -18,10 +19,23 @@ TRUSTED = {
 }
 
 
+def listed(held):
+    return "".join(
+        f"{hashlib.sha256(held[name]).hexdigest()}  ./{name}\n"
+        for name in sorted(held)
+        if name != "SHA256SUMS"
+    ).encode()
+
+
+BUNDLE = {"catalog.toml": CATALOG.encode()}
+BUNDLE["SHA256SUMS"] = listed(BUNDLE)
+
+
 def pack(root, *web):
     out, founding = root / "out", root / "founding"
     founding.mkdir()
-    (founding / "catalog.toml").write_text(CATALOG)
+    for name, held in BUNDLE.items():
+        (founding / name).write_bytes(held)
     ran = subprocess.run(
         [SCRIPT, out, founding, *web],
         env={**os.environ, **TRUSTED},
@@ -48,7 +62,7 @@ def main():
             case.mkdir()
 
         held, said = pack(cases["without"])
-        if held != {"catalog.toml": CATALOG.encode()}:
+        if held != BUNDLE:
             sys.exit(f"without a web app the pack is not the bundle alone: {held} {said}")
 
         held, said = pack(cases["with"], archive)
@@ -56,6 +70,8 @@ def main():
             sys.exit(f"the web app is not in the pack: {held} {said}")
         if held["catalog.toml"].count(b"[[blobs]]") != 1:
             sys.exit(f"the pack's catalog does not name the web app once: {held}")
+        if held["SHA256SUMS"] != listed(held):
+            sys.exit(f"the pack's SHA256SUMS does not list what it holds: {held}")
 
         held, said = pack(cases["empty"], "")
         if held is not None:
