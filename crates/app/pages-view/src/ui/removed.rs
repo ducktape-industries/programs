@@ -116,7 +116,7 @@ fn row(view: &Pages, removed: &RemovedPage, cx: Cx, k: &Kit) -> Div {
     let when = removed.time.map(|time| {
         design::one_line(div(), ladder)
             .text_color(theme.muted)
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .child(words::deleted_at(time))
     });
     div()

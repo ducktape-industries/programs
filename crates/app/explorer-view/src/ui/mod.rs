@@ -71,7 +71,7 @@ pub fn render(view: &Explorer, cx: Cx) -> AnyElement {
         .size_full()
         .bg(theme.background)
         .text_color(theme.foreground)
-        .text_size(design::text::BODY)
+        .text_type(design::text::BODY)
         .relative()
         .child(bar(view, cx, &theme, ladder))
         .child(view.arrived.tells("explorer-arrived", arrived(view), cx))
@@ -99,7 +99,7 @@ fn note(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> Option<Div> 
         .border_b_1()
         .border_color(theme.border)
         .bg(theme.surface)
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.muted);
     if let Note::Sent(_) = note {
         let answered = view.here.answers.of(DONE, cx)?;
@@ -454,7 +454,7 @@ fn heading(id: &str, title: &str, right: Option<AnyElement>, theme: &Theme) -> S
 
 fn caption(text: impl Into<SharedString>, theme: &Theme) -> AnyElement {
     design::quiet(text, theme)
-        .text_size(design::text::CAPTION)
+        .text_type(design::text::SECONDARY)
         .into_any_element()
 }
 
@@ -693,7 +693,7 @@ fn signer(view: &Explorer, key: &[u8], theme: &Theme) -> impl IntoElement {
         .child(div().truncate().child(name))
         .children(number.map(|number| {
             mono(format!("#{number}"))
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
         }))
 }
@@ -701,7 +701,7 @@ fn signer(view: &Explorer, key: &[u8], theme: &Theme) -> impl IntoElement {
 fn aged(time: u64, words: design::Worded) -> Div {
     div()
         .font_family(design::fonts::FAMILY_MONO)
-        .text_size(design::text::MONO)
+        .text_type(design::text::SECONDARY)
         .child(design::aged("ago", time, words))
 }
 
@@ -1008,7 +1008,7 @@ fn titled(kind: &str, title: String, theme: &Theme) -> impl IntoElement {
         .child(
             div()
                 .child(kind.to_string())
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted),
         )
         .child(design::heading("explorer-title", title, 1, theme))
@@ -1043,7 +1043,7 @@ fn press_named(
         .border_1()
         .border_color(theme.border_strong)
         .bg(theme.background)
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.foreground)
         .hover(|s| s.bg(theme.hover))
         .role(Role::Button)

@@ -57,9 +57,9 @@ pub(crate) fn saved_mark(
         .flex_none()
         .items_center()
         .gap(design::space::XXS)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .whitespace_nowrap()
-        .child(design::icon("bookmark-check", ladder.caption.size))
+        .child(design::icon("bookmark-check", ladder.secondary.size))
         .child(words::SAVED)
 }

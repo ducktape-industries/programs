@@ -143,7 +143,7 @@ fn itself(
                 .py(design::space::XS)
                 .bg(theme.surface)
                 .text_color(theme.foreground)
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .child(words::OPENING);
             let said = design::spinner_after(said, &theme);
             div()
@@ -318,7 +318,7 @@ fn itself(
         .child({
             let line = div()
                 .id(ElementId::Name(format!("{id}/status").into()))
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(tone)
                 .child(said);
             match waits {

@@ -24,7 +24,7 @@ fn pressing(
 
 fn caption(words: impl Into<SharedString>, theme: &Theme, ladder: &Ladder) -> Div {
     div()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(words.into())
 }

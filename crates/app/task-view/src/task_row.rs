@@ -137,8 +137,7 @@ fn words(drawn: &Drawn, look: &Look) -> Div {
         .child(shown.row.title.clone());
     let age = div()
         .flex_none()
-        .text_size(sizes.small.size)
-        .line_height(sizes.title.line_h())
+        .text_type(sizes.small.on_line(sizes.title.line_h()))
         .text_color(theme.muted)
         .child(design::aged("ago", drawn.since, crate::words::ago));
     let age = design::on_baseline(age, sizes.small.size, sizes.title.size);

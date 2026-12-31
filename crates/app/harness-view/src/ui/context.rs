@@ -102,7 +102,7 @@ fn breakdown(ladder: &Ladder) -> Div {
 
 fn note(words: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
     flow()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(words.into())
 }

@@ -179,7 +179,7 @@ fn parent(view: &Explorer, block: &BlockRow, cx: Cx, theme: &Theme) -> impl Into
                 theme,
             )
             .font_family(design::fonts::FAMILY_MONO)
-            .text_size(design::text::SECONDARY),
+            .text_type(design::text::SECONDARY),
         )
         .child(hash)
 }

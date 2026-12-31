@@ -28,7 +28,7 @@ impl Render for Tip {
             .border_color(self.theme.border_strong)
             .bg(self.theme.background)
             .text_color(self.theme.foreground)
-            .text_size(text::CAPTION)
+            .text_type(text::SECONDARY)
             .child(self.said.clone())
     }
 }

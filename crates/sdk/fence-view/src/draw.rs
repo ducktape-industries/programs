@@ -109,7 +109,7 @@ impl Look<'_> {
     fn head(&self, lang: &str) -> Div {
         let caption = div()
             .flex_1()
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .text_color(self.theme.muted)
             .child(lang.trim().to_owned());
         div().flex().items_center().child(caption)
@@ -118,7 +118,7 @@ impl Look<'_> {
     fn why(&self, place: &str, why: String) -> impl IntoElement + use<> {
         div()
             .id(format!("{place}-failed"))
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .text_color(self.theme.danger)
             .child(format!("{}: {why}", self.picture.not_drawn()))
     }
@@ -365,6 +365,10 @@ fn piece(piece: &Piece, from: [f32; 2], scale: f32) -> AnyElement {
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a diagram is laid out with its words and shrinks with them"
+)]
 fn label_at(label: &Label, [left, top]: [Pixels; 2], scale: f32) -> AnyElement {
     let lines = div()
         .flex_none()

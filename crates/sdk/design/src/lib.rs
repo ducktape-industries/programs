@@ -50,80 +50,124 @@ pub mod fonts {
     ];
 }
 
-/// Text sizes, in pixels. One dense scale for the shell and every view: the
-/// body is 13px and nothing in the chrome is louder than 16px.
+/// Text sizes, in pixels. Whatever is written on a screen, the app's own or a view's, is set at one
+/// of these steps: a screen names the step by what the words are and never writes a number. Two
+/// neighbours differ enough to be told apart at a glance, so what a size does not say is said by
+/// weight and colour: a section's head is the body in medium, a time is [`Step::Secondary`] muted.
+///
+/// A computer has four sizes, since most of its screen is body text and a title there stands close
+/// to what it names; a phone, read from further away and opening each place by a large title, has
+/// five.
 pub mod type_scale {
-    /// a page title — a view's own title row
-    pub const TITLE: f64 = 16.;
-    /// a section title inside a view
-    pub const SECTION: f64 = 13.5;
-    /// The native shell's default text size.
-    pub const BODY: f64 = 13.;
-    /// secondary copy beside body text
-    pub const SECONDARY: f64 = 12.;
-    /// a caption, a timestamp, a badge
-    pub const CAPTION: f64 = 11.;
-    /// identifiers in the data face
-    pub const MONO: f64 = 12.;
+    /// What some words are, which gives them their size.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Step {
+        /// the name a place opens with, a figure or a code that stands alone
+        Large,
+        /// the name of the one thing a page is about
+        Heading,
+        /// a page's title in its title row, the title of a dialog
+        Title,
+        /// what is read and written, and the head of a section in it
+        Body,
+        /// what stands beside the body: a caption, a time, a count, a badge, code
+        Secondary,
+    }
 
-    /// The scale under a finger (`window.touch()`): the Expo app's text
-    /// roles, each a size and its line height (`*_LINE`), since the reader
-    /// is further from a phone than from a desk. The body is 15. Each number is mobile
-    /// `src/design/theme.ts` `type` (`theme.ts:40-62`), at the line named
-    /// on it.
-    pub mod touch {
-        /// a code to read out or compare: the join code, a key's
-        /// fingerprint (`theme.ts:61` `display`)
-        pub const DISPLAY: f64 = 36.;
-        /// [`DISPLAY`]'s line height
-        pub const DISPLAY_LINE: f64 = 44.;
-        /// the title that opens a place of a phone's main screen and goes
-        /// into its bar as the place scrolls: iOS's large title
-        pub const LARGE_TITLE: f64 = 34.;
-        /// [`LARGE_TITLE`]'s line height
-        pub const LARGE_TITLE_LINE: f64 = 41.;
-        /// a view's first page's title (`theme.ts:59` `bigTitle`)
-        pub const BIG_TITLE: f64 = 22.;
-        /// [`BIG_TITLE`]'s line height
-        pub const BIG_TITLE_LINE: f64 = 27.;
-        /// a detail head's name, a fact's value (`theme.ts:57` `heading`)
-        pub const HEADING: f64 = 20.;
-        /// [`HEADING`]'s line height
-        pub const HEADING_LINE: f64 = 24.;
-        /// a page title in a view's own title row (`theme.ts:55` `title`)
-        pub const TITLE: f64 = 17.;
-        /// [`TITLE`]'s line height
-        pub const TITLE_LINE: f64 = 21.;
-        /// body text (`theme.ts:42` `body`)
-        pub const BODY: f64 = 15.;
-        /// [`BODY`]'s line height
-        pub const BODY_LINE: f64 = 21.;
-        /// strip items, key/value rows, dialog bodies (`theme.ts:44` `small`)
-        pub const SMALL: f64 = 14.;
-        /// [`SMALL`]'s line height
-        pub const SMALL_LINE: f64 = 19.;
-        /// secondary copy; a mono run at this size (`theme.ts:46`
-        /// `secondary`)
-        pub const SECONDARY: f64 = 13.;
-        /// [`SECONDARY`]'s line height
-        pub const SECONDARY_LINE: f64 = 18.;
-        /// a caption, a timestamp, a count (`theme.ts:47` `caption`)
-        pub const CAPTION: f64 = 12.;
-        /// [`CAPTION`]'s line height
-        pub const CAPTION_LINE: f64 = 16.;
-        /// a badge, a chip's count, a tab label (`theme.ts:49` `tiny`)
-        pub const TINY: f64 = 11.;
-        /// [`TINY`]'s line height
-        pub const TINY_LINE: f64 = 14.;
-        /// a fact's key, a code box's label, in capitals (`theme.ts:51`
-        /// `eyebrow`)
-        pub const EYEBROW: f64 = 11.;
-        /// [`EYEBROW`]'s line height
-        pub const EYEBROW_LINE: f64 = 14.;
-        /// code, in the data face (`theme.ts:53` `code`)
-        pub const CODE: f64 = 12.;
-        /// [`CODE`]'s line height
-        pub const CODE_LINE: f64 = 20.;
+    /// What the height of a line is to its size where nothing says it: gpui's own.
+    pub const HOSTS_LINE: f64 = 1.618_034;
+
+    /// A step's size and the height of its lines; none is the host's own line height.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct Set {
+        pub size: f64,
+        pub line: Option<f64>,
+    }
+
+    impl Set {
+        /// How tall one of its lines stands.
+        pub fn tall(self) -> f64 {
+            self.line.unwrap_or(self.size * HOSTS_LINE)
+        }
+
+        /// As large as the text size somebody chose makes it.
+        pub fn times(self, by: f64) -> Self {
+            Self {
+                size: self.size * by,
+                line: self.line.map(|line| line * by),
+            }
+        }
+    }
+
+    const fn lined(size: f64, line: f64) -> Set {
+        Set {
+            size,
+            line: Some(line),
+        }
+    }
+
+    const fn on_the_hosts_line(size: f64) -> Set {
+        Set { size, line: None }
+    }
+
+    impl Step {
+        pub const ALL: [Self; 5] = [
+            Self::Large,
+            Self::Heading,
+            Self::Title,
+            Self::Body,
+            Self::Secondary,
+        ];
+
+        /// On a computer, under a pointer.
+        pub const fn pointer(self) -> Set {
+            match self {
+                Self::Large => lined(22., 28.),
+                Self::Heading | Self::Title => lined(16., 22.),
+                Self::Body => on_the_hosts_line(13.),
+                Self::Secondary => on_the_hosts_line(12.),
+            }
+        }
+
+        /// On a phone, under a finger.
+        pub const fn touch(self) -> Set {
+            match self {
+                Self::Large => lined(34., 41.),
+                Self::Heading => lined(22., 28.),
+                Self::Title => lined(17., 22.),
+                Self::Body => lined(15., 21.),
+                Self::Secondary => lined(13., 18.),
+            }
+        }
+    }
+
+    /// Size and line as one value for CSS `font`, e.g. `font: 500 var(--type-body) system-ui`.
+    pub fn css(touch: bool) -> String {
+        use std::fmt::Write as _;
+
+        let mut css = String::from(":root{");
+        for step in Step::ALL {
+            let name = match step {
+                Step::Large => "large",
+                Step::Heading => "heading",
+                Step::Title => "title",
+                Step::Body => "body",
+                Step::Secondary => "secondary",
+            };
+            let set = if touch { step.touch() } else { step.pointer() };
+            let line = match set.line {
+                Some(px) => format!("{px}px"),
+                None => HOSTS_LINE.to_string(),
+            };
+            write!(css, "--type-{name}:{}px/{line};", set.size).unwrap();
+        }
+        css.push('}');
+        css
+    }
+
+    /// A standalone page has no host to tell it which hand is reading.
+    pub fn browser_css() -> String {
+        format!("{}@media(pointer:coarse){{{}}}", css(false), css(true))
     }
 }
 
@@ -151,7 +195,7 @@ pub mod weight {
     pub const STRONG: f64 = 500.;
 }
 
-pub const ROOT: f64 = type_scale::BODY;
+pub const ROOT: f64 = type_scale::Step::Body.pointer().size;
 
 /// Where a layout changes shape, in the view's pixels of the body it is laid
 /// out in (the window's logical px over the reader's zoom): below [`COMPACT_BELOW`] one pane at a time (a phone, 360-430),
@@ -659,8 +703,8 @@ pub fn kit_theme_json(light: (&str, &Palette), dark: (&str, &Palette)) -> String
 }}"##,
             ui = fonts::FAMILY_UI,
             mono = fonts::FAMILY_MONO,
-            body = type_scale::BODY,
-            mono_size = type_scale::MONO,
+            body = type_scale::Step::Body.pointer().size,
+            mono_size = type_scale::Step::Secondary.pointer().size,
             radius = radius::CONTROL as usize,
             radius_lg = radius::CARD as usize,
             sidebar = c(p.sidebar),
@@ -750,6 +794,23 @@ pub fn program_name(id: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn neighbouring_sizes_are_told_apart_and_no_screen_has_more_than_five() {
+        use type_scale::Step;
+        for (sizes, count) in [
+            (Step::ALL.map(|step| step.pointer().size), 4),
+            (Step::ALL.map(|step| step.touch().size), 5),
+        ] {
+            let mut own = sizes.to_vec();
+            own.dedup();
+            assert_eq!(own.len(), count, "{sizes:?}");
+            assert!(
+                own.windows(2).all(|pair| pair[0] - pair[1] >= 1.),
+                "{own:?}"
+            );
+        }
+    }
 
     #[test]
     fn inline_code_stands_off_every_ground_it_lies_on() {

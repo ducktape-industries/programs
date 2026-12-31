@@ -113,6 +113,10 @@ fn letters_in_the_heads(at: f32, cattails: Cattails) -> Vec<Div> {
         .collect()
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the letters are the picture's reeds and nobody reads them"
+)]
 fn letters([x, y]: [f32; 2], size: f32, line: f32, said: &'static str) -> Div {
     div()
         .absolute()

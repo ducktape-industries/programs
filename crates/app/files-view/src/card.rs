@@ -105,7 +105,7 @@ impl Files {
             .text_color(k.theme.foreground)
             .map(|card| match k.ladder.touch {
                 true => card.text_type(k.ladder.body),
-                false => card.text_size(design::text::BODY),
+                false => card.text_type(design::text::BODY),
             })
             .child(shown);
         let card = fitted(card, |size, style| style.max_h(size.height));

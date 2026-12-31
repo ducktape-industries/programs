@@ -352,7 +352,7 @@ fn glass_line(id: &'static str, ladder: &Ladder) -> Stateful<Div> {
         .py(design::space::XXS)
         .bg(glass())
         .text_color(white())
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
 }
 
 /// `glass_line` whose words stand after a glyph.

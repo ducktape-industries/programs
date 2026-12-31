@@ -44,7 +44,7 @@ impl Render for Quickchats {
             .flex_col()
             .bg(theme.background)
             .text_color(theme.foreground)
-            .text_size(design::text::BODY)
+            .text_type(design::text::BODY)
             .when(leaves, |root| root.on_back(back))
             .child(body)
             .child(self.results.told(cx))
@@ -157,7 +157,7 @@ impl Quickchats {
         let line = div()
             .px(design::space::BLOCK)
             .py(design::space::XS)
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.danger);
         let id = "quickchat-refused";
         if stays {

@@ -74,10 +74,7 @@ pub fn counted(
         .id(id)
         .flex_none()
         .whitespace_nowrap()
-        .text_type(Type {
-            line: Some(line),
-            ..role
-        });
+        .text_type(role.on_line(line));
     let Some((timing, figure)) = timing.zip(figure(&said)) else {
         return drawn.child(said);
     };

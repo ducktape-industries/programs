@@ -64,7 +64,7 @@ pub(super) fn refusal(
 pub(super) fn mono(text: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
     div()
         .font_family(design::fonts::FAMILY_MONO)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(text.into())
 }

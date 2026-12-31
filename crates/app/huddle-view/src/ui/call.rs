@@ -217,7 +217,7 @@ pub(super) fn knocks(
                 view.once_named(div(), who)
                     .flex_1()
                     .min_w(px(0.))
-                    .text_size(design::text::SECONDARY)
+                    .text_type(design::text::SECONDARY)
                     .font_weight(FontWeight::MEDIUM)
                     .truncate()
                     .child(words::asking_to_join(&name)),
@@ -304,7 +304,7 @@ pub(super) fn rings(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> O
                             .flex_col()
                             .child(
                                 div()
-                                    .text_size(design::text::BODY)
+                                    .text_type(design::text::BODY)
                                     .font_weight(FontWeight::MEDIUM)
                                     .truncate()
                                     .child(words::calling(&caller)),
@@ -312,7 +312,7 @@ pub(super) fn rings(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> O
                             .when(!with.is_empty(), |text| {
                                 text.child(
                                     div()
-                                        .text_size(design::text::CAPTION)
+                                        .text_type(design::text::SECONDARY)
                                         .text_color(theme.muted)
                                         .child(with),
                                 )
@@ -350,7 +350,7 @@ pub(super) fn rings(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> O
     let note = view.note().map(|note| {
         div()
             .id("huddle-call-note")
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.muted)
             .child(note)
     });

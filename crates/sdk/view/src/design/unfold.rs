@@ -45,7 +45,7 @@ pub(super) fn words_in_turn(turn: u32, words: impl IntoElement) -> Stateful<Div>
 
 pub(super) fn head_tallest(ladder: &Ladder) -> Rems {
     let line = |words: Type| words.line.unwrap_or(words.size * LINE_OF_A_SIZE);
-    let caption = line(ladder.caption).0;
+    let caption = line(ladder.secondary).0;
     let standing = line(ladder.secondary).0.max(ladder.avatar_inline.side.0);
     let words = line(ladder.body) + TITLE_GAP + Rems(caption.max(standing));
     Rems(words.0.max(ladder.hit.0)) + space::XS * 2.

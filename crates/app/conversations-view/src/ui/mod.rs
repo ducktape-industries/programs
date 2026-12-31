@@ -189,7 +189,7 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoE
         .map(|root| chat.frame_box(root))
         .when(!chat.floats, |root| root.bg(theme.background))
         .text_color(theme.foreground)
-        .text_size(design::text::BODY)
+        .text_type(design::text::BODY)
         .role(Role::Group)
         .aria_label(words::CHAT)
         .on_key_down(escape)

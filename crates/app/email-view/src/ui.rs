@@ -88,7 +88,7 @@ pub(crate) fn render(view: &Email, window: &mut Window, cx: Cx) -> Stateful<Div>
         .size_full()
         .bg(theme.background)
         .text_color(theme.foreground)
-        .text_size(design::text::BODY)
+        .text_type(design::text::BODY)
         .when(pops, |root| root.on_back(back))
         .child(inboxes::under_the_menu(view, screen, look, cx))
         .children(proof);

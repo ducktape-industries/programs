@@ -647,7 +647,7 @@ fn drop_target(is_near: bool, look: &Look) -> AnyElement {
         .bg(afloat.theme.background)
         .border_1()
         .border_color(theme.border)
-        .text_type(look.ladder.caption)
+        .text_type(look.ladder.secondary)
         .child(say!(drop_here_to_hide_it));
     div()
         .id("quickchat-circle-drop")

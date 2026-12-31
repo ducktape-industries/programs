@@ -682,7 +682,7 @@ impl Sidebar {
         let item = self.desk.rows.open.get(&previewing.key)?;
         let (title, caption, said) = match &previewing.shown {
             Shown::Reading => {
-                let caption = design::POINTER.caption;
+                let caption = design::POINTER.secondary;
                 let bar = placeholder::line(caption, relative(0.7), theme.surface_raised);
                 let bar = placeholder::region("caption", words::READING, bar);
                 (self.row_title(item), Some(bar), None)
@@ -692,7 +692,7 @@ impl Sidebar {
                 let caption = (!preview.caption.is_empty()).then(|| {
                     div()
                         .id("caption")
-                        .text_size(design::text::CAPTION)
+                        .text_type(design::text::SECONDARY)
                         .child(preview.caption.clone())
                 });
                 (preview.title.clone(), caption, said(&preview.body))

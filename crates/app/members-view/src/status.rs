@@ -188,7 +188,7 @@ pub(crate) fn section(
             .child(
                 div()
                     .id("members-status-setter")
-                    .text_size(design::text::CAPTION)
+                    .text_type(design::text::SECONDARY)
                     .text_color(theme.muted)
                     .child(setter(status, view.names())),
             ),

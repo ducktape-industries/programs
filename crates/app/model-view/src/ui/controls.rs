@@ -77,7 +77,7 @@ fn tabs(
         };
         let id = SharedString::from(format!("accounts-tab-{slug}"));
         let count = div()
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .font_weight(FontWeight::NORMAL)
             .text_color(theme.muted)
             .child(design::grouped(count as u64));

@@ -58,7 +58,7 @@ const IN_A_WINDOW: Sizes = Sizes {
 const IN_LITTLE_ROOM: Sizes = Sizes {
     face: Face::of(56.),
     beside_the_face: rem(16.),
-    words: rem(66.),
+    words: rem(70.),
     apart: rem(14.),
     gap: rem(3.),
     high: 92.,
@@ -76,31 +76,11 @@ impl Sizes {
     }
 }
 
-/// The type of the day's words, under a pointer and under a finger.
-#[derive(Clone, Copy)]
-struct Types {
-    big: Type,
-    said: Type,
-    small: Type,
-}
-
-const TITLE: Type = Type::lined(17., 23.);
-const LINE_TITLE: Type = Type::lined(14., 19.);
-
-impl Types {
-    fn of(ladder: &Ladder) -> Types {
-        match ladder.touch {
-            true => Types {
-                big: Type::lined(20., 26.),
-                said: Type::lined(14., 20.),
-                small: Type::lined(13., 20.),
-            },
-            false => Types {
-                big: Type::lined(22., 30.),
-                said: Type::lined(13., 20.),
-                small: Type::lined(12., 20.),
-            },
-        }
+/// The day's own words, which stand as large on a phone as in a window.
+fn big(ladder: &Ladder) -> Type {
+    match ladder.touch {
+        true => ladder.heading,
+        false => ladder.large,
     }
 }
 
@@ -169,16 +149,16 @@ struct Stage {
 /// The shape of an agent's page that opens on its day: its tabs, the face and the words, and the
 /// hours with nothing in them yet.
 pub(super) fn to_come(id: String, sizes: &Sizes, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
-    let (types, fill) = (Types::of(ladder), theme.surface_raised);
+    let fill = theme.surface_raised;
     let line = |role: Type, width: f32| placeholder::line(role, relative(width), fill);
     let words = design::beside(div())
         .h(sizes.words)
         .flex()
         .flex_col()
         .justify_center()
-        .child(line(types.said, 0.4))
-        .child(line(types.big, 0.7))
-        .child(line(types.said, 0.5));
+        .child(line(ladder.body, 0.4))
+        .child(line(big(ladder), 0.7))
+        .child(line(ladder.body, 0.5));
     let stage = div()
         .flex()
         .items_center()
@@ -241,7 +221,6 @@ impl Stage {
     }
 
     fn drawn(self, sizes: &Sizes, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
-        let types = Types::of(ladder);
         let muted = |words: String| div().flex_none().text_color(theme.muted).child(words);
         let calls = self.calls.map(muted);
         let when = muted(self.when)
@@ -251,13 +230,13 @@ impl Stage {
             .flex()
             .flex_col()
             .justify_center()
-            .text_type(types.said);
+            .text_type(ladder.body);
         let words = match self.says {
             Says::Title(title) => {
                 let head = div().flex().gap(space::SM).child(when).children(calls);
                 let title = div()
                     .id("day-words")
-                    .text_type(TITLE)
+                    .text_type(ladder.title)
                     .font_weight(FontWeight::SEMIBOLD)
                     .when(!ladder.narrow, |title| title.line_clamp(2))
                     .child(title);
@@ -265,7 +244,7 @@ impl Stage {
             }
             Says::Words(said, came_to) => {
                 let said = design::one_line(div().id("day-words"), ladder)
-                    .text_type(types.big)
+                    .text_type(big(ladder))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(said);
                 let came_to = came_to.into_iter().map(|(outcome, said)| {
@@ -277,7 +256,7 @@ impl Stage {
                     let part = div().flex_none().flex().items_center().gap(rem(5.));
                     part.child(square).child(said)
                 });
-                let one_line = design::tall(div().id("day-came-to"), types.said.line_h(), ladder)
+                let one_line = design::tall(div().id("day-came-to"), ladder.body.line_h(), ladder)
                     .when(!ladder.narrow, Styled::overflow_hidden)
                     .flex()
                     .flex_wrap()
@@ -519,7 +498,7 @@ impl Hours {
             .mx(-half)
             .mt(space::XXS)
             .h(rem(20.))
-            .text_type(Types::of(ladder).small)
+            .text_type(ladder.secondary)
             .children(marks)
             .children(said)
     }
@@ -629,14 +608,13 @@ impl Line {
     }
 
     fn drawn(self, lit: bool, sizes: &Sizes, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
-        let types = Types::of(ladder);
         let cells = self.cells(sizes, theme);
         let id = SharedString::from(self.id());
         let (said, tone) = self.stands;
-        let title = div().min_w_0().text_type(LINE_TITLE);
+        let title = div().min_w_0().text_type(ladder.body);
         let calls = div()
             .flex_none()
-            .text_type(types.said)
+            .text_type(ladder.body)
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.muted)
             .child(short(self.calls));
@@ -651,7 +629,7 @@ impl Line {
                     .flex_none()
                     .max_w(relative(0.4))
                     .truncate()
-                    .text_type(types.small)
+                    .text_type(ladder.secondary)
                     .text_color(tone)
                     .child(said);
                 head.child(title.truncate().child(self.title))

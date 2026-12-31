@@ -557,7 +557,7 @@ impl Sidebar {
             .flex()
             .items_center()
             .gap(space::XS)
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.sidebar_muted);
         let caption = match &answered {
             Some(said) => caption
@@ -711,7 +711,7 @@ impl Sidebar {
         let refused = refused.map(|said| {
             let said = div()
                 .id("wait-refused")
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.danger)
                 .child(said);
             design::alerted(said)

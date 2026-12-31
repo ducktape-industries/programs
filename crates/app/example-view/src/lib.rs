@@ -198,7 +198,7 @@ impl Render for Agents {
             .p(design::space::BLOCK)
             .bg(theme.background)
             .text_color(theme.foreground)
-            .text_size(design::text::BODY)
+            .text_type(design::text::BODY)
             .child(
                 div()
                     .flex()

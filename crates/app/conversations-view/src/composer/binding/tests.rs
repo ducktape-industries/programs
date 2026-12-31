@@ -261,10 +261,7 @@ fn every_mark_is_the_same_square_and_the_field_writes_at_body_size() {
         7,
         "attach, Send and, over a selection, bold, italic, code, link and quote are control-high squares"
     );
-    assert_eq!(
-        body_size,
-        Some(view::design::rem(design::type_scale::BODY).into())
-    );
+    assert_eq!(body_size, Some(view::design::text::BODY.size.into()));
     // the field grows with what is written, between a floor and a ceiling
     assert!(
         matches!(editor_bounds, Some((Some(_), Some(_)))),

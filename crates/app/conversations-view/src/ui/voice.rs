@@ -171,7 +171,7 @@ fn wave(
 fn time(said: String, theme: &Theme, ladder: &Ladder) -> Div {
     div()
         .flex_none()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .font_family(fonts::FAMILY_MONO)
         .text_color(theme.muted)
         .child(said)
@@ -288,7 +288,7 @@ pub(crate) fn card(
     };
     let why = div()
         .id(ElementId::Name(format!("{id}/refused").into()))
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.danger)
         .child(why.to_owned());
     div()
@@ -377,7 +377,7 @@ fn chip(
             .flex_wrap()
             .items_center()
             .gap(design::space::SM)
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.danger)
             .child(
                 div()
@@ -412,7 +412,7 @@ pub(crate) fn tool(
     }
     let (glyph, name, press) = match draft.awaits_the_microphone() {
         true => {
-            let turning = awaited(design::text::BODY, theme).into_any_element();
+            let turning = awaited(design::text::BODY.size, theme).into_any_element();
             (
                 turning,
                 words::AWAITING_MICROPHONE,
@@ -420,7 +420,7 @@ pub(crate) fn tool(
             )
         }
         false => {
-            let glyph = design::icon("mic", design::text::BODY).into_any_element();
+            let glyph = design::icon("mic", design::text::BODY.size).into_any_element();
             (glyph, words::SAY_A_VOICE, begins(chat, target, cx))
         }
     };
@@ -646,7 +646,7 @@ fn refused(
     let why = div()
         .flex_1()
         .min_w_0()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.danger)
         .child(refusal.why.clone());
     let narrow = strip.narrow;

@@ -560,7 +560,7 @@ impl Render for ColumnTip {
             .border_color(self.theme.border_strong)
             .bg(self.theme.background)
             .text_color(self.theme.foreground)
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .children(self.lines.clone())
     }
 }
@@ -708,7 +708,7 @@ fn chart(
             div()
                 .flex()
                 .justify_between()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .children(axis),
         )
@@ -717,7 +717,7 @@ fn chart(
                 .flex()
                 .flex_wrap()
                 .gap(space::LG)
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .children(keys),
         )
@@ -783,7 +783,7 @@ fn cells(
         .map(|row| design::wraps(row, ladder))
         .py(space::XS)
         .when(head, |row| {
-            row.text_type(ladder.caption).text_color(theme.muted)
+            row.text_type(ladder.secondary).text_color(theme.muted)
         })
         .when(!head, |row| {
             row.min_h(ladder.hit)
@@ -1260,7 +1260,7 @@ fn measured(
     }
     let notes = notes.into_iter().map(|note| {
         div()
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.warning)
             .child(note)
     });

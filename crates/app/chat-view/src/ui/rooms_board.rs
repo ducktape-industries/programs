@@ -124,7 +124,7 @@ fn unread_room(
         .children(chat.unread_count(&room.info).map(|count| {
             div()
                 .flex_none()
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(count)
         }))

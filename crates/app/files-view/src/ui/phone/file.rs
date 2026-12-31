@@ -135,7 +135,7 @@ fn text_block(view: &Files, text: &str, file: &Opened, cx: Cx, k: &Kit) -> AnyEl
     let cut = file.text_is_cut().then(|| {
         div()
             .pb(space::SM)
-            .text_type(k.ladder.caption)
+            .text_type(k.ladder.secondary)
             .text_color(k.theme.muted)
             .child(words::cut(file.size()))
     });

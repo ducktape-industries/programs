@@ -35,11 +35,20 @@ fn the_viewer_page_joins_its_rooms_socket() {
 fn only_a_page_under_a_finger_draws_the_frames_itself() {
     assert_eq!(given_to(&plan(true))["touch"], true);
     assert_eq!(given_to(&plan(false))["touch"], false);
+    assert!(html_of(&plan(false)).contains("--type-body:13px/"));
+    assert!(html_of(&plan(true)).contains("--type-body:15px/21px;"));
 }
 
 #[test]
 fn no_name_of_a_room_or_a_file_reads_as_the_page_itself() {
-    let names = ["GIVEN", "PROFILE", "a\"</script>", "TRY_AGAIN", "}} = ;\n"];
+    let names = [
+        "/*type*/",
+        "GIVEN",
+        "PROFILE",
+        "a\"</script>",
+        "TRY_AGAIN",
+        "}} = ;\n",
+    ];
     for name in names {
         let file = format!("{name}.grida");
         let page = page(name, &file, false, &Theme::light());

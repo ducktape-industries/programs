@@ -60,7 +60,7 @@ fn labelled(label: &'static str, held: impl IntoElement, theme: &Theme, ladder: 
         .gap(space::XS)
         .child(
             div()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(label),
         )

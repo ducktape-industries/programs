@@ -155,7 +155,7 @@ fn line(shown: &Shown, look: &Look, cx: Cx) -> Stateful<Div> {
     let told = |said: AnyElement| {
         div()
             .flex_none()
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(said)
     };

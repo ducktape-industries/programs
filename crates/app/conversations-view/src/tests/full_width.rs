@@ -167,7 +167,7 @@ fn a_message_begins_at_a_face_that_stands_out_and_no_taller_than_what_stands_bes
     let desk = |talk: Talk, works: Works| at_a_desk(true, talk, |cx| works.serve(cx));
     let (finger, pointer) = (view::design::TOUCH, view::design::POINTER);
     let on: [(Opened, &[&str], Type, Option<Type>); 2] = [
-        (phone, &["row"], finger.body, Some(finger.caption)),
+        (phone, &["row"], finger.body, Some(finger.secondary)),
         (desk, &["body", "card"], pointer.body, None),
     ];
     for (open, spaced, words, time_under_the_name) in on {
@@ -190,7 +190,7 @@ fn a_message_begins_at_a_face_that_stands_out_and_no_taller_than_what_stands_bes
                 px(words.line_h()) + px(time.line_h())
             }
             None => {
-                assert!(called > px(words.size), "{called}");
+                assert_eq!(called, px(words.size), "no larger than its words");
                 side
             }
         };

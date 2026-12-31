@@ -958,7 +958,7 @@ fn file_row(
             let delta = counts::delta(
                 &format!("forge-file-{shown}"),
                 (file.additions, file.deletions),
-                ladder.caption,
+                ladder.secondary,
                 counts::turn(index, false),
                 theme,
             );
@@ -1286,7 +1286,7 @@ fn close_for_good(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme
     let head = design::sheet_title(id("forge-close-head"), say!(close_for_good), ladder, theme)
         .child(
             div()
-                .text_type(ladder.small)
+                .text_type(ladder.body)
                 .text_color(theme.muted)
                 .child(say!(closing_is_final_closed_change)),
         );

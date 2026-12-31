@@ -195,7 +195,7 @@ fn copied(chat: &Conversation, cx: &App, theme: &Theme) -> Option<impl IntoEleme
         .border_1()
         .border_color(theme.border)
         .bg(theme.surface)
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.muted)
         .flex()
         .items_center()

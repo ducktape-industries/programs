@@ -436,14 +436,14 @@ impl Drawing<'_> {
                         div()
                             .id(id(format!("{}-sha256", self.name)))
                             .font_family(design::fonts::FAMILY_MONO)
-                            .text_type(ladder.code)
+                            .text_type(ladder.secondary)
                             .max_w_full()
                             .child(sha256),
                     ),
             )
             .child(
                 div()
-                    .text_type(ladder.caption)
+                    .text_type(ladder.secondary)
                     .text_color(theme.muted)
                     .child(say!(types, record = self.record.types())),
             )
@@ -478,7 +478,7 @@ impl Drawing<'_> {
                     .child(design::eyebrow(part.name.clone(), ladder, theme))
                     .child(
                         div()
-                            .text_type(ladder.caption)
+                            .text_type(ladder.secondary)
                             .text_color(theme.muted)
                             .child(count),
                     ),
@@ -529,7 +529,7 @@ impl Drawing<'_> {
                     .w(space::XL)
                     .flex_none()
                     .font_family(design::fonts::FAMILY_MONO)
-                    .text_type(ladder.code)
+                    .text_type(ladder.secondary)
                     .text_color(theme.muted)
                     .child(variant.tag.to_string()),
             )
@@ -543,7 +543,7 @@ impl Drawing<'_> {
                 head.child(
                     div()
                         .pl(space::SM)
-                        .text_type(ladder.caption)
+                        .text_type(ladder.secondary)
                         .text_color(theme.muted)
                         .child(say!(no_fields)),
                 )
@@ -575,7 +575,7 @@ impl Drawing<'_> {
             .when(ladder.touch, |row| row.min_h(ladder.hit).items_center())
             .py(space::XXS)
             .font_family(design::fonts::FAMILY_MONO)
-            .text_type(ladder.code)
+            .text_type(ladder.secondary)
             .child(
                 div()
                     .min_w(widths::LABEL)
@@ -651,13 +651,13 @@ impl Drawing<'_> {
                     .child(
                         div()
                             .font_family(design::fonts::FAMILY_MONO)
-                            .text_type(ladder.code)
+                            .text_type(ladder.secondary)
                             .font_weight(design::weight::MEDIUM)
                             .child(ty.to_owned()),
                     )
                     .child(
                         div()
-                            .text_type(ladder.caption)
+                            .text_type(ladder.secondary)
                             .text_color(theme.muted)
                             .child(kind),
                     ),

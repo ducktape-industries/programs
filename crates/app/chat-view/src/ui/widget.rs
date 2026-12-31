@@ -605,7 +605,7 @@ impl Draw<'_> {
             .flex_col()
             .child(
                 div()
-                    .text_size(design::text::TITLE)
+                    .text_type(design::text::TITLE)
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(value),
             )

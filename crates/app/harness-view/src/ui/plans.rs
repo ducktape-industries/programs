@@ -57,7 +57,7 @@ fn drawn(
     let product = plan.name.as_str();
     let words = |words: String| {
         div()
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(words)
     };

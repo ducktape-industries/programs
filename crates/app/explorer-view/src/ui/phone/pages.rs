@@ -181,7 +181,7 @@ pub(super) fn transactions(view: &Explorer, program: Option<&str>, cx: Cx, k: &L
                 .flex_none()
                 .px(space::BLOCK)
                 .pb(space::XXS)
-                .text_type(k.ladder.caption)
+                .text_type(k.ladder.secondary)
                 .text_color(k.theme.muted)
                 .child(count)
         }))
@@ -285,7 +285,7 @@ fn account_line(
         div().truncate().child(view.called(account)),
         div()
             .truncate()
-            .text_type(k.ladder.caption)
+            .text_type(k.ladder.secondary)
             .text_color(k.theme.muted)
             .child(about),
     );

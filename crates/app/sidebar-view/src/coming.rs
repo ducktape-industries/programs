@@ -129,7 +129,7 @@ fn row_to_come(ladder: &Ladder, theme: &Theme) -> Div {
         .px(space::SM);
     match ladder.touch {
         true => {
-            let caption = placeholder::line(ladder.caption, CAPTION, fill);
+            let caption = placeholder::line(ladder.secondary, CAPTION, fill);
             row.gap(space::LG)
                 .py(space::XS)
                 .child(placeholder::bar(fill).size(ROW_TILE))

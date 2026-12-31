@@ -152,7 +152,7 @@ impl IntoElement for Figure {
             .min_w_0()
             .child(
                 div()
-                    .text_type(ladder.caption)
+                    .text_type(ladder.secondary)
                     .text_color(theme.muted)
                     .child(self.label),
             )
@@ -166,11 +166,11 @@ impl IntoElement for Figure {
             )
             .children(self.note.map(|note| {
                 match self.waiting | self.note_waits {
-                    true => shape("note", ladder.caption, NOTE_W),
+                    true => shape("note", ladder.secondary, NOTE_W),
                     false => div()
                         .id("note")
-                        .text_type(ladder.caption)
-                        .min_h(ladder.caption.line_h())
+                        .text_type(ladder.secondary)
+                        .min_h(ladder.secondary.line_h())
                         .text_color(theme.muted)
                         .child(note)
                         .into_any_element(),
@@ -345,10 +345,10 @@ impl IntoElement for Meter {
             let note = div().max_w_full().child(note);
             note.when(self.rests, |note| note.text_color(theme.foreground))
         });
-        let line = || div().text_type(ladder.caption).text_color(theme.muted);
+        let line = || div().text_type(ladder.secondary).text_color(theme.muted);
         let named = div()
             .flex()
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .when(self.rests, |named| named.text_color(theme.muted));
         let how_much = div().flex_none().child(self.reading);
         let meter = div()

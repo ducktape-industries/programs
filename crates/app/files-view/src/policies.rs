@@ -272,7 +272,7 @@ pub(crate) fn row(
 
 fn open_row(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let said = div()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(say!(anyone));
     design::row(ROW.to_owned(), ladder, theme)

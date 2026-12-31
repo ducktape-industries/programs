@@ -174,7 +174,7 @@ impl Made {
 fn mono(element: Div, look: &Look) -> Div {
     element
         .font_family(fonts::FAMILY_MONO)
-        .text_type(look.ladder.code)
+        .text_type(look.ladder.secondary)
 }
 
 fn quiet(words: &str, look: &Look) -> Div {
@@ -253,7 +253,7 @@ impl Table<'_> {
     fn fields(fields: &serde_json::Map<String, Value>, look: &Look) -> Div {
         let longest = fields.keys().map(|name| name.chars().count()).max();
         let letters = longest.unwrap_or(0).min(NAME) as f32;
-        let across = look.ladder.code.size * (letters * LETTER) + space::HAIR;
+        let across = look.ladder.secondary.size * (letters * LETTER) + space::HAIR;
         let rows = fields.iter().take(FIELDS).map(|(name, value)| {
             let value = clipped(&said(value), LINES);
             div()

@@ -668,7 +668,7 @@ impl Sidebar {
         });
         let raise = rows::raise(&None, &None, cx);
         let words = design::row_words(refused.says.clone())
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted);
         let row = design::row("phone-refused", ladder, theme)
             .flex_none()
@@ -791,7 +791,7 @@ fn title(
     };
     let name = design::heading("sidebar-place", name, 1, theme).min_w_0();
     let name = design::one_line(name, ladder)
-        .text_type(ladder.large_title)
+        .text_type(ladder.large)
         .font_weight(FontWeight::MEDIUM);
     let lead = design::beside(div())
         .flex()

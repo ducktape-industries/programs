@@ -114,7 +114,7 @@ impl Now {
     fn last_words(&self, line: &Line, look: &Look, cx: &mut Context<Self>) -> Stateful<Div> {
         let measures = look.measures;
         let words = measures.asleep_words;
-        let tall = Rems(words.line.unwrap_or(words.size).0 * measures.asleep_lines as f32);
+        let tall = Rems(words.line_h().0 * measures.asleep_lines as f32);
         let was = self.last_words.row((), line.did.n, cx);
         let motion = match &was {
             Some(_) => design::arrives(),

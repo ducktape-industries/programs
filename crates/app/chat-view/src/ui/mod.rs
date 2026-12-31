@@ -90,7 +90,7 @@ pub fn render(chat: &Chat, ladder: &Ladder, cx: &mut Context<Chat>) -> impl Into
         .when(!fits, |screen| screen.size_full())
         .bg(theme.background)
         .text_color(theme.foreground)
-        .text_size(design::text::BODY)
+        .text_type(design::text::BODY)
         .role(Role::Group)
         .aria_label(words::CHAT)
         .children((is_waited_for && !fits).then(|| placeholders::room(&theme, ladder)))

@@ -171,14 +171,14 @@ fn header(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder
         )
         .child(title_line(forge, change, cx, theme, ladder))
         .child(
-            meta.text_size(design::text::CAPTION)
+            meta.text_type(design::text::SECONDARY)
                 .text_color(theme.muted),
         );
     if closing(forge, change) {
         column = column.child(
             div()
                 .id(id("forge-close-warning"))
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.danger)
                 .child(say!(closing_is_final_closed_change)),
         );
@@ -192,7 +192,7 @@ fn merge_said(forge: &Forge, change: &Change, theme: &Theme) -> Option<AnyElemen
     let refusal = |said: String| {
         div()
             .id(id("forge-merge-refusal"))
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .child(said)
     };
     if change.state != ChangeState::Open {
@@ -284,7 +284,7 @@ fn title_line(
         .child(heading(id("forge-change-heading"), change.title.clone(), 1, theme).min_w_0())
         .child(
             div()
-                .text_size(design::text::TITLE)
+                .text_type(design::text::TITLE)
                 .text_color(theme.muted)
                 .child(format!("#{}", change.n)),
         )
@@ -460,7 +460,7 @@ fn file_tree(
                 .id(id("forge-files-title"))
                 .min_w(px(0.))
                 .truncate()
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted),
         )
         .when(is_whole, |header| {
@@ -469,7 +469,7 @@ fn file_tree(
                 .child(counts::delta(
                     "forge-files",
                     changed,
-                    ladder.caption,
+                    ladder.secondary,
                     Some(0),
                     theme,
                 ))
@@ -621,7 +621,7 @@ fn file_row(
                 .flex_1()
                 .min_w(px(0.))
                 .truncate()
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(if viewed {
                     theme.muted
                 } else {
@@ -640,7 +640,7 @@ fn file_row(
     press = press.child(counts::delta(
         &format!("forge-file-{label}"),
         (file.additions, file.deletions),
-        ladder.caption,
+        ladder.secondary,
         counts::turn(index, marks.scrolled.get()),
         &theme,
     ));
@@ -811,7 +811,7 @@ fn review_bar(
                 .id(id("forge-review-error"))
                 .px(design::space::BLOCK)
                 .py(design::space::XS)
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.danger)
                 .child(words::review_refusal(refused)),
         );
@@ -938,7 +938,7 @@ fn verdicts(
             .child(
                 div().flex().flex_col().child(verdict_label(verdict)).child(
                     div()
-                        .text_size(design::text::SECONDARY)
+                        .text_type(design::text::SECONDARY)
                         .text_color(theme.muted)
                         .child(about),
                 ),

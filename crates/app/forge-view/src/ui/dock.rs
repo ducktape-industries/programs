@@ -66,7 +66,7 @@ fn section(key: &str, title: &str, note: Option<String>, theme: &Theme) -> State
                     div()
                         .id(id(format!("{key}-title")))
                         .flex_1()
-                        .text_size(design::text::SECONDARY)
+                        .text_type(design::text::SECONDARY)
                         .font_weight(FontWeight::SEMIBOLD)
                         .role(Role::Heading)
                         .aria_level(2)
@@ -75,7 +75,7 @@ fn section(key: &str, title: &str, note: Option<String>, theme: &Theme) -> State
                 .children(note.map(|note| {
                     div()
                         .child(note)
-                        .text_size(design::text::CAPTION)
+                        .text_type(design::text::SECONDARY)
                         .text_color(theme.muted)
                 })),
         )
@@ -315,7 +315,7 @@ fn comment_list(
             .child(comment.stands)
             .id(id(comment.key))
             .truncate()
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.muted)
             .hover(move |style| style.text_color(theme.foreground));
         made.option(at, row, false)

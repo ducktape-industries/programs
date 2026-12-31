@@ -247,7 +247,7 @@ fn slowest(
         .flex_wrap()
         .items_center()
         .gap_x(design::space::SM)
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.muted)
         .child(transaction)
         .children(id);

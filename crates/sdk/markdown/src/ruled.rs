@@ -71,7 +71,7 @@ pub fn source(key: &str, lang: &str, text: &str, ladder: &Ladder, theme: &Theme)
     let source = StyledText::new(text.trim_end_matches('\n').to_owned()).language(lang);
     let lines = div()
         .font_family(design::fonts::FAMILY_MONO)
-        .text_type(ladder.code)
+        .text_type(ladder.secondary)
         .text_color(theme.foreground)
         .whitespace_nowrap()
         .child(source);

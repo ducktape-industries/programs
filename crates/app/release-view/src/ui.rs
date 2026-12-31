@@ -163,7 +163,7 @@ fn row(shown: Shown, cx: &mut Context<UpdatesFrom>) -> Div {
     let title = design::row_title(shown.network.name_and_channel(), ladder, theme);
     let notes = notes(shown).into_iter().map(|words| {
         div()
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(words)
     });
@@ -204,7 +204,7 @@ fn sections(
         div()
             .flex()
             .justify_end()
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(say!(automatic))
     });

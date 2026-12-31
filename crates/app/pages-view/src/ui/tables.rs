@@ -39,7 +39,7 @@ pub(super) fn on_the_bar(view: &Pages, cx: Cx, k: &Kit) -> Option<Vec<AnyElement
             .flex_col()
             .items_center()
             .justify_center()
-            .text_type(k.ladder.caption)
+            .text_type(k.ladder.secondary)
             .text_color(k.theme.foreground)
             .on_click(press)
             .children(label.said().split(' '));

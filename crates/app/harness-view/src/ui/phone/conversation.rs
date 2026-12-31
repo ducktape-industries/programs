@@ -95,7 +95,7 @@ fn actions_sheet(
         )
         .child(
             div()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(say!(
                     agent_frames_opened_at_block,

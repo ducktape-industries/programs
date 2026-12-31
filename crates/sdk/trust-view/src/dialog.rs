@@ -59,7 +59,7 @@ impl Dialog {
     pub fn says(self, line: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Self {
         self.holds(
             div()
-                .text_type(ladder.small)
+                .text_type(ladder.body)
                 .text_color(theme.muted)
                 .child(line.into()),
         )
@@ -80,7 +80,7 @@ impl Dialog {
         let Some(problem) = problem else { return self };
         self.holds(
             design::alerted(div().id(id))
-                .text_type(ladder.small)
+                .text_type(ladder.body)
                 .text_color(theme.danger)
                 .child(problem.clone()),
         )

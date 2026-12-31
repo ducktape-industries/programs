@@ -29,8 +29,6 @@ const RING_SIDE: f32 = 144.;
 const RING_WIDTH: f32 = 26.;
 const RING_ROW: f32 = 34.;
 const LEAST_RING_ROW: f32 = 22.;
-const TOTAL: Rems = design::rem(20.);
-const TOTAL_LINE: Rems = design::rem(24.);
 const SWATCH: Rems = design::rem(10.);
 
 const HEAT_ROW: Rems = design::rem(20.);
@@ -643,9 +641,9 @@ impl Draw<'_> {
             false => &empty[..],
         };
         let total = text(props, "total").map(|total| {
-            let role = design::Type {
-                size: TOTAL,
-                line: Some(TOTAL_LINE),
+            let role = match self.ladder.touch {
+                true => self.ladder.heading,
+                false => self.ladder.large,
             };
             design::counted(format!("{id}-total"), total, role, plays.then_some(ROUND))
                 .font_weight(FontWeight::SEMIBOLD)
@@ -1074,7 +1072,7 @@ impl Draw<'_> {
             true => HEAT_UNDER_A_NUMBER,
             false => 1.,
         };
-        let role = self.ladder.caption;
+        let role = self.ladder.secondary;
         let room = widest(known(), role);
         let number = |value: f64| {
             let tone = match value == 0. {
@@ -1315,7 +1313,7 @@ impl Draw<'_> {
             };
             let arrow = (shown_by == Some(column)).then(|| {
                 let opacity = if is_by { 1. } else { UNPRESSED };
-                design::icon(glyph, design::text::CAPTION)
+                design::icon(glyph, design::text::SECONDARY.size)
                     .text_color(self.theme.foreground.opacity(opacity))
             });
             let press = design::hit(
@@ -1340,7 +1338,7 @@ impl Draw<'_> {
                 .flex()
                 .items_center()
                 .gap(space::XXS)
-                .text_type(self.ladder.caption)
+                .text_type(self.ladder.secondary)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(tone)
                 .child(div().min_w_0().truncate().child(name.clone()))

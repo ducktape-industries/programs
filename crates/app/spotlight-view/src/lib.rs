@@ -114,7 +114,7 @@ fn grouped(
     let heading = heading.map(|heading| {
         div()
             .id(("heading", nth))
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.muted)
             .px(space::BLOCK)

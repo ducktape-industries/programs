@@ -45,7 +45,7 @@ impl<V: 'static> Card<'_, V> {
 
     pub fn about(&self, said: impl Into<SharedString>) -> Div {
         div()
-            .text_type(self.ladder.caption)
+            .text_type(self.ladder.secondary)
             .text_color(self.theme.muted)
             .child(said.into())
     }
@@ -104,13 +104,13 @@ impl<V: 'static> Card<'_, V> {
             .id(self.named("bytes"))
             .p(design::space::SM)
             .bg(self.theme.surface_raised)
-            .child(written.text_type(self.ladder.caption));
+            .child(written.text_type(self.ladder.secondary));
         let hash = Sha256::digest(bytes);
         let hash = self
             .value(self.named("hash"), "SHA-256", &hash)
             .shown(grouped(&hash, 4))
             .copies(self.given, self.answers, cx)
-            .text_type(self.ladder.caption);
+            .text_type(self.ladder.secondary);
         section()
             .child(head)
             .child(plate)
@@ -136,7 +136,7 @@ impl<V: 'static> Card<'_, V> {
                 .shown(format!("{head} … {tail}"))
                 .heard(grouped(&key[..key.len().min(HEARD)], 2))
                 .copies(self.given, self.answers, cx)
-                .text_type(self.ladder.caption)
+                .text_type(self.ladder.secondary)
                 .flex_none();
             let name = div()
                 .min_w(px(0.))

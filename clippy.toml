@@ -1,0 +1,15 @@
+# Words on a screen are set at the steps of `design::type_scale` alone: a view takes a role from its `Ladder` and
+# never writes a size (crates/sdk/view/README.md, Text sizes). What is drawn with letters and is no word of a screen
+# says so where it is made, with `#[expect(clippy::disallowed_methods, reason = "..")]`.
+# `allow-invalid`: some crates of the workspace have no gpui or no view kit to find these in.
+disallowed-methods = [
+    { path = "gpui::Styled::text_size", allow-invalid = true, reason = "set words with `text_type` and a role of the `Ladder` (crates/sdk/view/README.md, Text sizes)" },
+    { path = "gpui::Styled::text_xs", allow-invalid = true, reason = "set words with `text_type` and a role of the `Ladder` (crates/sdk/view/README.md, Text sizes)" },
+    { path = "gpui::Styled::text_sm", allow-invalid = true, reason = "set words with `text_type` and a role of the `Ladder` (crates/sdk/view/README.md, Text sizes)" },
+    { path = "gpui::Styled::text_base", allow-invalid = true, reason = "set words with `text_type` and a role of the `Ladder` (crates/sdk/view/README.md, Text sizes)" },
+    { path = "gpui::Styled::text_lg", allow-invalid = true, reason = "set words with `text_type` and a role of the `Ladder` (crates/sdk/view/README.md, Text sizes)" },
+    { path = "gpui::Styled::text_xl", allow-invalid = true, reason = "set words with `text_type` and a role of the `Ladder` (crates/sdk/view/README.md, Text sizes)" },
+    { path = "gpui::Styled::text_2xl", allow-invalid = true, reason = "set words with `text_type` and a role of the `Ladder` (crates/sdk/view/README.md, Text sizes)" },
+    { path = "gpui::Styled::text_3xl", allow-invalid = true, reason = "set words with `text_type` and a role of the `Ladder` (crates/sdk/view/README.md, Text sizes)" },
+    { path = "view::design::Type::off_the_scale", allow-invalid = true, reason = "only what is no word of a screen has a size of its own (crates/sdk/view/README.md, Text sizes)" },
+]

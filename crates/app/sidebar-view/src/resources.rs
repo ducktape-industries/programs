@@ -325,7 +325,7 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
         .child(whole(words, ladder, theme))
         .child(
             design::sidebar_caption(design::TRY_AGAIN, ladder, theme)
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .flex_none()
                 .text_color(theme.sidebar_foreground),
         ),
@@ -344,7 +344,7 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
                 .text_color(theme.sidebar_muted),
         ),
         Line::Nothing { .. } => indented(design::sidebar_line(id.clone(), ladder, theme), depth)
-            .child(design::sidebar_caption(NOTHING, ladder, theme).text_type(ladder.caption)),
+            .child(design::sidebar_caption(NOTHING, ladder, theme).text_type(ladder.secondary)),
         Line::Reading(_) => indented(design::sidebar_line(id.clone(), ladder, theme), depth)
             .child(name_to_come("sidebar-reading", ladder, theme)),
     };
@@ -670,7 +670,7 @@ pub(crate) fn goes_once_read(
 fn whole(words: &str, ladder: &Ladder, theme: &Theme) -> Div {
     design::beside(div())
         .py(design::space::XS)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.sidebar_muted)
         .child(words.to_owned())
 }

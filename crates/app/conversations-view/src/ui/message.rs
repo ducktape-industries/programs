@@ -1324,7 +1324,7 @@ fn code_panel(
         chat,
         format!("{key}-copy"),
         text,
-        design::POINTER.caption.size,
+        design::POINTER.secondary.size,
         cx,
         theme,
         &chat.layout.ladder,
@@ -1335,7 +1335,7 @@ fn code_panel(
 fn edited_mark(message: &ChatMessage, theme: &Theme) -> Option<AnyElement> {
     message.edited.then(|| {
         div()
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.muted)
             .child(words::EDITED)
             .into_any_element()
@@ -1356,7 +1356,7 @@ fn replies(
 ) -> Option<AnyElement> {
     let answering = answering_under(chat, pane, message.seq);
     let mark = crate::ui::answering::mark(&message.id, &answering, theme)
-        .map(|mark| mark.text_size(design::text::CAPTION));
+        .map(|mark| mark.text_type(design::text::SECONDARY));
     if chat.flat() {
         return mark.map(|mark| {
             div()
@@ -1414,7 +1414,7 @@ fn replies(
         .pt(design::space::XXS)
         .child(
             div()
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(words::replies(message.reply_count)),
         )
@@ -1526,8 +1526,8 @@ fn after_the_name(
         after.push(
             div()
                 .id(format!("chat-message-{}-time", message.id))
-                .text_size(design::text::CAPTION)
-                .map(|said| design::on_baseline(said, design::text::CAPTION, name.size))
+                .text_type(design::text::SECONDARY)
+                .map(|said| design::on_baseline(said, design::text::SECONDARY.size, name.size))
                 .text_color(theme.muted)
                 .whitespace_nowrap()
                 .child(design::clock(time))
@@ -1577,7 +1577,7 @@ fn program_post(
         .flex()
         .items_center()
         .gap(design::space::SM)
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.muted)
         .child(design::mono(post.said.clone()));
     if let Some(link) = program_door(chat, message, post) {
@@ -1631,7 +1631,7 @@ fn reactions(
         let control = reacts_with(reaction);
         let active = cells.on(&control);
         let id = format!("chat-message-{}-reaction-{}", message.id, reaction.emoji);
-        let text = design::Type::size(design::text::SECONDARY);
+        let text = design::text::SECONDARY;
         let face = Face::Emoji {
             glyph: chat.custom.glyph(&reaction.emoji, text),
             emoji: &reaction.emoji,
@@ -1704,7 +1704,7 @@ fn block_view(
                 .pt(design::space::SM)
                 .border_t_1()
                 .border_color(theme.border)
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(say!(sources))
                 .children(rows)
@@ -1737,7 +1737,7 @@ fn block_view(
             let lang = lang.as_deref().unwrap_or_default();
             let named = full::names_its_code(chat, lang).then(|| {
                 div()
-                    .text_size(design::text::CAPTION)
+                    .text_type(design::text::SECONDARY)
                     .text_color(theme.muted)
                     .child(lang.to_owned())
             });
@@ -1789,7 +1789,7 @@ fn block_view(
             .flex()
             .gap(design::space::SM)
             .cursor_text()
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.muted)
             .child(
                 div()
@@ -1939,7 +1939,7 @@ pub(crate) fn delivery(
             .role(view::Role::Label)
             .min_w_0()
             .when(!narrow, |waits| waits.truncate())
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(words::waits_for(&chat.session.chain_id));
         return Some(waits.into_any_element());
@@ -1985,7 +1985,7 @@ pub(crate) fn delivery(
         .flex()
         .when(narrow, |state| state.flex_wrap())
         .gap_x(design::space::XS)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .child(
             div()
                 .flex_none()

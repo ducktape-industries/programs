@@ -386,7 +386,7 @@ fn mention_row(
         )
         .children(account.map(|account| {
             div()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(words::account(account))
         }));
@@ -432,7 +432,7 @@ fn edit_bar(
                 .child(
                     div()
                         .truncate()
-                        .text_type(ladder.caption)
+                        .text_type(ladder.secondary)
                         .text_color(theme.muted)
                         .child(original),
                 ),
@@ -564,7 +564,7 @@ fn field_row(
         .child(
             tick.flex_1()
                 .min_w_0()
-                .text_type(ladder.small)
+                .text_type(ladder.body)
                 .text_color(theme.muted),
         )
         .child(send);

@@ -24,7 +24,7 @@ pub(super) fn first_stop(view: &Storages) -> String {
 
 fn labelled(label: &'static str, control: impl IntoElement, on: On) -> Div {
     let label = div()
-        .text_type(on.ladder.caption)
+        .text_type(on.ladder.secondary)
         .text_color(on.theme.muted)
         .child(label);
     div()

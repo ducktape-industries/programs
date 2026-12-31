@@ -56,7 +56,7 @@ pub(crate) fn about(
         return None;
     }
     let title = div()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(words::THIS_MESSAGE);
     let about = div()
@@ -87,7 +87,7 @@ pub(crate) fn draw(
             .id(format!("chat-message-{}-debug", message.id))
             .w_full()
             .min_w(px(0.))
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(line)
             .into_any_element(),

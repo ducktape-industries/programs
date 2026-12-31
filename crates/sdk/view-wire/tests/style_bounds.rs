@@ -82,9 +82,8 @@ fn whole_frames_bound_base_and_every_conditional_style() {
 
 #[test]
 fn actual_gpui_styled_payloads_roundtrip_and_patch_without_replacing_children() {
-    let text = StyleRefinement::default()
-        .text_size(px(13.))
-        .text_color(gpui::rgb(0xabcdef));
+    let mut text = StyleRefinement::default().text_color(gpui::rgb(0xabcdef));
+    text.text.font_size = Some(px(13.).into());
     let row = StyleRefinement::default()
         .flex()
         .gap(px(8.))

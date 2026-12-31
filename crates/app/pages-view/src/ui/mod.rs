@@ -164,7 +164,7 @@ pub(crate) fn render(view: &Pages, ladder: design::Ladder, cx: Cx) -> AnyElement
         .flex()
         .bg(k.theme.background)
         .text_color(k.theme.foreground)
-        .text_size(design::text::BODY)
+        .text_type(design::text::BODY)
         .child(match view.shows_the_list() {
             true => nav(view, cx, k).into_any_element(),
             false => main.into_any_element(),

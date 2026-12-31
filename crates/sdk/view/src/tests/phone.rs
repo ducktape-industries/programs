@@ -294,8 +294,9 @@ fn under_touch_a_page_is_the_expo_header() {
     cx.simulate_touch(true);
     let text = |cx: &TestAppContext, key: &str| cx.style(key).text.clone();
     let root = text(&cx, "rooms-heading");
-    assert_eq!(root.font_size, Some(design::rem(22.).into()));
-    assert_eq!(root.line_height, Some(design::rem(27.).into()));
+    let set = |text: &gpui::TextStyleRefinement| (text.font_size, text.line_height);
+    let role = |role: design::Type| (Some(role.size.into()), role.line.map(Into::into));
+    assert_eq!(set(&root), role(design::TOUCH.heading));
     assert_eq!(root.font_weight, Some(gpui::FontWeight::MEDIUM));
     let hairline = |cx: &TestAppContext| {
         let row = cx.style("rooms-title");
@@ -305,8 +306,7 @@ fn under_touch_a_page_is_the_expo_header() {
     assert_eq!(hairline(&cx), (Some(px(1.).into()), Some(clear)));
     cx.simulate_click("Open");
     let detail = text(&cx, "rooms-heading");
-    assert_eq!(detail.font_size, Some(design::rem(17.).into()));
-    assert_eq!(detail.line_height, Some(design::rem(21.).into()));
+    assert_eq!(set(&detail), role(design::TOUCH.title));
     let theme = crate::Theme::light();
     assert_eq!(hairline(&cx), (Some(px(1.).into()), Some(theme.border)));
     assert_eq!(

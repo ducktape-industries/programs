@@ -391,14 +391,14 @@ impl Quickchats {
             .flex()
             .flex_col()
             .child(div().truncate().child(title.clone()))
-            .children(under.map(|under| quiet(ladder.caption).truncate().child(under)));
+            .children(under.map(|under| quiet(ladder.secondary).truncate().child(under)));
         let aside = (!ladder.touch).then(|| {
-            let agent = quiet(ladder.caption)
+            let agent = quiet(ladder.secondary)
                 .truncate()
                 .flex_none()
                 .max_w(NAME)
                 .child(agent.clone());
-            let time = quiet(ladder.caption)
+            let time = quiet(ladder.secondary)
                 .flex_none()
                 .w(TIME)
                 .flex()
@@ -466,7 +466,7 @@ fn day_line(day: &str, ladder: &Ladder, theme: &Theme) -> Div {
         .pb(space::SM)
         .flex()
         .items_end()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .font_weight(FontWeight::NORMAL)
         .text_color(theme.muted)
         .child(day.to_owned());

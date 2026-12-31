@@ -291,7 +291,7 @@ fn recent(
                 )
                 .child(design::icon_button(
                     id(format!("forge-recent-close-{index}")),
-                    design::icon("x", design::text::BODY),
+                    design::icon("x", design::text::BODY.size),
                     say!(forget_name, name),
                     ladder,
                     theme,
@@ -310,7 +310,7 @@ fn recent(
                 div()
                     .px(design::space::BLOCK)
                     .py(design::space::XS)
-                    .text_size(design::text::CAPTION)
+                    .text_type(design::text::SECONDARY)
                     .text_color(theme.muted)
                     .id("title")
                     .role(Role::Heading)
@@ -897,7 +897,7 @@ fn ref_row(
     let facts = match line.is_compared {
         true => facts.into_any_element(),
         false => {
-            let standing = to_come::standing(&named, ladder.caption, theme);
+            let standing = to_come::standing(&named, ladder.secondary, theme);
             let beside = div().flex().gap(design::space::SM).child(facts);
             beside.child(standing).into_any_element()
         }

@@ -167,7 +167,7 @@ fn rest(view: &Pages, at: Beside, more: &[Person], room: Room, k: &Kit) -> State
         .justify_center()
         .bg(k.theme.surface_raised)
         .text_color(k.theme.muted)
-        .text_size(rem((room.side * 0.45).round()))
+        .text_type(design::Face::of(room.side as f32).text)
         .role(Role::Image)
         .aria_label(said.clone())
         .child(format!("+{}", more.len()));

@@ -78,7 +78,7 @@ pub(super) fn screen(
                 .children(view.note().map(|note| {
                     div()
                         .id("huddle-call-note")
-                        .text_type(ladder.caption)
+                        .text_type(ladder.secondary)
                         .text_color(theme.warning)
                         .child(note)
                 })),

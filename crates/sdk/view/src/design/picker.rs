@@ -99,7 +99,7 @@ impl IntoElement for Picker {
         let note = note.map(|note| {
             div()
                 .flex_none()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(note)
         });
@@ -194,7 +194,7 @@ impl PickerChoice {
                 .min_w(CAPTION_ROOM)
                 .truncate()
                 .text_right()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(caption)
         });

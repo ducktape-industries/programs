@@ -150,7 +150,7 @@ impl OlderHost {
             .when(covered, |line| line.pr(design::FLOATED_CONTROLS))
             .bg(theme.warning_soft)
             .text_color(theme.foreground)
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .role(Role::Status)
             .aria_live(crate::accesskit::Live::Polite)
             .aria_label(OLDER_HOST)

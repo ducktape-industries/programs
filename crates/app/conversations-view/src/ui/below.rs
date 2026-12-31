@@ -238,7 +238,7 @@ pub(super) fn day(
         .id(format!("chat-day-{}", message.id))
         .pl(full::edge_or(chat, pane, beside_the_face))
         .pt(space::SM)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(day)
         .into_any_element()

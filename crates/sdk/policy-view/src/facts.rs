@@ -65,7 +65,7 @@ fn after_each(count: usize) -> impl Iterator<Item = Option<String>> {
 
 fn caption(text: String, ladder: &Ladder, theme: &Theme) -> Div {
     div()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(text)
 }
@@ -131,7 +131,7 @@ impl Facts<'_> {
         };
         if ladder.touch {
             let named = self.in_words(format!("{id}/editors/named"), &parties, theme);
-            return named.text_type(ladder.caption).into_any_element();
+            return named.text_type(ladder.secondary).into_any_element();
         }
         let after = after_each(parties.len());
         let parties = parties.iter().zip(after).map(|(party, after)| {

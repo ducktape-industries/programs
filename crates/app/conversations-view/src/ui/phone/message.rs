@@ -29,7 +29,6 @@ const HEAD_TAKES: Rems = Rems(HEADED_TOP.0 - design::space::HAIR.0);
 const UNDER_HEAD: Rems = design::space::XXS;
 const CHIP_HEIGHT: Rems = design::rem(30.);
 const CHIP_WIDTH: Rems = design::rem(40.);
-const CHIP_EMOJI: design::Type = design::Type::lined(14., 18.);
 const CHIP_PLUS: Rems = design::rem(14.);
 const THREAD_BUTTON: Rems = design::rem(32.);
 const THREAD_ICON: Rems = design::rem(16.);
@@ -76,7 +75,7 @@ pub(super) fn row(
     let is_chosen = chat.has_the_menu((pane, seq)) || chat.marked_as_linked(pane, seq);
     let is_lit = is_chosen && !is_lifted;
     let begins = match chat.full_width {
-        true => full::TOP,
+        true => full::over(chat),
         false => top(chat, message, pane),
     };
     let row = div()
@@ -380,7 +379,7 @@ pub(super) fn beside_the_name(
         .then(|| crate::saved::saved_mark(&message.id, theme, ladder).into_any_element());
     let status = crate::statuses::draw(chat, message, pane, cx, theme, ladder);
     let status = status.map(|status| {
-        (div().flex_1().min_w(CUT_TO).h(ladder.caption.line_h()))
+        (div().flex_1().min_w(CUT_TO).h(ladder.secondary.line_h()))
             .flex()
             .items_center()
             .child(status)
@@ -430,7 +429,7 @@ pub(super) fn under(
         false => Vec::new(),
     };
     let answering = crate::ui::answering::mark(&message.id, &answering, theme)
-        .map(|mark| mark.text_type(ladder.caption).into_any_element());
+        .map(|mark| mark.text_type(ladder.secondary).into_any_element());
     let marks = match crate::ui::strip::stands(chat) {
         true => None,
         false => marks(chat, message, pane, cx, theme, ladder),
@@ -522,8 +521,8 @@ fn byline(
     let time = message.time.map(|time| {
         div()
             .id(format!("chat-message-{}-time", message.id))
-            .text_type(ladder.caption)
-            .map(|said| design::on_baseline(said, ladder.caption.size, name.size))
+            .text_type(ladder.secondary)
+            .map(|said| design::on_baseline(said, ladder.secondary.size, name.size))
             .text_color(theme.muted)
             .whitespace_nowrap()
             .child(design::clock(time))
@@ -596,7 +595,7 @@ fn body(
         div().flex().child(button).into_any_element()
     });
     let quiet = |words: String| {
-        let line = div().text_type(ladder.caption).text_color(theme.muted);
+        let line = div().text_type(ladder.secondary).text_color(theme.muted);
         line.child(words).into_any_element()
     };
     let edited = message.edited.then(|| quiet(words::EDITED.to_owned()));
@@ -690,7 +689,7 @@ fn reactions(
             let id = format!("chat-message-{}-reaction-{}", message.id, reaction.emoji);
             let who = chat.who_chose(seq, &reaction.emoji, reaction.count);
             let presses = Presses { react, held };
-            let glyph = chat.custom.glyph(&reaction.emoji, CHIP_EMOJI);
+            let glyph = chat.custom.glyph(&reaction.emoji, ladder.secondary);
             emoji_chip(id, reaction, &who, glyph, presses, theme, ladder)
         })
         .collect();
@@ -767,7 +766,7 @@ where
         .child(
             div()
                 .font_family(design::fonts::FAMILY_MONO)
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .child(reaction.count.to_string()),
         )
         .child(hit)

@@ -84,7 +84,7 @@ pub(crate) fn tabs(
         .h_full()
         .pl(space::MD)
         .pr(space::XXS)
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .font_weight(view::FontWeight::NORMAL)
         .when(!tab.pinned, |label| label.italic())
         .when(edited, |label| {
@@ -113,7 +113,7 @@ pub(crate) fn tabs(
             .child(
                 design::icon_button(
                     id(format!("forge-editor-tab-close-{index}")),
-                    design::icon("x", design::text::SECONDARY),
+                    design::icon("x", design::text::SECONDARY.size),
                     say!(close_name, name),
                     ladder,
                     theme,
@@ -157,7 +157,7 @@ pub(crate) fn toolbar(
         .child(
             design::icon_button(
                 id("forge-editor-back"),
-                design::icon("arrow-left", design::text::BODY),
+                design::icon("arrow-left", design::text::BODY.size),
                 say!(back),
                 ladder,
                 theme,
@@ -168,7 +168,7 @@ pub(crate) fn toolbar(
         .child(
             design::icon_button(
                 id("forge-editor-forward"),
-                design::icon("arrow-right", design::text::BODY),
+                design::icon("arrow-right", design::text::BODY.size),
                 say!(forward),
                 ladder,
                 theme,
@@ -183,7 +183,7 @@ pub(crate) fn toolbar(
                 .aria_level(2)
                 .min_w(px(0.))
                 .ml(space::XS)
-                .text_size(design::text::BODY)
+                .text_type(design::text::BODY)
                 .text_color(theme.foreground)
                 .child(copied(named, forge, cx)),
         )
@@ -243,7 +243,7 @@ pub(crate) fn toolbar(
     let bar = bar
         .child(design::icon_button(
             id("forge-editor-find"),
-            design::icon("search", design::text::BODY),
+            design::icon("search", design::text::BODY.size),
             say!(find_in_file),
             ladder,
             theme,
@@ -252,7 +252,7 @@ pub(crate) fn toolbar(
         .child(
             design::icon_button(
                 id("forge-editor-outline"),
-                design::icon("list-tree", design::text::BODY),
+                design::icon("list-tree", design::text::BODY.size),
                 say!(outline),
                 ladder,
                 theme,
@@ -348,14 +348,14 @@ pub(crate) fn find_bar(
         .child(
             div()
                 .min_w(px(72.))
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(said),
         )
         .child(
             design::icon_button(
                 id("forge-find-previous"),
-                design::icon("chevron-up", design::text::BODY),
+                design::icon("chevron-up", design::text::BODY.size),
                 say!(previous_match),
                 ladder,
                 theme,
@@ -366,7 +366,7 @@ pub(crate) fn find_bar(
         .child(
             design::icon_button(
                 id("forge-find-next"),
-                design::icon("chevron-down", design::text::BODY),
+                design::icon("chevron-down", design::text::BODY.size),
                 say!(next_match),
                 ladder,
                 theme,
@@ -377,7 +377,7 @@ pub(crate) fn find_bar(
         .child(div().flex_1())
         .child(design::icon_button(
             id("forge-find-close"),
-            design::icon("x", design::text::BODY),
+            design::icon("x", design::text::BODY.size),
             say!(close_find),
             ladder,
             theme,
@@ -437,7 +437,7 @@ pub(crate) fn code(
     theme: &Theme,
 ) -> AnyElement {
     let count = lines.rows.len();
-    let digit = design::type_scale::SECONDARY as f32 * MONO_DIGIT_EM;
+    let digit = design::type_scale::Step::Secondary.pointer().size as f32 * MONO_DIGIT_EM;
     let gutter = design::rem(f64::from(count.to_string().len() as f32 * digit)) + space::BLOCK;
     let name = path_text(path);
     let key = format!("{oid}:{name}");
@@ -601,7 +601,7 @@ pub(crate) fn code(
                         .border_r_1()
                         .border_color(theme.border)
                         .font_family(design::fonts::FAMILY_MONO)
-                        .text_size(design::text::SECONDARY)
+                        .text_type(design::text::SECONDARY)
                         .text_color(theme.muted)
                         .child((index + 1).to_string()),
                 )
@@ -612,7 +612,7 @@ pub(crate) fn code(
                         .min_w(px(0.))
                         .pr(space::BLOCK)
                         .font_family(design::fonts::FAMILY_MONO)
-                        .text_size(design::text::SECONDARY)
+                        .text_type(design::text::SECONDARY)
                         .text_color(theme.foreground)
                         .whitespace_nowrap()
                         .child(
@@ -736,13 +736,13 @@ pub(crate) fn card(forge: &Forge, theme: &Theme) -> Option<AnyElement> {
         .child(
             div()
                 .font_family(design::fonts::FAMILY_MONO)
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.foreground)
                 .child(signature),
         )
         .children(doc.map(|doc| {
             div()
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(doc)
         }))
@@ -751,7 +751,7 @@ pub(crate) fn card(forge: &Forge, theme: &Theme) -> Option<AnyElement> {
                 Found::Asking => design::reading("found-caption", caption, theme),
                 _ => div()
                     .id("found-caption")
-                    .text_size(design::text::CAPTION)
+                    .text_type(design::text::SECONDARY)
                     .text_color(theme.muted)
                     .child(caption),
             }
@@ -826,7 +826,7 @@ pub(crate) fn choices(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> 
             div()
                 .px(space::SM)
                 .py(space::XXS)
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(say!(
                     definitions_definitions_of_name,
@@ -868,14 +868,14 @@ fn choice(
         .child(
             div()
                 .font_family(design::fonts::FAMILY_MONO)
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.foreground)
                 .truncate()
                 .child(definition.signature.clone()),
         )
         .child(
             div()
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(format!(
                     "{}:{}",
@@ -947,7 +947,7 @@ pub(crate) fn outline(
                 .pl(design::rem(12. + 14. * depth as f64))
                 .pr(space::SM)
                 .h(design::size::ROW)
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .when(chosen, |row| {
                     row.bg(theme.accent_soft)
                         .text_color(theme.accent_foreground)
@@ -965,7 +965,7 @@ pub(crate) fn outline(
                         .w(design::rem(40.))
                         .flex_none()
                         .font_family(design::fonts::FAMILY_MONO)
-                        .text_size(design::text::CAPTION)
+                        .text_type(design::text::SECONDARY)
                         .text_color(theme.muted)
                         .child(item.kind.keyword().trim_end_matches("_rules!")),
                 )
@@ -1004,7 +1004,7 @@ pub(crate) fn outline(
                 .justify_between()
                 .px(space::SM)
                 .py(space::XS)
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .font_weight(view::FontWeight::MEDIUM)
                 .text_color(theme.muted)
                 .child("OUTLINE")
@@ -1026,7 +1026,7 @@ pub(crate) fn edit_area(field: &TextField, name: &str, theme: &Theme) -> AnyElem
                 .language(name)
                 .size_full()
                 .font_family(design::fonts::FAMILY_MONO)
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.foreground),
         )
         .into_any_element()
@@ -1099,7 +1099,7 @@ pub(crate) fn commit_sheet(
                     .child(
                         div()
                             .font_family(design::fonts::FAMILY_MONO)
-                            .text_size(design::text::SECONDARY)
+                            .text_type(design::text::SECONDARY)
                             .text_color(theme.muted)
                             .child(path_text(&edit.path)),
                     )
@@ -1139,7 +1139,7 @@ pub(crate) fn commit_sheet(
                             .id(id("forge-commit-failed"))
                             .role(Role::Alert)
                             .aria_live(view::accesskit::Live::Assertive)
-                            .text_size(design::text::SECONDARY)
+                            .text_type(design::text::SECONDARY)
                             .text_color(theme.danger)
                             .child(said)
                     }))

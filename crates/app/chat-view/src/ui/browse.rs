@@ -78,7 +78,7 @@ pub(crate) fn list(
         div()
             .id(id)
             .p(design::space::XXS)
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.muted)
             .child(text)
             .into_any_element()
@@ -156,7 +156,7 @@ fn browsed_row(
     let heard = [Some(name.clone()), members.clone()];
     let heard = heard.into_iter().flatten().collect::<Vec<_>>().join(", ");
     let count = div()
-        .text_size(design::text::CAPTION)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.muted)
         .child(members.unwrap_or_else(|| "\u{a0}".to_owned()));
     let join_named = words::done_to(label, &name);
@@ -185,7 +185,7 @@ fn browsed_row(
     let is_in = joined.then(|| {
         div()
             .flex_none()
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.muted)
             .child(words::JOINED)
     });

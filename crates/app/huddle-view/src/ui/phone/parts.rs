@@ -107,7 +107,7 @@ pub(super) fn chip(view: &Huddle, speaking: bool, ladder: &Ladder, theme: &Theme
         .flex()
         .items_center()
         .gap(design::space::XS)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(tone)
         .map(|chip| match picture {
             true => chip.bg(glass()),

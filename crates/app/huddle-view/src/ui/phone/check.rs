@@ -288,7 +288,7 @@ fn microphone(
             let line = words::phone_line(Device::Microphone, state);
             let trouble = look::why(view, Device::Microphone, line)
                 .id("huddle-mic-trouble")
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.danger)
                 .children(piece);
             let fixes = parts::fixes(view, Device::Microphone, cx, ladder, theme);
@@ -462,7 +462,7 @@ fn switch_row(
             design::row_words(design::row_title(title, ladder, theme)).child(
                 div()
                     .id(SharedString::from(format!("{id}-line")))
-                    .text_type(ladder.caption)
+                    .text_type(ladder.secondary)
                     .text_color(tone)
                     .child(line),
             ),
@@ -476,7 +476,7 @@ fn join(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme)
     let note = view.note().map(|note| {
         div()
             .id("huddle-call-note")
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(note)
     });

@@ -167,7 +167,7 @@ fn head(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Mem
         let back = to_its_tab(view, cx, &theme, &ladder);
         let acts = actions(view, setup, detail, cx, &theme, &ladder);
         let name = design::heading("agent-name", view.called().name(agent), 1, &theme);
-        let name = design::one_line(design::beside(name), &ladder).text_size(design::rem(15.));
+        let name = design::one_line(design::beside(name), &ladder);
         let line = design::wraps(head.items_center().gap(space::SM), &ladder);
         line.child(back).child(name).child(acts)
     })
@@ -345,7 +345,7 @@ fn setup_fold(
     let manages = view.me == Some(setup.manager);
     let open = opened(view, "setup", manages);
     let label = div()
-        .text_size(text::SECTION)
+        .text_type(text::BODY)
         .font_weight(FontWeight::SEMIBOLD)
         .child(say!(setup));
     let head = fold(

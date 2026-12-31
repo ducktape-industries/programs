@@ -74,7 +74,7 @@ fn how_often(form: &Form, look: Look, cx: &mut Context<Feeds>) -> impl IntoEleme
         (id, SharedString::from(words::offered(every)))
     });
     let label = div()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(say!(how_often));
     div()

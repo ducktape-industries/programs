@@ -101,7 +101,7 @@ pub(crate) fn render(
         .size_full()
         .bg(theme.background)
         .text_color(theme.foreground)
-        .text_size(design::text::BODY)
+        .text_type(design::text::BODY)
         .when(goes_back.contains(&true), |root| root.on_back(back))
         .when(view.may_write(), |root| root.on_file_drop(dropped))
         .child(body)

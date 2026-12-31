@@ -78,7 +78,7 @@ pub(crate) fn render(
         .flex_col()
         .bg(theme.background)
         .text_color(theme.foreground)
-        .text_size(design::text::BODY)
+        .text_type(design::text::BODY)
         .when(look.alone & pops, |root| root.on_back(back))
         .children(nowhere)
         .child(div().flex_1().min_h_0().child(body))

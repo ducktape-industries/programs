@@ -27,7 +27,7 @@ fn strip(id: &'static str, line: String, theme: &Theme) -> Stateful<Div> {
         .gap(design::space::SM)
         .p(design::space::SM)
         .bg(theme.surface)
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.muted)
         .child(div().flex_1().min_w_0().child(line))
 }

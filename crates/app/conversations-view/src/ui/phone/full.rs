@@ -18,11 +18,20 @@ use crate::ui::{floating, full};
 use crate::worn::Beside;
 use crate::{Conversation, Pane};
 
-pub(super) const TOP: Rems = space::SM;
+const TOP: Rems = space::XS;
 const BETWEEN: Rems = space::XXS;
 
+/// What a row keeps over it. Floating words have no head, and keep what `floating::over_the_oldest`
+/// counts on.
+pub(super) fn over(chat: &Conversation) -> Rems {
+    match chat.floats {
+        true => floating::BETWEEN,
+        false => TOP,
+    }
+}
+
 pub(super) fn edges<E: Styled>(row: E, chat: &Conversation, pane: Pane) -> E {
-    full::inset(row, chat, pane).pt(TOP)
+    full::inset(row, chat, pane).pt(over(chat))
 }
 
 pub(super) fn content(
@@ -51,7 +60,7 @@ pub(super) fn content(
             let head = Head::of(chat, pane, ladder);
             let level_with = match head.told {
                 Told::BesideTheName => head.name.size,
-                Told::UnderTheName => ladder.caption.size,
+                Told::UnderTheName => ladder.secondary.size,
             };
             let stands = by_the_name(chat, message, level_with, (theme, ladder));
             let of = (message, worn, chat.layout.narrow(), head);
@@ -152,7 +161,7 @@ fn byline(
         .text_type(head.name)
         .font_weight(FontWeight::MEDIUM)
         .child(message.author.clone());
-    let second_line = ladder.caption.line_h();
+    let second_line = ladder.secondary.line_h();
     let called = match head.told {
         Told::BesideTheName => name,
         Told::UnderTheName => (div().min_w(px(0.)).flex().flex_col())
@@ -172,7 +181,7 @@ fn byline(
     let time = message.time.map(|time| {
         div()
             .id(format!("chat-message-{}-time", message.id))
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .whitespace_nowrap()
             .child(design::clock(time))
@@ -186,7 +195,7 @@ fn byline(
             let who = (who.flex_shrink_1().min_w(px(0.)))
                 .pb(space::XS)
                 .mb(-space::XS);
-            let (small, large) = (ladder.caption.size, head.name.size);
+            let (small, large) = (ladder.secondary.size, head.name.size);
             let time = time.map(|time| design::on_baseline(time, small, large));
             (header.when(wraps, Styled::flex_wrap).items_center())
                 .gap(space::XS)

@@ -11,7 +11,7 @@ use crate::{Conversation, Mode};
 use view::design::Ladder;
 
 pub(super) const CELL: Pixels = px(44.);
-pub(super) const CELL_EMOJI: design::Type = design::Type::lined(24., 30.);
+pub(super) const CELL_EMOJI: design::Type = design::TOUCH.heading;
 const DETENTS: [f32; 2] = [0.6, 1.0];
 
 pub(super) struct Cell {

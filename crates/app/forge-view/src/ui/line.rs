@@ -239,7 +239,7 @@ fn card(
         .child(
             div()
                 .truncate()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(change.title.clone()),
         )
@@ -291,7 +291,7 @@ fn mark(forge: &Forge, into: String, ladder: &Ladder, theme: &Theme, cx: &App) -
                 .px(design::space::XXS)
                 .truncate()
                 .text_center()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(into),
         )

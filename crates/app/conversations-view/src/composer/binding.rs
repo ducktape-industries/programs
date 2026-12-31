@@ -164,7 +164,7 @@ impl RenderOnce for ActionButton {
             .justify_center()
             .h(design::size::CONTROL)
             .px(design::space::SM)
-            .text_size(design::text::SECONDARY);
+            .text_type(design::text::SECONDARY);
         let mut button = match self.primary {
             true => {
                 let woken = design::Woken::sends(awake);
@@ -424,7 +424,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     let editor = with_tokens(editor, pieces.tokens)
         .min_h(design::size::CONTROL)
         .py(design::space::XXS)
-        .text_size(design::text::BODY)
+        .text_type(design::text::BODY)
         .line_height(line_filling_a_control);
     let mut rows: Vec<AnyElement> = Vec::new();
     rows.extend(quote_preview(draft, key, &handle, cx));
@@ -469,7 +469,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         to_channel(draft, key, editable, &editor_id, &handle, cx, &ladder)
             .self_start()
             .min_w_0()
-            .text_type(ladder.small)
+            .text_type(ladder.body)
             .text_color(cx.global::<Theme>().muted)
     });
 
@@ -483,7 +483,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     if takes_files {
         let attach = attaches(editable, &handle, cx);
         let theme = cx.global::<Theme>();
-        let clip = design::icon("paperclip", design::text::BODY);
+        let clip = design::icon("paperclip", design::text::BODY.size);
         let control = tool_control(key, "attach", clip, words::ATTACH, attach, theme);
         controls = controls.child(control);
     }
@@ -616,7 +616,7 @@ fn refusal(key: &str, note: &str, dismiss: Option<Click>, theme: &Theme) -> Div 
         .border_color(theme.danger)
         .bg(theme.danger_soft)
         .shadow_md()
-        .text_sm()
+        .text_type(design::text::BODY)
         .text_color(theme.danger)
         .role(Role::Button)
         .aria_label(said.clone())
@@ -625,7 +625,7 @@ fn refusal(key: &str, note: &str, dismiss: Option<Click>, theme: &Theme) -> Div 
         .child(
             div()
                 .flex_none()
-                .child(design::icon("x", design::text::BODY)),
+                .child(design::icon("x", design::text::BODY.size)),
         );
     let notice = match dismiss {
         Some(dismiss) => notice.on_click(dismiss),
@@ -897,7 +897,7 @@ impl Chip<'_> {
                 .id(self.part("status"))
                 .w(NAMED)
                 .pl(design::space::LG)
-                .text_type(self.ladder.caption)
+                .text_type(self.ladder.secondary)
                 .text_color(self.theme.danger)
                 .child(why)
         });
@@ -969,7 +969,7 @@ impl Chip<'_> {
             .child({
                 let line = div()
                     .id(self.part("status"))
-                    .text_type(self.ladder.caption)
+                    .text_type(self.ladder.secondary)
                     .text_color(tone)
                     .child(status);
                 match waits {

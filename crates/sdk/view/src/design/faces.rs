@@ -1,7 +1,7 @@
 //! An account's face, drawn in one place for every view: its picture, or what stands for it
 //! where it has none. A person and an agent wear the pattern of their name and a program its letter
 //! on a square, and an agent that no longer acts wears its own faded.
-use super::{Face, fonts, initial, pattern, rem, space};
+use super::{Face, fonts, initial, pattern, rem, space, text};
 use crate::faces::{Known, Picture, Wearer};
 use crate::prelude::*;
 use crate::{Div, FontWeight, Image, Img, Rems, Stateful};
@@ -13,7 +13,7 @@ const DISC: f32 = 0.5;
 
 const NOT_ACTING: f32 = 0.5;
 
-pub const NAME_TAG_H: Rems = rem(12.);
+pub const NAME_TAG_H: Rems = rem(16.);
 
 /// `wearer`'s face at `size` (a [`Face`]: a ladder's rung, or a side alone). A picture still on
 /// its way, and an account whose name or being is not read yet, leave the plain ground, so
@@ -63,8 +63,7 @@ pub fn name_tag(
         .px(space::XS)
         .bg(tone(::design::ink(name)))
         .text_color(gpui::white())
-        .text_size(rem(10.))
-        .line_height(NAME_TAG_H)
+        .text_type(text::SECONDARY.on_line(NAME_TAG_H))
         .font_weight(FontWeight::MEDIUM)
         .child(div().truncate().child(words.into()))
 }

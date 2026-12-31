@@ -18,7 +18,7 @@ pub(super) fn sheet(view: &Files, cx: Cx, k: &Kit) -> Option<AnyElement> {
     let refused = form.refused.as_ref().map(|why| {
         div()
             .id("files/write/refused")
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .text_color(k.theme.danger)
             .child(why.clone())
     });
@@ -68,7 +68,7 @@ fn labelled(label: &'static str, field: impl IntoElement, k: &Kit) -> Div {
         .gap(space::XXS)
         .child(
             div()
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(k.theme.muted)
                 .child(label),
         )
@@ -94,7 +94,7 @@ fn naming(form: &Form, cx: Cx, k: &Kit) -> Option<Div> {
     let problem = form.problem.as_ref().map(|problem| {
         div()
             .id("files/write/problem")
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .text_color(k.theme.danger)
             .child(problem.clone())
     });
@@ -114,7 +114,7 @@ fn text(form: &Form, k: &Kit) -> Option<Div> {
         .border_color(k.theme.faint)
         .bg(k.theme.background)
         .font_family(design::fonts::FAMILY_MONO)
-        .text_size(design::text::MONO);
+        .text_type(design::text::SECONDARY);
     Some(labelled(say!(text), area, k))
 }
 
@@ -130,7 +130,7 @@ fn list(form: &Form, cx: Cx, k: &Kit) -> Option<Div> {
         }
         ListChoice::AsItsFolder => Some(
             div()
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(k.theme.muted)
                 .child(say!(whoever_can_edit_its_folder))
                 .into_any_element(),
@@ -177,7 +177,7 @@ fn picked(form: &Form, k: &Kit) -> Option<Stateful<Div>> {
             .child(
                 div()
                     .when(!k.ladder.narrow, |aside| aside.flex_none())
-                    .text_size(design::text::SECONDARY)
+                    .text_type(design::text::SECONDARY)
                     .text_color(color)
                     .child(aside),
             )
@@ -194,7 +194,7 @@ fn picked(form: &Form, k: &Kit) -> Option<Stateful<Div>> {
                 div()
                     .id("files/upload/none")
                     .py(space::SM)
-                    .text_size(design::text::SECONDARY)
+                    .text_type(design::text::SECONDARY)
                     .text_color(k.theme.danger)
                     .child(say!(none_of_these_files_can))
             })),

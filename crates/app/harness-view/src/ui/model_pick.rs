@@ -153,14 +153,14 @@ fn providers(
                 .child(name(&held.name, ladder))
                 .child(
                     design::one_line(design::beside(div()), ladder)
-                        .text_type(ladder.caption)
+                        .text_type(ladder.secondary)
                         .text_color(theme.muted)
                         .child(accounts(held)),
                 )
                 .child(
                     div()
                         .flex_none()
-                        .text_type(ladder.caption)
+                        .text_type(ladder.secondary)
                         .text_color(tone)
                         .child(now),
                 );
@@ -188,7 +188,7 @@ fn providers(
             };
             div()
                 .id(SharedString::from(id))
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(tone)
                 .child(words)
         });
@@ -239,7 +239,7 @@ pub(crate) fn off_the_list(provider: &str) -> String {
 fn name(words: &str, ladder: &Ladder) -> view::Div {
     div()
         .when(!ladder.narrow, Styled::flex_none)
-        .text_type(ladder.small)
+        .text_type(ladder.body)
         .font_weight(FontWeight::MEDIUM)
         .child(words.to_owned())
 }
@@ -315,7 +315,7 @@ fn models(
                 .child(name(&row.label, ladder))
                 .children(known_by.map(|known_by| {
                     design::one_line(design::beside(design::mono(known_by)), ladder)
-                        .text_type(ladder.caption)
+                        .text_type(ladder.secondary)
                         .text_color(theme.muted)
                 }));
             made.option(at, row, picked).aria_label(heard)

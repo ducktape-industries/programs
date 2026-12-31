@@ -60,7 +60,7 @@ pub(crate) fn render(
         .size_full()
         .bg(theme.background)
         .text_color(theme.foreground)
-        .text_size(text::BODY)
+        .text_type(text::BODY)
         .child(list_pane(view, docked.then_some(list), cx, &theme, ladder))
         .child(view.told.tells("members-told", view.filtered(), cx))
         .child(view.results.told(cx))
@@ -192,7 +192,7 @@ fn list_pane(
                 .child(design::heading("members-title", say!(members), 1, theme).flex_1())
                 .child(
                     div()
-                        .text_size(text::CAPTION)
+                        .text_type(text::SECONDARY)
                         .text_color(theme.muted)
                         .child(count),
                 ),
@@ -355,13 +355,13 @@ fn group_head(group: Group, count: &str, is_under_another: bool, theme: &Theme) 
         .px(space::BLOCK)
         .pt(space::MD)
         .pb(space::XXS)
-        .text_size(text::CAPTION)
+        .text_type(text::SECONDARY)
         .text_color(theme.muted)
         .when(is_under_another, |head| {
             head.border_t_1().border_color(theme.border)
         })
         .child(group.label())
-        .child(design::mono(count.to_owned()).text_size(text::CAPTION))
+        .child(design::mono(count.to_owned()).text_type(text::SECONDARY))
         .into_any_element()
 }
 
@@ -461,7 +461,7 @@ fn member_row(
                 .when(me, |line| {
                     line.child(
                         div()
-                            .text_size(text::CAPTION)
+                            .text_type(text::SECONDARY)
                             .text_color(theme.muted)
                             .child(say!(you)),
                     )
@@ -473,7 +473,7 @@ fn member_row(
                     true => what.w_full(),
                     false => what.flex_1().min_w(px(0.)).text_right(),
                 })
-                .text_size(text::CAPTION)
+                .text_type(text::SECONDARY)
                 .text_color(theme.muted)
                 .child(kind),
         );
@@ -675,7 +675,7 @@ fn whole(
                 .id("members-managed-in-settings")
                 .px(space::BLOCK)
                 .pt(space::LG)
-                .text_size(text::SECONDARY)
+                .text_type(text::SECONDARY)
                 .text_color(theme.muted)
                 .child(words::managed_where(row.harnessed)),
         );
@@ -753,7 +753,7 @@ fn head(
         .items_center()
         .gap_x(space::XS)
         .gap_y(space::HAIR)
-        .text_size(text::CAPTION)
+        .text_type(text::SECONDARY)
         .text_color(theme.muted)
         .children(line);
     let explorer = explorer::account(face.number);
@@ -864,7 +864,7 @@ fn section(
                 .aria_level(2)
                 .child(design::row_title(title, ladder, theme)),
             div()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(count),
         ))
@@ -901,14 +901,14 @@ fn devices(
                     .children(leaving(index, device, ladder, theme))
                     .child(
                         div()
-                            .text_size(text::CAPTION)
+                            .text_type(text::SECONDARY)
                             .text_color(theme.muted)
                             .child(key_to_copy(view, index, device, cx, ladder, theme)),
                     )
                     .child(
                         div()
                             .ml_auto()
-                            .text_type(ladder.caption)
+                            .text_type(ladder.secondary)
                             .text_color(theme.muted)
                             .child(words::added(device.added_at)),
                     )
@@ -998,7 +998,7 @@ fn manages(
             ))
             .child(
                 div()
-                    .text_type(ladder.caption)
+                    .text_type(ladder.secondary)
                     .text_color(theme.muted)
                     .child(about),
             )
@@ -1089,7 +1089,7 @@ fn activity(
                             .w(widths::NUMBER)
                             .flex()
                             .justify_end()
-                            .text_size(text::CAPTION)
+                            .text_type(text::SECONDARY)
                             .text_color(theme.muted)
                             .child(design::ago(recent.now, signed.time)),
                     )

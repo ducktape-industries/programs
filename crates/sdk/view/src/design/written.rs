@@ -45,7 +45,7 @@ pub fn written_by(
         .px(space::XS)
         .py(space::HAIR)
         .bg(theme.highlight)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.background)
         .font_weight(FontWeight::MEDIUM)
         .whitespace_nowrap()

@@ -30,13 +30,14 @@ only some may read it (a post in a direct room). Then the others see the last on
   its line, since eighteen of them would cross each other and the words. Turned back halfway it goes on from where it
   is, and work that begins or ends meanwhile only changes how far it goes. Once they lie there, the lines under one
   that ends slide up into its place.
-- **The title over the cards.** On a phone the cards stand right under the title, which is as tall as its own words,
+- **The title over the cards.** What each agent is doing is body text on a computer, even in a narrow pane,
+  and title text on a phone. On a phone or in a narrow pane the cards stand right under those words,
   and nothing moves under a hand: from the moment a finger or a pointer comes to the cards until it goes, the title
   keeps the room it had (`Hands::title_keeps`). A longer one met on the way ends in an ellipsis within that room and
   shows whole as the hand goes, when the cards go with it to where it leaves them: the title's own height eases, and
   nothing else moves them. A press may change that height too, by a line at most, so the title takes the air over the
   cards and what the picked card does takes a press as well: a second press where the first was still opens the thing.
-  In a window the cards stand beside the title, which keeps the room of the longest that agent has.
+  In a wide pane the cards stand beside the title, which keeps the room of the longest that agent has.
 - **However many** (`design::Spread`). Every card of an agent stands in the room its row has, a phone's width beside the
   face or half a window, so the cards are always as many as the count says. They stand whole while they fit, then
   closer, and more than that are held as a hand of cards is: the picked one whole under the hand, the few beside it

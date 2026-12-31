@@ -124,7 +124,7 @@ fn running(
             .child(named(view, &entry.program, theme, ladder))
             .child(
                 div()
-                    .text_size(design::text::SECONDARY)
+                    .text_type(design::text::SECONDARY)
                     .text_color(theme.muted)
                     .child(say!(param_bytes, params = entry.params.len())),
             )
@@ -415,7 +415,7 @@ fn capabilities(
 
 fn muted(text: &str, theme: &Theme) -> AnyElement {
     div()
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.muted)
         .child(text.to_owned())
         .into_any_element()
@@ -515,7 +515,7 @@ fn scheduled(
         )
         .child(
             div()
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(say!(at_height, height = pending.height)),
         )

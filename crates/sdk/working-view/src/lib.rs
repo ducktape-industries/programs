@@ -396,7 +396,7 @@ const OVER_A_MARKS_WORDS: Rems = design::space::HAIR;
 
 /// How tall a [`mark`] is, for a line that keeps its room once it is gone.
 pub fn height_of_a_mark(ladder: &Ladder) -> Rems {
-    OVER_A_MARKS_WORDS + ladder.caption.line_h() + OVER_A_MARKS_WORDS
+    OVER_A_MARKS_WORDS + ladder.secondary.line_h() + OVER_A_MARKS_WORDS
 }
 
 /// It goes at once, since what takes its place stands there already. One that stopped is red, for it
@@ -431,14 +431,14 @@ pub fn mark(
         .rounded(design::space::MD)
         .bg(ground)
         .text_color(ink)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .aria_label(shown.said())
         .child(div().flex_none().child(format!("{} ·", shown.name)))
         .children(
             shown
                 .doing
                 .kind()
-                .and_then(|kind| picture::of(kind, ladder.caption.size, theme)),
+                .and_then(|kind| picture::of(kind, ladder.secondary.size, theme)),
         )
         .child(line_of(shown, said))
 }

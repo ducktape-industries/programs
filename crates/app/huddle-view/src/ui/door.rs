@@ -57,7 +57,7 @@ pub(super) fn screen(
         .child(
             view.once_named(div(), door.caller)
                 .id("huddle-door-title")
-                .text_size(design::text::BODY)
+                .text_type(design::text::BODY)
                 .font_weight(FontWeight::MEDIUM)
                 .child(title)
                 .when(matches!(door.stage, DoorStage::Waiting), |line| {
@@ -68,7 +68,7 @@ pub(super) fn screen(
             door.child(
                 div()
                     .max_w(px(320.))
-                    .text_size(design::text::CAPTION)
+                    .text_type(design::text::SECONDARY)
                     .text_color(theme.muted)
                     .child(line),
             )
@@ -77,7 +77,7 @@ pub(super) fn screen(
             div()
                 .id("huddle-call-note")
                 .max_w(px(320.))
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.warning)
                 .child(note)
         }))

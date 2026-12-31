@@ -296,7 +296,7 @@ fn line(
     let what = said(words::act(&act.op), ladder, theme);
     let when = div()
         .flex_none()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(when);
     row(format!("approvals/done/{at}"), ladder, theme)

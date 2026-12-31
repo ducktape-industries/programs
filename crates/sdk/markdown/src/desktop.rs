@@ -101,7 +101,7 @@ pub fn render_blocks(
 ) -> AnyElement {
     column(name, blocks, theme, on_link, fence)
         .gap(design::space::SM)
-        .text_size(design::text::BODY)
+        .text_type(design::text::BODY)
         .text_color(theme.foreground)
         .into_any_element()
 }
@@ -137,12 +137,11 @@ pub fn block(
         Block::Heading(level, text) => {
             let size = match level {
                 1 => design::text::TITLE,
-                2 => design::text::SECTION,
                 _ => design::text::BODY,
             };
             let mut heading = div()
                 .id(id(format!("{key}-h")))
-                .text_size(size)
+                .text_type(size)
                 .font_weight(FontWeight::SEMIBOLD)
                 .role(Role::Heading)
                 .aria_level(*level)
@@ -200,7 +199,7 @@ fn item(
                 .role(Role::ListMarker)
                 .text_color(theme.muted)
                 .font_family(design::fonts::FAMILY_MONO)
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .child(marker_sign(marker, theme)),
         )
         .child(
@@ -265,7 +264,7 @@ pub fn code_with(
         .child(
             div()
                 .font_family(design::fonts::FAMILY_MONO)
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.foreground)
                 .whitespace_nowrap()
                 .child(source),

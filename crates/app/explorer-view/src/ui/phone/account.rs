@@ -22,7 +22,6 @@ use super::parts::{
 
 const DAY_SIDE: f32 = 17.;
 const CHIP_H: Rems = design::rem(32.);
-const CHIP_COUNT_TEXT: Pixels = px(11.);
 
 pub(super) fn account(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElement {
     let opened = view.account_page(number).map(Entity::get);
@@ -114,7 +113,7 @@ fn head(
                 .flex_1()
                 .min_w_0()
                 .whitespace_normal()
-                .text_type(k.ladder.caption)
+                .text_type(k.ladder.secondary)
                 .text_color(k.theme.muted),
         )
         .children(blocked(page, &k.ladder, &k.theme))
@@ -147,7 +146,7 @@ fn devices(
         let words = title_and_caption(
             design::one_line(div(), &k.ladder).child(label),
             key_id(view, index, key, cx, (&k.ladder, &k.theme))
-                .text_type(k.ladder.caption)
+                .text_type(k.ladder.secondary)
                 .text_color(k.theme.muted),
         );
         ends_with(row, words, used, k).into_any_element()
@@ -209,11 +208,7 @@ fn chip(account: u64, program: String, count: u64, cx: Cx, k: &Look) -> Div {
         .text_type(k.ladder.secondary)
         .whitespace_nowrap()
         .child(abi::shown_name(&program).to_owned())
-        .child(
-            mono(format!("  {count}"))
-                .text_size(CHIP_COUNT_TEXT)
-                .text_color(k.theme.muted),
-        )
+        .child(mono(format!("  {count}")).text_color(k.theme.muted))
         .child(
             design::hit(
                 SharedString::from(format!("explorer-used-{program}")),

@@ -316,7 +316,7 @@ pub(crate) fn render(view: &Huddle, cx: &mut Context<Huddle>) -> AnyElement {
         .size_full()
         .bg(theme.background)
         .text_color(theme.foreground)
-        .text_size(design::text::BODY)
+        .text_type(design::text::BODY)
         // the boards' leading: a label sits 15 px tall over its control
         .line_height(gpui::relative(1.3))
         .flex()
@@ -571,7 +571,7 @@ fn chip(view: &Huddle, off: bool, theme: &Theme) -> Div {
         .flex()
         .items_center()
         .gap(design::space::XS)
-        .text_size(design::text::CAPTION)
+        .text_type(design::text::SECONDARY)
         .map(|chip| match off {
             // on the raised ground of a camera that is off: the window's
             true => chip
@@ -643,7 +643,7 @@ fn settings(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<
             .children(view.speaker_line().map(|why| {
                 div()
                     .id("huddle-speaker-fault")
-                    .text_size(design::text::CAPTION)
+                    .text_type(design::text::SECONDARY)
                     .text_color(theme.muted)
                     .child(why)
             })),
@@ -677,7 +677,7 @@ fn field(label: &'static str, control: impl IntoElement, theme: &Theme) -> Div {
         .gap(design::space::XXS)
         .child(
             div()
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(label),
         )
@@ -719,7 +719,7 @@ fn picker(
         .border_1()
         .border_color(theme.border_strong)
         .bg(theme.background)
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .hover(move |style| style.bg(theme.surface))
         .role(Role::Button)
         .aria_has_popup(MENU_POPUP)
@@ -815,7 +815,7 @@ fn mic_trouble(
                 .flex()
                 .items_start()
                 .gap(design::space::XS)
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(design::icon(ALERT, design::rem(12.)).mt(px(1.)))
                 .child(
@@ -878,7 +878,7 @@ fn record(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Div {
         (Playback::Recording, true) => div()
             .id("huddle-record-line")
             .flex()
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.muted)
             .child(words::record_line(false, &playback))
             .child(
@@ -907,7 +907,7 @@ fn record(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Div {
 fn caption(text: impl Into<SharedString>, theme: &Theme) -> AnyElement {
     div()
         .id("huddle-record-line")
-        .text_size(design::text::CAPTION)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.muted)
         .child(text.into())
         .into_any_element()
@@ -927,7 +927,7 @@ fn monitor(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Div {
                 .justify_between()
                 .child(
                     div()
-                        .text_size(design::text::SECONDARY)
+                        .text_type(design::text::SECONDARY)
                         .font_weight(FontWeight::MEDIUM)
                         .child(say!(hear_myself_live)),
                 )
@@ -950,7 +950,7 @@ fn monitor(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Div {
                 .flex()
                 .items_start()
                 .gap(design::space::XS)
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.warning)
                 .child(design::icon(HEADPHONES, design::rem(13.)).mt(px(1.)))
                 .child(
@@ -977,7 +977,7 @@ fn join_button(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Statef
             .justify_center()
             .bg(theme.primary)
             .text_color(theme.primary_foreground)
-            .text_size(design::text::BODY)
+            .text_type(design::text::BODY)
             .font_weight(FontWeight::MEDIUM)
             .role(Role::Button)
             .aria_label(view.way_in())
@@ -1017,7 +1017,7 @@ fn record_button(
         .gap(design::space::XS)
         .border_1()
         .bg(theme.background)
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .whitespace_nowrap()
         .role(Role::Button)
         .child(design::icon(icon, design::rem(14.)))
@@ -1063,14 +1063,14 @@ fn state_card(
         )
         .child(
             look::why(view, device, title)
-                .text_size(design::text::BODY)
+                .text_type(design::text::BODY)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.foreground),
         )
         .when(!text.is_empty(), |card| {
             let text = div()
                 .max_w(px(240.))
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(text);
             card.child(match view.is_tried_again(device) {
@@ -1463,7 +1463,7 @@ fn tile(
                         .py(design::space::XXS)
                         .bg(glass())
                         .text_color(white())
-                        .text_size(design::text::CAPTION)
+                        .text_type(design::text::SECONDARY)
                         .child(alone)
                 }))
                 .child(div().flex_1()),
@@ -1511,7 +1511,7 @@ fn room_chip(view: &Huddle, speaking: bool) -> Div {
         .gap(design::space::XS)
         .bg(glass())
         .text_color(white())
-        .text_size(design::text::CAPTION)
+        .text_type(design::text::SECONDARY)
         .children(mark(view, speaking))
         .child(say!(you))
         .when(view.camera_placed() && !view.unmirrored, |chip| {
@@ -1537,7 +1537,7 @@ fn bar(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor {
         .gap(px(2.))
         .child(
             div()
-                .text_size(design::text::BODY)
+                .text_type(design::text::BODY)
                 .font_weight(FontWeight::MEDIUM)
                 .max_w(CALLED_MOST)
                 .truncate()
@@ -1547,7 +1547,7 @@ fn bar(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor {
             div()
                 .id("huddle-clock")
                 .font_family(design::fonts::FAMILY_MONO)
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .truncate()
                 .child(words::in_room(&view.clock(), view.people_here())),
@@ -1571,7 +1571,7 @@ fn bar(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor {
             let said = look::why(view, Device::Microphone, said)
                 .id("huddle-mic-trouble")
                 .flex_none()
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted);
             controls
                 .children(worded.then_some(said))
@@ -1649,7 +1649,7 @@ fn count(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor
         .child(
             div()
                 .font_family(design::fonts::FAMILY_MONO)
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .child(people.to_string()),
         );
     anchor(COUNT, button, cx)
@@ -1831,7 +1831,7 @@ fn float_strip(
         .gap(design::space::XS)
         .bg(glass())
         .text_color(white())
-        .text_size(design::text::CAPTION)
+        .text_type(design::text::SECONDARY)
         .children(mark)
         .child(
             main.into_iter()
@@ -1955,7 +1955,7 @@ fn glass_line(id: &'static str) -> Stateful<Div> {
         .gap(design::space::XS)
         .bg(glass())
         .text_color(white())
-        .text_size(design::text::CAPTION)
+        .text_type(design::text::SECONDARY)
 }
 
 fn trouble_line(
@@ -2241,7 +2241,7 @@ fn heading(kind: Kind, theme: &Theme) -> Div {
         .px(design::space::SM)
         .flex()
         .items_center()
-        .text_size(design::text::CAPTION)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.muted)
         .child(words::kind(kind))
 }
@@ -2322,7 +2322,7 @@ fn names(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div
         .flex_none()
         .px(design::space::MD)
         .py(design::space::XS)
-        .text_size(design::text::CAPTION)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.muted)
         .child(title);
     framed(card, cx, theme)
@@ -2428,7 +2428,7 @@ fn menu_row(
         .flex()
         .items_center()
         .gap(design::space::SM)
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .text_color(match row.picked || active {
             true => theme.foreground,
             false => theme.muted,
@@ -2463,7 +2463,7 @@ fn menu_row(
             div()
                 .flex_none()
                 .font_family(design::fonts::FAMILY_MONO)
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(id)
         }))

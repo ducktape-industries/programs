@@ -124,8 +124,8 @@ impl Fences {
             });
         };
         let side = match ladder.touch {
-            true => ladder.code.size,
-            false => ladder.caption.size,
+            true => ladder.secondary.size,
+            false => ladder.secondary.size,
         };
         design::icon_button(
             ElementId::Name(control.into()),

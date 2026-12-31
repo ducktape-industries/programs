@@ -593,7 +593,7 @@ impl Render for Requests {
             .flex()
             .flex_col()
             .text_color(theme.foreground)
-            .text_size(design::text::BODY)
+            .text_type(design::text::BODY)
             .when(pops, |root| root.on_back(back))
             .child(body)
             .child(self.told.tells(place, said, cx))

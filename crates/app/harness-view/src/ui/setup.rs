@@ -27,7 +27,7 @@ fn labelled(label: &'static str, held: impl IntoElement, theme: &Theme, ladder: 
         .gap(space::XS)
         .child(
             div()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(label),
         )
@@ -36,7 +36,7 @@ fn labelled(label: &'static str, held: impl IntoElement, theme: &Theme, ladder: 
 
 pub(crate) fn answering(part: Part, theme: &Theme, ladder: &Ladder) -> Div {
     let hint = div()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(part.hint);
     labelled(part.label, part.held, theme, ladder).child(hint)
@@ -55,7 +55,7 @@ pub(crate) fn editor(
             let picked = draft.server_tools.contains(tool);
             pick(format!("setup-tool-{}", tool.word()), picked, theme, ladder)
                 .on_click(pressing(Press::Tool(*tool), cx))
-                .child(design::mono(tool.word()).text_type(ladder.small))
+                .child(design::mono(tool.word()).text_type(ladder.body))
         })
         .collect();
     let number = |id: &'static str,

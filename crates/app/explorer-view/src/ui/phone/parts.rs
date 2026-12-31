@@ -26,14 +26,11 @@ use crate::{BlockRow, Cx, Explorer, Note, Route, TxList, TxRow};
 
 use super::{Look, back};
 
-const CAPTION_LINE: Pixels = px(16.);
-const SMALL_LINE: Pixels = px(19.);
 const NOTICE_ACTION_H: Pixels = px(30.);
 const NOTICE_REACH: Pixels = px(8.);
 const MORE_REACH: Pixels = px(12.);
 const LINK_REACH: Pixels = px(18.);
 const MARK: Pixels = px(8.);
-const TARGET_TEXT: Pixels = px(12.);
 const TX_DOWN: Pixels = px(120.);
 const SENT_DOWN: Pixels = px(96.);
 
@@ -298,15 +295,16 @@ pub(super) fn more_link(
     let go = cx.listener(move |view: &mut Explorer, _: &ClickEvent, window, cx| {
         view.go_in(route.clone(), window, cx)
     });
+    let line = k.ladder.secondary.line_h().to_pixels(k.rem);
     div()
         .relative()
         .flex_none()
-        .h(CAPTION_LINE)
+        .h(line)
         .flex()
         .items_center()
         .child(label)
         .child(
-            reach(id, CAPTION_LINE, MORE_REACH, k)
+            reach(id, line, MORE_REACH, k)
                 .role(Role::Link)
                 .aria_label(label)
                 .focusable()
@@ -382,19 +380,20 @@ pub(super) fn linked_as(
     let go = cx.listener(move |view: &mut Explorer, _: &ClickEvent, window, cx| {
         view.go_in(route.clone(), window, cx)
     });
+    let line = k.ladder.body.line_h().to_pixels(k.rem);
     div()
         .relative()
         .flex()
         .items_center()
-        .text_type(k.ladder.small)
+        .text_type(k.ladder.body)
         .text_color(k.theme.foreground)
         .underline()
         .when(!k.ladder.narrow, |link| {
-            link.flex_none().h(SMALL_LINE).whitespace_nowrap()
+            link.flex_none().h(line).whitespace_nowrap()
         })
         .child(text)
         .child(
-            reach(id.into(), SMALL_LINE, LINK_REACH, k)
+            reach(id.into(), line, LINK_REACH, k)
                 .role(Role::Link)
                 .aria_label(named)
                 .focusable()
@@ -440,7 +439,7 @@ pub(super) fn tail(text: impl Into<SharedString>, k: &Look) -> Div {
 }
 
 pub(super) fn in_the_tail(said: Div, k: &Look) -> Div {
-    said.text_type(k.ladder.caption).text_color(k.theme.muted)
+    said.text_type(k.ladder.secondary).text_color(k.theme.muted)
 }
 
 pub(super) fn column(id: &'static str, rows: Vec<Stateful<Div>>) -> Stateful<Div> {
@@ -604,7 +603,7 @@ fn reading_line(index: usize, k: &Look) -> Stateful<Div> {
     let title = design::placeholder::title_at(index);
     let caption = design::placeholder::caption_at(index);
     let words = design::row_words(design::placeholder::line(k.ladder.body, title, fill))
-        .child(design::placeholder::line(k.ladder.caption, caption, fill));
+        .child(design::placeholder::line(k.ladder.secondary, caption, fill));
     let shapes = design::placeholder::region("reading", say!(reading_transaction), words);
     tx_row(format!("explorer-tx-reading-{index}"), k).child(shapes.flex_1())
 }
@@ -633,7 +632,7 @@ pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -
         .child(
             mono(format!("{} ", line_name(&tx.target)))
                 .flex_none()
-                .text_size(TARGET_TEXT)
+                .text_type(k.ladder.secondary)
                 .text_color(k.theme.muted),
         )
         .child(div().min_w_0().truncate().child(did.clone()));
@@ -646,7 +645,7 @@ pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -
         false => format!(" · {beside}"),
     };
     let place = line()
-        .text_type(k.ladder.caption)
+        .text_type(k.ladder.secondary)
         .text_color(k.theme.muted)
         .child(mono(short(&tx.hash)).flex_none())
         .child(div().min_w_0().truncate().child(beside));

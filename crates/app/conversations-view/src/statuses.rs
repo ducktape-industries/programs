@@ -105,7 +105,7 @@ pub(crate) fn draw(
             .px(design::space::SM)
             .rounded_full()
             .bg(theme.surface_raised)
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .line_height(height)
             .text_color(theme.muted)
             .truncate()

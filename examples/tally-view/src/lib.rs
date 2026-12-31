@@ -78,7 +78,7 @@ impl Render for Counter {
             .p(design::space::LG)
             .bg(theme.background)
             .text_color(theme.foreground)
-            .text_size(design::text::BODY)
+            .text_type(design::text::BODY)
             .child(total)
             .child(
                 design::button("add", "Add one", ladder, &theme, add).busy(self.adding.is_some()),

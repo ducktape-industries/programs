@@ -110,7 +110,7 @@ pub(crate) fn figures(cells: Vec<design::Figure>, ladder: &Ladder, theme: &Theme
 pub(crate) fn caption(text: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
     match ladder.touch {
         true => div()
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(text.into()),
         false => design::row_caption(text, ladder, theme),

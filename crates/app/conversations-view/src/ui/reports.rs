@@ -215,7 +215,7 @@ fn line(
         |by, ago| format!("{by} · {ago}"),
         move |line| {
             design::one_line(line, &narrow)
-                .text_type(narrow.caption)
+                .text_type(narrow.secondary)
                 .text_color(ink_of_caption)
         },
     );
@@ -274,7 +274,7 @@ fn detail(
         true => format!("# {title}"),
         false => title.to_owned(),
     });
-    let (size, ink) = (ladder.caption, theme.muted);
+    let (size, ink) = (ladder.secondary, theme.muted);
     let small = move |line: Div| line.text_type(size).text_color(ink);
     let caption = |said: String| small(div()).child(said);
     let reported = aged(
@@ -317,7 +317,7 @@ fn detail(
     });
     let problem = problem.map(|problem| {
         design::alerted(div().id("report-refused"))
-            .text_type(ladder.small)
+            .text_type(ladder.body)
             .text_color(theme.danger)
             .child(problem.to_owned())
     });
@@ -424,7 +424,7 @@ fn standing_verb(
 }
 
 fn settling(chat: &Conversation, row: &ReportRow, cx: Cx, ladder: &Ladder, theme: &Theme) -> Div {
-    let (size, ink) = (ladder.small, theme.muted);
+    let (size, ink) = (ladder.body, theme.muted);
     let small = move |line: Div| line.text_type(size).text_color(ink);
     let ruled = div()
         .pt(space::BLOCK)

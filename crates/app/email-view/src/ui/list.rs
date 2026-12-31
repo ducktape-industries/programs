@@ -200,7 +200,7 @@ fn tabs(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         let id = SharedString::from(format!("email-tab-{key}"));
         let count = unread.map(|count| {
             div()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(count)
         });
@@ -236,7 +236,7 @@ fn looks_through(sought: &TextField, look: &Look, cx: Cx) -> Div {
         .child(div().flex_1().min_w_0().child(field))
         .children(close);
     let looks_at = div()
-        .text_type(look.ladder.caption)
+        .text_type(look.ladder.secondary)
         .text_color(look.theme.muted)
         .child(say!(what_search_looks_at));
     div()
@@ -466,7 +466,7 @@ fn said(view: &Email, inbox: &Inbox, thread: &Thread) -> Option<Said> {
 
 fn caption(look: &Look) -> Div {
     div()
-        .text_type(look.ladder.caption)
+        .text_type(look.ladder.secondary)
         .text_color(look.theme.muted)
         .whitespace_nowrap()
 }
@@ -550,7 +550,7 @@ fn lines_to_come(at: usize, look: &Look) -> [Div; 3] {
     [
         placeholder::line(ladder.body, placeholder::title_at(at), fill),
         placeholder::line(ladder.secondary, placeholder::caption_at(at), fill),
-        placeholder::line(ladder.caption, placeholder::caption_at(at + 1), fill),
+        placeholder::line(ladder.secondary, placeholder::caption_at(at + 1), fill),
     ]
 }
 
@@ -671,7 +671,7 @@ fn over_a_day(thread: &Thread, look: &Look) -> Stateful<Div> {
         .px(design::space::BLOCK)
         .pt(design::space::MD)
         .pb(design::space::XXS)
-        .text_type(look.ladder.caption)
+        .text_type(look.ladder.secondary)
         .text_color(look.theme.muted)
         .child(day)
 }

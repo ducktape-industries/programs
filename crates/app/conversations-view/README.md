@@ -911,8 +911,8 @@ as they were:
   time under it with what else is told of the post, and the face is the one of the design's scale
   (`Ladder::avatar`), no taller than the two: a larger face or name fills the screen and says no more.
   A reply hung below its message keeps to one line, as its smaller face does. On a desktop the head is
-  one line, its name larger than the words (`full::FACE`, `full::NAME`). The head takes most of its
-  height from the space over it, since a message must not fill the screen. Who types has the same head
+  one line. The name is as large as the words. Only the face (`full::FACE`) stands taller. The space
+  over the head gives it most of its height, since a message must not fill the screen. Who types has the same head
   (`answering::Head`), what they do where the time will stand, so nothing in it moves or changes size
   when the post lands.
 - A line as wide as the pane, or as the column on a desktop, parts two messages that both stand bare,

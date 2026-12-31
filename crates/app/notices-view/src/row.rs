@@ -172,7 +172,7 @@ fn day_over(
 pub(crate) fn in_figures<E: Styled>(words: E, ladder: &Ladder, theme: &Theme) -> E {
     words
         .font_family(design::fonts::FAMILY_MONO)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
 }
 
@@ -239,7 +239,7 @@ fn turns(
         .mb(space::XXS)
         .text_type(match ladder.touch {
             true => ladder.secondary,
-            false => ladder.caption,
+            false => ladder.secondary,
         })
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme.muted)
@@ -307,7 +307,7 @@ fn face(notice: &HeldNotice, line: Line, ladder: &Ladder, theme: &Theme) -> Div 
                 .justify_center()
                 .rounded_full()
                 .bg(theme.surface)
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.muted)
                 .child(glyph(notice, GLYPH, theme.muted)),
@@ -386,7 +386,7 @@ fn slim_face(
             .child(words)
             .child(
                 div()
-                    .text_type(ladder.caption)
+                    .text_type(ladder.secondary)
                     .text_color(theme.muted)
                     .child(design::aged("age", came, words::ago)),
             )
@@ -421,7 +421,7 @@ fn tall_face(notice: &HeldNotice, line: Line, ladder: &Ladder, theme: &Theme) ->
         .flex()
         .items_center()
         .gap(space::SM)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(
             design::one_line(design::beside(div()), ladder)

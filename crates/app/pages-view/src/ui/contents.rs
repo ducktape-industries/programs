@@ -130,7 +130,7 @@ fn headings(entries: &[Entry], read: Option<BlockId>, cx: Cx, k: &Kit) -> Statef
                 true => theme.accent,
                 false => theme.border,
             })
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .text_color(match here {
                 true => theme.foreground,
                 false => theme.muted,

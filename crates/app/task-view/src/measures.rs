@@ -1,7 +1,7 @@
 //! The sizes an opened task is drawn at: under a finger, and in a column of a window, where they are the
 //! ladder's own. The list's are working-view's, which draws the same parts wherever agents are listed.
 use view::Rems;
-use view::design::{Ladder, Type, rem, space, text};
+use view::design::{Ladder, Type, rem, space};
 use view::prelude::*;
 
 pub(crate) const DOES_ACROSS: Rems = rem(176.);
@@ -29,8 +29,8 @@ impl Opened {
             face: rem(40.),
             name: ladder.body,
             line: ladder.secondary,
-            small: ladder.caption,
-            section: Type::size(text::SECTION),
+            small: ladder.secondary,
+            section: ladder.body,
             said: ladder.secondary,
             apart: rem(14.),
             row: ladder.hit,
@@ -38,12 +38,7 @@ impl Opened {
         match ladder.touch {
             false => window,
             true => Self {
-                title: Type::lined(16., 22.),
-                name: Type::lined(15., 20.),
-                line: Type::lined(13., 18.),
-                small: Type::lined(12., 16.),
-                section: Type::lined(17., 22.),
-                said: Type::lined(15., 21.),
+                said: ladder.body,
                 apart: rem(18.),
                 row: rem(48.),
                 ..window

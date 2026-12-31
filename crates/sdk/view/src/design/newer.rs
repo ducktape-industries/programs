@@ -34,7 +34,7 @@ pub fn show_new(
     press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
     let show = newer.show();
-    let height = ladder.caption.line.unwrap_or(ladder.caption.size);
+    let height = ladder.secondary.line.unwrap_or(ladder.secondary.size);
     let told = Said::polite(say!(new_of, of)).as_it_opens(format!("{id}-told"));
     let shows = hit(id.to_owned(), ladder.hit, height, px(0.), ladder)
         .role(Role::Button)
@@ -53,7 +53,7 @@ pub fn show_new(
         .flex()
         .items_center()
         .whitespace_nowrap()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(tone)
         .child(show)
         .child(told)

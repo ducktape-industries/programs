@@ -32,6 +32,8 @@ fn focus_refinements_are_bounded_inside_tooltip_responses() {
         },
         vec![],
     );
+    let mut hostile_letters = StyleRefinement::default();
+    hostile_letters.text.font_size = Some(px(1e20).into());
     let mut frame = Frame {
         root: Some(root),
         tooltip_responses: vec![TooltipResponse {
@@ -42,7 +44,7 @@ fn focus_refinements_are_bounded_inside_tooltip_responses() {
         styles: table(&[
             StyleRefinement::default().w(px(f32::INFINITY)).opacity(10.),
             StyleRefinement::default().m(px(-1e9)),
-            StyleRefinement::default().text_size(px(1e20)),
+            hostile_letters,
         ]),
         ..Default::default()
     };

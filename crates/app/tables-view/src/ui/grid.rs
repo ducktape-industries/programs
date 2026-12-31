@@ -373,7 +373,7 @@ fn head_line(
         .child(
             div()
                 .flex_none()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(count),
         );
@@ -527,7 +527,7 @@ fn row_line(
             .items_center()
             .justify_end()
             .pr(space::SM)
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .hover(move |style| style.bg(hover))
             .on_click(opens)
@@ -706,7 +706,7 @@ fn foot(view: &Tables, columns: &[&Column], look: Look) -> impl IntoElement + us
                 .flex_none()
                 .w(design::rem(NUMBER_W + first))
                 .pl(space::SM)
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(counted(view)),
         )

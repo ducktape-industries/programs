@@ -106,7 +106,7 @@ fn standing(chat: &Conversation, card: &Card, cx: &App, theme: &Theme) -> Option
     let Card { id, link, .. } = card;
     let its_line = match card.slim {
         true => Ladder {
-            secondary: card.ladder.caption,
+            secondary: card.ladder.secondary,
             avatar_inline: STANDS_BY,
             ..card.ladder
         },

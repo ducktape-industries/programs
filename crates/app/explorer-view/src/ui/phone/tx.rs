@@ -244,7 +244,7 @@ fn status(run: &Receipt, id: &str, k: &Look) -> Div {
         .children(refusal.map(|refusal| div().child(refusal.message.clone())))
         .children(refusal.map(|refusal| {
             data(refusal.code.clone())
-                .text_type(k.ladder.caption)
+                .text_type(k.ladder.secondary)
                 .text_color(k.theme.muted)
         }))
 }
@@ -285,7 +285,7 @@ fn nested(runs: &[Receipt], depth: usize, at: &str, k: &Look, lines: &mut Vec<An
                 .pl(NEST_STEP * depth as f32)
                 .child(
                     data(abi::shown_name(&run.program).to_owned())
-                        .text_type(k.ladder.small)
+                        .text_type(k.ladder.body)
                         .flex_none(),
                 )
                 .child(status(run, &id, k))
@@ -325,7 +325,7 @@ fn from(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, k: &Look) -> Div {
                 ))
                 .child(
                     data(which)
-                        .text_type(k.ladder.caption)
+                        .text_type(k.ladder.secondary)
                         .text_color(k.theme.muted),
                 ),
         )
@@ -376,7 +376,7 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> Option<Div> {
         .flex_col()
         .gap(space::SM)
         .bg(k.theme.surface)
-        .text_type(k.ladder.small)
+        .text_type(k.ladder.body)
         .children(fields);
     Some(part.child(heading).child(fields))
 }

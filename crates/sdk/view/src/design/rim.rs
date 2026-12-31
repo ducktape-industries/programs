@@ -2,7 +2,7 @@
 //! it runs something, stands broken where a person's answer is waited for, closes on a check once the
 //! work the reader watched is over, and is whole and still where work stopped on an error.
 use super::ring::{Arc, Ring, arc, dashed, swept};
-use super::{Face, ROOT, icon, of_px, pops_in, pulses, turns};
+use super::{Face, ROOT, icon, letter, of_px, pops_in, pulses, turns};
 use crate::motion::Motion;
 use crate::prelude::*;
 use crate::{Div, Stateful};
@@ -138,7 +138,7 @@ pub fn rimmed(
     let round = side.0 * ROOT as f32 + 2. * RIM_REACHES;
     let mark = match rim {
         Some(Rim::AsksAPerson) => {
-            let asks = div().text_size(of_px(px(10.))).child("?");
+            let asks = div().text_type(letter(10., None)).child("?");
             Some(badge("asks-mark", theme.warning, asks, theme))
         }
         Some(Rim::Finished(times)) => {

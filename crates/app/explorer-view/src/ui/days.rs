@@ -179,7 +179,7 @@ pub(super) fn days(
         .flex_wrap()
         .justify_between()
         .gap_x(space::MD)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(
             div()
@@ -187,7 +187,7 @@ pub(super) fn days(
                 .gap(space::XS)
                 .child(say!(today))
                 .child(
-                    design::rolling("explorer-today", grouped(count), ladder.caption)
+                    design::rolling("explorer-today", grouped(count), ladder.secondary)
                         .text_color(theme.foreground),
                 )
                 .child(words::transactions(count)),

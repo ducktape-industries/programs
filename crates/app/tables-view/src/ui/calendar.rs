@@ -223,7 +223,7 @@ fn head(
             design::beside(div())
                 .flex_1()
                 .text_right()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(said.join(" · ")),
         )
@@ -241,7 +241,7 @@ fn names(look: Look) -> impl IntoElement + use<> {
         .pr(design::bar_room(ladder.touch))
         .border_b_1()
         .border_color(theme.border)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .children(names)
 }
@@ -315,7 +315,7 @@ fn head_of_day(
         .flex()
         .items_center()
         .h(design::rem(22.))
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .child(number)
         .child(div().flex_1())
         .children(adds)
@@ -361,7 +361,7 @@ fn chip(
             theme.surface_raised
         })
         .hover(move |style| style.bg(hover))
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .relative()
         .children(fresh::light(lit, theme))
         .children(here::edge(view, &writing).map(|edge| edge.rounded(design::rem(4.))))

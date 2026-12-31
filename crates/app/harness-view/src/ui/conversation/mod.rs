@@ -15,7 +15,7 @@ pub(crate) mod used;
 
 use harness_contract::rooms::program_now;
 use resource_trait::Resource;
-use view::design::{Face, Ladder, Orientation, Type, rem, space};
+use view::design::{Face, Ladder, Orientation, POINTER, TOUCH, Type, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Linked, Memo, Rems, Stateful, Window};
 
@@ -97,15 +97,15 @@ struct Sizes {
 }
 
 const UNDER_A_FINGER: Sizes = Sizes {
-    title: Type::lined(17., 24.),
-    small: Type::lined(13., 18.),
+    title: TOUCH.title,
+    small: TOUCH.secondary,
     face: Face::of(56.),
     beside_the_face: rem(16.),
-    state: Type::lined(17., 22.),
-    now: Type::lined(17., 25.),
-    answer: Type::lined(15., 23.),
-    section: Type::lined(17., 22.),
-    words: Type::lined(15., 21.),
+    state: TOUCH.title,
+    now: TOUCH.title,
+    answer: TOUCH.body,
+    section: TOUCH.body,
+    words: TOUCH.body,
     gutter: rem(62.),
     apart: rem(24.),
     high: 48.,
@@ -113,15 +113,15 @@ const UNDER_A_FINGER: Sizes = Sizes {
 };
 
 const IN_A_WINDOW: Sizes = Sizes {
-    title: Type::lined(16., 23.),
-    small: Type::lined(12., 16.),
+    title: POINTER.title,
+    small: POINTER.secondary,
     face: Face::of(72.),
     beside_the_face: rem(16.),
-    state: Type::lined(17., 22.),
-    now: Type::lined(16., 24.),
-    answer: Type::lined(14., 21.),
-    section: Type::lined(15., 20.),
-    words: Type::lined(14., 20.),
+    state: POINTER.title,
+    now: POINTER.title,
+    answer: POINTER.body,
+    section: POINTER.body,
+    words: POINTER.body,
     gutter: rem(66.),
     apart: rem(24.),
     high: 64.,

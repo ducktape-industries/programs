@@ -177,7 +177,7 @@ fn form_sheet(
             .id("tables-form-problem")
             .role(Role::Alert)
             .aria_live(view::accesskit::Live::Polite)
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.danger)
             .child(problem)
     });

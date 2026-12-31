@@ -262,7 +262,7 @@ pub(crate) fn render(view: &Agents, ladder: &Ladder, cx: &mut Context<Agents>) -
         .flex_col()
         .bg(theme.background)
         .text_color(theme.foreground)
-        .text_size(text::BODY)
+        .text_type(text::BODY)
         .children({
             let strip = strip(panel("agents-notice", theme.warning_soft, &theme));
             noticed(view, strip, cx, &theme, ladder)
@@ -361,7 +361,7 @@ pub(crate) fn panel(id: &'static str, background: Hsla, theme: &Theme) -> Statef
 
 pub(crate) fn caption(words: impl Into<SharedString>, theme: &Theme) -> Div {
     div()
-        .text_size(text::CAPTION)
+        .text_type(text::SECONDARY)
         .text_color(theme.muted)
         .child(words.into())
 }
@@ -461,9 +461,12 @@ fn dotted(
         true => tag
             .h(px(design::height::touch::BADGE as f32))
             .px(space::XS)
-            .text_type(ladder.tiny)
+            .text_type(ladder.secondary)
             .font_weight(FontWeight::MEDIUM),
-        false => tag.px(space::XXS).py(space::HAIR).text_type(ladder.caption),
+        false => tag
+            .px(space::XXS)
+            .py(space::HAIR)
+            .text_type(ladder.secondary),
     }
     .child(div().size(DOT).flex_none().rounded_full().bg(foreground))
     .child(label)
@@ -803,7 +806,7 @@ pub(crate) fn fold(
         .child(label)
         .children(caption.map(|caption| {
             design::one_line(div().min_w_0(), ladder)
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(caption)
         }))
@@ -817,7 +820,7 @@ fn holds_nothing(label: &'static str, said: String, theme: &Theme, ladder: &Ladd
         .child(label)
         .child(
             design::one_line(div().min_w_0(), ladder)
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(said),
         )
@@ -915,7 +918,7 @@ pub(crate) fn copy_chip(
         .id(id)
         .min_h(ladder.hit)
         .font_family(fonts::FAMILY_MONO)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .hover(move |style| style.text_color(theme.foreground))
         .role(Role::Button)
@@ -929,7 +932,7 @@ pub(crate) fn copy_chip(
         .child(div().min_w_0().child(words.clone()))
         .children(answer.map(|answered| {
             let said = say!(copied_words, words);
-            let mark = design::done_mark(said, answered, text::CAPTION, &theme);
+            let mark = design::done_mark(said, answered, text::SECONDARY.size, &theme);
             let beside = div().absolute().right_full().top_0().h_full().pr(space::XS);
             beside.flex().items_center().child(mark)
         }))

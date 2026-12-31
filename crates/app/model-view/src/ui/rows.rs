@@ -44,7 +44,7 @@ fn identity(
     };
     let said = div()
         .id(SharedString::from(format!("account-login-{slug}")))
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(colour)
         .child(line.collect::<Vec<_>>().join(" · "));
     let said = match shown {
@@ -63,7 +63,7 @@ fn identity(
     let on_row = view.on_row(&account).map(|row| {
         let line = div()
             .id(SharedString::from(format!("account-said-{slug}")))
-            .text_type(ladder.caption);
+            .text_type(ladder.secondary);
         match &row.refused {
             Some(why) => line.text_color(theme.danger).child(why.clone()),
             None => design::spinner_after(line.text_color(theme.muted).child(say!(sending)), theme),
@@ -156,11 +156,11 @@ fn at_work_mark(
         let words = (!words.is_empty()).then(|| div().id(id).child(words.to_owned()));
         words.map(|words| design::gleams(words, theme.foreground, theme))
     };
-    let said = div().flex().flex_none().text_type(ladder.caption);
+    let said = div().flex().flex_none().text_type(ladder.secondary);
     let said = match words.split_once(&count) {
         Some((before, after)) => said
             .children(lit("before", before))
-            .child(design::rolling("count", count.clone(), ladder.caption))
+            .child(design::rolling("count", count.clone(), ladder.secondary))
             .children(lit("after", after)),
         None => said.children(lit("after", &words)),
     };

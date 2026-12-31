@@ -333,7 +333,7 @@ pub(crate) fn branch_beside_its_target(
         .left(px(INSET))
         .right(px(INSET))
         .truncate()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(into.clone());
     div()

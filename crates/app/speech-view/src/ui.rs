@@ -160,7 +160,7 @@ impl Voice {
             .children(under)
             .child(
                 div()
-                    .text_type(ladder.caption)
+                    .text_type(ladder.secondary)
                     .text_color(theme.muted)
                     .child(say!(counts_calls_made_in_voice)),
             )
@@ -561,7 +561,7 @@ impl Voice {
                     .flex()
                     .items_center()
                     .gap(design::space::SM)
-                    .text_type(ladder.caption)
+                    .text_type(ladder.secondary)
                     .child(
                         div()
                             .w(design::widths::LABEL)
@@ -594,13 +594,13 @@ impl Voice {
                 .focusable()
                 .aria_expanded(open)
                 .on_click(unfold)
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .child(design::mono(format!("{direction} {}", raw.kind())));
             area = area.child(line);
             if open {
                 area = area.child(
                     div()
-                        .text_type(ladder.caption)
+                        .text_type(ladder.secondary)
                         .text_color(theme.muted)
                         .child(design::mono(raw.text.clone()).whitespace_normal()),
                 );
@@ -641,7 +641,7 @@ impl Voice {
             .gap(design::space::SM)
             .child(
                 div()
-                    .text_type(ladder.caption)
+                    .text_type(ladder.secondary)
                     .text_color(theme.muted)
                     .child(say!(reply_in)),
             )
@@ -707,7 +707,7 @@ impl Voice {
             .gap(design::space::XS)
             .child(
                 div()
-                    .text_type(ladder.caption)
+                    .text_type(ladder.secondary)
                     .text_color(theme.muted)
                     .child(say!(debug)),
             )
@@ -919,7 +919,7 @@ fn output_choice(
         .gap(design::space::SM)
         .child(
             div()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(say!(plays_on)),
         )
@@ -960,7 +960,7 @@ fn grid_row(
             .py(design::space::XS)
             .child(
                 div()
-                    .text_type(ladder.caption)
+                    .text_type(ladder.secondary)
                     .text_color(theme.muted)
                     .child(said_by),
             )
@@ -978,7 +978,7 @@ fn grid_row(
             div()
                 .flex_none()
                 .w(design::widths::NUMBER)
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(design::mono(time)),
         )

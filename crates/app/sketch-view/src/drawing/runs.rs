@@ -179,6 +179,10 @@ impl Posed<'_> {
             }
         }
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "whoever draws on the board chooses how large its words are"
+    )]
     fn words(&self, plot: &Plot, t: &Theme) -> AnyElement {
         let (obj, s) = (self.obj, plot.scale);
         let size = text_size(obj) * s;

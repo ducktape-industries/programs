@@ -131,7 +131,7 @@ pub fn shared_columns(
             });
         let row = div().flex().gap(space::MD).py(space::SM).children(cells);
         match at {
-            0 => row.text_type(ladder.caption).text_color(theme.muted),
+            0 => row.text_type(ladder.secondary).text_color(theme.muted),
             _ => row
                 .border_t_1()
                 .border_color(theme.border)
@@ -171,7 +171,10 @@ mod tests {
 
     #[test]
     fn a_column_takes_what_its_short_words_do_and_a_long_one_some_six_letters_a_line() {
-        let words = Type::size(rem(10.));
+        let words = Type {
+            size: rem(10.),
+            line: None,
+        };
         let (beside, whole) = (rem(8.), least_column(words).0);
         let taken = |row: &[&str]| least_table([row.iter().copied()], words, beside).0;
         let is = |taken: f32, wanted: f32| (taken - wanted).abs() < 1e-4;

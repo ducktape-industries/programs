@@ -48,7 +48,7 @@ pub(crate) fn confirm(
     let does = does.map(str::to_owned);
     let says = warns
         .chain(does)
-        .map(|says| div().text_size(design::text::SECONDARY).child(says));
+        .map(|says| div().text_type(design::text::SECONDARY).child(says));
     let yes = cx.listener(|view: &mut Nodes, _: &ClickEvent, window, cx| {
         view.confirm(cx);
         window.focus(view.voting.asked_by.clone());
@@ -134,7 +134,7 @@ pub(crate) fn outcome(
             .min_h(design::size::CONTROL)
             .bg(background)
             .text_color(color)
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .child(line)
             .child(design::icon_button(
                 "nodes-outcome-dismiss",

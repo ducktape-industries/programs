@@ -23,7 +23,7 @@ pub(super) fn screen(
     let why = chat.nobody().map(|nobody| {
         div()
             .id("chat-new-nobody")
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(nobody.before(&words::TO_CREATE))
     });
@@ -152,7 +152,7 @@ fn policy(create: &ChannelCreate, cx: &mut Context<Chat>, theme: &Theme, ladder:
         .gap(design::space::XS)
         .child(
             div()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(words::WHO_MAY_POST),
         )

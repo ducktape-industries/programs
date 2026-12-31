@@ -504,7 +504,7 @@ fn legend(words: SharedString, ladder: &Ladder, theme: &Theme) -> Div {
         .flex()
         .items_center()
         .gap(space::XS)
-        .text_type(ladder.tiny)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(dashes.children((0..DASHES).map(|_| dash())))
         .child(div().min_w_0().child(words))
@@ -533,7 +533,7 @@ fn keys(lines: &[Line], is_to_come: bool, ladder: &Ladder, theme: &Theme) -> Div
         .flex()
         .flex_wrap()
         .pb(space::MD)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .children(lines.iter().enumerate().map(key))
 }
@@ -687,7 +687,7 @@ impl IntoElement for Chart {
             div()
                 .flex_none()
                 .whitespace_nowrap()
-                .text_type(ladder.tiny)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(text)
         };
@@ -701,8 +701,8 @@ impl IntoElement for Chart {
             .child(super::one_line(named, &ladder))
             .child(div().flex_none().whitespace_nowrap().child(self.now));
         let second = div()
-            .min_h(ladder.caption.line_h())
-            .text_type(ladder.caption)
+            .min_h(ladder.secondary.line_h())
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(self.aside);
         let head = div()
@@ -791,7 +791,7 @@ impl IntoElement for Chart {
                     .border_color(theme.border_strong)
                     .bg(theme.background)
                     .whitespace_nowrap()
-                    .text_type(ladder.caption)
+                    .text_type(ladder.secondary)
                     .text_color(theme.foreground)
                     .child(self.tip.clone());
                 match at <= 0.5 {
@@ -889,7 +889,7 @@ impl IntoElement for Chart {
         };
         let marks = match (self.plotted, coming) {
             (Some(plotted), false) => {
-                let letter = ladder.tiny.size.to_pixels(self.rem) * GLYPH;
+                let letter = ladder.secondary.size.to_pixels(self.rem) * GLYPH;
                 let taken = share_taken(plotted.size.width, letter, &said_at(span.to));
                 marks(span, taken, said_at)
             }

@@ -493,7 +493,7 @@ fn touch_head<V: Viewing>(
             .aria_numeric_value_step(1.)
             .on_a11y_action(Asked::Increment, turns(Step::Next))
             .on_a11y_action(Asked::Decrement, turns(Step::Previous))
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(gallery.turn())
     });

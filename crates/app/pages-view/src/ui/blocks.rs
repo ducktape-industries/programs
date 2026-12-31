@@ -374,7 +374,7 @@ fn changed_bar(view: &Pages, row: &Row, line: usize, k: &Kit) -> Option<Stateful
     is_changed.then(bar)
 }
 
-fn rem(px: f64) -> view::Rems {
+const fn rem(px: f64) -> view::Rems {
     design::rem(px)
 }
 
@@ -666,7 +666,7 @@ impl Render for Tip {
             .border_color(self.theme.border_strong)
             .bg(self.theme.background)
             .text_color(self.theme.foreground)
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .child(self.said.clone())
     }
 }
@@ -1218,7 +1218,7 @@ fn body(view: &Pages, row: &Row, (depth, marks): (usize, &Marks), cx: Cx, k: &Ki
                     let code = boxed.p(space::MD).when(!lang.is_empty(), |code| {
                         code.child(
                             div()
-                                .text_size(design::text::CAPTION)
+                                .text_type(design::text::SECONDARY)
                                 .text_color(theme.muted)
                                 .child(lang.clone()),
                         )
@@ -1253,11 +1253,11 @@ fn as_its_kind<E: Styled>(words: E, row: &Row, k: &Kit) -> E {
         Kind::Heading(_) => words.font_weight(FontWeight::SEMIBOLD),
         Kind::Code { .. } => words
             .font_family(design::fonts::FAMILY_MONO)
-            .text_size(design::text::MONO)
+            .text_type(design::text::SECONDARY)
             .whitespace_nowrap(),
         Kind::Raw => words
             .font_family(design::fonts::FAMILY_MONO)
-            .text_size(design::text::MONO),
+            .text_type(design::text::SECONDARY),
         Kind::Todo { .. } if row.block.checked => words.text_color(k.theme.muted).line_through(),
         _ => words,
     }
@@ -1352,23 +1352,36 @@ fn first_line(kind: &Kind, ladder: &design::Ladder) -> view::Rems {
     view::Rems(line + 2. * inset)
 }
 
+/// The title and the headings of a document, which somebody writes to be read through: larger than any
+/// words of the app's own, so that whoever leafs through finds a part of it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a document has more depths of heading than a screen has sizes"
+)]
+const fn of_the_document(size: f64, line: Option<f64>) -> design::Type {
+    let line = match line {
+        Some(line) => Some(rem(line)),
+        None => None,
+    };
+    design::Type::off_the_scale(rem(size), line)
+}
+
 pub(super) fn title_type(ladder: &design::Ladder) -> design::Type {
     match ladder.touch {
-        true => ladder.big_title,
-        false => design::Type::size(rem(32.)),
+        true => of_the_document(22., Some(27.)),
+        false => of_the_document(32., None),
     }
 }
 
 fn kind_type(kind: &Kind, ladder: &design::Ladder) -> Option<design::Type> {
-    let touch = ladder.touch;
-    let role = match kind {
-        Kind::Title => title_type(ladder),
-        Kind::Heading(1) if touch => ladder.heading,
-        Kind::Heading(1) => design::Type::size(rem(26.)),
-        Kind::Heading(2) if touch => ladder.title,
-        Kind::Heading(2) => design::Type::size(rem(21.)),
-        Kind::Heading(_) if touch => ladder.body,
-        Kind::Heading(_) => design::Type::size(rem(17.)),
+    let role = match (kind, ladder.touch) {
+        (Kind::Title, _) => title_type(ladder),
+        (Kind::Heading(1), true) => of_the_document(20., Some(24.)),
+        (Kind::Heading(1), false) => of_the_document(26., None),
+        (Kind::Heading(2), true) => of_the_document(17., Some(21.)),
+        (Kind::Heading(2), false) => of_the_document(21., None),
+        (Kind::Heading(_), true) => ladder.body,
+        (Kind::Heading(_), false) => of_the_document(17., None),
         _ => return None,
     };
     Some(role)
@@ -1739,7 +1752,7 @@ fn table_line(
             head.font_weight(FontWeight::SEMIBOLD).bg(theme.surface)
         })
         .ml(view::Rems(-slide.rems))
-        .text_size(k.ladder.body.size)
+        .text_type(k.ladder.body)
         .children(cells)
         .children(edges);
     let foot = last.then(|| super::tables::foot(view, id, cx, k)).flatten();
@@ -2324,7 +2337,7 @@ mod tests {
         }
         assert_eq!(
             kind_type(&Kind::Title, &design::POINTER),
-            Some(design::Type::size(rem(32.)))
+            Some(of_the_document(32., None))
         );
         assert_eq!(kind_type(&Kind::Paragraph, &design::TOUCH), None);
     }

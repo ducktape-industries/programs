@@ -92,7 +92,7 @@ impl Label {
             .whitespace_nowrap()
             .text_center()
             .text_color(self.ink)
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .line_height(px(patch.size[1]))
             .child(self.words)
             .into_any_element()
@@ -273,7 +273,7 @@ impl Field {
             .size_full()
             .draw(art.draw);
         let labels = labels(round, me, names, t);
-        let patches = self.set_down(&labels, design::text::CAPTION.0 * f32::from(rem));
+        let patches = self.set_down(&labels, design::text::SECONDARY.size.0 * f32::from(rem));
         let labels = labels.into_iter().zip(patches);
         let labels = labels.map(|(label, patch)| label.drawn(patch, t));
         std::iter::once(layer.into_any_element())

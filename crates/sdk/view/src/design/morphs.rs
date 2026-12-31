@@ -52,6 +52,10 @@ pub fn said_in_turn(words: [&'static str; 2], busy: bool, size: Rems, tone: Hsla
         .child(room_beside(mark))
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the room of a word closes with the size of its letters, down to none"
+)]
 pub(super) fn morphed(words: &[&str], at: usize, stem: usize, size: Rems) -> Stateful<Div> {
     let stands = words[at][..stem].to_owned();
     let ends = words.iter().enumerate().map(|(turn, word)| {

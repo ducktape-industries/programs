@@ -197,7 +197,7 @@ impl<T: PartialEq + Clone + 'static> Listed<T> {
             let about = row.about.iter().map(|about| {
                 let said = about.said.clone();
                 let line = match about.tone {
-                    Tone::Plain => div().text_type(ladder.caption).child(said),
+                    Tone::Plain => div().text_type(ladder.secondary).child(said),
                     Tone::Quiet | Tone::Bad => design::row_caption(said, ladder, theme),
                 };
                 line.text_color(ink(about.tone, theme))

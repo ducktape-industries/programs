@@ -92,7 +92,7 @@ pub(crate) fn row(
                 .heard(details.read);
             div()
                 .id(id)
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(whole.copies(&view.answers, |view| &mut view.answers, cx))
         }
@@ -146,7 +146,7 @@ pub(crate) fn sheet(
     let line = |id: &str, text: String, color: Hsla| {
         div()
             .id(format!("{SHEET}/{id}"))
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(color)
             .child(text)
     };

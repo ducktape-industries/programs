@@ -339,7 +339,8 @@ mod tests {
     }
     #[test]
     fn a_grid_repeat_or_span_of_zero_is_one() {
-        let mut style = StyleRefinement::default().text_size(px(-1.));
+        let mut style = StyleRefinement::default();
+        style.text.font_size = Some(px(-1.).into());
         style.grid_cols = Some(gpui::GridTemplate {
             repeat: 0,
             ..Default::default()
@@ -358,9 +359,8 @@ mod tests {
     }
     #[test]
     fn preserves_normal_line_spacing_and_is_idempotent() {
-        let mut style = StyleRefinement::default()
-            .text_size(px(16.))
-            .line_height(relative(1.5));
+        let mut style = StyleRefinement::default().line_height(relative(1.5));
+        style.text.font_size = Some(px(16.).into());
         style.overflow.x = Some(Overflow::Visible);
         sanitize(&mut style).unwrap();
         assert_eq!(style.text.line_height, Some(relative(1.5)));

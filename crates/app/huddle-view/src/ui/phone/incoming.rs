@@ -129,5 +129,5 @@ fn answer_button(
         .items_center()
         .gap(design::space::SM)
         .child(square)
-        .child(div().text_type(ladder.caption).child(word))
+        .child(div().text_type(ladder.secondary).child(word))
 }

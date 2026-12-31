@@ -698,14 +698,14 @@ pub fn about(standing: &Standing, reader: Option<&Party>) -> String {
 
 fn caption(text: String, ladder: &Ladder, theme: &Theme) -> Div {
     div()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(text)
 }
 
 fn to_come(id: String, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let width = design::placeholder::CAPTION * 0.6;
-    let line = design::placeholder::line(ladder.caption, width, theme.surface_raised);
+    let line = design::placeholder::line(ladder.secondary, width, theme.surface_raised);
     design::placeholder::region(id, READING, div().child(line))
 }
 

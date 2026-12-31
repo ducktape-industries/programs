@@ -17,7 +17,6 @@ use crate::{Conversation, Pane};
 /// Under what stands beside a box, so it ends where the last line in the box does.
 const UNDER_ASIDE: Rems = space::XXS;
 pub(super) const FACE: Face = Face::of(32.);
-pub(super) const NAME: Rems = design::text::SECTION;
 pub(crate) const COLUMN: Rems = design::rem(768.);
 pub(super) const TURN: Rems = space::LG;
 /// The room over and under words that stand in a box.
@@ -159,7 +158,7 @@ pub(super) fn aside(theme: &Theme, ladder: &Ladder) -> Div {
         .items_center()
         .justify_end()
         .gap(space::XS)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
 }
 
@@ -359,7 +358,7 @@ pub(super) fn code(
     ladder: &Ladder,
 ) -> AnyElement {
     let copy = format!("{key}-copy");
-    let copy = super::snippet::copy(chat, copy, text, ladder.code.size, cx, theme, ladder);
+    let copy = super::snippet::copy(chat, copy, text, ladder.secondary.size, cx, theme, ladder);
     let copy = Some(copy.into_any_element());
     markdown::ruled::code(key, lang, text, copy, ladder, theme)
 }

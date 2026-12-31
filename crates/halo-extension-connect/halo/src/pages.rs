@@ -2,7 +2,8 @@
 //! choice where several of their accounts share it, then the number to compare with the request in
 //! their app, which goes on by itself once they answered it there.
 use design::sentence::{Speech, spoken};
-use design::{Color, DARK, LIGHT, Palette, height, spacing, type_scale};
+use design::type_scale;
+use design::{Color, DARK, LIGHT, Palette, height, spacing};
 
 use crate::oauth::sent_back;
 use crate::sentences::PACK;
@@ -47,39 +48,25 @@ fn colours(palette: &Palette) -> String {
         .collect()
 }
 
-fn sizes(title: f64, body: f64, small: f64, control: f64) -> String {
-    format!("--title:{title}px;--body:{body}px;--small:{small}px;--control:{control}px;")
-}
-
 fn style() -> String {
     let (light, dark) = (colours(&LIGHT), colours(&DARK));
-    let pointer = sizes(
-        type_scale::TITLE,
-        type_scale::BODY,
-        type_scale::SECONDARY,
-        height::CONTROL,
-    );
-    let touch = sizes(
-        type_scale::touch::TITLE,
-        type_scale::touch::BODY,
-        type_scale::touch::SECONDARY,
-        height::touch::CONTROL,
-    );
+    let fonts = type_scale::browser_css();
+    let (pointer, touch) = (height::CONTROL, height::touch::CONTROL);
     let (pad, gap, near) = (spacing::BLOCK, spacing::MD, spacing::XS);
     format!(
-        ":root{{color-scheme:light dark;{light}{pointer}}}\
+        "{fonts}:root{{color-scheme:light dark;{light}--control:{pointer}px}}\
          @media(prefers-color-scheme:dark){{:root{{{dark}}}}}\
-         @media(pointer:coarse){{:root{{{touch}}}}}\
-         body{{margin:0 auto;max-width:600px;padding:{pad}px;background:var(--ground);color:var(--ink);font:var(--body)/1.4 system-ui,sans-serif}}\
-         h1{{margin:0 0 {gap}px;font-size:var(--title);font-weight:500}}\
-         h1 small,label,p{{color:var(--muted);font-size:var(--small);font-weight:400}}\
+         @media(pointer:coarse){{:root{{--control:{touch}px}}}}\
+         body{{margin:0 auto;max-width:600px;padding:{pad}px;background:var(--ground);color:var(--ink);font:var(--type-body) system-ui,sans-serif}}\
+         h1{{margin:0 0 {gap}px;font:500 var(--type-heading) system-ui,sans-serif}}\
+         h1 small,label,p{{color:var(--muted);font:var(--type-secondary) system-ui,sans-serif}}\
          h1 small{{margin-left:{near}px}}\
          label{{display:block;margin-bottom:{near}px}}\
          input,button{{box-sizing:border-box;height:var(--control);border:1px solid var(--line);border-radius:0;padding:0 {gap}px;font:inherit}}\
          input{{display:block;width:100%;margin-bottom:{gap}px;background:var(--ground);color:var(--ink)}}\
          button{{border:0;background:var(--primary);color:var(--on-primary);font-weight:500}}\
          button.one{{display:block;width:100%;margin-top:{near}px;border:1px solid var(--line);background:var(--ground);color:var(--ink);text-align:left}}\
-         output{{display:block;font-size:40px;font-weight:500}}\
+         output{{display:block;font:500 var(--type-large) system-ui,sans-serif}}\
          p{{margin:{near}px 0 0}}a{{color:var(--ink)}}"
     )
 }

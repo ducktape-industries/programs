@@ -210,7 +210,7 @@ fn phone_row(
     let aside = match &run.past {
         Some(past) => Some(how_status(run.id, past.how, theme)),
         None => run.uses.in_short().map(|uses| {
-            let uses = div().flex_none().text_type(ladder.caption).child(uses);
+            let uses = div().flex_none().text_type(ladder.secondary).child(uses);
             uses.into_any_element()
         }),
     };

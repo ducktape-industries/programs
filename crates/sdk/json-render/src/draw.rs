@@ -642,7 +642,7 @@ impl Draw<'_> {
     fn wrong(&self, id: &str, said: String) -> AnyElement {
         div()
             .id(format!("{id}-issue"))
-            .text_type(self.ladder.caption)
+            .text_type(self.ladder.secondary)
             .text_color(self.theme.danger)
             .child(said)
             .into_any_element()
@@ -1167,7 +1167,7 @@ impl Draw<'_> {
         let ladder = self.ladder;
         let said = std::iter::once(&columns).chain(&rows);
         let said = said.map(|row| row.iter().map(String::as_str));
-        let least = design::least_table(said, ladder.small, space::SM * 2.);
+        let least = design::least_table(said, ladder.body, space::SM * 2.);
         let names = &columns;
         let header = std::iter::once(columns.clone());
         let cells = header.chain(rows).enumerate().flat_map(move |(r, row)| {
@@ -1182,7 +1182,7 @@ impl Draw<'_> {
                     .min_w(px(0.))
                     .px(space::SM)
                     .py(space::XS)
-                    .text_type(ladder.small)
+                    .text_type(ladder.body)
                     .text_color(theme.foreground)
                     .when(r > 0, |cell| cell.border_t_1().border_color(theme.border))
                     .when(r == 0, |cell| {
@@ -1265,7 +1265,7 @@ impl Draw<'_> {
         let line = div().id(id.to_owned());
         let line = match text(props, "variant").as_deref() {
             Some("caption") => line
-                .text_type(self.ladder.caption)
+                .text_type(self.ladder.secondary)
                 .text_color(self.theme.muted),
             Some("muted") => line
                 .text_type(self.ladder.secondary)
@@ -1275,7 +1275,7 @@ impl Draw<'_> {
                 .text_color(self.theme.muted),
             Some("code") => line
                 .font_family(design::fonts::FAMILY_MONO)
-                .text_type(self.ladder.code)
+                .text_type(self.ladder.secondary)
                 .px(space::XXS)
                 .bg(self.theme.code)
                 .text_color(self.theme.foreground),
@@ -1600,7 +1600,7 @@ impl Draw<'_> {
             .children(problem.map(|problem| {
                 let line = div()
                     .id(format!("{id}-problem"))
-                    .text_type(self.ladder.caption)
+                    .text_type(self.ladder.secondary)
                     .text_color(self.theme.danger)
                     .child(problem);
                 design::alerted(line)
@@ -1974,7 +1974,7 @@ impl Draw<'_> {
             .child(
                 div()
                     .min_w(rems(2.5))
-                    .text_type(self.ladder.small)
+                    .text_type(self.ladder.body)
                     .text_color(self.theme.foreground)
                     .child(expr::to_text(&expr::figure(value))),
             );
@@ -2092,7 +2092,7 @@ impl Draw<'_> {
                 .min_h(self.ladder.hit)
                 .flex()
                 .items_center()
-                .text_type(self.ladder.caption)
+                .text_type(self.ladder.secondary)
                 .text_color(self.theme.muted)
                 .font_family(design::fonts::FAMILY_MONO)
                 .when(!self.ladder.narrow, |link| link.whitespace_nowrap())
@@ -2416,7 +2416,7 @@ impl Draw<'_> {
                 .flex()
                 .items_center()
                 .gap(space::HAIR)
-                .children(arrow.map(|arrow| design::icon(arrow, design::text::SECONDARY)))
+                .children(arrow.map(|arrow| design::icon(arrow, design::text::SECONDARY.size)))
                 .child(change)
         });
         div()
@@ -2437,7 +2437,7 @@ impl Draw<'_> {
                     .gap(space::XS)
                     .child(
                         div()
-                            .text_type(self.ladder.big_title)
+                            .text_type(self.ladder.heading)
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(self.theme.foreground)
                             .child(figure),
@@ -2450,7 +2450,7 @@ impl Draw<'_> {
 
     fn caption(&self, words: String) -> Div {
         div()
-            .text_type(self.ladder.caption)
+            .text_type(self.ladder.secondary)
             .text_color(self.theme.muted)
             .child(words)
     }
@@ -2685,7 +2685,7 @@ impl Draw<'_> {
             .role(Role::Group)
             .aria_label(say!(what_is_sent))
             .font_family(design::fonts::FAMILY_MONO)
-            .text_type(self.ladder.code)
+            .text_type(self.ladder.secondary)
             .text_color(self.theme.foreground)
             .child(serde_json::to_string_pretty(&op.op).unwrap_or_default());
         if matches!(shows, Shows::Unasked | Shows::Written) {

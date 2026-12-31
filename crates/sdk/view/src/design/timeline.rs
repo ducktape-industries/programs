@@ -29,7 +29,11 @@ pub fn timeline_head(
                 .min_w(px(0.))
                 .child(quiet(what.to_owned(), theme)),
         )
-        .child(mono(when).text_size(text::CAPTION).text_color(theme.muted))
+        .child(
+            mono(when)
+                .text_type(text::SECONDARY)
+                .text_color(theme.muted),
+        )
 }
 
 pub fn timeline_event(

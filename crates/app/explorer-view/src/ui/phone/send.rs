@@ -128,7 +128,7 @@ fn described(view: &Explorer, said: &Description, cx: Cx, k: &Look) -> AnyElemen
             .flex_col()
             .child(
                 div()
-                    .text_type(k.ladder.small)
+                    .text_type(k.ladder.body)
                     .text_color(k.theme.muted)
                     .child(field.label.clone()),
             )
@@ -141,7 +141,7 @@ fn described(view: &Explorer, said: &Description, cx: Cx, k: &Look) -> AnyElemen
         .flex_col()
         .gap(space::SM)
         .bg(k.theme.surface)
-        .text_type(k.ladder.small)
+        .text_type(k.ladder.body)
         .child(design::announced(div().id("explorer-send-title-read")).child(said.title.clone()))
         .children(fields)
         .into_any_element()

@@ -58,7 +58,7 @@ pub(crate) fn render(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         .flex()
         .bg(k.theme.background)
         .text_color(k.theme.foreground)
-        .text_size(design::text::BODY);
+        .text_type(design::text::BODY);
     let files = files
         .flex_col()
         .child(bar(view, cx, k))
@@ -288,7 +288,7 @@ fn note(view: &Files, cx: Cx, k: &Kit) -> Option<Div> {
         .border_b_1()
         .border_color(k.theme.border)
         .bg(k.theme.surface)
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .text_color(k.theme.muted);
     noted(view, cx, k, line)
 }
@@ -362,7 +362,7 @@ fn crumbs(view: &Files, path: &str, cx: Cx, k: &Kit) -> Stateful<Div> {
         .px(space::BLOCK)
         .pt(space::MD)
         .font_family(design::fonts::FAMILY_MONO)
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .role(Role::Navigation)
         .aria_label(say!(path))
         .children(with_slashes(crumbs, k))
@@ -539,7 +539,7 @@ pub(crate) fn download(
 fn data(text: impl Into<SharedString>) -> Div {
     div()
         .font_family(design::fonts::FAMILY_MONO)
-        .text_size(design::text::MONO)
+        .text_type(design::text::SECONDARY)
         .child(text.into())
 }
 

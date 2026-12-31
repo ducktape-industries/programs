@@ -196,7 +196,7 @@ fn ref_row(
                 .w(TARGET_W)
                 .whitespace_nowrap()
                 .font_family(design::fonts::FAMILY_MONO)
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(short_hex(&info.target)),
         )

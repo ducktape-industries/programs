@@ -234,17 +234,15 @@ pub fn of_px(length: Pixels) -> Rems {
     Rems(f32::from(length) / ROOT as f32)
 }
 
-/// [`type_scale`] as sizes an element takes.
+/// The pointer's steps of [`type_scale`], for what is drawn under a pointer alone; what a finger may
+/// press too picks its role from the [`Ladder`].
 pub mod text {
-    use super::rem;
-    use crate::Rems;
+    use super::{Type, type_scale::Step};
 
-    pub const TITLE: Rems = rem(::design::type_scale::TITLE);
-    pub const SECTION: Rems = rem(::design::type_scale::SECTION);
-    pub const BODY: Rems = rem(::design::type_scale::BODY);
-    pub const SECONDARY: Rems = rem(::design::type_scale::SECONDARY);
-    pub const CAPTION: Rems = rem(::design::type_scale::CAPTION);
-    pub const MONO: Rems = rem(::design::type_scale::MONO);
+    pub const LARGE: Type = Type::of(Step::Large.pointer());
+    pub const TITLE: Type = Type::of(Step::Title.pointer());
+    pub const BODY: Type = Type::of(Step::Body.pointer());
+    pub const SECONDARY: Type = Type::of(Step::Secondary.pointer());
 }
 
 /// [`weight`](::design::weight) as weights an element takes.
@@ -322,37 +320,50 @@ pub fn one_page(list: Rems, cx: &App) -> bool {
     cx.touch() | is_narrow
 }
 
-/// A text role: its size, and the line height it is set on where the role
-/// names one. Set on an element with [`TextType::text_type`]. A pointer's
-/// roles name none (the host's line height stands, as on the desktop
-/// today); a finger's are the Expo app's (`theme.ts` `type`).
+/// A text role: a step of [`type_scale`], its size and the line height it is set on where the step
+/// names one (the host's stands where it names none). Set on an element with
+/// [`TextType::text_type`]. A view takes one from its [`Ladder`] and cannot make one of its own.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Type {
     pub size: Rems,
     pub line: Option<Rems>,
 }
 
-const HOSTS_LINE_PER_SIZE: f32 = 1.618_034;
+const HOSTS_LINE_PER_SIZE: f32 = type_scale::HOSTS_LINE as f32;
 
 impl Type {
-    /// A role at `size` on the host's line height.
-    pub const fn size(size: Rems) -> Self {
-        Self { size, line: None }
-    }
-    /// A role at `size` on a `line` tall line.
-    pub const fn lined(size: f64, line: f64) -> Self {
+    const fn of(set: type_scale::Set) -> Self {
         Self {
-            size: rem(size),
-            line: Some(rem(line)),
+            size: rem(set.size),
+            line: match set.line {
+                Some(line) => Some(rem(line)),
+                None => None,
+            },
         }
     }
+    /// For what is drawn with letters and is no word of a screen: an emoji shown as a picture, a
+    /// letter that fills a face, the headings of a document somebody writes. A size of its own needs
+    /// its reason where it is made: `clippy.toml` refuses the call without one.
+    pub const fn off_the_scale(size: Rems, line: Option<Rems>) -> Self {
+        Self { size, line }
+    }
+    /// How tall one line of it stands.
     pub fn line_h(self) -> Rems {
         self.line.unwrap_or(Rems(self.size.0 * HOSTS_LINE_PER_SIZE))
+    }
+    /// The same size on a line `line` tall, for words set to the lines of what they stand beside.
+    pub const fn on_line(self, line: Rems) -> Self {
+        Self {
+            line: Some(line),
+            ..self
+        }
     }
 }
 
 /// [`Type`] on any styled element: `div().text_type(ladder.body)`.
 pub trait TextType: Styled + Sized {
+    #[expect(clippy::disallowed_methods, reason = "the one road a role takes")]
     fn text_type(self, role: Type) -> Self {
         let element = self.text_size(role.size);
         match role.line {
@@ -387,13 +398,22 @@ pub struct Face {
     pub corner: Option<Rems>,
 }
 
+/// The letter that stands for a name in a tile, which it fills.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "it is as large as its tile, and says nothing a reader reads"
+)]
+const fn letter(size: f64, line: Option<Rems>) -> Type {
+    Type::off_the_scale(rem(size), line)
+}
+
 impl Face {
     /// A side of `side` px with its initial at 0.45 of it, in the face's
     /// own weight.
     pub const fn of(side: f32) -> Self {
         Self {
             side: rem(side as f64),
-            text: Type::size(rem(side as f64 * 0.45)),
+            text: letter(side as f64 * 0.45, None),
             weight: None,
             corner: None,
         }
@@ -408,7 +428,7 @@ impl Face {
     const fn kit(side: f64, text: f64) -> Self {
         Self {
             side: rem(side),
-            text: Type::lined(text, text * 1.25),
+            text: letter(text, Some(rem(text * 1.25))),
             weight: Some(FontWeight::MEDIUM),
             corner: None,
         }
@@ -427,10 +447,9 @@ impl From<Rems> for Face {
     }
 }
 
-/// The sizes a view draws its controls, rows and text at: one set under a
-/// pointer ([`height`], [`type_scale`]), one under a finger (their `touch`
-/// modules, the Expo app's theme; every pressable thing at least
-/// [`Ladder::hit`] each way). Two constant sets, nothing computed. Picked
+/// The sizes a view draws its controls, rows and text at, from [`height`]
+/// and [`type_scale`]: one set under a pointer, one under a finger (every
+/// pressable thing at least [`Ladder::hit`] each way). Picked
 /// once per render from the pane (`window.ladder()`) and
 /// passed down to every helper that sizes something, so the choice is
 /// visible where it is made.
@@ -468,44 +487,23 @@ pub struct Ladder {
     pub icon_row: Rems,
     /// an icon leading a sheet row
     pub icon_sheet: Rems,
-    /// a code to read out or compare (the join code, a key's
-    /// fingerprint). The role is a size, line and spacing; the caller adds
-    /// the data face and weight Expo sets beside it,
-    /// `.font_family(design::fonts::FAMILY_MONO).font_weight(FontWeight::MEDIUM)`
-    /// (`join/code.tsx:63`)
-    pub display: Type,
-    /// the title that opens a place of a phone's main screen and goes into
-    /// its bar as the place scrolls
-    pub large_title: Type,
-    /// a view's first page's title
-    pub big_title: Type,
-    /// a detail head's name
+    /// the name a place opens with, and goes into its bar as the place scrolls; a figure or a code
+    /// that stands alone
+    pub large: Type,
+    /// the name of the one thing a page is about
     pub heading: Type,
-    /// a page title
+    /// a page's title in its title row, the title of a dialog
     pub title: Type,
-    /// body text
+    /// what is read and written, and the head of a section in it
     pub body: Type,
-    /// a control's label
+    /// a control's words: the body's size under a finger, the secondary one's under a pointer
     pub label: Type,
-    /// strip items, key/value rows
-    pub small: Type,
-    /// secondary copy
+    /// what stands beside the body: a caption, a time, a count, a badge, code, which adds the data
+    /// face, `.font_family(design::fonts::FAMILY_MONO)`
     pub secondary: Type,
-    /// a caption, a timestamp
-    pub caption: Type,
-    /// a badge, a count
-    pub tiny: Type,
-    /// a fact's key, a code box's label: drawn by [`eyebrow`], which adds
-    /// the data face, the muted colour and the capitals
-    pub eyebrow: Type,
-    /// code. The role is a size and line; the caller adds the data face
-    /// Expo sets beside it, `.font_family(design::fonts::FAMILY_MONO)`
-    /// (`forge/Lines.tsx:104`)
-    pub code: Type,
 }
 
-/// The pointer's ladder: today's desktop numbers, unchanged, on the host's
-/// line height.
+/// The pointer's ladder.
 pub const POINTER: Ladder = Ladder {
     touch: false,
     narrow: false,
@@ -523,25 +521,18 @@ pub const POINTER: Ladder = Ladder {
     icon: rem(::design::height::ICON),
     icon_row: rem(::design::height::ICON),
     icon_sheet: rem(::design::height::ICON),
-    display: Type::size(text::TITLE),
-    large_title: Type::size(text::TITLE),
-    big_title: Type::size(text::TITLE),
-    heading: Type::size(text::TITLE),
-    title: Type::size(text::TITLE),
-    body: Type::size(text::BODY),
-    label: Type::size(text::SECONDARY),
-    small: Type::size(text::BODY),
-    secondary: Type::size(text::SECONDARY),
-    caption: Type::size(text::CAPTION),
-    tiny: Type::size(text::CAPTION),
-    eyebrow: Type::size(text::CAPTION),
-    code: Type::size(text::MONO),
+    large: text::LARGE,
+    heading: Type::of(type_scale::Step::Heading.pointer()),
+    title: text::TITLE,
+    body: text::BODY,
+    label: text::SECONDARY,
+    secondary: text::SECONDARY,
 };
 
-/// The finger's ladder: the Expo app's numbers (mobile `src/design/theme.ts`
-/// `type` and `size`, `theme.ts:40-88`; each design token names its line).
+/// The finger's ladder (each [`height`] names the line of the Expo app's theme it is from).
 pub const TOUCH: Ladder = {
-    use ::design::{height::touch as h, type_scale::touch as t};
+    use ::design::height::touch as h;
+    use type_scale::Step;
     Ladder {
         touch: true,
         narrow: false,
@@ -559,19 +550,12 @@ pub const TOUCH: Ladder = {
         icon: rem(h::ICON),
         icon_row: rem(h::ICON_ROW),
         icon_sheet: rem(h::ICON_SHEET),
-        display: Type::lined(t::DISPLAY, t::DISPLAY_LINE),
-        large_title: Type::lined(t::LARGE_TITLE, t::LARGE_TITLE_LINE),
-        big_title: Type::lined(t::BIG_TITLE, t::BIG_TITLE_LINE),
-        heading: Type::lined(t::HEADING, t::HEADING_LINE),
-        title: Type::lined(t::TITLE, t::TITLE_LINE),
-        body: Type::lined(t::BODY, t::BODY_LINE),
-        label: Type::lined(t::BODY, t::BODY_LINE),
-        small: Type::lined(t::SMALL, t::SMALL_LINE),
-        secondary: Type::lined(t::SECONDARY, t::SECONDARY_LINE),
-        caption: Type::lined(t::CAPTION, t::CAPTION_LINE),
-        tiny: Type::lined(t::TINY, t::TINY_LINE),
-        eyebrow: Type::lined(t::EYEBROW, t::EYEBROW_LINE),
-        code: Type::lined(t::CODE, t::CODE_LINE),
+        large: Type::of(Step::Large.touch()),
+        heading: Type::of(Step::Heading.touch()),
+        title: Type::of(Step::Title.touch()),
+        body: Type::of(Step::Body.touch()),
+        label: Type::of(Step::Body.touch()),
+        secondary: Type::of(Step::Secondary.touch()),
     }
 };
 
@@ -666,7 +650,7 @@ const SHEET_ROW_GAP: Rems = rem(14.);
 /// What a sheet is about, at its top (the Expo kit's `SheetHead`,
 /// `Sheet.tsx:144-152`): 4 over, 12 under, the page's edge in from each side, a
 /// hairline under it. The caller adds its lines (who and when in
-/// `ladder.caption`, then the subject in `ladder.body`); a form sheet's
+/// `ladder.secondary`, then the subject in `ladder.body`); a form sheet's
 /// head is [`sheet_title`].
 pub fn sheet_head(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {
     div()
@@ -892,7 +876,7 @@ where
                     false => div().flex_none().max_w(relative(0.6)),
                 };
                 one_line(hint_box, &ladder)
-                    .text_type(ladder.caption)
+                    .text_type(ladder.secondary)
                     .text_color(theme.muted)
                     .child(hint)
             }))
@@ -1214,7 +1198,7 @@ impl<C: FieldControl> IntoElement for Field<C> {
         let line = |words: SharedString, tone: Hsla| {
             div()
                 .mt(space::XS)
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(tone)
                 .child(words)
         };
@@ -1258,7 +1242,7 @@ impl<C: FieldControl> IntoElement for Field<C> {
             .children(self.label.map(|label| {
                 div()
                     .mb(space::XS)
-                    .text_type(ladder.caption)
+                    .text_type(ladder.secondary)
                     .text_color(theme.muted)
                     .child(label)
             }))
@@ -1284,7 +1268,7 @@ pub fn lead(child: impl IntoElement) -> Div {
 /// A list row (the Expo kit's `Row`, `Row.tsx:32-56`): at least
 /// [`Ladder::row`] tall, 16 in from each side, 12 between its parts, 6
 /// over and under, a hairline under it. The caller adds a [`lead`], the
-/// title in `ladder.body` (with a caption under it in `ladder.caption`,
+/// title in `ladder.body` (with a caption under it in `ladder.secondary`,
 /// and the row then `.min_h(ladder.row_tall)`) and what trails it. A row
 /// that presses is the press whole: the caller adds its role and click,
 /// and it dims while held; a row that does not press does not dim
@@ -1336,10 +1320,10 @@ pub fn row_title(text: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) 
 }
 
 /// A row's caption under its title (`Row.tsx:66-69`): [`caption_lines`] of
-/// `ladder.caption`, muted.
+/// `ladder.secondary`, muted.
 pub fn row_caption(text: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
     caption_lines(div(), ladder)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(text.into())
 }
@@ -1426,7 +1410,7 @@ pub fn sidebar_title(
         false => theme.sidebar_muted,
     };
     one_line(div(), ladder)
-        .text_size(text::BODY)
+        .text_type(text::BODY)
         .text_color(tint)
         .when(strong, |title| title.font_weight(theme.strong))
         .child(words.into())
@@ -1434,7 +1418,7 @@ pub fn sidebar_title(
 
 pub fn sidebar_caption(words: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
     one_line(div(), ladder)
-        .text_size(text::CAPTION)
+        .text_type(text::SECONDARY)
         .text_color(theme.sidebar_muted)
         .child(words.into())
 }
@@ -1447,7 +1431,7 @@ pub fn sidebar_mark(
     let mark = div().id(id);
     match count {
         Some(count) => mark
-            .text_size(text::CAPTION)
+            .text_type(text::SECONDARY)
             .text_color(theme.sidebar_muted)
             .child(count),
         None => mark.size(parts::DOT).rounded_full().bg(theme.accent),
@@ -1475,7 +1459,7 @@ pub fn sidebar_folder_name(
         false => theme.sidebar_muted,
     };
     one_line(beside(div()), ladder)
-        .text_size(text::CAPTION)
+        .text_type(text::SECONDARY)
         .font_weight(FontWeight::MEDIUM)
         .text_color(tint)
         .child(name.into())
@@ -1555,7 +1539,7 @@ pub fn section_head(
         .pt(space::LG)
         .pb(space::XXS)
         .px(space::BLOCK)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .role(Role::Heading)
         .aria_level(2)
@@ -1653,8 +1637,8 @@ fn nothing_under(
             .size_full()
             .gap(space::XXS)
             .p(space::XL)
-            .child(title.text_size(text::SECTION))
-            .child(detail.text_size(text::SECONDARY)),
+            .child(title.text_type(text::BODY))
+            .child(detail.text_type(text::SECONDARY)),
     }
 }
 
@@ -1769,7 +1753,7 @@ const NOTICE_SLOP: Rems = rem(8.);
 /// One muted line of status text.
 pub fn quiet(text: impl Into<SharedString>, theme: &Theme) -> Div {
     div()
-        .text_size(text::SECONDARY)
+        .text_type(text::SECONDARY)
         .text_color(theme.muted)
         .child(text.into())
 }
@@ -1792,10 +1776,9 @@ fn heading_holding(
 ) -> Stateful<Div> {
     div()
         .id(id)
-        .text_size(if level == 1 {
-            text::TITLE
-        } else {
-            text::SECTION
+        .text_type(match level {
+            1 => text::TITLE,
+            _ => text::BODY,
         })
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme.foreground)
@@ -1808,7 +1791,7 @@ fn heading_holding(
 pub fn mono(text: impl Into<SharedString>) -> Div {
     div()
         .font_family(fonts::FAMILY_MONO)
-        .text_size(text::MONO)
+        .text_type(text::SECONDARY)
         .whitespace_nowrap()
         .child(text.into())
 }
@@ -1821,7 +1804,7 @@ pub fn mono(text: impl Into<SharedString>) -> Div {
 /// `.font_weight(FontWeight::MEDIUM)` where Expo sets it (`Facts.tsx:28`).
 pub fn eyebrow(words: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
     div()
-        .text_type(ladder.eyebrow)
+        .text_type(ladder.secondary)
         .font_family(fonts::FAMILY_MONO)
         .text_color(theme.muted)
         .child(Capitals(words.into()))
@@ -2736,7 +2719,7 @@ const HAIRLINE: Pixels = px(1.);
 ///
 /// Under a finger it is an item of the Expo kit's `Strip`
 /// (`Choice.tsx:113-145`): drawn in the bar less its hairline
-/// (`Choice.tsx:127`), 10 in, `ladder.small` on one line, the chosen one's
+/// (`Choice.tsx:127`), 10 in, `ladder.body` on one line, the chosen one's
 /// underline 10 in from each side just above the hairline; no hover, and a
 /// press does not dim (`Strip` sets no pressed look). Its own box is the
 /// strip's whole [`Ladder::strip`], reaching over the bar's hairline, so
@@ -2788,7 +2771,7 @@ pub fn tab(
             .h(ladder.strip)
             .pb(HAIRLINE)
             .px(space::MD)
-            .text_type(ladder.small)
+            .text_type(ladder.body)
             .whitespace_nowrap(),
         false => tab
             .px(space::SM)
@@ -3822,7 +3805,7 @@ pub fn setting_row(
                 )
                 .child(
                     div()
-                        .text_size(text::SECONDARY)
+                        .text_type(text::SECONDARY)
                         .text_color(theme.muted)
                         .child(description.into()),
                 ),
@@ -3864,7 +3847,7 @@ fn initial_tile(network: &str, side: Rems, theme: &Theme) -> Div {
         .justify_center()
         .bg(theme.foreground)
         .text_color(theme.background)
-        .text_size(Rems(side.0 * 0.6))
+        .text_type(letter(side.0 as f64 * ROOT * 0.6, None))
         .font_weight(FontWeight::SEMIBOLD)
         .child(initial(network))
 }
@@ -4099,9 +4082,12 @@ pub fn badge(
             .when(!ladder.narrow, Styled::flex_none)
             .items_center()
             .px(space::XS)
-            .text_type(ladder.tiny)
+            .text_type(ladder.secondary)
             .font_weight(FontWeight::MEDIUM),
-        false => tag.px(space::XXS).py(space::HAIR).text_type(ladder.caption),
+        false => tag
+            .px(space::XXS)
+            .py(space::HAIR)
+            .text_type(ladder.secondary),
     }
     .child(label.into())
 }
@@ -4113,8 +4099,8 @@ pub fn count(
     theme: &Theme,
 ) -> Stateful<Div> {
     let (height, text) = match ladder.touch {
-        true => (::design::height::touch::BADGE, ladder.tiny),
-        false => (::design::height::AVATAR_SM, ladder.caption),
+        true => (::design::height::touch::BADGE, ladder.secondary),
+        false => (::design::height::AVATAR_SM, ladder.secondary),
     };
     div()
         .id(id)
@@ -4153,7 +4139,7 @@ pub fn link(
         .min_h(ladder.hit)
         .flex()
         .items_center()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .whitespace_nowrap()
         .child(div().min_w_0().child(label.into()))
         .id(id)
@@ -4273,7 +4259,7 @@ pub fn link_card_hearing(
                     false => NOT_SAID,
                 };
                 one_line(div(), ladder)
-                    .text_type(ladder.caption)
+                    .text_type(ladder.secondary)
                     .text_color(theme.muted)
                     .child(caption.to_owned())
                     .into_any_element()
@@ -4293,9 +4279,7 @@ pub fn link_card_hearing(
         false => row_title(title, ladder, theme),
     };
     let title = title.when(card.slim & !heads_what_is_drawn, |title| {
-        title
-            .text_type(ladder.small)
-            .font_weight(FontWeight::MEDIUM)
+        title.text_type(ladder.body).font_weight(FontWeight::MEDIUM)
     });
     let stands_whole = matches!(card.shows, LinkShows::Whole);
     let is_to_be_known = card.unfolded & matches!(card.shows, LinkShows::ToBeKnown);
@@ -4339,7 +4323,7 @@ pub fn link_card_hearing(
         true => words,
         false => {
             let line = |width| {
-                let bar = placeholder::bar(raised).h(ladder.caption.size).w(width);
+                let bar = placeholder::bar(raised).h(ladder.secondary.size).w(width);
                 bar.max_w_full()
             };
             let shapes = div()
@@ -4684,34 +4668,25 @@ mod tests {
         assert_eq!(words.content, "This phone's code");
         assert_eq!(words.transform, Some(wire::TextTransform::Uppercase));
         let text = &styles[node.style().expect("a styled box")].text;
-        assert_eq!(text.font_size, Some(TOUCH.eyebrow.size.into()));
+        assert_eq!(text.font_size, Some(TOUCH.secondary.size.into()));
         assert_eq!(text.font_family.as_deref(), Some(fonts::FAMILY_MONO));
         assert_eq!(text.color, Some(theme.muted));
     }
 
     #[test]
-    fn the_touch_ladder_is_the_expo_theme() {
-        let role = |(size, line): (f64, f64)| Type {
-            size: rem(size),
-            line: Some(rem(line)),
-        };
-        let roles = |l: Ladder| {
-            [
-                l.display,
-                l.large_title,
-                l.big_title,
-                l.heading,
-                l.title,
-                l.body,
-                l.label,
-                l.small,
-                l.secondary,
-                l.caption,
-                l.tiny,
-                l.eyebrow,
-                l.code,
-            ]
-        };
+    fn a_ladders_roles_are_the_steps_of_the_scale() {
+        let roles = |l: Ladder| [l.large, l.heading, l.title, l.body, l.secondary];
+        let steps = type_scale::Step::ALL;
+        assert_eq!(roles(TOUCH), steps.map(|step| Type::of(step.touch())));
+        assert_eq!(roles(POINTER), steps.map(|step| Type::of(step.pointer())));
+        assert_eq!(
+            [TOUCH.label, POINTER.label],
+            [TOUCH.body, POINTER.secondary]
+        );
+    }
+
+    #[test]
+    fn a_finger_has_the_expo_themes_heights_and_faces() {
         let t = TOUCH;
         assert_eq!(
             [
@@ -4728,25 +4703,6 @@ mod tests {
             ],
             [56., 48., 56., 44., 52., 44., 44., 22., 18., 20.].map(rem)
         );
-        assert_eq!(
-            roles(t),
-            [
-                (36., 44.),
-                (34., 41.),
-                (22., 27.),
-                (20., 24.),
-                (17., 21.),
-                (15., 21.),
-                (15., 21.),
-                (14., 19.),
-                (13., 18.),
-                (12., 16.),
-                (11., 14.),
-                (11., 14.),
-                (12., 20.)
-            ]
-            .map(role)
-        );
         let faces = [t.avatar_inline, t.avatar, t.avatar_sheet, t.avatar_detail];
         assert_eq!(
             faces.map(|face| (face.side, face.text.size, face.weight)),
@@ -4756,7 +4712,6 @@ mod tests {
                 Some(FontWeight::MEDIUM)
             ))
         );
-        assert!(roles(POINTER).iter().all(|role| role.line.is_none()));
     }
 
     #[test]
@@ -5104,7 +5059,7 @@ mod tests {
             let (title, caption) = (look(title, &styles), look(caption, &styles));
             assert_eq!(title.text.font_size, Some(ladder.body.size.into()));
             assert_eq!(title.text.color, Some(theme.foreground));
-            assert_eq!(caption.text.font_size, Some(ladder.caption.size.into()));
+            assert_eq!(caption.text.font_size, Some(ladder.secondary.size.into()));
             assert_eq!(caption.text.color, Some(theme.muted));
             let (glyph, styles) = lower_styled(chevron(ladder, &theme));
             let glyph = look(&glyph, &styles);
@@ -5187,7 +5142,7 @@ mod tests {
         assert_eq!(look(label, &styles).text.color, Some(theme.danger));
         let hint = look(hint, &styles);
         assert_eq!(hint.text.color, Some(theme.muted));
-        assert_eq!(hint.text.font_size, Some(TOUCH.caption.size.into()));
+        assert_eq!(hint.text.font_size, Some(TOUCH.secondary.size.into()));
     }
 
     #[test]
@@ -5664,8 +5619,8 @@ mod tests {
             assert_eq!(look.size.height, Some(rem(34.).into()));
             assert_eq!(look.flex_grow, Some(1.));
             assert_eq!(look.flex_basis, Some(gpui::Length::Auto));
-            assert_eq!(look.text.font_size, Some(rem(13.).into()));
-            assert_eq!(look.text.line_height, Some(rem(18.).into()));
+            assert_eq!(look.text.font_size, Some(TOUCH.secondary.size.into()));
+            assert_eq!(look.text.line_height, TOUCH.secondary.line.map(Into::into));
             assert_eq!(segment.interactivity().and_then(|i| i.on_click), None);
             let press = segment.children().last().expect("the press");
             let control = interactivity(press);
@@ -5711,7 +5666,7 @@ mod tests {
         assert_eq!(look.size.height, Some(rem(44.).into()));
         assert_eq!(look.padding.bottom, Some(px(1.).into()));
         assert_eq!(look.padding.left, Some(rem(10.).into()));
-        assert_eq!(look.text.font_size, Some(rem(14.).into()));
+        assert_eq!(look.text.font_size, Some(TOUCH.body.size.into()));
         assert_eq!(look.text.font_weight, Some(FontWeight::MEDIUM));
         assert_eq!(look.text.color, Some(theme.foreground));
         assert_eq!(look.border_widths.bottom, None);
@@ -5775,7 +5730,7 @@ mod tests {
         let theme = Theme::light();
         let (head, styles) = lower_styled(section_head("keys", "Keys", &TOUCH, &theme).child("3"));
         let look = &styles[head.style().expect("a styled head")];
-        assert_eq!(look.text.font_size, Some(rem(12.).into()));
+        assert_eq!(look.text.font_size, Some(TOUCH.secondary.size.into()));
         assert_eq!(look.text.color, Some(theme.muted));
         assert_eq!(look.justify_content, None);
         let [label, count] = head.children() else {

@@ -476,7 +476,7 @@ pub fn quoted(
         .bg(theme.surface)
         .child(
             div()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(caption.to_owned()),
         )

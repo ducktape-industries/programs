@@ -3,7 +3,7 @@
 //! and any other conversation by what is read of it alone.
 use harness_contract::moved_at;
 use store::standings::Stage;
-use view::design::{Ladder, Presses, Rows, Type, rem, space};
+use view::design::{Ladder, Presses, Rows, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Rems, Stateful};
 use working_view::Hold;
@@ -328,10 +328,7 @@ impl Way {
     fn drawn(&self, lit: bool, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
         let id = self.id();
         let part = |of: &str| SharedString::from(format!("{id}-{of}"));
-        let (title, small) = match ladder.touch {
-            true => (Type::lined(15., 22.), Type::lined(13., 19.)),
-            false => (Type::lined(14., 20.), Type::lined(12., 17.)),
-        };
+        let (title, small) = (ladder.body, ladder.secondary);
         let stands = div()
             .flex()
             .flex_wrap()

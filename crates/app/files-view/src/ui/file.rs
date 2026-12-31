@@ -251,7 +251,7 @@ pub(crate) fn held(
     let cut = file.text_is_cut().then(|| {
         div()
             .pb(design::space::SM)
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .text_color(k.theme.muted)
             .child(words::cut(file.size()))
             .into_any_element()

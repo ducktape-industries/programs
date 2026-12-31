@@ -133,7 +133,7 @@ fn rows(
         let is_chosen = |card: &Rc<Card>| Some(card.setup.agent) == chosen;
         let open = revoked.iter().any(is_chosen) || opened(view, REVOKED, false);
         let label = div()
-            .text_size(text::SECTION)
+            .text_type(text::BODY)
             .font_weight(FontWeight::SEMIBOLD)
             .child(say!(revoked));
         let count = Some(revoked.len().to_string());
@@ -202,7 +202,7 @@ pub(super) fn group(
             .aria_level(2)
             .child(
                 div()
-                    .text_size(text::SECTION)
+                    .text_type(text::BODY)
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(label),
             )
@@ -286,7 +286,7 @@ fn drawn(
         .items_end()
         .child(
             div()
-                .text_size(text::CAPTION)
+                .text_type(text::SECONDARY)
                 .text_color(theme.muted)
                 .children(listed.moved.map(|then| design::aged("ago", then, age))),
         )

@@ -156,8 +156,8 @@ fn tall_as_the_app_draws_it(cx: &TestAppContext, mark: &str, touch: bool) -> f32
         false => view::design::POINTER,
     };
     let style = cx.style(mark);
-    assert_eq!(style.text.font_size, Some(ladder.caption.size.into()));
-    let line = drawn_px(Some(ladder.caption.line_h().into())).expect("a length");
+    assert_eq!(style.text.font_size, Some(ladder.secondary.size.into()));
+    let line = drawn_px(Some(ladder.secondary.line_h().into())).expect("a length");
     let above = drawn_px(style.padding.top.map(Into::into)).expect("a length");
     let below = drawn_px(style.padding.bottom.map(Into::into)).expect("a length");
     above + line + below

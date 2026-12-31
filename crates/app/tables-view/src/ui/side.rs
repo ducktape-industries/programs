@@ -164,7 +164,7 @@ fn fields(view: &Tables, row: u64, look: Look, cx: &mut Context<Tables>) -> AnyE
             .flex()
             .items_center()
             .gap(space::XS)
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(design::icon(&words::column_icon(column), ladder.icon_row))
             .child(column.name.clone());

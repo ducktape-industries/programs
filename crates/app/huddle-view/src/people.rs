@@ -242,7 +242,7 @@ fn transcript(view: &Huddle, voice: u64, fragments: &[Fragment], theme: &Theme) 
         .pl(design::space::LG)
         .max_h(px(160.))
         .overflow_y_scroll()
-        .text_size(design::text::CAPTION)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.foreground)
         .role(Role::Group)
         .aria_label(say!(transcript))
@@ -365,7 +365,7 @@ fn under(ladder: &Ladder, theme: &Theme) -> Div {
         .right(PAST_THE_FACE)
         .pt(design::space::XS)
         .text_center()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(say!(not_connected))
 }
@@ -479,7 +479,7 @@ fn named(name: &str, speaking: bool, missing: Option<&'static str>, ladder: &Lad
         .gap(design::space::XS)
         .bg(glass())
         .text_color(white())
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .when(speaking, |chip| {
             chip.child(
                 div()
@@ -513,7 +513,7 @@ pub(crate) fn more(
         .gap(design::space::XXS)
         .bg(glass())
         .text_color(white())
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .child(design::icon(PEOPLE, design::rem(12.)))
         .child(
             div()
@@ -552,7 +552,7 @@ pub(crate) fn here(view: &Huddle, ladder: &Ladder, theme: &Theme) -> Stateful<Di
         let missing = is_missing.then(|| {
             div()
                 .flex_none()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(say!(not_connected))
         });

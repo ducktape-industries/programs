@@ -200,7 +200,7 @@ pub fn meters(said: &Said, under: &str, drawn: Drawn, ladder: &Ladder, theme: &T
         .children((!said.bars.is_empty()).then_some(bars))
         .children(lines.map(|line| {
             div()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(line.clone())
         }))

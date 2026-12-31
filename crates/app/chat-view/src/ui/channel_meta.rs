@@ -72,7 +72,7 @@ fn section(
     if matches!(text, Text::Instructions) {
         body = body.child(
             div()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(words::INSTRUCTIONS_DELIVERY),
         );

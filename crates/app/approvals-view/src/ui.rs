@@ -352,7 +352,7 @@ fn alone(
         );
         let badge = design::status("approval-badge", said, tone(status.tone), theme);
         let who = shown.declined().map(|reply| reply.by);
-        view.once_named(badge.text_type(ladder.caption), who)
+        view.once_named(badge.text_type(ladder.secondary), who)
     });
     let standing = div()
         .flex()
@@ -679,7 +679,7 @@ fn beside_its_face(view: &Requests, account: u64, ladder: &Ladder, theme: &Theme
         .min_w_0()
         .items_center()
         .gap(space::XS)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(design::face(wearer, ladder.avatar_inline, theme));
     view.once_named(line, [account])
@@ -1139,7 +1139,7 @@ pub(crate) fn head(
         .id(id)
         .role(Role::Heading)
         .aria_level(2)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(text.into())
 }
@@ -1152,7 +1152,7 @@ pub(crate) fn quiet(
 ) -> AnyElement {
     div()
         .id(id)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(text.into())
         .into_any_element()

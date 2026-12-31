@@ -48,7 +48,7 @@ fn desk(cx: &App) -> Fit {
         cell: px(CELL),
         gap: px(0.),
         inset: px(INSET),
-        glyph: design::Type::size(design::text::TITLE),
+        glyph: design::text::TITLE,
         touch: false,
     }
 }
@@ -270,8 +270,8 @@ fn tab(
         Face::Glyph(glyph) => div().child(glyph).into_any_element(),
     };
     let glyph = match fit.touch {
-        true => design::Type::size(design::text::TITLE),
-        false => design::Type::size(design::text::BODY),
+        true => design::text::TITLE,
+        false => design::text::BODY,
     };
     let theme = *theme;
     let tab = div()
@@ -362,7 +362,7 @@ fn tone_button(
         cx.notify();
     });
     let glyph = div()
-        .text_type(design::Type::size(design::text::SECTION))
+        .text_type(design::text::BODY)
         .child(emoji::hand(chat.skin_tone));
     let button = design::icon_button(
         "chat-reaction-tone",
@@ -581,7 +581,7 @@ fn shown(chat: &Conversation, sheet: &Sheet, theme: &Theme, ladder: &Ladder) -> 
         Some((title, section)) => (title, section),
         None => (emoji.clone(), words::CUSTOM_EMOJI),
     };
-    let big = design::Type::size(design::rem(design::height::touch::ICON_EMPTY as _));
+    let big = design::text::LARGE;
     let words = div()
         .flex()
         .flex_col()
@@ -594,7 +594,7 @@ fn shown(chat: &Conversation, sheet: &Sheet, theme: &Theme, ladder: &Ladder) -> 
         )
         .child(
             div()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(caption),
         );
@@ -643,7 +643,7 @@ impl Pen {
             .flex()
             .items_center()
             .justify_between()
-            .text_type(self.ladder.caption)
+            .text_type(self.ladder.secondary)
             .font_weight(FontWeight::MEDIUM)
             .text_color(self.theme.muted)
             .role(Role::Heading)

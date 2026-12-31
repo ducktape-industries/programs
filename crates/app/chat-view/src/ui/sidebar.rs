@@ -59,7 +59,7 @@ fn link_copied(chat: &Chat, cx: &App, theme: &Theme) -> Option<Div> {
         .px(design::space::MD)
         .py(design::space::SM)
         .bg(theme.sidebar)
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .child(words::LINK_COPIED);
     design::done_line(words::LINK_COPIED, answered, line, theme)
 }
@@ -343,7 +343,7 @@ fn section_title(id: impl Into<ElementId>, label: &str, theme: &Theme) -> Statef
         .px(design::space::SM)
         .pt(design::space::SM)
         .pb(design::space::XXS)
-        .text_size(design::text::BODY)
+        .text_type(design::text::BODY)
         .font_weight(theme.strong)
         .text_color(theme.sidebar_foreground)
         .child(div().flex_1().child(label.to_owned()))

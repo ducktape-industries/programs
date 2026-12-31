@@ -226,7 +226,7 @@ pub(crate) fn orb(at: At, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
         .size(px(REACH))
         .motion(design::appears());
     let word = div()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(at.word());
     design::read_as(div().id("voice-orb"), at.word())

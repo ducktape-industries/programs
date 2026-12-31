@@ -51,7 +51,7 @@ pub(crate) fn drawn(
         .flex_wrap()
         .items_center()
         .gap(design::space::XS)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .role(view::Role::Label)
         .children(pieces);
@@ -112,7 +112,7 @@ impl Render for Hint {
             .border_color(self.theme.border_strong)
             .bg(self.theme.background)
             .text_color(self.theme.foreground)
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .child(self.said.clone())
     }
 }

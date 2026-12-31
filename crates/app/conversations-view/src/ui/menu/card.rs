@@ -89,7 +89,7 @@ pub(crate) fn who(
         .child(
             div()
                 .id("chat-card-name")
-                .text_size(design::text::BODY)
+                .text_type(design::text::BODY)
                 .font_weight(view::FontWeight::SEMIBOLD)
                 .child(name.clone()),
         );
@@ -114,7 +114,7 @@ pub(crate) fn who(
     let answers = answers.map(|line| {
         div()
             .id("chat-card-answers")
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.muted)
             .child(line)
     });

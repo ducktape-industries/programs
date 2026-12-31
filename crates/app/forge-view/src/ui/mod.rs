@@ -63,7 +63,7 @@ pub(crate) fn render(
         .size_full()
         .bg(theme.background)
         .text_color(theme.foreground)
-        .text_size(design::text::BODY)
+        .text_type(design::text::BODY)
         .child(columns(forge, cx, &theme, ladder))
         .children(crate::policies::sheet(forge, ladder, &theme))
         .children(editor::commit_sheet(forge, cx, ladder, &theme))
@@ -182,7 +182,7 @@ fn main(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
     let line = div()
         .px(design::space::BLOCK)
         .py(design::space::SM)
-        .text_size(design::text::SECONDARY);
+        .text_type(design::text::SECONDARY);
     column = column.children(notice(forge, line, cx, theme, ladder));
     let nav = forge.nav();
     let (is_open, change) = (nav.repo.is_some(), nav.change);
@@ -379,7 +379,7 @@ fn title(
         ));
     }
     if matches!(forge.stage(&forge.repo_query()), Stage::Loading) {
-        let to_come = placeholder::line(ladder.caption, FACTS_TO_COME, theme.surface_raised);
+        let to_come = placeholder::line(ladder.secondary, FACTS_TO_COME, theme.surface_raised);
         let to_come = div().w(FACTS_TO_COME).child(to_come);
         title = title.child(placeholder::region(
             id("forge-repo-owner-loading"),
@@ -395,7 +395,7 @@ fn title(
                 .flex()
                 .items_center()
                 .gap(design::space::XS)
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(say!(
                     owner_owner_refs_active,
@@ -416,7 +416,7 @@ fn title(
         .child(
             div()
                 .min_w(px(0.))
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(copied(address.mono(), forge, cx)),
         )
@@ -660,7 +660,7 @@ pub(crate) fn pending_lines(
             .gap(design::space::SM)
             .p(design::space::XXS)
             .bg(theme.surface_raised)
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .child(op.label.clone());
         let (status, tone) = match &op.progress {
             Progress::Submitting => {

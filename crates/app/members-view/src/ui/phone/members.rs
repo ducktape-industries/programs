@@ -175,7 +175,7 @@ fn chip(
         .children(count.map(|count| {
             div()
                 .font_family(design::fonts::FAMILY_MONO)
-                .text_size(ladder.tiny.size)
+                .text_type(ladder.secondary)
                 .text_color(number)
                 .child(format!("  {count}"))
         }))

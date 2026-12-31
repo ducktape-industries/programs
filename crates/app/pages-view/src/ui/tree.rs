@@ -182,7 +182,7 @@ fn hit_row(view: &Pages, found: &Marked, cx: Cx, k: &Kit) -> AnyElement {
         let marks: Vec<_> = found.into_iter().map(|range| (range, mark)).collect();
         design::one_line(div(), &k.ladder)
             .text_color(theme.muted)
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .child(StyledText::new(line).with_highlights(marks))
     });
     let title = design::one_line(div(), &k.ladder).child(words::shown_title(&hit.title));
@@ -248,7 +248,7 @@ fn rest_row(
             .pl(worded(depth))
             .pr(space::BLOCK)
             .text_color(theme.muted)
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .child(refused.to_owned())
     });
     let words = match (refused.is_some(), under) {
@@ -264,7 +264,7 @@ fn rest_row(
         .pl(worded(depth))
         .pr(space::BLOCK)
         .text_color(theme.muted)
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .when(is_picked, |more| more.bg(theme.surface))
         .child(words)
         .aria_label(match (refused.is_some(), mine) {

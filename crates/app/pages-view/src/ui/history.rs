@@ -102,7 +102,7 @@ fn drawn(view: &Pages, row: Row, next: Option<Row>, cx: Cx, k: &Kit) -> AnyEleme
             let row = div()
                 .p(space::SM)
                 .text_color(theme.muted)
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .child(words::NO_HISTORY)
                 .into_any_element();
             ("pages-history-nothing".to_owned(), Some(row))
@@ -134,7 +134,7 @@ fn line_to_come(lines: &Paged<Line, Pages>, k: &Kit) -> AnyElement {
     let read = lines.rows().len();
     lines.show(read..read + 1);
     let said = unread(lines.failed().or(lines.refused()), k);
-    let blank = || div().text_size(design::text::SECONDARY).child("\u{a0}");
+    let blank = || div().text_type(design::text::SECONDARY).child("\u{a0}");
     said.unwrap_or_else(blank).into_any_element()
 }
 
@@ -420,7 +420,7 @@ fn run_row(view: &Pages, run: &RunHead, goes_on: bool, cx: Cx, k: &Kit) -> AnyEl
                         .child(
                             design::one_line(div(), &k.ladder)
                                 .text_color(theme.muted)
-                                .text_size(design::text::SECONDARY)
+                                .text_type(design::text::SECONDARY)
                                 .child(block_label(view, run)),
                         ),
                 )
@@ -496,7 +496,7 @@ fn line_of(view: &Pages, line: &Line, cx: Cx, k: &Kit) -> AnyElement {
         .border_l_2()
         .border_color(theme.border)
         .whitespace_normal()
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.muted)
         .child(said)
         .into_any_element()

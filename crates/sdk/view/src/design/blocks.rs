@@ -82,14 +82,14 @@ pub fn status_line(
         .children(status)
         .children(facts.map(|facts| {
             div()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(facts)
         }));
     section_bar(
         named,
         div()
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .children(aside),
     )
@@ -181,7 +181,7 @@ pub fn table_head(ladder: &Ladder, theme: &Theme) -> Div {
         .py(space::XS)
         .border_b_1()
         .border_color(theme.border)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
 }
 
@@ -240,7 +240,7 @@ pub fn share_row(
         .flex()
         .items_center()
         .gap(space::SM)
-        .text_type(ladder.caption);
+        .text_type(ladder.secondary);
     match ladder.touch {
         true => line
             .flex_wrap()
@@ -263,7 +263,7 @@ pub fn legend<Words: Into<SharedString> + Clone>(
         .flex()
         .flex_wrap()
         .gap(space::LG)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .children(items.iter().map(|(colour, words)| {
             div()

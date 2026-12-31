@@ -117,9 +117,6 @@ fn wheels(
         .aria_label(value)
         .flex()
         .flex_none()
-        .text_type(Type {
-            line: Some(line),
-            ..role
-        })
+        .text_type(role.on_line(line))
         .children(places)
 }

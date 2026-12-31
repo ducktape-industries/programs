@@ -241,7 +241,7 @@ fn tree_row(
                 .id(id(format!("{key}-refused")))
                 .min_w_0()
                 .truncate()
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.danger)
                 .child(why.clone());
             let why = design::announced(why);

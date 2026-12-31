@@ -283,7 +283,7 @@ impl Sketches {
             .relative()
             .bg(t.background)
             .text_color(t.foreground)
-            .text_size(design::text::BODY)
+            .text_type(design::text::BODY)
             .overflow_hidden();
         if self.session.route.board.is_none() {
             let told = self
@@ -643,6 +643,10 @@ impl Sketches {
             Some(o) => drawing::words(&k.t, o, k.t.foreground),
             None => k.t.foreground,
         };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "whoever draws on the board chooses how large its words are"
+        )]
         let field = Textarea::new("label", &typing.words, say!(text))
             .w_full()
             .text_size(px(size))
@@ -733,7 +737,7 @@ impl Sketches {
             .flex_wrap()
             .px(space::SM)
             .gap(space::SM)
-            .text_size(design::text::CAPTION);
+            .text_type(design::text::SECONDARY);
         let touch = k.l.touch && self.editable();
         let update = touch && !self.session.cancel;
         let hint = touch

@@ -499,7 +499,7 @@ fn widest(rows: &[Item]) -> usize {
 }
 
 fn advance(cells: usize, ladder: &Ladder, rem: Pixels) -> Pixels {
-    ladder.code.size.to_pixels(rem) * (cells as f32 * ADVANCE)
+    ladder.secondary.size.to_pixels(rem) * (cells as f32 * ADVANCE)
 }
 
 fn draw(
@@ -563,7 +563,7 @@ fn line_row(
     let code = div()
         .id(id(format!("{}-code-{index}", look.key)))
         .font_family(design::fonts::FAMILY_MONO)
-        .text_type(look.ladder.code)
+        .text_type(look.ladder.secondary)
         .text_color(theme.foreground)
         .whitespace_nowrap()
         .child(text)
@@ -596,7 +596,12 @@ fn line_row(
     div()
         .id(id(format!("{}-line-{index}", look.key)))
         .w_full()
-        .min_h(look.ladder.code.line.unwrap_or(look.ladder.code.size))
+        .min_h(
+            look.ladder
+                .secondary
+                .line
+                .unwrap_or(look.ladder.secondary.size),
+        )
         .flex()
         .items_center()
         .bg(ground)
@@ -634,14 +639,18 @@ fn code_cell(text: String, tone: Hsla, look: &Look) -> Div {
     div()
         .flex_none()
         .font_family(design::fonts::FAMILY_MONO)
-        .text_type(look.ladder.code)
+        .text_type(look.ladder.secondary)
         .text_color(tone)
         .whitespace_nowrap()
         .child(text)
 }
 
 fn hunk_row(index: usize, text: &str, look: &Look) -> Stateful<Div> {
-    let line = look.ladder.code.line.unwrap_or(look.ladder.code.size);
+    let line = look
+        .ladder
+        .secondary
+        .line
+        .unwrap_or(look.ladder.secondary.size);
     div()
         .id(id(format!("{}-hunk-{index}", look.key)))
         .w_full()

@@ -214,7 +214,7 @@ pub(super) fn done_after_the_titles_last_word(
         .flex()
         .items_center()
         .gap(space::XS)
-        .text_type(k.ladder.caption)
+        .text_type(k.ladder.secondary)
         .text_color(k.theme.muted)
         .child(ring)
         .child(format!("{}/{}", done.now.done, done.now.of));

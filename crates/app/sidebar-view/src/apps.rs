@@ -89,7 +89,7 @@ impl Sizes {
                 cell_head: design::rem(34.),
                 cell_icon: design::rem(24.),
                 cell_name: ladder.heading,
-                cell_words: ladder.small,
+                cell_words: ladder.body,
                 over: space::MD,
                 under_the_head: space::XS,
                 under_the_name: space::XXS,
@@ -103,7 +103,7 @@ impl Sizes {
                 cell: design::rem(70.),
                 cell_head: design::rem(18.),
                 cell_icon: design::rem(18.),
-                cell_name: design::Type::size(design::text::SECTION),
+                cell_name: design::text::BODY,
                 cell_words: ladder.secondary,
                 over: space::SM,
                 under_the_head: space::XXS,
@@ -702,7 +702,7 @@ fn name(row: &SlotRow, drawing: &Drawing, styled: impl FnOnce(Div) -> Div) -> Di
         let id = SharedString::from(format!("new-{}", row.program));
         let mark = design::sidebar_mark(id, Some(row.badge.to_string()), theme).flex_none();
         match ladder.touch {
-            true => mark.text_type(ladder.small),
+            true => mark.text_type(ladder.body),
             false => mark,
         }
     });

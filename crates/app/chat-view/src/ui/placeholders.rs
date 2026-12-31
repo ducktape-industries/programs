@@ -1,8 +1,8 @@
 //! The room list's rows while they are read, as the SDK's shapes laid out as the rows that replace
 //! them, on the desktop and the phone, and a room's place until how the reader would have it is read,
 //! as the rows a host draws there before this view and after it.
+use view::design::Ladder;
 use view::design::placeholder::{self, PAGE};
-use view::design::{Ladder, Type};
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -12,7 +12,7 @@ use crate::words;
 // (`sidebar.rs` `channel_button`): the lead column, then the name's bar, on the sidebar's ground.
 pub(crate) fn sidebar_rooms(theme: &Theme) -> Stateful<Div> {
     let fill = theme.sidebar_raised;
-    let body = Type::size(design::text::BODY);
+    let body = design::text::BODY;
     let shapes = div()
         .flex()
         .flex_col()

@@ -25,7 +25,7 @@ pub(crate) fn said(chat: &Chat, theme: &Theme, ladder: &Ladder) -> Option<AnyEle
     };
     let from = from.map(|path| {
         div()
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(words::rules_from(path))
     });
@@ -55,13 +55,13 @@ pub(crate) fn line(
         chat.toggle_details(cx);
         cx.notify();
     });
-    let height = (ladder.caption.line).unwrap_or(ladder.caption.size);
+    let height = (ladder.secondary.line).unwrap_or(ladder.secondary.size);
     Some(
         div()
             .relative()
             .mb(design::space::XXS)
             .map(|line| design::tall(line, height, ladder))
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(words::HAS_RULES)
             .child(

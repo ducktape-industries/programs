@@ -76,7 +76,7 @@ pub struct Item {
 
 impl Item {
     pub fn drawn(self, theme: &Theme) -> Stateful<Div> {
-        let line = height(design::Type::size(design::text::BODY));
+        let line = height(design::text::BODY);
         let picture = (self.picture.as_ref()).map(|blob| picture(&self.label, blob, line));
         let logo = self.logo.as_deref();
         let network = (self.network.as_deref())
@@ -119,7 +119,7 @@ impl Item {
             .px(design::space::SM)
             .bg(ground)
             .text_color(ink)
-            .text_size(design::text::BODY)
+            .text_type(design::text::BODY)
             .child(
                 div()
                     .flex_1()
@@ -180,7 +180,7 @@ impl RenderOnce for Head {
             .px(design::space::SM)
             .bg(theme.background)
             .text_color(theme.muted)
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .font_weight(FontWeight::MEDIUM)
             .child(self.label)
     }

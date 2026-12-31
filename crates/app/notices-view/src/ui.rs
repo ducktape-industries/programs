@@ -115,10 +115,10 @@ fn title(
     };
     let name = design::heading("notices-title", words::NAME, 1, theme);
     let name = design::one_line(name, ladder)
-        .text_type(ladder.big_title)
+        .text_type(ladder.heading)
         .font_weight(FontWeight::MEDIUM);
     let caption = design::one_line(div().id("notices-caption"), ladder)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(words::caption(&view.session, view.held.unread()));
     design::title_row("notices-head", row, ladder, theme)

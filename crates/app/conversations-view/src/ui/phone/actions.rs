@@ -207,7 +207,7 @@ impl Cells<'_> {
             .child(design::icon(icon, CELL_ICON))
             .child(
                 div()
-                    .text_type(ladder.caption)
+                    .text_type(ladder.secondary)
                     .text_color(theme.muted)
                     .child(word),
             );
@@ -355,7 +355,7 @@ pub(super) fn about(message: &ChatMessage, theme: &Theme, ladder: &Ladder) -> St
     let about = about.into_iter().flatten().collect::<Vec<_>>().join(" · ");
     let line = div()
         .truncate()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(about);
     div()
@@ -649,7 +649,7 @@ fn delete_dialog(
         )
         .child(
             div()
-                .text_type(ladder.small)
+                .text_type(ladder.body)
                 .text_color(theme.muted)
                 .child(say!(it_leaves_room_and_its_place_stays)),
         )

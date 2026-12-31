@@ -57,7 +57,7 @@ fn answered(chat: &Conversation, cx: Cx, theme: &Theme, ladder: &Ladder) -> Opti
     let line = div()
         .px(space::BLOCK)
         .py(space::SM)
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.muted);
     if let Some(said) = chat.saved_page.refused.clone() {
         let dismiss = cx.listener(|chat, _: &(), _, cx| chat.dismiss_saved_refused(cx));
@@ -208,14 +208,14 @@ fn saved_row(
                 .flex_1()
                 .min_w(px(0.))
                 .map(|words| design::one_line(words, ladder))
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(place.clone()),
         )
         .child(
             div()
                 .flex_none()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(design::aged("ago", since, words::saved_ago)),
         );
@@ -241,7 +241,7 @@ fn saved_row(
             .flex()
             .items_center()
             .gap(space::XXS)
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(design::icon("file", ladder.icon_row))
             .child(name)

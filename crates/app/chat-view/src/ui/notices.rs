@@ -329,7 +329,7 @@ fn radios(group: Group, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) 
             .child(
                 design::row_words(design::row_title(label, ladder, theme)).child(
                     div()
-                        .text_type(ladder.caption)
+                        .text_type(ladder.secondary)
                         .text_color(theme.muted)
                         .child(about),
                 ),

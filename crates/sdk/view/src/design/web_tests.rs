@@ -2,7 +2,8 @@
 //! and ladders so an HTML artboard draws with the numbers a view draws with.
 use super::{Face, Ladder, POINTER, ROOT, TOUCH, Type};
 use crate::Rems;
-use ::design::{DARK, LIGHT, Palette, css, height, radius, spacing, type_scale, weight, width};
+use ::design::type_scale::Step;
+use ::design::{DARK, LIGHT, Palette, css, height, radius, spacing, weight, width};
 
 const COMMITTED: &str = include_str!("../../web/kit-tokens.css");
 
@@ -84,19 +85,12 @@ fn ladder(ladder: &Ladder) -> Vec<(String, String)> {
         icon,
         icon_row,
         icon_sheet,
-        display,
-        large_title,
-        big_title,
+        large,
         heading,
         title,
         body,
         label,
-        small,
         secondary,
-        caption,
-        tiny,
-        eyebrow,
-        code,
     } = *ladder;
     let lengths = [
         ("header", header),
@@ -123,19 +117,12 @@ fn ladder(ladder: &Ladder) -> Vec<(String, String)> {
         vars.extend(face(name, value));
     }
     for (name, value) in [
-        ("display", display),
-        ("large-title", large_title),
-        ("big-title", big_title),
+        ("large", large),
         ("heading", heading),
         ("title", title),
         ("body", body),
         ("label", label),
-        ("small", small),
         ("secondary", secondary),
-        ("caption", caption),
-        ("tiny", tiny),
-        ("eyebrow", eyebrow),
-        ("code", code),
     ] {
         vars.extend(role(name, value));
     }
@@ -153,12 +140,10 @@ fn fixed() -> Vec<(String, String)> {
         ("space-lg", spacing::LG),
         ("space-block", spacing::BLOCK),
         ("space-xl", spacing::XL),
-        ("text-title", type_scale::TITLE),
-        ("text-section", type_scale::SECTION),
-        ("text-body", type_scale::BODY),
-        ("text-secondary", type_scale::SECONDARY),
-        ("text-caption", type_scale::CAPTION),
-        ("text-mono", type_scale::MONO),
+        ("text-large", Step::Large.pointer().size),
+        ("text-title", Step::Title.pointer().size),
+        ("text-body", Step::Body.pointer().size),
+        ("text-secondary", Step::Secondary.pointer().size),
         ("radius-control", radius::CONTROL),
         ("radius-card", radius::CARD),
         ("radius-pill", radius::PILL),
@@ -243,7 +228,7 @@ fn every_palette_field_and_ladder_rung_is_a_token() {
     ] {
         assert_eq!(tokens.matches(name).count(), 2, "{name} in light and dark");
     }
-    for name in ["--hit:", "--type-eyebrow-line:", "--avatar-detail-side:"] {
+    for name in ["--hit:", "--type-secondary-line:", "--avatar-detail-side:"] {
         assert_eq!(
             tokens.matches(name).count(),
             2,

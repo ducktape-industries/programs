@@ -27,7 +27,7 @@ impl Render for Alerts {
             .overflow_y_scroll()
             .bg(theme.background)
             .text_color(theme.foreground)
-            .text_size(design::text::BODY)
+            .text_type(design::text::BODY)
             .child(steps)
             .child(self.results.told(cx));
         if self.is_framed {
@@ -197,7 +197,7 @@ fn refused(
         design::alerted(div().id(format!("{ID}/refused")))
             .px(space::BLOCK)
             .py(space::SM)
-            .text_type(ladder.small)
+            .text_type(ladder.body)
             .text_color(theme.danger)
             .child(said.clone())
     })
@@ -228,7 +228,7 @@ fn steps(view: &Alerts, cx: &mut Context<Alerts>, ladder: &Ladder, theme: &Theme
         let on = stands == Some(step);
         let (label, about) = words::rings(step);
         let about = div()
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(about);
         let row = design::row(format!("{ID}/{}", step.slug()), ladder, theme)

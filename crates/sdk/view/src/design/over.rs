@@ -53,7 +53,7 @@ pub fn standing_line(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {
         .py(space::MD)
         .bg(theme.warning_soft)
         .text_color(theme.muted)
-        .text_size(text::SECONDARY)
+        .text_type(text::SECONDARY)
 }
 
 /// A line that stays for as long as what it says is so.
@@ -173,7 +173,7 @@ pub fn opens_nothing(
         .border_b_1()
         .border_color(theme.border)
         .bg(theme.surface)
-        .text_size(text::SECONDARY)
+        .text_type(text::SECONDARY)
         .text_color(theme.muted);
     let said = super::announced(div().id("link-opens-nothing-words"));
     let said = said.child(nothing_opened(route));

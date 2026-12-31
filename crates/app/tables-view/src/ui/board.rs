@@ -177,7 +177,7 @@ fn stack(
         .child(
             div()
                 .flex_1()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(design::grouped(count as u64)),
         )
@@ -266,7 +266,7 @@ fn card(
                 .child(told.name),
         )
         .child(
-            foot.text_type(ladder.caption)
+            foot.text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(div().flex_none().child(told.amount)),
         )

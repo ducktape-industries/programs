@@ -36,7 +36,7 @@ pub(super) fn action_button(
         .role(view::Role::Button)
         .aria_label(accessible)
         .aria_disabled(!enabled)
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .child(label);
     if enabled {
         design::item(
@@ -94,7 +94,7 @@ pub(super) fn reaction_button(
         })
         .role(view::Role::Button)
         .aria_disabled(!enabled)
-        .text_size(design::text::SECONDARY);
+        .text_type(design::text::SECONDARY);
     control = match face {
         Face::Emoji {
             emoji,
@@ -113,7 +113,7 @@ pub(super) fn reaction_button(
                 .child(
                     div()
                         .font_family(design::fonts::FAMILY_MONO)
-                        .text_size(design::text::CAPTION)
+                        .text_type(design::text::SECONDARY)
                         .child(count.to_string()),
                 );
             match who.is_empty() {
@@ -123,7 +123,7 @@ pub(super) fn reaction_button(
         }
         Face::Add => control
             .aria_label(words::ADD_REACTION)
-            .child(design::icon("plus", design::text::SECONDARY)),
+            .child(design::icon("plus", design::text::SECONDARY.size)),
     };
     if enabled {
         design::item(
@@ -170,7 +170,7 @@ impl Render for WhoChose {
             .border_color(self.theme.border_strong)
             .bg(self.theme.background)
             .text_color(self.theme.foreground)
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .child(self.who.clone())
     }
 }
@@ -188,7 +188,7 @@ pub(super) fn replies_button(
         .flex()
         .items_center()
         .gap(design::space::XS)
-        .text_size(design::text::SECONDARY);
+        .text_type(design::text::SECONDARY);
     let button = match is_bare {
         true => button
             .text_color(theme.muted)
@@ -207,7 +207,7 @@ pub(super) fn replies_button(
             .active(|style| style.bg(theme.accent_soft)),
     };
     let opens = div().text_color(theme.muted).child(words::OPEN_THREAD);
-    let folded = design::fold_mark(false, design::text::SECONDARY);
+    let folded = design::fold_mark(false, design::text::SECONDARY.size);
     let button = button
         .aria_label(thread.name)
         .on_click(click)

@@ -50,7 +50,7 @@ const DOT: Pixels = px(8.);
 // SDK builds it later
 pub(crate) fn caption(text: impl IntoElement, ladder: &Ladder, theme: &Theme) -> Div {
     design::caption_lines(div(), ladder)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(text)
 }
@@ -914,7 +914,7 @@ fn chip_box(
         .children(chip.count.map(|count_| {
             div()
                 .font_family(design::fonts::FAMILY_MONO)
-                .text_size(ladder.tiny.size)
+                .text_type(ladder.secondary)
                 .text_color(count)
                 .child(count_.to_string())
         }))
@@ -945,7 +945,7 @@ pub(crate) fn strip_tab(
             (count.drawn())
                 .ml(design::space::XXS)
                 .font_family(design::fonts::FAMILY_MONO)
-                .text_size(ladder.tiny.size)
+                .text_type(ladder.secondary)
                 .font_weight(FontWeight::NORMAL)
                 .text_color(theme.muted)
         },
@@ -1162,7 +1162,7 @@ pub(crate) fn commit_row(commit: &CommitInfo, place: Place, ladder: &Ladder, the
         .flex()
         .flex_wrap()
         .gap_x(design::space::XXS)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(who)
         .child(time);

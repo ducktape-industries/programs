@@ -98,7 +98,7 @@ fn face(
             .id(ElementId::Name(format!("{key}-does").into()))
             .min_w_0()
             .truncate()
-            .text_type(k.ladder.caption)
+            .text_type(k.ladder.secondary)
             .child(shown.doing.act());
         match rim {
             Some(Rim::Runs) => design::gleams(does, theme.highlight, theme),

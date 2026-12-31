@@ -1,7 +1,7 @@
 //! The Stats page as it is drawn (`stats`): how much was used beside what is usual, an hour or a day a
 //! column and a week's hours as a map, whose and which model's it was, and whether anything stopped.
 //! In a wide pane the bars stand beside the map and the agents beside the rest.
-use view::design::{Hand, Ladder, Presses, Type, rem, space};
+use view::design::{Hand, Ladder, Presses, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Stateful, relative};
 use working_view::day::{Column, Day, day};
@@ -23,8 +23,6 @@ const HOURS_A_DAY: usize = 24;
 const DAYS_ACROSS: f64 = 44.;
 const CLOCKS: [usize; 4] = [0, 6, 12, 18];
 const DIMMED: f32 = 0.35;
-const TOTAL: (Type, Type) = (Type::lined(40., 46.), Type::lined(36., 42.));
-const BESIDE_THE_TOTAL: Type = Type::lined(17., 24.);
 
 pub(crate) fn page(view: &Agents) -> AnyElement {
     let page = view.stats_page().map(IntoElement::into_any_element);
@@ -141,17 +139,14 @@ impl State {
                 (dollars(sum.cost.all()), say!(for_counted_tokens, counted))
             }
         };
-        let size = match sizes.touch {
-            true => TOTAL.0,
-            false => TOTAL.1,
-        };
+        let (size, small) = (ladder.large, ladder.title);
         let total = design::wraps(div().flex(), ladder)
             .items_center()
             .gap_x(space::SM)
             .child(worded(size, theme.foreground, big).font_weight(FontWeight::SEMIBOLD))
             .child(design::on_baseline(
-                worded(BESIDE_THE_TOTAL, theme.muted, beside),
-                BESIDE_THE_TOTAL.size,
+                worded(small, theme.muted, beside),
+                small.size,
                 size.size,
             ));
         let days = used.range.label();

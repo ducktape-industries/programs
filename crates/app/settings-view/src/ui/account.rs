@@ -120,7 +120,7 @@ fn keys_head(view: &Settings, count: usize, theme: &Theme) -> Stateful<Div> {
         .child(design::row_title(say!(keys), ladder, theme))
         .child(
             div()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(count.to_string()),
         );
@@ -646,7 +646,7 @@ fn people(
                     .child(div().child(name.clone()))
                     .child(
                         design::mono(words::listed(party, number))
-                            .text_size(design::text::CAPTION)
+                            .text_type(design::text::SECONDARY)
                             .text_color(theme.muted),
                     ),
             )

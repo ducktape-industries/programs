@@ -734,7 +734,7 @@ fn file_strip(
                 .flex()
                 .items_center()
                 .gap(design::space::SM)
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .when(shown, |row| row.bg(theme.surface_raised))
                 .when(walked && index == active && !shown, |row| {
                     row.bg(theme.hover)
@@ -816,7 +816,7 @@ fn paint_row(
             .w_full()
             .px(design::space::BLOCK)
             .font_family(design::fonts::FAMILY_MONO)
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .font_weight(view::FontWeight::MEDIUM)
             .role(Role::Heading)
             .aria_level(3)
@@ -827,7 +827,7 @@ fn paint_row(
             .w_full()
             .px(design::space::BLOCK)
             .font_family(design::fonts::FAMILY_MONO)
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.muted)
             .child(row.text.clone())
             .into_any_element(),
@@ -925,7 +925,7 @@ fn line_row(
                 .w(MARKER_W)
                 .role(Role::ListMarker)
                 .font_family(design::fonts::FAMILY_MONO)
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .when_some(sign, |marker, sign| marker.aria_label(sign))
                 .child(marker),
@@ -956,7 +956,7 @@ fn note_row(
         .when(note.last, |slice| slice.border_b_1());
     let slice = match (&note.kind, composer) {
         (NoteKind::Head(head), _) => slice
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.muted)
             .child(head.who.clone())
             .when(head.outdated, |slice| {
@@ -993,7 +993,7 @@ fn note_row(
                 .flex_1()
                 .min_w(px(0.))
                 .truncate()
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.danger)
                 .child(composer.error.clone()),
         ),
@@ -1051,7 +1051,7 @@ fn gutter(
         div()
             .w(GUTTER_W)
             .font_family(design::fonts::FAMILY_MONO)
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.muted)
     };
     let Some(number) = number else {

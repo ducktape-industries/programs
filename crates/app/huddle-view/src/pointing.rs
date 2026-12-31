@@ -783,7 +783,7 @@ fn pointer(who: u64, name: &str, at: Spot, draws: bool, ink: Hsla) -> Stateful<D
         .rounded(px(5.))
         .bg(ink)
         .text_color(white())
-        .text_size(px(11.))
+        .text_type(design::text::SECONDARY)
         .font_weight(FontWeight::MEDIUM)
         .whitespace_nowrap()
         .child(name.to_owned());

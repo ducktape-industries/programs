@@ -197,7 +197,7 @@ fn account_line(
         .flex_wrap()
         .items_baseline()
         .font_family(design::fonts::FAMILY_MONO)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted);
     match face.manager() {
         Some(manager) => {
@@ -303,7 +303,7 @@ fn device_row(
     let added = div()
         .flex_none()
         .font_family(design::fonts::FAMILY_MONO)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(words::added(device.added_at));
     let row = design::row(format!("members-device-{index}"), ladder, theme);
@@ -315,7 +315,7 @@ fn device_row(
             design::row_words(design::one_line(div(), ladder).child(label))
                 .child(
                     div()
-                        .text_type(ladder.caption)
+                        .text_type(ladder.secondary)
                         .text_color(theme.muted)
                         .child(key_to_copy(view, index, device, cx, ladder, theme)),
                 )
@@ -440,7 +440,7 @@ fn signed_row(
         .flex()
         .items_baseline()
         .font_family(design::fonts::FAMILY_MONO)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(inline_link(
             format!("members-tx-{index}"),
@@ -476,13 +476,13 @@ fn inline_link(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
-    let line = ladder.small.line.unwrap_or(ladder.small.size);
+    let line = ladder.body.line.unwrap_or(ladder.body.size);
     div()
         .relative()
         .flex_none()
         .h(line)
         .font_family(design::fonts::FAMILY_MONO)
-        .text_type(ladder.small)
+        .text_type(ladder.body)
         .text_color(theme.foreground)
         .text_decoration_1()
         .whitespace_nowrap()

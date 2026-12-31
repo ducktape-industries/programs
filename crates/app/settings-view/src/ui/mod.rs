@@ -44,7 +44,7 @@ pub(crate) fn render(view: &Settings, ladder: &Ladder, cx: &mut Context<Settings
         .size_full()
         .bg(theme.background)
         .text_color(theme.foreground)
-        .text_size(design::text::BODY)
+        .text_type(design::text::BODY)
         .child(nav(view, section, is_on_top, cx, &theme))
         .child(
             div()
@@ -185,7 +185,7 @@ fn group(id: impl Into<String>, title: &str, count: Option<usize>, theme: &Theme
         .child(design::section_bar(
             design::row_title(title.to_owned(), ladder, theme),
             div()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .children(count.map(|count| count.to_string())),
         ))
@@ -208,7 +208,7 @@ fn problem(key: &str, form: &Form, empty: &str, theme: &Theme) -> Option<Statefu
 fn refusal_line(key: &str, sentence: &str, theme: &Theme) -> Stateful<Div> {
     design::alerted(div().id(format!("settings/{key}/refused")))
         .w_full()
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.danger)
         .child(
             div()
@@ -221,7 +221,7 @@ fn refusal_line(key: &str, sentence: &str, theme: &Theme) -> Stateful<Div> {
 fn secondary(id: impl Into<String>, text: impl Into<String>, theme: &Theme) -> Stateful<Div> {
     div()
         .id(id.into())
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.muted)
         .child(text.into())
 }

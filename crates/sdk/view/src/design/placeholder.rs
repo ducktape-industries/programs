@@ -204,7 +204,7 @@ impl Coming<'_> {
         };
         let title = line(ladder.body, title_at(at), fill);
         let words = super::row_words(title);
-        let caption = is_captioned.then(|| line(ladder.caption, caption_at(at), fill));
+        let caption = is_captioned.then(|| line(ladder.secondary, caption_at(at), fill));
         let words = words.children(caption);
         super::row_box(ladder)
             .px(self.side)

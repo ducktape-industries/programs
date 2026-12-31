@@ -50,7 +50,7 @@ pub(crate) fn mark(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let side = ladder.caption.size;
+    let side = ladder.secondary.size;
     let glyph = design::closing_lock(lock.is_closed, side, theme);
     let (seen, said) = match lock.is_closed {
         true => (1., Some(lock.said)),
@@ -59,7 +59,7 @@ pub(crate) fn mark(
     let says = message.show_author.then(|| {
         div()
             .id("says")
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .whitespace_nowrap()
             .text_color(theme.muted)
             .opacity(seen)

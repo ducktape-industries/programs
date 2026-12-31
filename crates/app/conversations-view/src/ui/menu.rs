@@ -543,12 +543,12 @@ fn delete(
         .p(design::space::MD)
         .child(
             div()
-                .text_size(design::text::BODY)
+                .text_type(design::text::BODY)
                 .child(words::DELETE_QUESTION),
         )
         .child(
             div()
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(words::DELETE_LEAVES),
         )

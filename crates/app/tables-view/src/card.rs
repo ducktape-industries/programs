@@ -254,7 +254,7 @@ fn pair(
         .flex_none()
         .w(design::rem(120.))
         .truncate()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(name);
     let said = div()

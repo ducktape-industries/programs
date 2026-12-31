@@ -74,7 +74,7 @@ fn nothing_that_answers_a_person_keeps_moving() {
             assert!(!repeats(&node));
         }
     }
-    let side = text::BODY;
+    let side = text::BODY.size;
     for on in [true, false] {
         assert!(!repeats(&drawn(|| struck_icon("mic", on, side)).0));
         assert!(!repeats(&drawn(|| tick(on, &theme)).0));
@@ -127,7 +127,7 @@ fn a_button_that_takes_no_press_does_not_give() {
 
 #[test]
 fn a_swapped_icon_holds_both_glyphs_and_eases_between_them() {
-    let side = text::BODY;
+    let side = text::BODY.size;
     for (swapped, seen) in [(false, [1., 0.]), (true, [0., 1.])] {
         let (pair, styles) =
             drawn(|| swapped_icon(icon("plus", side), icon("x", side), swapped, side));
@@ -144,7 +144,7 @@ fn a_swapped_icon_holds_both_glyphs_and_eases_between_them() {
 #[test]
 fn a_struck_icon_is_wiped_from_one_glyph_to_the_other() {
     for (struck, shares) in [(false, [1., 0.]), (true, [0., 1.])] {
-        let (mark, styles) = drawn(|| struck_icon("mic", struck, text::BODY));
+        let (mark, styles) = drawn(|| struck_icon("mic", struck, text::BODY.size));
         assert_eq!(glyphs(&mark), ["icons/mic.svg", "icons/mic-off.svg"]);
         for (half, share) in mark.children().iter().zip(shares) {
             assert_eq!(width(half, &styles), Some(gpui::relative(share).into()));
@@ -164,7 +164,7 @@ fn a_locks_shackle_drops_shut_and_the_whole_lock_answers_as_it_lands() {
         (true, theme.foreground, 0., 0.),
     ];
     for (closed, tone, inset, top) in looks {
-        let (mark, styles) = drawn(|| closing_lock(closed, text::BODY, &theme));
+        let (mark, styles) = drawn(|| closing_lock(closed, text::BODY.size, &theme));
         assert_eq!(glyphs(&mark), ["icons/lock.svg"; 3]);
         let whole = &mark.children()[0];
         let shackle = &whole.children()[2];
@@ -322,7 +322,7 @@ fn a_number_rolls_from_the_digit_that_stood_the_last_place_first() {
 #[test]
 fn the_first_digit_of_a_number_stands_against_the_next_one() {
     let sides = |value: &'static str| {
-        let (number, styles) = drawn(|| rolling("answers", value, POINTER.caption));
+        let (number, styles) = drawn(|| rolling("answers", value, POINTER.secondary));
         let side = |wheel: &wire::Node| look(wheel.children().first()?, &styles).text.text_align;
         number
             .children()

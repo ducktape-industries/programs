@@ -1,7 +1,7 @@
 //! The sizes Now is drawn at: in a window, and under a finger or in a pane too narrow for an agent's
 //! hands to stand beside its words.
 use view::Rems;
-use view::design::{Type, Whole, rem};
+use view::design::{Ladder, Type, Whole, rem};
 
 const NARROW_BELOW: Rems = rem(560.);
 
@@ -50,16 +50,15 @@ pub(super) fn cards_and_their_words_across(cards: Rems) -> Rems {
 }
 
 impl Measures {
-    pub(super) fn of(is_touch: bool, is_narrow: bool) -> Self {
-        let small = match is_touch {
-            true => Type::lined(13., 18.),
-            false => Type::lined(12., 16.),
+    pub(super) fn of(ladder: &Ladder, is_narrow: bool) -> Self {
+        let Ladder {
+            body, secondary, ..
+        } = *ladder;
+        let (side, title) = match ladder.touch {
+            true => (16., ladder.title),
+            false => (24., body),
         };
-        let side = match is_touch {
-            true => 16.,
-            false => 24.,
-        };
-        match is_touch | is_narrow {
+        match ladder.touch | is_narrow {
             true => Self {
                 is_narrow: true,
                 side,
@@ -68,17 +67,17 @@ impl Measures {
                 face: 48.,
                 beside: 12.,
                 head: 24.,
-                name: Type::lined(16., 24.),
-                small,
-                title: Type::lined(17., 24.),
+                name: body,
+                small: secondary,
+                title,
                 card: 26.,
-                laid: Type::lined(16., 22.),
+                laid: body,
                 rest_above: 12.,
                 rest_face: 36.,
-                rest_name: Type::lined(15., 20.),
-                rest_words: Type::lined(15., 21.),
+                rest_name: body,
+                rest_words: body,
                 sleepers_apart: 9.,
-                asleep_words: Type::lined(16., 24.),
+                asleep_words: body,
                 asleep_lines: 4,
             },
             false => Self {
@@ -89,17 +88,17 @@ impl Measures {
                 face: 52.,
                 beside: 16.,
                 head: 20.,
-                name: Type::lined(15., 20.),
-                small,
-                title: Type::lined(17., 22.),
+                name: body,
+                small: secondary,
+                title,
                 card: 24.,
-                laid: Type::lined(15., 20.),
+                laid: body,
                 rest_above: 8.,
                 rest_face: 32.,
-                rest_name: Type::lined(13., 20.),
-                rest_words: Type::lined(13., 19.),
+                rest_name: body,
+                rest_words: body,
                 sleepers_apart: 10.,
-                asleep_words: Type::lined(16., 22.),
+                asleep_words: body,
                 asleep_lines: 3,
             },
         }
@@ -141,20 +140,21 @@ impl Measures {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use view::design::{POINTER, TOUCH};
     use view::px;
 
     #[test]
     fn six_asleep_stand_in_half_a_window_and_across_a_phone() {
         let root = px(13.);
-        assert_eq!(Measures::of(false, false).sleepers(px(862.), root), 6);
-        assert_eq!(Measures::of(true, true).sleepers(px(390.), root), 6);
+        assert_eq!(Measures::of(&POINTER, false).sleepers(px(862.), root), 6);
+        assert_eq!(Measures::of(&TOUCH, true).sleepers(px(390.), root), 6);
     }
 
     #[test]
     fn the_cards_have_a_phones_width_beside_the_face_and_half_a_window() {
         let root = px(13.);
-        let phone = Measures::of(true, true);
-        let window = Measures::of(false, false);
+        let phone = Measures::of(&TOUCH, true);
+        let window = Measures::of(&POINTER, false);
         let near = |room: Rems, px: f64| (room.0 - rem(px).0).abs() < 1e-4;
         assert!(near(phone.cards_room(px(402.), root, 49), 310.));
         assert!(near(window.cards_room(px(862.), root, 49), 407.));

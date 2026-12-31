@@ -256,7 +256,7 @@ fn repo_row(card: &RepoCard, forge: &Forge, ladder: &Ladder, theme: &Theme) -> R
         .and_then(|head| words::checks(head.checks))
         .map(|(word, tone)| {
             let key = id(format!("forge-repo-{}-checks", card.name));
-            design::status(key, word, tone, theme).text_type(ladder.caption)
+            design::status(key, word, tone, theme).text_type(ladder.secondary)
         });
     Row::titled(id(format!("forge-repo-{}", card.name)), card.name.clone())
         .lead(parts::lead_icon("folder", ladder, theme))
@@ -371,7 +371,7 @@ fn format_choice(form: &NewRepo, cx: &mut Context<Forge>, ladder: &Ladder, theme
     );
     let line = |text: &'static str| {
         div()
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(text)
     };

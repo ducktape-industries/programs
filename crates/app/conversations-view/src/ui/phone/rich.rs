@@ -5,7 +5,6 @@
 //! accent's soft ground in an app that draws none, inline code a Code mark the host draws. Reads
 //! the message and the roster; a press on a link or a mention opens it
 //! (the shared runs machinery, `ui::message::rich`).
-use view::Rems;
 use view::prelude::*;
 use view::{FontStyle, FontWeight, HighlightStyle, UnderlineStyle};
 
@@ -24,7 +23,6 @@ use view::design::Ladder;
 
 const QUOTE_INSET: Pixels = px(10.);
 const MARKER: Pixels = px(16.);
-const CODE_LANG: Rems = design::rem(10.);
 
 pub(super) fn blocks(
     chat: &Conversation,
@@ -327,12 +325,8 @@ fn code(
     ladder: &Ladder,
 ) -> AnyElement {
     let lang = lang.unwrap_or_default();
-    let eyebrow = full::names_its_code(chat, lang).then(|| {
-        design::eyebrow(lang.to_owned(), ladder, theme).text_type(design::Type {
-            size: CODE_LANG,
-            ..ladder.eyebrow
-        })
-    });
+    let eyebrow =
+        full::names_its_code(chat, lang).then(|| design::eyebrow(lang.to_owned(), ladder, theme));
     let panel = code_panel(chat, &id, lang, text, cx, theme, ladder);
     div()
         .id(id.clone())
@@ -360,7 +354,7 @@ fn code_panel(
         chat,
         format!("{key}-copy"),
         text,
-        ladder.code.size,
+        ladder.secondary.size,
         cx,
         theme,
         ladder,

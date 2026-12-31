@@ -188,7 +188,7 @@ place open with a large title that goes into that bar as the place scrolls, let
 one container with an id scroll the whole place down, and give it a
 `title_row` that `rises` as its first child: first in the row what goes
 across to the bar, a box holding the Back if there is one and a
-`design::heading` in `ladder.large_title`, then the button at its end. The app
+`design::heading` in `ladder.large`, then the button at its end. The app
 moves it by how far the place is scrolled and the view hears nothing of it. A
 press on the title up there is the app's, so what the view wants pressed
 stands before the title or at the row's end.
@@ -227,6 +227,33 @@ Three patterns the views share:
   says or none can carry it, and only an op `Refused`, `Unsent` or `Lost` is
   offered again: one that ended `Unknown` may have run.
 
+### Text sizes
+
+Words are set at a role of the ladder, `div().text_type(ladder.body)`, picked by what they are. The steps are
+`design::type_scale`'s, which the app's own screens are drawn with too, and the size a person sets for all text
+scales every one of them. For HTML drawn in a pane, `design::type_scale::css(ladder.touch)` gives the CSS
+`font` values with the line heights included, as in `font: 500 var(--type-body) system-ui`. A page opened in a
+browser outside the pane uses `design::type_scale::browser_css()` to pick the set by the primary pointer.
+
+| Role | What it is for | Pointer | Finger |
+|---|---|---|---|
+| `large` | the name a place opens with; a figure or a code that stands alone | 22 | 34 |
+| `heading` | the name of the one thing a page is about | 16 | 22 |
+| `title` | a page's title in its title row, the title of a dialog | 16 | 17 |
+| `body` | what is read and written, and the head of a section in it | 13 | 15 |
+| `label` | a control's words | 12 | 15 |
+| `secondary` | what stands beside the body: a caption, a time, a count, a badge, code | 12 | 13 |
+
+Two neighbours differ enough to be seen, so there are no sizes between them. What a size does not say, weight and
+colour do: a section's head is the body in medium, a caption is `theme.muted`. What only ever stands under a
+pointer takes `design::text`, the pointer's steps by name. Words that must line up with others of another size keep
+their own and take the others' line: `ladder.secondary.on_line(ladder.body.line_h())`.
+
+`clippy.toml` refuses `text_size` and `text_xs` to `text_3xl` in every crate here. What is drawn with letters and
+is no word of a screen (a letter that fills a face, the headings of a document, the words on a drawing board) has a
+size of its own by `design::Type::off_the_scale`, or by `text_size` where it is scaled with a picture, under
+`#[expect(clippy::disallowed_methods, reason = "..")]`, which says there why.
+
 ## What is gpui and what is ours
 
 The rule: we re-implement only what touches the host or the wire; everything
@@ -248,7 +275,7 @@ the middle of a letter. A view writes the clamp alone, and `text_ellipsis_start(
 `text_ellipsis_middle()` beside it where the end is what must be read.
 Sizes are rems (`design::rem(px)`, the design tokens), resolved by the host
 at its window's root as gpui does. That root is `design::ROOT`, 13 px: the
-app's gpui-kit theme takes `design::type_scale::BODY` as its font size, and
+app's gpui-kit theme takes the body of `design::type_scale` as its font size, and
 gpui-kit's `Root` makes it each window's rem size, so `design::rem(px)` draws
 at its px. Pixel math a view does itself, against the size
 `cx.measure(|size| ..)` hands it, converts its rems at that root,

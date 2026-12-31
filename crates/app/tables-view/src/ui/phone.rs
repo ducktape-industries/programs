@@ -115,7 +115,7 @@ fn line_of(
                 .child(
                     div()
                         .flex_none()
-                        .text_type(ladder.caption)
+                        .text_type(ladder.secondary)
                         .text_color(theme.muted)
                         .child(
                             std::iter::once(count)
@@ -179,7 +179,7 @@ fn row_line(view: &Tables, row: u64, sheet: &Sheet, look: Look, cx: &App) -> Sta
                 .w_full()
                 .min_w_0()
                 .truncate()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(rest),
         )
@@ -218,7 +218,7 @@ fn foot(view: &Tables, look: Look, cx: &Context<Tables>) -> impl IntoElement + u
         .border_t_1()
         .border_color(theme.border)
         .child(
-            design::beside(div().text_type(ladder.caption).text_color(theme.muted))
+            design::beside(div().text_type(ladder.secondary).text_color(theme.muted))
                 .flex_1()
                 .child(grid::counted(view)),
         )

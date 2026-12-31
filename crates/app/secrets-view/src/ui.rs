@@ -90,7 +90,7 @@ pub(crate) fn render(
         .flex_col()
         .bg(theme.background)
         .text_color(theme.foreground)
-        .text_size(design::text::BODY)
+        .text_type(design::text::BODY)
         .when(pops, |root| root.on_back(back))
         .children(said)
         .children(over_both)

@@ -146,7 +146,7 @@ fn marked(
         .invalid(view::accesskit::Invalid::True)
         .description(wrong);
     let said = refusal(format!("{id}-problem"), wrong.to_owned(), theme);
-    under(label, field, said.text_size(text::CAPTION))
+    under(label, field, said.text_type(text::SECONDARY))
 }
 
 pub(super) fn input(field: Input, theme: &Theme) -> Input {

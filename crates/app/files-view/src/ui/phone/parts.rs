@@ -58,7 +58,7 @@ pub(super) fn caption(words: impl Into<SharedString>, k: &Kit) -> AnyElement {
 
 pub(super) fn caption_to_come(reads: &'static str, k: &Kit) -> AnyElement {
     let (width, fill) = (placeholder::caption_at(0), k.theme.surface_raised);
-    let line = placeholder::line(k.ladder.caption, width, fill);
+    let line = placeholder::line(k.ladder.secondary, width, fill);
     placeholder::region("caption", reads, line).into_any_element()
 }
 
@@ -134,7 +134,7 @@ pub(super) fn key_value(key: &'static str, value: impl IntoElement, k: &Kit) -> 
 pub(super) fn data(text: impl Into<SharedString>, k: &Kit) -> Div {
     div()
         .font_family(design::fonts::FAMILY_MONO)
-        .text_type(k.ladder.code)
+        .text_type(k.ladder.secondary)
         .child(text.into())
 }
 
@@ -145,7 +145,7 @@ pub(super) fn path_to_copy(view: &Files, path: &str, cx: Cx, k: &Kit) -> Option<
         .copies(&view.answers, |view: &mut Files| &mut view.answers, cx);
     let row = div()
         .px(space::BLOCK)
-        .text_type(k.ladder.caption)
+        .text_type(k.ladder.secondary)
         .text_color(k.theme.muted);
     Some(row.child(copies))
 }

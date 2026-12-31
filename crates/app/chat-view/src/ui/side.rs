@@ -211,7 +211,7 @@ fn unheld(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -
                 .id("chat-details-unheld")
                 .px(design::space::BLOCK)
                 .pt(design::space::MD)
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(said),
         )
@@ -241,7 +241,7 @@ fn details_line(
     let said = |said: String| {
         div()
             .id("chat-details-no-members")
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.muted)
             .child(said)
     };
@@ -381,7 +381,7 @@ fn seal_section(
     let id = chat.room_id();
     let caption = |said: Words| {
         div()
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.muted)
             .child(said)
     };
@@ -605,7 +605,7 @@ fn found_people(
     let nobody = nobody.map(|said| {
         div()
             .id("chat-details-nobody")
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.muted)
             .child(said)
             .into_any_element()

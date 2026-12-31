@@ -219,7 +219,7 @@ fn doing_now(
     };
     let since = item.since.map(|since| {
         let id = format!("{}-lasts", item.id);
-        lasts(id, since, ladder.caption, theme.muted)
+        lasts(id, since, ladder.secondary, theme.muted)
     });
     let line = div()
         .id(item.id)
@@ -531,7 +531,7 @@ fn drawn_row(
             div()
                 .w_full()
                 .truncate()
-                .text_type(ladder.small)
+                .text_type(ladder.body)
                 .child(item.title.clone()),
         )
         .child(caption(item, theme, ladder));
@@ -541,7 +541,7 @@ fn drawn_row(
 fn caption(item: &Item, theme: &Theme, ladder: &Ladder) -> Memo {
     let id = format!("{}-caption", item.id);
     let (stands, since) = (item.caption.clone(), item.since);
-    let (size, ink) = (ladder.caption, item.ink(theme.muted, theme));
+    let (size, ink) = (ladder.secondary, item.ink(theme.muted, theme));
     let deps = (stands.clone(), since, size, item.has_stopped);
     memo(id.clone(), deps, move |_, app| {
         let ago = since.and_then(|since| app.timed(move |now| since.shown(now)));

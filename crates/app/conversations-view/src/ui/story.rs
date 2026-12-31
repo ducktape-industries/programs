@@ -107,8 +107,8 @@ pub(crate) fn by_the_name(
 ) -> Option<Stateful<Div>> {
     let led = message.led.as_ref().filter(|_| message.is_written())?;
     let (said, ink) = writes(chat, message, led, theme);
-    let said = stands(&message_id(message), said, ink, ladder.caption);
-    let said = design::on_baseline(said, ladder.caption.size, beside);
+    let said = stands(&message_id(message), said, ink, ladder.secondary);
+    let said = design::on_baseline(said, ladder.secondary.size, beside);
     let said = said.min_w(STANDS_IN).max_w(WIDEST);
     Some(said.flex_shrink(ORIGIN_YIELDS).truncate())
 }

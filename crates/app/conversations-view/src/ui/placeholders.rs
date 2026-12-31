@@ -1,8 +1,8 @@
 //! A pane's messages while they are read, as the SDK's static shapes, laid out as the rows that
 //! replace them on the desktop and the phone: a room's at its foot, a thread's from its top, fainter
 //! the further from there. A frame that is as tall as what it holds has none, since the composer under them would move twice.
+use view::design::Ladder;
 use view::design::placeholder::{self, PAGE, ROWS, caption_at, faint, title_at};
-use view::design::{Ladder, Type};
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -19,7 +19,7 @@ pub(crate) fn messages(
 ) -> Stateful<Div> {
     let fill = theme.surface_raised;
     let face = Head::of(chat, pane, ladder).face.side;
-    let body = Type::size(design::text::BODY);
+    let body = design::text::BODY;
     let (id, label) = loading(pane);
     let many = shapes(chat, pane);
     let shapes = div().children((0..many).map(move |place| {
@@ -76,7 +76,7 @@ pub(crate) fn phone_messages(
                 .w_full()
                 .px(design::space::BLOCK)
                 .pt(design::space::BLOCK)
-                .child(placeholder::line(ladder.caption, title_at(at), fill))
+                .child(placeholder::line(ladder.secondary, title_at(at), fill))
                 .child(placeholder::line(ladder.body, caption_at(at), fill));
         }
         div()
@@ -99,7 +99,7 @@ pub(crate) fn phone_messages(
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(placeholder::line(ladder.caption, title_at(at), fill))
+                    .child(placeholder::line(ladder.secondary, title_at(at), fill))
                     .child(placeholder::line(ladder.body, caption_at(at), fill)),
             )
     }));

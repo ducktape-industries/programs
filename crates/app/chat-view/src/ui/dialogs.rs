@@ -61,7 +61,7 @@ pub fn channel_create(
         .child(name_field(create, can_submit, cx, theme, ladder))
         .children(chat.nobody().map(|nobody| {
             div()
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(nobody.before(&words::TO_CREATE))
         }))
@@ -176,7 +176,7 @@ pub(crate) fn invites(
     let finds_nobody = is_asked & chat.people.is_of(query.trim());
     let nobody = (finds_nobody & offers.is_empty() & more.is_none()).then(|| {
         div()
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.muted)
             .child(words::NO_ONE_MATCHES)
     });
@@ -389,7 +389,7 @@ fn choices_list(
     let note = |id: &'static str, text: String| {
         div()
             .id(id)
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.muted)
             .child(text)
             .into_any_element()
@@ -498,7 +498,7 @@ fn choice_row(
         })
         .child(
             div()
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(handle),
         );

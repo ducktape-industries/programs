@@ -68,7 +68,7 @@ pub(crate) fn seal_line(chat: &Chat, theme: &Theme) -> Option<Stateful<Div>> {
     let line = crate::sealing::header_line(chat)?;
     let line = div()
         .id("chat-room-seal")
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.muted)
         .child(line);
     Some(line)
@@ -240,7 +240,7 @@ fn settings_started_again(
         .border_1()
         .border_color(theme.border)
         .bg(theme.surface)
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.muted);
     let said = words::SETTINGS_STARTED_AGAIN;
     let id = "chat-settings-started-again";
@@ -318,7 +318,7 @@ fn header(
         .map(|line| {
             div()
                 .id("chat-room-unanswered")
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(line)
         });
@@ -326,7 +326,7 @@ fn header(
     let huddle_line = chat.huddles.room.as_ref().map(|live| {
         div()
             .id("chat-room-huddle-live")
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.success)
             .child(crate::huddles::line(live))
     });
@@ -345,7 +345,7 @@ fn header(
                         .id("chat-room-description")
                         .min_w_0()
                         .map(|words| design::one_line(words, ladder))
-                        .text_size(design::text::SECONDARY)
+                        .text_type(design::text::SECONDARY)
                         .text_color(theme.muted)
                         .child(line.to_owned())
                 }),
@@ -479,7 +479,7 @@ fn room_matches(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme) -> Vec<AnyEl
     let mut list = vec![
         div()
             .id("chat-search-rooms-head")
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.muted)
             .child(say!(count_for_query, count, query = chat.search.query))
             .into_any_element(),
@@ -525,7 +525,7 @@ fn hit_list(
     };
     let mut list = vec![
         div()
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.muted)
             .child(said)
             .into_any_element(),
@@ -590,12 +590,12 @@ fn hit(chat: &Chat, row: &Message, cx: &mut Context<Chat>, theme: &Theme) -> Any
         .on_click(open)
         .child(
             div()
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .child(chat.hit_words(row)),
         )
         .child(
             div()
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(place),
         )

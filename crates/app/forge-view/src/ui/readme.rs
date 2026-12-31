@@ -101,7 +101,7 @@ fn document(
                 .border_b_1()
                 .border_color(theme.border)
                 .font_family(design::fonts::FAMILY_MONO)
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .child(path_text(name)),
         )

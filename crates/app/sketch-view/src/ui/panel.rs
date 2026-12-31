@@ -203,7 +203,7 @@ impl Sketches {
                     .flex_basis(design::rem(128.))
                     .min_w_0()
                     .font_weight(k.t.strong)
-                    .text_size(design::text::TITLE)
+                    .text_type(design::text::TITLE)
                     .child(name),
             )
             .child(design::icon_button(

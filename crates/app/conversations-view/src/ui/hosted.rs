@@ -215,7 +215,7 @@ fn message(
         false => theme.muted,
     };
     let when = div()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(design::clock(row.time));
     let head = div()
@@ -228,7 +228,7 @@ fn message(
         .child(div().font_weight(FontWeight::MEDIUM).child(named.clone()))
         .child(design::on_baseline(
             when,
-            ladder.caption.size,
+            ladder.secondary.size,
             ladder.body.size,
         ));
     let head = (chat.accounts).once_named(head, author.map(|_| named.as_str()));
@@ -296,7 +296,7 @@ fn small_line(
         .flex_wrap()
         .items_center()
         .gap(space::XS)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted);
     if !row.details.is_empty() {
         let key = row.key.clone();
@@ -351,7 +351,7 @@ fn small_line(
                 .flex_wrap()
                 .items_center()
                 .gap(space::XS)
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .children(pieces(chat, &detail_id, detail, theme, ladder))
         });

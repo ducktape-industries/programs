@@ -205,7 +205,7 @@ pub(super) fn row(
 }
 
 pub(super) fn caption_line(words: String, ladder: &Ladder, theme: &Theme) -> Div {
-    design::row_caption(words, ladder, theme).min_h(ladder.caption.line_h())
+    design::row_caption(words, ladder, theme).min_h(ladder.secondary.line_h())
 }
 
 pub(super) fn picked(one_page: bool, is_picked: bool) -> Option<bool> {

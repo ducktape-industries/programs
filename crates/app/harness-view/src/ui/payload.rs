@@ -93,7 +93,7 @@ fn content(value: &serde_json::Value, theme: &Theme, ladder: &Ladder) -> AnyElem
                     .flex_col()
                     .child(
                         super::flow()
-                            .text_type(ladder.caption)
+                            .text_type(ladder.secondary)
                             .text_color(theme.muted)
                             .child(name.clone()),
                     )
@@ -243,7 +243,7 @@ fn detail(
                     .bg(theme.surface)
                     .whitespace_normal()
                     .font_family(fonts::FAMILY_MONO)
-                    .text_type(ladder.code)
+                    .text_type(ladder.secondary)
                     .child(raw.clone()),
             )
         })

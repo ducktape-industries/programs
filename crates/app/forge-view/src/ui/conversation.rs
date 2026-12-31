@@ -349,7 +349,7 @@ fn checks(
                 .id(id("forge-checks-title"))
                 .role(Role::Heading)
                 .aria_level(2)
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.foreground)
                 .child(say!(checks)),
         );
@@ -402,7 +402,7 @@ fn check_group(
         .child(
             div()
                 .child(words::checked_on(&group.commit))
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted),
         );
     let column = div().flex().flex_col().gap(design::space::XS).child(head);
@@ -477,13 +477,13 @@ fn check_row(
         ))
         .child(
             div()
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .child(words::reported(&reporter, &status.context)),
         )
         .children(words::check_caption(status, log.is_some()).map(|caption| {
             div()
                 .child(caption)
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
         }))
         .children(log.map(|log| {

@@ -67,7 +67,7 @@ fn says(whose: SharedString) -> Div {
         .px(design::space::XS)
         .bg(glass())
         .text_color(white())
-        .text_size(design::text::CAPTION)
+        .text_type(design::text::SECONDARY)
         .child(whose)
 }
 

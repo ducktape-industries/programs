@@ -276,8 +276,8 @@ pub(crate) fn draw(
         .min_w(px(0.))
         .max_w(WIDEST)
         .truncate()
-        .text_type(ladder.caption)
-        .map(|said| design::on_baseline(said, ladder.caption.size, ladder.body.size))
+        .text_type(ladder.secondary)
+        .map(|said| design::on_baseline(said, ladder.secondary.size, ladder.body.size))
         .text_color(theme.muted)
         .whitespace_nowrap()
         .aria_label(label)
@@ -319,7 +319,7 @@ impl Render for About {
             .border_color(self.theme.border_strong)
             .bg(self.theme.background)
             .text_color(self.theme.foreground)
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .children(lines)
     }
 }

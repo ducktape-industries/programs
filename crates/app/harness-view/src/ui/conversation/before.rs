@@ -301,10 +301,7 @@ impl Row {
         match &self.said {
             Said::By(voice) => margin.child(design::face(voice.wearer.clone(), FACE, theme)),
             Said::Line(_) | Said::Among { .. } => margin
-                .text_type(design::Type {
-                    line: sizes.words.line,
-                    ..sizes.small
-                })
+                .text_type(sizes.small.on_line(sizes.words.line_h()))
                 .text_color(theme.muted)
                 .child(self.time.clone()),
         }

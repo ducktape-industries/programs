@@ -474,7 +474,7 @@ const THE_PHONES_MORE: usize = 1;
 fn title_room(caption: Option<SharedString>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let caption = caption.map(|caption| {
         super::caption_lines(div().id("caption"), ladder)
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(caption)
     });
@@ -624,7 +624,7 @@ impl IntoElement for Page {
             }
             true => {
                 let title = match root {
-                    true => ladder.big_title,
+                    true => ladder.heading,
                     false => ladder.title,
                 };
                 let opens = self.opens.filter(|_| !self.still_read);
@@ -644,7 +644,7 @@ impl IntoElement for Page {
                 let words = div()
                     .flex_grow(1.)
                     .min_w_0()
-                    .py(space::XS)
+                    .py(space::XXS)
                     .flex()
                     .flex_col()
                     .child(match name {
@@ -653,7 +653,7 @@ impl IntoElement for Page {
                     })
                     .children(self.caption.map(|caption| {
                         super::caption_lines(div().id(page_part_key(&id, "caption")), &ladder)
-                            .text_type(ladder.caption)
+                            .text_type(ladder.secondary)
                             .text_color(theme.muted)
                             .child(caption)
                     }));
@@ -791,15 +791,14 @@ fn shrinking(
         .right(space::BLOCK);
     let big = StyleRefinement::default()
         .top(ladder.header + TITLE_DOWN)
-        .text_size(ladder.big_title.size);
+        .text_type(ladder.heading.on_line(TITLE_BOX));
     let heading = heading
         .absolute()
         .left_0()
         .right_0()
         .top((ladder.header - TITLE_BOX) * 0.5)
         .h(TITLE_BOX)
-        .line_height(TITLE_BOX)
-        .text_size(ladder.title.size)
+        .text_type(ladder.title.on_line(TITLE_BOX))
         .font_weight(FontWeight::MEDIUM)
         .motion(super::motion::settles(of.clone(), TITLE_WAY, big));
     div()
@@ -1058,17 +1057,17 @@ mod tests {
         let ladder = super::super::TOUCH;
         let one_line = |name: Type| {
             let edge = super::super::of_px(super::super::HAIRLINE);
-            name.line_h() + ladder.caption.line_h() + space::XS * 2. + edge
+            name.line_h() + ladder.secondary.line_h() + space::XXS * 2. + edge
         };
         assert!(one_line(ladder.title).0 <= ladder.header.0);
-        assert!(one_line(ladder.big_title).0 <= ladder.header.0);
+        assert!(one_line(ladder.heading).0 <= ladder.header.0);
         let (node, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
             page("agent", "Scout", Nav::Child, &ladder, &theme)
                 .caption("suspended · account 12 · managed by eddy")
         });
         let words = over(&node).expect("the name and its caption");
         let around = &styles[words.style().expect("styled")].padding;
-        let kept = Some(space::XS.into());
+        let kept = Some(space::XXS.into());
         assert_eq!((around.top, around.bottom), (kept, kept));
     }
 
@@ -1257,7 +1256,7 @@ mod tests {
         let reached = |from: Rems, to: Rems| from + (to - from) * way;
         let under = ladder.header + TITLE_DOWN;
         let beside = (ladder.header - TITLE_BOX) * 0.5;
-        let size = reached(ladder.big_title.size, ladder.title.size);
+        let size = reached(ladder.heading.size, ladder.title.size);
         let letters = reached(under, beside) + (TITLE_BOX - size) * 0.5;
         let controls = (ladder.header + ladder.avatar.side) * 0.5;
         assert!(letters.0 >= controls.0, "{letters:?} over {controls:?}");

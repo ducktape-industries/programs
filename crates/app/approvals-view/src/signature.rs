@@ -325,6 +325,10 @@ fn by_hand(written: &Written, is_new: bool, tone: Hsla) -> Div {
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a signature is as large as the line it stands on"
+)]
 fn in_type(name: &str, room: &Room, is_new: bool) -> Div {
     let size = px(room.line * 0.5);
     let words = div()
@@ -386,7 +390,7 @@ pub(crate) fn signature(signed: Signed, ladder: &Ladder, theme: &Theme) -> State
             }))
         });
     let caption = design::one_line(div().id("caption").min_w_0(), ladder)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .when(is_new, |caption| {
             let arrives = after(design::ARRIVE);

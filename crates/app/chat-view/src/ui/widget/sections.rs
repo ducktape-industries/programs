@@ -225,7 +225,7 @@ impl Draw<'_> {
                 let trail = parts.trail.clone().map(|trail| {
                     div()
                         .flex_none()
-                        .text_type(ladder.caption)
+                        .text_type(ladder.secondary)
                         .text_color(theme.muted)
                         .child(trail)
                 });
@@ -247,7 +247,7 @@ impl Draw<'_> {
                 let meta = (!meta.is_empty()).then(|| {
                     div()
                         .map(|words| design::one_line(words, ladder))
-                        .text_type(ladder.caption)
+                        .text_type(ladder.secondary)
                         .text_color(theme.muted)
                         .child(meta.join(" · "))
                 });
@@ -279,7 +279,7 @@ impl Draw<'_> {
             .flex()
             .items_center()
             .gap(design::space::XXS)
-            .text_type(self.ladder.caption)
+            .text_type(self.ladder.secondary)
             .text_color(self.theme.muted)
             .children(face)
             .child(chip.said)

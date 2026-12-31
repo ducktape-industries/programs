@@ -447,7 +447,7 @@ impl Bar {
                 true => design::reading(named("said"), said, theme),
                 false => div()
                     .id(named("said"))
-                    .text_size(design::text::SECONDARY)
+                    .text_type(design::text::SECONDARY)
                     .text_color(theme.muted)
                     .role(Role::Status)
                     .aria_live(crate::accesskit::Live::Polite)

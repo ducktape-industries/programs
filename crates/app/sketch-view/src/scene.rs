@@ -12,7 +12,8 @@ use view::design;
 
 pub type Selection = BTreeSet<u64>;
 
-const LEAST_SCALE_THAT_READS: f32 = (design::type_scale::CAPTION / design::ink::TEXT[0]) as f32;
+const LEAST_SCALE_THAT_READS: f32 =
+    (design::type_scale::Step::Secondary.pointer().size / design::ink::TEXT[0]) as f32;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Camera {

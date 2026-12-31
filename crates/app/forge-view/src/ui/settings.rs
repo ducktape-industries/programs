@@ -91,7 +91,7 @@ fn group(key: &str, title: &str, theme: &Theme) -> Stateful<Div> {
         .pb(design::space::XS)
         .border_b_1()
         .border_color(theme.border)
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .font_weight(FontWeight::SEMIBOLD)
         .role(Role::Heading)
         .aria_level(2)
@@ -188,7 +188,7 @@ fn access_row(
                 .child(div().font_weight(FontWeight::MEDIUM).child(name))
                 .child(
                     div()
-                        .text_size(design::text::SECONDARY)
+                        .text_type(design::text::SECONDARY)
                         .text_color(theme.muted)
                         .child(role.to_owned()),
                 ),
@@ -316,7 +316,7 @@ fn writer_rows(
                 .id(id(format!("forge-settings-revoke-{}", key.key())))
                 .px(design::space::SM)
                 .py(design::space::XXS)
-                .text_size(design::text::SECONDARY)
+                .text_type(design::text::SECONDARY)
                 .text_color(if owns { danger } else { theme.muted })
                 .role(Role::Button)
                 .aria_label(words::revoke(&forge.writer_name(key)))

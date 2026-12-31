@@ -254,7 +254,7 @@ fn reads_as(at: usize, of: &Reads, today: i32, look: Look, cx: &Context<Tables>)
     let note = div()
         .min_w_0()
         .truncate()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(words::note(&of.note));
     let name = div()

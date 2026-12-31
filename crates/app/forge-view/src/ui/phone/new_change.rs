@@ -137,7 +137,7 @@ fn comparison(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Option<Div> {
     Some(match forge.form_standing()? {
         Standing::Said(said) => parts::caption(said, ladder, theme),
         Standing::Comparing => {
-            let line = to_come::standing(to_come::NEW_CHANGE, ladder.caption, theme);
+            let line = to_come::standing(to_come::NEW_CHANGE, ladder.secondary, theme);
             parts::caption(line, ladder, theme)
         }
     })

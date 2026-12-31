@@ -331,7 +331,7 @@ pub fn code_box_with(
         .child(
             div()
                 .font_family(design::fonts::FAMILY_MONO)
-                .text_type(ladder.code)
+                .text_type(ladder.secondary)
                 .text_color(theme.foreground)
                 .whitespace_nowrap()
                 .child(source),

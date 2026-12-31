@@ -76,10 +76,9 @@ impl Head {
             (true, false, true) => ladder.avatar_inline,
             (true, false, false) => ladder.avatar_inline.boxed(space::XXS),
         };
-        let name = match (is_a_comment, chat.full_width, ladder.touch) {
-            (false, true, false) => Type::size(full::NAME),
-            (true, true, _) | (false, _, _) => ladder.body,
-            (true, false, _) => ladder.secondary,
+        let name = match is_a_comment & !chat.full_width {
+            true => ladder.secondary,
+            false => ladder.body,
         };
         let told = match (is_a_comment, chat.full_width, ladder.touch) {
             (false, true, true) => Told::UnderTheName,
@@ -91,7 +90,7 @@ impl Head {
     pub(crate) fn height(&self, ladder: &Ladder) -> Rems {
         match self.told {
             Told::BesideTheName => self.face.side,
-            Told::UnderTheName => self.name.line_h() + ladder.caption.line_h(),
+            Told::UnderTheName => self.name.line_h() + ladder.secondary.line_h(),
         }
     }
 }

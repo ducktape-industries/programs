@@ -1,7 +1,7 @@
 //! The parts a list of what agents do is drawn with, whichever view keeps the list: its sizes under a
 //! finger, in a pane beside another and across a window, the head of a section, and the card that
 //! holds the tool in an agent's hand.
-use view::design::{Ladder, Type, Whole, rem, space, text, weight};
+use view::design::{Ladder, Type, Whole, rem, space, weight};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
 
@@ -60,14 +60,14 @@ impl Sizes {
             above_one: space::XXS,
             face: ladder.avatar_detail.side,
             tool: (24., 24.),
-            heading: ladder.title,
-            section: Type::size(text::SECTION),
+            heading: ladder.heading,
+            section: ladder.body,
             title: ladder.body,
             title_weight: weight::REGULAR,
             title_lines: 3,
             now: ladder.secondary,
-            small: ladder.caption,
-            picked_title: Type::size(text::SECTION),
+            small: ladder.secondary,
+            picked_title: ladder.body,
             picked_now: ladder.secondary,
             answer: rem(84.),
             under_asked: space::LG,
@@ -82,14 +82,9 @@ impl Sizes {
                 above_one: rem(12.),
                 face: rem(36.),
                 tool: (28., 32.),
-                heading: Type::lined(20., 26.),
-                section: Type::lined(17., 22.),
-                title: Type::lined(16., 22.),
                 title_weight: weight::MEDIUM,
-                now: Type::lined(14., 20.),
-                small: Type::lined(13., 18.),
-                picked_title: Type::lined(17., 24.),
-                picked_now: Type::lined(15., 22.),
+                picked_title: ladder.title,
+                picked_now: ladder.body,
                 answer: rem(104.),
                 under_asked: rem(18.),
                 card_tall: rem(32.),
@@ -231,7 +226,7 @@ mod tests {
         for sizes in [beside, across] {
             assert_eq!(sizes.title, design::POINTER.body);
             assert_eq!(sizes.now, design::POINTER.secondary);
-            assert_eq!(sizes.small, design::POINTER.caption);
+            assert_eq!(sizes.small, design::POINTER.secondary);
             assert_eq!(rem(sizes.tool.0), sizes.face, "words stand in one column");
         }
         let phone = Sizes::of(&design::TOUCH, false);

@@ -310,7 +310,7 @@ fn made_invite(
                     .border_1()
                     .border_color(theme.border)
                     .font_family(design::fonts::FAMILY_MONO)
-                    .text_size(design::text::SECONDARY)
+                    .text_type(design::text::SECONDARY)
                     .child(made.invite.text.clone()),
             )
             .child(verbs),
@@ -456,7 +456,7 @@ fn column(id: impl Into<String>) -> Stateful<Div> {
 fn refusal_line(key: &str, sentence: &str, theme: &Theme) -> Stateful<Div> {
     design::alerted(div().id(format!("invites/{key}/refused")))
         .w_full()
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.danger)
         .child(
             div()
@@ -469,7 +469,7 @@ fn refusal_line(key: &str, sentence: &str, theme: &Theme) -> Stateful<Div> {
 fn secondary(id: impl Into<String>, text: impl Into<String>, theme: &Theme) -> Stateful<Div> {
     div()
         .id(id.into())
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.muted)
         .child(text.into())
 }

@@ -560,7 +560,7 @@ impl PlayLine<'_> {
             .py(space::HAIR)
             .bg(theme.foreground)
             .text_color(theme.background)
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .font_weight(FontWeight::MEDIUM)
             .child(format!("{at} / {length}"));
         let grip_tall = match ladder.touch {

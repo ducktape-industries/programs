@@ -62,7 +62,7 @@ pub(crate) fn row(
     let key = format!("chat-{}", answering_key(draft));
     let typing = div()
         .id("typing")
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(doing);
     let name = div()
@@ -72,7 +72,7 @@ pub(crate) fn row(
     let author = div().min_h(head.least_height).flex();
     let author = match head.told {
         Told::BesideTheName => {
-            let typing = design::on_baseline(typing, ladder.caption.size, head.name.size);
+            let typing = design::on_baseline(typing, ladder.secondary.size, head.name.size);
             (author.flex_wrap().items_center().gap(design::space::SM))
                 .child(name)
                 .child(design::dots_after(typing, theme))
@@ -137,7 +137,7 @@ pub(crate) fn hold(
             div()
                 .flex_1()
                 .min_w(px(0.))
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(said),
         );

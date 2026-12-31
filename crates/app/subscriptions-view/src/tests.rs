@@ -281,6 +281,32 @@ fn title_over_the_cards(cx: &TestAppContext) -> Vec<String> {
     texts_in(cx, &format!("now-title-{ADA}"))
 }
 
+#[test]
+fn a_narrow_window_still_sets_the_running_work_in_body_not_the_phones_title() {
+    for (touch, width, role) in [
+        (false, 862., design::POINTER.body),
+        (false, 402., design::POINTER.body),
+        (true, 402., design::TOUCH.title),
+    ] {
+        let mut cx = opened(&ada_at_titles_of_one_line_and_two());
+        cx.simulate_touch(touch);
+        cx.simulate_resize(width, 874.);
+        cx.run_until_parked();
+        let mut nodes = vec![cx.node(&format!("now-title-{ADA}"))];
+        let mut found = false;
+        while let Some(node) = nodes.pop() {
+            nodes.extend(node.children());
+            if node.children().iter().any(|child| child.text().is_some()) {
+                let text = &cx.styles()[node.style().expect("the running words have a size")].text;
+                assert_eq!(text.font_size, Some(role.size.into()));
+                assert_eq!(text.line_height, role.line.map(Into::into));
+                found = true;
+            }
+        }
+        assert!(found, "no running words at {width}, touch={touch}");
+    }
+}
+
 fn lines_and_height_the_title_is_kept_at(cx: &TestAppContext) -> (usize, f32) {
     let mut nodes = vec![cx.node(&format!("now-title-{ADA}"))];
     let (mut lines, mut tall) = (0, 0.);

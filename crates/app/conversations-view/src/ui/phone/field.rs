@@ -69,7 +69,7 @@ pub(super) fn soft(
         let share = parts.tick.map(|tick| {
             tick.px(space::SM)
                 .py(space::XS)
-                .text_type(ladder.small)
+                .text_type(ladder.body)
                 .text_color(theme.muted)
         });
         let acts = div()
@@ -109,7 +109,7 @@ pub(super) fn soft(
         .flex_none()
         .h(ladder.hit)
         .px(ladder.hit - space::LG)
-        .text_type(ladder.small)
+        .text_type(ladder.body)
         .text_color(theme.muted);
     let [left, right] = (parts.corners).map(|corner| corner.absolute().bottom_0().occlude());
     let card = card

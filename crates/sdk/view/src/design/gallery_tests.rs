@@ -294,7 +294,7 @@ impl crate::Render for Gallery {
                 sheet_head("sheet-head", t)
                     .child(
                         div()
-                            .text_type(l.caption)
+                            .text_type(l.secondary)
                             .text_color(t.muted)
                             .child("ada · 2m"),
                     )
@@ -366,7 +366,7 @@ impl crate::Render for Gallery {
                                         t.surface_raised,
                                     ))
                                     .child(placeholder::line(
-                                        l.caption,
+                                        l.secondary,
                                         placeholder::CAPTION,
                                         t.surface_raised,
                                     )),

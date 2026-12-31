@@ -171,7 +171,7 @@ fn address_of(view: &Email, look: &Look, cx: Cx) -> Option<Stateful<Div>> {
     let address = div()
         .min_w_0()
         .truncate()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .child(at.address.clone());
     let row = div()
         .id("email-thread-address")
@@ -284,7 +284,7 @@ fn mail_drawn(
         .child(quiet(caption, look).flex_1().min_w_0().truncate());
     let time = div()
         .flex_none()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(time);
     let folds = held.mails.len() > 1;

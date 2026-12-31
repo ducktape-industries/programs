@@ -21,7 +21,7 @@ use crate::{Tasks, Word, card, day, detail, find, making, offered, waits};
 
 pub(crate) fn caption(text: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
     div()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(text.into())
 }

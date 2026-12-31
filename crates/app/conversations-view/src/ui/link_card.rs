@@ -64,7 +64,7 @@ fn web_card(
         let description = page.description.clone().map(|said| {
             div()
                 .text_type(match slim {
-                    true => ladder.caption,
+                    true => ladder.secondary,
                     false => ladder.secondary,
                 })
                 .text_color(theme.muted)
@@ -136,7 +136,7 @@ fn card(
             .max_w(FILE_W)
             .max_h(PICTURE_H)
             .overflow_hidden()
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(text.clone()),
         LinkShown::Sized {

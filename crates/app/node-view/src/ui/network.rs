@@ -143,13 +143,13 @@ fn summed_up(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) 
     let block = div()
         .flex()
         .flex_wrap()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(format!("{} ", say!(block_in_text)))
         .child(design::rolling(
             "nodes-pane-block",
             design::grouped(status.height),
-            ladder.caption,
+            ladder.secondary,
         ))
         .children(place.map(|fact| format!(" · {fact}")));
     let answering = tip.answering();

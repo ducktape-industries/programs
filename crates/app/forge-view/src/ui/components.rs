@@ -314,7 +314,7 @@ pub(crate) fn dropdown(
         .border_color(theme.border_strong)
         .bg(theme.background)
         .font_family(design::fonts::FAMILY_MONO)
-        .text_size(design::text::CAPTION)
+        .text_type(design::text::SECONDARY)
         .whitespace_nowrap()
         .hover({
             let theme = *theme;
@@ -382,7 +382,7 @@ impl Render for WholeName {
             .bg(self.theme.background)
             .text_color(self.theme.foreground)
             .font_family(design::fonts::FAMILY_MONO)
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .child(self.text.clone())
     }
 }
@@ -439,7 +439,7 @@ pub(crate) fn menu(
         .border_color(theme.faint)
         .bg(theme.surface)
         .text_color(theme.foreground)
-        .text_size(design::text::CAPTION);
+        .text_type(design::text::SECONDARY);
     let mut head = div()
         .flex()
         .flex_col()
@@ -653,7 +653,7 @@ fn menu_item(
         .items_center()
         .gap(design::space::XS)
         .font_family(design::fonts::FAMILY_MONO)
-        .text_size(design::text::CAPTION)
+        .text_type(design::text::SECONDARY)
         .when(active, |item| item.bg(theme.surface_raised))
         .aria_label(name)
         .aria_toggled(selected.into())
@@ -710,12 +710,12 @@ pub(crate) fn tab(
         .h_full()
         .px_0()
         .gap(design::space::XS)
-        .text_size(design::text::BODY)
+        .text_type(design::text::BODY)
         .font_weight(view::FontWeight::NORMAL)
         .when(active && !selected, |tab| tab.bg(theme.surface_raised))
         .children(count.map(|count| {
             (count.drawn())
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
         }))
 }
@@ -770,7 +770,7 @@ fn why(key: &str, refusal: &Error, theme: &Theme) -> Stateful<Div> {
     let line = div()
         .id(id(format!("{key}-refused")))
         .min_w_0()
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.danger)
         .child(design::sentence(refusal));
     design::alerted(line)
@@ -849,7 +849,7 @@ pub(crate) fn line_comment(
     let line = div()
         .id(id(key))
         .min_h(ladder.hit)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .hover(move |style| style.text_color(theme.foreground))
         .role(Role::Link)

@@ -207,7 +207,7 @@ fn heading(theme: &Theme, ladder: &Ladder) -> Div {
     div()
         .flex_none()
         .py(design::space::XS)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(words::ALREADY_HERE)
 }
@@ -381,7 +381,7 @@ fn tile(
                         true => said.text_center(),
                         false => said.truncate(),
                     })
-                    .text_type(ladder.caption)
+                    .text_type(ladder.secondary)
                     .child(said),
             )
             .into_any_element()

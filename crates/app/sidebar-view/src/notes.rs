@@ -184,7 +184,7 @@ impl Sidebar {
         let words = design::beside(div())
             .flex()
             .flex_col()
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.sidebar_muted)
             .child(div().text_color(theme.sidebar_foreground).child(note.says))
             .children(note.more());
@@ -201,7 +201,7 @@ impl Sidebar {
         let pressed = div()
             .id(act.id)
             .flex_none()
-            .text_size(design::text::CAPTION)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.sidebar_foreground)
             .child(act.says)
             .on_click(cx.listener(move |view, _, window, cx| {

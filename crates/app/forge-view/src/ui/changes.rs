@@ -256,7 +256,7 @@ fn change_row(
                 .child(
                     div()
                         .child(words::wanted(summary, &author))
-                        .text_size(design::text::CAPTION)
+                        .text_type(design::text::SECONDARY)
                         .text_color(theme.muted),
                 ),
         );
@@ -319,7 +319,7 @@ fn verdicts(counts: &ReviewCounts, n: u64, theme: &Theme) -> AnyElement {
     }
     div()
         .id(id(format!("forge-change-verdicts-{n}")))
-        .text_size(design::text::SECONDARY)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.muted)
         .child(words::verdicts(counts.approve, counts.request_changes))
         .into_any_element()

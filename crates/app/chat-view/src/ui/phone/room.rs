@@ -95,7 +95,7 @@ pub(super) fn screen(
         div()
             .id("chat-room-huddle-live")
             .px(design::space::BLOCK)
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.success)
             .child(crate::huddles::line(live))
             .into_any_element()

@@ -260,7 +260,7 @@ fn who(
                 .children(sentence.map(|sentence| div().id("agent-sentence").child(sentence)))
                 .child(
                     div()
-                        .text_type(ladder.caption)
+                        .text_type(ladder.secondary)
                         .text_color(theme.muted)
                         .child(about.join(" · ")),
                 ),
@@ -559,13 +559,13 @@ fn model_part(
                 design::row(id, ladder, theme)
                     .child(
                         design::mono(tool.name.clone())
-                            .text_type(ladder.code)
+                            .text_type(ladder.secondary)
                             .flex_1()
                             .min_w_0(),
                     )
                     .children(tool_does(tool, &name).map(|does| {
                         div()
-                            .text_type(ladder.caption)
+                            .text_type(ladder.secondary)
                             .text_color(theme.muted)
                             .child(does)
                     }))
@@ -584,7 +584,7 @@ fn file_part(
 ) -> AnyElement {
     let link = file_link(&view.chain, view.files.program(), &setup.path);
     let path = design::mono(setup.path.clone())
-        .text_type(ladder.code)
+        .text_type(ladder.secondary)
         .whitespace_normal();
     let file = match link {
         Some(link) => {
@@ -687,7 +687,7 @@ pub(super) fn sheet(
                 .child(div().text_type(ladder.title).child(name.clone()))
                 .child(
                     div()
-                        .text_type(ladder.caption)
+                        .text_type(ladder.secondary)
                         .text_color(theme.muted)
                         .child(match manages {
                             true => say!(manager_actions),

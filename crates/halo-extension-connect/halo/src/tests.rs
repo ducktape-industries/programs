@@ -236,6 +236,9 @@ fn a_product_is_told_its_declined_request_was_denied() {
     let base = "https://pond.example.org/lane";
     let page = text(waiting(language, base, &asked, "428913"));
     assert!(page.contains("<output>428913</output>"));
+    assert!(page.contains("output{display:block;font:500 var(--type-large)"));
+    assert!(page.contains("--type-large:22px/28px;"));
+    assert!(page.contains("@media(pointer:coarse){:root{--type-large:34px/41px;"));
     assert!(page.contains(&format!("{base}/authorize/standing?request=4")));
     assert!(page.contains(&format!("client_id={id}")));
     assert!(page.contains("redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback"));

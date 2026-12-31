@@ -100,7 +100,7 @@ pub(super) fn opens(
         .children(tail.map(|tail| {
             div()
                 .flex_none()
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(tail)
         }))
@@ -202,7 +202,7 @@ pub(super) fn fact(
             .gap(px(1.))
             .child(
                 div()
-                    .text_type(ladder.caption)
+                    .text_type(ladder.secondary)
                     .text_color(theme.muted)
                     .child(label),
             )

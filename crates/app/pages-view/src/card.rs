@@ -124,7 +124,7 @@ impl Pages {
             .text_color(k.theme.foreground)
             .map(|card| match ladder.touch {
                 true => card.text_type(ladder.body),
-                false => card.text_size(design::text::BODY),
+                false => card.text_type(design::text::BODY),
             })
             .child(shown)
             .when(shows_lines, |card| card.child(fade(k.theme.background)));

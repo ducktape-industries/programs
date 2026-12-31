@@ -42,7 +42,7 @@ fn latest_blocks(view: &Explorer, side: bool, cx: Cx, theme: &Theme) -> impl Int
         cx,
         theme,
     )
-    .text_size(design::text::SECONDARY)
+    .text_type(design::text::SECONDARY)
     .into_any_element();
     let list = rows("explorer-latest-blocks-list", say!(latest_blocks), view);
     let blocks = block_lines(list, view, LATEST).whole(view, cx, theme);
@@ -74,7 +74,7 @@ fn latest_txs(view: &Explorer, side: bool, cx: Cx, theme: &Theme) -> impl IntoEl
         cx,
         theme,
     )
-    .text_size(design::text::SECONDARY)
+    .text_type(design::text::SECONDARY)
     .into_any_element();
     let list = rows("explorer-latest-txs-list", say!(latest_transactions), view);
     let txs = latest(view, list, cx, theme);

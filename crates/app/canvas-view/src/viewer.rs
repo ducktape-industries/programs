@@ -26,7 +26,9 @@ pub fn page(room: &str, file: &str, touch: bool, theme: &Theme) -> String {
         "colours": Colours::of(theme),
     });
     let given = given.to_string().replace('<', "\\u003c");
-    let html = PAGE.replacen("GIVEN", &given, 1);
+    let html = PAGE
+        .replacen("/*type*/", &design::type_scale::css(touch), 1)
+        .replacen("GIVEN", &given, 1);
     let encoded = base64::engine::general_purpose::STANDARD.encode(html);
     format!("data:text/html;base64,{encoded}")
 }

@@ -203,7 +203,7 @@ fn repo_title(
         div()
             .min_w(px(0.))
             .truncate()
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .text_color(theme.muted)
     };
     let about = card.head.as_ref().and_then(|head| head.about.clone());
@@ -215,7 +215,7 @@ fn repo_title(
             .min_w(px(0.))
             .children(words::checks(head.checks).map(|(word, tone)| {
                 design::status(id(format!("forge-repo-{name}-checks")), word, tone, theme)
-                    .text_size(design::text::SECONDARY)
+                    .text_type(design::text::SECONDARY)
             }))
             .child(quiet().child(words::commit_line(
                 &head.summary,
@@ -225,7 +225,7 @@ fn repo_title(
                 div()
                     .flex_none()
                     .font_family(design::fonts::FAMILY_MONO)
-                    .text_size(design::text::CAPTION)
+                    .text_type(design::text::SECONDARY)
                     .text_color(theme.muted)
                     .child(short_hex(&head.oid)),
             ),
@@ -287,7 +287,7 @@ fn copy_button(
         .border_1()
         .border_color(theme.border)
         .bg(theme.background)
-        .text_size(design::text::CAPTION)
+        .text_type(design::text::SECONDARY)
         .text_color(theme.muted)
         .hover(|style| style.text_color(theme.foreground))
         .child(design::done_words(say!(copy), say!(copied), answer, theme));
@@ -718,7 +718,7 @@ fn header(
         .children(count.map(|count| {
             div()
                 .child(count)
-                .text_size(design::text::CAPTION)
+                .text_type(design::text::SECONDARY)
                 .text_color(theme.muted)
         }))
         .child(
@@ -794,7 +794,7 @@ fn dialog(
     let submit = cx.listener(|forge, _: &(), _, cx| forge.create_repo(cx));
     let caption = |text: &'static str| {
         div()
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(text)
     };

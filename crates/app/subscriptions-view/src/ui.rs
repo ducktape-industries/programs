@@ -89,7 +89,7 @@ impl Render for Now {
         let ladder = window.ladder();
         let rem = window.rem_size();
         let is_narrow = cx.measure(move |size| measures::is_narrow(size.width, rem));
-        let measures = Measures::of(ladder.touch, is_narrow);
+        let measures = Measures::of(&ladder, is_narrow);
         let was_narrow = std::mem::replace(&mut self.is_narrow, measures.is_narrow);
         if was_narrow != measures.is_narrow {
             for hands in self.hands.values() {

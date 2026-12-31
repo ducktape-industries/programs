@@ -370,7 +370,7 @@ fn tabs(
         let count = count.map(|count| {
             div()
                 .id("approval-waiting-count")
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(design::grouped(count as u64))
         });
@@ -513,7 +513,7 @@ fn waiting_row(
     let age = first.at.map(|at| {
         div()
             .flex_none()
-            .text_type(ladder.caption)
+            .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(design::aged("ago", at, design::ago))
     });
@@ -538,7 +538,7 @@ fn waiting_row(
     );
     let stopped = stopped.map(|(n, said, tone)| {
         let id = format!("approval-waiting-refused-{n}");
-        design::status(id, said, tone, theme).text_type(ladder.caption)
+        design::status(id, said, tone, theme).text_type(ladder.secondary)
     });
     let id = match group.is_alone() {
         true => format!("approval-waiting-{n}"),
@@ -750,7 +750,7 @@ fn history_list(
                 .aria_level(2)
                 .px(space::BLOCK)
                 .pt(space::MD)
-                .text_type(ladder.caption)
+                .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(day.clone())
                 .into_any_element(),
@@ -804,7 +804,7 @@ fn answered_row(
     let to = opens(first, group);
     let (word, tone) = words::answers(&first.answered, group.members.len());
     let answer_id = format!("approval-answer-{n}-at-{height}");
-    let answer = design::status(answer_id, word.clone(), tone, theme).text_type(ladder.caption);
+    let answer = design::status(answer_id, word.clone(), tone, theme).text_type(ladder.secondary);
     let does = match (&*first.asked.asks, group.varies) {
         (Asks::One(_), Some(varies)) => {
             let each = group

@@ -33,7 +33,7 @@ fn standing(stands: &SpotlightAsked, ladder: &design::Ladder, theme: &Theme) -> 
     let line = div()
         .px(space::BLOCK)
         .pb(space::SM)
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(tone);
     Some(line.child(said))
 }

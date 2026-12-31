@@ -131,7 +131,7 @@ fn quiet(id: &'static str, text: impl Into<SharedString>, theme: &Theme) -> AnyE
 
 fn caption(text: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
     div()
-        .text_type(ladder.caption)
+        .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(text.into())
 }

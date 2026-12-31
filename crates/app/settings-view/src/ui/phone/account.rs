@@ -94,7 +94,7 @@ fn strip(
             .flex_none()
             .h(ladder.strip)
             .px(design::space::MD)
-            .text_type(ladder.small)
+            .text_type(ladder.body)
     });
     design::wraps(strip.build(), ladder)
         .flex_none()
@@ -259,7 +259,7 @@ fn who(
         .p(design::space::BLOCK)
         .child(named(
             design::face(wearer, ladder.avatar_detail, theme),
-            name_line(name, ladder.big_title, ladder).id("settings/who/name"),
+            name_line(name, ladder.heading, ladder).id("settings/who/name"),
             about,
             ladder,
             theme,

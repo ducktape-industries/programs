@@ -281,7 +281,7 @@ fn title(
                 .child(
                     div()
                         .child(about)
-                        .text_size(design::text::CAPTION)
+                        .text_type(design::text::SECONDARY)
                         .text_color(theme.muted),
                 ),
         )
@@ -366,13 +366,13 @@ fn side(
                     .child(
                         last_used(page, key)
                             .flex_none()
-                            .text_size(design::text::CAPTION)
+                            .text_type(design::text::SECONDARY)
                             .text_color(theme.muted),
                     ),
             )
             .child(
                 key_id(view, index, key, cx, look)
-                    .text_size(design::text::CAPTION)
+                    .text_type(design::text::SECONDARY)
                     .text_color(theme.muted),
             )
     });

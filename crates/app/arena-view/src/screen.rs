@@ -248,14 +248,14 @@ impl Pulse {
             .gap(space::SM)
             .bg(t.background)
             .text_color(t.foreground)
-            .text_size(text::BODY)
+            .text_type(text::BODY)
             .map(|body| self.hears_keys(body, cx));
         let named = (!ladder.touch).then(|| {
             div()
                 .id("arena-name")
                 .role(Role::Heading)
                 .aria_level(1)
-                .text_size(text::SECTION)
+                .text_type(text::BODY)
                 .font_weight(t.strong)
                 .child(say!(pulse_arena))
         });

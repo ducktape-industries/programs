@@ -25,7 +25,7 @@ pub(super) fn head(
             .child(design::section_bar(
                 design::row_title(title, ladder, theme),
                 div()
-                    .text_type(ladder.caption)
+                    .text_type(ladder.secondary)
                     .text_color(theme.muted)
                     .children(count),
             ))
@@ -65,7 +65,7 @@ pub(super) fn refused(
     design::alerted(div().id(id))
         .py(space::SM)
         .when(ladder.touch, |line| line.px(space::BLOCK))
-        .text_type(ladder.small)
+        .text_type(ladder.body)
         .text_color(theme.danger)
         .child(problem.to_owned())
         .into_any_element()

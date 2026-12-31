@@ -68,7 +68,7 @@ pub(super) fn form(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> O
             .children(said(view, &sending, cx, theme))
             .children(sending.problem.as_ref().map(|problem| {
                 design::alerted(div().id("explorer-send-problem"))
-                    .text_size(design::text::SECONDARY)
+                    .text_type(design::text::SECONDARY)
                     .text_color(theme.danger)
                     .child(problem.clone())
             }))
@@ -94,7 +94,7 @@ pub(super) fn form(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> O
 fn said(view: &Explorer, sending: &Sending, cx: Cx, theme: &Theme) -> Option<AnyElement> {
     let quiet = |text: String, color: Hsla| {
         design::announced(div().id("explorer-send-read"))
-            .text_size(design::text::SECONDARY)
+            .text_type(design::text::SECONDARY)
             .text_color(color)
             .child(text)
             .into_any_element()
