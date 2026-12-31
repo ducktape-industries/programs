@@ -428,7 +428,7 @@ OTHER_MEANINGS = {
     "app/profile/src/words.rs": {
         "a line names its crate, its sentence and the English it is put for": "a required field of a wording",
     },
-    "app/promises/src/work.rs": dict.fromkeys(("nd", "st", "th"), "an ordinal suffix"),
+    "app/promises/src/telling.rs": dict.fromkeys(("nd", "st", "th"), "an ordinal suffix"),
     "app/tables-view/src/at.rs": {"no": "not yes"},
     "app/tables-view/src/file.rs": {"no": "not yes"},
     "app/tables-view/src/form.rs": {"no": "not yes"},
